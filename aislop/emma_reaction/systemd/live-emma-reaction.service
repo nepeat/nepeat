@@ -1,0 +1,20 @@
+[Unit]
+Description=Live Emma reaction
+After=network-online.target
+Wants=network-online.target
+# Keep retrying, e.g. while the LAN address is not up yet after boot.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/share/live-emma-reaction/package/bin/live-emma-reaction
+WorkingDirectory=%h/.config/live-emma-reaction
+Restart=always
+RestartSec=5
+RuntimeDirectory=live-emma-reaction
+RuntimeDirectoryMode=0700
+Environment=TMPDIR=%t/live-emma-reaction
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
