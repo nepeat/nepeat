@@ -15,8 +15,8 @@ Rust and PyTorch were run back to back.
 | `onnx-patch/` | lib + CLI: writes new weights into an existing ONNX graph (same-length raw_data overwrite at the protobuf wire level; the weight-to-initializer plan is discovered from the base checkpoint). Reads .pt and .safetensors |
 | `common/` | pure-Rust PyTorch checkpoint reader (zip + pickle), safetensors in/out, identity fixtures, VRAM sampler. Binary `pt2st`: .pt -> .safetensors |
 | `eval/` | `emmanet-eval`: identity buckets + owner criteria, evaluate.py's causal shortcut checks (`id --causal`, `empty`), detector mAP (eval_det.py), end to end |
-| `data-bench/` | CPU throughput of the identity-crop and detector-mosaic input pipelines (spike) |
-| `reference/` | the PyTorch side of the measurements (`ref_torch.py`, `ref_det.py`); they run in `../`'s Python shell and go away with the Python. `ref_train_id.py` was deleted with train_id.py (its numbers stay below) |
+| `train-det/` | detector training (YOLO11m, ultralytics 8.4.51's recipe as det_v2 ran it), its golden checks, the Rust split_lists, candidate export (one binary; replaces the data-bench spike) |
+| `reference/` | the PyTorch side of the measurements (`ref_torch.py`, `ref_det.py`); they run in `../`'s Python shell and go away with the Python. `reference/det/`: ultralytics 8.4.51 goldens and the written-down recipe for the detector trainer (forward, loss, optimizer, schedule, EMA, augmentation, validation), output in `data/tmp/det-goldens/` (README there); `train_seed.py` is det_v2's training step with a seed that reaches the data loader. `ref_train_id.py` was deleted with train_id.py (its numbers stay below) |
 
 ## train-id
 
@@ -137,6 +137,66 @@ AdamW and the grad clip run per tensor (tch exposes no foreach / fused optimizer
 all-bf16 residual stream was ~35 % faster than autocast at batch 16 (61 vs 98 ms) but does not
 reproduce autocast's numbers; it is not used.
 
+## train-det
+
+Detector training: YOLO11m (2 classes) fine-tuned with ultralytics 8.4.51's recipe as det_v2 / det_v2_s1
+ran it (`runs/det/v2/args.yaml`, `data/tmp/det-goldens/recipe.json`): start det_v1.pt, 5 full epochs,
+batch 16, SGD nesterov 0.937 in three groups (113 conv weights with decay 5e-4, 106 BN weights, 112
+biases), lr0 0.003 cosine to lrf 0.05 per epoch, warm-up over max(round(0.5 nb), 100) = 2296 iterations
+(bias LR from 0.1, momentum from 0.8, accumulation 1 -> 4), fp16 autocast (tch::autocast = torch's own
+CUDA autocast) with a GradScaler (2^16, x0.5 on inf, x2 after 2000 clean steps), clip at norm 10,
+ModelEMA (params and BN statistics), mosaic + mixup off for the last 2 epochs; the LAST EMA weights,
+rounded to fp16 like ultralytics saves them, are the result (no per-epoch validation: both Python runs'
+best epoch was the last). Input pipeline: mosaic partners from a per-worker buffer of the last 128
+images (ultralytics' rule), OpenCV-exact INTER_LINEAR resize, warpAffine, HSV conversions.
+
+~~~sh
+B=./target/release
+$B/train-det lists --out DIR                       # train_det.split_lists (protect=3), from the manifests
+$B/train-det train --name NAME [--seed 0] [--workers 8]   # -> runs/det/rs-NAME (ema.safetensors, ema_eN, log.jsonl, metrics.json)
+$B/train-det export --checkpoint runs/det/rs-NAME/ema.safetensors --name NAME   # -> data/onnx-candidates/NAME
+$B/emmanet-eval det predict --split test --models ../data/onnx-candidates/NAME --out DIR/preds_test_640.jsonl --gpu-mem 3072
+$B/emmanet-eval det report --preds DIR/preds_test_640.jsonl --split test --conf 0.35 --out DIR --name NAME
+$B/train-det parity | golden --what forward|loss|optim|schedule|augment | bench-data | bench-step
+~~~
+
+Run training under the systemd-run scope; pipe stderr through `grep -v autocast_mode` (libtorch prints a
+deprecation warning on every tch::autocast call). Goldens: `NVIDIA_TF32_OVERRIDE=0` (they were made
+with TF32 off; tch has no TF32 switch).
+
+| check (data/tmp/det-goldens, ultralytics 8.4.51) | result |
+|---|---|
+| forward det_v2 / yolo11m.pt, eval and train mode, batches 384x640 + 640x640 | head logits max abs 1e-4..4e-4 (fp32 noise; values up to 90), every layer of image 0 <= 5e-5, BN stats after one train forward <= 2.4e-7 |
+| vs data/onnx/det_v2.onnx (ORT CPU, 53 fixture frames, BN folded) | scores 8.9e-6, boxes 1.8e-4 px where score > 0.1 |
+| loss + assigner on Python's predictions (full, one image empty, all empty) | bit-identical: assigner inputs, align metric, overlaps, masks, targets, the 3 loss items and d loss / d head (max abs 0) |
+| whole step det_v1 fp32 (forward, loss, backward) | items 2.4e-7, total grad norm 51.80258 vs 51.80249, per-param norms rel 1.2e-5 |
+| same step under fp16 autocast | items 1.12015/1.13898/1.12701 vs Python AMP 1.12044/1.13953/1.12705 (fp32: 1.11929/1.14482/1.12721) |
+| 4 optimizer steps fp32 (3 warm-up iterations + 1 accumulated epoch-2 step) | params / EMA / EMA-from-5000 <= 1.4e-6, BN stats <= 1e-6, grad norms rel 2e-5 |
+| schedule, all 22,955 iterations of 5 epochs | accumulate, step flags, mosaic, EMA updates identical; LR 1.4e-17, momentum 1.1e-16 |
+| augmentation, 7 recorded samples replayed (mosaic, letterbox, affine, mixup, HSV, flip) | every stage image and the final tensors bit-identical, boxes identical |
+| lists from the manifests vs runs/det/v2_data | train / val / test byte-identical |
+| export round trip: det_v2.pt through safetensors + onnx-patch | byte-identical to det_v2.onnx |
+
+Gate run rs-gate-s0 (seed 0, 2026-11-28, GPU alone apart from the live service), frozen v2 test
+split, emmanet-eval det, conf 0.35:
+
+| | cat mAP50 / 50-95 | animal mAP50 / 50-95 | Emma boxes | COCO-random bg with a box |
+|---|---|---|---|---|
+| det_v2 / det_v2_s1 (Python) | 0.971 / 0.838, 0.968 / 0.838 | 0.817 / 0.635, 0.818 / 0.639 | 612, 611 of 613 | 10, 15 of 300 |
+| gate | >= 0.963 / 0.830 | >= 0.810 / 0.628 | >= 610 | <= 19 |
+| **rs-det-gate-s0 (Rust)** | **0.970 / 0.842** | **0.818 / 0.636** | **611** | **15** |
+
+Train losses per epoch (box / cls / dfl), Rust vs det_v2_s1: 0.883/0.866/1.299 vs 0.886/0.867/1.303;
+0.882/0.869/1.295 vs 0.889/0.877/1.298; 0.859/0.832/1.276 vs 0.863/0.837/1.278; 0.724/0.557/1.197 vs
+0.724/0.559/1.201; 0.689/0.515/1.171 vs 0.690/0.515/1.174. 6281 EMA updates (= the schedule).
+
+Speed: training step at batch 16 (synchronised, fixed batch) 138 ms = 7.2 it/s (forward 45, loss 3,
+backward 88, optimizer + EMA 3 ms amortised), 8.4 GB peak; the gate run took 56 min (epochs 2-5
+650 s each = 7.05 it/s, data wait 0.25 s per epoch) vs det_v2_s1's 61 min (6.4-6.8 it/s in its log,
+~40 s val per epoch). Input pipeline alone: 518 images/s mosaic, 617 letterbox on 8 threads (training
+consumes ~113). The step is GPU-bound; tch 0.27 has no memory-format API, so channels_last (the usual
+next speed-up for convnets) is not available without a tch change.
+
 ## Versions and Nix
 
 - tch 0.27.0 / torch-sys 0.27.0 need exactly libtorch 2.15.0: the shell points LIBTORCH_INCLUDE /
@@ -159,5 +219,5 @@ DINOv2 ViT-B on the 52 fixture crops and a fixed training batch; burn and candle
 
 ONNX patching (onnx-patch): id_v2b.onnx has 187 float initializers, 181 bit-exact copies or
 transposes, 1 derived (normalised prototypes), 5 graph constants, T from the checkpoint; det_v2.onnx
-226 of 231 bit-exact with BatchNorm folded. Input pipelines (data-bench, 4 threads): 2550 identity
+226 of 231 bit-exact with BatchNorm folded. Input pipelines (the data-bench spike, removed since: train-id bench / train-det bench-data replace it; 4 threads): 2550 identity
 crops/s, 154 detector mosaics/s.
