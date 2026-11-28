@@ -55,6 +55,56 @@ pub fn probe(path: &Path) -> Result<Info> {
     Ok(Info { width, height, fps })
 }
 
+/// The first video stream's mean frame rate from its packets' presentation times, counting
+/// the frames from `start` seconds on (packets the demuxer discards, e.g. before an mp4 edit
+/// list, do not count). Unlike avg_frame_rate this is right for footage that drops frames on a
+/// fixed grid: an MPEG-TS of such a camera says 24 where it has 20 frames a second. None for
+/// fewer than two frames.
+pub fn measured_rate(path: &Path, start: f64) -> Result<Option<f64>> {
+    let out = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "packet=pts_time,flags",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(path)
+        .output()
+        .context("running ffprobe")?;
+    ensure!(
+        out.status.success(),
+        "ffprobe {}: {}",
+        path.display(),
+        String::from_utf8_lossy(&out.stderr).trim()
+    );
+    let mut t: Vec<f64> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let (pts, flags) = l.split_once(',')?;
+            if flags.contains('D') {
+                return None;
+            }
+            pts.trim().parse::<f64>().ok()
+        })
+        .collect();
+    t.sort_by(f64::total_cmp);
+    let Some(&first) = t.first() else {
+        return Ok(None);
+    };
+    let kept: Vec<f64> = t
+        .into_iter()
+        .filter(|&v| v >= first + start - 1e-3)
+        .collect();
+    Ok(match kept.as_slice() {
+        [a, .., b] if b > a => Some((kept.len() - 1) as f64 / (b - a)),
+        _ => None,
+    })
+}
+
 /// Every decoded frame of the first video stream, in decode order (no frame-rate conversion).
 pub struct Decoder {
     child: Child,
@@ -64,10 +114,20 @@ pub struct Decoder {
 
 impl Decoder {
     pub fn open(path: &Path) -> Result<Self> {
+        Self::open_at(path, 0.0)
+    }
+
+    /// The frames from `start` seconds after the first one on. Output seeking (everything
+    /// decoded, earlier frames dropped): the same frames as an output `-ss` on the segments
+    /// gives, where input seeking in an MPEG-TS can land half a second late.
+    pub fn open_at(path: &Path, start: f64) -> Result<Self> {
         let info = probe(path)?;
-        let mut child = Command::new("ffmpeg")
-            .args(["-nostdin", "-v", "error", "-i"])
-            .arg(path)
+        let mut cmd = Command::new("ffmpeg");
+        cmd.args(["-nostdin", "-v", "error", "-i"]).arg(path);
+        if start > 0.0 {
+            cmd.arg("-ss").arg(format!("{start:.3}"));
+        }
+        let mut child = cmd
             .args([
                 "-map",
                 "0:v:0",

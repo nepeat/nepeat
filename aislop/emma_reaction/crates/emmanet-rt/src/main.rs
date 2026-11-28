@@ -5,11 +5,13 @@
 //!   emmanet-rt image IN.png [IN2.png ...] --out DIR [--models DIR] [--cpu]
 //!   emmanet-rt probe MODEL.onnx [--cpu] [--strict] [--runs N]
 //!
-//! --models defaults to $EMMANET_MODELS; --ort (libonnxruntime.so) to $ORT_DYLIB_PATH.
+//! --models defaults to $EMMANET_MODELS; --ort (libonnxruntime.so) to $ORT_DYLIB_PATH;
+//! --sam-fp16 to EMMANET_RT_SAM=fp16; --id-fp16 to EMMANET_RT_ID=fp16; --trt-cache to
+//! $EMMANET_RT_TRT_CACHE.
 
 use anyhow::{Context, Result, bail};
 use emmanet_rt::{
-    Models,
+    Choice, Models,
     detect::Det,
     engine::{self, Device, Options},
     pngio,
@@ -19,8 +21,8 @@ use serde_json::{Value, json};
 use std::{io::Write, path::PathBuf, time::Instant};
 
 const USAGE: &str = "usage:
-  emmanet-rt annotate SOURCE OUTPUT [--models DIR] [--cpu] [--no-highlight] [--jsonl FILE] [--repeat N] [--det-fp32] [--ort LIB]
-  emmanet-rt image IN.png [...] --out DIR [--models DIR] [--cpu] [--no-highlight] [--det-fp32] [--ort LIB]
+  emmanet-rt annotate SOURCE OUTPUT [--models DIR] [--cpu] [--no-highlight] [--jsonl FILE] [--repeat N] [--det-fp32] [--sam-fp16] [--id-fp16] [--trt-cache DIR] [--ort LIB]
+  emmanet-rt image IN.png [...] --out DIR [--models DIR] [--cpu] [--no-highlight] [--det-fp32] [--sam-fp16] [--id-fp16] [--trt-cache DIR] [--ort LIB]
   emmanet-rt probe MODEL.onnx [--cpu] [--strict] [--runs N] [--ort LIB]";
 
 struct Args {
@@ -35,6 +37,9 @@ struct Args {
     runs: usize,
     repeat: usize,
     det_fp32: bool,
+    sam_fp16: bool,
+    id_fp16: bool,
+    trt_cache: Option<PathBuf>,
 }
 
 fn parse(args: &[String]) -> Result<Args> {
@@ -50,6 +55,12 @@ fn parse(args: &[String]) -> Result<Args> {
         runs: 20,
         repeat: 1,
         det_fp32: false,
+        // defaults from the environment, as the parity test reads them
+        sam_fp16: std::env::var("EMMANET_RT_SAM").is_ok_and(|v| v == "fp16"),
+        id_fp16: std::env::var("EMMANET_RT_ID").is_ok_and(|v| v == "fp16"),
+        trt_cache: std::env::var_os("EMMANET_RT_TRT_CACHE")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from),
     };
     let mut it = args.iter();
     while let Some(s) = it.next() {
@@ -69,6 +80,9 @@ fn parse(args: &[String]) -> Result<Args> {
             "--strict" => a.strict = true,
             "--no-highlight" => a.highlight = false,
             "--det-fp32" => a.det_fp32 = true,
+            "--sam-fp16" => a.sam_fp16 = true,
+            "--id-fp16" => a.id_fp16 = true,
+            "--trt-cache" => a.trt_cache = Some(val("--trt-cache")?.into()),
             "-h" | "--help" => bail!("{USAGE}"),
             f if f.starts_with("--") => bail!("unknown flag {f}\n{USAGE}"),
             p => a.pos.push(p.to_owned()),
@@ -105,7 +119,14 @@ fn load(a: &Args) -> Result<Models> {
         ..Options::default()
     };
     let t = Instant::now();
-    let m = Models::load_with(&dir, a.ort.as_deref(), &opts, a.highlight, !a.det_fp32)
+    let choice = Choice {
+        sam: a.highlight,
+        det_fp16: !a.det_fp32,
+        sam_fp16: a.sam_fp16,
+        id_fp16: a.id_fp16,
+        trt_cache: a.trt_cache.clone(),
+    };
+    let m = Models::load_choice(&dir, a.ort.as_deref(), &opts, &choice)
         .with_context(|| format!("loading models from {}", dir.display()))?;
     eprintln!(
         "[emmanet-rt] spec {} from {}, models on {} in {:.0} ms",

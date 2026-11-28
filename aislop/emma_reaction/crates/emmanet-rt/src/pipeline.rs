@@ -14,7 +14,7 @@ use crate::{
 use anyhow::{Context, Result, bail, ensure};
 use ort::value::{Tensor, TensorElementType};
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::mpsc,
     time::{Duration, Instant},
 };
@@ -77,6 +77,27 @@ pub struct Models {
     pub sam: Option<Sam>,
     /// detector batch for video (python: 8)
     pub batch: usize,
+    /// identity crops resized with Pillow 13's exact pass order
+    /// ([`crate::image::resize_bicubic_pillow`]) instead of [`crate::image::resize_bicubic_pil`].
+    /// On by default since spec 0.4.0's runtime (no measurable cost: identify 1.57-1.82 s vs
+    /// 1.64-1.80 s per 200-frame clip, paired runs); false gives the older pass order.
+    pub pillow_resize: bool,
+}
+
+/// Which graphs and engines [`Models::load_choice`] opens.
+#[derive(Clone, Debug, Default)]
+pub struct Choice {
+    /// also load the SAM pair (needed for highlight)
+    pub sam: bool,
+    /// the spec's FP16 detector graph when it lists one (as infer.py runs it)
+    pub det_fp16: bool,
+    /// the spec's FP16 SAM encoder (`sam.onnx.encoder_fp16`); an error when it lists none
+    pub sam_fp16: bool,
+    /// the spec's FP16 identity graph (`identity.onnx_fp16_alternative`); an error when it lists none
+    pub id_fp16: bool,
+    /// run the SAM encoder on TensorRT, engines cached under this directory
+    /// ([`engine::open_trt`]: the first load builds the engine)
+    pub trt_cache: Option<PathBuf>,
 }
 
 impl Models {
@@ -93,16 +114,48 @@ impl Models {
         sam: bool,
         det_fp16: bool,
     ) -> Result<Models> {
+        let choice = Choice {
+            sam,
+            det_fp16,
+            ..Choice::default()
+        };
+        Self::load_choice(dir, ort_lib, opts, &choice)
+    }
+
+    /// Load spec + sessions from `dir` as `choice` says.
+    pub fn load_choice(
+        dir: &Path,
+        ort_lib: Option<&Path>,
+        opts: &Options,
+        choice: &Choice,
+    ) -> Result<Models> {
         let spec = Spec::load(dir)?;
         let env = engine::environment(ort_lib)?;
-        let det_path = match (&spec.det.onnx_fp16, det_fp16) {
+        let det_path = match (&spec.det.onnx_fp16, choice.det_fp16) {
             (Some(p), true) => p.clone(),
             _ => spec.det.onnx.clone(),
         };
         let det = engine::open(&env, &det_path, opts)?;
-        let id = engine::open(&env, &spec.id.onnx, opts)?;
-        let sam = if sam {
-            let e = engine::open(&env, &spec.sam.encoder, opts)?;
+        let id_path = match (&spec.id.onnx_fp16, choice.id_fp16) {
+            (Some(p), true) => p.clone(),
+            (None, true) => {
+                bail!("spec.json lists no FP16 identity graph (identity.onnx_fp16_alternative)")
+            }
+            (_, false) => spec.id.onnx.clone(),
+        };
+        let id = engine::open(&env, &id_path, opts)?;
+        let sam = if choice.sam {
+            let enc = match (&spec.sam.encoder_fp16, choice.sam_fp16) {
+                (Some(p), true) => p.clone(),
+                (None, true) => {
+                    bail!("spec.json lists no FP16 SAM encoder (sam.onnx.encoder_fp16)")
+                }
+                (_, false) => spec.sam.encoder.clone(),
+            };
+            let e = match &choice.trt_cache {
+                Some(cache) => engine::open_trt(&env, &enc, opts, cache)?,
+                None => engine::open(&env, &enc, opts)?,
+            };
             let d = engine::open(&env, &spec.sam.decoder, opts)?;
             Some(Sam::new(e, d)?)
         } else {
@@ -114,6 +167,7 @@ impl Models {
             id,
             sam,
             batch: 8,
+            pillow_resize: true,
         })
     }
 
@@ -147,8 +201,15 @@ impl Models {
         if frames.is_empty() {
             return Ok(vec![]);
         }
+        let (x, shape, _) = detect::prepare(frames, &self.spec.det)?;
+        let origs: Vec<(usize, usize)> = frames.iter().map(|f| (f.width, f.height)).collect();
+        self.detect_tensor(x, shape, &origs)
+    }
+
+    /// The raw detector head for an already letterboxed NCHW batch (`detect::prepare`'s
+    /// output): (output shape, values as f32). The FP16 graph is fed and read in f16.
+    pub fn detect_raw(&mut self, x: Vec<f32>, shape: [usize; 4]) -> Result<(Vec<i64>, Vec<f32>)> {
         let d = &self.spec.det;
-        let (x, shape, _) = detect::prepare(frames, d)?;
         let shape_i: Vec<i64> = shape.iter().map(|&v| v as i64).collect();
         let fp16 = self
             .det
@@ -168,7 +229,7 @@ impl Models {
             .session
             .run_with_options(ort::inputs![d.input.as_str() => input], &self.det.run_opts)
             .context("detector")?;
-        let (oshape, data): (Vec<i64>, Vec<f32>) = if fp16 {
+        Ok(if fp16 {
             let (s, v) = out[d.output.as_str()]
                 .try_extract_tensor::<half::f16>()
                 .context("detector output")?;
@@ -178,9 +239,26 @@ impl Models {
                 .try_extract_tensor::<f32>()
                 .context("detector output")?;
             (s.to_vec(), v.to_vec())
-        };
+        })
+    }
+
+    /// Detector on an already letterboxed NCHW batch; `origs` = (width, height) of each
+    /// source frame. Same result as [`Models::detect`] on those frames.
+    pub fn detect_tensor(
+        &mut self,
+        x: Vec<f32>,
+        shape: [usize; 4],
+        origs: &[(usize, usize)],
+    ) -> Result<Vec<Vec<Det>>> {
         ensure!(
-            oshape.len() == 3 && oshape[0] as usize == frames.len(),
+            shape[0] == origs.len(),
+            "detector batch of {} with {} frame sizes",
+            shape[0],
+            origs.len()
+        );
+        let (oshape, data) = self.detect_raw(x, shape)?;
+        ensure!(
+            oshape.len() == 3 && oshape[0] as usize == origs.len(),
             "detector output shape {:?}",
             oshape.to_vec()
         );
@@ -194,15 +272,16 @@ impl Models {
             self.spec.classes.len()
         );
         let per = rows * oshape[2] as usize;
-        Ok(frames
+        let d = &self.spec.det;
+        Ok(origs
             .iter()
             .enumerate()
-            .map(|(i, f)| {
+            .map(|(i, &o)| {
                 detect::decode(
                     &data[i * per..(i + 1) * per],
                     nc,
                     (shape[3], shape[2]),
-                    (f.width, f.height),
+                    o,
                     d,
                 )
             })
@@ -223,6 +302,7 @@ impl Models {
         if at.is_empty() {
             return Ok(0);
         }
+        let exact = self.pillow_resize;
         let jobs_in: Vec<(usize, [f64; 4])> =
             at.iter().map(|&(fi, di)| (fi, dets[fi][di].raw)).collect();
         // crops resized in parallel (Pillow's bicubic on big crops is the costly part)
@@ -238,7 +318,11 @@ impl Models {
                     sc.spawn(move || {
                         let mut v = vec![];
                         for &(fi, raw) in chunk {
-                            identity::push_crop(&mut v, frames[fi], raw, s);
+                            if exact {
+                                identity::push_crop_pillow(&mut v, frames[fi], raw, s);
+                            } else {
+                                identity::push_crop(&mut v, frames[fi], raw, s);
+                            }
                         }
                         v
                     })
@@ -255,8 +339,65 @@ impl Models {
             x.len() == at.len() * 3 * s.size * s.size,
             "identity crop preparation failed"
         );
-        let input =
-            Tensor::from_array((vec![at.len() as i64, 3, s.size as i64, s.size as i64], x))?;
+        let decimals = s.score_decimals;
+        let scores = self.score_tensor(x, at.len())?;
+        for (&(fi, di), &v) in at.iter().zip(&scores) {
+            dets[fi][di].emma_score = Some(round_py(v as f64, decimals));
+        }
+        Ok(at.len())
+    }
+
+    /// Raw (unrounded) emma scores of images that already are crops (evaluation of
+    /// crops.jsonl): each image is resized whole ([`identity::push_image`]), one session run.
+    pub fn score_images(&mut self, imgs: &[&Rgb]) -> Result<Vec<f32>> {
+        if imgs.is_empty() {
+            return Ok(vec![]);
+        }
+        let s = &self.spec.id;
+        let threads = std::thread::available_parallelism()
+            .map_or(4, |n| n.get())
+            .min(8);
+        let per = imgs.len().div_ceil(threads).max(1);
+        let parts: Vec<Vec<f32>> = std::thread::scope(|sc| {
+            let jobs: Vec<_> = imgs
+                .chunks(per)
+                .map(|chunk| {
+                    sc.spawn(move || {
+                        let mut v = vec![];
+                        for img in chunk {
+                            identity::push_image(&mut v, img, s);
+                        }
+                        v
+                    })
+                })
+                .collect();
+            jobs.into_iter()
+                .map(|j| j.join().unwrap_or_default())
+                .collect()
+        });
+        let x: Vec<f32> = parts.concat();
+        ensure!(
+            x.len() == imgs.len() * 3 * s.size * s.size,
+            "identity input preparation failed"
+        );
+        self.score_tensor(x, imgs.len())
+    }
+
+    /// Raw emma scores for `n` already normalised CHW crops (`identity::push_crop` /
+    /// `identity::push_image` output, concatenated).
+    pub fn score_tensor(&mut self, x: Vec<f32>, n: usize) -> Result<Vec<f32>> {
+        let s = &self.spec.id;
+        ensure!(
+            x.len() == n * 3 * s.size * s.size,
+            "identity input has {} values for {n} crops of {}x{}",
+            x.len(),
+            s.size,
+            s.size
+        );
+        if n == 0 {
+            return Ok(vec![]);
+        }
+        let input = Tensor::from_array((vec![n as i64, 3, s.size as i64, s.size as i64], x))?;
         let out = self
             .id
             .session
@@ -266,15 +407,11 @@ impl Models {
             .try_extract_tensor::<f32>()
             .context("identity output")?;
         ensure!(
-            scores.len() == at.len(),
-            "identity returned {} scores for {} crops",
-            scores.len(),
-            at.len()
+            scores.len() == n,
+            "identity returned {} scores for {n} crops",
+            scores.len()
         );
-        for (&(fi, di), &v) in at.iter().zip(scores) {
-            dets[fi][di].emma_score = Some(round_py(v as f64, s.score_decimals));
-        }
-        Ok(at.len())
+        Ok(scores.to_vec())
     }
 
     /// final_tier
@@ -332,20 +469,39 @@ impl Models {
     }
 
     /// The debug clip: every frame of `src` through the pipeline into `dst` (H.264, one output
-    /// frame per source frame at the container rate, like infer.py). `on_frame` sees each result (and the masks).
+    /// frame per source frame, like infer.py, at the measured frame rate). `on_frame` sees each result (and the masks).
     pub fn annotate(
         &mut self,
         src: &Path,
         dst: &Path,
         highlight: bool,
+        on_frame: impl FnMut(usize, &[Det], Option<&[Option<Vec<bool>>]>),
+    ) -> Result<Timings> {
+        self.annotate_window(src, dst, highlight, 0.0, &|| f64::INFINITY, on_frame)
+    }
+
+    /// [`Models::annotate`] on the part of `src` from `start` seconds: `dst` starts there (its
+    /// frame k at k / the measured frame rate, [`video::measured_rate`]) and ends before the first frame at or past `until()` seconds
+    /// (from `start`). `until` is asked again for every frame, so a caller that learns later how
+    /// much will be used can stop the work early; it should only ever shrink.
+    pub fn annotate_window(
+        &mut self,
+        src: &Path,
+        dst: &Path,
+        highlight: bool,
+        start: f64,
+        until: &(dyn Fn() -> f64 + Sync),
         mut on_frame: impl FnMut(usize, &[Det], Option<&[Option<Vec<bool>>]>),
     ) -> Result<Timings> {
         let t0 = Instant::now();
         let mut t = Timings::default();
-        let mut dec =
-            video::Decoder::open(src).with_context(|| format!("decoding {}", src.display()))?;
+        let mut dec = video::Decoder::open_at(src, start)
+            .with_context(|| format!("decoding {}", src.display()))?;
         let info = dec.info;
-        let enc = video::Encoder::create(dst, info.width, info.height, info.fps)?;
+        // dst runs at the measured rate so that its timeline is the source's (avg_frame_rate
+        // can be the grid of a camera that drops frames); the tracker keeps cv2's fps
+        let rate = video::measured_rate(src, start)?.unwrap_or(info.fps);
+        let enc = video::Encoder::create(dst, info.width, info.height, rate)?;
         let mut tracker = Tracker::new(&self.spec.tracker, info.fps);
         let sam_before = self.sam.as_ref().map(|s| s.stages).unwrap_or_default();
         let spec = self.spec.clone();
@@ -358,7 +514,10 @@ impl Models {
             std::thread::scope(|sc| -> Result<(usize, (Duration, Duration, Duration))> {
                 let reader = sc.spawn(move || {
                     let mut busy = Duration::ZERO;
-                    loop {
+                    for k in 0usize.. {
+                        if k as f64 / rate >= until() {
+                            break;
+                        }
                         let s = Instant::now();
                         let f = dec.next_frame();
                         busy += s.elapsed();

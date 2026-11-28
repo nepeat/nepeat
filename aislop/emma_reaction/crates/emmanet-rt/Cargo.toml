@@ -16,7 +16,7 @@ anyhow = "1"
 # load-dynamic: libonnxruntime.so is dlopen'ed at run time (ORT_DYLIB_PATH or --ort),
 # so a missing/broken ONNX Runtime only disables inference instead of the whole binary.
 # api-27 = the ONNX Runtime 1.27 ABI that nixpkgs ships.
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "cuda", "api-27", "half"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "cuda", "tensorrt", "api-27", "half"] }
 half = "2"
 png = "0.18"
 serde = { version = "1", features = ["derive"] }

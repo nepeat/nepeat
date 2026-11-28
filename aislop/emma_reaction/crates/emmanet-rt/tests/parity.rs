@@ -2,14 +2,16 @@
 //!
 //! Skipped (with a message) when the ONNX directory is absent. EMMANET_ONNX_DIR overrides the
 //! default ../../../emmanet/data/onnx; EMMANET_RT_CPU=1 runs on the CPU; EMMANET_RT_DET=fp32
-//! uses det_v2.onnx instead of the FP16 detector. The measured
+//! uses det_v2.onnx instead of the FP16 detector; EMMANET_RT_SAM=fp16 the FP16 SAM encoder;
+//! EMMANET_RT_ID=fp16 the FP16 identity graph;
+//! EMMANET_RT_TRT_CACHE=DIR runs the SAM encoder on TensorRT (engines cached in DIR). The measured
 //! distributions are printed (cargo test -- --nocapture) and written to
 //! $CARGO_TARGET_TMPDIR/parity.json.
 #![forbid(unsafe_code)]
 
 use anyhow::{Context, Result};
 use emmanet_rt::{
-    Models,
+    Choice, Models,
     detect::Det,
     engine::{Device, Options},
     pngio,
@@ -118,16 +120,23 @@ fn parity() -> Result<()> {
     } else {
         Device::Cuda(0)
     };
-    let det_fp16 = std::env::var("EMMANET_RT_DET").map_or(true, |v| v != "fp32");
-    let mut m = Models::load_with(
+    let choice = Choice {
+        sam: true,
+        det_fp16: std::env::var("EMMANET_RT_DET").map_or(true, |v| v != "fp32"),
+        sam_fp16: std::env::var("EMMANET_RT_SAM").is_ok_and(|v| v == "fp16"),
+        id_fp16: std::env::var("EMMANET_RT_ID").is_ok_and(|v| v == "fp16"),
+        trt_cache: std::env::var_os("EMMANET_RT_TRT_CACHE")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from),
+    };
+    let mut m = Models::load_choice(
         &dir,
         None,
         &Options {
             device,
             ..Options::default()
         },
-        true,
-        det_fp16,
+        &choice,
     )?;
     let fx = dir.join("fixtures");
     let index: Value = serde_json::from_str(&std::fs::read_to_string(fx.join("index.json"))?)?;
@@ -294,6 +303,9 @@ fn parity() -> Result<()> {
     let report = json!({
         "device": m.device().to_string(),
         "detector": m.det.path.display().to_string(),
+        "identity": m.id.path.display().to_string(),
+        "sam_encoder": m.sam.as_ref().map(|s| s.encoder.path.display().to_string()),
+        "sam_encoder_placement": m.sam.as_ref().map(|s| s.encoder.summary()),
         "spec": m.spec.version,
         "frames": {
             "n": n_frames, "python_boxes_missing": missing, "rust_extra_boxes": extra,
