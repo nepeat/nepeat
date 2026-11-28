@@ -1,0 +1,9 @@
+/data/
+/runs/
+/result*
+.env
+.env.*
+__pycache__/
+*.pt
+*.onnx
+.venv/
