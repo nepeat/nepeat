@@ -12,8 +12,9 @@ Boxes animals in images and video with three nested labels: **animal ⊃ cat ⊃
 Data lives in `data/` (gitignored) and code lives in `emmanet/` (Python) and `rust/` (Rust). The data from
 the NVR and from the owner's photos stays on this machine. Identity training and all evaluation are Rust
 (`rust/train-id`, `rust/eval`, see rust/README.md); `emmanet/identity.py` only loads and runs identity
-checkpoints for infer.py, curate.py and the ONNX export. Detector training and its report are still Python
-(`train_det.py`, `eval_det.py`).
+checkpoints for infer.py, curate.py and the ONNX export. Detector training is Rust too
+(`rust/train-det`), scored with `emmanet-eval det`. What remains Python: the dataset tools (fetchers,
+curation, dataset builder), the ONNX exporter and the old annotator used for contact sheets.
 
 ## Environment
 
@@ -48,11 +49,8 @@ python -m emmanet.autolabel data/manifests/emma_pet.jsonl data/manifests/protect
 python -m emmanet.build_dataset --name v1 [--lookalike-rules lookalikes.json]
 #    -> data/datasets/v1/{det/data.yaml, id/crops.jsonl, manifests/{train,val,test}.jsonl, stats.json}
 
-# 3. train the detector -> data/weights/det_v2.pt
-python -m emmanet.train_det --data data/datasets/v1/det/data.yaml --name v1
-
-# 4. detector report on the held-out split -> runs/det_eval/v1/report_test_640.{json,md}
-python -m emmanet.eval_det --weights data/weights/det_v2.pt --name v1
+# 3. train the detector and 4. score it on the held-out split: Rust, see rust/README.md
+#    (train-det train / export, then emmanet-eval det predict / report)
 
 # 5. use it: images, directories, videos -> annotated copies + detections.jsonl
 python -m emmanet.infer some.jpg some_dir/ clip.mp4 --out runs/infer/x
@@ -236,7 +234,6 @@ python -m emmanet.onnx_ref check --no-tf32 --det-onnx det_v2_fp16.onnx   # varia
   Look-alikes are oversampled and trained toward a mid-high target score (strong 0.65, near 0.40 in
   the recipe of rust/train-id). Other non-Emma cats get soft targets that rise with how Emma-like the
   pretrained backbone finds them, so training never pushes look-alikes to 0 %.
-- **Detector size.** `train_det` defaults to yolo11m at 640 px, batch 32, with AMP. For small cats in
-  wide NVR frames use `--imgsz 960 --batch 16`.
+- **Detector size.** yolo11m at 640 px, batch 16, mixed precision (the recipe is fixed in rust/train-det).
 - **Video in infer.** A small IoU tracker smooths the emma decision over each track's last
   `--smooth` frames.
