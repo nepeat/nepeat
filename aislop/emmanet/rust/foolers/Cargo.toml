@@ -1,0 +1,23 @@
+[package]
+name = "emmanet-foolers"
+description = "emmanet fooler mining: open-licence cat image fetchers (Openverse, Tenor), detector + identity scoring, contact sheets, manifest and split proposal"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "foolers"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+emmanet-rt = { path = "../../../emma_reaction/crates/emmanet-rt" }
+emmanet-eval = { path = "../eval" }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+rayon = "1"
+# libjpeg-turbo (pkg-config): crops are saved like Pillow saves them
+turbojpeg = { version = "1.5", default-features = false, features = ["pkg-config"] }
+sha1_smol = "1"
+# blocking HTTP with rustls (ring) and webpki roots: no system TLS, no async runtime
+ureq = "3"

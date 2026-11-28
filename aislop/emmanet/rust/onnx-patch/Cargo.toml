@@ -1,0 +1,12 @@
+[package]
+name = "onnx-patch"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+common = { path = "../common" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-27"] }

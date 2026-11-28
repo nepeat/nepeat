@@ -1,0 +1,20 @@
+[package]
+name = "common"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+png.workspace = true
+half.workspace = true
+safetensors.workspace = true
+# the PyTorch .pt (zip + pickle) reader, CPU only
+candle-core = { version = "0.11.1", default-features = false }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
+
+[[bin]]
+name = "pt2st"
+path = "src/bin/pt2st.rs"

@@ -106,17 +106,18 @@ def read_gt(img: str):
     return np.array([int(r[0]) for r in rows], int), np.array([[float(v) for v in r[1:5]] for r in rows]).reshape(-1, 4)
 
 
-def predict(weights: str, images: list[str], imgsz: int, out: Path, device: str, batch: int):
+def predict(weights: str, images: list[str], imgsz: int, out: Path, device: str, batch: int, nms_head: bool = False):
     from ultralytics import YOLO
     m = YOLO(weights)
     names = {int(k): v for k, v in m.names.items()}
     stock = not (len(names) == 2 and set(names.values()) == set(L.DET_NAMES))
     classes = sorted(L.COCO_ANIMALS) + [77] if stock else None
+    kw = {"end2end": False} if nms_head else {}   # YOLO26/v10: one2many head + NMS instead of the NMS-free one2one head
     with open(out, "w") as f:
         for i in range(0, len(images), batch):
             chunk = images[i:i + batch]
             for img, r in zip(chunk, m.predict(chunk, imgsz=imgsz, conf=0.001, iou=0.7, max_det=300, half=True,
-                                               device=device, verbose=False, classes=classes)):
+                                               device=device, verbose=False, classes=classes, **kw)):
                 h, w = r.orig_shape
                 dets = []
                 for xy, c, s in zip(r.boxes.xyxy.tolist(), r.boxes.cls.int().tolist(), r.boxes.conf.tolist()):
@@ -387,6 +388,9 @@ def main(argv=None) -> int:
                     help="write <weights>.json = {conf, imgsz, ...} (the operating point infer.py reads); pick it on val")
     ap.add_argument("--device", default="0")
     ap.add_argument("--batch", type=int, default=16)
+    ap.add_argument("--nms-head", action="store_true",
+                    help="end2end models (YOLO26): predict with the one2many head + NMS (end2end=False) instead of the "
+                         "NMS-free one2one head; its ONNX output layout equals YOLO11's")
     ap.add_argument("--review", action="store_true",
                     help="contact sheets of the background images that fire at the operating conf (review/)")
     a = ap.parse_args(argv)
@@ -395,7 +399,7 @@ def main(argv=None) -> int:
     images = [l for l in (Path(a.lists) / f"{a.split}.txt").read_text().split() if l]
     pf = out / f"preds_{a.split}_{a.imgsz}.jsonl"
     if a.redo or not pf.exists():
-        predict(a.weights, images, a.imgsz, pf, a.device, a.batch)
+        predict(a.weights, images, a.imgsz, pf, a.device, a.batch, a.nms_head)
     conf = a.conf
     side = Path(a.weights).with_suffix(".json")
     if conf is None and side.exists():

@@ -21,7 +21,7 @@ Clip: fixtures/clip/
         f<frame>_input.png / f<frame>_annotated.png   decoded input and annotated output at a few timestamps
 fixtures/index.json lists everything.
 
-The capture hooks wrap functions (build_dataset.crop_box, train_id.score_pils, Highlighter.paint/its SAM
+The capture hooks wrap functions (build_dataset.crop_box, identity.score_pils, Highlighter.paint/its SAM
 predict, infer.draw) without changing what they compute.
 """
 from __future__ import annotations
@@ -105,9 +105,9 @@ class Capture:
     """Records crops (unrounded box + PIL crop), raw identity scores and SAM results while infer runs."""
 
     def __init__(self, pipe: I.Pipeline, hl: I.Highlighter):
-        from . import build_dataset, train_id
+        from . import build_dataset, identity
         self.crops, self.scores, self.sam = [], [], []
-        orig_crop, orig_score = build_dataset.crop_box, train_id.score_pils
+        orig_crop, orig_score = build_dataset.crop_box, identity.score_pils
 
         def crop_box(img, xyxy, *a, **k):
             c = orig_crop(img, xyxy, *a, **k)
@@ -119,7 +119,7 @@ class Capture:
             self.scores.extend(float(v) for v in s)
             return s
 
-        build_dataset.crop_box, train_id.score_pils = crop_box, score_pils
+        build_dataset.crop_box, identity.score_pils = crop_box, score_pils
         orig_predict = hl.model.predict
 
         def predict(frame, bboxes=None, **k):
@@ -169,7 +169,7 @@ def frame_record(cap: Capture, dets: list[dict], fr, fdir: Path, prefix: str, ma
         xy, c = cap.crops[j]
         rec["dets"][i]["xyxy_unrounded"] = xy
         rec["dets"][i]["emma_score_raw"] = cap.scores[j]
-        from .train_id import crop_rect
+        from .identity import crop_rect
         rec["dets"][i]["crop_rect"] = list(crop_rect(xy, fr.shape[1], fr.shape[0]))
         if extras:
             save_rgb_png(fdir / f"{prefix}crop_{i}.png", crop_224(c, id_size))

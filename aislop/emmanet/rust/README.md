@@ -1,0 +1,163 @@
+# emmanet/rust: identity training in Rust (tch / libtorch), ONNX patching, evaluation
+
+The identity model (DINOv2 ViT-B/14 + Emma prototype head) is trained in Rust by `train-id`, written
+into a copy of the shipped ONNX graph and scored through the Rust runtime (emmanet-rt), with no
+Python in the loop. Measured on this machine (RTX 3090) on 2026-11-28 while a YOLO training run and
+an evaluation agent shared the GPU (95-100 % utilisation the whole time): all speeds are relative,
+Rust and PyTorch were run back to back.
+
+## Layout
+
+| path | what |
+|---|---|
+| `flake.nix` | one dev shell: cargo/rustc, libtorch 2.15 (nixpkgs' CUDA torch), libjpeg-turbo, onnxruntime 1.27.1 |
+| `train-id/` | identity training, candidate export, the equivalence dump, a speed bench (one binary) |
+| `onnx-patch/` | lib + CLI: writes new weights into an existing ONNX graph (same-length raw_data overwrite at the protobuf wire level; the weight-to-initializer plan is discovered from the base checkpoint). Reads .pt and .safetensors |
+| `common/` | pure-Rust PyTorch checkpoint reader (zip + pickle), safetensors in/out, identity fixtures, VRAM sampler. Binary `pt2st`: .pt -> .safetensors |
+| `eval/` | `emmanet-eval`: identity buckets + owner criteria, evaluate.py's causal shortcut checks (`id --causal`, `empty`), detector mAP (eval_det.py), end to end |
+| `data-bench/` | CPU throughput of the identity-crop and detector-mosaic input pipelines (spike) |
+| `reference/` | the PyTorch side of the measurements (`ref_torch.py`, `ref_det.py`); they run in `../`'s Python shell and go away with the Python. `ref_train_id.py` was deleted with train_id.py (its numbers stay below) |
+
+## train-id
+
+The plain recipe of `train_id.py`, as v3-plain / v3-plain-s1 ran it (the v2b recipe, i.e. what
+produced the shipped model): timm's pretrained DINOv2 ViT-B/14 at 224 px (CLS token), last 4 blocks +
+final norm tuned; MLP head -> L2-normalised 256-d embedding; logit = clamp(scale, 1, 40) * max_k
+cos(emb, proto_k) + bias with 4 prototypes initialised from Emma crops; graded soft targets by bucket
+(Emma 0.97, strong 0.65, near 0.40, different 0.03, other cats 0.03..0.25 by their frozen-backbone
+rank); bucket-share sampling with 1/sqrt(group size) weights (other/strong keeps dataset v2's draws per unit of group mass: a crop list with more strong look-alikes than v2 widens that share in proportion, `STRONG_MASS_V2` in data.rs; factor 1 on v2); context swap (p 0.5) onto home clean
+plates, empty Tapo frames or COCO backgrounds; 2000 empty-scene rows (target 0.02); Degrade (low-res,
+JPEG), RandomResizedCrop, flip, ColorJitter (no hue), grayscale, blur, rotation, erasing; AdamW
+(head 1e-3, backbone 2e-5, wd 0.05), warm-up + cosine, grad-norm clip 1.0; batch 64, 10 x 12288
+samples; bf16 by explicit casts that reproduce torch.autocast (bf16 matmuls/attention/cosine, fp32
+residual stream, layer norms and normalisations); best epoch by bucket-balanced val BCE;
+temperature (exact 1-D minimum) and threshold (train_id.choose_threshold) on val. The recipe numbers
+are constants; the only flags are seed, threads and (for smoke tests) epochs / samples.
+
+Left out on purpose (tested as noise, or not part of the plain recipe): the IR look, low-light and
+low-res extras (and the IR branch of the context patch they feed), the cross-validation hold-out,
+backbone / pooling / size flags, every hyperparameter flag, plots, out-of-fold dumps, copying into
+data/weights.
+
+Pretrained weights: timm's own `model.safetensors` for vit_base_patch14_dinov2.lvd142m from the HF
+cache (`data/cache/hf/hub/models--timm--vit_base_patch14_dinov2.lvd142m/snapshots/*/model.safetensors`).
+It is already safetensors, so no pt2st conversion is needed; the 37x37 position grid is resampled
+to 16x16 on load exactly as timm does (libtorch's antialiased bicubic). Clean plates are rebuilt by
+Rust into `data/cache/id_ctx_rs/plates/` (gitignored), the frame sizes come from the manifests.
+
+Outputs: `runs/id/NAME/` (`model.safetensors` with T / threshold / best epoch in the metadata,
+`calibration.json`, `metrics.json` with history and timing, `val_scores.jsonl`, `targets.jsonl`);
+`train-id export` writes `data/onnx-candidates/NAME/`: `id_NAME.onnx` (a patched copy of
+`data/onnx/id_v2b.onnx`), its own `spec.json` (identity.onnx, emma_threshold, calibration_baked),
+`calibration.json` and relative links to the other shipped graphs. `data/onnx` is only read.
+
+## Commands (exact)
+
+From `aislop/emmanet/rust`, inside the dev shell (`git add -N flake.nix flake.lock` once: Nix only
+sees tracked files). Wrap long runs in
+`XDG_RUNTIME_DIR=/run/user/1001 systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 --`.
+
+~~~sh
+nix develop --accept-flake-config -c cargo build --release --workspace
+B=./target/release
+C=../data/datasets/v2/id/crops.jsonl
+# train (10 epochs, ~10-13 min here), export the candidate, score it
+nix develop --accept-flake-config -c sh -c "$B/train-id train --crops $C --name rs-plain-s0 --seed 0 --threads 12 > ../runs/id/rs-plain-s0.log 2>&1"
+nix develop --accept-flake-config -c $B/train-id export --run ../runs/id/rs-plain-s0 --name rs-plain-s0
+M=../data/onnx-candidates/rs-plain-s0
+for s in test test_v2_extra; do
+  nix develop --accept-flake-config -c $B/emmanet-eval id --split $s --models $M --out ../runs/id/rs-plain-s0/eval_$s --gpu-mem 2048
+done
+nix develop --accept-flake-config -c $B/emmanet-eval empty --split test --models $M --gpu-mem 2048   # empty home scenes, gate max < 0.15
+# the causal shortcut checks (evaluate.py --causal): report_id.json "causal", report_id.md, causal_trace.json
+nix develop --accept-flake-config -c $B/emmanet-eval id --split test --models $M --out ../runs/id/rs-plain-s0/eval_test --causal --gpu-mem 2048
+# train-id equiv still writes the equivalence inputs; their Python reader (ref_train_id.py) went with train_id.py
+nix develop --accept-flake-config -c $B/train-id equiv --crops $C --out ../data/tmp/rust-train/equiv
+nix develop --accept-flake-config -c $B/train-id bench --crops $C --n 8192 --threads 12   # pipelines alone, GPU alone
+~~~
+
+## Equivalence with train_id.py
+
+| check | result |
+|---|---|
+| soft targets, all 35,812 train + val crops (each side's own frozen-backbone bf16 pass) | max abs diff 3.3e-5 (32 rows > 1e-6, all other/other rank ties); teacher cosine max diff 1.5e-6 |
+| sampler weights, 31,446 train + 2,000 empty rows | max relative diff 2e-14; bucket shares equal to 1.5e-15 |
+| one real batch (first 64 train crops, eval transform, each side decodes and resizes) | input max abs diff 7.2e-7 |
+| same initial weights, fp32 (TF32 off): logits / losses of 3 AdamW steps (2 groups, clip, schedule) | logits 1.5e-5; losses .1691336/.1634665/.1545851 (Python) vs .1691336/.1634666/.1545852: max 7.5e-8 |
+| same, mixed bf16 vs torch.autocast | losses within 1.5e-4; logits differ by whole bf16 steps of the cosine (21/64 bit-equal, median one step), i.e. bf16 rounding of tiny upstream differences |
+| augmented training tensors, 8192 sampler draws (ref augstats vs bench) | channel means within 0.011 (normalised units), stds within 0.005, per-sample std 1.0026 vs 0.9996, mean abs gradient 0.0993 vs 0.0990 |
+| patched candidate graph (ORT CPU) vs the tch fp32 model, 52 fixture crops | max abs score diff 7.5e-7 / 1.1e-6 / 1.1e-6 (seeds 0 / 1 / 2) |
+| emmanet-eval vs Python evaluate on the shipped v2b graph, test split | bucket stats within 0.0067 (fp32 vs bf16), same recall and owner checks |
+| the empty-scene check (then `train-id empty`, now `emmanet-eval empty`), Python sample, on v3-plain's weights vs Python's causal check | Tapo max 0.0257 vs 0.0260, plate day 0.126 vs 0.124, plate IR 0.0347 vs 0.0356 |
+| `emmanet-eval id --causal` vs evaluate.causal_checks on id_v2b, test split, both through id_v2b.onnx (ORT CUDA fp32, TF32 off; Python's score_pils swapped for onnxruntime) | same 10 bucket shuffles, same 433 COCO picks, 203 score calls / 9,910 crops with bit-identical 224 px inputs (sha1) and identical scores; all 336 numbers equal (max diff 0). Against the bf16 torch report (runs/id/v4_bakeoff/v2b/eval_test): 11 of ~300 values differ by more than 0.01 (max 0.030, all max / p95 / one-crop statistics) |
+
+Train / val loss curves track the Python runs (seed 0: train .3088 .2799 .2720 ... vs .3101 .2807
+.2713 ...; best val BCE .2725 vs .2710, both at epoch 6; seed 1: .2712 vs .2762, both epoch 6).
+
+## Gate (dataset v2 test and test_v2_extra; scored by emmanet-eval on ORT fp32)
+
+The Python checkpoints were patched into the same graph and scored by the same runtime, so every
+row below is like for like. Pairs are test / test_v2_extra. Empty scenes: evaluate.py's own sample
+(random.Random(0) shuffle, first 60 per bucket, reproduced); "all" = every Emma crop of the bucket.
+
+| model | thr (val) | Emma recall | strong median | strong max | near median | different median | different p95 | homecam p95 | empty max (sample / all) | AUROC Emma vs strong | misses |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Python v3-plain (s0) | 0.833 | 0.993 | 0.647 / 0.635 | 0.700 / 0.706 | 0.391 / 0.390 | 0.041 / 0.046 | 0.180 / 0.187 | 0.040 | 0.126 / 0.126 | 0.997 / 0.997 | - |
+| Python v3-plain-s1 | 0.818 | 0.998 | 0.577 / 0.559 | 0.648 / 0.677 | 0.360 / 0.354 | 0.036 / 0.044 | 0.176 / 0.203 | 0.037 | 0.040 / 0.419 | 0.998 / 0.998 | different p95 (extra) |
+| Rust rs-plain-s0 | 0.816 | 0.998 | 0.607 / 0.592 | 0.654 / 0.677 | 0.409 / 0.391 | 0.042 / 0.047 | 0.184 / 0.220 | 0.059 | 0.117 / 0.462 | 0.999 / 0.999 | different p95 (extra) |
+| Rust rs-plain-s1 | 0.835 | 0.997 | 0.620 / 0.601 | 0.666 / 0.683 | 0.428 / 0.416 | 0.038 / 0.043 | 0.190 / 0.213 | 0.038 | 0.058 / 0.499 | 0.997 / 0.997 | near median (test), different p95 (extra) |
+| Rust rs-plain-s2 | 0.824 | 0.997 | 0.605 / 0.594 | 0.770 / 0.667 | 0.414 / 0.392 | 0.042 / 0.049 | 0.189 / 0.212 | 0.044 | 0.051 / 0.069 | 0.998 / 0.998 | different p95 (extra) |
+
+Gate items: recall >= 0.99; strong median 0.55-0.68 and none at or above the threshold; near median
+0.33-0.42; different median <= 0.05 and p95 <= 0.20; homecam p95 <= 0.06; empty max < 0.15; AUROC
+Emma vs strong >= 0.995. The owner's three criteria (evaluate.bucket_report) pass on test for every
+row; on test_v2_extra criterion 3 fails exactly where the different-cat p95 exceeds 0.20 (Python s1
+and all three Rust seeds). Across seeds the Rust runs score near look-alikes about 0.03 higher than
+the Python pair (0.41-0.43 vs 0.36-0.39, target 0.40) and the different-cat tail about 0.01-0.02
+higher; with two Python seeds this is not separable from seed noise.
+The "all" empty-scene column has one Tapo background frame / Emma rect pair near 0.4-0.5 for three
+of the five models (Python s1 included); still far below every threshold.
+
+## Speed and memory (same GPU state, back to back)
+
+| | PyTorch (train_id.py / ref_torch.py) | Rust (train-id) |
+|---|---|---|
+| training step, batch 64, bf16 (synthetic batch) | 198 / 201 ms (autocast) | 210 / 209 ms (explicit casts) |
+| one epoch, 192 steps incl. data loading | 47 s (4 workers) | 44-52 s |
+| frozen-backbone soft-target pass, 35,812 crops | 77 s | 68-131 s (273-526 crops/s; GPU-bound, varies with the shared load) |
+| full run, 10 epochs incl. targets and 10 val passes | ~12.3 / ~11.5 min (v3-plain / -s1, file times, the day before) | 10.1 / 11.7 / 12.9 min (seeds 2 / 1 / 0) |
+| peak VRAM | 2.8 GB allocated, 4.0 GB nvidia-smi (step bench) | 3.9 GB nvidia-smi (whole run) |
+
+Where the time goes: the GPU. The Rust input pipeline needs 4.6-5.7 ms of CPU per training sample
+(decode 0.35 ms, context swap + augmentation 4.3 ms) and makes 1,850-2,600 samples/s on 12 threads
+alone, eight times what the GPU consumes; over a whole run the training loop waited 0.03-0.05 s for
+data. The eval pipeline (decode + PIL-exact bicubic) does 11-12k crops/s; val pixels are decoded
+once and cached (8.5-10 s per val pass). The step is ~5 % slower than PyTorch's: libtorch's C++
+AdamW and the grad clip run per tensor (tch exposes no foreach / fused optimizer kernels). The spike's
+all-bf16 residual stream was ~35 % faster than autocast at batch 16 (61 vs 98 ms) but does not
+reproduce autocast's numbers; it is not used.
+
+## Versions and Nix
+
+- tch 0.27.0 / torch-sys 0.27.0 need exactly libtorch 2.15.0: the shell points LIBTORCH_INCLUDE /
+  LIBTORCH_LIB at nixpkgs' `python3Packages.torch` 2.15.0 (CUDA 13.5) `dev` / `lib` outputs
+  (`LIBTORCH_BYPASS_VERSION_CHECK=1`, libtorch on LD_LIBRARY_PATH); same nixpkgs rev as `../flake.nix`,
+  so it comes from cache.nixos-cuda.org. Every torch bump needs the matching tch release.
+- onnxruntime 1.27.1 (CUDA EP) is dlopen'ed via ORT_DYLIB_PATH (ort 2.0.0-rc.15, api-27).
+- libjpeg-turbo through pkg-config (turbojpeg 1.5): the codec Pillow uses, so decoded pixels match.
+
+## The framework spike (2026-11-27, kept for the numbers)
+
+DINOv2 ViT-B on the 52 fixture crops and a fixed training batch; burn and candle were removed.
+
+| | PyTorch 2.15 | tch 0.27 | candle 0.11.1 | burn 0.22.1 |
+|---|---|---|---|---|
+| fp32 forward parity, max abs | ref | 1.9e-7 | 5.2e-7 | 7.4e-5 |
+| fp32 step / bf16 step, batch 16 | 233 / 98 ms | 211 / 61 ms | 756 / 626 ms | 352 / 313 ms |
+| peak VRAM, batch 16 bf16 | 1.8 GB | 2.2 GB | 4.1 GB | 4.0 GB |
+| build under Nix | - | 1m52s | 1m37s | 3m41s after 3 fixes, downloads LLVM at build time |
+
+ONNX patching (onnx-patch): id_v2b.onnx has 187 float initializers, 181 bit-exact copies or
+transposes, 1 derived (normalised prototypes), 5 graph constants, T from the checkpoint; det_v2.onnx
+226 of 231 bit-exact with BatchNorm folded. Input pipelines (data-bench, 4 threads): 2550 identity
+crops/s, 154 detector mosaics/s.

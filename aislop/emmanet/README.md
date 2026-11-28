@@ -9,8 +9,11 @@ Boxes animals in images and video with three nested labels: **animal ⊃ cat ⊃
   score fairly high but clearly lower, and cats that look nothing like her score low.
   A threshold stored in the checkpoint turns `cat` into `emma`.
 
-Data lives in `data/` (gitignored) and code lives in `emmanet/`. The data from the NVR and from
-the owner's photos stays on this machine.
+Data lives in `data/` (gitignored) and code lives in `emmanet/` (Python) and `rust/` (Rust). The data from
+the NVR and from the owner's photos stays on this machine. Identity training and all evaluation are Rust
+(`rust/train-id`, `rust/eval`, see rust/README.md); `emmanet/identity.py` only loads and runs identity
+checkpoints for infer.py, curate.py and the ONNX export. Detector training and its report are still Python
+(`train_det.py`, `eval_det.py`).
 
 ## Environment
 
@@ -45,16 +48,38 @@ python -m emmanet.autolabel data/manifests/emma_pet.jsonl data/manifests/protect
 python -m emmanet.build_dataset --name v1 [--lookalike-rules lookalikes.json]
 #    -> data/datasets/v1/{det/data.yaml, id/crops.jsonl, manifests/{train,val,test}.jsonl, stats.json}
 
-# 3. train
-python -m emmanet.train_det --data data/datasets/v1/det/data.yaml --name v1    # -> data/weights/det_v2.pt
-python -m emmanet.train_id  --crops data/datasets/v1/id/crops.jsonl --name v1  # -> data/weights/id_v2b.pt
+# 3. train the detector -> data/weights/det_v2.pt
+python -m emmanet.train_det --data data/datasets/v1/det/data.yaml --name v1
 
-# 4. held-out evaluation -> runs/eval/v1/report.md (+ report.json, id_curves.png, id_scores.jsonl)
-python -m emmanet.evaluate --dataset data/datasets/v1 --det data/weights/det_v2.pt --id data/weights/id_v2b.pt --name v1
+# 4. detector report on the held-out split -> runs/det_eval/v1/report_test_640.{json,md}
+python -m emmanet.eval_det --weights data/weights/det_v2.pt --name v1
 
 # 5. use it: images, directories, videos -> annotated copies + detections.jsonl
 python -m emmanet.infer some.jpg some_dir/ clip.mp4 --out runs/infer/x
 ```
+
+Identity training and the identity / end-to-end evaluation run in the Rust dev shell of `rust/` (rust/README.md has
+the recipe, the equivalence measurements and the gate):
+
+```sh
+cd rust
+nix develop --accept-flake-config -c cargo build --release --workspace
+B=./target/release C=../data/datasets/v2/id/crops.jsonl
+# train (the plain v2b recipe) -> runs/id/NAME/, then patch the weights into a copy of the shipped graph
+nix develop --accept-flake-config -c $B/train-id train --crops $C --name NAME --seed 0 --threads 12
+nix develop --accept-flake-config -c $B/train-id export --run ../runs/id/NAME --name NAME   # -> data/onnx-candidates/NAME/
+M=../data/onnx-candidates/NAME        # or ../data/onnx for the shipped models
+# identity on the held-out crops: buckets, owner criteria, tags (+ --causal: evaluate.py's causal shortcut checks:
+# pasted not-Emma cats, empty scenes, clean plate, grey / COCO background, crop pad, occlusion sweep)
+nix develop --accept-flake-config -c $B/emmanet-eval id --split test --models $M --out ../runs/id/NAME/eval_test --causal
+nix develop --accept-flake-config -c $B/emmanet-eval id --split test_v2_extra --models $M --out ../runs/id/NAME/eval_test_v2_extra
+nix develop --accept-flake-config -c $B/emmanet-eval empty --split test --models $M   # empty home scenes, gate: max < 0.15
+# end to end (detector + identity tiers on the test images)
+nix develop --accept-flake-config -c $B/emmanet-eval e2e --split test --models $M --out ../runs/eval/NAME
+```
+The causal checks write numbers only (report_id.json `causal`, report_id.md, and causal_trace.json with every
+scored crop: its source ids, the sha1 of its 224 px input and its score); the Python version's contact sheets,
+clean-plate JPEGs, histograms and occlusion figure are not produced.
 
 ## Curation (dataset v1)
 
@@ -156,8 +181,8 @@ python -m emmanet.build_dataset --name v2 --max-per-group 0 --freeze-from data/d
   across frozen splits. A new record that lands in a frozen test group is dropped. New groups fill train:val 8:1 per stratum.
   splits.json only gains keys (asserted).
 - `test_v2_extra`: records carry `meta.holdout`; they appear in `manifests/test_v2_extra.jsonl`, `det/images/test_v2_extra`
-  and in crops.jsonl with `split: "test_v2_extra"`. train_id ignores them. Score them with
-  `python -m emmanet.evaluate --dataset data/datasets/v2 --split test_v2_extra --skip det,e2e ...`.
+  and in crops.jsonl with `split: "test_v2_extra"`. Identity training ignores them. Score them with
+  `emmanet-eval id --split test_v2_extra ...` (rust/eval; the split's not-Emma crops are compared with the test Emma crops).
 - New crops.jsonl fields: `lookalike_tier_v1` (v1 tier of the same crop, for like-for-like v1/v2 buckets), `fluffy_light`
   (white / cream / grey long-hair confuser tag), `mono_p` (CLIP P greyscale/IR), `promoted`, `v2_new`.
 
@@ -208,8 +233,8 @@ python -m emmanet.onnx_ref check --no-tf32 --det-onnx det_v2_fp16.onnx   # varia
   cats (outdoor NVR cameras, for example) must not label frames `emma` unless Emma is the only cat in them.
 - **Look-alikes.** A cat counts as a look-alike when its record has `lookalike: true`, or when it
   matches `--lookalike-rules` (JSON `{"breeds": [...], "coats": [...], "coat_substrings": [...]}`).
-  Look-alikes are oversampled and trained toward a mid-high target score
-  (`--lookalike-target`). Other non-Emma cats get soft targets that rise with how Emma-like the
+  Look-alikes are oversampled and trained toward a mid-high target score (strong 0.65, near 0.40 in
+  the recipe of rust/train-id). Other non-Emma cats get soft targets that rise with how Emma-like the
   pretrained backbone finds them, so training never pushes look-alikes to 0 %.
 - **Detector size.** `train_det` defaults to yolo11m at 640 px, batch 32, with AMP. For small cats in
   wide NVR frames use `--imgsz 960 --batch 16`.
