@@ -1,7 +1,7 @@
 //! ONNX Runtime: one process-wide environment, sessions on CUDA (or CPU), and proof of
 //! where the nodes ran (ORT's own node-placement log, captured per session).
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use ort::{
     environment::Environment,
     ep,
@@ -33,6 +33,8 @@ static ENV: OnceLock<std::result::Result<Environment, String>> = OnceLock::new()
 // ORT's VERBOSE lines about node placement, collected while a session is created.
 static PLACEMENT: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static QUIET: OnceLock<bool> = OnceLock::new();
+// the library the environment was loaded from (part of the TensorRT engine cache key)
+static LOADED: OnceLock<PathBuf> = OnceLock::new();
 
 /// The ONNX Runtime shared library: `explicit`, else $ORT_DYLIB_PATH, else the loader's search path.
 pub fn dylib_path(explicit: Option<&Path>) -> PathBuf {
@@ -64,6 +66,7 @@ fn logger(level: LogLevel, category: &str, _id: &str, location: &str, message: &
 pub fn environment(dylib: Option<&Path>) -> Result<Environment> {
     let made = ENV.get_or_init(|| {
         let path = dylib_path(dylib);
+        let _ = LOADED.set(path.canonicalize().unwrap_or_else(|_| path.clone()));
         let builder = ort::init_from(&path)
             .map_err(|e| format!("loading ONNX Runtime from {}: {e}", path.display()))?;
         builder
@@ -212,6 +215,59 @@ static CREATING: Mutex<()> = Mutex::new(());
 
 /// Open `path` on `opts.device`. With CUDA the EP must register (no silent CPU fallback).
 pub fn open(env: &Environment, path: &Path, opts: &Options) -> Result<Model> {
+    open_inner(env, path, opts, None)
+}
+
+/// [`open`] with ONNX Runtime's TensorRT execution provider in front of CUDA (CUDA takes what
+/// TensorRT does not). The engine is built on the first open (minutes for a large graph) and
+/// cached in a directory under `cache` named after the model and keyed by the ONNX Runtime
+/// library (its store path changes with ORT, TensorRT and CUDA) and the model file (path, size,
+/// mtime), so any of those changing builds afresh; older directories of the same model are
+/// removed. TensorRT >= 11 builds strongly typed: an FP32 graph runs in FP32/TF32, an FP16 graph
+/// in FP16. Needs CUDA.
+pub fn open_trt(env: &Environment, path: &Path, opts: &Options, cache: &Path) -> Result<Model> {
+    ensure!(
+        matches!(opts.device, Device::Cuda(_)),
+        "TensorRT needs a CUDA device"
+    );
+    let dir = trt_cache_dir(cache, path)?;
+    open_inner(env, path, opts, Some(&dir))
+}
+
+fn trt_cache_dir(root: &Path, model: &Path) -> Result<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let meta = std::fs::metadata(model).with_context(|| format!("reading {}", model.display()))?;
+    let mut h = std::hash::DefaultHasher::new();
+    LOADED.get().hash(&mut h);
+    model.canonicalize().ok().hash(&mut h);
+    meta.len().hash(&mut h);
+    meta.modified().ok().hash(&mut h);
+    let stem = model
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("model");
+    let name = format!("{stem}-{:016x}", h.finish());
+    let dir = root.join(&name);
+    if !dir.is_dir() {
+        // engines of an older library or model file: never read again
+        if let Ok(entries) = std::fs::read_dir(root) {
+            for e in entries.flatten() {
+                let n = e.file_name();
+                let n = n.to_string_lossy();
+                if n.strip_prefix(stem)
+                    .is_some_and(|r| r.len() == 17 && r.starts_with('-'))
+                {
+                    let _ = std::fs::remove_dir_all(e.path());
+                }
+            }
+        }
+        std::fs::create_dir_all(&dir)
+            .with_context(|| format!("creating TensorRT cache {}", dir.display()))?;
+    }
+    Ok(dir)
+}
+
+fn open_inner(env: &Environment, path: &Path, opts: &Options, trt: Option<&Path>) -> Result<Model> {
     if !path.is_file() {
         bail!("model {} does not exist", path.display());
     }
@@ -245,12 +301,32 @@ pub fn open(env: &Environment, path: &Path, opts: &Options) -> Result<Model> {
             if opts.gpu_mem_limit > 0 || opts.shrink_arena {
                 cuda = cuda.with_arena_extend_strategy(ep::ArenaExtendStrategy::SameAsRequested);
             }
+            let mut eps = vec![];
+            if let Some(dir) = trt {
+                let dir = dir.to_string_lossy();
+                eps.push(
+                    ep::TensorRT::default()
+                        .with_device_id(id)
+                        .with_engine_cache(true)
+                        .with_engine_cache_path(&dir)
+                        .with_timing_cache(true)
+                        .with_timing_cache_path(&dir)
+                        .build()
+                        .error_on_failure(),
+                );
+            }
+            eps.push(cuda.build().error_on_failure());
             b = b
-                .with_execution_providers([cuda.build().error_on_failure()])
+                .with_execution_providers(eps)
                 .map_err(|e| anyhow!("{e}"))
                 .with_context(|| {
                     format!(
-                        "registering the CUDA execution provider for {}",
+                        "registering the {} execution provider for {}",
+                        if trt.is_some() {
+                            "TensorRT + CUDA"
+                        } else {
+                            "CUDA"
+                        },
                         path.display()
                     )
                 })?;

@@ -53,6 +53,22 @@ startup, keeps them warm and draws each debug clip in process (one clip at a tim
 blocking thread). After a clip the unused GPU arena is handed back; the loaded sessions keep
 about 1.1 GB of VRAM while idle. `EMMA_DEBUG_DET=fp32` picks `det_v2.onnx` instead of the
 default FP16 detector (`det_v2_fp16.onnx`, which matches infer.py's FP16 boxes more closely).
+Only the shown part is drawn: from the clip's start, and the drawing stops at the length the
+reaction chose as soon as it is known, so `debug.mp4` starts at the clip and the WebP pieces read
+it from 0. It runs at the footage's measured frame rate (MPEG-TS segments of a camera that drops
+frames on a 24 fps grid say 24 where there are 20), so the debug clip keeps the reaction's timeline.
+
+Faster engines, off by default (spec 0.4.0's optional graphs; each passes the parity test):
+`EMMA_DEBUG_SAM=fp16` loads the FP16 SAM encoder, `EMMA_DEBUG_ID=fp16` the FP16 identity graph,
+and `EMMA_DEBUG_TRT_CACHE=DIR` runs the SAM encoder on ONNX Runtime's TensorRT execution provider
+with its engine cached in `DIR` (a state directory such as `~/.cache/live-emma-reaction/trt`, not
+the repository). Together they make the debug drawing about 3-4x faster on a shared GPU and cut its
+peak VRAM from ~5.8 GB to ~2.0 GB (idle ~1.2 GB). TensorRT 11 builds strongly typed, so the
+encoder is FP16 only with `EMMA_DEBUG_SAM=fp16`. The first start without a cached engine builds
+it (~2 min on a busy GPU, ~1.7 GB VRAM) before the models count as loaded; the plain reaction never
+waits for it. The cache directory is keyed by the ONNX Runtime library's store path and the model
+file, so an ORT/TensorRT/CUDA update or a new model builds afresh and older engines of that model
+are deleted; remove the directory to force a rebuild.
 If the directory, ONNX Runtime or the GPU is missing, the listener logs
 `debug models disabled: <reason>` and falls back to `EMMA_DEBUG_CMD` (or no debug clip); the
 plain reaction never depends on them. ONNX Runtime is loaded at run time from
@@ -77,8 +93,10 @@ to the CPU on purpose), and any spec value that had to fall back to a built-in d
 Parity with emmanet's Python pipeline is a test: `cargo test --release -p emmanet-rt --test parity
 -- --nocapture` compares against `data/onnx/fixtures` (53 stills and a 200-frame clip) and
 writes the measured distributions to `target/tmp/parity.json`; it is skipped when the
-directory is absent (as in the Nix sandbox). `EMMANET_ONNX_DIR`, `EMMANET_RT_CPU=1` and
-`EMMANET_RT_DET=fp32` change what it runs.
+directory is absent (as in the Nix sandbox). `EMMANET_ONNX_DIR`, `EMMANET_RT_CPU=1`,
+`EMMANET_RT_DET=fp32`, `EMMANET_RT_SAM=fp16`, `EMMANET_RT_ID=fp16` and
+`EMMANET_RT_TRT_CACHE=DIR` change what it runs (the CLI reads the same variables, or
+`--sam-fp16`, `--id-fp16`, `--trt-cache DIR`).
 
 The encoder fits the image within 1920×1080 without upscaling, caps the frame rate at 24 fps, and
 searches for the highest WebP quality that fits the upload budget. A difficult

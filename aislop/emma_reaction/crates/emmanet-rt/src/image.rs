@@ -226,10 +226,36 @@ fn clip8(v: i32) -> u8 {
 /// `PIL.Image.resize((width, height), Image.BICUBIC)` on RGB: two separable passes, each
 /// rounded to 8 bits, exactly as Pillow's ImagingResample does it.
 pub fn resize_bicubic_pil(src: &Rgb, width: usize, height: usize) -> Rgb {
-    let mut img = src.clone();
     // Pillow 13 runs the pass with the smaller intermediate image first (vertical first only
     // when that is strictly smaller; measured against Pillow, see tests/golden_ops.rs)
     let vertical_first = src.width * height < width * src.height;
+    resize_bicubic_pil_passes(src, width, height, vertical_first)
+}
+
+/// Pillow 13's pass order (Resample.c, ImagingResampleInner): vertical first only when the
+/// height shrinks by more than twice what the width shrinks by.
+pub fn pillow_vertical_first(src_w: usize, src_h: usize, width: usize, height: usize) -> bool {
+    let dh = src_h as i64 - height as i64;
+    dh > 0 && dh > (src_w as i64 - width as i64) * 2
+}
+
+/// `Image.resize((width, height), BICUBIC)` with Pillow 13's own pass-order rule. Differs from
+/// [`resize_bicubic_pil`] (whose smaller-intermediate rule picks the vertical pass first for
+/// mildly portrait inputs, e.g. 333x336 -> 224x224, where Pillow runs horizontal first) by 1-2
+/// LSB on some pixels of those inputs; equal otherwise.
+pub fn resize_bicubic_pillow(src: &Rgb, width: usize, height: usize) -> Rgb {
+    let vf = pillow_vertical_first(src.width, src.height, width, height);
+    resize_bicubic_pil_passes(src, width, height, vf)
+}
+
+/// [`resize_bicubic_pil`] with the pass order given (`vertical_first`).
+pub fn resize_bicubic_pil_passes(
+    src: &Rgb,
+    width: usize,
+    height: usize,
+    vertical_first: bool,
+) -> Rgb {
+    let mut img = src.clone();
     if vertical_first && height != src.height {
         img = vertical(&img, height);
     }
@@ -393,6 +419,23 @@ pub fn push_chw(out: &mut Vec<f32>, img: &Rgb, div: f32, mean: [f32; 3], std: [f
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pillow13_pass_order() {
+        // measured with Pillow 13.0.0 on random images resized to 224x224 (h = horizontal first)
+        for (w, h, v) in [
+            (333, 336, false),
+            (336, 333, false),
+            (304, 336, false),
+            (171, 172, false),
+            (100, 150, false),
+            (500, 200, false),
+            (200, 500, true),
+            (1000, 999, false),
+        ] {
+            assert_eq!(pillow_vertical_first(w, h, 224, 224), v, "{w}x{h}");
+        }
+    }
 
     #[test]
     fn integer_downscale_samples_pixels() {

@@ -15,4 +15,4 @@ pub mod spec;
 pub mod track;
 pub mod video;
 
-pub use pipeline::{Models, Timings};
+pub use pipeline::{Choice, Models, Timings};

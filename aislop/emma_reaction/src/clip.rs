@@ -100,18 +100,28 @@ pub struct Clip {
     available_ms: i64,
 }
 
-/// Where the frames come from: the copied segments, or a video with the same timeline.
+/// Where the frames come from: the copied segments, or the drawn debug.mp4, whose clip
+/// starts `start` seconds in (the segments' offset when it has their whole timeline, 0 when
+/// only the shown part was drawn).
 #[derive(Clone, Copy)]
 pub enum Source {
     Segments,
-    Debug,
+    Debug { start: f64 },
 }
 
 impl Source {
     fn input(self) -> &'static [&'static str] {
         match self {
             Source::Segments => &["-f", "concat", "-safe", "1", "-i", "clip.txt"],
-            Source::Debug => &["-i", "debug.mp4"],
+            Source::Debug { .. } => &["-i", "debug.mp4"],
+        }
+    }
+
+    // where the clip starts in this input
+    fn offset(self, clip: &Clip) -> f64 {
+        match self {
+            Source::Segments => clip.offset,
+            Source::Debug { start } => start,
         }
     }
 }
@@ -191,7 +201,7 @@ async fn join_source(clip: &Clip) -> Result<std::path::PathBuf> {
 }
 
 /// Run `command SOURCE OUTPUT` to draw on the clip; OUTPUT keeps SOURCE's timeline.
-pub async fn annotate(clip: &Clip, command: &str) -> Result<()> {
+pub async fn annotate(clip: &Clip, command: &str) -> Result<Source> {
     let dir = clip.scratch.path();
     let source = join_source(clip).await?;
     let status = timeout(
@@ -210,22 +220,42 @@ pub async fn annotate(clip: &Clip, command: &str) -> Result<()> {
         fs::try_exists(dir.join("debug.mp4")).await?,
         "debug command wrote no video"
     );
-    Ok(())
+    Ok(Source::Debug { start: clip.offset })
 }
 
-/// The same drawing in process with warm models (emmanet-rt), off the async runtime.
+/// How much of the clip is shown (ms), as far as known: all of the footage until the reaction
+/// has chosen its length. The debug drawing stops there.
+pub struct Shown(std::sync::atomic::AtomicI64);
+
+impl Shown {
+    pub fn new(clip: &Clip) -> std::sync::Arc<Shown> {
+        std::sync::Arc::new(Shown(clip.available_ms.into()))
+    }
+    pub fn set(&self, ms: i64) {
+        self.0.store(ms, std::sync::atomic::Ordering::Relaxed);
+    }
+    fn seconds(&self) -> f64 {
+        self.0.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1000.0
+    }
+}
+
+/// The same drawing in process with warm models (emmanet-rt), off the async runtime: only the
+/// shown part (from the clip's start until `shown`), so debug.mp4 starts at the clip.
 /// The models are used by one clip at a time.
 pub async fn annotate_in_process(
     clip: &Clip,
     models: std::sync::Arc<std::sync::Mutex<emmanet_rt::Models>>,
-) -> Result<()> {
+    shown: std::sync::Arc<Shown>,
+) -> Result<Source> {
     let source = join_source(clip).await?;
     let output = clip.scratch.path().join("debug.mp4");
+    let start = clip.offset;
     let job = tokio::task::spawn_blocking(move || -> Result<emmanet_rt::Timings> {
         let mut models = models
             .lock()
             .map_err(|_| anyhow::anyhow!("debug models are poisoned by an earlier panic"))?;
-        let timings = models.annotate(&source, &output, true, |_, _, _| {});
+        let until = || shown.seconds();
+        let timings = models.annotate_window(&source, &output, true, start, &until, |_, _, _| {});
         // between clips the service idles: give the GPU arena back, keep the sessions
         if let Err(e) = models.release() {
             eprintln!("debug models: {e:#}");
@@ -238,7 +268,7 @@ pub async fn annotate_in_process(
         .context("in-process debug drawing timed out")?
         .context("in-process debug drawing panicked")??;
     eprintln!("debug drawing: {timings}");
-    Ok(())
+    Ok(Source::Debug { start: 0.0 })
 }
 
 fn filter((fps, width, height): (u32, u32, u32)) -> String {
@@ -418,7 +448,7 @@ async fn pieced(
             // longest run of them that fits. No length is encoded twice.
             let most = clip.available_ms / PIECE_MS;
             if most > base {
-                let all = pieces(dir, source, clip.offset, most, FULL, floor).await?;
+                let all = pieces(dir, source, source.offset(clip), most, FULL, floor).await?;
                 let fits = (base + 1..=most)
                     .rev()
                     .find(|&n| joined_len(&all[..n as usize]) <= limit);
@@ -430,7 +460,9 @@ async fn pieced(
         }
     };
     for rung in RUNGS {
-        if let Some((quality, all)) = fit(dir, source, clip.offset, count, rung, limit).await? {
+        if let Some((quality, all)) =
+            fit(dir, source, source.offset(clip), count, rung, limit).await?
+        {
             return Ok((join(&all), count * PIECE_MS, quality, rung));
         }
     }
@@ -518,7 +550,7 @@ async fn whole(clip: &Clip, source: Source, limit: u64, fixed_ms: Option<i64>) -
         let jobs: Vec<_> = COARSE
             .iter()
             .map(|&quality| {
-                let (dir, offset) = (dir.to_owned(), clip.offset);
+                let (dir, offset) = (dir.to_owned(), source.offset(clip));
                 tokio::spawn(async move {
                     render(&dir, source, offset, ms, (0, ms), rung, quality).await
                 })
@@ -555,7 +587,7 @@ async fn render(
     let filter = filter(rung);
     let graph = match source {
         Source::Segments => format!("[0:v]{filter}[out]"),
-        Source::Debug => {
+        Source::Debug { .. } => {
             let font = std::env::var("EMMA_DEBUG_FONT").ok();
             let (labels, bar, overlay) = timeline(total_ms, offset, rung, font.as_deref());
             format!("[0:v]{filter}{labels}[main];{bar}[bar];[main][bar]{overlay}[out]")

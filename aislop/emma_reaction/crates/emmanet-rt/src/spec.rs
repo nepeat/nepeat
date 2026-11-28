@@ -41,6 +41,8 @@ pub struct Detector {
 #[derive(Clone, Debug)]
 pub struct Identity {
     pub onnx: PathBuf,
+    /// the FP16 graph (FP32 inputs/outputs), when the spec lists one
+    pub onnx_fp16: Option<PathBuf>,
     pub input: String,
     pub output: String,
     pub size: usize,
@@ -56,6 +58,8 @@ pub struct Identity {
 #[derive(Clone, Debug)]
 pub struct Sam {
     pub encoder: PathBuf,
+    /// the FP16 encoder graph (FP32 inputs/outputs), when the spec lists one
+    pub encoder_fp16: Option<PathBuf>,
     pub decoder: PathBuf,
     pub letterbox: Letterbox,
     pub mean: [f32; 3],
@@ -298,6 +302,10 @@ impl Spec {
         };
         let id = Identity {
             onnx: dir.join(r.str(&["identity.onnx"])?),
+            onnx_fp16: r
+                .find(&["identity.onnx_fp16_alternative.file"])
+                .and_then(Value::as_str)
+                .map(|f| dir.join(f)),
             input: r.str(&["identity.input.name"])?,
             output: r.str(&["identity.output.name"])?,
             size: r.f64(&["identity.crop.resize.size", "identity.input.shape.2"])? as usize,
@@ -311,6 +319,10 @@ impl Spec {
         };
         let sam = Sam {
             encoder: dir.join(r.str(&["sam.onnx.encoder.file", "sam.onnx.encoder"])?),
+            encoder_fp16: r
+                .find(&["sam.onnx.encoder_fp16.file"])
+                .and_then(Value::as_str)
+                .map(|f| dir.join(f)),
             decoder: dir.join(r.str(&["sam.onnx.decoder.file", "sam.onnx.decoder"])?),
             letterbox: {
                 let size = r.f64(&["sam.preprocess.size", "sam.preprocess.letterbox.size"])?;

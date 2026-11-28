@@ -4,12 +4,16 @@
 //! contain "coord" / "label"; optional "mask_input" / "has_mask_input" get zeros.
 
 use crate::{
-    engine::Model,
+    engine::{Device, Model},
     image::{Rgb, letterbox, push_chw},
     spec::Sam as Params,
 };
 use anyhow::{Context, Result, bail, ensure};
-use ort::{session::SessionInputValue, value::Tensor};
+use ort::{
+    memory::{AllocationDevice, AllocatorType, MemoryInfo, MemoryType},
+    session::SessionInputValue,
+    value::Tensor,
+};
 use std::borrow::Cow;
 
 pub struct Sam {
@@ -123,14 +127,36 @@ impl Sam {
         let input = Tensor::from_array((vec![1i64, 3, img.height as i64, img.width as i64], x))?;
         self.stages[0] += t.elapsed();
         let t = std::time::Instant::now();
-        let mut enc = self
-            .encoder
-            .session
-            .run_with_options(
+        // On CUDA the encoder's outputs stay in device memory (an IO binding) and go to the
+        // decoder from there: ~17 MB less to copy down and up again per frame.
+        let bind = match self.encoder.device {
+            Device::Cuda(id) => {
+                let mut b = self.encoder.session.create_binding()?;
+                b.bind_input(self.enc_in.as_str(), &input)?;
+                let mem = MemoryInfo::new(
+                    AllocationDevice::CUDA,
+                    id,
+                    AllocatorType::Device,
+                    MemoryType::Default,
+                )?;
+                for name in &self.enc_out {
+                    b.bind_output_to_device(name.as_str(), &mem)?;
+                }
+                Some(b)
+            }
+            Device::Cpu => None,
+        };
+        let mut enc = match &bind {
+            Some(b) => self
+                .encoder
+                .session
+                .run_binding_with_options(b, &self.encoder.run_opts),
+            None => self.encoder.session.run_with_options(
                 ort::inputs![self.enc_in.as_str() => input],
                 &self.encoder.run_opts,
-            )
-            .context("SAM encoder")?;
+            ),
+        }
+        .context("SAM encoder")?;
         // the encoder's outputs go straight into the decoder (no copy through Vec)
         let mut feats = vec![];
         for name in &self.enc_out {

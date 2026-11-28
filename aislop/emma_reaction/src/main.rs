@@ -47,9 +47,22 @@ impl DebugModels {
                 let started = std::time::Instant::now();
                 let loaded = tokio::task::spawn_blocking(move || {
                     let opts = emmanet_rt::engine::Options::default();
-                    // EMMA_DEBUG_DET=fp32 picks det_v2.onnx over the FP16 graph infer.py matches
-                    let fp16 = env::var("EMMA_DEBUG_DET").map_or(true, |v| v != "fp32");
-                    emmanet_rt::Models::load_with(&dir, None, &opts, true, fp16)
+                    let choice = emmanet_rt::Choice {
+                        sam: true,
+                        // EMMA_DEBUG_DET=fp32 picks det_v2.onnx over the FP16 graph infer.py matches
+                        det_fp16: env::var("EMMA_DEBUG_DET").map_or(true, |v| v != "fp32"),
+                        // EMMA_DEBUG_SAM=fp16: the FP16 SAM encoder graph
+                        sam_fp16: env::var("EMMA_DEBUG_SAM").is_ok_and(|v| v == "fp16"),
+                        // EMMA_DEBUG_ID=fp16: the FP16 identity graph
+                        id_fp16: env::var("EMMA_DEBUG_ID").is_ok_and(|v| v == "fp16"),
+                        // EMMA_DEBUG_TRT_CACHE=DIR: the SAM encoder on TensorRT, engine cached
+                        // there (the first start builds it, a minute or two, before the
+                        // models count as loaded)
+                        trt_cache: env::var_os("EMMA_DEBUG_TRT_CACHE")
+                            .filter(|d| !d.is_empty())
+                            .map(PathBuf::from),
+                    };
+                    emmanet_rt::Models::load_choice(&dir, None, &opts, &choice)
                 })
                 .await;
                 match loaded {
@@ -101,6 +114,7 @@ struct App {
 
 async fn deliver(app: &App, event: i64, protect_test: bool) -> Result<String> {
     let clip = clip::prepare(&app.dir, event, app.max_post_ms).await?;
+    let shown = clip::Shown::new(&clip);
     let reaction = async {
         let (bytes, shown_ms) = clip::encode(
             &clip,
@@ -111,6 +125,8 @@ async fn deliver(app: &App, event: i64, protect_test: bool) -> Result<String> {
             &app.encoders,
         )
         .await?;
+        // the debug drawing stops at the length the reaction shows
+        shown.set(shown_ms);
         let receipt = send(
             app,
             event,
@@ -130,7 +146,9 @@ async fn deliver(app: &App, event: i64, protect_test: bool) -> Result<String> {
             None => None,
         };
         match (models, &app.debug) {
-            (Some(models), _) => Some(clip::annotate_in_process(&clip, models).await),
+            (Some(models), _) => {
+                Some(clip::annotate_in_process(&clip, models, shown.clone()).await)
+            }
             (None, Some(command)) => Some(clip::annotate(&clip, command).await),
             (None, None) => None,
         }
@@ -139,10 +157,10 @@ async fn deliver(app: &App, event: i64, protect_test: bool) -> Result<String> {
     let (receipt, shown_ms) = reaction?;
     if let Some(annotated) = annotated {
         let debug = async {
-            annotated?;
+            let source = annotated?;
             let (bytes, _) = clip::encode(
                 &clip,
-                clip::Source::Debug,
+                source,
                 app.limit,
                 app.extend_quality,
                 Some(shown_ms),
