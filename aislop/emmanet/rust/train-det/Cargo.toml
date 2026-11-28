@@ -1,0 +1,20 @@
+[package]
+name = "train-det"
+description = "emmanet detector training (YOLO11m, 2 classes) on tch / libtorch: ultralytics 8.4.51's recipe"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+common = { path = "../common" }
+onnx-patch = { path = "../onnx-patch" }
+# manifests, uids, label files and the JPEG decoder the evaluation uses
+emmanet-eval = { path = "../eval" }
+# OpenCV-exact INTER_LINEAR resize (ultralytics load_image / LetterBox)
+emmanet-rt = { path = "../../../emma_reaction/crates/emmanet-rt" }
+tch = "0.27"
+rand = "0.9"
+rayon = "1"
+safetensors.workspace = true

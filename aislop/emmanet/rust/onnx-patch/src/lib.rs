@@ -271,6 +271,11 @@ fn eval(tf: &Tf, ck: &Ck) -> Result<Vec<f32>> {
 fn candidates(kind: &str, ck: &Ck) -> Vec<Tf> {
     let mut c = vec![];
     for (k, t) in &ck.t {
+        // BatchNorm step counters are no weights: det_v2's are 1, the value of the graph's
+        // Range step constant, which a Copy from them would then overwrite
+        if k.ends_with("num_batches_tracked") {
+            continue;
+        }
         c.push(Tf::Copy { src: k.clone() });
         if t.shape.len() == 2 {
             c.push(Tf::Transpose { src: k.clone() });

@@ -401,19 +401,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "data-bench"
-version = "0.0.1"
-dependencies = [
- "anyhow",
- "common",
- "fast_image_resize",
- "image",
- "rand 0.9.5",
- "rayon",
- "serde_json",
-]
-
-[[package]]
 name = "deflate64"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -467,15 +454,6 @@ dependencies = [
  "crypto-common",
  "ctutils",
  "zeroize",
-]
-
-[[package]]
-name = "document-features"
-version = "0.2.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4b8a88685455ed29a21542a33abd9cb6510b6b129abadabdcef0f4c55bc8f61"
-dependencies = [
- "litrs",
 ]
 
 [[package]]
@@ -584,20 +562,6 @@ dependencies = [
  "bit-set",
  "regex-automata",
  "regex-syntax",
-]
-
-[[package]]
-name = "fast_image_resize"
-version = "6.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f056f6b866ac980e0ebf973c6579170fa03285cb79d448435bd4d8fa2a74b511"
-dependencies = [
- "bytemuck",
- "cfg-if",
- "document-features",
- "image",
- "num-traits",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1047,12 +1011,6 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
-
-[[package]]
-name = "litrs"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
 name = "lock_api"
@@ -2098,6 +2056,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 dependencies = [
  "once_cell",
+]
+
+[[package]]
+name = "train-det"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "common",
+ "emmanet-eval",
+ "emmanet-rt",
+ "onnx-patch",
+ "rand 0.9.5",
+ "rayon",
+ "safetensors 0.8.0",
+ "serde_json",
+ "tch",
 ]
 
 [[package]]
