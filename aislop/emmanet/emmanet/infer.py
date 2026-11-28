@@ -295,7 +295,7 @@ def run_video(pipe: Pipeline, src: Path, out: Path, jf, stride: int, smooth: int
 
 
 def det_operating_point(det_weights) -> dict:
-    """The detector's operating point, written by eval_det/train_det next to the weights:
+    """The detector's operating point, kept in a json file next to the weights:
     <weights>.json = {"conf": float, "imgsz": int, ...}. {} when absent."""
     p = Path(det_weights).with_suffix(".json")
     return json.loads(p.read_text()) if p.exists() else {}

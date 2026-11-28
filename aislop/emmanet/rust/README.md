@@ -16,7 +16,7 @@ Rust and PyTorch were run back to back.
 | `common/` | pure-Rust PyTorch checkpoint reader (zip + pickle), safetensors in/out, identity fixtures, VRAM sampler. Binary `pt2st`: .pt -> .safetensors |
 | `eval/` | `emmanet-eval`: identity buckets + owner criteria, evaluate.py's causal shortcut checks (`id --causal`, `empty`), detector mAP (eval_det.py), end to end |
 | `train-det/` | detector training (YOLO11m, ultralytics 8.4.51's recipe as det_v2 ran it), its golden checks, the Rust split_lists, candidate export (one binary; replaces the data-bench spike) |
-| `reference/` | the PyTorch side of the measurements (`ref_torch.py`, `ref_det.py`); they run in `../`'s Python shell and go away with the Python. `reference/det/`: ultralytics 8.4.51 goldens and the written-down recipe for the detector trainer (forward, loss, optimizer, schedule, EMA, augmentation, validation), output in `data/tmp/det-goldens/` (README there); `train_seed.py` is det_v2's training step with a seed that reaches the data loader. `ref_train_id.py` was deleted with train_id.py (its numbers stay below) |
+| `reference/` | the PyTorch side of the measurements (`ref_torch.py`; the detector goldens' generators are in git history); they run in `../`'s Python shell and go away with the Python. `reference/det/`: ultralytics 8.4.51 goldens and the written-down recipe for the detector trainer (forward, loss, optimizer, schedule, EMA, augmentation, validation), output in `data/tmp/det-goldens/` (README there); `train_seed.py` is det_v2's training step with a seed that reaches the data loader. `ref_train_id.py` was deleted with train_id.py (its numbers stay below) |
 
 ## train-id
 
