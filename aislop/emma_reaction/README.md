@@ -132,8 +132,7 @@ suppression, the Protect Test placeholder and irrelevant trigger handling. `test
 runs `emma-tool` on synthetic exports. Both use only loopback and need `ffmpeg` on PATH; without
 it they print SKIP, except under `EMMA_TEST_FFMPEG=require`, which `nix build` sets (its check
 phase runs them with FFmpeg). The listener under test gets a clean environment and a working
-directory without `.env`, so it never reaches Protect, Discord or the GPU. (`scripts/smoke.py`
-is the earlier Python form of the same test.)
+directory without `.env`, so it never reaches Protect, Discord or the GPU.
 
 To replay archived Protect events, set `PROTECT_USER` and `PROTECT_PASS` in
 `.env` to a console user that may view recordings (give it no more than that),
