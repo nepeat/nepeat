@@ -1,0 +1,20 @@
+[package]
+name = "train-id"
+description = "emmanet identity training (DINOv2 ViT-B/14 + Emma prototype head) on tch / libtorch"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+common = { path = "../common" }
+onnx-patch = { path = "../onnx-patch" }
+# PIL-exact bicubic resize (eval transform) and the crop rect arithmetic
+emmanet-rt = { path = "../../../emma_reaction/crates/emmanet-rt" }
+tch = "0.27"
+rand = "0.9"
+rayon = "1"
+sha1_smol = "1"
+# libjpeg-turbo (system library via pkg-config): the codec Pillow uses
+turbojpeg = { version = "1.5", default-features = false, features = ["pkg-config"] }

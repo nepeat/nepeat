@@ -48,7 +48,7 @@ class Pipeline:
         self.id_model, self.id_meta = None, {}
         self.emma_threshold = emma_threshold if emma_threshold is not None else 0.5
         if id_weights:
-            from .train_id import load_identity
+            from .identity import load_identity
             tdev = "cpu" if str(device) == "cpu" else "cuda"
             self.id_model, self.id_meta = load_identity(id_weights, tdev)
             self.tdev = tdev
@@ -79,7 +79,7 @@ class Pipeline:
                 dets.append(d)
             out.append(dets)
         if crops:
-            from .train_id import score_pils
+            from .identity import score_pils
             sc = score_pils(self.id_model, crops, self.id_meta["cfg"]["img_size"], self.tdev)
             for (fi, di), v in zip(where, sc):
                 out[fi][di]["emma_score"] = round(float(v), 4)
@@ -140,6 +140,15 @@ class Highlighter:
         return cv2.addWeighted(edge, self.EDGE, out, 1 - self.EDGE, 0)
 
 
+def iou(a, b) -> float:
+    """IoU of two xyxy boxes (0 for an empty union)."""
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    inter = max(0.0, w) * max(0.0, h)
+    u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / u if u > 0 else 0.0
+
+
 class IoUTracker:
     """Greedy IoU tracker; keeps the last N identity scores per track."""
 
@@ -148,7 +157,6 @@ class IoUTracker:
         self.next_id, self.iou_thr, self.max_age, self.smooth = 1, iou_thr, max_age, smooth
 
     def update(self, dets: list[dict], frame_idx: int):
-        from .evaluate import iou
         cand = sorted(((iou(t["xyxy"], d["xyxy"]), tid, di) for tid, t in self.tracks.items()
                        for di, d in enumerate(dets) if t["cls"] == d["det_class"]), reverse=True)
         used_t, used_d = set(), set()

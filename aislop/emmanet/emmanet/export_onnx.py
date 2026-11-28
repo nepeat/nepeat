@@ -8,9 +8,11 @@ Writes into --out (default data/onnx/, gitignored):
     sam2.1_b_encoder.onnx  SAM 2.1 base image encoder (+ the decoder's conv_s0/conv_s1 and no_mem_embed)
     sam2.1_b_decoder.onnx  SAM 2.1 base prompt encoder + mask decoder for box prompts (N boxes per call)
     export_info.json       versions, opsets, sizes, io names/shapes of every file
+  and on request (sam16 / id16, after sam / id):
+    sam2.1_b_encoder_fp16.onnx, id_v2b_fp16.onnx   FP16 copies with float32 inputs/outputs (export_fp16)
 
 The graphs are traced from the same modules infer.py runs (ultralytics 8.4.51's YOLO and SAM2Model,
-emmanet.train_id.IdentityModel) with the TorchScript exporter (dynamo=False), so no third-party exporter
+emmanet.identity.IdentityModel) with the TorchScript exporter (dynamo=False), so no third-party exporter
 code is involved. spec.json (written by hand, next to the files) says how to feed them; make_fixtures.py
 and onnx_ref.py check them against infer.py.
 """
@@ -84,7 +86,7 @@ class IdScore(nn.Module):
 
 
 def export_id(out: Path, weights: Path, opset: int = OPSET) -> Path:
-    from .train_id import load_identity
+    from .identity import load_identity
     m, meta = load_identity(weights, "cpu")
     s = int(meta["cfg"]["img_size"])
     w = IdScore(m).eval()
@@ -256,6 +258,46 @@ def export_sam(out: Path, weights: Path, opset: int = OPSET) -> tuple[Path, Path
     return fe, fd, diff
 
 
+# ---------------------------------------------------------------- FP16 copies of exported graphs
+FP16 = {"sam16": ("sam2.1_b_encoder.onnx", "sam2.1_b_encoder_fp16.onnx", "sam_input.png"),
+        "id16": ("id_v2b.onnx", "id_v2b_fp16.onnx", "crop_*.png")}
+
+
+def export_fp16(out: Path, what: str, fixtures: Path) -> tuple[Path, dict]:
+    """FP16 copy of an exported FP32 graph (onnxruntime.transformers.float16, its default op block list;
+    inputs/outputs stay float32, so a runtime feeds it like the original). Checked against the FP32 graph on
+    onnxruntime CUDA with TF32 off: relative max difference per output over the fixture inputs, NaN/inf on
+    them and on random inputs (std 2), and two identical runs."""
+    import onnx
+    import onnxruntime as ort
+    from onnxruntime.transformers.float16 import convert_float_to_float16
+    src, dst, pattern = FP16[what]
+    m = convert_float_to_float16(onnx.load(str(out / src)), keep_io_types=True)
+    onnx.save(m, str(out / dst))
+    tensor = _sam_tensor if what == "sam16" else _id_tensor
+    xs = [tensor(p) for p in sorted((fixtures / "frames").glob(f"*/{pattern}"))]
+    if what == "id16":  # the identity graph takes batches: all crops in one
+        xs = [np.concatenate(xs)]
+    ref, half = _ort(out / src, True, use_tf32=0), _ort(out / dst, True)
+    name = ref.get_inputs()[0].name
+    rel = [[] for _ in ref.get_outputs()]
+    bad = 0
+    for x in xs:
+        a, b = ref.run(None, {name: x}), half.run(None, {name: x})
+        for k, (u, v) in enumerate(zip(a, b)):
+            rel[k].append(float(np.abs(u - v).max() / (np.abs(u).max() + 1e-12)))
+        bad += sum(_finite(*b).values())
+    rng = np.random.default_rng(0)
+    for _ in range(3):
+        bad += sum(_finite(*half.run(None, {name: (rng.standard_normal(xs[0].shape) * 2).astype(np.float32)})).values())
+    same = all(np.array_equal(u, v) for u, v in zip(half.run(None, {name: xs[0]}), half.run(None, {name: xs[0]})))
+    check = {"from": src, "converter": "onnxruntime.transformers.float16.convert_float_to_float16(keep_io_types=True)",
+             "inputs_checked": int(sum(len(x) for x in xs)), "nonfinite": bad, "deterministic": same,
+             "rel_max_diff_vs_fp32_tf32_off": {o.name: {"max": max(r), "median": float(np.median(r))}
+                                               for o, r in zip(ref.get_outputs(), rel)}}
+    return out / dst, check
+
+
 # ---------------------------------------------------------------- verification against torch
 def _ort(path: Path, cuda: bool, **cuda_opts):
     import onnxruntime as ort
@@ -280,7 +322,7 @@ def _det_tensor(png: Path) -> np.ndarray:
 
 def _id_tensor(png: Path) -> np.ndarray:
     from PIL import Image
-    from .train_id import MEAN, STD
+    from .identity import MEAN, STD
     a = np.asarray(Image.open(png).convert("RGB"), np.float32) / 255.0
     a = (a - np.array(MEAN, np.float32)) / np.array(STD, np.float32)
     return np.ascontiguousarray(a.transpose(2, 0, 1))[None]
@@ -308,7 +350,7 @@ def verify(out: Path, det_w: Path, id_w: Path, sam_w: Path, fixtures: Path) -> d
     """Raw-output agreement of the ONNX graphs (onnxruntime CUDA + CPU) with the torch modules on the fixture
     frames, plus determinism / finiteness checks. -> verify_report.json"""
     from ultralytics import YOLO
-    from .train_id import load_identity
+    from .identity import load_identity
     frames = sorted(p for p in (fixtures / "frames").iterdir() if (p / "frame.json").exists())
     rep = {"fixtures": str(fixtures), "n_frames": len(frames)}
     dev = "cuda"
@@ -482,7 +524,7 @@ def verify(out: Path, det_w: Path, id_w: Path, sam_w: Path, fixtures: Path) -> d
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", nargs="*", default=["det", "id", "sam"], choices=["det", "det16", "id", "sam", "verify"],
+    ap.add_argument("what", nargs="*", default=["det", "id", "sam"], choices=["det", "det16", "id", "sam", "sam16", "id16", "verify"],
                     help="what to export; 'verify' compares the exported files with torch on the fixtures")
     ap.add_argument("--fixtures", default=str(L.DATA_ROOT / "onnx" / "fixtures"))
     ap.add_argument("--out", default=str(L.DATA_ROOT / "onnx"))
@@ -518,6 +560,10 @@ def main(argv=None) -> int:
         elif w == "id":
             p = export_id(out, Path(a.id_w), a.opset)
             files[p.name] = {"from": a.id_w, **_io(p)}
+        elif w in FP16:
+            p, check = export_fp16(out, w, Path(a.fixtures))
+            files[p.name] = {**_io(p), "fp16_check": check}
+            print(json.dumps(check, indent=1), file=sys.stderr)
         else:
             fe, fd, diff = export_sam(out, Path(a.sam), a.opset)
             files[fe.name] = {"from": a.sam, **_io(fe)}

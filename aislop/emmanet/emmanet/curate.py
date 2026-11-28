@@ -1425,7 +1425,7 @@ def id_scores(items: list[tuple[str, list[float]]], name: str) -> "np.ndarray":
     """id_v2b emma score of the build_dataset crop of each (path, xyxy). Cached per box in
     data/cache/curate/id_v2b_<name>.json. Used only to FLAG/SORT for human review, never as a label."""
     from .build_dataset import crop_box
-    from .train_id import load_identity, score_pils
+    from .identity import load_identity, score_pils
     cf = CACHE / f"id_v2b_{name}.json"
     cache = json.loads(cf.read_text()) if cf.exists() else {}
     key = lambda p, xy: f"{p}#{','.join(str(int(round(v))) for v in xy)}"  # noqa: E731
