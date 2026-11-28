@@ -45,7 +45,7 @@
       devShells = each (system:
         let pkgs = nixpkgs.legacyPackages.${system}; in {
           default = pkgs.mkShell {
-            packages = with pkgs; [ cargo rustc rustfmt clippy ffmpeg python3 ];
+            packages = with pkgs; [ cargo rustc rustfmt clippy ffmpeg ];
             EMMA_DEBUG_FONT = "${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSansMono.ttf";
             ORT_DYLIB_PATH = ortLib system;
           };
