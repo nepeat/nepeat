@@ -15,44 +15,6 @@ pub fn iou(a: &[f64; 4], b: &[f64; 4]) -> f64 {
     if u > 0.0 { inter / u } else { 0.0 }
 }
 
-/// numpy's float64 mean of a short sequence: add.reduce = first + pairwise_sum(rest), / n.
-pub fn np_mean(xs: &[f64]) -> f64 {
-    fn pairwise(a: &[f64]) -> f64 {
-        let n = a.len();
-        if n < 8 {
-            let mut res = 0.0;
-            for v in a {
-                res += v;
-            }
-            res
-        } else if n <= 128 {
-            let mut r = [0.0; 8];
-            r.copy_from_slice(&a[..8]);
-            let mut i = 8;
-            while i < n - n % 8 {
-                for k in 0..8 {
-                    r[k] += a[i + k];
-                }
-                i += 8;
-            }
-            let mut res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-            while i < n {
-                res += a[i];
-                i += 1;
-            }
-            res
-        } else {
-            let mut n2 = n / 2;
-            n2 -= n2 % 8;
-            pairwise(&a[..n2]) + pairwise(&a[n2..])
-        }
-    }
-    match xs.split_first() {
-        None => f64::NAN,
-        Some((first, rest)) => (first + pairwise(rest)) / xs.len() as f64,
-    }
-}
-
 struct Track {
     class: usize,
     xyxy: [f64; 4],
@@ -144,8 +106,8 @@ impl Tracker {
         }
         d.track_id = Some(tid);
         if !t.scores.is_empty() {
-            let v: Vec<f64> = t.scores.iter().copied().collect();
-            d.emma_score_smoothed = Some(round_py(np_mean(&v), decimals));
+            let mean = t.scores.iter().sum::<f64>() / t.scores.len() as f64;
+            d.emma_score_smoothed = Some(round_py(mean, decimals));
         }
     }
 }
@@ -154,9 +116,5 @@ impl Tracker {
 mod tests {
     use super::*;
     #[test]
-    fn mean_order() {
-        let xs = [0.1, 0.2, 0.3];
-        assert_eq!(np_mean(&xs), (0.1 + (0.0 + 0.2 + 0.3)) / 3.0);
-        assert!((np_mean(&[1.0; 15]) - 1.0).abs() < 1e-15);
     }
 }

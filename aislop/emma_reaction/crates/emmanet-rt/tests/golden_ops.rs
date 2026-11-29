@@ -23,7 +23,7 @@ fn golden_ops() -> anyhow::Result<()> {
         let src = pngio::read_rgb(&dir.join(format!("{kind}_in_{i}.png")))?;
         let want = pngio::read_rgb(&dir.join(format!("{kind}_out_{i}.png")))?;
         let got = if kind == "pil" {
-            image::resize_bicubic_pil(&src, ow, oh)
+            image::resize_bicubic_pillow(&src, ow, oh)
         } else {
             image::resize_linear(&src, ow, oh)
         };

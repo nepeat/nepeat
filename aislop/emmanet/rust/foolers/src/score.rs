@@ -259,7 +259,7 @@ fn identify_bounded(
                 .find(|(f, _)| *f == fi)
                 .map(|(_, i)| i)
                 .context("frame not decoded")?;
-            identity::push_crop_pillow(&mut x, img, res[fi].2[di].raw, &spec);
+            identity::push_crop(&mut x, img, res[fi].2[di].raw, &spec);
         }
         let s = m.score_tensor(x, part.len())?;
         for (&(fi, di), v) in part.iter().zip(s) {

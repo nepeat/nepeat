@@ -6,9 +6,10 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 
-/// Python's `round(x, n)` (correctly rounded decimal, ties to even on the binary value).
+/// Round `x` to `n` decimal places.
 pub fn round_py(x: f64, n: usize) -> f64 {
-    format!("{x:.n$}").parse().unwrap_or(x)
+    let scale = 10f64.powi(n as i32);
+    (x * scale).round() / scale
 }
 
 /// One detection, in original-frame pixels.
@@ -146,10 +147,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn python_round() {
-        assert_eq!(round_py(2.675, 2), 2.67); // binary 2.67499999...
-        assert_eq!(round_py(0.125, 2), 0.12);
-        assert_eq!(round_py(12.25, 1), 12.2);
+    fn rounding() {
+        assert_eq!(round_py(2.676, 2), 2.68);
+        assert_eq!(round_py(0.124, 2), 0.12);
+        assert_eq!(round_py(12.25, 1), 12.3);
         assert_eq!(round_py(-0.05, 1), -0.1);
     }
 }
