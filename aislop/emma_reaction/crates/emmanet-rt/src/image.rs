@@ -223,15 +223,6 @@ fn clip8(v: i32) -> u8 {
     }
 }
 
-/// `PIL.Image.resize((width, height), Image.BICUBIC)` on RGB: two separable passes, each
-/// rounded to 8 bits, exactly as Pillow's ImagingResample does it.
-pub fn resize_bicubic_pil(src: &Rgb, width: usize, height: usize) -> Rgb {
-    // Pillow 13 runs the pass with the smaller intermediate image first (vertical first only
-    // when that is strictly smaller; measured against Pillow, see tests/golden_ops.rs)
-    let vertical_first = src.width * height < width * src.height;
-    resize_bicubic_pil_passes(src, width, height, vertical_first)
-}
-
 /// Pillow 13's pass order (Resample.c, ImagingResampleInner): vertical first only when the
 /// height shrinks by more than twice what the width shrinks by.
 pub fn pillow_vertical_first(src_w: usize, src_h: usize, width: usize, height: usize) -> bool {
@@ -239,16 +230,13 @@ pub fn pillow_vertical_first(src_w: usize, src_h: usize, width: usize, height: u
     dh > 0 && dh > (src_w as i64 - width as i64) * 2
 }
 
-/// `Image.resize((width, height), BICUBIC)` with Pillow 13's own pass-order rule. Differs from
-/// [`resize_bicubic_pil`] (whose smaller-intermediate rule picks the vertical pass first for
-/// mildly portrait inputs, e.g. 333x336 -> 224x224, where Pillow runs horizontal first) by 1-2
-/// LSB on some pixels of those inputs; equal otherwise.
+/// `Image.resize((width, height), BICUBIC)` with Pillow 13's pass-order rule.
 pub fn resize_bicubic_pillow(src: &Rgb, width: usize, height: usize) -> Rgb {
     let vf = pillow_vertical_first(src.width, src.height, width, height);
     resize_bicubic_pil_passes(src, width, height, vf)
 }
 
-/// [`resize_bicubic_pil`] with the pass order given (`vertical_first`).
+/// Bicubic resize with the pass order given (`vertical_first`).
 pub fn resize_bicubic_pil_passes(
     src: &Rgb,
     width: usize,
@@ -468,8 +456,8 @@ mod tests {
     #[test]
     fn bicubic_identity_and_constant() {
         let src = Rgb::filled(37, 23, 200);
-        let out = resize_bicubic_pil(&src, 224, 224);
+        let out = resize_bicubic_pillow(&src, 224, 224);
         assert!(out.data.iter().all(|&v| v == 200));
-        assert_eq!(resize_bicubic_pil(&src, 37, 23), src);
+        assert_eq!(resize_bicubic_pillow(&src, 37, 23), src);
     }
 }

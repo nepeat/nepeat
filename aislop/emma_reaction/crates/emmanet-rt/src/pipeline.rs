@@ -77,11 +77,6 @@ pub struct Models {
     pub sam: Option<Sam>,
     /// detector batch for video (python: 8)
     pub batch: usize,
-    /// identity crops resized with Pillow 13's exact pass order
-    /// ([`crate::image::resize_bicubic_pillow`]) instead of [`crate::image::resize_bicubic_pil`].
-    /// On by default since spec 0.4.0's runtime (no measurable cost: identify 1.57-1.82 s vs
-    /// 1.64-1.80 s per 200-frame clip, paired runs); false gives the older pass order.
-    pub pillow_resize: bool,
 }
 
 /// Which graphs and engines [`Models::load_choice`] opens.
@@ -302,7 +297,6 @@ impl Models {
         if at.is_empty() {
             return Ok(0);
         }
-        let exact = self.pillow_resize;
         let jobs_in: Vec<(usize, [f64; 4])> =
             at.iter().map(|&(fi, di)| (fi, dets[fi][di].raw)).collect();
         // crops resized in parallel (Pillow's bicubic on big crops is the costly part)
@@ -318,11 +312,7 @@ impl Models {
                     sc.spawn(move || {
                         let mut v = vec![];
                         for &(fi, raw) in chunk {
-                            if exact {
-                                identity::push_crop_pillow(&mut v, frames[fi], raw, s);
-                            } else {
-                                identity::push_crop(&mut v, frames[fi], raw, s);
-                            }
+                            identity::push_crop(&mut v, frames[fi], raw, s);
                         }
                         v
                     })
