@@ -36,7 +36,7 @@ let
   # Hashes of the vendored dependency trees.  These change whenever
   # openviking-src moves; `just update-openviking` rewrites both lines in
   # place, so keep them on one line each in `name = "sha256-...";` form.
-  cargoHash = "sha256-Fbh/mz3OdZt/7Lix6EEX5uCnasPUmUnj9FYO86fme60=";
+  cargoHash = "sha256-GMkV236uAYVZNDP8kQC1BTkO04bTK/Y3yBFInS/DnEE=";
   npmDepsHash = "sha256-HI9MnfF2VoBkQqleXTI9mA5LFs9VZCaiv7ILvdTa/sY=";
 
   # One vendored cargo tree covers the whole workspace, so both ov_cli and
@@ -498,6 +498,7 @@ python.pkgs.buildPythonApplication {
       openviking-sdk
       volcengine
       aiohttp
+      aiosqlite
       apscheduler
       argon2-cffi
       async-timeout
@@ -535,6 +536,7 @@ python.pkgs.buildPythonApplication {
       rapidfuzz
       requests
       scrapy
+      sqlalchemy
       tabulate
       trafilatura
       tree-sitter
@@ -565,6 +567,7 @@ python.pkgs.buildPythonApplication {
       # Rust AGFS binding, built from crates/ragfs-python
       ragfs-python
     ]
+    ++ sqlalchemy.optional-dependencies.asyncio
     ++ volcengine-python-sdk.optional-dependencies.ark
     ++ [ volcengine-python-sdk ];
 
