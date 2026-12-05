@@ -1,0 +1,115 @@
+# DeepSeek Harness ("the fat whale") with the dsh-TUI terminal UI
+# (https://github.com/ccch1mneyyy/dsh-TUI).
+#
+#   dsh-tui / dst     dsh --profile dsh-tui; doctor/safe/version/help go to
+#                     dsh-TUI's own launcher, `update` is refused (bump the pins)
+#   dsh               the upstream launcher (dsh web, other profiles)
+#
+# dsh itself comes from llm-agents; dsh-TUI and the plugins install into the
+# mutable profile ~/.dsh/profiles/dsh-tui through `dsh plugin` (pnpm), which
+# is how dsh loads bundles. Each launch adds what is missing or re-pins what
+# drifted, then seeds the profile's user patch:
+#   - OpenCode Go (catalog route opencode-go), default model DeepSeek V4 Pro;
+#     the key comes from agent-provider-key, or /provider inside the TUI
+#   - @openviking/dsh-memory-plugin: recall, capture and the OpenViking MCP
+#     tools against ~/.openviking/ovcli.conf (setup-openviking-config)
+#   - dsh-tui-ov-status (../package/dsh-tui-ov-status): the shared statusline's
+#     OpenViking segment as dsh-TUI footer fields
+#
+# dsh-TUI pins its dsh peers to exact releases: when llm-agents moves dsh past
+# what tuiVersion lists, bump tuiVersion with it.
+{ pkgs, inputs, lib, isStandalone, ... }:
+let
+  system = pkgs.stdenv.hostPlatform.system;
+  dsh = inputs.llm-agents.packages.${system}.dsh;
+  providerKey = pkgs.callPackage ../package/agent-provider-key.nix { };
+
+  profile = "dsh-tui";
+  tuiPackage = "@deepseek-harness-tui/dsh-tui";
+  tuiVersion = "0.20.2"; # dsh peers up to 0.2.2-rc.5
+  memoryPlugin = "@openviking/dsh-memory-plugin";
+  memoryVersion = "1.0.1"; # dsh peers >=0.1.7-rc.2 <1.0.0
+  ovStatus = ../package/dsh-tui-ov-status;
+
+  provider = "opencode-go";
+  defaultModel = "deepseek-v4-pro";
+
+  seedProfile = pkgs.writeShellApplication {
+    name = "dsh-seed-profile";
+    text = ''
+      exec ${pkgs.python3.withPackages (ps: [ ps.ruamel-yaml ])}/bin/python3 ${./dsh/seed-profile.py} "$@"
+    '';
+  };
+
+  dshTui = pkgs.writeShellApplication {
+    name = "dsh-tui";
+    # dsh plugin forwards to pnpm (dsh-TUI needs pnpm >= 10).
+    runtimeInputs = [ dsh providerKey seedProfile pkgs.jq pkgs.pnpm pkgs.nodejs_24 pkgs.coreutils ];
+    text = ''
+      dir="''${DSH_HOME:-$HOME/.dsh}/profiles/${profile}"
+      launcher="$dir/node_modules/${tuiPackage}/bin/dsh-tui.js"
+
+      case "''${1:-}" in
+        update)
+          echo "dsh-tui: nix-managed; bump tuiVersion in nix/module/dsh.nix instead" >&2
+          exit 2 ;;
+        doctor|safe|version|help|--version|-v|--help|-h)
+          [ -f "$launcher" ] && exec node "$launcher" "$@" ;;
+      esac
+
+      # dependency spec in the profile's package.json, or empty
+      have() { jq -r --arg p "$1" '.dependencies[$p] // empty' "$dir/package.json" 2>/dev/null || true; }
+      pin() {
+        if [ "$(have "$1")" != "$2" ]; then
+          echo "dsh-tui: adding $1 ($2) to the ${profile} profile…" >&2
+          dsh plugin --profile ${profile} add "$3" >&2
+        fi
+      }
+      pin ${tuiPackage} ${tuiVersion} ${tuiPackage}@${tuiVersion}
+      pin ${memoryPlugin} ${memoryVersion} ${memoryPlugin}@${memoryVersion} \
+        || echo "dsh-tui: could not add ${memoryPlugin}; no OpenViking context" >&2
+      case "$(have dsh-tui-ov-status)" in
+        *${ovStatus}) ;;
+        *) dsh plugin --profile ${profile} add ${ovStatus} >&2 \
+             || echo "dsh-tui: could not add the OpenViking footer fields" >&2 ;;
+      esac
+
+      dsh-seed-profile "$dir/cordis.patch.yml" ${provider} OPENCODE_API_KEY ${defaultModel}
+
+      # A key saved with /provider outranks the environment, so a missing one
+      # only warns.
+      if [ -z "''${OPENCODE_API_KEY:-}" ]; then
+        if OPENCODE_API_KEY="$(agent-provider-key opencode 2>/dev/null)"; then
+          export OPENCODE_API_KEY
+        else
+          unset OPENCODE_API_KEY
+          echo "dsh-tui: no OpenCode Go key from agent-provider-key (OpenBao logged in?); use /provider or a saved key" >&2
+        fi
+      fi
+
+      exec dsh --profile ${profile} "$@"
+    '';
+  };
+
+  dshHomeConfig = {
+    home.packages = [
+      dsh
+      dshTui
+      (pkgs.runCommand "dst" { } "mkdir -p $out/bin; ln -s ${dshTui}/bin/dsh-tui $out/bin/dst")
+    ];
+
+    # dsh's user-global instructions. Not Claude, so the cat-reasoning rules
+    # apply, as for OMP.
+    home.file.".dsh/AGENTS.md".text = lib.concatMapStrings builtins.readFile [
+      ./common/AGENTS.md
+      ./common/reasoning-cat-soul.md
+      ./common/feral-catgirl.md
+      ./common/reasoning-cat-style.md
+    ];
+  };
+in
+if isStandalone then {
+  inherit (dshHomeConfig) home;
+} else {
+  home-manager.sharedModules = [ dshHomeConfig ];
+}

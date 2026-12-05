@@ -19,6 +19,7 @@
     ../../module/nvidia.nix
     ../../module/erin.nix
     ../../module/orca.nix
+    ../../../module/dsh.nix
 
     ./hardware.nix
     ./boot.nix
