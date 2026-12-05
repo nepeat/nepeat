@@ -15,6 +15,7 @@
 #     tools against ~/.openviking/ovcli.conf (setup-openviking-config)
 #   - dsh-tui-ov-status (../package/dsh-tui-ov-status): the shared statusline's
 #     OpenViking segment as dsh-TUI footer fields
+# and defaults dsh-TUI's companion skin to whaleGirl (~/.dsh-tui/settings.json).
 #
 # dsh-TUI pins its dsh peers to exact releases: when llm-agents moves dsh past
 # what tuiVersion lists, bump tuiVersion with it.
@@ -75,6 +76,22 @@ let
       esac
 
       dsh-seed-profile "$dir/cordis.patch.yml" ${provider} OPENCODE_API_KEY ${defaultModel}
+
+      # Default companion skin: the whale girl (on the DeepSeek brand she also
+      # takes the splash art). Only fills a missing value; /settings wins.
+      settings="$HOME/.dsh-tui/settings.json"
+      if [ ! -s "$settings" ]; then
+        mkdir -p "$HOME/.dsh-tui"
+        jq -n --argjson at "$(date +%s%3N)" \
+          '{version: 1, values: {companion: {skin: "whaleGirl"}}, imported: {from: "none", at: $at}}' > "$settings"
+      elif jq -e '.values.companion.skin == null' "$settings" > /dev/null 2>&1; then
+        tmp="$(mktemp "$settings.XXXXXX")"
+        if jq '.values.companion.skin = "whaleGirl"' "$settings" > "$tmp"; then
+          mv "$tmp" "$settings"
+        else
+          rm -f "$tmp"
+        fi
+      fi
 
       # A key saved with /provider outranks the environment, so a missing one
       # only warns.
