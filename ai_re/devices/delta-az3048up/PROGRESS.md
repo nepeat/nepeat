@@ -4,8 +4,10 @@
 Networks (DNI). The owner calls it AZ3048UP; ONIE and the TLV EEPROM say `3048UP` / `arm-dni_3048up-r1`.
 Nix for this device lives in `ai_re/nix/` (see [nixos-port.md](nixos-port.md)).
 
-## Status (2026-12-09)
+## Status (2026-12-10)
 
+- **Powered off** since 2026-12-10 (owner): clean `systemctl poweroff` after 21 h up from RAM, then the NetBotz
+  outlet off (read back). Power on = ONIE; NixOS needs the netboot steps again. Metrics target left in place (shows down).
 - **Runs:** NixOS 27.05 (armv7l) on mainline Linux 7.3.6, **from RAM**: TFTP'd FIT booted by the factory U-Boot
   2012.10, root in tmpfs + squashfs. Nothing is installed: a power cycle with no key press is ONIE again
   (no NOS installed, `nos_bootcmd=true`). Both cores, 1 GiB, management port, RTC, TMP75s, USB disk, fans.
@@ -155,6 +157,9 @@ Phase 1: [x] cold-boot capture · [x] versions (partly) · [x] ONIE inventory ·
 [x] USB disk (3-way hash, 599 KiB zst) · [x] diag unpacked · [x] diag mined (board-control.md) · [ ] secure-boot state.
 
 ## Log
+
+- **2026-12-10:** committed (58c4d1f); the RAM system had run 20 h 54 min with no failed unit; powered off.
+  `poweroff` ends in "Power off not available: System halted", as expected with no power-off handler.
 
 - **2026-12-09: NixOS runs from RAM, with fan control and metrics.** New in `ai_re/nix`: `packages/linux-iproc`
   (allnoconfig kernel + one hwmon patch), `platforms/iproc-helix4`, `boards/az3048up` (DTS on `bcm-hr2.dtsi`),

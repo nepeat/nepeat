@@ -11773,3 +11773,185 @@ acefully[0m...
 az3048up login: root (automatic login)
 
 ]3008;start=ccf2be6bda214f72b07f4523596319af;user=root;hostname=az3048up;machineid=faaba356016442959afc7b8c23d32b52;bootid=8987428bbe1f4429b214bf59c3d8ada2;pid=418;pidfdid=418;comm=login;targetuser=root;sessionid=c2;type=session\[?2004h
+
+===== 2026-12-09T23:45:33-08:00: poweroff, then outlet off =====
+[1;31m[]0;root@az3048up: ~root@az3048up:~]#[0m 
+Broadcast message from root@az3048up (Wed 2026-12-09 23:45:34 PST):
+
+The system will power off now!
+
+[[0;32m  OK  [0m] Stopped [0;1;39mSession c8 of User root[0m.
+         Stopping [0;1;39mSession c         Stopping [0;1;39mSession c2 of User root[0m...
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/modprobe[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mMulti-User System[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mLogin Prompts[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mHost and Network Name Lookups[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mTimer Units[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mDiscard unused filesystem blocks once a week[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mprometheus-textfile-cleanup.timer[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mDaily Cleanup of Temporary Directories[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mSystem Time Set[0m.
+         Mounting [0;1;39m/run/initramfs[0m...
+         Stopping [0;1;39mfand fan control daemon[0m...
+         Stopping [0;1;39mGetty on tty1[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mImport lastlog data into lastlog2 database[0m.
+         Stopping [0;1;39mPost-Boot Actions[0m...
+         Stopping [0;1;39mprometheus-node-exporter.service[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mReset console on configuration changes[0m.
+         Stopping [0;1;39mSerial Getty on ttyS0[0m...
+         Stopping [0;1;39mSSH Daemon[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mSave Transient machine-id to Disk[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mFirst Boot Complete[0m.
+         Stopping [0;1;39mEnable Persistent Storage in systemd-networkd[0m...
+         Stopping [0;1;39mLoad/Save OS Random Seed[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mprometheus-node-exporter.service[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mGetty on tty1[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mSerial Getty on ttyS0[0m.
+[!p]104\[0m[?7h[1G[0J7[32766;32766H[6n8]3008;end=3e1fa[[0;32m  OK  [0m] Stopped [0;1;39mSSH Daemon[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39m/run/initramfs[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mPost-Boot Actions[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mLoad/Save OS Random Seed[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mSession c2 of User root[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mSession c1 of User root[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mfand fan control daemon[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/getty[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/serial-getty[0m.
+         Starting [0;1;39mGenerate shutdown ramfs[0m...
+         Stopping [0;1;39mPermit User Sessions[0m...
+         Stopping [0;1;39mUser Manager for UID 0[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mEnable Persistent Storage in systemd-networkd[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mPermit User Sessions[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mUser Manager for UID 0[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mNetwork[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mRemote File Systems[0m.
+         Stopping [0;1;39mNetwork Management[0m...
+         Stopping [0;1;39mUserspace Out-Of-Memory (OOM) Killer[0m...
+         Stopping [0;1;39mUser Runtime Directory /run/user/0[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mUserspace Out-Of-Memory (OOM) Killer[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mNetwork Management[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/run/user/0[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mGenerate shutdown ramfs[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mUser Runtime Directory /run/user/0[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /user/0[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mNetwork Management Resolve Hook Socket[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Network[0m.
+         Stopping [0;1;39mnftables firewall[0m...
+         Stopping [0;1;39mUser Login Management[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mUser Login Management[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mUser and Group Name Lookups[0m.
+         Stopping [0;1;39mName Service Cache Daemon (nsncd)[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mName Service Cache Daemon (nsncd)[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mBasic System[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mPath Units[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mDispatch Password Requests to Console Directory Watch[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mForward Password Requests to Wall Directory Watch[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mSlice Units[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mUser and Session Slice[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mSocket Units[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mOpenSSH Server Socket (systemd-ssh-generator, AF_UNIX Local)[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mHostname Service Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mConsole Output Muting Service Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mNetwork Management Metrics Varlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mNetwork Management Varlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mNetwork Management Netlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mUserspace Out-Of-Memory (OOM) Killer Socket[0m.
+         Stopping [0;1;39mD-Bus System Message Bus[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mnftables firewall[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mD-Bus System Message Bus[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mD-Bus System Message Bus Socket[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mSystem Initialization[0m.
+         Stopping [0;1;39mNetwork Time Synchronization[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mUpdate is Completed[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mRebuild Journal Catalog[0m.
+         Stopping [0;1;39mRecord System Boot/Shutdown in UTMP[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mNetwork Time Synchronization[0m.
+         Stopping [0;1;39mNetwork Name Resolution[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mRecord System Boot/Shutdown in UTMP[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mNetwork Name Resolution[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mResolve Monitor Varlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mResolve Service Varlink Socket[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mApply Kernel Variables[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mProcess Core Dump Socket[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mLoad Kernel Modules[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mCreate System Files and Directories[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mLocal File Systems[0m.
+         Unmounting [0;1;39m/nix/.ro-store[0m...
+         Unmounting [0;1;39m/nix/.rw-store[0m...
+         Unmounting [0;1;39m/run/keys[0m...
+         Unmounting [0;1;39m/run/wrappers[0m...
+         Unmounting [0;1;39m/tmp[0m...
+[[0;32m  OK  [0m] Unmounted [0;1;39m/nix/.ro-store[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/nix/.rw-store[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/run/keys[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/run/wrappers[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/tmp[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Local File Systems[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mSwaps[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mUnmount All Filesystems[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mRemount Root and Kernel File Systems[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mCreate Static Device Nodes in /dev[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mCreate Static Device Nodes in /dev gracefully[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSystem Shutdown[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mLate Shutdown Services[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mSystem Power Off[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSystem Power Off[0m.
+]3008;end=94eb45b395604714856d6f230dfa24ba\[75249.819219] systemd-shutdown[1]: Syncing filesystems and block devices.
+[75249.821468] systemd-shutdown[1]: Sending SIGTERM to remaining processes...
+[75249.846203] systemd-journald[229]: Received SIGTERM from PID 1 (systemd-shutdow).
+[75249.943199] systemd-shutdown[1]: Sending SIGKILL to remaining processes...
+[75249.952553] systemd-shutdown[1]: Unmounting file systems.
+[75249.958818] (sd-umount)[7614]: Unmounting '/run/credentials/systemd-journald.service'.
+[75249.962708] (sd-remount)[7615]: Remounting '/nix/store' read-only with options 'lowerdir=/sysroot/nix/.ro-store,upperdir=/sysroot/nix/.rw-store/store,workdir=/sysroot/nix/.rw-store/work,uuid=on'.
+[75249.988685] (sd-remount)[7616]: Remounting '/nix/store' read-only with options 'lowerdir=/sysroot/nix/.ro-store,upperdir=/sysroot/nix/.rw-store/store,workdir=/sysroot/nix/.rw-store/work,uuid=on'.
+[75249.990450] systemd-shutdown[1]: All filesystems unmounted.
+[75249.990475] systemd-shutdown[1]: Deactivating swaps.
+[18t[75249.990570] systemd-shutdown[1]: All swaps deactivated.
+[75249.990591] systemd-shutdown[1]: Detaching loop devices.
+[75249.998655] systemd-shutdown[1]: Detaching loopback /dev/loop0.
+[75249.999468] systemd-shutdown[1]: Syncing /dev/loop0.
+[75250.002123] systemd-shutdown[1]: Could not detach loopback /dev/loop0: Device or resource busy
+[75250.002165] systemd-shutdown[1]: Not all loop devices detached, 1 left.
+[75250.002184] systemd-shutdown[1]: Stopping MD devices.
+[75250.002702] systemd-shutdown[1]: All MD devices stopped.
+[75250.002725] systemd-shutdown[1]: Detaching DM devices.
+[75250.003090] systemd-shutdown[1]: All DM devices detached.
+[75250.003392] systemd-shutdown[1]: Detaching loop devices.
+[75250.010791] systemd-shutdown[1]: Detaching loopback /dev/loop0.
+[75250.011538] systemd-shutdown[1]: Syncing /dev/loop0.
+[75250.014032] systemd-shutdown[1]: Could not detach loopback /dev/loop0: Device or resource busy
+[75250.014139] systemd-shutdown[1]: Not all loop devices detached, 1 left.
+[75250.014162] systemd-shutdown[1]: Cannot finalize remaining loop devices, continuing.
+7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J[75250.699094] systemd-shutdown[1]: Successfully changed into root pivot.
+[75250.699117] systemd-shutdown[1]: Entering exitrd...
+[75250.734289] shutdown[1]: Syncing filesystems and block devices.
+[75250.736441] shutdown[1]: Sending SIGTERM to remaining processes...
+[75250.743890] shutdown[1]: Sending SIGKILL to remaining processes...
+[75250.751170] shutdown[1]: Unmounting file systems.
+[75250.758262] (sd-umoun[7620]: Unmounting '/run/credentials'.
+[75250.765379] (sd-umoun[7621]: Unmounting '/oldroot/dev/mqueue'.
+[75250.769867] (sd-umoun[7622]: Unmounting '/oldroot/sys/kernel/debug'.
+[75250.775713] (sd-umoun[7623]: Unmounting '/oldroot/sys/fs/bpf'.
+[75250.781513] (sd-umoun[7624]: Unmounting '/oldroot/sys/fs/cgroup'.
+[75250.787799] (sd-umoun[7625]: Unmounting '/oldroot/sys/kernel/security'.
+[75250.793731] (sd-umoun[7626]: Unmounting '/oldroot/nix/store'.
+[75250.799837] (sd-umoun[7627]: Unmounting '/oldroot/sys'.
+[75250.806577] (sd-umoun[7628]: Unmounting '/oldroot/proc'.
+[75250.812290] (sd-umoun[7629]: Unmounting '/oldroot/dev/shm'.
+[75250.817557] (sd-umoun[7630]: Unmounting '/oldroot/dev/pts'.
+[75250.822894] (sd-umoun[7631]: Unmounting '/oldroot/dev'.
+[75250.828520] (sd-umoun[7632]: Unmounting '/oldroot/nix/store'.
+[75251.125997] (sd-umoun[7633]: Unmounting '/oldroot/run'.
+[75251.129299] (sd-umoun[7634]: Unmounting '/oldroot'.
+[75251.145147] shutdown[1]: All filesystems unmounted.
+[75251.145175] shutdown[1]: Deactivating swaps.
+[75251.145275] shutdown[1]: All swaps deactivated.
+[75251.145295] shutdown[1]: Detaching loop devices.
+[75251.152389] shutdown[1]: All loop devices detached.
+[75251.152412] shutdown[1]: Stopping MD devices.
+[75251.152779] shutdown[1]: All MD devices stopped.
+[75251.152800] shutdown[1]: Detaching DM devices.
+[75251.153137] shutdown[1]: All DM devices detached.
+[75251.153158] shutdown[1]: All filesystems, swaps, loop devices, MD devices and DM devices detached.
+[75251.156282] shutdown[1]: Syncing filesystems and block devices.
+[75251.157027] shutdown[1]: Powering off.
+[75251.213792] reboot: Power off not available: System halted instead
