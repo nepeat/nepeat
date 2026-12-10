@@ -1,0 +1,143 @@
+# What NixOS/systemd needs from an allnoconfig kernel, with no hardware in it. Copied from
+# linux-alpine "minimal" (2026-12-09), which took it from linux-qoriq-t2080; those two still
+# carry their own copy (moving them here needs a drvPath-neutral check each).
+{ lib }:
+with lib.kernel; {
+      # --- NixOS / systemd contract (from linux-qoriq-t2080) --------------------
+      EXPERT = yes;
+      PRINTK = yes;
+      BUG = yes;
+      MULTIUSER = yes;
+      FUTEX = yes;
+      POSIX_TIMERS = yes;
+      EPOLL = yes;
+      SIGNALFD = yes;
+      TIMERFD = yes;
+      EVENTFD = yes;
+      MEMBARRIER = yes;
+      RSEQ = yes;
+      POSIX_MQUEUE = yes; # dev-mqueue.mount
+      VM_EVENT_COUNTERS = yes; # /proc/vmstat (node_exporter)
+      ELF_CORE = yes; # systemd-coredump gets real cores
+      PRINTK_TIME = yes;
+      MAGIC_SYSRQ = yes; # SysRq over the serial console (break)
+      INOTIFY_USER = yes;
+      FILE_LOCKING = yes;
+      SHMEM = yes;
+      AIO = yes;
+      IO_URING = yes;
+      ADVISE_SYSCALLS = yes;
+      KALLSYMS = yes;
+      BINFMT_ELF = yes;
+      BINFMT_SCRIPT = yes;
+      COREDUMP = yes;
+      BLK_DEV_INITRD = yes;
+      RD_GZIP = yes;
+      RD_ZSTD = yes; # boot.initrd.compressor = "zstd"
+      DEVTMPFS = yes;
+      DEVTMPFS_MOUNT = yes;
+      TMPFS = yes;
+      TMPFS_POSIX_ACL = yes;
+      TMPFS_XATTR = yes;
+      PROC_FS = yes;
+      SYSFS = yes;
+      SYSCTL = yes;
+      UNIX98_PTYS = yes;
+      TTY = yes;
+      UNIX = yes;
+      NET = yes;
+      PACKET = yes;
+      INET = yes;
+      IPV6 = yes;
+      IP_MULTICAST = yes; # resolved LLMNR/mDNS
+      INET_DIAG = yes; # ss
+      INET_UDP_DIAG = yes;
+      UNIX_DIAG = yes; # ss -x
+      SYN_COOKIES = yes;
+      # Policy routing, so networkd's rule handling matches what lean tested.
+      IP_ADVANCED_ROUTER = yes;
+      IP_MULTIPLE_TABLES = yes;
+      IPV6_MULTIPLE_TABLES = yes;
+      # systemd's sysctl sets net.core.default_qdisc = fq_codel.
+      NET_SCHED = yes;
+      NET_SCH_FQ_CODEL = yes;
+      NETFILTER = yes;
+      NETFILTER_ADVANCED = yes;
+      NF_TABLES = yes;
+      NF_CONNTRACK = yes;
+      NFT_CT = yes;
+      NFT_LOG = yes;
+      NF_LOG_SYSLOG = yes;
+      NFT_REJECT = yes;
+      NFT_REJECT_INET = yes;
+      NF_TABLES_INET = yes;
+      NF_TABLES_IPV4 = yes;
+      NF_TABLES_IPV6 = yes;
+      NFT_FIB_IPV4 = yes;
+      NFT_FIB_IPV6 = yes;
+      NFT_FIB_INET = yes;
+      BLOCK = yes;
+      BLK_DEV = yes;
+      BLK_DEV_LOOP = yes;
+      # Online resize2fs (first-boot root growth) opens the mounted root rw.
+      BLK_DEV_WRITE_MOUNTED = yes;
+      MSDOS_PARTITION = yes;
+      EFI_PARTITION = yes;
+      AUTOFS_FS = yes;
+      EXT4_FS = yes;
+      EXT4_FS_POSIX_ACL = yes;
+      VFAT_FS = yes;
+      NLS = yes;
+      NLS_CODEPAGE_437 = yes;
+      NLS_ISO8859_1 = yes;
+      MISC_FILESYSTEMS = yes;
+      # RAM-root NixOS (profile-netboot-root): zstd squashfs under a tmpfs overlay.
+      SQUASHFS = yes;
+      SQUASHFS_ZSTD = yes;
+      SQUASHFS_COMPILE_DECOMP_MULTI_PERCPU = yes;
+      OVERLAY_FS = yes;
+      FW_LOADER = yes;
+      IKCONFIG = yes;
+      IKCONFIG_PROC = yes;
+      DEBUG_FS = yes;
+      DEVMEM = yes;
+      CGROUPS = yes;
+      CGROUP_PIDS = yes;
+      CGROUP_FREEZER = yes;
+      CGROUP_DEVICE = yes;
+      CGROUP_CPUACCT = yes;
+      CGROUP_SCHED = yes;
+      FAIR_GROUP_SCHED = yes;
+      CFS_BANDWIDTH = yes;
+      MEMCG = yes;
+      PSI = yes; # systemd-oomd
+      NAMESPACES = yes;
+      UTS_NS = yes;
+      IPC_NS = yes;
+      PID_NS = yes;
+      NET_NS = yes;
+      USER_NS = yes;
+      SECCOMP = yes;
+      SECCOMP_FILTER = yes;
+      SYSVIPC = yes;
+      FHANDLE = yes;
+      BPF = yes;
+      BPF_SYSCALL = yes;
+      CGROUP_BPF = yes;
+      SECURITY = yes;
+      SECURITYFS = yes;
+      # lsm=landlock,yama,bpf on the cmdline; the bpf LSM is left out (needs
+      # BPF_EVENTS + JIT, and the appliance systemd is built without libbpf).
+      SECURITY_LANDLOCK = yes;
+      SECURITY_YAMA = yes;
+      KEYS = yes;
+      CRYPTO = yes;
+      CRYPTO_USER_API_HASH = yes;
+      CRYPTO_USER_API_SKCIPHER = yes;
+      CRYPTO_HMAC = yes;
+      CRYPTO_AES = yes;
+      CRYPTO_SHA256 = yes;
+      # Keep symbols for diagnosis; omit bulky DWARF/BTF, LTO and Rust.
+      DEBUG_INFO_NONE = yes;
+      CC_OPTIMIZE_FOR_SIZE = yes;
+}

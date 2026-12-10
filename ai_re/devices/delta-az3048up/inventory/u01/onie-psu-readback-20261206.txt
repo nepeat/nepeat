@@ -1,0 +1,25 @@
+mux 0x19: 0x00  psu status 0x08: 0x84
+## 1-0052 FRU eeprom (first 128 bytes)
+     0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f    0123456789abcdef
+00: 3a 29 00 40 24 01 43 4e 30 46 52 4e 4a 4a 32 38    :).@$?CN0FRNJJ28
+10: 32 39 38 38 34 49 30 31 39 39 41 30 30 41 45 49    29884I0199A00AEI
+20: 4f 55 23 23 30 46 52 4e 4a 4a 00 00 00 00 41 30    OU##0FRNJJ....A0
+30: 30 46 46 00 00 00 00 00 00 00 00 00 00 00 ec 7b    0FF...........?{
+40: 3a 29 00 40 24 01 43 4e 30 46 52 4e 4a 4a 32 38    :).@$?CN0FRNJJ28
+50: 32 39 38 38 34 49 30 31 39 39 41 30 30 41 45 49    29884I0199A00AEI
+60: 4f 55 23 23 30 46 52 4e 4a 4a 00 00 00 00 41 30    OU##0FRNJJ....A0
+70: 30 46 46 00 00 00 00 00 00 00 00 00 00 00 ec 7b    0FF...........?{
+## 1-0058 pmbus: vin 0x88 pout 0x96 vout 0x8b iout 0x8c temp 0x8d fan 0x90 status 0x79
+0x88: 0xebbb
+0x96: 0xe9a0
+0x8b: 0x6b97
+0x8c: 0xc87c
+0x8d: 0xf060
+0x90: 0x21a4
+0x79: 0x0002
+0x20: 0x0017
+## other bus1 addrs
+0x50 reg0: Error: Read failed
+0x51 reg0: Error: Read failed
+0x54 reg0: Error: Read failed
+0x40 reg0: 0x1b

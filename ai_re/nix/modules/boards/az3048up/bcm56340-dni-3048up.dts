@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+/*
+ * Delta Networks (DNI) 3048UP ("AZ3048UP"): 48x1G PoE + 4x SFP+, Broadcom Helix4 BCM56340.
+ *
+ * Mainline has no Helix4 dtsi. Its iProc block matches Hurricane 2's: the same register
+ * offsets and GIC numbers for UART, GMAC, QSPI, I2C, NAND, GIC, timers and L2 as the vendor
+ * kernel reports on this board (devices/delta-az3048up/nixos-port.md has the comparison),
+ * so this board includes bcm-hr2.dtsi and adds what differs.
+ */
+/dts-v1/;
+
+#include "bcm-hr2.dtsi"
+#include <dt-bindings/pwm/pwm.h>
+
+/ {
+	model = "Delta Networks 3048UP";
+	compatible = "dni,3048up", "brcm,helix4";
+
+	aliases {
+		serial0 = &uart0;
+		serial1 = &uart1;
+		ethernet0 = &amac0;	/* U-Boot writes local-mac-address here */
+		i2c0 = &i2c0;
+		i2c1 = &i2c1;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	/* The vendor loader and kernels leave the first 16 MiB (0x60000000) alone; so do we. */
+	memory@61000000 {
+		device_type = "memory";
+		reg = <0x61000000 0x3f000000>;
+	};
+
+	/*
+	 * Second core, started the Northstar Plus way: its entry address goes into the boot ROM's
+	 * table (0xffff042c on Helix4: the vendor kernel's secondary_startup was read there under
+	 * ONIE) and it is woken by IPI. The same code enables the SCU, which the GMAC needs (below).
+	 */
+	cpus {
+		cpu1: cpu@1 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a9";
+			next-level-cache = <&L2>;
+			enable-method = "brcm,bcm-nsp-smp";
+			secondary-boot-reg = <0xffff042c>;
+			reg = <0x1>;
+		};
+	};
+
+	/* APB: 125 MHz / 2 (vendor kernel: "UART clock rate 62500000"). */
+	apb_clk: apb-clk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <62500000>;
+	};
+};
+
+/* Console (DMC-12 P1). */
+&uart0 {
+	clocks = <&apb_clk>;
+	status = "okay";
+};
+
+/* PoE MCU, 19200 8N1, 15-byte frames (devices/delta-az3048up/board-control.md). */
+&uart1 {
+	clocks = <&apb_clk>;
+	status = "okay";
+};
+
+/*
+ * Management port: GMAC0, RGMII to a BCM54616S at address 1 of the external MDIO bus.
+ * U-Boot leaves both clock delays on in the PHY (aux ctl misc 0x7167, clock align 0x0e00,
+ * read 2026-12-09), hence rgmii-id. Without a phy-handle bgmac forces 2.5G and nothing passes.
+ */
+&amac0 {
+	phy-handle = <&mgmt_phy>;
+	phy-mode = "rgmii-id";
+	/*
+	 * The loader hands the GMAC over with its AXI attributes set for the coherency port
+	 * (IDM IOCTL 0x3fff07ad; bgmac keeps those bits), so its DMA is cache coherent once the
+	 * SCU is on, as on Northstar Plus. Without this the kernel invalidates the lines the
+	 * GMAC just wrote and received frames read back as stale memory; with it but the SCU
+	 * off, transmit fails (both seen 2026-12-09). The vendor kernel instead clears the
+	 * attributes (IOCTL 0x29) and treats the GMAC as non-coherent.
+	 */
+	dma-coherent;
+	status = "okay";
+};
+
+&{/mpcore@19000000} {
+	scu@20000 {
+		compatible = "arm,cortex-a9-scu";
+		reg = <0x20000 0x100>;
+	};
+};
+
+&{/pmu} {
+	interrupt-affinity = <&cpu0>, <&cpu1>;
+};
+
+&{/axi@18000000} {
+	/* ChipcommonB MDIO, as on Northstar Plus: bit 9 of the control register picks the bus. */
+	mdio: mdio@32000 {
+		compatible = "brcm,iproc-mdio";
+		reg = <0x32000 0x8>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+	};
+
+	mdio-mux@32000 {
+		compatible = "mdio-mux-mmioreg", "mdio-mux";
+		reg = <0x32000 0x4>;
+		mux-mask = <0x200>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		mdio-parent-bus = <&mdio>;
+
+		/* Internal bus: the SoC's SerDes PHYs answer at 1-5; nothing bound. */
+		mdio@0 {
+			reg = <0x0>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+		};
+
+		mdio@200 {
+			reg = <0x200>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			mgmt_phy: ethernet-phy@1 {
+				reg = <1>;
+			};
+		};
+	};
+
+	/* Internal 16 GB USB disk module. The PHY is set up by U-Boot. */
+	usb@2a000 {
+		compatible = "generic-ehci";
+		reg = <0x2a000 0x100>;
+		interrupts = <GIC_SPI 85 IRQ_TYPE_LEVEL_HIGH>;
+	};
+};
+
+&i2c0 {
+	/* 0x10: AVS regulator, 0x28: board CPLD: no drivers, raw access (board-control.md). */
+
+	temperature-sensor@49 {
+		compatible = "ti,tmp75";
+		reg = <0x49>;	/* "TMP75_MAC" */
+	};
+
+	temperature-sensor@4a {
+		compatible = "ti,tmp75";
+		reg = <0x4a>;	/* "TMP75_PHY" */
+	};
+
+	rtc@68 {
+		compatible = "st,m41t62";
+		reg = <0x68>;
+	};
+};
+
+/*
+ * i2c1: also 0x40 (current monitor, part unknown) and, behind the CPLD's PSU mux (reg 0x19
+ * bits 6:5), the PSU FRU EEPROM 0x52 and PMBus 0x58: not described yet.
+ */
+&i2c1 {
+	/*
+	 * Two fans whose supply is switched through an inverting stage: PWM low = on, 33 Hz
+	 * (what the vendor diag programs; measured 2026-12-09: with the polarity bit set, 100 %
+	 * duty slows the fan down). Needs the max6639 "pwms" patch in packages/linux-iproc.
+	 * 4 tach pulses per revolution, about 12000 RPM flat out. Starts at 75 % until fand runs.
+	 */
+	fanctl: fan-controller@2c {
+		compatible = "maxim,max6639";
+		reg = <0x2c>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		#pwm-cells = <3>;
+
+		fan@0 {
+			reg = <0x0>;
+			pulses-per-revolution = <4>;
+			max-rpm = <16000>;
+			target-rpm = <12000>;
+			pwms = <&fanctl 0 30303030 PWM_POLARITY_INVERTED>;
+		};
+
+		fan@1 {
+			reg = <0x1>;
+			pulses-per-revolution = <4>;
+			max-rpm = <16000>;
+			target-rpm = <12000>;
+			pwms = <&fanctl 1 30303030 PWM_POLARITY_INVERTED>;
+		};
+	};
+};
+
+/*
+ * The SPI NOR (MX25L25635E, 32 MiB) stays disabled: it has no 4-byte opcodes, so Linux would
+ * put it in 4-byte address mode, and a reset that is not a power cycle would then leave the
+ * boot ROM unable to read U-Boot. NixOS does not need the NOR.
+ */
+&qspi {
+	status = "disabled";
+};
+
+/* sp804 timers: the dtsi gives them no clock, and the A9 global timer and TWD are enough. */
+&ccbtimer0 {
+	status = "disabled";
+};
+
+&ccbtimer1 {
+	status = "disabled";
+};
+
+&nand_controller {
+	status = "disabled";	/* no NAND fitted (U-Boot: "NAND AutoConfig Fail") */
+};

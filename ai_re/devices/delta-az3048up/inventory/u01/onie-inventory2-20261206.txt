@@ -1,0 +1,326 @@
+##### uptime
+ 00:02:37 up 2 min,  load average: 0.28, 0.10, 0.04
+
+##### sda
+vendor:         
+model: USB DISK MODULE 
+rev: PMAP
+31326208
+/sys/block/sda
+
+##### sgdisk
+
+***************************************************************
+Found invalid GPT and valid MBR; converting MBR to GPT format
+in memory. 
+***************************************************************
+
+
+Warning! Secondary partition table overlaps the last partition by
+33 blocks!
+You will need to delete this partition or resize it in another utility.
+Disk /dev/sda: 31326208 sectors, 14.9 GiB
+Logical sector size: 512 bytes
+Disk identifier (GUID): 6B6BCDDB-5712-45E8-BC41-98929C9E09C6
+Partition table holds up to 128 entries
+First usable sector is 34, last usable sector is 31326174
+Partitions will be aligned on 128-sector boundaries
+Total free space is 8030 sectors (3.9 MiB)
+
+Number  Start (sector)    End (sector)  Size       Code  Name
+   1            8064        31326207   14.9 GiB    0700  Microsoft basic data
+
+***************************************************************
+Found invalid GPT and valid MBR; converting MBR to GPT format
+in memory. 
+***************************************************************
+
+
+Warning! Secondary partition table overlaps the last partition by
+33 blocks!
+You will need to delete this partition or resize it in another utility.
+Partition GUID code: EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 (Microsoft basic data)
+Partition unique GUID: 9175BB98-8079-4B7D-AD67-68EBEB3485E7
+First sector: 8064 (at 3.9 MiB)
+Last sector: 31326207 (at 14.9 GiB)
+Partition size: 31318144 sectors (14.9 GiB)
+Attribute flags: 0000000000000000
+Partition name: 'Microsoft basic data'
+
+##### blkid
+/dev/sda1: UUID="D31A-503F"
+
+##### i2c-names
+/sys/bus/i2c/devices/0-0010: AVS_PWR 
+/sys/bus/i2c/devices/0-0028: CPLD 
+/sys/bus/i2c/devices/0-0049: TMP75_MAC 
+/sys/bus/i2c/devices/0-004a: TMP75_PHY 
+/sys/bus/i2c/devices/0-0050: SFP 
+/sys/bus/i2c/devices/0-0068: RTC 
+/sys/bus/i2c/devices/1-002c: FAN 
+/sys/bus/i2c/devices/1-0040: CURRENT_MONITOR_IC 
+/sys/bus/i2c/devices/1-0050: PS_1_EEPROM 
+/sys/bus/i2c/devices/1-0051: PS_2_EEPROM 
+/sys/bus/i2c/devices/1-0052: POE_PS_EEPROM 
+/sys/bus/i2c/devices/1-0054: POE_MAIN_PWR 
+/sys/bus/i2c/devices/1-0058: PSU_FAN_CONTROL 
+/sys/bus/i2c/devices/i2c-0: iproc-smb0
+/sys/bus/i2c/devices/i2c-1: iproc-smb1
+
+##### interrupts
+           CPU0       CPU1       
+ 27:         13          0       GIC  iproc_gtimer
+ 29:      30746      31122       GIC  twd
+ 62:          0          0       GIC  IDM
+ 63:          0          0       GIC  IDM
+ 64:          0          0       GIC  IDM
+ 65:          0          0       GIC  IDM
+ 66:          0          0       GIC  IDM
+ 67:          0          0       GIC  IDM
+ 68:          0          0       GIC  IDM
+ 69:          0          0       GIC  IDM
+ 70:          0          0       GIC  IDM
+ 71:          0          0       GIC  IDM
+ 72:          0          0       GIC  IDM
+ 73:          0          0       GIC  IDM
+ 74:          0          0       GIC  IDM
+ 75:          0          0       GIC  IDM
+ 76:          0          0       GIC  IDM
+ 77:          0          0       GIC  IDM
+ 78:          0          0       GIC  IDM
+ 79:          0          0       GIC  IDM
+ 80:          0          0       GIC  IDM
+ 81:          0          0       GIC  IDM
+ 82:          0          0       GIC  IDM
+ 83:          0          0       GIC  IDM
+106:         22          0       GIC  nand_iproc
+110:     280314          0       GIC  qspi_iproc
+111:          0          0       GIC  qspi_iproc
+112:          0          0       GIC  qspi_iproc
+113:      21556          0       GIC  qspi_iproc
+114:          0          0       GIC  qspi_iproc
+115:      66756          0       GIC  qspi_iproc
+116:          0          0       GIC  qspi_iproc
+117:        304          0       GIC  ehci_hcd:usb1
+123:        237          0       GIC  GPIOA, serial
+127:         41          0       GIC  iproc-smb
+128:         40          0       GIC  iproc-smb
+234:      79169          0       GIC  eth0
+IPI0:          0          0  Timer broadcast interrupts
+IPI1:       2088       2897  Rescheduling interrupts
+IPI2:          0          0  Function call interrupts
+IPI3:         41         59  Single function call interrupts
+IPI4:          0          0  CPU stop interrupts
+Err:          0
+
+##### iomem
+18000300-18000307 : serial
+18000400-18000407 : serial
+18022000-18022bff : bcmiproc-gmac0
+  18022000-18022bff : bcmiproc-gmac0
+18023000-18023bff : bcmiproc-gmac1
+18027000-1802704f : qspi_iproc.1
+18027100-18027123 : qspi_iproc.1
+18027200-18027387 : qspi_iproc.1
+180273a0-180273bb : qspi_iproc.1
+1802a000-1802afff : bcm-ehci.0
+  1802a000-1802afff : bcm-ehci
+18038000-18038fff : iproc-smb.0
+  18038000-18038fff : iproc-smb
+1803b000-1803bfff : iproc-smb.1
+  1803b000-1803bfff : iproc-smb
+1803e000-1803e003 : qspi_iproc.1
+1811c408-1811c40b : qspi_iproc.1
+61000000-a0ffffff : System RAM
+  61008000-61561c9f : Kernel text
+  615a2000-61613b63 : Kernel data
+fec3f000-fec3ffff : dmu_regs
+fee00000-fee00fff : cru_regs
+
+##### modules
+
+##### ps
+  PID USER       VSZ STAT COMMAND
+    1 root      1520 S    init
+    2 root         0 SW   [kthreadd]
+    3 root         0 SW   [ksoftirqd/0]
+    4 root         0 SW   [kworker/0:0]
+    5 root         0 SW   [kworker/u:0]
+    6 root         0 SW   [migration/0]
+    7 root         0 SW   [migration/1]
+    8 root         0 SW   [kworker/1:0]
+    9 root         0 SW   [ksoftirqd/1]
+   10 root         0 SW<  [khelper]
+   11 root         0 SW   [sync_supers]
+   12 root         0 SW   [bdi-default]
+   13 root         0 SW<  [kblockd]
+   14 root         0 SW<  [ata_sff]
+   15 root         0 SW   [khubd]
+   16 root         0 SW<  [md]
+   17 root         0 SW<  [rpciod]
+   18 root         0 SW   [kworker/1:1]
+   19 root         0 SW   [khungtaskd]
+   20 root         0 SW   [kswapd0]
+   21 root         0 SW   [fsnotify_mark]
+   22 root         0 SW<  [nfsiod]
+   23 root         0 SW<  [crypto]
+   36 root         0 SW   [mtdblock0]
+   37 root         0 SW   [mtdblock1]
+   38 root         0 SW   [mtdblock2]
+   39 root         0 SW   [mtdblock3]
+   40 root         0 SW   [mtdblock4]
+   41 root         0 SW   [mtdblock5]
+   42 root         0 SW   [kworker/0:1]
+  174 root         0 SW   [scsi_eh_0]
+  175 root         0 SW   [usb-storage]
+  196 root         0 SW   [kworker/u:1]
+  197 root         0 SW   [kworker/0:2]
+  301 root      1520 S    syslogd -b 3 -D -L
+  317 root      1184 S    /usr/sbin/dropbear -m -B -P
+  327 root      1524 S    telnetd -l /bin/onie-console -f /etc/issue.null
+  346 root      1520 S    init
+  695 root         0 SW   [flush-8:0]
+ 1474 root      1228 S    /usr/sbin/dropbear -m -B -P
+ 1475 root      1520 S    sh -c sh -s
+ 1476 root      1528 S    sh -s
+ 1773 root      1520 R    ps
+
+##### hwmon
+/sys/class/hwmon/*
+
+##### gpio
+export
+gpiochip4
+unexport
+
+##### mtdinfo
+Count of MTD devices:           6
+Present MTD devices:            mtd0, mtd1, mtd2, mtd3, mtd4, mtd5
+Sysfs interface supported:      yes
+
+mtd0
+Name:                           uboot
+Type:                           nor
+Eraseblock size:                65536 bytes, 64.0 KiB
+Amount of eraseblocks:          16 (1048576 bytes, 1024.0 KiB)
+Minimum input/output unit size: 1 byte
+Sub-page size:                  1 byte
+Character device major/minor:   90:0
+Bad blocks are allowed:         false
+Device is writable:             true
+
+mtd1
+Name:                           uboot-env
+Type:                           nor
+Eraseblock size:                65536 bytes, 64.0 KiB
+Amount of eraseblocks:          2 (131072 bytes, 128.0 KiB)
+Minimum input/output unit size: 1 byte
+Sub-page size:                  1 byte
+Character device major/minor:   90:2
+Bad blocks are allowed:         false
+Device is writable:             true
+
+mtd2
+Name:                           shmoo
+Type:                           nor
+Eraseblock size:                65536 bytes, 64.0 KiB
+Amount of eraseblocks:          4 (262144 bytes, 256.0 KiB)
+Minimum input/output unit size: 1 byte
+Sub-page size:                  1 byte
+Character device major/minor:   90:4
+Bad blocks are allowed:         false
+Device is writable:             true
+
+mtd3
+Name:                           sys-eeprom
+Type:                           nor
+Eraseblock size:                65536 bytes, 64.0 KiB
+Amount of eraseblocks:          1 (65536 bytes, 64.0 KiB)
+Minimum input/output unit size: 1 byte
+Sub-page size:                  1 byte
+Character device major/minor:   90:6
+Bad blocks are allowed:         false
+Device is writable:             true
+
+mtd4
+Name:                           onie
+Type:                           nor
+Eraseblock size:                65536 bytes, 64.0 KiB
+Amount of eraseblocks:          233 (15269888 bytes, 14.6 MiB)
+Minimum input/output unit size: 1 byte
+Sub-page size:                  1 byte
+Character device major/minor:   90:8
+Bad blocks are allowed:         false
+Device is writable:             true
+
+mtd5
+Name:                           diag
+Type:                           nor
+Eraseblock size:                65536 bytes, 64.0 KiB
+Amount of eraseblocks:          256 (16777216 bytes, 16.0 MiB)
+Minimum input/output unit size: 1 byte
+Sub-page size:                  1 byte
+Character device major/minor:   90:10
+Bad blocks are allowed:         false
+Device is writable:             true
+
+
+##### watchdog
+ls: /dev/watchdog*: No such file or directory
+
+##### etc
+/etc:
+drwxrwxr-x    8 root     0                0 Jan  1 00:00 .
+drwxrwxr-x   15 root     0                0 Jan  1 00:00 ..
+drwxrwxr-x    2 root     0                0 Jan  1 00:00 dropbear
+-rw-r--r--    1 root     0              144 Jan  1 00:00 fw_env.config
+drwxrwxr-x    2 root     0                0 May 18  2016 init.d
+-rw-rw-r--    1 root     0              330 May 18  2016 inittab
+-rw-rw-r--    1 root     0              122 Jan  1 00:00 issue
+-rw-rw-r--    1 root     0                0 May 18  2016 issue.null
+-rw-rw-r--    1 root     0              104 Jul 28  2016 lsb-release
+-rw-rw-r--    1 root     0              316 Jul 28  2016 machine.conf
+-rw-rw-r--    1 root     0                0 May 18  2016 mtab
+-rw-rw-r--    1 root     0               50 Jul 28  2016 os-release
+-rw-rw-r--    1 root     0               29 May 18  2016 passwd
+-rw-rw-r--    1 root     0              331 May 18  2016 profile
+drwxrwxr-x    2 root     0                0 May 18  2016 rc0.d
+drwxrwxr-x    2 root     0                0 May 18  2016 rc3.d
+drwxrwxr-x    2 root     0                0 May 18  2016 rc6.d
+drwxrwxr-x    2 root     0                0 May 18  2016 rcS.d
+-rw-r--r--    1 root     0               21 Jan  1 00:00 resolv.conf
+-rw-rw-r--    1 root     0              312 May 18  2016 syslog.conf
+
+/etc/init.d:
+drwxrwxr-x    2 root     0                0 May 18  2016 .
+drwxrwxr-x    8 root     0                0 Jan  1 00:00 ..
+-rwxrwxr-x    1 root     0             1584 May 18  2016 boot-mode.sh
+-rwxrwxr-x    1 root     0             2581 May 18  2016 discover.sh
+-rwxrwxr-x    1 root     0             1170 May 18  2016 dropbear.sh
+-rwxrwxr-x    1 root     0              578 May 18  2016 init-arch.sh
+-rwxrwxr-x    1 root     0             3594 Jul 27  2016 makedev.sh
+-rwxrwxr-x    1 root     0             6084 May 18  2016 networking.sh
+-rwxrwxr-x    1 root     0              626 May 18  2016 rc
+-rwxrwxr-x    1 root     0             1003 May 18  2016 syslogd.sh
+-rwxrwxr-x    1 root     0              567 May 18  2016 telnetd.sh
+-rwxrwxr-x    1 root     0              272 May 18  2016 umount_filesystem.sh
+
+/lib/onie:
+drwxrwxr-x    2 root     0                0 Jul 28  2016 .
+drwxrwxr-x    3 root     0                0 May 18  2016 ..
+-rw-rw-r--    1 root     0             1145 Jul 28  2016 boot-mode-arch
+-rw-rw-r--    1 root     0             1557 Jul 28  2016 dropbear-arch
+-rw-rw-r--    1 root     0            11219 May 18  2016 functions
+-rw-rw-r--    1 root     0             1278 Jul 28  2016 init-arch
+-rwxr--r--    1 root     0             1076 Jul 28  2016 init-platform
+-rw-rw-r--    1 root     0              310 Jul 28  2016 support-arch
+-rwxrwxr-x    1 root     0             1890 May 18  2016 udhcp4_net
+-rwxrwxr-x    1 root     0              673 May 18  2016 udhcp4_sd
+-rw-rw-r--    1 root     0             1897 Jul 28  2016 uninstall-arch
+
+##### tools
+-rwxrwxr-x    1 root     0             1495 May 18  2016 /bin/onie-support
+-rwxr--r--    1 root     0           120044 Jul 28  2016 /bin/poe_fwup
+lrwxrwxrwx    1 root     0               12 May 18  2016 /bin/support -> onie-support
+-rwxr--r--    1 root     0            43966 Jul 28  2016 /bin/vme
+lrwxrwxrwx    1 root     0               17 Jul 28  2016 /usr/sbin/iorw -> ../../bin/busybox

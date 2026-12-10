@@ -12,8 +12,10 @@
   profile-trial-boot = ./profiles/trial-boot;   # one-shot trial boots with automatic revert (U-Boot standard boot)
   platform-qoriq-t2080 = ./platforms/qoriq-t2080.nix;
   platform-armada-7040 = ./platforms/armada-7040.nix;
+  platform-iproc-helix4 = ./platforms/iproc-helix4.nix;   # Broadcom Helix4 (2x Cortex-A9 iProc), armv7l
   thermal-as7760-fan = ./thermal/as7760-fan.nix;
   thermal-dmc12-fan = ./thermal/dmc12-fan.nix;
+  thermal-az3048up-fan = ./thermal/az3048up-fan.nix;   # MAX6639 + 2x TMP75 under fand
   switch-openbcm = ./switch/openbcm.nix;
   switch-sonic = ./switch/sonic;
   monitoring-node-exporter = ./monitoring/node-exporter.nix;
@@ -24,5 +26,6 @@
   # Verbatim import of codeberg dma/dmc12-nixos; see boards/dmc12/README.md.
   board-dmc12 = ./boards/dmc12;
   board-as5114 = ./boards/as5114;
+  board-az3048up = ./boards/az3048up;   # Delta/DNI 3048UP PoE switch (Helix4)
   board-dmc12-boot = ./boards/dmc12/boot.nix;   # the SSD boot loaders, without our disk image
 }

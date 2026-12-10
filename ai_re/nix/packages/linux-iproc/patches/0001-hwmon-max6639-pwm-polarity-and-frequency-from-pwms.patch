@@ -1,0 +1,114 @@
+From: ai_re <noreply@invalid>
+Subject: [PATCH] hwmon: (max6639) take PWM polarity and frequency from the fan's pwms
+
+The driver programs every fan as "PWM output high at 100% duty" at 25 kHz.
+Boards that switch the fan supply through an inverting stage need the
+opposite polarity and a low frequency (the DNI 3048UP: active low, 33 Hz,
+as its vendor software programs it). With the wrong polarity a request for
+full speed slows the fan down.
+
+The binding already gives each fan a pwms property with the period and the
+polarity flag; use them. Without pwms nothing changes.
+
+Scope: generic (drivers/hwmon), not board specific.
+---
+--- a/drivers/hwmon/max6639.c	2026-12-09 02:42:50.625836523 -0800
++++ b/drivers/hwmon/max6639.c	2026-12-09 02:42:51.038841695 -0800
+@@ -11,6 +11,7 @@
+  */
+ 
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <linux/init.h>
+ #include <linux/slab.h>
+ #include <linux/jiffies.h>
+@@ -19,6 +20,7 @@
+ #include <linux/err.h>
+ #include <linux/regmap.h>
+ #include <linux/util_macros.h>
++#include <dt-bindings/pwm/pwm.h>
+ 
+ /* Addresses to scan */
+ static const unsigned short normal_i2c[] = { 0x2c, 0x2e, 0x2f, I2C_CLIENT_END };
+@@ -78,6 +80,8 @@
+ 	u8 ppr[MAX6639_NUM_CHANNELS];	/* Pulses per rotation 0..3 for 1..4 ppr */
+ 	u8 rpm_range[MAX6639_NUM_CHANNELS]; /* Index in above rpm_ranges table */
+ 	u32 target_rpm[MAX6639_NUM_CHANNELS];
++	bool pwm_inverted[MAX6639_NUM_CHANNELS]; /* PWM output low at 100% duty */
++	u8 pwm_freq[MAX6639_NUM_CHANNELS]; /* Index in above freq_table */
+ 
+ 	/* Optional regulator for FAN supply */
+ 	struct regulator *reg;
+@@ -524,6 +528,7 @@
+ 
+ {
+ 	struct device *dev = &client->dev;
++	struct of_phandle_args pwm;
+ 	u32 i, val;
+ 	int err;
+ 
+@@ -555,6 +560,16 @@
+ 	if (!err)
+ 		data->target_rpm[i] = val;
+ 
++	/* pwms = <&controller channel period-ns flags>: board PWM frequency and polarity */
++	if (!of_parse_phandle_with_args(child, "pwms", "#pwm-cells", 0, &pwm)) {
++		of_node_put(pwm.np);
++		if (pwm.args_count > 1 && pwm.args[1])
++			data->pwm_freq[i] = find_closest(NSEC_PER_SEC / pwm.args[1], freq_table,
++							 ARRAY_SIZE(freq_table));
++		if (pwm.args_count > 2)
++			data->pwm_inverted[i] = pwm.args[2] & PWM_POLARITY_INVERTED;
++	}
++
+ 	return 0;
+ }
+ 
+@@ -581,6 +596,10 @@
+ 	data->target_rpm[0] = 4000;
+ 	data->target_rpm[1] = 4000;
+ 
++	/* default: 25 kHz, PWM output high at 100% duty */
++	data->pwm_freq[0] = ARRAY_SIZE(freq_table) - 1;
++	data->pwm_freq[1] = ARRAY_SIZE(freq_table) - 1;
++
+ 	for_each_child_of_node_scoped(np, child) {
+ 		if (strcmp(child->name, "fan"))
+ 			continue;
+@@ -606,17 +625,19 @@
+ 		if (err)
+ 			return err;
+ 
+-		/* Fans PWM polarity high by default */
+-		err = regmap_write(data->regmap, MAX6639_REG_FAN_CONFIG2a(i), 0x02);
++		/* Fans PWM polarity high unless the board says inverted */
++		err = regmap_write(data->regmap, MAX6639_REG_FAN_CONFIG2a(i),
++				   data->pwm_inverted[i] ? 0x00 : 0x02);
+ 		if (err)
+ 			return err;
+ 
+ 		/*
+ 		 * /THERM full speed enable,
+-		 * PWM frequency 25kHz, see also GCONFIG below
++		 * PWM frequency (25kHz by default), see also GCONFIG below
+ 		 */
+ 		err = regmap_write(data->regmap, MAX6639_REG_FAN_CONFIG3(i),
+-				   MAX6639_FAN_CONFIG3_THERM_FULL_SPEED | 0x03);
++				   MAX6639_FAN_CONFIG3_THERM_FULL_SPEED |
++				   (data->pwm_freq[i] & MAX6639_FAN_CONFIG3_FREQ_MASK));
+ 		if (err)
+ 			return err;
+ 
+@@ -640,10 +661,11 @@
+ 		if (err)
+ 			return err;
+ 	}
+-	/* Start monitoring */
++	/* Start monitoring; the high/low PWM frequency range is common to both channels */
+ 	return regmap_write(data->regmap, MAX6639_REG_GCONFIG,
+ 			    MAX6639_GCONFIG_DISABLE_TIMEOUT | MAX6639_GCONFIG_CH2_LOCAL |
+-			    MAX6639_GCONFIG_PWM_FREQ_HI);
++			    ((data->pwm_freq[0] | data->pwm_freq[1]) >> 2 ?
++			     MAX6639_GCONFIG_PWM_FREQ_HI : 0));
+ 
+ }

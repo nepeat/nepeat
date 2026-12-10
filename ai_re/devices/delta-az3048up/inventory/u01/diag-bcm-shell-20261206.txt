@@ -1,0 +1,393 @@
+##### enter
+DIAG> bcm
+
+##### version
+BCM.0> version
+Broadcom Command Monitor: Copyright (c) 1998-2010 Broadcom Corporation
+Release: sdk-6.3.10 built 20160623 (Thu Jun 23 17:23:01 2016)
+Platform: IPROC_CMICD
+OS: Unix (Posix)
+Chips:
+       BCM56640_A0,
+       BCM56340_A0,
+PHYs:  BCM5400, BCM54210, BCM54220, BCM54280,
+    BCM54282, BCM54240, BCM54285, BCM5428X,
+    BCM54290, BCM54292, BCM54294, BCM54295,
+    BCM54296, BCM8481X, BCM84812, BCM84821,
+    BCM84822, BCM84823, BCM84833, BCM84834,
+    BCM84835, BCM84836, BCM84844, BCM84846,
+    BCM84848, BCM84858, BCM84856, BCM84740,
+    BCM84164, BCM84758, BCM84780, BCM84784,
+    BCM84318, copper sfp
+
+##### show unit
+BCM.0> show unit
+Unit 0 chip BCM56340_A0 (current)
+
+##### ps
+BCM.0> ps
+            ena/    speed/ link auto    STP                  lrn  inter   max  loop
+      port  link    duplex scan neg?   state   pause  discrd ops   face frame  back
+       ge0  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+       ge1  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+       ge2  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+       ge3  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+       ge4  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+       ge5  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+       ge6  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+       ge7  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+       ge8  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+       ge9  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge10  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge11  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge12  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge13  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge14  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge15  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge16  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge17  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge18  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge19  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge20  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge21  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge22  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge23  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge24  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge25  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge26  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge27  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge28  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge29  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge30  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge31  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge32  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge33  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge34  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge35  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge36  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge37  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge38  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge39  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge40  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge41  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge42  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge43  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge44  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge45  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge46  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge47  down     -       SW  Yes  Forward  TX RX   None   FA  SGMII 16356 
+      ge48  down    1G  FD   SW  Yes  Forward  TX RX   None   FA   GMII 16356 
+       xe0  down   10G  FD   SW  No   Forward  TX RX   None   FA  XGMII 16356 
+       xe1  down   10G  FD   SW  No   Forward  TX RX   None   FA  XGMII 16356 
+       xe2  down   10G  FD   SW  No   Forward  TX RX   None   FA  XGMII 16356 
+       xe3  down   10G  FD   SW  No   Forward  TX RX   None   FA  XGMII 16356 
+       hg0  down   21G  FD   SW  No   Forward          None   FA  XGMII 16360 
+       hg1  down   21G  FD   SW  No   Forward          None   FA  XGMII 16360
+
+##### phy info
+BCM.0> phy info
+Phy mapping dump:
+      port   id0   id1  addr iaddr                    name    timeout
+  ge0(  1)  600d  845b     1    81                BCM54282     250000  
+  ge1(  2)  600d  845b     2    81                BCM54282     250000  
+  ge2(  3)  600d  845b     3    81                BCM54282     250000  
+  ge3(  4)  600d  845b     4    81                BCM54282     250000  
+  ge4(  5)  600d  845b     5    81                BCM54282     250000  
+  ge5(  6)  600d  845b     6    81                BCM54282     250000  
+  ge6(  7)  600d  845b     7    81                BCM54282     250000  
+  ge7(  8)  600d  845b     8    81                BCM54282     250000  
+  ge8(  9)  600d  845b     a    89                BCM54282     250000  
+  ge9( 10)  600d  845b     b    89                BCM54282     250000  
+ ge10( 11)  600d  845b     c    89                BCM54282     250000  
+ ge11( 12)  600d  845b     d    89                BCM54282     250000  
+ ge12( 13)  600d  845b     e    89                BCM54282     250000  
+ ge13( 14)  600d  845b     f    89                BCM54282     250000  
+ ge14( 15)  600d  845b    10    89                BCM54282     250000  
+ ge15( 16)  600d  845b    11    89                BCM54282     250000  
+ ge16( 17)  600d  845b    13    91                BCM54282     250000  
+ ge17( 18)  600d  845b    14    91                BCM54282     250000  
+ ge18( 19)  600d  845b    15    91                BCM54282     250000  
+ ge19( 20)  600d  845b    16    91                BCM54282     250000  
+ ge20( 21)  600d  845b    17    91                BCM54282     250000  
+ ge21( 22)  600d  845b    18    91                BCM54282     250000  
+ ge22( 23)  600d  845b    19    91                BCM54282     250000  
+ ge23( 24)  600d  845b    1a    91                BCM54282     250000  
+ ge24( 25)  600d  845b    21    a1                BCM54282     250000  
+ ge25( 26)  600d  845b    22    a1                BCM54282     250000  
+ ge26( 27)  600d  845b    23    a1                BCM54282     250000  
+ ge27( 28)  600d  845b    24    a1                BCM54282     250000  
+ ge28( 29)  600d  845b    25    a1                BCM54282     250000  
+ ge29( 30)  600d  845b    26    a1                BCM54282     250000  
+ ge30( 31)  600d  845b    27    a1                BCM54282     250000  
+ ge31( 32)  600d  845b    28    a1                BCM54282     250000  
+ ge32( 33)  600d  845b    2a    a9                BCM54282     250000  
+ ge33( 34)  600d  845b    2b    a9                BCM54282     250000  
+ ge34( 35)  600d  845b    2c    a9                BCM54282     250000  
+ ge35( 36)  600d  845b    2d    a9                BCM54282     250000  
+ ge36( 37)  600d  845b    2e    a9                BCM54282     250000  
+ ge37( 38)  600d  845b    2f    a9                BCM54282     250000  
+ ge38( 39)  600d  845b    30    a9                BCM54282     250000  
+ ge39( 40)  600d  845b    31    a9                BCM54282     250000  
+ ge40( 41)  600d  845b    33    b1                BCM54282     250000  
+ ge41( 42)  600d  845b    34    b1                BCM54282     250000  
+ ge42( 43)  600d  845b    35    b1                BCM54282     250000  
+ ge43( 44)  600d  845b    36    b1                BCM54282     250000  
+ ge44( 45)  600d  845b    37    b1                BCM54282     250000  
+ ge45( 46)  600d  845b    38    b1                BCM54282     250000  
+ ge46( 47)  600d  845b    39    b1                BCM54282     250000  
+ ge47( 48)  600d  845b    3a    b1                BCM54282     250000  
+ ge48( 49)   143  bff0    e3    e3       QUADSGMII-C0/12/2     250000  
+  xe0( 50)   362  5fd0    46    c1                BCM84754     250000  
+  xe1( 51)   362  5fd0    47    c1                BCM84754     250000  
+  xe2( 52)   362  5fd0    44    c1                BCM84754     250000  
+  xe3( 53)   362  5fd0    45    c1                BCM84754     250000  
+  hg0( 54)   143  bff0    c5    c5              WC-B1/14/4     250000  
+  hg1( 55)   143  bff0    c9    c9              WC-B1/15/4     250000
+
+##### config show
+BCM.0> config show
+    phy_port_primary_and_offset_4=0x0103
+    phy_port_primary_and_offset_47=0x2906
+    phy_port_primary_and_offset_39=0x2106
+    phy_port_primary_and_offset_5=0x0104
+    phy_port_primary_and_offset_48=0x2907
+    phy_port_primary_and_offset_6=0x0105
+    phy_port_primary_and_offset_7=0x0106
+    portgroup_10=1
+    phy_port_primary_and_offset_8=0x0107
+    portgroup_11=1
+    phy_port_primary_and_offset_9=0x0900
+    portgroup_12=1
+    portgroup_0=1
+    portgroup_1=1
+    pbmp_xport_ge=0x1fffffffffffe
+    portgroup_2=1
+    portgroup_3=1
+    portgroup_4=1
+    pbmp_xport_xe=0x3c000000000000
+    port_phy_addr_50=0x46
+    os=unix
+    portgroup_5=1
+    port_phy_addr_51=0x47
+    phy_xaui_tx_polarity_flip_52=1
+    portgroup_6=1
+    port_phy_addr_52=0x44
+    phy_xaui_tx_polarity_flip_53=1
+    portgroup_7=1
+    phy_long_xfi_50=1
+    port_phy_addr_53=0x45
+    portgroup_8=1
+    phy_long_xfi_51=1
+    phy_port_primary_and_offset_10=0x0901
+    portgroup_9=1
+    phy_long_xfi_52=1
+    port_phy_addr_55=0
+    phy_84754_50=1
+    phy_port_primary_and_offset_11=0x0902
+    phy_long_xfi_53=1
+    phy_84754_51=1
+    phy_port_primary_and_offset_20=0x1103
+    phy_port_primary_and_offset_12=0x0903
+    phy_84754_52=1
+    phy_port_primary_and_offset_21=0x1104
+    phy_port_primary_and_offset_13=0x0904
+    phy_84754_53=1
+    phy_port_primary_and_offset_30=0x1905
+    phy_port_primary_and_offset_22=0x1105
+    phy_port_primary_and_offset_14=0x0905
+    phy_port_primary_and_offset_31=0x1906
+    phy_port_primary_and_offset_23=0x1106
+    phy_port_primary_and_offset_15=0x0906
+    bcm56340_4x10=1
+    phy_port_primary_and_offset_40=0x2107
+    phy_port_primary_and_offset_32=0x1907
+    phy_port_primary_and_offset_24=0x1107
+    phy_port_primary_and_offset_16=0x0907
+    phy_port_primary_and_offset_41=0x2900
+    phy_port_primary_and_offset_33=0x2100
+    phy_port_primary_and_offset_25=0x1900
+    phy_port_primary_and_offset_17=0x1100
+    phy_port_primary_and_offset_42=0x2901
+    phy_port_primary_and_offset_34=0x2101
+    phy_port_primary_and_offset_26=0x1901
+    phy_port_primary_and_offset_18=0x1101
+    phy_port_primary_and_offset_43=0x2902
+    phy_port_primary_and_offset_35=0x2102
+    phy_port_primary_and_offset_27=0x1902
+    phy_port_primary_and_offset_19=0x1102
+    phy_port_primary_and_offset_1=0x0100
+    phy_port_primary_and_offset_44=0x2903
+    phy_port_primary_and_offset_36=0x2103
+    phy_port_primary_and_offset_28=0x1903
+    phy_port_primary_and_offset_2=0x0101
+    phy_port_primary_and_offset_45=0x2904
+    phy_port_primary_and_offset_37=0x2104
+    phy_port_primary_and_offset_29=0x1904
+    phy_port_primary_and_offset_3=0x0102
+    phy_port_primary_and_offset_46=0x2905
+    phy_port_primary_and_offset_38=0x2105
+
+##### show pmap
+BCM.0> show pmap
+             logical  physical    mmu   ucast Qbase  mcast Qbase
+      cpu0      0         0        59         0          512
+       ge0      1         1         0         0            0
+       ge1      2         2         1         8            8
+       ge2      3         3         2        16           16
+       ge3      4         4         3        24           24
+       ge4      5         5         4        32           32
+       ge5      6         6         5        40           40
+       ge6      7         7         6        48           48
+       ge7      8         8         7        56           56
+       ge8      9         9         8        64           64
+       ge9     10        10         9        72           72
+      ge10     11        11        10        80           80
+      ge11     12        12        11        88           88
+      ge12     13        13        12        96           96
+      ge13     14        14        13       104          104
+      ge14     15        15        14       112          112
+      ge15     16        16        15       120          120
+      ge16     17        17        16       128          128
+      ge17     18        18        17       136          136
+      ge18     19        19        18       144          144
+      ge19     20        20        19       152          152
+      ge20     21        21        20       160          160
+      ge21     22        22        21       168          168
+      ge22     23        23        22       176          176
+      ge23     24        24        23       184          184
+      ge24     25        25        24       192          192
+      ge25     26        26        25       200          200
+      ge26     27        27        26       208          208
+      ge27     28        28        27       216          216
+      ge28     29        29        28       224          224
+      ge29     30        30        29       232          232
+      ge30     31        31        30       240          240
+      ge31     32        32        31       248          248
+      ge32     33        33        32       256          256
+      ge33     34        34        33       264          264
+      ge34     35        35        34       272          272
+      ge35     36        36        35       280          280
+      ge36     37        37        36       288          288
+      ge37     38        38        37       296          296
+      ge38     39        39        38       304          304
+      ge39     40        40        39       312          312
+      ge40     41        41        40       320          320
+      ge41     42        42        41       332          330
+      ge42     43        43        42       344          340
+      ge43     44        44        43       356          350
+      ge44     45        45        44       368          360
+      ge45     46        46        45       380          370
+      ge46     47        47        46       392          380
+      ge47     48        48        47       404          390
+      ge48     49        49        60       416          496
+       xe0     50        53        48       424          400
+       xe1     51        54        49       436          410
+       xe2     52        55        50       448          420
+       xe3     53        56        51       460          430
+       hg0     54        57        52       472          440
+       hg1     55        61        53       484          450
+      axp0     58        83        56      1008          480
+      axp1     59        82        62      1016            0
+      axp2     60        84        61      1000          504
+      axp3     61        81        58       520          488
+
+##### led status
+BCM.0> led status
+ 1  ge0                        HD 0:1
+ 2  ge1                        HD 0:2
+ 3  ge2                        HD 0:3
+ 4  ge3                        HD 0:4
+ 5  ge4                        HD 0:5
+ 6  ge5                        HD 0:6
+ 7  ge6                        HD 0:7
+ 8  ge7                        HD 0:8
+ 9  ge8                        HD 0:9
+10  ge9                        HD 0:10
+11 ge10                        HD 0:11
+12 ge11                        HD 0:12
+13 ge12                        HD 0:13
+14 ge13                        HD 0:14
+15 ge14                        HD 0:15
+16 ge15                        HD 0:16
+17 ge16                        HD 0:17
+18 ge17                        HD 0:18
+19 ge18                        HD 0:19
+20 ge19                        HD 0:20
+21 ge20                        HD 0:21
+22 ge21                        HD 0:22
+23 ge22                        HD 0:23
+24 ge23                        HD 0:24
+25 ge24                        HD 0:25
+26 ge25                        HD 0:26
+27 ge26                        HD 0:27
+28 ge27                        HD 0:28
+29 ge28                        HD 0:29
+30 ge29                        HD 0:30
+31 ge30                        HD 0:31
+32 ge31                        HD 0:32
+33 ge32                        HD 0:33
+34 ge33                        HD 0:34
+35 ge34                        HD 0:35
+36 ge35                        HD 0:36
+37 ge36                        HD 0:49
+38 ge37                        HD 0:34
+39 ge38                        HD 0:35
+40 ge39                        HD 0:36
+41 ge40                        HD 0:37
+42 ge41                        HD 0:38
+43 ge42                        HD 0:39
+44 ge43                        HD 0:40
+45 ge44                        HD 0:41
+46 ge45                        HD 0:42
+47 ge46                        HD 0:43
+48 ge47                        HD 0:44
+49 ge48                        HD 0:45
+50  xe0                        HD 1:5
+51  xe1                        HD 1:6
+52  xe2                        HD 1:7
+53  xe3                        HD 1:8
+54  hg0                        HD 1:9
+55  hg1                        HD 1:13
+
+##### show temp
+BCM.0> show temp
+temperature monitor 0: current= 32.4, peak= 35.1
+temperature monitor 1: current= 34.6, peak= 36.8
+temperature monitor 2: current= 32.4, peak= 34.6
+average current temperature is  33.1
+maximum peak temperature is 36.8
+
+##### soc
+BCM.0> soc
+  Unit 0 Driver Control Structure:
+  Chip=BCM56340_A0 Rev=0x01 Driver=BCM56340_A0
+  Flags=0x40103: attached initialized mem-clear-use-dma; board type 0x0
+  PCI: Base=0xb6ed5000
+  Disabled: reg_flags=0x100 mem_flags=0x0
+  SchanOps=804297 MMUdbg=0 LinkPause=0
+  Counter: int=1000000us per=1030002us dmaBuf=0xb66d9b18
+  Timeout: Schan=0(300000us) MIIM=0(300000us)
+  Intr: Total=226673 Sc=0 ScErr=0 MMU/ARLErr=0
+        LinkStat=0 PCIfatal=0 PCIparity=0
+        ARLdrop=0 ARLmbuf=0 ARLxfer=0 ARLcnt0=0
+        TableDMA=3764 TSLAM-DMA=165 CCM-DMA=0 SW=0
+        MemCmd[BSE]=0 MemCmd[CSE]=0 MemCmd[HSE]=0
+        ChipFunc[0]=0 ChipFunc[1]=0 ChipFunc[2]=0
+        ChipFunc[3]=0 ChipFunc[4]=0
+        FifoDma[0]=0 FifoDma[1]=0 FifoDma[2]=0 FifoDma[3]=0
+        I2C=0 MII=222189 StatsDMA=0 Desc=236 Chain=391
+  Error: SDRAM=0 CFAP=0 Fcell=0 MmuSR=0
+  SER events(mem=0 reg=0 nak=0 stat=0 ecc=0 direct=0 fifo=0 tcam=0)
+  SER corrections(fix=0 clear=0 restore=0 special=0 err:0)
+  PKT DMA: dcb=t23 tpkt=313 tbyt=191528 rpkt=312 rbyt=182312
+  DV: List: max-q=16 cur-q=6 dv-size=8
+  DV: Statistics: allocs=633 frees=633 alloc-q=627
+  Mem cache (count=274 size=8841752 vmap size=90507 errmap size=2752)
+  Reg cache (count=22 size=2363680)
+  dma-ch-0 TX Idle   Queue=0 ((nil)) default intr mbm
+  dma-ch-1 RX Idle   Queue=0 ((nil)) default intr mbm
+  dma-ch-2 -- Idle   Queue=0 ((nil)) intr mbm
+  dma-ch-3 -- Idle   Queue=0 ((nil)) intr mbm
+
+##### exit
+BCM.0> exit

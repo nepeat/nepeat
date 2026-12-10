@@ -1,0 +1,703 @@
+��<��&
+U-Boot SPL 2012.10-gcc95722 (Jul 28 2016 - 12:17:47)
+DCO:   29 (PASS)
+HWRev: 0x63 AVS: 0x0 VOUT Init: 0x10 VOUT Set: 0x10 
+Device:Helix4 (0xdc14)
+SKU:   BCM56340 (0xb340)
+DRAM:  DDR3, 800MHz
+       Validate DDR shmoo parameters stored in flash ..... OK
+       Press Ctrl-C to run DDR shmoo ..... skipped
+       Restoring DDR shmoo parameters from flash ..... done
+       Running simple memory test ..... OK
+       DDR Interface Ready
+SF: Detected MX25L25635E with page size 4 KiB, total 32 MiB
+
+
+U-Boot 2012.10-gcc95722 (Jul 28 2016 - 12:17:47) - ONIE 2016.05-DNI_V2.0.0
+
+DRAM:  1008 MiB
+WARNING: Caches not enabled
+NAND:  NAND AutoConfig Fail!
+rv=3 iProc NAND chip could not be initialized
+0 MiB
+SF: Detected MX25L25635E with page size 4 KiB, total 32 MiB
+EEPROM:SF: Detected MX25L25635E with page size 4 KiB, total 32 MiB
+TlvInfo v1 len=144
+In:    serial
+Out:   serial
+Err:   serial
+CLOCKS:ARM Core=1000Hz, AXI=500Hz, APB=125Hz, Peripheral=500Hz
+
+iClk = 00000000, USBClk = 01d36440
+Initial usb2h clock is: 000003fc
+Initial usb2h clock is: 000003fd
+iClk = 00000080, USBClk = 00536430
+USB phy pll locked
+
+Bring usb2h_out of reset.......
+usb2_reset_state is set and now it is: 00000000
+Net:   eth-0
+========== relocate address: 0x9ff04000, offset 0x81f04000 ==========
+Hit any key to stop autoboot:  3  0 
+u-boot>$ --timeout 20 version
+Unknown command '$' - try 'help'
+u-boot>$ --timeout 20 bdinfo
+Unknown command '$' - try 'help'
+u-boot>$ --timeout 20 help
+Unknown command '$' - try 'help'
+u-boot>$ --timeout 20 coninfo
+Unknown command '$' - try 'help'
+u-boot>$ --timeout 20 sf probe 0
+Unknown command '$' - try 'help'
+u-boot>$ --timeout 20 mtdparts
+Unknown command '$' - try 'help'
+u-boot>$ --timeout 20 usb info
+Unknown command '$' - try 'help'
+u-boot>version
+
+U-Boot 2012.10-gcc95722 (Jul 28 2016 - 12:17:47) - ONIE 2016.05-DNI_V2.0.0
+arm-onie-linux-uclibcgnueabi-gcc (crosstool-NG 1.21.0 - ONIE-2016.05-DNI_V2.0.0) 4.9.2
+GNU ld (crosstool-NG 1.21.0 - ONIE-2016.05-DNI_V2.0.0) 2.25
+u-boot>bdinfo
+arch_number = 0x0000127F
+boot_params = 0x60200000
+DRAM bank   = 0x00000000
+-> start    = 0x61000000
+-> size     = 0x3F000000
+ethaddr     = 6C:B9:C5:45:EC:FB
+ip_addr     = 192.168.1.10
+baudrate    = 115200 bps
+relocaddr   = 0x9FF04000
+reloc off   = 0x1FF04000
+irq_sp      = 0x9EEF3F68
+sp start    = 0x9EEF3F58
+FB base     = 0x00000000
+u-boot>help
+?       - alias for 'help'
+askenv  - get environment variables from stdin
+base    - print or set address offset
+bdinfo  - print Board Info structure
+boot    - boot default, i.e., run 'bootcmd'
+bootd   - boot default, i.e., run 'bootcmd'
+bootm   - boot application image from memory
+bootp   - boot image via network using BOOTP/TFTP protocol
+chpart  - change active partition
+cmp     - memory compare
+coninfo - print console devices and information
+cp      - memory copy
+crc32   - checksum calculation
+dhcp    - boot image via network using DHCP/TFTP protocol
+echo    - echo args to console
+editenv - edit environment variable
+env     - environment handling commands
+erase   - erase FLASH memory
+exit    - exit script
+ext2load- load binary file from a Ext2 filesystem
+ext2ls  - list files in a directory (default /)
+false   - do nothing, unsuccessfully
+fatinfo - print information about filesystem
+fatload - load binary file from a dos filesystem
+fatls   - list files in a directory (default /)
+fdt     - flattened device tree utility commands
+flinfo  - print FLASH memory information
+go      - start application at address 'addr'
+gpt     - GUID Partition Table
+help    - print command description/usage
+i2c     - I2C sub-system
+iminfo  - print header information for application image
+imxtract- extract a part of a multi-image
+itest   - return true/false on integer compare
+loadb   - load binary file over serial line (kermit mode)
+loady   - load binary file over serial line (ymodem mode)
+loop    - infinite loop on address range
+md      - memory display
+mdc     - memory display cyclic
+mii     - MII utility commands
+mm      - memory modify (auto-incrementing address)
+mtdparts- define flash/nand partitions
+mtest   - simple RAM read/write test
+mw      - memory write (fill)
+mwc     - memory write cyclic
+nand    - NAND sub-system
+nboot   - boot from NAND device
+nm      - memory modify (constant address)
+ping    - send ICMP ECHO_REQUEST to network host
+printenv- print environment variables
+protect - enable or disable FLASH write protection
+reset   - Perform RESET of the CPU
+run     - run commands in an environment variable
+saveenv - save environment variables to persistent storage
+setenv  - set environment variables
+setexpr - set environment variable as the result of eval expression
+sf      - SPI flash sub-system
+showvar - print local hushshell variables
+sleep   - delay execution for some time
+source  - run script from memory
+sspi    - SPI utility command
+sys_eeprom- Display and program the system EEPROM data block.
+test    - minimal test like /bin/sh
+tftpboot- boot image via network using TFTP protocol
+true    - do nothing, successfully
+ubi     - ubi commands
+ubifsload- load file from an UBIFS filesystem
+ubifsls - list files in a directory
+ubifsmount- mount UBIFS volume
+ubifsumount- unmount UBIFS volume
+usb     - USB sub-system
+usbboot - boot from USB device
+usbiddev- Identify internal USB NAND flash device number and set
+environment variable 'usbdev' to that number.
+version - print monitor, compiler and linker version
+ydevconfig- configure yaffs mount point
+ydevls  - list yaffs mount points
+yls     - yaffs ls
+ymkdir  - YAFFS mkdir
+ymount  - mount yaffs
+ymv     - YAFFS mv
+yrd     - read file from yaffs
+yrdm    - read file to memory from yaffs
+yrm     - YAFFS rm
+yrmdir  - YAFFS rmdir
+ytrace  - show/set yaffs trace mask
+yumount - unmount yaffs
+ywr     - write file to yaffs
+ywrm    - write file from memory to yaffs
+u-boot>coninfo
+List of available devices:
+serial   80000003 SIO stdin stdout stderr 
+u-boot>sf probe 0
+SF: Detected MX25L25635E with page size 4 KiB, total 32 MiB
+u-boot>mtdparts
+mtdids not defined, no default present
+u-boot>usb info
+USB is stopped. Please issue 'usb start' first.
+u-boot>mii info
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x0) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x0) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x0) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x0) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+PHY 0x00: OUI = 0x0000, Model = 0x00, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x1) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0xbff0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x1) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x143)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x1) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x1140)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x1) ext(0x0) bank(0x0) flags(0x0) reg(0x5) data(0xd801)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x1) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x1140)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x1) ext(0x0) bank(0x0) flags(0x0) reg(0x5) data(0xd801)
+PHY 0x01: OUI = 0x50EF, Model = 0x3F, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x2) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0xbff0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x2) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x143)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x2) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x140)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x2) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x140)
+PHY 0x02: OUI = 0x50EF, Model = 0x3F, Rev = 0x00,  10baseT, FDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x3) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0xbff0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x3) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x143)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x3) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x140)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x3) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x140)
+PHY 0x03: OUI = 0x50EF, Model = 0x3F, Rev = 0x00,  10baseT, FDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x4) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0xbff0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x4) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x143)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x4) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x140)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x4) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x140)
+PHY 0x04: OUI = 0x50EF, Model = 0x3F, Rev = 0x00,  10baseT, FDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x5) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0xbff0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x5) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x140)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x5) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x5) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+PHY 0x05: OUI = 0x502F, Model = 0x3F, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x6) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x6) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x6) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x6) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+PHY 0x06: OUI = 0x0000, Model = 0x00, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x7) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x7) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x7) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x7) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+PHY 0x07: OUI = 0x0000, Model = 0x00, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x8) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x8) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x8) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x8) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+PHY 0x08: OUI = 0x0000, Model = 0x00, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x9) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x9) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x9) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x9) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+PHY 0x09: OUI = 0x0000, Model = 0x00, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xa) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xa) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xa) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xa) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+PHY 0x0A: OUI = 0x0000, Model = 0x00, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xb) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xb) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xb) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xb) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+PHY 0x0B: OUI = 0x0000, Model = 0x00, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xc) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xc) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xc) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xc) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+PHY 0x0C: OUI = 0x0000, Model = 0x00, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xd) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xd) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xd) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xd) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+PHY 0x0D: OUI = 0x0000, Model = 0x00, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xe) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xe) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xe) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xe) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+PHY 0x0E: OUI = 0x0000, Model = 0x00, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xf) ext(0x0) bank(0x0) flags(0x0) reg(0x3) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xf) ext(0x0) bank(0x0) flags(0x0) reg(0x2) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xf) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xf) ext(0x0) bank(0x0) flags(0x0) reg(0x0) data(0x0)
+PHY 0x0F: OUI = 0x0000, Model = 0x00, Rev = 0x00,  10baseT, HDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x0) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x1) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0x5d12)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x1) ext(0x10) bank(0x0) flags(0x0) reg(0x2) data(0x362)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x1) ext(0x10) bank(0x0) flags(0x0) reg(0x0) data(0x1140)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x1) ext(0x10) bank(0x0) flags(0x0) reg(0x5) data(0xc1e1)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x1) ext(0x10) bank(0x0) flags(0x0) reg(0x0) data(0x1140)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x1) ext(0x10) bank(0x0) flags(0x0) reg(0x5) data(0xc1e1)
+PHY 0x11: OUI = 0xD897, Model = 0x11, Rev = 0x02, 100baseT, FDX
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x2) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x3) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x4) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x5) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x6) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x7) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x8) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0x9) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xa) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xb) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xc) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xd) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xe) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+ethHw_miiphy_read (addr&f):phyaddr (addr&f0):ext (addr&1f00):bank (addr&10000):flags
+  ext:0(serdes)/1(ext PHY)
+ethHw_miiphy_read phyaddr(0xf) ext(0x10) bank(0x0) flags(0x0) reg(0x3) data(0xffff)
+u-boot>i2c bus
+i2c - I2C sub-system
+
+Usage:
+i2c crc32 chip address[.0, .1, .2] count - compute CRC32 checksum
+i2c dev [dev] - show or set current I2C bus
+i2c loop chip address[.0, .1, .2] [# of objects] - looping read of device
+i2c md chip address[.0, .1, .2] [# of objects] - read from I2C device
+i2c mm chip address[.0, .1, .2] - write to I2C device (auto-incrementing)
+i2c mw chip address[.0, .1, .2] value [count] - write to I2C device (fill)
+i2c nm chip address[.0, .1, .2] - write to I2C device (constant address)
+i2c probe - show devices on the I2C bus
+i2c read chip address[.0, .1, .2] length memaddress - read to memory 
+i2c reset - re-init the I2C Controller
+i2c sdram chip - print SDRAM configuration information
+i2c speed [speed] - show or set I2C bus speed
+u-boot>iminfo 0x1e170000
+
+## Checking Image at 1e170000 ...
+   FIT image found
+   FIT description: arm kernel, initramfs and FDT blob
+    Image 0 (kernel)
+     Description:  dni_3048up-r1 arm Kernel
+     Type:         Kernel Image
+     Compression:  gzip compressed
+     Data Start:   0x1e1700dc
+     Data Size:    3091490 Bytes = 2.9 MiB
+     Architecture: ARM
+     OS:           Linux
+     Load Address: 0x61008000
+     Entry Point:  0x61008000
+     Hash algo:    crc32
+     Hash value:   06643c83
+    Image 1 (initramfs)
+     Description:  initramfs
+     Type:         RAMDisk Image
+     Compression:  uncompressed
+     Data Start:   0x1e462dd8
+     Data Size:    2300852 Bytes = 2.2 MiB
+     Architecture: ARM
+     OS:           Linux
+     Load Address: 0x00000000
+     Entry Point:  0x00000000
+     Hash algo:    crc32
+     Hash value:   d3acc9a7
+    Image 2 (dtb)
+     Description:  dni_3048up-r1.dtb
+     Type:         Flat Device Tree
+     Compression:  uncompressed
+     Data Start:   0x1e694a64
+     Data Size:    3765 Bytes = 3.7 KiB
+     Architecture: ARM
+     Hash algo:    crc32
+     Hash value:   d07d2531
+    Default Configuration: 'dni_3048up'
+    Configuration 0 (dni_3048up)
+     Description:  dni_3048up-r1
+     Kernel:       kernel
+     Init Ramdisk: initramfs
+     FDT:          dtb
+## Checking hash(es) for FIT Image at 1e170000 ...
+   Hash(es) for Image 0 (kernel): crc32+ 
+   Hash(es) for Image 1 (initramfs): crc32+ 
+   Hash(es) for Image 2 (dtb): crc32+ 
+u-boot>md.b 0x1e000000 0x40
+1e000000: ff ff ff ea 1c 00 9f e5 1c 10 9f e5 1c 20 9f e5    ............. ..
+1e000010: f8 07 b0 e8 f8 07 a1 e8 02 00 50 e1 00 00 00 0a    ..........P.....
+1e000020: fa ff ff ea 00 f0 1f e5 00 10 00 1e 00 00 02 1b    ................
+1e000030: 00 00 02 1e ff ff ff ff ff ff ff ff ff ff ff ff    ................
+u-boot>md.b 0x1f000000 0x40
+1f000000: ff ff ff ea 1c 00 9f e5 1c 10 9f e5 1c 20 9f e5    ............. ..
+1f000010: f8 07 b0 e8 f8 07 a1 e8 02 00 50 e1 00 00 00 0a    ..........P.....
+1f000020: fa ff ff ea 00 f0 1f e5 00 10 00 1e 00 00 02 1b    ................
+1f000030: 00 00 02 1e ff ff ff ff ff ff ff ff ff ff ff ff    ................
+u-boot>crc32 0x1e000000 0x1000000
+CRC32 for 1e000000 ... 1effffff ==> bffaa31f
+u-boot>crc32 0x1f000000 0x1000000
+CRC32 for 1f000000 ... 1fffffff ==> bffaa31f
+u-boot>md.b 0x1f020000 0x40
+1f020000: 27 05 19 56 b3 db c7 d4 57 99 87 b1 00 0a ad 5c    '..V....W......\
+1f020010: 80 00 00 00 80 00 00 00 e4 55 fc 5e 11 02 05 00    .........U.^....
+1f020020: 55 2d 42 6f 6f 74 20 32 30 31 32 2e 31 30 2d 67    U-Boot 2012.10-g
+1f020030: 63 63 39 35 37 32 32 20 66 6f 72 20 64 6e 69 5f    cc95722 for dni_
+u-boot>sf probe 0
+SF: Detected MX25L25635E with page size 4 KiB, total 32 MiB
+u-boot>sf read 0x70000000 0x1000000 0x1000000
+u-boot>md.b 0x70000000 0x40
+70000000: 27 05 19 56 0f 66 1b df 57 6b ad 65 00 d4 ca 44    '..V.f..Wk.e...D
+70000010: 61 00 80 00 61 00 80 00 e0 e4 3c c3 05 02 02 00    a...a.....<.....
+70000020: 42 72 6f 61 64 63 6f 6d 20 4c 69 6e 75 78 00 00    Broadcom Linux..
+70000030: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00    ................
+u-boot>crc32 0x70000000 0x1000000
+CRC32 for 70000000 ... 70ffffff ==> d53c1a36
+u-boot>md.b 0x70020000 0x30
+70020000: 04 b0 4c e2 0c d0 4d e2 01 40 a0 e1 4f f0 7f f5    ..L...M..@..O...
+70020010: 2c 30 9f e5 18 30 93 e5 00 00 53 e3 00 00 00 0a    ,0...0....S.....
+70020020: 33 ff 2f e1 00 30 94 e5 4f f0 7f f5 18 30 0b e5    3./..0..O....0..
+u-boot>flinfo
+u-boot>i2c dev
+Current bus is 0
+u-boot>sys_eeprom
+TlvInfo Header:
+   Id String:    TlvInfo
+   Version:      1
+   Total Length: 144
+TLV Name             Code Len Value
+-------------------- ---- --- -----
+Product Name         0x21   6 3048UP
+Serial Number        0x23  14 3048CN18190134
+Base MAC Address     0x24   6 6C:B9:C5:45:EC:FB
+Manufacture Date     0x25  19 06/30/2018 14:08:07
+Device Version       0x26   1 3
+Label Revision       0x27   1 1
+Platform Name        0x28  17 arm-dni_3048up-r1
+ONIE Version         0x29  18 2016.05-DNI_V2.0.0
+MAC Addresses        0x2A   2 53
+Manufacturer         0x2B   3 DNI
+Country Code         0x2C   2 CN
+Vendor Name          0x2D   3 DNI
+Diag Version         0x2E   8 V1.0.0.5
+Service Tag          0x2F  10 3807000565
+CRC-32               0xFE   4 0xA7127BFD
+Checksum is valid.
+u-boot>cp.b 0x70000000 0x90000000 0x1000000
+u-boot>crc32 0x90000000 0x1000000
+CRC32 for 90000000 ... 90ffffff ==> d53c1a36
+u-boot>setenv onie_initargs setenv bootargs quiet console=$consoledev,$baudrate maxcpus=2 mem=512M root=/dev/ram
+
+===== run onie_bootcmd with volatile mem=512M (diag copy parked at 0x90000000) =====
+u-boot>run onie_bootcmd
+Loading Open Network Install Environment ...
+Platform: arm-dni_3048up-r1
+Version : 2016.05-DNI_V2.0.0
+SF: Detected MX25L25635E with page size 4 KiB, total 32 MiB
+## Booting kernel from FIT Image at 70000000 ...
+   Using 'dni_3048up' configuration
+   Trying 'kernel' kernel subimage
+     Description:  dni_3048up-r1 arm Kernel
+     Type:         Kernel Image
+     Compression:  gzip compressed
+     Data Start:   0x700000dc
+     Data Size:    3091490 Bytes = 2.9 MiB
+     Architecture: ARM
+     OS:           Linux
+     Load Address: 0x61008000
+     Entry Point:  0x61008000
+     Hash algo:    crc32
+     Hash value:   06643c83
+   Verifying Hash Integrity ... crc32+ OK
+## Loading init Ramdisk from FIT Image at 70000000 ...
+   Using 'dni_3048up' configuration
+   Trying 'initramfs' ramdisk subimage
+     Description:  initramfs
+     Type:         RAMDisk Image
+     Compression:  uncompressed
+     Data Start:   0x702f2dd8
+     Data Size:    2300852 Bytes = 2.2 MiB
+     Architecture: ARM
+     OS:           Linux
+     Load Address: 0x00000000
+     Entry Point:  0x00000000
+     Hash algo:    crc32
+     Hash value:   d3acc9a7
+   Verifying Hash Integrity ... crc32+ OK
+## Flattened Device Tree from FIT Image at 70000000
+   Using 'dni_3048up' configuration
+   Trying 'dtb' FDT blob subimage
+     Description:  dni_3048up-r1.dtb
+     Type:         Flat Device Tree
+     Compression:  uncompressed
+     Data Start:   0x70524a64
+     Data Size:    3765 Bytes = 3.7 KiB
+     Architecture: ARM
+     Hash algo:    crc32
+     Hash value:   d07d2531
+   Verifying Hash Integrity ... crc32+ OK
+   Booting using the fdt blob at 0x70524a64
+   Uncompressing Kernel Image ... OK
+boot_prep_linux commandline: quiet console=ttyS0,115200 maxcpus=2 mem=512M root=/dev/ram serial_num=3048CN18190134 eth_addr=6C:B9:C5:45:EC:FB
+   Loading Device Tree to 64ffc000, end 64fffeb4 ... OK
+
+Starting kernel ...
+
+drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+Info: Mounting kernel filesystems... done.
+DNI_VERSION - V2.0.0
+Info: Using eth0 MAC address: 6c:b9:c5:45:ec:fb
+Info: eth0:  Checking link... scsi 0:0:0:0: Direct-Access              USB DISK MODULE  PMAP PQ: 0 ANSI: 0 CCS
+sd 0:0:0:0: [sda] 31326208 512-byte logical blocks: (16.0 GB/14.9 GiB)
+sd 0:0:0:0: [sda] Write Protect is off
+sd 0:0:0:0: [sda] No Caching mode page found
+sd 0:0:0:0: [sda] Assuming drive cache: write through
+sd 0:0:0:0: [sda] No Caching mode page found
+sd 0:0:0:0: [sda] Assuming drive cache: write through
+sd 0:0:0:0: [sda] No Caching mode page found
+sd 0:0:0:0: [sda] Assuming drive cache: write through
+sd 0:0:0:0: [sda] Attached SCSI disk
+et0 Link Up: 1000FD
+up.
+Info: Trying DHCPv4 on interface: eth0
+et0 Link Up: 1000FD
+et0 Interface up
+ONIE: Using DHCPv4 addr: eth0: 10.60.2.9 / 255.255.255.0
+Starting: dropbear ssh daemon... done.
+Starting: telnetd... done.
+discover: installer mode detected.  Running installer.
+Starting: discover... done.
+
+Please press Enter to activate this console. et0 Link Up: 1000FD
+Info: eth0:  Checking link... up.
+Info: Trying DHCPv4 on interface: eth0
+ONIE: Using DHCPv4 addr: eth0: 10.60.2.9 / 255.255.255.0
+ONIE: Starting ONIE Service Discovery
+et0 Link Up: 1000FD
+Info: Fetching http://10.60.2.1/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching http://10.60.2.1/onie-installer-arm-dni_3048up ...
+Info: Fetching http://10.60.2.1/onie-installer-dni_3048up ...
+Info: Fetching http://10.60.2.1/onie-installer-arm-bcm ...
+Info: Fetching http://10.60.2.1/onie-installer-arm ...
+Info: Fetching http://10.60.2.1/onie-installer ...
+Info: Fetching http://fe80::76a8:639f:476:a3ad%eth0/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching http://fe80::76a8:639f:476:a3ad%eth0/onie-installer-arm-dni_3048up ...
+Info: Fetching http://fe80::76a8:639f:476:a3ad%eth0/onie-installer-dni_3048up ...
+Info: Fetching http://fe80::76a8:639f:476:a3ad%eth0/onie-installer-arm-bcm ...
+Info: Fetching http://fe80::76a8:639f:476:a3ad%eth0/onie-installer-arm ...
+Info: Fetching http://fe80::76a8:639f:476:a3ad%eth0/onie-installer ...
+Info: Fetching http://fe80::2a70:4eff:fe5c:6d28%eth0/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching http://fe80::2a70:4eff:fe5c:6d28%eth0/onie-installer-arm-dni_3048up ...
+Info: Fetching http://fe80::2a70:4eff:fe5c:6d28%eth0/onie-installer-dni_3048up ...
+Info: Fetching http://fe80::2a70:4eff:fe5c:6d28%eth0/onie-installer-arm-bcm ...
+Info: Fetching http://fe80::2a70:4eff:fe5c:6d28%eth0/onie-installer-arm ...
+Info: Fetching http://fe80::2a70:4eff:fe5c:6d28%eth0/onie-installer ...
+Info: Fetching tftp://onie-server/6C-B9-C5-45-EC-FB/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching tftp://onie-server/0A3C0209/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching tftp://onie-server/0A3C020/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching tftp://onie-server/0A3C02/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching tftp://onie-server/0A3C0/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching tftp://onie-server/0A3C/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching tftp://onie-server/0A3/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching tftp://onie-server/0A/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching tftp://onie-server/0/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching tftp://onie-server/onie-installer-arm-dni_3048up-r1 ...
+Info: Fetching tftp://onie-server/onie-installer-arm-dni_3048up ...
+Info: Fetching tftp://onie-server/onie-installer-dni_3048up ...
+Info: Fetching tftp://onie-server/onie-installer-arm-bcm ...
+Info: Fetching tftp://onie-server/onie-installer-arm ...
+Info: Fetching tftp://onie-server/onie-installer ...
+Info: Fetching tftp://10.60.2.1/6C-B9-C5-45-EC-FB/onie-installer-arm-dni_3048up-r1 ...
+Info: Sleeping for 20 seconds 
+4..3..2..discover: installer mode detected.
+Stopping: discover... done.

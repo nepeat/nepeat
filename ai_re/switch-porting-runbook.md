@@ -315,6 +315,12 @@ Goal: the next reader understands the state in ten minutes, and nothing private 
 ## Gotchas we actually hit (symptom → cause → fix/check)
 
 **Kernel / DT / PCIe**
+- A 32-bit ARM allnoconfig kernel boots but the first process dies → no MMU option set, the firmware left NEON disabled while the kernel advertised it, or the time32 syscalls are missing (glibc's futex) → `MMU`, no `NEON`, `COMPAT_32BIT_TIME`; boot with `DEBUG_USER` + `user_debug=31` to see the faulting instruction (AZ3048UP nixos-port.md).
+- NIC links up, transmits, but received frames are stale memory (or, marked `dma-coherent`, nothing transmits) → the NIC's DMA goes through the A9 coherency port and the SCU is off because SMP was not brought up → describe the second core and the SCU, then `dma-coherent` (AZ3048UP nixos-port.md).
+- A hwmon fan driver's "100 %" slows the fans → the board's PWM polarity or frequency differs from what the driver hard-codes → test duty direction by hand on one fan before binding the driver; describe polarity in DT (AZ3048UP: max6639 patch).
+- A scripted power cycle "worked" but the box never restarted → the PDU refused the command and the exit code was dropped → check the exit code and read the state back after every switch.
+- A vendor diag image "booted from RAM" is not read-only → DNI's 3048UP diag auto-starts a self-test loop that erases/rewrites flash blocks, writes a test log, saves PoE-controller settings and writes the USB disk → read the image's init scripts and the test binary's startup before booting it; dump everything first (AZ3048UP PROGRESS, "Vendor diag: it runs by itself").
+- A flash partition dump equals another region byte for byte → the OS addresses a 32 MiB NOR with 3-byte addresses and wraps → compare halves, read the upper half through a path with 4-byte addressing, never write the aliased partition (AZ3048UP PROGRESS, "NOR aliasing").
 - Machine check on the first MMIO read of the ASIC (insmod or a userspace BAR read) → the DT's PCIe CPU aperture
   didn't match the bootloader's LAW, and Linux doesn't program LAWs here → set the DT aperture to the loader's window. Before that, the vendor window overlapped 16 GiB of RAM.
 - Blank screen after "Starting kernel" → earlycon/fixed early-debug UART mapped I/O before Book E memory setup → use the normal console only.

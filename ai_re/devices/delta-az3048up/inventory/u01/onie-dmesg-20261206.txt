@@ -1,0 +1,274 @@
+Booting Linux on physical CPU 0
+Linux version 3.2.69-onie+ (vincent@Ubuntu2) (gcc version 4.9.2 (crosstool-NG 1.21.0 - ONIE-2016.05-DNI_V2.0.0) ) #1 SMP Thu Jul 28 12:21:56 CST 2016
+CPU: ARMv7 Processor [413fc090] revision 0 (ARMv7), cr=10c53c7d
+CPU: PIPT / VIPT nonaliasing data cache, VIPT aliasing instruction cache
+Machine: Broadcom Helix4 (Flattened Device Tree), model: dni,3048up
+Memory policy: ECC disabled, Data cache writealloc
+On node 0 totalpages: 262144
+free_area_init_node: node 0, pgdat c05d9020, node_mem_map c0614000
+  Normal zone: 1520 pages used for memmap
+  Normal zone: 0 pages reserved
+  Normal zone: 193040 pages, LIFO batch:31
+  HighMem zone: 528 pages used for memmap
+  HighMem zone: 67056 pages, LIFO batch:15
+smp_init_cpus: Enter ncores 2
+smp_init_cpus: Leave ncores 2
+PERCPU: Embedded 11 pages/cpu @c0e1d000 s5472 r8192 d31392 u45056
+pcpu-alloc: s5472 r8192 d31392 u45056 alloc=11*4096
+pcpu-alloc: [0] 0 [0] 1 
+Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+Kernel command line: quiet console=ttyS0,115200 maxcpus=2 mem=1024M root=/dev/ram serial_num=3048CN18190134 eth_addr=6C:B9:C5:45:EC:FB
+PID hash table entries: 4096 (order: 2, 16384 bytes)
+Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+Memory: 1024MB = 1024MB total
+Memory: 1030976k/1030976k available, 17600k reserved, 270336K highmem
+Virtual kernel memory layout:
+    vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+    fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+    vmalloc : 0xf0000000 - 0xff000000   ( 240 MB)
+    lowmem  : 0xc0000000 - 0xef800000   ( 760 MB)
+    pkmap   : 0xbfe00000 - 0xc0000000   (   2 MB)
+    modules : 0xbf000000 - 0xbfe00000   (  14 MB)
+      .text : 0xc0008000 - 0xc0561ca0   (5480 kB)
+      .init : 0xc0562000 - 0xc05a1560   ( 254 kB)
+      .data : 0xc05a2000 - 0xc05da100   ( 225 kB)
+       .bss : 0xc05da124 - 0xc0613b64   ( 231 kB)
+SLUB: Genslabs=13, HWalign=32, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+Hierarchical RCU implementation.
+NR_IRQS:292
+Clock Div = 0x12
+Active frequency ID 7
+a9pll0_status: clk 0xc05b5388
+parent rate 25000000
+Clock divisor 2
+Clock rate 1000000011
+a9pll0_status: clk 0xc05b5388
+parent rate 25000000
+Clock Div = 0x12
+Active frequency ID 7
+a9pll0_status: clk 0xc05b5388
+parent rate 25000000
+Clock divisor 2
+Clock rate 1000000011
+Clock Div = 0x12
+Active frequency ID 7
+Clock divisor 2
+Clock rate 500000005
+a9pll0_status: clk 0xc05b5388
+parent rate 25000000
+Clock Div = 0x12
+Active frequency ID 7
+a9pll0_status: clk 0xc05b5388
+parent rate 25000000
+Clock divisor 2
+Clock rate 1000000011
+Clock Div = 0x12
+Active frequency ID 7
+Clock divisor 2
+Clock rate 500000005
+iproc_clocksource_init: CPU global timer freq 500000005
+cpu_clk_freq: 500000005
+HZ: 100, ticks_per_jiffy: 5000000
+Console: colour dummy device 80x30
+Calibrating delay loop... 1993.93 BogoMIPS (lpj=9969664)
+pid_max: default: 32768 minimum: 301
+Mount-cache hash table entries: 512
+CPU: Testing write buffer coherency: ok
+CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+Calibrating local timer... 499.78MHz.
+wakeup_secondary: Enter cpu 2
+wakeup_secondary: Leave cpu 2
+hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+L310 cache controller enabled
+l2x0: 16 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x0a150000, Cache size: 524288 B
+boot_secondary: Enter CPU1
+CPU1: Booted secondary processor
+platform_secondary_init: Enter cpu 1
+boot_secondary: Leave pen-release -1
+platform_secondary_init: Leave pen_release -1
+CPU1: thread -1, cpu 1, socket 0, mpidr 80000001
+Brought up 2 CPUs
+SMP: Total of 2 processors activated (3987.86 BogoMIPS).
+xor: measuring software checksum speed
+   arm4regs  :  1396.000 MB/sec
+   8regs     :  1094.000 MB/sec
+   32regs    :  1091.600 MB/sec
+xor: using function: arm4regs (1396.000 MB/sec)
+NET: Registered protocol family 16
+board_init: Enter
+GENPLL[5] mdiv=12 rate=1500000000
+Sel=1 Ovr=0 Div=2
+UART clock rate 62500000
+board_init: Leave
+No ATAGs?
+hw-breakpoint: found 5 (+1 reserved) breakpoint and 1 watchpoint registers.
+hw-breakpoint: maximum watchpoint size is 4 bytes.
+bio: create slab <bio-0> at 0
+raid6: int32x1    161 MB/s
+raid6: int32x2    198 MB/s
+raid6: int32x4    197 MB/s
+raid6: int32x8    185 MB/s
+raid6: using algorithm int32x2 (198 MB/s)
+SCSI subsystem initialized
+libata version 3.00 loaded.
+usbcore: registered new interface driver usbfs
+usbcore: registered new interface driver hub
+usbcore: registered new device driver usb
+Switching to clocksource iproc_gtimer
+NET: Registered protocol family 2
+IP route cache hash table entries: 32768 (order: 5, 131072 bytes)
+TCP established hash table entries: 131072 (order: 8, 1048576 bytes)
+TCP bind hash table entries: 65536 (order: 7, 524288 bytes)
+TCP: Hash tables configured (established 131072 bind 65536)
+TCP reno registered
+UDP hash table entries: 512 (order: 2, 16384 bytes)
+UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+NET: Registered protocol family 1
+RPC: Registered named UNIX socket transport module.
+RPC: Registered udp transport module.
+RPC: Registered tcp transport module.
+RPC: Registered tcp NFSv4.1 backchannel transport module.
+PCI: CLS 0 bytes, default 32
+Trying to unpack rootfs image as initramfs...
+Freeing initrd memory: 2248K
+highmem bounce pool size: 64 pages
+squashfs: version 4.0 (2009/01/31) Phillip Lougher
+JFFS2 version 2.2. (NAND) (SUMMARY)  © 2001-2006 Red Hat, Inc.
+msgmni has been set to 1490
+io scheduler noop registered
+io scheduler deadline registered
+io scheduler cfq registered (default)
+Serial: 8250/16550 driver, 2 ports, IRQ sharing enabled
+serial8250.0: ttyS0 at MMIO 0x18000300 (irq = 123) is a 16550A
+console [ttyS0] enabled
+serial8250.0: ttyS1 at MMIO 0x18000400 (irq = 123) is a 16550A
+brd: module loaded
+loop: module loaded
+Generic platform RAM MTD, (c) 2004 Simtec Electronics
+GPIO NAND driver, © 2004 Simtec Electronics
+ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+bcm-ehci bcm-ehci.0: bcm-ehci
+bcm-ehci bcm-ehci.0: new USB bus registered, assigned bus number 1
+bcm-ehci bcm-ehci.0: irq 117, io mem 0xfec2a000
+bcm-ehci bcm-ehci.0: USB 2.0 started, EHCI 1.00
+usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+usb usb1: Product: bcm-ehci
+usb usb1: Manufacturer: Linux 3.2.69-onie+ ehci_hcd
+usb usb1: SerialNumber: bcm-ehci
+hub 1-0:1.0: USB hub found
+hub 1-0:1.0: 2 ports detected
+bcm-ehci bcm-ehci.0: probe done
+Initializing USB Mass Storage driver...
+usbcore: registered new interface driver usb-storage
+USB Mass Storage support registered.
+usbcore: registered new interface driver usbserial
+usbserial: USB Serial Driver core
+i2c /dev entries driver
+md: linear personality registered for level -1
+md: raid0 personality registered for level 0
+md: raid1 personality registered for level 1
+md: raid10 personality registered for level 10
+md: raid6 personality registered for level 6
+md: raid5 personality registered for level 5
+md: raid4 personality registered for level 4
+device-mapper: uevent: version 1.0.3
+device-mapper: ioctl: 4.22.0-ioctl (2011-10-19) initialised: dm-devel@redhat.com
+cpuidle: using governor ladder
+sdhci: Secure Digital Host Controller Interface driver
+sdhci: Copyright(c) Pierre Ossman
+sdhci-pltfm: SDHCI platform and OF driver helper
+nand_iproc: NAND controller driver is loaded
+iproc gpiochip add GPIOA
+GPIOA:ioaddr fec00060 
+GPIOA:intr_ioaddr fec00000 dmu_ioaddr   (null)
+iClk = 00000000, USBClk = 01d36430
+Initial usb2h clock is: 000003fd
+Initial usb2h clock now is: 000003fd
+iClk = 00000080, USBClk = 00536430
+USB phy pll locked
+Initial usb2_reset_state is: 00000000
+bcm5301x_gmac_init_module: et_rx_rate_limit set to 0x1
+bcm5301x_gmac_probe enter name:bcmiproc-gmac0; id:0x0; unit:0
+si_doattach chipid: 0x3f00dc14
+et0: base_addr (0x18022000) irq (234)
+etc_gmac_speed default GMAC0 speed: auto
+etc_attach() mdio_init_time = 5
+si_doattach: incoming bus is PCI but it's a lie, switching to SI devid:0xdc14
+si_doattach chipid: 0x3f00dc14
+si_attach socitype(0x3) chip(0xdc14) chiprev(0x0) chippkg(0x0)
+et0: chipattach: phyaddr(0x1)
+et0 serdes_reset_core pbyaddr(0x1) id2(0xf)
+phy5461_init Phy ChipID: 0x5d12:0x0362
+serdes_init pbyaddr(0x1) id0(0x828f) id1(0x4e00) id2(0xf)
+serdes_init pbyaddr(0x3) id0(0x828f) id1(0x4e00) id2(0xf)
+eth0: Broadcom BCM5634x 10/100/1000 Mbps Ethernet Controller 6.30.40 (TOB) (r)
+eth_mac_proc_create: enter
+et_ctf_active disabled
+bcm5301x_gmac_probe enter name:bcmiproc-gmac1; id:0x0; unit:1
+et1: eth1addr not found, ignore it
+oprofile: using arm/armv7-ca9
+TCP bic registered
+TCP cubic registered
+TCP westwood registered
+TCP htcp registered
+Initializing XFRM netlink socket
+NET: Registered protocol family 10
+Mobile IPv6
+IPv6 over IPv4 tunneling driver
+NET: Registered protocol family 17
+NET: Registered protocol family 15
+8021q: 802.1Q VLAN Support v1.8
+Registering the dns_resolver key type
+GENPLL[5] mdiv=12 rate=1500000000
+qspi_iproc qspi_iproc.1: 1-lane output, 3-byte address
+m25p80 spi1.0: found mx25l25635e, expected m25p80
+m25p80 spi1.0: mx25l25635e (32768 Kbytes)
+Creating 6 MTD partitions on "spi1.0":
+0x000000000000-0x000000100000 : "uboot"
+0x000000100000-0x000000120000 : "uboot-env"
+0x000000120000-0x000000160000 : "shmoo"
+0x000000160000-0x000000170000 : "sys-eeprom"
+0x000000170000-0x000001000000 : "onie"
+0x000001000000-0x000002000000 : "diag"
+No NAND device found
+No NAND device found
+console [netcon0] enabled
+netconsole: network logging started
+drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+Freeing init memory: 252K
+usb 1-2: new high-speed USB device number 2 using bcm-ehci
+usb 1-2: New USB device found, idVendor=05e3, idProduct=0608
+usb 1-2: New USB device strings: Mfr=0, Product=1, SerialNumber=0
+usb 1-2: Product: USB2.0 Hub
+hub 1-2:1.0: USB hub found
+hub 1-2:1.0: 4 ports detected
+usb 1-2.3: new high-speed USB device number 3 using bcm-ehci
+ADDRCONF(NETDEV_UP): eth0: link is not ready
+usb 1-2.3: New USB device found, idVendor=1005, idProduct=b155
+usb 1-2.3: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+usb 1-2.3: Product: USB DISK MODULE
+usb 1-2.3: Manufacturer:         
+usb 1-2.3: SerialNumber: 19008479B65C7277
+scsi0 : usb-storage 1-2.3:1.0
+scsi 0:0:0:0: Direct-Access              USB DISK MODULE  PMAP PQ: 0 ANSI: 0 CCS
+sd 0:0:0:0: [sda] 31326208 512-byte logical blocks: (16.0 GB/14.9 GiB)
+sd 0:0:0:0: [sda] Write Protect is off
+sd 0:0:0:0: [sda] Mode Sense: 23 00 00 00
+sd 0:0:0:0: [sda] No Caching mode page found
+sd 0:0:0:0: [sda] Assuming drive cache: write through
+sd 0:0:0:0: [sda] No Caching mode page found
+sd 0:0:0:0: [sda] Assuming drive cache: write through
+ sda: sda1
+sd 0:0:0:0: [sda] No Caching mode page found
+sd 0:0:0:0: [sda] Assuming drive cache: write through
+sd 0:0:0:0: [sda] Attached SCSI disk
+et0 Link Up: 1000FD
+ADDRCONF(NETDEV_CHANGE): eth0: link becomes ready
+et0 Link Up: 1000FD
+et0 Interface up
+eth0: no IPv6 routers present
+et0 Link Up: 1000FD
+et0 Link Up: 1000FD
+et0 Link Up: 1000FD

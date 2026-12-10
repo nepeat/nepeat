@@ -1,0 +1,1221 @@
+xprintenv bootargs
+To check the install status inspect /var/log/onie.log.
+Try this:  tail -f /var/log/onie.log
+
+** Installer Mode Enabled **
+ONIE:/ # run mfgdiags
+/bin/sh: run: not found
+ONIE:/ # /sbin/reboot
+ONIE:/ # discover: installer mode detected.
+Stopping: discover...start-stop-daemon: warning: killing process 346: No such process
+ done.
+Stopping: dropbear ssh daemon... done.
+Stopping: telnetd... done.
+Stopping: syslogd... done.
+Info: Unmounting kernel filesystems
+The system is going down NOW!
+Sent SIGTERM to all processes
+Sent SIGKILL toRestarting system.
+
+U-Boot SPL 2012.10-gcc95722 (Jul 28 2016 - 12:17:47)
+DCO:   29 (PASS)
+HWRev: 0x63 AVS: 0x0 VOUT Init: 0x10 VOUT Set: 0x10 
+Device:Helix4 (0xdc14)
+SKU:   BCM56340 (0xb340)
+DRAM:  DDR3, 800MHz
+       Validate DDR shmoo parameters stored in flash ..... OK
+       Press Ctrl-C to run DDR shmoo ..... skipped
+       Restoring DDR shmoo parameters from flash ..... done
+       Running simple memory test ..... OK
+       DDR Interface Ready
+SF: Detected MX25L25635E with page size 4 KiB, total 32 MiB
+
+
+U-Boot 2012.10-gcc95722 (Jul 28 2016 - 12:17:47) - ONIE 2016.05-DNI_V2.0.0
+
+DRAM:  1008 MiB
+WARNING: Caches not enabled
+NAND:  NAND AutoConfig Fail!
+rv=3 iProc NAND chip could not be initialized
+0 MiB
+SF: Detected MX25L25635E with page size 4 KiB, total 32 MiB
+EEPROM:SF: Detected MX25L25635E with page size 4 KiB, total 32 MiB
+TlvInfo v1 len=144
+In:    serial
+Out:   serial
+Err:   serial
+CLOCKS:ARM Core=1000Hz, AXI=500Hz, APB=125Hz, Peripheral=500Hz
+
+iClk = 00000000, USBClk = 01d36440
+Initial usb2h clock is: 000003fc
+Initial usb2h clock is: 000003fd
+iClk = 00000080, USBClk = 00536430
+USB phy pll locked
+
+Bring usb2h_out of reset.......
+usb2_reset_state is set and now it is: 00000000
+Net:   eth-0
+========== relocate address: 0x9ff04000, offset 0x81f04000 ==========
+Hit any key to stop autoboot:  3  0 
+u-boot>printenv bootargs
+## Error: "bootargs" not defined
+u-boot>run mfgdiags
+running diags to program MAC address
+SF: Detected MX25L25635E with page size 4 KiB, total 32 MiB
+## Booting kernel from Legacy Image at 61007fc0 ...
+   Image Name:   Broadcom Linux
+   Image Type:   ARM Linux Kernel Image (uncompressed)
+   Data Size:    13945412 Bytes = 13.3 MiB
+   Load Address: 61008000
+   Entry Point:  61008000
+   Verifying Checksum ... OK
+   Continuing to boot without FDT
+   XIP Kernel Image ... OK
+OK
+boot_prep_linux commandline: <NULL>
+
+Starting kernel ...
+
+arm-freq-id: 7
+sched_clock: 32 bits at 100 Hz, resolution 10000000ns, wraps every 4294967286ms
+Calibrating delay loop... 1993.93 BogoMIPS (lpj=9969664)
+pid_max: default: 4096 minimum: 301
+Mount-cache hash table entries: 512
+CPU: Testing write buffer coherency: ok
+CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+smp_twd: clock not found: -2
+Calibrating local timer... 499.86MHz.
+Setting up static identity map for 0x614422d8 - 0x61442330
+L310 cache controller enabled
+l2x0: 16 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x0a150000, Cache size: 524288 B
+CPU1: Booted secondary processor
+CPU1: thread -1, cpu 1, socket 0, mpidr 80000001
+Brought up 2 CPUs
+SMP: Total of 2 processors activated (3987.86 BogoMIPS).
+devtmpfs: initialized
+NET: Registered protocol family 16
+DMA: preallocated 16384 KiB pool for atomic coherent allocations
+GENPLL[5] mdiv=12 rate=1500000000
+Sel=1 Ovr=0 Div=2
+UART clock rate 62500000
+bio: create slab <bio-0> at 0
+SCSI subsystem initialized
+usbcore: registered new interface driver usbfs
+usbcore: registered new interface driver hub
+usbcore: registered new device driver usb
+Switching to clocksource iproc_gtimer
+NET: Registered protocol family 2
+TCP established hash table entries: 16384 (order: 5, 131072 bytes)
+TCP bind hash table entries: 16384 (order: 5, 131072 bytes)
+TCP: Hash tables configured (established 16384 bind 16384)
+TCP: reno registered
+UDP hash table entries: 256 (order: 1, 8192 bytes)
+UDP-Lite hash table entries: 256 (order: 1, 8192 bytes)
+NET: Registered protocol family 1
+RPC: Registered named UNIX socket transport module.
+RPC: Registered udp transport module.
+RPC: Registered tcp transport module.
+RPC: Registered tcp NFSv4.1 backchannel transport module.
+libphy: iproc_ccb_mdiobus: probed
+libphy: iproc_ccb_mdiobus: probed
+nand_iproc: NAND controller driver is loaded
+iproc gpiochip add GPIOA
+GPIOA:ioaddr fec00060 
+GPIOA:intr_ioaddr fec00000 dmu_ioaddr   (null)
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=14, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=14, cmd_valid=1, size=1
+Initial usb2h clock is: 000003fd
+Initial usb2h clock now is: 000003fd
+iClk = 00000080, USBClk = 00536430
+USB phy pll locked
+Initial usb2_reset_state is: 00000000
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=14, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=14, cmd_valid=1, size=1
+WrongPCIGen2TemplateWAR: 1416 00000000 507e8630 604e0000 00000000 504e0190 
+WrongPCIGen2TemplateWAR: 1399 00000000 507e8630 60660000 00000000 50660191 
+WrongPCIGen2TemplateWAR: 1416 00000000 507e8630 60660000 00000000 50660191 
+PCIE0: LINKSTA reg 0xbe val 0x1001
+reg[0xac]=0x10, reg[0xae]=0x42, reg[0xb0]=0x8000, reg[0xb4]=0x2c10, reg[0xb6]=0x10, reg[0xb8]=0x5c22, reg[0xba]=0x65, reg[0xbe]=0x1001, reg[0xc6]=0x40, reg[0xca]=0x1, reg[0xd0]=0x1f, reg[0xd2]=0x8, reg[0xdc]=0x2, PCIE0 link=0
+WrongPCIGen2TemplateWAR: 1399 00000000 50fe8630 60ce0000 00000001 50ce0190 
+WrongPCIGen2TemplateWAR: 1416 00000000 50fe8630 60ce0000 00000001 50ce0190 
+WrongPCIGen2TemplateWAR: 1399 00000000 50fe8630 60e60000 00000001 50e60191 
+WrongPCIGen2TemplateWAR: 1416 00000000 50fe8630 60e60000 00000001 50e60191 
+PCIe port 1 in End-Point mode - ignored
+NVRAM: map 0x1c100000
+bcm5301x_gmac_init_module: passivemode set to 0x0
+bcm5301x_gmac_init_module: et_txq_thresh set to 0x400
+bcm5301x_gmac_init_module: et_rx_rate_limit set to 0x1
+bcm5301x_gmac_probe enter name:bcmiproc-gmac0; id:0x0; unit:0
+si_doattach chipid: 0x3f00dc14
+et0: base_addr (0x18022000) irq (234)
+etc_gmac_speed default GMAC0 speed: auto
+etc_attach() mdio_init_time = 5
+si_doattach: incoming bus is PCI but it's a lie, switching to SI devid:0xdc14
+si_doattach chipid: 0x3f00dc14
+si_attach socitype(0x3) chip(0xdc14) chiprev(0x0) chippkg(0x0)
+et0: chipattach: phyaddr(0x1)
+et0 serdes_reset_core pbyaddr(0x1) id2(0xf)
+phy5461_init Phy ChipID: 0x5d12:0x0362
+serdes_init pbyaddr(0x1) id0(0x828f) id1(0x4e00) id2(0xf)
+serdes_init pbyaddr(0x3) id0(0x828f) id1(0x4e00) id2(0xf)
+serdes_init pbyaddr(0x3) id0(0x828f) id1(0x4e00) id2(0xf)
+eth0: Broadcom BCM5634x 10/100/1000 Mbps Ethernet Controller 6.30.40 (TOB) (r)
+eth_mac_proc_create: enter
+et_ctf_active disabled
+bcm5301x_gmac_probe enter name:bcmiproc-gmac1; id:0x0; unit:1
+et1: eth1addr not found, ignore it
+NFS: Registering the id_resolver key type
+Key type id_resolver registered
+Key type id_legacy registered
+NTFS driver 2.1.30 [Flags: R/O].
+jffs2: version 2.2. (NAND) © 2001-2006 Red Hat, Inc.
+NILFS version 2 loaded
+msgmni has been set to 988
+Block layer SCSI generic (bsg) driver version 0.4 loaded (major 252)
+io scheduler noop registered
+io scheduler deadline registered
+io scheduler cfq registered (default)
+Serial: 8250/16550 driver, 2 ports, IRQ sharing enabled
+serial8250.0: ttyS0 at MMIO 0x18000300 (irq = 123) is a 16550A
+console [ttyS0] enabled
+serial8250.0: ttyS1 at MMIO 0x18000400 (irq = 123) is a 16550A
+brd: module loaded
+st: Version 20101219, fixed bufsize 32768, s/g segs 256
+e1000e: Intel(R) PRO/1000 Network Driver - 2.0.0-k
+e1000e: Copyright(c) 1999 - 2012 Intel Corporation.
+ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+bcm-ehci bcm-ehci.0: bcm-ehci
+bcm-ehci bcm-ehci.0: new USB bus registered, assigned bus number 1
+bcm-ehci bcm-ehci.0: irq 117, io mem 0xfec2a000
+bcm-ehci bcm-ehci.0: USB 2.0 started, EHCI 1.00
+usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+usb usb1: Product: bcm-ehci
+usb usb1: Manufacturer: Linux 3.6.5-Broadcom Linux ehci_hcd
+usb usb1: SerialNumber: bcm-ehci
+hub 1-0:1.0: USB hub found
+hub 1-0:1.0: 2 ports detected
+bcm-ehci bcm-ehci.0: probe done
+usbcore: registered new interface driver uas
+Initializing USB Mass Storage driver...
+usbcore: registered new interface driver usb-storage
+USB Mass Storage support registered.
+mousedev: PS/2 mouse device common for all mice
+i2c /dev entries driver
+usbcore: registered new interface driver usbhid
+usbhid: USB HID core driver
+Netfilter messages via NETLINK v0.30.
+nf_conntrack version 0.5.0 (7904 buckets, 31616 max)
+NF_TPROXY: Transparent proxy support initialized, version 4.1.0
+NF_TPROXY: Copyright (c) 2006-2007 BalaBit IT Ltd.
+ip_tables: (C) 2000-2006 Netfilter Core Team
+arp_tables: (C) 2002 David S. Miller
+TCP: cubic registered
+NET: Registered protocol family 17
+Bridge firewalling registered
+8021q: 802.1Q VLAN Support v1.8
+Key type dns_resolver registered
+GENPLL[5] mdiv=12 rate=1500000000
+qspi_iproc qspi_iproc.1: 4-lane output, 3-byte address
+m25p80 spi1.0: found mx25l25635e, expected m25p80
+m25p80 spi1.0: mx25l25635e (32768 Kbytes)
+Creating 6 MTD partitions on "spi1.0":
+0x000000000000-0x000000100000 : "uboot"
+0x000000100000-0x000000120000 : "uboot-env"
+0x000000120000-0x000000160000 : "shmoo"
+0x000000160000-0x000000170000 : "sys-eeprom"
+0x000000170000-0x000001000000 : "onie"
+0x000001000000-0x000002000000 : "diag"
+No NAND device found
+No NAND device found
+Freeing init memory: 7716K
+INFO-Cygnus:818:init_post() ramdisk_execute_command= /init 
+Starting logging: OK
+Initializing random number generator... done.
+Starting network...
+Install DNI Diag
+diag_kernel: module license 'DNI PRIVATE' taints kernel.
+Disabling lock debugging due to kernel taint
+i2c SFP probe
+i2c RTC probe
+i2c AVS_POWER probe
+i2c TMP75_MAC probe
+i2c TMP75_PHY probe
+i2c CPLD probe
+i2c FAN probe
+i2c CURRENT_MONITOR_IC probe
+i2c PS_1_EEPROM probe
+i2c PS_2_EEPROM probe
+i2c POE_PS_EEPROM probe
+i2c PSU_FAN_CONTROL probe
+i2c POE_MAIN_PWR probe
+usb 1-2: new high-speed USB device number 2 using bcm-ehci
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=1, cmd_valid=1, size=1
+module : 10G-T
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=3, cmd_valid=1, size=1
+module power on 
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=3, cmd_valid=1, size=1
+usb 1-2: New USB device found, idVendor=05e3, idProduct=0608
+usb 1-2: New USB device strings: Mfr=0, Product=1, SerialNumber=0
+usb 1-2: Product: USB2.0 Hub
+hub 1-2:1.0: USB hub found
+hub 1-2:1.0: 4 ports detected
+usb 1-2.3: new high-speed USB device number 3 using bcm-ehci
+usb 1-2.3: New USB device found, idVendor=1005, idProduct=b155
+usb 1-2.3: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+usb 1-2.3: Product: USB DISK MODULE
+usb 1-2.3: Manufacturer:         
+usb 1-2.3: SerialNumber: 19008479B65C7277
+scsi0 : usb-storage 1-2.3:1.0
+. 12 00 00 00 24 00
+scsi 0:0:0:0: Direct-Access              USB DISK MODULE  PMAP PQ: 0 ANSI: 0 CCS
+sd 0:0:0:0: [sda] 31326208 512-byte logical blocks: (16.0 GB/14.9 GiB)
+sd 0:0:0:0: Attached scsi generic sg0 type 0
+sd 0:0:0:0: [sda] Write Protect is off
+sd 0:0:0:0: [sda] No Caching mode page present
+sd 0:0:0:0: [sda] Assuming drive cache: write through
+sd 0:0:0:0: [sda] No Caching mode page present
+sd 0:0:0:0: [sda] Assuming drive cache: write through
+ sda: sda1
+sd 0:0:0:0: [sda] No Caching mode page present
+sd 0:0:0:0: [sda] Assuming drive cache: write through
+sd 0:0:0:0: [sda] Attached SCSI disk
+.et0 Link Up: 1000FD
+.
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=23, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=23, cmd_valid=1, size=1
+DMA pool size: 8388608
+Broadcom Command Monitor: Copyright (c) 1998-2010 Broadcom Corporation
+Release: sdk-6.3.10 built 20160623 (Thu Jun 23 17:23:01 2016)
+Platform: IPROC_CMICD
+OS: Unix (Posix)
+AXI unit 0: Dev 0xb340, Rev 0x01, Chip BCM56340_A0, Driver BCM56340_A0
+SOC unit 0 attached to PCI device BCM56340_A0
+rc: unit 0 device BCM56340_A0
+rc: MMU initialized
+port 54: BCM84xxx type PHY device detected, please use phy_84<xxx> config variable to select the specific type
+84754 init u=0 port=50 rom code ver. 0x105: SPI-ROM boot
+84754 init u=0 port=51 rom code ver. 0x105: SPI-ROM boot
+84754 init u=0 port=52 rom code ver. 0x105: SPI-ROM boot
+84754 init u=0 port=53 rom code ver. 0x105: SPI-ROM boot
+rc: BCM driver initialized
+rc: L2 Table shadowing enabled
+rc: Port modes initialized
+Port xe0 (PHY addr 0xc1) Reg 0x0012: 0xcec0
+Port xe0 (PHY addr 0xc1) Reg 0x0017: 0x2220
+Port xe0 (PHY addr 0xc1) Reg 0x0017: 0x0440
+Port xe1 (PHY addr 0xc1) Reg 0x0012: 0xd2b0
+Port xe1 (PHY addr 0xc1) Reg 0x0017: 0x2220
+Port xe1 (PHY addr 0xc1) Reg 0x0017: 0x0440
+Port xe0 (PHY addr 0x46) DevAd 1(DEV_PMA_PMD) Reg 0x0000: 0x2040
+Port xe0 (PHY addr 0x46) DevAd 2(DEV_WIS) Reg 0x0000: 0xffff
+Port xe0 (PHY addr 0x46) DevAd 3(DEV_PCS) Reg 0x0000: 0x2040
+Port xe0 (PHY addr 0x46) DevAd 4(DEV_PHYXS) Reg 0x0000: 0x0000
+Port xe0 (PHY addr 0x46) DevAd 5(DEV_DTEXS) Reg 0x0000: 0xffff
+Port xe0 (PHY addr 0x46) DevAd 7(DEV_AN) Reg 0x0000: 0x0000
+Port xe0 (PHY addr 0x46) DevAd 30(DEV_USER) Reg 0x0000: 0xffff
+Port xe1 (PHY addr 0x47) DevAd 1(DEV_PMA_PMD) Reg 0x0000: 0x2040
+Port xe1 (PHY addr 0x47) DevAd 2(DEV_WIS) Reg 0x0000: 0xffff
+Port xe1 (PHY addr 0x47) DevAd 3(DEV_PCS) Reg 0x0000: 0x2040
+Port xe1 (PHY addr 0x47) DevAd 4(DEV_PHYXS) Reg 0x0000: 0x0000
+Port xe1 (PHY addr 0x47) DevAd 5(DEV_DTEXS) Reg 0x0000: 0xffff
+Port xe1 (PHY addr 0x47) DevAd 7(DEV_AN) Reg 0x0000: 0x0000
+Port xe1 (PHY addr 0x47) DevAd 30(DEV_USER) Reg 0x0000: 0xffff
+Port xe2 (PHY addr 0x44) DevAd 1(DEV_PMA_PMD) Reg 0x0000: 0x2040
+Port xe2 (PHY addr 0x44) DevAd 2(DEV_WIS) Reg 0x0000: 0xffff
+Port xe2 (PHY addr 0x44) DevAd 3(DEV_PCS) Reg 0x0000: 0x20
+iproc_smb_xfer: dev=0xDDA80E00
+40
+Port xe2 (PH
+iproc_smb_write_trans_data: dev_addr=0x58, offset=3, cmd_valid=1, size=1
+Y addr 0x44) Dev
+iproc_smb_xfer: dev=0xDDA80E00
+Ad 4(DEV_PHYXS) 
+iproc_smb_write_trans_data: dev_addr=0x58, offset=4, cmd_valid=1, size=1
+Reg 0x0000: 0x00
+iproc_smb_xfer: dev=0xDDA80E00
+00
+Port xe2 (PH
+iproc_smb_write_trans_data: dev_addr=0x58, offset=16, cmd_valid=1, size=1
+Y addr 0x44) Dev
+iproc_smb_xfer: dev=0xDDA80E00
+Ad 5(DEV_DTEXS) 
+iproc_smb_write_trans_data: dev_addr=0x58, offset=17, cmd_valid=1, size=1
+Reg 0x0000: 0xff
+iproc_smb_xfer: dev=0xDDA80E00
+ff
+Port xe2 (PH
+iproc_smb_write_trans_data: dev_addr=0x58, offset=18, cmd_valid=1, size=1
+Y addr 0x44) Dev
+iproc_smb_xfer: dev=0xDDA80E00
+Ad 7(DEV_AN) Reg
+iproc_smb_write_trans_data: dev_addr=0x58, offset=19, cmd_valid=1, size=1
+ 0x0000: 0x0000
+iproc_smb_xfer: dev=0xDDA80E00
+
+Port xe2 (PHY a
+iproc_smb_write_trans_data: dev_addr=0x58, offset=36, cmd_valid=1, size=1
+ddr 0x44) DevAd 
+iproc_smb_xfer: dev=0xDDA80E00
+30(DEV_USER) Reg
+iproc_smb_write_trans_data: dev_addr=0x58, offset=20, cmd_valid=1, size=1
+ 0x0000: 0xffff
+Port xe3 (PHY a
+iproc_smb_xfer: dev=0xDDA80E00
+ddr 0x45) DevAd 
+iproc_smb_write_trans_data: dev_addr=0x58, offset=21, cmd_valid=1, size=1
+1(DEV_PMA_PMD) R
+iproc_smb_xfer: dev=0xDDA80E00
+eg 0x0000: 0x204
+iproc_smb_write_trans_data: dev_addr=0x58, offset=22, cmd_valid=1, size=1
+0
+Port xe3 (PHY
+iproc_smb_xfer: dev=0xDDA80E00
+ addr 0x45) DevA
+iproc_smb_write_trans_data: dev_addr=0x58, offset=23, cmd_valid=1, size=1
+d 2(DEV_WIS) Reg
+iproc_smb_xfer: dev=0xDDA80E00
+ 0x0000: 0xffff
+iproc_smb_write_trans_data: dev_addr=0x58, offset=37, cmd_valid=1, size=1
+
+Port xe3 (PHY addr 0x45) DevAd 
+iproc_smb_xfer: dev=0xDDA80E00
+3(DEV_PCS) Reg 0
+iproc_smb_write_trans_data: dev_addr=0x58, offset=34, cmd_valid=1, size=1
+x0000: 0x2040
+P
+iproc_smb_xfer: dev=0xDDA80E00
+ort xe3 (PHY add
+iproc_smb_write_trans_data: dev_addr=0x58, offset=35, cmd_valid=1, size=1
+r 0x45) DevAd 4(
+iproc_smb_xfer: dev=0xDDA80E00
+DEV_PHYXS) Reg 0
+iproc_smb_write_trans_data: dev_addr=0x58, offset=2, cmd_valid=1, size=1
+x0000: 0x0000
+P
+iproc_smb_xfer: dev=0xDDABC800
+ort xe3 (PHY add
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=12, cmd_valid=1, size=1
+r 0x45) DevAd 5(
+iproc_smb_xfer: dev=0xDDABC800
+DEV_DTEXS) Reg 0
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=12, cmd_valid=1, size=1
+x0000: 0xffff
+P
+iproc_smb_xfer: dev=0xDDABC800
+ort xe3 (PHY add
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=1, cmd_valid=1, size=1
+r 0x45) DevAd 7(
+iproc_smb_xfer: dev=0xDDABC800
+DEV_AN) Reg 0x00
+iproc_smb_write_trans_data: dev_addr=0x92, offset=1, cmd_valid=1, size=1
+00: 0x0000
+Port xe3 (PHY addr 0x45) DevAd 30(DEV_USER) Reg 0x0000: 0xffff
+3048UP
+MFG Version:
+iproc_smb_xfer: dev=0xDDABC800
+  1.0.0.5, Jun 2
+iproc_smb_write_trans_data: dev_addr=0x94, offset=1, cmd_valid=1, size=1
+3 2016 17:22:56
+iproc_smb_xfer: dev=0xDDABC800
+
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=11, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=8, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=12, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0x58, offset=2, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x92, offset=0, cmd_valid=1, size=2
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x94, offset=0, cmd_valid=1, size=2
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=5, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=11, cmd_valid=1, size=1
+POE initialize..
+iproc_smb_xfer: dev=0xDDABC800
+.
+iproc_smb_write_trans_data: dev_addr=0x50, offset=14, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=14, cmd_valid=1, size=1
+.
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xB0, offset=136, cmd_valid=1, size=2
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xB0, offset=136, cmd_valid=1, size=2
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xB0, offset=136, cmd_valid=1, size=2
+
+.
+ done
+Hit any key to stop MFG continuing test :   3  2  1  0 
+iproc_smb_xfer: dev=0xDDABC800
+
+
+MFG continui
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+ng test...
+Pres
+iproc_smb_xfer: dev=0xDDABC800
+s any key to sto
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+p repeat test
+
+Test All Items: 
+SDRAM memory test
+ RAM pattern test
+ RAM pattern test - pass
+SDRAM memory test...PASS
+
+Flash access test
+ nand flash test
+ 00F00000: reading... 
+ 00f00000: erasing...
+ 00f00000: writing...
+ 00f00000: reading...
+ 00f00000: checking...
+ 00F10000: reading... 
+ 00f10000: erasing...
+ 00f10000: writing...
+ 00f10000: reading...
+ 00f10000: checking...
+ 00F20000: reading... 
+ 00f20000: erasing...
+ 00f20000: writing...
+ 00f20000: reading...
+ 00f20000: checking...
+ 00F30000: reading... 
+ 00f30000: erasing...
+ 00f30000: writing...
+ 00f30000: reading...
+ 00f30000: checking...
+ 00F40000: reading... 
+ 00f40000: erasing...
+ 00f40000: writing...
+ 00f40000: reading...
+ 00f40000: checking...
+ 00F50000: reading... 
+ 00f50000: erasing...
+ 00f50000: writing...
+ 00f50000: reading...
+ 00f50000: checking...
+ 00F60000: reading... 
+ 00f60000: erasing...
+ 00f60000: writing...
+ 00f60000: reading...
+ 00f60000: checking...
+ 00F70000: reading... 
+ 00f70000: erasing...
+ 00f70000: writing...
+ 00f70000: reading...
+ 00f70000: checking...
+ 00F80000: reading... 
+ 00f80000: erasing...
+ 00f80000: writing...
+ 00f80000: reading...
+ 00f80000: checking...
+ 00F90000: reading... 
+ 00f90000: erasing...
+ 00f90000: writing...
+ 00f90000: reading...
+ 00f90000: checking...
+ 00FA0000: reading... 
+ 00fa0000: erasing...
+ 00fa0000: writing...
+ 00fa0000: reading...
+ 00fa0000: checking...
+ 00FB0000: reading... 
+ 00fb0000: erasing...
+ 00fb0000: writing...
+ 00fb0000: reading...
+ 00fb0000: checking...
+ 00FC0000: reading... 
+ 00fc0000: erasing...
+ 00fc0000: writing...
+ 00fc0000: reading...
+ 00fc0000: checking...
+ 00FD0000: reading... 
+ 00fd0000: erasing...
+ 00fd0000: writing...
+ 00fd0000: reading...
+ 00fd0000: checking...
+ 00FE0000: reading... 
+ 00fe0000: erasing...
+ 00fe0000: writing...
+ 00fe0000: reading...
+ 00fe0000: checking...
+ 00FF0000: reading... 
+ 00ff0000: erasing...
+ 00ff0000: writing...
+ 00ff0000: reading...
+ 00ff0000: checking...
+ nand flash test - pass
+Flash access test...PASS
+
+MAC register access test
+ Register read/write test
+ Register read/write test - passed
+MAC register access test...PASS
+
+PHY register access test
+PHY register access test...PASS
+
+CPLD access test
+iproc_smb_xfer: dev=0xDDABC800
+
+ Pattern test
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+ Test register 
+iproc_smb_xfer: dev=0xDDABC800
+0x0A
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+CPLD access test...PASS
+
+USB access test
+ 28 00 00 00 1f 82 00 00 02 00
+ dev/sda1 OK!
+mount: mounting /dev/sdb1 on /mnt failed: No such file or directory
+ Error : cannot mount /dev/sdb1
+ Error: dev/sdb1 fail
+USB access test...FAIL
+
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+I2C access test
+iproc_smb_xfer: dev=0xDDABC800
+
+
+ RTC control
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=12, cmd_valid=1, size=1
+ler
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=1, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=0, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=1, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=2, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=3, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=4, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=5, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=6, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=7, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=0, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=1, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=2, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=3, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=4, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=5, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=6, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=7, cmd_valid=1, size=1
+ Date: 2026-12-07   Time: 14:15:38
+ Delay 3 second
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=0, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=1, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=2, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=3, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=4, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=5, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=6, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=7, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=0, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=1, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=2, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=3, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=4, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=5, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=6, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0xD0, offset=7, cmd_valid=1, size=1
+ Date: 2026-12-0
+iproc_smb_xfer: dev=0xDDABC800
+7   Time: 14:15:
+iproc_smb_write_trans_data: dev_addr=0x92, offset=0, cmd_valid=1, size=2
+41
+ RTC control
+iproc_smb_xfer: dev=0xDDABC800
+ler (at 0xD0) - 
+iproc_smb_write_trans_data: dev_addr=0x94, offset=0, cmd_valid=1, size=2
+pass
+
+ Thermal
+iproc_smb_xfer: dev=0xDDABC800
+ Sensor
+ TMP75 
+iproc_smb_write_trans_data: dev_addr=0x20, offset=212, cmd_valid=1, size=1
+#MAC :  23.500 C
+iproc_smb_xfer: dev=0xDDA80E00
+
+ TMP75 #MAC (a
+iproc_smb_write_trans_data: dev_addr=0x58, offset=61, cmd_valid=1, size=1
+t 0x92) - pass
+
+iproc_smb_xfer: dev=0xDDA80E00
+ TMP75 #PHY :  2
+iproc_smb_write_trans_data: dev_addr=0x58, offset=62, cmd_valid=1, size=1
+5.500 C
+ TMP75 
+iproc_smb_xfer: dev=0xDDA80E00
+#PHY (at 0x94) -
+iproc_smb_write_trans_data: dev_addr=0x58, offset=63, cmd_valid=1, size=1
+ pass
+ Thermal 
+iproc_smb_xfer: dev=0xDDA80E00
+Sensor - pass
+
+iproc_smb_write_trans_data: dev_addr=0x58, offset=2, cmd_valid=1, size=1
+
+ AVS Power contoller
+    reg[0xD4] = 0x10
+ AVS Power contoller (at 0x20) - pass
+
+ Fan Controller test
+   Device ID       : 58
+   Manufacturer ID : 4D
+   Device revision : 00
+ Checking Fan status...
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0x58, offset=2, cmd_valid=1, size=1
+   Fan Status (0
+iproc_smb_xfer: dev=0xDDA80E00
+2h) : 0x00
+ Fan
+iproc_smb_write_trans_data: dev_addr=0x80, offset=0, cmd_valid=1, size=1
+ Controller test
+iproc_smb_xfer: dev=0xDDA80E00
+(at 0x58) - pass
+iproc_smb_write_trans_data: dev_addr=0x80, offset=1, cmd_valid=1, size=1
+
+
+ Current Mon
+iproc_smb_xfer: dev=0xDDA80E00
+itor
+
+iproc_smb_write_trans_data: dev_addr=0x80, offset=2, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0x80, offset=3, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0x80, offset=4, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0x80, offset=5, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0x80, offset=6, cmd_valid=1, size=1
+ Current Monitor
+iproc_smb_xfer: dev=0xDDABC800
+ context dump
+ 
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+0x00: 1B 00 D0 0
+iproc_smb_xfer: dev=0xDDABC800
+2 14 C1 BF 
+ Cu
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+rrent Monitor (a
+iproc_smb_xfer: dev=0xDDA80E00
+t 0x80) - pass
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=80, cmd_valid=1, size=1
+
+
+ Poe_PS_1_EE
+iproc_smb_xfer: dev=0xDDA80E00
+PROM
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=81, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=82, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=83, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=84, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=85, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=86, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=87, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=88, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=89, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=90, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=91, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=92, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=93, cmd_valid=1, size=1
+ ERROR: Wrong Ma
+iproc_smb_xfer: dev=0xDDABC800
+nufacture Part N
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+umber
+  read da
+iproc_smb_xfer: dev=0xDDABC800
+ta   :29884I0199
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+A00A
+  expect d
+iproc_smb_xfer: dev=0xDDA80E00
+ata :DPS-1100CB-
+iproc_smb_write_trans_data: dev_addr=0xA4, offset=80, cmd_valid=1, size=1
+2 A
+ Poe_PS_1_E
+iproc_smb_data_recv: iproc-smb1 Error in transaction 2 to device xa4, exiting
+EPROM (at 0xA4) iproc_smb_xfer iproc-smb1: Read error accessing device 0xA4 rc=-121- fail
+
+ Poe_P
+ Unable read i2c dev(POE_PS_EEPROM) at offset=0x50(50+0)
+S_2_EEPROM
+i2c data get failed
+ ERROR: i2c read
+iproc_smb_xfer: dev=0xDDABC800
+ fail on PSU eep
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+rom
+ Poe_PS_2_E
+iproc_smb_xfer: dev=0xDDABC800
+EPROM (at 0xA4) 
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+- fail
+
+iproc_smb_xfer: dev=0xDDA80E00
+
+ PSU1 FAN cont
+iproc_smb_write_trans_data: dev_addr=0xB0, offset=152, cmd_valid=1, size=1
+roller
+ PMBUS_REVISION 
+iproc_smb_xfer: dev=0xDDABC800
+= 1.1
+ PSU1 FAN
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+ controller (at 
+iproc_smb_xfer: dev=0xDDABC800
+0xB0) - pass
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=25, cmd_valid=1, size=1
+
+ PSU2 FAN contro
+iproc_smb_xfer: dev=0xDDA80E00
+ller
+
+iproc_smb_write_trans_data: dev_addr=0xB0, offset=152, cmd_valid=1, size=1
+
+iproc_smb_data_recv: iproc-smb1 Error in transaction 2 to device xb0, exiting
+iproc_smb_xfer iproc-smb1: Read error accessing device 0xB0 rc=-121
+ Unable read i2c dev(PSU_FAN_CONTROL) at offset=0x98(98+0)
+i2c data get failed
+ ERROR: i2c read fail on PSU fan
+ PSU2 FAN controller (at 0xB0) - fail
+
+ SFP access test
+
+ P49 SFP dump
+ P49 SFP dump (at 0xA0) - fail (data is empty)
+
+ P50 SFP dump
+ P50 SFP dump (at 0xA0) - fail (data is empty)
+
+ P51 SFP dump
+ P51 SFP dump (at 0xA0) - fail (data is empty)
+
+ P52 SFP dump
+ P52 SFP dump (at 0xA0) - fail (data is empty)
+ SFP access test - fail
+
+I2C access test...FAIL
+
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+Loopback test
+  OOB internal loopback test
+etc_watchdog can't access PHY, forcing link up
+et0 Link Up: 1000FD
+et0 Interface up
+  OOB internal loopback test...PASS
+  PHY internal loopback test
+  PHY internal loopback test for 1G ports  - PASS
+  PHY internal loopback test for 10G ports - PASS
+  PHY internal loopback test...PASS
+  External loopback test
+\003  P1 link down
+  P2 link down
+  P3 link down
+  P4 link down
+  P5 link down
+  P6 link down
+  P7 link down
+  P8 link down
+  P9 link down
+  P10 link down
+  P11 link down
+  P12 link down
+  P13 link down
+  P14 link down
+  P15 link down
+  P16 link down
+  P17 link down
+  P18 link down
+  P19 link down
+  P20 link down
+  P21 link down
+  P22 link down
+  P23 link down
+  P24 link down
+  P25 link down
+  P26 link down
+  P27 link down
+  P28 link down
+  P29 link down
+  P30 link down
+  P31 link down
+  P32 link down
+  P33 link down
+  P34 link down
+  P35 link down
+  P36 link down
+  P37 link down
+  P38 link down
+  P39 link down
+  P40 link down
+  P41 link down
+  P42 link down
+  P43 link down
+  P44 link down
+  P45 link down
+  P46 link down
+  P47 link down
+  P48 link down
+  P49 link down
+  P50 link down
+  P51 link down
+  P52 link down
+  External loopback test for all with combo-copper - FAIL
+   Fail: P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15 P16 P17 P18 P19 P20 P21 P22 P23 P24 P25 P26 P27 P28 P29 P30 P31 P32 P33 P34 P35 P36 P37 P38 P39 P40 P41 P42 P43 P44 P45 P46 P47 P48 P49 P50 P51 P52 
+  External loopback test...FAIL
+Loopback test...FAIL
+
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+iproc_smb_xfer: dev=0xDDABC800
+
+iproc_smb_write_trans_data: dev_addr=0x50, offset=10, cmd_valid=1, size=1
+
+ Current test re
+iproc_smb_xfer: dev=0xDDABC800
+sult.....FAILED
+iproc_smb_write_trans_data: dev_addr=0x92, offset=0, cmd_valid=1, size=2
+
+   SDRAM memory
+iproc_smb_xfer: dev=0xDDABC800
+ test ..........
+iproc_smb_write_trans_data: dev_addr=0x94, offset=0, cmd_valid=1, size=2
+........PASS
+   Flash access te
+iproc_smb_xfer: dev=0xDDABC800
+st .............
+iproc_smb_write_trans_data: dev_addr=0x92, offset=0, cmd_valid=1, size=2
+.....PASS
+   MA
+iproc_smb_xfer: dev=0xDDABC800
+C register acces
+iproc_smb_write_trans_data: dev_addr=0x94, offset=0, cmd_valid=1, size=2
+s test ...........PASS
+   PHY register access test ...........PASS
+   CPLD access test ...................PASS
+   USB access test ....................FAIL
+   I2C access test ....................FAIL
+   LB test ............................FAIL
+   CPU register test ..................SKIP
+   MDC/MDIO register test .............SKIP
+   Thermal Sensor Interrupt test ......SKIP
+   RTC Interrupt test .................SKIP
+   (TMP75 #MAC : 24.000 C, TMP75 #PHY : 26.000 C)
+
+ Test All Items.....FAILED
+   SDRAM memory test ..................PASS
+   Flash access test ..................PASS
+   MAC register access test ...........PASS
+   PHY register access test ...........PASS
+   CPLD access test ...................PASS
+   USB access test ....................FAIL
+   I2C access test ....................FAIL
+   LB test ............................FAIL
+   CPU register test ..................SKIP
+   MDC/MDIO register test .............SKIP
+   Thermal Sensor Interrupt test ......SKIP
+   RTC Interrupt test .................SKIP
+   (TMP75 #MAC : 24.000 C, TMP75 #PHY : 26.000 C)
+
+RUNS:1  FAIL:1
+
+>>> Press ? to List Commands <<<

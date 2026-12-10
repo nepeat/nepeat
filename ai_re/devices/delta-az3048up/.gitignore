@@ -1,0 +1,10 @@
+# firmware bytes, env (may hold secrets) and build outputs stay local
+dumps/
+*-private.txt
+*-private.bin
+nixos-build/
+result
+result-*
+ghidra/
+# files copied out of the vendor diag image
+vendor-config/

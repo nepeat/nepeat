@@ -57,8 +57,17 @@ let
   # --- Edgecore AS5114-48X (Armada 7040) -----------------------------------
   # Installed on the SATA SSD (sd-image layout), booted by the factory U-Boot's sysboot.
   as5114 = mkHost "aarch64-linux" [ ./as5114/configuration.nix ];
+
+  # --- Delta/DNI 3048UP "AZ3048UP" (Helix4, armv7l) ------------------------
+  # Root in RAM over TFTP from the factory U-Boot; nothing on the box is written.
+  az3048upNetboot = mkHost "armv7l-linux" [
+    ./az3048up/configuration.nix ../modules/profiles/netboot-root.nix
+    { boot.loader.grub.enable = false; boot.consoleLogLevel = 7; boot.kernelParams = [ "user_debug=31" ]; } # bring-up: verbose
+  ];
+  az3048upNetbootFiles = import ../packages/az3048up-images/netboot-files.nix { pkgs = native; config = az3048upNetboot.config; };
 in {
-  nixosConfigurations = { inherit as7760 as7772 dmc12 as5114; as7760-netboot = as7760Netboot; dmc12-netboot = dmc12Netboot; };
+  # az3048up: its only system so far is the RAM-root one (nothing is installed on the box).
+  nixosConfigurations = { inherit as7760 as7772 dmc12 as5114; as7760-netboot = as7760Netboot; dmc12-netboot = dmc12Netboot; az3048up = az3048upNetboot; };
   packages = {
     as5114-system = as5114.config.system.build.toplevel;
     as5114-sd-image = as5114.config.system.build.sdImage;
@@ -68,6 +77,9 @@ in {
     dmc12-disk-image = dmc12.config.system.build.diskImage;
     dmc12-disk-image-chainload = dmc12Chainload.config.system.build.diskImage;
     dmc12-netboot = dmc12NetbootFiles;
+    az3048up-kernel = az3048upNetboot.config.boot.kernelPackages.kernel;
+    az3048up-dtbs = az3048upNetboot.config.system.build.iprocDtbs;
+    az3048up-netboot = az3048upNetbootFiles;
     as7772-system = as7772.config.system.build.toplevel;
     as7772-sd-image = as7772.config.system.build.sdImage;
     as7760-system = as7760.config.system.build.toplevel;

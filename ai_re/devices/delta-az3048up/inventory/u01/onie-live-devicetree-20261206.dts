@@ -1,0 +1,270 @@
+/dts-v1/;
+
+/ {
+	compatible = "dni,3048up";
+	model = "dni,3048up";
+	#size-cells = <0x01>;
+	#address-cells = <0x01>;
+	interrupt-parent = <0x01>;
+
+	chosen {
+		linux,initrd-start = <0x702f2dd8>;
+		bootargs = "quiet console=ttyS0,115200 maxcpus=2 mem=1024M root=/dev/ram serial_num=3048CN18190134 eth_addr=6C:B9:C5:45:EC:FB";
+		linux,initrd-end = <0x7052498c>;
+		linux,stdout-path = "/chipcommonA/serial@0300";
+	};
+
+	clocks {
+		#address-cells = <0x01>;
+		#size-cells = <0x00>;
+
+		periph {
+			clock-frequency = <0x17d78400>;
+			#clock-cells = <0x00>;
+			compatible = "fixed-clock";
+		};
+	};
+
+	memory {
+		reg = <0x61000000 0x3f000000>;
+		device_type = "memory";
+	};
+
+	soc@e00000000 {
+		device_type = "soc";
+		#address-cells = <0x01>;
+		ranges = <0x00 0x00 0xe0000000 0x100000>;
+		#size-cells = <0x01>;
+
+		i2c@3100 {
+			#size-cells = <0x00>;
+			#address-cells = <0x01>;
+			cell-index = <0x01>;
+			clock-frequency = <0x61a80>;
+			reg = <0x3100 0x100>;
+			dfsrrvel-cache;
+			interrupts = <0x2b 0x02>;
+
+			mux@2 {
+				compatible = "dni,6448-i2c-mux";
+				#address-cells = <0x01>;
+				reg = <0x02>;
+				#size-cells = <0x00>;
+
+				i2c@1 {
+					#address-cells = <0x01>;
+					reg = <0x01>;
+					#size-cells = <0x00>;
+				};
+
+				i2c@6 {
+					#size-cells = <0x00>;
+					#address-cells = <0x01>;
+					reg = <0x06>;
+
+					sfp_eeprom@50 {
+						label = "port51";
+						compatible = "at,24c04";
+						reg = <0x50>;
+					};
+				};
+
+				i2c@2 {
+					reg = <0x02>;
+					#address-cells = <0x01>;
+					#size-cells = <0x00>;
+
+					fan@48 {
+						reg = <0x48>;
+						compatible = "maxim,max6651";
+					};
+
+					rtc@68 {
+						compatible = "stm,m41st85";
+						reg = <0x68>;
+					};
+				};
+
+				i2c@5 {
+					#size-cells = <0x00>;
+					#address-cells = <0x01>;
+					reg = <0x05>;
+
+					sfp_eeprom@50 {
+						compatible = "at,24c04";
+						label = "port50";
+						reg = <0x50>;
+					};
+				};
+
+				i2c@7 {
+					reg = <0x07>;
+					#size-cells = <0x00>;
+					#address-cells = <0x01>;
+
+					sfp_eeprom@50 {
+						compatible = "at,24c04";
+						reg = <0x50>;
+						label = "port52";
+					};
+				};
+
+				i2c@0 {
+					reg = <0x00>;
+					#address-cells = <0x01>;
+					#size-cells = <0x00>;
+
+					tmon@49 {
+						reg = <0x49>;
+						compatible = "ti,tmp75";
+					};
+
+					tmon@48 {
+						reg = <0x48>;
+						compatible = "ti,tmp75";
+					};
+				};
+
+				i2c@4 {
+					#size-cells = <0x00>;
+					reg = <0x04>;
+					#address-cells = <0x01>;
+
+					sfp_eeprom@50 {
+						reg = <0x50>;
+						label = "port49";
+						compatible = "at,24c04";
+					};
+				};
+
+				i2c@3 {
+					#address-cells = <0x01>;
+					#size-cells = <0x00>;
+					reg = <0x03>;
+				};
+			};
+		};
+	};
+
+	localbus@1e000000 {
+		#address-cells = <0x02>;
+		compatible = "simple-bus";
+		ranges = <0x00 0x00 0x1e000000 0x2000000>;
+		#size-cells = <0x01>;
+
+		spi@0,0 {
+			#address-cells = <0x01>;
+			compatible = "m25p80";
+			device-width = <0x01>;
+			reg = <0x00 0x00 0x2000000>;
+			#size-cells = <0x01>;
+			bank-width = <0x01>;
+
+			partition@4 {
+				reg = <0x170000 0xe90000>;
+				label = "onie";
+			};
+
+			partition@3 {
+				label = "sys-eeprom";
+				reg = <0x160000 0x10000>;
+			};
+
+			partition@0 {
+				label = "uboot";
+				reg = <0x00 0x100000>;
+			};
+
+			partition@2 {
+				reg = <0x120000 0x40000>;
+				label = "shmoo";
+			};
+
+			partition@5 {
+				label = "diag";
+				reg = <0x1000000 0x1000000>;
+			};
+
+			partition@1 {
+				env_size = <0x10000>;
+				reg = <0x100000 0x20000>;
+				label = "uboot-env";
+			};
+		};
+	};
+
+	bcm_dma {
+		alignment = <0x100000>;
+		region_size = <0x4000000>;
+		compatible = "early-dma-alloc";
+	};
+
+	mpcore {
+		#size-cells = <0x01>;
+		compatible = "simple-bus";
+		#address-cells = <0x01>;
+		ranges = <0x00 0x19020000 0x3000>;
+
+		cache-controller@2000 {
+			reg = <0x2000 0x1000>;
+			linux,phandle = <0x02>;
+			cache-unified;
+			cache-level = <0x02>;
+			phandle = <0x02>;
+			compatible = "arm,pl310-cache";
+		};
+
+		scu@0000 {
+			compatible = "arm,cortex-a9-scu";
+			reg = <0x00 0x100>;
+		};
+
+		interrupt-controller@1000 {
+			#interrupt-cells = <0x03>;
+			#address-cells = <0x00>;
+			interrupt-controller;
+			phandle = <0x01>;
+			linux,phandle = <0x01>;
+			reg = <0x1000 0x1000 0x100 0x100>;
+			compatible = "arm,cortex-a9-gic";
+		};
+	};
+
+	cpus {
+		#size-cells = <0x00>;
+		#address-cells = <0x01>;
+
+		cpu@0 {
+			next-level-cache = <0x02>;
+			compatible = "arm,cortex-a9";
+			reg = <0x00>;
+			device_type = "cpu";
+		};
+
+		cpu@1 {
+			device_type = "cpu";
+			next-level-cache = <0x02>;
+			reg = <0x01>;
+			compatible = "arm,cortex-a9";
+		};
+	};
+
+	aliases {
+		serial0 = "/chipcommonA/serial@0300";
+	};
+
+	chipcommonA {
+		compatible = "simple-bus";
+		#size-cells = <0x01>;
+		#address-cells = <0x01>;
+		ranges = <0x00 0x18000000 0x1000>;
+
+		serial@0300 {
+			status = "enabled";
+			compatible = "ns16550";
+			interrupts = <0x7b>;
+			clock-frequency = <0x5f5e100>;
+			reg = <0x300 0x100>;
+		};
+	};
+};
