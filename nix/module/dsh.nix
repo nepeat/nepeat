@@ -13,12 +13,16 @@
 #     the key comes from agent-provider-key, or /provider inside the TUI
 #   - @openviking/dsh-memory-plugin: recall, capture and the OpenViking MCP
 #     tools against ~/.openviking/ovcli.conf (setup-openviking-config)
+#   - @deepseek-ai/dsh-hooks-claude-code at dsh's own version: Orca writes an
+#     orca-agent-hooks entry for it into the global ~/.dsh/cordis.patch.yml,
+#     and every profile then has to be able to import it
 #   - dsh-tui-ov-status (../package/dsh-tui-ov-status): the shared statusline's
 #     OpenViking segment as dsh-TUI footer fields
 # and defaults dsh-TUI's companion skin to whaleGirl (~/.dsh-tui/settings.json).
 #
-# dsh-TUI pins its dsh peers to exact releases: when llm-agents moves dsh past
-# what tuiVersion lists, bump tuiVersion with it.
+# dsh-TUI's version comes from the dsh-tui-src flake input. It pins its dsh
+# peers to exact releases, so evaluation warns when llm-agents' dsh isn't in
+# the list; update both inputs together.
 { pkgs, inputs, lib, isStandalone, ... }:
 let
   system = pkgs.stdenv.hostPlatform.system;
@@ -27,7 +31,12 @@ let
 
   profile = "dsh-tui";
   tuiPackage = "@deepseek-harness-tui/dsh-tui";
-  tuiVersion = "0.20.2"; # dsh peers up to 0.2.2-rc.5
+  tuiManifest = builtins.fromJSON (builtins.readFile "${inputs.dsh-tui-src}/package.json");
+  tuiVersion = tuiManifest.version;
+  tuiPeers = tuiManifest.peerDependencies."@deepseek-ai/dsh-agent" or "";
+  tuiCompatible = lib.elem dsh.version (map lib.trim (lib.splitString "||" tuiPeers));
+  hooksPackage = "@deepseek-ai/dsh-hooks-claude-code";
+  hooksVersion = dsh.version; # peers pin dsh exactly
   memoryPlugin = "@openviking/dsh-memory-plugin";
   memoryVersion = "1.0.1"; # dsh peers >=0.1.7-rc.2 <1.0.0
   ovStatus = ../package/dsh-tui-ov-status;
@@ -52,7 +61,7 @@ let
 
       case "''${1:-}" in
         update)
-          echo "dsh-tui: nix-managed; bump tuiVersion in nix/module/dsh.nix instead" >&2
+          echo "dsh-tui: nix-managed; nix flake update dsh-tui-src instead" >&2
           exit 2 ;;
         doctor|safe|version|help|--version|-v|--help|-h)
           [ -f "$launcher" ] && exec node "$launcher" "$@" ;;
@@ -69,6 +78,8 @@ let
       pin ${tuiPackage} ${tuiVersion} ${tuiPackage}@${tuiVersion}
       pin ${memoryPlugin} ${memoryVersion} ${memoryPlugin}@${memoryVersion} \
         || echo "dsh-tui: could not add ${memoryPlugin}; no OpenViking context" >&2
+      pin ${hooksPackage} ${hooksVersion} ${hooksPackage}@${hooksVersion} \
+        || echo "dsh-tui: could not add ${hooksPackage}; Orca's hooks entry will fail to load" >&2
       case "$(have dsh-tui-ov-status)" in
         *${ovStatus}) ;;
         *) dsh plugin --profile ${profile} add ${ovStatus} >&2 \
@@ -108,7 +119,9 @@ let
     '';
   };
 
-  dshHomeConfig = {
+  dshHomeConfig = lib.warnIf (!tuiCompatible)
+    "dsh.nix: dsh-TUI ${tuiVersion} does not list dsh ${dsh.version} as a peer; update dsh-tui-src and llm-agents together"
+  {
     home.packages = [
       dsh
       dshTui

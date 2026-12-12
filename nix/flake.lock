@@ -92,6 +92,22 @@
         "type": "github"
       }
     },
+    "dsh-tui-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797094575,
+        "narHash": "sha256-OT8eogqLBYw7plezw0ESXh9zGljopgVMwP15MjA+59w=",
+        "owner": "ccch1mneyyy",
+        "repo": "dsh-TUI",
+        "rev": "b978f8ba76a21766f8c32f35beee43bcbbe88e5b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ccch1mneyyy",
+        "repo": "dsh-TUI",
+        "type": "github"
+      }
+    },
     "flake-compat": {
       "flake": false,
       "locked": {
@@ -633,6 +649,7 @@
       "inputs": {
         "darwin": "darwin",
         "disko": "disko",
+        "dsh-tui-src": "dsh-tui-src",
         "home-manager": "home-manager",
         "lix": "lix",
         "lix-module": "lix-module",

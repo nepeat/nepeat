@@ -42,6 +42,15 @@
       flake = false;
     };
 
+    # dsh-TUI (module/dsh.nix) installs from npm at the version in this
+    # checkout's package.json, so `nix flake update dsh-tui-src` bumps it.
+    # Tracks main: if main is ahead of the last npm release the launcher's
+    # `dsh plugin add` fails and keeps the old install.
+    dsh-tui-src = {
+      url = "github:ccch1mneyyy/dsh-TUI";
+      flake = false;
+    };
+
     nix-index-database.url = "github:nix-community/nix-index-database";
     nix-index-database.inputs.nixpkgs.follows = "nixpkgs";
 
