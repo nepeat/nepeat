@@ -123,11 +123,6 @@ trigger:
   - platform: event
     event_type: timer.finished
     event_data:
-      entity_id: !input watch_timer
-    id: watch_done
-  - platform: event
-    event_type: timer.finished
-    event_data:
       entity_id: !input quiet_timer
     id: quiet_done
   - platform: event
@@ -136,14 +131,23 @@ trigger:
       entity_id: !input bailout_timer
     id: bailout_done
 
+variables:
+  vibration_entity: !input vibration_sensor
+  count_entity: !input silent_count
+  periods: !input required_silent_periods
+  appliance: !input appliance_name
+  washing: !input is_washing
+  mention: !input discord_mention
+  next_silent_count: "{{ (states(count_entity) | int(0)) + 1 if is_state(vibration_entity, 'off') else 0 }}"
+  announcement: "{{ appliance }} is done {{ 'washing' if washing else 'drying' }}."
+
 condition: []
 
 action:
   - choose:
       - conditions:
-          - condition: state
-            entity_id: !input vibration_sensor
-            state: "on"
+          - condition: trigger
+            id: vibration
         sequence:
           - choose:
               - conditions:
@@ -197,68 +201,33 @@ action:
                       value: 0
       - conditions:
           - condition: trigger
-            id: watch_done
-        sequence:
-          - service: timer.cancel
-            target:
-              entity_id: !input watch_timer
-      - conditions:
-          - condition: trigger
-            id: quiet_done
+            id:
+              - quiet_done
+              - bailout_done
           - condition: state
             entity_id: !input running_helper
             state: "on"
         sequence:
-          - service: input_number.set_value
-            target:
-              entity_id: !input silent_count
-            data:
-              value: '{{ [ (states(!input silent_count) | int(0)) + 1, 10 ] | min }}'
           - if:
+              - condition: trigger
+                id: quiet_done
               - condition: template
-                value_template: '{{ states(!input silent_count) | int(0) >= (!input required_silent_periods | int(2)) }}'
+                value_template: "{{ next_silent_count | int < periods | int(2) }}"
             then:
-              - service: timer.cancel
-                target:
-                  entity_id: !input quiet_timer
-              - service: timer.cancel
-                target:
-                  entity_id: !input bailout_timer
-              - service: input_boolean.turn_off
-                target:
-                  entity_id: !input running_helper
               - service: input_number.set_value
                 target:
                   entity_id: !input silent_count
                 data:
-                  value: 0
-              - service: !input announce_script
-                data:
-                  message: >-
-                    {% if !input is_washing %}{{ !input appliance_name }} is done washing.{% else %}{{ !input appliance_name }} is done drying.{% endif %}
-              - service: !input discord_notify
-                data:
-                  target:
-                    - !input discord_target
-                  message: >-
-                    {% if !input discord_mention %}@everyone {% endif %}{% if !input is_washing %}{{ !input appliance_name }} is done washing.{% else %}{{ !input appliance_name }} is done drying.{% endif %}
-            else:
+                  value: "{{ next_silent_count }}"
               - service: timer.start
                 target:
                   entity_id: !input quiet_timer
-      - conditions:
-          - condition: trigger
-            id: bailout_done
-          - condition: state
-            entity_id: !input running_helper
-            state: "on"
-        sequence:
+              - stop: Waiting for another quiet period
           - service: timer.cancel
             target:
-              entity_id: !input quiet_timer
-          - service: timer.cancel
-            target:
-              entity_id: !input bailout_timer
+              entity_id:
+                - !input quiet_timer
+                - !input bailout_timer
           - service: input_boolean.turn_off
             target:
               entity_id: !input running_helper
@@ -269,14 +238,12 @@ action:
               value: 0
           - service: !input announce_script
             data:
-              message: >-
-                {% if !input is_washing %}{{ !input appliance_name }} is done washing.{% else %}{{ !input appliance_name }} is done drying.{% endif %}
+              message: "{{ announcement }}"
           - service: !input discord_notify
             data:
               target:
                 - !input discord_target
-              message: >-
-                {% if !input discord_mention %}@everyone {% endif %}{% if !input is_washing %}{{ !input appliance_name }} is done washing.{% else %}{{ !input appliance_name }} is done drying.{% endif %}
+              message: "{{ ('@everyone ' if mention else '') ~ announcement }}"
 
 mode: single
 max_exceeded: silent
