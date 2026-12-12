@@ -21,7 +21,7 @@ let
     # Statusline: quota, path, model, context and OpenViking state.
     # `force` because the file may already be there as a hand-made symlink.
     home.file.".claude/statusline.mjs" = {
-      source = ./claude/statusline.mjs;
+      source = ./common/statusline.mjs;
       force = true;
     };
 

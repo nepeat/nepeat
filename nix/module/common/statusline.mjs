@@ -1,23 +1,16 @@
 #!/usr/bin/env node
 
 /**
- * Claude Code statusline: quota, path, model, context and OpenViking state.
+ * Shared Claude Code / Antigravity CLI statusline:
+ * quota, path, model, context and OpenViking state.
  *
- * Installed to ~/.claude/statusline.mjs by module/claude.nix, which also
- * points ~/.claude/settings.json `.statusLine` at it. Claude Code runs this
- * as a fresh process on each conversation update with a JSON payload on
- * stdin and renders whatever lands on stdout.
- *
- * The OpenViking segments are a self-contained port of
- * examples/claude-code-memory-plugin/scripts/statusline.mjs from the
- * OpenViking repo: same state files, same /health probe cache, same glyphs.
- * It is standalone (no plugin imports) so it works whether or not the plugin
- * is installed. Not ported: the plugin's per-session bypass patterns.
+ * Installed to ~/.claude/statusline.mjs by module/claude.nix and to
+ * ~/.gemini/antigravity-cli/statusline.mjs by module/antigravity.nix.
  *
  * Layout:
  *   ~/path │ Model · high · ctx 58% left │ 5h 80% · 2h13m │ wk 64% │ OV ✓ │ ↩ 3 mem …
  *
- * Empty stdout is a valid statusline, and this must never crash Claude Code.
+ * Empty stdout is a valid statusline, and this must never crash the host CLI.
  */
 
 import { spawn } from "node:child_process";
@@ -26,11 +19,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 const HOME = homedir();
-const STATE_MAX_AGE_MS = 30 * 60_000; // 30 min: older recall/capture = idle
-const SESSION_EVENT_MAX_AGE_MS = 60_000; // 1 min: "🔗 resumed" fades
+const STATE_MAX_AGE_MS = 30 * 60_000;
+const SESSION_EVENT_MAX_AGE_MS = 60_000;
 const PROBE_TTL_MS = 5000;
 const PROBE_TIMEOUT_MS = 1000;
-const MAX_WIDTH = Number(process.env.STATUSLINE_MAX_WIDTH) || 160;
+const DEFAULT_MAX_WIDTH = 160;
 const ESC = "\x1b[";
 
 const COLOR = !process.env.NO_COLOR
@@ -46,6 +39,7 @@ const blue = (s) => c("34", s);
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const clampPct = (v) => Math.min(100, Math.max(0, Math.round(v)));
+const isAgy = (stdin) => stdin?.product === "antigravity";
 
 function human(n) {
   if (typeof n !== "number" || !Number.isFinite(n)) return "?";
@@ -54,7 +48,6 @@ function human(n) {
   return Math.round(n / 1000) + "k";
 }
 
-// Colour a "percent remaining" figure: plenty = dim, low = yellow, nearly out = red.
 function byRemaining(remaining, text) {
   if (remaining <= 10) return red(text);
   if (remaining <= 30) return yellow(text);
@@ -78,7 +71,6 @@ async function readStdin() {
       } catch { /* malformed payload: render what we can */ }
       resolve({ raw, data });
     };
-    // Claude Code writes stdin promptly; never block the render waiting on it.
     const timer = setTimeout(settle, 250);
     process.stdin.on("data", (chunk) => chunks.push(chunk));
     process.stdin.on("end", () => { clearTimeout(timer); settle(); });
@@ -86,11 +78,8 @@ async function readStdin() {
   });
 }
 
-// Orca installs its own statusLine command to collect rate-limit data for its
-// UI. A statusLine setting holds one command, so this script takes the slot
-// and hands the same payload on to Orca's hook, detached, when it exists.
-function forwardToOrca(raw) {
-  if (!raw) return;
+function forwardToOrca(raw, stdin) {
+  if (!raw || isAgy(stdin)) return;
   const hook = join(HOME, ".orca", "agent-hooks", "claude-statusline.sh");
   if (!existsSync(hook)) return;
   try {
@@ -105,7 +94,7 @@ function forwardToOrca(raw) {
   } catch { /* best effort */ }
 }
 
-// ------------------------------------------------- Claude Code segments
+// --------------------------------------------------------- CLI segments
 
 function pathSegment(stdin) {
   const dir = stdin.workspace?.current_dir || stdin.cwd;
@@ -127,18 +116,22 @@ function contextRemaining(stdin) {
   return null;
 }
 
-// Thinking level: `effort.level` (low … max) when thinking is on, "think off"
-// when `thinking.enabled` is false. Skipped if the payload carries neither.
-function thinkingLabel(stdin) {
+function thinkingLabel(stdin, modelName) {
   if (stdin.thinking?.enabled === false) return "think off";
-  const level = typeof stdin.effort?.level === "string" ? stdin.effort.level.trim() : "";
-  return level || null;
+  const raw = typeof stdin.effort?.level === "string"
+    ? stdin.effort.level
+    : typeof stdin.model?.effort === "string"
+      ? stdin.model.effort
+      : "";
+  const level = raw.trim();
+  if (!level) return null;
+  if (modelName && modelName.toLowerCase().includes(`(${level.toLowerCase()})`)) return null;
+  return level;
 }
 
-// One cluster: "Mythos 5.2 · high · ctx 58% left".
 function modelCtxSegment(stdin) {
   const name = typeof stdin.model?.display_name === "string" ? stdin.model.display_name.trim() : "";
-  const think = thinkingLabel(stdin);
+  const think = thinkingLabel(stdin, name);
   const remaining = contextRemaining(stdin);
   const bits = [
     name ? cyan(name) : null,
@@ -148,7 +141,6 @@ function modelCtxSegment(stdin) {
   return bits.length ? bits.join(dim(" · ")) : null;
 }
 
-// resets_at arrives as epoch seconds; accept ms or an ISO string too.
 function resetCountdown(resetsAt) {
   let ms = null;
   if (typeof resetsAt === "number" && Number.isFinite(resetsAt)) {
@@ -166,14 +158,100 @@ function resetCountdown(resetsAt) {
   return `${Math.floor(hours / 24)}d${hours % 24}h`;
 }
 
-// Quota remaining for one rate-limit window. Absent (API-key sessions, or
-// before the first response of a session) means the segment is skipped.
 function quotaSegment(label, window) {
   const used = num(window?.used_percentage);
   if (used === null) return null;
   const remaining = clampPct(100 - used);
   const reset = resetCountdown(window.resets_at);
   return byRemaining(remaining, `${label} ${remaining}%${reset ? ` · ${reset}` : ""}`);
+}
+
+function parseAgyBucket(id) {
+  const s = String(id);
+  const pool = /^3p-/i.test(s) ? "3p" : /^(?:gemini|antigravity)-/i.test(s) ? "1p" : null;
+  const rawWin = s.replace(/^(?:3p|gemini|antigravity)-/i, "");
+  let win = rawWin;
+  if (/^weekly$/i.test(rawWin)) win = "wk";
+  else if (/^daily$/i.test(rawWin)) win = "1d";
+  else if (/^five[_-]?hour$/i.test(rawWin)) win = "5h";
+  return { pool, win };
+}
+
+function bucketReset(bucket) {
+  const resetSec = num(bucket.reset_in_seconds);
+  return resetCountdown(bucket.reset_time)
+    || (resetSec !== null ? resetCountdown(Date.now() + resetSec * 1000) : null);
+}
+
+function isGeminiModel(stdin) {
+  const id = `${stdin.model?.id || ""} ${stdin.model?.display_name || ""}`;
+  return /gemini|orchestrator/i.test(id);
+}
+
+function quotaSegments(stdin) {
+  if (stdin.rate_limits && typeof stdin.rate_limits === "object") {
+    return [
+      quotaSegment("5h", stdin.rate_limits.five_hour),
+      quotaSegment("wk", stdin.rate_limits.seven_day),
+    ].filter(Boolean);
+  }
+  if (stdin.quota && typeof stdin.quota === "object") {
+    const byWin = new Map();
+    const standalone = [];
+    for (const [id, bucket] of Object.entries(stdin.quota)) {
+      if (!bucket || typeof bucket !== "object" || bucket.disabled) continue;
+      const frac = num(bucket.remaining_fraction);
+      if (frac === null) continue;
+      const entry = { id, remaining: clampPct(frac * 100), reset: bucketReset(bucket) };
+      const { pool, win } = parseAgyBucket(id);
+      if (pool) {
+        if (!byWin.has(win)) byWin.set(win, {});
+        byWin.get(win)[pool] = entry;
+      } else {
+        standalone.push(entry);
+      }
+    }
+
+    const winOrder = { "5h": 0, "1d": 1, wk: 2 };
+    const sortedWins = [...byWin.keys()].sort((a, b) => (winOrder[a] ?? 9) - (winOrder[b] ?? 9));
+    const prefer1p = isGeminiModel(stdin);
+    const out = [];
+
+    for (const win of sortedWins) {
+      const pair = byWin.get(win);
+      if (pair["1p"] && pair["3p"]) {
+        const p1 = pair["1p"];
+        const p3 = pair["3p"];
+        const reset = prefer1p ? (p1.reset || p3.reset) : (p3.reset || p1.reset);
+        out.push(
+          dim(`1p/3p-${win}: `)
+            + byRemaining(p1.remaining, `${p1.remaining}%`)
+            + dim("/")
+            + byRemaining(p3.remaining, `${p3.remaining}%`)
+            + (reset ? dim(` · ${reset}`) : ""),
+        );
+      } else {
+        const only = pair["1p"] || pair["3p"];
+        const label = pair["3p"] ? `3p-${win}` : win;
+        out.push(byRemaining(only.remaining, `${label} ${only.remaining}%${only.reset ? ` · ${only.reset}` : ""}`));
+      }
+    }
+
+    for (const e of standalone) {
+      out.push(byRemaining(e.remaining, `${e.id} ${e.remaining}%${e.reset ? ` · ${e.reset}` : ""}`));
+    }
+    return out;
+  }
+  return [];
+}
+
+function costSegment(stdin) {
+  const cost = stdin.cost;
+  if (!cost || typeof cost !== "object") return null;
+  const usd = num(cost.total_usd) ?? num(cost.total_cost_usd);
+  if (usd === null || usd < 0) return null;
+  const formatted = usd > 0 && usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2);
+  return dim(`${cost.estimated ? "~$" : "$"}${formatted}`);
 }
 
 // --------------------------------------------------- OpenViking segments
@@ -206,8 +284,6 @@ function envBool(name) {
   return undefined;
 }
 
-// Connection info, same precedence as the plugin: env, then ovcli.conf, then
-// ov.conf's server section. Returns null when OpenViking is not set up here.
 function loadOvConfig() {
   const enabled = envBool("OPENVIKING_MEMORY_ENABLED");
   if (enabled === false) return null;
@@ -231,8 +307,6 @@ function loadOvConfig() {
   };
 }
 
-// GET /health, cached for 5 s in a file shared by every session on the machine
-// so N open tabs do not mean N probes per turn. Always resolves.
 async function probeServer(cfg) {
   const cacheFile = join(STATE_DIR, "server-probe.json");
   const cached = readJson(cacheFile);
@@ -279,21 +353,19 @@ async function ovSegments(stdin) {
   if (probe.healthy) {
     parts.push(green("OV ✓"));
   } else if (probe.error === "timeout") {
-    // Missed the 1 s budget: possibly alive but lagging. Red is kept for
-    // actual unreachability.
     parts.push(yellow("OV ⚠ slow"));
   } else {
     parts.push(red("OV ✗ offline"));
   }
 
-  // Recall: only when memories were actually injected this turn.
-  const recall = readJsonState("last-recall.json", { maxAgeMs: STATE_MAX_AGE_MS });
-  if (recall && recall.reason === "ok" && recall.count > 0) {
-    parts.push(dim(`↩ ${recall.count} mem`
-      + (typeof recall.latency_ms === "number" ? ` · ${recall.latency_ms}ms` : "")));
+  if (!isAgy(stdin)) {
+    const recall = readJsonState("last-recall.json", { maxAgeMs: STATE_MAX_AGE_MS });
+    if (recall && recall.reason === "ok" && recall.count > 0) {
+      parts.push(dim(`↩ ${recall.count} mem`
+        + (typeof recall.latency_ms === "number" ? ` · ${recall.latency_ms}ms` : "")));
+    }
   }
 
-  // Capture: pending tokens toward the next archive, plus archives so far.
   const capture = readJsonState("last-capture.json", { maxAgeMs: STATE_MAX_AGE_MS });
   if (capture && capture.cc_session_id === sessionId) {
     const archived = Number(capture.commit_count || 0);
@@ -310,13 +382,11 @@ async function ovSegments(stdin) {
     }
   }
 
-  // Shown for a minute after SessionStart re-hydrated context.
   const sessionEvent = readJsonState("last-session-event.json", { maxAgeMs: SESSION_EVENT_MAX_AGE_MS });
   if (sessionEvent && sessionEvent.cc_session_id === sessionId) {
     parts.push(cyan(`🔗 ${sessionEvent.source === "compact" ? "compact" : "resumed"}`));
   }
 
-  // Archives across all sessions today.
   const daily = readJsonState("daily-stats.json");
   if (daily && daily.date === new Date().toISOString().slice(0, 10) && Number(daily.archives) > 0) {
     parts.push(dim(`+${daily.archives} today`));
@@ -327,14 +397,22 @@ async function ovSegments(stdin) {
 
 // ---------------------------------------------------------------- render
 
-function truncate(line) {
+function resolveMaxWidth(stdin) {
+  const envWidth = Number(process.env.STATUSLINE_MAX_WIDTH);
+  if (Number.isFinite(envWidth) && envWidth > 0) return envWidth;
+  const termWidth = num(stdin?.terminal_width);
+  if (termWidth !== null && termWidth > 20) return Math.min(DEFAULT_MAX_WIDTH, termWidth);
+  return DEFAULT_MAX_WIDTH;
+}
+
+function truncate(line, maxWidth) {
   // eslint-disable-next-line no-control-regex
   const visible = line.replace(/\x1b\[[0-9;]*m/g, "");
-  if (visible.length <= MAX_WIDTH) return line;
+  if (visible.length <= maxWidth) return line;
   let out = "";
   let visibleLen = 0;
   let i = 0;
-  while (i < line.length && visibleLen < MAX_WIDTH - 1) {
+  while (i < line.length && visibleLen < maxWidth - 1) {
     if (line[i] === "\x1b") {
       // eslint-disable-next-line no-control-regex
       const m = line.slice(i).match(/^\x1b\[[0-9;]*m/);
@@ -349,18 +427,17 @@ function truncate(line) {
 
 async function main() {
   const { raw, data: stdin } = await readStdin();
-  forwardToOrca(raw);
+  forwardToOrca(raw, stdin);
 
   const parts = [
     pathSegment(stdin),
     modelCtxSegment(stdin),
-    quotaSegment("5h", stdin.rate_limits?.five_hour),
-    quotaSegment("wk", stdin.rate_limits?.seven_day),
-    // OpenViking goes last so it is what gets cut when the terminal narrows.
+    ...quotaSegments(stdin),
+    costSegment(stdin),
     ...(await ovSegments(stdin).catch(() => [])),
   ].filter(Boolean);
 
-  process.stdout.write(truncate(parts.join(dim(" │ "))));
+  process.stdout.write(truncate(parts.join(dim(" │ ")), resolveMaxWidth(stdin)));
 }
 
-main().catch(() => { /* statusline must never crash Claude Code */ });
+main().catch(() => { /* statusline must never crash the host CLI */ });

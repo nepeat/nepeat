@@ -1,5 +1,6 @@
-{ pkgs, lib, inputs, isStandalone, ... }:
+{ config, pkgs, lib, inputs, isStandalone, ... }:
 let
+  openviking = inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.openviking;
   setupOpenvikingConfig = pkgs.writeShellApplication {
     name = "setup-openviking-config";
     runtimeInputs = with pkgs; [
@@ -12,10 +13,9 @@ let
   };
 
   openvikingHomeConfig = {
-    # Provides `ov`, `openviking` and `openviking-server`.
     home.packages = [
       setupOpenvikingConfig
-      inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.openviking
+      (if !isStandalone && config.programs.openviking.cliOnly then openviking.ovCli else openviking)
     ];
   };
 in
@@ -24,5 +24,6 @@ if isStandalone then {
   home = openvikingHomeConfig.home;
 } else {
   # This branch is for nix-darwin or NixOS where the home-manager module is loaded
-  home-manager.sharedModules = [ openvikingHomeConfig ];
+  options.programs.openviking.cliOnly = lib.mkEnableOption "install only the Rust OpenViking client";
+  config.home-manager.sharedModules = [ openvikingHomeConfig ];
 }

@@ -30,6 +30,10 @@ update-openviking:
     nix flake update openviking-src
     just refresh-openviking-hashes
 
+# Refresh OMP's Ark context overrides; apply with the next system/home rebuild.
+update-ark-context:
+    python3 scripts/update_ark_context.py
+
 # Recompute the vendored cargo/npm hashes in package/openviking.nix.
 refresh-openviking-hashes:
     #!/usr/bin/env bash
@@ -93,7 +97,12 @@ refresh-openviking-hashes:
 
         got=$(<"$HASH_REFRESH_TMP/$name.hash")
         # -i.bak + rm is the only in-place form GNU and BSD sed agree on.
-        sed -i.bak "s|^  $name = \"sha256-[^\"]*\";|  $name = \"$got\";|" "$PKG" && rm -f "$PKG.bak"
+        sed -i.bak "s|^\([[:blank:]]*$name = \)\"sha256-[^\"]*\";|\1\"$got\";|" "$PKG"
+        if [ "$(sed -n "s/^[[:blank:]]*$name = //p" "$PKG")" != "\"$got\";" ]; then
+            echo "error: could not update $name in $PKG" >&2
+            exit 1
+        fi
+        rm -f "$PKG.bak"
         echo "$name: $got"
     done
 
@@ -115,7 +124,7 @@ switch machine_name="":
     fi
 
     # Build the system
-    nix build -vL --max-jobs 8 --always-allow-substitutes --log-format internal-json ".#$ATTR" 2>&1 | nix run 'nixpkgs#nix-output-monitor' -- --json
+    nix build -vL --max-jobs 2 --cores 24 --always-allow-substitutes --log-format internal-json ".#$ATTR" 2>&1 | nix run 'nixpkgs#nix-output-monitor' -- --json
 
     # Apply the update using the rebuild tool from PATH, falling back to the
     # one in the freshly built result (darwin-rebuild lives in the system
