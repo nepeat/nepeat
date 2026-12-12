@@ -14,7 +14,7 @@ void *g_slice;
 static int slices[16];
 static bool dev_init[32];
 static int nsa, nrule, nvp;
-struct fsa { int used, dev, vport, type; uint32_t seq; };
+struct fsa { int used, dev, vport, type; uint64_t seq; bool xpn; };
 static struct fsa sas[256];
 static void *active_tx[32][64];
 
@@ -84,7 +84,8 @@ static int sa_new(unsigned d, unsigned vp, sa_t *s, void **h)
 	if (s->act >= 2 && (!s->tr || !s->wc)) { LOG("BUG: no transform record\n"); return 2; }
 	if (s->act >= 2 && (s->tr[0] & 0x400)) LOG("BUG: ROLLOVER set\n");
 	int i = ++nsa;
-	sas[i] = (struct fsa){ 1, d, vp, s->act, s->act >= 2 ? s->tr[s->act == 3 ? 14 : 14] : 0 };
+	sas[i] = (struct fsa){ 1, d, vp, s->act, s->act >= 2 ? ((uint64_t)s->tr[15] << 32) | s->tr[14] : 0,
+	                       s->act >= 2 && (s->tr[0] & 0x20000000) };
 	*h = &sas[i];
 	LOG("SA_Add dev %u vport %u act %u words %u ctrl %#x\n", d, vp, s->act, s->wc, s->tr ? s->tr[0] : 0);
 	return 0;
@@ -122,18 +123,22 @@ int SecY_SA_Remove(unsigned d, void *h)
 	return 0;
 }
 int SecY_SA_Update(unsigned d, void *h, sa_t *s) { (void)h; LOG("SA_Update dev %u act %u inuse %u\n", d, s->act, s->p[0]); return 0; }
-int SecY_SA_NextPN_Get(unsigned d, void *h, uint32_t *lo, uint32_t *hi, bool *x) { (void)d; *lo = ((struct fsa *)h)->seq; *hi = 0; *x = 0; return 0; }
+int SecY_SA_NextPN_Get(unsigned d, void *h, uint32_t *lo, uint32_t *hi, bool *x) { (void)d; *lo = ((struct fsa *)h)->seq; *hi = ((struct fsa *)h)->seq >> 32; *x = ((struct fsa *)h)->xpn; return 0; }
 /* like the hardware: only ingress SAs take a new next PN (FAKE_TX_PN_OK=1
  * lets run-mka-test.sh push a transmit PN, which on hardware traffic does) */
 int SecY_SA_NextPN_Update(unsigned d, void *h, uint32_t lo, uint32_t hi, bool *w)
 {
-	(void)hi;
 	*w = !(d & 1) || getenv("FAKE_TX_PN_OK");
 	if (*w)
-		((struct fsa *)h)->seq = lo;
+		((struct fsa *)h)->seq = ((uint64_t)hi << 32) | lo;
 	return 0;
 }
-int SecY_SA_WindowSize_Update(unsigned d, void *h, uint32_t w) { (void)d; (void)h; (void)w; return 0; }
+int SecY_SA_WindowSize_Update(unsigned d, void *h, uint32_t w)
+{
+	(void)d; (void)h; (void)w;
+	const char *once = getenv("FAKE_REJECT_WINDOW");
+	return once && remove(once) == 0 ? 2 : 0;
+}
 int SecY_SA_Active_E_Get(unsigned d, unsigned v, void **h) { *h = active_tx[d][v]; return 0; }
 int SecY_SA_Statistics_E_Get(unsigned d, void *h, cnt_t *c, bool s) { (void)d; (void)h; (void)s; for (int i = 0; i < 4; i++) c[i] = (cnt_t){ i + 1, 1 }; return 0; }
 int SecY_SA_Statistics_I_Get(unsigned d, void *h, cnt_t *c, bool s) { (void)d; (void)h; (void)s; for (int i = 0; i < 10; i++) c[i] = (cnt_t){ i + 1, 0 }; return 0; }
@@ -153,6 +158,7 @@ int SABuilder_BuildSA(sab_t *p, uint32_t *b, void *cb)
 	if ((p->flags & 1) && (!p->salt || !p->ssci)) return 1;
 	b[0] = (p->flags & 1 ? 0x20000000 : 0x10000000) | (p->flags & 8 ? 0x400 : 0) | p->an << 26;
 	b[14] = p->lo;
+	b[15] = p->hi;
 	return 0;
 }
 int get_channel_id(void *s, int port, unsigned *ch) { (void)s; *ch = port; return 0; }

@@ -48,7 +48,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define SHIM_VERSION "1"
+#define SHIM_VERSION "2"
 #ifndef BASEDIR
 #define BASEDIR "/tmp/cs8210-macsec"	/* inside the SDK chroot */
 #endif
@@ -241,6 +241,7 @@ struct dirst {
 	void *rule_data, *rule_eapol;
 	cfye_rule_t r_data, r_eapol;
 	void *sa_eapol;
+	bool claimed, gate;	/* SAI owns this direction; gate requested open */
 	bool drop;		/* current fDrop of the data rule */
 	unsigned long long acc_secy[9], acc_ifc[9], acc_hits_data, acc_hits_eapol;
 };
@@ -736,6 +737,10 @@ static int apply_gates(int s)
 	struct port *p = &ports[s];
 	bool tx_ok = p->controlled && (tx_active(p) || p->open);
 	bool rx_ok = p->controlled && (count_rx(p, false) > 0 || p->open);
+	if (p->d[RX].claimed || p->d[TX].claimed) {
+		tx_ok = p->d[TX].gate && tx_active(p);
+		rx_ok = p->d[RX].gate && count_rx(p, true) > 0;
+	}
 	int rc = 0;
 	rc |= set_drop(s, TX, !tx_ok);
 	rc |= set_drop(s, RX, !rx_ok);
@@ -962,15 +967,76 @@ static int c_port_down(struct args *a)
 	void *slice = use_slice(s);
 	if (!p->up)
 		ERR("slice %d not up", s);
-	set_drop(s, TX, true);
-	set_drop(s, RX, true);
-	p_enable_low_latency_bypass(slice, (int)port, 0, 1);
-	p_enable_low_latency_bypass(slice, (int)port, 1, 1);
+	if (set_drop(s, TX, true) || set_drop(s, RX, true))
+		ERR("could not close gates for shutdown");
+	if (p_enable_low_latency_bypass(slice, (int)port, 0, 1) ||
+	    p_enable_low_latency_bypass(slice, (int)port, 1, 1))
+		ERR("could not restore bypass");
 	use_slice(s);
 	teardown_dir(s, TX);
 	teardown_dir(s, RX);
 	p->up = false;
 	out("ok slice=%d bypass", s);
+	return 0;
+}
+
+/* SONiC owns independent direction objects on a single physical slice. */
+static int reset_sai_dir(int s, int dir)
+{
+	struct port *p = &ports[s];
+	p->d[dir].gate = false;
+	if (set_drop(s, dir, true))
+		return -1;
+	for (int i = 0; i < (dir == TX ? 1 : MAXRXSC); i++) {
+		for (int an = 0; an < 4; an++) {
+			struct sa *sa = dir == TX ? &p->tx[an] : &p->rx[i][an];
+			if (sa->used && sa->hw && p_SecY_SA_Remove(dev_of(s, dir), sa->h))
+				return -1; /* retain the handle for retry */
+			wipe(sa, sizeof(*sa));
+		}
+	}
+	return 0;
+}
+
+static int c_sai_port(struct args *a)
+{
+	int s;
+	const char *side = arg(a, "dir"), *op = arg(a, "op");
+	if (get_slice(a, &s) || !side || (strcmp(side, "rx") && strcmp(side, "tx")) || !op)
+		ERR("bad SAI port arguments");
+	int dir = !strcmp(side, "tx") ? TX : RX;
+	struct port *p = &ports[s];
+	struct dirst *d = &p->d[dir];
+	if (!strcmp(op, "probe")) {
+		out("ok bypass=%d", !d->claimed);
+		return 0;
+	}
+	if (p->up && !(d->claimed || p->d[1 - dir].claimed))
+		ERR("slice already managed by another client");
+	if (!strcmp(op, "enable")) {
+		if (!p->up && c_port_up(a))
+			return 1;
+		d->claimed = true;
+	} else if (!strcmp(op, "reset") || !strcmp(op, "disable")) {
+		if (d->claimed) {
+			if (reset_sai_dir(s, dir))
+				ERR("could not reset SAI direction");
+			if (!strcmp(op, "disable")) {
+				if (!p->d[1 - dir].claimed && c_port_down(a))
+					return 1;
+				d->claimed = false;
+			}
+		}
+	} else if (d->claimed && (!strcmp(op, "gate-open") || !strcmp(op, "gate-close"))) {
+		d->gate = !strcmp(op, "gate-open");
+		if (apply_gates(s)) {
+			d->gate = false;
+			ERR("could not update direction gate");
+		}
+	} else {
+		ERR("unknown operation or inactive SAI direction");
+	}
+	out("ok slice=%d dir=%s", s, side);
 	return 0;
 }
 
@@ -1104,6 +1170,18 @@ static struct sa *find_rx(struct port *p, const uint8_t *sci, int an, bool creat
 	return NULL;
 }
 
+/* SAI supplies the lowest acceptable RX PN. The DDK stores the next expected
+ * PN and accepts frames down to that number minus its replay window. */
+static bool sai_rx_next(struct port *p, int cipher, uint64_t lowest, uint64_t *next)
+{
+	uint64_t window = p->replay ? p->window : 0;
+	uint64_t max = is_xpn(cipher) ? UINT64_MAX : UINT32_MAX;
+	if (lowest > max - window)
+		return false;
+	*next = lowest + window;
+	return true;
+}
+
 /* cmx_sa_add slice=S dir=tx|rx an=0..3 sci=HEX16 cipher=... key=TOKEN
  *   pn=NEXT_PN [pnhi=HI] [ssci=HEX8] [enable=0|1]
  * tx: enable=1 installs and switches to it (hitless when another SA is
@@ -1126,6 +1204,14 @@ static int c_sa_add(struct args *a)
 	struct port *p = &ports[s];
 	if (!p->up)
 		ERR("slice %d not up", s);
+	bool old_replay = p->replay, replay = p->replay;
+	uint32_t old_window = p->window;
+	uint64_t window = p->window;
+	if (arg(a, "sai") && dir == RX) {
+		if (arg_bool(a, "replay", &replay) != 1 || arg_u64(a, "window", &window, 0xffffffffu) != 1)
+			ERR("bad SAI receive policy");
+		/* The SAI model binds one ingress SC per slice. */
+	}
 	if (pn == 0 && pnhi == 0 && dir == TX)
 		ERR("tx pn must be >= 1");
 	if (!is_xpn(cipher) && pnhi)
@@ -1150,12 +1236,19 @@ static int c_sa_add(struct args *a)
 	sa->an = an;
 	memcpy(sa->sci, sci, 8);
 	sa->cipher = cipher;
+	p->replay = replay;
+	p->window = (uint32_t)window;
 	sa->created = time(NULL);
 	/* egress: the record holds the last PN sent (0 -> first frame PN 1);
 	 * ingress: the next PN expected (frames below it minus the window are
 	 * late). 64-bit PN = hi:lo for XPN. */
 	uint64_t full = (pnhi << 32) | pn;
 	uint64_t seq = dir == TX ? full - 1 : full;
+	if (arg(a, "sai") && dir == RX && !sai_rx_next(p, cipher, full, &seq)) {
+		wipe(sa, sizeof(*sa));
+		out("err receive window exceeds packet number width");
+		goto out;
+	}
 	use_slice(s);
 	unsigned dev = dev_of(s, dir);
 	if (dir == TX && !enable) {
@@ -1210,7 +1303,19 @@ static int c_sa_add(struct args *a)
 			goto out;
 		}
 		sa->hw = true;
-		p_SecY_SA_WindowSize_Update(dev, sa->h, p->window);
+		r = p_SecY_SA_WindowSize_Update(dev, sa->h, p->window);
+		if (r && arg(a, "sai")) {
+			if (p_SecY_SA_Remove(dev, sa->h)) {
+				/* Keep the hardware handle for reset_sai_dir to retry. */
+				p->d[RX].gate = false;
+				if (set_drop(s, RX, true))
+					out("err could not close receive gate");
+			} else {
+				wipe(sa, sizeof(*sa));
+			}
+			out("err SecY_SA_WindowSize_Update failed (%d)", r);
+			goto out;
+		}
 		if (!enable) {
 			secy_sa_t g;
 			fill_flow(p, RX, sa, &g);
@@ -1224,6 +1329,10 @@ static int c_sa_add(struct args *a)
 	    sa->active ? "active" : "installed");
 	rc = 0;
 out:
+	if (rc) {
+		p->replay = old_replay;
+		p->window = old_window;
+	}
 	free_tr(&f);
 	wipe(key, sizeof(key));
 	wipe(hkey, sizeof(hkey));
@@ -1244,6 +1353,17 @@ static struct sa *pick_sa(struct args *a, int *s, int *dir)
 		return NULL;
 	if (*dir == TX)
 		return p->tx[an].used ? &p->tx[an] : NULL;
+	if (arg(a, "sai") && !arg(a, "sci")) {
+		struct sa *match = NULL;
+		for (int i = 0; i < MAXRXSC; i++) {
+			if (p->rx[i][an].used) {
+				if (match)
+					return NULL;
+				match = &p->rx[i][an];
+			}
+		}
+		return match;
+	}
 	if (hexbytes(arg(a, "sci"), sci, 8))
 		return NULL;
 	return find_rx(p, sci, an, false);
@@ -1370,6 +1490,17 @@ static int c_sa_pn(struct args *a)
 	if (r == 1) {
 		uint64_t full = (sethi << 32) | set;
 		uint64_t seq = dir == TX ? full - 1 : full;
+		if (arg(a, "sai") && dir == RX) {
+			uint32_t lo, hi;
+			bool xpn;
+			if (!sai_rx_next(&ports[s], sa->cipher, full, &seq) ||
+			    p_SecY_SA_NextPN_Get(dev, sa->h, &lo, &hi, &xpn))
+				ERR("cannot update receive PN");
+			if (seq <= (((uint64_t)hi << 32) | lo)) {
+				out("ok slice=%d receive floor already reached", s);
+				return 0;
+			}
+		}
 		bool written = false;
 		if (dir == TX && full == 0)
 			ERR("tx pn must be >= 1");
@@ -1386,6 +1517,13 @@ static int c_sa_pn(struct args *a)
 	if (p_SecY_SA_NextPN_Get(dev, sa->h, &lo, &hi, &ext))
 		ERR("SecY_SA_NextPN_Get failed");
 	uint64_t seq = ((uint64_t)hi << 32) | lo;
+	if (arg(a, "sai")) {
+		uint32_t window = ports[s].replay ? ports[s].window : 0;
+		uint64_t floor = seq > window ? seq - window : 0;
+		out("ok pn=%llu current=%llu", (unsigned long long)(dir == RX ? floor : seq + 1),
+		    (unsigned long long)(dir == TX || !seq ? seq : seq - 1));
+		return 0;
+	}
 	out("ok slice=%d dir=%s an=%d seq=%llu next_pn=%llu xpn=%d", s, dirname_[dir], sa->an,
 	    (unsigned long long)seq, (unsigned long long)(dir == TX ? seq + 1 : seq), ext);
 	return 0;
@@ -1466,7 +1604,7 @@ static int c_status(struct args *a)
 			continue;
 		bool init = dev_ready(dev_of(s, RX)) && dev_ready(dev_of(s, TX));
 		if (!p->up) {
-			out("port slice=%d mode=%s", s, init ? "engine-initialised-unmanaged" : "bypass");
+			out("port slice=%d mode=%s", s, init && !p->ours ? "engine-initialised-unmanaged" : "bypass");
 			continue;
 		}
 		out("port slice=%d mode=macsec channel=%u controlled=%d open=%d protect=%d encrypt=%d include_sci=%d es=%d scb=%d conf_offset=%u replay=%d window=%u validate=%s tx_drop=%d rx_drop=%d",
@@ -1548,7 +1686,25 @@ static int run(char *line, cmdfn fn)
 	}
 	if (!ready)
 		rc = (out("err shim not ready: %s", init_err), 1);
-	else
+	else if (fn != c_sai_port && fn != c_hello && fn != c_status) {
+		int s;
+		if (get_slice(&a, &s)) {
+			out("err invalid slice");
+			rc = 1;
+		} else {
+			struct dirst *d = ports[s].d;
+			const char *side = arg(&a, "dir");
+			bool owner = d[RX].claimed || d[TX].claimed;
+			bool sai = arg(&a, "sai") != NULL;
+			bool sa_op = fn == c_sa_add || fn == c_sa_del || fn == c_sa_pn;
+			if (owner != sai || (sai && (!sa_op || !side ||
+			    !d[!strcmp(side, "tx") ? TX : RX].claimed))) {
+				out("err slice direction owned by another client");
+				rc = 1;
+			} else
+				rc = fn(&a);
+		}
+	} else
 		rc = fn(&a);
 	out("end rc=%d", rc);
 	fclose(resp);
@@ -1560,11 +1716,12 @@ static int run(char *line, cmdfn fn)
 }
 
 #define CMD(name) static int x_##name(char *l) { return run(l, c_##name); }
-CMD(hello) CMD(port_up) CMD(port_down) CMD(port_reset) CMD(policy) CMD(sa_add) CMD(sa_enable) CMD(sa_del) CMD(sa_pn) CMD(status)
+CMD(sai_port) CMD(hello) CMD(port_up) CMD(port_down) CMD(port_reset) CMD(policy) CMD(sa_add) CMD(sa_enable) CMD(sa_del) CMD(sa_pn) CMD(status)
 #undef CMD
 
 static struct { char name[512]; int (*fn)(char *); } table[] = {
 	{ "cmx_hello", x_hello },
+	{ "cmx_sai_port", x_sai_port },
 	{ "cmx_port_up", x_port_up },
 	{ "cmx_port_down", x_port_down },
 	{ "cmx_port_reset", x_port_reset },

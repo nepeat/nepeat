@@ -26,7 +26,7 @@ let
 
   shim = pkgs.stdenv.mkDerivation {
     pname = "cs8210-macsec-shim";
-    version = "1";
+    version = "2";
     src = ./shim;
     # Loaded into the vendor's glibc 2.25 phy_server: no fortify, no stack
     # protector, nothing newer than GLIBC_2.17, libc the only dependency.
