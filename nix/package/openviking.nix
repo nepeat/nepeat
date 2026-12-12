@@ -1,6 +1,7 @@
 {
   lib,
   python3,
+  stdenv,
   src,
   fetchPypi,
   fetchFromGitHub,
@@ -220,6 +221,20 @@ let
         # pandas itself is only a check input, so its import check goes too.
         pythonImportsCheck = [ ];
       };
+
+      # Lix's private build directory allows traversal but denies directory
+      # reads. Resource resolution only needs directory descriptors for openat.
+      turbohtml =
+        if stdenv.hostPlatform.isDarwin then
+          prev.turbohtml.overridePythonAttrs (old: {
+            postPatch = old.postPatch + ''
+              substituteInPlace src/turbohtml/_c/core/resource.c \
+                --replace-fail 'flags |= O_DIRECTORY;' 'flags |= O_SEARCH;' \
+                --replace-fail 'open("/", O_RDONLY | O_CLOEXEC | O_DIRECTORY)' 'open("/", O_SEARCH | O_CLOEXEC)'
+            '';
+          })
+        else
+          prev.turbohtml;
 
       openviking-sdk = final.buildPythonPackage rec {
         pname = "openviking-sdk";
