@@ -37,6 +37,8 @@ let
   tuiCompatible = lib.elem dsh.version (map lib.trim (lib.splitString "||" tuiPeers));
   hooksPackage = "@deepseek-ai/dsh-hooks-claude-code";
   hooksVersion = dsh.version; # peers pin dsh exactly
+  # its peer, which neither dsh's own tree nor dsh-TUI provides
+  hookProtocol = "@deepseek-ai/dsh-hook-protocol";
   memoryPlugin = "@openviking/dsh-memory-plugin";
   memoryVersion = "1.0.1"; # dsh peers >=0.1.7-rc.2 <1.0.0
   ovStatus = ../package/dsh-tui-ov-status;
@@ -78,6 +80,7 @@ let
       pin ${tuiPackage} ${tuiVersion} ${tuiPackage}@${tuiVersion}
       pin ${memoryPlugin} ${memoryVersion} ${memoryPlugin}@${memoryVersion} \
         || echo "dsh-tui: could not add ${memoryPlugin}; no OpenViking context" >&2
+      pin ${hookProtocol} ${hooksVersion} ${hookProtocol}@${hooksVersion} || true
       pin ${hooksPackage} ${hooksVersion} ${hooksPackage}@${hooksVersion} \
         || echo "dsh-tui: could not add ${hooksPackage}; Orca's hooks entry will fail to load" >&2
       case "$(have dsh-tui-ov-status)" in
