@@ -1,11 +1,5 @@
 { pkgs }:
 
-let
-  kernelPackages = pkgs.linuxPackages_7_3;
-  zfsModule = pkgs.callPackage ../package/zfs-linux-7.3.nix {
-    zfs = kernelPackages.zfs_unstable;
-  };
-in
 pkgs.testers.runNixOSTest {
   name = "zfs-linux-7-3";
 
@@ -13,14 +7,13 @@ pkgs.testers.runNixOSTest {
     system.stateVersion = "26.11";
     networking.hostId = "deadbeef";
     boot = {
-      inherit kernelPackages;
+      kernelPackages = pkgs.linuxPackages_7_3;
       supportedFilesystems = [ "zfs" ];
-      # Exercise the kthread fix across initrd -> stage 2, even though the
+      # Exercise ZFS across initrd -> stage 2, even though the
       # VM's operating-system root itself uses the test framework's disk.
       initrd.kernelModules = [ "zfs" ];
       zfs = {
-        package = pkgs.zfs_unstable;
-        modulePackage = zfsModule;
+        package = pkgs.zfs_2_4;
         devNodes = "/dev";
         forceImportRoot = false;
       };
