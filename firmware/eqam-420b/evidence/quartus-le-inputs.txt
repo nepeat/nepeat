@@ -1,0 +1,74 @@
+Quartus II 13.1.0 Build 162. LE_LUT_INPUT against fitter RCF and flat SOF CRAM.
+The normalized ASMDB map agrees across all six reference databases.
+cuda3 /dev/shm/eqam-features.vC6t10/grid-probe/training: 240 matched fitted selectors, 98256 zero-default selectors
+  A: LOCAL_INTERCONNECT [1, 2, 3, 10, 14, 15, 16, 18, 19, 20, 21, 22, 27, 33, 34, 35, 36, 37], LOCAL_LINE []
+  B: LOCAL_INTERCONNECT [0, 4, 5, 7, 8, 9, 11, 12, 13, 17, 23, 24, 25, 26, 28, 29, 30, 31, 32], LOCAL_LINE []
+  C: LOCAL_INTERCONNECT [0, 4, 5, 6, 7, 10, 14, 15, 22, 27, 30, 31, 32, 34, 35, 36, 37], LOCAL_LINE []
+  D: LOCAL_INTERCONNECT [1, 2, 3, 8, 9, 11, 12, 13, 16, 18, 19, 20, 21, 23, 24, 25, 26, 28, 29, 33], LOCAL_LINE []
+  899581af2b8795871903aa771d16de7041506e4836d6ab6c05c5d28e07e8c9e4  top.v
+  ef19b617f4ce2ca36a9e7dd2872afc6ab58f36cefa607a173decc83f2cd8968b  top.qsf
+  981eba170fa412b668a659cf55934d556df5d72503311aae9bf0804a2ea995c6  top.rcf
+  370bb27c61631e9a466c1546f26e482fadf0feb905949df616c6b756c94bbab5  output_files/top.sof
+cuda3 /dev/shm/eqam-features.vC6t10/grid-probe/holdout: 240 matched fitted selectors, 98256 zero-default selectors
+  A: LOCAL_INTERCONNECT [1, 2, 3, 10, 15, 16, 18, 19, 20, 21, 27, 33, 34, 35, 36, 37], LOCAL_LINE []
+  B: LOCAL_INTERCONNECT [4, 5, 6, 7, 8, 9, 11, 12, 13, 23, 25, 26, 28, 29, 30, 32], LOCAL_LINE []
+  C: LOCAL_INTERCONNECT [0, 4, 5, 6, 7, 10, 14, 15, 17, 22, 27, 30, 31, 32, 34, 35, 36, 37], LOCAL_LINE []
+  D: LOCAL_INTERCONNECT [1, 2, 3, 8, 9, 11, 12, 13, 16, 18, 19, 20, 21, 23, 25, 26, 28, 29, 33], LOCAL_LINE []
+  826908c4f934a265e57c8e94ab19338cfc6107b6032a4c46009a70fb1ecded29  top.v
+  88348ce33755914b9644723cefa603087467dea848774ef0fb6244f930c0ec89  top.qsf
+  284c29576d2e7bd3b2e8f5ef43334b36fd9102eb9c10e154c5216dff967f9e78  top.rcf
+  7c22e8d3628027fdb1be533ae67d814463bffa1ddf80fa3be192ab7dd78e0e7b  output_files/top.sof
+cuda3 /dev/shm/eqam-lab-test/base: 64 matched fitted selectors, 98432 zero-default selectors
+  A: LOCAL_INTERCONNECT [37], LOCAL_LINE []
+  B: LOCAL_INTERCONNECT [29], LOCAL_LINE []
+  C: LOCAL_INTERCONNECT [7], LOCAL_LINE []
+  D: LOCAL_INTERCONNECT [13], LOCAL_LINE []
+  81194ace65559d1f3300cc0acb3a5161c47418b51342a0272bfbba00f85ea3d3  top.v
+  d2ef772905c99640fd9e27fc0fc37ccff94814ad2c6c902cbb19940d39690a4b  top.qsf
+  cd0c29604f17ed3eb96ff978d5427e239f08c7b9fb05b9f00482eed3e150b080  top.rcf
+  17b075e2498a6197b9154677c18233ced9a05448dd42488c60913df91d4fd9f1  output_files/top.sof
+cuda3 /dev/shm/eqam-features.vC6t10/lut-input-feedback: 64 matched fitted selectors, 98432 zero-default selectors
+  A: LOCAL_INTERCONNECT [16], LOCAL_LINE []
+  B: LOCAL_INTERCONNECT [9], LOCAL_LINE [0, 9, 10]
+  C: LOCAL_INTERCONNECT [5, 22, 30, 31, 32, 34, 35, 36, 37], LOCAL_LINE [2, 4, 7, 11, 13]
+  D: LOCAL_INTERCONNECT [2], LOCAL_LINE []
+  1c7c3875e4b2ef86aef1fc282f6595999f0935c8384f5eecb678ee867c826650  top.v
+  72485bf1db098427bc296f18a05add97ffbcbc7960d37923cc6a830d169d15db  top.qsf
+  d38c0d47ba1b452f6155df75a35805dbba02f3d7b5654a38c113ad92c49cd08c  top.rcf
+  5ea6658fdbb0bd6f9579e4bdfc29bcf21ca374ee021031ded956eacd219f220e  output_files/top.sof
+cuda6 /dev/shm/eqam-features.vC6t10/lut-input-holdouts/EP4CE75F23C8-0: 64 matched fitted selectors, 324992 zero-default selectors
+  A: observed 1 fitted LI indices: 10
+  B: observed 1 fitted LI indices: 23
+  C: observed 1 fitted LI indices: 6
+  D: observed 1 fitted LI indices: 9
+  889f8bc9e48440a264ec9e69a78b10b042ceb9bf489b5891ab8e7be96749bb61  top.v
+  890912387c58598e3a58f2c2a77c2d20acb51f0152bcbd961c85b117c615db3a  top.qsf
+  8bf598d7fa1883e8bf86ce17cb83f0ea1f7eb681f13d17bf3aff13735a05df02  top.rcf
+  e4194cba248d9d71ac42718209daf5c672534575f402bc7f77d6db5b5bb48140  output_files/top.sof
+cuda6 /dev/shm/eqam-features.vC6t10/lut-input-holdouts/EP4CE75F23C8-1: 64 matched fitted selectors, 324992 zero-default selectors
+  A: observed 1 fitted LI indices: 35
+  B: observed 1 fitted LI indices: 9
+  C: observed 1 fitted LI indices: 36
+  D: observed 1 fitted LI indices: 13
+  889f8bc9e48440a264ec9e69a78b10b042ceb9bf489b5891ab8e7be96749bb61  top.v
+  f0520d94b8dc3ce45a2f25c5faa41de911c928288c297acd906aa95c44bc6227  top.qsf
+  27c44c35f69d2f71611a00e6d2482d3fbf2bcb09f5367f35f3d3b8f89bf67390  top.rcf
+  591a2ad6c0cf33c1584aa69ac2059ebbea0c59bc5bc340d392d6c6b7394a8f49  output_files/top.sof
+cuda7 /dev/shm/eqam-features.vC6t10/lut-input-holdouts/EP4CE115F29C7-0: 64 matched fitted selectors, 476288 zero-default selectors
+  A: observed 1 fitted LI indices: 35
+  B: observed 1 fitted LI indices: 24
+  C: observed 1 fitted LI indices: 4
+  D: observed 1 fitted LI indices: 25
+  889f8bc9e48440a264ec9e69a78b10b042ceb9bf489b5891ab8e7be96749bb61  top.v
+  42af6f325d8ceb4c337a980e2e9acf8f54586f7707b5a9901f034ac64faa5b01  top.qsf
+  53c9e5a1e3c5e60a259bb20dcd3244f6dc9df5585aec720228eb476afab594f7  top.rcf
+  34e84a425e572dc51fdaad76bb903f68069a0eab75910958cdcac8f4a37a6764  output_files/top.sof
+cuda7 /dev/shm/eqam-features.vC6t10/lut-input-holdouts/EP4CE115F29C7-1: 64 matched fitted selectors, 476288 zero-default selectors
+  A: observed 1 fitted LI indices: 21
+  B: observed 1 fitted LI indices: 30
+  C: observed 1 fitted LI indices: 27
+  D: observed 1 fitted LI indices: 18
+  889f8bc9e48440a264ec9e69a78b10b042ceb9bf489b5891ab8e7be96749bb61  top.v
+  3f289c6cefacbb21d9ee681ca8df965bd71f053406be39f9fc3ea5ec61a06769  top.qsf
+  00774fd1e8bb9e925872de10ffe0e21784b6d9517743f6838b88f2a8f4adb0a6  top.rcf
+  e74431fecdd6f228a62583c4a35b661ae4df8e6259ba8aa585eda170be493603  output_files/top.sof

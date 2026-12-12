@@ -1,0 +1,41 @@
+EQAM-420B feature calibration with a fixed LCCOMB_X10_Y10_N0 LUT
+Quartus II 13.1.0 Build 162 Web Edition, EP3C25F256C6 and EP4CE22F17C6
+Source LUT mask 0x6996. Each variant toggles one source bit with the routing locked.
+Columns before SHA-256 are zero-based fabric frame, payload byte, bit and inversion flag.
+ep3c25 baseline SHA-256 bf99637918b81a65e92d52d9b36d48dc2748f6f77136a362ef03d96cd8931e19
+Logical A/B/C/D uses physical A/D/C/B
+  logical  0, physical  0: 371 133 5 0 SHA-256 e3ae968384166a39c1e90d1754310629277f95d84d372e4691231264cf4f09af
+  logical  1, physical  1: 371 132 5 0 SHA-256 c75e0d83613e0779636f89acefd5286afa19c3534ffe424f03807745d03880fd
+  logical  2, physical  8: 367 133 5 0 SHA-256 658c8596f82087bd6f0f8bba609c109cc3915ee689ffd9d1f11dceefc78e1914
+  logical  3, physical  9: 367 132 5 0 SHA-256 1a18eb272eb3c9efb83d8d3c1671c986118fddff040818c1ce4efaabb0fe8fd0
+  logical  4, physical  4: 369 133 5 0 SHA-256 c2a8cee5f78cc5d4ff20ec8f2c1b12698bee956512f715bf993e89ea2e562e01
+  logical  5, physical  5: 369 132 5 0 SHA-256 0e72566e6acf9fa10f468d077c5e942763c0b62275026a3d54230233b8d34252
+  logical  6, physical 12: 365 133 5 0 SHA-256 996d420011a5e7737265104e66560d33480e2a7891fb9aaf652787914e56bc27
+  logical  7, physical 13: 365 132 5 0 SHA-256 4da80e64904cde573b50e59b364e1270c04a38d2ae7c6d018e822127bbbed735
+  logical  8, physical  2: 370 132 5 0 SHA-256 eba678f38926faa84d843586d3d161c8e5feb8f7ea4ceab2ab6fecc1b1a468de
+  logical  9, physical  3: 370 133 5 0 SHA-256 27a03a89118d132a1a44803455fdd7a8f8c885a49a931af8361043a7d648af9d
+  logical 10, physical 10: 366 132 5 0 SHA-256 addc8824cbc519f3ce443c1e2658da96c6197ba45a9a68efb8e9e884eacc7dc9
+  logical 11, physical 11: 366 133 5 0 SHA-256 19ebc7edc9ed1997173760a04971e1f263da864ff3fa749a3427147b0328c0f3
+  logical 12, physical  6: 368 132 5 0 SHA-256 fc70242a3957c9a9eee014e726d17008aaec2cecf396f255997601c84319189a
+  logical 13, physical  7: 368 133 5 0 SHA-256 a949f4586a76cd608b62ff398b56d165a65a08ab18f648e09046a4d78c8cb76f
+  logical 14, physical 14: 364 132 5 0 SHA-256 f0e2b9d30ed4c222ef59268d535fa1ec6f20224bd2fd24d5c277458ddb8e05e1
+  logical 15, physical 15: 364 133 5 0 SHA-256 16a367898b7df36d4d914ecfe2afebd0e6cae0023d54381caf63b788b3bf0b25
+ep4ce22 baseline SHA-256 bbd8f87a4f43f2f12a59a5778cae38a3e12cf553f72b79d66f64134bd6e3d361
+Logical A/B/C/D uses physical A/C/D/B
+  logical  0, physical  0: 371 133 5 0 SHA-256 4cb8ef11ecb13f4861f2168d18f0c3af70b6d11277e9dffb796fbc7afd2bdc3b
+  logical  1, physical  1: 371 132 5 0 SHA-256 7e456d37f658474ba148dfad9480c5ece2ab686028452ce7f64b357fdf303ce3
+  logical  2, physical  4: 369 133 5 0 SHA-256 5d4f1521c38a4d49c24c1d27d37689d631ba0852de695630cc9b9b72553ca8f9
+  logical  3, physical  5: 369 132 5 0 SHA-256 70db31f7bb83520d798d731018a2f2de6d633689eb4a96dc721abd9b6030595b
+  logical  4, physical  8: 367 133 5 0 SHA-256 d965e74c942a90cd86e0817d4231096c8a58ab848dfcf77871e937a512b16eca
+  logical  5, physical  9: 367 132 5 0 SHA-256 f35a6de600922079a4a58b02f4fe10e3dc39038255ee5bdcb13398140bb73469
+  logical  6, physical 12: 365 133 5 0 SHA-256 5b27b8cb673af9b763eb87cfb070dc8fe4829680f10cbccbbb26ad86dfc876aa
+  logical  7, physical 13: 365 132 5 0 SHA-256 bccbcd6de877c102b7f66a91ef87ed5751e49c0f63adb8f09fb1d39e1ed38d4e
+  logical  8, physical  2: 370 132 5 0 SHA-256 69fa252ff137fc7ecc572f3a3452bfc4ec8beec00bc176d951089a773c4aa531
+  logical  9, physical  3: 370 133 5 0 SHA-256 010175c6bcf8242e6a721f1668e32c82d0cc1abb5d3765b902f7fec740aa9312
+  logical 10, physical  6: 368 132 5 0 SHA-256 43514bdd8e603d17984818705218f313e3a2f75bbaebedebffe6e68ac7129c27
+  logical 11, physical  7: 368 133 5 0 SHA-256 5cd728cd411573ba94a199145e644811f06a63c7596cdb64a386930b13d2ef22
+  logical 12, physical 10: 366 132 5 0 SHA-256 0c3d65bc1eaf7551ca5e595e3591b86cf77dc0e971ad6e94ab22583325f28d81
+  logical 13, physical 11: 366 133 5 0 SHA-256 158aa4e2f6cde9d9cea0e0a322d2ddad0919a9411963da4a0c1edc03210c720c
+  logical 14, physical 14: 364 132 5 0 SHA-256 fafda7e023ad4605fe5f89538e001363934ace32c8dd749f90474eaf7149cd30
+  logical 15, physical 15: 364 133 5 0 SHA-256 a595bb5e5609e4fb5ce587b59d6e1e686f67a99584eb098fd6e647b100c58d97
+LCCOMB_X10_Y10_N0.LUT_MASK: all 16 physical mask locations matched

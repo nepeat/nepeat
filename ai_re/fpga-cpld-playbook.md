@@ -60,6 +60,9 @@ Layer discipline:
 
 - **Byte round trip** (L1-L6): `cmp` + sha256 against the original, from a fresh run.
 - **Netlist identity**: a canonical form of the netlist compared before and after a transform.
+- **Fitted connectivity**: compare decoded destinations, physical pin permutations and drivers
+  with independent placed-and-routed fixtures. A selector that matches all-clear CRAM bits needs
+  evidence of a downstream consumer before the decoder attaches it to a signal.
 - **Formal equivalence** (L7 vs L4): yosys `equiv_make` / `equiv_simple` / `equiv_induct`, or a
   miter + `sat -tempinduct`; state the coverage (which outputs, with which state mapping).
 - **Co-simulation**: Verilator/iverilog of the decoded structural netlist with device models
@@ -117,7 +120,18 @@ recovery path (JTAG/clip, the vendor image to write back), never first on the in
 | Lattice MachXO2/XO3, ECP5 | Project Trellis (MachXO3 db incl. LCMXO3-2100), nextpnr | `tools/machxo3/` (xo3bit: image <-> packets + frames, canonical compression, CRC; xo3cfg: frames <-> Trellis config; xo3net: netlist; xo3vlog: Verilog) |
 | Lattice Nexus | prjoxide | - |
 | Xilinx 7-series | Project X-Ray (prjxray-db, fasm2bels) | `devices/cs8210-32x/fpga/i2cfpga/` (bitasm, xc7frames, fasmconv, fasmnet, blocks, modules, channelrtl, equivcheck, simnet) |
+| Altera Cyclone III / IV E | Cyclone CRAM Mapper (EP4CE6) | [EQAM-420B EPCS codec](../firmware/eqam-420b/FRAME-FORMAT.md), verified through the frame layer |
 | iCE40 / Gowin | IceStorm / Apicula | - |
 
 When a part isn't in a database but a sibling die is, check whether the vendor maps them onto one
 fabric (prjxray maps 35t onto 50t; the CS8210 75t onto 100t) before fuzzing anything.
+
+Some Cyclone III and IV E parts share both uncompressed RBF sizes and JTAG IDCODEs. Use those to
+shortlist the geometry and markings to resolve the part. Keep the containing PROM during
+decoding. In the EQAM-420B, a final compressed token consumes the low nibble of the first apparent
+`0xff` padding byte on two bodies.
+
+For these Altera devices, compare the flat CRAM in a reference SOF to the uncompressed RBF
+generated from that same SOF. This validates the address permutation before you use routing
+and block bit indices from the Quartus device databases. Fixed-placement LUT sweeps must
+account for the fitter's physical input permutations. [EQAM study](../firmware/eqam-420b/CRAM-FEATURES.md)

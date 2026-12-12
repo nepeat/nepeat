@@ -1,0 +1,165 @@
+Quartus II 13.1.0 Build 162. Independent SOF, post-fit VO and RCF register controls.
+
+cuda3
+basic
+  fitted: [('LAB control muxes', 4), ('clock', 16), ('independent physical links', 16), (('clock source', 'LAB_CONTROL_MUX', 0), 4), (('clock source', 'LAB_CONTROL_MUX', 1), 4), (('clock source', 'LAB_CONTROL_MUX', 2), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 4)]
+  controls absent: [('clear disconnected', 16), ('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  c33a32c721d1baf6260da3ed6c7356af9c700d5c69cbe0a08dc64ad04950aa5e  top.v
+  228a1769ce43339933f445364076342c7ee496e09e8d01a959f6cce9c3d9e9a2  top.qsf
+  b2a3c2af212959f7b374b04cf7e344ea69f630141c9dba89c39b68d4e301c512  top.rcf
+  59dcb0245a4e522e63312b4d047443e70fb2892f742a1af800ea4294713101c0  output_files/top.sof
+  fc2d666da220c29045700b21612aaaed74ce312cdf5b11b6e70c51368d2842b6  simulation/modelsim/top.vo
+async-v2
+  fitted: [('LAB control muxes', 8), ('async clear', 16), ('clock', 16), ('independent physical links', 32), (('clock source', 'LAB_CONTROL_MUX', 0), 8), (('clock source', 'LAB_CONTROL_MUX', 2), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 4)]
+  controls absent: [('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  50a2e44f46b1d2f6f46571e954c4a0174a2504f1e4e4fda9539499e08f2b14dd  top.v
+  d1f52dbc88a4c670b599c1193f0d18c02c4597b51adca6e74e097c82be812d04  top.qsf
+  243e5522785cca259fe3839a091f6ceb65b3679f1ac876567ebe101c962a5703  top.rcf
+  22f814e300f31b505156f7b1a817d5e25eb4e98a2431f1310a37fbb36007a88a  output_files/top.sof
+  4bc879f724255bc6146528fe99d14aad011bffa3f59ce03a28db8505311c393c  simulation/modelsim/top.vo
+async-inverted-v2
+  fitted: [('LAB control muxes', 8), ('async clear', 16), ('clock', 16), ('independent physical links', 32), (('clock source', 'LAB_CONTROL_MUX', 0), 8), (('clock source', 'LAB_CONTROL_MUX', 2), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 4)]
+  controls absent: [('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  e2680ce62fea33558db88d41c6c39b9ccbc71e6df58b1f3b18213cc28e2f90fd  top.v
+  d1f52dbc88a4c670b599c1193f0d18c02c4597b51adca6e74e097c82be812d04  top.qsf
+  dcdf02accf803d58390398f3416333a30d92d26b5ba1d9cae4292d5c0bfb9bf0  top.rcf
+  427b4b6f117a0e27247b4669e04379b40b9db9e83317dac751c9f2675e12d9ec  output_files/top.sof
+  fb7bf4b8da2bf3b9fa7084b546be63848c912955773012cb997b14725228b053  simulation/modelsim/top.vo
+async-single-v2
+  fitted: [('LAB control muxes', 6), ('async clear', 8), ('clock', 16), ('independent physical links', 24), (('clock source', 'LAB_CONTROL_MUX', 0), 4), (('clock source', 'LAB_CONTROL_MUX', 1), 4), (('clock source', 'LAB_CONTROL_MUX', 2), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 4)]
+  controls absent: [('clear disconnected', 8), ('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  01657ffba65598f517c9203a11916e10f2245297fd37ccd8f4eca1381248eff8  top.v
+  662f94146b6a41f6a5426627f5056a924ae1efafbe3ca982f80b01a79ee54ccc  top.qsf
+  50d224639f22609346287115348c193fe8547aecb55d5566e94a64279af26ff2  top.rcf
+  e341a9a8aa5aac3ccfddc1866254d27ebc02f839546f47b2ed9070e39022d705  output_files/top.sof
+  0ab37f1e7369d7092e220a7276078313513f9caf8170380db5b17385900acbf7  simulation/modelsim/top.vo
+async-mixed
+  fitted: [('LAB control muxes', 8), ('async clear', 16), ('clock', 16), ('independent physical links', 32), (('clock source', 'LAB_CONTROL_MUX', 0), 4), (('clock source', 'LAB_CONTROL_MUX', 1), 4), (('clock source', 'LAB_CONTROL_MUX', 2), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 4)]
+  controls absent: [('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  cbc5b5794a94a59d1387083712530bc3ddfb79e81df37571060358c0fe09f24c  top.v
+  e57e92e00f5b2f1978eedc5687992c21148f3518c001506c1484e589a26bd032  top.qsf
+  de2fb08638845eca8086ae2288b9bceb205f742709b90318a627e3295e900c95  top.rcf
+  8ec200bc841648dae93e5ed11123d88a9dbab87a832f745cff4e862b028e7d20  output_files/top.sof
+  01dee9e21260b12898627e1e45d61a6ad25252619674cdf4119e673976eed882  simulation/modelsim/top.vo
+sync
+  fitted: [('LAB control muxes', 6), ('SCLR', 8), ('clock', 16), ('independent physical links', 24), (('clock source', 'LAB_CONTROL_MUX', 0), 4), (('clock source', 'LAB_CONTROL_MUX', 1), 4), (('clock source', 'LAB_CONTROL_MUX', 2), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 4)]
+  controls absent: [('clear disconnected', 16), ('clock enable disabled', 16), ('sync disconnected', 8), ('unused sites in placed LABs', 16)]
+  3e79e52b05e8ec33b39a31a401efa56f83d680224a5dda459c24acf5403e1deb  top.v
+  41ece7e8353edaa32df4784a05ff85983dab6c40a5a38d84e8a58f09f767e9a0  top.qsf
+  4612eb3bc14600b8612e47579cb8db3568105c7e3d21b8ca2c1cb07f0ca72e52  top.rcf
+  784599a4efc98bb34e9064a51368b1ec37aef463da5b248ddba928d045900f2a  output_files/top.sof
+  9665f96d39ebf9a4fc896e2a1a069137e23960e4eb0a49cbf48c3355d903fd66  simulation/modelsim/top.vo
+sync-inverted
+  fitted: [('LAB control muxes', 6), ('SCLR', 8), ('clock', 16), ('independent physical links', 24), (('clock source', 'LAB_CONTROL_MUX', 0), 4), (('clock source', 'LAB_CONTROL_MUX', 1), 4), (('clock source', 'LAB_CONTROL_MUX', 2), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 4)]
+  controls absent: [('clear disconnected', 16), ('clock enable disabled', 16), ('sync disconnected', 8), ('unused sites in placed LABs', 16)]
+  8564a191c51a1b98353cb511a1b96799f548f866a69edeb8dcf6d9f6eb497e9c  top.v
+  8e704ec4c783c2450f85f65f030b3993dc0998410c9be416b337c4b9dc8270a2  top.qsf
+  9f157b7a54441f505e4f520dc7ceaede55d8d8762f3679f115a468490b4a01a3  top.rcf
+  566a777afd4bdf1ff1a4ab0b768671b459a3603c087b1ca8d7953e1466027950  output_files/top.sof
+  4a28b4b0a67dd262621cb820783d710c2feda2167ed8fbbdf6181736caf14b05  simulation/modelsim/top.vo
+enable
+  fitted: [('LAB control muxes', 8), ('clock', 16), ('enable', 16), ('independent physical links', 32), (('clock source', 'LAB_CONTROL_MUX', 0), 4), (('clock source', 'LAB_CONTROL_MUX', 1), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 8)]
+  controls absent: [('clear disconnected', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  d390f0508a9654d5b9c78ab8a6b1bb65d49387e4e0db885e4916d579720cf6d3  top.v
+  e474325db8bab98c3fb46b1796549420f4fbed259f2d192637a745dc149cd7e2  top.qsf
+  716f70b790f23986e92d28dc5031c319d86f39f5aab33c6819753d79cde525ad  top.rcf
+  ffad6d66be351b0a1b47ed79812f3a7e6c079b70615987d6286833e82ac0118e  output_files/top.sof
+  d750b94755df134532265fa2e194a46dff056503c30387247e34672a6bd8f9dc  simulation/modelsim/top.vo
+enable-inverted
+  fitted: [('LAB control muxes', 8), ('clock', 16), ('enable', 16), ('independent physical links', 32), (('clock source', 'LAB_CONTROL_MUX', 0), 4), (('clock source', 'LAB_CONTROL_MUX', 1), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 8)]
+  controls absent: [('clear disconnected', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  b1b9b14cafa71d187295620e8549a551129db25b64b386957b04e361316e2f91  top.v
+  361d5955c14b47b1ac76057309286b7c5351fd19401501ea44f361fe3cabd7ff  top.qsf
+  40c64d8857a1c5f725cc82b68bd4bfdfc9b97953c928e94b92e2669b3fa70a01  top.rcf
+  7dcde02baa636f4c4f20981dc9e70432b3ed06b7afd17153c56c3d62c0187ca2  output_files/top.sof
+  dce6262858e78a4ff0798671c9b1360e9cfe73bfa6dec3a1658d3dd572bdc8ed  simulation/modelsim/top.vo
+clock-inverted
+  fitted: [('LAB control muxes', 4), ('clock', 16), ('independent physical links', 16), (('clock source', 'LAB_CONTROL_MUX', 1), 8), (('clock source', 'LAB_CONTROL_MUX', 2), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 4)]
+  controls absent: [('clear disconnected', 16), ('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  83cdd2e4c0e891d8016e0df9ab3cd302227873f11fc5052efe785000ae09af42  top.v
+  5db7ab9a37181a7266ec41a38596c85bd5d74cf6bff4989a9067bf3ba4cf033b  top.qsf
+  7bfcb9690d542154a639177356353782d3b3f9956ae0f58ec08d078c2695f58a  top.rcf
+  57ff727cf55d16e9ec11b03a1d91991dac5590ee83fa23f9c13e013a49715f5f  output_files/top.sof
+  9b056a32fb25f03b4eb0e125270a5d61f7bf78540eb1878674e56c52b45a2ffd  simulation/modelsim/top.vo
+global
+  fitted: [('LAB control muxes', 4), ('async clear', 16), ('clock', 16), ('independent physical links', 32), (('clock source', 'BLK_CLK_BUF', 4), 8), (('clock source', 'BLK_CLK_BUF', 5), 8)]
+  controls absent: [('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  50a2e44f46b1d2f6f46571e954c4a0174a2504f1e4e4fda9539499e08f2b14dd  top.v
+  2add01bfcc6840beb0173efc2c4dbd79390e2c9c7f06cf5d39aedb0d394feb0b  top.qsf
+  b5f913cebd10fc48aa95a86878c844d8a9a69a3d164450bebf267aa1cc712b07  top.rcf
+  641f81e32460105a038bac02faae2e42255d7295543ed3631a2017497abb19ee  output_files/top.sof
+  86a2321a8f4a7a06d26f1bfc6f2e81fd7fc852d37caac0c573ec6457d761e006  simulation/modelsim/top.vo
+global-inverted
+  fitted: [('LAB control muxes', 4), ('async clear', 16), ('clock', 16), ('independent physical links', 32), (('clock source', 'BLK_CLK_BUF', 4), 8), (('clock source', 'BLK_CLK_BUF', 5), 8)]
+  controls absent: [('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  28065b2f75ced8e4b4edb610abdb18e32954f6fd7a55f855f14d5d74cace9d78  top.v
+  2add01bfcc6840beb0173efc2c4dbd79390e2c9c7f06cf5d39aedb0d394feb0b  top.qsf
+  1d1ab6aaae6df8beec2af6e0669518ddddb913206b72c615450e382f4704bd40  top.rcf
+  0764744b2ca6667e6b6f98c156baca6f8b7a53411d4327581a552260feb94de7  output_files/top.sof
+  5ceb8921e83527229bf0ea80c40804beac630a6f144ef464dcda85f08c5f7bd6  simulation/modelsim/top.vo
+global-clear
+  fitted: [('LAB control muxes', 4), ('async clear', 8), ('clock', 16), ('independent physical links', 16), (('clock source', 'LAB_CONTROL_MUX', 0), 4), (('clock source', 'LAB_CONTROL_MUX', 1), 4), (('clock source', 'LAB_CONTROL_MUX', 2), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 4)]
+  controls absent: [('clear disconnected', 8), ('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  d590fbd60cc3017e1c67dd3e2dda99cd9b6b9fc7730f40b069364e29a77f598c  top.v
+  5c08557ab7b3b553c44d56d5ef85669c47489cacecfdc2974c58e59f4e8b9b5d  top.qsf
+  b1a9f285604d045ba040852111025109a12a0557c34a261f4d28bf042c5c647b  top.rcf
+  171a5e0971dd58c64b16f629d8c398ed3f725b5d5dd7e877740673f889afe49a  output_files/top.sof
+  003136ac7e15fe343aee312da90deb835512dd3e0263a8b815d571cfd6eb566f  simulation/modelsim/top.vo
+Total fitted: [('LAB control muxes', 78), ('SCLR', 16), ('async clear', 96), ('clock', 208), ('enable', 32), ('independent physical links', 344), (('clock source', 'BLK_CLK_BUF', 4), 16), (('clock source', 'BLK_CLK_BUF', 5), 16), (('clock source', 'LAB_CONTROL_MUX', 0), 48), (('clock source', 'LAB_CONTROL_MUX', 1), 40), (('clock source', 'LAB_CONTROL_MUX', 2), 36), (('clock source', 'LAB_CONTROL_MUX', 3), 52)]
+Total absent: [('clear disconnected', 112), ('clock enable disabled', 176), ('sync disconnected', 192), ('unused sites in placed LABs', 208)]
+
+cuda6
+EP4CE75F23C8-async
+  fitted: [('LAB control muxes', 8), ('async clear', 16), ('clock', 16), ('independent physical links', 32), (('clock source', 'LAB_CONTROL_MUX', 1), 8), (('clock source', 'LAB_CONTROL_MUX', 3), 8)]
+  controls absent: [('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  d41119d97a6008ae1b9e1e1568cf3b631e0c37e299c23bb841ef127078987818  top.v
+  7293aff9f5cfca1804a757d25def5832c2dd7a6ce505f3edd6e42c0cbbf926fe  top.qsf
+  d15484fb5c2ec4780237662300267810e5046d71020b704531c6167cf74a7a99  top.rcf
+  1c1dd4c74eec61b95b5bdaff4343a4df41c4b640b0242ce2710819c7eeb0bd81  output_files/top.sof
+  3f4f074e8b702512769b9dcfe2d8a1615db101e46eb462b58e3900759869916e  simulation/modelsim/top.vo
+EP4CE75F23C8-basic
+  fitted: [('LAB control muxes', 4), ('clock', 16), ('independent physical links', 16), (('clock source', 'LAB_CONTROL_MUX', 0), 4), (('clock source', 'LAB_CONTROL_MUX', 1), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 8)]
+  controls absent: [('clear disconnected', 16), ('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  d57455def3e136b31b0cfadfe69d9a56df84afeb3b1ccc6a6ce1fbd7177364d2  top.v
+  e5317ad2149a7926681b9e4642b9924af1d9ef3704b00cca119d0854dac8e37f  top.qsf
+  94d09738e70ec56ec47b4b9bcd4f196fb292b9bfde2e288adaaf655dc7ef959a  top.rcf
+  bded2c9aa28a645e4d5eb8b6a7297ba1c5d1d2b3ea92b54cf94168e82b607333  output_files/top.sof
+  1e6f2b25d3f80776713832a96d49c06ac21b6e7a11f6a8c2b96973f224643f50  simulation/modelsim/top.vo
+EP4CE75F23C8-sync
+  fitted: [('LAB control muxes', 6), ('SCLR', 8), ('clock', 16), ('independent physical links', 24), (('clock source', 'LAB_CONTROL_MUX', 0), 4), (('clock source', 'LAB_CONTROL_MUX', 1), 4), (('clock source', 'LAB_CONTROL_MUX', 3), 8)]
+  controls absent: [('clear disconnected', 16), ('clock enable disabled', 16), ('sync disconnected', 8), ('unused sites in placed LABs', 16)]
+  819b7729402785e413226305042669d97609834c5a413780bb3803ce58813932  top.v
+  ded0fad70db0ff35ea3594e8032c11f061e9502e176a5fdff89eddf7b6085402  top.qsf
+  294e47c981b3a4ada6ed66a2c815e434b35ba916b324781f4d85bcdbfdadcd43  top.rcf
+  689258a04b1724ffddfcd948cb8f7a9aea9a3dc9d0b260ebf4d0f787ab09d86d  output_files/top.sof
+  6ba83219aed7c475b498d8071105b7451a68ddee517b777d0e0af8ec422ad1f8  simulation/modelsim/top.vo
+Total fitted: [('LAB control muxes', 18), ('SCLR', 8), ('async clear', 16), ('clock', 48), ('independent physical links', 72), (('clock source', 'LAB_CONTROL_MUX', 0), 8), (('clock source', 'LAB_CONTROL_MUX', 1), 16), (('clock source', 'LAB_CONTROL_MUX', 3), 24)]
+Total absent: [('clear disconnected', 32), ('clock enable disabled', 48), ('sync disconnected', 40), ('unused sites in placed LABs', 48)]
+
+cuda7
+EP4CE115F29C7-async
+  fitted: [('LAB control muxes', 8), ('async clear', 16), ('clock', 16), ('independent physical links', 32), (('clock source', 'LAB_CONTROL_MUX', 1), 8), (('clock source', 'LAB_CONTROL_MUX', 3), 8)]
+  controls absent: [('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  d41119d97a6008ae1b9e1e1568cf3b631e0c37e299c23bb841ef127078987818  top.v
+  a23bcabffb7725a783a1e309043b2c675be828160387e4af0816d7a5d1711f3c  top.qsf
+  2035df0185ce6e65e8e5c16f8dbcbf1ebff8208a4ce895d038d7bc037cd606b6  top.rcf
+  7d01bca59069ab7f79c9d4d0521473dfb7c4e79196051b9002be2a949f2baeba  output_files/top.sof
+  25f3874dc8ae777ee8d767c17c1f762070287e4f42a7ced68dae1d8515a44425  simulation/modelsim/top.vo
+EP4CE115F29C7-basic
+  fitted: [('LAB control muxes', 4), ('clock', 16), ('independent physical links', 16), (('clock source', 'LAB_CONTROL_MUX', 1), 8), (('clock source', 'LAB_CONTROL_MUX', 3), 8)]
+  controls absent: [('clear disconnected', 16), ('clock enable disabled', 16), ('sync disconnected', 16), ('unused sites in placed LABs', 16)]
+  d57455def3e136b31b0cfadfe69d9a56df84afeb3b1ccc6a6ce1fbd7177364d2  top.v
+  65278a71544c1e816cb37a8ca1da76f98e931b87ed5959f3864e5e021205a050  top.qsf
+  eb92579aefa07b8158e5f4b7e974682f993070dae49b1b3a4207801563440a78  top.rcf
+  9d055aa3f3e0fe965fe6d587e75abe459da967dce529d19a1472259d1c48a387  output_files/top.sof
+  fa1c493d5269dbf5a147bac9d274c9b8a5f392fc25fc2dd4237a2c57fc3e38db  simulation/modelsim/top.vo
+EP4CE115F29C7-sync
+  fitted: [('LAB control muxes', 6), ('SCLR', 8), ('clock', 16), ('independent physical links', 24), (('clock source', 'LAB_CONTROL_MUX', 1), 8), (('clock source', 'LAB_CONTROL_MUX', 3), 8)]
+  controls absent: [('clear disconnected', 16), ('clock enable disabled', 16), ('sync disconnected', 8), ('unused sites in placed LABs', 16)]
+  819b7729402785e413226305042669d97609834c5a413780bb3803ce58813932  top.v
+  9a7169c989137698f5fdbb61feb16b13df79949fdab247048a3e207b228dd2d1  top.qsf
+  ff409f90b9724933b55accd3ae108e845f7b358aad6d846a0c6a338296dbb2c6  top.rcf
+  46b146980b1f61bd4e046ea2039268a18f62206bd4614d1f94cc69044309820f  output_files/top.sof
+  18706899d9f3b2b48396ed722085f425f6729d13b1f07626d8a71743c36a4def  simulation/modelsim/top.vo
+Total fitted: [('LAB control muxes', 18), ('SCLR', 8), ('async clear', 16), ('clock', 48), ('independent physical links', 72), (('clock source', 'LAB_CONTROL_MUX', 1), 24), (('clock source', 'LAB_CONTROL_MUX', 3), 24)]
+Total absent: [('clear disconnected', 32), ('clock enable disabled', 48), ('sync disconnected', 40), ('unused sites in placed LABs', 48)]

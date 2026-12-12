@@ -1,0 +1,16 @@
+Firmware 1.1.13, routed physical source -> grouped nets -> physical source -> vendor byte comparison.
+
+host: 52,939 net roots, 138,348 programmable edges, 603 fixed clock links, 122,818 LAB data inputs
+input-bank0: 84,358 net roots, 201,047 programmable edges, 655 fixed clock links, 191,733 LAB data inputs
+input-bank1: 92,028 net roots, 221,597 programmable edges, 595 fixed clock links, 218,944 LAB data inputs
+chain-3-4: 53,515 net roots, 103,085 programmable edges, 243 fixed clock links, 140,126 LAB data inputs
+chain-5-8: 11,923 net roots, 31,185 programmable edges, 207 fixed clock links, 30,160 LAB data inputs
+
+All five canonical route listings and fixed-clock listings matched via cmp.
+LUT masks, LAB input selectors and LE control maps matched after JSON decoding.
+
+EPCS_1_1113.bin: identical (4,602,784 bytes, b31aa3c2da0dd577e2710e804534140d44d937835b90f8cab256302afec74b7f)
+EPCS_2_1113.bin: identical (16,777,216 bytes, 975a580a189f16bafa704b1902819915d2cef9f4bdc66f0db0a9a8ed9129e38c)
+fpga1.rbf: identical (1,094,958 bytes, 51640169a952ed97f8a70c46ad84c11e3f50aa84455c281be85c357ce6743584)
+fpga2_img0.rbf: identical (6,689,860 bytes, 9925c0a82cc204227aa1a26ba1787e2ae2be715778607e858c8f7cccaae2e3a9)
+fpga2_img1.rbf: identical (6,793,518 bytes, 02ad709174c9ea16c3ccd1c7ad64ffdda4ca54aef77674424406eaaf23dcedc5)

@@ -1,0 +1,50 @@
+EQAM-420B 1.1.13 header comparison and reference RBF validation
+Quartus II 13.1.0 Build 162 Web Edition
+Container: docker.io/oswcad/quartus@sha256:1010c5860024c6612d5db1e3d810061dcd75780d0a6247160158b53f89ac2d4c
+Build and audit scripts are in probes/.
+EP3C25E144C8 5748552 plain bits, 59 FF tail bytes; 205698 compressed bytes, 74 FF tail bytes
+  compressed length field 0x191c07
+  planes 1-3 compressed f007980dff 0c8e03803f ffffffe680
+  planes 1-3 plain      f807980dff 2bdba0803f ffffffe680
+  SHA256 plain 03f3bfc36a10582cf6250b7a60138237fd18d497a95df3bc273b6b6b12451944
+  SHA256 packed 42e90b40e4cd2c1d2f0c816d5efc53861515271a6723ea8edc2e709509205ac1
+EP4CE22E22C8 5748552 plain bits, 59 FF tail bytes; 205699 compressed bytes, 74 FF tail bytes
+  compressed length field 0x191c0f
+  planes 1-3 compressed f0079c05ff 0c8e07803f ffffffe680
+  planes 1-3 plain      f8079c05ff 2bdba0803f ffffffe680
+  SHA256 plain 58e0aae5708f3c92ba62182e47019f45695f7a067e3b9777ba7f617ca5418e1c
+  SHA256 packed 36c0a0aef649ef86200f8d54582d064ccff0924af6c0538f6ab04de39f171e97
+EP3C80F484C8 19965752 plain bits, 59 FF tail bytes; 692607 compressed bytes, 73 FF tail bytes
+  compressed length field 0x548bed
+  planes 1-3 compressed f007b00dff 2a45f6803f ffffffe680
+  planes 1-3 plain      f807b00dff 985398803f ffffffe680
+  SHA256 plain fe292b68fab7f02fc94061b49e515291582448814f8d309f52b59f2167ccb217
+  SHA256 packed cca37cbf38303a622c165865cc078b8d39d130fb6cd5c0eabe03a53a543588a1
+EP4CE75F23C8 19965752 plain bits, 59 FF tail bytes; 692605 compressed bytes, 72 FF tail bytes
+  compressed length field 0x548be1
+  planes 1-3 compressed f007b405ff 2a45f0803f ffffffe680
+  planes 1-3 plain      f807b405ff 985398803f ffffffe680
+  SHA256 plain adc98883a122344f4dcb737701b94852d12044bb420e658933803b3b29e72239
+  SHA256 packed c0e2cb0d3011dc29f5648ce21b0762d6e53fb66a4b1ffaa3227dde1d0f680c75
+EP3C120F780C7 28571696 plain bits, 59 FF tail bytes; 993604 compressed bytes, 74 FF tail bytes
+  compressed length field 0x794a17
+  planes 1-3 compressed f007b80dff 3ca50b803f ffffffe680
+  planes 1-3 plain      f807b80dff d9fc14803f ffffffe680
+  SHA256 plain 08209cba2e21717487ecf5e3af2d1f77892c1bd34e0c75075c72569f7a426af7
+  SHA256 packed 97dfdb5f8f98090623b0e498e76d355f28f43ebe40b3645abcaff0ea462c8ea2
+EP4CE115F29C7 28571696 plain bits, 59 FF tail bytes; 993609 compressed bytes, 74 FF tail bytes
+  compressed length field 0x794a3b
+  planes 1-3 compressed f007bc05ff 3ca51d803f ffffffe680
+  planes 1-3 plain      f807bc05ff d9fc14803f ffffffe680
+  SHA256 plain e81c9e3adfb48bad9f4af2e58a1da76fa884e95a7edcd29ab73e65d8ed133335
+  SHA256 packed 8f69a654a64f402ccd05db60e3074131298e7acb023ed8d8845f002c03dd90b2
+EQAM records (header planes 1-3, duplicates collapsed)
+  fpga1.rbf record 1 host   c007b405ff 42d4b4803f ffffffed80
+  fpga2_img0.rbf record 1 input  c007bc07ff 985233803f ffffffe781
+  fpga2_img0.rbf record 2 input  c007bc07ff ffffff803f ffffffe6ff
+  fpga2_img0.rbf record 3 middle c007b407f7 ffffff803f ffffffe6ff
+  fpga2_img0.rbf record 5 last   c007980df7 ffffff803f ffffffe6ff
+  fpga2_img1.rbf record 1 input  c007bc07ff 9ea5db803f ffffffe781
+  fpga2_img1.rbf record 2 input  c007bc07ff ffffff803f ffffffe7ff
+  fpga2_img1.rbf record 3 middle c007b407f7 ffffff803f ffffffe7ff
+  fpga2_img1.rbf record 5 last   c007980df7 ffffff803f ffffffe7ff

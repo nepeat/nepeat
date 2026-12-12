@@ -1,0 +1,8 @@
+EP3C25 LAB geometry, two independent fits with one LUT per LAB column.
+Quartus II 13.1.0 Build 162 Web Edition, EP3C25F256C6.
+Each fitted table is compared to all 35×70 assembler settings at each placed LAB.
+Each explicitly placed LUT is compared to its source mask using fitted DATA port order.
+training: 1,539 LABs, 3,770,550 bits, 48 RTL masks match
+  SHA-256 370bb27c61631e9a466c1546f26e482fadf0feb905949df616c6b756c94bbab5  top.sof
+holdout: 1,539 LABs, 3,770,550 bits, 48 RTL masks match
+  SHA-256 7c22e8d3628027fdb1be533ae67d814463bffa1ddf80fa3be192ab7dd78e0e7b  top.sof

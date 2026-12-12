@@ -1,0 +1,84 @@
+Quartus II 13.1.0 Build 162. LE_REG_OUT_YGR and LE_USE_CARRY against fitted designs.
+dd60269f99c5a8e7c9c9253edc87d181187466f461f8607586752364adf7f9ca  lab-control-bits.json
+/dev/shm/eqam-features.vC6t10/ff-mode-holdouts/10-10-lut
+  X10Y10 N0 group=1 lut_src: 1 all=(0, 0, 0, 0, 1, 1, 0, 0, 1, 0)
+  X10Y10 N2 group=0 lut_dst: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 0)
+  fields: [(6, -1), (7, -1), (9, -1), (10, -1), (11, -1), (15, -1), (18, -1), (19, 0), (19, 1), (19, 2)]
+  results: [((0, 1, True), 1), ((1, 1, True), 1)]
+  non-LUT/FF outputs: [((0, 0, 0), 24622)]
+/dev/shm/eqam-features.vC6t10/ff-mode-holdouts/26-11-lut
+  X26Y11 N22 group=0 lut_src: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 0)
+  X26Y11 N24 group=0 lut_dst: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 0)
+  fields: [(6, -1), (7, -1), (9, -1), (10, -1), (11, -1), (15, -1), (18, -1), (19, 0), (19, 1), (19, 2)]
+  results: [((0, 1, True), 2)]
+  non-LUT/FF outputs: [((0, 0, 0), 24622)]
+/dev/shm/eqam-features.vC6t10/ff-mode-holdouts/26-11-ff
+  X1Y11 N16 group=0 ff_src: 0 all=(0, 1, 0, 0, 1, 1, 0, 0, 0, 0)
+  X1Y11 N16 group=1 ff_src: 0 all=(0, 1, 0, 0, 1, 1, 0, 0, 0, 0)
+  X26Y11 N24 group=1 lut_dst: 1 all=(0, 0, 0, 0, 1, 1, 0, 0, 1, 0)
+  fields: [(6, -1), (7, -1), (9, -1), (10, -1), (11, -1), (15, -1), (18, -1), (19, 0), (19, 1), (19, 2)]
+  results: [((0, 0, False), 1), ((1, 0, False), 1), ((1, 1, True), 1)]
+  non-LUT/FF outputs: [((0, 0, 0), 24621), ((1, 0, 0), 1)]
+/dev/shm/eqam-features.vC6t10/ff-mode-fixed/10-10-ff
+  X10Y10 N0 group=1 ff_src: 0 all=(0, 1, 0, 0, 1, 1, 0, 0, 0, 0)
+  X10Y10 N2 group=0 lut_dst: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 0)
+  fields: [(6, -1), (7, -1), (9, -1), (10, -1), (11, -1), (15, -1), (18, -1), (19, 0), (19, 1), (19, 2)]
+  results: [((0, 1, True), 1), ((1, 0, False), 1)]
+  non-LUT/FF outputs: [((0, 0, 0), 24622)]
+/dev/shm/eqam-features.vC6t10/ff-mode-fixed/26-11-ff
+  X26Y11 N22 group=1 ff_src: 0 all=(0, 1, 0, 0, 1, 1, 0, 0, 0, 0)
+  X26Y11 N22 group=2 ff_src: 0 all=(0, 1, 0, 0, 1, 1, 0, 0, 0, 0)
+  X26Y11 N24 group=0 lut_dst: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 0)
+  fields: [(6, -1), (7, -1), (9, -1), (10, -1), (11, -1), (15, -1), (18, -1), (19, 0), (19, 1), (19, 2)]
+  results: [((0, 1, True), 1), ((1, 0, False), 1), ((2, 0, False), 1)]
+  non-LUT/FF outputs: [((0, 0, 0), 24622)]
+/dev/shm/eqam-features.vC6t10/lut-input-feedback
+  X10Y10 N0 group=0 lut_0: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 1)
+  X10Y10 N0 group=2 lut_0: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 1)
+  X10Y10 N2 group=1 lut_1: 1 all=(0, 0, 0, 0, 1, 1, 0, 0, 1, 0)
+  X10Y10 N4 group=0 lut_2: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 1)
+  X10Y10 N4 group=2 lut_2: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 1)
+  X10Y10 N6 group=0 lut_3: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 1, 0)
+  X10Y10 N6 group=1 lut_3: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 1, 0)
+  X10Y10 N8 group=0 lut_4: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 1)
+  X10Y10 N8 group=2 lut_4: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 1)
+  X10Y10 N10 group=1 lut_5: 1 all=(0, 0, 0, 0, 1, 1, 0, 0, 1, 0)
+  X10Y10 N12 group=0 lut_6: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 0)
+  X10Y10 N14 group=1 lut_7: 1 all=(0, 0, 0, 0, 1, 1, 0, 0, 1, 1)
+  X10Y10 N14 group=2 lut_7: 1 all=(0, 0, 0, 0, 1, 1, 0, 0, 1, 1)
+  X10Y10 N16 group=0 lut_8: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 0)
+  X10Y10 N18 group=0 lut_9: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 1)
+  X10Y10 N18 group=2 lut_9: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 1)
+  X10Y10 N20 group=1 lut_10: 1 all=(0, 0, 0, 0, 1, 1, 0, 0, 1, 1)
+  X10Y10 N20 group=2 lut_10: 1 all=(0, 0, 0, 0, 1, 1, 0, 0, 1, 1)
+  X10Y10 N22 group=1 lut_11: 1 all=(0, 0, 0, 0, 1, 1, 0, 0, 1, 1)
+  X10Y10 N22 group=2 lut_11: 1 all=(0, 0, 0, 0, 1, 1, 0, 0, 1, 1)
+  X10Y10 N24 group=0 lut_12: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 0)
+  X10Y10 N26 group=0 lut_13: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 1)
+  X10Y10 N26 group=2 lut_13: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 1)
+  X10Y10 N28 group=0 lut_14: 1 all=(0, 0, 0, 0, 1, 1, 0, 1, 0, 0)
+  X10Y10 N30 group=1 lut_15: 1 all=(0, 0, 0, 0, 1, 1, 0, 0, 1, 0)
+  fields: [(6, -1), (7, -1), (9, -1), (10, -1), (11, -1), (15, -1), (18, -1), (19, 0), (19, 1), (19, 2)]
+  results: [((0, 1, True), 10), ((1, 1, True), 7), ((2, 1, True), 8)]
+  non-LUT/FF outputs: [((0, 0, 0), 24608)]
+all routed outputs: [((0, 0, False), 1), ((0, 1, True), 15), ((1, 0, False), 3), ((1, 1, True), 9), ((2, 0, False), 1), ((2, 1, True), 8)]
+14-12-carry: zero=active [((14, 12, 2), (14, 12, 0))], one=inactive used 1, unused=zero 24622
+  2546361af628b8a1988efca1fc54550805c5c3d569615112aa758f029b0b67cd  top.v
+  72e8a9be77bd753e8d3db34a64411bcb2266c2f514103862eb15a9da01f58f42  top.qsf
+  19ff8cab691672882949a808e270ffcfdd8359636a98740a07f59fc63c351e26  output_files/top.sof
+  7225a0600b9696414613645795bb26c7b5f7a22262c7060f181a62efa4fb2ad9  simulation/modelsim/top.vo
+14-12-ord: zero=active [], one=inactive used 2, unused=zero 24622
+  2edc3dce3aa5068694bc3bf86066bf2ed6a754789a6e2294bb4a3fc3e7db2617  top.v
+  60e02866390137c9e12367ad022333a643bdcb67079a2a875a184cf22c12ad28  top.qsf
+  2eece31804d1c5b00c0fe5918dcfd3065bcec846a86740de2c4da32276d6c78a  output_files/top.sof
+  3ebac77276511261ac606344f18a4328e9ee2b887ae1bbd598e866b33c63dbdf  simulation/modelsim/top.vo
+26-11-carry: zero=active [((26, 11, 24), (26, 11, 22))], one=inactive used 1, unused=zero 24622
+  2546361af628b8a1988efca1fc54550805c5c3d569615112aa758f029b0b67cd  top.v
+  4d62cd1f6ede26b10d7a8ff826a647ea495ad0589f992982bd8615bcc968c255  top.qsf
+  93159955cb55359fe066b5670ef243d252b2ecdaa7ed0af92905af31392fb914  output_files/top.sof
+  d0b6f10ac710fdc1c380fe061a6e758acc3715341cda054cb7d964f4a8019cad  simulation/modelsim/top.vo
+26-11-ord: zero=active [], one=inactive used 2, unused=zero 24622
+  2edc3dce3aa5068694bc3bf86066bf2ed6a754789a6e2294bb4a3fc3e7db2617  top.v
+  a519b0fbe432d6b8f4a23d0a577c281d70d8df4c09c376ef89192dc8adbc0ddf  top.qsf
+  234259d79b2248faffe0c4dd1963139a397bff877292ca2f4290bd7ce0f9fb14  output_files/top.sof
+  5e305ab88e9c9776361a997381097b62837b3b18f10fae0ed3e451f30ecf216a  simulation/modelsim/top.vo

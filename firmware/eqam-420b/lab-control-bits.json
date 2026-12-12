@@ -1,0 +1,98 @@
+{
+  "0": {
+    "carry_input": 121,
+    "buffer_n_uses_lut": 112,
+    "buffer_n_plus_1_uses_lut": 77,
+    "local_line_uses_lut": 111
+  },
+  "2": {
+    "carry_input": 156,
+    "buffer_n_uses_lut": 147,
+    "buffer_n_plus_1_uses_lut": 182,
+    "local_line_uses_lut": 146
+  },
+  "4": {
+    "carry_input": 401,
+    "buffer_n_uses_lut": 392,
+    "buffer_n_plus_1_uses_lut": 357,
+    "local_line_uses_lut": 391
+  },
+  "6": {
+    "carry_input": 436,
+    "buffer_n_uses_lut": 427,
+    "buffer_n_plus_1_uses_lut": 462,
+    "local_line_uses_lut": 426
+  },
+  "8": {
+    "carry_input": 681,
+    "buffer_n_uses_lut": 672,
+    "buffer_n_plus_1_uses_lut": 637,
+    "local_line_uses_lut": 671
+  },
+  "10": {
+    "carry_input": 716,
+    "buffer_n_uses_lut": 707,
+    "buffer_n_plus_1_uses_lut": 742,
+    "local_line_uses_lut": 706
+  },
+  "12": {
+    "carry_input": 961,
+    "buffer_n_uses_lut": 952,
+    "buffer_n_plus_1_uses_lut": 917,
+    "local_line_uses_lut": 951
+  },
+  "14": {
+    "carry_input": 996,
+    "buffer_n_uses_lut": 987,
+    "buffer_n_plus_1_uses_lut": 1022,
+    "local_line_uses_lut": 986
+  },
+  "16": {
+    "carry_input": 1451,
+    "buffer_n_uses_lut": 1442,
+    "buffer_n_plus_1_uses_lut": 1407,
+    "local_line_uses_lut": 1441
+  },
+  "18": {
+    "carry_input": 1486,
+    "buffer_n_uses_lut": 1477,
+    "buffer_n_plus_1_uses_lut": 1512,
+    "local_line_uses_lut": 1476
+  },
+  "20": {
+    "carry_input": 1731,
+    "buffer_n_uses_lut": 1722,
+    "buffer_n_plus_1_uses_lut": 1687,
+    "local_line_uses_lut": 1721
+  },
+  "22": {
+    "carry_input": 1766,
+    "buffer_n_uses_lut": 1757,
+    "buffer_n_plus_1_uses_lut": 1792,
+    "local_line_uses_lut": 1756
+  },
+  "24": {
+    "carry_input": 2011,
+    "buffer_n_uses_lut": 2002,
+    "buffer_n_plus_1_uses_lut": 1967,
+    "local_line_uses_lut": 2001
+  },
+  "26": {
+    "carry_input": 2046,
+    "buffer_n_uses_lut": 2037,
+    "buffer_n_plus_1_uses_lut": 2072,
+    "local_line_uses_lut": 2036
+  },
+  "28": {
+    "carry_input": 2291,
+    "buffer_n_uses_lut": 2282,
+    "buffer_n_plus_1_uses_lut": 2247,
+    "local_line_uses_lut": 2281
+  },
+  "30": {
+    "carry_input": 2326,
+    "buffer_n_uses_lut": 2317,
+    "buffer_n_plus_1_uses_lut": 2352,
+    "local_line_uses_lut": 2316
+  }
+}

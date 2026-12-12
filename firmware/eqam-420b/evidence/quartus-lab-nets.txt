@@ -1,0 +1,7 @@
+Quartus II 13.1.0 Build 162. Independent RCF data nets compared against SOF CRAM.
+feedback: 64 DATA connections {'IO_DATAIN': 49, 'LCCOMB': 15}, 17 LE buffer drivers match; RCF SHA-256 d38c0d47ba1b452f6155df75a35805dbba02f3d7b5654a38c113ad92c49cd08c
+register: 8 DATA connections {'FF': 1, 'IO_DATAIN': 7}, 2 LE buffer drivers match; RCF SHA-256 ab0d8044d561d88e7421a24e5c35b3a5b666aaf6a959df42ede6212e29b1c6f0
+EP4CE75-A: 64 DATA connections {'IO_DATAIN': 64}, 16 LE buffer drivers match; RCF SHA-256 8bf598d7fa1883e8bf86ce17cb83f0ea1f7eb681f13d17bf3aff13735a05df02
+EP4CE75-B: 64 DATA connections {'IO_DATAIN': 64}, 16 LE buffer drivers match; RCF SHA-256 27c44c35f69d2f71611a00e6d2482d3fbf2bcb09f5367f35f3d3b8f89bf67390
+EP4CE115-A: 64 DATA connections {'IO_DATAIN': 64}, 16 LE buffer drivers match; RCF SHA-256 53c9e5a1e3c5e60a259bb20dcd3244f6dc9df5585aec720228eb476afab594f7
+EP4CE115-B: 64 DATA connections {'IO_DATAIN': 64}, 16 LE buffer drivers match; RCF SHA-256 00774fd1e8bb9e925872de10ffe0e21784b6d9517743f6838b88f2a8f4adb0a6

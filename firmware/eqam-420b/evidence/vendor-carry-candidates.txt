@@ -1,0 +1,7 @@
+body	candidates	cross-LAB	missing predecessors	default predecessors	bypass-set predecessors	ambiguous carry heads
+host	5182	66	0	0	536	0
+input-bank0	21151	441	0	0	1671	0
+input-bank1	21357	536	0	0	1827	0
+chain-3-4	1320	5	0	0	176	0
+chain-5-8	1533	32	0	0	149	0
+total	50543	1080	0	0	4359	0

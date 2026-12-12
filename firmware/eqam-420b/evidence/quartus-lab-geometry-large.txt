@@ -1,0 +1,7 @@
+Larger LAB geometry derived from routing coordinates and ASMDB block origins.
+Quartus II 13.1.0 Build 162 Web Edition. An independent parity design on each die
+was assembled with PDB_ASCII_DUMP=on. Each tile was compared with its SOF rectangle.
+EP4CE75F23C8: 5,079 LABs, 12,443,550 bits match
+  SHA-256 090cf267d9bcad3c926d4c2f7e46b16d043a84a383f9a0b16ffb96faf93f86eb  top.sof
+EP4CE115F29C7: 7,443 LABs, 18,235,350 bits match
+  SHA-256 ccd8a505c300383fe0e410c49c52a48b02c13ce21336b1bdc418dc57699c0bf2  top.sof

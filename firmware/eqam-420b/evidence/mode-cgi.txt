@@ -1,0 +1,50 @@
+EQAM-420B 1.1.13 mode.cgi
+Source: /home/httpd/cgi-bin/mode.cgi in PROM1 kernel initramfs
+SHA256: 6b14662d2729e4a96b41b662364e88be1b95dd28396b84d8b5732a7260b4b7c0
+Ghidra 12.1.2, Nios II extension and bFLT loader helper from totalblonder 4a5c9ca.
+Addresses use the relocated ELF base 0x10000000.
+
+Web mode change. The input byte at sp+0x7f is EEPROM offset 0x7b
+inside the buffer at sp+4. The comparison flags a change.
+10000224	A	mov r4,r16
+10000228	A	call 0x1000f3e8
+1000022c	A	andi r3,r2,0xff
+10000230	A	andi r4,r18,0xff
+10000234	A	stb r2,0x7f(sp)
+10000238	A	beq r4,r3,0x10000240
+1000023c	A	movi r21,0x1
+10000240	A	movi r17,0x1
+1000028c	A	bge zero,r17,0x100002a0
+10000290	A	mov r5,r19
+10000294	A	addi r4,sp,0x4
+10000298	A	call 0x10007614
+1000029c	A	br 0x100002a8
+100002a0	A	mov r4,r19
+100002a4	A	call 0x10006fec
+100002a8	A	cmplti r2,r21,0x1
+100002ac	A	bne r2,zero,0x100002d0
+100002b0	A	ldbu r4,0x7f(sp)
+100002b4	A	call 0x10008518
+100002b8	A	movi r4,0x1
+100002bc	A	call 0x1000fdc4
+
+Configuration import. The mode byte is again buffer offset 0x7b.
+100055d8	A	ldbu r3,0x74(sp)
+100055dc	A	ldbu r4,0x7b(r19)
+100055e0	A	andi r2,r3,0xff
+100055e4	A	xori r2,r2,0x80
+100055e8	A	addi r2,r2,-0x80
+100055ec	A	beq r2,r4,0x100055f4
+100055f0	A	call 0x10008518
+
+Mode-change helper. r3 is chosen by the branch before the single store.
+10008518	A	andi r4,r4,0xff
+1000851c	A	movhi r3,0x1018
+10008520	A	addi r3,r3,0x0
+10008524	A	beq r4,zero,0x10008530
+10008528	A	movhi r3,0x18
+1000852c	A	addi r3,r3,0x0
+10008530	A	movhi r2,0x1200
+10008534	A	addi r2,r2,0x808
+10008538	A	stwio r3,0x0(r2)
+1000853c	A	ret

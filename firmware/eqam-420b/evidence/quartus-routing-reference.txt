@@ -1,0 +1,9 @@
+Single-LUT programmed routing arc reference, Quartus II 13.1.0 Web Edition.
+Graph exported by the patched ddb reader from ddb_cuda3 data.
+Fitted paths compared to ASM conditions in the reference SOF.
+ep3c25: 5 fitted paths, 33 edges match CRAM
+  1 block input mux entry left outside the wire graph
+  other incoming edges: 0 match CRAM, 0 unclassified
+ep4ce22: 5 fitted paths, 33 edges match CRAM
+  1 block input mux entry left outside the wire graph
+  other incoming edges: 0 match CRAM, 0 unclassified

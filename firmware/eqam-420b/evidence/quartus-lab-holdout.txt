@@ -1,0 +1,10 @@
+training: 48 placed RTL truth tables / 768 independent bits matched
+  899581af2b8795871903aa771d16de7041506e4836d6ab6c05c5d28e07e8c9e4  top.v
+  ef19b617f4ce2ca36a9e7dd2872afc6ab58f36cefa607a173decc83f2cd8968b  top.qsf
+  981eba170fa412b668a659cf55934d556df5d72503311aae9bf0804a2ea995c6  top.rcf
+  370bb27c61631e9a466c1546f26e482fadf0feb905949df616c6b756c94bbab5  output_files/top.sof
+holdout: 48 placed RTL truth tables / 768 independent bits matched
+  826908c4f934a265e57c8e94ab19338cfc6107b6032a4c46009a70fb1ecded29  top.v
+  88348ce33755914b9644723cefa603087467dea848774ef0fb6244f930c0ec89  top.qsf
+  284c29576d2e7bd3b2e8f5ef43334b36fd9102eb9c10e154c5216dff967f9e78  top.rcf
+  7c22e8d3628027fdb1be533ae67d814463bffa1ddf80fa3be192ab7dd78e0e7b  output_files/top.sof

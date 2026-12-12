@@ -1,0 +1,511 @@
+diff --git a/tools/ddb/src/asm.rs b/tools/ddb/src/asm.rs
+index 9ee419d..8c58016 100644
+--- a/tools/ddb/src/asm.rs
++++ b/tools/ddb/src/asm.rs
+@@ -15,7 +15,8 @@ pub use chipsmith_cyclone2::bitstream::device::{AsmBit, AsmNode};
+ 
+ pub fn parse(body: &[u8]) -> Result<Vec<AsmNode>> {
+     let mut c = Cursor::new(body);
+-    c.ptr()?.expect_new()?;
++    let root_pointer = c.i32()?;
++    ensure!(matches!(root_pointer, -1 | 4), "unexpected ASM root pointer {root_pointer}");
+     let num_asm_nodes = c.i32()?; // xfr_int_delta against a zero base
+     let n = c.i32()?;
+     ensure!(n == num_asm_nodes, "m_num_asm_nodes {num_asm_nodes} != vector size {n}");
+@@ -33,7 +34,7 @@ pub fn parse(body: &[u8]) -> Result<Vec<AsmNode>> {
+         // Node scalars are deltas against the previous node...
+         ngroups = ngroups.wrapping_add(c.u16()?);
+         nbits = nbits.wrapping_add(c.u16()?);
+-        let k = c.i32()?;
++        let k = if root_pointer == 4 { i32::from(c.u16()?) } else { c.i32()? };
+         ensure!(k as u16 == ngroups, "node {i}: {k} group starts for {ngroups} groups");
+         let mut start_bit_index = Vec::with_capacity(k as usize);
+         let mut acc = first_start;
+@@ -42,7 +43,7 @@ pub fn parse(body: &[u8]) -> Result<Vec<AsmNode>> {
+             start_bit_index.push(acc);
+         }
+         first_start = start_bit_index.first().copied().unwrap_or(0);
+-        let k = c.i32()?;
++        let k = if root_pointer == 4 { i32::from(c.u16()?) } else { c.i32()? };
+         ensure!(k as u16 == nbits, "node {i}: {k} bits, header says {nbits}");
+         let mut bits = Vec::with_capacity(k as usize);
+         for _ in 0..k {
+diff --git a/tools/ddb/src/asmdb.rs b/tools/ddb/src/asmdb.rs
+index ad1623c..9264144 100644
+--- a/tools/ddb/src/asmdb.rs
++++ b/tools/ddb/src/asmdb.rs
+@@ -46,7 +46,7 @@ fn table_of(class_id: u16) -> Result<Table> {
+         2 => Table::BlockInfo,
+         3 | 4 | 5 | 6 | 0x13 => Table::Arch,
+         7 | 8 => Table::Default,
+-        9..=0xf | 0x11 | 0x12 | 0x14 => Table::Mux,
++        9..=0xf | 0x11 | 0x12 | 0x14 | 0x15 => Table::Mux,
+         0x10 => Table::IndexMap,
+         c => bail!("asmdb: no pointer table for class {c:#x}"),
+     })
+@@ -74,7 +74,7 @@ impl Tables {
+     }
+     /// Resolve a pointer read in a member whose targets live in `want`;
+     /// returns the 1-based id.
+-    fn ptr(&mut self, p: Ptr, want: Table) -> Result<Option<u32>> {
++    fn ptr(&mut self, p: Ptr, want: Table, v20: bool) -> Result<Option<u32>> {
+         match p {
+             Ptr::Null => Ok(None),
+             Ptr::New { class_id } => {
+@@ -82,8 +82,8 @@ impl Tables {
+                 ensure!(t == want, "asmdb: new {class_id:#x} in a {want:?} member");
+                 let s = self.slot(t);
+                 s.1.push(class_id);
+-                s.2 = s.1.len() as u32;
+-                let id = s.2;
++                let id = s.1.len() as u32;
++                if !v20 { s.2 = id; }
+                 if !self.stack.contains(&t) && self.current != Some(t) {
+                     self.stack.push(t);
+                 }
+@@ -102,6 +102,8 @@ impl Tables {
+ 
+ struct Reader<'a> {
+     c: Cursor<'a>,
++    class_remap: Option<Vec<Option<u16>>>,
++    heterogeneous: BTreeMap<usize, Vec<i32>>,
+     t: Tables,
+     prev_mux0: i32,
+     prev_dumb0: i32,
+@@ -116,8 +118,27 @@ struct Reader<'a> {
+ 
+ impl<'a> Reader<'a> {
+     fn ptr(&mut self, want: Table) -> Result<Option<u32>> {
+-        let p = self.c.ptr()?;
+-        self.t.ptr(p, want)
++        let p = if let Some(remap) = &self.class_remap {
++            let raw = self.c.i32()?;
++            if raw & 1 != 0 {
++                let _subobject_offset = self.c.i16()?;
++                let _table_class = self.c.u16()?;
++            }
++            if raw == 0 {
++                Ptr::Null
++            } else if raw & 2 != 0 {
++                Ptr::Ref { rel: raw >> 2 }
++            } else {
++                let class_num = (raw >> 2) as usize;
++                let class_id = remap.get(class_num).and_then(|n| *n)
++                    .with_context(|| format!("unhandled v20 class {class_num:#x} in {want:?} member at {:#x}", self.c.pos()-4))?;
++                Ptr::New { class_id }
++            }
++        } else {
++            self.c.ptr()?
++        };
++        self.t.ptr(p, want, self.class_remap.is_some())
++            .with_context(|| format!("pointer at {:#x}", self.c.pos()-4))
+     }
+     fn mux_ptr(&mut self) -> Result<Option<MuxId>> {
+         Ok(self.ptr(Table::Mux)?.map(|i| MuxId(i - 1)))
+@@ -160,7 +181,7 @@ impl<'a> Reader<'a> {
+         Ok((self.prev_group_index, self.c.i32()?, self.c.i32()?))
+     }
+ 
+-    fn mux(&mut self, class_id: u16) -> Result<Mux> {
++    fn mux(&mut self, class_id: u16, index: usize) -> Result<Mux> {
+         let mut p0 = self.prev_mux0;
+         let bits = self.delta_vec(&mut p0)?;
+         self.prev_mux0 = p0;
+@@ -179,6 +200,13 @@ impl<'a> Reader<'a> {
+             }
+             0x12 => MuxKind::Ram { polarity: self.mux_ptr()? },
+             0x14 => MuxKind::Plain,
++            0x15 => {
++                let mut p0 = self.prev_mux0;
++                let simple_bits = self.delta_vec(&mut p0)?;
++                self.prev_mux0 = p0;
++                self.heterogeneous.insert(index, simple_bits);
++                MuxKind::Encoded
++            },
+             c => bail!("asmdb: class {c:#x} is not a mux"),
+         };
+         Ok(Mux { bits, kind })
+@@ -272,8 +300,57 @@ impl<'a> Reader<'a> {
+ }
+ 
+ pub fn parse(body: &[u8]) -> Result<Asmdb> {
++    Ok(parse_mapped(body, None)?.base)
++}
++
++pub struct V20Asmdb {
++    pub base: Asmdb,
++    pub heterogeneous: BTreeMap<usize, Vec<i32>>,
++    pub forced_bits: Vec<i32>,
++}
++
++pub fn parse_v20(body: &[u8], footer: &[u8]) -> Result<V20Asmdb> {
++    let mut c = Cursor::new(footer);
++    let count = c.u16()? as usize;
++    let mut remap = vec![None; count+1];
++    for _ in 0..count {
++        let index = c.u16()? as usize;
++        c.bytes(16)?; // class size, schema hash, instance count, pointer table size
++        let name = c.c_str()?.unwrap_or_default();
++        let id = match name.as_str() {
++            "ASMDB_DIE" => Some(1),
++            "ASMDB_BLOCK_INFO" => Some(2),
++            "ASMDB_ARCH_GROUP_CALC" => Some(3),
++            "ASMDB_ARCH_GROUP_STD" => Some(4),
++            "ASMDB_ARCH_GROUP_DUMB" => Some(5),
++            "ASMDB_ARCH_GROUP_STLMAP" => Some(6),
++            "ASMDB_DEFAULT_MUX_SETTING" => Some(7),
++            "ASMDB_DEFAULT_BIT_CALC" => Some(8),
++            "ASMDB_LABELED_SIMPLE_MUX" => Some(9),
++            "ASMDB_MAPPED_SIMPLE_MUX" => Some(0xa),
++            "ASMDB_SIMPLE_MUX" => Some(0xb),
++            "ASMDB_ENCODED_MUX" => Some(0xc),
++            "ASMDB_DECISION_MUX" => Some(0xd),
++            "ASMDB_MAPPED_ENCODED_MUX" => Some(0xe),
++            "ASMDB_STLMAP_ENCODED_MUX" => Some(0xf),
++            "ASMDB_INDEX_MAP" => Some(0x10),
++            "ASMDB_ENCODED_BANK_MUX" => Some(0x11),
++            "ASMDB_RAM_MUX" => Some(0x12),
++            "ASMDB_MUX" => Some(0x14),
++            "ASMDB_HETEROGENEOUS_ENCODED_MUX" => Some(0x15),
++            _ => None,
++        };
++        remap[index] = id;
++    }
++    ensure!(c.is_empty(), "v20 class table has {} trailing bytes", c.remaining());
++    parse_mapped(body, Some(remap))
++}
++
++fn parse_mapped(body: &[u8], class_remap: Option<Vec<Option<u16>>>) -> Result<V20Asmdb> {
+     let mut r = Reader {
+         c: Cursor::new(body),
++        class_remap,
++        heterogeneous: BTreeMap::new(),
+         t: Tables::default(),
+         prev_mux0: 0,
+         prev_dumb0: 0,
+@@ -285,7 +362,11 @@ pub fn parse(body: &[u8]) -> Result<Asmdb> {
+         prev_bank_size: 0,
+         prev_index: (0, 0),
+     };
+-    ensure!(r.c.ptr()?.expect_new()? == 1, "asmdb body doesn't start with an ASMDB_DIE");
++    if r.class_remap.is_some() {
++        ensure!(r.c.i32()? == 4, "v20 asmdb body doesn't start with an ASMDB_DIE");
++    } else {
++        ensure!(r.c.ptr()?.expect_new()? == 1, "asmdb body doesn't start with an ASMDB_DIE");
++    }
+     let _arch_value = r.c.bool()?;
+     let num_bits = r.c.i32()?;
+     for _ in 0..3 {
+@@ -308,7 +389,7 @@ pub fn parse(body: &[u8]) -> Result<Asmdb> {
+     }
+     let mut p0 = 0;
+     let default_bits = r.delta_vec(&mut p0)?;
+-    r.empty_vec("forced_bit_list")?;
++    let forced_bits = r.delta_vec(&mut 0)?;
+     for _ in 0..r.count()? {
+         r.ptr(Table::Mux)?;
+     }
+@@ -359,7 +440,7 @@ pub fn parse(body: &[u8]) -> Result<Asmdb> {
+                 db.arch_groups.push(g);
+             }
+             Table::Mux => {
+-                let m = r.mux(class).with_context(|| format!("mux #{done} class {class:#x}"))?;
++                let m = r.mux(class, done).with_context(|| format!("mux #{done} class {class:#x}"))?;
+                 db.muxes.push(m);
+             }
+             Table::BlockInfo => {
+@@ -387,6 +468,7 @@ pub fn parse(body: &[u8]) -> Result<Asmdb> {
+             Table::Die => unreachable!(),
+         }
+     }
+-    ensure!(r.c.remaining() <= 8, "asmdb: {} trailing bytes", r.c.remaining());
+-    Ok(db)
++    let allowed_tail = if r.class_remap.is_some() { 0 } else { 8 };
++    ensure!(r.c.remaining() <= allowed_tail, "asmdb: {} trailing bytes", r.c.remaining());
++    Ok(V20Asmdb { base: db, heterogeneous: r.heterogeneous, forced_bits })
+ }
+diff --git a/tools/ddb/src/container.rs b/tools/ddb/src/container.rs
+index 5f95b73..d837ebd 100644
+--- a/tools/ddb/src/container.rs
++++ b/tools/ddb/src/container.rs
+@@ -68,20 +68,37 @@ fn parse_header(raw: &[u8]) -> Result<Header> {
+     }
+     ensure!(magic == MAGIC, "bad header id {magic:#x}");
+     let compression_level = c.i16()?;
+-    let compression = if version_number > 13 {
+-        match c.i16()? {
++    let compression_field = if version_number > 13 { c.i16()? } else { 0 };
++    if version_number == 0x14 {
++        c.i16()?; // extra field in Quartus 13.1's v20 header
++    }
++    let size_of_header = c.i16()?;
++    let end_of_header_pos = c.i16()?;
++    let creator = c.c_str()?.unwrap_or_default();
++    ensure!(matches!(version_number, 0x11 | 0x14),
++        "unsupported header version {version_number}");
++    let size_of_body = c.u64()?;
++    let end_of_body_pos = c.u64()?;
++    let size_of_footer = c.u64()?;
++    if version_number == 0x14 {
++        c.u32()?;
++    }
++    let end_of_footer_pos = c.u64()?;
++    let compression = if version_number == 0x14 {
++        let body = raw.get(end_of_header_pos as usize..).context("invalid body offset")?;
++        if body.starts_with(&[0xfd, b'7', b'z', b'X', b'Z', 0]) {
++            Compression::Xz
++        } else {
++            ensure!(body.starts_with(&[0x78]), "unrecognized body signature");
++            Compression::Zlib
++        }
++    } else {
++        match compression_field {
+             0 => Compression::Zlib,
+             1 => Compression::Xz,
+             t => bail!("unknown compression type {t}"),
+         }
+-    } else {
+-        Compression::Zlib
+     };
+-    let size_of_header = c.i16()?;
+-    let end_of_header_pos = c.i16()?;
+-    let creator = c.c_str()?.unwrap_or_default();
+-    // Only version 17 carries 64-bit section bounds; every Cyclone II file is 17.
+-    ensure!(version_number == 0x11, "unsupported header version {version_number}");
+     Ok(Header {
+         version_number,
+         compression_level,
+@@ -89,13 +106,14 @@ fn parse_header(raw: &[u8]) -> Result<Header> {
+         size_of_header,
+         end_of_header_pos,
+         creator,
+-        size_of_body: c.u64()?,
+-        end_of_body_pos: c.u64()?,
+-        size_of_footer: c.u64()?,
+-        end_of_footer_pos: c.u64()?,
++        size_of_body,
++        end_of_body_pos,
++        size_of_footer,
++        end_of_footer_pos,
+     })
+ }
+ 
++
+ fn decompress(kind: Compression, src: &[u8], expect: u64) -> Result<Vec<u8>> {
+     let mut out = Vec::with_capacity(expect as usize);
+     match kind {
+diff --git a/tools/ddb/src/icname.rs b/tools/ddb/src/icname.rs
+index 1fd694d..ff03b6f 100644
+--- a/tools/ddb/src/icname.rs
++++ b/tools/ddb/src/icname.rs
+@@ -30,7 +30,9 @@ fn map(c: &mut Cursor) -> Result<Vec<(u32, String)>> {
+ 
+ pub fn parse(body: &[u8]) -> Result<IcNames> {
+     let mut c = Cursor::new(body);
+-    c.ptr()?.expect_new()?;
++    let root = c.i32()?;
++    // 13.1 uses an explicit +4 root marker.
++    ensure!(root < 0 || root == 4, "invalid interconnect names root: {root:#x}");
+     let names = map(&mut c)?;
+     let sch_names = map(&mut c)?;
+     ensure!(c.is_empty(), "{} trailing bytes", c.remaining());
+diff --git a/tools/ddb/src/main.rs b/tools/ddb/src/main.rs
+index c38cc3b..d499d34 100644
+--- a/tools/ddb/src/main.rs
++++ b/tools/ddb/src/main.rs
+@@ -13,6 +13,9 @@ fn usage() -> ! {
+   ddb routing-stats <routing.ddb>
+   ddb routing-canon <routing.ddb>     canonical text, see verify/README.md
+   ddb asm-canon <asm.ddb>
++  ddb asm-stats <asm.ddb>             verify and count all node/edge/bit records
++  ddb icname-stats <icname.ddb>       verify and count interconnect names
++  ddb asmdb-v20-json <asmdb.ddb>      Quartus 13.1 mux, arch group and block tables as JSON
+   ddb asmdb-canon <asmdb.ddb>         mux/arch-group/block summary, see verify/README.md
+   ddb pins <devinfo> <die> <package>  package pin -> pad -> IOE x,y,z as CSV
+                                       (e.g. magellan4 fbga672)
+@@ -73,12 +76,30 @@ fn main() -> Result<()> {
+                 writeln!(o)?;
+             }
+         }
++        ("asmdb-v20-json", [f]) => {
++            let d = container::Ddb::open(&PathBuf::from(f))?;
++            let db = asmdb::parse_v20(&d.body, &d.footer)?;
++            serde_json::to_writer(std::io::stdout().lock(), &serde_json::json!({
++                "base": db.base, "heterogeneous": db.heterogeneous, "forced_bits": db.forced_bits
++            }))?;
++        }
++        ("asmdb-v20-stats", [f]) => {
++            let d = container::Ddb::open(&PathBuf::from(f))?;
++            let db = asmdb::parse_v20(&d.body, &d.footer)?;
++            println!("body bytes={}, flat bits={}, arch groups={}, muxes={}, heterogeneous muxes={}, block infos={}, forced bits={}",
++                d.body.len(), db.base.num_bits, db.base.arch_groups.len(), db.base.muxes.len(),
++                db.heterogeneous.len(), db.base.block_infos.len(), db.forced_bits.len());
++        }
+         ("asmdb-canon", [f]) => {
+             // Mux bit lists in id order, then arch groups, then block infos,
+             // for diffing against verify/asmdb_canon.py | asmdb_semantic.py.
+             use std::io::Write;
+             let d = container::Ddb::open(&PathBuf::from(f))?;
+-            let db = asmdb::parse(&d.body)?;
++            let db = if d.header.version_number == 0x14 {
++                asmdb::parse_v20(&d.body, &d.footer)?.base
++            } else {
++                asmdb::parse(&d.body)?
++            };
+             let mut o = std::io::BufWriter::new(std::io::stdout().lock());
+             for m in &db.muxes {
+                 write!(o, "M")?;
+@@ -103,7 +124,11 @@ fn main() -> Result<()> {
+             // Whole asmdb as one JSON document, for exploration scripts.
+             use serde_json::json;
+             let d = container::Ddb::open(&PathBuf::from(f))?;
+-            let db = asmdb::parse(&d.body)?;
++            let db = if d.header.version_number == 0x14 {
++                asmdb::parse_v20(&d.body, &d.footer)?.base
++            } else {
++                asmdb::parse(&d.body)?
++            };
+             let id = |m: &Option<asmdb::MuxId>| m.map(|m| m.0);
+             let muxes: Vec<_> = db.muxes.iter().map(|m| json!({"bits": m.bits, "kind": format!("{:?}", m.kind)})).collect();
+             let groups: Vec<_> = db
+@@ -128,6 +153,21 @@ fn main() -> Result<()> {
+             println!("{}", json!({"muxes": muxes, "groups": groups, "blocks": blocks, "block_info_map": db.block_info_map,
+                 "default_bits": db.default_bits, "default_mux_settings": db.default_mux_settings, "default_bit_calcs": db.default_bit_calcs}));
+         }
++        ("icname-stats", [f]) => {
++            let d = container::Ddb::open(&PathBuf::from(f))?;
++            let names = ddb::icname::parse(&d.body)?;
++            let ids = names.names.iter().map(|(id, _)| id);
++            let schematic_ids = names.sch_names.iter().map(|(id, _)| id);
++            anyhow::ensure!(ids.eq(schematic_ids), "interconnect name IDs differ");
++            println!("names={}, body bytes={}", names.names.len(), d.body.len());
++        }
++        ("asm-stats", [f]) => {
++            let d = container::Ddb::open(&PathBuf::from(f))?;
++            let nodes = asm::parse(&d.body)?;
++            let groups: usize = nodes.iter().map(|node| node.start_bit_index.len()).sum();
++            let bits: usize = nodes.iter().map(|node| node.bits.len()).sum();
++            println!("nodes={}, bit groups={}, bits={}, body bytes={}", nodes.len(), groups, bits, d.body.len());
++        }
+         ("asm-canon", [f]) => {
+             use std::io::Write;
+             let d = container::Ddb::open(&PathBuf::from(f))?;
+diff --git a/tools/ddb/src/routing.rs b/tools/ddb/src/routing.rs
+index aa5eed0..1ad89f3 100644
+--- a/tools/ddb/src/routing.rs
++++ b/tools/ddb/src/routing.rs
+@@ -29,6 +29,22 @@ impl PtrTable {
+         // id 0 is the null pointer.
+         PtrTable { next: 1, last: 0 }
+     }
++    fn resolve_v20(&mut self, c: &mut Cursor) -> Result<u32> {
++        let p = c.i32()?;
++        ensure!(p != 0 && p & 1 == 0, "unexpected template pointer {p:#x}");
++        if p & 2 != 0 {
++            self.last = self.last.wrapping_add((p >> 2) as u32);
++            ensure!(self.last > 0 && self.last < self.next,
++                "template reference {} outside 1..{}", self.last, self.next);
++            Ok(self.last)
++        } else {
++            ensure!(p == 12, "invalid template class pointer {p:#x}");
++            let id = self.next;
++            self.next += 1;
++            Ok(id)
++        }
++    }
++
+     fn resolve(&mut self, p: Ptr) -> Result<u32> {
+         let id = match p {
+             Ptr::Null => anyhow::bail!("unexpected null template"),
+@@ -46,7 +62,9 @@ impl PtrTable {
+ 
+ pub fn parse(body: &[u8]) -> Result<Routing> {
+     let mut c = Cursor::new(body);
+-    c.ptr()?.expect_new()?; // the DYGR_ROUTE_INFO_BODY itself
++    let root = c.i32()?;
++    let v20 = root == 4;
++    ensure!(matches!(root, -1 | 4), "unexpected routing root pointer {root}");
+ 
+     // Delta fields are relative to the same field of the previously
+     // serialized object of the class (`xfr_*_delta`, reference offset at
+@@ -59,14 +77,14 @@ pub fn parse(body: &[u8]) -> Result<Routing> {
+         x = x.wrapping_add(c.i16()?);
+         y = y.wrapping_add(c.i16()?);
+         base = base.wrapping_add(c.u32()?);
+-        let id = tbl.resolve(c.ptr()?)?;
++        let id = if v20 { tbl.resolve_v20(&mut c)? } else { tbl.resolve(c.ptr()?)? };
+         elements.push(Element { x, y, fanout_edge_base: base, template: id - 1 });
+     }
+ 
+     // m_route_element_templates: the templates not referenced from any element.
+     let nt = c.i32()? as usize;
+     for _ in 0..nt {
+-        tbl.resolve(c.ptr()?)?;
++        if v20 { tbl.resolve_v20(&mut c)?; } else { tbl.resolve(c.ptr()?)?; }
+     }
+     let num_templates = (tbl.next - 1) as usize;
+     let after_vectors = c.pos();
+@@ -76,10 +94,10 @@ pub fn parse(body: &[u8]) -> Result<Routing> {
+     // schema is not decoded yet, so locate the template bodies instead:
+     // they are the last objects in the body and must parse to exactly the
+     // end with exactly `num_templates` records.
+-    let start = find_template_start(body, after_vectors, num_templates)
++    let start = find_template_start(body, after_vectors, num_templates, v20)
+         .context("could not locate DYGR_ROUTE_ELEMENT_TEMPLATE bodies")?;
+     let mut c = Cursor::new(&body[start..]);
+-    let templates = parse_templates(&mut c, num_templates)?;
++    let templates = parse_templates(&mut c, num_templates, v20)?;
+     ensure!(c.is_empty(), "templates did not end at end of body");
+     Ok(Routing { elements, templates })
+ }
+@@ -89,7 +107,7 @@ pub fn parse(body: &[u8]) -> Result<Routing> {
+ /// elements against the previous element. Restarting each vector from 0
+ /// reproduces the Quartus trace exactly for magellan4, whether or not
+ /// element 0 really chains to the previous template like ASM vectors do.
+-fn parse_templates(c: &mut Cursor, n: usize) -> Result<Vec<Template>> {
++fn parse_templates(c: &mut Cursor, n: usize, v20: bool) -> Result<Vec<Template>> {
+     let mut out = Vec::with_capacity(n);
+     let mut prev = Template::default();
+     for _ in 0..n {
+@@ -105,11 +123,15 @@ fn parse_templates(c: &mut Cursor, n: usize) -> Result<Vec<Template>> {
+             direction: prev.direction.wrapping_add(c.i8()?),
+             ..Default::default()
+         };
+-        let k = c.i32()?;
++        if v20 {
++            t.metal_layer &= 0xf;
++            t.direction &= 0xf;
++        }
++        let k = if v20 { i32::from(c.u16()?) } else { c.i32()? };
+         ensure!((0..=4096).contains(&k), "implausible fanout count {k}");
+         let mut acc = 0i32;
+         t.fanout_offsets = (0..k).map(|_| c.i32().map(|d| { acc = acc.wrapping_add(d); acc })).collect::<Result<_>>()?;
+-        let k2 = c.i32()?;
++        let k2 = if v20 { i32::from(c.u16()?) } else { c.i32()? };
+         ensure!(k2 == k, "fanout_to_positions length {k2} != fanout count {k}");
+         let mut acc = 0i16;
+         t.fanout_to_positions = (0..k2).map(|_| c.i16().map(|d| { acc = acc.wrapping_add(d); acc })).collect::<Result<_>>()?;
+@@ -123,18 +145,18 @@ fn parse_templates(c: &mut Cursor, n: usize) -> Result<Vec<Template>> {
+ /// Each template is 17 bytes of scalars plus two length-prefixed arrays, so
+ /// a wrong start offset almost always fails within a few records; the
+ /// count + exact-end requirement rules out late starts that happen to sync.
+-fn find_template_start(body: &[u8], from: usize, n: usize) -> Option<usize> {
++fn find_template_start(body: &[u8], from: usize, n: usize, v20: bool) -> Option<usize> {
+     // Every template is at least 25 bytes, which bounds the search window.
+-    let latest = body.len().checked_sub(n * 25)?;
++    let latest = body.len().checked_sub(n * if v20 { 17 } else { 25 })?;
+     (from..=latest).find(|&s| {
+         let mut c = Cursor::new(&body[s..]);
+-        parse_templates_quiet(&mut c, n) && c.is_empty()
++        parse_templates_quiet(&mut c, n, v20) && c.is_empty()
+     })
+ }
+ 
+-fn parse_templates_quiet(c: &mut Cursor, n: usize) -> bool {
++fn parse_templates_quiet(c: &mut Cursor, n: usize, v20: bool) -> bool {
+     (|| -> Result<()> {
+-        parse_templates(c, n)?;
++        parse_templates(c, n, v20)?;
+         Ok(())
+     })()
+     .is_ok()
