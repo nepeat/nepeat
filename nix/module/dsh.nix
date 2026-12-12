@@ -18,7 +18,8 @@
 #     and every profile then has to be able to import it
 #   - dsh-tui-ov-status (../package/dsh-tui-ov-status): the shared statusline's
 #     OpenViking segment as dsh-TUI footer fields
-# and defaults dsh-TUI's companion skin to whaleGirl (~/.dsh-tui/settings.json).
+# defaults dsh-TUI's companion skin to whaleGirl (~/.dsh-tui/settings.json),
+# and marks its first-run onboarding done (~/.dsh-tui/onboarding.json).
 #
 # dsh-TUI's version comes from the dsh-tui-src flake input. It pins its dsh
 # peers to exact releases, so evaluation warns when llm-agents' dsh isn't in
@@ -105,6 +106,15 @@ let
         else
           rm -f "$tmp"
         fi
+      fi
+
+      # The provider, model and skin are seeded above, so skip dsh-TUI's
+      # first-run onboarding screen. Only writes when it isn't already done;
+      # a newer onboarding version upstream still shows once.
+      onboarding="$HOME/.dsh-tui/onboarding.json"
+      if ! jq -e '.completed == true' "$onboarding" > /dev/null 2>&1; then
+        mkdir -p "$HOME/.dsh-tui"
+        jq -n '{completed: true, version: 1}' > "$onboarding"
       fi
 
       # A key saved with /provider outranks the environment, so a missing one
