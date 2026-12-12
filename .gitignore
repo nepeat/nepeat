@@ -111,3 +111,12 @@ private_projects/
 
 # temp
 /tmp/
+
+# Vendor firmware and its extracted parts stay out of git (hashes and notes are tracked)
+/firmware/cisco-room/[0-9]*/
+/firmware/cisco-room/boot-blobs/quad-camera/
+/firmware/cisco-room/boot-blobs/room-kit/
+/firmware/eqam-420b/1.1.13/*.bin
+/firmware/eqam-420b/1.1.13/*.rbf
+/ai_re/devices/datacard-cr805/firmware/
+/ai_re/devices/datacard-cr805/analysis/
