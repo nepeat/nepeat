@@ -25,6 +25,8 @@ nixos/
     nvidia.nix                cuda + open kernel module
     iscsi-ibft.nix            attach the root LUN from iBFT (stage-1 systemd unit)
     iscsi-xfs.nix             disko: ESP + XFS root on that LUN
+    kexec-reboot.nix          `kexec_reboot`: kexec into the system profile, skipping firmware
+    initrd-ssh-host-keys.nix  generate missing boot.initrd.network.ssh.hostKeys before bootloader install
     remote-builders.nix       offload builds to 10g.warc.zip / dreamflasher
     vault-agent.nix           AppRole vault-agent (verbatim from the megarepo)
   module/cs8210/              CS8210-32X hardware profile (kernel, DTS, al_eth, U-Boot menu, fan + tools)

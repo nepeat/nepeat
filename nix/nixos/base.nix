@@ -121,5 +121,7 @@
   imports = [
     ./module/remote-builders.nix
     ./module/remote-builder-host.nix
+    ./module/kexec-reboot.nix
+    ./module/initrd-ssh-host-keys.nix
   ];
 }
