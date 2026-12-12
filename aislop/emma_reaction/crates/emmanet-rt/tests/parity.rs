@@ -300,6 +300,30 @@ fn parity() -> Result<()> {
             }
         }
     }
+    // A shorter duration can arrive while the first batch is already on the GPU.
+    // Buffered frames from the old window must never reach the drawing callback.
+    let shortened = std::sync::atomic::AtomicBool::new(false);
+    let mut seen = vec![];
+    let trimmed = m.annotate_window(
+        &src,
+        &out.with_file_name("parity_shortened.mp4"),
+        false,
+        0.0,
+        &|| {
+            if shortened.load(std::sync::atomic::Ordering::Relaxed) {
+                0.0
+            } else {
+                f64::INFINITY
+            }
+        },
+        |k, _, _| {
+            seen.push(k);
+            shortened.store(true, std::sync::atomic::Ordering::Relaxed);
+        },
+    )?;
+    assert_eq!(seen, [0]);
+    assert_eq!(trimmed.frames, 1);
+
     let report = json!({
         "device": m.device().to_string(),
         "detector": m.det.path.display().to_string(),

@@ -176,13 +176,20 @@ pub fn paint_masks(img: &mut Rgb, masks: &[(&[bool], Colour)], d: &Drawing) {
         masks.iter().map(|(m, _)| bbox(m, w)).collect();
     for ((m, c), b) in masks.iter().zip(&boxes) {
         let Some((x0, y0, x1, y1)) = *b else { continue };
+        // The wash depends only on the channel byte and the mask colour.
+        let wash = c.map(|ck| {
+            std::array::from_fn::<_, 256, _>(|v| {
+                ((1.0 - d.wash) * v as f64 + d.wash * ck as f64) as u8
+            })
+        });
         for y in y0..=y1 {
-            for x in x0..=x1 {
-                let i = y * w + x;
-                if m[i] {
-                    for (px, &ck) in img.data[i * 3..i * 3 + 3].iter_mut().zip(c) {
-                        let v = (1.0 - d.wash) * *px as f64 + d.wash * ck as f64;
-                        *px = v as u8; // numpy astype(uint8) truncates
+            let start = y * w + x0;
+            let end = y * w + x1 + 1;
+            let pixels = img.data[start * 3..end * 3].as_chunks_mut::<3>().0;
+            for (px, &covered) in pixels.iter_mut().zip(&m[start..end]) {
+                if covered {
+                    for (channel, table) in px.iter_mut().zip(&wash) {
+                        *channel = table[*channel as usize];
                     }
                 }
             }
@@ -207,6 +214,17 @@ pub fn paint_masks(img: &mut Rgb, masks: &[(&[bool], Colour)], d: &Drawing) {
     // outline coverage in the union box; the strongest mask's colour wins
     let mut cov = vec![0f32; bw * bh];
     let mut col = vec![[0u8; 3]; bw * bh];
+    let radius = reach as i64;
+    let mut stencil = Vec::new();
+    for dy in -radius..=radius {
+        for dx in -radius..=radius {
+            let dist = ((dx * dx + dy * dy) as f64).sqrt();
+            let a = (r + 0.5 - dist).clamp(0.0, 1.0) as f32;
+            if a > 0.0 {
+                stencil.push((dx, dy, a));
+            }
+        }
+    }
     for ((m, c), b) in masks.iter().zip(&boxes) {
         let Some((x0, y0, x1, y1)) = *b else { continue };
         let filled = fill_holes_in(m, w, (x0, y0, x1, y1));
@@ -221,21 +239,15 @@ pub fn paint_masks(img: &mut Rgb, masks: &[(&[bool], Colour)], d: &Drawing) {
                 }
                 // boundary pixel (x, y) in frame coordinates
                 let (x, y) = (x0 + fx - 1, y0 + fy - 1);
-                let r_i = reach as i64;
-                for dy in -r_i..=r_i {
-                    for dx in -r_i..=r_i {
-                        let (qx, qy) = (x as i64 + dx, y as i64 + dy);
-                        if qx < ox0 as i64 || qy < oy0 as i64 || qx > ox1 as i64 || qy > oy1 as i64
-                        {
-                            continue;
-                        }
-                        let dist = ((dx * dx + dy * dy) as f64).sqrt();
-                        let a = (r + 0.5 - dist).clamp(0.0, 1.0) as f32;
-                        let j = (qy as usize - oy0) * bw + (qx as usize - ox0);
-                        if a > cov[j] {
-                            cov[j] = a;
-                            col[j] = *c;
-                        }
+                for &(dx, dy, a) in &stencil {
+                    let (qx, qy) = (x as i64 + dx, y as i64 + dy);
+                    if qx < ox0 as i64 || qy < oy0 as i64 || qx > ox1 as i64 || qy > oy1 as i64 {
+                        continue;
+                    }
+                    let j = (qy as usize - oy0) * bw + (qx as usize - ox0);
+                    if a > cov[j] {
+                        cov[j] = a;
+                        col[j] = *c;
                     }
                 }
             }
@@ -279,49 +291,41 @@ fn fill_holes_in(
     (x0, y0, x1, y1): (usize, usize, usize, usize),
 ) -> Vec<bool> {
     let (fw, fh) = (x1 - x0 + 3, y1 - y0 + 3);
-    let mut local = vec![false; fw * fh];
+    // 0 = unvisited background, 1 = mask, 2 = outside. The empty border connects
+    // every exterior region, so a single four-connected flood from (0, 0) suffices.
+    let mut local = vec![0u8; fw * fh];
     for y in y0..=y1 {
-        for x in x0..=x1 {
-            local[(y - y0 + 1) * fw + (x - x0 + 1)] = m[y * w + x];
+        let start = (y - y0 + 1) * fw + 1;
+        for (dst, &on) in local[start..start + fw - 2]
+            .iter_mut()
+            .zip(&m[y * w + x0..=y * w + x1])
+        {
+            *dst = u8::from(on);
         }
     }
-    fill_holes(&local, fw, fh)
-}
-
-// RETR_EXTERNAL ignores holes: everything the outside background cannot reach is inside.
-fn fill_holes(m: &[bool], w: usize, h: usize) -> Vec<bool> {
-    let mut outside = vec![false; w * h];
-    let mut stack: Vec<usize> = vec![];
-    let push = |i: usize, outside: &mut Vec<bool>, stack: &mut Vec<usize>| {
-        if !m[i] && !outside[i] {
-            outside[i] = true;
-            stack.push(i);
+    let mut seeds = vec![(0, 0)];
+    while let Some((x, y)) = seeds.pop() {
+        let row = &mut local[y * fw..(y + 1) * fw];
+        if row[x] != 0 {
+            continue;
         }
-    };
-    for x in 0..w {
-        push(x, &mut outside, &mut stack);
-        push((h - 1) * w + x, &mut outside, &mut stack);
-    }
-    for y in 0..h {
-        push(y * w, &mut outside, &mut stack);
-        push(y * w + w - 1, &mut outside, &mut stack);
-    }
-    while let Some(i) = stack.pop() {
-        let (x, y) = (i % w, i / w);
-        if x > 0 {
-            push(i - 1, &mut outside, &mut stack);
-        }
-        if x + 1 < w {
-            push(i + 1, &mut outside, &mut stack);
-        }
-        if y > 0 {
-            push(i - w, &mut outside, &mut stack);
-        }
-        if y + 1 < h {
-            push(i + w, &mut outside, &mut stack);
+        let left = row[..x].iter().rposition(|&v| v != 0).map_or(0, |j| j + 1);
+        let end = x + row[x..].iter().position(|&v| v != 0).unwrap_or(fw - x);
+        row[left..end].fill(2);
+        for ny in [y.checked_sub(1), (y + 1 < fh).then_some(y + 1)]
+            .into_iter()
+            .flatten()
+        {
+            let mut in_run = false;
+            for (i, &v) in local[ny * fw + left..ny * fw + end].iter().enumerate() {
+                if v == 0 && !in_run {
+                    seeds.push((left + i, ny));
+                }
+                in_run = v == 0;
+            }
         }
     }
-    outside.iter().map(|o| !o).collect()
+    local.into_iter().map(|v| v != 2).collect()
 }
 
 #[cfg(test)]
@@ -333,9 +337,21 @@ mod tests {
         // 5x5 ring
         let mut m = vec![true; 25];
         m[12] = false;
-        assert!(fill_holes(&m, 5, 5).iter().all(|&v| v));
+        assert_eq!(
+            fill_holes_in(&m, 5, (0, 0, 4, 4))
+                .iter()
+                .filter(|&&v| v)
+                .count(),
+            25
+        );
         let mut empty = vec![false; 25];
         empty[0] = true;
-        assert_eq!(fill_holes(&empty, 5, 5).iter().filter(|&&v| v).count(), 1);
+        assert_eq!(
+            fill_holes_in(&empty, 5, (0, 0, 4, 4))
+                .iter()
+                .filter(|&&v| v)
+                .count(),
+            1
+        );
     }
 }

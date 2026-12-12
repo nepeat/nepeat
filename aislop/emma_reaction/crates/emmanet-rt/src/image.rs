@@ -66,25 +66,25 @@ fn sat_short(v: f32) -> i32 {
 }
 
 // Per destination index: source index and the two fixed-point weights (cv::resize, INTER_LINEAR).
-fn linear_taps(src: usize, dst: usize) -> Vec<(usize, i32, i32)> {
-    let scale = src as f64 / dst as f64;
+type Tap = (usize, usize, i32, i32);
+
+fn linear_taps(src: usize, dst: usize, rows: bool) -> Vec<Tap> {
+    let scale = 1.0 / (dst as f64 / src as f64);
     (0..dst)
         .map(|d| {
             let mut f = ((d as f64 + 0.5) * scale - 0.5) as f32;
             let mut s = f.floor() as i64;
             f -= s as f32;
-            if s < 0 {
-                s = 0;
+            let last = src as i64 - 1;
+            // OpenCV clamps horizontal fractions. Vertically it clamps each row index
+            // and retains the weights, which affects rounding at upscaled borders.
+            if !rows && (s < 0 || s >= last) {
+                s = s.clamp(0, last);
                 f = 0.0;
             }
-            if s + 1 >= src as i64 {
-                s = s.min(src as i64 - 1);
-                if s >= src as i64 - 1 {
-                    f = 0.0;
-                }
-            }
             (
-                s as usize,
+                s.clamp(0, last) as usize,
+                (s + 1).clamp(0, last) as usize,
                 sat_short((1.0 - f) * COEF_SCALE),
                 sat_short(f * COEF_SCALE),
             )
@@ -95,31 +95,37 @@ fn linear_taps(src: usize, dst: usize) -> Vec<(usize, i32, i32)> {
 /// `cv2.resize(img, (width, height), interpolation=cv2.INTER_LINEAR)` on uint8: OpenCV's
 /// fixed-point weights and its vectorised vertical pass. Output rows are split over threads.
 pub fn resize_linear(src: &Rgb, width: usize, height: usize) -> Rgb {
-    if src.width == width && src.height == height {
-        return src.clone();
-    }
-    let xs = linear_taps(src.width, width);
-    let ys = linear_taps(src.height, height);
     let threads = std::thread::available_parallelism()
         .map_or(4, |n| n.get())
         .min(8);
-    let band = height.div_ceil(threads).max(16);
-    let parts: Vec<Vec<u8>> = std::thread::scope(|sc| {
-        let jobs: Vec<_> = ys
-            .chunks(band)
-            .map(|chunk| sc.spawn(|| linear_rows(src, &xs, chunk)))
-            .collect();
-        jobs.into_iter()
-            .map(|j| j.join().unwrap_or_default())
-            .collect()
-    });
-    let mut data = Vec::with_capacity(width * height * 3);
-    for p in parts {
-        data.extend(p);
+    resize_linear_with_threads(src, width, height, threads)
+}
+
+/// For callers which already distribute images across worker threads.
+pub fn resize_linear_serial(src: &Rgb, width: usize, height: usize) -> Rgb {
+    resize_linear_with_threads(src, width, height, 1)
+}
+
+fn resize_linear_with_threads(src: &Rgb, width: usize, height: usize, threads: usize) -> Rgb {
+    if src.width == width && src.height == height {
+        return src.clone();
     }
-    if data.len() != width * height * 3 {
-        // a band thread panicked: redo serially rather than return a short image
-        data = linear_rows(src, &xs, &ys);
+    let xs = linear_taps(src.width, width, false);
+    let ys = linear_taps(src.height, height, true);
+    let band = height.div_ceil(threads).max(16);
+    let mut data = vec![0; width * height * 3];
+    if band >= height {
+        linear_rows(src, &xs, &ys, &mut data);
+    } else {
+        std::thread::scope(|sc| {
+            for (rows, out) in ys
+                .chunks(band)
+                .zip(data.chunks_mut((width * 3 * band).max(1)))
+            {
+                let xs = &xs;
+                sc.spawn(move || linear_rows(src, xs, rows, out));
+            }
+        });
     }
     Rgb {
         width,
@@ -128,39 +134,35 @@ pub fn resize_linear(src: &Rgb, width: usize, height: usize) -> Rgb {
     }
 }
 
-fn linear_rows(src: &Rgb, xs: &[(usize, i32, i32)], ys: &[(usize, i32, i32)]) -> Vec<u8> {
-    let width = xs.len();
-    // horizontal pass of every source row the vertical pass needs, kept as i32
-    let mut rows: std::collections::HashMap<usize, Vec<i32>> = std::collections::HashMap::new();
-    let mut data = Vec::with_capacity(width * ys.len() * 3);
-    for &(sy, b0, b1) in ys {
-        let ny = (sy + 1).min(src.height - 1);
+fn linear_rows(src: &Rgb, xs: &[Tap], ys: &[Tap], out: &mut [u8]) {
+    let stride = xs.len() * 3;
+    // Adjacent source rows occupy different slots. Keep only the two horizontal
+    // sums needed by the vertical pass and reuse their allocations across the band.
+    let mut rows = [vec![0i32; stride], vec![0i32; stride]];
+    let mut cached = [None; 2];
+    for (&(sy, ny, b0, b1), dest) in ys.iter().zip(out.chunks_exact_mut(stride)) {
         for y in [sy, ny] {
-            rows.entry(y).or_insert_with(|| {
-                let line = &src.data[y * src.width * 3..(y + 1) * src.width * 3];
-                let mut out = Vec::with_capacity(width * 3);
-                for &(sx, a0, a1) in xs {
-                    let nx = (sx + 1).min(src.width - 1);
-                    for c in 0..3 {
-                        out.push(line[sx * 3 + c] as i32 * a0 + line[nx * 3 + c] as i32 * a1);
-                    }
+            let slot = y % 2;
+            if cached[slot] == Some(y) {
+                continue;
+            }
+            let line = &src.data[y * src.width * 3..(y + 1) * src.width * 3];
+            for (&(sx, nx, a0, a1), pixel) in xs.iter().zip(rows[slot].as_chunks_mut::<3>().0) {
+                for c in 0..3 {
+                    pixel[c] = line[sx * 3 + c] as i32 * a0 + line[nx * 3 + c] as i32 * a1;
                 }
-                out
-            });
+            }
+            cached[slot] = Some(y);
         }
-        let (Some(r0), Some(r1)) = (rows.get(&sy), rows.get(&ny)) else {
-            continue;
-        };
-        // OpenCV's vectorised VResizeLinear (what x86 builds run): rows pre-shifted by 4,
-        // 16-bit high multiplies, +2 >> 2
-        for i in 0..width * 3 {
-            let a = ((r0[i] >> 4).clamp(i16::MIN as i32, i16::MAX as i32) * b0) >> 16;
-            let b = ((r1[i] >> 4).clamp(i16::MIN as i32, i16::MAX as i32) * b1) >> 16;
+        // OpenCV's vectorised VResizeLinear: rows pre-shifted by 4,
+        // 16-bit high multiplies, +2 >> 2.
+        for ((d, &upper), &lower) in dest.iter_mut().zip(&rows[sy % 2]).zip(&rows[ny % 2]) {
+            let a = ((upper >> 4).clamp(i16::MIN as i32, i16::MAX as i32) * b0) >> 16;
+            let b = ((lower >> 4).clamp(i16::MIN as i32, i16::MAX as i32) * b1) >> 16;
             let v = (a + b).clamp(i16::MIN as i32, i16::MAX as i32);
-            data.push(((v + 2) >> 2).clamp(0, 255) as u8);
+            *d = ((v + 2) >> 2).clamp(0, 255) as u8;
         }
     }
-    data
 }
 
 // ---------------------------------------------------------------- PIL BICUBIC (antialiased)
@@ -377,6 +379,9 @@ pub fn letterbox(
     );
     let resized = resize_linear(src, p.width, p.height);
     let (w, h) = (p.width + left + right, p.height + top + bottom);
+    if (w, h) == (p.width, p.height) {
+        return (resized, p);
+    }
     let mut out = Rgb::filled(w, h, pad);
     for y in 0..p.height {
         let dst = ((y + top) * w + left) * 3;
@@ -393,6 +398,19 @@ pub fn push_chw(out: &mut Vec<f32>, img: &Rgb, div: f32, mean: [f32; 3], std: [f
     out.resize(start + n * 3, 0.0);
     let (r, rest) = out[start..].split_at_mut(n);
     let (g, b) = rest.split_at_mut(n);
+    // Identity crops are already prepared in parallel. A byte lookup avoids spawning
+    // three more threads per crop while preserving the original float32 arithmetic.
+    if n <= 256 * 256 {
+        let tables = std::array::from_fn::<_, 3, _>(|c| {
+            std::array::from_fn::<_, 256, _>(|v| (v as f32 / div - mean[c]) / std[c])
+        });
+        for (((r, g), b), p) in r.iter_mut().zip(g).zip(b).zip(img.data.as_chunks::<3>().0) {
+            *r = tables[0][p[0] as usize];
+            *g = tables[1][p[1] as usize];
+            *b = tables[2][p[2] as usize];
+        }
+        return;
+    }
     std::thread::scope(|sc| {
         for (c, plane) in [r, g, b].into_iter().enumerate() {
             sc.spawn(move || {
@@ -423,6 +441,19 @@ mod tests {
         ] {
             assert_eq!(pillow_vertical_first(w, h, 224, 224), v, "{w}x{h}");
         }
+    }
+
+    #[test]
+    fn upscale_matches_opencv_at_clamped_borders() {
+        let src = Rgb::new(3, 2, (0..18).map(|i| (i * 57) as u8).collect()).unwrap();
+        // cv2 4.13.0: resize(src, (5, 3), interpolation=INTER_LINEAR)
+        let expected = [
+            0, 57, 114, 68, 125, 80, 171, 228, 29, 120, 177, 131, 86, 143, 200, 1, 58, 115, 69,
+            126, 81, 172, 229, 30, 120, 177, 132, 87, 144, 201, 1, 58, 115, 69, 126, 81, 172, 229,
+            30, 121, 178, 133, 87, 144, 201,
+        ];
+        assert_eq!(resize_linear(&src, 5, 3).data, expected);
+        assert_eq!(resize_linear_serial(&src, 5, 3).data, expected);
     }
 
     #[test]

@@ -1,4 +1,9 @@
 #![forbid(unsafe_code)]
+mod delivery_history;
+mod feeds;
+use delivery_history::DeliveryHistory;
+use feeds::Feeds;
+
 use anyhow::{Context, Result, ensure};
 use axum::{
     Json, Router,
@@ -10,10 +15,16 @@ use chrono::{DateTime, Utc};
 use reqwest::multipart;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{collections::HashSet, env, path::PathBuf, sync::Arc, time::Duration};
-use tokio::sync::{Mutex, Semaphore};
+use std::{
+    collections::HashSet,
+    env,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+use tokio::sync::Semaphore;
 
-use live_emma_reaction::{clip, protect};
+use live_emma_reaction::clip;
 
 const MAX_WEBHOOK_BYTES: usize = 8 * 1024 * 1024;
 
@@ -31,11 +42,14 @@ struct Alarm {
 struct Trigger {
     key: String,
     event_id: Option<String>,
+    #[serde(default)]
+    device: Value,
 }
 /// Warm emmanet models for the debug clip (EMMA_DEBUG_MODELS). Loading starts at startup;
 /// a failure (no GPU, no ONNX Runtime, bad model dir) only disables the in-process drawing.
 struct DebugModels {
     dir: PathBuf,
+    buffer: PathBuf,
     cell: tokio::sync::OnceCell<Option<Arc<std::sync::Mutex<emmanet_rt::Models>>>>,
 }
 
@@ -44,6 +58,7 @@ impl DebugModels {
         self.cell
             .get_or_init(|| async {
                 let dir = self.dir.clone();
+                let buffer = self.buffer.clone();
                 let started = std::time::Instant::now();
                 let loaded = tokio::task::spawn_blocking(move || {
                     let opts = emmanet_rt::engine::Options::default();
@@ -62,7 +77,13 @@ impl DebugModels {
                             .filter(|d| !d.is_empty())
                             .map(PathBuf::from),
                     };
-                    emmanet_rt::Models::load_choice(&dir, None, &opts, &choice)
+                    emmanet_rt::Models::load_for_camera(
+                        &dir,
+                        None,
+                        &opts,
+                        &choice,
+                        clip::camera_size(&buffer),
+                    )
                 })
                 .await;
                 match loaded {
@@ -98,36 +119,29 @@ impl DebugModels {
 }
 
 struct App {
-    dir: PathBuf,
+    feeds: Feeds,
     limit: u64,
     url: String,
     refire: bool,
     max_post_ms: i64,
     extend_quality: u32,
+    debug_fps: Option<std::num::NonZeroU32>,
     debug: Option<String>,
     debug_models: Option<Arc<DebugModels>>,
     client: reqwest::Client,
     slots: Arc<Semaphore>,
     encoders: Semaphore,
-    sent: Mutex<HashSet<String>>,
+    sent: Arc<std::sync::Mutex<DeliveryHistory>>,
 }
 
-async fn deliver(app: &App, event: i64, protect_test: bool) -> Result<String> {
-    let clip = clip::prepare(&app.dir, event, app.max_post_ms).await?;
-    let shown = clip::Shown::new(&clip);
+async fn deliver(app: &App, dir: &Path, event: i64, protect_test: bool) -> Result<String> {
+    let clip = clip::prepare(dir, event, app.max_post_ms).await?;
+    let shown = clip::Shown::with_max_fps(&clip, app.debug_fps);
     let reaction = async {
-        let (bytes, shown_ms) = clip::encode(
-            &clip,
-            clip::Source::Segments,
-            app.limit,
-            app.extend_quality,
-            None,
-            &app.encoders,
-        )
-        .await?;
-        // the debug drawing stops at the length the reaction shows
-        shown.set(shown_ms);
-        let receipt = send(
+        let bytes =
+            clip::encode_reaction(&clip, app.limit, app.extend_quality, &shown, &app.encoders)
+                .await?;
+        send(
             app,
             event,
             protect_test,
@@ -135,39 +149,42 @@ async fn deliver(app: &App, event: i64, protect_test: bool) -> Result<String> {
             0x0066cc,
             bytes,
         )
-        .await?;
-        anyhow::Ok((receipt, shown_ms))
+        .await
     };
     // The debug drawing runs beside the reaction's encode; it is extra, so its
     // failure never costs the reaction.
-    let annotated = async {
+    let debug = async {
         let models = match &app.debug_models {
             Some(m) => m.get().await,
             None => None,
         };
-        match (models, &app.debug) {
-            (Some(models), _) => {
-                Some(clip::annotate_in_process(&clip, models, shown.clone()).await)
-            }
-            (None, Some(command)) => Some(clip::annotate(&clip, command).await),
-            (None, None) => None,
-        }
+        let (source, in_process) = match (models, &app.debug) {
+            (Some(models), _) => (
+                clip::annotate_in_process(&clip, models, shown.clone()).await?,
+                true,
+            ),
+            (None, Some(command)) => (clip::annotate(&clip, command).await?, false),
+            (None, None) => return Ok(None),
+        };
+        let (ms, plain_bytes) = shown.selected().await;
+        let (bytes, _) = clip::encode_debug(
+            &clip,
+            source,
+            app.limit,
+            app.extend_quality,
+            ms,
+            plain_bytes.filter(|_| in_process),
+            &app.encoders,
+        )
+        .await?;
+        anyhow::Ok(Some(bytes))
     };
-    let (reaction, annotated) = tokio::join!(reaction, annotated);
-    let (receipt, shown_ms) = reaction?;
-    if let Some(annotated) = annotated {
-        let debug = async {
-            let source = annotated?;
-            let (bytes, _) = clip::encode(
-                &clip,
-                source,
-                app.limit,
-                app.extend_quality,
-                Some(shown_ms),
-                &app.encoders,
-            )
-            .await?;
-            send(
+    // A plain failure cancels the wait for a duration. Debug failures are
+    // best effort, and its upload always follows the plain receipt.
+    let (receipt, debug) = tokio::try_join!(reaction, async { anyhow::Ok(debug.await) })?;
+    match debug {
+        Ok(Some(bytes)) => {
+            match send(
                 app,
                 event,
                 protect_test,
@@ -176,11 +193,13 @@ async fn deliver(app: &App, event: i64, protect_test: bool) -> Result<String> {
                 bytes,
             )
             .await
-        };
-        match debug.await {
-            Ok(id) => eprintln!("delivered debug message {id}"),
-            Err(e) => eprintln!("debug clip failed: {e:#}"),
+            {
+                Ok(id) => eprintln!("delivered debug message {id}"),
+                Err(e) => eprintln!("debug clip failed: {e:#}"),
+            }
         }
+        Ok(None) => (),
+        Err(e) => eprintln!("debug clip failed: {e:#}"),
     }
     Ok(receipt)
 }
@@ -249,106 +268,117 @@ async fn hook(
             return (err.status(), err.body_text());
         }
     };
-    let Some(t) = h
+    // A POST has one timestamp. Clip each matching camera once, even if more
+    // than one trigger describes the same sighting.
+    let mut cameras = HashSet::new();
+    let targets: Vec<_> = h
         .alarm
         .triggers
         .iter()
-        .find(|t| t.key.eq_ignore_ascii_case("animal") || t.key.eq_ignore_ascii_case("cat"))
-    else {
-        eprintln!(
-            "webhook skipped: no animal or cat trigger among {} triggers",
-            h.alarm.triggers.len()
-        );
+        .filter_map(|t| {
+            if !(t.key.eq_ignore_ascii_case("animal") || t.key.eq_ignore_ascii_case("cat")) {
+                return None;
+            }
+            let (mac, dir) = app.feeds.source(t.device.as_str())?;
+            cameras.insert(mac).then_some((mac, dir, t))
+        })
+        .collect();
+    if targets.is_empty() {
+        eprintln!("webhook skipped: no animal or cat trigger for a configured camera");
         return (StatusCode::NO_CONTENT, String::new());
-    };
+    }
     if !((clip::PRE_ROLL_MS + 1)..=Utc::now().timestamp_millis() + 3000).contains(&h.timestamp) {
         eprintln!("webhook rejected: invalid timestamp {}", h.timestamp);
         return (StatusCode::BAD_REQUEST, "invalid timestamp".into());
     }
-    let protect_test = t.event_id.as_deref() == Some("testEventId");
-    let dedupe_key = (!protect_test).then(|| {
-        t.event_id
-            .clone()
-            .unwrap_or_else(|| h.timestamp.to_string())
-    });
-    let mut seen = app.sent.lock().await;
-    if dedupe_key.as_ref().is_some_and(|key| seen.contains(key)) {
-        eprintln!("duplicate animal webhook at {}", h.timestamp);
-        return (StatusCode::OK, "already delivered or processing".into());
-    }
-    let Ok(permit) = app.slots.clone().try_acquire_owned() else {
-        eprintln!("webhook deferred: encoder busy");
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "encoder busy; retry".into(),
-        );
-    };
-    if seen.len() >= 4096 && app.slots.available_permits() == 7 {
-        seen.clear()
-    }
-    if let Some(key) = &dedupe_key {
-        seen.insert(key.clone());
-    }
-    drop(seen);
-    eprintln!(
-        "animal webhook accepted at {} (Protect test: {protect_test})",
-        h.timestamp
-    );
-    let wait_for_receipt = app.refire;
-    let job = tokio::spawn(async move {
-        let _permit = permit;
-        match deliver(&app, h.timestamp, protect_test).await {
-            Ok(receipt) => {
-                eprintln!("delivered message {receipt}");
-                (StatusCode::OK, receipt)
-            }
-            Err(e) => {
-                if let Some(key) = &dedupe_key {
-                    app.sent.lock().await.remove(key);
-                }
-                eprintln!("delivery failed: {e:#}");
-                (StatusCode::BAD_GATEWAY, "clip or delivery failed".into())
+    let mut jobs = Vec::new();
+    for (mac, dir, t) in targets {
+        match enqueue(&app, mac, dir, t, h.timestamp).await {
+            Ok(Some(job)) => jobs.push(job),
+            Ok(None) => (),
+            Err(()) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "encoder busy; retry".into(),
+                );
             }
         }
-    });
-    if wait_for_receipt {
-        job.await
-            .unwrap_or((StatusCode::INTERNAL_SERVER_ERROR, "worker stopped".into()))
-    } else {
-        (StatusCode::ACCEPTED, "processing".into())
     }
+    if jobs.is_empty() {
+        return (StatusCode::OK, "already delivered or processing".into());
+    }
+    if !app.refire {
+        return (StatusCode::ACCEPTED, "processing".into());
+    }
+
+    let mut receipts = Vec::new();
+    for job in jobs {
+        match job.await {
+            Ok(Ok(receipt)) => receipts.push(receipt),
+            Ok(Err(_)) => return (StatusCode::BAD_GATEWAY, "clip or delivery failed".into()),
+            Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "worker stopped".into()),
+        }
+    }
+    (StatusCode::OK, receipts.join("\n"))
+}
+
+async fn enqueue(
+    app: &Arc<App>,
+    camera: &str,
+    dir: &Path,
+    t: &Trigger,
+    timestamp: i64,
+) -> Result<Option<tokio::task::JoinHandle<Result<String>>>, ()> {
+    let protect_test = t.event_id.as_deref() == Some("testEventId");
+    let dedupe_key = (!protect_test).then(|| {
+        (
+            camera.to_owned(),
+            t.event_id.clone().unwrap_or_else(|| timestamp.to_string()),
+        )
+    });
+    let Some(reservation) =
+        DeliveryHistory::reserve(&app.sent, dedupe_key, &app.slots).map_err(|_| ())?
+    else {
+        return Ok(None);
+    };
+    eprintln!("animal webhook accepted for {camera} at {timestamp} (Protect test: {protect_test})");
+    let app = Arc::clone(app);
+    let dir = dir.to_owned();
+    Ok(Some(tokio::spawn(async move {
+        let result = deliver(&app, &dir, timestamp, protect_test).await;
+        match &result {
+            Ok(receipt) => {
+                reservation.complete();
+                eprintln!("delivered message {receipt}");
+            }
+            Err(e) => eprintln!("delivery failed: {e:#}"),
+        }
+        result
+    })))
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     dotenvy::dotenv().ok();
+    let webhook_var = match env::var("EMMA_DEPLOYMENT").as_deref() {
+        Ok("prod") => "DISCORD_WEBHOOK_PROD",
+        Ok("test") => "DISCORD_WEBHOOK_TEST",
+        Err(env::VarError::NotPresent) => "DISCORD_WEBHOOK",
+        _ => anyhow::bail!("EMMA_DEPLOYMENT must be prod or test"),
+    };
+    let url = env::var(webhook_var).with_context(|| format!("missing {webhook_var}"))?;
+    ensure!(!url.trim().is_empty(), "{webhook_var} is empty");
     let listen = env::var("EMMA_LISTEN").unwrap_or_else(|_| "127.0.0.1:8787".into());
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     let scratch = tempfile::tempdir()?;
-    let dir = match env::var("EMMA_BUFFER") {
-        Ok(path) => PathBuf::from(path),
-        Err(_) => {
-            let path = scratch.path().to_owned();
-            let dest = path.clone();
-            tokio::spawn(async move {
-                loop {
-                    if let Err(e) = protect::record(&dest).await {
-                        eprintln!("recorder: {e}")
-                    }
-                    // Discard timestamps from the previous stream before reconnecting.
-                    let _ = tokio::fs::remove_file(dest.join("live.m3u8")).await;
-                    tokio::time::sleep(Duration::from_secs(2)).await;
-                }
-            });
-            path
-        }
-    };
+    let feeds = Feeds::open(scratch.path())?;
+    let warmup_buffer = feeds.warmup_buffer().to_owned();
     let app = Arc::new(App {
-        dir,
+        feeds,
         limit: env::var("DISCORD_UPLOAD_BYTES")
             .unwrap_or_else(|_| "10485760".into())
             .parse()?,
-        url: env::var("DISCORD_WEBHOOK")?,
+        url,
         refire: env::var("EMMA_MODE").as_deref() == Ok("refire"),
         max_post_ms: env::var("EMMA_MAX_POST_MS")
             .unwrap_or_else(|_| "15000".into())
@@ -356,12 +386,19 @@ async fn main() -> Result<()> {
         extend_quality: env::var("EMMA_EXTEND_QUALITY")
             .unwrap_or_else(|_| "75".into())
             .parse()?,
+        debug_fps: std::num::NonZeroU32::new(
+            env::var("EMMA_DEBUG_FPS")
+                .unwrap_or_else(|_| "0".into())
+                .parse()
+                .context("EMMA_DEBUG_FPS must be a nonnegative integer")?,
+        ),
         debug: env::var("EMMA_DEBUG_CMD").ok().filter(|c| !c.is_empty()),
         debug_models: env::var_os("EMMA_DEBUG_MODELS")
             .filter(|d| !d.is_empty())
-            .map(|dir| {
+            .map(|models| {
                 Arc::new(DebugModels {
-                    dir: dir.into(),
+                    dir: models.into(),
+                    buffer: warmup_buffer,
                     cell: tokio::sync::OnceCell::new(),
                 })
             }),
@@ -370,7 +407,7 @@ async fn main() -> Result<()> {
             .build()?,
         slots: Arc::new(Semaphore::new(8)),
         encoders: Semaphore::new(2),
-        sent: Mutex::default(),
+        sent: Arc::default(),
     });
     if let Some(models) = app.debug_models.clone() {
         // load now so the first clip finds them warm

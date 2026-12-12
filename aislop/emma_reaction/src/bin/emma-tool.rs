@@ -206,7 +206,7 @@ async fn run_history(
         (None, (Some(user), Some(pass))) => Session::login(&client, &user, &pass).await?,
         _ => bail!("no Protect credentials"),
     };
-    let cam = protect::camera(&client).await?;
+    let cam = protect::camera(&client, mac).await?;
     let events: Vec<Event> = match &event {
         Some(id) => vec![
             session

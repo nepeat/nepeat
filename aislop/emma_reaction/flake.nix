@@ -39,6 +39,7 @@
               wrapProgram $out/bin/emmanet-rt --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.ffmpeg ]} \
                 --set-default ORT_DYLIB_PATH ${ortLib system}
               install -Dm644 ${./systemd/live-emma-reaction.service} $out/share/systemd/user/live-emma-reaction.service
+              install -Dm644 ${./systemd}/live-emma-reaction@.service $out/share/systemd/user/live-emma-reaction@.service
             '';
           };
         });

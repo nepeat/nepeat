@@ -1,0 +1,18 @@
+[
+  {"frame": 65, "xyxy": [2260.0, 1.6, 2360.0, 138.5], "det_conf": 0.7676, "emma_score": 0.957, "emma_score_smoothed": 0.9431},
+  {"frame": 70, "xyxy": [2224.0, 0.9, 2360.0, 153.0], "det_conf": 0.832, "emma_score": 0.9609, "emma_score_smoothed": 0.9502},
+  {"frame": 75, "xyxy": [2180.0, 0.5, 2364.0, 152.5], "det_conf": 0.8823, "emma_score": 0.9648, "emma_score_smoothed": 0.9534},
+  {"frame": 80, "xyxy": [2160.0, 1.0, 2344.0, 171.2], "det_conf": 0.873, "emma_score": 0.9648, "emma_score_smoothed": 0.9627},
+  {"frame": 85, "xyxy": [2146.0, 1.5, 2314.0, 211.8], "det_conf": 0.8765, "emma_score": 0.9648, "emma_score_smoothed": 0.964},
+  {"frame": 90, "xyxy": [2132.0, 0.8, 2300.0, 210.8], "det_conf": 0.8926, "emma_score": 0.9648, "emma_score_smoothed": 0.9645},
+  {"frame": 95, "xyxy": [2140.0, 3.1, 2296.0, 250.0], "det_conf": 0.8721, "emma_score": 0.9648, "emma_score_smoothed": 0.9645},
+  {"frame": 100, "xyxy": [2138.0, 1.5, 2338.0, 305.5], "det_conf": 0.9072, "emma_score": 0.9688, "emma_score_smoothed": 0.9653},
+  {"frame": 105, "xyxy": [2176.0, 3.0, 2376.0, 319.0], "det_conf": 0.9043, "emma_score": 0.9688, "emma_score_smoothed": 0.9664},
+  {"frame": 110, "xyxy": [2172.0, 3.0, 2448.0, 407.0], "det_conf": 0.9038, "emma_score": 0.9648, "emma_score_smoothed": 0.9675},
+  {"frame": 115, "xyxy": [2172.0, 3.2, 2500.0, 407.2], "det_conf": 0.9072, "emma_score": 0.9648, "emma_score_smoothed": 0.9675},
+  {"frame": 120, "xyxy": [2208.0, 2.5, 2560.0, 536.0], "det_conf": 0.9287, "emma_score": 0.9688, "emma_score_smoothed": 0.9672},
+  {"frame": 125, "xyxy": [2256.0, 2.5, 2560.0, 617.5], "det_conf": 0.8906, "emma_score": 0.9688, "emma_score_smoothed": 0.9675},
+  {"frame": 130, "xyxy": [2304.0, 15.0, 2560.0, 766.0], "det_conf": 0.8687, "emma_score": 0.9688, "emma_score_smoothed": 0.9685},
+  {"frame": 135, "xyxy": [2340.0, 73.0, 2560.0, 840.0], "det_conf": 0.7905, "emma_score": 0.9688, "emma_score_smoothed": 0.9691},
+  {"frame": 140, "xyxy": [2392.0, 99.0, 2560.0, 922.0], "det_conf": 0.6919, "emma_score": 0.9648, "emma_score_smoothed": 0.9685}
+]
