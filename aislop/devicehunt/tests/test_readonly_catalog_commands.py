@@ -58,7 +58,17 @@ class ReadOnlyCatalogCommandTests(unittest.TestCase):
         self.assertFalse((self.root/'export.csv').exists())
         self.assertFalse((self.root/'report.html').exists())
 
-    def test_reads_do_not_upgrade_old_schema_but_explicit_init_does(self):
+    def test_stats_uses_shared_counts_and_reports_missing_legacy_tables_without_writes(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute('DROP TABLE bsmi_declarations'); db.execute('PRAGMA user_version=15')
+        before = self.path.read_bytes()
+        code, out, err = self.call(self.path, ['stats'])
+        self.assertEqual((code,err), (0,''))
+        self.assertIn('Taiwan BSMI declaration rows: unavailable', out)
+        self.assertIn('Unique catalog identities: 1', out)
+        self.assertEqual(self.path.read_bytes(),before)
+
+    def test_legacy_reads_work_but_init_requires_an_explicit_new_path(self):
         with sqlite3.connect(self.path) as db:
             db.execute('DROP TABLE bsmi_declarations');db.execute('PRAGMA user_version=15')
         before=self.path.read_bytes()
@@ -67,7 +77,10 @@ class ReadOnlyCatalogCommandTests(unittest.TestCase):
         with sqlite3.connect(self.path) as db:
             self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],15)
             self.assertIsNone(db.execute("SELECT name FROM sqlite_master WHERE name='bsmi_declarations'").fetchone())
-        self.assertEqual(self.call(self.path,['init'])[0],0)
-        with sqlite3.connect(self.path) as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],29)
+        self.assertEqual(self.call(self.path,['init'])[0],1)
+        self.assertEqual(self.path.read_bytes(),before)
+        fresh=self.root/'fresh.sqlite'
+        self.assertEqual(self.call(fresh,['init'])[0],0)
+        with sqlite3.connect(fresh) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],30)
             self.assertIsNotNone(db.execute("SELECT name FROM sqlite_master WHERE name='bsmi_declarations'").fetchone())

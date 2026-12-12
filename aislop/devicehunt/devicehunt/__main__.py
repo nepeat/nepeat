@@ -2,14 +2,14 @@ import argparse
 import csv
 import html
 import json
-import os
 import sqlite3
 import sys
-import urllib.request
 from pathlib import Path
 from urllib.parse import quote_plus
 
 from .catalog import Catalog, TARGETS
+from .campaign_state import StopCollection
+from .inventory import catalog_counts
 from . import importers
 from . import onie
 from . import fcc
@@ -43,31 +43,6 @@ from . import brand_families
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DB = ROOT / "data/devices.sqlite"
-
-
-def fetch(url, path, refresh=False, max_bytes=350_000_000):
-    path = Path(path)
-    if path.exists() and not refresh:
-        return path
-    path.parent.mkdir(parents=True,exist_ok=True)
-    tmp = path.with_suffix(path.suffix+".part")
-    request = urllib.request.Request(url,headers={"User-Agent":"devicehunt/0.1 (local public hardware research)"})
-    total = 0
-    try:
-        with urllib.request.urlopen(request,timeout=60) as response, tmp.open("wb") as out:
-            while True:
-                chunk = response.read(1024*1024)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > max_bytes:
-                    raise ValueError("Download exceeded size limit: " + url)
-                out.write(chunk)
-        os.replace(tmp,path)
-    finally:
-        if tmp.exists():
-            tmp.unlink()
-    return path
 
 
 def write_rows(rows, fmt, out=None):
@@ -149,16 +124,23 @@ def main(argv=None):
     p.add_argument('--format', choices=['table','json','csv'], default='table')
     p = sub.add_parser("rebuild",help="Rebuild all manifest sources offline into a new database; never overwrite")
     p.add_argument("--manifest",type=Path,default=ROOT/"data/import-manifest.json")
-    p = sub.add_parser("sync",help="Download/cache and import public source snapshots")
-    p.add_argument("--devicecode",action="store_true",help="Also download/import the full pinned ~171 MiB DeviceCode snapshot")
-    p.add_argument("--onie",action="store_true",help="Fetch and import all target-vendor ONIE machine definitions at the pinned commit")
-    p.add_argument("--edgecore",action="store_true",help="Cache and import English hardware product pages from Edgecore sitemaps")
-    p.add_argument("--edgecore-eol",action="store_true",help="Cache and import every notice linked by the Edgecore retirement archive")
-    p.add_argument("--fcc-grantees",action="store_true",help="Download the full historical FCC company register, separate from devices")
-    p.add_argument("--bahrain",action="store_true",help="Collect Bahrain's public equipment register with consistency checks")
-    p.add_argument("--anatel",action="store_true",help="Download Anatel's full published product register twice for consistency checks")
-    p.add_argument("--ieee",action="store_true",help="Download the four public IEEE MAC assignment CSV files with consistency checks")
-    p.add_argument("--refresh",action="store_true",help="Re-fetch cached sources")
+    p = sub.add_parser('sync', help='Stage a finite capture plan in a NEW directory for review; never import')
+    p.add_argument('--plan', type=Path, help='Explicit finite plan; omit to use legacy source presets')
+    p.add_argument('--write-plan', type=Path, help='Write the selected finite plan and exit without capture')
+    for selector in ('devicecode','onie','edgecore','edgecore-eol','fcc-grantees','bahrain','anatel','ieee'):
+        p.add_argument('--' + selector, action='store_true')
+    p.add_argument('--prepare-account', action='store_true', help='Allocate and activate matching finite authority')
+    p.add_argument('--output', type=Path, help='NEW version directory required unless --write-plan')
+    p.add_argument('--archive', type=Path, default=ROOT / 'data/archive')
+    p.add_argument('--budget', type=int, default=0, help='Default offline; live requires existing activated authority')
+    p.add_argument('--account-id')
+    p.add_argument('--refresh', action='store_true')
+    p = sub.add_parser('migrate-display', help='Replay schema 29 into NEW schema-30 candidate files; never promote')
+    p.add_argument('--manifest', type=Path, default=ROOT / 'data/import-manifest.json')
+    p.add_argument('--destination', type=Path, required=True)
+    p.add_argument('--output-manifest', type=Path, required=True)
+    p.add_argument('--audit', type=Path, required=True)
+    p.add_argument('--inventory', type=Path, default=ROOT / 'validation/owned-hardware.json')
     p = sub.add_parser("import",help="Import cached sources without network")
     p.add_argument("source",choices=SOURCE_NAMES)
     p.add_argument("path",type=Path)
@@ -322,6 +304,31 @@ def main(argv=None):
                     if args.with_specs:
                         print(listings.SPECIFICATION_SCOPE)
                 write_rows([row for item in results for row in listings.flat_rows(item['result'], item['input_record'])], args.format)
+            return 0
+        if args.command == 'sync':
+            from . import sync
+            selectors = {name: getattr(args, name) for name in
+                         ('devicecode','onie','edgecore','edgecore_eol','fcc_grantees','bahrain','anatel','ieee')}
+            if args.plan and any(selectors.values()):
+                raise ValueError('Choose an explicit sync plan or source presets')
+            plan = sync.prepare_plan(args.plan)[0] if args.plan else sync.preset_plan(ROOT / 'data/raw', **selectors)
+            if args.write_plan:
+                with args.write_plan.open('x') as stream:
+                    json.dump(plan, stream, indent=2, ensure_ascii=False)
+                    stream.write('\n')
+                print(args.write_plan.resolve())
+                return 0
+            if args.output is None:
+                raise ValueError('Sync requires --output NEW_DIRECTORY or --write-plan NEW_FILE')
+            result = sync.run(plan, args.output, args.archive, ROOT, budget=args.budget,
+                              account_id=args.account_id, refresh=args.refresh, prepare_account=args.prepare_account)
+            print(json.dumps(result, ensure_ascii=False))
+            return 0 if result['ready_for_review'] else 2
+        if args.command == 'migrate-display':
+            from .migration import migrate_display
+            result = migrate_display(args.db, args.manifest, args.destination, args.output_manifest,
+                                     args.audit, inventory=args.inventory)
+            print(json.dumps(result, ensure_ascii=False))
             return 0
         if args.command=="rebuild":
             result = rebuild(args.manifest,args.db,lambda row: print(json.dumps(row),flush=True))
@@ -502,51 +509,10 @@ def main(argv=None):
                 db.set_authorizer(authorize)
                 write_rows([dict(r) for r in db.execute(args.query)],args.format)
             return 0
-        c = Catalog(args.db, read_only=args.command not in {'init', 'import', 'sync'})
+        c = Catalog(args.db, read_only=args.command not in {'init', 'import'})
         if args.command=="import":
             result = import_source(c,args.source,args.path)
             print(json.dumps({args.source:result}))
-        elif args.command=="sync":
-            raw = ROOT/"data/raw"
-            jobs = [("sonic",importers.SONIC_URL,raw/"sonic.html"),
-                    ("onl",importers.ONL_URL,raw/"onl.md")]
-            jobs += [(sid,url,raw/(sid+".html")) for sid,url in importers.ORACLE_URLS.items()]
-            jobs += [(sid,url,raw/(sid+".html")) for sid,url in importers.HARDWARE_INDEXES.items()]
-            if args.devicecode:
-                jobs.append(("devicecode","https://codeload.github.com/armijnhemel/devicecode-data/tar.gz/"+
-                             importers.DEVICECODE_REV,raw/"devicecode-138e8afd.tar.gz"))
-            for sid,url,path in jobs:
-                fetch(url,path,args.refresh)
-                if sid in importers.HARDWARE_INDEXES:
-                    result=importers.hardware_index(c,path,sid)
-                elif sid in importers.ORACLE_URLS:
-                    result=importers.oracle(c,path,sid)
-                else:
-                    result=getattr(importers,sid)(c,path)
-                print(json.dumps({sid:result}),flush=True)
-            if args.onie:
-                bundle=onie.collect(raw,fetch,args.refresh)
-                print(json.dumps({"onie":onie.import_bundle(c,bundle)}),flush=True)
-            if args.edgecore:
-                bundle=edgecore.collect(raw,fetch,args.refresh)
-                print(json.dumps({"edgecore":edgecore.import_bundle(c,bundle)}),flush=True)
-            if args.edgecore_eol:
-                bundle=edgecore.collect_notices(raw,fetch,args.refresh)
-                print(json.dumps({"edgecore-notices":edgecore.import_notices(c,bundle)}),flush=True)
-            if args.fcc_grantees:
-                bundle=grantees.collect(raw,fetch,args.refresh)
-                print(json.dumps({"fcc-grantees":grantees.import_bundle(c,bundle)}),flush=True)
-            if args.bahrain:
-                bundle=bahrain.collect(raw,fetch,args.refresh)
-                print(json.dumps({"bahrain":bahrain.import_bundle(c,bundle)}),flush=True)
-            if args.anatel:
-                bundle=anatel.collect(raw,fetch,args.refresh)
-                print(json.dumps({"anatel":anatel.import_bundle(c,bundle)}),flush=True)
-            if args.ieee:
-                bundle=ieee.collect(raw,fetch,args.refresh)
-                print(json.dumps({"ieee":ieee.import_bundle(c,bundle)}),flush=True)
-            print(json.dumps({"curated":importers.curated(c,ROOT/"data/curated.json")}))
-            print(json.dumps({"fcc":fcc.import_manifest(c,ROOT/"data/fcc-manifest.json")}))
         elif args.command=="anatel":
             write_rows(anatel.search(c.db,args.query,args.limit),args.format)
         elif args.command=="ntra":
@@ -568,39 +534,42 @@ def main(argv=None):
             else:
                 write_rows(shopping_links(detail),"table")
         elif args.command=="stats":
+            counts = catalog_counts(c.db, strict=False)
+            def stats_count(key):
+                return counts[key] if counts[key] is not None else 'unavailable'
             print("Target associations (a device may appear under multiple companies):")
             write_rows([dict(r) for r in c.db.execute("SELECT target,COUNT(DISTINCT id) AS devices FROM target_devices GROUP BY target ORDER BY target")],"table")
             print("\nSource coverage:")
             write_rows([dict(r) for r in c.db.execute("SELECT id,tier,records_seen,coverage FROM sources ORDER BY id")],"table")
-            print("\nUnique catalog identities:",c.db.execute("SELECT count(*) FROM devices").fetchone()[0])
-            print("Historical FCC company registrations (separate from devices):",c.db.execute("SELECT count(*) FROM fcc_grantees").fetchone()[0])
-            print("Equipment-register rows (without inferred vendors):",c.db.execute("SELECT count(*) FROM equipment_register").fetchone()[0])
-            print("Bahrain manufacturer-register rows:",c.db.execute("SELECT count(*) FROM bahrain_equipment").fetchone()[0])
-            print("Anatel published product-register rows:",c.db.execute("SELECT count(*) FROM anatel_equipment").fetchone()[0])
-            print("NTRA published equipment-register rows:",c.db.execute("SELECT count(*) FROM ntra_equipment").fetchone()[0])
-            print("TEC historical equipment-register rows:",c.db.execute("SELECT count(*) FROM tec_equipment").fetchone()[0])
-            print("IEEE published address-assignment rows:",c.db.execute("SELECT count(*) FROM ieee_assignments").fetchone()[0])
-            print("Community PCI name entries:",c.db.execute("SELECT count(*) FROM pci_entries").fetchone()[0])
-            print("Taiwan BSMI certificate rows:",c.db.execute("SELECT count(*) FROM bsmi_certificates").fetchone()[0])
-            print("Taiwan BSMI product certificate rows:",c.db.execute("SELECT count(*) FROM bsmi_product_certificates").fetchone()[0])
-            print("Taiwan BSMI voluntary certificate rows:",c.db.execute("SELECT count(*) FROM bsmi_voluntary_certificates").fetchone()[0])
-            print("Taiwan BSMI declaration rows:",c.db.execute("SELECT count(*) FROM bsmi_declarations").fetchone()[0])
-            print("Korean RRA approval rows:",c.db.execute("SELECT count(*) FROM rra_equipment").fetchone()[0])
-            print("Canadian REL query CSV rows:",c.db.execute("SELECT count(*) FROM ised_equipment").fetchone()[0])
-            print("Nigeria NCC equipment rows:",c.db.execute("SELECT count(*) FROM nigeria_equipment").fetchone()[0])
-            print("Ghana NCA equipment rows:",c.db.execute("SELECT count(*) FROM ghana_equipment").fetchone()[0])
-            print("Additional public register rows:",c.db.execute("SELECT count(*) FROM public_equipment_rows").fetchone()[0])
-            print("Inspur support-menu rows:",c.db.execute("SELECT count(*) FROM inspur_support_entries").fetchone()[0])
-            print("ENERGY STAR network/storage rows:",c.db.execute("SELECT count(*) FROM energystar_datacenter").fetchone()[0])
-            print("Historical ENERGY STAR rows:",c.db.execute("SELECT count(*) FROM energystar_server_archives").fetchone()[0])
-            print("ENERGY STAR server rows:",c.db.execute("SELECT count(*) FROM energystar_servers").fetchone()[0])
-            print("Taiwan NCC published equipment rows:",c.db.execute("SELECT count(*) FROM ncc_equipment").fetchone()[0])
-            print("FCC mirror index entries (selected grantees):",c.db.execute("SELECT count(*) FROM fcc_id_index").fetchone()[0])
+            print("\nUnique catalog identities:",stats_count('devices'))
+            print("Historical FCC company registrations (separate from devices):",stats_count('grantees'))
+            print("Equipment-register rows (without inferred vendors):",stats_count('equipment_register'))
+            print("Bahrain manufacturer-register rows:",stats_count('bahrain_equipment'))
+            print("Anatel published product-register rows:",stats_count('anatel_equipment'))
+            print("NTRA published equipment-register rows:",stats_count('ntra_equipment'))
+            print("TEC historical equipment-register rows:",stats_count('tec_equipment'))
+            print("IEEE published address-assignment rows:",stats_count('ieee_assignments'))
+            print("Community PCI name entries:",stats_count('pci_entries'))
+            print("Taiwan BSMI certificate rows:",stats_count('bsmi_certificates'))
+            print("Taiwan BSMI product certificate rows:",stats_count('bsmi_product_certificates'))
+            print("Taiwan BSMI voluntary certificate rows:",stats_count('bsmi_voluntary_certificates'))
+            print("Taiwan BSMI declaration rows:",stats_count('bsmi_declarations'))
+            print("Korean RRA approval rows:",stats_count('rra_equipment'))
+            print("Canadian REL query CSV rows:",stats_count('ised_equipment'))
+            print("Nigeria NCC equipment rows:",stats_count('nigeria_equipment'))
+            print("Ghana NCA equipment rows:",stats_count('ghana_equipment'))
+            print("Additional public register rows:",stats_count('public_equipment_rows'))
+            print("Inspur support-menu rows:",stats_count('inspur_support_entries'))
+            print("ENERGY STAR network/storage rows:",stats_count('energystar_datacenter'))
+            print("Historical ENERGY STAR rows:",stats_count('energystar_server_archives'))
+            print("ENERGY STAR server rows:",stats_count('energystar_servers'))
+            print("Taiwan NCC published equipment rows:",stats_count('ncc_equipment'))
+            print("FCC mirror index entries (selected grantees):",stats_count('fcc_id_index'))
             print("FCC detail pages / exhibit links / text excerpts:",
-                  *[c.db.execute('SELECT count(*) FROM '+t).fetchone()[0]
+                  *[stats_count(t)
                     for t in ('fcc_detail_pages','fcc_detail_links','fcc_text_excerpts')])
-            print("Cached PDF documents/pages:",c.db.execute("SELECT count(*) FROM documents").fetchone()[0],
-                  c.db.execute("SELECT count(*) FROM document_pages").fetchone()[0])
+            print("Cached PDF documents/pages:",stats_count('documents'),
+                  stats_count('document_pages'))
         elif args.command=="export":
             args.path.parent.mkdir(parents=True,exist_ok=True)
             rows = [dict(r) for r in c.db.execute("SELECT * FROM target_devices ORDER BY target,brand,model")]
@@ -615,7 +584,7 @@ def main(argv=None):
             c.db.commit()
             print(args.db.resolve())
         return 0
-    except (ValueError,OSError,sqlite3.Error,KeyError) as exc:
+    except (ValueError,OSError,sqlite3.Error,KeyError,StopCollection) as exc:
         if c:
             c.db.rollback()
         print("error: "+str(exc),file=sys.stderr)

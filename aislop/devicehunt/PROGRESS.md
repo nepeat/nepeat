@@ -1,4 +1,27 @@
-# paused handoff
+# devicehunt handoff
+
+## 2026-12-01 code maintenance
+
+collection remains paused. the production catalog and its reviewed manifest are
+the october schema-29 pair described below. new catalogs use schema 30 to retain
+each record’s display metadata. the legacy manifest still replays as schema 29.
+use the [catalog maintenance guide](docs/catalog-maintenance.md) to stage
+captures or build a separate migration candidate. the pending breadth batch’s
+code freeze predates these changes and still needs review before promotion.
+
+two scratch schema-30 replays of the reviewed manifest agreed on all 53 logical
+tables/indexes and on the 10/10 owned inventory baseline. both verified all
+3,984 inputs and produced 7,302 source display rows for 5,157 identities. the
+legacy-to-candidate comparison passed for all 52 prior logical tables/indexes
+with the documented display/fts differences allowed. 352 identities would
+change display fields under the new policy, including 283 changes to the
+displayed kind. review these changes before selecting a migration candidate.
+the [maintenance test receipt](research/maintenance-2026-12-01/test-results.json)
+covers the python suite and browser report tests. the
+[legacy replay comparison](research/maintenance-2026-12-01/legacy-replay.json)
+records the schema-29 compatibility check.
+
+## 2026-10-14 collection checkpoint
 
 updated 2026-10-14 PDT (2026-10-15 UTC). **The user requested graceful spin-down
 because the quota reset arrived. Stop new work; resume only on a new user request.**

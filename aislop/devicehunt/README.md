@@ -26,7 +26,7 @@ belong in PROGRESS; use `stats` for the database you actually opened.
 
 ## search the populated catalog
 
-run commands from this directory. normal use needs Python 3.9+ with SQLite/FTS5
+run commands from this directory. normal use needs Python 3.10+ with SQLite 3.37+/FTS5
 and the standard library. the workspace lives on Linux at
 `/home/erin/nepeat/aislop/devicehunt` (renamed from `fcc_shenanigans` on 2026-10-10)
 and uses the project's direnv `python3` (3.14 when last verified). do not install
@@ -188,6 +188,17 @@ python3 -m devicehunt export data/exports/targets.csv
 python3 -m devicehunt export data/exports/targets.json --format json
 python3 -m devicehunt report data/exports/catalog.html
 ```
+
+## capture staging and schema migration
+
+`sync` stages versioned captures for review through the existing archive; it no
+longer imports or overwrites prior raw inputs. source selectors remain available.
+new catalogs use deterministic, source-backed schema-30 display metadata; legacy
+catalogs stay readable and reviewed schema-29 manifests retain exact replay.
+see [catalog maintenance](docs/catalog-maintenance.md) for finite sync plans,
+working live-account commands, explicit migration into new files, and tests.
+the paused breadth batch needs a new code freeze and independent acceptance
+before promotion with this updated code.
 
 ## offline collection campaign
 

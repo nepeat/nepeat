@@ -1,3 +1,4 @@
+from devicehunt.acceptance import require
 import json,hashlib
 from pathlib import Path
 from devicehunt.catalog import Catalog
@@ -29,6 +30,6 @@ for (p,_),result in zip(eligible,results):
  print('Refreshing',p.name,flush=True)
  p.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
 refreshed=len(eligible)
-c.db.close();assert before==hashlib.sha256(path.read_bytes()).hexdigest()
+c.db.close();require(before==hashlib.sha256(path.read_bytes()).hexdigest(), 'Export changed the catalog')
 audit=dict(database_sha256=before,read_only_exports_unchanged_database=True,owned_baseline=base['summary'],vendor_examples=examples['summary'],inventories=counts,lookup_reports_refreshed=refreshed)
 (out/'latest-export-audit.json').write_text(json.dumps(audit,indent=2)+'\n');print(json.dumps(audit,indent=2))

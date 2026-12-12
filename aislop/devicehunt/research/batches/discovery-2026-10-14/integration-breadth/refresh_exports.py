@@ -1,6 +1,7 @@
 """Refresh current generated exports from the accepted catalog, read-only."""
 import json
 from stage import ROOT, OUT, DATA, sha, save, clone
+from devicehunt.acceptance import require
 from devicehunt.catalog import Catalog
 from devicehunt.__main__ import write_rows, report
 from devicehunt import specifications, validation, documents
@@ -10,7 +11,7 @@ def main():
     proof = json.loads((OUT / 'promotion-result.json').read_text())
     db = DATA / 'devices.sqlite'
     before = sha(db)
-    assert proof['promoted'] and before == proof['new']['devices.sqlite']
+    require(proof['promoted'] and before == proof['new']['devices.sqlite'], "refresh_exports.py: proof['promoted'] and before == proof['new']['devices.sqlite']")
     c = Catalog(db, read_only=True)
     paths = []
     exports = DATA / 'exports'
@@ -44,13 +45,13 @@ def main():
             SELECT title,source_id,page_count,pages_with_text,source_url FROM documents
             WHERE source_id LIKE 'reference-pdf-%' ORDER BY title,source_id''')], 'csv')
         owned = validation.run(c.db, ROOT / 'validation/owned-hardware.json')
-        assert owned['summary'] == {'total': 10, 'hits': 10, 'gaps': 0}
+        require(owned['summary'] == {'total': 10, 'hits': 10, 'gaps': 0}, "refresh_exports.py: owned['summary'] == {'total': 10, 'hits': 10, 'gaps': 0}")
         p = exports / 'inventory-validation.json'
         p.write_text(json.dumps(owned, indent=2, ensure_ascii=False) + '\n')
         paths.append(p)
     finally:
         c.db.close()
-    assert sha(db) == before
+    require(sha(db) == before, 'refresh_exports.py: sha(db) == before')
     save(OUT / 'exports-report.json', {'database_sha256_unchanged': before,
         'files': {str(p.relative_to(ROOT)): {'sha256': sha(p), 'bytes': p.stat().st_size} for p in paths}})
 

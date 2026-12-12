@@ -4,6 +4,7 @@ Run from the destination with PYTHONPATH=. Only sources.cache_path is changed;
 hashes, claims and historical rebuilt databases are left untouched. Every cached
 source is verified against its recorded hash before committing any update.
 """
+from devicehunt.acceptance import require
 import argparse
 import hashlib
 import json
@@ -54,8 +55,8 @@ def relocate(old, new, audit):
             updates.append((str(target), sid))
         with db:
             db.executemany('UPDATE sources SET cache_path=? WHERE id=?', updates)
-        assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
-        assert not db.execute('PRAGMA foreign_key_check').fetchall()
+            require(db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok', 'Relocated catalog integrity failed')
+            require(not db.execute('PRAGMA foreign_key_check').fetchall(), 'Relocated catalog foreign keys failed')
     finally:
         db.close()
     result = dict(source_root=str(old), destination_root=str(new),

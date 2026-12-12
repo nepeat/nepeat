@@ -45,7 +45,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-SCHEMA = """
+LEGACY_SCHEMA = """
 PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS sources (
  id TEXT PRIMARY KEY, url TEXT NOT NULL, tier TEXT NOT NULL, license TEXT NOT NULL,
@@ -413,8 +413,19 @@ PRAGMA user_version=29;
 """
 
 
+DISPLAY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS record_displays (
+ record_id TEXT PRIMARY KEY REFERENCES records(id) ON DELETE CASCADE,
+ brand TEXT NOT NULL, model TEXT NOT NULL, revision TEXT NOT NULL,
+ title TEXT NOT NULL, kind TEXT NOT NULL
+);
+PRAGMA user_version=30;
+"""
+SCHEMA = LEGACY_SCHEMA + DISPLAY_SCHEMA
+
+
 class Catalog:
-    def __init__(self, path, *, read_only=False):
+    def __init__(self, path, *, read_only=False, schema_version=None):
         self.path = Path(path)
         if read_only:
             self.db = sqlite3.connect(self.path.resolve().as_uri() + '?mode=ro', uri=True)
@@ -426,7 +437,14 @@ class Catalog:
             # Keep compound reports in one snapshot without schema migration.
             self.db.execute('BEGIN')
         else:
-            self.db.executescript(SCHEMA)
+            current = self.db.execute('PRAGMA user_version').fetchone()[0]
+            selected = 30 if schema_version is None else schema_version
+            if selected not in (29, 30) or (current and current != selected):
+                self.db.close()
+                raise ValueError('Catalog schema requires an explicit offline rebuild into a new path; '
+                                 'legacy catalogs remain readable. Use migrate-display for schema 30.')
+            self.db.executescript(SCHEMA if selected == 30 else LEGACY_SCHEMA)
+        self.schema_version = self.db.execute('PRAGMA user_version').fetchone()[0]
 
     @staticmethod
     def prepare_snapshot(path):
@@ -466,6 +484,9 @@ class Catalog:
         self.db.execute("DELETE FROM records WHERE id=?", (rid,))
         self.db.execute("INSERT INTO records VALUES (?,?,?,?,?,?,?)",
                         (rid,did,sid,key,url,now(),json.dumps(raw,ensure_ascii=False)))
+        if self.schema_version >= 30:
+            self.db.execute('INSERT INTO record_displays VALUES (?,?,?,?,?,?)',
+                            (rid, brand, model, revision, title, kind))
         for company, role in affiliations:
             if company:
                 self.db.execute("INSERT OR IGNORE INTO affiliations VALUES (?,?,?,?)",
@@ -490,7 +511,31 @@ class Catalog:
         if commit:
             self.db.commit()
 
+    def refresh_displays(self):
+        """Select one literal source display by binary source ID/key order.
+
+        The record remains the authority for each spelling/title/kind. Display
+        selection neither merges claims nor assigns company roles. A repeated
+        source key uses its current record, matching source replacement semantics.
+        """
+        rows = self.db.execute("""SELECT selected.id,selected.brand,selected.model,
+                   selected.revision,selected.title,selected.kind FROM (
+            SELECT r.device_id AS id,x.brand,x.model,x.revision,x.title,x.kind,
+                   row_number() OVER (PARTITION BY r.device_id
+                     ORDER BY r.source_id COLLATE BINARY,r.source_key COLLATE BINARY,r.id) AS ordinal
+            FROM record_displays x JOIN records r ON r.id=x.record_id
+        ) AS selected JOIN devices d ON d.id=selected.id
+        WHERE ordinal=1 AND (selected.brand IS NOT d.brand OR selected.model IS NOT d.model
+            OR selected.revision IS NOT d.revision OR selected.title IS NOT d.title
+            OR selected.kind IS NOT d.kind) ORDER BY selected.id""").fetchall()
+        self.db.executemany('UPDATE devices SET brand=?,model=?,revision=?,title=?,kind=? WHERE id=?',
+                            [(r['brand'],r['model'],r['revision'],r['title'],r['kind'],r['id']) for r in rows])
+
     def reindex(self):
+        # Curated batches suppress intermediate reindexes. Resolve display
+        # metadata once at this boundary and update only changed device rows.
+        if self.schema_version >= 30:
+            self.refresh_displays()
         self.db.execute("DELETE FROM search_index")
         for d in self.db.execute("SELECT * FROM devices ORDER BY id").fetchall():
             parts = [d["title"], d["brand"], d["model"], d["kind"], d["revision"]]
@@ -559,6 +604,14 @@ class Catalog:
         for table in ["affiliations","identifiers","facts","hyperscaler_evidence","fcc_applications","fcc_exhibits"]:
             result[table] = [dict(r) for r in self.db.execute(
                 f"SELECT x.*,r.source_url FROM {table} x JOIN records r ON r.id=x.record_id WHERE r.device_id=?",(did,))]
+        if self.schema_version >= 30:
+            result['source_displays'] = [dict(r) for r in self.db.execute(
+                'SELECT x.*,r.source_id,r.source_key,r.source_url FROM record_displays x '
+                'JOIN records r ON r.id=x.record_id WHERE r.device_id=? '
+                'ORDER BY r.source_id COLLATE BINARY,r.source_key COLLATE BINARY,r.id', (did,))]
+            result['display_source'] = ({k: result['source_displays'][0][k]
+                                         for k in ('record_id','source_id','source_key','source_url')}
+                                        if result['source_displays'] else None)
         names = {result['model']}
         names.update(i['value'] for i in result['identifiers']
                      if i['kind'] in {'model_search', 'manufacturer_model', 'alias'})
