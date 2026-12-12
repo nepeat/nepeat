@@ -91,7 +91,10 @@ let
     exa = "https://mcp.exa.ai/mcp";
     context7 = "https://mcp.context7.com/mcp";
   };
-  mcpPatch = pkgs.writeText "dsh-tui-mcp.yml" (builtins.toJSON [{
+  mcpPatch = pkgs.writeText "dsh-tui-mcp.yml" (builtins.toJSON [
+  # Shipped disabled: lets agents message/interrupt/wait on their subagents.
+  { id = "tool-subagent-control"; disabled = false; }
+  {
     insert = lib.mapAttrsToList (name: url: {
       id = "mcp-${name}";
       name = "@deepseek-ai/dsh-mcp-client";
@@ -102,7 +105,8 @@ let
         startupTimeoutMs = 15000;
       };
     }) mcpServers;
-  }]);
+  }
+  ]);
 
   provider = "opencode-go";
   defaultModel = "deepseek-v4-pro";
