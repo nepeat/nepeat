@@ -143,26 +143,7 @@ app.get('/v1/boot', async (c) => {
 
   await touchHost(c.env, host, facts);
 
-  if (host.state === 'disabled') {
-    await recordBootEvent(c.env, 'refused', host.id, null, { reason: 'disabled' });
-    return ipxe(renderRefusalScript(`host ${host.name} is disabled`));
-  }
-  if (host.state === 'pending') {
-    await recordBootEvent(c.env, 'pending', host.id, null, null);
-    return ipxe(renderPendingScript(host.name));
-  }
-
-  const res = await resolveVolume(c.env, host);
-  if (res.kind === 'none') {
-    await recordBootEvent(c.env, 'no-volume', host.id, null, null);
-    return ipxe(renderNoVolumeScript(host.name));
-  }
-
-  const profile = await loadProfile(c.env, host);
-  const all = await listHostVolumes(c.env, host);
-  const firmware = await listFirmware(c.env);
-  await recordBootEvent(c.env, 'booted', host.id, res.volume.id, { mode: res.mode, images: all.length });
-  return ipxe(buildScript(c.env, host, res.volume, profile, all, firmware));
+  return ipxe(await hostScript(c.env, host, 'boot'));
 });
 
 
@@ -435,15 +416,16 @@ app.get('/v1/profiles', async (c) => {
 
 app.post('/v1/profiles', async (c) => {
   const body = await c.req.json<{ name: string; arch: string; efiCandidates: string[]; extraIpxe?: string }>();
-  const pid = id('p');
-  await c.env.DB.prepare(
+  const profile = await c.env.DB.prepare(
     `INSERT INTO boot_profiles (id,name,arch,efi_candidates,extra_ipxe) VALUES (?1,?2,?3,?4,?5)
-     ON CONFLICT(name) DO UPDATE SET arch=excluded.arch, efi_candidates=excluded.efi_candidates, extra_ipxe=excluded.extra_ipxe`,
+     ON CONFLICT(name) DO UPDATE SET arch=excluded.arch, efi_candidates=excluded.efi_candidates, extra_ipxe=excluded.extra_ipxe
+     RETURNING id`,
   )
-    .bind(pid, body.name, body.arch, JSON.stringify(body.efiCandidates), body.extraIpxe ?? null)
-    .run();
+    .bind(id('p'), body.name, body.arch, JSON.stringify(body.efiCandidates), body.extraIpxe ?? null)
+    .first<{ id: string }>();
+  if (!profile) throw new Error('profile upsert returned no id');
   await audit(c.env, 'profile.set', body.name, body);
-  return c.json({ id: pid }, 201);
+  return c.json(profile, 201);
 });
 
 app.post('/v1/secrets', async (c) => {
@@ -513,18 +495,31 @@ app.get('/v1/events', async (c) => {
 app.get('/v1/render/:host', async (c) => {
   const host = await lookupHost(c.env, c.req.param('host'));
   if (!host) return c.json({ error: 'no such host' }, 404);
-  if (host.state !== 'approved') return ipxe(renderPendingScript(host.name));
-  const res = await resolveVolume(c.env, host);
-  if (res.kind === 'none') return ipxe(renderNoVolumeScript(host.name));
-  return ipxe(
-    buildScript(
-      c.env, host, res.volume,
-      await loadProfile(c.env, host),
-      await listHostVolumes(c.env, host),
-      await listFirmware(c.env),
-    ),
-  );
+  return ipxe(await hostScript(c.env, host, 'preview'));
 });
+
+async function hostScript(env: Env, host: HostRow, purpose: 'boot' | 'preview') {
+  if (host.state === 'disabled') {
+    if (purpose === 'boot') await recordBootEvent(env, 'refused', host.id, null, { reason: 'disabled' });
+    return renderRefusalScript(`host ${host.name} is disabled`);
+  }
+  if (host.state !== 'approved') {
+    if (purpose === 'boot') await recordBootEvent(env, 'pending', host.id, null, null);
+    return renderPendingScript(host.name);
+  }
+  const res = await resolveVolume(env, host, purpose);
+  if (res.kind === 'none') {
+    if (purpose === 'boot') await recordBootEvent(env, 'no-volume', host.id, null, null);
+    return renderNoVolumeScript(host.name);
+  }
+  const [profile, all, firmware] = await Promise.all([
+    loadProfile(env, host), listHostVolumes(env, host), listFirmware(env),
+  ]);
+  if (purpose === 'boot') {
+    await recordBootEvent(env, 'booted', host.id, res.volume.id, { mode: res.mode, images: all.length });
+  }
+  return buildScript(env, host, res.volume, profile, all, firmware);
+}
 
 // ----------------------------------------------------------------- helpers
 
