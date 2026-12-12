@@ -7,6 +7,7 @@
 # megarepo's vars/machines.nix -- and it was already `enable = false`).
 {
   config,
+  inputs,
   pkgs,
   ...
 }:
@@ -14,19 +15,30 @@
 {
   system.stateVersion = "26.05";
 
+  # This desktop uses Oh My Pi; the shared user module keeps OpenCode on the
+  # other machines until they are migrated separately.
+  disabledModules = [ ../../../module/opencode.nix ];
+  programs.openviking.cliOnly = true;
+
   imports = [
     ../../module/impermanence.nix
     ../../module/nvidia.nix
     ../../module/erin.nix
     ../../module/orca.nix
+    ../../../module/omp.nix
 
     ./hardware.nix
     ./boot.nix
     ./disko.nix
     ./nfs.nix
     ./tftp.nix
-    ./m2c-channels.nix
+    inputs.totalblonder.nixosModules.default
+    ./totalblonder-channels.nix
   ];
+
+  services.totalblonder.package = import ../../../package/totalblonder.nix {
+    inherit (inputs) totalblonder;
+  };
 
   networking = {
     domain = "generalprogramming.org";
@@ -71,6 +83,11 @@
     };
     oci-containers.backend = "podman";
   };
+
+  # Protect delivers animal alarms to the test and production Emma listeners.
+  networking.firewall.extraCommands = ''
+    iptables -w -A nixos-fw -i eno1 -s 10.60.20.103/32 -d 10.60.2.208/32 -p tcp --dport 8787:8788 -j nixos-fw-accept
+  '';
 
   # punch holes for ports we might play with
   networking.firewall.allowedTCPPorts = [
@@ -185,7 +202,7 @@
   # continuously instead of needing a manual `nix-store --optimise`.
   nix.settings.auto-optimise-store = true;
 
-  # 62 GB, no swap: the default (32 jobs x 32 cores each) OOM'd the host on
+  # Before zram was enabled, the default (32 jobs x 32 cores each) OOM'd the host on
   # 2026-11-15 compiling SONiC's C++ (orchagent). Parallel jobs are what run it
   # out of memory, so cap those; each job may use every thread (owner, later
   # the same day: cores back to 0 = all, max-jobs stays 4).
