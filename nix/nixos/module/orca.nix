@@ -50,7 +50,8 @@ in
     );
 
     script = ''
-      # Fails (and the unit retries) until `tailscale up` has been run.
+      # tailscaled can be active before its backend has assigned an address.
+      ${pkgs.tailscale}/bin/tailscale wait --timeout=30s
       addr=$(${pkgs.tailscale}/bin/tailscale ip -4)
       exec ${orca}/bin/orca serve --port ${toString port} --pairing-address "$addr"
     '';
