@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 890 570" role="img" aria-labelledby="title desc">
+<title id="title">R640 drive insert and cable clearance</title>
+<desc id="desc">Top view of a 100 mm deep, 69.85 mm wide U.2 insert and its removable mini-SAS plug. A 45 mm plug, 15 mm straight length, 35 mm bend radius, 4 mm cable radius and 10 mm margin reserve 109 mm from the jack face and 113 mm from the drive face to the rack door, including an estimated 4 mm projecting cage nose.</desc>
+<defs>
+  <marker id="arrow" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto-start-reverse"><path d="M6,3 0,0 0,6Z" fill="#435961"/></marker>
+  <style>text{font-family:system-ui,sans-serif;fill:#20383f}.title{font-size:29px;font-weight:650}.sub{font-size:16px;fill:#516369}.label{font-size:15px}.small{font-size:13px}.dim{stroke:#435961;fill:none;stroke-width:1.4;marker-start:url(#arrow);marker-end:url(#arrow)}.ext{stroke:#879799;fill:none;stroke-width:1}.leader{stroke:#516369;fill:none;stroke-width:1.4}</style>
+</defs>
+<rect width="890" height="570" fill="#faf9f4"/>
+<text x="42" y="50" class="title">r640 front-bay fit</text>
+<text x="43" y="80" class="sub">top view · nominal dimensions in mm · full-size dimensions live in the OpenSCAD model</text>
+<!-- Top view rotated so the host's rear is left and the aisle is right, at 3 px/mm. -->
+<rect x="120" y="150" width="300" height="209.55" rx="3" fill="#e0e5df" stroke="#435961" stroke-width="2"/>
+<rect x="120" y="150" width="300" height="15.6" fill="#c0c9c3"/>
+<rect x="120" y="344" width="300" height="15.55" fill="#c0c9c3"/>
+<rect x="122" y="164.46" width="29" height="151.83" fill="#d0ac6d" stroke="#735731"/>
+<path d="M150 174H414V335H150Z" fill="#b8d1bc" stroke="#729280"/>
+<rect x="321" y="237" width="111" height="35" fill="#708888" stroke="#384f52"/>
+<path d="M420 225V150M420 285V360" stroke="#364c50" stroke-width="4"/>
+<g transform="translate(12 0)"><rect x="420" y="238.73" width="135" height="32.55" rx="3" fill="#d99858" stroke="#79502e" stroke-width="2"/>
+<path d="M555 255H600 A105 105 0 0 1 705 360" stroke="#90613b" stroke-width="24" fill="none"/>
+<path d="M555 255H600 A105 105 0 0 1 705 360" stroke="#f6d6a6" stroke-width="1.6" fill="none" stroke-dasharray="5 5"/>
+</g><path d="M759 139V387" stroke="#4c777d" stroke-width="6"/>
+<path d="M420 128V111M759 128V111" class="ext"/>
+<path d="M423 117H756" class="dim"/>
+<text x="521" y="109" class="label">113 to rack door</text>
+<path d="M120 370V408M420 370V408" class="ext"/>
+<path d="M123 398H417" class="dim"/><text x="206" y="390" class="label">100 drive depth</text>
+<path d="M112 150H79M112 360H79" class="ext"/><path d="M88 153V357" class="dim"/>
+<text transform="translate(78 306) rotate(-90)" class="label">69.85 wide</text>
+<text x="155" y="208" class="label">rear u.2 plug</text><path d="M153 211 135 225" class="leader"/>
+<text x="285" y="305" class="label">front sff-8644</text><path d="M335 289 350 272" class="leader"/>
+<text x="430" y="222" class="label">45 mm plug</text>
+<text x="542" y="302" class="small">15 straight</text><path d="M575 287V270" class="leader"/>
+<text x="617" y="195" class="label">35 bend radius</text><path d="M650 204 660 261" class="leader"/>
+<text x="774" y="185" class="label">closed</text><text x="774" y="206" class="label">rack door</text>
+<text x="43" y="466" class="label" font-weight="650">15 mm drive · upright plug exceeds height · 25 mm pull-tab corridor · server bezel removed</text>
+<text x="43" y="498" class="label">4 mm cage nose + 109 mm from the jack face. seat the real cable and close the carrier lever</text>
+<text x="43" y="522" class="label">with neighboring bays occupied. measure from the jack face to the nearest point on the closed door.</text>
+</svg>

@@ -1,0 +1,33 @@
+assembly,refs,qty,selection,purpose or qualification
+host,J1,1,Molex 78758-0001,68-contact SMT device plug. rear keys require PCB cutouts and peg registration
+host,J2,1,Amphenol G14A421211112HR,42-contact right-angle x4 SMT shielded receptacle. 2 locating pegs and 4 shell anchors. one at each link end
+host,R1,0,0805 zero ohm DNP,optional single-port clock request after host verification
+link,CAB1,1,Molex 202143-1001,500 mm 85 ohm flat twinax latch. drawing pinout A. obsolete; check stock. RIITOP 50 cm straight is a candidate pending electrical and dimensional qualification
+dock,J1,1,Amphenol G14A421211112HR,42-contact right-angle x4 SMT shielded receptacle. 2 locating pegs and 4 shell anchors. one at each link end
+dock,J2,1,Samtec PCIE-164-02-F-D-TH,Gen3 vertical x16 socket. x4 wired
+dock,J3,1,TE 174804-1,horizontal 4-pin disk-power header. four 1.50 mm plated signal drills and two 2.30 mm plated board-lock drills. verify the assembly against TE drawing 174804 and sample
+dock,J4 J5,1 each,wire land pairs,18 AWG disk pickoff and 12/16 AWG selected input. add chassis strain relief
+dock,J6,1,2.54 mm 2-pin fan header,12 V on pin 2. select matching fan lead
+dock,U1,1,TRACO TSR 3-2433N,12 V to 3.3 V at up to 3 A. confirm temperature derating
+dock,U2,1,TI TPS3808G33DBVR,3.3 V supervisor with open-drain reset
+dock,U3,1,TI TPS3808G01DBVR,adjustable supervisor for 12 V
+dock,U4,1,TI SN74LVC1G08DBVR,partial-power-down tolerant AND gate for host reset and power good
+dock,R1 R5,2,10k 1% 0805,rail-good and local card-presence pull-ups
+dock,R2,1,100k 1% 0805,host reset fail-low bias
+dock,R3 R4,1 each,267k and 10k 0.1% 0805,12 V supervisor divider
+dock,C1 C2,2,220nF 10% X7R 0805,local power-on reset delay
+dock,C3 C4 C5,3,100nF 16V X7R 0805,supervisor and logic bypass
+dock,C6 C7,1 each,22uF X7R 1210 25V / 10V,regulator input / output. check effective capacitance and allowed capacitive load
+dock,C8 C9,1 each,10uF X7R 1210 25V / 10V,slot bypass
+power,PD1,1,TI TPS26750EVM,EPR sink subassembly. DUT connector J4 faces locking panel and J7 supplies PPHV
+power,PS1,1,TRACO TEQ 200-4812WIR,19–75 V input to 12 V 18 A chassis converter
+power,control,1,contract interlock and inrush card,space reserved. TPS26750 interface plus LM5069-1 pass stage and independent analog trip. circuit and config open
+power,transfer,3 blocks,Anderson Powerpole PP45 4-pole assemblies,one common load and two source blocks. select contacts for actual wire gauge
+power,protection,1 set,5 A disk / 10 A slot / 7.5 A aux fused looms,DC-rated holders. qualify selected fuses against wire and startup
+power,aux,1,6-pin PCIe card-side harness,75 W auxiliary output on high profile
+power,CAB2,1,StarTech S2CEPR2M-USBSL-CABLE,2 m 48 V/5 A dual-screw. verify e-marker and fit of captive M2 screws on actual sample
+mechanical,carrier,1,spare R640 2.5-inch carrier plus open-front drive insert,retain OEM cam and guide rails. measure latch sweep
+mechanical,dock,1,metal enclosure and two-slot PCI frame,removable lid/USB plate/card saddle and air openings in enclosure.scad
+mechanical,FAN1,1,80 x 25 mm 12 V fan with guard,select against static pressure and card airflow
+mechanical,fasteners,1 set,M3 carrier and dock hardware plus M2 USB screws,choose lengths from actual carrier plate PCB and datasheet limits
+power,trip,1 set,INA293A1 + TLV3201 + 10 mΩ Kelvin shunt,4.00/4.60 A proposed latched cutoff. choose reference and fail-low range select. verify total tolerance

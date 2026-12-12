@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 445" role="img" aria-labelledby="t d">
+<title id="t">dock PCIe card transmit lane one, routed copper</title><desc id="d">Three panels show the positive and negative trace on the component side, the inner signal layer and the bottom. The negative trace changes layers an extra time to reach the card.</desc>
+<style>text{font-family:system-ui,sans-serif;fill:#273c43}.small{font-size:13px}.body{font-size:16px}</style>
+<rect width="880" height="445" fill="#faf9f4"/>
+<text x="31" y="45" font-size="28" font-weight="650">dock · card transmit lane 1</text>
+<text x="32" y="75" class="body">26.36 mm per leg in plan view · 49.9% nearby and parallel on the worse leg</text>
+<rect x="30" y="98" width="256" height="280" rx="5" stroke="#c5cec8" fill="white"/>
+<text x="43" y="123" font-size="16" font-weight="650">component side</text>
+<path d="M76.0 135v214" stroke="#e3e8e4"/>
+<path d="M131.0 135v214" stroke="#e3e8e4"/>
+<path d="M186.0 135v214" stroke="#e3e8e4"/>
+<path d="M241.0 135v214" stroke="#e3e8e4"/>
+<path d="M43 167.0h224" stroke="#e3e8e4"/>
+<path d="M43 222.0h224" stroke="#e3e8e4"/>
+<path d="M43 277.0h224" stroke="#e3e8e4"/>
+<path d="M43 332.0h224" stroke="#e3e8e4"/>
+<path d="M105.70 197.80 L105.70 172.50" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M121.10 213.20 L105.70 197.80" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M105.70 172.50 L106.25 170.19" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<circle cx="121.10" cy="213.20" r="3.3" fill="white" stroke="#087f73" stroke-width="1.9"/>
+<rect x="102.65" y="166.59" width="7.2" height="7.2" fill="#087f73" stroke="white" stroke-width="0.7"/>
+<rect x="226.40" y="347.65" width="7.2" height="7.2" fill="#087f73" stroke="white" stroke-width="0.7"/>
+<path d="M90.30 172.50 L98.00 164.80" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M90.30 193.40 L90.30 172.50" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M94.70 197.80 L90.30 193.40" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M98.00 164.80 L98.00 154.79" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M94.70 235.20 L94.70 197.80" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<circle cx="94.70" cy="235.20" r="3.3" fill="white" stroke="#a33f7e" stroke-width="1.9"/>
+<circle cx="233.30" cy="312.20" r="3.3" fill="white" stroke="#a33f7e" stroke-width="1.9"/>
+<rect x="94.40" y="151.19" width="7.2" height="7.2" fill="#a33f7e" stroke="white" stroke-width="0.7"/>
+<rect x="237.40" y="325.65" width="7.2" height="7.2" fill="#a33f7e" stroke="white" stroke-width="0.7"/>
+<text x="43" y="367" class="small">grid spacing 5 mm</text>
+<rect x="314" y="98" width="256" height="280" rx="5" stroke="#c5cec8" fill="white"/>
+<text x="327" y="123" font-size="16" font-weight="650">inner signal layer · In2</text>
+<path d="M360.0 135v214" stroke="#e3e8e4"/>
+<path d="M415.0 135v214" stroke="#e3e8e4"/>
+<path d="M470.0 135v214" stroke="#e3e8e4"/>
+<path d="M525.0 135v214" stroke="#e3e8e4"/>
+<path d="M327 167.0h224" stroke="#e3e8e4"/>
+<path d="M327 222.0h224" stroke="#e3e8e4"/>
+<path d="M327 277.0h224" stroke="#e3e8e4"/>
+<path d="M327 332.0h224" stroke="#e3e8e4"/>
+<path d="M402.90 213.20 L405.10 213.20" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M519.50 304.83 L520.60 304.50" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M387.44 227.16 L389.70 226.40" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M514.00 327.60 L514.00 351.25" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M466.37 304.83 L519.50 304.83" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M389.70 226.40 L402.90 213.20" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M523.90 307.80 L523.90 317.70" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M523.90 317.70 L514.00 327.60" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M520.60 304.50 L523.90 307.80" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M387.44 227.16 L466.37 304.83" fill="none" stroke="#087f73" stroke-width="2.4" stroke-linecap="round"/>
+<circle cx="405.10" cy="213.20" r="3.3" fill="white" stroke="#087f73" stroke-width="1.9"/>
+<rect x="386.65" y="166.59" width="7.2" height="7.2" fill="#087f73" stroke="white" stroke-width="0.7"/>
+<rect x="510.40" y="347.65" width="7.2" height="7.2" fill="#087f73" stroke="white" stroke-width="0.7"/>
+<path d="M425.23 277.80 L433.50 277.73" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M519.50 308.57 L518.40 311.10" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M518.40 311.10 L517.30 312.20" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M384.81 229.82 L383.10 230.80" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M384.81 229.82 L416.15 260.66" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M433.50 277.73 L464.83 308.57" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M416.22 268.92 L425.23 277.80" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M383.10 230.80 L378.70 235.20" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M416.15 260.66 L416.22 268.92" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M464.83 308.57 L519.50 308.57" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<circle cx="378.70" cy="235.20" r="3.3" fill="white" stroke="#a33f7e" stroke-width="1.9"/>
+<circle cx="517.30" cy="312.20" r="3.3" fill="white" stroke="#a33f7e" stroke-width="1.9"/>
+<rect x="378.40" y="151.19" width="7.2" height="7.2" fill="#a33f7e" stroke="white" stroke-width="0.7"/>
+<rect x="521.40" y="325.65" width="7.2" height="7.2" fill="#a33f7e" stroke="white" stroke-width="0.7"/>
+<text x="327" y="367" class="small">grid spacing 5 mm</text>
+<rect x="598" y="98" width="256" height="280" rx="5" stroke="#c5cec8" fill="white"/>
+<text x="611" y="123" font-size="16" font-weight="650">bottom</text>
+<path d="M644.0 135v214" stroke="#e3e8e4"/>
+<path d="M699.0 135v214" stroke="#e3e8e4"/>
+<path d="M754.0 135v214" stroke="#e3e8e4"/>
+<path d="M809.0 135v214" stroke="#e3e8e4"/>
+<path d="M611 167.0h224" stroke="#e3e8e4"/>
+<path d="M611 222.0h224" stroke="#e3e8e4"/>
+<path d="M611 277.0h224" stroke="#e3e8e4"/>
+<path d="M611 332.0h224" stroke="#e3e8e4"/>
+<circle cx="689.10" cy="213.20" r="3.3" fill="white" stroke="#087f73" stroke-width="1.9"/>
+<rect x="670.65" y="166.59" width="7.2" height="7.2" fill="#087f73" stroke="white" stroke-width="0.7"/>
+<rect x="794.40" y="347.65" width="7.2" height="7.2" fill="#087f73" stroke="white" stroke-width="0.7"/>
+<path d="M801.30 312.20 L809.00 319.90" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M809.00 319.90 L809.00 329.25" fill="none" stroke="#a33f7e" stroke-width="2.4" stroke-linecap="round"/>
+<circle cx="662.70" cy="235.20" r="3.3" fill="white" stroke="#a33f7e" stroke-width="1.9"/>
+<circle cx="801.30" cy="312.20" r="3.3" fill="white" stroke="#a33f7e" stroke-width="1.9"/>
+<rect x="662.40" y="151.19" width="7.2" height="7.2" fill="#a33f7e" stroke="white" stroke-width="0.7"/>
+<rect x="805.40" y="325.65" width="7.2" height="7.2" fill="#a33f7e" stroke="white" stroke-width="0.7"/>
+<text x="611" y="367" class="small">grid spacing 5 mm</text>
+<path d="M32 401h23" stroke="#087f73" stroke-width="3"/><text x="63" y="406" class="body">positive</text>
+<path d="M163 401h23" stroke="#a33f7e" stroke-width="3"/><text x="194" y="406" class="body">negative</text>
+<circle cx="315" cy="401" r="4" fill="white" stroke="#3d5254" stroke-width="2"/><text x="331" y="406" class="body">via barrel</text>
+<rect x="443" y="397" width="8" height="8" fill="#3d5254"/><text x="462" y="406" class="body">connector pin</text>
+<text x="32" y="429" class="small">same physical window in each panel · mini-SAS at upper left, PCIe slot at lower right</text></svg>

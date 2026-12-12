@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 448" role="img" aria-labelledby="title desc">
+<title id="title">installed cable height against a 15 mm U.2 drive</title>
+<desc id="desc">End view looking along the mating axis. In the current upright orientation the maximum body spans minus 1.555 to plus 18.745 mm. A conceptual plug rolled through 90 degrees and centered at 7.50 mm spans 2.075 to 12.925 mm. Dashed lines mark the permitted drive height.</desc>
+<style>
+text{font-family:system-ui,sans-serif;fill:#193431} .h{font-size:26px;font-weight:700} .s{font-size:16px} .v{font-size:18px;font-weight:650} .n{font-size:14px;fill:#455d5a} .axis{stroke:#667d79;stroke-width:1.4;stroke-dasharray:5 5} .lead{stroke:#526b65;stroke-width:1.6;fill:none}
+</style>
+<rect width="1120" height="448" fill="#f7f8f4"/><path d="M560 22V400" stroke="#ccd6ce"/>
+<text x="34" y="44" class="h">upright · as routed</text><text x="594" y="44" class="h">quarter-turn · proposed</text>
+<text x="35" y="74" class="s">plug shoulder exceeds the disk height</text><text x="595" y="74" class="s">jack and plug recentered at 7.50 mm</text>
+<!-- scale 10 px/mm; z=0 at y=330. Nominal snout and max body. -->
+<rect x="32" y="180" width="495" height="150" fill="#e1ece6"/><rect x="592" y="180" width="495" height="150" fill="#e1ece6"/>
+<path d="M32 180H527M32 330H527M592 180H1087M592 330H1087" class="axis"/>
+<text x="40" y="174" class="n">15.00</text><text x="40" y="352" class="n">0.00</text><text x="600" y="174" class="n">15.00</text><text x="600" y="352" class="n">0.00</text>
+<rect x="131.75" y="142.55" width="108.5" height="203" rx="3" fill="#b7c3c1" stroke="#435c58" stroke-width="2"/>
+<path d="M132.75 179V143.55H239.25V179ZM132.75 331H239.25V344.55H132.75Z" fill="#c56549"/>
+<rect x="133.75" y="189.55" width="104.5" height="104.5" rx="3" fill="#f1f3ee" stroke="#546b67" stroke-width="1.8"/>
+<path d="M175 241.8H197M186 231V253" stroke="#546b67" stroke-width="1.6"/>
+<path d="M241 143H276L289 129" class="lead"/><text x="297" y="130" class="v">18.745 mm</text><text x="297" y="152" class="n">3.745 above disk top</text>
+<path d="M242 241.8H278" class="lead"/><text x="289" y="245" class="s">8.82 axis</text>
+<path d="M241 345.55H275L288 357" class="lead"/><text x="297" y="362" class="v">−1.555 mm</text><text x="297" y="383" class="n">at maximum body height</text>
+<!-- 20.30 mm across the face, 10.85 mm high. -->
+<rect x="674.25" y="200.75" width="203" height="108.5" rx="3" fill="#a4c4bf" stroke="#3a6460" stroke-width="2"/>
+<rect x="725.75" y="202.75" width="104.5" height="104.5" rx="3" fill="#f2f3ec" stroke="#546b67" stroke-width="1.8"/>
+<path d="M767 255H789M778 244V266" stroke="#546b67" stroke-width="1.6"/>
+<path d="M878 200.75H899L910 192" class="lead"/><text x="921" y="202" class="v">12.925 mm</text>
+<path d="M878 309.25H900L911 319" class="lead"/><text x="921" y="325" class="v">2.075 mm</text>
+<text x="628" y="378" class="s">2.05 mm each side with a centered 10.90 mm pull tab</text>
+<path d="M32 398H1087" stroke="#ccd6ce"/>
+<text x="34" y="427" class="n">front projection · all dimensions in mm · green band is the 15 mm disk · light square is the snout · body shown at its maximum envelope</text>
+</svg>
