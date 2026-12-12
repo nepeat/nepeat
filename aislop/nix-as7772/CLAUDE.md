@@ -291,10 +291,11 @@ Cross-compiles Linux 6.1 LTS for PowerPC e6500 from an x86_64 host.
 ### `packages.x86_64-linux.initramfs`
 
 Minimal PowerPC initramfs containing:
-- BusyBox for shell and basic tools
+- static BusyBox with checked applet links for early userspace
 - `/init` script that: loads FMan modules, detects management interface, runs udhcpc,
   mounts NFS root, and pivot_roots into it
 - udhcpc script for DHCP lease handling
+- shell-only NFS command-line parser tested from the packed image with a custom root and options
 
 ### `packages.x86_64-linux.fitImage` (default)
 

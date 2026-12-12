@@ -2,6 +2,8 @@
 # AS7772-32X NixOS netboot initramfs
 # Brings up FM1@DTSEC1 management ethernet, gets DHCP, mounts NFS
 
+export PATH=/bin:/sbin
+
 echo "[init] AS7772-32X initramfs starting..."
 
 mount -t proc  none /proc
@@ -32,31 +34,29 @@ done
 
 if [ -z "$MGMT_IF" ]; then
   # Fallback: use first non-loopback interface
-  MGMT_IF=$(ls /sys/class/net/ | grep -v lo | head -1)
+  for port in /sys/class/net/*; do
+    [ -d "$port" ] && [ "${port##*/}" != lo ] || continue
+    MGMT_IF=${port##*/}
+    break
+  done
+fi
+if [ -z "$MGMT_IF" ]; then
+  echo "[init] No management interface. Dropping to emergency shell."
+  exec sh
 fi
 
 echo "[init] Using interface: $MGMT_IF"
-ip link set $MGMT_IF up
+ip link set "$MGMT_IF" up
 ip link set lo up
 
 # DHCP
 echo "[init] Requesting DHCP on $MGMT_IF..."
-udhcpc -i $MGMT_IF -s /etc/udhcpc.script -t 10 -T 3 -n
+udhcpc -i "$MGMT_IF" -s /etc/udhcpc.script -t 10 -T 3 -n
 
-# Read NFS root from kernel cmdline
-NFSROOT=$(cat /proc/cmdline | tr ' ' '\n' | grep nfsroot | cut -d= -f2-)
-NFSOPT=$(cat /proc/cmdline  | tr ' ' '\n' | grep nfsopts | cut -d= -f2-)
-
-if [ -z "$NFSROOT" ]; then
-  NFSROOT="192.168.1.99:/exports/as7772"
-  echo "[init] No nfsroot in cmdline, using default: $NFSROOT"
-fi
-
+# Read the configured root and mount options before handing over to the NFS root.
+. /etc/nfs-root.sh < /proc/cmdline
 echo "[init] Mounting NFS root: $NFSROOT"
-mount -t nfs -o ${NFSOPT:-vers=3,tcp,nolock} \
-  $NFSROOT /newroot
-
-if [ $? -ne 0 ]; then
+if ! mount -t nfs -o "$NFSOPT" "$NFSROOT" /newroot; then
   echo "[init] NFS mount failed! Dropping to emergency shell."
   exec sh
 fi

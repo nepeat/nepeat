@@ -180,7 +180,8 @@
       # Contains just enough to mount NFS and pivot_root
       # ------------------------------------------------------------------ #
       initramfs = xpkgs.callPackage (
-        { stdenv, busybox, kmod, nfs-utils, ... }:
+        { stdenv, busybox, ... }:
+        let staticBusybox = busybox.override { enableStatic = true; enableAppletSymlinks = true; }; in
         stdenv.mkDerivation {
           pname   = "as7772-initramfs";
           version = "1.0";
@@ -194,19 +195,21 @@
             mkdir -p initramfs/{bin,sbin,etc,proc,sys,dev,tmp,newroot,lib,lib/modules}
 
             # Busybox for shell + basic tools
-            cp ${busybox}/bin/busybox initramfs/bin/busybox
+            cp ${staticBusybox}/bin/busybox initramfs/bin/busybox
             chmod +x initramfs/bin/busybox
 
             # Create symlinks for essential busybox applets
-            for cmd in sh ash mount umount switch_root mkdir mknod \
-                       ifconfig ip dhcpcd udhcpc ls cat echo sleep \
-                       insmod modprobe dmesg; do
-              ln -sf busybox initramfs/bin/$cmd 2>/dev/null || true
+            for cmd in sh ash mount umount switch_root mkdir mknod ifconfig ip \
+                       udhcpc ls cat echo sleep insmod modprobe dmesg; do
+              test -x "${staticBusybox}/bin/$cmd" || test -x "${staticBusybox}/sbin/$cmd"
+              ln -s busybox "initramfs/bin/$cmd"
             done
 
             # Init script
             cp ${./initramfs/init} initramfs/init
             chmod +x initramfs/init
+
+            cp ${./initramfs/nfs-root.sh} initramfs/etc/nfs-root.sh
 
             # udhcpc script
             mkdir -p initramfs/etc
@@ -219,6 +222,17 @@
             find . | cpio -H newc -o | gzip -9 > $out/initramfs.cpio.gz
             cd ..
 
+            # Smoke-test the parser recovered from the packed image.
+            mkdir verify
+            (cd verify && gzip -dc "$out/initramfs.cpio.gz" | cpio -id)
+            sh -n verify/init
+            sh -ec '
+              . ./verify/etc/nfs-root.sh <<EOF
+            root=/dev/nfs nfsroot=10.11.12.13:/custom/root nfsopts=vers=4,tcp
+            EOF
+              test "$NFSROOT" = "10.11.12.13:/custom/root"
+              test "$NFSOPT" = "vers=4,tcp"
+            '
             echo "[as7772] initramfs size: $(ls -lh $out/initramfs.cpio.gz | awk '{print $5}')"
           '';
 
