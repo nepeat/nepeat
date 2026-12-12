@@ -104,16 +104,6 @@
   # every network login is SSH-key-only.
   services.getty.autologinUser = "root";
 
-  # Same aarch64 lldpd build fix as cs8210 (bundled linux/types.h lacks
-  # __u128); drop together with that one.
-  nixpkgs.overlays = [
-    (final: prev: {
-      lldpd = prev.lldpd.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [ ../cs8210/lldpd-bundled-types-u128.patch ];
-      });
-    })
-  ];
-
   programs.nix-index.enable = lib.mkForce false;
   programs.nix-index-database.comma.enable = lib.mkForce false;
   documentation.nixos.enable = false;
