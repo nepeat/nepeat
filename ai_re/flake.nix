@@ -1,5 +1,13 @@
 {
   description = "ai_re — hardware reverse engineering devshell";
+  # CUDA packages are unfree and absent from cache.nixos.org. Use the NixOS
+  # CUDA maintainers' cache so the devshell downloads them when possible.
+  nixConfig = {
+    extra-substituters = [ "https://cache.nixos-cuda.org" ];
+    extra-trusted-public-keys = [
+      "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
+    ];
+  };
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -27,6 +35,18 @@
     nixpkgs.lib.recursiveUpdate shared (flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
+        # CUDA's redistributable runtime is unfree. Keep that exception in a
+        # separate package set used only for hashcat's CUDA build.
+        cudaPkgs = import nixpkgs {
+          inherit system;
+          config.allowUnfree = true;
+        };
+        # Build hashcat with CUDA support on Linux; OpenCL remains available and
+        # is faster for some modes (descrypt on an RTX 3090, for example).
+        hashcatForShell =
+          if pkgs.stdenv.hostPlatform.isLinux
+          then cudaPkgs.hashcat.override { cudaSupport = true; }
+          else pkgs.hashcat;
         # OpenWrt's host tools and downloaded cross-toolchains expect an FHS
         # layout. Keep that environment reproducible inside the RE devshell.
         openwrtBuildShell = pkgs.buildFHSEnv {
@@ -137,6 +157,11 @@
           lab-power = labPower;
         };
 
+        # Board layout and mechanical review without the full RE toolchain.
+        devShells.pcb = pkgs.mkShell {
+          packages = with pkgs; [ kicad-small openscad poppler-utils povray (python3.withPackages (p: [ p.pillow ])) ];
+        };
+
         devShells.default = pkgs.mkShell {
           name = "ai_re";
 
@@ -239,9 +264,11 @@
             verilator
             yosys
 
-            # Password / hash cracking (Raritan PX3 root $5$ hash — see
-            # devices/raritan-px3-5475v). john has OpenCL/Metal on Apple silicon.
+            # Password / hash cracking (Raritan PX3 root $5$; Blondetongue
+            # firmware descrypt recovery). john has OpenCL/Metal on Apple
+            # silicon; hashcat drives the local NVIDIA GPU for descrypt.
             john
+            hashcatForShell
 
             # Android RE (devices/amzn-pinnacles — Amazon "yacht"/KFYAWI).
             # adb + fastboot; Amazon USB VID is 0x1949, pass `-i 0x1949`.
