@@ -62,18 +62,21 @@ refresh-openviking-hashes:
         printf '%s\n' "$got" > "$HASH_REFRESH_TMP/$name.hash"
     }
 
-    # The two dependency trees are independent, so let the nix daemon realise
+    # The dependency trees are independent, so let the nix daemon realise
     # them concurrently.  Separate logs keep each reported hash unambiguous.
     probe cargoHash ovCli.cargoDeps &
     cargo_pid=$!
     probe npmDepsHash webStudio.npmDeps &
     npm_pid=$!
+    probe frontendNpmDepsHash webStudio.frontendNpmDeps &
+    frontend_npm_pid=$!
 
     failed=0
     wait "$cargo_pid" || failed=1
     wait "$npm_pid" || failed=1
+    wait "$frontend_npm_pid" || failed=1
     if [ "$failed" -ne 0 ]; then
-        for name in cargoHash npmDepsHash; do
+        for name in cargoHash npmDepsHash frontendNpmDepsHash; do
             if [ ! -e "$HASH_REFRESH_TMP/$name.hash" ] && [ ! -e "$HASH_REFRESH_TMP/$name.ok" ]; then
                 echo "error: could not determine $name; build failed for another reason" >&2
                 tail -30 "$HASH_REFRESH_TMP/$name.log" >&2
@@ -82,7 +85,7 @@ refresh-openviking-hashes:
         exit 1
     fi
 
-    for name in cargoHash npmDepsHash; do
+    for name in cargoHash npmDepsHash frontendNpmDepsHash; do
         if [ -e "$HASH_REFRESH_TMP/$name.ok" ]; then
             echo "$name: already up to date"
             continue

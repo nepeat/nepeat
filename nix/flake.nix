@@ -35,9 +35,8 @@
     # nixpkgs evaluation.
     llm-agents.url = "github:numtide/llm-agents.nix";
 
-    # Built from source; bump with `nix flake update openviking-src`.  Doing so
-    # usually also requires refreshing cargoHash / npmDepsHash in
-    # package/openviking.nix — nix will print the correct values.
+    # Built from source; `just update-openviking` bumps this input and
+    # refreshes the vendored dependency hashes in package/openviking.nix.
     openviking-src = {
       url = "github:volcengine/OpenViking";
       flake = false;

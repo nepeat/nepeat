@@ -9,6 +9,8 @@
   rustc,
   cmake,
   buildNpmPackage,
+  fetchNpmDeps,
+  gitMinimal,
   pkg-config,
   zstd,
   openssl,
@@ -33,11 +35,11 @@ let
   # nixpkgs' convention for a VCS snapshot with no meaningful upstream tag.
   version = "0-unstable-${srcDate}";
 
-  # Hashes of the vendored dependency trees.  These change whenever
-  # openviking-src moves; `just update-openviking` rewrites both lines in
-  # place, so keep them on one line each in `name = "sha256-...";` form.
-  cargoHash = "sha256-GMkV236uAYVZNDP8kQC1BTkO04bTK/Y3yBFInS/DnEE=";
-  npmDepsHash = "sha256-HI9MnfF2VoBkQqleXTI9mA5LFs9VZCaiv7ILvdTa/sY=";
+  # Hashes of the vendored dependency trees. `just update-openviking` refreshes
+  # them when openviking-src moves, so keep each in `name = "sha256-...";` form.
+  cargoHash = "sha256-TrmjsFucA3lsI3lDjt6BFPywoQE0jP+uhjoA1C6sbB0=";
+  npmDepsHash = "sha256-HzRm1A+MbFdfInR5+mrgJt5gjBUz7oexq7NSVAkCxpg=";
+  frontendNpmDepsHash = "sha256-AEQSv9ohfjJNdxaGNnVmjD7d/1FiCLgBPmIIULkT0RY=";
 
   # One vendored cargo tree covers the whole workspace, so both ov_cli and
   # ragfs-python share it.
@@ -66,23 +68,46 @@ let
     meta.mainProgram = "ov";
   };
 
+  frontendNpmDeps = fetchNpmDeps {
+    name = "openviking-frontend-${version}-npm-deps";
+    src = "${src}/frontend";
+    hash = frontendNpmDepsHash;
+    fetcherVersion = 2;
+  };
+
   # The /studio SPA.  setup.py would run `npm ci` itself; building it here
   # keeps the install offline.
   webStudio = buildNpmPackage {
     pname = "openviking-web-studio";
-    inherit version;
+    inherit version src npmDepsHash;
 
-    src = "${src}/web-studio";
-    inherit npmDepsHash;
+    # Studio's file: dependency links to ../frontend/packages/react.
+    sourceRoot = "source/web-studio";
+
+    # The CAD worker build applies a patch bundled in the source tree.
+    nativeBuildInputs = [ gitMinimal ];
 
     # jsdom and the first ESLint config load can exceed upstream's timeouts
     # on a loaded Nix builder. Keep the prebuild suite enabled with headroom
     # for both the default timeout and the i18n test's explicit override.
     postPatch = ''
+      substituteInPlace package.json --replace-fail 'npm --prefix ../frontend ci && ' ""
       substituteInPlace vite.config.ts \
         --replace-fail "test: {" "test: { testTimeout: 60000,"
       substituteInPlace script/eslint-i18n.test.ts \
         --replace-fail '    15000,' '    60000,'
+    '';
+
+    # Install the sibling workspace from its own cache before prebuild runs
+    # build:lib. Keep the workspace's npm settings scoped to this invocation.
+    preBuild = ''
+      chmod -R u+w ../frontend
+      (
+        npmDeps="${frontendNpmDeps}"
+        npmRoot=../frontend
+        NIX_NPM_FETCHER_VERSION=2
+        npmConfigHook
+      )
     '';
 
     # Matches the `--base=/studio/` upstream passes.
@@ -96,6 +121,8 @@ let
       cp -r dist $out
       runHook postInstall
     '';
+
+    passthru = { inherit frontendNpmDeps; };
   };
 
   # A tree-sitter grammar binding, built the same way nixpkgs builds the
@@ -213,43 +240,6 @@ let
 
         doCheck = false;
         pythonImportsCheck = [ "openviking_sdk" ];
-      };
-
-      # OpenViking uses the MCP 1.x FastMCP/auth APIs; nixpkgs now carries 2.x.
-      mcp = final.buildPythonPackage rec {
-        pname = "mcp";
-        version = "1.27.0";
-        pyproject = true;
-
-        src = fetchPypi {
-          inherit pname version;
-          hash = "sha256-09w1p+7A1FjB2kl2pI+YIJfdqrh+J4xVEdWkpW6FK4M=";
-        };
-
-        build-system = with final; [ hatchling uv-dynamic-versioning ];
-        dependencies = with final; [
-          anyio
-          httpx
-          httpx-sse
-          jsonschema
-          pydantic
-          pydantic-settings
-          pyjwt
-          python-multipart
-          sse-starlette
-          starlette
-          typing-extensions
-          typing-inspection
-          uvicorn
-        ] ++ final.pyjwt.optional-dependencies.crypto;
-        optional-dependencies = {
-          cli = with final; [ python-dotenv typer ];
-          rich = [ final.rich ];
-          ws = [ final.websockets ];
-        };
-
-        doCheck = false;
-        pythonImportsCheck = [ "mcp" "mcp.server.fastmcp" ];
       };
 
       volcengine = final.buildPythonPackage rec {
@@ -512,11 +502,14 @@ python.pkgs.buildPythonApplication {
       firecrawl-anydoc
       grep-ast
       httpx
+      httpx2
       jinja2
       json-repair
+      jsonschema
       lark-oapi
       litellm
       loguru
+      markdown-it-py
       mcp
       olefile
       openai
@@ -571,10 +564,7 @@ python.pkgs.buildPythonApplication {
     ++ volcengine-python-sdk.optional-dependencies.ark
     ++ [ volcengine-python-sdk ];
 
-  # litellm is capped at <1.91.2 upstream while nixpkgs is on 1.97; openviking
-  # only touches the stable surface (completion/embedding + their async twins,
-  # drop_params, suppress_debug_info), so the cap is dropped rather than
-  # pinning an older litellm.
+  # Use nixpkgs' newer litellm for the completion and embedding APIs.
   pythonRelaxDeps = [
     "litellm"
     # Allow nixpkgs' newer patch release of the C# grammar.
