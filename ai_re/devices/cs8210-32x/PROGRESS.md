@@ -1,34 +1,31 @@
 # CS8210-32X
 
-## Status (2026-11-27)
+## Status (2026-11-30)
 
-- **Runs:** NixOS 26.11 (2f709fe), Linux 7.3.4, generation system-63 (Rust SAI from the H5 tree, boot default, log 2026-11-27 (b); C++ generation system-59 stays in the U-Boot menu as rollback), from the SSD; a cold cycle of both feeds (`lab-power cs8210 cycle`,
-  2026-11-26) came back unattended, 0 failed units; either PSU alone carries it under traffic. **SONiC at boot** on our Rust Teralynx libsai
-  (`rust/sai`; the default since H4, log 2026-11-27 (a); H1-H3 on the chip: logs 2026-11-26 (h)-(j)); the C++ `sai-teralynx` and its frozen frontend are deleted (H5, 2026-11-27, last at 767d9b0); rollback = system-59 (C++) in the boot menu. Cabling (owner, 2026-11-25; cage 1 and 2 modules replaced 2026-11-26): cages 1 <-> 2 and 31 <-> 32 Molex 1064281405
-  400G-DR4 QSFP-DD optics (MPO loops), 3 <-> 17 TE 2459398-1 400G CR8 DAC; nothing to the house. CONFIG_DB = the Nix
+- **Runs:** U-Boot 2026.10 boots NixOS 27.05 (`78cc855`), Linux 7.3.6, generation 65 active and the SSD boot default. The kernel booted with generation 64. Generation 64 is the immediate rollback and 59 is the C++ fallback. Both power feeds are on. The switch cold-booted unattended on 2026-11-26 and either PSU alone carried traffic.
+- **SONiC at boot** uses the Rust Teralynx libsai (`rust/sai`, default since H4). Cabling (2026-11-30): cages 1 <-> 2 and 3 <-> 17 use TE 2459398-1 400G CR8 DACs. Cages 31 <-> 32 use a Mellanox CAB-Q400-P1M DAC. All three loops are isolated from the house. CONFIG_DB = the Nix
   base: those six ports 1x400G RS FEC, far ends in Vrf-a/b/c with /31s, 26 ports down ([sonic.md](sonic.md) "Running it").
-  **3 <-> 17 up; 31 <-> 32 (cage 32 marginal: down at ~02:00Z, log (j)) up again after the H4 reboot, not used since; 1 <-> 2 was up 10:09-10:27 (cat fur on the fibre / optic faces, both modules replaced)
-  and is down again after the reboots: cage 1 Rx lane 3 -7.4 dBm + CDR loss of lock** ([reboots-20261126.txt](evidence/reboots-20261126.txt)).
+  **All three loops are up at 400G with RS FEC and passed routed pings.** Cold boot and sustained traffic with the new DACs are untested.
 - **Cages:** `cs8210-optics` (`rust/cs8210`) is the one owner of the I2C FPGA: declared cages (= admin-up ports) out of
   reset and brought up (CMIS app select 4x100G -> 400G-DR4), all others held in reset; xcvrd and `show interfaces
   transceiver` through its socket; `switch_optic_*` metrics ([sonic.md](sonic.md) "Optics", [optics](evidence/optics-20261125.txt)).
 - **LEDs:** system LED green (`cs8210-leds monitor`); port LEDs: LED 1 of 4 magenta on every linked cage from libifcs' own LED
   stream (it sets it up at node create, V), health on LEDs 2-4 proposed (I; sonic.md "LEDs"); fan tray LEDs by fand; `cs8210-leds test|walk` for a human ([leds](evidence/leds-20261125.txt)). Also: fand (no failsafe phase at boot
   since 2026-11-26), PSU telemetry (`cs8210-psu`, `switch_psu_*`), Credo die temperatures, board RTC from the initrd,
-  node exporter :9100 (job `cs8210-32x`), MACsec module (vendor stack only, [macsec.md](macsec.md)), sFlow.
+  node exporter :9100 (job `cs8210-32x`), [MACsec](macsec.md) (vendor stack hardware-tested, SONiC runner tested offline), sFlow.
 - **Reach:** `sudo ssh root@10.60.2.190` (enp0s1). Console: DMC-12 P1 via consoled, `sudo ssh -t console@10.60.2.10 watch cs8210`
   (read-only) / `… cs8210` (attach, `^] w` takes write). **Power: two feeds**, PSU1 = NetBotz 250 outlet `cs8210-psu1`, PSU2 =
   lab plug 1; `direnv exec . lab-power cs8210 status|cycle` from ai_re/ (both; never target 2 = DMC-12), a cut only after
-  `systemctl poweroff` printed `reboot: Power down`. The NetBotz outlet's normal state is On (`lab-power cs8210-psu1
+  `systemctl poweroff` printed `reboot: Power down`. The NetBotz outlet's configured normal state is Off (`lab-power cs8210-psu1
   normal-state on|off`); PSUs in [board-control.md](board-control.md) "PSUs" (total draw = sum of both Pin, ~690 W idle).
 - **Recover:** `systemctl stop sonic.target`; system-47 from the U-Boot menu (before cs8210-optics: its guard refuses syncd
-  with these cages populated); dead I2C FPGA (`/run/cs8210-qsfp.dead`): power cycle. Vendor U-Boot prompt: `123<Enter>`
+  with these cages populated); dead I2C FPGA (`/run/cs8210-qsfp.dead`): power cycle. For the vendor U-Boot prompt, send `u` from stage2's banner, then `123<Enter>`
   within 3 s, then ONIE (`run onie_bootcmd`, RAM only) or **Route R** ([uart-recovery.md](uart-recovery.md), [boot-chain.md](boot-chain.md)).
 - **Open:** **three fan modules with a dead rotor** (FAN5 rear, FAN6 front, FAN12 rear; LED solid red, still following the
   zone duty): 3 failed rotors <= 4, fand degraded on its curve (~52 %, ASIC ~63 C); replace them, then `fand release`
   the slot if it was swapped while off ([board-control.md](board-control.md) "Fan CPLD register map"); `lab-power cs8210 cycle` once failed with
-  NetBotz "E101: Command Not Found" (not reproduced; lab-power now resends once on E101); the 1 <-> 2 fibre into cage 1; port LEDs 2-4 (slot codes and colours unknown, I; all LED registers proven R/W at H2 and restored, V; the panel effect needs the owner's replay of [led-panel-checklist.md](led-panel-checklist.md); H1 read LED_CFG = 0x805: libifcs' LEARN_MSG-based read-modify-write left no junk in bits 4-10, V); Rust SAI: the parity harness's driver part has no program since H5 (385 ops, golden kept; log (b)); cage 32 (lane 1 Rx ~-8.3 dBm, FEC errors under load, DOWN: fibre/module to check); `sonic-nix reload` VRF race (cause found at H4: its `systemctl stop sonic.target` returns before the units stop and the start cancels their stop jobs; fix proposed for the shared sonic-nix.py, not applied, log (a)), bgpcfgd needs a Loopback0 for default-VRF peers, FRR's BFD staying on the old interface after a PortChannel move ([sonic.md](sonic.md) "Running it"), al_eth refcount WARN at power-off; our U-Boot items ([u-boot-port.md](u-boot-port.md)); publishing `ifcs_api.h` (owner); SAI gaps
-  ([sai-features.md](sai-features.md)); MACsec under SONiC; CRM panels empty; learn-wedge watch (L0s off, [learn-wedge.md](learn-wedge.md)).
+  NetBotz "E101: Command Not Found" (not reproduced; lab-power now resends once on E101); port LEDs 2-4 (slot codes and colours unknown, I; all LED registers proven R/W at H2 and restored, V; partial panel results in [led-panel-checklist.md](led-panel-checklist.md); H1 read LED_CFG = 0x805: libifcs' LEARN_MSG-based read-modify-write left no junk in bits 4-10, V); bgpcfgd needs a Loopback0 for default-VRF peers; FRR needs the affected BGP peers recreated on a PortChannel move ([hardware-verified procedure](sonic.md#running-it)); al_eth refcount WARN at power-off; our U-Boot items ([u-boot-port.md](u-boot-port.md)); publishing `ifcs_api.h` (owner); SAI gaps
+  ([sai-features.md](sai-features.md)); [SONiC MACsec wire and MKA tests](macsec.md#sonic-on-the-rust-sai-2026-11-30); CRM panels empty; learn-wedge watch (L0s off, [learn-wedge.md](learn-wedge.md)).
 
 ## Identity
 
@@ -109,11 +106,11 @@ earlier offline work: [ssd-analysis.md](ssd-analysis.md), [kernel-review.md](ker
 
 ## Next useful work
 
-1. Our U-Boot: scheme A' install of `#uboot-cs8210-stage3app` (installer agent) once the AVS oneshot is deployed; quiet fans optional ([u-boot-port.md](u-boot-port.md)).
+1. U-Boot fan control before Linux starts is still optional. The stage3 install and Linux AVS already passed cold and warm boots. [Slot A verification](spi-upgrade-slotA-20261117.txt)
 2. Aux SPI flash gating (the i2cfpga flash reads all ones on mainline); what CPLD v15/v2 changed ([cpld-diff.md](cpld-diff.md)).
 3. Credo slice temperatures and the ASC10 voltage/temperature monitors; optics as a fand input (owner: fan policy).
 4. Populate `/var/lib/cs8210-sdk/root` reproducibly (from the `onie` MTD on the box) instead of by hand.
-5. Port LEDs 2-4: the owner replays the register walk at the panel ([led-panel-checklist.md](led-panel-checklist.md); all LED registers are R/W, H2, sonic.md "LEDs"); a kernel driver for the MDIO FPGA.
+5. Trace the ASIC software override codes for individual lamp colours. In normal 4×100G stream mode, [cage 31 lamps 1–4 follow subports 1–4](led-panel-checklist.md#cage-31-breakout-in-stream-mode-2026-11-30). A kernel driver for the MDIO FPGA is also open.
 
 ## artifacts
 
@@ -132,6 +129,65 @@ Binary images, photos, and raw evidence are local-only and ignored by git. They
 can contain device configuration or secrets. Summarized findings belong here.
 
 ## log
+
+### 2026-11-30 — SONiC MACsec on the Credo PHY, offline
+
+- The opt-in Rust SAI runner passed shared-slice creation, rekey, independent teardown and restart recovery with the fake PHY. The deployed profile still has SONiC MACsec off. The 3↔17 wire capture and 1↔2 MKA/rekey remain on the bench checklist. [MACsec tests and limits](macsec.md#sonic-on-the-rust-sai-2026-11-30)
+
+### 2026-11-30 — offline LED register map and firmware decode
+
+- Matched the board SKU, lane map and H1 register table for 30 cages, including 31 and 32. The shared groups on cages 17 and 25 still need an LED-table assignment. The independent cage 3 colour-mask replay passed against simulated registers, including restoration after an injected failure. [Register map and replay](led-panel-checklist.md#offline-register-map)
+- Decoded all 623 configuration frames from each archived LED v1 controller image. Both embedded frame CRCs matched. The installed SW LED controller reports v2. A trace from ASIC stream inputs to lamp outputs remains open. [Decoder and frame hashes](cpld-diff.md#led-controller-configuration-frames)
+
+### 2026-11-30 — 4×100G breakout on the 31↔32 DAC
+
+- All four 100G pairs linked with KP FEC. Each single-subport shutdown on cage 31 extinguished the matching lamp (1–4) and dropped just the same-numbered peer on cage 32. All four pairs recovered after each re-enable. The final all-up observation was four solid yellow lamps. [Observer table](led-panel-checklist.md#cage-31-breakout-in-stream-mode-2026-11-30)
+- Restored the normal SONiC profile. All six ports linked at 400G with KP FEC, and all three loops passed 3/3 routed jumbo pings. [Readbacks and traffic](evidence/panel-20261130.txt)
+
+### 2026-11-30 — cage 3 LED panel replay
+
+- The observer reported only LED 1 purple during the slot 0 walk. At codes 2 and 3 it stayed steady purple while linked. All eight slots driven together at codes 1, 2 and 3 also left only LED 1 steady purple. The CPLD blue test lit cages 1–16, with only LED 1 blue on cage 3. Each ASIC restore matched all six baseline words. Both CPLDs returned to stream mode and each DAC loop passed 3/3 pings. The [panel checklist](led-panel-checklist.md) records the observed lamps and the [transcripts](evidence/panel-20261130.txt) record the register readbacks.
+- In the repeat colour pass on cage 3, all four lamps lit white, red, green and blue. The earlier single-lamp blue observation did not repeat. Cage 17 matched cage 3 in normal mode at 400G. A 500/500 jumbo ping across 3↔17 left the panel purple. In a faster packet-size comparison, the IP2ME policer counted 327 red drops, matching the 327 missing jumbo replies.
+
+### 2026-11-30 — fibre checks and DAC replacements
+
+- At 21:21 PST both ports were admin up at 400G with RS FEC and oper down. Both modules reported Ready and all data paths Activated. The Rx CDR loss-of-lock mask (page 11h, byte 148) read `0x06` twice, three seconds apart, at both ends (lanes 2 and 3). The second Rx readings for lanes 1–4 were −6.79 / −6.20 / −8.50 / −2.58 dBm at cage 1 and −4.40 / −5.76 / −6.53 / −3.06 dBm at cage 2. Cage 3↔17 remained up.
+- At 21:23 PST the module serials had traded cages. G22077B0312 was now in cage 1, and G21444D0649 in cage 2. Both ports stayed down over two samples 12 s apart. Cage 1 reported no Rx CDR loss of lock. Cage 2 repeatedly reported lane 2 only (0x02, −7.49 then −7.44 dBm). Whether the jumper also changed at that point is unknown.
+- At 21:26 PST both cages identified the replacement TE 2459398-1 DAC (serial 5E1CPKA2542158Q). Ethernet0 and Ethernet8 were oper up at 400G, RS FEC. Routed across the DAC, 12/12 pings reached 10.0.1.1 from Ethernet0 and 8/8 reverse 9,000-byte IPv4 pings with DF reached 10.0.1.0 from Vrf-a. The two-Credo loop is available for the MACsec tests.
+- At 21:28 PST cages 31 and 32 both identified the Mellanox CAB-Q400-P1M (serial MEN11Q80008). Ethernet240 and Ethernet248 were up at 400G with RS FEC. Routed pings passed 12/12 forward and 8/8 reverse with 9,000-byte IPv4 packets and DF set. The 1↔2 and 3↔17 loops each returned 3/3 pings at the same check.
+
+### 2026-11-30 — checklist handoff
+
+- Confirmed the stage3 install against the [slot readback](spi-upgrade-slotA-20261117.txt) and the [cold-boot console](evidence/rust-h3/23-console-cold.txt). Removed the repeat install from the work list.
+- Checked the two sides of the [SONiC MACsec integration](macsec.md#sonic-on-the-rust-sai-2026-11-30) offline. The AArch64 Rust SAI returns `NOT_SUPPORTED` for MACsec creation with the board profile's defaults. The separate fake Credo server passed static keys and MKA rekey. At handoff, the two paths had been tested separately.
+- Dry-ran all eight code-1 slots on cage 3. The offline panel replay passed for cages 3 and 31, ran restoration after an injected test failure, and stopped at an incomplete baseline. The next [panel check](led-panel-checklist.md) needs an observer at cage 3.
+
+### 2026-11-30 — offline SONiC review
+
+- The optics daemon now records an FPGA failure detected during a request or a poll before returning to its socket loop. The simulator covers a failure during a module write and a failed marker write followed by a retry. All 56 platform tests passed, and the AArch64 platform package cross-built.
+- The Credo loader and optics daemon now share one breakout-mode calculation. With the optics package held fixed, the Credo startup derivation stayed `0wpa22px…`, and the six allowed cages and their modes matched. Indexed duplicate detection in the shared SONiC port validator also produced the same evaluation-test derivation (`9pj19zdv…`, 11 negative cases).
+- Teralynx counter polls now index the SAI and IFCS counter mappings. The strict replay passed all 1,047 C++ reference checks and matched all 3,766 IFCS call records byte for byte.
+- The full AArch64 NixOS system cross-built to `29sapl3c…-nixos-system-cs8210-sd-card-27.05.20261127.78cc855`. Verification was offline.
+- The shared Rust SAI now derives queue, priority-group and scheduler-group IDs from the layout used to create them. Dense attribute IDs use direct lookup. A native virtual-backend C API sweep of each port's queue and priority-group counts and lists took 0.284 → 0.011 ms for 32 ports and 4.496 → 0.046 ms for 128 ports (medians of 42 timed sweeps per version and port count, comparing the returned IDs). The 781 workspace tests passed, and the AArch64 Teralynx library cross-built.
+- The strict Teralynx replay again matched all 1,047 reference checks and 3,766 IFCS call records. The mock-SDK VM verified the Rust library and shim in syncd and passed all 40 checks. The shared virtual-backend SONiC VM passed 87 checks, with three breakout checks inapplicable to its fixed port layout.
+- Removed the unused G2 fallback and ACL mirror stand-in from the Rust SAI. The AArch64 library kept all 17 dynamic exports, and `nix store diff-closures` reported no differences. The emulated bundle passed the end-to-end and ABI tests. Removing either test binary or forcing the register test to exit unsuccessfully made verification fail.
+- The Rust SAI control-plane, L3 and ACL VM tests now use the shared SONiC test definitions directly. All three VM derivation paths matched before and after the wrapper removal (evaluation only).
+
+### 2026-11-28 — fan help fix, generation 65
+
+- Live-activated the generation 64 sources with the help text in `cs8210-fan` quoted. Both help paths printed the commands literally. Fan control kept PID 832 and the same systemd invocation throughout activation and testing. Zero failed units, 3/3 pings across cages 3↔17. Generation 64 still has the unsafe help text.
+
+### 2026-11-28 — switch flake update, generation 64
+
+- Both ai_re systems pins moved from `d4f25a3e` to `78cc855f`, matching the CS8210 host flake. Built `nixosConfigurations.cs8210.config.system.build.toplevel`, installed it in the SSD boot menu, and rebooted. Booted and active closures both resolved to `99rchchk…`.
+- After startup, zero failed units. Fan control, optics, syncd and orchagent were active. The Credo metrics collector retried successfully on its timer, as on generation 63. The routed 3↔17 DAC loop returned 100/100 pings. A follow-up sent eight ordinary pings and eight 9,000-byte IPv4 pings in reverse with DF set. All returned. Each port counted 16 more unicast packets in and out, with zero additional errors or discards.
+
+### 2026-11-28 — offline follow-up
+
+- Restored the Rust SAI C ABI driver replay against the H5 goldens. All nine scripts matched on x86-64
+  and emulated AArch64 (385 records and 3,999 IFCS byte-trace lines on each). The [panel checklist](led-panel-checklist.md) still needs an observer.
+- The H4 capture already verified BFD recovery on Ethernet ↔ PortChannel moves in both directions
+  ([procedure](sonic.md#running-it)). No hardware run this round.
 
 ### 2026-11-27 (b) — H5: the C++ Teralynx SAI and the frozen frontend are deleted
 
@@ -239,59 +295,4 @@ can contain device configuration or secrets. Summarized findings belong here.
 - lab-power's `power` reading for cs8210 not wired: neither feed meters, and the PSU Pin lives on the switch (metrics).
   Evidence: [power-20261126.txt](evidence/power-20261126.txt).
 
-### 2026-11-26 (b) — 1 <-> 2: lane 4 optical, not the Credo PHYs; page selects verified; xcvrd VDM settled
-
-- Credo slices 1 / 2: host lanes ready, line lanes 12-19 not; already in optics mode (no line AN/LT), cage 3 copper.
-  Both modules latch Rx CDR LOL + Rx power low warning on lane 4, continuously; cage 1's lane 4 Tx is 2 dB low.
-  **Module host-side input loopback on cage 1 (13h:183 = ff): line lanes ready and Ethernet0 oper up**; cleared:
-  down again. So ASIC, Credo (host LT, optics line mode) and module electrics are fine; the fault is optical lane 4,
-  a human job (clean both MPO ends; if it stays, swap cage 1's module with 31's to see whether it follows). Breakout
-  4 x 100G (app 2) would bring 3 of the 4 lanes up: not done ([links-20261126.txt](evidence/links-20261126.txt)).
-- cs8210-optics reads every page select back: the Molex DR4s fall back to 00h on 2Fh, so a 2Fh read used to return
-  page 00h's bytes and xcvrd's freeze write went nowhere. sonic_platform reports VDM only with page 2Fh: no freeze
-  attempt and no "Failed to freeze VDM" since the deploy; the CDB query (9Fh exists) runs once per module (16 writes).
-- Deployed live (switch, 808pa9pv): modules adopted, the other three links stayed up, 0 failed units. Rust 46 tests,
-  clippy pedantic clean; sonic-platform tests pass.
-
-### 2026-11-26 — platform round (CS-A2 B1): fan start-up, PSUs, board RTC, Credo temperatures, optics self-heal
-
-- Deployed system-52 (sn9jxa55) = the working tree (nix-diff against the tree with HEAD's flake.lock: only the flake
-  source path differs). Checks on the box ([platform-20261126.txt](evidence/platform-20261126.txt)):
-  - fand starts at 60 %, the ASIC sensor "waiting" (startup grace 60 s) until its first reading 5 s later, then the
-    curve (50 %): the ~65 s failsafe at 100 % on every boot is gone.
-  - Board RTC (DS1339, `rtc-ds1307` in the initrd): the journal starts at the real time, no more March-2026 stamps.
-  - PSUs (`cs8210-psu`, rust/cs8210): both Delta TDPS-1500AB-6 B fed, ~350 W in each, identity from PMBus, generic
-    `pmbus` driver bound, `switch_psu_*`; sonic_platform has 2 bays and the readings. **PSU1 Vout reads 6176 V**
-    (raw 0x1820 with exponent 0; PSU2 the same raw value at -9 = 12.08 V; VOUT_MODE 0x17 on both, reproducible on a
-    plain rebind; PSU1 shows no page-1 status in debugfs): the driver's probe differs on PSU1, open.
-  - Credo die temperatures `cs8210_credo_temperature_celsius{cage}` every 60 s via phy_shell (45-55 C).
-  - xcvrd VDM: each optic fails one freeze (not confirmed in 1 s), sonic_platform then reports no VDM statistics for it:
-    no repeats and no more module writes after 131 s. The CDB firmware query is asked once per module.
-  - cs8210-optics: a failed bring-up retries every 60 s for ever; a module found out of Ready / Activated twice is
-    brought up again; SONiC writes to the bytes the bring-up owns are refused. `credo-spec` picks the Credo line
-    media per cage from the module (DAC copper, optics otherwise; cage 1 and 2 got `optics_1x400G`, 3 `copper`).
-- Checks: cargo fmt / clippy (pedantic, -D warnings) / test green (rust/cs8210, 45 tests), `just test-packages -k
-  cs8210-sonic-platform`, `just test-eval` (226 passed, 19 xfail).
-
-### 2026-11-25 — new cabling; cs8210-optics (Rust) owns the I2C FPGA; three-loop config; system LED; reboot + cold cycle
-
-- Optics read first (Python cs8210-qsfp, then the Rust owner, same bytes): 4 x Molex 1064281405 400G-DR4 QSFP-DD
-  (CMIS 4.0, 12 W, default app 4 x 100G-FR1), 1 TE 2459398-1 1.8 m 400G CR8 DAC between 3 and 17
-  ([optics-20261125.txt](evidence/optics-20261125.txt)).
-- `rust/cs8210` (own workspace): `cs8210-optics` (register model + allow-list, stall safeguards, CMIS / SFF-8636
-  bring-up, socket for sonic_platform, `switch_optic_*`), `cs8210-leds`; 38 tests, clippy pedantic clean, 6 unsafe
-  blocks (README "Unsafe"). Python `cs8210-qsfp` and `sonic_platform/fpga.py` deleted; the guard asks the daemon.
-- Config (machine `cs8210`): 6 ports up, Vrf-a/b/c far ends, Credo cage 3 copper, ASIC cage 17 copper; the saved
-  config_db.json of the old loop moved aside. 3 <-> 17 and 31 <-> 32 up, 1000-ping per pair with matching ASIC
-  counters, 0 errors; 1 <-> 2 down on Rx power (8-18 dB fibre loss; modules' own low alarm -8.9 dBm)
-  ([links-20261125.txt](evidence/links-20261125.txt)).
-- Deploy: switch-to-configuration boot + reboot (system-48), live switch (system-49, modules adopted, links stayed up),
-  poweroff + plug 1 cold cycle: decode enabled, every cage from reset to ready in 21 s, syncd at 51 s, the same links.
-  Deviation: the closure also carries HEAD's sai-teralynx (+291 KiB, the rust/sai commits' frozen C++ frontend) and a
-  re-signed al_eth.ko (C source unchanged): not from this task.
-- LEDs: port LEDs need the SAI (vendor `pci write led_*` lines, addresses in sonic.md "LEDs"); test colours / walk and
-  the system LED proven by register read-back; what they look like only the owner can tell ([leds-20261125.txt](evidence/leds-20261125.txt)).
-- Found: fand sits in failsafe (100 %) ~65 s on every boot (also on 11-16 and 11-18 boots); Credo die temperatures are
-  not exported (only the LM75s beside the PHYs, in fand's board zone).
-
-Older entries (2026-11-18 learn-wedge A/B, 2026-11-17 scheme A' install, update and MDIO FPGA BAR entries and before): [HISTORY.md](HISTORY.md).
+Earlier entries through 2026-11-26 (b) are in [HISTORY.md](HISTORY.md).

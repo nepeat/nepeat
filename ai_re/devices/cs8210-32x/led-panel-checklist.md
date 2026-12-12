@@ -1,135 +1,140 @@
-# CS8210 port LEDs: panel checklist (owner replay of the H2-B register walk)
+# Map the CS8210 port LEDs
 
-Written 2026-11-26 by H2-B. The walk itself ran without anyone at the rack: every write read back exactly and was restored
-(evidence ai_re/devices/cs8210-32x/evidence/rust-h2/01-led-walk.txt); what the LEDs SHOW is the open part, settled here.
+At 400G, cages 3 and 17 showed one steady purple lamp at position 1. At 4×100G,
+cage 31 showed one lamp per linked subport. Software colour control, the order
+of the RGB bits and blink behaviour remain open. [Register evidence](evidence/rust-h2/01-led-walk.txt)
 
-## Before you start (about 2 min)
-From the workstation (scripts: ai_re/devices/cs8210-32x/evidence/rust-h2/box/):
+## Offline register map
 
-    cd /home/erin/nepeat/ai_re/devices/cs8210-32x/evidence/rust-h2/box
-    tar cf - h2-run.sh led-*.sh led-steps.txt led-r1.regs | sudo ssh root@10.60.2.190 'mkdir -p /run/h2/led && cd /run/h2 && tar xf - && mv led-* led/'
-    sudo ssh root@10.60.2.190 /run/h2/led/led-setup.sh        # stops SONiC (the loops flap), starts Credo
+The Briggs SDK's `configs/sku/innovium.77701_A` and the SONiC `innovium.77700_A`
+have the same SHA-256, `d6d81358d99820d8f2e1ae497263baab025f0345261fc1036636ce84aecd09e9`.
+Joining the six ordinary SerDes group ranges in that SKU with the board lane map
+gives an IB and PIC index for 30 cages. All 90 corresponding register names and
+offsets occur in H1. The archived vendor shell log independently names the same
+IB and PIC for cages 1–12. [Board lane map](../../nix/modules/switch/sonic/port-maps/celestica-cs8210-32x.nix) · [H1 readbacks](evidence/rust-h1/13-led-r1-table.txt) · [Vendor trace](analysis/research/ifcs-log-20261110/CLS-SHELL-SERVER.nonspam.txt.gz)
 
-The runner uses the Rust libsai /nix/store/jlg9zcvpvsixs9br6jqjf2m74wxgq3r3-sai-teralynx-rs-aarch64-unknown-linux-gnu-0.1.0 (on the box since
-2026-11-26, no GC root): if it is gone, rebuild target cs8210-sai-teralynx-rs and `sudo nix copy --to ssh://root@10.60.2.190 <path>`.
+The five PIC columns give the front-panel cage numbers.
 
-Each step is one command on the box (`sudo ssh root@10.60.2.190 '<command>'`), about 50 s:
-- ~5 s init, then **"PHASE T ... LOOK NOW for 20 s"**: the test value is on: look at the named cage's LEDs 1-4 (and the panel).
-- then re-init with the R1 value restored: **"PHASE R ... LOOK NOW for 10 s"**: the cage must look as at baseline again.
-Write down per LED 1-4: dark / colour / blinking (rate), during T and during R.
+| IB | SerDes groups | PIC 0 | PIC 1 | PIC 2 | PIC 3 | PIC 4 |
+|---:|---|---:|---:|---:|---:|---:|
+| 0 | 0–4 | 26 | 11 | 12 | 31 | 32 |
+| 1 | 10–14 | 16 | 27 | 28 | 7 | 8 |
+| 2 | 26–30 | 1 | 2 | 19 | 20 | 13 |
+| 3 | 16–20 | 23 | 24 | 5 | 6 | 15 |
+| 4 | 21–25 | 21 | 22 | 14 | 3 | 4 |
+| 5 | 5–9 | 18 | 9 | 10 | 29 | 30 |
 
-**Baseline (R1, what R phases should show):** cages 3, 17, 31, 32 linked: LED 1 magenta, LEDs 2-4 dark (cage 31 / 32 only when their link is
-up: the output shows "event port 0x10000000000001f oper 1" for cage 31, "...20 oper 1" for cage 32). Cages 1, 2 and the empty ones: dark.
-Cage 31 = IB0 PIC3 is inferred: if cage 32 (or another cage) reacts to the W2.31 steps instead of cage 31, note it (the map is then off by one).
+| Cage | SerDes group | IB / PIC | Shift mask | Colour mask | Software override |
+|---|---:|---|---|---|---|
+| 3 | 24 | 4 / 3 | `0x135cc` | `0x136ac` | `0x1378c` |
+| 31 | 3 | 0 / 3 | `0x1354c` | `0x1362c` | `0x1370c` |
+| 32 | 4 | 0 / 4 | `0x13550` | `0x13630` | `0x13710` |
 
-## Short list (bold below, ~25 steps, ~25 min): codes, slot -> LED map, colour bits, blink
-Run all with one command: `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W1c W2.31.b00 W2.31.b01 W2.31.p0003 W2.31.b02 W2.31.b03 W2.31.b04 W2.31.b06 W2.31.p5555 W2.31.paaaa W2.31.pffff W2.3.p0001 W2.3.p0002 W2.3.p0003 W2.3.pffff W3.3.b00 W3.3.b01 W3.3.b02 W4.3.b00 W4.3.b03 W5.3.p0001 W5.3.p0002 W5.3.p0003 W5.fix W6.b07 W6.b10`
-(it prints "== <ID>" before each step; the steps run in the file's order, not the order typed).
-Everything: `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh` (92 steps, ~75 min).
+Each column starts at `0x13540`, `0x13620` or `0x13700` and adds
+`0x20 × IB + 4 × PIC`. Apply this only to the ordinary groups. Cage 17
+(group 15) uses logical IB1/PIC5 and cage 25 (group 31) uses IB0/PIC5.
+The ASIC LED table exposes PICs 0–4 under IB0–5 and three extra entries under
+IB6. The LED indices for both shared groups and AUX remain unresolved. The
+table above identifies register addresses. Their effects on individual lamps
+still need evidence.
 
-## Finish (always)
+## Bench replay
 
-    sudo ssh root@10.60.2.190 /run/h2/led/led-finish.sh   # pure read: every LED register at R1 (prints nothing but the 2 free-running counters), SONiC back
+Use the 3↔17 copper loop first. Cages 31 and 32 are also linked on a DAC.
 
-The W5 steps leave the blink counters frozen non-zero until W5.fix runs: run W5.fix after any W5 step (the short list does).
+1. On the workstation, preview the masks with
+   `python3 scripts/led_panel.py --slot 0 1 2 3 4 5 6 7 --code 1`
+   from this device directory. The default only prints the proposed writes.
+2. During a maintenance window, place [led_panel.py](scripts/led_panel.py) on
+   the switch. Confirm the front-panel cables are bench loops and have someone
+   watch the cage. The command below **stops SONiC and interrupts forwarding**
+   for the duration of the batch. Run it from a root terminal on the CS8210,
+   in the directory containing the script. The running watchdog provides Python.
 
-## Steps (SPEC = offset:mask:value:R1 value; expected = hypothesis, I)
+   ```sh
+   watchdog=$(systemctl show -p MainPID --value sonic-cs8210-ifcs-watchdog.service)
+   python=$(readlink -e "/proc/$watchdog/exe") || exit 1
+   systemd-run --scope -p MemoryMax=2G "$python" led_panel.py --observe --slot 0 1 2 3 4 5 6 7 --code 1
+   ```
 
-| step | command | write | look at | expected |
-|---|---|---|---|---|
-| W1a | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W1a` | 0x13514:0xf:0x8:0x805 | whole panel | sck_rate 5->8 (vendor clock): if the CPLD expects the vendor clock, colours or positions change on every lit cage; else no change |
-| W1b | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W1b` | 0x13530:0xffffffff:0x20:0x15e | whole panel | refresh cliff 350->32: no steady-state change expected; a link change shows faster |
-| **W1c** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W1c` | 0x13514:0xf:0x8:0x805 0x13530:0xffffffff:0x20:0x15e | whole panel | vendor timing (both): as W1a |
-| **W2.31.b00** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b00` | 0x1370c:0xffff:0x1:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 0 code 1: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 0 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| **W2.31.b01** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b01` | 0x1370c:0xffff:0x2:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 0 code 2: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 0 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| **W2.31.b02** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b02` | 0x1370c:0xffff:0x4:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 1 code 1: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 1 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| **W2.31.b03** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b03` | 0x1370c:0xffff:0x8:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 1 code 2: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 1 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| **W2.31.b04** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b04` | 0x1370c:0xffff:0x10:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 2 code 1: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 2 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| W2.31.b05 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b05` | 0x1370c:0xffff:0x20:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 2 code 2: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 2 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| **W2.31.b06** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b06` | 0x1370c:0xffff:0x40:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 3 code 1: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 3 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| W2.31.b07 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b07` | 0x1370c:0xffff:0x80:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 3 code 2: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 3 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| W2.31.b08 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b08` | 0x1370c:0xffff:0x100:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 4 code 1: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 4 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| W2.31.b09 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b09` | 0x1370c:0xffff:0x200:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 4 code 2: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 4 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| W2.31.b10 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b10` | 0x1370c:0xffff:0x400:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 5 code 1: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 5 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| W2.31.b11 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b11` | 0x1370c:0xffff:0x800:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 5 code 2: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 5 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| W2.31.b12 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b12` | 0x1370c:0xffff:0x1000:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 6 code 1: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 6 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| W2.31.b13 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b13` | 0x1370c:0xffff:0x2000:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 6 code 2: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 6 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| W2.31.b14 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b14` | 0x1370c:0xffff:0x4000:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 7 code 1: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 7 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| W2.31.b15 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.b15` | 0x1370c:0xffff:0x8000:0x0 | cage 31 (and cage 32: must NOT change) | SWCTRL slot 7 code 2: at most ONE LED of the cage changes (forced on / off / blink / other colour); note which LED (slot 7 -> LED ? : guess slots 0,2,4,6 = LEDs 1-4, or 0-3); no change = slot not wired or code = auto |
-| **W2.31.p0003** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.p0003` | 0x1370c:0xffff:0x3:0x0 | cage 31 | slot 0 code 3: LED 1 changes (if slot 0 = LED 1) |
-| **W2.31.p5555** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.p5555` | 0x1370c:0xffff:0x5555:0x0 | cage 31 | code 1 in all 8 slots: all 4 LEDs of the cage change the same way (on / off / blink / colour); note colour per LED |
-| **W2.31.paaaa** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.paaaa` | 0x1370c:0xffff:0xaaaa:0x0 | cage 31 | code 2 in all 8 slots: all 4 LEDs of the cage change the same way (on / off / blink / colour); note colour per LED |
-| **W2.31.pffff** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.31.pffff` | 0x1370c:0xffff:0xffff:0x0 | cage 31 | code 3 in all 8 slots: all 4 LEDs of the cage change the same way (on / off / blink / colour); note colour per LED |
-| **W2.3.p0001** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.3.p0001` | 0x1378c:0xffff:0x1:0x0 | cage 3 | slot 0 code 1: LED 1 changes |
-| **W2.3.p0002** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.3.p0002` | 0x1378c:0xffff:0x2:0x0 | cage 3 | slot 0 code 2: LED 1 changes |
-| **W2.3.p0003** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.3.p0003` | 0x1378c:0xffff:0x3:0x0 | cage 3 | slot 0 code 3: LED 1 changes (if slot 0 = LED 1) |
-| W2.3.p5555 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.3.p5555` | 0x1378c:0xffff:0x5555:0x0 | cage 3 | code 1 in all 8 slots: all 4 LEDs of the cage change the same way (on / off / blink / colour); note colour per LED |
-| W2.3.paaaa | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.3.paaaa` | 0x1378c:0xffff:0xaaaa:0x0 | cage 3 | code 2 in all 8 slots: all 4 LEDs of the cage change the same way (on / off / blink / colour); note colour per LED |
-| **W2.3.pffff** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W2.3.pffff` | 0x1378c:0xffff:0xffff:0x0 | cage 3 | code 3 in all 8 slots: all 4 LEDs of the cage change the same way (on / off / blink / colour); note colour per LED |
-| **W3.3.b00** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b00` | 0x136ac:0xffffff:0xfffffe:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 0 cleared (slot 0, colour bit 0): LED 1 changes colour (magenta = red+blue: one of red / blue / unchanged); note the colour |
-| **W3.3.b01** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b01` | 0x136ac:0xffffff:0xfffffd:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 1 cleared (slot 0, colour bit 1): LED 1 changes colour (magenta = red+blue: one of red / blue / unchanged); note the colour |
-| **W3.3.b02** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b02` | 0x136ac:0xffffff:0xfffffb:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 2 cleared (slot 0, colour bit 2): LED 1 changes colour (magenta = red+blue: one of red / blue / unchanged); note the colour |
-| W3.3.b03 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b03` | 0x136ac:0xffffff:0xfffff7:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 3 cleared (slot 1, colour bit 0): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b04 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b04` | 0x136ac:0xffffff:0xffffef:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 4 cleared (slot 1, colour bit 1): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b05 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b05` | 0x136ac:0xffffff:0xffffdf:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 5 cleared (slot 1, colour bit 2): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b06 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b06` | 0x136ac:0xffffff:0xffffbf:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 6 cleared (slot 2, colour bit 0): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b07 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b07` | 0x136ac:0xffffff:0xffff7f:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 7 cleared (slot 2, colour bit 1): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b08 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b08` | 0x136ac:0xffffff:0xfffeff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 8 cleared (slot 2, colour bit 2): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b09 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b09` | 0x136ac:0xffffff:0xfffdff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 9 cleared (slot 3, colour bit 0): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b10 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b10` | 0x136ac:0xffffff:0xfffbff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 10 cleared (slot 3, colour bit 1): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b11 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b11` | 0x136ac:0xffffff:0xfff7ff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 11 cleared (slot 3, colour bit 2): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b12 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b12` | 0x136ac:0xffffff:0xffefff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 12 cleared (slot 4, colour bit 0): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b13 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b13` | 0x136ac:0xffffff:0xffdfff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 13 cleared (slot 4, colour bit 1): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b14 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b14` | 0x136ac:0xffffff:0xffbfff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 14 cleared (slot 4, colour bit 2): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b15 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b15` | 0x136ac:0xffffff:0xff7fff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 15 cleared (slot 5, colour bit 0): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b16 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b16` | 0x136ac:0xffffff:0xfeffff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 16 cleared (slot 5, colour bit 1): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b17 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b17` | 0x136ac:0xffffff:0xfdffff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 17 cleared (slot 5, colour bit 2): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b18 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b18` | 0x136ac:0xffffff:0xfbffff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 18 cleared (slot 6, colour bit 0): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b19 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b19` | 0x136ac:0xffffff:0xf7ffff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 19 cleared (slot 6, colour bit 1): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b20 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b20` | 0x136ac:0xffffff:0xefffff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 20 cleared (slot 6, colour bit 2): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b21 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b21` | 0x136ac:0xffffff:0xdfffff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 21 cleared (slot 7, colour bit 0): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b22 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b22` | 0x136ac:0xffffff:0xbfffff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 22 cleared (slot 7, colour bit 1): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| W3.3.b23 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W3.3.b23` | 0x136ac:0xffffff:0x7fffff:0xffffff | cage 3 (linked: LED 1 magenta at R1) | COLOR_MASK bit 23 cleared (slot 7, colour bit 2): LEDs 2-4 are dark at R1: no change expected unless this slot is LED 1 |
-| **W4.3.b00** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b00` | 0x135cc:0xffffff:0xfffffe:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 0 cleared (slot 0): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b01 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b01` | 0x135cc:0xffffff:0xfffffd:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 1 cleared (slot 0): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b02 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b02` | 0x135cc:0xffffff:0xfffffb:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 2 cleared (slot 0): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| **W4.3.b03** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b03` | 0x135cc:0xffffff:0xfffff7:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 3 cleared (slot 1): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b04 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b04` | 0x135cc:0xffffff:0xffffef:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 4 cleared (slot 1): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b05 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b05` | 0x135cc:0xffffff:0xffffdf:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 5 cleared (slot 1): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b06 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b06` | 0x135cc:0xffffff:0xffffbf:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 6 cleared (slot 2): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b07 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b07` | 0x135cc:0xffffff:0xffff7f:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 7 cleared (slot 2): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b08 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b08` | 0x135cc:0xffffff:0xfffeff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 8 cleared (slot 2): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b09 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b09` | 0x135cc:0xffffff:0xfffdff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 9 cleared (slot 3): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b10 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b10` | 0x135cc:0xffffff:0xfffbff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 10 cleared (slot 3): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b11 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b11` | 0x135cc:0xffffff:0xfff7ff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 11 cleared (slot 3): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b12 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b12` | 0x135cc:0xffffff:0xffefff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 12 cleared (slot 4): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b13 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b13` | 0x135cc:0xffffff:0xffdfff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 13 cleared (slot 4): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b14 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b14` | 0x135cc:0xffffff:0xffbfff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 14 cleared (slot 4): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b15 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b15` | 0x135cc:0xffffff:0xff7fff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 15 cleared (slot 5): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b16 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b16` | 0x135cc:0xffffff:0xfeffff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 16 cleared (slot 5): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b17 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b17` | 0x135cc:0xffffff:0xfdffff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 17 cleared (slot 5): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b18 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b18` | 0x135cc:0xffffff:0xfbffff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 18 cleared (slot 6): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b19 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b19` | 0x135cc:0xffffff:0xf7ffff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 19 cleared (slot 6): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b20 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b20` | 0x135cc:0xffffff:0xefffff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 20 cleared (slot 6): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b21 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b21` | 0x135cc:0xffffff:0xdfffff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 21 cleared (slot 7): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b22 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b22` | 0x135cc:0xffffff:0xbfffff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 22 cleared (slot 7): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W4.3.b23 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W4.3.b23` | 0x135cc:0xffffff:0x7fffff:0xffffff | cage 3 AND the whole panel | SHIFT_MASK bit 23 cleared (slot 7): either one LED of cage 3 goes dark / changes, or the serial stream shifts and LEDs of OTHER cages change; note which |
-| W5.tmr | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W5.tmr` | 0x13528:0x3:0x2:0x0 | whole panel | blink timer on, no code using it: no change expected |
-| **W5.3.p0001** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W5.3.p0001` | 0x13528:0x3:0x2:0x0 0x1378c:0xffff:0x1:0x0 | cage 3 | as W2.3.p0001 but with the blink timer running: a code that is "blink" blinks now (compare with W2.3.p0001); note the rate |
-| **W5.3.p0002** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W5.3.p0002` | 0x13528:0x3:0x2:0x0 0x1378c:0xffff:0x2:0x0 | cage 3 | as W2.3.p0002 but with the blink timer running: a code that is "blink" blinks now (compare with W2.3.p0002); note the rate |
-| **W5.3.p0003** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W5.3.p0003` | 0x13528:0x3:0x2:0x0 0x1378c:0xffff:0x3:0x0 | cage 3 | as W2.3.p0003 but with the blink timer running: a code that is "blink" blinks now (compare with W2.3.p0003); note the rate |
-| W5.3.p5555 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W5.3.p5555` | 0x13528:0x3:0x2:0x0 0x1378c:0xffff:0x5555:0x0 | cage 3 | as W2.3.p5555 but with the blink timer running: a code that is "blink" blinks now (compare with W2.3.p5555); note the rate |
-| W5.3.paaaa | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W5.3.paaaa` | 0x13528:0x3:0x2:0x0 0x1378c:0xffff:0xaaaa:0x0 | cage 3 | as W2.3.paaaa but with the blink timer running: a code that is "blink" blinks now (compare with W2.3.paaaa); note the rate |
-| W5.3.pffff | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W5.3.pffff` | 0x13528:0x3:0x2:0x0 0x1378c:0xffff:0xffff:0x0 | cage 3 | as W2.3.pffff but with the blink timer running: a code that is "blink" blinks now (compare with W2.3.pffff); note the rate |
-| **W5.fix** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W5.fix` | 0x13518:0xffffffff:0x0:0x0 0x13520:0xffffffff:0x0:0x0 | none | blink counters back to 0: no visible change |
-| W6.b04 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W6.b04` | 0x13514:0x10:0x10:0x805 | whole panel | LED_CFG rx_activity_blink: activity blink: no traffic runs in these steps, so likely no change |
-| W6.b05 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W6.b05` | 0x13514:0x20:0x20:0x805 | whole panel | LED_CFG tx_activity_blink: activity blink: no traffic runs in these steps, so likely no change |
-| W6.b06 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W6.b06` | 0x13514:0x40:0x40:0x805 | whole panel | LED_CFG lane_enabled_mask: down / faulted cages (1, 2, the empty ones) may light; linked ones may change |
-| **W6.b07** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W6.b07` | 0x13514:0x80:0x80:0x805 | whole panel | LED_CFG link_up_mask: linked cages' LED 1 may go dark or change |
-| W6.b08 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W6.b08` | 0x13514:0x100:0x100:0x805 | whole panel | LED_CFG local_fault_mask: down / faulted cages (1, 2, the empty ones) may light; linked ones may change |
-| W6.b09 | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W6.b09` | 0x13514:0x200:0x200:0x805 | whole panel | LED_CFG remote_fault_mask: down / faulted cages (1, 2, the empty ones) may light; linked ones may change |
-| **W6.b10** | `HOLD=20 RHOLD=10 /run/h2/led/led-walk.sh W6.b10` | 0x13514:0x400:0x400:0x805 | whole panel | LED_CFG sdo_polarity: stream polarity: lit and dark may swap on every cage (or garbage) |
+3. Record the baseline. At each `LOOK NOW` prompt note link state, actual cage,
+   LED position 1–4, colour and blink rate. A port event with `oper 1` means link up. Compare the 20 s test phase with
+   the 10 s restore phase. If the link flaps, mark that observation inconclusive.
+4. For a comparison on the same slot in one maintenance window, use `--slot 0 --code 2 3`. Each code gets its own test, restore and transcript. For cage 3, `--all-slots --code 1 2 3` tests each code across all eight slots together. On a slot with a visible response,
+   compare the same code with `--colour-bit 0`, `1`, and `2` to identify RGB order.
+   Try `--blink` with that slot and code to check timer-dependent behaviour.
+   For `--cage 31`, watch adjacent cage 32 too and record which cage reacts.
 
-## What to report back
-Per step: LED 1-4 state in T and in R. From it: SWCTRL code table (which of 1 / 2 / 3 = off / on / blink / colour), slot -> LED map, colour bit
-order (R/G/B), whether SHIFT_MASK is per slot or shifts the chain, whether a code blinks only with the timer (W5 vs W2), and what LED_CFG bits do.
+For the outstanding cage 3 colour check, preview
+`python3 scripts/led_panel.py --clear-colour-bit 0 1 2` on the workstation.
+Each phase clears one bit of `0x136ac` and restores it before the next phase.
+The tool accepts bits 0–23. The test compares all six watched words with the
+expected single change. Bits 0–2 are a first sample. The output channel and
+lamp for each bit are unknown. Adding `--observe` incurs the same forwarding
+interruption as the other bench tests.
+
+Workstation verification covered all 24 dry-run masks. The Rust SAI runner
+with simulated registers passed the test/restore sequence for bits 0 and 23.
+An injected step failure and an unexpected change in another watched word
+each triggered restoration. An already-clear bit stopped at baseline. Panel
+observations for this colour-mask-only mode are pending.
+
+### Cage 3 observations, 2026-11-30
+
+All entries used the 3↔17 DAC at 400G. The observer numbers the lamps 1–4.
+
+| Register slot | Override code | Panel observation |
+|---|---|---|
+| 0 | 1 | Only LED 1 purple was reported during the walk. The observer did not distinguish the override from the restore. |
+| 0 | 2 and 3, tested separately | Only LED 1 lit, steady purple, during each override. |
+| All eight together | 1, 2 and 3, tested separately | Only LED 1 lit, steady purple, in all three windows. |
+
+In the first 15-second blue test on cages 1–16, the observer saw blue across the bank and reported only LED 1 blue on cage 3. All three DAC loops passed routed pings after the controller returned to stream mode.
+
+After the blue test, the observer checked cage 17 in normal stream mode. Only LED 1 was lit, steady purple. This matched cage 3 at the other end of the same 400G DAC, across the two panel controllers.
+
+On the second pass, the observer watched cage 3 for each 20-second group colour. The controller for cages 1–16 read back test mode and the selected colour in every window. Cages 17–32 stayed in stream mode.
+
+| Group colour | Register 0x0a | Cage 3, observed |
+|---|---|---|
+| White | 0x00 | All four white |
+| Red | 0x06 | All four red |
+| Green | 0x03 | All four green |
+| Blue, repeat | 0x05 | All four blue |
+
+All four lamps can show each tested colour together. The two blue observations differed at the same register setting. In normal stream mode the observer reported “purple still” during a 500-packet routed jumbo ping on 3↔17. All 500 replies arrived. The observer did not report a separate lamp count or blink rate during that burst. Individual lamp control in stream mode remains open.
+
+The [live transcripts](evidence/panel-20261130.txt) include port events and the six watched register values for each phase.
+
+### Cage 31 breakout in stream mode, 2026-11-30
+
+On the existing Mellanox DAC, a temporary Rust SAI profile brought up four 100G links between cages 31 and 32. The SAI enumerated 38 front-panel devports and returned two hardware lanes per subport. Cage 31 used devports 31–34 (SerDes group 3), and cage 32 used 35–38 (group 4). Each linked at 100G with KP FEC. Both panel controllers were in normal ASIC stream mode.
+
+| Cage 31 subport disabled | Devports reporting link down (31 end / 32 end) | Cage 31 lamps seen lit |
+|---|---|---|
+| 1 | 31 / 35 | 2, 3, 4 (steady yellow) |
+| 2 | 32 / 36 | 1, 3, 4 |
+| 3 | 33 / 37 | 1, 2, 4 |
+| 4 | 34 / 38 | 1, 2, 3 |
+
+The other three links stayed up at both ends in every window. All four recovered between windows. On cage 31, lamp N therefore follows subport N in 4×100G mode. The SDK verified the peer links on cage 32. The lamp observations were on cage 31.
+
+The opening all-up prompt drew “2–3, yellow, solid”; the closing all-up prompt drew “all 4 solid yellow”. Both all-up holds expired before an acknowledgement reached the runner, so the exact viewing times are uncertain. All four single-subport observations were acknowledged inside their verified windows.
+
+The temporary profile exited with zero failed SAI steps. After SONiC restarted on its original profile, the six ports linked at 400G with KP FEC and each routed loop returned three of three 9,000-byte IPv4 pings with DF set. Breakout verification covered link state and LEDs. The traffic check used the restored 400G profile. [Bench evidence](evidence/panel-20261130.txt)
+
+The archived MACsec LED v1 and SW LED v1 images now have validated configuration frames. Tracing the ASIC stream through the controller still needs the MachXO3-4300 tile and routing data and a verified mapping from package pins to the panel. The installed SW LED controller reports v2. [Offline frame extraction](cpld-diff.md#led-controller-configuration-frames)
+
+### Replay and recovery
+
+The tool uses the running syncd profile and its installed Rust SAI, prints the
+phase changes live, and saves the inputs and transcripts in the printed
+`/run/cs8210-panel-*` directory. It checks the SAI step count, write readbacks
+and six watched words against the baseline before proceeding. A failed step
+triggers restoration and ends the batch. SONiC is restarted on exit. If
+restoration fails, the override can persist across a syncd restart. Keep the
+session directory. Its `restore.regs` holds the measured values to reapply
+through `SAI_TERALYNX_POST_INIT_REGS` on a maintenance init. Compare the six
+words with `baseline.txt` before another probe. The software override code
+replay ran on cage 3. The relationship between those override slots and the
+physical lamps remains open.

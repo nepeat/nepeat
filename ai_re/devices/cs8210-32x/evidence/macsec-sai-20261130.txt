@@ -1,0 +1,31 @@
+CS8210-32X | SONiC MACsec | 2026-11-30 | offline, workstation QEMU user emulation
+AArch64 board libsai, generated table, packaged client and unmodified packaged PHY shim.
+AArch64 mock IFCS and fake phy_server/DDK. No physical switch or frame traffic in the SAI test.
+
+SHA-256 of the tested files
+e8edc6e4bc6ac66eedd6ef6ad858cee40826417c90c0e7767d4ca515fbdb5bfa  /nix/store/x0mc16ak5330r28b5cl2hkh09dbszqqr-sai-teralynx-rs-aarch64-unknown-linux-gnu-0.1.0/lib/libsai.so
+df213c50553bee9ad12d7cb30e3e65b6cdaed0424ae797756662110f5bd4bc75  /nix/store/rgiayyjjg9qh7msb11a3sjsbnfb5pyyj-cs8210-macsec-shim-2/lib/libcs8210-macsec-shim.so
+6356e4c746a60e1d87ab98edbb4a8cab3e4cd10dc27713aa3692311d6543b7a6  /nix/store/7m1hmdp1767z8gyalfxgx1aq387xh282-cs8210-credo-macsec.table
+
+Board opt-in maps full eight-lane cages 1 through 16. Default profile omits the MACsec table.
+Cage 3 starts at ASIC lane 193. Cage 17 returned SAI_STATUS_NOT_SUPPORTED.
+Observer matched SCI 02456789abcd0001 at every installed association.
+Injected ingress replay-window failure left only the transmit association. Retrying the same receive AN succeeded.
+
+SAI probe output (selected lines)
+crash with live associations
+restart, rekey and teardown passed
+unreachable PHY refused switch creation
+
+Fake DDK call counts
+1  macsec_datapath_init slice 3
+2  side 0 bypass 0
+2  side 0 bypass 1
+1  SA_Chain
+1  SA_Switch
+
+Separate vendor-client tests
+Static-key test: PASS
+after wpa_supplicant exit: closed, no SAs: True
+SA_Chain calls: 2
+PASS

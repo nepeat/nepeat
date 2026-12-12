@@ -1,6 +1,6 @@
 # MACsec on the Credo PHYs: capabilities, key changing, MKA (2026-11-16)
 
-**Status (2026-11-16): works on hardware.** On the cage 1 <-> 16 400G loop:
+**Vendor stack (2026-11-16).** On the cage 1 <-> 16 400G loop:
 - static SAs with all four ciphers (GCM-AES-128/256, XPN-128/256), XPN-256 at 384.7 Gb/s per direction;
 - hitless rekey under traffic with 0 loss, at 203 Gb/s and at line rate;
 - MKA (wpa_supplicant 2.12, PSK) up in 3.3 s, rekeying on PN exhaustion with 0 loss;
@@ -12,6 +12,17 @@ and yesterday's static-key results: [macsec-400g.md](macsec-400g.md). Code:
 `nix/nixos/module/cs8210/macsec/` (`hardware.cs8210.macsec`, default off; imported and enabled on the CS8210 since 251760c; acts under the vendor stack).
 Tags: **V** verified (disassembly/decompile, DWARF, offline test), **I** inferred, **HW** needs
 the hardware.
+
+## SONiC on the Rust SAI (2026-11-30)
+
+The board option `services.sonic.macsec.enable = true` connects the Rust SAI to the Credo shim in `phy_server`. The generated table maps eight-lane, unbroken ports on cages 1–16 to their PHY slices. Cages 17–32 have no Credo PHY. Generation 65 still runs with SONiC MACsec disabled. [Board profile](../../../nix/nixos/module/cs8210/sonic/default.nix) · [Credo runner](../../../rust/sai/crates/sai-macsec-phy/src/credo.rs)
+
+- **Shared slice.** The first direction creates the physical datapath. Each direction owns its own associations and data gate. With the board defaults, removing the last MACsec port on the slice restores clear-text bypass. On SAI restart, the driver clears associations left in the surviving PHY server before accepting new objects. An unreachable server fails opt-in switch initialization. Keys reach the board helper on stdin and the shim reads them from single-use, mode-0600 files. [Board helper](../../../nix/nixos/module/cs8210/macsec/cs8210-macsec.py) · [Shim](../../../nix/nixos/module/cs8210/macsec/shim/cs8210-macsec-shim.c)
+- **Offline SAI checks.** A C client calls the Teralynx SAI through its public ABI. A separate observer checks the fake PHY after each operation. Creating ingress preserved the transmitting SA. Rekey changed the active transmit association, a 64-bit ingress replay floor moved forward and resisted a lower value, and removing egress left ingress open. When the fake PHY rejected the ingress replay window, SAI returned failure, kept egress active and successfully retried the same association. The client also exercised restart after process death, teardown to bypass and rejection of cage 17. Reproduce with `test/run-sai-test.sh LIBSAI_DIR PARITY_FIXTURE_DIR SAI_INC` from the board MACsec module. [SAI test](../../../nix/nixos/module/cs8210/macsec/test/run-sai-test.sh) · [AArch64 package run](evidence/macsec-sai-20261130.txt)
+- **Vendor clients.** The static-key regression passed. Separately, two vendor-driver supplicants negotiated over a local veth, rekeyed and closed both gates on exit. PHY counters remain available in shim status and metrics. The Credo runner does not export hardware packet counters through SAI. [Static test](../../../nix/nixos/module/cs8210/macsec/test/run-test.sh) · [MKA test](../../../nix/nixos/module/cs8210/macsec/test/run-mka-test.sh)
+- **Open on hardware under SONiC.** Capture encrypted frames from cage 3 at cage 17, then run two-ended MKA and rekey under traffic on the 1↔2 DAC. Both loops are already cabled.
+
+## Vendor implementation
 
 Sources (local, git-ignored, `analysis/macsec-ddk-20261116/`, `SHA256SUMS` there): Ghidra
 decompiles of the SDK 0.1.7 `c-phy/` binaries (`libdriver_164_u.so` de83d2d0…,

@@ -2,11 +2,9 @@
 
 Cross-device notes and the stack itself: [sonic-nixos](../sonic-nixos/PROGRESS.md).
 
-## Status (2026-11-25)
+## Status (2026-11-30)
 
-- **New cabling (2026-11-25):** 1 <-> 2 and 31 <-> 32 400G-DR4 optics, 3 <-> 17 400G CR8 DAC; Nix-base config of the
-  three loops ("Running it"); all three loops up with ping across since 2026-11-26 (1 <-> 2 had been down on lane 4:
-  cat fur on the fibre / optic faces, both modules replaced by the owner; PROGRESS 2026-11-26).
+- **Cabling (2026-11-30):** 1 <-> 2, 3 <-> 17 and 31 <-> 32 are up on 400G DACs and passed routed pings. The Nix base configures all three loops. [Bench log](PROGRESS.md#log)
   Cages: cs8210-optics ("Optics"); LEDs: "LEDs".
 - **Our SAI runs the chip** (the Rust `sai-teralynx-rs`: sai-openbcm's frontend ported + an IFCS backend dlopen()ing the
   vendor `libifcs.so` 0.12.41): every phase B/C feature passes its sai-script chip test on the 400G
@@ -40,8 +38,9 @@ FEC, Ethernet0/16/240 in the default VRF (10.0.1.0/31, 10.0.3.0/31, 10.0.31.0/31
 in Vrf-a/b/c (.1/31, MACs 0e:48:c6:7a:55:cf/d0/d1); the other 26 ports down; LLDP, CoPP, PORT counters. No saved
 file (`/var/lib/sonic/config_db.json` of the old cage 1 <-> 16 loop moved to `config_db.json.cage1-16-loop-20261116`);
 `config save` would make one. Test: `ping -I Ethernet16 10.0.3.1`, `ping -I Ethernet240 10.0.31.1`
-([evidence](evidence/links-20261125.txt)). Credo line side: cage 3 copper (the DAC), 1 and 2 optics; ASIC side:
-cage 17 copper, 31/32 optics (`lineMedia`, `media`); at boot `cs8210-optics credo-spec` overrides the Credo media per
+([evidence](evidence/links-20261125.txt)). Configured Credo media fallback: cage 3 copper, 1 and 2 optics. Their installed DACs are detected at startup. The ASIC-side boot profile still selects
+copper for cage 17 and optics for 31/32. The new 31/32 DAC linked after hot insertion. Boot with that cable is untested.
+At boot `cs8210-optics credo-spec` overrides the Credo media per
 cage from the module in it (passive copper media type 03h -> `copper_*`, line AN/LT; anything else -> `optics_*`, none). `sonic-nix reload` without a saved file loads the base. Recovery as on the AS7760 (shared recovery.nix):
 orchagent crash -> syncd restart, teamd respawn, reload ([evidence](sai-hw-sonic-boot-20261116.txt)).
 Vendor stack instead: `systemctl start cs8210-switch` (Conflicts= stops syncd and the Credo unit); back:
@@ -92,12 +91,19 @@ ending in /bin (cs8210-qsfp not found), a stale /tmp/cls_phy_fifo hanging the Cr
 stack's bond0/vrf-fp (off with SONiC), networkd deleting vrfmgrd's local rule on a restart, teamd respawn
 resetting a PortChannel's mac_addr. Notes from the AS7760 runs: [sonic-nixos](../sonic-nixos/PROGRESS.md).
 
-Found at H3 (SAI-independent, same on the C++ and the Rust SAI; [evidence](evidence/rust-h3/00-index.txt)): `sonic-nix reload` races
-the VRFs (intfmgrd binds Ethernet128 to Vrf-b before vrfmgrd has re-created it; cause, H4: its `systemctl stop sonic.target`
-returns before the PartOf units stop, the start cancels their queued stop jobs, so only some daemons restart around the CONFIG_DB
-flush, [evidence](evidence/rust-h4/12-target-stopstart-cause.txt); fixed 2026-11-27 in the shared sonic-nix.py (`reload` stops the target
-together with its ConsistsOf units and waits), proven by the VM test `vm-sonic-reload`; on the box from the next deploy after system-62), and FRR keeps BFD on the old interface when an
-address moves onto a PortChannel (workaround not verified).
+Two issues surfaced when moving a routed address in H3. Both affected the C++ and Rust SAIs.
+
+- `sonic-nix reload` now waits for every member of `sonic.target` to stop before reloading CONFIG_DB.
+  The shared fix is covered by `vm-sonic-reload`.
+- On an Ethernet ↔ PortChannel move, FRR can keep the existing BFD session on the old interface.
+  After the new addressed interface exists in STATE_DB, save the fields of each affected
+  `BGP_NEIGHBOR` entry, delete that entry, wait for bgpd to drop that peer in its VRF, then
+  restore it with the same fields. This briefly withdraws the peer's routes.
+  On system-62, both BGP and BFD peers recovered in 8 s from the first write in each direction.
+  The routed ping passed 20/20 on the PortChannel and CONFIG_DB matched all 486 starting fields
+  after moving back. The capture shows peer state and routed traffic; it omits the bfdd interface
+  name. [Failed move](evidence/rust-h3/04a-cpp-lacp-first-try-bfd-on-old-interface.txt),
+  [successful move and return](evidence/rust-h4/08-lacp.txt).
 
 ## Optics: cs8210-optics (the I2C FPGA's one owner)
 
@@ -164,19 +170,15 @@ cs8210-macsec. 45-52 C idle (2026-11-26). Not a fand input (fan policy is the ow
   /dev/ipd allows one opener (syncd), so any LED write is a SAI change: the Rust SAI has a board register list
   applied after every init (`SAI_TERALYNX_POST_INIT_REGS`) and a read-only watch list in its diag `regs`
   (rust/sai README "Teralynx backend"); the read side ran at H1 (LED_CFG 0x805, refresh 0x15e / 0x18eec2, SHIFT/COLOR masks 0xffffff, SWCTRL 0 on all 33 PICs).
-  **H2 register walk (V, 2026-11-26, Rust libsai through `SAI_TERALYNX_POST_INIT_REGS`, SONiC stopped, owner not at the panel; [evidence](evidence/rust-h2/01-led-walk.txt))**: every LED register tried is plain read/write at its declared width (92 steps: SWCTRL bits of cage 31's and cage 3's PIC, COLOR / SHIFT mask bits 0-23, LED_CFG sck_rate and bits 4-10, REFRESH_CLIFF, BLINK_TMR_CTL; 0 read-back mismatches) and no write moved any of the other 111 watched registers; the per-PIC words and the blink timer **survive a libifcs deinit + init** (libifcs re-programs only LED_CFG and the LED_REFRESH registers at node create), so an override outlives syncd until something writes it back (cold power cycle not tested); a hardware blink time base exists and is off after init (BLINK_TMR_CTL enable counts LED_BLINK to 250 and its prescaler to 10^6; which SWCTRL code blinks with it: panel only); every register was restored to R1 after each step. What the LEDs show for any of it: not observed, [led-panel-checklist.md](led-panel-checklist.md) (owner replay, ~25 steps).
-- **What the 4 LEDs per cage show (owner at the panel, 2026-11-26, C++ SAI, no LED writes; V):** cage 3 up at
-  1x400G = LED 1 magenta, LEDs 2-4 dark; cages 1 and 2 down = dark. Reading (I): 1x400G is one port at lane 0, so
-  slot 0 of its PIC, shown on LED 1; magenta is the colour the reset COLOR_MASK gives (the predicted stray LED_CFG bits are not there, H1)
-  a link-up slot. LED_SHIFT_MASK / LED_COLOR_MASK are 24 bits and LED_SWCTRL 16 bits per PIC: 8 slots (ports per
-  PIC) x 3 / x 2 bits (I), so the 4 LEDs most likely show the sub-ports of a 4x100G breakout (I). Not readable
-  while syncd runs except through the SAI (/dev/ipd has one opener, sysfs resource0 is claimed by ipd; the C++
-  SAI's diag shell has no register read). The vendor material we hold has no per-LED description: diag
-  `leds.yaml` / `cel-led-test` only drive the CPLD-wide test colour, `sys_cpld.ko` only knows led_enable +
-  colour, the DIAGOS release notes only mention front-panel LED behaviour "according to the new sys CPLD", and
-  public sonic-buildimage has no Teralynx LED config (Celestica Midstone-200i included). To settle the slot codes
-  and colours: the owner replays the H2 register walk at the panel ([led-panel-checklist.md](led-panel-checklist.md)); for comparison the vendor stack (`systemctl start cs8210-switch`, its retuned sck_rate / cliff) on a
-  1x400G link, a down port and a 4x100G breakout.
+  H2 exercised 92 register settings. Each write read back correctly. The per-PIC overrides and blink timer
+  survive a libifcs restart, so the replay must restore them explicitly. The blink timer starts disabled;
+  enabling it advances the counter and prescaler. The final read matched the starting register values.
+  [H2 register walk](evidence/rust-h2/01-led-walk.txt).
+- **Observed at the panel, 2026-11-26.** With the C++ SAI and no overrides, a 1×400G link on cage 3 lit
+  LED 1 magenta and left LEDs 2–4 dark. Both unlinked cages 1 and 2 were dark. The register widths fit
+  eight slots per PIC, with two override bits and three colour bits per slot. The software override slot order and code meanings remain open. Vendor diagnostics expose a CPLD-wide test colour.
+  The 2026-11-30 Rust SAI replay at 1×400G left only LED 1 steady purple for all three uniform per-PIC override codes. In the CPLD group test, the first blue observation on cage 3 was LED 1 only. A second pass lit all four lamps in white, red, green and blue. In normal stream mode, cages 3 and 17 both showed only LED 1 steady purple. [Panel observations](led-panel-checklist.md).
+- **4×100G breakout, 2026-11-30.** In normal stream mode, disabling subports 1–4 in turn on cage 31 extinguished the same-numbered lamp each time. The peer subport on cage 32 also lost link in each window. [Observed mapping](led-panel-checklist.md#cage-31-breakout-in-stream-mode-2026-11-30).
 - **Proposal (owner's wish, plan only):** the SAI agent owns the policy inside the SDK owner (LED_SWCTRL per PIC, or
   PIC stream mode with per-lane masks); this side supplies health inputs it already has: per-lane Rx LOS / CDR LOL /
   Rx power vs the module's warning thresholds and module state from `cs8210-optics` (its socket and

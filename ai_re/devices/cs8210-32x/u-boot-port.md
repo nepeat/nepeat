@@ -9,12 +9,11 @@ Goal (owner): replace the vendor U-Boot 2018.05 with our own upstream-based one,
 - **Milestone 1 (offline) done.** U-Boot 2026.10 RAM build `#uboot-cs8210`: console, DRAM banks from
   the DT, arch timer (firmware sets CNTFRQ = 75 MHz, read from Linux), boot SPI NOR read-only, the
   board's Linux DTS as control DT, env in RAM, booti/bootm/extlinux/boot.scr/bootmenu, AHCI SSD, PSCI
-  reset. Tests `#uboot-alpine-v3-tests` pass (static + QEMU). Nothing run on the box yet.
+  reset. Tests `#uboot-alpine-v3-tests` pass (static + QEMU).
 - **Milestone 2 (hardware, RAM only) passed 2026-11-16** ([uboot-m2-20261116.txt](uboot-m2-20261116.txt)): vendor
   prompt → loadx → `booti` → ours at **EL2**, MMU off, 2/8 GiB; SSD, SPI NOR crc32 of mtd0/1/4 = the dumps (incl. the
   region above 16 MiB); NixOS + SONiC (BGP/BFD/LACP) as on the vendor boot. Differences: 00:06.0/00:10.0 left with
   Mem+/BusMaster+ by U-Boot's PCI auto-config, the disabled uart1-3 keep clock 0, 280 KiB less free memory.
-  The box is back on the vendor boot.
 - **Milestone 3 (standalone code, RAM rehearsal) 2026-11-16** ([uboot-standalone-20261116.txt](uboot-standalone-20261116.txt)):
   `#uboot-cs8210-selfinit` does the vendor board init itself (MUIO, 32 GPIOs, SB PLL ch 9, base MAC, external
   PCIe RC init with AVG SerDes iCal, decode off at handoff), env in blank SPI. From the vendor prompt: every part
@@ -27,8 +26,7 @@ Goal (owner): replace the vendor U-Boot 2018.05 with our own upstream-based one,
   ([uboot-standalone-20261117.txt](uboot-standalone-20261117.txt)): its BAR 0 keeps only bits 31:29/21 and resets to
   0xe0200000 = its sizing read-back, which Linux rejects; the vendor writes e0000000 first. Our U-Boot now writes the
   vendor's partner BARs (`amazon,endpoint-bars`), RAM-tested from the forced cold value: NixOS + SONiC + Credo as
-  on the vendor boot. Fixed `#uboot-cs8210-stage3app` (.fimg 58e4a4f0…) waits for the slot B update; slot A is the
-  old one. Rescue proven: power cycle + `u` → factory U-Boot (3 times), warm reset + `u` likewise.
+  on the vendor boot. The [slot B update](spi-upgrade-update-20261117.txt) and [slot A update](spi-upgrade-slotA-20261117.txt) both passed cold and warm boots. Slot A is selected. Rescue proven: power cycle + `u` → factory U-Boot (3 times), warm reset + `u` likewise.
 - **Never `alpcie reinit 4` twice per power-on:** repeated retrains wedge the MDIO FPGA link until a power cycle
   (even the factory U-Boot then reports "PCIE_4 no link found"). A port without a link is now disabled in the OS DTB
   (Linux pcie-al panicked on its DBI otherwise); that path is not hardware-tested.
@@ -63,7 +61,7 @@ Goal (owner): replace the vendor U-Boot 2018.05 with our own upstream-based one,
 - `#uboot-cs8210-selfinit` (alpine-v3/default.nix `selfinitConfig`): + redundant env 2 x 16 KiB at 0x38000/0x3c000
   (blank in the 0x01c000-0x040000 gap, clear of the TOC2 and BOOT_MODE sectors), the one write window 0x38000+0x8000
   (4-byte), trimmed (FDT/LZMA/ELF/XIMG/LOADS/MEMINFO cmds) to fit slot B. `#uboot-cs8210-stage3app`: that
-  u-boot.bin wrapped by alboot.py (id 0x110, load = exec 0x08000000), 0x66a5c B, **1444 B spare in slot B**.
+  u-boot.bin wrapped by alboot.py (id 0x110, load = exec 0x08000000), for the [installed layout](spi-upgrade-plan.md) (640 KiB slot A, 1 MiB slot B).
   The installer's windows do not include the env (0x38000+0x8000): add it there if the installer should seed it.
 - Builds ([../../nix/packages/uboot/alpine-v3/](../../nix/packages/uboot/alpine-v3/default.nix)):
   `nix build path:./nix#uboot-cs8210` → `u-boot.bin` (399336 B, sha256 `4bcabba8…`, crc32 `1d7676cc`),
@@ -123,7 +121,7 @@ Item numbers = [vendor-uboot.md](vendor-uboot.md). "Chainload" = ours started fr
 | 10 | SB PLL ch 9 = 25 MHz | ✓ (0 changed) | ✓ | divider 120 from the DT (vendor result 0x7078); consumer still unknown |
 | 11-12 | I2C controllers, mux tree | ✓ (DM from the DT) | ✓ | |
 | 13 | ONIE vars / env saveenv | — | — | our build never writes the env (no env storage) |
-| 14 | base MAC in EC entry 0 | ✓ (kept) | ✓ | 0029: TLV read + CRC + EC BAR 4 +0x868 proven equal to the vendor's store; the write path itself not yet exercised |
+| 14 | base MAC in EC entry 0 | ✓ (kept) | ✓ | 0029: TLV read + CRC + EC BAR 4 +0x868 proven equal to the vendor's store; stage3 boot exercised the write path ([cold-boot console](evidence/rust-h3/23-console-cold.txt)) |
 | 15-17 | al_eth params, PHY, retimers | — | — | stage3 params; Linux marvell driver; no retimers |
 | 18 | SATA / AHCI | ✓ | ✓ | 00:0b.0 only (port 3 = SSD) |
 | 19 | sys LED, console logger bit | — | ☐ optional | CPLD 0x60 reg 0x20 = 0x7d, reg 0x40 bit 6 |
@@ -133,15 +131,11 @@ Item numbers = [vendor-uboot.md](vendor-uboot.md). "Chainload" = ours started fr
 | 26 | fans | — | ☐ optional | not done: the quiet recipe at U-Boot time (PROGRESS fans note), owner's call |
 | 27 | boot flash, env | ✓ read-only (0019 + 0025), env RAM | ✓ selfinit: env SPI 0x38000/0x3c000 | one window (env) via 0027; `saveenv` never run yet (zero SPI writes) |
 
-Permanent scheme after M2 (owner's choice, [boot-chain.md](boot-chain.md) §7): C = the vendor boot.scr
-loads our u-boot.bin from the SSD and `booti`s it (no SPI write). Our U-Boot finds the same
-`/boot/boot.scr`, so the launcher must branch on a vendor-only variable (e.g. `dt_is_from_toc`) or ours
-needs its own boot file (extlinux), or it chainloads itself again. A' (TOC2 + our app): the standalone
-build exists and passed its RAM rehearsal (milestone 3); open are the AVS oneshot in Linux and the install.
+The installed scheme is A′. Stage3 loads the selected SPI app, U-Boot reads the SSD boot menu, and Linux runs AVS before the SDK. [Slot A boot verification](spi-upgrade-slotA-20261117.txt)
 
 ## Milestone 2 runbook
 Run 2026-11-16 (results above); repeat only after the parent's go (SONiC tests and DMC-12 console reboots coordinated). RAM only; every
-step below writes nothing to SPI or the SSD. Hang anywhere: power-cycle lab plug 1 (factory boot).
+step below writes nothing to SPI or the SSD. The procedure assumed the factory boot path and a single power feed. For the current power feeds and factory escape, see [PROGRESS](PROGRESS.md).
 1. Build (from ai_re): `R=$(nix build --no-link --print-out-paths path:./nix#uboot-cs8210)`.
 2. Baseline on today's vendor boot: `sudo devices/cs8210-32x/scripts/uboot_chainload.py capture vendor`.
 3. `sudo devices/cs8210-32x/scripts/uboot_chainload.py run $R`:
@@ -164,16 +158,12 @@ U-Boot 2026.10 properties.
   bus (root port bus regs no longer 1): `reset` after it, never boot an OS. Full cold-path rehearsal of all three
   links + Linux: a dev build with `CONFIG_PCIE_ALPINE_V3_FORCE_INIT=y` (run 2B of the evidence file).
 - Stage3 entry contract (boot-chain.md §2/§7): stage3 loads the object to its header load address and the AArch64
-  agent enters exec; on V2 that was EL2, MMU off, x0 = 0, on V3 not observed. Our entry handles EL2 with MMU on
+  agent enters exec. The [V3 cold-boot console](evidence/rust-h3/23-console-cold.txt) records EL2, MMU and caches off, x0 = 0. Our entry handles EL2 with MMU on
   or off and prints `Entry:`; an EL3 banner means stop (our vectors would shadow the monitor).
 - Route A (stage3's "UART recovery" RAM reader at 0x01800000) as a rehearsal: assessed, not built. It needs stage3
   re-run in AArch32 on CPU0 (the Route R warm-reset path, never run on hardware), the SPI_LOAD/XMODEM_LOAD_ENFORCE
   flags located in stage3 (not traced yet), and stage3 would redo the SerDes firmware download and the DRAM clear
-  under live links. Cheaper partial step if wanted: re-enter the AArch64 agent (exec word 0xfbfe00f8 + CPU0 reset)
-  to observe the real entry state. First real stage3 run = the A' install with `u` as the escape (boot-chain.md §7).
+  under live links. The A′ install subsequently provided the stage3 entry measurement above.
 
 ## Open
-- Hardware, not run yet: the `go` entry; our U-Boot as stage3's app; `saveenv` into the 0x38000 window; the
-  MUIO/PLL/MAC write paths from stage3's state; the 280 KiB less free memory (cosmetic).
-- ASIC AVS before the SDK (Linux oneshot, other agent) is a precondition for a vendor-free boot.
-- Slot B margin is 1444 B: growth means trimming (FAT, bootmeth distro) or slot A only.
+- The `go` entry and `saveenv` into the 0x38000 window still lack a hardware test. The 280 KiB difference in free memory from the RAM chainload remains unexplained.
