@@ -17,7 +17,9 @@ let
     let p = lib.escapeShellArg (toString path); in ''
       if [ ! -e ${p} ]; then
         echo "initrd-ssh-host-keys: generating "${p} >&2
-        ${pkgs.coreutils}/bin/mkdir -p -m 0700 "$(${pkgs.coreutils}/bin/dirname ${p})"
+        dir="$(${pkgs.coreutils}/bin/dirname ${p})"
+        ${pkgs.coreutils}/bin/mkdir -p "$dir"
+        ${pkgs.coreutils}/bin/chmod 0700 "$dir"
         ${pkgs.openssh}/bin/ssh-keygen -q -t ${keyType path} -N "" \
           -C "initrd@${config.networking.hostName}" -f ${p}
       fi
