@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8" /><title>emma model 3 wrap proof</title>
+<style>
+  * {
+    margin: 0;
+  }
+  canvas {
+    display: block;
+  }
+</style>
+<script type="importmap">
+  {
+    "imports": {
+      "three": "/three/build/three.module.js",
+      "three/addons/": "/three/examples/jsm/"
+    }
+  }
+</script>
+<script type="module">
+  import { studio } from "./studio.js";
+  try {
+    window.studio = await studio();
+  } catch (e) {
+    window.problem = String(e);
+    console.error(e);
+  }
+</script>

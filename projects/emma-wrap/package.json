@@ -1,0 +1,7 @@
+{
+  "name": "emma-wrap",
+  "private": true,
+  "type": "module",
+  "scripts": { "render": "node render.mjs" },
+  "dependencies": { "puppeteer-core": "24.39.1", "three": "0.182.0" }
+}

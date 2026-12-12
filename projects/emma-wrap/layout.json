@@ -1,0 +1,563 @@
+[
+  {
+    "surface": "left",
+    "center": 0.48,
+    "eye_line": 0.505,
+    "eye_span": 0.154,
+    "photo": "gallery-049",
+    "panel": "Door_LF"
+  },
+  {
+    "surface": "left",
+    "center": -1.34,
+    "eye_line": 0.88,
+    "eye_span": 0.125,
+    "photo": "gallery-077",
+    "panel": "Body"
+  },
+  {
+    "surface": "left",
+    "center": -1.62,
+    "eye_line": 0.9,
+    "eye_span": 0.135,
+    "photo": "gallery-066",
+    "panel": "Body"
+  },
+  {
+    "surface": "left",
+    "center": -1.86,
+    "eye_line": 0.845,
+    "eye_span": 0.108,
+    "photo": "gallery-023",
+    "panel": "Body"
+  },
+  {
+    "surface": "left",
+    "center": -1.03,
+    "eye_line": 0.805,
+    "eye_span": 0.146,
+    "photo": "gallery-080",
+    "panel": "Door_LR"
+  },
+  {
+    "surface": "left",
+    "center": -0.69,
+    "eye_line": 0.785,
+    "eye_span": 0.1085,
+    "photo": "blink",
+    "panel": "Door_LR"
+  },
+  {
+    "surface": "left",
+    "center": -0.335,
+    "eye_line": 0.816,
+    "eye_span": 0.144,
+    "photo": "gallery-021",
+    "panel": "Door_LR"
+  },
+  {
+    "surface": "left",
+    "center": -0.275,
+    "eye_line": 0.49,
+    "eye_span": 0.13,
+    "photo": "gallery-026",
+    "panel": "Door_LR"
+  },
+  {
+    "surface": "left",
+    "center": 0.4,
+    "eye_line": 0.8,
+    "eye_span": 0.136,
+    "photo": "ruff",
+    "panel": "Door_LF"
+  },
+  {
+    "surface": "left",
+    "center": 0.035,
+    "eye_line": 0.798,
+    "eye_span": 0.141,
+    "photo": "gallery-004",
+    "panel": "Door_LF"
+  },
+  {
+    "surface": "left",
+    "center": 1.81,
+    "eye_line": 0.698,
+    "eye_span": 0.106,
+    "photo": "gallery-037",
+    "panel": "Body"
+  },
+  {
+    "surface": "left",
+    "center": 1.62,
+    "eye_line": 0.768,
+    "eye_span": 0.1016,
+    "photo": "gallery-075",
+    "panel": "Body"
+  },
+  {
+    "surface": "left",
+    "center": 1.37,
+    "eye_line": 0.816,
+    "eye_span": 0.113,
+    "photo": "gallery-036",
+    "panel": "Body"
+  },
+  {
+    "surface": "left",
+    "center": 1.034,
+    "eye_line": 0.802,
+    "eye_span": 0.101,
+    "photo": "gallery-007",
+    "panel": "Body"
+  },
+  {
+    "surface": "left",
+    "center": -0.82,
+    "eye_line": 0.525,
+    "eye_span": 0.128,
+    "photo": "gallery-056",
+    "panel": "Door_LR"
+  },
+  {
+    "surface": "left",
+    "center": -0.57,
+    "eye_line": 0.515,
+    "eye_span": 0.155,
+    "photo": "gallery-001",
+    "panel": "Door_LR"
+  },
+  {
+    "surface": "left",
+    "center": 0.1,
+    "eye_line": 0.52,
+    "eye_span": 0.1463,
+    "photo": "gallery-008",
+    "panel": "Door_LF"
+  },
+  {
+    "surface": "left",
+    "center": 0.77,
+    "eye_line": 0.8,
+    "eye_span": 0.1425,
+    "photo": "gallery-044",
+    "panel": "Door_LF"
+  },
+  {
+    "surface": "left",
+    "center": 0.805,
+    "eye_line": 0.52,
+    "eye_span": 0.13,
+    "photo": "gallery-031",
+    "panel": "Door_LF"
+  },
+  {
+    "surface": "right",
+    "center": 0.035,
+    "eye_line": 0.798,
+    "eye_span": 0.141,
+    "photo": "gallery-072",
+    "panel": "Door_RF"
+  },
+  {
+    "surface": "right",
+    "center": -1.62,
+    "eye_line": 0.9,
+    "eye_span": 0.135,
+    "photo": "gallery-013",
+    "panel": "Body"
+  },
+  {
+    "surface": "right",
+    "center": -1.86,
+    "eye_line": 0.845,
+    "eye_span": 0.107,
+    "photo": "gallery-083",
+    "panel": "Body"
+  },
+  {
+    "surface": "right",
+    "center": -1.34,
+    "eye_line": 0.88,
+    "eye_span": 0.125,
+    "photo": "gallery-005",
+    "panel": "Body"
+  },
+  {
+    "surface": "right",
+    "center": -1.03,
+    "eye_line": 0.805,
+    "eye_span": 0.146,
+    "photo": "gallery-093",
+    "panel": "Door_RR"
+  },
+  {
+    "surface": "right",
+    "center": -0.69,
+    "eye_line": 0.785,
+    "eye_span": 0.155,
+    "photo": "mrrp",
+    "panel": "Door_RR"
+  },
+  {
+    "surface": "right",
+    "center": -0.275,
+    "eye_line": 0.49,
+    "eye_span": 0.13,
+    "photo": "gallery-053",
+    "panel": "Door_RR"
+  },
+  {
+    "surface": "right",
+    "center": -0.335,
+    "eye_line": 0.816,
+    "eye_span": 0.144,
+    "photo": "gallery-006",
+    "panel": "Door_RR"
+  },
+  {
+    "surface": "right",
+    "center": 0.4,
+    "eye_line": 0.8,
+    "eye_span": 0.16,
+    "photo": "stargazer",
+    "panel": "Door_RF"
+  },
+  {
+    "surface": "right",
+    "center": 0.48,
+    "eye_line": 0.505,
+    "eye_span": 0.154,
+    "photo": "gallery-054",
+    "panel": "Door_RF"
+  },
+  {
+    "surface": "right",
+    "center": 0.77,
+    "eye_line": 0.8,
+    "eye_span": 0.15,
+    "photo": "gallery-047",
+    "panel": "Door_RF"
+  },
+  {
+    "surface": "right",
+    "center": 1.1,
+    "eye_line": 0.765,
+    "eye_span": 0.113,
+    "photo": "gallery-097",
+    "panel": "Body"
+  },
+  {
+    "surface": "right",
+    "center": 1.37,
+    "eye_line": 0.78,
+    "eye_span": 0.113,
+    "photo": "gallery-012",
+    "panel": "Body"
+  },
+  {
+    "surface": "right",
+    "center": 1.62,
+    "eye_line": 0.768,
+    "eye_span": 0.107,
+    "photo": "gallery-086",
+    "panel": "Body"
+  },
+  {
+    "surface": "right",
+    "center": 1.8238,
+    "eye_line": 0.698,
+    "eye_span": 0.0689,
+    "photo": "gallery-035",
+    "panel": "Body"
+  },
+  {
+    "surface": "right",
+    "center": -0.5537,
+    "eye_line": 0.5313,
+    "eye_span": 0.1085,
+    "photo": "gallery-048",
+    "panel": "Door_RR"
+  },
+  {
+    "surface": "right",
+    "center": -0.82,
+    "eye_line": 0.525,
+    "eye_span": 0.104,
+    "photo": "gallery-082",
+    "panel": "Door_RR"
+  },
+  {
+    "surface": "right",
+    "center": 0.1,
+    "eye_line": 0.52,
+    "eye_span": 0.154,
+    "photo": "gallery-089",
+    "panel": "Door_RF"
+  },
+  {
+    "surface": "right",
+    "center": 0.805,
+    "eye_line": 0.52,
+    "eye_span": 0.13,
+    "photo": "gallery-094",
+    "panel": "Door_RF"
+  },
+  {
+    "surface": "hood",
+    "center": 0.47,
+    "eye_line": 1.39,
+    "eye_span": 0.144,
+    "photo": "gallery-057"
+  },
+  {
+    "surface": "hood",
+    "center": -0.16,
+    "eye_line": 1.3727,
+    "eye_span": 0.0936,
+    "photo": "gallery-062"
+  },
+  {
+    "surface": "hood",
+    "center": 0.16,
+    "eye_line": 1.3727,
+    "eye_span": 0.1368,
+    "photo": "gallery-003"
+  },
+  {
+    "surface": "hood",
+    "center": -0.0213,
+    "eye_line": 1.66,
+    "eye_span": 0.1558,
+    "photo": "curious"
+  },
+  {
+    "surface": "hood",
+    "center": -0.34,
+    "eye_line": 1.66,
+    "eye_span": 0.1558,
+    "photo": "gallery-020"
+  },
+  {
+    "surface": "hood",
+    "center": -0.47,
+    "eye_line": 1.39,
+    "eye_span": 0.144,
+    "photo": "gallery-027"
+  },
+  {
+    "surface": "hood",
+    "center": 0.3187,
+    "eye_line": 1.66,
+    "eye_span": 0.164,
+    "photo": "gallery-068"
+  },
+  {
+    "surface": "hood",
+    "center": 0.3976,
+    "eye_line": 1.926,
+    "eye_span": 0.1215,
+    "photo": "gallery-015"
+  },
+  {
+    "surface": "hood",
+    "center": -0.1312,
+    "eye_line": 1.96,
+    "eye_span": 0.0942,
+    "photo": "gallery-014"
+  },
+  {
+    "surface": "hood",
+    "center": -0.38,
+    "eye_line": 1.926,
+    "eye_span": 0.1282,
+    "photo": "gallery-010"
+  },
+  {
+    "surface": "hood",
+    "center": 0.15,
+    "eye_line": 1.96,
+    "eye_span": 0.145,
+    "photo": "gallery-042"
+  },
+  {
+    "surface": "front",
+    "center": 0.1453,
+    "eye_line": 0.6247,
+    "eye_span": 0.14,
+    "photo": "gallery-032"
+  },
+  {
+    "surface": "front",
+    "center": 0.0,
+    "eye_line": 0.448,
+    "eye_span": 0.13,
+    "photo": "gallery-022"
+  },
+  {
+    "surface": "front",
+    "center": -0.16,
+    "eye_line": 0.61,
+    "eye_span": 0.14,
+    "photo": "gallery-017"
+  },
+  {
+    "surface": "front",
+    "center": -0.5047,
+    "eye_line": 0.5697,
+    "eye_span": 0.098,
+    "photo": "gallery-087"
+  },
+  {
+    "surface": "front",
+    "center": 0.5,
+    "eye_line": 0.593,
+    "eye_span": 0.091,
+    "photo": "gallery-073"
+  },
+  {
+    "surface": "front",
+    "center": 0.6,
+    "eye_line": 0.3794,
+    "eye_span": 0.0845,
+    "photo": "gallery-041"
+  },
+  {
+    "surface": "front",
+    "center": -0.6,
+    "eye_line": 0.3794,
+    "eye_span": 0.13,
+    "photo": "gallery-071"
+  },
+  {
+    "surface": "front",
+    "center": -0.29,
+    "eye_line": 0.448,
+    "eye_span": 0.1105,
+    "photo": "gallery-011"
+  },
+  {
+    "surface": "front",
+    "center": 0.3069,
+    "eye_line": 0.448,
+    "eye_span": 0.1105,
+    "photo": "gallery-084"
+  },
+  {
+    "surface": "deck",
+    "center": 0.495,
+    "eye_line": -2.065,
+    "eye_span": 0.094,
+    "photo": "gallery-060"
+  },
+  {
+    "surface": "deck",
+    "center": 0.32,
+    "eye_line": -2.09,
+    "eye_span": 0.104,
+    "photo": "gallery-101"
+  },
+  {
+    "surface": "deck",
+    "center": -0.5072,
+    "eye_line": -2.065,
+    "eye_span": 0.0658,
+    "photo": "gallery-016"
+  },
+  {
+    "surface": "deck",
+    "center": -0.32,
+    "eye_line": -2.09,
+    "eye_span": 0.0936,
+    "photo": "gallery-025"
+  },
+  {
+    "surface": "deck",
+    "center": -0.11,
+    "eye_line": -2.09,
+    "eye_span": 0.104,
+    "photo": "gallery-051"
+  },
+  {
+    "surface": "deck",
+    "center": 0.11,
+    "eye_line": -2.09,
+    "eye_span": 0.0936,
+    "photo": "gallery-046"
+  },
+  {
+    "surface": "rear",
+    "center": -0.31,
+    "eye_line": 0.477,
+    "eye_span": 0.137,
+    "photo": "gallery-043",
+    "panel": "Body"
+  },
+  {
+    "surface": "rear",
+    "center": -0.265,
+    "eye_line": 0.981,
+    "eye_span": 0.116,
+    "photo": "gallery-045"
+  },
+  {
+    "surface": "rear",
+    "center": 0.0,
+    "eye_line": 0.981,
+    "eye_span": 0.116,
+    "photo": "gallery-063"
+  },
+  {
+    "surface": "rear",
+    "center": 0.265,
+    "eye_line": 0.981,
+    "eye_span": 0.116,
+    "photo": "gallery-038"
+  },
+  {
+    "surface": "rear",
+    "center": -0.39,
+    "eye_line": 0.759,
+    "eye_span": 0.089,
+    "photo": "sentry"
+  },
+  {
+    "surface": "rear",
+    "center": 0.39,
+    "eye_line": 0.759,
+    "eye_span": 0.089,
+    "photo": "lick"
+  },
+  {
+    "surface": "rear",
+    "center": -0.545,
+    "eye_line": 0.51,
+    "eye_span": 0.1121,
+    "photo": "gallery-028",
+    "panel": "Body"
+  },
+  {
+    "surface": "rear",
+    "center": 0.0,
+    "eye_line": 0.477,
+    "eye_span": 0.137,
+    "photo": "gallery-029",
+    "panel": "Body"
+  },
+  {
+    "surface": "rear",
+    "center": 0.2922,
+    "eye_line": 0.477,
+    "eye_span": 0.1233,
+    "photo": "gallery-061",
+    "panel": "Body"
+  },
+  {
+    "surface": "rear",
+    "center": 0.545,
+    "eye_line": 0.51,
+    "eye_span": 0.118,
+    "photo": "gallery-034",
+    "panel": "Body"
+  }
+]
