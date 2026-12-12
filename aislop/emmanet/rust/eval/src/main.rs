@@ -37,7 +37,7 @@ const USAGE: &str = "usage:
   emmanet-eval e2e --split S --out DIR [--dets FILE] [--conf 0.35] [--iou 0.5] [--threshold X]
   emmanet-eval batch-check [--n 32] [--lists DIR]
   emmanet-eval diff A.json B.json [--tol 1e-4] [--skip k1,k2] [--limit 40]
-common: --data ROOT --dataset DIR --models DIR --batch N --threads N --cpu --tf32 --gpu-mem MIB --det-fp16";
+common: --data ROOT --dataset DIR --models DIR --batch N --threads N --cpu --tf32 --gpu-mem MIB --det-fp16 --id-fp16";
 
 #[derive(Default)]
 struct Args {
@@ -46,10 +46,11 @@ struct Args {
     flags: Vec<String>,
 }
 
-const FLAGS: [&str; 6] = [
+const FLAGS: [&str; 7] = [
     "--cpu",
     "--tf32",
     "--det-fp16",
+    "--id-fp16",
     "--sweep",
     "--help",
     "--causal",
@@ -113,7 +114,12 @@ impl Args {
             self.flag("--tf32"),
             self.num("gpu-mem", 3072)?,
         );
-        run::load_models(&self.models(root), &opts, self.flag("--det-fp16"))
+        run::load_models(
+            &self.models(root),
+            &opts,
+            self.flag("--det-fp16"),
+            self.flag("--id-fp16"),
+        )
     }
 }
 
@@ -200,8 +206,10 @@ fn cmd_id(a: &Args) -> Result<()> {
     }
     let mut timing = None;
     let mut model = None;
+    let score_source;
     let scores: Vec<f64> = match a.get("scores") {
         Some(f) => {
+            score_source = f.to_owned();
             let m: HashMap<String, f64> = data::read_jsonl(Path::new(f))?
                 .iter()
                 .filter_map(|r| {
@@ -223,6 +231,7 @@ fn cmd_id(a: &Args) -> Result<()> {
         None => {
             let gpu = GpuSampler::start(Duration::from_millis(500));
             let mut m = a.load(&root)?;
+            score_source = m.id.path.display().to_string();
             let paths: Vec<PathBuf> = rows.iter().map(|r| data::resolve(&root, &r.path)).collect();
             let (s, t) = run::score_crops(&mut m, &paths, a.num("batch", 64)?, a.threads()?)?;
             let g = gpu.finish();
@@ -287,16 +296,13 @@ fn cmd_id(a: &Args) -> Result<()> {
         None
     };
     let tm = Instant::now();
-    let weights = a.get("weights-label").map_or_else(
-        || models.join("id_v2b.onnx").display().to_string(),
-        str::to_owned,
-    );
+    let weights = a.get("weights-label").unwrap_or(&score_source);
     let ev = id::identity_eval(&id::IdEvalInput {
         rows: &rows,
         scores: &scores,
         split,
         note: note.as_deref(),
-        weights: &weights,
+        weights,
         t: t_cal,
         threshold,
         threshold_given: a.get("threshold").is_some(),

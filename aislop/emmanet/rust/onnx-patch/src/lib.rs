@@ -427,7 +427,15 @@ pub fn patch_bytes(b: &mut [u8], plan: &BTreeMap<String, Tf>, ck: &Ck) -> Result
             continue;
         };
         let w = eval(tf, ck).with_context(|| it.name.clone())?;
-        if w.len() * 4 != it.raw.1 - it.raw.0 {
+        let width = match it.dtype {
+            1 => 4,
+            10 => 2,
+            dtype => bail!(
+                "{}: expected floating point initializer, got {dtype}",
+                it.name
+            ),
+        };
+        if w.len() * width != it.raw.1 - it.raw.0 {
             bail!(
                 "{}: size changed ({} values vs {} bytes)",
                 it.name,
@@ -435,8 +443,21 @@ pub fn patch_bytes(b: &mut [u8], plan: &BTreeMap<String, Tf>, ck: &Ck) -> Result
                 it.raw.1 - it.raw.0
             );
         }
-        for (k, x) in w.iter().enumerate() {
-            b[it.raw.0 + 4 * k..it.raw.0 + 4 * k + 4].copy_from_slice(&x.to_le_bytes());
+        let dst = &mut b[it.raw.0..it.raw.1];
+        if it.dtype == 1 {
+            for (slot, x) in dst.chunks_exact_mut(4).zip(w) {
+                slot.copy_from_slice(&x.to_le_bytes());
+            }
+        } else {
+            for (slot, x) in dst.chunks_exact_mut(2).zip(w) {
+                // Match onnxruntime.transformers.float16's finite, nonzero range.
+                let clipped = if x.is_finite() && x != 0.0 {
+                    x.abs().clamp(5.96e-8, 65504.0).copysign(x)
+                } else {
+                    x
+                };
+                slot.copy_from_slice(&half::f16::from_f32(clipped).to_le_bytes());
+            }
         }
         n += 1;
     }

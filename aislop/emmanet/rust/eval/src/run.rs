@@ -150,11 +150,18 @@ pub fn options(cpu: bool, tf32: bool, gpu_mem_mib: usize) -> Options {
     }
 }
 
-pub fn load_models(dir: &Path, opts: &Options, det_fp16: bool) -> Result<Models> {
-    let mut m = Models::load_with(dir, None, opts, false, det_fp16)
-        .with_context(|| format!("loading models from {}", dir.display()))?;
-    // identity crops resized exactly like Pillow 13 (evaluate.py's score_pils / crop_box path)
-    m.pillow_resize = true;
+pub fn load_models(dir: &Path, opts: &Options, det_fp16: bool, id_fp16: bool) -> Result<Models> {
+    let m = Models::load_choice(
+        dir,
+        None,
+        opts,
+        &emmanet_rt::pipeline::Choice {
+            det_fp16,
+            id_fp16,
+            ..Default::default()
+        },
+    )
+    .with_context(|| format!("loading models from {}", dir.display()))?;
     for d in &m.spec.defaulted {
         eprintln!("[emmanet-eval] spec fallback: {d}");
     }

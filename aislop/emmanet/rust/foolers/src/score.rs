@@ -18,8 +18,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub fn load(models: &Path, gpu_mem_mib: usize) -> Result<Models> {
-    run::load_models(models, &run::options(false, false, gpu_mem_mib), false)
+pub fn load(models: &Path, gpu_mem_mib: usize, id_fp16: bool) -> Result<Models> {
+    run::load_models(
+        models,
+        &run::options(false, false, gpu_mem_mib),
+        false,
+        id_fp16,
+    )
 }
 
 fn r4(v: f64) -> f64 {

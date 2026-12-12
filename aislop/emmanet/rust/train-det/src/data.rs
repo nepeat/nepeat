@@ -11,7 +11,7 @@
 //! only matters for the HSV conversion, which reads the channels by name).
 
 use anyhow::{Context, Result, ensure};
-use emmanet_rt::image::Rgb;
+use emmanet_rt::image::{Rgb, resize_linear_serial};
 use rand::{Rng, SeedableRng, rngs::SmallRng};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -155,83 +155,7 @@ pub fn resize_long(im: &Rgb, s: usize) -> Rgb {
     }
     let w = ((w0 as f64 * r).ceil() as usize).min(s);
     let h = ((h0 as f64 * r).ceil() as usize).min(s);
-    resize_linear(im, w, h)
-}
-
-// ------------------------------------------------------------------ cv2.resize INTER_LINEAR
-/// Per destination index: the two source indices and their 11-bit weights, as cv::resize
-/// computes them (scale 1 / (dst / src) in double, the fraction in float). Columns past an edge
-/// are clamped with the fraction zeroed; rows are not: their indices are clipped to the image
-/// and the fraction kept (which matters when upscaling).
-fn linear_taps(src: usize, dst: usize, rows: bool) -> Vec<(usize, usize, i32, i32)> {
-    let scale = 1.0 / (dst as f64 / src as f64);
-    let q =
-        |v: f32| ((v * 2048.0).round_ties_even() as i32).clamp(i16::MIN as i32, i16::MAX as i32);
-    let last = src as i64 - 1;
-    (0..dst)
-        .map(|d| {
-            let mut f = ((d as f64 + 0.5) * scale - 0.5) as f32;
-            let mut s = f.floor() as i64;
-            f -= s as f32;
-            if !rows {
-                if s < 0 {
-                    s = 0;
-                    f = 0.0;
-                }
-                if s >= last {
-                    s = last;
-                    f = 0.0;
-                }
-            }
-            (
-                s.clamp(0, last) as usize,
-                (s + 1).clamp(0, last) as usize,
-                q(1.0 - f),
-                q(f),
-            )
-        })
-        .collect()
-}
-
-/// cv2.resize(img, (width, height), interpolation=cv2.INTER_LINEAR) on uint8 (x86 builds: the
-/// vectorised vertical pass, rows pre-shifted by 4, 16-bit high multiplies, + 2 >> 2).
-pub fn resize_linear(src: &Rgb, width: usize, height: usize) -> Rgb {
-    if (src.width, src.height) == (width, height) {
-        return src.clone();
-    }
-    let xs = linear_taps(src.width, width, false);
-    let ys = linear_taps(src.height, height, true);
-    let hpass = |y: usize| -> Vec<i32> {
-        let line = &src.data[y * src.width * 3..(y + 1) * src.width * 3];
-        let mut out = Vec::with_capacity(width * 3);
-        for &(sx, nx, a0, a1) in &xs {
-            for c in 0..3 {
-                out.push(line[sx * 3 + c] as i32 * a0 + line[nx * 3 + c] as i32 * a1);
-            }
-        }
-        out
-    };
-    let mut data = Vec::with_capacity(width * height * 3);
-    let mut cache: Option<(usize, usize, Vec<i32>, Vec<i32>)> = None;
-    for &(sy, ny, b0, b1) in &ys {
-        let (r0, r1) = match cache.take() {
-            Some((y0, y1, r0, r1)) if (y0, y1) == (sy, ny) => (r0, r1),
-            Some((_, y1, _, r1)) if y1 == sy => (r1, hpass(ny)),
-            _ => (hpass(sy), hpass(ny)),
-        };
-        for i in 0..width * 3 {
-            let a = ((r0[i] >> 4).clamp(i16::MIN as i32, i16::MAX as i32) * b0) >> 16;
-            let b = ((r1[i] >> 4).clamp(i16::MIN as i32, i16::MAX as i32) * b1) >> 16;
-            let v = (a + b).clamp(i16::MIN as i32, i16::MAX as i32);
-            data.push(((v + 2) >> 2).clamp(0, 255) as u8);
-        }
-        cache = Some((sy, ny, r0, r1));
-    }
-    Rgb {
-        width,
-        height,
-        data,
-    }
+    resize_linear_serial(im, w, h)
 }
 
 /// Boxes in pixels (xyxy) with their classes.
@@ -349,7 +273,7 @@ pub fn letterbox(img: &Rgb, rows: &[Row]) -> (Rgb, Inst) {
         (h as f64 * r).round_ties_even() as usize,
     );
     let src = if (uw, uh) != (w, h) {
-        resize_linear(img, uw, uh)
+        resize_linear_serial(img, uw, uh)
     } else {
         img.clone()
     };

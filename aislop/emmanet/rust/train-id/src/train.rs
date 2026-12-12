@@ -27,7 +27,7 @@ const LR_HEAD: f64 = 1e-3;
 const LR_BACKBONE: f64 = 2e-5;
 const WD: f64 = 0.05;
 const EMPTY_N: usize = 2000;
-const TARGET_RECALL: f64 = 0.95;
+pub(crate) const TARGET_RECALL: f64 = 0.95;
 const PIX: usize = SIZE * SIZE * 3;
 pub const BACKBONE: &str = "vit_base_patch14_dinov2.lvd142m";
 
@@ -38,6 +38,7 @@ pub struct Opts {
     pub seed: u64,
     pub epochs: usize,
     pub samples: usize,
+    pub calico_target_cap: Option<f64>,
 }
 
 /// The data root (crops.jsonl paths are relative to it).
@@ -98,7 +99,7 @@ fn eval_loader(paths: Vec<PathBuf>, bs: usize) -> Receiver<Result<Vec<u8>>> {
 
 /// Forward-only pass over rows: (teacher features [N*768] or logits [N]); keeps the pixels of
 /// rows[keep_from..] when asked (the val cache).
-fn eval_pass(
+pub(crate) fn eval_pass(
     model: &Model,
     root: &Path,
     rows: &[&Row],
@@ -156,30 +157,14 @@ pub struct Prepared {
     pub info: Value,
 }
 
-/// Rows, the pretrained model and the graded soft targets (train_id: "soft targets from the
-/// frozen backbone, Emma-photo mean as the reference").
-pub fn prepare(o: &Opts) -> Result<Prepared> {
-    let root = data_root();
-    let rows = data::read_crops(&o.crops)?;
-    let (mut tr, mut va): (Vec<Row>, Vec<Row>) = (vec![], vec![]);
-    for r in rows {
-        match r.split.as_str() {
-            "train" => tr.push(r),
-            "val" => va.push(r),
-            _ => {}
-        }
-    }
-    if !tr.iter().any(|r| r.is_emma) || tr.iter().all(|r| r.is_emma) || va.is_empty() {
-        bail!("need Emma and other-cat crops in train, and a val split");
-    }
-    tch::manual_seed(o.seed as i64);
-    let dev = Device::Cuda(0);
-    let model = Model::pretrained(&o.pretrained, dev)?;
-    let t0 = Instant::now();
-    let all: Vec<&Row> = tr.iter().chain(va.iter()).collect();
-    let (feats, va_px) = eval_pass(&model, &root, &all, true, Some(tr.len()))?;
+fn teacher_cosines(
+    model: &Model,
+    root: &Path,
+    all: &[&Row],
+    tr: &[Row],
+) -> Result<(Vec<f32>, Vec<u8>)> {
+    let (feats, va_px) = eval_pass(model, root, all, true, Some(tr.len()))?;
     let n_all = all.len();
-    drop(all);
     let d = feats.len() / n_all;
     let photo: Vec<usize> = (0..tr.len())
         .filter(|&i| tr[i].bucket == "emma/adult_photo")
@@ -210,6 +195,60 @@ pub fn prepare(o: &Opts) -> Result<Prepared> {
                 .sum()
         })
         .collect();
+    Ok((cos, va_px))
+}
+
+/// Rows, the pretrained model and the graded soft targets (train_id: "soft targets from the
+/// frozen backbone, Emma-photo mean as the reference").
+pub fn prepare(o: &Opts) -> Result<Prepared> {
+    let root = data_root();
+    let rows = data::read_crops(&o.crops)?;
+    let (mut tr, mut va): (Vec<Row>, Vec<Row>) = (vec![], vec![]);
+    for r in rows {
+        match r.split.as_str() {
+            "train" => tr.push(r),
+            "val" => va.push(r),
+            _ => {}
+        }
+    }
+    if !tr.iter().any(|r| r.is_emma) || tr.iter().all(|r| r.is_emma) || va.is_empty() {
+        bail!("need Emma and other-cat crops in train, and a val split");
+    }
+    tch::manual_seed(o.seed as i64);
+    let dev = Device::Cuda(0);
+    let model = Model::pretrained(&o.pretrained, dev)?;
+    let t0 = Instant::now();
+    let all: Vec<&Row> = tr.iter().chain(va.iter()).collect();
+    let n_all = all.len();
+    let cache = crate::teacher_cache::path(&root, o, &all)
+        .map_err(|e| {
+            eprintln!("[train-id] teacher cache unavailable: {e:#}");
+        })
+        .ok();
+    let cached = cache
+        .as_deref()
+        .and_then(|path| crate::teacher_cache::load(path, n_all));
+    let cache_hit = cached.is_some();
+    let (cos, va_px) = if let Some(cos) = cached {
+        let mut pixels = Vec::with_capacity(va.len() * PIX);
+        let paths = va.iter().map(|r| root.join(&r.path)).collect();
+        for batch in eval_loader(paths, EVAL_BATCH) {
+            pixels.extend(batch?);
+        }
+        ensure!(
+            pixels.len() == va.len() * PIX,
+            "incomplete validation pixel cache"
+        );
+        (cos, pixels)
+    } else {
+        let (cos, pixels) = teacher_cosines(&model, &root, &all, &tr)?;
+        if let Some(path) = cache
+            && let Err(e) = crate::teacher_cache::store(&path, &cos)
+        {
+            eprintln!("[train-id] could not save teacher cache: {e:#}");
+        }
+        (cos, pixels)
+    };
     let mut reference: Vec<f32> = (0..tr.len())
         .filter(|&i| matches!(tr[i].bucket, "other/other" | "other/homecam") && !tr[i].different)
         .map(|i| cos[i])
@@ -218,7 +257,16 @@ pub fn prepare(o: &Opts) -> Result<Prepared> {
     let ntr = tr.len();
     data::assign_targets(&mut tr, &cos[..ntr], &reference);
     data::assign_targets(&mut va, &cos[ntr..], &reference);
-    let info = json!({"train": tr.len(), "val": va.len(), "teacher_s": t0.elapsed().as_secs_f64(),
+    let mut capped = 0;
+    if let Some(cap) = o.calico_target_cap {
+        for row in &mut tr {
+            if row.other_calico && row.target > cap {
+                row.target = cap;
+                capped += 1;
+            }
+        }
+    }
+    let info = json!({"teacher_cache_hit": cache_hit, "calico_target_cap": o.calico_target_cap, "train_targets_capped": capped, "train": tr.len(), "val": va.len(), "teacher_s": t0.elapsed().as_secs_f64(),
         "teacher_crops_per_s": n_all as f64 / t0.elapsed().as_secs_f64(), "reference_cats": reference.len()});
     Ok(Prepared {
         model,
@@ -722,6 +770,13 @@ pub fn train(o: &Opts) -> Result<Value> {
         "recipe".to_string(),
         "train_id plain (v2b recipe)".to_string(),
     );
+    if let Some(cap) = o.calico_target_cap {
+        meta.insert("calico_target_cap".into(), cap.to_string());
+        meta.insert(
+            "recipe".into(),
+            "v2b with capped other-calico training targets".into(),
+        );
+    }
     let state: BTreeMap<String, HostTensor> = model.state(t)?;
     common::write_safetensors(&ck, &state, meta)?;
     let cal = json!({"T": t, "threshold": thr, "img_size": SIZE, "backbone": BACKBONE, "checkpoint": ck, "selected_on": "val"});

@@ -32,7 +32,7 @@ JPEG), RandomResizedCrop, flip, ColorJitter (no hue), grayscale, blur, rotation,
 samples; bf16 by explicit casts that reproduce torch.autocast (bf16 matmuls/attention/cosine, fp32
 residual stream, layer norms and normalisations); best epoch by bucket-balanced val BCE;
 temperature (exact 1-D minimum) and threshold (train_id.choose_threshold) on val. The recipe numbers
-are constants; the only flags are seed, threads and (for smoke tests) epochs / samples.
+are constants by default. The calico experiment below sets an optional training-only target cap.
 
 Left out on purpose (tested as noise, or not part of the plain recipe): the IR look, low-light and
 low-res extras (and the IR branch of the context patch they feed), the cross-validation hold-out,
@@ -47,9 +47,23 @@ Rust into `data/cache/id_ctx_rs/plates/` (gitignored), the frame sizes come from
 
 Outputs: `runs/id/NAME/` (`model.safetensors` with T / threshold / best epoch in the metadata,
 `calibration.json`, `metrics.json` with history and timing, `val_scores.jsonl`, `targets.jsonl`);
-`train-id export` writes `data/onnx-candidates/NAME/`: `id_NAME.onnx` (a patched copy of
-`data/onnx/id_v2b.onnx`), its own `spec.json` (identity.onnx, emma_threshold, calibration_baked),
-`calibration.json` and relative links to the other shipped graphs. `data/onnx` is only read.
+`train-id export` writes `id_NAME.onnx` and its FP16 alternative into `data/onnx-candidates/NAME/`.
+Both come from the same checkpoint. The candidate spec records their filenames and the validation
+threshold. Export checks 52 crops against tch and checks FP16 against FP32 before publishing.
+The other models use relative links. On a reflink-capable filesystem, export clones a reference graph
+and writes the 128 KiB records that differ. The default reference is the live identity graph with
+the shipped template as fallback. To share both precisions with an earlier export, pass
+`--share-from ../data/onnx-candidates/rs-fool-b-s1-fast`. Four candidate exports each shared about
+328 MiB of matching records with that reference. All three re-exports preserved their original graph hashes.
+
+The frozen teacher pass caches one float per training and validation crop under
+`data/cache/id_teacher/`. The key covers the ordered crop bytes, manifest, backbone, implementation
+and GPU configuration. The cap, sampler and trainable head still run per experiment. On the arm B
+manifest (32,631 train and 4,525 validation rows), cold passes took 80.62–126.85 s and repeats took
+1.11–1.19 s including hashing. All 37,156 target rows were byte-identical. The cache file was 148,656
+bytes. Those timings were measured on the 3090 alongside other GPU work. One-step training
+runs still show GPU variation on validation. At the same threshold 0.626, two of 4,525
+decisions differed cold-to-warm and five differed warm-to-warm.
 
 ## Commands (exact)
 
@@ -137,6 +151,101 @@ AdamW and the grad clip run per tensor (tch exposes no foreach / fused optimizer
 all-bf16 residual stream was ~35 % faster than autocast at batch 16 (61 vs 98 ms) but does not
 reproduce autocast's numbers; it is not used.
 
+## Identity handoff for other calicos
+
+The Emma column counts real Emma crops accepted. The negative cohorts count false calls,
+and the last column gives the highest score on an empty scene.
+Each head uses its own validation threshold. The two ordinary test splits share the same 615 Emma
+crops. The GIF panel has 28 frames from 18 non-Panko source groups. The photo panel has 126
+crops from 48 groups. The independent panel contains 17 detections across five cat/video groups
+and seven public source files. Its images, source credits and sampling rule are in
+`data/datasets/calico_holdout_v1/`. All 17 frames had a detected cat. Unknown subjects in older
+training material make complete subject disjointness unverifiable.
+
+| identity | Emma / 615 | calico GIF / 28 | calico photo / 126 | independent / 17 | Panko / 47 | other negatives, test / extra | all empty max |
+|---|---:|---:|---:|---:|---:|---|---:|
+| arm B seed 1 (live weights) | 614 | 5 | 1 | 1 | 1 | 3/2161, 1/1713 | 0.116 |
+| same weights + selective mirror, FP16 | 614 | 3 | 1 | 1 | 1 | 3/2161, 1/1713 | 0.115 |
+| calico cap 0.25, seed 1 | 613 | 2 | 1 | 0 | 1 | 5/2161, 2/1713 | 0.056 |
+| arm B seed 1, cleaned train/validation | 612 | 1 | 0 | 0 | 0 | 2/2161, 2/1713 | 0.064 |
+| arm B seed 0 | 614 | 4 | 0 | 1 | 1 | 2/2161, 2/1713 | 0.943 |
+| calico cap 0.25, seed 0 | 614 | 4 | 2 | 1 | 0 | 2/2161, 2/1713 | 0.499 |
+
+The cleaned seed (`rs-fool-b-clean-s1`) used the same ten-epoch arm B recipe and the exclusions
+below. As exported it called one calico GIF Emma, and detected all 32 independent panel frames
+with zero false calls. It missed two more Emma crops than the live head. A separate cutoff chosen
+only on the 4,514 cleaned validation rows allowed the same one false positive as the live head
+and accepted 818/818 validation Emma crops. On frozen test it yielded 613/615 Emma, 5/28 calico
+GIF and 6/47 Panko calls (`threshold=0.677`). Use the original live weights for the selective
+mirror candidate. The cleaned data remains available for subsequent training runs.
+
+The capped runs used `--calico-target-cap 0.25` on `data/datasets/v3/id/crops_b.jsonl`.
+It changed 236 training targets for labeled other cats with coat tags C, CT, DC or DCT. Neither
+seed met the combined goal. Averaging the seed-1 baseline and capped weights and recalibrating on
+validation gave 613/615 Emma and 5/28 GIF calls. Lifting the baseline threshold to 0.875 preserved
+817/818 on validation but dropped to 611/615 on test.
+
+The candidate `rs-fool-b-s1-mirror` shares both graphs with `rs-fool-b-s1-fast`. Its spec sets
+`identity.mirror_margin` to 0.10. A crop within that distance of the original validation threshold
+(0.802412) gets a second forward pass on a horizontal flip. The runtime averages both scores.
+The second pass was needed by 18 of 6,219 distinct frozen test crops. The three false GIF
+calls came from three groups, down from five, with the same 614 Emma crops
+accepted. The independent panel still had one false call on Callie. Continue with new identified
+calicos in separate source groups before drawing a population-wide conclusion. In a second
+panel frozen after the mirror rule, both models detected all 15 calicos from different credited
+photographers and called zero Emma. Assets and licenses are in `data/datasets/calico_photos_holdout_v1/`.
+The food-bowl replay stays out of training. Full cohort counts and highest-scoring failures are in
+`runs/foolers_v3/calico_handoff/report.md`.
+
+For new exports the evaluator accepts `--id-fp16`. With the mirror disabled, the FP16 export of
+the live weights matched all FP32 decisions on three frozen splits (6,219 distinct crop paths).
+The largest absolute score change was 0.00556. At batch 32 on 2,776 test crops,
+FP32 model time was 8.66 s vs 3.55 s for FP16 (2.44×). Wall times were 8.79 s vs 3.67 s
+on the warm 3090 host across an FP32/FP16/FP16/FP32 sequence. Check both `max_python_sample` and `max_all` in
+`empty_test/empty_scenes.json` when evaluating a new head.
+
+### Local video confirmation and single-pass weight averaging
+
+The local camera candidate `rs-fool-b-s1-video-confirm` shares the seed-1 graphs and sets
+`tracker.confirm_emma = true`. The same track must clear the identity threshold on two adjacent
+frames. On 18 held-out calico posts the camera runtime showed a false Emma label on 5 posts
+with the incumbent and 2 with confirmation. On the 13 moving clips alone this was 3 vs 2.
+All nine positive day/infrared camera windows still showed Emma, one frame later (33–50 ms).
+Still image decisions use the original threshold directly.
+
+`train-id blend --base RUN --second RUN --crops SECOND_MANIFEST --name NAME` averages two
+same-seed, same-backbone checkpoints and refits temperature and threshold on the second parent's
+validation targets. The single-pass `rs-fool-b-clean-mean-s1` recovered 614/615 real Emma crops,
+reduced other-calico GIF calls from 5/28 to 3/28 and Panko calls from 1/47 to 0/47. It tied the
+incumbent at 9/460 across all non-Panko GIF crops, and still called one of Callie's frames Emma.
+All three leading heads recognized Emma on 20/20 sampled frames of the preserved food-burying
+clip, with zero calls on nine empty frames. Reproduction commands, group counts and per-frame
+replay results are in `runs/foolers_v3/local_accuracy_speed/report.md`.
+
+### Training data overlap and storage
+
+The byte-content audit in `runs/foolers_v3/calico_handoff/split_audit.json` covered 43,334 identity
+paths and 83,511 distinct detector paths across all splits. No exact image bytes crossed splits.
+Duplicate JPEGs on separate inodes accounted for 423,917 bytes for identity and 1,357,693 bytes
+for detection. Screening 55,038 labeled public detector training images against 5,738 labeled
+public test images also yielded 20 visually confirmed matches. The detector reports in
+`eval_no_known_public_duplicates/` omit those 20 test images. Panko is deliberately present in both training (13 posts) and the fooler panel
+(14 different posts). Report her as a known-cat test. Total image payload of the detector
+training list alone was 17.50 GiB across 66,636 distinct paths.
+
+A separate visual-duplicate audit found 60 cross-split identity pairs, including 25 pairs across
+train and fooler_test. They include reposted GIF frames and different encodes of the same stills.
+The scan compared grayscale 64-bit difference hashes (Hamming distance ≤3) and 16×16 RGB crops
+(mean absolute channel difference ≤5/255). All 60 pairs were reviewed side by side. This is a
+lower bound. Excluding the affected evaluation source groups still gives 5/27 vs 3/27 calico GIF
+calls for baseline vs selective mirror and 1/122 photo calls for both. The paired inputs, counts,
+and scripts are in `runs/foolers_v3/calico_handoff/`.
+
+To regenerate the cleaned training input, run `python runs/foolers_v3/calico_handoff/make_clean_manifest.py data/datasets/v3/id/crops_b_clean.jsonl`
+from `aislop/emmanet`. It removes 154 train and 11 validation rows from 37 lower-priority source
+groups, keeping every test row. Panko's source unit is the post. The generated manifest SHA-256 is
+`e87b58bc77f0319b0398ba816907c2c0f807b1cf718fc5d2846262e3b511d304`.
+
 ## train-det
 
 Detector training: YOLO11m (2 classes) fine-tuned with ultralytics 8.4.51's recipe as det_v2 / det_v2_s1
@@ -154,7 +263,7 @@ images (ultralytics' rule), OpenCV-exact INTER_LINEAR resize, warpAffine, HSV co
 B=./target/release
 $B/train-det lists --out DIR                       # train_det.split_lists (protect=3), from the manifests
 $B/train-det train --name NAME [--seed 0] [--workers 8]   # -> runs/det/rs-NAME (ema.safetensors, ema_eN, log.jsonl, metrics.json)
-$B/train-det export --checkpoint runs/det/rs-NAME/ema.safetensors --name NAME   # -> data/onnx-candidates/NAME
+$B/train-det export --checkpoint ../runs/det/rs-NAME/ema.safetensors --name NAME   # -> data/onnx-candidates/NAME
 $B/emmanet-eval det predict --split test --models ../data/onnx-candidates/NAME --out DIR/preds_test_640.jsonl --gpu-mem 3072
 $B/emmanet-eval det report --preds DIR/preds_test_640.jsonl --split test --conf 0.35 --out DIR --name NAME
 $B/train-det parity | golden --what forward|loss|optim|schedule|augment | bench-data | bench-step
@@ -177,14 +286,42 @@ with TF32 off; tch has no TF32 switch).
 | lists from the manifests vs runs/det/v2_data | train / val / test byte-identical |
 | export round trip: det_v2.pt through safetensors + onnx-patch | byte-identical to det_v2.onnx |
 
-Gate run rs-gate-s0 (seed 0, 2026-11-28, GPU alone apart from the live service), frozen v2 test
-split, emmanet-eval det, conf 0.35:
+Two independently trained Rust seeds were scored on the frozen v2 test split with detector confidence 0.35.
 
 | | cat mAP50 / 50-95 | animal mAP50 / 50-95 | Emma boxes | COCO-random bg with a box |
 |---|---|---|---|---|
 | det_v2 / det_v2_s1 (Python) | 0.971 / 0.838, 0.968 / 0.838 | 0.817 / 0.635, 0.818 / 0.639 | 612, 611 of 613 | 10, 15 of 300 |
 | gate | >= 0.963 / 0.830 | >= 0.810 / 0.628 | >= 610 | <= 19 |
 | **rs-det-gate-s0 (Rust)** | **0.970 / 0.842** | **0.818 / 0.636** | **611** | **15** |
+| **rs-det-gate-s1 (Rust)** | **0.969 / 0.840** | **0.817 / 0.637** | **610** | **10** |
+
+Both seeds passed the four gates. Seed 1 trained for 22,955 steps and 6,281 EMA updates in
+78.9 minutes while other jobs shared the GPU. The five unique checkpoint files total 192.0 MiB.
+The last epoch and `ema.safetensors` share an inode. Excluding the 20 reviewed detector
+train/test matches left seed 1 at cat 0.9693/0.8393 and animal 0.8165/0.6361 with
+610/613 Emma and 10/300 backgrounds. The full and restricted results are in
+`runs/det/rs-gate-s1/eval_test/` and `eval_no_known_public_duplicates/`.
+
+These were the commands for seed 1, from `aislop/emmanet/rust` in the training shell.
+
+~~~sh
+B=./target/release
+run=../runs/det/rs-gate-s1
+systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 -- "$B/train-det" train --name gate-s1 --seed 1
+"$B/train-det" export --checkpoint "$run/ema.safetensors" --name rs-det-gate-s1
+"$B/emmanet-eval" det predict --split test --models ../data/onnx-candidates/rs-det-gate-s1 --out "$run/eval_test/preds_test_640.jsonl" --gpu-mem 3072
+"$B/emmanet-eval" det report --split test --conf 0.35 --preds "$run/eval_test/preds_test_640.jsonl" --out "$run/eval_test" --name rs-det-gate-s1
+~~~
+
+The live model directory
+currently points to `rs-fool-b-s1` for identity and uses the v2 detector. Keep the
+food-bowl replay separate from training for runtime comparisons.
+
+Detector checkpoints store the already-rounded EMA weights as FP16. Each numbered epoch is
+retained. The trainer atomically publishes `ema.safetensors` as a hard link to the latest
+epoch on filesystems that support it, with a copy fallback. Treat both names as the same
+snapshot. Older FP32 checkpoints remain readable. Repeated paths in the detector train list
+encode sampling weights, and dataset detector images normally hard-link to their raw inputs.
 
 Train losses per epoch (box / cls / dfl), Rust vs det_v2_s1: 0.883/0.866/1.299 vs 0.886/0.867/1.303;
 0.882/0.869/1.295 vs 0.889/0.877/1.298; 0.859/0.832/1.276 vs 0.863/0.837/1.278; 0.724/0.557/1.197 vs
@@ -194,8 +331,20 @@ Speed: training step at batch 16 (synchronised, fixed batch) 138 ms = 7.2 it/s (
 backward 88, optimizer + EMA 3 ms amortised), 8.4 GB peak; the gate run took 56 min (epochs 2-5
 650 s each = 7.05 it/s, data wait 0.25 s per epoch) vs det_v2_s1's 61 min (6.4-6.8 it/s in its log,
 ~40 s val per epoch). Input pipeline alone: 518 images/s mosaic, 617 letterbox on 8 threads (training
-consumes ~113). The step is GPU-bound; tch 0.27 has no memory-format API, so channels_last (the usual
-next speed-up for convnets) is not available without a tch change.
+consumes ~113). The detector accepts `--channels-last` on both `train` and `bench-step`.
+NCHW tensor dimensions stay the same while the channel stride becomes 1. On this 3090 at
+batch 16, paired fixed batches rose from 115.1 to 138.2 images/s (+20.0%), using an extra 24 MiB.
+Four short runs through the normal loader, warmup schedule, optimizer and EMA used the same seed
+and 151 mosaic batches each. Over the last 100 steps, mean throughput went from 104.9 to 122.8
+images/s (+17.1%). Both full five-epoch detector gates above used the default layout.
+A full five-epoch seed-0 channels-last run (`rs-gate-cl-s0`) completed all 22,955 steps
+in 46.02 min vs 56.07 min with the original layout, a 17.9% reduction. Epochs 2–5 took
+546–549 s each vs 649–654 s. On 6,736 frozen test images, cat AP50/AP50–95 was 0.9693/0.8385
+and animal 0.8190/0.6369. It found 610/613 annotated Emma boxes and fired on 17/300 random
+backgrounds, compared with 611/613 and 15/300 originally. It also passed after excluding the
+20 reviewed public train/test matches. Use `train-det train --name NAME --seed 0 --channels-last`
+for faster local experiments. The setting is opt-in and has one fully scored seed. Run detail,
+the interrupted first attempt, and both reports are indexed by `runs/foolers_v3/local_accuracy_speed/report.md`.
 
 ## Versions and Nix
 
@@ -205,6 +354,12 @@ next speed-up for convnets) is not available without a tch change.
   so it comes from cache.nixos-cuda.org. Every torch bump needs the matching tch release.
 - onnxruntime 1.27.1 (CUDA EP) is dlopen'ed via ORT_DYLIB_PATH (ort 2.0.0-rc.15, api-27).
 - libjpeg-turbo through pkg-config (turbojpeg 1.5): the codec Pillow uses, so decoded pixels match.
+
+For rented GPUs, compare `train-det bench-step --batch 16 --iters 40` on the same inputs before
+extrapolating training time. This libtorch build contains native sm_86, sm_89 and sm_120 code.
+The 17.50 GiB detector training payload alone takes about 25 minutes at a sustained 100 Mbit/s.
+A timestamped read-only Vast search is in `runs/foolers_v3/calico_handoff/vast_snapshot.json`,
+with 80 GB of disk and the host's incoming transfer price. No project data was uploaded.
 
 ## The framework spike (2026-11-27, kept for the numbers)
 

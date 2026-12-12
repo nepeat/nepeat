@@ -920,7 +920,7 @@ pub fn empty_gate(m: &mut Models, ctx: &Ctx, rows: &[Crop]) -> Result<Value> {
     let (ma, mb) = (mx(&a), mx(&b));
     Ok(
         json!({"python_sample": a, "all": b, "max_python_sample": ma, "max_all": mb,
-              "gate_max_below_0.15": ma < 0.15, "meta": meta}),
+              "gate_max_below_0.15": ma < 0.15, "all_max_below_0.15": mb < 0.15, "meta": meta}),
     )
 }
 

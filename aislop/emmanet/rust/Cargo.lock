@@ -479,10 +479,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
+name = "emmanet-dataset"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "serde_json",
+]
+
+[[package]]
 name = "emmanet-eval"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "emmanet-dataset",
  "emmanet-rt",
  "image",
  "rayon",
@@ -515,6 +524,7 @@ dependencies = [
  "half",
  "ort",
  "png",
+ "rustix",
  "serde",
  "serde_json",
 ]
@@ -1245,6 +1255,7 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "common",
+ "half",
  "ort",
  "serde",
  "serde_json",
@@ -2072,6 +2083,7 @@ dependencies = [
  "safetensors 0.8.0",
  "serde_json",
  "tch",
+ "tempfile",
 ]
 
 [[package]]
@@ -2080,13 +2092,17 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "common",
+ "emmanet-dataset",
  "emmanet-rt",
  "onnx-patch",
  "rand 0.9.5",
  "rayon",
+ "rustix",
  "serde_json",
  "sha1_smol",
+ "sha2",
  "tch",
+ "tempfile",
  "turbojpeg",
 ]
 

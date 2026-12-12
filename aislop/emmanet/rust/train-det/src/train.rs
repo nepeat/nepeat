@@ -36,6 +36,7 @@ pub struct Opts {
     /// stop after this many iterations (smoke runs)
     pub max_iters: Option<usize>,
     pub amp: bool,
+    pub channels_last: bool,
 }
 
 /// The torch.amp.GradScaler state.
@@ -99,19 +100,55 @@ impl Ema {
         }
         Ok(d)
     }
-    /// The state ultralytics saves: EMA weights in fp16 (here widened back to f32), with the
-    /// model's num_batches_tracked.
-    pub fn state_f16(&self, m: &Yolo) -> Result<BTreeMap<String, common::HostTensor>> {
-        let mut out = BTreeMap::new();
-        for (k, v) in &m.w {
-            let t = self.t.get(k).unwrap_or(v);
-            out.insert(
-                k.clone(),
-                model::to_host(&t.f_to_kind(Kind::Half)?.f_to_kind(Kind::Float)?)?,
-            );
+}
+
+// The checkpoint reader widens F16 to F32 when it loads a model. Store the
+// rounded values directly, with the same epoch metadata as older checkpoints.
+fn save_epoch<'a>(
+    out: &Path,
+    epoch: usize,
+    updates: u64,
+    state: impl Iterator<Item = (&'a str, &'a Tensor)>,
+) -> Result<()> {
+    let mut tensors = Vec::new();
+    for (name, tensor) in state {
+        let t = tensor
+            .f_to_kind(Kind::Half)?
+            .f_to_device(Device::Cpu)?
+            .f_contiguous()?;
+        let shape: Vec<usize> = t.size().into_iter().map(|d| d as usize).collect();
+        let mut data = vec![0; 2 * t.numel()];
+        t.f_copy_data_u8(&mut data, t.numel())?;
+        #[cfg(target_endian = "big")]
+        for sample in data.chunks_exact_mut(2) {
+            sample.swap(0, 1);
         }
-        Ok(out)
+        tensors.push((name, shape, data));
     }
+    let views = tensors
+        .iter()
+        .map(|(name, shape, data)| {
+            let view =
+                safetensors::tensor::TensorView::new(safetensors::Dtype::F16, shape.clone(), data)?;
+            Ok((*name, view))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let meta = [
+        ("epoch".into(), epoch.to_string()),
+        ("ema_updates".into(), updates.to_string()),
+    ];
+    let path = out.join(format!("ema_e{epoch}.safetensors"));
+    safetensors::serialize_to_file(views, Some(meta.into()), &path)?;
+
+    // Publish latest by rename. Readers can keep the previous inode open.
+    let staging = tempfile::tempdir_in(out)?;
+    let latest = staging.path().join("latest");
+    if std::fs::hard_link(&path, &latest).is_err() {
+        std::fs::copy(&path, &latest)
+            .context("publishing latest checkpoint on a separate inode")?;
+    }
+    std::fs::rename(latest, out.join("ema.safetensors"))?;
+    Ok(())
 }
 
 pub fn optimizer(m: &Yolo, batch: usize) -> Result<nn::Optimizer> {
@@ -129,13 +166,21 @@ pub fn optimizer(m: &Yolo, batch: usize) -> Result<nn::Optimizer> {
 }
 
 /// The images of a batch on the device as float / 255 (DetectionTrainer.preprocess_batch).
-pub fn to_input(px: &[u8], n: usize, dev: Device) -> Result<Tensor> {
+fn to_input(px: &[u8], n: usize, dev: Device, channels_last: bool) -> Result<Tensor> {
     let s = data::IMGSZ as i64;
-    Ok(Tensor::f_from_slice(px)?
+    let x = Tensor::f_from_slice(px)?
         .f_reshape([n as i64, 3, s, s])?
-        .f_to_device(dev)?
-        .f_to_kind(Kind::Float)?
-        .f_div_scalar(255.0)?)
+        .f_to_device(dev)?;
+    // Materialize interleaved bytes, then view them with logical NCHW axes.
+    // cuDNN chooses its channels-last kernels from the resulting strides.
+    let x = if channels_last {
+        x.f_permute([0, 2, 3, 1])?
+            .f_contiguous()?
+            .f_permute([0, 3, 1, 2])?
+    } else {
+        x
+    };
+    Ok(x.f_to_kind(Kind::Float)?.f_div_scalar(255.0)?)
 }
 
 /// clip_grad_norm_ over the gradients (after unscaling): the total norm before clipping.
@@ -264,7 +309,7 @@ pub fn train(o: &Opts) -> Result<Value> {
     let mut sched = Schedule::new(n, o.batch, o.epochs);
     let mut log = std::fs::File::create(o.out.join("log.jsonl"))?;
     let info = json!({"weights": o.weights, "train_list": o.train_list, "images": n, "backgrounds": n_bg, "dropped": dropped,
-        "batch": o.batch, "epochs": o.epochs, "nb": sched.nb, "nw": sched.nw, "workers": o.workers, "seed": o.seed, "amp": o.amp,
+        "batch": o.batch, "epochs": o.epochs, "nb": sched.nb, "nw": sched.nw, "workers": o.workers, "seed": o.seed, "amp": o.amp, "channels_last": o.channels_last,
         "weight_decay": schedule::weight_decay(o.batch)});
     write_jsonl(&mut log, &json!({"info": info}))?;
     let mut rng = SmallRng::seed_from_u64(o.seed);
@@ -296,7 +341,7 @@ pub fn train(o: &Opts) -> Result<Value> {
             let b = rx.recv().context("loader stopped")??;
             wait += tw.elapsed();
             let tg = Instant::now();
-            let x = to_input(&b.px, b.n, dev)?;
+            let x = to_input(&b.px, b.n, dev, o.channels_last)?;
             let gt = loss::pad_labels(&b.labels)?.f_to_device(dev)?;
             set_groups(&mut opt, &it);
             let items = forward_backward(&m, &x, &gt, sc.scale, o.amp)?;
@@ -330,16 +375,10 @@ pub fn train(o: &Opts) -> Result<Value> {
             tsum.f_div_scalar(seen.max(1) as f64)?
                 .f_to_kind(Kind::Double)?,
         )?;
-        let st = ema.state_f16(&m)?;
-        let mut meta = BTreeMap::new();
-        meta.insert("epoch".to_string(), (epoch + 1).to_string());
-        meta.insert("ema_updates".to_string(), ema.updates.to_string());
-        common::write_safetensors(&o.out.join("ema.safetensors"), &st, meta.clone())?;
-        common::write_safetensors(
-            &o.out.join(format!("ema_e{}.safetensors", epoch + 1)),
-            &st,
-            meta,
-        )?;
+        let state =
+            m.w.iter()
+                .map(|(k, v)| (k.as_str(), ema.t.get(k).unwrap_or(v)));
+        save_epoch(&o.out, epoch + 1, ema.updates, state)?;
         let e = json!({"epoch": epoch + 1, "iters": seen, "train/box_loss": mean[0], "train/cls_loss": mean[1], "train/dfl_loss": mean[2],
             "lr": [opt_lr(&sched, epoch)], "s": secs(te.elapsed()), "data_wait_s": secs(wait), "gpu_s": secs(gpu),
             "ema_updates": ema.updates, "loss_scale": sc.scale, "skipped_steps": sc.skipped});
@@ -388,7 +427,13 @@ pub fn bench_data(list: &Path, n_batches: usize, workers: usize, batch: usize) -
 }
 
 /// Speed of a training step alone (one fixed batch, fp16 autocast), it/s at the given batch.
-pub fn bench_step(weights: &Path, list: &Path, batch: usize, iters: usize) -> Result<Value> {
+pub fn bench_step(
+    weights: &Path,
+    list: &Path,
+    batch: usize,
+    iters: usize,
+    channels_last: bool,
+) -> Result<Value> {
     let dev = Device::Cuda(0);
     tch::Cuda::cudnn_set_benchmark(true);
     let (ds, _) = Dataset::load(list, model::NC as usize)?;
@@ -400,7 +445,7 @@ pub fn bench_step(weights: &Path, list: &Path, batch: usize, iters: usize) -> Re
     let mut opt = optimizer(&m, batch)?;
     let mut ema = Ema::new(&m)?;
     let mut sc = Scaler::new(true);
-    let x = to_input(&b.px, b.n, dev)?;
+    let x = to_input(&b.px, b.n, dev, channels_last)?;
     let gt = loss::pad_labels(&b.labels)?.f_to_device(dev)?;
     let vram = common::VramSampler::start();
     let sync = || tch::Cuda::synchronize(0);
@@ -432,7 +477,7 @@ pub fn bench_step(weights: &Path, list: &Path, batch: usize, iters: usize) -> Re
     let mean = |j: usize| phases.iter().map(|p| p[j]).sum::<f64>() / phases.len().max(1) as f64;
     let total: f64 = (0..4).map(mean).sum();
     Ok(
-        json!({"batch": batch, "iters": iters, "mean_s": total, "it_s": 1.0 / total, "images_s": batch as f64 / total,
+        json!({"batch": batch, "iters": iters, "channels_last": channels_last, "input_stride": x.stride(), "mean_s": total, "it_s": 1.0 / total, "images_s": batch as f64 / total,
         "phases_mean_s": {"forward": mean(0), "loss": mean(1), "backward": mean(2), "optimizer_and_ema_per_iter": mean(3)},
         "peak_vram_mib": vram.peak()}),
     )
@@ -441,6 +486,44 @@ pub fn bench_step(weights: &Path, list: &Path, batch: usize, iters: usize) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn channels_last_changes_strides_and_preserves_pixels() -> Result<()> {
+        let side = data::IMGSZ;
+        let px: Vec<u8> = (0..3 * side * side).map(|i| (i % 251) as u8).collect();
+        let plain = to_input(&px, 1, Device::Cpu, false)?;
+        let interleaved = to_input(&px, 1, Device::Cpu, true)?;
+        assert_eq!(interleaved.stride()[1..], [1, side as i64 * 3, 3]);
+        assert!(plain.f_equal(&interleaved)?);
+        Ok(())
+    }
+
+    #[test]
+    fn compact_epochs_keep_values_and_latest_checkpoint() -> Result<()> {
+        use std::os::unix::fs::MetadataExt;
+
+        let dir = tempfile::tempdir()?;
+        let out = dir.path();
+        let name = "weight";
+        let latest = out.join("ema.safetensors");
+        std::fs::write(&latest, b"older standalone checkpoint")?;
+        for epoch in 1..=2 {
+            let t = Tensor::f_from_slice(&[epoch as f32, 0.3333])?;
+            save_epoch(out, epoch, 11, std::iter::once((name, &t)))?;
+            let numbered = out.join(format!("ema_e{epoch}.safetensors"));
+            assert_eq!(numbered.metadata()?.ino(), latest.metadata()?.ino());
+            let (state, meta) = common::read_safetensors(&latest)?;
+            assert_eq!(state[name].data, [epoch as f32, 0.33325195]);
+            assert_eq!(meta["epoch"], epoch.to_string());
+            assert_eq!(meta["ema_updates"], "11");
+            let bytes = std::fs::read(&latest)?;
+            let saved = safetensors::SafeTensors::deserialize(&bytes)?;
+            assert_eq!(saved.tensor(name)?.dtype(), safetensors::Dtype::F16);
+        }
+        let (first, _) = common::read_safetensors(&out.join("ema_e1.safetensors"))?;
+        assert_eq!(first[name].data[0], 1.0);
+        Ok(())
+    }
 
     #[test]
     fn scaler_backs_off_and_grows() {

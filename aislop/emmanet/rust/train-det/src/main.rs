@@ -21,6 +21,9 @@ use std::path::PathBuf;
 use tch::Device;
 
 const USAGE: &str = "usage:
+  train-det train --name NAME [--seed N] [--channels-last]
+  train-det bench-step [--batch 16] [--iters 40] [--channels-last]
+  train-det export --checkpoint FILE --name NAME
   train-det parity [--weights PT] [--graphs DIR] [--cuda]
   train-det golden --what forward      (NVIDIA_TF32_OVERRIDE=0: the goldens were made with TF32 off)";
 
@@ -128,6 +131,7 @@ fn main() -> Result<()> {
                 seed: a.num("seed", 0)? as u64,
                 max_iters: a.kv.get("max-iters").map(|v| v.parse()).transpose()?,
                 amp: !a.flag("fp32"),
+                channels_last: a.flag("channels-last"),
             };
             train::train(&o)?
         }
@@ -162,6 +166,7 @@ fn main() -> Result<()> {
             ),
             a.num("batch", train::BATCH)?,
             a.num("iters", 30)?,
+            a.flag("channels-last"),
         )?,
         "golden" => match a.kv.get("what").map(String::as_str) {
             Some("forward") => golden::forward(device(true))?,
