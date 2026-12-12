@@ -4,11 +4,11 @@ export const THREAD_NAME_MAX = 100;
 export const CLOSED_PREFIX = '❌ ';
 export const PURCHASED_PREFIX = '✅ ';
 
-export type CloseReason = 'not_interested' | 'bad' | 'purchased';
-export const CLOSE_REASONS: readonly CloseReason[] = ['not_interested', 'bad', 'purchased'] as const;
+export const CLOSE_REASONS = ['not_interested', 'bad', 'purchased'] as const;
+export type CloseReason = (typeof CLOSE_REASONS)[number];
 
 export function isCloseReason(v: string | null | undefined): v is CloseReason {
-  return v === 'not_interested' || v === 'bad' || v === 'purchased';
+  return CLOSE_REASONS.some(reason => reason === v);
 }
 
 export function closedPrefixFor(reason: string | null | undefined): string {

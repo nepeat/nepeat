@@ -15,10 +15,10 @@ import {
   type EnrichmentRow,
   type PropertyRow,
 } from '../db/repo';
-import type { DiscordRest } from '../discord/rest';
+import { DiscordRestError, type DiscordRest } from '../discord/rest';
 import { computeChanges } from '../listing/diff';
 import { explainFailure, fetchListing } from '../listing/fetcher';
-import { buildChangeMessage, buildThreadTitle, statusLabel } from '../listing/format';
+import { buildChangeMessage, buildThreadTitle, isCloseReason, statusLabel } from '../listing/format';
 import { evaluateOpen, isClosed, OPEN_FAILURE_TEXT } from '../listing/status';
 import type { FieldChange, ListingStatus, Snapshot } from '../listing/types';
 import { identifyUrl } from '../listing/url';
@@ -136,37 +136,30 @@ export class HouseService {
       commute: true,
       isp: true,
     });
-    const starterEmbed = buildHouseEmbed({
-      snapshot,
-      closed,
-      commute: (bundle.commute?.value as CommuteValue | null) ?? null,
-      commuteProvenance: bundle.commute?.provenance ?? null,
-      hvac: (bundle.hvac?.value as HvacClassification | null) ?? null,
-      isp: (bundle.isp?.value as IspOffer[] | null) ?? null,
-      ispProvenance: bundle.isp?.provenance ?? null,
-    });
-    const thread = await this.rest.createThread(this.config.houseChannelId, title, {
-      parentType,
-      starter: { embeds: [starterEmbed] },
-    });
-
-    // Re-check after the (slow) network work in case a concurrent /house add won.
-    const raced = await this.repo.getByListingKey(ident.listingKey);
-    if (raced) {
-      return { message: `already tracking that one → <#${raced.thread_id}>` };
+    const starterEmbed = this.enrollmentCard(snapshot, closed, bundle);
+    const owner = await this.repo.claimEnrollment(snapshot.listingKey, null, this.now());
+    if (!owner) return this.enrollmentConflict(snapshot.listingKey);
+    let thread;
+    try {
+      thread = await this.rest.createThread(this.config.houseChannelId, title, {
+        parentType, starter: { embeds: [starterEmbed] },
+      });
+    } catch (error) {
+      if (error instanceof DiscordRestError && error.status >= 400 && error.status < 500) {
+        await this.repo.releaseEnrollment(snapshot.listingKey, owner);
+        throw error;
+      }
+      return this.enrollmentConflict(snapshot.listingKey);
     }
 
-    const row = await this.repo.insertProperty({
-      snapshot,
-      guildId: input.guildId,
-      parentChannelId: this.config.houseChannelId,
-      threadId: thread.id,
-      title,
-      etag: result.etag ?? null,
-      lastModified: result.lastModified ?? null,
-      now,
-      nextCheckAt: now + this.config.refreshIntervalSeconds,
-    });
+    let row: PropertyRow;
+    try {
+      await this.repo.rememberEnrollmentThread(snapshot.listingKey, owner, thread.id);
+      row = await this.enroll(owner, result, input.guildId, this.config.houseChannelId, thread.id, title, now);
+    } catch (error) {
+      console.error('could not confirm listing enrollment', { error: errText(error) });
+      return { message: `Discord created <#${thread.id}>. If tracking has not completed after two minutes, run /house bind in that thread.` };
+    }
 
     // In a forum channel the embed IS the starter message; a text channel needs
     // it posted separately.
@@ -221,29 +214,13 @@ export class HouseService {
       return { message: 'unexpected 304 from the listing page; try again.' };
     }
 
-    // Re-check after the slow network work in case a concurrent command won.
-    if (await this.repo.getByThreadId(input.threadId)) {
-      return { message: 'this thread just got bound by another command.' };
-    }
-    if (await this.repo.getByListingKey(ident.listingKey)) {
-      return { message: 'that listing just got tracked by another command.' };
-    }
-
     const snapshot = result.snapshot;
     const closed = isClosed({ forceClosed: false, listingStatus: snapshot.status });
     const title = buildThreadTitle(snapshot, { closed, fallback: ident.listingKey });
 
-    const row = await this.repo.insertProperty({
-      snapshot,
-      guildId: input.guildId,
-      parentChannelId: input.parentChannelId,
-      threadId: input.threadId,
-      title,
-      etag: result.etag ?? null,
-      lastModified: result.lastModified ?? null,
-      now,
-      nextCheckAt: now + this.config.refreshIntervalSeconds,
-    });
+    const owner = await this.repo.claimEnrollment(snapshot.listingKey, input.threadId, this.now());
+    if (!owner) return this.enrollmentConflict(snapshot.listingKey);
+    const row = await this.enroll(owner, result, input.guildId, input.parentChannelId, input.threadId, title, now);
 
     if (input.currentName !== title) {
       await this.rest.renameThread(input.threadId, title);
@@ -253,21 +230,41 @@ export class HouseService {
       commute: true,
       isp: true,
     });
-    await this.rest.postMessage(input.threadId, '', [
-      buildHouseEmbed({
-        snapshot,
-        closed,
-        commute: (bundle.commute?.value as CommuteValue | null) ?? null,
-        commuteProvenance: bundle.commute?.provenance ?? null,
-        hvac: (bundle.hvac?.value as HvacClassification | null) ?? null,
-        isp: (bundle.isp?.value as IspOffer[] | null) ?? null,
-        ispProvenance: bundle.isp?.provenance ?? null,
-      }),
-    ]);
+    await this.rest.postMessage(input.threadId, '', [this.enrollmentCard(snapshot, closed, bundle)]);
     await this.persistEnrichment(row.id, bundle, now);
     await this.syncAirtable(row, snapshot);
 
     return { message: `bound this thread to \`${snapshot.listingKey}\`.` };
+  }
+
+  private enroll(owner: string, result: { snapshot: Snapshot; etag?: string | null; lastModified?: string | null },
+    guildId: string | null, parentChannelId: string, threadId: string, title: string, now: number) {
+    return this.repo.insertProperty({
+      owner, snapshot: result.snapshot, guildId, parentChannelId, threadId, title,
+      etag: result.etag, lastModified: result.lastModified, now,
+      nextCheckAt: now + this.config.refreshIntervalSeconds,
+    });
+  }
+
+  private enrollmentCard(snapshot: Snapshot, closed: boolean, bundle: EnrichmentBundle) {
+    return buildHouseEmbed({
+      snapshot,
+      closed,
+      commute: (bundle.commute?.value as CommuteValue | null) ?? null,
+      commuteProvenance: bundle.commute?.provenance ?? null,
+      hvac: (bundle.hvac?.value as HvacClassification | null) ?? null,
+      isp: (bundle.isp?.value as IspOffer[] | null) ?? null,
+      ispProvenance: bundle.isp?.provenance ?? null,
+    });
+  }
+
+  private async enrollmentConflict(key: string) {
+    const row = await this.repo.getByListingKey(key);
+    if (row) return { message: `already tracking that one → <#${row.thread_id}>` };
+    const pending = await this.repo.pendingEnrollment(key);
+    if (pending?.thread_id) return { message: `enrollment is pending for <#${pending.thread_id}>. If tracking has not completed after two minutes, run /house bind in that thread.` };
+    return { message: 'enrollment is pending or Discord did not confirm thread creation. ' +
+      'If tracking has not completed after two minutes, run /house bind in the intended thread.' };
   }
 
   /**
@@ -324,7 +321,7 @@ export class HouseService {
       forceClosed: row.force_closed === 1,
       listingStatus: next.status,
     });
-    const title = buildThreadTitle(next, { closed, fallback: next.listingKey });
+    const title = buildThreadTitle(next, { closed, closeReason: row.close_reason, fallback: next.listingKey });
 
     await this.repo.applyFetchSuccess({
       propertyId: row.id,
@@ -364,7 +361,7 @@ export class HouseService {
 
   /** `/house close` — force closed, no fetch required. */
   async close(row: PropertyRow, reason: string | null = null): Promise<{ message: string }> {
-    const normalized = reason && ['not_interested', 'bad', 'purchased'].includes(reason) ? reason : null;
+    const normalized = isCloseReason(reason) ? reason : null;
     const now = this.now();
     const snapshot = parseSnapshot(row);
     const closed = true;

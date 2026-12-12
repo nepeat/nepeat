@@ -71,7 +71,41 @@ export class Repo {
       .first<PropertyRow>();
   }
 
+  async claimEnrollment(key: string, thread: string | null, now: number): Promise<string | null> {
+    const owner = crypto.randomUUID();
+    const result = await this.db.prepare(`
+      INSERT OR IGNORE INTO listing_enrollments (listing_key, owner, thread_id, started_at)
+      SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (
+        SELECT 1 FROM properties WHERE listing_key=?1 OR thread_id=?3)
+      ON CONFLICT(listing_key) DO UPDATE SET owner=excluded.owner,
+        started_at=excluded.started_at, thread_id=excluded.thread_id
+      WHERE excluded.thread_id IS NOT NULL AND started_at <= ?5
+        AND (thread_id IS NULL OR thread_id=excluded.thread_id)
+        AND NOT EXISTS (SELECT 1 FROM listing_enrollments
+                        WHERE thread_id=?3 AND listing_key<>?1)
+    `).bind(key, owner, thread, now, now - 120).run();
+    return result.meta.changes ? owner : null;
+  }
+
+  async rememberEnrollmentThread(key: string, owner: string, thread: string): Promise<void> {
+    const written = await this.db.prepare(
+      'UPDATE listing_enrollments SET thread_id=?3 WHERE listing_key=?1 AND owner=?2',
+    ).bind(key, owner, thread).run();
+    if (!written.meta.changes) throw new Error('Another command recovered this enrollment.');
+  }
+
+  async pendingEnrollment(key: string): Promise<{thread_id: string | null} | null> {
+    return this.db.prepare('SELECT thread_id FROM listing_enrollments WHERE listing_key=?1')
+      .bind(key).first<{thread_id: string | null}>();
+  }
+
+  async releaseEnrollment(key: string, owner: string): Promise<void> {
+    await this.db.prepare('DELETE FROM listing_enrollments WHERE listing_key=?1 AND owner=?2')
+      .bind(key, owner).run();
+  }
+
   async insertProperty(input: {
+    owner: string;
     snapshot: Snapshot;
     guildId: string | null;
     parentChannelId: string;
@@ -83,14 +117,15 @@ export class Repo {
     nextCheckAt: number;
   }): Promise<PropertyRow> {
     const s = input.snapshot;
-    await this.db
+    const insert = this.db
       .prepare(
         `INSERT INTO properties
            (listing_key, provider, listing_id, source_url, guild_id, parent_channel_id,
             thread_id, snapshot_json, status, title, force_closed, etag, last_modified,
             last_checked_at, last_changed_at, next_check_at, fail_count, created_at, updated_at,
             lat, lon)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,0,?11,?12,?13,?13,?14,0,?13,?13,?15,?16)`,
+         SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,0,?11,?12,?13,?13,?14,0,?13,?13,?15,?16
+         FROM listing_enrollments WHERE listing_key=?1 AND owner=?17`,
       )
       .bind(
         s.listingKey,
@@ -109,12 +144,21 @@ export class Repo {
         input.nextCheckAt,
         s.lat ?? null,
         s.lon ?? null,
-      )
-      .run();
+        input.owner,
+      );
+    const [created] = await this.db.batch([
+      insert,
+      this.db.prepare(`INSERT INTO snapshots (property_id,snapshot_json,changes_json,source,created_at)
+        SELECT p.id,p.snapshot_json,'[]','add',?3 FROM properties p JOIN listing_enrollments e
+        USING(listing_key) WHERE p.listing_key=?1 AND e.owner=?2`)
+        .bind(s.listingKey, input.owner, input.now),
+      this.db.prepare('DELETE FROM listing_enrollments WHERE listing_key=?1 AND owner=?2')
+        .bind(s.listingKey, input.owner),
+    ]);
+    if (!created?.meta.changes) throw new Error('Another command recovered this enrollment.');
 
     const row = await this.getByListingKey(s.listingKey);
     if (!row) throw new Error('insert failed: property not found after write');
-    await this.recordSnapshot(row.id, s, [], 'add', input.now);
     return row;
   }
 

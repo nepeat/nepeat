@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseSnapshot, Repo } from '../src/db/repo';
 import { handleInteraction } from '../src/discord/interactions';
 import type { Interaction } from '../src/discord/types';
@@ -111,6 +111,7 @@ function harness(opts: { channelType?: number } = {}): Harness {
     },
     // Airtable intentionally unconfigured: the Discord path must not care.
     airtable: {},
+    isp: { fetchImpl: async () => new Response(null, { status: 503 }) },
     commute: {
       apiKey: 'test-key',
       departureIso: '2026-08-11T08:00:00-07:00',
@@ -326,6 +327,55 @@ describe('/house add', () => {
     await h.run(interaction('add', { link: 'https://m.zillow.com/homedetails/49059541_zpid/?x=1' }));
     expect(h.calls.filter((c) => c.path.endsWith('/threads')).length).toBe(threadsBefore);
     expect(followUps(h.calls).at(-1)).toContain('already tracking');
+  });
+
+  it('claims simultaneous adds before creating a Discord thread', async () => {
+    const h = harness();
+    await Promise.all([1, 2].map(() => h.service.add({ link: ZILLOW_LINK, guildId: null })));
+    expect(h.calls.filter(c => c.path.endsWith('/threads'))).toHaveLength(1);
+    const row = await h.repo.getByListingKey('zillow:49059541');
+    expect(await h.repo.listSnapshots(row!.id)).toHaveLength(1);
+  });
+
+  it('lets bind recover an interrupted enrollment without creating another thread', async () => {
+    const threadId = '200000000000000001';
+    const h = harness();
+    const key = 'zillow:49059541';
+    expect(await h.repo.claimEnrollment(key, null, h.now())).toBeTruthy();
+    const bind = () => h.service.bind({ link: ZILLOW_LINK, guildId: null,
+      threadId, parentChannelId: HOUSE_CHANNEL });
+    expect((await bind()).message).toContain('pending');
+    h.setNow(h.now() + 121);
+    expect((await h.service.add({link: ZILLOW_LINK, guildId: null})).message).toContain('pending');
+    expect((await bind()).message).toContain('bound');
+    expect(h.calls.filter(c => c.path.endsWith('/threads'))).toHaveLength(0);
+    expect((await h.repo.getByListingKey(key))?.thread_id).toBe(threadId);
+  });
+
+  it('preserves a confirmed thread when saving its first snapshot fails', async () => {
+    const h = harness();
+    const insert = vi.spyOn(h.repo, 'insertProperty').mockRejectedValueOnce(new Error('D1 unavailable'));
+    try {
+      const result = await h.service.add({ link: ZILLOW_LINK, guildId: null });
+      const thread = result.message.match(/<#(\d+)>/)?.[1];
+      expect(thread).toBeTruthy();
+      h.setNow(h.now() + 121);
+      const bind = (threadId: string) => h.service.bind({
+        link: ZILLOW_LINK, guildId: null, threadId, parentChannelId: HOUSE_CHANNEL,
+      });
+      expect((await bind('200000000000000002')).message).toContain(`<#${thread}>`);
+      expect((await bind(thread!)).message).toContain('bound');
+      expect(h.calls.filter(c => c.path.endsWith('/threads'))).toHaveLength(1);
+    } finally { insert.mockRestore(); }
+  });
+
+  it('keeps the purchased title when a manual refresh returns a full listing', async () => {
+    const h = harness();
+    await h.service.add({link: ZILLOW_LINK, guildId: null});
+    const key = 'zillow:49059541';
+    await h.service.close((await h.repo.getByListingKey(key))!, 'purchased');
+    await h.service.refresh((await h.repo.getByListingKey(key))!, 'manual');
+    expect((await h.repo.getByListingKey(key))?.title).toMatch(/^✅/);
   });
 
   it('reports a fetch failure cleanly and stores nothing', async () => {
