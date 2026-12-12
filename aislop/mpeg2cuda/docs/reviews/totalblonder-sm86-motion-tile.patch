@@ -1,0 +1,194 @@
+--- a/crates/tb-kernel-abi/kernels/kernels.h
++++ b/crates/tb-kernel-abi/kernels/kernels.h
+@@ -187,7 +187,7 @@
+ // full-sample field vector, eight neighbors, packed pixels read straight from the planes.
+ // cur points at the macroblock's first line of that field; ref is the reference frame plane.
+ // (x0, L0): position of the block in the reference field `sel` (pixels, field lines).
+-__device__ inline unsigned field_refine(const uint8_t *cur, const uint8_t *ref, int w, int h, int x0, int L0, int sel,
++__device__ inline unsigned field_refine(int stride, const uint8_t *cur, const uint8_t *ref, int w, int h, int x0, int L0, int sel,
+                                         unsigned sad_full, int *ox_out, int *oy_out) {
+   int hf = h >> 1;
+   bool left = x0 - 1 >= 0, right = x0 + 16 <= w - 1, up = L0 - 1 >= 0, down = L0 + 8 <= hf - 1;
+@@ -209,7 +209,7 @@
+     avg4w(C, t, hR);
+     uint32_t cw[4] = {0, 0, 0, 0};
+     if (i >= 0 && i <= 7) {
+-      const uint32_t *cp = (const uint32_t *)(cur + (size_t)(2 * i) * w);
++      const uint32_t *cp = (const uint32_t *)(cur + (size_t)(2 * i) * stride);
+       cw[0] = cp[0]; cw[1] = cp[1]; cw[2] = cp[2]; cw[3] = cp[3];
+       acc[0] = sad4w(cw, hL, acc[0]); acc[1] = sad4w(cw, hR, acc[1]);
+     }
+@@ -237,7 +237,7 @@
+ // Full-sample search of one field of the macroblock (16 x 8 field lines) in reference field
+ // `sel`, the nine positions around (x0, L0) (pixels, field lines), packed pixels. Updates the
+ // best SAD and position when it finds a better one; returns true in that case.
+-__device__ inline bool field_seed(const uint8_t *cur, const uint8_t *ref, int w, int h, int x0, int L0, int sel,
++__device__ inline bool field_seed(int stride, const uint8_t *cur, const uint8_t *ref, int w, int h, int x0, int L0, int sel,
+                                   unsigned *best, int *bx, int *bl) {
+   int hf = h >> 1;
+   x0 = iclamp(x0, 0, w - 16); L0 = iclamp(L0, 0, hf - 8);
+@@ -266,7 +266,7 @@
+ #pragma unroll
+     for (int q = 0; q < 4; q++) { cm[q] = cc[q]; cc[q] = cn[q]; }
+     if (i + 2 <= 7) {
+-      const uint32_t *cp = (const uint32_t *)(cur + (size_t)(2 * (i + 2)) * w);
++      const uint32_t *cp = (const uint32_t *)(cur + (size_t)(2 * (i + 2)) * stride);
+       cn[0] = cp[0]; cn[1] = cp[1]; cn[2] = cp[2]; cn[3] = cp[3];
+     }
+   }
+@@ -280,7 +280,7 @@
+ }
+ 
+ // SAD of the macroblock against the average of two field-based predictions (bidirectional).
+-__device__ inline unsigned field_bi_sad(const uint8_t *cur, const uint8_t *rf, const uint8_t *rb, int w, int h, int px,
++__device__ inline unsigned field_bi_sad(int stride, const uint8_t *cur, const uint8_t *rf, const uint8_t *rb, int w, int h, int px,
+                                         int py, const FieldRes &f, const FieldRes &b) {
+   unsigned sad = 0;
+   int hf = h >> 1;
+@@ -293,7 +293,7 @@
+       la = iclamp(lb >> 1, 0, hf - 1); la2 = iclamp((lb >> 1) + (lb & 1), 0, hf - 1);
+       hp16x(rb + (size_t)(2 * la + b.sel[fld]) * w, rb + (size_t)(2 * la2 + b.sel[fld]) * w, 2 * px + b.mvx[fld], lb, c);
+       avg4w(a, c, a);
+-      sad = sad4w((const uint32_t *)(cur + (size_t)(py + 2 * r + fld) * w + px), a, sad);
++      sad = sad4w((const uint32_t *)(cur + (size_t)(2 * r + fld) * stride), a, sad);
+     }
+   }
+   return sad;
+@@ -310,7 +310,7 @@
+ // from the planes; there are no per-thread pixel arrays. Rows that would lie outside the picture
+ // are clamped for the load and their candidates masked; a load may run a few bytes over the end
+ // of a row (into the next row or the guard bytes), which the candidate masks make harmless.
+-__device__ inline unsigned me_search(const Geo &g, const uint8_t *y0, const uint8_t *y1, const uint8_t *y2,
++__device__ inline unsigned me_search(int stride, const Geo &g, const uint8_t *y0, const uint8_t *y1, const uint8_t *y2,
+                                      const uint8_t *cury, const uint8_t *cur1, const uint8_t *cur2, int mbx, int mby,
+                                      int *mv, FieldRes *fr, int lam, int tdist2, int tff, int tp, int tpx, int tpy) {
+   int w = g.w, h = g.h, w1 = w >> 1, h1 = h >> 1, w2 = w >> 2, h2 = h >> 2;
+@@ -384,7 +384,7 @@
+   px = mbx * 16; py = mby * 16;
+   cx = iclamp(bx * 2, -px, w - 16 - px);
+   cy = iclamp(by * 2, -py, h - 16 - py);
+-  const uint8_t *curp = cury + (size_t)py * w + px;
++  const uint8_t *curp = cury;
+   int ix = cx, iy = cy;
+   best = 0xffffffffu;
+   unsigned fbest[2] = {0xffffffffu, 0xffffffffu};
+@@ -416,7 +416,7 @@
+ #pragma unroll
+       for (int q = 0; q < 4; q++) { cm[q] = cc[q]; cc[q] = cn[q]; }
+       if (i + 2 <= 15) {
+-        const uint32_t *cp = (const uint32_t *)(curp + (size_t)(i + 2) * w);
++        const uint32_t *cp = (const uint32_t *)(curp + (size_t)(i + 2) * stride);
+         cn[0] = cp[0]; cn[1] = cp[1]; cn[2] = cp[2]; cn[3] = cp[3];
+       }
+     }
+@@ -442,7 +442,7 @@
+       uint32_t W[5] = {wp[0], wp[1], wp[2], wp[3], wp[4]}, t[4];
+ #pragma unroll
+       for (int q = 0; q < 4; q++) t[q] = __funnelshift_r(W[q], W[q + 1], s8);
+-      unsigned sd = sad4w((const uint32_t *)(curp + (size_t)j * w), t);
++      unsigned sd = sad4w((const uint32_t *)(curp + (size_t)j * stride), t);
+       if (j & 1) so += sd; else se += sd;
+     }
+     if (se + so < best) { best = se + so; ix = qx; iy = qy; }
+@@ -457,7 +457,7 @@
+       int sel = (f + ffy[f]) & 1;
+       int mvy_full = (f + ffy[f] - sel) / 2;   // exact: the numerator is even
+       int bx = px + ffx[f], bl = py / 2 + mvy_full;
+-      const uint8_t *cf = cury + (size_t)(py + f) * w + px;
++      const uint8_t *cf = cury + f * stride;
+       // Second seed: the reference field of the other parity is one field period nearer or
+       // farther than the frame distance, so for steady motion its vector is the frame vector
+       // scaled by the ratio of the field distances (the frame candidates above only cover that
+@@ -468,10 +468,10 @@
+         float sc = (float)(tdist2 + dp) / (float)tdist2;
+         int dxs = (int)floorf(fmaf((float)ix, sc, 0.5f));
+         int ls = (int)floorf(fmaf(fmaf((float)iy, sc, (float)(f - s2)), 0.5f, 0.5f));
+-        if (field_seed(cf, y0, w, h, px + dxs, py / 2 + ls, s2, &fbest[f], &bx, &bl)) sel = s2;
++        if (field_seed(stride, cf, y0, w, h, px + dxs, py / 2 + ls, s2, &fbest[f], &bx, &bl)) sel = s2;
+       }
+       int ox = 0, oy = 0;
+-      fr->sad[f] = field_refine(cf, y0, w, h, bx, bl, sel, fbest[f], &ox, &oy);
++      fr->sad[f] = field_refine(stride, cf, y0, w, h, bx, bl, sel, fbest[f], &ox, &oy);
+       fr->sel[f] = sel; fr->mvx[f] = 2 * (bx - px) + ox; fr->mvy[f] = 2 * (bl - py / 2) + oy;
+     }
+   }
+@@ -494,7 +494,7 @@
+       avg4w(L, C, hL); avg4w(C, R, hR);
+       uint32_t cw[4] = {0, 0, 0, 0};
+       if (i >= 0 && i <= 15) {
+-        const uint32_t *cp = (const uint32_t *)(curp + (size_t)i * w);
++        const uint32_t *cp = (const uint32_t *)(curp + (size_t)i * stride);
+         cw[0] = cp[0]; cw[1] = cp[1]; cw[2] = cp[2]; cw[3] = cp[3];
+         acc[0] = sad4w(cw, hL, acc[0]); acc[1] = sad4w(cw, hR, acc[1]);
+       }
+@@ -525,7 +525,7 @@
+   if (mvx != 0 || mvy != 0) {
+     unsigned sad0 = 0;
+     for (int j = 0; j < 16; j++)
+-      sad0 = sad4w((const uint32_t *)(curp + (size_t)j * w), (const uint32_t *)(y0 + (size_t)(py + j) * w + px), sad0);
++      sad0 = sad4w((const uint32_t *)(curp + (size_t)j * stride), (const uint32_t *)(y0 + (size_t)(py + j) * w + px), sad0);
+     if (sad0 <= best + 16 + 6 * lam) { best = sad0; mvx = mvy = 0; }   // a zero vector saves about 6 bits (and lets P macroblocks be skipped)
+   }
+   mv[0] = mvx; mv[1] = mvy;
+@@ -545,14 +545,32 @@
+   const uint8_t *cury = B.ring_y + ((size_t)sp.cur * g.n + s) * B.ring_stride;
+   const uint8_t *cur1 = B.cur1 + (size_t)s * (ysz / 4), *cur2 = B.cur2 + (size_t)s * (ysz / 16);
+   const uint8_t *curp = cury + (size_t)(mby * 16) * w + mbx * 16;
++  // A thread compares this 16x16 source block against many frame and field
++  // predictors. Stage it once. Each thread owns its column, so no barrier is needed.
++  int stride = w;
++#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 860
++  constexpr int threads = 64;
++  constexpr int words = 5;
++  __shared__ uint32_t pixels[16][threads][words];
++  if (blockDim.x == threads) {
++#pragma unroll
++    for (int row = 0; row < 16; row++) {
++      const uint32_t *src = (const uint32_t *)(curp + (size_t)row * w);
++#pragma unroll
++      for (int k = 0; k < 4; k++) pixels[row][threadIdx.x][k] = src[k];
++    }
++    curp = (const uint8_t *)&pixels[0][threadIdx.x][0];
++    stride = threads * words * sizeof(uint32_t);
++  }
++#endif
+   unsigned sum = 0, act = 0;
+   for (int j = 0; j < 16; j++) {
+-    const uint32_t *cp = (const uint32_t *)(curp + (size_t)j * w);
++    const uint32_t *cp = (const uint32_t *)(curp + (size_t)j * stride);
+     sum += __vsadu4(cp[0], 0) + __vsadu4(cp[1], 0) + __vsadu4(cp[2], 0) + __vsadu4(cp[3], 0);
+   }
+   uint32_t m4 = ((sum + 128) >> 8) * 0x01010101u;
+   for (int j = 0; j < 16; j++) {
+-    const uint32_t *cp = (const uint32_t *)(curp + (size_t)j * w);
++    const uint32_t *cp = (const uint32_t *)(curp + (size_t)j * stride);
+     act += __vsadu4(cp[0], m4) + __vsadu4(cp[1], m4) + __vsadu4(cp[2], m4) + __vsadu4(cp[3], m4);
+   }
+ 
+@@ -583,7 +601,7 @@
+     size_t of = (size_t)(r ? sp.bwd : sp.fwd) * g.n + s;
+     refy[r] = B.ref_y + of * ysz;
+     int dist = r ? sp.dist_b : sp.dist_f;
+-    sads[r] = me_search(g, refy[r], B.ref_y1 + of * (ysz / 4), B.ref_y2 + of * (ysz / 16), cury, cur1, cur2, mbx, mby, mvs[r],
++    sads[r] = me_search(stride, g, refy[r], B.ref_y1 + of * (ysz / 4), B.ref_y2 + of * (ysz / 16), curp, cur1, cur2, mbx, mby, mvs[r],
+                         fld ? &fres[r] : nullptr, lam, 2 * dist, sp.tff, tp, (int)floorf(fmaf(vx * dist, 0.5f, 0.5f)),
+                         (int)floorf(fmaf(vy * dist, 0.5f, 0.5f)));
+   }
+@@ -603,7 +621,7 @@
+       hp16x(ra, ra + w, 2 * mbx * 16 + mvs[0][0], yf, a);
+       hp16x(rb, rb + w, 2 * mbx * 16 + mvs[1][0], yb, b);
+       avg4w(a, b, a);
+-      sbi = sad4w((const uint32_t *)(curp + (size_t)j * w), a, sbi);
++      sbi = sad4w((const uint32_t *)(curp + (size_t)j * stride), a, sbi);
+     }
+     if (sb < bestsad) { bestsad = sb; mode = MODE_BWD; field = 0; }
+     unsigned bipen = (unsigned)(8 + 6 * lam);   // the second vector
+@@ -611,7 +629,7 @@
+     if (fld) {
+       unsigned t = fres[1].sad[0] + fres[1].sad[1] + fpen;
+       if (t < bestsad) { bestsad = t; mode = MODE_BWD; field = 1; }
+-      t = field_bi_sad(cury, refy[0], refy[1], w, h, mbx * 16, mby * 16, fres[0], fres[1]) + bipen + 2 * fpen;
++      t = field_bi_sad(stride, curp, refy[0], refy[1], w, h, mbx * 16, mby * 16, fres[0], fres[1]) + bipen + 2 * fpen;
+       if (t < bestsad) { bestsad = t; mode = MODE_BI; field = 1; }
+     }
+   }

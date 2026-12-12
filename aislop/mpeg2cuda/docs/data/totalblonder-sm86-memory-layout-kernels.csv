@@ -1,0 +1,19 @@
+clip,streams,round,layout,kernel,us_per_seven_picture_tick
+xmas,7,1,motion-tile baseline,k_ent_resolve,15.166
+xmas,7,1,motion-tile baseline,k_ent_pack,68.6
+xmas,7,1,motion-tile baseline,k_ent_scatter,16.012
+xmas,7,1,macroblock word planes,k_ent_resolve,5.895
+xmas,7,1,macroblock word planes,k_ent_pack,69.053
+xmas,7,1,macroblock word planes,k_ent_scatter,14.777
+xmas,7,1,scratch word planes,k_ent_resolve,15.144
+xmas,7,1,scratch word planes,k_ent_pack,70.57
+xmas,7,1,scratch word planes,k_ent_scatter,14.736
+xmas,7,2,scratch word planes,k_ent_resolve,15.149
+xmas,7,2,scratch word planes,k_ent_pack,70.58
+xmas,7,2,scratch word planes,k_ent_scatter,14.761
+xmas,7,2,macroblock word planes,k_ent_resolve,5.89
+xmas,7,2,macroblock word planes,k_ent_pack,69.072
+xmas,7,2,macroblock word planes,k_ent_scatter,14.776
+xmas,7,2,motion-tile baseline,k_ent_resolve,15.191
+xmas,7,2,motion-tile baseline,k_ent_pack,68.691
+xmas,7,2,motion-tile baseline,k_ent_scatter,16.056

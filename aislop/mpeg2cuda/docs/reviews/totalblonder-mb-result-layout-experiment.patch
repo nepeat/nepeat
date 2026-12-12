@@ -1,0 +1,57 @@
+--- a/crates/tb-kernel-abi/kernels/kernels.h
++++ b/crates/tb-kernel-abi/kernels/kernels.h
+@@ -1229,12 +1229,15 @@
+   } else if (pic_type == PIC_P && !mi.field_pred && mi.mv[0][0][0] == 0 && mi.mv[0][0][1] == 0 && cbp != 0) {
+     c.nomc = 1;                                                         // "No MC, Coded"
+   }
+-  code[mbi] = c;
+-}
+-
+-static_assert(sizeof(MbRes) == 24, "MbRes is read as words");
+-// The bytes {skipped, cbp, mode, nomc} of a MbRes as one word.
+-__device__ inline uint32_t mbcode_flags(const MbRes *c) { return ((const uint32_t *)c)[3]; }
++  // Store six planes of 32-bit words so a warp reads consecutive flags.
++  uint32_t words[6];
++  memcpy(words, &c, sizeof(c));
++  uint32_t *dst = (uint32_t *)code + mbi;
++#pragma unroll
++  for (int i = 0; i < 6; i++) dst[i * stride] = words[i];
++}
++
++static_assert(sizeof(MbRes) == 24, "six packed words per macroblock");
+ 
+ // E2: one thread per macroblock. Walks left over the flags k_ent_resolve left behind to find
+ //   - the address increment: the run of skipped macroblocks directly to the left;
+@@ -1251,7 +1254,13 @@
+   if (idx >= na * g.nmb) return;
+   int s = list[idx / g.nmb], x = (idx % g.nmb) % g.mbw;
+   size_t mbi = (size_t)s * g.nmb + idx % g.nmb;
+-  MbRes res = code[mbi];
++  size_t stride = (size_t)g.n * g.nmb;
++  const uint32_t *planes = (const uint32_t *)code;
++  uint32_t words[6];
++#pragma unroll
++  for (int i = 0; i < 6; i++) words[i] = planes[i * stride + mbi];
++  MbRes res;
++  memcpy(&res, words, sizeof(res));
+   int tex = 0, bits = 0;
+   if (!res.skipped) {
+     MbCode c;
+@@ -1266,7 +1275,7 @@
+     int need = (c.mode == MODE_INTRA || c.nomc) ? 0 : c.mode;
+     for (int y = x - 1; y >= 0 && (run || prev_q < 0 || need); y--) {
+       size_t li = mbi - (size_t)(x - y);
+-      uint32_t f = mbcode_flags(code + li);
++      uint32_t f = planes[3 * stride + li];
+       bool sk = f & 0xff;
+       int lcbp = (f >> 8) & 0xff, lmode = (f >> 16) & 0xff;
+       if (run && sk) inc++; else run = false;
+@@ -1383,7 +1392,7 @@
+   if (idx >= na * g.nmb) return;
+   int s = list[idx / g.nmb], mb = idx % g.nmb;
+   size_t mbi = (size_t)s * g.nmb + mb;
+-  if (code[mbi].skipped) return;
++  if (!mbbits[mbi]) return;
+   int row = mb / g.mbw;
+   uint32_t nbits = mbbits[mbi];
+   uint64_t off = (uint64_t)slice_off[(size_t)s * g.mbh + row] * 8 + mboff[mbi];

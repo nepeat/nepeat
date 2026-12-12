@@ -1,0 +1,28 @@
+clip,streams,frames_per_stream,round,layout,fps,p99_ms
+xmas,7,2400,1,motion-tile baseline,4784.55,2.8393
+xmas,7,2400,1,macroblock word planes,4836.62,2.7565
+xmas,7,2400,1,scratch word planes,4503.54,2.92
+se,7,2400,1,motion-tile baseline,1380.35,11.7836
+se,7,2400,1,macroblock word planes,4979.25,2.765
+se,7,2400,1,scratch word planes,5097.55,2.6962
+xmas,7,2400,2,scratch word planes,4799.04,2.7801
+xmas,7,2400,2,macroblock word planes,4697.33,2.8067
+xmas,7,2400,2,motion-tile baseline,4704.96,2.8338
+se,7,2400,2,scratch word planes,5118.36,2.7083
+se,7,2400,2,macroblock word planes,5132.59,2.683
+se,7,2400,2,motion-tile baseline,5091.37,2.6758
+xmas,7,2400,3,macroblock word planes,4811.82,2.8016
+xmas,7,2400,3,scratch word planes,4780.06,2.8035
+xmas,7,2400,3,motion-tile baseline,4780.88,2.797
+se,7,2400,3,macroblock word planes,5125.86,2.6892
+se,7,2400,3,scratch word planes,5092.76,2.6857
+se,7,2400,3,motion-tile baseline,5075.22,2.7144
+xmas,7,2400,4,motion-tile baseline,4784.01,2.7828
+xmas,7,2400,4,bit count only,4790.01,2.8556
+xmas,7,2400,4,macroblock word planes,4805.08,2.8444
+xmas,7,2400,5,macroblock word planes,4817.62,2.7463
+xmas,7,2400,5,bit count only,4778.97,2.7719
+xmas,7,2400,5,motion-tile baseline,4773.13,2.802
+xmas,7,2400,6,bit count only,4785.78,2.8231
+xmas,7,2400,6,motion-tile baseline,4790.69,2.7968
+xmas,7,2400,6,macroblock word planes,4803.98,2.7789
