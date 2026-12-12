@@ -11,6 +11,7 @@
 # drifted, then seeds the profile's user patch:
 #   - OpenCode Go (catalog route opencode-go), default model DeepSeek V4 Pro;
 #     the key comes from agent-provider-key, or /provider inside the TUI
+#   - Volcengine Ark as a Nix-owned volcengine-ark route (managedRoutes)
 #   - @openviking/dsh-memory-plugin: recall, capture and the OpenViking MCP
 #     tools against ~/.openviking/ovcli.conf (setup-openviking-config)
 #   - @deepseek-ai/dsh-hooks-claude-code at dsh's own version: Orca writes an
@@ -65,6 +66,21 @@ let
     };
   };
 
+  # Volcengine Ark (coding plan), the same endpoint and key helper as OMP.
+  # Not in dsh's pi-ai catalog, so it's a hand-declared route with explicit
+  # models; context windows come from OMP's snapshot (just update-ark-context).
+  managedRoutes = {
+    volcengine-ark = {
+      displayName = "Volcengine Ark";
+      apiKeyEnv = "ARK_API_KEY";
+      api = "openai-completions";
+      baseURL = "https://ark.cn-beijing.volces.com/api/coding/v3";
+      models = lib.mapAttrsToList (id: m: { inherit id; } // m)
+        (builtins.fromJSON (builtins.readFile ./omp/ark-context.json));
+    };
+  };
+  managedRoutesFile = pkgs.writeText "dsh-managed-routes.json" (builtins.toJSON managedRoutes);
+
   provider = "opencode-go";
   defaultModel = "deepseek-v4-pro";
 
@@ -111,7 +127,7 @@ let
              || echo "dsh-tui: could not add the OpenViking footer fields" >&2 ;;
       esac
 
-      dsh-seed-profile "$dir/cordis.patch.yml" ${provider} OPENCODE_API_KEY ${defaultModel}
+      dsh-seed-profile "$dir/cordis.patch.yml" ${provider} OPENCODE_API_KEY ${defaultModel} ${managedRoutesFile}
 
       # dsh-TUI display settings from tuiSettings below, deep-merged into
       # ~/.dsh-tui/settings.json on every launch: nix wins for the keys it
@@ -147,6 +163,15 @@ let
         else
           unset OPENCODE_API_KEY
           echo "dsh-tui: no OpenCode Go key from agent-provider-key (OpenBao logged in?); use /provider or a saved key" >&2
+        fi
+      fi
+
+      if [ -z "''${ARK_API_KEY:-}" ]; then
+        if ARK_API_KEY="$(agent-provider-key volcengine-ark 2>/dev/null)"; then
+          export ARK_API_KEY
+        else
+          unset ARK_API_KEY
+          echo "dsh-tui: no Volcengine Ark key from agent-provider-key; the volcengine-ark route will fail" >&2
         fi
       fi
 
