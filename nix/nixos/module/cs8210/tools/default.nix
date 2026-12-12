@@ -37,7 +37,7 @@ let
         install -D -m 0644 ${./cs8210-lib.sh} $out/share/cs8210/cs8210-lib.sh
         install -D -m 0755 ${./cs8210-fan} $out/libexec/cs8210-fan
         install -D -m 0755 ${./cs8210-show} $out/libexec/cs8210-show
-        install -D -m 0755 ${./onieeeprom} $out/bin/onieeeprom
+        install -D -m 0755 ${../../../../../ai_re/nix/modules/switch/onieeeprom} $out/bin/onieeeprom
         install -D -m 0755 ${./cs8210-pci-probe} $out/bin/cs8210-pci-probe
         sed -i '1s|.*|#!${pkgs.python3}/bin/python3|' $out/bin/onieeeprom $out/bin/cs8210-pci-probe
         patchShebangs $out/libexec

@@ -19,6 +19,7 @@ are still printed.
 """
 import argparse
 import json
+import math
 import os
 import socket
 import subprocess
@@ -82,12 +83,14 @@ def esc(v):
 
 
 def num(v):
-    """A redis value as a float, None for '', N/A and other non-numbers."""
+    """Keep integer counters exact, including totals above 2^53."""
     try:
+        if isinstance(v, str) and v.isdecimal():
+            return int(v)
         f = float(v)
     except (TypeError, ValueError):
         return None
-    return f if f == f else None
+    return f if math.isfinite(f) else None
 
 
 class Out:
@@ -128,10 +131,10 @@ class Redis:
         else:
             s = socket.create_connection((host, port), timeout)
         self.sock = s
-        self.buf = bytearray()
-        self.pos = 0
+        self.reader = s.makefile("rb")
 
     def close(self):
+        self.reader.close()
         self.sock.close()
 
     def pipeline(self, cmds, chunk=1000):
@@ -148,27 +151,11 @@ class Redis:
             replies += [self._reply() for _ in part]
         return replies
 
-    def _fill(self):
-        if self.pos:
-            del self.buf[:self.pos]
-            self.pos = 0
-        d = self.sock.recv(262144)
-        if not d:
-            raise ConnectionError("redis closed the connection")
-        self.buf += d
-
-    def _line(self):
-        while True:
-            i = self.buf.find(b"\r\n", self.pos)
-            if i >= 0:
-                line = bytes(self.buf[self.pos:i])
-                self.pos = i + 2
-                return line
-            self._fill()
-
     def _reply(self):
-        line = self._line()
-        t, rest = line[:1], line[1:]
+        line = self.reader.readline()
+        if not line.endswith(b"\r\n"):
+            raise ConnectionError("incomplete redis reply")
+        t, rest = line[:1], line[1:-2]
         if t == b"+":
             return rest.decode()
         if t == b"-":
@@ -179,11 +166,10 @@ class Redis:
             n = int(rest)
             if n < 0:
                 return None
-            while len(self.buf) - self.pos < n + 2:
-                self._fill()
-            v = bytes(self.buf[self.pos:self.pos + n])
-            self.pos += n + 2
-            return v.decode(errors="replace")
+            data = self.reader.read(n + 2)
+            if len(data) != n + 2 or not data.endswith(b"\r\n"):
+                raise ConnectionError("incomplete redis bulk string")
+            return data[:-2].decode(errors="replace")
         if t == b"*":
             n = int(rest)
             return None if n < 0 else [self._reply() for _ in range(n)]
@@ -203,7 +189,11 @@ class Sonic:
         self.r, self.dbs, self.cache = r, dbs, {}
 
     def cmds(self, db, cmds):
-        return self.r.pipeline([["SELECT", self.dbs[db][0]]] + cmds)[1:]
+        if not cmds:
+            return []
+        replies = self.r.pipeline([["SELECT", self.dbs[db][0]]] + cmds)
+        ok(replies[0])
+        return replies[1:]
 
     def hashes(self, db, table):
         if (db, table) in self.cache:
@@ -266,7 +256,7 @@ def connect(sock_path, host, port, timeout):
 # ------------------------------------------------------------------ collectors
 
 def collect_device(s, o, ctx):
-    md = s.hashes("CONFIG_DB", "DEVICE_METADATA").get("localhost", {})
+    md = s.hgetall("CONFIG_DB", "DEVICE_METADATA" + s.dbs["CONFIG_DB"][1] + "localhost")
     o.add("sonic_device_info", "SONiC device metadata (CONFIG_DB DEVICE_METADATA|localhost).", 1,
           {"platform": md.get("platform", ""), "hwsku": md.get("hwsku", ""), "type": md.get("type", ""),
            "bgp_asn": md.get("bgp_asn", "")})
@@ -284,9 +274,10 @@ def port_order(item):
 
 def collect_ports(s, o, ctx):
     cfg = s.hashes("CONFIG_DB", "PORT")
-    appl = s.hashes("APPL_DB", "PORT_TABLE")
-    for name, c in sorted(cfg.items(), key=port_order):
-        a = appl.get(name, {})
+    ports = sorted(cfg.items(), key=port_order)
+    prefix = "PORT_TABLE" + s.dbs["APPL_DB"][1]
+    status = s.hmget("APPL_DB", [prefix + name for name, _ in ports], ["admin_status", "oper_status", "speed", "mtu"])
+    for (name, c), a in zip(ports, status):
         lab = {"port": name, "alias": c.get("alias", name)}
         o.add("sonic_port_info", "Front-panel port (CONFIG_DB PORT): SONiC name, alias, cage index, lanes.", 1,
               dict(lab, index=c.get("index", ""), lanes=c.get("lanes", "")))
@@ -529,7 +520,7 @@ def collect_crm(s, o, ctx):
 
 
 def collect_sflow(s, o, ctx):
-    g = s.hashes("CONFIG_DB", "SFLOW").get("global", {})
+    g = s.hgetall("CONFIG_DB", "SFLOW" + s.dbs["CONFIG_DB"][1] + "global")
     o.add("sonic_sflow_admin_up", "1 when sFlow is admin up (CONFIG_DB SFLOW|global).", int(g.get("admin_state") == "up"))
     o.add("sonic_sflow_polling_interval_seconds", "Counter polling interval (CONFIG_DB SFLOW|global).", num(g.get("polling_interval")))
     cols = s.hashes("CONFIG_DB", "SFLOW_COLLECTOR")

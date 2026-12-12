@@ -71,7 +71,7 @@ def build():
         H[(COUNTERS, "COUNTERS:" + oid)] = c
     H[(COUNTERS, "COUNTERS_PORT_NAME_MAP")] = names
     H[(COUNTERS, "COUNTERS:oid:0x1000000000000")]["SAI_PORT_STAT_IF_IN_ERRORS"] = "7"
-    H[(COUNTERS, "COUNTERS:oid:0x1000000000000")]["SAI_PORT_STAT_IF_OUT_OCTETS"] = "123456789012"
+    H[(COUNTERS, "COUNTERS:oid:0x1000000000000")]["SAI_PORT_STAT_IF_OUT_OCTETS"] = "9007199254740993"
     # PortChannel0001 = Ethernet20 + Ethernet24 (Ethernet24 down, not selected)
     H[(CONFIG, "PORTCHANNEL|PortChannel0001")] = {"admin_status": "up", "mtu": "9100", "min_links": "1"}
     for p, sel in (("Ethernet20", "true"), ("Ethernet24", "false")):
@@ -272,7 +272,7 @@ def main():
         check("counters for every port", count(ms, "sonic_port_rx_bytes_total") == nports)
         check("rx packets = ucast + non-ucast", get(ms, "sonic_port_rx_packets_total", port="Ethernet0") == 15)
         check("rx errors / tx bytes (large integer exact)", get(ms, "sonic_port_rx_errors_total", port="Ethernet0", alias="Ethernet1/1") == 7
-              and 'sonic_port_tx_bytes_total{port="Ethernet0",alias="Ethernet1/1"} 123456789012' in p.stdout)
+              and 'sonic_port_tx_bytes_total{port="Ethernet0",alias="Ethernet1/1"} 9007199254740993' in p.stdout)
         check("counters are TYPE counter", "# TYPE sonic_port_rx_bytes_total counter" in p.stdout)
         # portchannels
         check("PortChannel0001 oper up, 2 members, 1 selected", get(ms, "sonic_portchannel_oper_up", portchannel="PortChannel0001") == 1
@@ -367,6 +367,15 @@ def main():
             f.write(p2.stdout)
 
         # ------------------------------------------------ 3. one broken table, missing sources
+        # Redis keeps the previous database selected if SELECT fails.
+        r.pipeline([["SELECT", CONFIG]])
+        bad_db = sm.Sonic(r, {"bad": (99, "|")})
+        try:
+            bad_db.hgetall("bad", "DEVICE_METADATA|localhost")
+        except sm.RedisError:
+            pass
+        else:
+            check("invalid database id must fail the read", False)
         r.pipeline([["SELECT", STATE], ["DEL", "TRANSCEIVER_INFO|garbage"]])
         r.pipeline([["SELECT", COUNTERS], ["DEL", "COUNTERS_PORT_NAME_MAP"], ["SET", "COUNTERS_PORT_NAME_MAP", "oops"]])
         p3, _ = run("--db-config", dbcfg, "--conflicts", os.path.join(tmp, "none.json"), "--systemctl", os.path.join(tmp, "no-systemctl"))

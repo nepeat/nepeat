@@ -7,8 +7,8 @@
 { lib }:
 { cages, breakout, defaultSpeed, validSpeeds, allowUnusedLanes ? false }:
 let
-  inherit (lib) concatLists imap1 length elem filter unique sort concatMapStringsSep
-    hasAttr attrNames toInt mapAttrsToList;
+  inherit (lib) concatLists imap1 length elem filter unique concatMapStringsSep
+    hasAttr toInt mapAttrsToList;
   str = toString;
   nCages = length cages;
   # Ports per cage in the naming scheme = lanes of the widest cage (QSFP28: 4
@@ -31,7 +31,10 @@ let
     else [ (mkPort cage 1 lanes defaultSpeed false) ];
   ports = concatLists (imap1 cagePorts cages);
 
-  dups = l: unique (filter (x: length (filter (y: y == x) l) > 1) l);
+  # Group the whole board's lanes once. Keep duplicates in their original
+  # order for the assertion messages.
+  dups = xs: let groups = lib.groupBy str xs; in
+    unique (filter (x: length groups.${str x} > 1) xs);
   showLanes = l: concatMapStringsSep "," str l;
 
   checkCage = key: list:

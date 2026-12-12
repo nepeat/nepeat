@@ -284,6 +284,15 @@ print(sh("grep motd /etc/pam.d/sshd")[1])
 rc, out = sh("printf 'exit\\n' | timeout 30 ssh -tt -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@localhost")
 print(out)
 check("ssh login shows the conflict (motd)", "PORT|Ethernet0 speed" in out, out)
+# Edit a saved conflict after boot. Both views of the field must use this file.
+switch.succeed("""cd /var/lib/sonic && cp config_db.json original.json &&
+    sed 's/"renamed"/"after-boot"/' original.json > config_db.new &&
+    mv config_db.new config_db.json""")
+rc, out = sh("sonic-nix-diff --json")
+check("diff shows the current saved hostname", rc == 1 and any(
+    c["field"] == "hostname" and c["current"] == "after-boot" and c["source"] == "saved"
+    for c in json.loads(out)["conflicts"]), out)
+switch.succeed("mv /var/lib/sonic/original.json /var/lib/sonic/config_db.json")
 try:
     switch.wait_until_succeeds("teamdctl PortChannel0001 state item get ports.Ethernet16.runner.selected | grep -qx true && teamdctl PortChannel0001 state item get ports.Ethernet20.runner.selected | grep -qx true", timeout=120)
     check("after reboot: LACP up again", True)

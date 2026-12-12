@@ -46,7 +46,7 @@ let
   onieepromTool = pkgs.runCommand "dmc12-onieeeprom" {
     nativeBuildInputs = [ pkgs.makeWrapper ];
   } ''
-    install -D -m 0755 ${./onieeeprom} $out/bin/onieeeprom
+    install -D -m 0755 ${../../../switch/onieeeprom} $out/bin/onieeeprom
     wrapProgram $out/bin/onieeeprom \
       --prefix PATH : ${lib.makeBinPath [ pkgs.python3 ]}
     sed -i '1s|.*|#!${pkgs.python3}/bin/python3|' $out/bin/.onieeeprom-wrapped

@@ -8,7 +8,7 @@ environment of the wrapper:
   SONIC_NIX_BASE   Nix base config (config_db.json form), YANG-validated at build
   SONIC_NIX_MODES  {"TABLE": {"key": {"field": "enforce"|"seed"}}} for every base field
   SONIC_NIX_META   {"hostTables": [...], "hostFields": [...], "ownedKeyTables": [...],
-                    "userFile": ..., "runDir": ..., "yangDir": ..., "stopUnits": [...]}
+                    "userFile": ..., "runDir": ..., "yangDir": ...}
 
 Commands:
   load [--user-file F] [--no-validate]   boot: merge, validate, flush+write CONFIG_DB
@@ -64,10 +64,6 @@ def norm(v):
     return fmt(v) if isinstance(v, list) else v
 
 
-def key_parts(key):
-    return key.split("|")
-
-
 # ---------------------------------------------------------------- merge rules
 
 def is_host_table(table):
@@ -118,17 +114,16 @@ def stale_entries(cfg, source, conflicts):
     if removed:
         for table, entries in cfg.items():
             for key in list(entries):
-                if removed & set(key_parts(key)):
+                if not removed.isdisjoint(key.split("|")):
                     conflicts.append(dict(table=table, key=key, field=None, nix="(absent: port removed)",
                                           current=fmt(entries[key]), source=source, kind="stale"))
                     del entries[key]
-    return cfg
 
 
 def merge(user, source):
     """Nix base + one user layer -> (result, conflicts)."""
     conflicts = []
-    result = strip_host(copy.deepcopy(user), source, conflicts)
+    result = strip_host(user, source, conflicts)
     stale_entries(result, source, conflicts)
     for table, entries in BASE.items():
         rt = result.setdefault(table, {})
@@ -166,15 +161,15 @@ def enforce_conflicts(cfg, source):
 # ---------------------------------------------------------------- CONFIG_DB
 
 def configdb(wait=30):
-    from swsscommon.swsscommon import ConfigDBConnector
-    deadline = time.time() + wait
+    from swsscommon.swsscommon import ConfigDBPipeConnector
+    deadline = time.monotonic() + wait
     while True:
         try:
-            db = ConfigDBConnector()
+            db = ConfigDBPipeConnector()
             db.db_connect("CONFIG_DB", False, False)
             return db
-        except Exception as e:  # redis not up yet
-            if time.time() > deadline:
+        except Exception:  # redis not up yet
+            if time.monotonic() > deadline:
                 raise
             time.sleep(0.5)
 
@@ -301,11 +296,10 @@ def boot_conflicts():
         return dict(conflicts=[], notes=[])
 
 
-def combine(boot, runtime, saved):
-    """Merge the conflict lists of the boot merge (saved values Nix replaced),
-    the running CONFIG_DB and the saved file into one per field."""
+def combine(saved, runtime):
+    """One conflict per field, with its current sources and running value."""
     by = {}
-    for c in boot + saved + runtime:
+    for c in saved + runtime:
         k = (c["table"], c["key"], c["field"], c["kind"])
         if k in by:
             old = by[k]
@@ -323,19 +317,11 @@ def current_conflicts(db):
     runtime = enforce_conflicts(live, "runtime")
     hostc = []
     strip_host(live, "runtime", hostc)
-    conf = []
-    saved = read_user(USER_FILE, conf)
     savedc = []
+    saved = read_user(USER_FILE, savedc)
     if saved:
-        s = strip_host(saved, "saved", savedc)
-        stale_entries(s, "saved", savedc)
-        savedc += [c for c in enforce_conflicts(s, "saved")
-                   if s.get(c["table"], {}).get(c["key"], {}).get(c["field"]) is not None]
-    b = boot_conflicts()
-    # A boot conflict stays pending while the saved file still holds it.
-    still = {(c["table"], c["key"], c["field"]) for c in savedc}
-    bootc = [c for c in b["conflicts"] if (c["table"], c["key"], c["field"]) in still]
-    return combine(bootc, runtime + hostc, savedc + conf), live, b.get("notes", [])
+        _, savedc = merge(saved, "saved")
+    return combine(savedc, runtime + hostc), live, saved, boot_conflicts().get("notes", [])
 
 
 # ---------------------------------------------------------------- commands
@@ -364,7 +350,7 @@ def cmd_load(args):
     write_config(db, result, flush=True)
     atomic_write(os.path.join(RUN, "applied.json"), json.dumps(dict(base=BASE, modes=MODES), sort_keys=True))
     atomic_write(os.path.join(RUN, "boot-conflicts.json"), json.dumps(dict(conflicts=conflicts, notes=notes)))
-    pending, _, _ = current_conflicts(db)
+    pending, _, _, _ = current_conflicts(db)
     publish(pending, notes)
     info("sonic-nix: CONFIG_DB loaded: %d tables, %d keys; %d conflict(s) with Nix; user layer %s"
          % (len(result), sum(len(e) for e in result.values()), len(conflicts), user_file if user else "(none)"))
@@ -433,16 +419,14 @@ def cmd_apply(args):
     b = boot_conflicts()
     b["notes"] = [n for n in b.get("notes", []) if "breakout" not in n] + notes
     atomic_write(os.path.join(RUN, "boot-conflicts.json"), json.dumps(b))
-    pending, _, bnotes = current_conflicts(db)
+    pending, _, _, bnotes = current_conflicts(db)
     publish(pending, bnotes)
     info("sonic-nix apply: %d field(s) written" % changed)
 
 
 def cmd_diff(args):
     db = configdb(wait=5)
-    pending, live, notes = current_conflicts(db)
-    saved_conf = []
-    saved = read_user(USER_FILE, saved_conf)
+    pending, live, saved, notes = current_conflicts(db)
     if args.json:
         rows = []
         for table, entries in BASE.items():
@@ -491,20 +475,20 @@ def cmd_diff(args):
 def cmd_watch(args):
     from swsscommon import swsscommon
     db = configdb()
-    last = None
+    last_pending = []
+    last_notes = None
 
     def refresh():
-        nonlocal last
-        pending, _, notes = current_conflicts(db)
-        sig = json.dumps(pending, sort_keys=True)
-        if sig != last:
-            seen = {json.dumps(c, sort_keys=True) for c in json.loads(last or "[]")}
+        nonlocal last_pending, last_notes
+        pending, _, _, notes = current_conflicts(db)
+        if pending != last_pending or notes != last_notes:
+            seen = {tuple(sorted(c.items())) for c in last_pending}
             for c in pending:
-                if json.dumps(c, sort_keys=True) not in seen and "runtime" in c["source"]:
+                if "runtime" in c["source"] and tuple(sorted(c.items())) not in seen:
                     warn("sonic-nix: %s changed to %s, Nix %s says %s: kept for now, Nix wins at the next boot / rebuild"
                          % (label(c), c["current"], c["kind"], c["nix"]))
             publish(pending, notes)
-            last = sig
+            last_pending, last_notes = pending, notes
 
     refresh()
     conn = swsscommon.DBConnector("CONFIG_DB", 0)

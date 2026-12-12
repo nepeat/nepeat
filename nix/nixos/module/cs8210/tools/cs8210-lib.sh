@@ -41,7 +41,6 @@ FAN_REG_WDT=0x0c          # bit0 enable, bits7:1 timeout in 5 s units
 FAN_SLOTS="0x20 0x30 0x40 0x50 0x60 0x70 0x80"   # +0 front tach, +1 rear tach, +2 PWM, +4 LED, +6 status
 # System CPLD
 SYS_REG_VERSION=0x00
-SYS_REG_FANMAX=0x05       # bit7 / bit5 CLEAR = force fans to max (inverted)
 
 rd() { i2cget -y "$1" "$2" "$3"; }
 wr() { i2cset -y "$1" "$2" "$3" "$4"; }

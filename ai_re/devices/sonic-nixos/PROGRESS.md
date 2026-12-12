@@ -43,6 +43,12 @@ Accton AS7760-32X ([its answers](../edge-core-7760-32x/sonic.md)).
 - **Not in the repo:** factory SDK configs, rc/LED/pre-emphasis scripts and `bcm.user`
   (AS7760 `nixos-build/vendor-root/`, unused now), Broadcom SAI `.deb`s (amd64, by URL).
 
+## 2026-11-30 — config reporting and metrics
+
+- The config watcher and `sonic-nix diff` now use the current saved file for conflicts. CONFIG_DB snapshots use the batched swsscommon connector. Both connectors returned identical typed rows on the 128-port Redis fixture.
+- The exporter reads port status by name and preserves integer counters above 2^53. All metric fixtures passed, including an invalid database ID. On the build host, the median 128-port collection took 8.5 ms versus 11.8 ms before the change (12 interleaved runs per version, same Redis data, Python startup excluded).
+- The virtual SAI control-plane test passed 93 checks, including editing the saved hostname after reboot. The metrics VM passed 51 checks, including all 16 collectors, node exporter output and a Redis shutdown.
+
 ## 2026-11-16 — CS8210-32X: own Teralynx SAI, first runs on the chip
 
 - No arm64 Teralynx SAI is published (98 packages, all amd64: [list](cs8210-sai-search-20261115.txt)),

@@ -7,9 +7,10 @@ textfile collector. Run by [modules/switch/sonic/metrics.nix](../../../modules/s
 timeout 10 s). Dashboard: Grafana `ai-re-sonic` ([tools/grafana/dashboards/sonic.json](../../../../tools/grafana/dashboards/sonic.json)),
 linked from the lab overview's row of the job.
 
-Reads redis directly (no SONiC CLI: `show` takes seconds on the e6500):
-KEYS + pipelined HGETALL per table, route counts by a Lua script inside
-redis; DB ids, separators and the socket from SONiC's `database_config.json`.
+Reads Redis directly. Port status and counters use pipelined HMGET on known
+port names and object IDs. Other tables use HGETALL on known keys or KEYS
+to discover rows. Redis counts routes in Lua. The database IDs, separators
+and socket come from SONiC's `database_config.json`.
 Stdlib Python only. Read-only. Without redis it still succeeds with
 `sonic_up 0` (conflicts and services are still reported); a table that
 fails gives `sonic_collector_success{collector} 0` and the rest is printed.
