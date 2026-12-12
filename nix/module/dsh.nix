@@ -198,6 +198,17 @@ let
         fi
       fi
 
+      # DeepSeek's own key: only for dsh's built-in web_search (DeepSeek
+      # native search); without it dsh withholds that tool.
+      if [ -z "''${DEEPSEEK_API_KEY:-}" ]; then
+        if DEEPSEEK_API_KEY="$(agent-provider-key deepseek 2>/dev/null)"; then
+          export DEEPSEEK_API_KEY
+        else
+          unset DEEPSEEK_API_KEY
+          echo "dsh-tui: no DeepSeek key from agent-provider-key; built-in web_search stays off (Exa MCP still works)" >&2
+        fi
+      fi
+
       exec dsh --profile ${profile} --patch ${mcpPatch} "$@"
     '';
   };

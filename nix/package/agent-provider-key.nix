@@ -29,7 +29,11 @@ writeShellApplication {
         key="''${ARK_API_KEY:-}"
         secret=infra/ai/volcengine_ark
         ;;
-      *) echo 'usage: agent-provider-key {opencode|openrouter|volcengine-ark}' >&2; exit 2 ;;
+      deepseek)
+        key="''${DEEPSEEK_API_KEY:-}"
+        secret=infra/ai/deepseek
+        ;;
+      *) echo 'usage: agent-provider-key {opencode|openrouter|volcengine-ark|deepseek}' >&2; exit 2 ;;
     esac
 
     if [ -n "$key" ]; then
