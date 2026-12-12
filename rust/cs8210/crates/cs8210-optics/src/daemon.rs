@@ -146,7 +146,7 @@ pub struct Daemon<B> {
     last_health: Option<u64>,
     next_tick: u64,
     next_metrics: u64,
-    marker_written: bool,
+    marker_handled: bool,
 }
 
 impl<B: Bar> Daemon<B> {
@@ -158,6 +158,9 @@ impl<B: Bar> Daemon<B> {
                 CageState::new(c, decl.is_some(), decl.and_then(|(_, m)| *m))
             })
             .collect();
+        // open_device handles startup failures before we own a usable BAR. A
+        // missing device/mapping can be retried without marking it dead for the boot.
+        let marker_handled = fpga.dead().is_some();
         Self {
             cfg,
             fpga,
@@ -168,7 +171,7 @@ impl<B: Bar> Daemon<B> {
             last_health: None,
             next_tick: 0,
             next_metrics: 0,
-            marker_written: false,
+            marker_handled,
         }
     }
 
@@ -184,22 +187,19 @@ impl<B: Bar> Daemon<B> {
         self.fpga.dead()
     }
 
-    /// The FPGA (tests).
-    pub fn fpga_mut(&mut self) -> &mut Fpga<B> {
-        &mut self.fpga
-    }
-
     /// The FPGA stopped answering: no further access by any process (marker file).
-    fn die(&mut self, why: &str) {
-        self.fpga.mark_dead(why.to_string());
-        if self.marker_written {
+    fn persist_dead_marker(&mut self) {
+        if self.marker_handled {
             return;
         }
-        self.marker_written = true;
-        log(&format!("I2C FPGA not answering, no further access: {why}"));
-        let bdf = self.pci.as_ref().map_or("sim", |p| p.bdf.as_str()).to_string();
-        if let Err(e) = owner::mark_dead(&self.cfg.dead_file, &bdf, why, &utc_now()) {
-            log(&format!("{}: {e}", self.cfg.dead_file.display()));
+        let Some(why) = self.fpga.dead() else { return };
+        let bdf = self.pci.as_ref().map_or("sim", |p| p.bdf.as_str());
+        match owner::mark_dead(&self.cfg.dead_file, bdf, why, &utc_now()) {
+            Ok(()) => {
+                self.marker_handled = true;
+                log(&format!("I2C FPGA not answering, no further access: {why}"));
+            }
+            Err(e) => log(&format!("{}: {e}", self.cfg.dead_file.display())),
         }
     }
 
@@ -219,36 +219,28 @@ impl<B: Bar> Daemon<B> {
         self.last_health = Some(now);
         if let Some(why) = owner::dead_reason(&self.cfg.dead_file) {
             self.fpga.mark_dead(format!("marked dead: {why}"));
-            self.marker_written = true;
+            self.marker_handled = true;
             return false;
         }
         if let Some(why) = self.pci.as_mut().and_then(pci::Device::upstream_problem) {
-            self.die(&format!("root port {why}"));
+            self.fpga.mark_dead(format!("root port {why}"));
             return false;
         }
         true
     }
 
     fn fpga_err(&mut self, i: usize, e: &FpgaError) {
-        match e {
-            FpgaError::Dead(why) => {
-                let why = why.clone();
-                self.die(&why);
-            }
-            FpgaError::Busy(c) => {
-                let c = *c;
-                if let Some(st) = self.cages.get_mut(i) {
-                    st.error(e);
-                }
-                log(&format!("{c}: transfer stuck, pulsing the channel's master reset"));
-                if let Err(e2) = self.fpga.master_reset(c) {
-                    log(&format!("{c}: master reset: {e2}"));
-                }
-            }
-            _ => {
-                if let Some(st) = self.cages.get_mut(i) {
-                    st.error(e);
-                }
+        // A dead BAR is a board-wide fault, not a transfer error on this cage.
+        if matches!(e, FpgaError::Dead(_)) {
+            return;
+        }
+        if let Some(st) = self.cages.get_mut(i) {
+            st.error(e);
+        }
+        if let FpgaError::Busy(c) = e {
+            log(&format!("{c}: transfer stuck, pulsing the channel's master reset"));
+            if let Err(e2) = self.fpga.master_reset(*c) {
+                log(&format!("{c}: master reset: {e2}"));
             }
         }
     }
@@ -269,15 +261,18 @@ impl<B: Bar> Daemon<B> {
                     self.step_bringups(now);
                     self.refresh(now);
                 }
-                Err(e) => self.fpga_err(usize::MAX, &e),
+                Err(FpgaError::Dead(_)) => {} // recorded below, including faults during bring-up
+                Err(e) => log(&format!("reading sideband: {e}")),
             }
         }
-        if let Some(t) = self
-            .cages
-            .iter()
-            .filter(|c| c.bringup.is_some())
-            .map(|c| c.next_step)
-            .min()
+        self.persist_dead_marker();
+        if self.fpga.dead().is_none()
+            && let Some(t) = self
+                .cages
+                .iter()
+                .filter(|c| c.bringup.is_some())
+                .map(|c| c.next_step)
+                .min()
         {
             self.next_tick = self.next_tick.min(t.max(now + 20));
         }
@@ -439,7 +434,9 @@ impl<B: Bar> Daemon<B> {
             Ok(r) => r,
             Err(e) => return json!({"ok": false, "error": format!("bad request: {e}")}),
         };
-        match self.request(req) {
+        let result = self.request(req);
+        self.persist_dead_marker();
+        match result {
             Ok(mut v) => {
                 if let Some(o) = v.as_object_mut() {
                     o.insert("ok".into(), Value::Bool(true));
@@ -520,10 +517,6 @@ impl<B: Bar> Daemon<B> {
                     Err(e) => {
                         st.i2c_errors += 1;
                         st.page = None;
-                        if self.fpga.dead().is_some() {
-                            let why = self.fpga.dead().unwrap_or("").to_string();
-                            self.die(&why);
-                        }
                         Err(e)
                     }
                 }
@@ -957,6 +950,29 @@ mod tests {
             0,
             "an emptied cage is held in reset again"
         );
+    }
+
+    #[test]
+    fn failed_write_marks_the_fpga_before_replying() {
+        let mut d = daemon(lab(), &[(1, M400)]);
+        settle(&mut d);
+        d.fpga.bar_mut().kill();
+        let reply = d.handle(r#"{"op":"write","cage":1,"offset":2178,"data":"00"}"#);
+        assert_eq!(reply["ok"], false);
+        assert!(owner::dead_reason(&d.cfg.dead_file).unwrap().contains("0xffffffff"));
+    }
+
+    #[test]
+    fn a_failed_marker_write_is_retried_without_accessing_the_fpga() {
+        let mut d = daemon(lab(), &[]);
+        let marker = d.cfg.dead_file.clone();
+        std::fs::create_dir_all(&marker).unwrap(); // rename over a directory fails
+        d.fpga.mark_dead("test failure".into());
+        d.tick();
+        std::fs::remove_dir(&marker).unwrap();
+        d.tick();
+        assert!(owner::dead_reason(&marker).unwrap().contains("test failure"));
+        assert_eq!(d.fpga.bar_ref().reads(), 0);
     }
 
     #[test]

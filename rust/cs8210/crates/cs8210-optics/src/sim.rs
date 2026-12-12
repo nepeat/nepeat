@@ -167,12 +167,6 @@ impl SimFpga {
         self.reset
     }
 
-    /// `LPMode` mask.
-    #[must_use]
-    pub fn lpmode_mask(&self) -> u32 {
-        self.lpmode
-    }
-
     fn present(&self) -> u32 {
         self.modules
             .iter()
