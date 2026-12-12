@@ -121,11 +121,31 @@ impl Decoder {
     /// decoded, earlier frames dropped): the same frames as an output `-ss` on the segments
     /// gives, where input seeking in an MPEG-TS can land half a second late.
     pub fn open_at(path: &Path, start: f64) -> Result<Self> {
-        let info = probe(path)?;
+        Self::open_window(path, start, probe(path)?, None)
+    }
+
+    pub(crate) fn open_window(
+        path: &Path,
+        start: f64,
+        info: Info,
+        fps: Option<u32>,
+    ) -> Result<Self> {
         let mut cmd = Command::new("ffmpeg");
-        cmd.args(["-nostdin", "-v", "error", "-i"]).arg(path);
-        if start > 0.0 {
+        cmd.args(["-nostdin", "-v", "error"]);
+        if fps.is_some() {
+            cmd.args(["-threads", "2", "-filter_threads", "2"]);
+        }
+        cmd.arg("-i").arg(path);
+        if let Some(fps) = fps {
+            // Anchor sampling to the first kept frame, including for off-grid clip starts.
+            cmd.arg("-vf").arg(format!(
+                "trim=start={start:.3},setpts=PTS-STARTPTS,fps={fps}:round=up"
+            ));
+        } else if start > 0.0 {
             cmd.arg("-ss").arg(format!("{start:.3}"));
+        }
+        if fps.is_some() {
+            cmd.args(["-threads", "2"]);
         }
         let mut child = cmd
             .args([
@@ -144,6 +164,9 @@ impl Decoder {
             .spawn()
             .context("starting ffmpeg (decode)")?;
         let out = child.stdout.take().context("ffmpeg stdout")?;
+        // Raw frames exceed the default Linux pipe size. The kernel may cap this hint.
+        #[cfg(target_os = "linux")]
+        let _ = rustix::pipe::fcntl_setpipe_size(&out, 1024 * 1024);
         Ok(Decoder { child, out, info })
     }
 
@@ -185,31 +208,54 @@ pub struct Encoder {
 
 impl Encoder {
     pub fn create(path: &Path, width: usize, height: usize, fps: f64) -> Result<Self> {
-        let mut child = Command::new("ffmpeg")
-            .args([
-                "-nostdin",
-                "-loglevel",
-                "error",
-                "-y",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgb24",
-                "-s",
-            ])
-            .arg(format!("{width}x{height}"))
-            .arg("-r")
-            .arg(format!("{fps:.4}"))
-            .args([
-                "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt",
-                "yuv420p",
-            ])
+        Self::for_window(path, width, height, fps, false)
+    }
+
+    pub(crate) fn for_window(
+        path: &Path,
+        width: usize,
+        height: usize,
+        fps: f64,
+        sampled: bool,
+    ) -> Result<Self> {
+        let mut cmd = Command::new("ffmpeg");
+        let preset = if sampled { "ultrafast" } else { "veryfast" };
+        // The sampled intermediate shares the CPU with parallel WebP pieces.
+        if sampled {
+            cmd.args(["-threads", "2", "-filter_threads", "2"]);
+        }
+        cmd.args([
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+        ])
+        .arg(format!("{width}x{height}"))
+        .arg("-r")
+        .arg(format!("{fps:.4}"))
+        .args([
+            "-i", "-", "-c:v", "libx264", "-preset", preset, "-crf", "23", "-pix_fmt", "yuv420p",
+        ]);
+        if sampled {
+            cmd.args(["-threads", "2"]);
+        }
+        let mut child = cmd
             .arg(path)
             .stdin(Stdio::piped())
             .spawn()
             .context("starting ffmpeg (encode)")?;
-        let stdin = child.stdin.take();
-        Ok(Encoder { child, stdin })
+        let stdin = child.stdin.take().context("ffmpeg stdin")?;
+        #[cfg(target_os = "linux")]
+        let _ = rustix::pipe::fcntl_setpipe_size(&stdin, 1024 * 1024);
+        Ok(Encoder {
+            child,
+            stdin: Some(stdin),
+        })
     }
 
     pub fn write(&mut self, frame: &Rgb) -> Result<()> {

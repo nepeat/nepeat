@@ -1,0 +1,16 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "sidepulse-bridge",
+  "name": "SidePulse Bridge",
+  "version": "0.1.1",
+  "description": "Show paired Orca agents alongside local agents in SidePulse.",
+  "engines": { "orca": ">=1.4.283" },
+  "pluginApi": 1,
+  "main": "worker.mjs",
+  "capabilities": [{ "kind": "agent:read" }, { "kind": "storage:own" }],
+  "contributes": {
+    "events": [{ "on": "agent.status.changed" }],
+    "statusBarItems": [{ "id": "bridge", "text": "SidePulse", "icon": "activity" }]
+  }
+}

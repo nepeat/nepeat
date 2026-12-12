@@ -1,0 +1,126 @@
+(footprint "SOT23_5"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 0 -4.3 0)
+		(layer "F.Fab")
+		(uuid "02e01256-c6d0-44bc-b948-a56d7be37cc2")
+		(effects
+			(font
+				(size 0.8 0.8)
+			)
+		)
+	)
+	(property "Value" "SOT23_5"
+		(at 0 -6 0)
+		(layer "F.Fab")
+		(uuid "8fe4518e-5065-417e-9615-560c7a895d76")
+		(effects
+			(font
+				(size 0.8 0.8)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "609b199e-e694-4231-95e0-29a43c1fe840")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "b5fd4917-4057-4f74-b74e-6ade39a2e168")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -0.85 -1.5)
+		(end 0.85 -1.5)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.Fab")
+		(uuid "b2737d70-8e61-454f-af87-4262e23e1e10")
+	)
+	(fp_line
+		(start -0.85 1.5)
+		(end -0.85 -1.5)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.Fab")
+		(uuid "9a10da2b-67e5-4ad7-a469-e39fcc387a94")
+	)
+	(fp_line
+		(start 0.85 -1.5)
+		(end 0.85 1.5)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.Fab")
+		(uuid "f852396a-faef-447d-8251-fe4238ff4d2a")
+	)
+	(fp_line
+		(start 0.85 1.5)
+		(end -0.85 1.5)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.Fab")
+		(uuid "15c2e1c3-c66a-4323-90f2-50c85aa5dc96")
+	)
+	(pad "1" smd rect
+		(at -1.35 -0.95)
+		(size 1.15 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "5233f5eb-f1ec-43aa-8cc5-df8d7bc76bf8")
+	)
+	(pad "2" smd rect
+		(at -1.35 0)
+		(size 1.15 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "7d2a35b7-6efe-4525-a985-c07fed81009a")
+	)
+	(pad "3" smd rect
+		(at -1.35 0.95)
+		(size 1.15 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "efe01581-078a-4774-bc3c-10484346dadc")
+	)
+	(pad "4" smd rect
+		(at 1.35 0.95)
+		(size 1.15 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "7aa0770b-be94-4c48-8780-9cc69e5beb2e")
+	)
+	(pad "5" smd rect
+		(at 1.35 -0.95)
+		(size 1.15 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "8f609712-0328-4cf9-9909-558b827feb04")
+	)
+	(embedded_fonts no)
+
+		(model "${KIPRJMOD}/models/SOT23_5.wrl"
+			(offset (xyz 0 0 0))
+			(scale (xyz 1 1 1))
+			(rotate (xyz 0 0 0))
+		)
+)

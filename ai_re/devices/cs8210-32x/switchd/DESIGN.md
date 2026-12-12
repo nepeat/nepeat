@@ -20,16 +20,7 @@ Source note: `PROGRESS.md` was empty while most of this was written (commit
 It was restored in `3a98985` and entry (z) was read afterwards; section 1.4
 takes it into account.
 
-Files in this directory:
-
-| file | what |
-|---|---|
-| `DESIGN.md` | this document |
-| `switchd_dryrun.py` | stdlib-only Python 3 generator + validator |
-| `examples/*.json` | desired states |
-| `examples/*.out.txt` | generated apply/teardown sequences with validation results |
-| `examples/03-lag-bridge.ops_py2.txt` | the Python 2 module the generator emits for example 03 (never run) |
-| `examples/selftest.out.txt` | port-mapper cross-check and validator negative tests |
+The offline generator, its examples and the dry-run instructions in section 4 are archived in commit `ff0693c` under `ai_re/devices/cs8210-32x/switchd/`. The deployed switch uses SONiC and the Rust Teralynx SAI.
 
 ---
 

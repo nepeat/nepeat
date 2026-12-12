@@ -96,6 +96,7 @@ tables!(
     sys::sai_next_hop_group_api_t,
     sys::sai_lag_api_t,
     sys::sai_fdb_api_t,
+    sys::sai_stp_api_t,
     sys::sai_hash_api_t
 );
 

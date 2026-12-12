@@ -72,7 +72,9 @@ class CuratedImportTests(unittest.TestCase):
         self.seed(self.c)
 
     def catalog(self, name):
-        c = Catalog(self.root / (name + '.sqlite'))
+        # This suite freezes schema-29 literal/order compatibility. Schema-30
+        # display selection and rollback have their own migration tests.
+        c = Catalog(self.root / (name + '.sqlite'), schema_version=29)
         self.addCleanup(c.db.close)
         return c
 

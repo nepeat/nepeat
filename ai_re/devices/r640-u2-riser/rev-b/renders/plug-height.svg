@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1050" height="450" viewBox="0 0 1050 450" role="img" aria-labelledby="title desc">
+<title id="title">Mated OCuLink plug in the 15 mm R640 drive envelope</title>
+<desc id="desc">Front elevation. The parked plug reaches 10.51 mm. A conservative housing-only envelope reaches 11.99 mm. The clear opening is 19 by 12.5 mm.</desc>
+<rect width="1050" height="450" fill="#f3f6f3"/>
+<g font-family="sans-serif" fill="#173c38">
+<text x="40" y="43" font-size="27" font-weight="bold">mated OCuLink · front elevation</text>
+<text x="40" y="69" font-size="15">dimensions in mm · fixed PCB top at 2.22 · view from the aisle</text>
+<g transform="translate(315 370) scale(16 -16)">
+<rect x="-14" y="0" width="28" height="15" fill="#cbd4d2"/>
+<rect x="-9.5" y="1" width="19" height="12.5" fill="#f3f6f3" stroke="#55746f" stroke-width=".10"/>
+<rect x="-8.5" y="1.73" width="17" height="10.26" fill="none" stroke="#a86e37" stroke-width=".13" stroke-dasharray=".55 .35"/>
+<rect x="-8.5" y="1.81" width="17" height="7.5" rx=".42" fill="#354545"/>
+<rect x="-4" y="9.31" width="8" height="1.20" rx=".19" fill="#8a9999"/>
+<path d="M-15 0h30 M-15 15h30" stroke="#173c38" stroke-width=".15"/>
+<path d="M-14 4.41h28" stroke="#519c94" stroke-width=".09" stroke-dasharray=".6 .4"/>
+</g>
+<text x="40" y="134" font-size="16">15</text><text x="43" y="375" font-size="16">0</text>
+<path d="M458 178 H565 M383 202 H565 M457 299 H565" stroke="#668381" fill="none"/>
+<text x="586" y="181" font-size="18">11.99 · upper housing bound</text>
+<text x="586" y="206" font-size="18">10.51 · modeled parked latch</text>
+<text x="586" y="302" font-size="18">4.41 · nominal mating axis</text>
+<text x="586" y="264" font-size="16">19.00 × 12.50 clear opening</text>
+<text x="586" y="344" font-size="16">1.81 · nominal bottom of plug</text>
+<text x="40" y="420" font-size="16">verify the actual locked plug, latch travel, bend and door on the donor carrier. the illustration crops the drive width.</text>
+</g></svg>

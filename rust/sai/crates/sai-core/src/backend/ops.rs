@@ -6,9 +6,8 @@
 //! - **Defaults.** A default body answers `NotSupported` (or `false` for a probe) where the C++
 //!   has one (an optional feature: a backend that lacks it says so, the SAI layer keeps the
 //!   object and programs nothing, as with the C++). The operations the frontend calls that are
-//!   pure virtual in the C++ are `required`: no default, so every backend says what it does
-//!   (`sai-backend-openbcm` answers the ones it has not ported with an explicit `NotSupported`
-//!   marked `G2`, `src/g2.rs`). The body written after a `required` one is the test recorder's.
+//!   pure virtual in the C++ are `required`: each backend provides its own implementation. The body written
+//!   after a `required` operation is used by the test recorder.
 //! - **Capability probes** as in the C++: [`Qos::qos_supported`], [`Mirror::mirror_supported`],
 //!   [`Hash::hash_supported`], [`Field::fp_supported`], [`PortOps::port_stat_by_id`],
 //!   [`L3::l3_intf_stat_supported`].

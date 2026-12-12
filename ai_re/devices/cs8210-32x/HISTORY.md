@@ -1,9 +1,64 @@
 # CS8210-32X history
 
-Entries moved verbatim from [PROGRESS.md](PROGRESS.md) on 2026-11-16, 2026-11-25, 2026-11-26 and 2026-11-27, newest first. Current state, hazards and open
+Entries moved verbatim from [PROGRESS.md](PROGRESS.md) on 2026-11-16, 2026-11-25, 2026-11-26, 2026-11-27 and 2026-11-30, newest first. Current state, hazards and open
 work: PROGRESS.md. References elsewhere to "PROGRESS (n)", "PROGRESS 11-09", "PROGRESS mistakes" etc. mean these entries.
 
 ## log
+
+### 2026-11-26 (b) — 1 <-> 2: lane 4 optical, not the Credo PHYs; page selects verified; xcvrd VDM settled
+
+- Credo slices 1 / 2: host lanes ready, line lanes 12-19 not; already in optics mode (no line AN/LT), cage 3 copper.
+  Both modules latch Rx CDR LOL + Rx power low warning on lane 4, continuously; cage 1's lane 4 Tx is 2 dB low.
+  **Module host-side input loopback on cage 1 (13h:183 = ff): line lanes ready and Ethernet0 oper up**; cleared:
+  down again. So ASIC, Credo (host LT, optics line mode) and module electrics are fine; the fault is optical lane 4,
+  a human job (clean both MPO ends; if it stays, swap cage 1's module with 31's to see whether it follows). Breakout
+  4 x 100G (app 2) would bring 3 of the 4 lanes up: not done ([links-20261126.txt](evidence/links-20261126.txt)).
+- cs8210-optics reads every page select back: the Molex DR4s fall back to 00h on 2Fh, so a 2Fh read used to return
+  page 00h's bytes and xcvrd's freeze write went nowhere. sonic_platform reports VDM only with page 2Fh: no freeze
+  attempt and no "Failed to freeze VDM" since the deploy; the CDB query (9Fh exists) runs once per module (16 writes).
+- Deployed live (switch, 808pa9pv): modules adopted, the other three links stayed up, 0 failed units. Rust 46 tests,
+  clippy pedantic clean; sonic-platform tests pass.
+
+### 2026-11-26 — platform round (CS-A2 B1): fan start-up, PSUs, board RTC, Credo temperatures, optics self-heal
+
+- Deployed system-52 (sn9jxa55) = the working tree (nix-diff against the tree with HEAD's flake.lock: only the flake
+  source path differs). Checks on the box ([platform-20261126.txt](evidence/platform-20261126.txt)):
+  - fand starts at 60 %, the ASIC sensor "waiting" (startup grace 60 s) until its first reading 5 s later, then the
+    curve (50 %): the ~65 s failsafe at 100 % on every boot is gone.
+  - Board RTC (DS1339, `rtc-ds1307` in the initrd): the journal starts at the real time, no more March-2026 stamps.
+  - PSUs (`cs8210-psu`, rust/cs8210): both Delta TDPS-1500AB-6 B fed, ~350 W in each, identity from PMBus, generic
+    `pmbus` driver bound, `switch_psu_*`; sonic_platform has 2 bays and the readings. **PSU1 Vout reads 6176 V**
+    (raw 0x1820 with exponent 0; PSU2 the same raw value at -9 = 12.08 V; VOUT_MODE 0x17 on both, reproducible on a
+    plain rebind; PSU1 shows no page-1 status in debugfs): the driver's probe differs on PSU1, open.
+  - Credo die temperatures `cs8210_credo_temperature_celsius{cage}` every 60 s via phy_shell (45-55 C).
+  - xcvrd VDM: each optic fails one freeze (not confirmed in 1 s), sonic_platform then reports no VDM statistics for it:
+    no repeats and no more module writes after 131 s. The CDB firmware query is asked once per module.
+  - cs8210-optics: a failed bring-up retries every 60 s for ever; a module found out of Ready / Activated twice is
+    brought up again; SONiC writes to the bytes the bring-up owns are refused. `credo-spec` picks the Credo line
+    media per cage from the module (DAC copper, optics otherwise; cage 1 and 2 got `optics_1x400G`, 3 `copper`).
+- Checks: cargo fmt / clippy (pedantic, -D warnings) / test green (rust/cs8210, 45 tests), `just test-packages -k
+  cs8210-sonic-platform`, `just test-eval` (226 passed, 19 xfail).
+
+### 2026-11-25 — new cabling; cs8210-optics (Rust) owns the I2C FPGA; three-loop config; system LED; reboot + cold cycle
+
+- Optics read first (Python cs8210-qsfp, then the Rust owner, same bytes): 4 x Molex 1064281405 400G-DR4 QSFP-DD
+  (CMIS 4.0, 12 W, default app 4 x 100G-FR1), 1 TE 2459398-1 1.8 m 400G CR8 DAC between 3 and 17
+  ([optics-20261125.txt](evidence/optics-20261125.txt)).
+- `rust/cs8210` (own workspace): `cs8210-optics` (register model + allow-list, stall safeguards, CMIS / SFF-8636
+  bring-up, socket for sonic_platform, `switch_optic_*`), `cs8210-leds`; 38 tests, clippy pedantic clean, 6 unsafe
+  blocks (README "Unsafe"). Python `cs8210-qsfp` and `sonic_platform/fpga.py` deleted; the guard asks the daemon.
+- Config (machine `cs8210`): 6 ports up, Vrf-a/b/c far ends, Credo cage 3 copper, ASIC cage 17 copper; the saved
+  config_db.json of the old loop moved aside. 3 <-> 17 and 31 <-> 32 up, 1000-ping per pair with matching ASIC
+  counters, 0 errors; 1 <-> 2 down on Rx power (8-18 dB fibre loss; modules' own low alarm -8.9 dBm)
+  ([links-20261125.txt](evidence/links-20261125.txt)).
+- Deploy: switch-to-configuration boot + reboot (system-48), live switch (system-49, modules adopted, links stayed up),
+  poweroff + plug 1 cold cycle: decode enabled, every cage from reset to ready in 21 s, syncd at 51 s, the same links.
+  Deviation: the closure also carries HEAD's sai-teralynx (+291 KiB, the rust/sai commits' frozen C++ frontend) and a
+  re-signed al_eth.ko (C source unchanged): not from this task.
+- LEDs: port LEDs need the SAI (vendor `pci write led_*` lines, addresses in sonic.md "LEDs"); test colours / walk and
+  the system LED proven by register read-back; what they look like only the owner can tell ([leds-20261125.txt](evidence/leds-20261125.txt)).
+- Found: fand sits in failsafe (100 %) ~65 s on every boot (also on 11-16 and 11-18 boots); Credo die temperatures are
+  not exported (only the LM75s beside the PHYs, in fand's board zone).
 
 ### 2026-11-18 — learn-wedge A/B done; powered off (plug 1)
 
@@ -255,8 +310,7 @@ Older entries (2026-11-15 secure boot back to 2026-10-17, incl. the lettered 202
 
 ### 2026-11-11 (ab) — offline "mini-switchd" design + dry-run generator (Fable), and why the ASIC can/can't loop
 
-Offline only; the switch is unplugged. Everything is in [switchd/](switchd/):
-[DESIGN.md](switchd/DESIGN.md) plus the stdlib tool `switchd_dryrun.py`,
+Offline design in [DESIGN.md](switchd/DESIGN.md). Commit `ff0693c` contains the stdlib tool `switchd_dryrun.py`,
 which turns desired-state JSON into the ordered SDK commands for apply and
 teardown, validated offline against the vendor CLI's own parser
 definitions and `ifcs_ctypes`.

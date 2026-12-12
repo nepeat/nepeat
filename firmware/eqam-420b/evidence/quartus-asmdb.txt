@@ -1,0 +1,8 @@
+Quartus II 13.1 ASMDB structural reader. Complete body and footer consumption.
+Mux and setting values remain serialization-level fields pending semantic calibration.
+body bytes=1042512, flat bits=5616644, arch groups=627, muxes=9681, heterogeneous muxes=1800, block infos=8, forced bits=38
+body bytes=1042609, flat bits=5616644, arch groups=628, muxes=9683, heterogeneous muxes=1800, block infos=8, forced bits=38
+body bytes=2135228, flat bits=19736550, arch groups=627, muxes=16679, heterogeneous muxes=3880, block infos=8, forced bits=38
+body bytes=2135325, flat bits=19736550, arch groups=628, muxes=16681, heterogeneous muxes=3880, block infos=8, forced bits=38
+body bytes=2749968, flat bits=28307712, arch groups=627, muxes=20345, heterogeneous muxes=4840, block infos=8, forced bits=38
+body bytes=2750065, flat bits=28307712, arch groups=628, muxes=20347, heterogeneous muxes=4840, block infos=8, forced bits=38

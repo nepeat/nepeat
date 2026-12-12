@@ -35,11 +35,11 @@ class FakeStatement {
     return { results: rows as T[], success: true };
   }
 
-  async run(): Promise<{ success: true; meta: { changes: number; last_row_id: number } }> {
+  run() {
     const stmt = this.db.prepare(this.sql);
     const info = stmt.run(...(this.args as never[]));
     return {
-      success: true,
+      success: true as const,
       meta: {
         changes: Number(info.changes),
         last_row_id: Number(info.lastInsertRowid),
@@ -53,9 +53,21 @@ export class FakeD1 {
 
   constructor() {
     this.db = new DatabaseSync(':memory:');
-    for (const name of ['0001_init.sql', '0002_geo_and_enrichment.sql', '0003_close_reason.sql']) {
+    for (const name of ['0001_init.sql', '0002_geo_and_enrichment.sql', '0003_close_reason.sql', '0004_listing_enrollments.sql']) {
       const path = fileURLToPath(new URL(`../../migrations/${name}`, import.meta.url));
       this.db.exec(readFileSync(path, 'utf8'));
+    }
+  }
+
+  async batch(statements: FakeStatement[]) {
+    this.db.exec('BEGIN');
+    try {
+      const results = statements.map(statement => statement.run());
+      this.db.exec('COMMIT');
+      return results;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
     }
   }
 

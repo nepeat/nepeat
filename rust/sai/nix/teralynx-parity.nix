@@ -10,8 +10,7 @@
 #   bytes     in every run, the byte tap (c/bytes_rt.c over ifcs-oracle's gen_tracer.py wrappers, as
 #             SAI_TERALYNX_IFCS_TRACE): ALL bytes of every struct and attribute argument of every IFCS
 #             call in the stream, compared with the rest (the mock compares fields, libifcs bytes)
-# The driver part (the op scripts through the C++ frontend_driver.cpp on the libsai) has no program since the
-# frozen frontend was deleted (H5): its golden stays, checked by the crate's tests (tests/golden.rs), not run here.
+#   driver    op scripts 01-09 through the Rust C ABI client, including notifications and IFCS bytes
 # Checked at build time (native only: it runs them):
 #   - progress mode green: every difference allowed (crates/sai-teralynx-parity/tests/parity-allow.txt),
 #     pending (its area still has lines in crates/sai-backend-teralynx/tests/test_ifcs-expected.txt, or a
@@ -21,8 +20,8 @@
 #   - the byte negative control: a Rust libsai built with IFCS_POISON_PADDING=1 (the key members' tail
 #     padding 0xa5, as the bug left it) must make the run red on its sections, an @B line with those bytes,
 #     while test_ifcs still passes on it (the mock cannot see padding);
-#   - the golden negative control: a golden with a changed digest (a test_ifcs section, an oracle step) must
-#     make the run red on that section and step;
+#   - the golden negative control: a golden with a changed digest (a test_ifcs section, a driver op, an oracle step) must
+#     make the run red on each changed unit;
 #   - strict mode (the G2 gate) is run and reported, not required (strict = true: required).
 # $out/share/sai-rs/teralynx-parity/: report.txt (progress), strict.txt, negative.txt, negative-bytes.txt,
 # negative-golden.txt, details.txt, gate.txt; $out/bin/sai-teralynx-parity-run: the harness over another Rust
@@ -84,20 +83,21 @@ let
       if [ -e $out/lib/libsai.so ] && [ ! -L $out/lib/libsai.so ]; then mv $out/lib/libsai.so $out/lib/libsai.so.1.0.0; fi
     '';
   });
-  # the harness's program and the Rust oracle runner it runs (feature cli: not part of the workspace build's outputs)
+  # the harness and its Rust driver and oracle runners (feature cli: not part of the workspace build's outputs)
   tool = saiRs.overrideAttrs (old: {
     pname = "sai-teralynx-parity-tool";
-    cargoBuildFlags = [ "-p" "sai-teralynx-parity" "-p" "sai-script" "--features" "sai-teralynx-parity/cli,sai-script/cli" ];
+    cargoBuildFlags = [ "-p" "sai-teralynx-parity" "-p" "sai-script" "-p" "sai-driver" "--features" "sai-teralynx-parity/cli,sai-script/cli,sai-driver/teralynx-parity" ];
     doCheck = false;
     postInstall = "";
-    meta = old.meta // { description = "the Teralynx parity harness's program and the Rust sai-script"; };
+    meta = old.meta // { description = "Teralynx parity harness and its script drivers"; };
   });
   canRun = stdenv.buildPlatform.canExecute stdenv.hostPlatform;
   arch = stdenv.hostPlatform.parsed.cpu.name;
   # the fixtures into $fx (CC / CXX: the target's)
   fixturesScript = ''
     MOCK_LIBIFCS=${mock}/mock/libifcs.so ORACLE_SRC=${oracleSrc} PYTHON=${buildPackages.python3}/bin/python3 CC=${stdenv.cc.targetPrefix}cc CXX=${stdenv.cc.targetPrefix}c++ \
-      bash ${crate}/build-fixtures.sh $fx ${shim}/lib/libsai-teralynx-shim.so ${saiRs.ifcsHeaders}/include ${nlohmann_json}/include'';
+      bash ${crate}/build-fixtures.sh $fx ${shim}/lib/libsai-teralynx-shim.so ${saiRs.ifcsHeaders}/include ${nlohmann_json}/include
+    cp ${tool}/bin/tl-frontend-driver "$fx/bin/"'';
   # the runs over $fx and the gate (toolBin: the harness's command)
   checksScript = toolBin: ''
     lists() {
@@ -116,7 +116,7 @@ let
     cp $NIX_BUILD_TOP/w-report/out/details.txt details.txt
     [ $rc -eq 0 ] || ${if strict then "{ echo 'parity: red (strict build: the strict run decides)'; }" else "{ echo \"parity: RED (exit $rc)\"; exit 1; }"}
     src=0; run strict --strict || src=$?
-    sed -n '/^== checks/p; /^== sections/p; /^== oracle/p; /^== verdict/p' strict.txt
+    sed -n '/^== checks/p; /^== sections/p; /^== driver/p; /^== oracle/p; /^== verdict/p' strict.txt
     ${lib.optionalString strict ''[ $src -eq 0 ] || { echo "parity (strict): RED (exit $src)"; exit 1; }''}
     # the negative control: a marked Rust call line (create_switch's node create) is red on its section
     nrc=0; run negative --parts sections --mutate ifcs_node_create || nrc=$?
@@ -131,7 +131,7 @@ let
       echo "byte negative control: poisoned key padding was NOT reported on an @B line (exit $brc)"; cat negative-bytes.txt; exit 1
     fi
     echo "byte negative control: the poisoned key padding made the run red on its @B lines (test_ifcs still 1047 / 1047), as it must"
-    # the golden negative control: a changed digest in the golden (a test_ifcs section, an oracle step) is red
+    # the golden negative control: a changed digest in the golden (a test_ifcs section, a driver op, an oracle step) is red
     cp -r ${gold} neg-golden && chmod -R u+w neg-golden
     flip() {   # file, record tag, field with the name, name: the first sha256 of that record with its first digit changed
       awk -F'\t' -v OFS='\t' -v tag="$2" -v col="$3" -v name="$4" '$1==tag && $col==name && !done { c=substr($3,1,1); $3=(c=="0"?"1":"0") substr($3,2); done=1 } { print }' neg-golden/$1 > neg-golden/$1.new
@@ -139,13 +139,15 @@ let
       mv neg-golden/$1.new neg-golden/$1
     }
     flip test_ifcs-cpp.txt section 5 l2
+    flip driver-cpp.txt block 4 'set switch switch FDB_AGING_TIME=600'
     flip oracle-cpp.txt step 4 '0.3 create L3 table (aclorch)'
     ngrc=0; run negative-golden --strict --golden neg-golden || ngrc=$?
     if [ $ngrc -ne 1 ] || ! grep -q "test_ifcs section l2 " negative-golden.txt \
+        || ! grep -q "driver 01-switch block.*set switch switch FDB_AGING_TIME=600" negative-golden.txt \
         || ! grep -q "oracle acl step '0.3 create L3 table (aclorch)'" negative-golden.txt; then
       echo "golden negative control: a changed digest in the golden was NOT reported (exit $ngrc)"; cat negative-golden.txt; exit 1
     fi
-    echo "golden negative control: a changed digest in the golden made the run red on its section and step, as it must"
+    echo "golden negative control: a changed digest in the golden made the run red on each changed unit, as it must"
     {
       grep '^== checks' report.txt
       grep '^pending areas' report.txt

@@ -1,8 +1,7 @@
 # The areas of the Teralynx backend and what each owns in the comparisons: test_ifcs checks (file and
-# line), test_ifcs sections, frontend driver ops, oracle scripts. Read by tests/test-ifcs.sh (area,
-# check: the FAIL lines per area, REGEN_AREA) and by the parity harness (crates/sai-teralynx-parity,
-# src/areas.rs: the record format). An area is pending while tests/test_ifcs-expected.txt names a FAIL
-# line of it (its check record below, or a "# needs <area>" mark at the end of the line).
+# line), test_ifcs sections, frontend driver ops, oracle scripts. The parity harness reads these records
+# (crates/sai-teralynx-parity/src/areas.rs). In progress mode a FAIL line in test_ifcs-expected.txt
+# marks its area pending, using the check record below or an explicit "# needs <area>".
 #
 # area <name> <group> <C++ sources>: group g1 = ported in G1 (never pending); the others are the
 # G2 area groups of the plan (L2+LAG, L3, hostif+CoPP+ACL+policer, QoS+mirror+sample+sFlow)

@@ -1,0 +1,106 @@
+(footprint "Wire12"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 0 -4.3 0)
+		(layer "F.Fab")
+		(uuid "c66d828f-c056-449b-8314-f6c88942ff1d")
+		(effects
+			(font
+				(size 0.8 0.8)
+			)
+		)
+	)
+	(property "Value" "Wire12"
+		(at 0 -6 0)
+		(layer "F.Fab")
+		(uuid "05d4bce3-1a99-4c3d-a4b2-cf4ab6cba16e")
+		(effects
+			(font
+				(size 0.8 0.8)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "2cce94a0-0b7b-409a-82d3-d20e949d527a")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "1f2bb685-c799-4968-a80a-13b29176bcc7")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -3.5 -3.5)
+		(end 12.5 -3.5)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.Fab")
+		(uuid "80ffafcf-e6cd-489b-8180-b63aacf9c2b1")
+	)
+	(fp_line
+		(start -3.5 3.5)
+		(end -3.5 -3.5)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.Fab")
+		(uuid "6731f10a-d891-4e5b-9760-32bab7707bc5")
+	)
+	(fp_line
+		(start 12.5 -3.5)
+		(end 12.5 3.5)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.Fab")
+		(uuid "7d72138b-f8b8-4885-8cef-ab4db113d0f3")
+	)
+	(fp_line
+		(start 12.5 3.5)
+		(end -3.5 3.5)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.Fab")
+		(uuid "628d0a8e-0e08-4815-8554-1944f37f1691")
+	)
+	(pad "1" thru_hole circle
+		(at 0 0)
+		(size 6 6)
+		(drill 3.4)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "b9548b05-22ec-46ac-8b8c-018f02df15d4")
+	)
+	(pad "2" thru_hole circle
+		(at 9 0)
+		(size 6 6)
+		(drill 3.4)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "6b160e7a-ae74-48d0-adbf-d3d9dfc72a1e")
+	)
+	(embedded_fonts no)
+)

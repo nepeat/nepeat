@@ -1,0 +1,245 @@
+CS8210 cage 3, 2026-11-30 PST. Selected lines from the live sai-script transcripts.
+
+/run/cs8210-panel-nndoldq3 (slot 0, code 1)
+baseline.txt
+LOOK NOW: baseline on cage 3 (15 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 0 listed, 0 applied, 0 mismatched, 0 failed
+0x1378c = 0x00000000
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+test-slot-0.txt
+LOOK NOW: test-slot-0 on cage 3 (20 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 1 listed, 1 applied, 0 mismatched, 0 failed
+0x1378c = 0x00000001
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+restore-slot-0.txt
+LOOK NOW: restore-slot-0 on cage 3 (10 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 1 listed, 1 applied, 0 mismatched, 0 failed
+0x1378c = 0x00000000
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+
+/run/cs8210-panel-1oec4lg3 (slot 0, codes 2 and 3)
+baseline.txt
+LOOK NOW: baseline on cage 3 (15 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 0 listed, 0 applied, 0 mismatched, 0 failed
+0x1378c = 0x00000000
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+test-slot-0-code-2.txt
+LOOK NOW: test-slot-0-code-2 on cage 3 (20 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 1 listed, 1 applied, 0 mismatched, 0 failed
+0x1378c = 0x00000002
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+test-slot-0-code-3.txt
+LOOK NOW: test-slot-0-code-3 on cage 3 (20 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 1 listed, 1 applied, 0 mismatched, 0 failed
+0x1378c = 0x00000003
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+restore-slot-0-code-2.txt
+LOOK NOW: restore-slot-0-code-2 on cage 3 (10 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 1 listed, 1 applied, 0 mismatched, 0 failed
+0x1378c = 0x00000000
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+restore-slot-0-code-3.txt
+LOOK NOW: restore-slot-0-code-3 on cage 3 (10 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 1 listed, 1 applied, 0 mismatched, 0 failed
+0x1378c = 0x00000000
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+
+/run/cs8210-panel-gz091uyq (all eight slots together, codes 1, 2 and 3)
+baseline.txt
+LOOK NOW: baseline on cage 3 (15 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 0 listed, 0 applied, 0 mismatched, 0 failed
+0x1378c = 0x00000000
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+test-slot-all-code-1.txt
+LOOK NOW: test-slot-all-code-1 on cage 3 (20 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 1 listed, 1 applied, 0 mismatched, 0 failed
+0x1378c = 0x00005555
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+test-slot-all-code-2.txt
+LOOK NOW: test-slot-all-code-2 on cage 3 (20 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 1 listed, 1 applied, 0 mismatched, 0 failed
+0x1378c = 0x0000aaaa
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+test-slot-all-code-3.txt
+LOOK NOW: test-slot-all-code-3 on cage 3 (20 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 1 listed, 1 applied, 0 mismatched, 0 failed
+0x1378c = 0x0000ffff
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+restore-slot-all-code-1.txt
+LOOK NOW: restore-slot-all-code-1 on cage 3 (10 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 1 listed, 1 applied, 0 mismatched, 0 failed
+0x1378c = 0x00000000
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+restore-slot-all-code-2.txt
+LOOK NOW: restore-slot-all-code-2 on cage 3 (10 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 1 listed, 1 applied, 0 mismatched, 0 failed
+0x1378c = 0x00000000
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+restore-slot-all-code-3.txt
+LOOK NOW: restore-slot-all-code-3 on cage 3 (10 s)
+event port 0x100000000000011 oper 1
+event port 0x100000000000003 oper 1
+post-init registers: 1 listed, 1 applied, 0 mismatched, 0 failed
+0x1378c = 0x00000000
+0x1370c = 0x00000000
+0x136ac = 0x00ffffff
+0x13528 = 0x00000000
+0x13518 = 0x00000000
+0x13520 = 0x00000000
+sai-script: 0 failed steps
+
+CPLD blue test, 15 s on cages 1-16 (SONiC running).
+Before: both LED CPLDs 0x09=0x00 0x0a=0x07, ASIC LED stream.
+During: cages 1-16 0x09=0x01 0x0a=0x05 TEST colour blue; cages 17-32 0x09=0x00 0x0a=0x07.
+Observer: blue on all 16 cages. On cage 3, only LED 1 blue.
+After: both LED CPLDs 0x09=0x00 0x0a=0x07, ASIC LED stream; system LED green.
+Routed pings across 1-2, 3-17 and 31-32: each 3 sent / 3 received; all six ports up.
+Follow-up visual check in normal stream mode, cage 17 on the 3-17 DAC: observer confirmed only LED 1 lit, steady purple.
+
+Second CPLD colour pass, 20 seconds per colour on cages 1-16, SONiC running.
+Each row is a separate cs8210-leds test. During each, the 17-32 controller read 0x09=0x00 0x0a=0x07.
+Cages 1-16 readback (0x09, 0x0a) and human observation on cage 3:
+  white (0x01, 0x00)  "all four, white"
+  red   (0x01, 0x06)  "all four, red"
+  green (0x01, 0x03)  "all 4 green, 1-16"
+  blue  (0x01, 0x05)  "all 4 blue, 1-16"
+Both controllers returned to 0x09=0x00 0x0a=0x07 after each test. Cage 3-17 routed pings passed 3/3 during red, green and blue.
+
+ASIC stream, routed ICMP to the switch's own IP 10.0.3.1 from Ethernet16.
+  20 s fast ping, payload 8972, DF, requested interval 2 ms: 2918 sent, 1165 received. Observer missed this window.
+  Replay, payload 8972, DF, requested interval 40 ms: 500 sent, 500 received, 22.306 s. Observer: "purple still".
+  Equal 10 ms requested intervals, 800 requests each: 800/800 replies for both 56-byte and 8972-byte payloads.
+  Equal 2 ms requested intervals, 600 requests each: 600/600 small replies in 1.198 s, 273/600 jumbo replies in 3.834 s.
+  Policer on queue1_group1 (ip2me): CIR 6000, CBS 6000, meter_type packets, red_action drop.
+  openbcm-diag copp, trap 16384 red counter before that last comparison: 1753; after counters settled: 2080.
+  Delta 327 red drops matches the 327 unanswered requests. Ingress and egress error/discard and uncorrectable FEC counters on Ethernet16 and Ethernet128 read zero after the first fast burst.
+Final check: 3/3 routed replies each on 1-2, 3-17, 31-32; both CPLDs in stream mode, syncd and orchagent active, test marker absent.
+
+4x100G ASIC stream breakout walk on the Mellanox 31-32 DAC, SONiC temporarily stopped.
+Cage 31 devports 31-34, lane pairs 25-32. Cage 32 devports 35-38, lane pairs 33-40.
+38 ports enumerated. Both CPLDs in stream mode. No register overrides.
+SDK readbacks below: devport:admin/link/speed(Mb/s)/fec (2 = KP). Each VERIFIED state was seen in two successive samples.
+VERIFIED all 31:1/up/100000/2 32:1/up/100000/2 33:1/up/100000/2 34:1/up/100000/2 35:1/up/100000/2 36:1/up/100000/2 37:1/up/100000/2 38:1/up/100000/2
+VERIFIED down-31 31:0/down/100000/2 32:1/up/100000/2 33:1/up/100000/2 34:1/up/100000/2 35:1/down/100000/2 36:1/up/100000/2 37:1/up/100000/2 38:1/up/100000/2
+VERIFIED restore-31 31:1/up/100000/2 32:1/up/100000/2 33:1/up/100000/2 34:1/up/100000/2 35:1/up/100000/2 36:1/up/100000/2 37:1/up/100000/2 38:1/up/100000/2
+VERIFIED down-32 31:1/up/100000/2 32:0/down/100000/2 33:1/up/100000/2 34:1/up/100000/2 35:1/up/100000/2 36:1/down/100000/2 37:1/up/100000/2 38:1/up/100000/2
+VERIFIED restore-32 31:1/up/100000/2 32:1/up/100000/2 33:1/up/100000/2 34:1/up/100000/2 35:1/up/100000/2 36:1/up/100000/2 37:1/up/100000/2 38:1/up/100000/2
+VERIFIED down-33 31:1/up/100000/2 32:1/up/100000/2 33:0/down/100000/2 34:1/up/100000/2 35:1/up/100000/2 36:1/up/100000/2 37:1/down/100000/2 38:1/up/100000/2
+VERIFIED restore-33 31:1/up/100000/2 32:1/up/100000/2 33:1/up/100000/2 34:1/up/100000/2 35:1/up/100000/2 36:1/up/100000/2 37:1/up/100000/2 38:1/up/100000/2
+VERIFIED down-34 31:1/up/100000/2 32:1/up/100000/2 33:1/up/100000/2 34:0/down/100000/2 35:1/up/100000/2 36:1/up/100000/2 37:1/up/100000/2 38:1/down/100000/2
+VERIFIED restore-34 31:1/up/100000/2 32:1/up/100000/2 33:1/up/100000/2 34:1/up/100000/2 35:1/up/100000/2 36:1/up/100000/2 37:1/up/100000/2 38:1/up/100000/2
+Observer, cage 31: all-up opening prompt: "2-3, yellow, solid". Reply after the hold; exact observation time unclear.
+31/1 down: "2-4 yellow solid". 31/2 down: "1, 3, 4". 31/3 down: "1.2. 4". 31/4 down: "1,2,3". All four observations acknowledged before their holds expired.
+All-up closing prompt: "all 4 solid yellow". Hold expired before runner acknowledgement.
+sai-script: 0 failed steps. SONiC original profile restored, lease clear, no failed systemd units.
+devport 1: admin 1 link up speed 400000 fec 2 autoneg 0 sysport 0x3e200001
+devport 2: admin 1 link up speed 400000 fec 2 autoneg 0 sysport 0x3e200002
+devport 3: admin 1 link up speed 400000 fec 2 autoneg 0 sysport 0x3e200003
+devport 17: admin 1 link up speed 400000 fec 2 autoneg 0 sysport 0x3e200011
+devport 31: admin 1 link up speed 400000 fec 2 autoneg 0 sysport 0x3e20001f
+devport 32: admin 1 link up speed 400000 fec 2 autoneg 0 sysport 0x3e200020
+Three 9,000-byte IPv4 pings with DF set per loop after restore:
+PING 10.0.1.1 (10.0.1.1) from 10.0.1.0 Ethernet0: 8972(9000) bytes of data.
+3 packets transmitted, 3 received, 0% packet loss, time 412ms
+PING 10.0.3.1 (10.0.3.1) from 10.0.3.0 Ethernet16: 8972(9000) bytes of data.
+3 packets transmitted, 3 received, 0% packet loss, time 406ms
+PING 10.0.31.1 (10.0.31.1) from 10.0.31.0 Ethernet240: 8972(9000) bytes of data.
+3 packets transmitted, 3 received, 0% packet loss, time 410ms

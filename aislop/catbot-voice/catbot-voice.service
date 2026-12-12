@@ -1,0 +1,14 @@
+[Unit]
+Description=Catbot Discord and local LiveKit voice test
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/nepeat/aislop/catbot-voice
+ExecStart=%h/nepeat/aislop/catbot-voice/result/bin/catbot-voice discord
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

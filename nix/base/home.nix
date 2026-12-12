@@ -154,9 +154,6 @@
     pre-commit
     devenv
 
-    ## vibecoding
-    antigravity-cli
-
     ## password managers
     bitwarden-cli
     _1password-cli

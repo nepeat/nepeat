@@ -38,6 +38,9 @@ pub fn prepare(frames: &[&Rgb], d: &Detector) -> Result<(Vec<f32>, [usize; 4], V
         let (img, p) = letterbox(
             f, lb.width, lb.height, lb.stride, lb.center, lb.scaleup, lb.pad,
         );
+        if size.is_none() {
+            data.reserve_exact(img.data.len() * frames.len());
+        }
         ensure!(
             size.is_none_or(|s| s == (img.width, img.height)),
             "frames of one detector batch letterbox to different sizes"

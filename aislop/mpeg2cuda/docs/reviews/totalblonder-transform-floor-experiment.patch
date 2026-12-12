@@ -1,0 +1,11 @@
+--- a/crates/tb-m2v-rate/src/control.rs
++++ b/crates/tb-m2v-rate/src/control.rs
+@@ -46,7 +46,7 @@
+ pub const RUNG_KEEP: [u8; 6] = [12, 6, 3, 1, 0, 0];
+ /// Quantizer codes below the last picture's lowest for which the transform keeps coefficients
+ /// (`QFLOOR_MARGIN`).
+-pub const QFLOOR_MARGIN: u8 = 3;
++pub const QFLOOR_MARGIN: u8 = 7;
+ 
+ /// What rate control decided, as it decides it: the hooks of the golden recorder
+ /// (`crates/tb-golden/vectors/README.md`, records `vbv`, `choose` and `pass`). Every method has an empty default;

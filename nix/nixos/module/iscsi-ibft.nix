@@ -10,12 +10,8 @@
 # makes an image host-specific. It is the right choice for a machine pinned to
 # one target; it cannot express "whatever the firmware says".
 #
-# It also asserts `!boot.initrd.systemd.enable`, which would force the scripted
-# initrd -- deprecated, and scheduled for removal in 26.11. That assertion is
-# about *that module's* implementation (it drives iscsid from preLVMCommands),
-# not a kernel or systemd limitation: a stage-1 unit running `iscsistart` works
-# fine, and is what this module does. So we get iBFT support and a supported
-# initrd at the same time.
+# This module runs `iscsistart` in a stage-1 systemd unit to discover the
+# firmware-provided target before mounting the root filesystem.
 #
 # This module only attaches the LUN. Where root lives on it is the disk layout
 # module's job -- see nixos/module/iscsi-xfs.nix.
@@ -48,19 +44,6 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    assertions = [
-      {
-        assertion = config.boot.initrd.systemd.enable;
-        message = ''
-          hardware.iscsiRoot drives iscsistart from a stage-1 systemd unit and
-          needs boot.initrd.systemd.enable = true. The scripted initrd is
-          deprecated upstream; do not switch back to it.
-        '';
-      }
-    ];
-
-    boot.initrd.systemd.enable = true;
-
     # Same reasoning as nixpkgs' boot.iscsi-initiator: the root device is on the
     # network, so the interface must not go down between stage 1 and stage 2.
     # Scripted networking does not order interface teardown against unmounting;

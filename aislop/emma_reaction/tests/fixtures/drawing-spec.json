@@ -1,0 +1,22 @@
+{
+  "classes": {"names": ["cat"], "cat_class_id": 0},
+  "detector": {
+    "onnx": "unused", "imgsz": 640, "input": {"name": "image"}, "output": {"name": "boxes"},
+    "postprocess": {"conf": 0.25, "nms": {"iou": 0.5, "max_nms": 30000, "max_det": 300}}
+  },
+  "identity": {
+    "onnx": "unused", "input": {"name": "crop"}, "output": {"name": "score"},
+    "crop": {"resize": {"size": 224}, "normalise": {"mean": [0,0,0], "std": [1,1,1]}},
+    "emma_threshold": 0.82, "unsure_cut": 0.35
+  },
+  "sam": {
+    "onnx": {"encoder": "unused", "decoder": "unused"},
+    "preprocess": {"size": 1024, "normalise": {"mean": [0,0,0], "std": [1,1,1]}},
+    "paint": {"wash": 0.3, "edge": 0.8}
+  },
+  "tracker": {"iou_thr": 0.3, "smooth": 15},
+  "drawing": {"font_scale_min": 0.7, "text_thickness_min": 2, "colours_bgr": {
+    "green_emma": [80,220,60], "yellow_unsure": [0,215,255],
+    "red_not_emma": [60,60,235], "grey_no_score": [190,190,190]
+  }}
+}

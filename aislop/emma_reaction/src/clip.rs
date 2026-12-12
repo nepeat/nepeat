@@ -1,3 +1,4 @@
+mod webp;
 use anyhow::{Context, Result, ensure};
 use chrono::{DateTime, Utc};
 use std::{path::Path, time::Duration};
@@ -6,11 +7,36 @@ use tokio::{
     process::Command,
     time::{sleep, timeout},
 };
+use webp::{Piece, finish_animation, join, joined_len, split};
 
 pub const PRE_ROLL_MS: i64 = 1_000;
 // Every clip runs at least this long after the event; longer only while it fits.
 pub const POST_ROLL_MS: i64 = 6_000;
-const FULL: (u32, u32, u32) = (24, 1920, 1080);
+type Rung = (Option<u32>, u32, u32);
+const FULL: Rung = (Some(24), 1920, 1080);
+
+// Read only a local closed recorder segment. The live buffer may still be empty at startup.
+pub fn camera_size(dir: &Path) -> Option<(usize, usize)> {
+    let playlist = std::fs::read_to_string(dir.join("live.m3u8")).ok()?;
+    let name = playlist
+        .lines()
+        .rev()
+        .find(|l| !l.is_empty() && !l.starts_with('#'))?;
+    if !segment_name(name) {
+        return None;
+    }
+    let segment = dir.join(name);
+    if !segment.is_file() {
+        return None;
+    }
+    let info = emmanet_rt::video::probe(&segment).ok()?;
+    (info.width > 0 && info.height > 0).then_some((info.width, info.height))
+}
+
+fn segment_name(name: &str) -> bool {
+    name.strip_suffix(".ts")
+        .is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()))
+}
 
 // Closed segments from the one holding `start`, and where their unbroken
 // wall-clock run ends (at most the first segment boundary at or after `stop`).
@@ -37,11 +63,7 @@ pub(crate) fn coverage(playlist: &str, start: i64, stop: i64) -> Result<(Vec<&st
             } else if (at - end).abs() > 5 {
                 break; // stream discontinuity: the clip ends here
             }
-            ensure!(
-                line.strip_suffix(".ts")
-                    .is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())),
-                "invalid segment"
-            );
+            ensure!(segment_name(line), "invalid segment");
             names.push(line);
             end = until;
             if end >= stop {
@@ -61,38 +83,6 @@ fn selection(playlist: &str, start: i64, stop: i64) -> Result<(Vec<&str>, f64)> 
     Ok((names, offset))
 }
 
-// WebP uses integer milliseconds. FFmpeg estimates the final frame delay on
-// variable-rate streams; hold that frame until the requested clip boundary.
-fn finish_animation(bytes: &mut [u8], duration_ms: i64) -> Result<()> {
-    ensure!(
-        bytes.get(..4) == Some(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"),
-        "invalid WebP"
-    );
-    let mut offset = 12;
-    let mut total = 0i64;
-    let mut last = None;
-    while offset + 8 <= bytes.len() {
-        let size = u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into()?) as usize;
-        ensure!(offset + 8 + size <= bytes.len(), "truncated WebP");
-        if &bytes[offset..offset + 4] == b"ANMF" {
-            ensure!(size >= 16, "truncated frame");
-            let pos = offset + 20;
-            let delay = u32::from_le_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], 0]) as i64;
-            last = Some((pos, delay));
-            total += delay;
-        }
-        offset += 8 + size + size % 2;
-    }
-    let (pos, delay) = last.context("missing animation frames")?;
-    let correction = duration_ms - total;
-    ensure!(
-        correction.abs() <= 250 && delay + correction > 0,
-        "incomplete animation ({total} ms)"
-    );
-    bytes[pos..pos + 3].copy_from_slice(&((delay + correction) as u32).to_le_bytes()[..3]);
-    Ok(())
-}
-
 /// Copied segments of one event and how much of them may be shown.
 pub struct Clip {
     scratch: tempfile::TempDir,
@@ -107,14 +97,24 @@ pub struct Clip {
 pub enum Source {
     Segments,
     Debug { start: f64 },
+    SampledDebug { fps: u32 },
 }
 
 impl Source {
     fn input(self) -> &'static [&'static str] {
         match self {
             Source::Segments => &["-f", "concat", "-safe", "1", "-i", "clip.txt"],
-            Source::Debug { .. } => &["-i", "debug.mp4"],
+            Source::Debug { .. } | Source::SampledDebug { .. } => &["-i", "debug.mp4"],
         }
+    }
+
+    fn rungs(self) -> Vec<Rung> {
+        let cap = match self {
+            Source::Segments => return RUNGS.to_vec(),
+            Source::Debug { .. } => None,
+            Source::SampledDebug { fps } => Some(fps),
+        };
+        vec![(cap, FULL.1, FULL.2), (cap, 1280, 720), (cap, 640, 360)]
     }
 
     // where the clip starts in this input
@@ -122,6 +122,7 @@ impl Source {
         match self {
             Source::Segments => clip.offset,
             Source::Debug { start } => start,
+            Source::SampledDebug { .. } => 0.0,
         }
     }
 }
@@ -225,17 +226,53 @@ pub async fn annotate(clip: &Clip, command: &str) -> Result<Source> {
 
 /// How much of the clip is shown (ms), as far as known: all of the footage until the reaction
 /// has chosen its length. The debug drawing stops there.
-pub struct Shown(std::sync::atomic::AtomicI64);
+pub struct Shown {
+    available: i64,
+    selected: tokio::sync::watch::Sender<Option<(i64, Option<usize>)>>,
+    max_fps: Option<std::num::NonZeroU32>,
+}
 
 impl Shown {
     pub fn new(clip: &Clip) -> std::sync::Arc<Shown> {
-        std::sync::Arc::new(Shown(clip.available_ms.into()))
+        Self::with_max_fps(clip, None)
+    }
+
+    pub fn with_max_fps(
+        clip: &Clip,
+        max_fps: Option<std::num::NonZeroU32>,
+    ) -> std::sync::Arc<Shown> {
+        std::sync::Arc::new(Shown {
+            available: clip.available_ms,
+            max_fps,
+            selected: tokio::sync::watch::channel(None).0,
+        })
     }
     pub fn set(&self, ms: i64) {
-        self.0.store(ms, std::sync::atomic::Ordering::Relaxed);
+        self.select(ms, None);
+    }
+
+    fn select(&self, ms: i64, bytes: Option<usize>) {
+        self.selected.send_replace(Some((ms, bytes)));
+    }
+
+    pub async fn selected(&self) -> (i64, Option<usize>) {
+        let mut rx = self.selected.subscribe();
+        rx.wait_for(Option::is_some)
+            .await
+            .expect("sender borrowed")
+            .unwrap()
+    }
+}
+impl emmanet_rt::pipeline::VideoWindow for Shown {
+    fn max_fps(&self) -> Option<std::num::NonZeroU32> {
+        self.max_fps
     }
     fn seconds(&self) -> f64 {
-        self.0.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1000.0
+        self.final_seconds()
+            .unwrap_or(self.available as f64 / 1000.0)
+    }
+    fn final_seconds(&self) -> Option<f64> {
+        self.selected.borrow().map(|(ms, _)| ms as f64 / 1000.0)
     }
 }
 
@@ -250,30 +287,39 @@ pub async fn annotate_in_process(
     let source = join_source(clip).await?;
     let output = clip.scratch.path().join("debug.mp4");
     let start = clip.offset;
-    let job = tokio::task::spawn_blocking(move || -> Result<emmanet_rt::Timings> {
-        let mut models = models
-            .lock()
-            .map_err(|_| anyhow::anyhow!("debug models are poisoned by an earlier panic"))?;
-        let until = || shown.seconds();
-        let timings = models.annotate_window(&source, &output, true, start, &until, |_, _, _| {});
-        // between clips the service idles: give the GPU arena back, keep the sessions
+    let max_fps = shown.max_fps;
+    let (finished, result) = tokio::sync::oneshot::channel();
+    tokio::task::spawn_blocking(move || {
+        let Ok(mut models) = models.lock() else {
+            let _ = finished.send(Err(anyhow::anyhow!(
+                "debug models are poisoned by an earlier panic"
+            )));
+            return;
+        };
+        let timings = models.annotate_window(&source, &output, true, start, &*shown, |_, _, _| {});
+        // annotate_window has finished the MP4. Its WebP encode can overlap the ORT
+        // runs that release the arenas. The same lock still serializes all GPU work.
+        let _ = finished.send(timings);
         if let Err(e) = models.release() {
             eprintln!("debug models: {e:#}");
         }
-        timings
     });
-    // A timed-out job keeps its thread (and the models) until it ends; the clip is dropped.
-    let timings = timeout(Duration::from_secs(300), job)
+    let timings = timeout(Duration::from_secs(300), result)
         .await
         .context("in-process debug drawing timed out")?
-        .context("in-process debug drawing panicked")??;
+        .context("in-process debug drawing stopped before finishing the clip")??;
     eprintln!("debug drawing: {timings}");
-    Ok(Source::Debug { start: 0.0 })
+    Ok(match max_fps {
+        // A slower camera keeps its native rate via min(source_fps, fps).
+        Some(fps) => Source::SampledDebug { fps: fps.get() },
+        None => Source::Debug { start: 0.0 },
+    })
 }
 
-fn filter((fps, width, height): (u32, u32, u32)) -> String {
+fn filter((fps, width, height): Rung, trim: &str) -> String {
+    let rate = fps.map_or_else(String::new, |fps| format!("fps='min(source_fps,{fps})',"));
     format!(
-        "fps='min(source_fps,{fps})',scale='min(iw,{width})':'min(ih,{height})':force_original_aspect_ratio=decrease:force_divisible_by=2"
+        "{rate}{trim}scale='min(iw,{width})':'min(ih,{height})':force_original_aspect_ratio=decrease:force_divisible_by=2"
     )
 }
 
@@ -285,8 +331,9 @@ fn filter((fps, width, height): (u32, u32, u32)) -> String {
 fn timeline(
     duration_ms: i64,
     offset: f64,
-    (_, width, height): (u32, u32, u32),
+    (_, width, height): Rung,
     font: Option<&str>,
+    trim: &str,
 ) -> (String, String, String) {
     let total = duration_ms as f64;
     let (bar_w, bar_h) = ((width * 3 / 5) & !1, (height / 90).max(6) & !1);
@@ -310,7 +357,7 @@ fn timeline(
         )
     };
     let bar = format!(
-        "color=c=black@0:s={bar_w}x{bar_h}:r=30,format=rgba,geq=r='{}':g='{}':b='{}':a='255*{inside}*if({tick},1,0.55+0.45*{played})'",
+        "color=c=black@0:s={bar_w}x{bar_h}:r=30,{trim}format=rgba,geq=r='{}':g='{}':b='{}':a='255*{inside}*if({tick},1,0.55+0.45*{played})'",
         channel(96, 74, 251),
         channel(165, 222, 191),
         channel(250, 128, 36),
@@ -340,63 +387,19 @@ const COARSE: [u32; 10] = [50, 60, 70, 75, 80, 84, 88, 92, 96, 100];
 // libwebp effort 0-6: 2 takes about 40% less time than 4 for about 7% more bytes.
 const EFFORT: &str = "2";
 // Keep 1080p while reducing frame rate before trying smaller dimensions.
-const RUNGS: [(u32, u32, u32); 7] = [
+const RUNGS: [Rung; 7] = [
     FULL,
-    (20, 1920, 1080),
-    (16, 1920, 1080),
-    (12, 1920, 1080),
-    (10, 1920, 1080),
-    (10, 1280, 720),
-    (8, 640, 360),
+    (Some(20), 1920, 1080),
+    (Some(16), 1920, 1080),
+    (Some(12), 1920, 1080),
+    (Some(10), 1920, 1080),
+    (Some(10), 1280, 720),
+    (Some(8), 640, 360),
 ];
 // One WebP encoder uses one core, so a clip is encoded as one-second pieces
 // side by side and their frames are joined into a single animation.
 const PIECE_MS: i64 = 1_000;
 static JOBS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(24);
-
-/// One second of animation: the chunks before its frames, and its frames.
-struct Piece {
-    header: Vec<u8>,
-    frames: Vec<u8>,
-}
-
-// Every piece starts on a full opaque frame, so pieces can follow one another.
-fn split(bytes: &[u8]) -> Result<Piece> {
-    ensure!(
-        bytes.get(..4) == Some(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"),
-        "invalid WebP"
-    );
-    let mut offset = 12;
-    while offset + 8 <= bytes.len() {
-        if &bytes[offset..offset + 4] == b"ANMF" {
-            return Ok(Piece {
-                header: bytes[12..offset].to_vec(),
-                frames: bytes[offset..].to_vec(),
-            });
-        }
-        let size = u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into()?) as usize;
-        offset += 8 + size + size % 2;
-    }
-    anyhow::bail!("piece is not an animation")
-}
-
-fn joined_len(pieces: &[Piece]) -> u64 {
-    let frames: usize = pieces.iter().map(|p| p.frames.len()).sum();
-    (12 + pieces.first().map_or(0, |p| p.header.len()) + frames) as u64
-}
-
-fn join(pieces: &[Piece]) -> Vec<u8> {
-    let len = joined_len(pieces) as usize;
-    let mut out = Vec::with_capacity(len);
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&((len - 8) as u32).to_le_bytes());
-    out.extend_from_slice(b"WEBP");
-    out.extend_from_slice(&pieces[0].header);
-    for piece in pieces {
-        out.extend_from_slice(&piece.frames);
-    }
-    out
-}
 
 /// Encode the clip within `limit` bytes. With `fixed_ms` unset, the clip is
 /// first made as long as the footage allows while full size and frame rate
@@ -410,24 +413,96 @@ pub async fn encode(
     fixed_ms: Option<i64>,
     encoders: &tokio::sync::Semaphore,
 ) -> Result<(Vec<u8>, i64)> {
+    encode_with_hint(clip, source, limit, floor, fixed_ms, false, encoders, None).await
+}
+
+/// Publish the base duration before retrying lower qualities, so the debug
+/// encoder can work alongside those retries.
+pub async fn encode_reaction(
+    clip: &Clip,
+    limit: u64,
+    floor: u32,
+    shown: &Shown,
+    encoders: &tokio::sync::Semaphore,
+) -> Result<Vec<u8>> {
+    let (bytes, ms) = encode_with_hint(
+        clip,
+        Source::Segments,
+        limit,
+        floor,
+        None,
+        false,
+        encoders,
+        Some(shown),
+    )
+    .await?;
+    shown.select(ms, Some(bytes.len()));
+    Ok(bytes)
+}
+
+/// Encode the debug view at the delivered reaction's exact length. When an
+/// extended Q75 reaction nearly fills the budget, its annotated view often
+/// needs Q60. Both encoders can share the first decode, scale and overlay.
+/// Supply the original byte count only for the in-process drawing. External
+/// commands may replace or transform the footage arbitrarily.
+pub async fn encode_debug(
+    clip: &Clip,
+    source: Source,
+    limit: u64,
+    floor: u32,
+    shown_ms: i64,
+    reaction_bytes: Option<usize>,
+    encoders: &tokio::sync::Semaphore,
+) -> Result<(Vec<u8>, i64)> {
+    let try_pair = matches!(source, Source::Debug { .. })
+        && shown_ms > PRE_ROLL_MS + POST_ROLL_MS
+        && floor == 75
+        && reaction_bytes.is_some_and(|bytes| bytes as u64 >= limit - limit / 10);
+    encode_with_hint(
+        clip,
+        source,
+        limit,
+        floor,
+        Some(shown_ms),
+        try_pair,
+        encoders,
+        None,
+    )
+    .await
+}
+
+async fn encode_with_hint(
+    clip: &Clip,
+    source: Source,
+    limit: u64,
+    floor: u32,
+    fixed_ms: Option<i64>,
+    try_pair: bool,
+    encoders: &tokio::sync::Semaphore,
+    selection: Option<&Shown>,
+) -> Result<(Vec<u8>, i64)> {
     let _encoder = encoders.acquire().await?;
-    let (bytes, ms, quality, rung) = match pieced(clip, source, limit, floor, fixed_ms).await {
-        Ok(found) => found,
-        Err(e) => {
-            // e.g. a motionless second that the encoder stores as a still image
-            eprintln!("encoding in pieces failed ({e:#}); encoding in one piece");
-            whole(clip, source, limit, fixed_ms).await?
-        }
-    };
+    let (bytes, ms, quality, rung) =
+        match pieced(clip, source, limit, floor, fixed_ms, try_pair, selection).await {
+            Ok(found) => found,
+            Err(e) => {
+                // e.g. a motionless second that the encoder stores as a still image
+                eprintln!("encoding in pieces failed ({e:#}); encoding in one piece");
+                if let Some(shown) = selection {
+                    shown.set(PRE_ROLL_MS + POST_ROLL_MS);
+                }
+                whole(clip, source, limit, fixed_ms).await?
+            }
+        };
     eprintln!(
         "encoded {} bytes, {ms} ms at quality {quality} with {}",
         bytes.len(),
-        filter(rung)
+        filter(rung, "")
     );
     Ok((bytes, ms))
 }
 
-type Encoded = (Vec<u8>, i64, u32, (u32, u32, u32));
+type Encoded = (Vec<u8>, i64, u32, Rung);
 
 async fn pieced(
     clip: &Clip,
@@ -435,9 +510,12 @@ async fn pieced(
     limit: u64,
     floor: u32,
     fixed_ms: Option<i64>,
+    try_pair: bool,
+    selection: Option<&Shown>,
 ) -> Result<Encoded> {
     let dir = clip.scratch.path();
     let base = (PRE_ROLL_MS + POST_ROLL_MS) / PIECE_MS;
+    let mut base_at_75 = None;
     let count = match fixed_ms {
         Some(ms) => {
             ensure!(ms % PIECE_MS == 0, "clip length is not whole pieces");
@@ -448,20 +526,63 @@ async fn pieced(
             // longest run of them that fits. No length is encoded twice.
             let most = clip.available_ms / PIECE_MS;
             if most > base {
-                let all = pieces(dir, source, source.offset(clip), most, FULL, floor).await?;
+                let first = source.rungs()[0];
+                let mut all = pieces(dir, source, source.offset(clip), most, first, floor).await?;
                 let fits = (base + 1..=most)
                     .rev()
                     .find(|&n| joined_len(&all[..n as usize]) <= limit);
                 if let Some(n) = fits {
-                    return Ok((join(&all[..n as usize]), n * PIECE_MS, floor, FULL));
+                    return Ok((join(&all[..n as usize]), n * PIECE_MS, floor, first));
                 }
+                // Segment encodes have no duration-dependent timeline overlay.
+                if floor == 75 && matches!(source, Source::Segments) {
+                    all.truncate(base as usize);
+                    base_at_75 = Some(all);
+                }
+            }
+            if let Some(shown) = selection {
+                shown.set(base * PIECE_MS);
             }
             base
         }
     };
-    for rung in RUNGS {
-        if let Some((quality, all)) =
-            fit(dir, source, source.offset(clip), count, rung, limit).await?
+    for (i, rung) in source.rungs().into_iter().enumerate() {
+        // Sampled clips have more bytes per frame. Accept Q84 immediately if
+        // it fits, and use the measured size to pick a lower quality otherwise.
+        let probe_quality = if matches!(source, Source::SampledDebug { .. }) && i == 0 {
+            84
+        } else {
+            75
+        };
+        let offset = source.offset(clip);
+        let mut companion = None;
+        let measured = match base_at_75.take() {
+            Some(all) => all, // first rung is FULL
+            None if try_pair && i == 0 && probe_quality == 75 => {
+                match piece_qualities(dir, source, offset, count, rung, [75, 60]).await {
+                    Ok([primary, second]) => {
+                        companion = Some(second);
+                        primary
+                    }
+                    Err(e) => {
+                        eprintln!("paired debug encode failed ({e:#}), retrying Q75 alone");
+                        pieces(dir, source, offset, count, rung, 75).await?
+                    }
+                }
+            }
+            None => pieces(dir, source, offset, count, rung, probe_quality).await?,
+        };
+        if let Some((quality, all)) = fit(
+            dir,
+            source,
+            offset,
+            measured,
+            probe_quality,
+            companion,
+            rung,
+            limit,
+        )
+        .await?
         {
             return Ok((join(&all), count * PIECE_MS, quality, rung));
         }
@@ -490,30 +611,51 @@ async fn fit(
     dir: &Path,
     source: Source,
     offset: f64,
-    count: i64,
-    rung: (u32, u32, u32),
+    measured: Vec<Piece>,
+    probe_quality: u32,
+    mut companion: Option<Vec<Piece>>,
+    rung: Rung,
     limit: u64,
 ) -> Result<Option<(u32, Vec<Piece>)>> {
-    let measured = pieces(dir, source, offset, count, rung, 75).await?;
+    let count = measured.len() as i64;
     let size = joined_len(&measured) as f64;
     let fits = size <= limit as f64;
+    if probe_quality == 84 && fits {
+        return Ok(Some((84, measured)));
+    }
+    let probe_ratio = SIZES
+        .iter()
+        .find(|(q, _)| *q == probe_quality)
+        .context("unknown probe quality")?
+        .1;
+    let size_at_75 = size / probe_ratio;
     // Qualities worth trying, best first: those predicted to fit, with a margin.
     let mut tries: Vec<u32> = SIZES
         .iter()
         .rev()
-        .filter(|(q, ratio)| *q != 75 && (*q > 75) == fits && size * ratio <= limit as f64 * 0.97)
+        .filter(|(q, ratio)| {
+            *q != probe_quality
+                && (*q > probe_quality) == fits
+                && size_at_75 * ratio <= limit as f64 * 0.97
+        })
         .map(|(q, _)| *q)
         .collect();
-    if !fits && tries.is_empty() && size * SIZES[0].1 <= limit as f64 * 1.08 {
+    if !fits && tries.is_empty() && size_at_75 * SIZES[0].1 <= limit as f64 * 1.08 {
         tries.push(SIZES[0].0); // a near miss on the prediction is worth one try
     }
     for quality in tries {
-        let all = pieces(dir, source, offset, count, rung, quality).await?;
+        let all = if quality == 60
+            && let Some(ready) = companion.take()
+        {
+            ready
+        } else {
+            pieces(dir, source, offset, count, rung, quality).await?
+        };
         if joined_len(&all) <= limit {
             return Ok(Some((quality, all)));
         }
     }
-    Ok(fits.then_some((75, measured)))
+    Ok(fits.then_some((probe_quality, measured)))
 }
 
 // The first `count` seconds of the clip, each encoded on its own.
@@ -522,22 +664,53 @@ async fn pieces(
     source: Source,
     offset: f64,
     count: i64,
-    rung: (u32, u32, u32),
+    rung: Rung,
     quality: u32,
 ) -> Result<Vec<Piece>> {
-    let jobs: Vec<_> = (0..count)
-        .map(|i| {
-            let dir = dir.to_owned();
-            tokio::spawn(async move {
-                let window = (i * PIECE_MS, PIECE_MS);
-                let total = count * PIECE_MS;
-                split(&render(&dir, source, offset, total, window, rung, quality).await?)
-            })
-        })
-        .collect();
-    let mut all = Vec::with_capacity(jobs.len());
-    for job in jobs {
-        all.push(job.await??);
+    let [all] = piece_qualities(dir, source, offset, count, rung, [quality]).await?;
+    Ok(all)
+}
+
+async fn piece_qualities<const N: usize>(
+    dir: &Path,
+    source: Source,
+    offset: f64,
+    count: i64,
+    rung: Rung,
+    qualities: [u32; N],
+) -> Result<[Vec<Piece>; N]> {
+    let mut jobs = tokio::task::JoinSet::new();
+    for i in 0..count {
+        let dir = dir.to_owned();
+        jobs.spawn(async move {
+            let window = (i * PIECE_MS, PIECE_MS);
+            let bytes = render(
+                &dir,
+                source,
+                offset,
+                count * PIECE_MS,
+                window,
+                rung,
+                qualities,
+            )
+            .await?;
+            let pieces = bytes
+                .iter()
+                .map(|webp| split(webp))
+                .collect::<Result<Vec<_>>>()?;
+            anyhow::Ok((i, pieces))
+        });
+    }
+    let mut ordered = Vec::with_capacity(count as usize);
+    while let Some(job) = jobs.join_next().await {
+        ordered.push(job??);
+    }
+    ordered.sort_unstable_by_key(|(i, _)| *i);
+    let mut all = std::array::from_fn(|_| Vec::with_capacity(ordered.len()));
+    for (_, pieces) in ordered {
+        for (list, piece) in all.iter_mut().zip(pieces) {
+            list.push(piece);
+        }
     }
     Ok(all)
 }
@@ -546,13 +719,15 @@ async fn pieces(
 async fn whole(clip: &Clip, source: Source, limit: u64, fixed_ms: Option<i64>) -> Result<Encoded> {
     let dir = clip.scratch.path();
     let ms = fixed_ms.unwrap_or(PRE_ROLL_MS + POST_ROLL_MS);
-    for rung in RUNGS {
+    for rung in source.rungs() {
         let jobs: Vec<_> = COARSE
             .iter()
             .map(|&quality| {
                 let (dir, offset) = (dir.to_owned(), source.offset(clip));
                 tokio::spawn(async move {
-                    render(&dir, source, offset, ms, (0, ms), rung, quality).await
+                    let [bytes] =
+                        render(&dir, source, offset, ms, (0, ms), rung, [quality]).await?;
+                    anyhow::Ok(bytes)
                 })
             })
             .collect();
@@ -571,69 +746,132 @@ async fn whole(clip: &Clip, source: Source, limit: u64, fixed_ms: Option<i64>) -
 }
 
 // Encode `window` (start and length, ms into the shown clip of `total_ms`).
-async fn render(
+async fn render<const N: usize>(
     clip: &Path,
     source: Source,
     offset: f64,
     total_ms: i64,
     (from_ms, len_ms): (i64, i64),
-    rung: (u32, u32, u32),
-    quality: u32,
-) -> Result<Vec<u8>> {
-    let name = format!(
-        "emma-{}-{}-{quality}-{from_ms}-{len_ms}.webp",
-        rung.0, rung.2
-    );
-    let filter = filter(rung);
+    rung: Rung,
+    qualities: [u32; N],
+) -> Result<[Vec<u8>; N]> {
+    // Output seeking preserves the camera's frame grid. Drop the unused prefix
+    // after fps, before scaling or painting it. Keep an extra second for output
+    // timestamp rounding and for framesync to align the 30 Hz overlay.
+    let start = offset + from_ms as f64 / 1000.0;
+    let trim = if start > 1.0 {
+        format!("trim=start={:.3},", start - 1.0)
+    } else {
+        String::new()
+    };
+    let filter = filter(rung, &trim);
     let graph = match source {
         Source::Segments => format!("[0:v]{filter}[out]"),
-        Source::Debug { .. } => {
+        Source::Debug { .. } | Source::SampledDebug { .. } => {
             let font = std::env::var("EMMA_DEBUG_FONT").ok();
-            let (labels, bar, overlay) = timeline(total_ms, offset, rung, font.as_deref());
+            let (labels, bar, overlay) = timeline(total_ms, offset, rung, font.as_deref(), &trim);
             format!("[0:v]{filter}{labels}[main];{bar}[bar];[main][bar]{overlay}[out]")
         }
     };
-    let _job = JOBS.acquire().await?;
-    let status = timeout(
-        Duration::from_secs(180),
-        Command::new("ffmpeg")
-            .kill_on_drop(true)
-            .current_dir(clip)
-            .args(["-nostdin", "-v", "error", "-y"])
-            .args(source.input())
-            .args([
-                "-ss",
-                &format!("{:.3}", offset + from_ms as f64 / 1000.0),
-                "-t",
-                &format!("{:.3}", len_ms as f64 / 1000.0),
-                "-an",
-                "-filter_complex",
-                &graph,
-                "-map",
-                "[out]",
-                "-c:v",
-                "libwebp_anim",
-                "-quality",
-                &quality.to_string(),
-                "-compression_level",
-                EFFORT,
-                "-loop",
-                "0",
-                &name,
-            ])
-            .status(),
-    )
-    .await??;
+    let mut cmd = Command::new("ffmpeg");
+    cmd.kill_on_drop(true)
+        .current_dir(clip)
+        .args(["-nostdin", "-v", "error", "-y"])
+        .args(["-threads", "2", "-filter_complex_threads", "2"])
+        .args(source.input());
+    let labels = std::array::from_fn::<_, N, _>(|i| {
+        if N == 1 {
+            "[out]".into()
+        } else {
+            format!("[webp{i}]")
+        }
+    });
+    let graph = if N == 1 {
+        graph
+    } else {
+        format!("{graph};[out]split={N}{}", labels.concat())
+    };
+    cmd.args(["-filter_complex", &graph]);
+    let view = match source {
+        Source::Segments => "plain",
+        Source::Debug { .. } | Source::SampledDebug { .. } => "debug",
+    };
+    let names = qualities.map(|q| {
+        format!(
+            "emma-{view}-{}-{}-{q}-{from_ms}-{len_ms}-{N}.webp",
+            rung.0.unwrap_or(0),
+            rung.2
+        )
+    });
+    for ((quality, label), name) in qualities.iter().zip(labels).zip(&names) {
+        cmd.args([
+            "-ss",
+            &format!("{start:.3}"),
+            "-t",
+            &format!("{:.3}", len_ms as f64 / 1000.0),
+            "-an",
+            "-map",
+            &label,
+            "-c:v",
+            "libwebp_anim",
+            "-quality",
+            &quality.to_string(),
+            "-compression_level",
+            EFFORT,
+            "-loop",
+            "0",
+            name,
+        ]);
+    }
+    let _job = JOBS.acquire_many(N as u32).await?;
+    let status = timeout(Duration::from_secs(180), cmd.status()).await??;
     ensure!(status.success(), "ffmpeg encode failed");
-    let mut bytes = fs::read(clip.join(&name)).await?;
-    fs::remove_file(clip.join(&name)).await?;
-    finish_animation(&mut bytes, len_ms)?;
-    Ok(bytes)
+    let mut outputs = std::array::from_fn(|_| Vec::new());
+    for (name, output) in names.iter().zip(&mut outputs) {
+        let path = clip.join(name);
+        *output = fs::read(&path).await?;
+        fs::remove_file(path).await?;
+        finish_animation(output, len_ms)?;
+    }
+    Ok(outputs)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sampled_debug_keeps_its_rate_at_every_resolution() {
+        for fps in [4, 12, 30] {
+            assert_eq!(
+                Source::SampledDebug { fps }.rungs(),
+                [
+                    (Some(fps), 1920, 1080),
+                    (Some(fps), 1280, 720),
+                    (Some(fps), 640, 360)
+                ]
+            );
+        }
+        assert_eq!(Source::Segments.rungs(), RUNGS);
+    }
+
+    #[tokio::test]
+    async fn detector_waits_for_selected_window() {
+        use emmanet_rt::pipeline::VideoWindow;
+        let clip = Clip {
+            scratch: tempfile::tempdir().unwrap(),
+            offset: 0.0,
+            available_ms: 9_000,
+        };
+        let window = Shown::with_max_fps(&clip, std::num::NonZeroU32::new(4));
+        assert_eq!(window.max_fps().unwrap().get(), 4);
+        assert_eq!(window.seconds(), 9.0);
+        assert_eq!(window.final_seconds(), None);
+        window.set(7_000);
+        assert_eq!(window.selected().await, (7_000, None));
+        assert_eq!(window.seconds(), 7.0);
+        assert_eq!(window.final_seconds(), Some(7.0));
+    }
+
     #[test]
     fn window_crosses_segments() {
         let mut s = String::new();
@@ -667,32 +905,7 @@ mod tests {
         assert_eq!(coverage(&gap, 3500, 30_000).unwrap().2, 8_000);
         assert!(coverage(&s, 13_000, 30_000).is_err());
     }
-    #[test]
-    fn pieces_join_into_one_animation() {
-        let chunk = |tag: &[u8; 4], body: &[u8]| {
-            let mut c = tag.to_vec();
-            c.extend_from_slice(&(body.len() as u32).to_le_bytes());
-            c.extend_from_slice(body);
-            c.extend(std::iter::repeat_n(0, body.len() % 2));
-            c
-        };
-        let file = |frames: &[&[u8]]| {
-            let mut body = b"WEBP".to_vec();
-            body.extend(chunk(b"VP8X", &[0x02; 10]));
-            body.extend(chunk(b"ANIM", &[0; 6]));
-            for f in frames {
-                body.extend(chunk(b"ANMF", f));
-            }
-            let mut out = b"RIFF".to_vec();
-            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
-            out.extend(body);
-            out
-        };
-        let (a, b) = (file(&[&[1; 17], &[2; 20]]), file(&[&[3; 19]]));
-        let parts = [split(&a).unwrap(), split(&b).unwrap()];
-        let joined = join(&parts);
-        assert_eq!(joined, file(&[&[1; 17], &[2; 20], &[3; 19]]));
-        assert_eq!(joined_len(&parts), joined.len() as u64);
-        assert!(split(&file(&[])).is_err());
-    }
 }
+
+#[cfg(test)]
+mod tagged_tests;

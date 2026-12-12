@@ -244,12 +244,33 @@ mod generated {
     use super::{AclKind, AttrMeta, DefaultValue, Flags, ValueType, sys};
     include!(concat!(env!("OUT_DIR"), "/meta.rs"));
 }
-pub use generated::{OBJECT_TYPES, UNMAPPED_ATTR_ENUMS, attributes, stat_ids};
+pub use generated::{OBJECT_TYPES, UNMAPPED_ATTR_ENUMS, stat_ids};
 
-/// The metadata of attribute `id` of `object_type`.
+// Computed at compile time for each table. A gap, alias or out-of-order id ends the prefix.
+const fn dense_prefix(mut attrs: &[AttrMeta]) -> usize {
+    let mut index = 0;
+    while let [first, rest @ ..] = attrs {
+        if first.id as usize != index {
+            break;
+        }
+        index += 1;
+        attrs = rest;
+    }
+    index
+}
+
+/// The attributes of an object type, in header order.
+pub fn attributes(object_type: sys::sai_object_type_t) -> &'static [AttrMeta] {
+    generated::attr_table(object_type).0
+}
+
+/// The metadata of attribute `id` of `object_type`, taking the first header entry for aliases.
 pub fn attribute(object_type: sys::sai_object_type_t, id: sys::sai_attr_id_t) -> Option<&'static AttrMeta> {
-    // Linear: the tables are short and a few headers carry alias enumerators (same id twice).
-    attributes(object_type).iter().find(|a| a.id == id)
+    let (table, prefix) = generated::attr_table(object_type);
+    if (id as usize) < prefix {
+        return table.get(id as usize);
+    }
+    table.get(prefix..)?.iter().find(|a| a.id == id)
 }
 
 /// The header's name of an object type.
@@ -266,6 +287,12 @@ mod tests {
         for (ot, _) in OBJECT_TYPES {
             for a in attributes(ot) {
                 let found = attribute(ot, a.id).unwrap();
+                let first = attributes(ot).iter().find(|entry| entry.id == a.id).unwrap();
+                assert!(
+                    std::ptr::eq(found, first),
+                    "lookup changed the first entry for {}",
+                    a.name
+                );
                 assert_eq!((found.object_type, found.id), (ot, a.id));
                 assert_eq!(found.value_type, a.value_type, "{} vs {}", found.name, a.name);
             }

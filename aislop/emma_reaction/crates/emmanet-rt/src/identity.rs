@@ -77,6 +77,7 @@ mod tests {
             std: [0.229, 0.224, 0.225],
             threshold: 0.5,
             unsure: 0.35,
+            mirror_margin: None,
             score_decimals: 4,
         };
         let (mut a, mut b) = (vec![], vec![]);

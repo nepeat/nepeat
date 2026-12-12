@@ -351,7 +351,7 @@ pub fn match_all(items: &[Item]) -> Result<Matched> {
     Ok(Matched { tps, confs, pcls })
 }
 
-fn count_gt(items: &[&Item]) -> [usize; 2] {
+fn count_gt<'a>(items: impl IntoIterator<Item = &'a Item>) -> [usize; 2] {
     let mut n = [0usize; 2];
     for it in items {
         for &c in &it.gt_cls {
@@ -440,8 +440,7 @@ pub fn evaluate(items: &[Item], m: &Matched, conf: f64, imgsz: usize) -> Map<Str
     rep.insert("n_images".into(), json!(items.len()));
     rep.insert("conf".into(), json!(conf));
     rep.insert("imgsz".into(), json!(imgsz));
-    let all: Vec<&Item> = items.iter().collect();
-    let n_gt = count_gt(&all);
+    let n_gt = count_gt(items);
     let tp: Vec<[bool; 10]> = m.tps.concat();
     let cf: Vec<f64> = m.confs.concat();
     let pc: Vec<usize> = m.pcls.concat();
@@ -453,25 +452,47 @@ pub fn evaluate(items: &[Item], m: &Matched, conf: f64, imgsz: usize) -> Map<Str
     let mut by_src = Map::new();
     for k in &uniq {
         let idx: Vec<usize> = (0..items.len()).filter(|&i| &keys[i] == k).collect();
-        let sub: Vec<&Item> = idx.iter().map(|&i| &items[i]).collect();
         let mut t = ap_table(
             &gather(&m.tps, &idx),
             &gather(&m.confs, &idx),
             &gather(&m.pcls, &idx),
-            &count_gt(&sub),
+            &count_gt(idx.iter().map(|&i| &items[i])),
         );
         t.insert("images".into(), json!(idx.len()));
         by_src.insert(k.clone(), Value::Object(t));
     }
     rep.insert("map_by_source".into(), Value::Object(by_src));
+    rep.extend(metrics_at_conf(items, m, conf, imgsz, n_gt));
+    rep
+}
+
+// Average precision integrates over the confidence curve. Only the metrics
+// below depend on the selected threshold and need repeating in a sweep.
+fn metrics_at_conf(
+    items: &[Item],
+    m: &Matched,
+    conf: f64,
+    imgsz: usize,
+    n_gt: [usize; 2],
+) -> Map<String, Value> {
+    let mut rep = Map::new();
     // P/R per class at conf, IoU 0.5
     let mut pr = Map::new();
     for (c, name) in DET_NAMES.iter().enumerate() {
-        let sel: Vec<usize> = (0..pc.len())
-            .filter(|&i| pc[i] == c && cf[i] >= conf)
-            .collect();
-        let npred = sel.len();
-        let ntp = sel.iter().filter(|&&i| tp[i][0]).count();
+        let mut npred = 0usize;
+        let mut ntp = 0usize;
+        for ((&class, &score), tp) in m
+            .pcls
+            .iter()
+            .flatten()
+            .zip(m.confs.iter().flatten())
+            .zip(m.tps.iter().flatten())
+        {
+            if class == c && score >= conf {
+                npred += 1;
+                ntp += usize::from(tp[0]);
+            }
+        }
         pr.insert(
             (*name).into(),
             json!({"P": ntp as f64 / npred.max(1) as f64, "R": ntp as f64 / n_gt[c].max(1) as f64,
@@ -680,10 +701,11 @@ pub const SWEEP_GRID: [f64; 10] = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0
 
 /// eval_det.sweep
 pub fn sweep(items: &[Item], m: &Matched, imgsz: usize) -> Vec<Value> {
+    let n_gt = count_gt(items);
     SWEEP_GRID
         .iter()
         .map(|&c| {
-            let r = Value::Object(evaluate(items, m, c, imgsz));
+            let r = Value::Object(metrics_at_conf(items, m, c, imgsz, n_gt));
             let (p, rc) = (
                 num(&r, &["pr_at_conf", "cat", "P"]),
                 num(&r, &["pr_at_conf", "cat", "R"]),

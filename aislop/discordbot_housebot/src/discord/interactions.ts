@@ -1,3 +1,4 @@
+import { isCloseReason } from '../listing/format';
 import { parseSnapshot, type PropertyRow, type Repo } from '../db/repo';
 import { formatError } from '../http';
 import type { HouseService } from '../service/house';
@@ -170,7 +171,7 @@ export async function handleInteraction(
           const row = threadId ? await deps.repo.getByThreadId(threadId) : null;
           if (!row) return propertyMissingText(null);
           const reason = options.get('reason') ?? null;
-          if (reason && !['not_interested', 'bad', 'purchased'].includes(reason)) {
+          if (reason && !isCloseReason(reason)) {
             return 'unknown reason — use not_interested, bad, or purchased.';
           }
           const r = await deps.service.close(row, reason);

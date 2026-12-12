@@ -1,0 +1,92 @@
+path	source	member	offset_in_source_bytes	length_bytes	sha256	container
+quad-camera/11.27.1.8/S01830_boot.bin.wrapper	11.27.1.8/pyramid.pkg	S01830_boot.bin.wrapper	71168512	4760	51f5f4ad91fd0c5cb7b94a12a1459bb0df20e49707884f0736fa0a45f4f6e3d2	
+quad-camera/11.27.1.8/S01830.bin.wrapper	11.27.1.8/pyramid.pkg	S01830.bin.wrapper	71173632	86253	fd89220ab7a700c61847e6069c8c13af54358d069fe068a0309a486fe481d887	
+quad-camera/11.27.1.8/s01826fpgaconfig.rbf	11.27.1.8/pyramid.pkg	s01826fpgaconfig.rbf	71260160	32116044	3858dc676061218c0675d04857fdcda7ee652278e6e2029bb5c1fda9416591c1	
+quad-camera/11.27.1.8/dtb.bin	11.27.1.8/pyramid.pkg	dtb.bin	103376384	61214	0c553bc8fed31091f419240b86d3c7101969a9d4da00c5affb3b7ded31073224	
+quad-camera/11.27.1.8/kernel	11.27.1.8/pyramid.pkg	kernel	103437824	4571520	c9530c0ede5bd63d92f15ad64e2c12ec2fe5a54f99ff87ee8471fe399d52a2aa	
+quad-camera/11.27.1.8/u-boot-dtb.bin	11.27.1.8/pyramid.pkg	u-boot-dtb.bin	108009472	146568	7e979c16871ee47184087f75778e821fc503d6793c5ec95a47e92f35265fddd9	
+quad-camera/11.27.1.8/preloader.img	11.27.1.8/pyramid.pkg	preloader.img	108156416	1048576	34fd14a2087a2ea425f033daba023e70789076c9cf970b11f328082d8cc3fbd8	
+quad-camera/27.0.1.3/S01830_boot.bin.wrapper	27.0.1.3/pyramid.pkg	S01830_boot.bin.wrapper	87878656	4760	51f5f4ad91fd0c5cb7b94a12a1459bb0df20e49707884f0736fa0a45f4f6e3d2	
+quad-camera/27.0.1.3/S01830.bin.wrapper	27.0.1.3/pyramid.pkg	S01830.bin.wrapper	87883776	86253	fd89220ab7a700c61847e6069c8c13af54358d069fe068a0309a486fe481d887	
+quad-camera/27.0.1.3/s01826fpgaconfig.rbf	27.0.1.3/pyramid.pkg	s01826fpgaconfig.rbf	87970304	32116044	90e88bfb42646b4e27250959333beb4bb0dfe9e31e1057033b53e215525d3983	
+quad-camera/27.0.1.3/dtb.bin	27.0.1.3/pyramid.pkg	dtb.bin	120086528	61353	d3c21c28b6c9e3c6c7cfa93490826724c8b927389374da15d07d5babcbf12e2f	
+quad-camera/27.0.1.3/kernel	27.0.1.3/pyramid.pkg	kernel	120147968	4574400	eb81a6ddd6ff157c401c60a2a3c0ad26dcef4b77104fe165846491f3117b7812	
+quad-camera/27.0.1.3/u-boot-dtb.bin	27.0.1.3/pyramid.pkg	u-boot-dtb.bin	124722688	146568	7e979c16871ee47184087f75778e821fc503d6793c5ec95a47e92f35265fddd9	
+quad-camera/27.0.1.3/preloader.img	27.0.1.3/pyramid.pkg	preloader.img	124869632	1048576	34fd14a2087a2ea425f033daba023e70789076c9cf970b11f328082d8cc3fbd8	
+room-kit/11.27.1.8/boot/fpga/manifest	11.27.1.8/sunrise.pkg	boot.pkg/fpga/manifest	172614935	1560	8305c32d3951e9c0545694f6f24c0c0f7a61783ff3106d3d6968077f83636c3d	
+room-kit/11.27.1.8/boot/fpga/s01825_rev_d_full.rbf.wrapper.gz	11.27.1.8/sunrise.pkg	boot.pkg/fpga/s01825_rev_d_full.rbf.wrapper.gz	178833175	2742238	82044dc79cbb7f1be293756b65942b8a2b5c5d39a25e0b491cf66113e33125c4	
+room-kit/11.27.1.8/boot/dtb/manifest	11.27.1.8/sunrise.pkg	boot.pkg/dtb/manifest	181575447	2176	d8313b04b6957591e61a79c808fc2f235fff3326f136baadfe1e62ca76c8a8a3	
+room-kit/11.27.1.8/boot/initramfs	11.27.1.8/sunrise.pkg	boot.pkg/initramfs	181578007	3921760	9ec8794af12f58aff759f6ed334914be7eedc5de355485c51391388a573053c3	
+room-kit/11.27.1.8/boot/kernel	11.27.1.8/sunrise.pkg	boot.pkg/kernel	185499927	36670472	b77f07edb85016d8a6e245005d1829b2d3341ce8f3118ea5d97d00768e717247	
+room-kit/11.27.1.8/boot/dtb/hopen-rev-i.dtb	11.27.1.8/sunrise.pkg	boot.pkg/dtb/hopen-rev-i.dtb	224757015	437631	07160caa7dd17a7d735f4b3bea56ee53e3baf99632a9fd5339cf51ad816c46f3	
+room-kit/11.27.1.8/boot/dtb/hopen-rev-g.dtb	11.27.1.8/sunrise.pkg	boot.pkg/dtb/hopen-rev-g.dtb	225194775	437507	28ce0699a87c3961468d8acca773928fee8cfc638a2c8c803df91e6a2a276b42	
+room-kit/11.27.1.8/boot/dtb/hopen-rev-c.dtb	11.27.1.8/sunrise.pkg	boot.pkg/dtb/hopen-rev-c.dtb	225632535	437551	6c1b8968c9c83c07ed0d53e0f97c80303dc924fcfa013f04dcc903bff9e683fe	
+room-kit/11.27.1.8/boot/warmboot	11.27.1.8/sunrise.pkg	boot.pkg/warmboot	228535063	3952	7ebbb88d97afa8e898d6d3ba0a69483b7aec944fc96db5bdfbf1dee7647ce6db	
+room-kit/11.27.1.8/boot/warmboot_unsigned	11.27.1.8/sunrise.pkg	boot.pkg/warmboot_unsigned	228539159	3952	494e1a84e99170dd3f48e3af0de4710d61dc67e7cbe4fa70ea6d3dfc190d7a46	
+room-kit/11.27.1.8/boot/tos	11.27.1.8/sunrise.pkg	boot.pkg/tos	228543255	3392704	c33c050cf718b579d3bcb87a7cfc6153c5e542f414b9aea6c4991c16ce45ec87	
+room-kit/11.27.1.8/boot/tos_unsigned	11.27.1.8/sunrise.pkg	boot.pkg/tos_unsigned	231936279	3392464	0dff525456abc241f18cbc8cc6c835179db5c2605815d10d096516697d7d0500	
+room-kit/11.27.1.8/boot/nvtboot_cpu	11.27.1.8/sunrise.pkg	boot.pkg/nvtboot_cpu	235328791	78448	ceb52eeabad41cc7279f14855fee7bc03fcb16e219370f14f21381746a0b71a5	
+room-kit/11.27.1.8/boot/nvtboot	11.27.1.8/sunrise.pkg	boot.pkg/nvtboot	235407639	139008	4275e879caeb736183a7278965c679be61af339016afb6961c20bced0ac96e31	
+room-kit/11.27.1.8/boot/cboot	11.27.1.8/sunrise.pkg	boot.pkg/cboot	235546903	345648	9a9b27d229944e3eb8dd3ed359afb359f90ff452b22a7526ae8ac1cfb432a45b	
+room-kit/11.27.1.8/boot/bpmp	11.27.1.8/sunrise.pkg	boot.pkg/bpmp	235893015	3376	be70adc7c6fb9a6ed95f3f9a60824b75e83e4ed607cff2cfdbb58e766b46e678	
+room-kit/11.27.1.8/boot/bpmp_unsigned	11.27.1.8/sunrise.pkg	boot.pkg/bpmp_unsigned	235896599	3376	7eda6e38d25a3e3da674726bec5bbbe200650dbdda3e00f10352c4ee957b5ce5	
+room-kit/11.27.1.8/boot/bct_unsigned	11.27.1.8/sunrise.pkg	boot.pkg/bct_unsigned	235900183	10240	2c941c60116e85088c3d4ef8d96919b627929f995f9868f9751aa39ee3e40dbe	
+room-kit/11.27.1.8/boot/bct_signed	11.27.1.8/sunrise.pkg	boot.pkg/bct_signed	235910423	10240	ef1fef359e2b11331fb0223ec1f4f43fcd415e1e8613c80407dcc5b42230b9d3	
+room-kit/11.27.1.8/S01827.bin.wrapper	11.27.1.8/sunrise.pkg	S01827.bin.wrapper	235920663	67185	38e574560ea9bfe0482ebd3dec31fbdc232a3bac39908b0e8e832ae98f10e786	
+room-kit/11.27.1.8/rootfs/lib/firmware/adsp.elf	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/adsp.elf		160424	8a73794ef832d50ab80d407a18a3dd3421c9c5f4571eb45426c3a767fc9b5cf1	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/bcm4354.hcd	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/bcm4354.hcd		64394	c520d655350e71e0340295399912a37839e9fda1751ad97c58fbe1156aba2fac	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/brcm/fw_bcmdhd.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/brcm/fw_bcmdhd.bin		640942	be4f0a558fb96e45f8d9ae32fa139af6a2053e0cb62869f4b5088840c083e9be	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/brcm/nvram.txt	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/brcm/nvram.txt		3251	54b63867f6f49ca6df2700e1bd602a7e5d4778a90a05f6e895dc63d6b47fedb8	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/cc_hopen	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/cc_hopen		620	023799e187d2d27994290483bb976419c000c357b73828f4aa34795be2fb0e4e	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/cyfmac4354-sdio.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/cyfmac4354-sdio.bin		626362	8c86f637515dcb4abf6cf76bf4499a955022806de009cd6cefafbfddb0bf5c11	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/cyfmac4354-sdio.txt	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/cyfmac4354-sdio.txt		3088	40a99a304d7c57b96636097fd87abe57d30848c75df12d612f2219f148835b8f	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/hopen-cyfmac4354-sdio.clm_blob	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/hopen-cyfmac4354-sdio.clm_blob		3131	372030771812a153a67b492c048db5aa3711a863605625b830d1567d08cb844a	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/s01825_rev_d_full.core.rbf.wrapper.gz	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/s01825_rev_d_full.core.rbf.wrapper.gz		2710215	229acb0e4f1ae88bfcadac1de5d3d32f132111008425409f344f513e29fda88e	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/s01825_rev_d_full.periph.rbf.wrapper.gz	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/s01825_rev_d_full.periph.rbf.wrapper.gz		30389	9c25942f5e6b183051797d26423610c6d7465c5923d5aa083583edf4180157b1	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/NETB_img.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/NETB_img.bin		70502	5b285e5de99b935c2619e54b1656b8a2f271ba845e80952faadfd09960d6eea3	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/fecs.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/fecs.bin		528	6b5a3ce1f2fd1381b8aed500e0d034561a8b3054e7702e8447e12fcde7978253	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/fecs_sig.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/fecs_sig.bin		108	0cca8b6fb18bdc660ad65970f54ec9dd5c51ae9d9ab68244b1c4dc017f6248fc	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/gpccs.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/gpccs.bin		528	97bda367d2b2cffa98b8084dae7803233474e439d1bdf6edc4029b405695f7ba	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/gpmu_ucode.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/gpmu_ucode.bin		48524	83df949177f63e4560f2c50a5fc0affbc6e364d075ae5647946199acf7579d58	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/gpmu_ucode_desc.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/gpmu_ucode_desc.bin		652	e76b29528f63ab09ce85e91767c8a3fa5dc6a4704c7ca0efb1faf095f1faf76b	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/gpmu_ucode_image.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/gpmu_ucode_image.bin		47872	1e14af6fb9760cfb37c95199bbbb2c01f51ba1ad6b56104a27beac137368e699	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/gpu2cde.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/gpu2cde.bin		28308	fb8d5b8ca92c85316e1b64f244714e0b14412cda3925b4c229d094fa6b8798ce	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/nv_acr_ucode_prod.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/nv_acr_ucode_prod.bin		19200	594a6ceed45aefd6c92b9e9089bae2bcee8db5730fa9cffaebe443eb8655a772	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/nvhost_nvdec020_ns.fw	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/nvhost_nvdec020_ns.fw		128000	7b5ac5ad66dad47e77f2a056991e422dd2630fa17e0a57a5874af492efa0f909	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/nvhost_nvenc050.fw	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/nvhost_nvenc050.fw		121088	c583def0cd3cf99c0948ff719276ef9c8d156e7c71f212a0e575c525614e6700	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/nvhost_nvjpg010.fw	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/nvhost_nvjpg010.fw		16640	85bec091379f6bfd5873e9b657396065024e39b11e72c6f7f86e49a30aa830fe	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/nvhost_tsec.fw	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/nvhost_tsec.fw		73472	920a587a35d566c6cce25ca97f4c76dd407b0510d1d33a15fcd0fe30f2b394b0	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/pmu_bl.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/pmu_bl.bin		1280	364cf184d6f3ae0130ae449748e688d76bba3e33de2704ca536a5144751f12e1	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/pmu_sig.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/pmu_sig.bin		76	de3aab7bf47484ce8b8cf4f66de551e43f06d8f3db177bf9e5aaf1b653a5c132	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x/vic04_ucode.bin	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x/vic04_ucode.bin		16640	01ab2263d3ca54ce6abd425d0df8bedf3a33a59bfc51f9bec1d67207e74867f9	SquashFS at 235987848
+room-kit/11.27.1.8/rootfs/lib/firmware/tegra21x_xusb_firmware	11.27.1.8/sunrise.pkg	rootfs/lib/firmware/tegra21x_xusb_firmware		126464	941873a6a70993b5c40a608cedc4608c281458c11949092d4bce125b96a92025	SquashFS at 235987848
+room-kit/ce9.7.0-archive/boot/fpga/manifest	upgrade.zip!sunrise.pkg	boot.pkg/fpga/manifest	179365165	1264	a62864847ad75682d44f17d18f95c0d7ad5ddb88dad38222ac54c24e38664159	
+room-kit/ce9.7.0-archive/boot/fpga/s01825_rev_d_full.rbf.wrapper.gz	upgrade.zip!sunrise.pkg	boot.pkg/fpga/s01825_rev_d_full.rbf.wrapper.gz	186051885	2900780	128cf42670e815d27a11831b83f1d42bbac7ad17ffb4cb90720b1ae69b5fa3b9	
+room-kit/ce9.7.0-archive/boot/dtb/hopen-rev-g.dtb	upgrade.zip!sunrise.pkg	boot.pkg/dtb/hopen-rev-g.dtb	191365933	406699	7572931c3fb9103b57de207a0623fc5ab9f00bc1fe6d6d78ad26e9fd0f628683	
+room-kit/ce9.7.0-archive/boot/dtb/hopen-rev-c.dtb	upgrade.zip!sunrise.pkg	boot.pkg/dtb/hopen-rev-c.dtb	191772973	406743	f5e931712881d924f766cd33d098034d8bb037d08f3b3d39f5581ee29f5236d9	
+room-kit/ce9.7.0-archive/boot/initramfs	upgrade.zip!sunrise.pkg	boot.pkg/initramfs	194116909	3389216	60a5e6459aba87a21cf30cda33a985abb79cd7ba6856be013e13ab367e91228b	
+room-kit/ce9.7.0-archive/boot/kernel	upgrade.zip!sunrise.pkg	boot.pkg/kernel	197506349	23450592	b55c63311fee951ce9243b24ef61f21addd83f0e077de02c34338faf0b50d36c	
+room-kit/ce9.7.0-archive/boot/dtb/manifest	upgrade.zip!sunrise.pkg	boot.pkg/dtb/manifest	220956973	2062	596cea37df7c481b26a45760682f458b98c93863a3726ebe2ba7ea2147ced457	
+room-kit/ce9.7.0-archive/boot/tos	upgrade.zip!sunrise.pkg	boot.pkg/tos	220959533	2225008	6d24dd7856f229037da73c887a0bb0cd17ff510ed88d99ad39f6dadeef419db3	
+room-kit/ce9.7.0-archive/boot/tos_unsigned	upgrade.zip!sunrise.pkg	boot.pkg/tos_unsigned	223184685	2224768	f61e34778ea323ba9a4290f3fc0c792f82adcfab8aee1160933c60649f7104a4	
+room-kit/ce9.7.0-archive/boot/nvtboot_cpu	upgrade.zip!sunrise.pkg	boot.pkg/nvtboot_cpu	225409837	63536	2868cc6c8b6f3fa06b1d446a311335dcd7a9f8e9507713e5a0975176e7668799	
+room-kit/ce9.7.0-archive/boot/nvtboot	upgrade.zip!sunrise.pkg	boot.pkg/nvtboot	225473837	88272	d30624079a765b650d275fc4ee919f7300ec4e978484f6e24c34f333f6fa5f8f	
+room-kit/ce9.7.0-archive/boot/cboot	upgrade.zip!sunrise.pkg	boot.pkg/cboot	225562413	348832	e82fb1bd8980fde0d223ddd642d1634ebee1f3e16afdef69b58ff3f320e587eb	
+room-kit/ce9.7.0-archive/boot/bpmp	upgrade.zip!sunrise.pkg	boot.pkg/bpmp	225911597	50832	4940e79cbd19e97bb9e13373efb56accaa76f918153e96fd400d2122c4497a33	
+room-kit/ce9.7.0-archive/boot/bct_unsigned	upgrade.zip!sunrise.pkg	boot.pkg/bct_unsigned	225962797	10240	74c32a7da93384fcb19bd4f294b1f3813ffe169a0ea40b5548a8ad0cb5e7266f	
+room-kit/ce9.7.0-archive/boot/bct_signed	upgrade.zip!sunrise.pkg	boot.pkg/bct_signed	225973037	10240	9deaa2be61813d4faa10bf98dcd52e47631308d7e5734adcf2a91f688c474e03	
+room-kit/ce9.7.0-archive/S01827.bin.wrapper	upgrade.zip!sunrise.pkg	S01827.bin.wrapper	225983277	61685	ccd2bc516e02fe86a6217562760c11a4c37f5baf4bfed3e81a9646135d240809	
+room-kit/ce9.7.0-archive/swloadboot/dtb/hopen-rev-g.dtb	upgrade.zip!sunrise-swloadboot.pkg	dtb/hopen-rev-g.dtb	2625536	369481	78c62b5eb185e570a5844041d0c86841849e6d35909e88daa86134dec65547cb	
+room-kit/ce9.7.0-archive/swloadboot/dtb/hopen-rev-c.dtb	upgrade.zip!sunrise-swloadboot.pkg	dtb/hopen-rev-c.dtb	2995200	369525	d5cd76ebf37036a147437f0cfb4d4814d96ece0e3e1d2afcb233f1c0201a678c	
+room-kit/ce9.7.0-archive/swloadboot/initramfs	upgrade.zip!sunrise-swloadboot.pkg	initramfs	5152768	9224828	45fbb78e86c9afdb11c3ac308d42b014ef514036c0c5ea5a117463ac104a36ad	
+room-kit/ce9.7.0-archive/swloadboot/kernel	upgrade.zip!sunrise-swloadboot.pkg	kernel	14377984	22112216	6793042d91c489f806729ef361409f9da87d2535385c0287bb75df6454c8c668	
+room-kit/ce9.7.0-archive/swloadboot/dtb/manifest	upgrade.zip!sunrise-swloadboot.pkg	dtb/manifest	36490240	2062	596cea37df7c481b26a45760682f458b98c93863a3726ebe2ba7ea2147ced457	
+room-kit/ce9.7.0-archive/swloadboot/sunrise_partitions.xml	upgrade.zip!sunrise-swloadboot.pkg	sunrise_partitions.xml	36493312	6099	f71f69b61fa0b77a995ca2bb181306ed243d30b3c9953b214359c69bb9d6501c	
+room-kit/ce9.7.0-archive/swloadboot/tos	upgrade.zip!sunrise-swloadboot.pkg	tos	36719616	1684224	38b40e9b9bd6971293a520709194bdbac9c638c69483dc3384d1bdf1b9897568	
+room-kit/ce9.7.0-archive/swloadboot/tos_unsigned	upgrade.zip!sunrise-swloadboot.pkg	tos_unsigned	38404096	1683984	cc48e0001a99d68907f2aed0d1ad5be059236908364b88337add0663ad9c255f	
+room-kit/ce9.7.0-archive/swloadboot/nvtboot_cpu	upgrade.zip!sunrise-swloadboot.pkg	nvtboot_cpu	40088576	62848	c4be234c15b437d5377a03b81f3c1cb29aa967d7d03e042456a0f8cd3a28ad4a	
+room-kit/ce9.7.0-archive/swloadboot/nvtboot	upgrade.zip!sunrise-swloadboot.pkg	nvtboot	40151552	82880	e1f6af871b995370ed2c49a7f5b1320eda61f3730f804a22e95e43713a6e6dc6	
+room-kit/ce9.7.0-archive/swloadboot/cboot	upgrade.zip!sunrise-swloadboot.pkg	cboot	40234496	354576	74c7a039fb5520f378211920f456fd6c4de628e3eabcaa5dfb202288e754544a	
+room-kit/ce9.7.0-archive/swloadboot/bpmp	upgrade.zip!sunrise-swloadboot.pkg	bpmp	40589312	50648	43a6e0e2dacdb9848381e7aa997ac5821ca2901d4522bd9fe7bdfa99381b5099	
+room-kit/ce9.7.0-archive/swloadboot/bct_unsigned	upgrade.zip!sunrise-swloadboot.pkg	bct_unsigned	40640000	10240	afd4aecc394d13de1842dc08689d7a0a7e16179ce602566ff748303d18cb1baa	
+room-kit/ce9.7.0-archive/swloadboot/bct_signed	upgrade.zip!sunrise-swloadboot.pkg	bct_signed	40650240	10240	317f9c7a1c547c477611c75aaaecda765a291079c34a9717757c55294e0a86cd	

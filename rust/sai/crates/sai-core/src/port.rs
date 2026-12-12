@@ -26,6 +26,7 @@ use crate::error::{AttrError, Error, Result};
 use crate::model::{Port, PortKind, Switch};
 use crate::oid::{ObjectType, PortId, RawOid, SwitchId, TypedId};
 use crate::store::Store;
+use crate::switch::{IPGS_PER_PORT, QUEUES_PER_PORT, port_child_id};
 use crate::value::{Attr, Value};
 use crate::{acl, extphy, hash, keys, log, macsec, mirror, qos};
 use sai_sys as sys;
@@ -497,14 +498,7 @@ pub(crate) const fn refused_set() -> Error {
 /// Gets one attribute of a port that exists (C++ `port_get_one`; errors carry index 0).
 pub(crate) fn get<B: Backend>(backend: &B, store: &Store, id: PortId, attr: sys::sai_attr_id_t) -> Result<Value> {
     let port = store.get::<Port>(id)?;
-    let front = match &port.kind {
-        PortKind::Front { .. } => Some(port.hw),
-        PortKind::Cpu => None,
-    };
-    let lanes = match &port.kind {
-        PortKind::Front { lanes } => lanes.clone(),
-        PortKind::Cpu => Vec::new(),
-    };
+    let front = qos::front(port);
     Ok(match attr {
         sys::SAI_PORT_ATTR_TYPE => Value::Enum(
             if front.is_some() {
@@ -514,7 +508,10 @@ pub(crate) fn get<B: Backend>(backend: &B, store: &Store, id: PortId, attr: sys:
             }
             .cast_signed(),
         ),
-        sys::SAI_PORT_ATTR_HW_LANE_LIST => Value::U32List(lanes),
+        sys::SAI_PORT_ATTR_HW_LANE_LIST => Value::U32List(match &port.kind {
+            PortKind::Front { lanes } => lanes.clone(),
+            PortKind::Cpu => Vec::new(),
+        }),
         sys::SAI_PORT_ATTR_ADMIN_STATE => Value::Bool(port.admin),
         sys::SAI_PORT_ATTR_OPER_STATUS => {
             let up = match front {
@@ -543,13 +540,28 @@ pub(crate) fn get<B: Backend>(backend: &B, store: &Store, id: PortId, attr: sys:
         sys::SAI_PORT_ATTR_SUPPORTED_AUTO_NEG_MODE => Value::Bool(front.is_some()),
         sys::SAI_PORT_ATTR_PORT_VLAN_ID => Value::U16(port.pvid.get()),
         sys::SAI_PORT_ATTR_LOOPBACK_MODE => Value::Enum(loopback_mode(port.loopback)),
-        sys::SAI_PORT_ATTR_QOS_NUMBER_OF_QUEUES => count_of(&children(store, ObjectType::Queue, id))?,
-        sys::SAI_PORT_ATTR_QOS_QUEUE_LIST => Value::OidList(children(store, ObjectType::Queue, id)),
-        sys::SAI_PORT_ATTR_NUMBER_OF_INGRESS_PRIORITY_GROUPS => {
-            count_of(&children(store, ObjectType::IngressPriorityGroup, id))?
+        sys::SAI_PORT_ATTR_QOS_NUMBER_OF_QUEUES | sys::SAI_PORT_ATTR_QOS_QUEUE_LIST => children(
+            port,
+            ObjectType::Queue,
+            QUEUES_PER_PORT,
+            attr == sys::SAI_PORT_ATTR_QOS_QUEUE_LIST,
+        ),
+        sys::SAI_PORT_ATTR_NUMBER_OF_INGRESS_PRIORITY_GROUPS | sys::SAI_PORT_ATTR_INGRESS_PRIORITY_GROUP_LIST => {
+            children(
+                port,
+                ObjectType::IngressPriorityGroup,
+                IPGS_PER_PORT,
+                attr == sys::SAI_PORT_ATTR_INGRESS_PRIORITY_GROUP_LIST,
+            )
         }
-        sys::SAI_PORT_ATTR_INGRESS_PRIORITY_GROUP_LIST => {
-            Value::OidList(children(store, ObjectType::IngressPriorityGroup, id))
+        sys::SAI_PORT_ATTR_QOS_NUMBER_OF_SCHEDULER_GROUPS | sys::SAI_PORT_ATTR_QOS_SCHEDULER_GROUP_LIST => {
+            let count = if backend.qos_supported() { QUEUES_PER_PORT } else { 0 };
+            children(
+                port,
+                ObjectType::SchedulerGroup,
+                count,
+                attr == sys::SAI_PORT_ATTR_QOS_SCHEDULER_GROUP_LIST,
+            )
         }
         sys::SAI_PORT_ATTR_INGRESS_ACL | sys::SAI_PORT_ATTR_EGRESS_ACL => Value::Oid(acl::acl_bind_get(
             store,
@@ -568,8 +580,8 @@ fn get_other<B: Backend>(
     port: &Port,
     attr: sys::sai_attr_id_t,
 ) -> Result<Value> {
-    if let Some(value) = qos::port_qos_get(backend, store, id, attr) {
-        return value;
+    if let Some(value) = qos::port_qos_get(port, attr) {
+        return Ok(value);
     }
     if let Some(value) = hash::port_storm_attr_get(store, id, attr) {
         return value;
@@ -580,16 +592,6 @@ fn get_other<B: Backend>(
     if let Some(value) = macsec::port_macsec_get(backend, store, id, attr) {
         return value;
     }
-    // The scheduler groups (one per queue) until the QoS area answers them (C++ port_qos_get).
-    match attr {
-        sys::SAI_PORT_ATTR_QOS_NUMBER_OF_SCHEDULER_GROUPS => {
-            return count_of(&children(store, ObjectType::SchedulerGroup, id));
-        }
-        sys::SAI_PORT_ATTR_QOS_SCHEDULER_GROUP_LIST => {
-            return Ok(Value::OidList(children(store, ObjectType::SchedulerGroup, id)));
-        }
-        _ => {}
-    }
     if let Some((_, def)) = PORT_STUBS.iter().find(|(stub, _)| *stub == attr) {
         return match port.kept.get(&attr) {
             Some(value) => Ok(value.clone()),
@@ -599,23 +601,14 @@ fn get_other<B: Backend>(
     Err(not_supported())
 }
 
-fn count_of(list: &[RawOid]) -> Result<Value> {
-    u32::try_from(list.len()).map(Value::U32).map_err(|_| Error::Failure)
-}
-
-/// The queues, priority groups or scheduler groups of a port: the objects of that type whose
-/// port attribute names it, in id order (queue / group index order).
-fn children(store: &Store, object_type: ObjectType, port: PortId) -> Vec<RawOid> {
-    let attr = match object_type {
-        ObjectType::Queue => sys::SAI_QUEUE_ATTR_PORT,
-        ObjectType::IngressPriorityGroup => sys::SAI_INGRESS_PRIORITY_GROUP_ATTR_PORT,
-        _ => sys::SAI_SCHEDULER_GROUP_ATTR_PORT_ID,
-    };
-    store
-        .bags(object_type)
-        .filter(|(_, bag)| bag.attrs.get(&attr) == Some(&Value::Oid(port.raw())))
-        .map(|(id, _)| id)
-        .collect()
+/// The fixed children built by `switch::build_port_queues`, in queue / group index order.
+fn children(port: &Port, kind: ObjectType, count: u8, list: bool) -> Value {
+    let count = if qos::front(port).is_some() { count } else { 0 };
+    if list {
+        Value::OidList((0..count).map(|i| port_child_id(kind, port.hw, i)).collect())
+    } else {
+        Value::U32(u32::from(count))
+    }
 }
 
 // ---------------------------------------------------------------- counters

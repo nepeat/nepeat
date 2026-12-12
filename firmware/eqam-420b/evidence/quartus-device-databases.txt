@@ -1,0 +1,31 @@
+Quartus II 13.1.0 Build 162 Web Edition device database audit
+Source reader: cramt/cyclone2-re 779f3aea8df99795307fe0d728b4974efda364e2
+Patch: probes/ddb-quartus-13.1.patch
+Assembly and routing parsers consume the full decompressed body.
+cuda3 and cycloneive2_5
+asm, routing, icname and place match from byte 1000 through EOF
+nodes=302610, bit groups=2709515, bits=8202198, body bytes=73457506
+elements=302610 templates=70763 edges=2351763
+names=126117, body bytes=5906719
+cuda6 and cycloneive5
+asm, routing, icname and place match from byte 1000 through EOF
+nodes=976494, bit groups=9122525, bits=27466829, body bytes=245791646
+elements=976494 templates=142413 edges=7936327
+names=399395, body bytes=18961480
+cuda7 and cycloneive6
+asm, routing, icname and place match from byte 1000 through EOF
+nodes=1402672, bit groups=13196014, bits=39692821, body bytes=355155984
+elements=1402672 templates=184173 edges=11484834
+names=571993, body bytes=27383313
+{
+  "asm_bits": 8202198,
+  "asm_nodes": 302610,
+  "asm_nodes_with_groups_eq_fanout": 125487,
+  "asm_nodes_with_groups_eq_first_redundant_edge": 125487,
+  "die": "cuda3",
+  "element_templates": 70763,
+  "fanout_edges": 2351763,
+  "fanout_edges_to_non_router_ids": 0,
+  "icname_entries": 126117,
+  "routing_elements": 302610
+}

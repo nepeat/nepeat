@@ -16,7 +16,7 @@
 //!   foolers dark-probe --out DIR [--dataset datasets/v2]      dark / blurred / synthetic probe crops (src/probe.rs)
 //!
 //! common: --data ROOT (default $EMMANET_DATA or emmanet/data), --models DIR (default ROOT/onnx),
-//! --batch N, --threads N, --gpu-mem MIB (ORT arena cap per session, default 1536).
+//! --id-fp16, --batch N, --threads N, --gpu-mem MIB (ORT arena cap per session, default 1536).
 //! Relative paths are relative to the data root.
 
 mod http;
@@ -37,7 +37,7 @@ use std::{
 };
 
 const USAGE: &str = "usage: foolers <openverse|tenor|v2-scores|detect|boxes|sheet|variants|manifest|v3|v3-report|dark-probe> [options] (see src/main.rs)";
-const FLAGS: [&str; 3] = ["--search-only", "--sample", "--help"];
+const FLAGS: [&str; 4] = ["--search-only", "--sample", "--help", "--id-fp16"];
 
 #[derive(Default)]
 struct Args {
@@ -101,7 +101,11 @@ impl Args {
             .map_or_else(|| root.join("onnx"), PathBuf::from)
     }
     fn load(&self, root: &Path) -> Result<emmanet_rt::Models> {
-        score::load(&self.models(root), self.num("gpu-mem", 1536)?)
+        score::load(
+            &self.models(root),
+            self.num("gpu-mem", 1536)?,
+            self.flag("--id-fp16"),
+        )
     }
 }
 

@@ -1,7 +1,7 @@
 # erin's user account plus the home-manager config the darwin hosts and the
 # standalone `homeConfigurations.erin` already share.
 #
-# The three module/*.nix imports go in at *system* level on purpose: each one
+# The agent module imports go in at *system* level on purpose: each one
 # branches on `isStandalone`, and the false branch (which the flake's mkNixos
 # selects) registers its home config via `home-manager.sharedModules` and adds
 # its binary cache to the system's nix.settings. Importing them under
@@ -13,6 +13,7 @@
     ../../module/claude.nix
     ../../module/opencode.nix
     ../../module/codex.nix
+    ../../module/antigravity.nix
     ../../module/openviking.nix
   ];
 

@@ -1,16 +1,27 @@
-{ ... }:
+{ utils, ... }:
 
+let
+  luksName = "dell-root-luks";
+  unlockUnit = "systemd-cryptsetup@${utils.escapeSystemdPath luksName}.service";
+in
 {
+  # Let the recovery passphrase prompt finish before ZFS starts its import timer.
+  boot.initrd.systemd.services.zfs-import-zroot = {
+    requires = [ unlockUnit ];
+    after = [ unlockUnit ];
+  };
+
   disko.devices = {
     disk.disk1 = {
-      device = "/dev/disk/by-id/ata-Samsung_SSD_840_EVO_1TB_S1D9NSAF535619D";
+      device = "/dev/disk/by-id/nvme-Dell_ENT_NVMe_RT1_FIPS_RI_7.68TB_0CH6HFKGH0023N003U";
       type = "disk";
       content = {
         type = "gpt";
         partitions = {
           ESP = {
+            label = "dell-root-esp";
             type = "EF00";
-            size = "512M";
+            size = "1G";
             content = {
               type = "filesystem";
               format = "vfat";
@@ -19,12 +30,18 @@
             };
           };
           luks = {
+            label = luksName;
+            type = "8309";
             size = "100%";
             content = {
               type = "luks";
-              name = "disk1-luks";
+              name = luksName;
               settings = {
                 allowDiscards = true;
+                crypttabExtraOpts = [
+                  "tpm2-device=auto"
+                  "x-initrd.attach"
+                ];
               };
               content = {
                 type = "zfs";

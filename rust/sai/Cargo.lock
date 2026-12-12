@@ -492,6 +492,7 @@ name = "sai-driver"
 version = "0.1.0"
 dependencies = [
  "regex",
+ "sai-client",
  "sai-core",
  "sai-diag",
  "sai-macsec-phy",
@@ -574,6 +575,7 @@ dependencies = [
 name = "sai-teralynx-parity"
 version = "0.1.0"
 dependencies = [
+ "ifcs-gen",
  "regex",
  "sai-driver",
 ]

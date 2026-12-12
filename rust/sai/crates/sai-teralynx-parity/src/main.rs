@@ -8,11 +8,9 @@
 //! ```
 //!
 //! The Rust libsai is judged against the golden C++ side (`tests/golden`, module `golden`; the C++
-//! libsai it was captured from is deleted, H5). `--test-ifcs` is the Rust test_ifcs the checks and sections parts
-//! run (the ifcs_e2e test binary of crates/sai-backend-teralynx), `--sai-script` the Rust `sai-script` program
-//! the oracle part runs (`--cpp-names`, the C++ runner's own mode). The default parts are checks, sections and
-//! oracle; the driver part needs `bin/tl-frontend-driver` in the fixtures, which nothing builds since H5 (the
-//! C++ frontend driver was deleted): asking for it stops the run with exit 2, a part is never skipped.
+//! libsai it was captured from is deleted, H5). `--test-ifcs` is the Rust `test_ifcs` the checks and sections parts
+//! run (the `ifcs_e2e` test binary of crates/sai-backend-teralynx), `--sai-script` the Rust `sai-script` program
+//! the oracle part runs (`--cpp-names`, the C++ runner's own mode). The default also runs the op scripts through the C ABI driver in the fixtures.
 //!
 //! Exit 0: green; 1: red (the report says why); 2: the harness could not run. `--mutate` is the negative
 //! control: the Rust side's IFCS lines containing TEXT are marked, the run must be red.
@@ -65,7 +63,7 @@ fn main() -> ExitCode {
         driver_scripts: here("../sai-driver/tests/driver-scripts"),
         oracle_scripts: Some(here("../../../../ai_re/nix/packages/ifcs-oracle/scripts")),
         strict: false,
-        parts: Part::DEFAULT.into_iter().collect(),
+        parts: Part::ALL.into_iter().collect(),
         only: Vec::new(),
         mutate: None,
         timeout: Duration::from_secs(300),

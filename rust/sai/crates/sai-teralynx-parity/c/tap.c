@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0
  * The parity harness's tap on the mock libifcs's call log (crate sai-teralynx-parity, README there).
  *
- * The mock (ai_re/nix/packages/sai-teralynx/tests/mock, unmodified) records every IFCS call with
+ * The mock (rust/sai/tests/teralynx-mock) records every IFCS call with
  * mock_logf() into a buffer that the tests clear as they go (mock_ifcs_log_clear), so the buffer
  * never holds a whole run. This library, LD_PRELOADed (or linked into the program), interposes
  * mock_logf: the mock calls it through its PLT (a global default-visibility function of a -fPIC

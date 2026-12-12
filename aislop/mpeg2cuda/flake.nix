@@ -25,6 +25,7 @@
       mkShell = pkgs.mkShell.override { stdenv = cuda.backendStdenv; };
 
       lib = pkgs.lib;
+      tsduck = import ./nix/tsduck.nix { inherit pkgs; };
 
       # FFmpeg = upstream release + patches/ (the encoder lives only in the
       # patch series; ffmpeg/ is a scratch tree made by scripts/ffmpeg_tree.sh)
@@ -61,6 +62,8 @@
     {
       packages.ffmpeg = ffmpeg;
       packages.default = ffmpeg;
+      # TSDuck muxes the EQAM test channels into MPTS (scripts/channels.sh)
+      packages.tsduck = tsduck;
 
       devShells.default = mkShell {
         name = "mpeg2cuda";
@@ -84,6 +87,9 @@
           cuda.nsight_systems
           (pkgs.python3.withPackages (ps: [ ps.numpy ]))
           pkgs.sysstat
+
+          # EQAM test channels: MPTS muxing/analysis (scripts/channels.sh)
+          tsduck
         ];
 
         shellHook = ''

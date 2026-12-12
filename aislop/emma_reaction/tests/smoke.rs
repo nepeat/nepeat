@@ -24,12 +24,24 @@ static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[tokio::test]
 async fn smoke_refire() -> Result<()> {
-    smoke(false).await
+    smoke(Mode::Refire).await
 }
 
 #[tokio::test]
 async fn smoke_live() -> Result<()> {
-    smoke(true).await
+    smoke(Mode::Live).await
+}
+
+#[tokio::test]
+async fn smoke_camera_pool() -> Result<()> {
+    smoke(Mode::Pool).await
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Live,
+    Refire,
+    Pool,
 }
 
 pub fn have_ffmpeg() -> bool {
@@ -90,9 +102,14 @@ fn le(bytes: &[u8], at: usize, len: usize) -> Result<u32> {
     Ok(b.iter().rev().fold(0, |n, &x| n << 8 | x as u32))
 }
 
-/// The delivered form: the embed shows the attachment, a 1920x1080 animation of 7 s,
-/// at most 24 fps. Returns the message content (the TEST label).
-fn check_form(content_type: &str, body: &[u8]) -> Result<String> {
+struct Post {
+    content: String,
+    canvas: (u32, u32),
+}
+
+/// The delivered form: the embed shows the attachment, an animation of 7 s,
+/// at most 24 fps.
+fn check_form(content_type: &str, body: &[u8]) -> Result<Post> {
     let parts = parts(content_type, body)?;
     let part = |name: &str| {
         parts
@@ -123,7 +140,7 @@ fn check_form(content_type: &str, body: &[u8]) -> Result<String> {
         }
         pos += 8 + size + size % 2;
     }
-    ensure!(canvas == Some((1920, 1080)), "canvas {canvas:?}");
+    let canvas = canvas.context("missing canvas")?;
     let total: u32 = durations.iter().sum();
     let shortest = durations.iter().copied().min().unwrap_or(0);
     ensure!(
@@ -135,11 +152,14 @@ fn check_form(content_type: &str, body: &[u8]) -> Result<String> {
         durations.len(),
         webp.len()
     );
-    Ok(payload["content"].as_str().unwrap_or("").to_owned())
+    Ok(Post {
+        content: payload["content"].as_str().unwrap_or("").to_owned(),
+        canvas,
+    })
 }
 
 async fn discord(
-    State(labels): State<UnboundedSender<Result<String, String>>>,
+    State(labels): State<UnboundedSender<Result<Post, String>>>,
     uri: Uri,
     headers: HeaderMap,
     body: Bytes,
@@ -154,9 +174,11 @@ async fn discord(
         check_form(content_type, &body).map_err(|e| format!("{e:#}"))
     };
     let reply = match &checked {
-        Ok(label) => {
-            let receipt = if label.contains("TEST · Protect Alarm Manager") {
+        Ok(post) => {
+            let receipt = if post.content.contains("TEST · Protect Alarm Manager") {
                 "test-receipt"
+            } else if post.canvas == (320, 180) {
+                "bed-receipt"
             } else {
                 "smoke-receipt"
             };
@@ -168,22 +190,30 @@ async fn discord(
     reply
 }
 
-async fn label(
-    labels: &mut UnboundedReceiver<Result<String, String>>,
-    secs: u64,
-) -> Result<String> {
+async fn label(labels: &mut UnboundedReceiver<Result<Post, String>>, secs: u64) -> Result<String> {
     match timeout(Duration::from_secs(secs), labels.recv()).await {
-        Ok(Some(Ok(label))) => Ok(label),
+        Ok(Some(Ok(post))) => {
+            ensure!(
+                post.canvas == (1920, 1080),
+                "unexpected canvas {:?}",
+                post.canvas
+            );
+            Ok(post.content)
+        }
         Ok(Some(Err(e))) => bail!("delivered form is wrong: {e}"),
         Ok(None) => bail!("receiver stopped"),
         Err(_) => bail!("nothing delivered within {secs} s"),
     }
 }
 
-async fn synthetic_buffer(dir: &Path, start: i64) -> Result<()> {
+async fn synthetic_buffer(dir: &Path, start: i64, bed: bool) -> Result<()> {
     let status = Command::new("ffmpeg")
         .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"])
-        .arg("testsrc2=size=320x180:rate=60,pad=2560:1440:1120:630")
+        .arg(if bed {
+            "testsrc2=size=320x180:rate=8"
+        } else {
+            "testsrc2=size=320x180:rate=60,pad=2560:1440:1120:630"
+        })
         .args(["-t", "7", "-c:v", "mpeg2video", "-f", "mpegts"])
         .arg(dir.join("0.ts"))
         .status()
@@ -198,7 +228,7 @@ async fn synthetic_buffer(dir: &Path, start: i64) -> Result<()> {
     Ok(())
 }
 
-async fn smoke(live: bool) -> Result<()> {
+async fn smoke(mode: Mode) -> Result<()> {
     if !have_ffmpeg() {
         return Ok(());
     }
@@ -218,17 +248,39 @@ async fn smoke(live: bool) -> Result<()> {
         probe.local_addr()?
     };
     let start = chrono::Utc::now().timestamp() - 20;
-    synthetic_buffer(tmp.path(), start).await?;
+    let mut command = Command::new(env!("CARGO_BIN_EXE_live-emma-reaction"));
+    command.env_clear();
+    let webhook = format!("http://{receiver_addr}/discord");
+    match mode {
+        Mode::Live => command
+            .env("EMMA_DEPLOYMENT", "prod")
+            .env("DISCORD_WEBHOOK_PROD", &webhook),
+        Mode::Refire => command
+            .env("EMMA_DEPLOYMENT", "test")
+            .env("DISCORD_WEBHOOK_TEST", &webhook),
+        Mode::Pool => command.env("DISCORD_WEBHOOK", &webhook),
+    };
+    if mode == Mode::Pool {
+        command.env("EMMA_CAMERA_MACS", "020000000001,02:00:00:00:00:02");
+        for (mac, bed) in [("020000000001", false), ("020000000002", true)] {
+            let dir = tmp.path().join(mac);
+            std::fs::create_dir(&dir)?;
+            synthetic_buffer(&dir, start, bed).await?;
+        }
+    } else {
+        synthetic_buffer(tmp.path(), start, false).await?;
+    }
     // A clean environment and a working directory without .env: nothing reaches Protect,
     // Discord or the GPU, whatever the shell or a .env would configure.
-    let mut server = Command::new(env!("CARGO_BIN_EXE_live-emma-reaction"))
-        .env_clear()
+    let mut server = command
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("TMPDIR", tmp.path())
         .env("EMMA_BUFFER", tmp.path())
         .env("EMMA_LISTEN", listen.to_string())
-        .env("EMMA_MODE", if live { "live" } else { "refire" })
-        .env("DISCORD_WEBHOOK", format!("http://{receiver_addr}/discord"))
+        .env(
+            "EMMA_MODE",
+            if mode == Mode::Live { "live" } else { "refire" },
+        )
         .env("DISCORD_UPLOAD_BYTES", "10485760")
         .env("EMMA_MAX_POST_MS", "15000")
         .env("EMMA_EXTEND_QUALITY", "75")
@@ -258,10 +310,10 @@ async fn smoke(live: bool) -> Result<()> {
     ensure!(up, "listener did not come up");
 
     let mut trigger = json!({"device": "FAKE_MAC", "key": "person", "eventId": "smoke"});
-    let fire = |trigger: &Value| {
+    let fire = |triggers: Value| {
         let payload = json!({
             "timestamp": 1000 * start + 1000,
-            "alarm": {"triggers": [trigger], "metadata": "x".repeat(256 * 1024)},
+            "alarm": {"triggers": triggers, "metadata": "x".repeat(256 * 1024)},
         });
         let request = client
             .post(format!("http://{listen}/protect"))
@@ -271,28 +323,49 @@ async fn smoke(live: bool) -> Result<()> {
             anyhow::Ok((res.status().as_u16(), res.text().await?))
         }
     };
-    assert_eq!(fire(&trigger).await?.0, 204, "a person trigger is ignored");
+    assert_eq!(
+        fire(json!([trigger])).await?.0,
+        204,
+        "a person trigger is ignored"
+    );
     trigger["key"] = json!("animal");
-    if live {
-        assert_eq!(fire(&trigger).await?.0, 202);
+    if mode == Mode::Pool {
+        // Missing and unconfigured devices cannot select a feed, even for previews.
+        let unknown = json!({"device":"020000000099", "key":"animal", "eventId":"smoke"});
+        let missing = json!({"key":"animal", "eventId":"testEventId"});
+        assert_eq!(fire(json!([missing, unknown])).await?.0, 204);
+        let bowl = json!({"device":"020000000001", "key":"animal", "eventId":"smoke"});
+        let bed = json!({"device":"02-00-00-00-00-02", "key":"cat", "eventId":"smoke"});
+        // Same ID and timestamp on two cameras. The receiver derives each receipt
+        // from the actual WebP dimensions so swapped buffers fail this assertion.
+        assert_eq!(
+            fire(json!([unknown, bed, bowl, bed])).await?,
+            (200, "bed-receipt\nsmoke-receipt".into())
+        );
+        assert_eq!(
+            fire(json!([bowl, bed])).await?,
+            (200, "already delivered or processing".into())
+        );
+    } else if mode == Mode::Live {
+        assert_eq!(fire(json!([trigger])).await?.0, 202);
         assert_eq!(
             label(&mut labels, 60).await?,
             "",
             "live posts are unlabelled"
         );
     } else {
-        assert_eq!(fire(&trigger).await?, (200, "smoke-receipt".into()));
+        assert_eq!(fire(json!([trigger])).await?, (200, "smoke-receipt".into()));
         assert!(label(&mut labels, 5).await?.contains("EVENT REFIRE"));
         if let Some(t) = trigger.as_object_mut() {
             t.remove("device");
         }
         assert_eq!(
-            fire(&trigger).await?,
+            fire(json!([trigger])).await?,
             (200, "already delivered or processing".into())
         );
         trigger["eventId"] = json!("testEventId");
         for _ in 0..2 {
-            assert_eq!(fire(&trigger).await?, (200, "test-receipt".into()));
+            assert_eq!(fire(json!([trigger])).await?, (200, "test-receipt".into()));
             assert!(
                 label(&mut labels, 5)
                     .await?

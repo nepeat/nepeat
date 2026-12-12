@@ -451,9 +451,75 @@ def cmd_metrics(a):
     print('\n'.join(out))
 
 
+def cmd_sai(a):
+    """One SAI sequence. Secret fields arrive on stdin and never enter argv or the FIFO."""
+    phy = Phy()
+    parts = a.sequence.split('.')
+    if len(parts) < 2 or parts[1] not in ('egress', 'ingress'):
+        raise Error('invalid SAI sequence')
+    op, side, *fields = parts
+    direction = 'tx' if side == 'egress' else 'rx'
+    args = dict(slice=a.slice, dir=direction)
+    if op in ('probe', 'reset', 'enable', 'disable', 'gate-open', 'gate-close') and not fields:
+        rows = phy.cmd('cmx_sai_port', op=op, **args)
+        if op == 'probe':
+            print(rows[-1]['bypass'])
+        return
+    if not fields or fields[0] not in ('0', '1', '2', '3'):
+        raise Error('invalid SAI association number')
+    args.update(an=int(fields[0]), sai=1)
+    if op == 'set-pn' and direction == 'rx' and len(fields) == 1:
+        payload = sys.stdin.buffer.read(9)
+        if len(payload) != 8:
+            raise Error('invalid SAI receive floor')
+        pn = int.from_bytes(payload, 'little')
+        phy.cmd('cmx_sa_pn', set=pn & 0xffffffff, sethi=pn >> 32, **args)
+        return
+    if op in ('sa-del', 'pn', 'current-pn') and len(fields) == 1:
+        if op != 'sa-del':
+            print(phy.cmd('cmx_sa_pn', **args)[0]['current' if op == 'current-pn' else 'pn'])
+        else:
+            phy.cmd('cmx_sa_del', **args)
+        return
+    if (op != 'sa-add' or len(fields) not in (2, 3) or fields[1] not in CIPHERS
+            or (len(fields) == 3 and (fields[2] != 'replay' or direction != 'rx'))):
+        raise Error('unknown SAI association sequence')
+    cipher = fields[1]
+    klen, xpn = CIPHERS[cipher]
+    # Fixed-width message from sai-macsec-phy. No line protocol for keys.
+    widths = (klen, 16, 8, 8, 4, 12 if xpn else 0, 4 if xpn else 0)
+    data = sys.stdin.buffer.read(sum(widths) + 1)
+    if len(data) != sum(widths):
+        raise Error('invalid SAI parameter lengths')
+    values = []
+    offset = 0
+    for length in widths:
+        values.append(data[offset:offset + length])
+        offset += length
+    key, hkey, sci, pn_bytes, window, salt, ssci = values
+    pn = int.from_bytes(pn_bytes, 'little')
+    if not xpn and pn > 0xffffffff:
+        raise Error('packet number exceeds cipher width')
+    if direction == 'rx':
+        args.update(replay=int(len(fields) == 3), window=int.from_bytes(window, 'little'))
+    token, path = phy.keyfile(key, hkey, salt if xpn else None)
+    try:
+        phy.cmd('cmx_sa_add', key=token, sci=sci.hex(), cipher=cipher, pn=pn & 0xffffffff,
+                pnhi=(pn >> 32) if xpn else None, ssci=ssci.hex() if xpn else None, **args)
+    finally:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+
+
 def main():
     ap = argparse.ArgumentParser(prog='cs8210-macsec', description=__doc__.split('\n\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
+    p = sub.add_parser('sai', help='run one board MACsec sequence for the Rust SAI')
+    p.add_argument('slice', type=int, choices=range(1, 17))
+    p.add_argument('sequence')
+    p.set_defaults(fn=cmd_sai)
     p = sub.add_parser('status')
     p.add_argument('--slice', type=int)
     p.add_argument('--json', action='store_true')

@@ -25,10 +25,14 @@ fn parse_mac(raw: Option<String>) -> Result<String> {
     let raw = raw
         .filter(|v| !v.trim().is_empty())
         .context("EMMA_CAMERA_MAC is not set")?;
+    checked_mac(&raw).context("invalid EMMA_CAMERA_MAC")
+}
+
+pub fn checked_mac(raw: &str) -> Result<String> {
     let mac = normalise_mac(raw.trim());
     ensure!(
         mac.len() == 12 && mac.bytes().all(|c| c.is_ascii_hexdigit()),
-        "EMMA_CAMERA_MAC is not a MAC address"
+        "expected a 12-digit MAC address"
     );
     Ok(mac)
 }
@@ -65,10 +69,8 @@ pub struct Camera {
     pub mac: String,
 }
 
-/// The configured camera, found by its MAC (EMMA_CAMERA_MAC) through the integration API
-/// (PROTECT_APIKEY).
-pub async fn camera(client: &Client) -> Result<Camera> {
-    let wanted = mac()?;
+/// Find one camera by MAC through the integration API (PROTECT_APIKEY).
+pub async fn camera(client: &Client, wanted: &str) -> Result<Camera> {
     let cameras: Vec<Camera> = client
         .get(format!("{}/integration/v1/cameras", base()?))
         .header("X-API-Key", api_key()?)
@@ -79,7 +81,7 @@ pub async fn camera(client: &Client) -> Result<Camera> {
         .await?;
     cameras
         .into_iter()
-        .find(|c| target(&c.mac, &wanted))
+        .find(|c| target(&c.mac, wanted))
         .context("configured camera missing from Protect")
 }
 
@@ -90,9 +92,9 @@ fn api_key() -> Result<HeaderValue> {
     Ok(key)
 }
 
-pub async fn stream() -> Result<String> {
+async fn stream(mac: &str) -> Result<String> {
     let client = builder().timeout(Duration::from_secs(15)).build()?;
-    let cam = camera(&client).await?;
+    let cam = camera(&client, mac).await?;
     let url = format!("{}/integration/v1/cameras/{}/rtsps-stream", base()?, cam.id);
     let key = api_key()?;
     let mut streams: Value = client
@@ -193,8 +195,8 @@ fn session_cookie<'a>(set_cookies: impl Iterator<Item = &'a str>) -> Result<Stri
     Ok(cookie)
 }
 
-pub async fn record(dir: &Path) -> Result<()> {
-    let url = stream().await?;
+pub async fn record(mac: &str, dir: &Path) -> Result<()> {
+    let url = stream(mac).await?;
     let verify = if insecure() { "0" } else { "1" };
     let status = Command::new("ffmpeg")
         .current_dir(dir)

@@ -105,3 +105,9 @@ virtualenv/
 
 # Per-user Claude Code settings (local MCP servers, permissions)
 .claude/settings.local.json
+
+# Private / sensitive work (phishing kit analysis, captures, creds)
+private_projects/
+
+# temp
+/tmp/

@@ -20,7 +20,7 @@ mod fill;
 mod layout;
 mod model;
 mod py;
-mod sha256;
+pub mod sha256;
 
 use std::collections::BTreeMap;
 use std::fmt;

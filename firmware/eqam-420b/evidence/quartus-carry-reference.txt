@@ -1,0 +1,36 @@
+Quartus II 32-bit Shell
+Version 13.1.0 Build 162 10/23/2013 SJ Web Edition
+Copyright (C) 1991-2013 Altera Corporation
+Building EP3C25F256C6
+Building EP4CE75F23C6
+Building EP4CE115F29C7
+ep3c25: 39 fitted LUT masks agree
+  cross-LAB edge (32, 15, 30) -> (32, 14, 0)
+  cross-LAB edge (32, 14, 30) -> (32, 13, 0)
+  {'grounded chain head': 1, 'intra-LAB edges': 36, 'cross-LAB edges': 2}
+  Yosys SAT proved all 39 outputs equal the unsigned sum of the 38-bit inputs.
+  9ef1486f79b65763b8f3cb6760d8da1cb5f1a4a56024da6d5a87a4c4f39d2075  top.v
+  3ebc0dd0969c56abce122af5d2327c5e5b123c930aa8e67ffe09051d43fc4f43  top.qsf
+  b918174abdfef6340a7e2dd0bb280f2e39b9cd9911c252bc333c1ed9e797ddbe  output_files/top.sof
+  a0bcad82776e31fb7c9c5f2f51941e1582b1a6be20218fb5e7a7bb0ea3cc28d7  simulation/modelsim/top.vo
+  f29c221ceb9644288783700cec6b200746c59cf12921b2d5a768ba0b5eb22826  decoded-carry.v
+ep4ce75: 39 fitted LUT masks agree
+  cross-LAB edge (8, 3, 30) -> (8, 2, 0)
+  cross-LAB edge (8, 2, 30) -> (8, 1, 0)
+  {'grounded chain head': 1, 'intra-LAB edges': 36, 'cross-LAB edges': 2}
+  Yosys SAT proved all 39 outputs equal the unsigned sum of the 38-bit inputs.
+  d9755558fda73db2de5bc8b12b3b8c3c5f380d0ae8a3909bd04ab8b0f8ed6fab  top.v
+  e3a39a3f5c85fe3731229bc6b18dded0bd0fdc8492d477be400b9e4bf26c94bb  top.qsf
+  04e6080327c9f23c45675e1da979ddc32ef3fa5ce1a8206786de4abe0437ab97  output_files/top.sof
+  1153ca181af2e6c625607d363fce4af7b598e92aca2a5790aa7263b6ac13d1e0  simulation/modelsim/top.vo
+  26fd52c4141ad2da699a2a37209bd8440dcca8cc3f2853ebba38bae77ca7beed  decoded-carry.v
+ep4ce115: 39 fitted LUT masks agree
+  cross-LAB edge (1, 25, 30) -> (1, 24, 0)
+  cross-LAB edge (1, 24, 30) -> (1, 23, 0)
+  {'grounded chain head': 1, 'intra-LAB edges': 36, 'cross-LAB edges': 2}
+  Yosys SAT proved all 39 outputs equal the unsigned sum of the 38-bit inputs.
+  d9755558fda73db2de5bc8b12b3b8c3c5f380d0ae8a3909bd04ab8b0f8ed6fab  top.v
+  0c290c37336b60f755a872569b10da10b504875475c88551fd559e542986e372  top.qsf
+  b635407bbbe5534dd3d0b14036cc27591b8123848337faa6cffdb7c8ee93d0c9  output_files/top.sof
+  e93ac9bc14de6f3445924e89e5132b97b7f82dcd33402e174ad7bf583d788665  simulation/modelsim/top.vo
+  1c6379aab7a60a7194f4b967a1e86ec4d8e086f163d24ee6c8a9f623e5d418be  decoded-carry.v

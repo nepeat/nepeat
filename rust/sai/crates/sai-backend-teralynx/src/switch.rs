@@ -617,7 +617,7 @@ impl Up {
         chip_limits_of(&self.core, &self.limits)
     }
 
-    /// `SwitchArea::shell`: the read-only diag commands; those of areas not ported yet say so.
+    /// `SwitchArea::shell`: the read-only diag commands.
     pub fn shell(&self, cmd: &str) -> (Result<()>, String) {
         let t: Vec<&str> = cmd.split_whitespace().collect();
         let first = t.first().copied();

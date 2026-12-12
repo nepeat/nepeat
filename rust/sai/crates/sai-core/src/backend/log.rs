@@ -12,7 +12,7 @@ use super::types::{
     SchedCfg, TableUsage, TrapSpec, Vrf, WredCfg,
 };
 use super::{BackendEvent, HwPort, PortInfo, Profile, Vid};
-use crate::error::{AttrError, Error, Result};
+use crate::error::{Error, Result};
 use crate::value::IpPrefix;
 use core::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -725,38 +725,49 @@ pub fn status_name<T>(result: &Result<T>) -> String {
 
 /// The SAI status name of an error, without `SAI_STATUS_`.
 pub fn error_name(error: Error) -> String {
-    let fixed = match error {
-        Error::Failure => "FAILURE",
-        Error::NotSupported => "NOT_SUPPORTED",
-        Error::NotImplemented => "NOT_IMPLEMENTED",
-        Error::InsufficientResources => "INSUFFICIENT_RESOURCES",
-        Error::InvalidParameter => "INVALID_PARAMETER",
-        Error::ItemAlreadyExists => "ITEM_ALREADY_EXISTS",
-        Error::ItemNotFound => "ITEM_NOT_FOUND",
-        Error::InvalidVlanId => "INVALID_VLAN_ID",
-        Error::Uninitialized => "UNINITIALIZED",
-        Error::TableFull => "TABLE_FULL",
-        Error::MandatoryAttributeMissing => "MANDATORY_ATTRIBUTE_MISSING",
-        Error::ObjectInUse => "OBJECT_IN_USE",
-        Error::InvalidObjectType => "INVALID_OBJECT_TYPE",
-        Error::InvalidObjectId => "INVALID_OBJECT_ID",
-        Error::InvalidPortNumber => "INVALID_PORT_NUMBER",
-        Error::InvalidPortMember => "INVALID_PORT_MEMBER",
-        Error::NoMemory => "NO_MEMORY",
-        Error::BufferOverflow => "BUFFER_OVERFLOW",
-        Error::AddrNotFound => "ADDR_NOT_FOUND",
-        Error::Attr(kind, index) => {
-            let base = match kind {
-                AttrError::Invalid => "INVALID_ATTRIBUTE",
-                AttrError::InvalidValue => "INVALID_ATTR_VALUE",
-                AttrError::NotImplemented => "ATTR_NOT_IMPLEMENTED",
-                AttrError::Unknown => "UNKNOWN_ATTRIBUTE",
-                AttrError::NotSupported => "ATTR_NOT_SUPPORTED",
-            };
-            return format!("{base}_{index}");
+    raw_status_name(error.status())
+}
+
+/// Format a raw C ABI status with the same names as the core call log.
+pub fn raw_status_name(status: sai_sys::sai_status_t) -> String {
+    use sai_sys as sys;
+    let name = match status {
+        sys::SAI_STATUS_SUCCESS => "SUCCESS",
+        sys::SAI_STATUS_FAILURE => "FAILURE",
+        sys::SAI_STATUS_NOT_SUPPORTED => "NOT_SUPPORTED",
+        sys::SAI_STATUS_NOT_IMPLEMENTED => "NOT_IMPLEMENTED",
+        sys::SAI_STATUS_INSUFFICIENT_RESOURCES => "INSUFFICIENT_RESOURCES",
+        sys::SAI_STATUS_INVALID_PARAMETER => "INVALID_PARAMETER",
+        sys::SAI_STATUS_ITEM_ALREADY_EXISTS => "ITEM_ALREADY_EXISTS",
+        sys::SAI_STATUS_ITEM_NOT_FOUND => "ITEM_NOT_FOUND",
+        sys::SAI_STATUS_INVALID_VLAN_ID => "INVALID_VLAN_ID",
+        sys::SAI_STATUS_UNINITIALIZED => "UNINITIALIZED",
+        sys::SAI_STATUS_TABLE_FULL => "TABLE_FULL",
+        sys::SAI_STATUS_MANDATORY_ATTRIBUTE_MISSING => "MANDATORY_ATTRIBUTE_MISSING",
+        sys::SAI_STATUS_OBJECT_IN_USE => "OBJECT_IN_USE",
+        sys::SAI_STATUS_INVALID_OBJECT_TYPE => "INVALID_OBJECT_TYPE",
+        sys::SAI_STATUS_INVALID_OBJECT_ID => "INVALID_OBJECT_ID",
+        sys::SAI_STATUS_INVALID_PORT_NUMBER => "INVALID_PORT_NUMBER",
+        sys::SAI_STATUS_INVALID_PORT_MEMBER => "INVALID_PORT_MEMBER",
+        sys::SAI_STATUS_NO_MEMORY => "NO_MEMORY",
+        sys::SAI_STATUS_BUFFER_OVERFLOW => "BUFFER_OVERFLOW",
+        sys::SAI_STATUS_ADDR_NOT_FOUND => "ADDR_NOT_FOUND",
+        other => {
+            for (base, name) in [
+                (sys::SAI_STATUS_INVALID_ATTR_VALUE_0, "INVALID_ATTR_VALUE"),
+                (sys::SAI_STATUS_INVALID_ATTRIBUTE_0, "INVALID_ATTRIBUTE"),
+                (sys::SAI_STATUS_ATTR_NOT_SUPPORTED_0, "ATTR_NOT_SUPPORTED"),
+                (sys::SAI_STATUS_UNKNOWN_ATTRIBUTE_0, "UNKNOWN_ATTRIBUTE"),
+                (sys::SAI_STATUS_ATTR_NOT_IMPLEMENTED_0, "ATTR_NOT_IMPLEMENTED"),
+            ] {
+                if (base - i32::from(u16::MAX)..=base).contains(&other) {
+                    return format!("{name}_{}", base - other);
+                }
+            }
+            return format!("STATUS_{other}");
         }
     };
-    fixed.to_owned()
+    name.to_owned()
 }
 
 /// One call line: `op(args) -> STATUS outs` (outputs only on success).
@@ -819,6 +830,7 @@ pub fn event_line(event: &BackendEvent) -> String {
 mod tests {
     use super::*;
     use crate::backend::types::{FpMatch, Masked};
+    use crate::error::AttrError;
 
     fn text(v: &dyn LogValue) -> String {
         let mut s = String::new();

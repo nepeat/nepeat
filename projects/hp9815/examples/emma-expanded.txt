@@ -1,0 +1,162 @@
+HP 9815A   2004 program steps   printer switch NORM
+Start in PRGM at a free block of 2004 steps. Key CALL/ALPHA twice.
+Key each character between the bars. Use BLANK for each space.
+The bars and the line breaks on this sheet are not keys.
+
+|?)???????XX??XXX|
+|?)???????XX??XXX|
+|?))???????X??XXX|
+|)))???????X??XXX|
+|)))???????X???XX|
+|)))???????X???XX|
+|)))???????????XX|
+|)))???????????XX|
+|))))??????????XX|
+|))))??????????XX|
+|))))???????????X|
+|))))?..../)????X|
+|))))?.//...../??|
+|)))??X..(..///))|
+|)))???))/..)//))|
+|))))???))))))))(|
+|))))?????????)?)|
+|)))))????)X)X?(Y|
+|)))))????)?XY??Y|
+|)))))????)XX????|
+|)))))????)X)))))|
+|)))))??????)))))|
+|)))))???????Y))/|
+|YX)))???XX???)?/|
+|I??X?)?(UXX??()/|
+|XX???)))XU??()./|
+|UU?Y?))/X?))))/.|
+|UXXXZX?./?L?/))/|
+|XUZUZUX))/))())/|
+|XUXUOUU)////)(./|
+|UXUUOUX)X(.///./|
+|XOYUZXUXU)))////|
+|ZXY?UXXZYXX)/../|
+|ZX?XIUZX?UUX()/.|
+|)V?XXXX?XUUZXUY(|
+|)Y)XUU?UUXXX??LU|
+|).YZXUOXIXX)/XX%|
+Press NEW LINE once (blank cut line).
+
+|XXXXXXXUUUUUUUXX|
+|XXXXXXXXUUUUUUXX|
+|XXXXXXXXXUUUUUXX|
+|XXXXXXXXXXUUUUXX|
+|XXXXXXXXXXUUUUXX|
+|XXXXXXXXXXXUUUXX|
+|XXXXXXXXXXXUUXXX|
+|XXXXXXXXXXXUUXXX|
+|XXXXXXXXXXXUUXXX|
+|XXXXXXXXXXXXUUXU|
+|XXXXXXXXXXUUXUUX|
+|XXXXXXXXXUUXI???|
+|XUUUXXUUUXY??XUX|
+|)(??XUZO?/(?/))X|
+|)??XXI??))//.?//|
+|?)?Y?)()/).../. |
+|)??)))))./.     |
+|??)?./)(        |
+|?)))). )        |
+|)/.......       |
+|))/X)?I/?L     .|
+|//./XXLLV()   ..|
+|//)-.        ...|
+|/...         ...|
+|/.//          ..|
+|.               |
+|.               |
+|.......         |
+|....     .../.. |
+|....    .//./// |
+|//.. .          |
+|///...          |
+|/.....          |
+|.......         |
+|L)/...          |
+|I/..            |
+|YY)//           |
+Press NEW LINE once (blank cut line).
+
+|UXXXXXXXXXXXUUO8|
+|UXXXXXXXXXXXUUO8|
+|XXXXXXXXXXXXUUO8|
+|XXXXXXXXXXXXUUO8|
+|XXXXXY./XXXXUUO8|
+|XXXX/..//XXXUUO8|
+|XXU///// ?XXUUO8|
+|XU(///.//)XXXUO8|
+|UY.)/./)/)?XXUO8|
+|Y/)../. ..)XXUO8|
+|/?/)/)VY)?XXUUO8|
+|))()))/(()XXXUO8|
+|)I?)Y)))()XXXUO8|
+|?X)?V)???)?XXUO8|
+|X)/(Y)/(???)?UO8|
+|)? ///. .)????O8|
+|./  ))XY))))))/?|
+|  )?I)(( )//)()Y|
+| /ZLLX( /..)/)/)|
+|  X//     /...//|
+| .-.      .   //|
+|.//.     .. .../|
+|///.  . /.     .|
+|.  )     ....   |
+|  Y      .....  |
+| -     .....--//|
+| .-.. ..../.../Z|
+|      .)//../))X|
+|.  ..//)/////)??|
+|///         /.//|
+|             ///|
+|                |
+|                |
+|                |
+|                |
+|                |
+|                |
+Press NEW LINE once (blank cut line).
+
+|BBBBB|  NEW LINE
+|BBBBB|  NEW LINE
+|BBBBB|  NEW LINE
+|BBBBB|  NEW LINE
+|BBBBB|  NEW LINE
+|BBBBB|  NEW LINE
+|BBBBB|  NEW LINE
+|BBBBB|  NEW LINE
+|BBBBB|  NEW LINE
+|BBBBB|  NEW LINE
+|BBBBB|  NEW LINE
+|BBBBB|  NEW LINE
+|BBBB8|  NEW LINE
+|BB888|  NEW LINE
+|BB888|  NEW LINE
+|BB888|  NEW LINE
+|88888|  NEW LINE
+|UB888|  NEW LINE
+|/?888|  NEW LINE
+|))XO?|  NEW LINE
+|//)XX|  NEW LINE
+|/..)X|  NEW LINE
+|../(X|  NEW LINE
+|...ZX|  NEW LINE
+| ./?X|  NEW LINE
+|?ZUUZ|  NEW LINE
+|OUUUZ|  NEW LINE
+|ZOUXZ|  NEW LINE
+|?XOOZ|  NEW LINE
+|/)/XO|  NEW LINE
+|//))X|  NEW LINE
+|.//)?|  NEW LINE
+|  ../|  NEW LINE
+|    .|  NEW LINE
+|  .. |  NEW LINE
+|   ..|  NEW LINE
+|  ...|
+Press CALL/ALPHA once to close, then END.
+Switch to RUN and run from the start of the block.
+Cut at the blank lines. Trim margins and align strips from left to right.

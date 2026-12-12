@@ -6,6 +6,7 @@ version.workspace = true
 publish.workspace = true
 
 [dependencies]
+emmanet-dataset = { path = "../dataset" }
 anyhow.workspace = true
 serde_json.workspace = true
 common = { path = "../common" }
@@ -16,5 +17,8 @@ tch = "0.27"
 rand = "0.9"
 rayon = "1"
 sha1_smol = "1"
+sha2 = "0.11"
+tempfile = "3"
+rustix = { version = "1", features = ["fs"] }
 # libjpeg-turbo (system library via pkg-config): the codec Pillow uses
 turbojpeg = { version = "1.5", default-features = false, features = ["pkg-config"] }

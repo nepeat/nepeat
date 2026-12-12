@@ -6,13 +6,8 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-pub const EMMA_BUCKETS: [&str; 5] = [
-    "emma/adult_photo",
-    "emma/kitten",
-    "emma/tapo",
-    "emma/indoor_day",
-    "emma/indoor_ir",
-];
+pub use emmanet_dataset::EMMA_BUCKETS;
+use emmanet_dataset::{id_bucket, read_rows, truthy};
 /// pseudo rows: an empty home scene cut at an Emma crop rect (no cat at all)
 pub const EMPTY_BUCKET: &str = "other/empty";
 
@@ -53,6 +48,7 @@ pub struct Row {
     pub group: String,
     pub bucket: &'static str,
     pub is_emma: bool,
+    pub other_calico: bool,
     pub lookalike: bool,
     pub different: bool,
     pub src_path: String,
@@ -69,67 +65,7 @@ pub struct Row {
     pub src_wh: Option<(usize, usize)>,
 }
 
-/// Python truthiness of a JSON value (None, False, 0, "", [], {} are false).
-pub fn truthy(v: Option<&Value>) -> bool {
-    match v {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|x| x != 0.0),
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(Value::Array(a)) => !a.is_empty(),
-        Some(Value::Object(o)) => !o.is_empty(),
-    }
-}
-
-/// str(v) the way the Python side sees a missing / null field ("" / "None").
-fn py_str(v: Option<&Value>) -> String {
-    match v {
-        None => String::new(),
-        Some(Value::Null) => "None".into(),
-        Some(Value::String(s)) => s.clone(),
-        Some(x) => x.to_string(),
-    }
-}
-
-/// train_id.id_bucket: the evaluation bucket of a crops.jsonl row.
-pub fn id_bucket(r: &Value) -> &'static str {
-    let src = py_str(r.get("source"));
-    if r.get("label").and_then(Value::as_str) == Some("emma") {
-        if truthy(r.get("kitten")) {
-            return "emma/kitten";
-        }
-        let st = r.get("stratum").and_then(Value::as_str).unwrap_or("");
-        if st == "protect/tapo" || py_str(r.get("camera")).to_lowercase().contains("tapo") {
-            return "emma/tapo";
-        }
-        if st.starts_with("protect/") || src.starts_with("protect") {
-            return if truthy(r.get("ir")) {
-                "emma/indoor_ir"
-            } else {
-                "emma/indoor_day"
-            };
-        }
-        return "emma/adult_photo";
-    }
-    if src.starts_with("protect") {
-        return "other/homecam";
-    }
-    match r.get("lookalike_tier").and_then(Value::as_str) {
-        Some("strong") => return "other/strong",
-        Some("near") => return "other/near",
-        _ => {}
-    }
-    if truthy(r.get("lookalike")) {
-        return "other/near";
-    }
-    if truthy(r.get("different")) {
-        "other/different"
-    } else {
-        "other/other"
-    }
-}
-
-pub fn row_from_json(r: &Value) -> Result<Row> {
+fn row_from_json(r: emmanet_dataset::Row) -> Result<Row> {
     let s = |k: &str| r.get(k).and_then(Value::as_str).map(str::to_owned);
     let is_emma = r.get("label").and_then(Value::as_str) == Some("emma");
     let xyxy: Vec<f64> = r
@@ -146,15 +82,20 @@ pub fn row_from_json(r: &Value) -> Result<Row> {
         path: s("path").context("path")?,
         split: s("split").context("split")?,
         group: s("group").context("group")?,
-        bucket: id_bucket(r),
+        bucket: id_bucket(&r),
         is_emma,
+        other_calico: r.get("label").and_then(Value::as_str) == Some("other_cat")
+            && matches!(
+                r.get("coat_tag").and_then(Value::as_str),
+                Some("C" | "CT" | "DC" | "DCT")
+            ),
         lookalike: truthy(r.get("lookalike")) && !is_emma,
         different: truthy(r.get("different")),
         src_path: s("src_path").unwrap_or_default(),
         xyxy,
         camera: s("camera").filter(|c| !c.is_empty()),
         ir: truthy(r.get("ir")),
-        protect: py_str(r.get("source")).starts_with("protect"),
+        protect: emmanet_dataset::py_str(r.get("source"), "").starts_with("protect"),
         empty: false,
         target: if is_emma { 1.0 } else { 0.0 },
         teacher_cos: f64::NAN,
@@ -164,19 +105,7 @@ pub fn row_from_json(r: &Value) -> Result<Row> {
 }
 
 pub fn read_crops(path: &Path) -> Result<Vec<Row>> {
-    let text =
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-    let mut out = vec![];
-    for (i, line) in text
-        .lines()
-        .enumerate()
-        .filter(|(_, l)| !l.trim().is_empty())
-    {
-        let v: Value =
-            serde_json::from_str(line).with_context(|| format!("{}:{}", path.display(), i + 1))?;
-        out.push(row_from_json(&v).with_context(|| format!("{}:{}", path.display(), i + 1))?);
-    }
-    Ok(out)
+    read_rows(path, row_from_json)
 }
 
 pub fn empty_row(i: usize) -> Row {
@@ -186,6 +115,7 @@ pub fn empty_row(i: usize) -> Row {
         group: format!("empty:{i}"),
         bucket: EMPTY_BUCKET,
         is_emma: false,
+        other_calico: false,
         lookalike: false,
         different: false,
         src_path: String::new(),
@@ -321,25 +251,16 @@ pub struct ManifestRow {
 }
 
 pub fn read_manifest(path: &Path) -> Result<Vec<ManifestRow>> {
-    let text =
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-    let mut out = vec![];
-    for (i, line) in text
-        .lines()
-        .enumerate()
-        .filter(|(_, l)| !l.trim().is_empty())
-    {
-        let v: Value =
-            serde_json::from_str(line).with_context(|| format!("{}:{}", path.display(), i + 1))?;
+    let out = read_rows(path, |v| {
         let g = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
         let n = |k: &str| v.get(k).and_then(Value::as_u64).map(|x| x as usize);
-        out.push(ManifestRow {
+        Ok(ManifestRow {
             path: g("path"),
             source: g("source"),
             label: g("label"),
             wh: n("width").zip(n("height")),
-        });
-    }
+        })
+    })?;
     if out.is_empty() {
         bail!("{}: empty manifest", path.display());
     }
@@ -361,56 +282,21 @@ mod tests {
     }
 
     #[test]
-    fn buckets_like_train_id() {
-        let b = |v: Value| id_bucket(&v);
-        assert_eq!(
-            b(json!({"label": "emma", "kitten": true, "source": "protect"})),
-            "emma/kitten"
-        );
-        assert_eq!(
-            b(json!({"label": "emma", "stratum": "protect/tapo"})),
-            "emma/tapo"
-        );
-        assert_eq!(
-            b(json!({"label": "emma", "camera": "x Tapo y", "source": "protect"})),
-            "emma/tapo"
-        );
-        assert_eq!(
-            b(json!({"label": "emma", "source": "protect", "ir": true})),
-            "emma/indoor_ir"
-        );
-        assert_eq!(
-            b(json!({"label": "emma", "stratum": "protect/x", "ir": false})),
-            "emma/indoor_day"
-        );
-        assert_eq!(
-            b(json!({"label": "emma", "source": "emma_pet", "camera": null})),
-            "emma/adult_photo"
-        );
-        assert_eq!(
-            b(json!({"label": "other_cat", "source": "protect", "lookalike_tier": "strong"})),
-            "other/homecam"
-        );
-        assert_eq!(
-            b(json!({"label": "other_cat", "source": "x", "lookalike_tier": "strong"})),
-            "other/strong"
-        );
-        assert_eq!(
-            b(json!({"label": "other_cat", "lookalike_tier": "near"})),
-            "other/near"
-        );
-        assert_eq!(
-            b(json!({"label": "other_cat", "lookalike": true, "lookalike_tier": null})),
-            "other/near"
-        );
-        assert_eq!(
-            b(json!({"label": "other_cat", "different": true})),
-            "other/different"
-        );
-        assert_eq!(
-            b(json!({"label": "other_cat", "different": false})),
-            "other/other"
-        );
+    fn crop_projection_reports_physical_lines() -> Result<()> {
+        use std::io::Write;
+        let mut file = tempfile::NamedTempFile::new()?;
+        writeln!(file, "# crop list")?;
+        writeln!(file)?;
+        writeln!(
+            file,
+            "{}",
+            json!({"path":"cat.jpg", "xyxy":[0,0,1,1], "split":"train", "group":"g"})
+        )?;
+        assert_eq!(read_crops(file.path())?[0].path, "cat.jpg");
+        writeln!(file, "{}", json!({"path":"bad.jpg"}))?;
+        let error = read_crops(file.path()).err().unwrap();
+        assert_eq!(error.to_string(), format!("{}:4", file.path().display()));
+        Ok(())
     }
 
     #[test]

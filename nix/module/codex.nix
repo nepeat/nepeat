@@ -11,7 +11,8 @@ let
     # ~/.claude/CLAUDE.md. Same prompt file behind all three.
     home.file.".codex/AGENTS.md".text = commonPrompt;
 
-    # Keep config.toml mutable for Codex; patch only the shared voice prompt.
+    # Keep config.toml mutable for Codex; enforce the shared voice and the
+    # user's preferred Full Access defaults on each activation.
     home.activation.codexOutputStyle = {
       after = [ "writeBoundary" ];
       before = [ ];
@@ -24,6 +25,8 @@ let
         settings = Path.home() / ".codex" / "config.toml"
         config = tomlkit.parse(settings.read_text()) if settings.exists() else tomlkit.document()
         config["developer_instructions"] = Path("${./common/feral-catgirl.md}").read_text()
+        config["sandbox_mode"] = "danger-full-access"
+        config["approval_policy"] = "never"
         updated = tomlkit.dumps(config)
         if not settings.exists() or settings.read_text() != updated:
             settings.parent.mkdir(parents=True, exist_ok=True)

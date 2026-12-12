@@ -526,6 +526,9 @@ pub fn report(crops: &Path, arms: &[Arm], out: &Path) -> Result<()> {
         rows.iter().filter(|r| is_panko(r)).count()
     );
     md.push_str("| model | thr | Panko held-out half (median) | Panko all | other cats, photos | other cats, GIF frames | strong median | near median | other median | dilute calico photos: median, called | 17 GIFs: boxes called emma |\n|---|---|---|---|---|---|---|---|---|---|---|\n");
+    let mut calico_md = String::from(
+        "\n## Other calicos (coat tags C, CT, DC, DCT; Panko excluded)\n\n| model | origin | crops called Emma | source groups with a call |\n|---|---|---|---|\n",
+    );
     let mut worst_md = String::new();
     for arm in arms {
         let spec = emmanet_rt::spec::Spec::load(&arm.models)?;
@@ -590,6 +593,34 @@ pub fn report(crops: &Path, arms: &[Arm], out: &Path) -> Result<()> {
             med(&dil),
             frac(&dil, thr),
         );
+        for origin in ["photo", "gif_frame"] {
+            let mut groups = BTreeSet::new();
+            let mut false_groups = BTreeSet::new();
+            let mut crops = 0;
+            let mut false_calls = 0;
+            for &(r, score) in &scored {
+                if is_panko(r)
+                    || get_str(r, "origin") != Some(origin)
+                    || !matches!(get_str(r, "coat_tag"), Some("C" | "CT" | "DC" | "DCT"))
+                {
+                    continue;
+                }
+                let group = get_str(r, "group").context("missing calico source group")?;
+                groups.insert(group);
+                crops += 1;
+                if score >= thr {
+                    false_groups.insert(group);
+                    false_calls += 1;
+                }
+            }
+            let _ = writeln!(
+                calico_md,
+                "| {} | {origin} | {false_calls} / {crops} | {} / {} |",
+                arm.name,
+                false_groups.len(),
+                groups.len()
+            );
+        }
         // every fooler_test crop >= 0.6, highest first (the input of contact sheets)
         let mut w: Vec<&(&Row, f64)> = scored.iter().filter(|x| x.1 >= 0.6).collect();
         w.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -621,6 +652,7 @@ pub fn report(crops: &Path, arms: &[Arm], out: &Path) -> Result<()> {
             );
         }
     }
+    md.push_str(&calico_md);
     md.push_str(&worst_md);
     write_text(out, &md)?;
     println!("{md}");

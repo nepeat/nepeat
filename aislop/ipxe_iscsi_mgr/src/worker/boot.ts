@@ -230,80 +230,37 @@ export type Resolution =
   | { kind: 'volume'; volume: VolumeRow; mode: string }
   | { kind: 'none' };
 
-/**
- * Pinned first, then a lease this host already holds, then a claimable pooled
- * volume.
- *
- * The claim is a conditional UPDATE rather than a SELECT-then-UPDATE: two
- * machines powering on together must not both be told to mount the same block
- * device read-write. Whoever's UPDATE reports changes = 1 wins; the loser falls
- * through to the next candidate.
- */
-export async function resolveVolume(env: Env, host: HostRow): Promise<Resolution> {
-  const cols = `v.id, v.name, v.portal_host, v.portal_port, v.lun, v.target_iqn`;
+/** Preview uses the same candidate ordering as boot. Only boot acquires a lease. */
+export async function resolveVolume(env: Env, host: HostRow, purpose: 'boot' | 'preview'): Promise<Resolution> {
+  const cols = 'v.id, v.name, v.portal_host, v.portal_port, v.lun, v.target_iqn';
   const ts = now();
-  const ttl = Number(env.LEASE_TTL_SECONDS || '3600');
-
-  const pinned = await env.DB.prepare(
-    `SELECT ${cols}, a.mode AS mode FROM assignments a JOIN volumes v ON v.id = a.volume_id
-      WHERE a.mode = 'pinned' AND a.host_id = ?1 AND v.state = 'active' LIMIT 1`,
-  )
-    .bind(host.id)
-    .first<VolumeRow & { mode: string }>();
-  if (pinned) return { kind: 'volume', volume: pinned, mode: pinned.mode };
-
-  // shared-ro is safe to hand to everyone; it is verified read-only at the LUN.
-  const shared = await env.DB.prepare(
-    `SELECT ${cols}, a.mode AS mode FROM assignments a JOIN volumes v ON v.id = a.volume_id
-      WHERE a.mode = 'shared-ro' AND v.state = 'active' ORDER BY a.priority LIMIT 1`,
-  ).first<VolumeRow & { mode: string }>();
-
-  // Renew a lease we already hold before trying to take a new one.
-  const renewed = await env.DB.prepare(
-    `UPDATE assignments SET lease_expires_at = ?1
-      WHERE mode = 'general-exclusive' AND lease_host_id = ?2
-      RETURNING volume_id`,
-  )
-    .bind(ts + ttl, host.id)
-    .first<{ volume_id: string }>();
-  if (renewed) {
-    const v = await env.DB.prepare(
-      `SELECT id, name, portal_host, portal_port, lun, target_iqn FROM volumes WHERE id = ?1 AND state = 'active'`,
-    )
-      .bind(renewed.volume_id)
-      .first<VolumeRow>();
-    if (v) return { kind: 'volume', volume: v, mode: 'general-exclusive' };
-  }
-
-  const claimable = await env.DB.prepare(
-    `SELECT a.id FROM assignments a JOIN volumes v ON v.id = a.volume_id
-      WHERE a.mode = 'general-exclusive' AND v.state = 'active'
-        AND (a.lease_host_id IS NULL OR a.lease_expires_at IS NULL OR a.lease_expires_at < ?1)
-      ORDER BY a.priority`,
-  )
-    .bind(ts)
-    .all<{ id: string }>();
-
-  for (const row of claimable.results ?? []) {
+  const candidate = `
+    SELECT a.id FROM assignments a JOIN volumes v ON v.id = a.volume_id
+     WHERE v.state = 'active' AND (
+       (a.mode = 'pinned' AND a.host_id = ?1) OR a.mode = 'shared-ro' OR
+       (a.mode = 'general-exclusive' AND
+         (a.lease_host_id = ?1 OR a.lease_host_id IS NULL OR a.lease_expires_at IS NULL OR a.lease_expires_at < ?2)))
+     ORDER BY CASE WHEN a.mode = 'pinned' THEN 0 WHEN a.lease_host_id = ?1 THEN 1
+                   WHEN a.mode = 'general-exclusive' THEN 2 ELSE 3 END, a.priority, v.name, a.id
+     LIMIT 1`;
+  type Choice = VolumeRow & { mode: string };
+  // Re-select inside the UPDATE so concurrent boots cannot claim the same volume.
+  // If another writer changes the choice to a pinned/shared volume, read it again.
+  while (true) {
+    const row = await env.DB.prepare(
+      `SELECT ${cols}, a.mode FROM assignments a JOIN volumes v ON v.id = a.volume_id WHERE a.id = (${candidate})`,
+    ).bind(host.id, ts).first<Choice>();
+    if (!row) return { kind: 'none' };
+    if (purpose === 'preview' || row.mode !== 'general-exclusive') {
+      return { kind: 'volume', volume: row, mode: row.mode };
+    }
     const won = await env.DB.prepare(
-      `UPDATE assignments SET lease_host_id = ?1, lease_expires_at = ?2
-        WHERE id = ?3 AND mode = 'general-exclusive'
-          AND (lease_host_id IS NULL OR lease_expires_at IS NULL OR lease_expires_at < ?4)
+      `UPDATE assignments SET lease_host_id = ?1, lease_expires_at = ?3
+        WHERE id = (${candidate}) AND mode = 'general-exclusive' AND volume_id = ?4
         RETURNING volume_id`,
-    )
-      .bind(host.id, ts + ttl, row.id, ts)
-      .first<{ volume_id: string }>();
-    if (!won) continue; // lost the race, try the next volume
-    const v = await env.DB.prepare(
-      `SELECT id, name, portal_host, portal_port, lun, target_iqn FROM volumes WHERE id = ?1`,
-    )
-      .bind(won.volume_id)
-      .first<VolumeRow>();
-    if (v) return { kind: 'volume', volume: v, mode: 'general-exclusive' };
+    ).bind(host.id, ts, ts + Number(env.LEASE_TTL_SECONDS || '3600'), row.id).first();
+    if (won) return { kind: 'volume', volume: row, mode: row.mode };
   }
-
-  if (shared) return { kind: 'volume', volume: shared, mode: shared.mode };
-  return { kind: 'none' };
 }
 
 /**

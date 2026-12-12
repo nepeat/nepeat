@@ -211,6 +211,7 @@ class Checker:
         raise Err(f"motion_type {mt} (dual prime / reserved)")
 
     def block(self, b, intra, comp, qs, n):
+        count = 0
         scan = ALTERNATE if self.alt else ZIGZAG
         if intra:
             size = b.vlc(DCC if comp else DCL, 10, "dc_size")
@@ -231,12 +232,14 @@ class Checker:
                 b.get(1)
                 b.get(1)
                 i = 0
+                count = 1
         while True:
             e = b.vlc(tab, 17, "dct_coefficient")
             if e == "EOB":
                 if not intra and i < 0:
                     self.err(f"mb {self.mbx},{self.row}: coded block without coefficients")
-                return
+                return count
+            count += 1
             if e == "ESC":
                 run = b.get(6)
                 level = b.get(12)
@@ -321,13 +324,16 @@ class Checker:
         if pat and cbp == 0:
             # legal in MPEG-2 (cbp 0 with pattern flag), but our encoder never does it
             self.err(f"mb {self.mbx},{self.row}: coded_block_pattern 0")
+        counts = [] if self.verbose else None
         for n in range(6):
             if cbp & (32 >> n):
-                self.block(b, intra, 0 if n < 4 else n - 3, qs, n)
+                count = self.block(b, intra, 0 if n < 4 else n - 3, qs, n)
+                if counts is not None:
+                    counts.append(count)
         self.prev_intra = intra
         self.stats["mbs"] += 1
         if self.verbose:
-            print(f"   mb {self.mbx:3d} {b.p - start:5d}b {t:5s} mt={mt} dct={dct} cbp={cbp:2d} mv={mvs}")
+            print(f"   mb {self.mbx:3d} {b.p - start:5d}b {t:5s} mt={mt} dct={dct} cbp={cbp:2d} mv={mvs} coefs={counts}")
 
     def slice(self, data, row):
         self.row = row

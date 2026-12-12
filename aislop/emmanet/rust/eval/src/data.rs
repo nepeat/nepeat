@@ -3,12 +3,9 @@
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value};
-use std::{
-    io::{BufRead, BufReader},
-    path::{Component, Path, PathBuf},
-};
+use std::path::{Component, Path, PathBuf};
 
-pub type Row = Map<String, Value>;
+pub use emmanet_dataset::{EMMA_BUCKETS, OTHER_BUCKETS, Row, all_buckets, get_str, py_str, truthy};
 
 /// The data root: `explicit`, else $EMMANET_DATA, else emmanet/data next to this workspace
 /// (python's `labels.DATA_ROOT`, resolved like `Path.resolve()`).
@@ -69,49 +66,7 @@ pub fn uid(root: &Path, path: &str) -> String {
 
 /// Every JSON object line of a .jsonl file (blank lines skipped).
 pub fn read_jsonl(path: &Path) -> Result<Vec<Row>> {
-    let f = std::fs::File::open(path).with_context(|| format!("opening {}", path.display()))?;
-    let mut out = vec![];
-    for (n, line) in BufReader::new(f).lines().enumerate() {
-        let line = line.with_context(|| format!("reading {}", path.display()))?;
-        let t = line.trim();
-        if t.is_empty() || t.starts_with('#') {
-            continue;
-        }
-        match serde_json::from_str::<Value>(t)
-            .with_context(|| format!("{}:{}: bad JSON", path.display(), n + 1))?
-        {
-            Value::Object(m) => out.push(m),
-            _ => bail!("{}:{}: not a JSON object", path.display(), n + 1),
-        }
-    }
-    Ok(out)
-}
-
-/// Python truthiness of a JSON value (missing = None = false).
-pub fn truthy(v: Option<&Value>) -> bool {
-    match v {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|x| x != 0.0),
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(Value::Array(a)) => !a.is_empty(),
-        Some(Value::Object(o)) => !o.is_empty(),
-    }
-}
-
-/// `str(r.get(k, default))` for the string-ish fields the bucket rules test.
-pub fn py_str(v: Option<&Value>, default: &str) -> String {
-    match v {
-        None => default.to_owned(),
-        Some(Value::Null) => "None".to_owned(),
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Bool(b)) => if *b { "True" } else { "False" }.to_owned(),
-        Some(other) => other.to_string(),
-    }
-}
-
-pub fn get_str<'a>(r: &'a Row, k: &str) -> Option<&'a str> {
-    r.get(k).and_then(Value::as_str)
+    emmanet_dataset::read_rows(path, Ok)
 }
 
 /// `r.get(k) or default` for a number.
@@ -124,63 +79,8 @@ pub fn num_or(r: &Row, k: &str, default: f64) -> f64 {
 
 // ---------------------------------------------------------------- identity crops
 
-pub const EMMA_BUCKETS: [&str; 5] = [
-    "emma/adult_photo",
-    "emma/kitten",
-    "emma/tapo",
-    "emma/indoor_day",
-    "emma/indoor_ir",
-];
-pub const OTHER_BUCKETS: [&str; 5] = [
-    "other/strong",
-    "other/near",
-    "other/other",
-    "other/different",
-    "other/homecam",
-];
-
-pub fn all_buckets() -> impl Iterator<Item = &'static str> {
-    EMMA_BUCKETS.iter().chain(OTHER_BUCKETS.iter()).copied()
-}
-
-/// `train_id.id_bucket`.
 pub fn id_bucket(r: &Row) -> String {
-    let src = py_str(r.get("source"), "");
-    if get_str(r, "label") == Some("emma") {
-        if truthy(r.get("kitten")) {
-            return "emma/kitten".into();
-        }
-        let st = if truthy(r.get("stratum")) {
-            py_str(r.get("stratum"), "")
-        } else {
-            String::new()
-        };
-        if st == "protect/tapo" || py_str(r.get("camera"), "").to_lowercase().contains("tapo") {
-            return "emma/tapo".into();
-        }
-        if st.starts_with("protect/") || src.starts_with("protect") {
-            return if truthy(r.get("ir")) {
-                "emma/indoor_ir".into()
-            } else {
-                "emma/indoor_day".into()
-            };
-        }
-        return "emma/adult_photo".into();
-    }
-    if src.starts_with("protect") {
-        return "other/homecam".into();
-    }
-    if let Some(t @ ("strong" | "near")) = get_str(r, "lookalike_tier") {
-        return format!("other/{t}");
-    }
-    if truthy(r.get("lookalike")) {
-        return "other/near".into();
-    }
-    if truthy(r.get("different")) {
-        "other/different".into()
-    } else {
-        "other/other".into()
-    }
+    emmanet_dataset::id_bucket(r).to_owned()
 }
 
 /// One identity crop (crops.jsonl) with `train_id.read_crops`' derived fields.
@@ -233,7 +133,7 @@ impl Crop {
 }
 
 pub fn read_crops(path: &Path) -> Result<Vec<Crop>> {
-    read_jsonl(path)?.into_iter().map(Crop::from_row).collect()
+    emmanet_dataset::read_rows(path, Crop::from_row)
 }
 
 /// `evaluate.load_eval_rows`: the crops of `split`; a split without Emma gets the Emma crops of
@@ -357,11 +257,7 @@ impl Record {
 }
 
 pub fn read_manifest(path: &Path) -> Result<Vec<Record>> {
-    read_jsonl(path)?
-        .iter()
-        .enumerate()
-        .map(|(i, r)| Record::from_row(r).with_context(|| format!("{}:{}", path.display(), i + 1)))
-        .collect()
+    emmanet_dataset::read_rows(path, |row| Record::from_row(&row))
 }
 
 /// YOLO label file of a det image: (classes, normalised cx cy w h).
@@ -426,46 +322,7 @@ mod tests {
     }
 
     #[test]
-    fn buckets_like_train_id() {
-        let b = |v| id_bucket(&row(v));
-        assert_eq!(b(json!({"label": "emma", "kitten": true})), "emma/kitten");
-        assert_eq!(
-            b(json!({"label": "emma", "stratum": "protect/tapo"})),
-            "emma/tapo"
-        );
-        assert_eq!(
-            b(json!({"label": "emma", "camera": "Some TAPO cam"})),
-            "emma/tapo"
-        );
-        assert_eq!(
-            b(json!({"label": "emma", "source": "protect", "ir": true})),
-            "emma/indoor_ir"
-        );
-        assert_eq!(
-            b(json!({"label": "emma", "stratum": "protect/indoor_day"})),
-            "emma/indoor_day"
-        );
-        assert_eq!(
-            b(json!({"label": "emma", "source": "emma_pet"})),
-            "emma/adult_photo"
-        );
-        assert_eq!(
-            b(json!({"label": "cat", "source": "protect"})),
-            "other/homecam"
-        );
-        assert_eq!(
-            b(json!({"label": "cat", "lookalike_tier": "strong"})),
-            "other/strong"
-        );
-        assert_eq!(b(json!({"label": "cat", "lookalike": true})), "other/near");
-        assert_eq!(
-            b(json!({"label": "cat", "different": true})),
-            "other/different"
-        );
-        assert_eq!(
-            b(json!({"label": "cat", "lookalike_tier": "other"})),
-            "other/other"
-        );
+    fn classifies_old_lookalike_tiers() {
         let c = Crop::from_row(row(json!({"path": "p", "label": "cat", "split": "test",
             "lookalike_tier": "near", "lookalike": true, "lookalike_tier_v1": null, "different": true})))
         .unwrap_or_else(|e| panic!("{e}"));

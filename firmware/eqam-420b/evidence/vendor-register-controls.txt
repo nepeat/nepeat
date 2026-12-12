@@ -1,0 +1,6 @@
+host: 30,135 routed registers, resolved {'CLK': 30127, 'CLRN': 14417, 'ENA': 12484, 'SCLR': 1114}, local terminals with nets {'CLK': 1478, 'CLRN': 14417, 'ENA': 12484, 'SCLR': 1114}, unresolved {'CLK': 8, 'CLRN': 12628, 'ENA': 2516, 'SCLR': 291, 'SYNC': 8207}
+input-bank0: 49,569 routed registers, resolved {'CLK': 49569, 'CLRN': 5063, 'ENA': 22586, 'SCLR': 6703}, local terminals with nets {'CLK': 1373, 'CLRN': 5063, 'ENA': 22586, 'SCLR': 6703}, unresolved {'CLRN': 42889, 'ENA': 2268, 'SCLR': 2165, 'SYNC': 13757}
+input-bank1: 49,183 routed registers, resolved {'CLK': 49183, 'CLRN': 12144, 'ENA': 20235, 'SCLR': 8780}, local terminals with nets {'CLK': 633, 'CLRN': 12144, 'ENA': 20235, 'SCLR': 8780}, unresolved {'CLRN': 30694, 'ENA': 2683, 'SCLR': 925, 'SYNC': 11016}
+chain-3-4: 37,969 routed registers, resolved {'CLK': 37969, 'ENA': 30072, 'SCLR': 10733}, local terminals with nets {'CLK': 2041, 'ENA': 30072, 'SCLR': 10733}, unresolved {'CLRN': 3945, 'ENA': 603, 'SCLR': 148, 'SYNC': 3585}
+chain-5-8: 6,615 routed registers, resolved {'CLK': 6615, 'CLRN': 86, 'ENA': 3662, 'SCLR': 2156}, local terminals with nets {'CLK': 54, 'CLRN': 86, 'ENA': 3662, 'SCLR': 2156}, unresolved {'CLRN': 5791, 'ENA': 757, 'SCLR': 63, 'SYNC': 1049}
+All register observations match the original frames.

@@ -45,6 +45,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+mod credo;
 pub mod native;
 
 use phy_seq::{Bus, Dest, ExecError, ExecErrorKind, MacsecTable, OpKind, ParamName};

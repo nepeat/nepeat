@@ -1,4 +1,5 @@
 """Refresh FCC collection and hyperscaler reports from the current read-only catalog."""
+from devicehunt.acceptance import require
 import csv
 import json
 from pathlib import Path
@@ -59,7 +60,7 @@ raw = {r[0].casefold() for r in c.db.execute("SELECT fcc_id FROM fcc_sitemap_url
 summary['current_known_id_comparison'] = dict(known=len(known), present=len(known & raw), absent=len(known - raw))
 (out / 'fcc-sitemap-summary.json').write_text(json.dumps(summary, indent=2) + '\n')
 c.db.close()
-assert file_sha256(path) == before
+require(file_sha256(path) == before, 'Collection report changed the catalog')
 report = dict(database_sha256=before, read_only=True, fcc=fcc_summaries, hyperscaler=hyper_summaries)
 (out / 'collection-reports-audit.json').write_text(json.dumps(report, indent=2) + '\n')
 (out / 'hyperscaler-inventory-audit.json').write_text(json.dumps(

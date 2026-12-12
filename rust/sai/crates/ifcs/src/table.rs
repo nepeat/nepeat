@@ -10,8 +10,7 @@ macro_rules! table {
     ($(($name:ident, $ty:ty)),* $(,)?) => {
         /// Every IFCS function this backend may call, resolved.
         #[derive(Clone, Copy)]
-        #[allow(dead_code, reason = "every IFCS_SYMBOLS entry is resolved at load (a missing one refuses \
-            the library, as the C++); those of areas not ported yet are not called")]
+        #[expect(dead_code, reason = "the loader requires ifcs_status_to_string for ABI compatibility")]
         pub(crate) struct Table {
             $(pub(crate) $name: $ty,)*
         }

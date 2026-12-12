@@ -22,6 +22,11 @@ stdenv.mkDerivation {
   # gtest (>= 1.17, C++17 only) rejects; they also need a live redis. Not
   # built; the stack is exercised by the NixOS VM tests instead.
   postPatch = ''
+    # SWIG 4.5 dropped the Python 2 alias for PyBytes_Check. The typemap
+    # already checks both bytes and unicode for each tuple member.
+    substituteInPlace pyext/swsscommon.i \
+      --replace-fail '&& !PyString_Check(key)' "" \
+      --replace-fail '&& !PyString_Check(value)' ""
     sed -i '/include tests\/Makefile.am/d' Makefile.am
     # Lua scripts are read at runtime from a hard-coded /usr/share/swss. Use our
     # store path, overridable per consumer (-DSWSS_LUA_DIR=...; swss does that

@@ -52,6 +52,8 @@ pub struct Identity {
     pub std: [f32; 3],
     pub threshold: f64,
     pub unsure: f64,
+    /// Average a horizontal mirror score for crops this close to the Emma threshold.
+    pub mirror_margin: Option<f64>,
     pub score_decimals: usize,
 }
 
@@ -74,6 +76,10 @@ pub struct Sam {
 
 #[derive(Clone, Debug)]
 pub struct Tracker {
+    /// Gate video labels on two adjacent passing observations of the same track.
+    pub confirm_emma: bool,
+    /// Use per-track acquisition and release for video identity.
+    pub persist_emma: bool,
     pub iou_thr: f64,
     pub smooth: usize,
     pub max_age_min: usize,
@@ -301,6 +307,14 @@ impl Spec {
             conf_decimals: r.f64_or(&["detector.postprocess.conf_decimals"], 4.0) as usize,
         };
         let id = Identity {
+            mirror_margin: match r.find(&["identity.mirror_margin"]) {
+                None => None,
+                Some(v) => Some(
+                    v.as_f64()
+                        .filter(|x| (0.0..=1.0).contains(x))
+                        .context("identity.mirror_margin must be a number between 0 and 1")?,
+                ),
+            },
             onnx: dir.join(r.str(&["identity.onnx"])?),
             onnx_fp16: r
                 .find(&["identity.onnx_fp16_alternative.file"])
@@ -349,6 +363,22 @@ impl Spec {
             names: at(root, "sam.onnx").cloned().unwrap_or(Value::Null),
         };
         let tracker = Tracker {
+            confirm_emma: r
+                .find(&["tracker.confirm_emma"])
+                .map(|v| {
+                    v.as_bool()
+                        .context("tracker.confirm_emma must be a boolean")
+                })
+                .transpose()?
+                .unwrap_or(false),
+            persist_emma: r
+                .find(&["tracker.persist_emma"])
+                .map(|v| {
+                    v.as_bool()
+                        .context("tracker.persist_emma must be a boolean")
+                })
+                .transpose()?
+                .unwrap_or(false),
             iou_thr: r.f64(&["tracker.iou_thr"])?,
             smooth: r.f64(&["tracker.smooth"])? as usize,
             max_age_min: r.f64_or(&["tracker.max_age_min"], 3.0) as usize,

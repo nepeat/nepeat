@@ -13,6 +13,7 @@ name = "emmanet-eval"
 path = "src/main.rs"
 
 [dependencies]
+emmanet-dataset = { path = "../dataset" }
 anyhow.workspace = true
 serde.workspace = true
 # preserve_order: reports keep python's key order (json.dumps of insertion-ordered dicts)

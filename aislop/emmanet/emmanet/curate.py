@@ -47,9 +47,11 @@ import os
 import random
 import re
 import sys
+import tempfile
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -817,6 +819,37 @@ def _text_bank(model, tok, torch, classes: dict) -> tuple[list[str], "np.ndarray
     return names, np.stack(embs)
 
 
+def _load_crop(job):
+    from .build_dataset import crop_box
+    path, xy = job
+    try:
+        return crop_box(L.open_image(path), list(xy))
+    except Exception as exc:
+        raise ValueError(f"cannot load crop {path!r} at {xy}") from exc
+
+
+def _crop_key(path, xy):
+    # Padding and squaring happen before coordinate rounding in crop_box.
+    return json.dumps([path, [float(v) for v in xy]], separators=(",", ":"))
+
+
+def _missing_crops(items, cache):
+    unique = dict.fromkeys((path, tuple(xy)) for path, xy in items)
+    return [job for job in unique if _crop_key(*job) not in cache]
+
+
+@contextmanager
+def _cache_output(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        try:
+            yield out
+            out.flush()
+            os.replace(out.name, path)
+        finally:
+            Path(out.name).unlink(missing_ok=True)
+
+
 class _CropDS:
     """Padded square crops for CLIP (module level: picklable for forkserver workers)."""
 
@@ -827,27 +860,19 @@ class _CropDS:
         return len(self.todo)
 
     def __getitem__(self, i):
-        from .build_dataset import crop_box
-        p, xy = self.todo[i]
-        try:
-            im = crop_box(L.open_image(p), list(xy), pad=0.10)
-        except Exception:  # noqa: BLE001
-            from PIL import Image
-            im = Image.new("RGB", (224, 224))
-        return self.pre(im), i
+        return self.pre(_load_crop(self.todo[i])), i
 
 
 def clip_embed(items: list[tuple[str, list[float]]], model, pre, torch, batch: int = 128) -> "np.ndarray":
     """items: (path, xyxy) -> L2-normalised image embeddings of padded square crops.
-    Cached per (path, box) in data/cache/curate/clip_<model>.npz."""
+    Cached per (path, box) in data/cache/curate/clip_<model>_v2.npz."""
     from torch.utils.data import DataLoader
-    cf = CACHE / f"clip_{CLIP_MODEL}_{CLIP_PRETRAINED}.npz"
+    cf = CACHE / f"clip_{CLIP_MODEL}_{CLIP_PRETRAINED}_v2.npz"
     cache = {}
     if cf.exists():
-        z = np.load(cf, allow_pickle=False)
-        cache = dict(zip(z["keys"].tolist(), z["emb"]))
-    key = lambda p, xy: f"{p}#{','.join(str(int(round(v))) for v in xy)}"  # noqa: E731
-    todo = [(p, xy) for p, xy in dict.fromkeys((p, tuple(xy)) for p, xy in items) if key(p, xy) not in cache]
+        with np.load(cf, allow_pickle=False) as z:
+            cache = dict(zip(z["keys"].tolist(), z["emb"]))
+    todo = _missing_crops(items, cache)
 
     if todo:
         log(f"clip: embedding {len(todo)} crops ({len(cache)} cached)")
@@ -858,12 +883,13 @@ def clip_embed(items: list[tuple[str, list[float]]], model, pre, torch, batch: i
                 e = model.encode_image(x.cuda().half()).float()
                 e = (e / e.norm(dim=-1, keepdim=True)).cpu().numpy().astype(np.float16)
                 for j, i in enumerate(idx.tolist()):
-                    cache[key(*todo[i])] = e[j]
+                    cache[_crop_key(*todo[i])] = e[j]
                 if bi % 20 == 0:
                     log(f"clip {min((bi + 1) * batch, len(todo))}/{len(todo)} {time.time() - t0:.0f}s")
         keys = list(cache)
-        np.savez(cf, keys=np.array(keys), emb=np.stack([cache[k] for k in keys]))
-    return np.stack([cache[key(p, xy)] for p, xy in items]).astype(np.float32) if items else np.zeros((0, 1024), np.float32)
+        with _cache_output(cf) as out:
+            np.savez(out, keys=np.array(keys), emb=np.stack([cache[k] for k in keys]))
+    return np.stack([cache[_crop_key(p, xy)] for p, xy in items]).astype(np.float32) if items else np.zeros((0, 1024), np.float32)
 
 
 def softmax(x, axis=-1):
@@ -1423,34 +1449,24 @@ def det_cache(paths: list[str], name: str, weights: Path = DET_V1, imgsz: int = 
 
 def id_scores(items: list[tuple[str, list[float]]], name: str) -> "np.ndarray":
     """id_v2b emma score of the build_dataset crop of each (path, xyxy). Cached per box in
-    data/cache/curate/id_v2b_<name>.json. Used only to FLAG/SORT for human review, never as a label."""
-    from .build_dataset import crop_box
+    data/cache/curate/id_v2b_<name>_v2.json. Used only to FLAG/SORT for human review, never as a label."""
     from .identity import load_identity, score_pils
-    cf = CACHE / f"id_v2b_{name}.json"
+    cf = CACHE / f"id_v2b_{name}_v2.json"
     cache = json.loads(cf.read_text()) if cf.exists() else {}
-    key = lambda p, xy: f"{p}#{','.join(str(int(round(v))) for v in xy)}"  # noqa: E731
-    todo = [(p, xy) for p, xy in dict.fromkeys((p, tuple(xy)) for p, xy in items) if key(p, xy) not in cache]
+    todo = _missing_crops(items, cache)
     if todo:
         model, meta = load_identity(ID_V2B, "cuda")
-        pool = ThreadPoolExecutor(6)
-
-        def crop(job):
-            p, xy = job
-            try:
-                return crop_box(L.open_image(p), list(xy))
-            except Exception:  # noqa: BLE001
-                from PIL import Image
-                return Image.new("RGB", (64, 64))
-        for i in range(0, len(todo), 128):
-            part = todo[i:i + 128]
-            pils = list(pool.map(crop, part))
-            sc = score_pils(model, pils, meta["cfg"]["img_size"], "cuda")
-            for (p, xy), v in zip(part, sc):
-                cache[key(p, xy)] = round(float(v), 4)
-            log(f"id_v2b[{name}] {i + len(part)}/{len(todo)}")
-        pool.shutdown()
-        cf.write_text(json.dumps(cache))
-    return np.array([cache[key(p, xy)] for p, xy in items], np.float32)
+        with ThreadPoolExecutor(6) as pool:
+            for i in range(0, len(todo), 128):
+                part = todo[i:i + 128]
+                pils = list(pool.map(_load_crop, part))
+                sc = score_pils(model, pils, meta["cfg"]["img_size"], "cuda")
+                for (p, xy), v in zip(part, sc, strict=True):
+                    cache[_crop_key(p, xy)] = round(float(v), 4)
+                log(f"id_v2b[{name}] {i + len(part)}/{len(todo)}")
+        with _cache_output(cf) as out:
+            out.write(json.dumps(cache).encode())
+    return np.array([cache[_crop_key(p, xy)] for p, xy in items], np.float32)
 
 
 # ---- CLIP: real animal vs depiction (plush, statue, figurine, drawing...)

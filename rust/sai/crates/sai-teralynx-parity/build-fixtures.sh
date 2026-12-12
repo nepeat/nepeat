@@ -8,6 +8,9 @@
 #
 #   build-fixtures.sh OUT SHIM IFCS_INC [NLOHMANN_INC]
 #
+#   After running this script, install sai-driver's tl-frontend-driver binary (feature teralynx-parity)
+#   in OUT/bin/. nix/teralynx-parity.nix does this for native and cross builds.
+#
 #   OUT/mock/libifcs.so          the mock libifcs (rust/sai/tests/teralynx-mock; MOCK_LIBIFCS: its nix derivation)
 #   OUT/bin/libsai-teralynx-shim.so   SHIM, the Rust shim (crates/ifcs-shim; put next to the libsai)
 #   OUT/bin/libparity-tap.so     c/tap.c (LD_PRELOAD: every mock line into one stream)

@@ -40,19 +40,7 @@ pub use script::{Options, Runner, say};
 /// The profile file as `sai_script.cpp` reads it: `KEY=VALUE` lines (the first `=`), empty and `#`
 /// lines skipped, a repeated key: the last; a missing file: an empty profile.
 pub fn read_profile(path: &str) -> BTreeMap<String, String> {
-    let mut m = BTreeMap::new();
-    let Ok(text) = std::fs::read(path) else {
-        return m;
-    };
-    for line in String::from_utf8_lossy(&text).split('\n') {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if let Some((k, v)) = line.split_once('=') {
-            m.insert(k.to_owned(), v.to_owned());
-        }
-    }
-    m
+    sai_client::read_profile(path).unwrap_or_default()
 }
 
 /// The notification lines (`on_port_state`, `on_shutdown`, `on_fdb`).

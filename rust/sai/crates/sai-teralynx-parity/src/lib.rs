@@ -7,9 +7,9 @@
 //!
 //! | part | program | compared per |
 //! |---|---|---|
-//! | checks | `test_ifcs` clients (`bin/test_ifcs-sections`: none built since H5) | section: checks run / failed; FAIL lines with their area |
+//! | checks | `ifcs_e2e` | section: checks run / failed; FAIL lines with their area |
 //! | sections | the same run's IFCS call stream | section: the IFCS call lines |
-//! | driver | `bin/tl-frontend-driver` (none built since H5), sai-driver's `driver-scripts/*.ops` | op: status, values, IFCS lines, notifications |
+//! | driver | `bin/tl-frontend-driver`, sai-driver's `driver-scripts/*.ops` | op: status, values, IFCS lines, notifications |
 //! | oracle | the Rust `sai-script --cpp-names`, the oracle's `scripts/*.json` (SAI steps) | step: IFCS lines, status, values |
 //!
 //! The C and C++ beside them (`c/`, built by `build-fixtures.sh`): `tap.c` (every mock line into one
@@ -27,5 +27,5 @@ pub mod golden;
 pub mod lists;
 pub mod oracle;
 pub mod run;
-pub mod sha256;
+pub use ifcs_gen::sha256;
 pub mod stream;

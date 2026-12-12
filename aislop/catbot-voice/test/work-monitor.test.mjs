@@ -1,0 +1,38 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { VoiceState } from '../dist/voice-state.js';
+import { Watches } from '../dist/watches.js';
+import { workView } from '../dist/work-monitor.js';
+
+test('destination binds to spoken focus and the monitor follows the receipt through later focus and driver changes', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'catbot-work-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const base = join(dir,'scope');
+  assert.match(await workView(base), /waiting for the first request/);
+  const state = new VoiceState(base,'gpt-6.2-sol');
+  const watches = new Watches(base+'.watches.sqlite');
+  t.after(()=>{watches.close();state.close();});
+  const rows=['a','b'].map(id=>({id,title:id,state:'working',digest:''}));
+  watches.configure('focus',['a'],rows);
+  const spoken={at:10,context:watches.context()};
+  watches.configure('focus',['b'],rows);
+  watches.beginWork('newer',spoken,'gpt-6.2-astra','driver-thread');
+  assert.throws(()=>watches.verifyTarget('newer','b','implicit'),/caller spoke/);
+  watches.verifyTarget('newer','a','implicit');
+  watches.verifyTarget('newer','b','identified');
+  watches.workReceipt('newer','a','First project','claude-opus-5-5','queued');
+  state.saveDriver('gpt-6.2-astra');
+  watches.beginWork('older',{at:5},'gpt-6.2-sol','old-thread');
+  watches.workReceipt('older','b','Other worker',null,'queued');
+  watches.driverUpdate('newer','answered','wrong source');
+  const roster=async()=>[{id:'a',title:'Compiler',state:'working',publicNote:'Tests pass.'}];
+  const view=await workView(base,roster);
+  assert.match(view,/astra 6.2.*codex/);
+  assert.match(view,/Compiler.*opus 5.5.*claude/);
+  assert.match(view,/queued.*working/);
+  assert.match(view,/Tests pass\./);
+  assert.doesNotMatch(view,/Other worker|wrong source/);
+});

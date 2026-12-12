@@ -6,19 +6,21 @@
 //! casts, val-only selection, T and threshold on val.
 //!
 //!   train-id train  --crops CROPS.jsonl --name NAME [--seed 0] [--threads 6] [--epochs 10] [--samples 12288]
-//!   train-id export --run RUN_DIR --name NAME     -> data/onnx-candidates/NAME (patched graph + spec.json)
+//!   train-id export --run RUN_DIR --name NAME [--share-from MODELS_DIR]     -> data/onnx-candidates/NAME (patched graph + spec.json)
 //!   train-id equiv  --crops CROPS.jsonl --out DIR [--seed 0]   inputs for rust/reference/ref_train_id.py
 //!   train-id bench  --crops CROPS.jsonl [--n 2048] [--threads 6] input pipelines alone, then the GPU alone
 //!
 //! Runs go to emmanet/runs/id/NAME; the pretrained backbone is timm's model.safetensors in the
 //! HF cache under data/cache/hf (override with --pretrained FILE).
 
+mod blend;
 mod calib;
 mod ctx;
 mod data;
 mod export;
 mod img;
 mod model;
+mod teacher_cache;
 mod train;
 
 use anyhow::{Context, Result, bail};
@@ -26,8 +28,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 const USAGE: &str = "usage:
-  train-id train  --crops CROPS.jsonl --name NAME [--seed 0] [--threads 6] [--epochs 10] [--samples 12288] [--pretrained FILE]
-  train-id export --run RUN_DIR --name NAME
+  train-id train  --crops CROPS.jsonl --name NAME [--seed 0] [--threads 6] [--epochs 10] [--samples 12288] [--pretrained FILE] [--calico-target-cap P]
+  train-id blend  --base RUN_DIR --second RUN_DIR --crops SECOND_MANIFEST --name NAME
+  train-id export --run RUN_DIR --name NAME [--share-from MODELS_DIR]
   train-id equiv  --crops CROPS.jsonl --out DIR [--seed 0] [--pretrained FILE]
   train-id bench  --crops CROPS.jsonl [--n 2048] [--threads 6]";
 
@@ -81,7 +84,16 @@ fn main() -> Result<()> {
         .num_threads(threads)
         .build_global()?;
     let opts = |out: PathBuf| -> Result<train::Opts> {
+        let calico_target_cap = kv
+            .get("calico-target-cap")
+            .map(|s| s.parse::<f64>().context("--calico-target-cap"))
+            .transpose()?;
+        anyhow::ensure!(
+            calico_target_cap.is_none_or(|p| (0.0..=1.0).contains(&p)),
+            "--calico-target-cap must be a probability in [0, 1]"
+        );
         Ok(train::Opts {
+            calico_target_cap,
             crops: PathBuf::from(need("crops")?),
             out,
             pretrained: kv
@@ -97,7 +109,17 @@ fn main() -> Result<()> {
             let name = need("name")?;
             train::train(&opts(common::emmanet_dir().join("runs/id").join(&name))?)?
         }
-        "export" => export::export(&PathBuf::from(need("run")?), &need("name")?)?,
+        "blend" => blend::blend(
+            &PathBuf::from(need("base")?),
+            &PathBuf::from(need("second")?),
+            &PathBuf::from(need("crops")?),
+            &common::emmanet_dir().join("runs/id").join(need("name")?),
+        )?,
+        "export" => export::export(
+            &PathBuf::from(need("run")?),
+            &need("name")?,
+            kv.get("share-from").map(std::path::Path::new),
+        )?,
         "equiv" => export::equiv(&opts(PathBuf::from(need("out")?))?)?,
         "bench" => train::bench(&opts(PathBuf::new())?, num("n", 2048)? as usize)?,
         _ => bail!("{USAGE}"),

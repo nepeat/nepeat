@@ -231,7 +231,7 @@ fn harness_config(golden_dir: PathBuf, fixtures: &str, work: &str) -> Config {
         driver_scripts: manifest("../sai-driver/tests/driver-scripts"),
         oracle_scripts: Some(manifest("../../../../ai_re/nix/packages/ifcs-oracle/scripts")),
         strict: true,
-        parts: Part::DEFAULT.into_iter().collect::<BTreeSet<_>>(),
+        parts: Part::ALL.into_iter().collect::<BTreeSet<_>>(),
         only: Vec::new(),
         mutate: None,
         timeout: Duration::from_secs(600),
@@ -268,7 +268,7 @@ fn the_rust_side_against_the_golden_and_a_changed_one() {
     let o = run::run(&harness_config(bad, &fx, &format!("{work}-rust2"))).unwrap();
     let text = o.red.join("\n");
     assert!(text.contains("test_ifcs section l2"), "{text}");
-    // (the driver part has no program since H5: its changed digest is not run)
+    assert!(text.contains("driver 01-switch block"), "{text}");
     assert!(
         text.contains("oracle acl step '0.3 create L3 table (aclorch)'"),
         "{text}"

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["common", "onnx-patch", "eval", "train-id", "foolers", "train-det"]
+members = ["dataset", "common", "onnx-patch", "eval", "train-id", "foolers", "train-det"]
 
 [workspace.package]
 edition = "2024"

@@ -230,6 +230,10 @@ Deployed at **<https://housebot.butt.workers.dev>** — interactions endpoint
   default) those land in the channel for everyone. Deliberate for a
   single-operator bot; if you add other users, either set `PUBLIC_REPLIES=false`
   or trim `formatError` usage in `src/discord/interactions.ts` and `src/index.ts`.
+- Enrollment reserves the listing in D1 before creating a Discord thread. If the
+  worker loses its response, a second add reports pending. After two minutes,
+  run `/house bind` in the existing thread to finish enrollment. If Discord
+  created no thread, create the intended thread and bind it.
 - **The house channel may be a text, announcement, forum or media channel.**
   housebot asks the channel its type and builds the matching thread body — forum
   and media channels require a starter message, text and announcement channels

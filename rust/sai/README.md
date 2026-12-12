@@ -51,34 +51,16 @@ Status, stated plainly:
 | Teralynx backend (CS8210) | `sai-teralynx/src`: `ifcs_backend.cpp`, `tl_*.cpp`, `ifcs_config.cpp`: deleted 2026-11-27 | `sai-backend-teralynx` (every area of the C++) under `sai-ffi` feature `teralynx` ([Teralynx backend](#teralynx-backend-cs8210-32x), [crate README](crates/sai-backend-teralynx/README.md): profile keys, mapping) | `test_ifcs` in Rust 1047 / 1047 (golden); parity harness strict green vs golden ([Parity](#parity)) | CS8210 H1-H4 | the box's SAI (`nix/sai-teralynx-rs.nix`) |
 | libifcs loader + bindings (CS8210) | `ifcs_lib.cpp` (dlopen, 148 symbols, GOT redirects); `ifcs_api.h` from `tools/gen_ifcs_api.py`: deleted 2026-11-27 | `ifcs` (rim), `elf-got` (GOT redirect), `ifcs-sys` (bindgen of the generated header; built, never committed) | layout check: 652 assertions by the target's C compiler (x86_64, aarch64); `test_ifcs` through it | CS8210 H1-H4 | with the backend |
 | Teralynx shim (CS8210) | `sai-teralynx/src/shim.c`, `ifcs_guard.c`: deleted 2026-11-27 | `ifcs-shim` (rim) + `ifcs-guard` | golden of the C traces: 416 scripts / 95,582 steps equal but the one deliberate difference (x86_64; aarch64 emulated: equal to x86_64); `test_ifcs` in Rust 1047 / 1047 with it | CS8210 H1-H4 | in `nix/sai-teralynx-rs.nix` |
-| Teralynx parity harness | (the C++ side, captured at H5-0: sai-teralynx's libsai with `test_ifcs`, `frontend_driver.cpp`, `sai_script.cpp`) | `sai-teralynx-parity` (the Rust programs: `test_ifcs` = `ifcs_e2e`, `sai-script`) | is the evidence of the rows above ([Parity](#parity)); its driver part has no program since H5 | n/a (mock libifcs) | target `sai-teralynx-parity` |
+| Teralynx parity harness | (the C++ side, captured at H5-0: sai-teralynx's libsai with `test_ifcs`, `frontend_driver.cpp`, `sai_script.cpp`) | `sai-teralynx-parity` runs `ifcs_e2e`, `tl-frontend-driver` and `sai-script` | 1047 checks, 385 driver records and 27 oracle scripts ([Parity](#parity)) | n/a (mock libifcs) | target `sai-teralynx-parity` |
 | Teralynx tools (CS8210) | `gen_ifcs_api.py`: deleted 2026-11-27; `sai_smoke.cpp`, `sai_script.cpp`, the C frame tools: copies stay in `ai_re/nix/packages/ifcs-oracle` for the isai oracle (built against isai's SAI 1.16 headers) | `sai-teralynx-smoke`, `tl-frames`, `sai-script` (over `sai-client`), `ifcs-gen` | goldens: smoke C++ form identical; tl-frames veth scenarios; sai-script `--cpp-names` identical on 27 scripts; ifcs-gen headers + model digest | CS8210 H1 (smoke), H2 (sai-script + tl-frames, 37 scripts) | default in the drop-in `sai-teralynx-rs.nix` |
 | Teralynx oracle (CS8210) | `ai_re/nix/packages/ifcs-oracle`: tracer `trace_rt.c` / `gen_tracer.py` and the isai-side runner `sai_script.cpp`: stay (they trace / drive the vendor isai) | (ours: the Rust `sai-script`) | | | |
 | C++-only plugs | `phy-seq-capi`, `sai-macsec-capi` (Rust for the C++): deleted 2026-11-23 | | | (G0) | |
 
 ## Plan: replacing the C++ (accepted 2026-11-23)
 
-Goal: our own C/C++ SAI (`ai_re/nix/packages/sai-openbcm/src`, later `sai-teralynx`) is replaced by this
-workspace; what stays C is the boundary to third parties (`sdk_glue.c` for the OpenBCM SDK, the Teralynx shim).
-The C++ stays the boot default and selectable until a board is proven on the Rust path on hardware (done for
-the AS7772 / AS7760: G5, G6; the CS8210 is next).
-
-**Target architecture.** `sai-ffi` (rim) over `sai-core`: the model plus the frontend semantics of
-`sai_*.cpp`, one module per area (switch, port, l2, lag, l3, hostif, acl / copp, qos, mirror, hash, caps,
-dump), over typed backend sub-traits that mirror the C++ `ob::Backend` op for op (121 ops; optional groups
-default to "not supported", with the same capability probes). Backends: `virt` (parity with
-`fake_backend.cpp`, records a call log), `sai-backend-openbcm` (the 72 ops of `openbcm_backend.cpp` over
-`sdk_glue.h`, 75 functions), later `sai-backend-teralynx`. Beside the core, all `forbid(unsafe_code)`: the
-external-PHY runtime (link gate, debounce, per-PHY MDIO arbitration, admin sequences) over `phy-seq`, `sai-macsec` called
-natively, the diag socket, temperatures. (`phy-seq-capi` and `sai-macsec-capi` plugged Rust into the C++ for G0
-and were deleted with it.) The library reads the C++ profile key names (`SAI_OPENBCM_*`).
-
-**Parity.** (1) `tests/test_sai.cpp` was white-box (3154 checks); since G1a it runs on a narrow test port
-(`tests/test_port.h`), implemented over the C++ internals and, for this library, over a test-only C ABI
-(cargo feature, never deployed), so one test source runs against both. (2) Differential: the same op scripts
-into both libraries, comparing statuses, attributes and backend call logs. (3) Every fake-backend VM test of
-`ai_re/nix/modules/switch/sonic/tests`. (4) The bundle on the big-endian target. (5) Hardware gates on the
-AS7772 with the device's test scripts and bus-trace comparison.
+The OpenBCM and Teralynx migrations are complete. The gate results below record the OpenBCM rollout.
+The board-specific evidence and rollback versions are in [Migration status](#migration-status).
+The [parity tests](#parity) run against the recorded C++ results.
 
 | gate | content | status |
 |---|---|---|
@@ -91,16 +73,11 @@ AS7772 with the device's test scripts and bus-trace comparison.
 | G5 | Rust the default on the AS7772 as soon as G4 passes | done 2026-11-23 (offline): `hardware.openbcm` has no implementation switch any more; the flake configs `as7772` / `as7760` and every image / netboot variant build `nix/sai-openbcm-rs.nix` (with `hardware.openbcm.rustSai`, set by `ai_re/nix/configs/default.nix` in the root git flake); the `*-rust` configurations folded into them. Not yet deployed as the default generation by this gate (the box was left on the Rust library by G4) |
 | G6 | delete the sai-openbcm C++ except `sdk_glue.c`; the frozen C++ frontend moves into sai-teralynx | done 2026-11-23 (offline): sai-openbcm keeps `src/sdk_glue.{c,h}` and its README; the frontend is in `sai-teralynx/frontend` (its `libsai.so` byte-identical to before the move, test_sai 3012, test_units 140, test_ifcs 1047); `phy-seq-capi`, `sai-macsec-capi` deleted; the comparisons with deleted C / C++ became goldens of 50a6aa7 ([Parity](#parity)) |
 
-**Owner decisions.** "Push as it comes, remove the C code as things get ported": once a Rust replacement is
-ported and proven (parity tests green and, for what runs on hardware on the bench, run on that hardware), the
-C/C++ it replaces is deleted in the same gate, with no permanent C fallback (rollback during the proof = the
-previous generation / commit). So G5 needs no separate approval: when G4 passes, Rust becomes the AS7772
-default and G6 follows; components proven earlier (the C MDIO tools, the C++ engines + the two capi crates)
-go earlier. The AS7760 is off the bench: the AS7772 proof counts for it (same ASIC, SDK, glue), so
-G6 deletes the sai-openbcm C++ for both boards, after G4 and G5 on the AS7772. Before G6 the AS7760 system must
-build and pass every offline tier on the Rust library (LACP PortChannels, VRF / ECMP, ingress ACL + counters,
-CoPP, 25G break-out, the AS7712 LED program + port-order remap, serdes pre-emphasis keys), and the G6 report
-lists which AS7760 behaviours never ran on silicon. sai-teralynx: offline track only, its C++ stays until the CS8210 is proven. MACsec: D1, Q7 and Q10 are
+The AS7772 supplied the on-chip OpenBCM evidence. The AS7760 uses the same ASIC, SDK and glue and
+was verified offline. The original migration plan and acceptance decisions are archived in
+`git show c977080:rust/sai/README.md` under “Plan: replacing the C++”.
+
+MACsec: D1, Q7 and Q10 are
 fixed in Rust (each with a test); every other Q item keeps the C++ behaviour. The clear-traffic window
 (hold MACsec-profiled ports closed until the MACsec port exists; leave engines on at stack stop) is designed
 as profile keys, off, not enabled without the owner. No bulk API and no warm boot (the C++ has neither).
@@ -435,7 +412,7 @@ Only for x86_64 (tests on the mock) and aarch64 (the CS8210); on other targets t
   collector sets per direction, samplers, the `sFlow` collectors) and `sflow` (genetlink host interfaces over
   the ipd netlink ioctls, the SAMPLEPACKET trap as system trap `MIRROR_TO_CPU` and its CPU-queue meter with
   `SAI_TERALYNX_SFLOW_METER=on`, per-port rates). Across areas: `LagArea::dest_handle`,
-  `L3Area::nexthop_handle` (the ACL redirect), `acl::MirrorSets` (the ACL MIRROR action).
+  `L3Area::nexthop_handle` (the ACL redirect), `MirrorArea::collector_set` (the ACL MIRROR action).
   Locking: the SAI API lock is the C++ `Core::mu`; outside it only the temperature reader (own mutex) and
   libifcs' callback threads (no IFCS call, queue to the `EventSink`). Differences from the C++: the crate's
   `lib.rs`. On the mock: `test_ifcs` 1047 / 1047, and every `test_ifcs` section's IFCS calls, the driver
@@ -454,18 +431,11 @@ Only for x86_64 (tests on the mock) and aarch64 (the CS8210); on other targets t
   DIFFERS) and the watch list's live values. Nothing from the socket names an offset: an MMIO read nothing
   answers can stall the SoC, so only the board's files decide what is read.
 - `nix/libsai-teralynx.nix`: `libsai.so` (`-z defs`, soname `libsai.so.1`, the virtual build's exports).
-  Native check (`crates/sai-backend-teralynx/tests/test-ifcs.sh`): sai-teralynx's `test_ifcs`, unmodified, on
-  it with the C mock libifcs and the C shim, every FAIL line one of `tests/test_ifcs-expected.txt` (none
-  since 2026-11-26: 1047 / 1047); the create / remove IFCS call log equal to the C++
-  library's on the same mock; the post-init register list on the mock's registers. Then the same test in Rust
-  (H5-2, `crates/sai-backend-teralynx/tests/ifcs_e2e`, [Parity](#parity)): the built libsai through `sai-client`
-  on the same mock and shim. aarch64: cross build (`cs8210-sai-rs-teralynx`) and its test bundle run as
-  aarch64-linux (`nix/teralynx-target-run.nix`; the bundle has the Rust test's binary and golden too).
-- Areas (`crates/sai-backend-teralynx/tests/areas.txt`): which area (C++ `tl_<area>.cpp`, G2 group) owns
-  each `test_ifcs` check (file / line range), section, driver op and oracle script. `test-ifcs.sh` prints the
-  FAIL lines per area (now / expected); an expected line may end in `# needs <area>` (it fails because
-  ANOTHER area is not ported yet); `REGEN_AREA=<area>[,...] bash tests/test-ifcs.sh ...` rewrites exactly
-  those areas' lines from the run (marked lines stay while they fail), every other line untouched.
+  The native build runs `crates/sai-backend-teralynx/tests/test-ifcs.sh` with the Rust shim and
+  mock libifcs to verify the create/remove call log and post-init registers. The Rust `ifcs_e2e`
+  suite drives the built library through its C ABI and checks the 1,047 assertions against the
+  C++ record. `nix/teralynx-target-run.nix` runs both checks on aarch64.
+  The [parity harness](#parity) uses `tests/areas.txt` to attribute differences to backend areas.
 
 ### Drop-in package
 
@@ -673,8 +643,7 @@ failure", `ai_re/devices/edge-core-as7772-32x/evidence/rust-g6/` f1, g2).
   on the mock libifcs (`IFCS_E2E_MOCK`; the mock's hooks are `sai_client::Mock`, `dlsym`'d by name as the C++ does):
   same profile files, areas in the same order on one switch. `CHECK-MAP.txt` lists each C++ check site
   (`file:line` of the `CHECK` / `CHECK_EQ` / `OK`: 983 rows, one never taken: `t_sflow.cpp:317`, `if (own_trap)`)
-  with its Rust assertion and executions (the sum is 1047); the test requires its rows to equal the run's and, while
-  the C++ sources are in the tree, every check site found there to be a row. `golden/test_ifcs-checks-cpp.txt` is the
+  with its Rust assertion and execution count. The test checks the run against those rows. `golden/test_ifcs-checks-cpp.txt` is the
   C++ test's own sequence of checks (its macros instrumented to print file:line and outcome, run on the C++ libsai
   9846dbbc): the Rust run must make exactly those checks in that order, all passing, with the same checks per section.
   The same binary-for-binary Rust test passes on the C++ libsai too (the port is of the test, not of the library);
@@ -687,9 +656,8 @@ failure", `ai_re/devices/edge-core-as7772-32x/evidence/rust-g6/` f1, g2).
   line with its area), its IFCS calls per section (`TEST_IFCS_DUMP=1` + `c/tap.c`, which streams every mock
   line past the tests' log clears; the test marks its sections in that stream as the C++ test's
   `-Wl,--wrap` section wrappers did) and the oracle's JSON scripts through the Rust `sai-script --cpp-names`
-  (`c/oracle_prep.cpp`: `exec` steps dropped, sleeps 0). The driver part (driver-scripts 01-09 through the
-  C++ `frontend_driver.cpp` as a SAI client, 385 ops) has no program since H5 (see [Parity](#parity)); host
-  interfaces in
+  (`c/oracle_prep.cpp`: `exec` steps dropped, sleeps 0). The Rust `tl-frontend-driver` runs driver-scripts 01-09 through the libsai C ABI
+  and compares status, values, IFCS calls, and notifications with the C++ golden. Host interfaces use
   `SAI_TERALYNX_NETDEV=create` mode (the build host has no netdevs to adopt). A difference is allowed
   (`tests/parity-allow.txt`: each entry with a reason; one that matches nothing is red), pending (its area still has lines in
   `sai-backend-teralynx/tests/test_ifcs-expected.txt`, or a `tests/parity-pending.txt` entry gives it to
@@ -698,8 +666,10 @@ failure", `ai_re/devices/edge-core-as7772-32x/evidence/rust-g6/` f1, g2).
   Rust call line changed) must be red. An area owner's run from `rust/sai`:
   `nix build --impure --expr ...sai-teralynx-parity` (`ai_re/tests/nixtargets.py`), then
   `result/bin/sai-teralynx-parity-run --rust-lib target/debug/libsai.so --parts sections,checks --only l2,lag`
-  (report: `<work>/out/report.txt`, every differing unit in `details.txt`, both sides' outputs beside it);
-  or without Nix: `build-fixtures.sh` (its header) and `cargo run -p sai-teralynx-parity --features cli`.
+  (report: `<work>/out/report.txt`, every differing unit in `details.txt`, both sides' outputs beside it).
+  For standalone fixtures, run `build-fixtures.sh` as documented in its header, build
+  `cargo build -p sai-driver --features teralynx-parity --bin tl-frontend-driver`, and copy the
+  binary from Cargo's output into the fixture directory's `bin/` before running the harness.
 
 ### Teralynx shim: ifcs-shim, ifcs-guard
 
@@ -843,17 +813,13 @@ workspace build installs nothing new); package: `nix/sai-teralynx-rs.nix` (below
   (`$P` = `cs8210-sai-teralynx-rs`'s output; the LED defaults are the `regs:` lines when the profile names
   `SAI_TERALYNX_DIAG_REGS`, no post-init list on the first run), a second run with `--recreate`; the oracle's
   `hw:*` scripts with `$P/bin/sai-script --libsai $P/lib/libsai.so.1 <profile> <script>` (`--tool` for the
-  tl-frames programs). `bin/sai-teralynx-smoke` and `bin/sai-script` are wrappers that put the host libstdc++ on `LD_LIBRARY_PATH` (the vendor libifcs.so needs it outside syncd; the real programs are in `libexec/`; the package checks the wrapper's path holds a `libstdc++.so.6` of the target machine). H1 and H2 passed 2026-11-26 (logs (h), (i) in the device PROGRESS); H3 untested.
+  tl-frames programs). `bin/sai-teralynx-smoke` and `bin/sai-script` are wrappers that put the host libstdc++ on `LD_LIBRARY_PATH` (the vendor libifcs.so needs it outside syncd; the real programs are in `libexec/`; the package checks the wrapper's path holds a `libstdc++.so.6` of the target machine). The hardware results are in the [CS8210 progress log](../../ai_re/devices/cs8210-32x/PROGRESS.md).
 
-## Wiring into the C++ libsai (G0, deleted)
+## MACsec bus trace
 
-For G0 the C++ libsai could take the Rust table engine (`make RUST_PHY_SEQ`, crate `phy-seq-capi`,
-`hardware.openbcm.rustPhySeq`) and the Rust MACsec model (`make RUST_MACSEC`, `sai_macsec_rust.cpp` +
-crate `sai-macsec-capi`, `hardware.openbcm.rustMacsec`); with both, the AS7772 ran MACsec under SONiC on
-them. All of it was deleted on 2026-11-23 with the C++ (the options are removed with a message). The trace
-hook it brought (`openbcm-diag "extmacsec trace [on [all] | off | dump | clear]"`: the bus operations of
-sequence runs, key words `****`, last 50,000 lines, off by default) is the Rust library's too
-(`sai-core::macsec`, tests in `sai-core/tests/macsec.rs`, `diag.rs`); G4 compared the bring-up traces with it.
+`openbcm-diag "extmacsec trace [on [all] | off | dump | clear]"` controls the trace of PHY bus operations
+during MACsec sequences. Tracing starts disabled. The buffer holds the last 50,000 lines and masks key
+words as `****`. [Trace implementation](crates/sai-macsec-phy/src/native.rs).
 
 ## Big-endian runs
 
@@ -900,7 +866,7 @@ the frozen frontend's and the C++ sai-teralynx's) into `crates/*/tests/golden`
 | `openbcm-diag` client (`openbcm-diag --test differential`) | golden (H5-0: `crates/openbcm-diag/tests/golden/`, 8 KB) | `openbcm_diag.c` | 29 command lines |
 | diag server (`sai-core/tests/diag.rs`) | its own expectations | (the by-hand oracle over `sai_diag.cpp` was never built by a check: dropped in H5, owner Q3) | |
 | glue calls (`sai-backend-openbcm --test glue_differential`) | golden | `openbcm_backend.cpp` + the C++ frontend over a glue stub replaying the Rust fake's answers | 12 scripts, 469 / 482 ops identical (1 entry), 1008 / 1008 glue lines |
-| Teralynx libsai on the mock libifcs (`nix/teralynx-parity.nix`, `crates/sai-teralynx-parity`) | golden (H5-0: `crates/sai-teralynx-parity/tests/golden/`, 0.94 MB: digests + heads) | the C++ sai-teralynx libsai with the C++ `test_ifcs`, `frontend_driver.cpp`, `sai_script.cpp` on the same mock; the Rust side runs the Rust `test_ifcs` (`crates/sai-backend-teralynx/tests/ifcs_e2e`: it marks the sections and writes their counts as the C++ test's wrappers did) and the Rust `sai-script --cpp-names` | 2026-11-27, strict: green: `test_ifcs` 1047 / 1047; sections 17 / 17 byte-equal (`@B` lines included); oracle 27 scripts: 25 equal, 2 allowed (`tests/parity-allow.txt`: the genetlink TYPE resolution); negative controls red (a changed Rust call line, poisoned key padding with test_ifcs still 1047 / 1047, a changed golden digest). aarch64 (`cs8210-sai-teralynx-parity`, binfmt): the same strict report as native. **Not run since H5: the driver part** (driver-scripts 01-09, 9 scripts / 385 ops with the byte tap, golden kept in `driver-cpp.txt` and checked by `tests/golden.rs`): its program was the C++ `frontend_driver.cpp` through the libsai's C ABI; no Rust op-script runner over the C ABI exists (a coverage loss, for the owner to decide) |
+| Teralynx libsai on the mock libifcs (`nix/teralynx-parity.nix`, `crates/sai-teralynx-parity`) | golden (H5-0: `crates/sai-teralynx-parity/tests/golden/`, 0.94 MB: digests + heads) | the C++ sai-teralynx libsai with the C++ `test_ifcs`, `frontend_driver.cpp`, `sai_script.cpp` on the same mock; the Rust side runs the Rust `test_ifcs` (`crates/sai-backend-teralynx/tests/ifcs_e2e`: it marks the sections and writes their counts as the C++ test's wrappers did) and the Rust `sai-script --cpp-names` | 2026-11-27, strict: green: `test_ifcs` 1047 / 1047; sections 17 / 17 byte-equal (`@B` lines included); oracle 27 scripts: 25 equal, 2 allowed (`tests/parity-allow.txt`: the genetlink TYPE resolution); negative controls red (a changed Rust call line, poisoned key padding with test_ifcs still 1047 / 1047, a changed golden digest). aarch64 (`cs8210-sai-teralynx-parity`, binfmt): the same strict report as native. Native driver replay (2026-11-28): 385/385 records and all 3,999 IFCS byte-trace lines matched the original `driver-cpp.txt`. |
 | Teralynx create / remove call log (`crates/sai-backend-teralynx/tests/test-ifcs.sh`, in `nix/libsai-teralynx.nix` and the aarch64 bundle run) | golden (H5: `tests/c/create_remove-cpp.txt`, from the C++ libsai 9846dbbc) | `tests/c/create_remove.c` on the C++ libsai and the mock | 46 IFCS calls, 63 lines |
 | Teralynx shim (`ifcs-shim --test differential`, `nix/ifcs-shim.nix`) | golden (H5-0: `crates/ifcs-shim/tests/golden/`, 792 KB: 416 trace digests, 16 corpus traces in full) | sai-teralynx's `shim.c` + `ifcs_guard.c` on the same read sequences | 416 scripts (16 corpus + 400 generated), 95,582 steps, equal but the 6 lines of the one deliberate difference ([Teralynx shim](#teralynx-shim-ifcs-shim-ifcs-guard)); aarch64 emulated: every trace equal to x86_64's; exports equal to the C library's recorded list |
 | oracle runner: Rust `sai-script` vs `sai_script.cpp` (`crates/sai-script/tests/differential.rs`, in `nix/sai-teralynx-rs.nix`) | golden (H5-0: `crates/sai-script/tests/golden/`, 308 KB) | `sai_script.cpp` on the mock through the C++ libsai | 27 scripts: `--cpp-names` identical on all; fixed mode 22 identical, 5 deliberately fixed (`tests/fixed-scripts.txt`); exec / `--tool` identical |
@@ -1125,8 +1091,7 @@ model refused them (now a placeholder, never read); the workspace build gave the
   system-59 in the box's boot menu or a commit before H5). The Rust Teralynx libsai and shim passed H1 (smoke, a short SONiC run), H2 (the 37 feature scripts,
   Rust vs C++ equal step for step with the same tools, learn-ring guard injection equal; R1 found and fixed) and H3 (SONiC
   with BGP/BFD/LACP/ACL/sFlow, reboots, a cold cycle, a 128-minute soak, rollback) on the chip (device PROGRESS logs
-  2026-11-26 (h)-(j), 2026-11-27 (a)). H5 done (goldens, then the deletion). Not done: the LED panel replay (owner); the
-  parity harness's driver part (no Rust op-script runner over the C ABI, [Parity](#parity)).
+  2026-11-26 (h)-(j), 2026-11-27 (a)). H5 done (goldens, then the deletion). The LED panel replay still needs a physical observer.
   Still unproven on the chip: the board's post-init register list beyond the register-level LED walk (the panel effect).
 - `sdk-glue`'s FFI module `real.rs` runs off-target on the glue stub (x86_64, valgrind), not in the
   ppc64 bundle; with the real glue on a chip only (the AS7772 since G2). The glue-call

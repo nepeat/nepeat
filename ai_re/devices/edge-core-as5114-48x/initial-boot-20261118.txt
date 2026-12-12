@@ -1,0 +1,250 @@
+BootROM - 2.03
+Starting CP-0 IOROM 1.07
+Secure boot from SPI NOR flash 0 (0x34)
+Found valid image at boot postion 0x000
+NOTICE:  Starting binary extension
+INFO:    Powering off unused CPUs
+INFO:    Powering down CPU1
+INFO:    Successfully powered down CPU1
+INFO:    Powering down CPU2
+INFO:    Successfully powered down CPU2
+INFO:    Powering down CPU3
+INFO:    Successfully powered down CPU3
+INFO:    Initializing CCU Address decoding
+	bank  target     start              end
+	----------------------------------------------------
+	ccu0    10     0x00000000f0000000 0x00000000f2000000
+	ccu1    40     0x00000000ffe00000 0x00000000fff00000
+	ccu2    00     0x00000000f2000000 0x00000000f6000000
+	ccu   GCR 3 - all other transactions
+INFO:    Done CCU Address decoding Initializing
+INFO:    Initializing IO WIN Address decoding
+INFO:    no windows configurations found
+	bank  target     start              end
+	----------------------------------------------------
+	io-win 0     0x00000000fff00000 0x0000000000100000
+	io-win gcr is 3
+INFO:    Done IO WIN Address decoding Initializing
+INFO:    SVC: Efuse WP: [0]=0x9c, [1]=0x9a, [2]=0x9a, [3]=0x9a
+NOTICE:  SVC: DEV ID: 7040, FREQ Mode: 0x1a
+NOTICE:  SVC: AVS work point changed from 0x1f to 0x1c
+mv_ddr: 14.0.0-gfdfdb3a4-dirty (Mar 01 2021 - 19:07:03)
+mv_ddr: completed successfully
+NOTICE:  Cold boot
+NOTICE:  Booting Trusted Firmware
+NOTICE:  BL1: v2.2(release):fdfdb3a4-dirty (Marvell-10.0.0)
+NOTICE:  BL1: Built : 19:07:09, Mar  1 2021
+INFO:    BL1: RAM 0x4076000 - 0x407b000
+INFO:    BL1: Loading BL2
+INFO:    Loading image id=1 at address 0x4014000
+INFO:    Image id=1 loaded: 0x4014000 - 0x40192e8
+NOTICE:  BL1: Booting BL2
+INFO:    Entry point address = 0x4014000
+INFO:    SPSR = 0x3c5
+NOTICE:  BL2: v2.2(release):fdfdb3a4-dirty (Marvell-10.0.0)
+NOTICE:  BL2: Built : 19:07:11, Mar  1 2021
+INFO:    BL2: Loading image id 2
+INFO:    Loading image id=2 at address 0x4023000
+INFO:    Image id=2 loaded: 0x4023000 - 0x404ba2c
+INFO:    BL2: Initiating SCP_BL2 transfer to SCP
+INFO:    Initializing IO WIN Address decoding
+	bank  target     start              end
+	----------------------------------------------------
+	io-win 0     0x00000000fff00000 0x0000000000100000
+	io-win 0     0x00000000fd000000 0x00000000fd100000
+	io-win 1     0x00000000fe000000 0x00000000fe100000
+	io-win gcr is 3
+INFO:    Done IO WIN Address decoding Initializing
+NOTICE:  SCP_BL2 contains 7 concatenated images
+NOTICE:  Skipping MG CP1 related image
+NOTICE:  Load image to CP0 MG
+NOTICE:  Loading MG image from address 0x403114c Size 0xe0f0 to MG at 0xf2100000
+NOTICE:  Skipping MSS CP3 related image
+NOTICE:  Skipping MSS CP2 related image
+NOTICE:  Skipping MSS CP1 related image
+NOTICE:  Load image to CP0 MSS AP0
+NOTICE:  SECURELY Loading MSS FW from addr. 0x4044930 Size 0x1cfc to MSS at 0xf2280000
+NOTICE:  CP MSS startup is postponed in secure boot mode
+NOTICE:  Done
+NOTICE:  Load image to AP0 MSS
+NOTICE:   Loading MSS FW from addr. 0x404662c Size 0x5400 to MSS at 0xf0580000
+NOTICE:  Done
+INFO:    BL2: SCP_BL2 transferred to SCP
+INFO:    BL2: Doing platform setup
+INFO:    BL2: Loading image id 3
+INFO:    Loading image id=3 at address 0x4023000
+INFO:    Image id=3 loaded: 0x4023000 - 0x402f210
+INFO:    BL2: Loading image id 5
+INFO:    Loading image id=5 at address 0x0
+INFO:    Image id=5 loaded: 0x0 - 0xe6a92
+NOTICE:  BL1: Booting BL31
+INFO:    Entry point address = 0x4023000
+INFO:    SPSR = 0x3cd
+lINFO:    Initializing IO WIN Address decoding
+	bank  target     start              end
+	----------------------------------------------------
+	io-win 0     0x00000000fff00000 0x0000000000100000
+	io-win 0     0x00000000fd000000 0x00000000fd100000
+	io-win 1     0x00000000fe000000 0x00000000fe100000
+	io-win gcr is 3
+INFO:    Done IO WIN Address decoding Initializing
+INFO:    Initializing CCU Address decoding
+	bank  target     start              end
+	----------------------------------------------------
+	ccu0    10     0x00000000f0000000 0x00000000f2000000
+	ccu1    00     0x00000000f2000000 0x0000000100000000
+	ccu2    00     0x00000000c0000000 0x00000000f0000000
+	ccu3    00     0x0000000800000000 0x0000000900000000
+	ccu4    00     0x0000002000000000 0x000000270e000000
+	ccu   GCR 3 - all other transactions
+INFO:    Done CCU Address decoding Initializing
+INFO:    Cache is disabled in BL3
+INFO:    cp110_init: Initialize CPx - base = f2000000
+INFO:    Initializing IOB Address decoding
+bank  id target  start              end
+----------------------------------------------------
+iob   00 CFG     0x00000000f2000000 0x00000000f3000000
+iob   01 PEX1    0x00000000f7000000 0x00000000f8000000
+iob   02 PEX2    0x00000000f8000000 0x00000000f9000000
+iob   03 PEX2    0x00000000c0000000 0x00000000f0000000
+iob   04 PEX2    0x0000000800000000 0x0000000900000000
+iob   05 PEX0    0x00000000f6000000 0x00000000f7000000
+iob   06 RUNIT   0x00000000f9000000 0x00000000fa000000
+INFO:    Done IOB Address decoding Initializing
+INFO:    Initializing AXI to MBus Bridge Address decoding
+bank  attribute     base          size
+--------------------------------------------
+amb   0x001a        0xf9000000    0x01000000
+INFO:    Done AXI to MBus Bridge Address decoding Initializing
+NOTICE:  Starting CP0 MSS CPU
+INFO:    MSS IPC init
+NOTICE:  BL31: v2.2(release):fdfdb3a4-dirty (Marvell-10.0.0)
+NOTICE:  BL31: Built : 19:07:14, Mar  1 2021
+INFO:    ARM GICv2 driver initialized
+INFO:    BL31: Initializing runtime services
+INFO:    BL31: Preparing for EL3 exit to normal world
+INFO:    Entry point address = 0x0
+INFO:    SPSR = 0x3c9
+
+
+U-Boot 2019.10-10.0.0-gfdfdb3a4-dirty (Mar 09 2021 - 02:29:58 +0000) - 10.3.3.0.3
+
+Model: Marvell Armada 7040 Development Board DB-88FA7040
+SoC: Armada7040-B0; AP806-B0; CP115-A0
+Clock:  CPU     1400 [MHz]
+	DDR     800  [MHz]
+	FABRIC  800  [MHz]
+	MSS     200  [MHz]
+LLC Enabled (Exclusive Mode)
+DRAM:  8 GiB
+Error reading output register
+Running in RAM - U-Boot at: 0x7fefe000
+                 Env at:    0x7ffa77aa
+Comphy chip #0:
+Comphy-0: PEX0          5 Gbps    
+Comphy-1: SATA0         6 Gbps    
+Comphy-2: SGMII0        3.125 Gbps
+Comphy-3: SGMII1        1.25 Gbps 
+Comphy-4: UNCONNECTED  
+Comphy-5: SGMII2        1.25 Gbps 
+UTMI PHY 0 initialized to USB Host0
+PCIE-0: Link up (Gen2-x1, Bus0)
+MMC:   
+Loading Environment from SPI Flash... 
+Bus spi@700600 CS0 address is not set correct.
+SF: Detected mx25l12845g with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+OK
+EEPROM: TlvInfo v1 len=210
+Model: Marvell Armada 7040 Development Board DB-88FA7040
+Net:   eth0: mvpp2-2
+SF: Detected mx25l12845g with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+Type password to STOP autoboot
+Loading Open Network Install Environment ...
+Platform: arm64-accton_as4224-r0
+Version : 2020.02.00.11
+SF: Detected mx25l12845g with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+device 0 offset 0x210000, size 0xdf0000
+SF: 14614528 bytes @ 0x210000 Read: OK
+## Loading kernel from FIT Image at 20000000 ...
+   Using 'accton_as4224' configuration
+   Verifying Hash Integrity ... sha1,rsa2048:ihm_dent_image_signing+ OK
+   Trying 'kernel' kernel subimage
+     Description:  accton_as4224-r0 arm64 Kernel
+     Created:      2021-04-22   7:14:27 UTC
+     Type:         Kernel Image
+     Compression:  gzip compressed
+     Data Start:   0x200000e4
+     Data Size:    7044025 Bytes = 6.7 MiB
+     Architecture: AArch64
+     OS:           Linux
+     Load Address: 0x80080000
+     Entry Point:  0x80080000
+     Hash algo:    sha1
+     Hash value:   1dd82db4f33e64d07144795de88ef3d932a4795f
+   Verifying Hash Integrity ... sha1+ OK
+## Loading ramdisk from FIT Image at 20000000 ...
+   Using 'accton_as4224' configuration
+   Verifying Hash Integrity ... sha1,rsa2048:ihm_dent_image_signing+ OK
+   Trying 'initramfs' ramdisk subimage
+     Description:  initramfs
+     Created:      2021-04-22   7:14:27 UTC
+     Type:         RAMDisk Image
+     Compression:  uncompressed
+     Data Start:   0x206b7d8c
+     Data Size:    2891668 Bytes = 2.8 MiB
+     Architecture: AArch64
+     OS:           Linux
+     Load Address: 0x00000000
+     Entry Point:  0x00000000
+     Hash algo:    sha1
+     Hash value:   780ebc17b121ad0b27242ee3c136840504b30bd8
+   Verifying Hash Integrity ... sha1+ OK
+## Loading fdt from FIT Image at 20000000 ...
+   Using 'accton_as4224' configuration
+   Verifying Hash Integrity ... sha1,rsa2048:ihm_dent_image_signing+ OK
+   Trying 'dtb' fdt subimage
+     Description:  accton_as4224-r0.dtb
+     Created:      2021-04-22   7:14:27 UTC
+     Type:         Flat Device Tree
+     Compression:  uncompressed
+     Data Start:   0x20979e10
+     Data Size:    27982 Bytes = 27.3 KiB
+     Architecture: AArch64
+     Load Address: 0x10000000
+     Hash algo:    sha1
+     Hash value:   7aaa2e3dc93e94137fa6755072f699431d7243ca
+   Verifying Hash Integrity ... sha1+ OK
+   Loading fdt from 0x20979e10 to 0x10000000
+   Booting using the fdt blob at 0x10000000
+   Uncompressing Kernel Image
+   Loading Ramdisk to 03d3e000, end 03ffff94 ... OK
+   Using Device Tree in place at 0000000010000000, end 0000000010009d4d
+
+Starting kernel ...
+
+INFO:    Powering on CPU1
+INFO:    Successfully powered on CPU1
+INFO:    Powering on CPU2
+INFO:    Successfully powered on CPU2
+INFO:    Powering on CPU3
+INFO:    Successfully powered on CPU3
+[    2.086253] No board info available!
+[    2.295039] CPUidle arm: Failed to register cpuidle driver
+Info: Mounting kernel filesystems... done.
+Info: Making NOS install boot mode persistent.
+Info: Using eth0 MAC address: f8:8e:a1:94:83:02
+Info: eth0:  Checking link... up.
+Info: Trying DHCPv4 on interface: eth0
+ONIE: Using DHCPv4 addr: eth0: 10.60.2.164 / 255.255.255.0
+Starting: klogd... done.
+Starting: dropbear ssh daemon... done.
+Starting: telnetd... done.
+discover: installer mode detected.  Running installer.
+Starting: discover... done.
+
+Please press Enter to activate this console. Info: eth0:  Checking link... up.
+Info: Trying DHCPv4 on interface: eth0
+ONIE: Using DHCPv4 addr: eth0: 10.60.2.164 / 255.255.255.0
+ONIE: Starting ONIE Service Discovery
+Info: Attempting file://dev/sda4/onie-installer-arm64-accton_as5114_48x-r0 ...
+Info: Attempting file://dev/sda4/onie-installer-arm64-accton_as5114_48x-r0.bin ...

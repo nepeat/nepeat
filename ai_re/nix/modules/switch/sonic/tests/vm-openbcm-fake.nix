@@ -16,7 +16,7 @@
   # { rustSai = <monorepo>/rust/sai/nix; } (required unless libsai / sairedis are given: the SAI
   # is the Rust one, outside this tree; the C++ sai-openbcm was deleted on 2026-11-23).
 , openbcm ? { }
-  # libsai / sairedis given explicitly win over that (rust/sai/nix's wrappers pass them).
+  # Explicit libraries take precedence over the board defaults.
 , libsai ? null
   # syncd built against libsai (default); an older build also works while
   # iterating on libsai alone (libraryPath puts this libsai first).

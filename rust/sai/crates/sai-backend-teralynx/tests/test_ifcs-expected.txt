@@ -1,8 +1,3 @@
-# test_ifcs (unmodified) on the Rust libsai: the FAIL lines expected while the areas are not
-# ported (G1: main()'s refusals, switch init, ports and counters are; t_hostif, t_l2, t_l3, t_lag,
-# t_copp, t_acl, t_qos, t_mirror, t_sflow, t_hooks are G2). tests/test-ifcs.sh compares: a FAIL line
-# not listed here is red, and so is a run that ends otherwise than END says. Generated from the run,
-# then checked by hand: no line of test_ifcs.cpp, t_switch.cpp, t_port.cpp or t_counters.cpp may be
-# here (G2 package D: t_hostif, t_copp, t_acl and their t_hooks / t_counters checks pass; G2 package E:
-# t_qos, t_mirror, t_sflow and the t_hooks mirror-session checks pass).
+# The parity harness reads FAIL lines here to attribute differences in progress mode.
+# All Teralynx areas passed the 1,047-check reference run.
 END finished: test_ifcs: 1047 checks, 0 failed (exit 0)

@@ -3,8 +3,9 @@
 //! `counters <devport>`.
 #![forbid(unsafe_code)]
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock};
 
 use ifcs::sys;
 use sai_core::error::{Error, Result};
@@ -294,7 +295,9 @@ pub fn stat_map() -> &'static [StatMap] {
 }
 
 fn find(id: s::sai_stat_id_t) -> Option<&'static StatMap> {
-    stat_map().iter().find(|m| m.sai == id)
+    static BY_ID: LazyLock<HashMap<s::sai_stat_id_t, &'static StatMap>> =
+        LazyLock::new(|| stat_map().iter().map(|m| (m.sai, m)).collect());
+    BY_ID.get(&id).copied()
 }
 
 /// `port_stat_mapped`: the backend has the counter (a constant 0 counts, as isai's).
@@ -315,17 +318,17 @@ pub fn port_stats_by_id(core: &Core, hw: u32, ids: &[s::sai_stat_id_t]) -> Resul
         .iter()
         .map(|&id| find(id).ok_or(Error::NotSupported))
         .collect::<Result<_>>()?;
-    let mut want: Vec<u32> = Vec::new();
-    for m in &maps {
-        for x in &m.ifcs {
-            if !want.contains(x) {
-                want.push(*x);
-            }
+    let mut req = Vec::new();
+    let mut positions = [usize::MAX; sys::IFCS_DEVPORT_STATS_ID_MAX_COUNT as usize];
+    for &id in maps.iter().flat_map(|m| &m.ifcs) {
+        let pos = positions.get_mut(id as usize).ok_or(Error::NotSupported)?;
+        if *pos == usize::MAX {
+            *pos = req.len();
+            req.push(id.cast_signed());
         }
     }
-    let mut vals = vec![0u64; want.len()];
-    if !want.is_empty() {
-        let mut req: Vec<i32> = want.iter().map(|&x| i32::try_from(x).unwrap_or(i32::MAX)).collect();
+    let mut vals = vec![0u64; req.len()];
+    if !req.is_empty() {
         let (rc, _) = core.lib.ifcs_devport_stats_get(NODE, hw, &mut req, &mut vals);
         if !rc.is_success() {
             return Err(core.fail(rc.reason(), "devport stats get (by id)"));
@@ -336,7 +339,7 @@ pub fn port_stats_by_id(core: &Core, hw: u32, ids: &[s::sai_stat_id_t]) -> Resul
         .map(|m| {
             m.ifcs
                 .iter()
-                .filter_map(|x| want.iter().position(|w| w == x).and_then(|i| vals.get(i)))
+                .filter_map(|&id| positions.get(id as usize).and_then(|&pos| vals.get(pos)))
                 .fold(0u64, |a, b| a.wrapping_add(*b))
         })
         .collect())

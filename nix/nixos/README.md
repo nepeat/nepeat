@@ -77,6 +77,45 @@ cache to the system's `nix.settings`. erin's own home config is
 `base/home.nix` + `machine/nonwork_home.nix`, the same files
 `homeConfigurations.erin` uses.
 
+`sea420-desktop` disables the shared OpenCode module and imports `module/omp.nix`
+instead. It installs Oh My Pi (`omp`) from `llm-agents`, shares the catgirl
+instructions through `~/.omp/agent/AGENTS.md` and `PERSONALITY.md`, and uses the
+built-in OpenCode Zen, OpenCode Go, and OpenRouter endpoints, plus the Ark Coding
+Plan endpoint at `https://ark.cn-beijing.volces.com/api/coding/v3`. Ark models
+are discovered using `openai-models-list` with `injectV1 = false`, so the model
+list is fetched from `/api/coding/v3/models` without an extra `/v1`. Refresh it
+with `omp models refresh volcengine-ark`, then choose an Ark model with `/model`
+or `omp --model volcengine-ark/<model-id>`. A tested starting point is
+`omp --model volcengine-ark/kimi-k3-1-pro-261024`. Generic discovery currently
+does not understand all of Ark's metadata: it includes non-chat entries and
+uses fallback limits/modalities where the fields do not match OMP's schema.
+Run `just update-ark-context` to fetch the live metadata and regenerate
+`module/omp/ark-context.json` for all chat models with an advertised context
+window (including Kimi K3.1's 1,048,576 tokens). The script reads `ARK_API_KEY`,
+then `/run/secrets/ark.env`, then the existing bao secret, and writes only model
+IDs and context windows. Empty or invalid responses leave the snapshot intact.
+The Nix module imports this snapshot alongside live discovery; apply updates
+with the normal system/home-manager rebuild and restart OMP. The command does
+not rebuild or modify the active OMP config by itself. Output limits and
+modalities continue to use discovery's metadata/fallbacks.
+Listing a model does not validate its Coding Plan entitlement. The initial default
+is `openrouter/moonshotai/kimi-k2.5` (metered by OpenRouter); later model choices
+remain mutable in `config.yml`.
+Provider keys resolve at request time from `OPENCODE_API_KEY` / `OPENCODE_GO_KEY`
+and `OPENROUTER_API_KEY` / `OPENROUTER_KEY`, plus `ARK_API_KEY`, including the
+vault-agent environment when present (`/run/secrets/opencode.env` and
+`/run/secrets/ark.env`), or from the existing
+`infra/ai/{opencode,openrouter,volcengine_ark}` Vault paths
+using the current `bao` login. That lookup uses the machine Vault address
+`http://10.65.67.27:8201` (override with `OMP_VAULT_ADDR`), bypassing the shell's
+old proxy address. Keys never enter the Nix store. Vault must be reachable and
+the login valid when using that fallback. Other hosts keep OpenCode.
+
+Codex's mutable `~/.codex/config.toml` is patched on home-manager activation to
+use Full Access (`sandbox_mode = "danger-full-access"`, `approval_policy = "never"`)
+alongside the shared voice. Explicit command-line or managed policy overrides
+can still take precedence over these defaults.
+
 Two files from the standalone config are deliberately left out:
 `base/non_nix_home.nix` (its own comment scopes it to non-NixOS hosts, and it
 sets `nix.package = pkgs.lix` at home level) and `base/configuration.nix`
@@ -102,6 +141,7 @@ just vault-rekey     chickennugget 10.36.75.107   # fresh secret_id later
 | --- | --- | --- |
 | `infra/ai/opencode` | `key` | `OPENCODE_GO_KEY` in `/run/secrets/opencode.env` |
 | `infra/ai/openrouter` | `key` | `OPENROUTER_KEY` in the same file |
+| `infra/ai/volcengine_ark` | `key` | `ARK_API_KEY` in `/run/secrets/ark.env` |
 | `infra/ai/opencode` | `key` | `opencode` + `opencode-go` in `~/.local/share/opencode/auth.json` |
 | `infra/ai/openrouter` | `key` | `openrouter` in the same `auth.json` |
 | `infra/openviking` | `client-api-key` | `api_key` in `/home/erin/.openviking/ovcli.conf` |

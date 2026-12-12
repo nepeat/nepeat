@@ -9,7 +9,7 @@ set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/../share/cs8210/cs8210-lib.sh"
 
 usage() {
-  cat <<USAGE
+  cat <<'USAGE'
 Usage: cs8210-fan <command>
 
   status            PWM, tach and watchdog state of both fan boards

@@ -1,0 +1,32 @@
+R640 U.2 / OCuLink revision B · 2026-12-02
+KiCad 10.0.5 · ai_re#pcb
+host: ERC 0, DRC 0, unconnected 0, schematic parity 0
+dock: ERC 0, DRC 0, unconnected 0, schematic parity 0
+
+PD admission vectors passed for both fixed-EPR profiles and rejected captures
+host     longest mm   planar delta mm   parallel nearby % (worse side)   vias P/N
+REFCLK         98.75             0.000                           81.0   5/4
+HOST_TX0      100.06             0.000                           83.3   2/2
+HOST_TX1       92.45             0.000                           75.6   4/3
+HOST_TX2       94.55             0.000                           69.8   4/4
+HOST_TX3       98.08             0.000                           78.2   3/3
+CARD_TX0      102.89             0.000                           68.3   6/6
+CARD_TX1      101.96             0.000                           62.3   4/5
+CARD_TX2      100.99             0.000                           72.6   4/3
+CARD_TX3      107.52             0.000                           80.0   4/4
+dock     longest mm   planar delta mm   parallel nearby % (worse side)   vias P/N
+REFCLK         42.31             0.000                           70.3   0/2
+HOST_TX0       53.50             0.000                           53.4   3/2
+HOST_TX1       59.64             0.000                           55.7   2/3
+HOST_TX2       64.78             0.000                           39.2   3/3
+HOST_TX3       70.39             0.000                           59.2   3/2
+CARD_TX0       41.31             0.000                           43.8   1/1
+CARD_TX1       44.31             0.000                           59.7   2/2
+CARD_TX2       52.70             0.000                           68.8   2/2
+CARD_TX3       65.51             0.000                           40.5   1/1
+verified 19 signal paths, cable grounds, host supply isolation and dock power/reset nets
+
+drive frame Z 0.000 to 15.000 mm
+parked cable and latch Z 1.81 to 10.51 mm
+housing bound at fixed board height 1.73 to 11.99 mm
+drive-height fit passes in CAD; rack gauge depth 108.37 mm

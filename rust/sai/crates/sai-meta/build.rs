@@ -207,19 +207,18 @@ fn main() {
         }
         out.push_str("];\n");
     }
-    out.push_str("/// The attributes of an object type, in header order.\n");
     out.push_str(
-        "#[allow(clippy::too_many_lines)]\npub fn attributes(object_type: sys::sai_object_type_t) -> &'static [AttrMeta] {\n    match object_type {\n",
+        "#[allow(clippy::too_many_lines)]\npub(super) fn attr_table(object_type: sys::sai_object_type_t) -> (&'static [AttrMeta], usize) {\n    match object_type {\n",
     );
     for object_type in tables.keys() {
+        let table = object_type.trim_start_matches("SAI_OBJECT_TYPE_");
         writeln!(
             out,
-            "        sys::{object_type} => &{},",
-            object_type.trim_start_matches("SAI_OBJECT_TYPE_")
+            "        sys::{object_type} => (&{table}, const {{ super::dense_prefix(&{table}) }}),"
         )
         .expect("write");
     }
-    out.push_str("        _ => &[],\n    }\n}\n");
+    out.push_str("        _ => (&[], 0),\n    }\n}\n");
     out.push_str("/// The counter ids of an object type (its `sai_*_stat_t` enumerators); empty when it has none.\n");
     out.push_str("pub fn stat_ids(object_type: sys::sai_object_type_t) -> &'static [i32] {\n    match object_type {\n");
     for object_type in &object_types {

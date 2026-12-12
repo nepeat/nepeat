@@ -64,8 +64,8 @@ unchanged; a missing database must fail rather than create an empty one.
 - Reference-PDF inputs must be sibling filenames beside the COMPLETE collection
   bundle. Use byte-identical copies as needed; never weaken path validation or
   replace the full collection with a partial bundle.
-- Schema changes go in `devicehunt/catalog.py`, rebuild expected counts, relevant
-  importer routing and tests. Run meaningful affected tests; run the full suite
+- Schema changes go in `devicehunt/catalog.py`, the count and comparison inventory
+  in `devicehunt/inventory.py`, and the relevant importer routing and tests. Run meaningful affected tests; run the full suite
   for schema/importer changes and before promoting a combined code/data batch.
 - Rebuild into a NEW path from `data/import-manifest.json`; compare with
   `scripts/compare_rebuild.py`. Check old-data preservation, source counts,

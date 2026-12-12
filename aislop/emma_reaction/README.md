@@ -1,7 +1,6 @@
 # live emma reaction
 
-A Rust listener turns a UniFi Protect animal alarm from one camera (chosen by
-its MAC in `EMMA_CAMERA_MAC`) into an animated Discord embed. The embed uses the
+A Rust listener turns UniFi Protect animal alarms into animated Discord clips from the camera that saw the animal. The embed uses the
 existing webhook avatar, a blue accent, the title **live emma reaction!**, and
 the original alarm timestamp. Live alarms use the plain embed even in the TEST channel. Set `EMMA_MODE=refire`
 only on a listener dedicated to replaying recordings.
@@ -10,25 +9,43 @@ only on a listener dedicated to replaying recordings.
 
 The listener reads `.env` in its working directory. For a fresh checkout, copy
 `.env.example` to `.env`, set the recorder address, Protect key and Discord
-webhook.
-Keep this file private (`chmod 600 .env`). The working copy has the TEST channel configured.
+webhook. Set `EMMA_DEPLOYMENT=test` to read `DISCORD_WEBHOOK_TEST`, or
+`EMMA_DEPLOYMENT=prod` to read `DISCORD_WEBHOOK_PROD`. Standalone listeners
+without a deployment name still read `DISCORD_WEBHOOK`. Keep this file private
+(`chmod 600 .env`).
 
 ```sh
 nix run .
 ```
 
-In Protect Alarm Manager, select the **Animal** trigger on this camera and add
+To run several cameras on one listener, set the complete pool in its environment
+file. For example, using sample MACs for the original camera and the cat bed:
+
+```sh
+export EMMA_CAMERA_MACS=02:00:00:00:00:01,02:00:00:00:00:02
+```
+
+To add a camera, append its Protect MAC to each instance's pool, restart the
+affected listeners, and include it in their Protect alarms' camera scopes.
+Cameras within an instance share its listener port, Discord webhook and encoder settings.
+
+In Protect Alarm Manager, select the **Animal** trigger for the chosen cameras and add
 a custom **POST** webhook using the default alarm payload. Set the destination to
 `http://HOST:8787/protect` with the listener's reachable address. This endpoint accepts unauthenticated POSTs. The local default binds to loopback. To accept Protect's
 requests, set `EMMA_LISTEN` to the listener host's LAN address and port or use
 an HTTPS reverse proxy. Restrict direct HTTP to the trusted LAN.
 [UniFi webhook format](https://help.ui.com/hc/en-us/articles/25478744592023-Send-UniFi-Protect-Alerts-to-Web-Services-using-Webhooks)
 
-The webhook accepts an animal or cat trigger with any device value, including a missing one.
+With `EMMA_CAMERA_MACS` set, each animal or cat trigger's `device` selects the feed by
+MAC. Case, colons and dashes are optional. Missing or unknown devices are skipped,
+including on Protect Test previews. A POST with multiple matching cameras clips
+each one once, and a POST with no matches returns 204. With the pool variable
+unset, the existing `EMMA_CAMERA_MAC` setup still clips its single feed even if
+the alarm has a missing or unrelated device.
 The listener accepts JSON bodies up to 8 MiB, including extra Protect metadata.
-Every accepted alarm clips that camera's feed. At startup the service finds the camera by MAC and requests its high RTSPS
-stream, enabling that quality if necessary. FFmpeg keeps the last 180 video
-segments (about six minutes on this camera) locally. Allow enough time for
+Every accepted alarm clips that camera's feed. At startup the service finds each configured camera by MAC and requests its high RTSPS
+stream, enabling that quality if necessary. Each feed reconnects independently.
+FFmpeg keeps the last 180 video segments per camera (about six minutes on the original camera). Allow enough time for
 one second of pre-roll after startup or reconnection. Animal clips start
 one second before the POST body's millisecond `timestamp` and always run through six seconds
 after it. The listener then waits for up to `EMMA_MAX_POST_MS` (default 15000) of footage after the
@@ -53,10 +70,20 @@ startup, keeps them warm and draws each debug clip in process (one clip at a tim
 blocking thread). After a clip the unused GPU arena is handed back; the loaded sessions keep
 about 1.1 GB of VRAM while idle. `EMMA_DEBUG_DET=fp32` picks `det_v2.onnx` instead of the
 default FP16 detector (`det_v2_fp16.onnx`, which matches infer.py's FP16 boxes more closely).
-Only the shown part is drawn: from the clip's start, and the drawing stops at the length the
-reaction chose as soon as it is known, so `debug.mp4` starts at the clip and the WebP pieces read
-it from 0. It runs at the footage's measured frame rate (MPEG-TS segments of a camera that drops
-frames on a 24 fps grid say 24 where there are 20), so the debug clip keeps the reaction's timeline.
+By default the listener runs inference on every source frame and encodes the debug WebP
+at the camera's measured frame rate. Both attachments show the same duration.
+For faster inference, set `EMMA_DEBUG_FPS` to a positive integer to sample before
+detection, identity scoring and mask generation. Unset it or set it to 0 for full rate.
+
+With a 4 fps cap on an RTX 3090 with ready models, cached TensorRT and already-buffered food-bowl footage,
+the complete nine-second debug attachment reached a loopback receiver in **3.10–3.25 s**
+across six requests (two fresh listeners). Full-rate debug took 8.98–9.50 s across two
+baseline requests. Each sampled animation contained 36 frames. On the infrared replay at an
+8.3 MB limit, the seven-second debug WebP was ready in **3.85–3.98 s** and arrived in **5.37–5.51 s**
+across six requests. Its plain attachment needed a lower-quality encode to fit. The debug encoder can start as
+soon as the duration is known and its upload follows the plain receipt. Plain attachments
+matched the full-rate references byte for byte on both cameras. These timings exclude live
+footage collection and Discord network latency.
 
 Faster engines, off by default (spec 0.4.0's optional graphs; each passes the parity test):
 `EMMA_DEBUG_SAM=fp16` loads the FP16 SAM encoder, `EMMA_DEBUG_ID=fp16` the FP16 identity graph,
@@ -73,6 +100,105 @@ If the directory, ONNX Runtime or the GPU is missing, the listener logs
 `debug models disabled: <reason>` and falls back to `EMMA_DEBUG_CMD` (or no debug clip); the
 plain reaction never depends on them. ONNX Runtime is loaded at run time from
 `ORT_DYLIB_PATH`, which the package wrapper and the dev shell point at nixpkgs' CUDA build.
+
+A warm 3090 replay of nine seconds from the food-bowl clip (181 frames, 185 cat boxes and
+185 masks) used the same weights, cached TensorRT SAM encoder, FP16 identity, 10 MiB budget
+and a loopback receiver for both listener builds. Runs were interleaved old/new/new/old.
+The plain attachment arrived in 2.21 s before and 2.18 s after. The debug attachment
+arrived in 15.52 s before and 14.19 s after. Both WebPs matched byte for byte across all four runs.
+
+| stage in the updated listener | elapsed from replay request |
+|---|---|
+| plain WebP at quality 75, nine parallel one-second pieces | 0.01–2.00 s |
+| annotate and encode the debug MP4, overlapping the plain post | ready at 9.66 s |
+| debug WebP at quality 75, over budget | 9.66–11.89 s |
+| debug WebP at quality 60, fits | 11.89–14.02 s |
+| loopback receiver finishes reading debug attachment | 14.19 s |
+
+Mask drawing fell from 3.39 to 2.06 s. The listener also starts WebP encoding as soon as the
+annotated MP4 is complete while the model lock protects GPU arena cleanup. The replay already had
+the source footage on disk. Live recording waits, internet latency and Discord processing are
+additional. Raw replay and precision measurements are in
+`../emmanet/runs/foolers_v3/calico_handoff/performance.json`.
+
+The camera runtime can optionally require two consecutive positive video frames on the same track.
+The `tracker.confirm_emma` boolean in the model spec defaults to false. With it enabled a new
+positive track first displays the cat label, with its score, then Emma after the next positive
+frame. A gap starts confirmation again. Still-image prediction uses the original score directly.
+Protect animal events continue to trigger the plain reaction independently of these video labels.
+
+Set `tracker.persist_emma` to `true` in a copy of the model directory's `spec.json` to try
+persistent video labels with `emmanet-rt annotate SOURCE OUTPUT --models DIR` or
+`EMMA_DEBUG_MODELS=DIR`.
+The setting defaults to false. When enabled, it takes precedence over `tracker.confirm_emma`.
+The tracker uses the identity cutoff already calibrated for the model.
+
+- A cat earns a persistent label after at least three consecutive above-cutoff crop scores
+  spanning half a second. If the rolling score still falls below the cutoff, acquisition
+  takes a full second of consecutive positives. At higher frame rates, three very clear
+  consecutive views can display the name earlier. Each must score halfway from the cutoff to 1 or higher, and
+  the track average must also pass. These early labels expire on a weak view.
+- Once confirmed, a cat can keep its name through uncertain views for up to eight seconds
+  since its last above-cutoff crop. A crop below `identity.unsure_cut` or a missing identity
+  score releases it immediately. The overlay adds `(held)` on an uncertain crop. The
+  displayed percentage is still the rolling crop score.
+- A held identity follows a box only when the previous track and current detection are each
+  other's best spatial match, with IoU at least 0.5 and a lead of at least 0.1 over the
+  runner-up on both sides. A confirmed track can bridge a missed observation if at most
+  half a second elapses between detections. The overlay draws boxes only on observed frames.
+  Each clip starts with fresh tracks.
+
+The listener prepares the next detector batch on the decoder thread. When the in-process
+annotation follows an extended 1080p Q75 reaction using at least 90% of the byte budget,
+one FFmpeg filter graph can feed both the Q75 probe and a speculative Q60 encoder. The existing
+quality search uses the measured sizes and may discard Q60. Ordinary reactions and external
+debug commands follow the single-quality search.
+
+A second food-bowl benchmark compared these changes with the preceding build, using the same
+loopback receiver, weights and 10 MiB limit. Four listener processes ran in old/new/new/old
+order, with two requests each. Model loading and footage collection preceded the measurement.
+First debug receipt improved from 14.61 to 12.20 s, repeat receipt from 13.66 to 11.82 s.
+Plain repeat receipt was 2.15 s for both. All eight pairs of attachments were byte-identical.
+On a separate infrared camera replay at an 8.3 MB cap, the listener picked a seven-second clip;
+both attachments matched byte for byte. That single old/new pair took 5.53/5.12 s for plain
+and 13.21/12.60 s for debug. Raw timings and the source-level breakdown are in
+`../emmanet/runs/foolers_v3/local_accuracy_speed/`.
+
+On repeated CUDA video requests the listener now uses one detector session for full batches
+and one for the final short batch. Keeping their real shapes preserves each session's
+cuDNN convolution plans between requests. The mask upscaler reuses horizontal blends across
+adjacent rows, and Linux FFmpeg pipes request up to 1 MiB for raw RGB frames.
+
+On the same 3090 food-bowl replay the median repeat debug receipt fell from **11.82 to
+9.02 s (23.7%)**, across six repeats per build. The annotated MP4 was ready at 6.26 s.
+The first request after model load took 12.34/11.95 s (previous/revised); the plain
+attachment on repeat took 2.16/2.49 s while annotation ran alongside it. Post-receipt
+GPU memory typically rose from 1,252 to 1,316 MiB. Infrared repeat debug receipt fell
+from 12.80 to 10.47 s across two repeats per build. Both attachments matched byte for byte
+on both cameras, including a switch from bowl to infrared and back in one listener.
+Per-request timings, source hashes and attachment hashes are in
+`../emmanet/runs/foolers_v3/local_accuracy_speed/debug-replay.json`.
+
+The listener also prepares the full CUDA detector batch while loading the identity and SAM
+models. It takes the camera geometry from the most recent closed recorder segment, using a
+1920×1080 hint if the buffer is empty. Once the plain encoder selects a duration, the
+listener prepares the first partial batch alongside annotation. Real inference uses the
+actual decoded frames and dimensions, including when the source ends early.
+
+Fresh-process replays on the same 3090 and cached TensorRT engine measured the following
+median seconds from trigger to complete debug attachment at the loopback receiver.
+
+| first event | previous | revised | fresh processes per build |
+|---|---:|---:|---:|
+| food bowl, models ready | 12.83 | 10.04 | 4 |
+| infrared, models ready | 13.31 | 11.26 | 2 |
+| food bowl, trigger at HTTP startup | 13.91 | 11.67 | 2 |
+
+On the food-bowl ready trials, model readiness took 1.35/2.16 s and the plain attachment
+took 2.17/2.39 s. A separate run sampled process GPU memory every 150 ms. Startup peaked
+at 1,148/1,520 MiB and the first request at 2,428/2,262 MiB. Both WebPs matched their
+references across the camera replays. Per-request timings and hashes are in
+`../emmanet/runs/foolers_v3/local_accuracy_speed/first-debug-replay.json`.
 
 Fallback only: when `EMMA_DEBUG_MODELS` is unset or its models fail to load, the listener runs
 `EMMA_DEBUG_CMD SOURCE OUTPUT` instead, if set. `scripts/debug_emmanet_rt.sh` is such a command
@@ -98,14 +224,16 @@ directory is absent (as in the Nix sandbox). `EMMANET_ONNX_DIR`, `EMMANET_RT_CPU
 `EMMANET_RT_TRT_CACHE=DIR` change what it runs (the CLI reads the same variables, or
 `--sam-fp16`, `--id-fp16`, `--trt-cache DIR`).
 
-The encoder fits the image within 1920×1080 without upscaling, caps the frame rate at 24 fps, and
-searches for the highest WebP quality that fits the upload budget. A difficult
-clip can go down to quality 50 before losing frame rate, then resolution.
+The plain encoder fits the image within 1920×1080 without upscaling and caps playback at 24 fps.
+It can reduce WebP quality to 50, then frame rate and resolution to fit the upload budget.
+Debug encoding keeps its frame rate throughout. It lowers quality and then tries
+720p or 360p as needed. If none
+fits, the listener logs the debug failure and still delivers the plain clip.
 The default budget is 10 MiB. Set `DISCORD_UPLOAD_BYTES` to the limit of the
 destination channel if different. Clips have no audio. Live requests return
 202 while encoding continues. Up to eight jobs can hold clips and two encode
 at once. A full queue returns 503. Duplicate IDs (or timestamps for alarms
-without IDs) are suppressed in memory. An animal trigger with the exact Protect
+without IDs) are suppressed per camera in memory. An animal trigger with the exact Protect
 Test button placeholder `eventId: "testEventId"` bypasses deduplication and
 posts a labeled camera preview each time. Check the journal for delivery failures.
 Protect's `animal` label covers more than cats; the live service follows that
@@ -152,6 +280,24 @@ it they print SKIP, except under `EMMA_TEST_FFMPEG=require`, which `nix build` s
 phase runs them with FFmpeg). The listener under test gets a clean environment and a working
 directory without `.env`, so it never reaches Protect, Discord or the GPU.
 
+For tagged-clip regressions, run `cargo test --release --locked --workspace tagged_tests -- --nocapture`.
+The synthetic clip needs only FFmpeg. Two moving cats have different identity scores,
+detector confidences and track IDs. The test decodes the final WebP and checks the text
+and colour on each cat on every frame, including when the detector ordering reverses.
+
+The camera replay uses the labeled walk in `../emmanet/data/onnx/fixtures/clip`.
+It checks the seven-second window starting at 2 s, sampled at 4 fps. The expected
+Emma boxes and scores are pinned in `tests/fixtures/emma-walk.json`. Boxes and the two
+mask checkpoints require 75% intersection-over-union. Scores can vary by 0.08 and the
+entry/exit samples have a grace interval. The same track ID must follow Emma through the
+positive interval. The decoded WebP must show her caption there and keep the empty
+intervals clear. One caption is also compared to an independent annotated image with
+a four-pixel alignment allowance.
+
+The camera replay skips when the default models are absent. Set `EMMANET_ONNX_DIR`
+explicitly to require it, including when testing candidate weights against the reference
+footage. It honors the device and precision settings used by the parity test above.
+
 To replay archived Protect events, set `PROTECT_USER` and `PROTECT_PASS` in
 `.env` to a console user that may view recordings (give it no more than that),
 or set `PROTECT_COOKIE` to a session Cookie header. Run these commands in a
@@ -178,6 +324,12 @@ emma-tool export-buffer EXPORT.mp4 --start 2026-11-26T19:10:00-08:00 --out /priv
 
 where `--start` is the wall-clock time of the export's first frame, with its UTC offset.
 
+With a pool, set `EMMA_CAMERA_MAC` to select one camera for `emma-tool history`.
+For a multi-camera replay, set `EMMA_BUFFER` to a directory with one subdirectory
+per MAC (uppercase without separators), each containing its own `live.m3u8` and segments.
+For the single-export example below, leave `EMMA_CAMERA_MACS` unset in the replay
+listener's environment and its `.env`.
+
 Watch `review.mp4` to confirm a cat is visible. Start a separate test listener
 with the exported clip and POST its matching alarm:
 
@@ -190,25 +342,36 @@ curl --fail-with-body --json @/private/path/to/review/alarm.json \
 
 The response is Discord's message ID. Refire mode waits for the encode and upload.
 
-## systemd user service
+## systemd user services
 
-At production cutover, build the package, install the secret configuration, and
-set the production webhook, LAN listen address and `EMMA_MODE=live` in the
-installed environment file. The flake output includes the user unit and wraps
-the binary with its FFmpeg dependency.
+`live-emma-reaction@prod` and `live-emma-reaction@test` run independently.
+Each has its own package symlink, private configuration, recorder buffers and
+listener. Put a mode-0600 `.env` in each instance's configuration directory.
+Both need their camera pool, Protect integration key and `EMMA_MODE=live`.
+
+| instance | listen address on this host | Discord variable | clips |
+| --- | --- | --- | --- |
+| prod | `10.60.2.208:8788` | `DISCORD_WEBHOOK_PROD` | plain |
+| test | `10.60.2.208:8787` | `DISCORD_WEBHOOK_TEST` | plain and debug |
+
+Set `EMMA_LISTEN` to the address for that instance and configure
+`EMMA_DEBUG_MODELS` only in test. In Protect Alarm Manager, point **live emma reaction**
+and **test emma reaction** at their respective listeners using a custom POST to
+`/protect` on the same two-camera animal scope. Allow the recorder through the
+host firewall on both ports.
 
 ```sh
-install -d -m 700 ~/.config/live-emma-reaction ~/.local/share/live-emma-reaction
+for instance in prod test; do
+  install -d -m 700 ~/.config/live-emma-reaction/"$instance" ~/.local/share/live-emma-reaction/"$instance"
+  nix build -o ~/.local/share/live-emma-reaction/"$instance"/package
+done
 install -d ~/.config/systemd/user
-nix build -o ~/.local/share/live-emma-reaction/package
-install -m 600 .env ~/.config/live-emma-reaction/.env
-ln -sfn ~/.local/share/live-emma-reaction/package/share/systemd/user/live-emma-reaction.service \
-  ~/.config/systemd/user/live-emma-reaction.service
-# After configuring the production destination and Protect alarm:
+install -m 644 ~/.local/share/live-emma-reaction/test/package/share/systemd/user/live-emma-reaction@.service \
+  ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user stop live-emma-reaction-test.service  # if the temporary TEST listener is running
-systemctl --user enable --now live-emma-reaction
-journalctl --user -u live-emma-reaction -f
+# Once the per-instance .env files are ready, retire an existing singleton on 8787.
+systemctl --user disable --now live-emma-reaction.service  # when migrating
+systemctl --user enable --now live-emma-reaction@{prod,test}.service
 ```
 
 For startup before login, the account needs systemd user lingering enabled.

@@ -187,9 +187,11 @@ impl Out {
 
 /// An attribute as the script gave it: its metadata, the driver's kind and the decoded value
 /// (`None`: no Rust form, see [`value_in`]).
-struct ScriptAttr {
-    meta: &'static AttrMeta,
-    value: Option<Value>,
+pub struct ScriptAttr {
+    /// Metadata of the attribute.
+    pub meta: &'static AttrMeta,
+    /// Parsed script value.
+    pub value: Option<Value>,
 }
 
 /// Which call an attribute list goes to (the rim's `Call`, `sai-ffi/src/generic.rs`).
@@ -224,6 +226,19 @@ impl<B: Backend> std::fmt::Debug for Driver<B> {
     }
 }
 
+/// Initial profile for the frontend op scripts.
+pub fn default_profile() -> BTreeMap<String, String> {
+    [
+        (BACKEND_KEY, "openbcm"),
+        ("SAI_OPENBCM_FAKE_PORTS", "8"),
+        ("SAI_OPENBCM_FAKE_LANES", "4"),
+        ("SAI_OPENBCM_FAKE_SPEED", "100000"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect()
+}
+
 impl Driver<VirtualBackend> {
     /// A driver with the C++ driver's profile defaults (`SAI_OPENBCM_BACKEND=openbcm`: the C++
     /// driver's recorder over its fake, here the recorder over the virtual chip, which numbers
@@ -236,15 +251,7 @@ impl Driver<VirtualBackend> {
 impl<B: Backend> Driver<B> {
     /// A driver whose switches run on the backends `hooks` makes, with the same profile defaults.
     pub fn with_hooks(options: Options, mut hooks: Box<dyn Hooks<B>>) -> Self {
-        let mut profile: BTreeMap<String, String> = [
-            (BACKEND_KEY, "openbcm"),
-            ("SAI_OPENBCM_FAKE_PORTS", "8"),
-            ("SAI_OPENBCM_FAKE_LANES", "4"),
-            ("SAI_OPENBCM_FAKE_SPEED", "100000"),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_owned(), v.to_owned()))
-        .collect();
+        let mut profile = default_profile();
         if options.on_hardware == OnHardware::Yes {
             profile.insert("SAI_OPENBCM_FAKE_ON_HARDWARE".to_owned(), "1".to_owned());
         }
@@ -387,7 +394,7 @@ impl<B: Backend> Driver<B> {
             "get" => self.get_op(w),
             "stats" | "clear" => self.stats_op(w),
             "flush" => {
-                let attrs = self.attrs_in(types::FDB_FLUSH, w, 1)?;
+                let attrs = self.names.attrs_in(types::FDB_FLUSH, w, 1)?;
                 let result = rim_decode(types::FDB_FLUSH.ot, &attrs, Call::Create)
                     .and_then(|a| self.sai.flush_fdb(self.switch, &a));
                 Ok(Out::of(&result))
@@ -408,7 +415,7 @@ impl<B: Backend> Driver<B> {
         need(w, 3)?;
         let ty = need_type(w, 1)?;
         if ty.shape == Shape::Entry {
-            let key = self.key_of(ty, word(2))?;
+            let key = self.names.key_of(ty, word(2))?;
             return Ok(Out::of(&self.sai.remove_entry(self.switch, &key)));
         }
         if !ty.has_create() {
@@ -425,9 +432,9 @@ impl<B: Backend> Driver<B> {
             return fail("set takes one attribute");
         }
         let ty = need_type(w, 1)?;
-        let attrs = self.attrs_in(ty, w, 3)?;
+        let attrs = self.names.attrs_in(ty, w, 3)?;
         if ty.shape == Shape::Entry {
-            let key = self.key_of(ty, word(2))?;
+            let key = self.names.key_of(ty, word(2))?;
             let result = match rim_decode(ty.ot, &attrs, Call::Set) {
                 // an attribute a set may not carry: the C++ answer, after the entry lookup
                 Err(_) if !settable(ty.ot, &attrs) => Err(attrs.first().map_or(Error::InvalidParameter, |a| {
@@ -512,7 +519,7 @@ impl<B: Backend> Driver<B> {
         // sai_api_initialize the first time (the rim's always succeeds)
         self.initialized = true;
         let ty = types::named("switch").ok_or_else(|| ParseError("no switch type".into()))?;
-        let script = self.attrs_in(ty, w, 1)?;
+        let script = self.names.attrs_in(ty, w, 1)?;
         let mut attrs: Vec<ScriptAttr> = [
             (sys::SAI_SWITCH_ATTR_INIT_SWITCH, Value::Bool(true)),
             // the driver prints notifications itself; the core only keeps the pointers
@@ -538,7 +545,8 @@ impl<B: Backend> Driver<B> {
         let ok = result.is_ok();
         let out = Out::of(&result);
         if ok {
-            self.bind_switch_names();
+            self.names
+                .bind_switch(self.switch, |ty, oid, id, _| self.sai.get(ty, oid, &[id]).ok()?.pop());
         }
         Ok(out)
     }
@@ -575,84 +583,13 @@ impl<B: Backend> Driver<B> {
         Ok(())
     }
 
-    /// C++ `bind_switch_names`: switch, cpu, vlan1, vr0, bridge, stp0, trapgroup0, port<i> and
-    /// bport<i>, through the same get calls.
-    fn bind_switch_names(&mut self) {
-        let sw = self.switch;
-        self.names.bind("switch", sw);
-        let get1 = |sai: &Core<B>, ot, oid, attr| match sai.get(ot, oid, &[attr]).as_deref() {
-            Ok([v]) => Some(v.clone()),
-            _ => None,
-        };
-        for (attr, name) in [
-            (sys::SAI_SWITCH_ATTR_CPU_PORT, "cpu"),
-            (sys::SAI_SWITCH_ATTR_DEFAULT_VLAN_ID, "vlan1"),
-            (sys::SAI_SWITCH_ATTR_DEFAULT_VIRTUAL_ROUTER_ID, "vr0"),
-            (sys::SAI_SWITCH_ATTR_DEFAULT_1Q_BRIDGE_ID, "bridge"),
-            (sys::SAI_SWITCH_ATTR_DEFAULT_STP_INST_ID, "stp0"),
-            (sys::SAI_SWITCH_ATTR_DEFAULT_TRAP_GROUP, "trapgroup0"),
-        ] {
-            if let Some(Value::Oid(o)) = get1(&self.sai, sys::SAI_OBJECT_TYPE_SWITCH, sw, attr) {
-                if !o.is_null() {
-                    self.names.bind(name, o);
-                }
-            }
-        }
-        // the C++ driver's buffers: 256 ports, 512 bridge ports
-        let Some(Value::OidList(ports)) = get1(
-            &self.sai,
-            sys::SAI_OBJECT_TYPE_SWITCH,
-            sw,
-            sys::SAI_SWITCH_ATTR_PORT_LIST,
-        ) else {
-            return;
-        };
-        if ports.len() > LIST_CAPACITY {
-            return;
-        }
-        for (i, p) in ports.iter().enumerate() {
-            self.names.bind(&format!("port{i}"), *p);
-        }
-        if !self.names.contains("bridge") {
-            return;
-        }
-        let Ok(bridge) = self.names.oid("bridge") else {
-            return;
-        };
-        let Some(Value::OidList(bports)) = get1(
-            &self.sai,
-            sys::SAI_OBJECT_TYPE_BRIDGE,
-            bridge,
-            sys::SAI_BRIDGE_ATTR_PORT_LIST,
-        ) else {
-            return;
-        };
-        if bports.len() > 2 * LIST_CAPACITY {
-            return;
-        }
-        for bp in bports {
-            if let Some(Value::Oid(p)) = get1(
-                &self.sai,
-                sys::SAI_OBJECT_TYPE_BRIDGE_PORT,
-                bp,
-                sys::SAI_BRIDGE_PORT_ATTR_PORT_ID,
-            ) {
-                for (i, port) in ports.iter().enumerate() {
-                    if *port == p {
-                        self.names.bind(&format!("bport{i}"), bp);
-                    }
-                }
-            }
-        }
-    }
-
     fn create_op(&mut self, w: &[String]) -> Parsed<Out> {
         need(w, 3)?;
         let ty = need_type(w, 1)?;
         let name = w.get(2).map_or("", String::as_str);
         if ty.shape == Shape::Entry {
-            let key = self.key_of(ty, name)?;
-            let attrs = self.attrs_in(ty, w, 3)?;
+            let key = self.names.key_of(ty, name)?;
+            let attrs = self.names.attrs_in(ty, w, 3)?;
             let result =
                 rim_decode(ty.ot, &attrs, Call::Create).and_then(|a| self.sai.create_entry(self.switch, key, &a));
             return Ok(Out::of(&result));
@@ -660,13 +597,8 @@ impl<B: Backend> Driver<B> {
         if !ty.has_create() {
             return fail(format!("{} has no create", ty.name));
         }
-        if !valid_name(name) {
-            return fail(format!("bad name '{name}'"));
-        }
-        if self.names.contains(name) {
-            return fail(format!("name '{name}' is bound"));
-        }
-        let attrs = self.attrs_in(ty, w, 3)?;
+        self.names.check_new_name(name)?;
+        let attrs = self.names.attrs_in(ty, w, 3)?;
         let result = implemented(ty.ot)
             .and_then(|()| rim_decode(ty.ot, &attrs, Call::Create))
             .and_then(|a| self.sai.create(ty.ot, self.switch, &a));
@@ -686,7 +618,7 @@ impl<B: Backend> Driver<B> {
             .collect::<Parsed<Vec<_>>>()?;
         let ids: Vec<sys::sai_attr_id_t> = asked.iter().map(|(_, m, _)| m.id).collect();
         let result = if ty.shape == Shape::Entry {
-            let key = self.key_of(ty, w.get(2).map_or("", String::as_str))?;
+            let key = self.names.key_of(ty, w.get(2).map_or("", String::as_str))?;
             self.sai.get_entry(self.switch, &key, &ids)
         } else {
             let oid = self.names.oid(w.get(2).map_or("", String::as_str))?;
@@ -787,9 +719,86 @@ impl<B: Backend> Driver<B> {
             _ => Err(none()),
         }
     }
+}
 
-    /// An entry's key: `<mac>@<bv>`, `<ip>@<rif>`, `<prefix>@<vr>` (C++ `key_of`).
-    fn key_of(&self, ty: ObjType, s: &str) -> Parsed<EntryKey> {
+impl Names {
+    /// Bind the default objects through SAI gets, in frontend script order. List gets
+    /// carry the capacity of the C driver's output buffer.
+    pub fn bind_switch(
+        &mut self,
+        sw: RawOid,
+        read: impl Fn(sys::sai_object_type_t, RawOid, sys::sai_attr_id_t, Option<usize>) -> Option<Value>,
+    ) {
+        self.bind("switch", sw);
+        for (attr, name) in [
+            (sys::SAI_SWITCH_ATTR_CPU_PORT, "cpu"),
+            (sys::SAI_SWITCH_ATTR_DEFAULT_VLAN_ID, "vlan1"),
+            (sys::SAI_SWITCH_ATTR_DEFAULT_VIRTUAL_ROUTER_ID, "vr0"),
+            (sys::SAI_SWITCH_ATTR_DEFAULT_1Q_BRIDGE_ID, "bridge"),
+            (sys::SAI_SWITCH_ATTR_DEFAULT_STP_INST_ID, "stp0"),
+            (sys::SAI_SWITCH_ATTR_DEFAULT_TRAP_GROUP, "trapgroup0"),
+        ] {
+            if let Some(Value::Oid(o)) = read(sys::SAI_OBJECT_TYPE_SWITCH, sw, attr, None) {
+                if !o.is_null() {
+                    self.bind(name, o);
+                }
+            }
+        }
+        let list = |ty, oid, id, capacity| match read(ty, oid, id, Some(capacity)) {
+            Some(Value::OidList(ports)) if ports.len() <= capacity => Some(ports),
+            _ => None,
+        };
+        let Some(ports) = list(
+            sys::SAI_OBJECT_TYPE_SWITCH,
+            sw,
+            sys::SAI_SWITCH_ATTR_PORT_LIST,
+            LIST_CAPACITY,
+        ) else {
+            return;
+        };
+        for (i, p) in ports.iter().enumerate() {
+            self.bind(&format!("port{i}"), *p);
+        }
+        let Ok(bridge) = self.oid("bridge") else {
+            return;
+        };
+        let Some(bports) = list(
+            sys::SAI_OBJECT_TYPE_BRIDGE,
+            bridge,
+            sys::SAI_BRIDGE_ATTR_PORT_LIST,
+            2 * LIST_CAPACITY,
+        ) else {
+            return;
+        };
+        for bp in bports {
+            if let Some(Value::Oid(p)) = read(
+                sys::SAI_OBJECT_TYPE_BRIDGE_PORT,
+                bp,
+                sys::SAI_BRIDGE_PORT_ATTR_PORT_ID,
+                None,
+            ) {
+                for (i, port) in ports.iter().enumerate() {
+                    if *port == p {
+                        self.bind(&format!("bport{i}"), bp);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Check the spelling and uniqueness of a new script object name.
+    pub fn check_new_name(&self, name: &str) -> Parsed<()> {
+        if !valid_name(name) {
+            return fail(format!("bad name '{name}'"));
+        }
+        if self.contains(name) {
+            return fail(format!("name '{name}' is bound"));
+        }
+        Ok(())
+    }
+
+    /// Parse a route, neighbor or FDB entry key.
+    pub fn key_of(&self, ty: ObjType, s: &str) -> Parsed<EntryKey> {
         let Some((a, b)) = s.rsplit_once('@') else {
             return fail("expected <key>@<name>");
         };
@@ -797,30 +806,27 @@ impl<B: Backend> Driver<B> {
             sys::SAI_OBJECT_TYPE_FDB_ENTRY => {
                 let mac = parse_mac(a)?;
                 EntryKey::Fdb {
-                    bv_id: self.names.oid(b)?,
+                    bv_id: self.oid(b)?,
                     mac,
                 }
             }
             sys::SAI_OBJECT_TYPE_NEIGHBOR_ENTRY => {
                 let ip = parse_ip(a)?;
-                EntryKey::Neighbor {
-                    rif: self.names.oid(b)?,
-                    ip,
-                }
+                EntryKey::Neighbor { rif: self.oid(b)?, ip }
             }
             _ => {
                 let (addr, mask) = parse_prefix(a)?;
                 let prefix = IpPrefix::new(addr, mask).ok_or_else(|| ParseError(format!("bad prefix '{a}'")))?;
                 EntryKey::Route {
-                    vr: self.names.oid(b)?,
+                    vr: self.oid(b)?,
                     prefix,
                 }
             }
         })
     }
 
-    /// The attributes `w[from..]` of a create / set / flush (C++ `attrs_in`).
-    fn attrs_in(&self, ty: ObjType, w: &[String], from: usize) -> Parsed<Vec<ScriptAttr>> {
+    /// Parse the attributes after the positional arguments.
+    pub fn attrs_in(&self, ty: ObjType, w: &[String], from: usize) -> Parsed<Vec<ScriptAttr>> {
         w.iter()
             .skip(from)
             .map(|word| {
@@ -828,7 +834,7 @@ impl<B: Backend> Driver<B> {
                     return fail(format!("expected <ATTR>=<value>, got '{word}'"));
                 };
                 let (meta, kind) = attr_of(ty, short)?;
-                let value = value_in(kind, meta.value_type, text, &self.names)?;
+                let value = value_in(kind, meta.value_type, text, self)?;
                 if let Some(v) = &value {
                     let undecoded = matches!(meta.value_type, ValueType::Other | ValueType::AclCapability);
                     if !undecoded && v.value_type() != meta.value_type {
@@ -940,7 +946,7 @@ fn need_type(w: &[String], i: usize) -> Parsed<ObjType> {
 }
 
 /// A name for a new object: `[a-z][a-z0-9_.#]*`, not `null` (C++ `valid_name`).
-fn valid_name(n: &str) -> bool {
+pub fn valid_name(n: &str) -> bool {
     n.starts_with(|c: char| c.is_ascii_lowercase())
         && n.chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '.' | '#'))
@@ -951,7 +957,7 @@ fn valid_name(n: &str) -> bool {
 /// has the alias enumerators (`SAI_SWITCH_ATTR_PORT_NUMBER = SAI_SWITCH_ATTR_NUMBER_OF_ACTIVE_PORTS`,
 /// `@ignore`d, which `sai-meta` leaves out): a name `sai-meta` lacks is looked up as an enumerator
 /// of `sai_<type>_attr_t` (range markers excluded) and taken by its id.
-fn attr_of(ty: ObjType, short: &str) -> Parsed<(&'static AttrMeta, Kind)> {
+pub fn attr_of(ty: ObjType, short: &str) -> Parsed<(&'static AttrMeta, Kind)> {
     let full = format!("SAI_{}_ATTR_{short}", ty.upper());
     let attrs = sai_meta::attributes(ty.ot);
     let alias = || {
@@ -968,7 +974,7 @@ fn attr_of(ty: ObjType, short: &str) -> Parsed<(&'static AttrMeta, Kind)> {
 }
 
 /// `SAI_<TYPE>_STAT_<short>` of `sai_<type>_stat_t` (C++ `stat_of`).
-fn stat_of(ty: ObjType, short: &str) -> Parsed<sys::sai_stat_id_t> {
+pub fn stat_of(ty: ObjType, short: &str) -> Parsed<sys::sai_stat_id_t> {
     crate::names::enum_value(
         &format!("sai_{}_stat_t", ty.name),
         &format!("SAI_{}_STAT_{short}", ty.upper()),

@@ -16,10 +16,7 @@
 //!   `sai-script --cpp-names` (crate sai-script: in that mode equal to the C++ runner the golden was captured
 //!   with, its own differential), step by step.
 //!
-//! Nothing builds `tl-frontend-driver` since H5: it was the C++ frontend driver (`frontend_driver.cpp` of the
-//! deleted frozen frontend) linked against the Rust libsai, and no Rust program drives the op scripts through a
-//! libsai's C ABI. A run that asks for the driver part without it stops with exit 2 saying so (README
-//! "Parity"); it never skips the part. Its golden stays (tests/golden/driver-cpp.txt, checked by tests/golden.rs).
+//! The fixture driver is the Rust C ABI client in sai-driver (`teralynx-parity` feature).
 //!
 //! **Argument bytes**: every run has the byte tap (`bin/libparity-bytes.so`, `c/bytes_rt.c`) as
 //! `SAI_TERALYNX_IFCS_TRACE`, so the stream holds an `@B` line per IFCS call with ALL the bytes of every struct
@@ -37,7 +34,7 @@
 
 use crate::areas::Areas;
 use crate::checks::{self, Gate};
-use crate::golden::{self, Golden, Norm, RefLines, RefUnit};
+use crate::golden::{self, DriverGolden, Golden, IfcsGolden, Norm, OracleGolden, RefLines};
 use crate::lists::{self, Pending};
 use crate::oracle;
 use crate::sha256;
@@ -66,9 +63,6 @@ pub enum Part {
 impl Part {
     /// Every part.
     pub const ALL: [Self; 4] = [Self::Checks, Self::Sections, Self::Driver, Self::Oracle];
-    /// The parts a run has by default: those with a program since H5 (not the driver's: `Part::program`).
-    pub const DEFAULT: [Self; 3] = [Self::Checks, Self::Sections, Self::Oracle];
-
     /// Its name on the command line.
     pub fn name(self) -> &'static str {
         match self {
@@ -82,15 +76,6 @@ impl Part {
     /// The part of that name.
     pub fn parse(s: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|p| p.name() == s)
-    }
-
-    /// The fixtures program the part runs on the libsai, if it is one: the driver's (the `test_ifcs` parts run
-    /// `Config::test_ifcs`, the oracle `Config::sai_script`).
-    pub fn program(self) -> &'static str {
-        match self {
-            Self::Driver => "bin/tl-frontend-driver",
-            Self::Checks | Self::Sections | Self::Oracle => "",
-        }
     }
 }
 
@@ -174,8 +159,6 @@ struct Ctx<'a> {
     allow_used: Vec<usize>,
     pend: Vec<Pending>,
     pend_used: Vec<usize>,
-    /// The golden C++ side: the reference.
-    golden: Golden,
     /// What differs between machines in a text (the golden's streams are normalised).
     norm: Norm,
     out: String,
@@ -331,10 +314,7 @@ impl Ctx<'_> {
         let (p, what) = match part {
             Part::Checks | Part::Sections => (self.cfg.test_ifcs.clone(), "--test-ifcs (the ifcs_e2e test binary)"),
             Part::Oracle => (self.cfg.sai_script.clone(), "--sai-script"),
-            Part::Driver => (
-                self.fixture(part.program()),
-                "a frontend driver in the fixtures: nothing builds it since H5 (it was the C++ frontend_driver.cpp, deleted; README \"Parity\"); run --parts without driver",
-            ),
+            Part::Driver => (self.fixture("bin/tl-frontend-driver"), "the op-script C ABI driver"),
         };
         if p.is_file() {
             Ok(p)
@@ -375,7 +355,7 @@ impl Ctx<'_> {
     }
 }
 
-/// The context of a run: the lists, the golden.
+/// Load the comparison rules and prepare the report.
 fn context(cfg: &Config) -> Result<Ctx<'_>, String> {
     let areas = Areas::parse(&read(&cfg.areas)?)?;
     let expected = read(&cfg.expected)?;
@@ -393,7 +373,6 @@ fn context(cfg: &Config) -> Result<Ctx<'_>, String> {
         }
     }
     fs::create_dir_all(&cfg.work).map_err(|e| format!("{}: {e}", cfg.work.display()))?;
-    let golden = Golden::load(&cfg.golden)?;
     Ok(Ctx {
         cfg,
         areas,
@@ -402,7 +381,6 @@ fn context(cfg: &Config) -> Result<Ctx<'_>, String> {
         allow_used: Vec::new(),
         pend,
         pend_used: Vec::new(),
-        golden,
         norm: Norm::new(&cfg.work, &cfg.fixtures),
         out: String::new(),
         detail: String::new(),
@@ -413,6 +391,7 @@ fn context(cfg: &Config) -> Result<Ctx<'_>, String> {
 /// Runs everything the configuration asks for.
 pub fn run(cfg: &Config) -> Result<Outcome, String> {
     let mut x = context(cfg)?;
+    let golden = Golden::load(&cfg.golden)?;
     // every part asked for has its program, before anything runs
     for p in &cfg.parts {
         x.program(*p)?;
@@ -421,13 +400,13 @@ pub fn run(cfg: &Config) -> Result<Outcome, String> {
     x.lib_dir()?;
     let mut gate = None;
     if cfg.parts.contains(&Part::Checks) || cfg.parts.contains(&Part::Sections) {
-        gate = test_ifcs(&mut x)?;
+        gate = test_ifcs(&mut x, &golden.ifcs)?;
     }
     if cfg.parts.contains(&Part::Driver) {
-        driver(&mut x)?;
+        driver(&mut x, &golden.driver)?;
     }
     if cfg.parts.contains(&Part::Oracle) {
-        oracle_part(&mut x)?;
+        oracle_part(&mut x, &golden.oracle)?;
     }
     let report = finish(&mut x)?;
     Ok(Outcome {
@@ -478,7 +457,14 @@ fn finish(x: &mut Ctx<'_>) -> Result<String, String> {
     let cfg = x.cfg;
     // stale list entries
     for (i, e) in x.allow.clone().iter().enumerate() {
-        if !x.allow_used.contains(&i) {
+        let scope = match e.script.as_str() {
+            "*" => cfg.parts.len() == Part::ALL.len(),
+            "test_ifcs" => cfg.parts.contains(&Part::Sections),
+            "test_ifcs-check" => cfg.parts.contains(&Part::Checks),
+            s if s.starts_with("oracle/") => cfg.parts.contains(&Part::Oracle),
+            _ => cfg.parts.contains(&Part::Driver),
+        };
+        if scope && !x.allow_used.contains(&i) {
             x.redden(format!(
                 "stale parity-allow.txt entry (line {}): {}\t{}\t{}",
                 e.line,
@@ -595,15 +581,6 @@ fn run_test_ifcs(x: &Ctx<'_>) -> Result<IfcsRun, String> {
     })
 }
 
-/// The C++ side of `test_ifcs`: what the golden holds.
-struct IfcsRef {
-    status: String,
-    stdout_last: String,
-    counts: Vec<checks::Count>,
-    bytes: usize,
-    sections: Vec<RefUnit>,
-}
-
 /// The byte tap's line prefix (`c/bytes_rt.c`).
 const BYTES: &str = "@B ";
 
@@ -617,16 +594,8 @@ fn bytes_lines(stream: &str) -> Vec<String> {
 }
 
 #[allow(clippy::too_many_lines, reason = "one part's report, in order")]
-fn test_ifcs(x: &mut Ctx<'_>) -> Result<Option<(u32, u32)>, String> {
+fn test_ifcs(x: &mut Ctx<'_>, reference: &IfcsGolden) -> Result<Option<(u32, u32)>, String> {
     let mut rust = run_test_ifcs(x)?;
-    // the reference: the golden's record of the C++ run (tests/golden)
-    let reference = IfcsRef {
-        status: x.golden.ifcs.status.clone(),
-        stdout_last: x.golden.ifcs.stdout_last.clone(),
-        counts: x.golden.ifcs.counts.clone(),
-        bytes: x.golden.ifcs.bytes,
-        sections: x.golden.ifcs.sections.clone(),
-    };
     // the golden's streams are normalised (work and fixtures directories, store paths)
     rust.tap = x.norm.text(&rust.tap);
     let cpp_total: u32 = reference.counts.iter().map(|c| c.checks).sum();
@@ -753,12 +722,12 @@ fn test_ifcs(x: &mut Ctx<'_>) -> Result<Option<(u32, u32)>, String> {
         }
     }
     if x.cfg.parts.contains(&Part::Sections) {
-        let (cs, rs) = (reference.sections.clone(), stream::sections(&rust.tap));
+        let (cs, rs) = (&reference.sections, stream::sections(&rust.tap));
         let mut stats: BTreeMap<&'static str, usize> = BTreeMap::new();
         let mut rows = Vec::new();
         let mut after_pending = false;
         let keep = x.out_dir("sections")?;
-        for c in &cs {
+        for c in cs {
             let r = rs.iter().find(|r| r.name == c.name);
             let empty = Unit {
                 name: c.name.clone(),
@@ -844,6 +813,21 @@ fn stem(p: &Path) -> String {
         .unwrap_or_default()
 }
 
+fn check_script_names<'a>(
+    part: &str,
+    paths: &[PathBuf],
+    expected: impl Iterator<Item = &'a str>,
+) -> Result<(), String> {
+    let expected: Vec<_> = expected.collect();
+    let actual: Vec<_> = paths.iter().map(|p| stem(p)).collect();
+    if expected != actual {
+        return Err(format!(
+            "the golden's {part} scripts {expected:?} are not the directory's {actual:?}"
+        ));
+    }
+    Ok(())
+}
+
 /// The profile lines the driver scripts get first: the Teralynx keys on the mock (8 ports, the
 /// frontend's fake default).
 fn driver_profile(x: &Ctx<'_>, dir: &Path) -> String {
@@ -912,7 +896,7 @@ fn driver_bytes(
 }
 
 #[allow(clippy::too_many_lines, reason = "one part's report, in order")]
-fn driver(x: &mut Ctx<'_>) -> Result<(), String> {
+fn driver(x: &mut Ctx<'_>, reference: &DriverGolden) -> Result<(), String> {
     // the Teralynx scripts are 01-09; the directory (sai-driver's tests/driver-scripts) also holds the
     // AS7772's external-PHY and MACsec scripts (10, 11), which the Teralynx backend does not run
     let scripts = teralynx_driver_scripts(&x.cfg.driver_scripts)?;
@@ -925,26 +909,15 @@ fn driver(x: &mut Ctx<'_>) -> Result<(), String> {
     let mut kinds: BTreeMap<&'static str, usize> = BTreeMap::new();
     let (mut bytes_total, mut bytes_differ) = (0usize, 0usize);
     // its scripts are the directory's, byte for byte (the inputs are digested)
-    let (have, want): (Vec<String>, Vec<String>) = (
-        x.golden.driver.scripts.iter().map(|s| s.name.clone()).collect(),
-        scripts.iter().map(|p| stem(p)).collect(),
-    );
-    if have != want {
-        return Err(format!(
-            "the golden's driver scripts {have:?} are not the directory's {want:?}"
-        ));
-    }
-    for script in &scripts {
+    check_script_names("driver", &scripts, reference.scripts.iter().map(|s| s.name.as_str()))?;
+    for (script, gold) in scripts.iter().zip(&reference.scripts) {
         let name = stem(script);
-        let gold = x
-            .golden
-            .driver
-            .script(&name)
-            .cloned()
-            .ok_or_else(|| format!("driver {name}: not in the golden"))?;
         let (rust, rust_st, rust_tap) = run_driver(x, script)?;
         // the reference: its status, its answers compared op by op, its byte-tap lines
         let cb = RefLines::Digest(gold.bytes.clone());
+        if rust_st != "exit 0" {
+            x.redden(format!("driver {name}: Rust run ended {rust_st}"));
+        }
         if gold.status != "exit 0" {
             x.redden(format!(
                 "driver {name}: the golden's C++ reference run ended {}",
@@ -1111,7 +1084,7 @@ fn oracle_prep(x: &Ctx<'_>, script: &Path, name: &str) -> Result<(PathBuf, Strin
     clippy::many_single_char_names,
     reason = "one part's report, in order; c / r: the C++ and the Rust side, as everywhere here"
 )]
-fn oracle_part(x: &mut Ctx<'_>) -> Result<(), String> {
+fn oracle_part(x: &mut Ctx<'_>, reference: &OracleGolden) -> Result<(), String> {
     let Some(dir) = x.cfg.oracle_scripts.clone() else {
         x.line("== oracle scripts: SKIPPED (no --oracle-scripts)");
         return Ok(());
@@ -1121,24 +1094,10 @@ fn oracle_part(x: &mut Ctx<'_>) -> Result<(), String> {
     let mut rows = Vec::new();
     let mut kinds: BTreeMap<&'static str, usize> = BTreeMap::new();
     // its scripts are the directory's
-    let (have, want): (Vec<String>, Vec<String>) = (
-        x.golden.oracle.scripts.iter().map(|s| s.name.clone()).collect(),
-        scripts.iter().map(|p| stem(p)).collect(),
-    );
-    if have != want {
-        return Err(format!(
-            "the golden's oracle scripts {have:?} are not the directory's {want:?}"
-        ));
-    }
-    for script in &scripts {
+    check_script_names("oracle", &scripts, reference.scripts.iter().map(|s| s.name.as_str()))?;
+    for (script, g) in scripts.iter().zip(&reference.scripts) {
         let name = stem(script);
         let (prepped, skipped) = oracle_prep(x, script, &name)?;
-        let g = x
-            .golden
-            .oracle
-            .script(&name)
-            .cloned()
-            .ok_or_else(|| format!("oracle {name}: not in the golden"))?;
         let mut rust = run_oracle(x, &prepped, &name)?;
         // the reference: its steps, its answers, how it ended
         let input = sha256::hex(read(script)?.as_bytes());
@@ -1157,18 +1116,16 @@ fn oracle_part(x: &mut Ctx<'_>) -> Result<(), String> {
         // the golden's streams are normalised (work and fixtures directories, store paths)
         rust.stream = x.norm.text(&rust.stream);
         rust.stdout = x.norm.text(&rust.stdout);
-        let (cs, co, ce, cpp_status): (Vec<RefUnit>, Vec<String>, Vec<String>, String) =
-            (g.steps.clone(), g.out.clone(), g.events.clone(), g.status.clone());
         let rs = oracle::steps(&rust.stream);
         let (ro, re) = oracle::stdout(&rust.stdout);
-        let n = cs.len().max(rs.len());
+        let n = g.steps.len().max(rs.len());
         let own = x.areas.of_oracle(&name).to_vec();
         let scope = format!("oracle/{name}");
         let empty = RefLines::Full(Vec::new());
         let mut after_pending = false;
         let mut judged: Vec<(String, Judged, LineDiff)> = Vec::new();
         for i in 0..n {
-            let (c, r) = (cs.get(i), rs.get(i));
+            let (c, r) = (g.steps.get(i), rs.get(i));
             if matches!((c, r), (Some(c), Some(r)) if c.same(r)) {
                 continue;
             }
@@ -1182,8 +1139,8 @@ fn oracle_part(x: &mut Ctx<'_>) -> Result<(), String> {
             after_pending |= matches!(j, Judged::Pending(_));
             judged.push((unit, j, d));
         }
-        let out_d: LineDiff = stream::diff_lines(&co, &ro);
-        if judged.is_empty() && (!out_d.raw_equal || ce != re) {
+        let out_d: LineDiff = stream::diff_lines(&g.out, &ro);
+        if judged.is_empty() && (!out_d.raw_equal || g.events != re) {
             // the IFCS calls agree, the answers do not
             let j = x.judge(&scope, "stdout", &own, false);
             judged.push(("stdout".to_owned(), j, out_d.clone()));
@@ -1229,13 +1186,13 @@ fn oracle_part(x: &mut Ctx<'_>) -> Result<(), String> {
                 } else {
                     stream::describe(&out_d)
                 },
-                ce.len(),
+                g.events.len(),
                 re.len()
             );
             (kind, detail)
         };
         *kinds.entry(kind).or_insert(0) += 1;
-        rows.push((name, own, kind, detail, skipped, cpp_status, rust.status, cs.len()));
+        rows.push((name, own, kind, detail, skipped, &g.status, rust.status, g.steps.len()));
     }
     let k: Vec<String> = kinds.iter().map(|(k, n)| format!("{n} {k}")).collect();
     x.line(format!(
@@ -1311,17 +1268,6 @@ mod tests {
             allow_used: Vec::new(),
             pend: lists::parse_pending("01-x\t^switch\tl2\tthe aging time\n01-x\t^get\tqos\tnot pending\n").unwrap(),
             pend_used: Vec::new(),
-            golden: Golden {
-                ifcs: golden::IfcsGolden {
-                    status: String::new(),
-                    stdout_last: String::new(),
-                    bytes: 0,
-                    counts: Vec::new(),
-                    sections: Vec::new(),
-                },
-                driver: golden::DriverGolden::default(),
-                oracle: golden::OracleGolden::default(),
-            },
             norm: Norm::default(),
             out: String::new(),
             detail: String::new(),
@@ -1394,7 +1340,6 @@ mod tests {
             fs::write(dir.join(f), "").unwrap();
         }
         assert!(Part::ALL.iter().all(|p| x.program(*p).is_ok()));
-        assert!(!Part::DEFAULT.contains(&Part::Driver));
         let _ = fs::remove_dir_all(&dir);
     }
 }

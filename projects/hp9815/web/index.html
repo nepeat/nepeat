@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>HP 9815A · Calculator workbench</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="mark" aria-hidden="true">hp</span
+        ><span>Calculator workbench</span>
+      </div>
+      <button id="paper-open" class="quiet">Inspect paper ↗</button>
+    </header>
+    <main>
+      <div class="title">
+        <h1>HP 9815A</h1>
+        <p>Programmable desktop calculator</p>
+      </div>
+      <div class="bench">
+        <section class="unit" aria-label="HP 9815A front panel">
+          <div class="cover">
+            <div class="vents"></div>
+            <div class="seam"></div>
+            <div class="latch"></div>
+          </div>
+          <div class="upper">
+            <div class="cartridge" title="DC-100 cartridge bay"><i></i></div>
+            <div class="glass">
+              <canvas
+                id="digits"
+                width="540"
+                height="56"
+                aria-label="Numeric display"
+              ></canvas>
+            </div>
+            <div class="printer">
+              <div
+                class="slip"
+                id="slip"
+                tabindex="0"
+                role="region"
+                aria-label="Scrollable printer paper"
+                title="Scroll to read earlier lines"
+              >
+                <div id="paper-track">
+                  <button id="inspect-slip" aria-label="Inspect thermal paper">
+                    <canvas id="strip" width="96" height="68"></canvas>
+                  </button>
+                </div>
+              </div>
+              <div class="roller"></div>
+            </div>
+            <button
+              class="wheel"
+              id="advance"
+              aria-label="Advance paper by one line"
+              title="Advance paper"
+            ></button>
+          </div>
+          <div class="keyboard" id="keyboard">
+            <div class="keybank program" data-bank="program"></div>
+            <div class="keybank memory" data-bank="memory"></div>
+            <div class="keybank digits" data-bank="digits"></div>
+            <div class="keybank arith" data-bank="arith"></div>
+            <div class="keybank science" data-bank="science"></div>
+            <div class="switches">
+              <label
+                >printer<select id="printer-switch">
+                  <option>NORM</option>
+                  <option>OFF</option>
+                </select></label
+              >
+              <label
+                >mode<select id="mode-switch">
+                  <option>RUN</option>
+                  <option>PRGM</option>
+                </select></label
+              >
+            </div>
+          </div>
+          <div class="signature">HEWLETT<span>•</span>PACKARD <b>9815A</b></div>
+        </section>
+      </div>
+      <section class="controls" aria-label="Emulator controls">
+        <div class="control-row">
+          <label class="program-select"
+            >Program<select id="sample">
+              <option value="fizz">FizzBuzz</option>
+              <option value="emma">Emma · two strips</option>
+              <option value="expanded">Emma · four strips</option>
+              <option value="emma-dots">Emma · direct dots (custom ROM)</option>
+              <option value="diag">Keyboard diagnostic ROM</option>
+              <option value="custom">Custom program</option>
+            </select></label
+          >
+          <button id="run" class="primary">Run program</button
+          ><button id="step">Step</button><button id="reset">Reset</button>
+          <output id="status" aria-live="polite">Starting WebAssembly…</output>
+        </div>
+        <details id="tools">
+          <summary>Program &amp; firmware</summary>
+          <div class="tools">
+            <label
+              >Program source<textarea
+                id="source"
+                spellcheck="false"
+                rows="12"
+              ></textarea>
+            </label>
+            <div class="tool-actions">
+              <label
+                >Program memory<select id="budget">
+                  <option value="472">472 steps</option>
+                  <option value="2008">2,008 steps</option>
+                </select></label
+              >
+              <label
+                >Printer paper<select id="paper-supply">
+                  <option value="loaded">Loaded</option>
+                  <option value="empty">Empty</option>
+                </select></label
+              >
+              <button id="apply">Load source</button
+              ><label class="file"
+                >Open key sheet<input
+                  id="import"
+                  type="file"
+                  accept=".txt,.keys,text/plain"
+              /></label>
+              <label class="file"
+                >Open 6800 ROM<input id="rom" type="file" accept=".rom,.bin"
+              /></label>
+              <small
+                >ROM input uses a 16 KiB address-ordered image at $4000–$7FFF.
+                Tape and external I/O are unavailable.</small
+              >
+            </div>
+          </div>
+        </details>
+      </section>
+    </main>
+    <dialog id="paper-dialog">
+      <div class="dialog-bar">
+        <h2>Thermal paper</h2>
+        <button id="join" hidden>Join strips</button
+        ><button id="save">Save PNG</button><button id="close">Close</button>
+      </div>
+      <div class="reader">
+        <canvas
+          id="roll"
+          width="96"
+          height="1"
+          aria-label="Full dot-matrix paper roll"
+        ></canvas>
+      </div>
+      <details>
+        <summary>Printed text</summary>
+        <pre id="transcript"></pre>
+      </details>
+    </dialog>
+    <dialog id="alpha-dialog">
+      <label
+        >Print alpha message <input id="alpha-text" type="text" maxlength="250"
+      /></label>
+      <button id="alpha-ok">Enter</button>
+    </dialog>
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

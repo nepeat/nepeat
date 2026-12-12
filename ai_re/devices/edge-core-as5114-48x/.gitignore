@@ -1,0 +1,8 @@
+dumps/
+result*
+nixos-build/
+*-private.txt
+serial-*.txt
+bootrom-*.md
+exploit/
+.build/

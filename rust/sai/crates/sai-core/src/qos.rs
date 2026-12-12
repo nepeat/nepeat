@@ -38,7 +38,8 @@ use crate::error::{AttrError, Error, Result};
 use crate::log;
 use crate::model::{Bag, Kept, Port, PortKind, Switch};
 use crate::oid::{
-    BufferPoolId, BufferProfileId, ObjectType, PortId, QosMapId, RawOid, SchedulerId, SwitchId, TypedId, WredId,
+    BufferPoolId, BufferProfileId, ObjectType, PortId, QosMapId, RawOid, SchedulerGroupId, SchedulerId, SwitchId,
+    TypedId, WredId,
 };
 use crate::store::Store;
 use crate::value::{Attr, QosMapEntry, Value};
@@ -136,10 +137,6 @@ pub(crate) fn keep_on_port(store: &mut Store, port: PortId, attr: &Attr) -> Resu
 
 fn the_switch(store: &Store) -> Option<&Switch> {
     store.iter::<Switch>().next().map(|(_, s)| s)
-}
-
-fn count(n: usize) -> Result<Value> {
-    u32::try_from(n).map(Value::U32).map_err(|_| Error::Failure)
 }
 
 /// Implements [`crate::model::Kind`] for an area's typed object, stored as
@@ -791,51 +788,21 @@ fn set_buffer_list(store: &mut Store, port: PortId, attr: &Attr, direction: Pool
     keep_on_port(store, port, attr)
 }
 
-/// The scheduler groups of a port (one per queue, in queue order).
-fn port_groups(store: &Store, port: PortId) -> Vec<RawOid> {
-    store
-        .bags(ObjectType::SchedulerGroup)
-        .filter(|(_, g)| g.attrs.get(&sys::SAI_SCHEDULER_GROUP_ATTR_PORT_ID) == Some(&Value::Oid(port.raw())))
-        .map(|(id, _)| id)
-        .collect()
-}
-
-/// Gets of the port's `QoS` attributes (C++ `port_qos_get`). `None`: not one. The scheduler
-/// groups exist for every backend; one without `QoS` shows none (as before they existed).
-pub(crate) fn port_qos_get<B: Backend>(
-    backend: &B,
-    store: &Store,
-    port: PortId,
-    attr: sys::sai_attr_id_t,
-) -> Option<Result<Value>> {
-    let p = match store.get::<Port>(port) {
-        Ok(p) => p,
-        Err(e) => return Some(Err(e)),
-    };
+/// Kept port `QoS` attributes (C++ `port_qos_get`).
+pub(crate) fn port_qos_get(port: &Port, attr: sys::sai_attr_id_t) -> Option<Value> {
+    let kept = &port.kept;
     if port_map_kind(attr).is_some() {
-        return Some(Ok(Value::Oid(kept_oid(&p.kept, attr))));
+        return Some(Value::Oid(kept_oid(kept, attr)));
     }
     Some(match attr {
         sys::SAI_PORT_ATTR_QOS_DEFAULT_TC
         | sys::SAI_PORT_ATTR_PRIORITY_FLOW_CONTROL
         | sys::SAI_PORT_ATTR_PRIORITY_FLOW_CONTROL_TX
-        | sys::SAI_PORT_ATTR_PRIORITY_FLOW_CONTROL_RX => Ok(Value::U8(kept_u8(&p.kept, attr))),
-        sys::SAI_PORT_ATTR_PRIORITY_FLOW_CONTROL_MODE => Ok(Value::Enum(PfcMode::of(&p.kept).sai())),
-        sys::SAI_PORT_ATTR_QOS_SCHEDULER_PROFILE_ID => Ok(Value::Oid(kept_oid(&p.kept, attr))),
-        sys::SAI_PORT_ATTR_QOS_NUMBER_OF_SCHEDULER_GROUPS => {
-            if backend.qos_supported() {
-                count(port_groups(store, port).len())
-            } else {
-                Ok(Value::U32(0))
-            }
-        }
-        sys::SAI_PORT_ATTR_QOS_SCHEDULER_GROUP_LIST => Ok(Value::OidList(if backend.qos_supported() {
-            port_groups(store, port)
-        } else {
-            Vec::new()
-        })),
+        | sys::SAI_PORT_ATTR_PRIORITY_FLOW_CONTROL_RX => Value::U8(kept_u8(kept, attr)),
+        sys::SAI_PORT_ATTR_PRIORITY_FLOW_CONTROL_MODE => Value::Enum(PfcMode::of(kept).sai()),
+        sys::SAI_PORT_ATTR_QOS_SCHEDULER_PROFILE_ID => Value::Oid(kept_oid(kept, attr)),
         sys::SAI_PORT_ATTR_QOS_INGRESS_BUFFER_PROFILE_LIST | sys::SAI_PORT_ATTR_QOS_EGRESS_BUFFER_PROFILE_LIST => {
-            Ok(Value::OidList(kept_list(&p.kept, attr)))
+            Value::OidList(kept_list(kept, attr))
         }
         _ => return None,
     })
@@ -1207,13 +1174,9 @@ fn set_scheduler<B: Backend>(backend: &mut B, store: &mut Store, id: SchedulerId
 
 // ------------------------------------------------------------------ scheduler groups
 
-/// The queues whose group `group` is (one).
-fn group_children(store: &Store, group: RawOid) -> Vec<RawOid> {
-    store
-        .bags(ObjectType::Queue)
-        .filter(|(_, q)| queue_group(q) == group)
-        .map(|(id, _)| id)
-        .collect()
+/// Each scheduler group is built with one queue of the same (port, index).
+fn group_queue(group: RawOid) -> Result<RawOid> {
+    Ok(ObjectType::Queue.id(SchedulerGroupId::try_from(group)?.index()))
 }
 
 /// `PARENT_NODE` (only to what it is) and `SCHEDULER_PROFILE_ID` (the queue follows; on a failure
@@ -1232,14 +1195,12 @@ fn set_scheduler_group<B: Backend>(backend: &mut B, store: &mut Store, group: Ra
             if !sched.is_null() && lookup::<Scheduler>(store, *sched).is_none() {
                 return Err(invalid(0));
             }
-            for child in group_children(store, group) {
-                let q = store.bag(child)?;
-                let own = kept_oid(&q.attrs, sys::SAI_QUEUE_ATTR_SCHEDULER_PROFILE_ID);
-                let effective = if sched.is_null() { own } else { *sched };
-                if let Err(e) = apply_queue_sched(backend, store, q, effective, Pending::Nothing) {
-                    let _ = apply_queue_sched(backend, store, q, queue_sched(store, q), Pending::Nothing);
-                    return Err(backend_attr_error(e, 0));
-                }
+            let q = store.bag(group_queue(group)?)?;
+            let own = kept_oid(&q.attrs, sys::SAI_QUEUE_ATTR_SCHEDULER_PROFILE_ID);
+            let effective = if sched.is_null() { own } else { *sched };
+            if let Err(e) = apply_queue_sched(backend, store, q, effective, Pending::Nothing) {
+                let _ = apply_queue_sched(backend, store, q, queue_sched(store, q), Pending::Nothing);
+                return Err(backend_attr_error(e, 0));
             }
             store.update_bag(group, |attrs| drop(attrs.insert(attr.id, attr.value.clone())))
         }
@@ -1251,8 +1212,8 @@ fn get_scheduler_group(store: &Store, group: RawOid, attr: sys::sai_attr_id_t) -
     let g = store.bag(group)?;
     let stored = |attr| g.attrs.get(&attr).cloned().ok_or(Error::Failure);
     match attr {
-        sys::SAI_SCHEDULER_GROUP_ATTR_CHILD_COUNT => count(group_children(store, group).len()),
-        sys::SAI_SCHEDULER_GROUP_ATTR_CHILD_LIST => Ok(Value::OidList(group_children(store, group))),
+        sys::SAI_SCHEDULER_GROUP_ATTR_CHILD_COUNT => Ok(Value::U32(1)),
+        sys::SAI_SCHEDULER_GROUP_ATTR_CHILD_LIST => Ok(Value::OidList(vec![group_queue(group)?])),
         sys::SAI_SCHEDULER_GROUP_ATTR_PORT_ID
         | sys::SAI_SCHEDULER_GROUP_ATTR_LEVEL
         | sys::SAI_SCHEDULER_GROUP_ATTR_MAX_CHILDS

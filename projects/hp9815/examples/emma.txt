@@ -1,0 +1,46 @@
+HP 9815A   472 program steps   printer switch NORM
+Start in PRGM at a free block of 472 steps. Key CALL/ALPHA twice.
+Key each character between the bars. Use BLANK for each space.
+The bars and the line breaks on this sheet are not keys.
+
+|)???X?XXXUUUUUXU|
+|)???X?XXXXXUUUXU|
+|)???X?XXXXXXUUXU|
+|)???X?XXXXXXUUXU|
+|))?????XXXXXUUUY|
+|)?//)?XX?XXUXIX)|
+|)?().//??XUX)(?X|
+|)??..)()??)/.  ?|
+|))????)??.).    |
+|))?????)/...    |
+|))???))(.)Y/) ./|
+|Y))XX?)./.    . |
+|I?/XV)/.       /|
+|UUX/?()/..      |
+|XOU(./)/.   //  |
+|XXXUL/./..      |
+|?XX%UX)....     |
+|(UXXX)UX..      |
+Press NEW LINE once (blank cut line).
+
+|XXXXXU8BB|  NEW LINE
+|XXXXXU8BB|  NEW LINE
+|X( ?XU8BB|  NEW LINE
+|(.//XU8BB|  NEW LINE
+|../.?U8BB|  NEW LINE
+|))?/XU8BB|  NEW LINE
+|???L?U8BB|  NEW LINE
+| /.))?OB8|  NEW LINE
+|.Y? /)-OB|  NEW LINE
+|?/  / ./Z|  NEW LINE
+|.  .  /.)|  NEW LINE
+|)       X|  NEW LINE
+|.  ..-/ZU|  NEW LINE
+|  ))//XOZ|  NEW LINE
+|     ///?|  NEW LINE
+|        /|  NEW LINE
+|         |  NEW LINE
+|        .|
+Press CALL/ALPHA once to close, then END.
+Switch to RUN and run from the start of the block.
+Cut at the blank lines. Trim margins and align strips from left to right.

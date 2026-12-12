@@ -1,0 +1,24 @@
+--- index.js
++++ catbot.js
+@@ -40555,7 +40555,9 @@
+         ) : this.createContextCompactedEvent();
+       case "item/reasoning/summaryTextDelta":
+         this.completeRetryIncidentOnTurnProgress(notification.params.threadId);
+-        return this.createReasoningDeltaEvent(notification.params);
++        return createAgentTextThoughtChunk(notification.params.delta, notification.params.itemId, {
++          "catbot/summaryIndex": notification.params.summaryIndex
++        });
+       case "item/reasoning/textDelta":
+         this.completeRetryIncidentOnTurnProgress(notification.params.threadId);
+         return this.createReasoningDeltaEvent(notification.params);
+@@ -40852,6 +40854,10 @@
+       case "imageGeneration":
+         return this.renderer.render(this.streamsFor(event.threadId).activeImageGenerationItems.delete(event.item.id) ? ImageGenerationReporter.completed(event.item) : ImageGenerationReporter.whole(event.item));
+       case "reasoning":
++        if (event.item.summary.length > 0) {
++          this.streamsFor(event.threadId).seenReasoningDeltaItemIds.delete(event.item.id);
++          return createAgentTextThoughtChunk(event.item.summary.at(-1), event.item.id, { "catbot/summaryComplete": true });
++        }
+         if (this.streamsFor(event.threadId).seenReasoningDeltaItemIds.delete(event.item.id)) {
+           return null;
+         }

@@ -3,7 +3,7 @@
 
   inputs = {
     # Package sets
-    nixpkgs.url = "github:NixOS/nixpkgs/master";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     # lix
     lix = {
@@ -35,9 +35,8 @@
     # nixpkgs evaluation.
     llm-agents.url = "github:numtide/llm-agents.nix";
 
-    # Built from source; bump with `nix flake update openviking-src`.  Doing so
-    # usually also requires refreshing cargoHash / npmDepsHash in
-    # package/openviking.nix — nix will print the correct values.
+    # Built from source; `just update-openviking` bumps this input and
+    # refreshes the vendored dependency hashes in package/openviking.nix.
     openviking-src = {
       url = "github:volcengine/OpenViking";
       flake = false;
@@ -52,6 +51,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixos-hardware.url = "github:nixos/nixos-hardware";
+    totalblonder.url = "github:schlarpc/totalblonder/fb2985aa2c6322b6c1f31670873e893b2c5c291f";
 
   };
 
@@ -129,7 +129,9 @@
           ./module/claude.nix
           ./module/opencode.nix
           ./module/codex.nix
+          ./module/antigravity.nix
           ./module/openviking.nix
+          ./module/omp.nix
           {
             programs.home-manager.enable = true;
             home.homeDirectory = "/home/${username}";
@@ -153,6 +155,7 @@
           ./module/claude.nix
           ./module/opencode.nix
           ./module/codex.nix
+          ./module/antigravity.nix
           ./module/openviking.nix
           inputs.nix-index-database.darwinModules.nix-index
           # `home-manager` module
@@ -178,6 +181,7 @@
           ./module/claude.nix
           ./module/opencode.nix
           ./module/codex.nix
+          ./module/antigravity.nix
           ./module/openviking.nix
           inputs.nix-index-database.darwinModules.nix-index
           # `home-manager` module

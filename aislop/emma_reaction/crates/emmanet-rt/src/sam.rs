@@ -281,21 +281,35 @@ pub fn upscale_mask(
     if lx0 == usize::MAX {
         return out;
     }
-    let near = |t: &(usize, usize, f32), lo: usize, hi: usize| t.1 >= lo && t.0 <= hi;
-    let xr: Vec<usize> = (0..w0).filter(|&x| near(&xs[x], lx0, lx1)).collect();
+    let x_start = xs.partition_point(|&(_, x1, _)| x1 < lx0);
+    let x_end = xs.partition_point(|&(x0, _, _)| x0 <= lx1);
+    let xs = &xs[x_start..x_end];
+
+    // Adjacent output rows reuse the same two source rows when upsampling.
+    // Cache their horizontal blends, then the vertical pass is contiguous.
+    let mut horizontal = [vec![0f32; xs.len()], vec![0f32; xs.len()]];
+    let mut cached = [None; 2];
     for (y, &(y0, y1, ly)) in ys.iter().enumerate() {
-        if !near(&(y0, y1, ly), ly0, ly1) {
+        if y1 < ly0 || y0 > ly1 {
             continue;
         }
-        let (r0, r1) = (
-            &logits[y0 * mw..y0 * mw + iw],
-            &logits[y1 * mw..y1 * mw + iw],
-        );
-        for &x in &xr {
-            let (x0, x1, lx) = xs[x];
-            let top = r0[x0] * (1.0 - lx) + r0[x1] * lx;
-            let bot = r1[x0] * (1.0 - lx) + r1[x1] * lx;
-            out[y * w0 + x] = top * (1.0 - ly) + bot * ly > thr;
+        for row in [y0, y1] {
+            let slot = row % 2;
+            if cached[slot] != Some(row) {
+                let src = &logits[row * mw..row * mw + iw];
+                for (dst, &(x0, x1, lx)) in horizontal[slot].iter_mut().zip(xs) {
+                    *dst = src[x0] * (1.0 - lx) + src[x1] * lx;
+                }
+                cached[slot] = Some(row);
+            }
+        }
+        let dst = &mut out[y * w0 + x_start..y * w0 + x_end];
+        for ((pixel, &top), &bottom) in dst
+            .iter_mut()
+            .zip(&horizontal[y0 % 2])
+            .zip(&horizontal[y1 % 2])
+        {
+            *pixel = top * (1.0 - ly) + bottom * ly > thr;
         }
     }
     out
@@ -304,6 +318,42 @@ pub fn upscale_mask(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cached_rows_match_scalar_interpolation() {
+        let logits: Vec<f32> = (0..35).map(|i| ((i * 13) % 17) as f32 - 8.0).collect();
+        // A 7x5 mask, with the unpadded source width/height for each target.
+        for (w, h, iw, ih) in [
+            (21, 15, 7, 5),
+            (25, 5, 7, 1),
+            (3, 19, 1, 5),
+            (4, 3, 7, 5),
+            (1, 1, 5, 5),
+        ] {
+            for thr in [-8.0, 0.0, 2.5, 7.0, 8.0] {
+                let actual = upscale_mask(&logits, 7, 5, w, h, thr);
+                let tap = |p: usize, src: usize, dst: usize| {
+                    let pos = ((p as f32 + 0.5) * (src as f32 / dst as f32) - 0.5).max(0.0);
+                    let lo = (pos as usize).min(src - 1);
+                    (lo, (lo + 1).min(src - 1), pos - lo as f32)
+                };
+                for y in 0..h {
+                    let (a, b, dy) = tap(y, ih, h);
+                    for x in 0..w {
+                        let (l, r, dx) = tap(x, iw, w);
+                        let row =
+                            |j: usize| logits[j * 7 + l] * (1.0 - dx) + logits[j * 7 + r] * dx;
+                        let expected = row(a) * (1.0 - dy) + row(b) * dy > thr;
+                        assert_eq!(
+                            actual[y * w + x],
+                            expected,
+                            "{w}x{h} at ({x},{y}), threshold {thr}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn upscale_block() {
         let mut l = vec![-5.0f32; 256 * 256];

@@ -1,0 +1,12 @@
+port: all 1 clock selectors and 1 fixed row links match
+  enum292:292:X0Y16S0I4 -> enum293:293:X15Y0S0I4 address 4136778
+  SHA-256 RCF e5010e5dc81d4d85c354becbbc798f1e50974edbc373c6a8944d2ef5737423bd
+divider: all 2 clock selectors and 2 fixed row links match
+  enum292:292:X0Y16S0I4 -> enum293:293:X15Y17S0I4 address 1464458
+  enum292:292:X0Y16S0I13 -> enum293:293:X15Y0S0I13 address 4189270
+  SHA-256 RCF e44945058ded70f6b9f3d97d08c7a8bf1391a923bbeea31cb7fa5e44c6590252
+io: all 1 clock selectors and 1 fixed row links match
+  enum292:292:X0Y16S0I14 -> enum293:293:X37Y17S0I14 address 1529976
+  SHA-256 RCF 1f20208226d2c5a91c486f8b5dbbe15f031635d6da4181e449a1ef83096291f5
+base: all 0 clock selectors and 0 fixed row links match
+  SHA-256 RCF cd0c29604f17ed3eb96ff978d5427e239f08c7b9fb05b9f00482eed3e150b080

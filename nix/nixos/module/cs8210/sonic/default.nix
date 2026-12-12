@@ -43,7 +43,6 @@ let
       import pkgs.path {
         localSystem = cfg.buildSystem;
         crossSystem = hostSystem;
-        # The machine's overlays too (lldpd's __u128 patch for aarch64 headers).
         inherit (config.nixpkgs) overlays;
       };
   sonic = import (aiRe + "/packages/sonic") { pkgs = spkgs; };
@@ -62,18 +61,23 @@ let
   # the same directory as seen inside the SDK chroot (the Credo tools run there)
   sdkDirChroot = lib.removePrefix sdkRoot sdkDir;
   ports = config.system.build.sonic.ports;
+  portsByCage = lib.groupBy (p: toString p.cage) ports;
+  cageMode = c:
+    let ps = portsByCage.${toString c}; in
+    "${toString (lib.length ps)}x${toString ((lib.head ps).speed / 1000)}";
 
   # Credo c-phy spec for cages 1-16 from the SONiC ports (<n>x<speed>G per
   # cage) and lineMedia (the module in the cage), e.g. the cage 1 <-> 16 CR8
   # DAC loop: 1:copper_1x400G:fec-def (macsec-400g.md).
-  credoSpec =
-    let
-      cage = c: lib.filter (p: p.cage == c) ports;
-      one = c:
-        let ps = cage c; n = lib.length ps; g = (lib.head ps).speed / 1000; in
-        "${toString c}:${cfg.lineMedia.${toString c} or "optics"}_${toString n}x${toString g}G:fec-def";
-    in
-    lib.concatMapStringsSep ";" one (lib.range 1 16);
+  credoSpec = lib.concatMapStringsSep ";" (c:
+    "${toString c}:${cfg.lineMedia.${toString c} or "optics"}_${cageMode c}G:fec-def"
+  ) (lib.range 1 16);
+  macsecPorts = lib.filter (p: p.cage <= 16 && lib.length p.lanes == 8
+    && lib.length portsByCage.${toString p.cage} == 1) ports;
+  macsecTable = pkgs.writeText "cs8210-credo-macsec.table" (''
+    cs8210-credo 1
+    client ${config.hardware.cs8210.macsec.packages.tool}/bin/cs8210-macsec
+  '' + lib.concatMapStrings (p: "port ${toString (lib.head p.lanes)} ${toString p.cage}\n") macsecPorts);
   credo = if cfg.credoPorts != null then cfg.credoPorts else credoSpec;
 
   # Declared cages: the cages of the admin-up ports of the Nix base CONFIG_DB
@@ -84,18 +88,12 @@ let
   portSettings = config.services.sonic.settings.PORT or { };
   adminUp = p: ((portSettings.${p.name} or portSettings.${p.alias} or { }).admin_status or "down") == "up";
   declaredCages = lib.unique (map (p: p.cage) (lib.filter adminUp ports));
-  cageMode =
-    c:
-    let
-      ps = lib.filter (p: p.cage == c) ports;
-    in
-    "${toString (lib.length ps)}x${toString ((lib.head ps).speed / 1000)}";
   optics = config.hardware.cs8210.optics.package;
   allowed = if cfg.allowedCages == [ ] then "none" else lib.concatMapStringsSep "," toString cfg.allowedCages;
 
   # The MACsec shim (hardware.cs8210.macsec: vendorSdk.phyPreload) in phy_server, as
   # cs8210-switch-up does: cs8210-sdk-chroot binds $CS8210_PHY_PRELOAD in at this path.
-  # Under SONiC it serves cs8210-macsec status/metrics (ports stay in bypass).
+  # SONiC MACsec claims directions through this shim when macsecorch creates its objects.
   phyPreload = config.hardware.cs8210.vendorSdk.phyPreload;
   phyPre = lib.optionalString (phyPreload != null) "LD_PRELOAD=/usr/lib/libcs8210-phy-preload.so ";
   credoUp = pkgs.writeShellScript "sonic-cs8210-credo-up" ''
@@ -250,12 +248,14 @@ in
       }
     ];
 
+    hardware.cs8210.macsec.enable = mkIf config.services.sonic.macsec.enable true;
     services.sonic = {
       enable = true;
       packages = sonic;
       inherit (cfg) macAddress;
       sai = {
         kind = "vendor";
+        profile.SAI_OPENBCM_EXT_MACSEC_FILE = mkIf (config.services.sonic.macsec.enable && macsecPorts != [ ]) (toString macsecTable);
         package = sonic.sairedis-openbcm sai;
         # libifcs.so NEEDED: libAAPL.so (SDK dir), libjansson.so.4,
         # libyaml-0.so.2, libz.so; libstdc++ and glibc come with syncd.

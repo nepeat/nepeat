@@ -45,9 +45,40 @@ Outputs (git-ignored, vendor-derived): `analysis/cpld-diff/` (`*.json`, `*.svf.t
 
 USERCODE is 0 in all five vendor files: it carries no version, so a JTAG USERCODE read will not identify v15.
 For calibration: SWLED v1 and MACLED v1 (same part, same project family) differ in 2547 of 5758 pages, so a page
-diff of a v15 readback against v13 will measure extent, not meaning (no MachXO3 bitstream database here).
+diff of a v15 readback against v13 will measure extent. The compressed LED images can also be compared frame by frame.
 The fan CPLD file is the odd one: offline ISC_ENABLE 0xC6 + PRELOAD + SRAM erase, i.e. the fan CPLD stops while
 being programmed; sys/LED files never do that.
+
+## LED controller configuration frames
+
+Both archived v1 LED VME files check IDCODE `0xE12BC043`. Trellis identifies the
+CABGA324 variant of LCMXO3LF-2100C with the LCMXO3-4300 frame geometry. Reverse
+the bits within each CFG page byte from `vme_decode.py` to recover the Lattice
+`ff ff bd b3` preamble. Both streams reset the CRC, load an eight-byte
+dictionary, reset the frame address and program 623 compressed frames. Each
+expands to 195 data bytes plus five leading zero bytes for compression
+alignment. Both embedded frame CRCs match. [Trellis device table](https://github.com/YosysHQ/prjtrellis/blob/main/devices.json) · [Trellis bitstream format implementation](https://github.com/YosysHQ/prjtrellis/blob/main/libtrellis/src/Bitstream.cpp)
+
+| Archived image | VME CRC | Frame CRC | SHA-256 of unpacked configuration RAM |
+|---|---|---|---|
+| MACsec LED v1 | `A408` | `FE00` | `a8b3cb7ce5486cb1cf790e139e23dd1b7bea9ff6b05b5eccdb9bf1d86f7096ea` |
+| SW LED v1 | `94A2` | `FD53` | `99e72304f3b33d0d4bc04510c2c4561b46504d5865d12756b7ed78e137bed0fb` |
+
+Reproduce from this device directory using the saved vendor files. The output
+stores frames in ascending order, with frame bit 0 in the low bit of byte 0.
+
+```sh
+for image in MACsec_LED_CPLD_TOP_v01 SW_LED_CPLD_TOP_v01; do
+    mkdir -p "analysis/cpld-diff/$image"
+    python3 scripts/led_cpld_frames.py "analysis/research/onie/update/$image.vme" \
+        --cram "analysis/cpld-diff/$image/cram.bin" || exit 1
+done
+```
+
+The two images differ in 78,410 of 971,880 configuration bits across 594 of 623
+frames. Tracing the RGB and shift-register signals needs tile and routing
+information. The installed controllers report MACsec LED v1 and SW LED v2.
+These frame hashes identify the archived images only. [Decoder](scripts/led_cpld_frames.py) · [Panel observations](led-panel-checklist.md)
 
 ## Sys CPLD history (release notes, condensed) [doc]
 

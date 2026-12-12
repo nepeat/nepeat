@@ -13,7 +13,7 @@
 //!   sampling needs the node's `EGRESS_SFLOW_ENABLE` (off in this init config), else it is refused;
 //!   every sampler change passes the port's rate to the `sFlow` area (the samples' metadata).
 //!
-//! [`MirrorArea::collector_set`] is for the ACL area (MIRROR actions, [`crate::acl::MirrorSets`]): the
+//! [`MirrorArea::collector_set`] is for the ACL area (MIRROR actions): the
 //! set of a session and direction, created on first use and counted. Ids: one counter for sessions and
 //! samplers, from 1 (`next_`).
 #![forbid(unsafe_code)]
@@ -27,7 +27,6 @@ use ifcs::{Attrs, Handle, MonitorPolicy, sys};
 use sai_core::backend::types::{MirrorCfg, MirrorId, SampleId};
 use sai_core::error::{Error, Result};
 
-use crate::acl::MirrorSets;
 use crate::core::{Core, NODE};
 use crate::sflow::SflowArea;
 
@@ -732,11 +731,9 @@ impl MirrorArea {
         s.push_str(&sflow.show());
         s
     }
-}
 
-impl MirrorSets for MirrorArea {
     /// `collector_set`: the set of session `id` in a direction (created on first use, counted).
-    fn collector_set(&mut self, core: &Core, id: MirrorId, ingress: bool) -> Result<Handle> {
+    pub fn collector_set(&mut self, core: &Core, id: MirrorId, ingress: bool) -> Result<Handle> {
         let Some(s) = self.sessions.get_mut(&id.0) else {
             return Err(Error::ItemNotFound);
         };
@@ -745,7 +742,7 @@ impl MirrorSets for MirrorArea {
     }
 
     /// `collector_set_release`.
-    fn collector_set_release(&mut self, core: &Core, id: MirrorId, ingress: bool) {
+    pub fn collector_set_release(&mut self, core: &Core, id: MirrorId, ingress: bool) {
         if let Some(s) = self.sessions.get_mut(&id.0) {
             dir_put(core, s, ingress);
         }

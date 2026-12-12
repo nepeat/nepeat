@@ -100,8 +100,11 @@ let
     };
   };
   uboots = import (src + "/packages/uboot") { pkgs = p; };
-  vmTest = name: import (src + "/modules/switch/sonic/tests/" + name) { pkgs = p; };
   vmTestWith = name: args: import (src + "/modules/switch/sonic/tests/" + name) ({ pkgs = p; } // args);
+  vmTest = name: vmTestWith name { };
+  saiVmTest = file: name: (vmTestWith file { libsai = saiRs p; }).extend {
+    modules = [ { name = p.lib.mkForce name; } ];
+  };
   # a board's sonic_platform package on the build host (its fake-board unit tests: .tests.unit)
   platformPkg = board: p.callPackage (src + "/modules/boards/" + board + "/sonic-platform-package.nix") { inherit sonic; };
   # The Rust SAI (rust/sai of the monorepo: its own cargo workspace, outside path:./nix, so it
@@ -264,9 +267,9 @@ EXTRAS: dict[str, tuple[str, str, int]] = {
     # the C++ library's syncd smoke test (sai_smoke.py, unchanged since the C++ was deleted) through
     # syncd on the Rust workspace's libsai, and the full SONiC fake-backend tests on it (TAP netdevs)
     "vm-sai-rs-syncd-parity": ("vm", 'import (saiRsDir + "/test-syncd-parity.nix") { pkgs = p; inherit sonic; libsai = saiRs p; smoke = saiRsDir + "/sai_smoke.py"; }', 0),
-    "vm-sai-rs-sonic": ("vm", 'import (saiRsDir + "/test-sonic-virtual.nix") { pkgs = p; inherit sonic; libsai = saiRs p; fakeTest = src + "/modules/switch/sonic/tests/vm-openbcm-fake.nix"; }', 0),
-    "vm-sai-rs-sonic-l3": ("vm", 'import (saiRsDir + "/test-sonic-virtual-l3.nix") { pkgs = p; inherit sonic; libsai = saiRs p; fakeTest = src + "/modules/switch/sonic/tests/vm-openbcm-fake-l3.nix"; }', 0),
-    "vm-sai-rs-sonic-acl": ("vm", 'import (saiRsDir + "/test-sonic-virtual-acl.nix") { pkgs = p; inherit sonic; libsai = saiRs p; fakeTest = src + "/modules/switch/sonic/tests/vm-openbcm-fake-acl.nix"; }', 0),
+    "vm-sai-rs-sonic": ("vm", 'saiVmTest "vm-openbcm-fake.nix" "sai-rs-sonic-control-plane"', 0),
+    "vm-sai-rs-sonic-l3": ("vm", 'saiVmTest "vm-openbcm-fake-l3.nix" "sai-rs-sonic-l3"', 0),
+    "vm-sai-rs-sonic-acl": ("vm", 'saiVmTest "vm-openbcm-fake-acl.nix" "sai-rs-sonic-acl"', 0),
     # the tests that create netdevs (TAP), as root inside a VM
     "vm-sai-rs-privileged": ("vm", 'import (saiRsDir + "/test-privileged.nix") { pkgs = p; saiRs = saiRs p; }', 0),
     # syncd linked against the Rust libsai (virtual backend), its first slice through libsairedis.

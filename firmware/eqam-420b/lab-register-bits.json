@@ -1,0 +1,1992 @@
+{
+  "LAB_CE_FAST_MUX": {
+    "0": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1215
+            ],
+            "kind": "MappedEncoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            -2,
+            -2,
+            0,
+            1
+          ],
+          "next_selection": null
+        }
+      ]
+    },
+    "1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1212
+            ],
+            "kind": "MappedEncoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            1,
+            0,
+            -2,
+            -2
+          ],
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LAB_CLEAR_FAST_MUX": {
+    "0": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1211,
+              1199
+            ],
+            "kind": "MappedEncoded"
+          },
+          {
+            "bits": [
+              1154,
+              1189,
+              1224,
+              1259,
+              1294,
+              1329
+            ],
+            "kind": "Simple"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            2,
+            3,
+            -2,
+            -2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "next_selection": [
+            -5,
+            -5,
+            -5,
+            -5,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            -5
+          ]
+        },
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    },
+    "1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1210,
+              1233
+            ],
+            "kind": "MappedEncoded"
+          },
+          {
+            "bits": [
+              1154,
+              1189,
+              1224,
+              1259,
+              1294,
+              1329
+            ],
+            "kind": "Simple"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            -2,
+            -2,
+            2,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "next_selection": [
+            -5,
+            -5,
+            -5,
+            -5,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            -5
+          ]
+        },
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LAB_CLOCK_FAST_MUX": {
+    "0": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1152,
+              1187,
+              1222,
+              1257,
+              1292,
+              1327,
+              1216
+            ],
+            "kind": "MappedSimple"
+          },
+          {
+            "bits": [
+              1217
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            6,
+            6,
+            -2,
+            -2,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "next_selection": [
+            0,
+            1,
+            -2,
+            -2,
+            -5,
+            -5,
+            -5,
+            -5,
+            -5,
+            -5
+          ]
+        },
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    },
+    "1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1153,
+              1188,
+              1223,
+              1258,
+              1293,
+              1328,
+              1213
+            ],
+            "kind": "MappedSimple"
+          },
+          {
+            "bits": [
+              1214
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            -2,
+            -2,
+            6,
+            6,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "next_selection": [
+            -2,
+            -2,
+            1,
+            0,
+            -5,
+            -5,
+            -5,
+            -5,
+            -5,
+            -5
+          ]
+        },
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LAB_CLR_INVERT_PAIR": {
+    "6": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1198,
+              1197
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LAB_ENABLE_CE": {
+    "0": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1135
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    },
+    "1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1310
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LAB_ENABLE_SYNC_SIGNALS": {
+    "-1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1196,
+              1163,
+              1162
+            ],
+            "kind": "MappedEncoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            1,
+            3,
+            0,
+            2,
+            5,
+            4
+          ],
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LAB_INVERT": {
+    "0": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1134
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    },
+    "1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1136
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    },
+    "2": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1309
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    },
+    "3": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1311
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    },
+    "4": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1164
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    },
+    "5": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1161
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LAB_PIA_TO_INPUT": {
+    "0": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1139,
+              1140,
+              1146,
+              1147,
+              1174,
+              1175,
+              1181,
+              1182
+            ],
+            "kind": "MappedSimple"
+          },
+          {
+            "bits": [
+              1173,
+              1138
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            -2,
+            1,
+            1,
+            1,
+            -2,
+            -2,
+            -2,
+            -2,
+            -2,
+            -2,
+            3,
+            -2,
+            -2,
+            -2,
+            3,
+            7,
+            5,
+            -2,
+            5,
+            0,
+            4,
+            0,
+            2,
+            -2,
+            -2,
+            -2,
+            -2,
+            6,
+            -2,
+            -2,
+            -2,
+            -2,
+            -2,
+            4,
+            3,
+            7,
+            2,
+            6,
+            -2,
+            -2,
+            -2,
+            5,
+            -2,
+            0,
+            4,
+            -2,
+            -2,
+            -2,
+            -2,
+            7,
+            -2,
+            2,
+            -2,
+            6
+          ],
+          "next_selection": [
+            -2,
+            2,
+            0,
+            1,
+            -2,
+            -2,
+            -2,
+            -2,
+            -2,
+            -2,
+            2,
+            -2,
+            -2,
+            -2,
+            0,
+            0,
+            0,
+            -2,
+            1,
+            0,
+            0,
+            1,
+            0,
+            -2,
+            -2,
+            -2,
+            -2,
+            0,
+            -2,
+            -2,
+            -2,
+            -2,
+            -2,
+            1,
+            1,
+            1,
+            1,
+            1,
+            -2,
+            -2,
+            -2,
+            2,
+            -2,
+            2,
+            2,
+            -2,
+            -2,
+            -2,
+            -2,
+            2,
+            -2,
+            2,
+            -2,
+            2
+          ]
+        },
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    },
+    "1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1141,
+              1142,
+              1143,
+              1144,
+              1145,
+              1176,
+              1177,
+              1178,
+              1179,
+              1180
+            ],
+            "kind": "MappedSimple"
+          },
+          {
+            "bits": [
+              1172,
+              1137
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            4,
+            -2,
+            -2,
+            -2,
+            9,
+            4,
+            3,
+            8,
+            2,
+            2,
+            -2,
+            7,
+            1,
+            7,
+            -2,
+            -2,
+            -2,
+            4,
+            -2,
+            -2,
+            -2,
+            -2,
+            -2,
+            1,
+            6,
+            6,
+            0,
+            -2,
+            5,
+            5,
+            9,
+            3,
+            8,
+            -2,
+            -2,
+            -2,
+            -2,
+            -2,
+            2,
+            7,
+            9,
+            -2,
+            3,
+            -2,
+            -2,
+            8,
+            1,
+            6,
+            0,
+            -2,
+            0,
+            -2,
+            5,
+            -2
+          ],
+          "next_selection": [
+            0,
+            -2,
+            -2,
+            -2,
+            0,
+            2,
+            0,
+            0,
+            1,
+            0,
+            -2,
+            0,
+            0,
+            1,
+            -2,
+            -2,
+            -2,
+            1,
+            -2,
+            -2,
+            -2,
+            -2,
+            -2,
+            1,
+            0,
+            1,
+            0,
+            -2,
+            0,
+            1,
+            1,
+            1,
+            1,
+            -2,
+            -2,
+            -2,
+            -2,
+            -2,
+            2,
+            2,
+            2,
+            -2,
+            2,
+            -2,
+            -2,
+            2,
+            2,
+            2,
+            2,
+            -2,
+            1,
+            -2,
+            2,
+            -2
+          ]
+        },
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    },
+    "2": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1284,
+              1285,
+              1286,
+              1287,
+              1319,
+              1320,
+              1321,
+              1322
+            ],
+            "kind": "MappedSimple"
+          },
+          {
+            "bits": [
+              1278,
+              1313
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            5,
+            -2,
+            -2,
+            -2,
+            1,
+            5,
+            4,
+            0,
+            -2,
+            -2,
+            7,
+            -2,
+            -2,
+            -2,
+            7,
+            3,
+            -2,
+            5,
+            -2,
+            -2,
+            -2,
+            -2,
+            6,
+            -2,
+            -2,
+            -2,
+            -2,
+            2,
+            -2,
+            -2,
+            1,
+            4,
+            0,
+            -2,
+            7,
+            3,
+            6,
+            2,
+            -2,
+            -2,
+            1,
+            -2,
+            4,
+            -2,
+            -2,
+            0,
+            -2,
+            -2,
+            -2,
+            3,
+            -2,
+            6,
+            -2,
+            2
+          ],
+          "next_selection": [
+            0,
+            -2,
+            -2,
+            -2,
+            0,
+            2,
+            0,
+            0,
+            -2,
+            -2,
+            2,
+            -2,
+            -2,
+            -2,
+            0,
+            0,
+            -2,
+            1,
+            -2,
+            -2,
+            -2,
+            -2,
+            0,
+            -2,
+            -2,
+            -2,
+            -2,
+            0,
+            -2,
+            -2,
+            1,
+            1,
+            1,
+            -2,
+            1,
+            1,
+            1,
+            1,
+            -2,
+            -2,
+            2,
+            -2,
+            2,
+            -2,
+            -2,
+            2,
+            -2,
+            -2,
+            -2,
+            2,
+            -2,
+            2,
+            -2,
+            2
+          ]
+        },
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    },
+    "3": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1279,
+              1280,
+              1281,
+              1282,
+              1283,
+              1314,
+              1315,
+              1316,
+              1317,
+              1318
+            ],
+            "kind": "MappedSimple"
+          },
+          {
+            "bits": [
+              1277,
+              1312
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            -2,
+            6,
+            6,
+            6,
+            -2,
+            -2,
+            -2,
+            -2,
+            9,
+            9,
+            -2,
+            4,
+            8,
+            4,
+            -2,
+            -2,
+            1,
+            -2,
+            1,
+            5,
+            0,
+            5,
+            -2,
+            8,
+            3,
+            3,
+            7,
+            -2,
+            2,
+            2,
+            -2,
+            -2,
+            -2,
+            0,
+            -2,
+            -2,
+            -2,
+            -2,
+            9,
+            4,
+            -2,
+            1,
+            -2,
+            5,
+            0,
+            -2,
+            8,
+            3,
+            7,
+            -2,
+            7,
+            -2,
+            2,
+            -2
+          ],
+          "next_selection": [
+            -2,
+            2,
+            0,
+            1,
+            -2,
+            -2,
+            -2,
+            -2,
+            1,
+            0,
+            -2,
+            0,
+            0,
+            1,
+            -2,
+            -2,
+            0,
+            -2,
+            1,
+            0,
+            0,
+            1,
+            -2,
+            1,
+            0,
+            1,
+            0,
+            -2,
+            0,
+            1,
+            -2,
+            -2,
+            -2,
+            1,
+            -2,
+            -2,
+            -2,
+            -2,
+            2,
+            2,
+            -2,
+            2,
+            -2,
+            2,
+            2,
+            -2,
+            2,
+            2,
+            2,
+            -2,
+            1,
+            -2,
+            2,
+            -2
+          ]
+        },
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LAB_SYNC_CLR_FAST_MUX": {
+    "0": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1209
+            ],
+            "kind": "MappedEncoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            -2,
+            -2,
+            1,
+            0
+          ],
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LAB_SYNC_LOAD_FAST_MUX_MAG": {
+    "0": {
+      "sites": [
+        [
+          {
+            "bits": [
+              1217
+            ],
+            "kind": "MappedEncoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": [
+            0,
+            1,
+            -2,
+            -2
+          ],
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LE_CLEAR_SELECT": {
+    "-1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              5
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              250
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              285
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              530
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              565
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              810
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              845
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1090
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1335
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1580
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1615
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1860
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1895
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2140
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2175
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2420
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LE_CLOCK_SELECT": {
+    "-1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              4
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              249
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              284
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              529
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              564
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              809
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              844
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1089
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1334
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1579
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1614
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1859
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1894
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2139
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2174
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2419
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LE_USE_REGISTER_FEEDBACK": {
+    "-1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              86
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              191
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              366
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              471
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              646
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              751
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              926
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1031
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1416
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1521
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1696
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1801
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1976
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2081
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2256
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2361
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LE_USE_REG_CASCADE_ARM": {
+    "-1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              110
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              145
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              390
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              425
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              670
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              705
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              950
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              985
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1440
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1475
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1720
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              1755
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2000
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2035
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2280
+            ],
+            "kind": "Encoded"
+          }
+        ],
+        [
+          {
+            "bits": [
+              2315
+            ],
+            "kind": "Encoded"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LE_USE_SYNC_CLEAR": {
+    "-1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              -3,
+              109
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              144
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              389
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              424
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              669
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              704
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              949
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              984
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              1439
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              1474
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              1719
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              1754
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              1999
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              2034
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              2279
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              2314
+            ],
+            "kind": "Decision"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    }
+  },
+  "LE_USE_SYNC_LOAD": {
+    "-1": {
+      "sites": [
+        [
+          {
+            "bits": [
+              -3,
+              109
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              144
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              389
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              424
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              669
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              704
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              949
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              984
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              1439
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              1474
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              1719
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              1754
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              1999
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              2034
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              2279
+            ],
+            "kind": "Decision"
+          }
+        ],
+        [
+          {
+            "bits": [
+              -3,
+              2314
+            ],
+            "kind": "Decision"
+          }
+        ]
+      ],
+      "values": [
+        {
+          "aux": null,
+          "next_selection": null
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,52 @@
+/dev/shm/eqam-features.vC6t10/probes/ep3c25/base: 1 exact endpoints
+/dev/shm/eqam-lab-test/route: 16 exact endpoints
+/dev/shm/eqam-clock-route.P99v8I/io: 1 exact endpoints
+/dev/shm/eqam-net-endpoints.cyUFLh/memory: 57 exact endpoints
+selected terminals: {'IOE': 33, 'M9K': 759}
+selected terminal sources with a named route: {'IOE': 33, 'M9K': 759}
+shared addresses: {'programmable routing': 0, 'LAB fields': 0}
+addresses owned by multiple selected terminals: 0
+16 fixed core-input destinations, 2 qualified in selected routes
+CLK_BUFFER:289:X27Y0S0I0 -> GEN_CORE_BUF:533:X27Y0S0I0
+CLK_BUFFER:289:X27Y0S1I0 -> GEN_CORE_BUF:533:X27Y0S0I1
+/dev/shm/eqam-features.vC6t10/probes/ep3c25/base
+{'programmed': 33, 'edge absent': 1}
+('edge absent', 'LOCAL_INTERCONNECT', 'BLOCK_INPUT_MUX') 1 [((38, 34, 0, 6), (38, 34, 0, 5))]
+/dev/shm/eqam-lab-test/route
+{'programmed': 146, 'edge absent': 16}
+('edge absent', 'LOCAL_INTERCONNECT', 'BLOCK_INPUT_MUX') 16 [((1, 0, 0, 13), (1, 0, 0, 5)), ((4, 0, 0, 2), (4, 0, 0, 0)), ((8, 0, 0, 3), (8, 0, 0, 14)), ((8, 34, 0, 8), (8, 34, 0, 14)), ((11, 0, 0, 14), (11, 0, 0, 5)), ((11, 0, 0, 15), (11, 0, 0, 13))]
+/dev/shm/eqam-clock-route.P99v8I/io
+{'programmed': 6, 'fixed': 4, 'edge absent': 1}
+('fixed', 'CLKBUF_OUT', 'GLOBAL_CLK_H') 1 [((25, 34, 32, 0), (0, 16, 0, 14))]
+('fixed', 'CLK_BUFFER', 'CLKBUF_IN') 1 [((25, 34, 0, 0), (25, 34, 32, 0))]
+('fixed', 'GLOBAL_CLK_V', 'SCLK_TO_ROWCLK_BUF') 1 [((37, 17, 0, 14), (37, 34, 0, 29))]
+('edge absent', 'LOCAL_INTERCONNECT', 'BLOCK_INPUT_MUX') 1 [((38, 34, 0, 14), (38, 34, 0, 5))]
+('fixed', 'TB_IO_CLK', 'BLK_CLK_BUF') 1 [((27, 34, 0, 5), (38, 34, 0, 5))]
+/dev/shm/eqam-net-endpoints.cyUFLh/memory
+{'programmed': 232, 'fixed': 10, 'edge absent': 25}
+('fixed', 'CLKBUF_OUT', 'GLOBAL_CLK_H') 1 [((0, 16, 32, 0), (0, 16, 0, 4))]
+('fixed', 'CLK_BUFFER', 'CLKBUF_IN') 1 [((0, 16, 0, 0), (0, 16, 32, 0))]
+('fixed', 'CLK_BUFFER', 'GEN_CORE_BUF') 4 [((53, 17, 0, 0), (53, 17, 0, 0)), ((53, 17, 1, 0), (53, 17, 0, 1)), ((53, 17, 2, 0), (53, 17, 0, 2)), ((53, 17, 3, 0), (53, 17, 0, 3))]
+('fixed', 'GLOBAL_CLK_V', 'SCLK_TO_ROWCLK_BUF') 2 [((15, 0, 0, 4), (15, 1, 0, 14)), ((37, 0, 0, 4), (37, 4, 0, 14))]
+('fixed', 'LAB_CLK', 'BLK_CLK_BUF') 2 [((16, 1, 0, 5), (22, 1, 0, 5)), ((38, 4, 0, 5), (42, 4, 0, 5))]
+('edge absent', 'LOCAL_INTERCONNECT', 'BLOCK_INPUT_MUX') 24 [((6, 0, 0, 0), (6, 0, 0, 14)), ((8, 0, 0, 11), (8, 0, 0, 14)), ((11, 0, 0, 1), (11, 0, 0, 5)), ((16, 0, 0, 5), (16, 0, 0, 13)), ((19, 0, 0, 12), (19, 0, 0, 14)), ((21, 0, 0, 3), (21, 0, 0, 14))]
+('edge absent', 'LOCAL_INTERCONNECT', 'M4K_LEFT_CONTROL_INPUT') 1 [((22, 1, 0, 18), (22, 1, 0, 11))]
+
+Repository decoder, all three dies. Each attached terminal passed the route, LAB and terminal ownership checks.
+/dev/shm/eqam-features.vC6t10/probes/ep3c25/base: 1 exact endpoints
+/dev/shm/eqam-lab-test/route: 16 exact endpoints
+/dev/shm/eqam-clock-route.P99v8I/io: 1 exact endpoints
+/dev/shm/eqam-endpoint-fresh.Br2J7K/memory: 57 exact endpoints
+chain-5-8: 792 resolved endpoint drivers, 33 IOE, 759 M9K, 0 DSP
+/dev/shm/eqam-lut-wide.y6uRJh/EP4CE75F23C8/base: 16 exact endpoints
+/dev/shm/eqam-lut-wide.y6uRJh/EP4CE75F23C8/route: 16 exact endpoints
+host: 153 resolved endpoint drivers, 153 IOE, 0 M9K, 0 DSP
+chain-3-4: 82 resolved endpoint drivers, 82 IOE, 0 M9K, 0 DSP
+/dev/shm/eqam-lut-wide.y6uRJh/EP4CE115F29C7/base: 16 exact endpoints
+/dev/shm/eqam-lut-wide.y6uRJh/EP4CE115F29C7/route: 16 exact endpoints
+input-bank0: 76 resolved endpoint drivers, 76 IOE, 0 M9K, 0 DSP
+input-bank1: 68 resolved endpoint drivers, 68 IOE, 0 M9K, 0 DSP
+Fresh M9K and DSP fixture hashes
+ad71a67aa78972a69a4a3431449e0e22b76e56f98525cbd177e872ad71121558  top.v
+2da1220f9c1a766b05460f6bbc4098d1a021ef3937d4cd297b8112985db7d4cd  top.rcf
+6d6abaac8f3720ab200eb30de1d211dd5e08810c3b0a96587ebb8899aba631dd  output_files/top.sof

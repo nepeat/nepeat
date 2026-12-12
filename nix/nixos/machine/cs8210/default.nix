@@ -152,19 +152,6 @@
   programs.nix-index-database.comma.enable = lib.mkForce false;
   documentation.nixos.enable = false;
 
-  # lldpd bundles an old copy of linux/types.h that shadows the system one and
-  # has no __u128. arm64's asm/sigcontext.h in current kernel headers needs
-  # it, so lldpd 1.0.22 fails to compile for aarch64 (x86 is unaffected, and
-  # there is no cached aarch64 build on nixpkgs master). Add the typedefs the
-  # real header has. Drop this once nixpkgs/lldpd carry a fix.
-  nixpkgs.overlays = [
-    (final: prev: {
-      lldpd = prev.lldpd.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [ ./lldpd-bundled-types-u128.patch ];
-      });
-    })
-  ];
-
   # Root logins: the keys published at https://github.com/nepeat.keys (as
   # fetched 2026-11-09) plus root on sea420-desktop, the build/deploy host.
   users.users.root.openssh.authorizedKeys.keys = [

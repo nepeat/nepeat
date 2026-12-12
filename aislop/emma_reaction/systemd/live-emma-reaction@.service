@@ -1,0 +1,20 @@
+[Unit]
+Description=Live Emma reaction (%i)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/.config/live-emma-reaction/%i
+ExecStart=%h/.local/share/live-emma-reaction/%i/package/bin/live-emma-reaction
+Environment=EMMA_DEPLOYMENT=%i
+RuntimeDirectory=live-emma-reaction-%i
+RuntimeDirectoryMode=0700
+Environment=TMPDIR=%t/live-emma-reaction-%i
+UMask=0077
+NoNewPrivileges=yes
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

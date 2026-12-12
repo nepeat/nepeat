@@ -126,6 +126,24 @@ in
       };
     };
 
+    ark = {
+      path = lib.mkOption {
+        type = lib.types.str;
+        default = "infra/ai/volcengine_ark";
+        description = "Logical KV path for the Volcano Engine Ark coding key.";
+      };
+      keyField = lib.mkOption {
+        type = lib.types.str;
+        default = "key";
+        description = "Field within the Ark secret.";
+      };
+      envFile = lib.mkOption {
+        type = lib.types.str;
+        default = "/run/secrets/ark.env";
+        description = "Where ARK_API_KEY is rendered. tmpfs, never persisted.";
+      };
+    };
+
     openviking = {
       path = lib.mkOption {
         type = lib.types.str;
@@ -173,6 +191,17 @@ in
     # vault-agent runs as root and consul-template's `perms` only sets the mode,
     # not the owner, so each template chowns itself to the consuming user.
     vaultAgent.templates = {
+      ark = {
+        destination = cfg.ark.envFile;
+        perms = "0400";
+        contents = ''
+          {{- with secret "${kv cfg.ark.path}" }}
+          ARK_API_KEY=${field cfg.ark.keyField}
+          {{- end }}
+        '';
+        command = "${pkgs.coreutils}/bin/chown ${cfg.user}:${cfg.group} ${cfg.ark.envFile}";
+      };
+
       opencode = {
         destination = cfg.opencode.envFile;
         perms = "0400";
@@ -239,6 +268,7 @@ in
     # authenticated, and a login shell must not break in the meantime.
     home-manager.users.${cfg.user}.programs.zsh.initContent = lib.mkOrder 1600 ''
       [ -r "${cfg.opencode.envFile}" ] && set -a && . "${cfg.opencode.envFile}" && set +a
+      [ -r "${cfg.ark.envFile}" ] && set -a && . "${cfg.ark.envFile}" && set +a
     '';
   };
 }

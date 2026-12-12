@@ -121,11 +121,13 @@ class PciTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):self.assertEqual(main(['--db',str(absent),'pci','1113:0001']),1)
         self.assertFalse(absent.exists())
 
-    def test_caller_transaction_and_schema_upgrade(self):
+    def test_caller_transaction_and_explicit_schema_upgrade(self):
         self.c.db.execute('DROP TABLE pci_entries');self.c.db.execute('PRAGMA user_version=12');self.c.db.commit()
-        other=Catalog(self.root/'db.sqlite')
+        with self.assertRaisesRegex(ValueError,'explicit offline rebuild'):
+            Catalog(self.root/'db.sqlite')
+        other=Catalog(self.root/'fresh.sqlite')
         try:
-            self.assertEqual(other.db.execute('PRAGMA user_version').fetchone()[0],29)
+            self.assertEqual(other.db.execute('PRAGMA user_version').fetchone()[0],30)
             pci.import_bundle(other,self.bundle())
             other.db.execute('BEGIN')
             pci.identify(other.db,'1113:0001')

@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use sai_client::{Api, Attr, Event, Notify, Sai, Status, Value, sys};
+use sai_client::{Api, Attr, Event, Sai, Status, Value, sys};
 
 use crate::{pad, read_profile, say, warn};
 
@@ -124,21 +124,7 @@ pub fn main(args: &[String]) -> i32 {
     if fail {
         return 1;
     }
-    let at = [
-        Attr::new(sys::SAI_SWITCH_ATTR_INIT_SWITCH, Value::Bool(true)),
-        Attr::new(
-            sys::SAI_SWITCH_ATTR_SRC_MAC_ADDRESS,
-            Value::Mac([0x0e, 0x48, 0xc6, 0x7a, 0x55, 0xce]),
-        ),
-        Attr::new(
-            sys::SAI_SWITCH_ATTR_PORT_STATE_CHANGE_NOTIFY,
-            Value::Notify(Notify::PortState),
-        ),
-        Attr::new(
-            sys::SAI_SWITCH_ATTR_SWITCH_SHUTDOWN_REQUEST_NOTIFY,
-            Value::Notify(Notify::Shutdown),
-        ),
-    ];
+    let at = crate::switch_attrs();
     let mut swid = 0;
     check(&mut fail, "create_switch", sai.create_switch(&mut swid, &at));
     if fail {

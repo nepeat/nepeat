@@ -113,28 +113,38 @@ impl Model {
     /// shrinks at the end of such a run). Shrinking on every run would cost ~35 ms per SAM
     /// encoder call (measured), so the service does this once after each clip.
     pub fn release(&mut self) -> Result<()> {
+        self.release_at(None)
+    }
+
+    /// A zero-input run at the requested detector shape prepares its cuDNN plans
+    /// and releases unused arena memory when the run completes.
+    pub(crate) fn release_at(&mut self, image_shape: Option<[i64; 4]>) -> Result<()> {
         if self.device == Device::Cpu {
             return Ok(());
         }
         let mut inputs: Vec<(String, ort::value::DynValue)> = vec![];
-        for (k, o) in self.session.inputs().iter().enumerate() {
+        for o in self.session.inputs() {
             let Some(shape) = o.dtype().tensor_shape() else {
                 bail!("input {} is not a tensor", o.name())
             };
             // batch-like first dim 1, other free dims 32 (enough for a conv stack)
-            let shape: Vec<i64> = shape
-                .iter()
-                .enumerate()
-                .map(|(i, &d)| {
-                    if d >= 0 {
-                        d
-                    } else if i == 0 {
-                        1
-                    } else {
-                        32
-                    }
-                })
-                .collect();
+            let shape: Vec<i64> = if let Some(last) = image_shape {
+                last.to_vec()
+            } else {
+                shape
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &d)| {
+                        if d >= 0 {
+                            d
+                        } else if i == 0 {
+                            1
+                        } else {
+                            32
+                        }
+                    })
+                    .collect()
+            };
             let n = shape.iter().product::<i64>().max(0) as usize;
             let v: ort::value::DynValue = match o.dtype().tensor_type() {
                 Some(ort::value::TensorElementType::Float16) => {
@@ -142,7 +152,6 @@ impl Model {
                 }
                 _ => ort::value::Tensor::from_array((shape, vec![0f32; n]))?.into_dyn(),
             };
-            let _ = k;
             inputs.push((o.name().to_owned(), v));
         }
         let inputs: Vec<(
