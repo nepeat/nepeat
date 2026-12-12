@@ -12,6 +12,7 @@
 #   - OpenCode Go (catalog route opencode-go), default model DeepSeek V4 Pro;
 #     the key comes from agent-provider-key, or /provider inside the TUI
 #   - Volcengine Ark as a Nix-owned volcengine-ark route (managedRoutes)
+#   - MCP servers exa (web search) and context7 (docs), via --patch (mcpPatch)
 #   - @openviking/dsh-memory-plugin: recall, capture and the OpenViking MCP
 #     tools against ~/.openviking/ovcli.conf (setup-openviking-config)
 #   - @deepseek-ai/dsh-hooks-claude-code at dsh's own version: Orca writes an
@@ -80,6 +81,28 @@ let
     };
   };
   managedRoutesFile = pkgs.writeText "dsh-managed-routes.json" (builtins.toJSON managedRoutes);
+
+  # MCP servers, handed to dsh as a read-only --patch overlay (store file),
+  # so they never touch the mutable profile. Both hosted and keyless:
+  #   exa       web search/fetch; dsh's own web_search needs a DeepSeek
+  #             key we don't have, so this is the working search
+  #   context7  library/API docs lookup, the most-used MCP server
+  mcpServers = {
+    exa = "https://mcp.exa.ai/mcp";
+    context7 = "https://mcp.context7.com/mcp";
+  };
+  mcpPatch = pkgs.writeText "dsh-tui-mcp.yml" (builtins.toJSON [{
+    insert = lib.mapAttrsToList (name: url: {
+      id = "mcp-${name}";
+      name = "@deepseek-ai/dsh-mcp-client";
+      config = {
+        serverName = name;
+        transport = "streamable-http";
+        inherit url;
+        startupTimeoutMs = 15000;
+      };
+    }) mcpServers;
+  }]);
 
   provider = "opencode-go";
   defaultModel = "deepseek-v4-pro";
@@ -175,7 +198,7 @@ let
         fi
       fi
 
-      exec dsh --profile ${profile} "$@"
+      exec dsh --profile ${profile} --patch ${mcpPatch} "$@"
     '';
   };
 
