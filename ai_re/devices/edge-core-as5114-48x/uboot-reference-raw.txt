@@ -1,0 +1,507 @@
+# AS5114-48X factory U-Boot, read-only survey 2026-11-18 (consoled P48). Env is in uboot-printenv-private.txt (git-ignored).
+
+Marvell>> version
+U-Boot 2019.10-10.0.0-gfdfdb3a4-dirty (Mar 09 2021 - 02:29:58 +0000) - 10.3.3.0.3
+
+aarch64-linux-gnu-gcc (Ubuntu/Linaro 7.5.0-3ubuntu1~18.04) 7.5.0
+GNU ld (GNU Binutils for Ubuntu) 2.30
+Marvell>> bdinfo
+arch_number = 0x0000000000000000
+boot_params = 0x0000000000000100
+DRAM bank   = 0x0000000000000000
+-> start    = 0x0000000000000000
+-> size     = 0x00000000c0000000
+DRAM bank   = 0x0000000000000001
+-> start    = 0x0000000100000000
+-> size     = 0x0000000140000000
+baudrate    = 115200 bps
+TLB addr    = 0x000000007fff0000
+relocaddr   = 0x000000007fefe000
+reloc off   = 0x000000007fefe000
+irq_sp      = 0x000000007f5e91b0
+sp start    = 0x000000007f5e91b0
+Early malloc usage: 828 / 2000
+fdt_blob    = 0x000000007f5e91c8
+Marvell>> coninfo
+List of available devices:
+serial@512000 00000007 IO stdin stdout stderr 
+serial   00000003 IO
+Marvell>> help
+?         - alias for 'help'
+SatR      - SatR - Modify SOC's sample at reset (SAR) values
+avs       - Set/Get Adaptive Voltage Scaling (AVS) value
+
+base      - print or set address offset
+bdinfo    - print Board Info structure
+blkcache  - block cache diagnostics and control
+boot      - boot default, i.e., run 'bootcmd'
+bootd     - boot default, i.e., run 'bootcmd'
+bootefi   - Boots an EFI payload from memory
+bootelf   - Boot from an ELF image in memory
+booti     - boot Linux kernel 'Image' format from memory
+bootm     - boot application image from memory
+bootp     - boot image via network using BOOTP/TFTP protocol
+bootvx    - Boot vxWorks from an ELF image
+bubt      - Burn a u-boot image to flash
+chpart    - change active partition
+cmp       - memory compare
+coninfo   - print console devices and information
+cp        - memory copy
+crc32     - checksum calculation
+date      - get/set/reset date & time
+dcache    - enable or disable data cache
+dhcp      - boot image via network using DHCP/TFTP protocol
+dm        - Driver model low level access
+echo      - echo args to console
+editenv   - edit environment variable
+eeprom    - EEPROM sub-system
+env       - environment handling commands
+erase     - erase FLASH memory
+exit      - exit script
+ext2load  - load binary file from a Ext2 filesystem
+ext2ls    - list files in a directory (default /)
+ext4load  - load binary file from a Ext4 filesystem
+ext4ls    - list files in a directory (default /)
+ext4size  - determine a file's size
+ext4write - create a file in the root directory
+false     - do nothing, unsuccessfully
+fatinfo   - print information about filesystem
+fatload   - load binary file from a dos filesystem
+fatls     - list files in a directory (default /)
+fatsize   - determine a file's size
+fdt       - flattened device tree utility commands
+flinfo    - print FLASH memory information
+fstype    - Look up a filesystem type
+fuse      - Fuse sub-system
+go        - start application at address 'addr'
+gpio      - query and control gpio pins
+gzwrite   - unzip and write memory to block device
+help      - print command description/usage
+hw_info   - hw_info
+
+i2c       - I2C sub-system
+icache    - enable or disable instruction cache
+iminfo    - print header information for application image
+imxtract  - extract a part of a multi-image
+ir        - ir	- Reading and changing internal register values.
+
+itest     - return true/false on integer compare
+ln        - Create a symbolic link
+load      - load binary file from a filesystem
+loadb     - load binary file over serial line (kermit mode)
+loads     - load S-Record file over serial line
+loadx     - load binary file over serial line (xmodem mode)
+loady     - load binary file over serial line (ymodem mode)
+loop      - infinite loop on address range
+ls        - list files in a directory (default /)
+lzmadec   - lzma uncompress a memory region
+map       - Display address decode windows
+
+md        - memory display
+mdio      - MDIO utility commands
+mii       - MII utility commands
+mm        - memory modify (auto-incrementing address)
+mtd       - MTD utils
+mtdparts  - define flash/nand partitions
+mv_fw_info- Prints service CPU firmware information
+mv_get_counters- Get gop counters
+mw        - memory write (fill)
+nfs       - boot image via network using NFS protocol
+nm        - memory modify (constant address)
+nvme      - NVM Express sub-system
+part      - disk partition related commands
+pci       - list and access PCI Configuration Space
+phy_fw_down- phy_fw_down - Downloads x3220/3310 Ethernet transceiver PHY firmware.
+
+ping      - send ICMP ECHO_REQUEST to network host
+pinmux    - show pin-controller muxing
+printenv  - print environment variables
+protect   - enable or disable FLASH write protection
+pxe       - commands to get and boot from pxe files
+regulator - uclass operations
+reset     - Perform RESET of the CPU
+run       - run commands in an environment variable
+rx_training- rx_training <cp id> <comphy id>
+
+sar       - sar - Modify SOC's sample at reset (SAR) values
+save      - save file to a filesystem
+saveenv   - save environment variables to persistent storage
+scsi      - SCSI sub-system
+scsiboot  - boot from SCSI device
+setenv    - set environment variables
+sf        - SPI flash sub-system
+showvar   - print local hushshell variables
+size      - determine a file's size
+sleep     - delay execution for some time
+source    - run script from memory
+sspi      - SPI utility command
+sys_eeprom- Display and program the system EEPROM data block.
+sysboot   - command to get and boot from syslinux files
+test      - minimal test like /bin/sh
+tftpboot  - boot image via network using TFTP protocol
+time      - run commands and summarize execution time
+true      - do nothing, successfully
+tsen      - tsen - Display the SoC temperature.
+
+ubi       - ubi commands
+ubifsload - load file from an UBIFS filesystem
+ubifsls   - list files in a directory
+ubifsmount- mount UBIFS volume
+ubifsumount- unmount UBIFS volume
+unzip     - unzip a memory region
+usb       - USB sub-system
+usbboot   - boot from USB device
+version   - print monitor, compiler and linker version
+Marvell>> i2c bus
+Bus 2:	i2c@511000
+Bus 0:	i2c@701000  (active 0)
+   21: pca953x@21, offset len 1, flags 0
+   56: generic_56, offset len 2, flags 0
+Bus 1:	i2c@701100
+Marvell>> pci
+Scanning PCI devices on bus 0
+BusDevFun  VendorId   DeviceId   Device Class       Sub-Class
+_____________________________________________________________
+00.00.00   0x11ab     0x0110     Bridge device           0x04
+Marvell>> map
+AP-0 address decoding:
+-----------
+AP-0 CCU:
+bank  id target   start		     end
+----------------------------------------------------
+ccu   00 10  0x00000000f0000000 0x00000000f2000000
+ccu   01 00  0x00000000f2000000 0x0000000100000000
+ccu   02 00  0x00000000c0000000 0x00000000f0000000
+ccu   03 00  0x0000000800000000 0x0000000900000000
+ccu   04 00  0x0000002000000000 0x000000270e000000
+ccu   GCR 0x3
+-----------
+AP-0 IOW:
+bank  target     start              end
+----------------------------------------------------
+io-win 0  0x00000000fff00000 0x0000000000100000
+io-win 0  0x00000000fd000000 0x00000000fd100000
+io-win 1  0x00000000fe000000 0x00000000fe100000
+io-win GCR - 0x3
+
+AP-0 CP-0 address decoding:
+AP-0 CP-0 IOB:
+bank  id target  start              end
+----------------------------------------------------
+iob   00 CFG     0x00000000f2000000 0x00000000f3000000
+iob   01 PEX1    0x00000000f7000000 0x00000000f8000000
+iob   02 PEX2    0x00000000f8000000 0x00000000f9000000
+iob   03 PEX2    0x00000000c0000000 0x00000000f0000000
+iob   04 PEX2    0x0000000800000000 0x0000000900000000
+iob   05 PEX0    0x00000000f6000000 0x00000000f7000000
+iob   06 RUNIT   0x00000000f9000000 0x00000000fa000000
+AP-0 CP-0 AMB addr.decode:
+bank  attribute     base          size
+--------------------------------------------
+amb   0x001a        0xf9000000    0x01000000
+Marvell>> tsen
+Thermal.f06f8084 = 30
+Thermal.f2400070 = 33
+Marvell>> sf probe
+SF: Detected mx25l12845g with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+Marvell>> fdt addr $fdtcontroladdr
+
+Marvell>> fdt print /signature
+signature {
+	ihm_dent_image_signing {
+		required = "conf";
+		algo = "sha1,rsa2048";
+		key-name-hint = "ihm_dent_image_signing";
+		rsa,exponent = <0x00000000 0x00010001>;
+		rsa,modulus = * 0x000000007f5ec624 [0x00000100];
+		rsa,n0-inverse = <0x1c96e695>;
+		rsa,num-bits = <0x00000800>;
+		rsa,r-squared = * 0x000000007f5ec750 [0x00000100];
+		k-gen = "ubpubkey/1.0a/1613080609";
+		k-sha256-fp = "3f66d8e891c69639ecbd9db88e3b86c7e70ed0f48f1d36764d5df68e5bf06c92";
+		k-src = "cert/ihm_dent_image_signing.crt";
+	};
+};
+Marvell>> fdt list /
+/ {
+	compatible = "marvell,armada7040-db", "marvell,armada7040", "marvell,armada-ap806-quad", "marvell,armada-ap806";
+	#address-cells = <0x00000002>;
+	#size-cells = <0x00000002>;
+	model = "Marvell Armada 7040 Development Board DB-88FA7040";
+	aliases {
+	};
+	psci {
+	};
+	reserved-memory {
+	};
+	ap806 {
+	};
+	cpus {
+	};
+	cp0 {
+	};
+	sar {
+	};
+	chosen {
+	};
+	memory@00000000 {
+	};
+	simple-bus {
+	};
+	signature {
+	};
+};
+Marvell>> printenv bootstopkey bootdelaykey
+## Error: "bootstopkey" not defined
+## Error: "bootdelaykey" not defined
+Marvell>> help fuse
+fuse - Fuse sub-system
+
+Usage:
+fuse read <bank> <word> [<cnt>] - read 1 or 'cnt' fuse words,
+    starting at 'word'
+fuse sense <bank> <word> [<cnt>] - sense 1 or 'cnt' fuse words,
+    starting at 'word'
+fuse prog [-y] <bank> <word> <hexval> [<hexval>...] - program 1 or
+    several fuse words, starting at 'word' (PERMANENT)
+fuse override <bank> <word> <hexval> [<hexval>...] - override 1 or
+    several fuse words, starting at 'word'
+Marvell>> help hw_info
+hw_info - hw_info
+
+
+Usage:
+hw_info 
+Load/Store HW information environment variables from/to EEPROM
+HW information includes predefined list of Env. variables (such as PCB SLM number, MAC addresses, etc).
+	dump  <evn_name>            - Dump all (or specific <env_name>) HW parameter from EEPROM
+	load  <env_name>            - Load all (or specific <env_name>) HW parameter from EEPROM to env variables
+	store <env_name>            - Store all or specific HW parameter from env variables to EEPROM
+					 usage of 'hw_info store' requires proper values to be set for the variables listed below
+Supported HW information parameters
+	pcb_slm       PCB SLM number
+	pcb_rev       PCB revision number
+	eco_rev       ECO revision number
+	pcb_sn        PCB SN
+	ethaddr       first MAC address
+	eth1addr      second MAC address
+	eth2addr      third MAC address
+	eth3addr      fourth MAC address
+	eth4addr      fifth MAC address
+	eth5addr      sixth MAC address
+	eth6addr      seventh MAC address
+	eth7addr      eighth MAC address
+	eth8addr      ninth MAC address
+	eth9addr      tenth MAC address
+Marvell>> help SatR
+SatR - SatR - Modify SOC's sample at reset (SAR) values
+
+Usage:
+SatR 
+Modify SOC's sample at reset values
+	list		- Display all available SAR variables
+	list <x>	- Display options for SAR variable x
+	default	- Set all SAR variable to default value
+	default <x>	- Set SAR variable x default value
+	write x y	- Write y to SAR variable x
+	read		- Read all SAR variables
+	read <x>	- Read SAR variable x
+Marvell>> help booti
+booti - boot Linux kernel 'Image' format from memory
+
+Usage:
+booti [addr [initrd[:size]] [fdt]]
+    - boot Linux 'Image' stored at 'addr'
+	The argument 'initrd' is optional and specifies the address
+	of an initrd in memory. The optional parameter ':size' allows
+	specifying the size of a RAW initrd.
+	Since booting a Linux kernel requires a flat device-tree, a
+	third argument providing the address of the device-tree blob
+	is required. To boot a kernel with a device-tree blob but
+	without an initrd image, use a '-' for the initrd argument.
+Marvell>> help bootefi
+bootefi - Boots an EFI payload from memory
+
+Usage:
+bootefi <image address> [fdt address]
+  - boot EFI payload stored at address <image address>.
+    If specified, the device tree located at <fdt address> gets
+    exposed as EFI configuration table.
+bootefi bootmgr [fdt address]
+  - load and boot EFI payload based on BootOrder/BootXXXX variables.
+
+    If specified, the device tree located at <fdt address> gets
+    exposed as EFI configuration table.
+Marvell>> mv_fw_info
+Unit: AP 
+ FreeROTS release: 2.0.0
+ Kernel: V10.1.0
+ Flags: MCI link management, MSS Power Management
+------------------------------------
+Unit: CP0
+ FreeROTS release: 2.0.0
+ Kernel: V10.1.0
+ Flags: MCI link management, PPv2 Flow Control
+------------------------------------
+Marvell>> fuse read 0 0 3
+Reading bank 0:
+
+Word 0x00000000: 00000000 00000000 00000000
+Marvell>> md.l 0xf06f9000 0x100
+f06f9000: 00000000 00000000 00000000 00000000    ................
+f06f9010: 00000000 00000000 00000000 00000000    ................
+f06f9020: 00000000 00000000 00000000 00000000    ................
+f06f9030: 00000000 00000000 00000000 00000000    ................
+f06f9040: 00000000 00000000 00000000 00000000    ................
+f06f9050: 00000000 00000000 00000000 00000000    ................
+f06f9060: 00000000 00000000 00000000 00000000    ................
+f06f9070: 00000000 00000000 00000000 00000000    ................
+f06f9080: 00000000 00000000 00000000 00000000    ................
+f06f9090: 00000000 00000000 00000000 00000000    ................
+f06f90a0: 00000000 00000000 00000000 00000000    ................
+f06f90b0: 00000000 00000000 00000000 00000000    ................
+f06f90c0: 00000000 00000000 00000000 00000000    ................
+f06f90d0: 00000000 00000000 00000000 00000000    ................
+f06f90e0: 00000000 00000000 00000000 00000000    ................
+f06f90f0: 00000000 00000000 00000000 00000000    ................
+f06f9100: 00000000 00000000 00000000 00000000    ................
+f06f9110: 00000000 00000000 00000000 00000000    ................
+f06f9120: 00000000 00000000 00000000 00000000    ................
+f06f9130: 00000000 00000000 00000000 00000000    ................
+f06f9140: 00000000 00000000 00000000 00000000    ................
+f06f9150: 00000000 00000000 00000000 00000000    ................
+f06f9160: 00000000 00000000 00000000 00000000    ................
+f06f9170: 00000000 00000000 00000000 00000000    ................
+f06f9180: 00000000 00000000 00000000 00000000    ................
+f06f9190: 11164362 6474495d 00000001 00000000    bC..]Itd........
+f06f91a0: 8847d505 345b9e93 00000001 00000000    ..G...[4........
+f06f91b0: 20b6f371 fa49c554 00000001 00000000    q.. T.I.........
+f06f91c0: 6854677c f673e71c 00000001 00000000    |gTh..s.........
+f06f91d0: 0bd852b5 46000000 00000001 00000000    .R.....F........
+f06f91e0: c0dec0de 0a000000 00000001 00000000    ................
+f06f91f0: de8de800 6a000000 00000001 00000000    .......j........
+f06f9200: 00000000 00000000 00000000 00000000    ................
+f06f9210: 00000000 00000000 00000000 00000000    ................
+f06f9220: 00000000 00000000 00000000 00000000    ................
+f06f9230: 00000000 00000000 00000000 00000000    ................
+f06f9240: 00000000 00000000 00000000 00000000    ................
+f06f9250: 00000001 86000000 00000001 00000000    ................
+f06f9260: 00000001 86000000 00000001 00000000    ................
+f06f9270: 00000001 86000000 00000001 00000000    ................
+f06f9280: 00000000 00000000 00000000 00000000    ................
+f06f9290: 00000000 00000000 00000000 00000000    ................
+f06f92a0: 00000000 00000000 00000000 00000000    ................
+f06f92b0: 00000000 00000000 00000000 00000000    ................
+f06f92c0: 00000000 00000000 00000000 00000000    ................
+f06f92d0: 00000000 00000000 00000000 00000000    ................
+f06f92e0: 00000000 00000000 00000000 00000000    ................
+f06f92f0: 00000000 00000000 00000000 00000000    ................
+f06f9300: 00000000 00000000 00000000 00000000    ................
+f06f9310: 00000000 00000000 00000000 00000000    ................
+f06f9320: 00000000 00000000 00000000 00000000    ................
+f06f9330: 00000000 00000000 00000000 00000000    ................
+f06f9340: 00000000 00000000 00000000 00000000    ................
+f06f9350: 00000000 00000000 00000000 00000000    ................
+f06f9360: 00000000 00000000 00000000 00000000    ................
+f06f9370: 00000000 00000000 00000000 00000000    ................
+f06f9380: 00000000 00000000 00000000 00000000    ................
+f06f9390: 00000000 00000000 00000000 00000000    ................
+f06f93a0: 00000000 00000000 00000000 00000000    ................
+f06f93b0: 00000000 00000000 00000000 00000000    ................
+f06f93c0: 00000000 00000000 00000000 00000000    ................
+f06f93d0: 00000000 00000000 00000000 00000000    ................
+f06f93e0: 00000000 00000000 00000000 00000000    ................
+f06f93f0: 00000000 00000000 00000000 00000000    ................
+Marvell>> md.l 0xf06f8f00 0x10
+f06f8f00: 000c0000 1a100002 6a712818 000a6a6a    .........(qjjj..
+f06f8f10: 00000000 00000000 00000080 00000000    ................
+f06f8f20: 00000000 00000000 00000000 00000000    ................
+f06f8f30: 00000000 00000000 00000000 00000000    ................
+Marvell>> md.l 0xf2400f00 0x10
+f2400f00: 0003420f 3a53ee86 00000000 00000000    .B....S:........
+f2400f10: 00000000 00000000 00000000 00000000    ................
+f2400f20: 00000000 00000000 00000000 00000000    ................
+f2400f30: 00000000 00000000 00000000 00000000    ................
+Marvell>> i2c dev 0
+Setting bus to 0
+Marvell>> i2c probe
+Valid chip addresses: 48 49 4B 4C 56 5E
+Marvell>> i2c dev 1
+Setting bus to 1
+Marvell>> i2c probe
+Valid chip addresses: 6A 71 72 73 74 75 76
+Marvell>> i2c dev 2
+Setting bus to 2
+Marvell>> i2c probe
+Valid chip addresses: 40
+Marvell>> i2c dev 0
+Setting bus to 0
+Marvell>> gpio status
+Error reading output register
+Command 'gpio' failed: Error 21504024
+Marvell>> scsi reset
+Reset SCSI
+scanning bus for devices...
+  Device 0: (0:0) Vendor: ATA Prod.: ADATA_IM2S3164-0 Rev: S180
+            Type: Hard Disk
+            Capacity: 30533.8 MB = 29.8 GB (62533296 x 512)
+Marvell>> scsi info
+Device 0: (0:0) Vendor: ATA Prod.: ADATA_IM2S3164-0 Rev: S180
+            Type: Hard Disk
+            Capacity: 30533.8 MB = 29.8 GB (62533296 x 512)
+Marvell>> part list scsi 0
+Partition Map for SCSI device 0  --   Partition Type: DOS
+
+Part	Start Sector	Num Sectors	UUID		Type
+  1	2048      	260096    	0005a4b8-01	83
+  2	262144    	262144    	0005a4b8-02	83
+  3	524288    	2097152   	0005a4b8-03	83
+  4	2621440   	59910144  	0005a4b8-04	83
+Marvell>> ls scsi 0:1 /
+<DIR>       1024 .
+<DIR>       1024 ..
+<DIR>      12288 lost+found
+        28182040 arm64-accton-as5114-48x-r0.itb
+              50 boot-config
+Marvell>> sf probe
+SF: Detected mx25l12845g with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+Marvell>> sf read $loadaddr $onie_start ${onie_sz.b}
+device 0 offset 0x210000, size 0xdf0000
+SF: 14614528 bytes @ 0x210000 Read: OK
+Marvell>> imxtract $loadaddr kernel 0x30000000
+## Copying 'kernel' subimage from FIT image at 20000000 ...
+sha1+    Uncompressing part 0 ... Error: inflate() returned -5
+GUNZIP ERROR - image not loaded
+Marvell>> md.b 0x30000000 0x10
+30000000: 4d 5a 00 91 ff 7f 33 14 00 00 08 00 00 00 00 00    MZ....3.........
+Marvell>> fdt addr $loadaddr
+
+Marvell>> fdt get addr ka /images/kernel data
+
+Marvell>> fdt get size ks /images/kernel data
+
+Marvell>> fdt get addr ia /images/initramfs data
+
+Marvell>> fdt get size is /images/initramfs data
+
+Marvell>> fdt get addr da /images/dtb data
+
+Marvell>> fdt get size ds /images/dtb data
+
+Marvell>> printenv ka ks ia is da ds
+ka=0x00000000200000e4
+ks=0x006B7BB9
+ia=0x00000000206b7d8c
+is=0x002C1F94
+da=0x0000000020979e10
+ds=0x00006D4E
+Marvell>> unzip ${ka} 0x30000000
+Uncompressed size: 15061504 = 0xE5D200
+Marvell>> cp.b ${ia} 0x50000000 ${is}
+
+Marvell>> cp.b ${da} 0x10000000 ${ds}
+
+Marvell>> md.b 0x30000038 4
+30000038: 41 52 4d 64                                        ARMd
+Marvell>> fdt addr $fdtcontroladdr
+
