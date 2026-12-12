@@ -18,7 +18,7 @@
 #     and every profile then has to be able to import it
 #   - dsh-tui-ov-status (../package/dsh-tui-ov-status): the shared statusline's
 #     OpenViking segment as dsh-TUI footer fields
-# defaults dsh-TUI's companion skin to whaleGirl (~/.dsh-tui/settings.json),
+# applies tuiSettings (skin, status bar, display) to ~/.dsh-tui/settings.json,
 # and marks its first-run onboarding done (~/.dsh-tui/onboarding.json).
 #
 # dsh-TUI's version comes from the dsh-tui-src flake input. It pins its dsh
@@ -43,6 +43,27 @@ let
   memoryPlugin = "@openviking/dsh-memory-plugin";
   memoryVersion = "1.0.1"; # dsh peers >=0.1.7-rc.2 <1.0.0
   ovStatus = ../package/dsh-tui-ov-status;
+
+  # dsh-TUI's /settings values (~/.dsh-tui/settings.json .values), applied
+  # on every launch. Companion skin: the whale girl (on the DeepSeek brand
+  # she also takes the splash art).
+  tuiSettings = {
+    lang = "en";
+    minimal = false;
+    companion.skin = "whaleGirl";
+    thinkingFold = "full";
+    toolBackground = "none";
+    scrollGutter = "timeline";
+    statusBar = {
+      tokens = true;
+      cacheScope = "both";
+      tps = true;
+      gitBranch = true;
+      sessionTitle = true;
+      mode = true;
+      cache = false;
+    };
+  };
 
   provider = "opencode-go";
   defaultModel = "deepseek-v4-pro";
@@ -92,20 +113,21 @@ let
 
       dsh-seed-profile "$dir/cordis.patch.yml" ${provider} OPENCODE_API_KEY ${defaultModel}
 
-      # Default companion skin: the whale girl (on the DeepSeek brand she also
-      # takes the splash art). Only fills a missing value; /settings wins.
+      # dsh-TUI display settings from tuiSettings below, deep-merged into
+      # ~/.dsh-tui/settings.json on every launch: nix wins for the keys it
+      # sets, anything else /settings writes is kept.
       settings="$HOME/.dsh-tui/settings.json"
-      if [ ! -s "$settings" ]; then
-        mkdir -p "$HOME/.dsh-tui"
+      mkdir -p "$HOME/.dsh-tui"
+      if ! jq -e 'type == "object"' "$settings" > /dev/null 2>&1; then
         jq -n --argjson at "$(date +%s%3N)" \
-          '{version: 1, values: {companion: {skin: "whaleGirl"}}, imported: {from: "none", at: $at}}' > "$settings"
-      elif jq -e '.values.companion.skin == null' "$settings" > /dev/null 2>&1; then
-        tmp="$(mktemp "$settings.XXXXXX")"
-        if jq '.values.companion.skin = "whaleGirl"' "$settings" > "$tmp"; then
-          mv "$tmp" "$settings"
-        else
-          rm -f "$tmp"
-        fi
+          '{version: 1, values: {}, imported: {from: "none", at: $at}}' > "$settings"
+      fi
+      tmp="$(mktemp "$settings.XXXXXX")"
+      if jq --argjson nix ${lib.escapeShellArg (builtins.toJSON tuiSettings)} \
+        '.values = ((.values // {}) * $nix)' "$settings" > "$tmp"; then
+        mv "$tmp" "$settings"
+      else
+        rm -f "$tmp"
       fi
 
       # The provider, model and skin are seeded above, so skip dsh-TUI's
