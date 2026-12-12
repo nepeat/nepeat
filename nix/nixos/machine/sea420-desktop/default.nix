@@ -67,6 +67,16 @@
 
   # Enable impermanence via /persist:
   impermanence.enable = true;
+  # nfs.nix and tftp.nix serve trees from /srv, and totalblonder mounts its
+  # media under it.
+  impermanence.extraPersistDirectories = [
+    {
+      path = /srv;
+      mode = "0755";
+      owner = "root";
+      group = "root";
+    }
+  ];
   fileSystems."/persist".neededForBoot = true;
 
   # Enable podman
@@ -173,6 +183,10 @@
     ];
     hashedPasswordFile = "/persist/passwords/meow";
   };
+
+  # / is rolled back every boot, so a password set with passwd would not
+  # survive; keep root's hash beside meow's.
+  users.users.root.hashedPasswordFile = "/persist/passwords/root";
 
   # Disable auto sleep
   systemd.sleep.settings.Sleep = {

@@ -116,8 +116,24 @@
         ];
         unitConfig.DefaultDependencies = "no";
         serviceConfig.Type = "oneshot";
+        # The pool may predate the blank snapshot (sea420-desktop's did; disko
+        # had no hook for it, so / was never wiped). Then bootstrap once: keep
+        # the old root as zroot/root-pre-blank for inspection and start from an
+        # empty dataset, which is what every later rollback returns to.
         script = ''
-          ${pkgs.zfs}/bin/zfs rollback -r zroot/root@blank && echo "zfs rollback complete"
+          zfs=${config.boot.zfs.package}/bin/zfs
+          if $zfs list -H -o name zroot/root@blank >/dev/null 2>&1; then
+            $zfs rollback -r zroot/root@blank
+            echo "zfs rollback complete"
+          elif $zfs list -H -o name zroot/root-pre-blank >/dev/null 2>&1; then
+            echo "zroot/root@blank is missing and zroot/root-pre-blank already exists; not touching root" >&2
+            exit 1
+          else
+            echo "zroot/root@blank is missing: keeping the old root as zroot/root-pre-blank, creating an empty one"
+            $zfs rename zroot/root zroot/root-pre-blank
+            $zfs create -o mountpoint=legacy zroot/root
+            $zfs snapshot zroot/root@blank
+          fi
         '';
       };
     };

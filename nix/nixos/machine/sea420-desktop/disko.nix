@@ -71,6 +71,8 @@ in
           type = "zfs_fs";
           mountpoint = "/";
           options.mountpoint = "legacy";
+          # impermanence.nix rolls / back to this on every boot.
+          postCreateHook = "zfs list -t snapshot -H -o name zroot/root@blank >/dev/null 2>&1 || zfs snapshot zroot/root@blank";
         };
         home = {
           type = "zfs_fs";
