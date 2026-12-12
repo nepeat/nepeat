@@ -1,4 +1,5 @@
-//! SHA-256 (FIPS 180-4) for the provenance line of the generated headers (the ctypes file's hash).
+//! SHA-256 for generated header provenance and Teralynx parity goldens.
+#![forbid(unsafe_code)]
 
 use std::fmt::Write as _;
 
@@ -69,67 +70,141 @@ const K: [u32; 64] = [
     0xc671_78f2,
 ];
 
-/// The digest of `data` as 64 lowercase hex digits.
+const H0: [u32; 8] = [
+    0x6a09_e667,
+    0xbb67_ae85,
+    0x3c6e_f372,
+    0xa54f_f53a,
+    0x510e_527f,
+    0x9b05_688c,
+    0x1f83_d9ab,
+    0x5be0_cd19,
+];
+
+/// An incremental SHA-256.
+#[derive(Clone, Debug)]
+pub struct Sha256 {
+    state: [u32; 8],
+    buf: Vec<u8>,
+    len: u64,
+}
+
+impl Default for Sha256 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[allow(
-    clippy::indexing_slicing,
     clippy::many_single_char_names,
-    reason = "the message schedule: indices 0..64 of a [u32; 64], chunks of exactly 4 bytes"
+    reason = "FIPS 180-4's names: the message schedule w, the working variables a to h"
 )]
-pub(crate) fn hex(data: &[u8]) -> String {
-    let mut h: [u32; 8] = [
-        0x6a09_e667,
-        0xbb67_ae85,
-        0x3c6e_f372,
-        0xa54f_f53a,
-        0x510e_527f,
-        0x9b05_688c,
-        0x1f83_d9ab,
-        0x5be0_cd19,
-    ];
-    let mut msg = data.to_vec();
-    let bits = (data.len() as u64).wrapping_mul(8);
-    msg.push(0x80);
-    while msg.len() % 64 != 56 {
-        msg.push(0);
-    }
-    msg.extend_from_slice(&bits.to_be_bytes());
-    for block in msg.chunks_exact(64) {
-        let mut w = [0u32; 64];
-        for (wi, c) in w.iter_mut().zip(block.chunks_exact(4)) {
-            *wi = u32::from_be_bytes([c[0], c[1], c[2], c[3]]);
-        }
-        for i in 16..64 {
-            let (w15, w2) = (w[i - 15], w[i - 2]);
-            let s0 = w15.rotate_right(7) ^ w15.rotate_right(18) ^ (w15 >> 3);
-            let s1 = w2.rotate_right(17) ^ w2.rotate_right(19) ^ (w2 >> 10);
-            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
-        }
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
-        for (k, wi) in K.iter().zip(w.iter()) {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let ch = (e & f) ^ (!e & g);
-            let t1 = hh.wrapping_add(s1).wrapping_add(ch).wrapping_add(*k).wrapping_add(*wi);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let maj = (a & b) ^ (a & c) ^ (b & c);
-            let t2 = s0.wrapping_add(maj);
-            (hh, g, f, e, d, c, b, a) = (g, f, e, d.wrapping_add(t1), c, b, a, t1.wrapping_add(t2));
-        }
-        for (x, y) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
-            *x = x.wrapping_add(y);
+fn compress(state: &mut [u32; 8], block: &[u8]) {
+    let mut w = [0u32; 64];
+    for (i, c) in block.chunks_exact(4).enumerate() {
+        let b = |k: usize| c.get(k).copied().map_or(0, u32::from);
+        if let Some(slot) = w.get_mut(i) {
+            *slot = (b(0) << 24) | (b(1) << 16) | (b(2) << 8) | b(3);
         }
     }
-    h.iter().fold(String::with_capacity(64), |mut s, x| {
-        let _ = write!(s, "{x:08x}");
-        s
-    })
+    for i in 16..64 {
+        let at = |k: usize| w.get(i - k).copied().unwrap_or(0);
+        let s0 = at(15).rotate_right(7) ^ at(15).rotate_right(18) ^ (at(15) >> 3);
+        let s1 = at(2).rotate_right(17) ^ at(2).rotate_right(19) ^ (at(2) >> 10);
+        let v = at(16).wrapping_add(s0).wrapping_add(at(7)).wrapping_add(s1);
+        if let Some(slot) = w.get_mut(i) {
+            *slot = v;
+        }
+    }
+    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+    for (k, wi) in K.iter().zip(w.iter()) {
+        let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+        let ch = (e & f) ^ (!e & g);
+        let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(*k).wrapping_add(*wi);
+        let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+        let maj = (a & b) ^ (a & c) ^ (b & c);
+        let t2 = s0.wrapping_add(maj);
+        h = g;
+        g = f;
+        f = e;
+        e = d.wrapping_add(t1);
+        d = c;
+        c = b;
+        b = a;
+        a = t1.wrapping_add(t2);
+    }
+    for (s, v) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+        *s = s.wrapping_add(v);
+    }
+}
+
+impl Sha256 {
+    /// A fresh hash.
+    pub fn new() -> Self {
+        Self {
+            state: H0,
+            buf: Vec::with_capacity(64),
+            len: 0,
+        }
+    }
+
+    /// Feeds bytes.
+    pub fn update(&mut self, data: &[u8]) {
+        self.len = self.len.wrapping_add(data.len() as u64);
+        let mut rest = data;
+        if !self.buf.is_empty() {
+            let take = (64 - self.buf.len()).min(rest.len());
+            let (head, tail) = rest.split_at(take);
+            self.buf.extend_from_slice(head);
+            rest = tail;
+            if self.buf.len() == 64 {
+                compress(&mut self.state, &self.buf);
+                self.buf.clear();
+            }
+        }
+        let mut blocks = rest.chunks_exact(64);
+        for b in &mut blocks {
+            compress(&mut self.state, b);
+        }
+        self.buf.extend_from_slice(blocks.remainder());
+    }
+
+    /// The digest as 64 lower-case hex digits.
+    pub fn finish_hex(mut self) -> String {
+        let bits = self.len.wrapping_mul(8);
+        let pad = if self.buf.len() < 56 {
+            56 - self.buf.len()
+        } else {
+            120 - self.buf.len()
+        };
+        let mut tail = vec![0u8; pad];
+        if let Some(first) = tail.first_mut() {
+            *first = 0x80;
+        }
+        tail.extend_from_slice(&bits.to_be_bytes());
+        let len = self.len;
+        self.update(&tail);
+        self.len = len;
+        self.state.iter().fold(String::new(), |mut s, word| {
+            let _ = write!(s, "{word:08x}");
+            s
+        })
+    }
+}
+
+/// The SHA-256 of a byte string, in hex.
+pub fn hex(data: &[u8]) -> String {
+    let mut h = Sha256::new();
+    h.update(data);
+    h.finish_hex()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::hex;
+    use super::*;
 
     #[test]
-    fn fips_vectors() {
+    fn the_fips_vectors() {
         assert_eq!(
             hex(b""),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -142,9 +217,20 @@ mod tests {
             hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
             "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
         );
+        let million = vec![b'a'; 1_000_000];
         assert_eq!(
-            hex(&vec![b'a'; 1_000_000]),
+            hex(&million),
             "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
         );
+    }
+
+    #[test]
+    fn chunked_updates_equal_one_update() {
+        let data: Vec<u8> = (0..1000u32).map(|i| (i % 251) as u8).collect();
+        let mut h = Sha256::new();
+        for c in data.chunks(7) {
+            h.update(c);
+        }
+        assert_eq!(h.finish_hex(), hex(&data));
     }
 }

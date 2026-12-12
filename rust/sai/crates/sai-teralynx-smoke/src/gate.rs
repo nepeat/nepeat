@@ -21,7 +21,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use sai_client::{Api, Attr, Event, Notify, Sai, Status, Value, sys};
+use sai_client::{Api, Attr, Event, Sai, Status, Value, sys};
 
 use crate::{read_profile, say, warn};
 
@@ -401,21 +401,7 @@ impl Gate {
 
     fn create_switch(&mut self, name: &'static str) -> bool {
         let mut s = Step::new(name);
-        let at = [
-            Attr::new(sys::SAI_SWITCH_ATTR_INIT_SWITCH, Value::Bool(true)),
-            Attr::new(
-                sys::SAI_SWITCH_ATTR_SRC_MAC_ADDRESS,
-                Value::Mac([0x0e, 0x48, 0xc6, 0x7a, 0x55, 0xce]),
-            ),
-            Attr::new(
-                sys::SAI_SWITCH_ATTR_PORT_STATE_CHANGE_NOTIFY,
-                Value::Notify(Notify::PortState),
-            ),
-            Attr::new(
-                sys::SAI_SWITCH_ATTR_SWITCH_SHUTDOWN_REQUEST_NOTIFY,
-                Value::Notify(Notify::Shutdown),
-            ),
-        ];
+        let at = crate::switch_attrs();
         say("creating the switch: the chip is initialised now");
         let t0 = Instant::now();
         self.sw = 0;
@@ -871,20 +857,14 @@ impl Gate {
             return;
         }
         let mut s = Step::new("recreate");
-        let at = [
-            Attr::new(sys::SAI_SWITCH_ATTR_INIT_SWITCH, Value::Bool(true)),
-            Attr::new(
-                sys::SAI_SWITCH_ATTR_SRC_MAC_ADDRESS,
-                Value::Mac([0x0e, 0x48, 0xc6, 0x7a, 0x55, 0xce]),
-            ),
-            Attr::new(
-                sys::SAI_SWITCH_ATTR_PORT_STATE_CHANGE_NOTIFY,
-                Value::Notify(Notify::PortState),
-            ),
-        ];
+        // Recreate registers only the port callback.
+        let [init, mac, port_notify, _] = crate::switch_attrs();
         let t0 = Instant::now();
         let mut sw = 0;
-        if s.ok("create_switch (again)", self.sai.create_switch(&mut sw, &at)) {
+        if s.ok(
+            "create_switch (again)",
+            self.sai.create_switch(&mut sw, &[init, mac, port_notify]),
+        ) {
             s.val(format!("switch=0x{sw:016x} ms={}", t0.elapsed().as_millis()));
             let mut g = [Attr::new(sys::SAI_SWITCH_ATTR_PORT_LIST, Value::OidList(vec![0; 512]))];
             if s.ok("get PORT_LIST", self.sai.get(sys::SAI_OBJECT_TYPE_SWITCH, sw, &mut g)) {

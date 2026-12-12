@@ -17,6 +17,7 @@ path = "src/main.rs"
 required-features = ["cli"]
 
 [dependencies]
+ifcs-gen = { path = "../ifcs-gen" }
 # the op-block comparison and the allow-list format of the frontend differential (compare.rs)
 sai-driver = { path = "../sai-driver" }
 regex = { workspace = true }

@@ -1,7 +1,6 @@
 //! The areas of the Teralynx backend (the C++ `src/tl_<area>.cpp` files) and who owns what the
 //! comparisons see: a `test_ifcs` check (its file and line), a `test_ifcs` section, a driver op,
-//! an oracle script. One file says it, `crates/sai-backend-teralynx/tests/areas.txt` (records below;
-//! `tests/test-ifcs.sh` reads its `area` and `check` records too):
+//! an oracle script. One file says it, `crates/sai-backend-teralynx/tests/areas.txt` (records below):
 //!
 //! ```text
 //! area <name> <group> <C++ sources...>    group: g1 (ported in G1) or the G2 package's area group
@@ -210,7 +209,7 @@ pub struct Fail {
     pub file: String,
     /// Its line.
     pub line: u32,
-    /// The line as `tests/test-ifcs.sh` compares it: `FAIL <file>:<line>: <expression>` (no directory,
+    /// The normalized failure: `FAIL <file>:<line>: <expression>` (no directory,
     /// no compared values of a `CHECK_EQ`, no mark).
     pub text: String,
     /// The `# needs <area>` mark of an expected line.

@@ -23,7 +23,7 @@ let
   templates = builtins.path { path = crate + "/templates"; name = "ifcs-gen-templates"; };
   golden = crate + "/tests/golden/ishell-2.0.1.sha256";
   ifcsGen = buildPackages.callPackage ./ifcs-gen.nix { };
-  # the pinned ctypes: ./ifcs-ctypes.nix (moved from the C++ package, same store path)
+  # the pinned ctypes: ./ifcs-ctypes.nix
   inherit (callPackage ./ifcs-ctypes.nix { }) ifcsCtypes;
   generate = out: ''
     (cd ${templates} && ${ifcsGen}/bin/ifcs-gen --ctypes ${ifcsCtypes} --overrides ifcs_overrides.txt \

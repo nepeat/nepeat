@@ -7,7 +7,7 @@
 //!
 //! # Areas (one module per C++ file, same names)
 //!
-//! | module | C++ | G1 (this gate) |
+//! | module | C++ | Responsibility |
 //! |---|---|---|
 //! | [`core`] | `tl_core` | shared state, port map, sysport handles, status mapping, attribute helpers |
 //! | [`config`] | `ifcs_config` | port map, init commands (accepted / skipped kinds), init yaml + append merge |
@@ -48,7 +48,6 @@ pub mod acl;
 pub mod config;
 pub mod core;
 pub mod counters;
-pub mod g2;
 pub mod hostif;
 pub mod keys;
 pub mod l2;

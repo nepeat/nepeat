@@ -2,9 +2,7 @@
 //! `Core::key(k, default)` is the profile's value when the key is set (even empty), else the
 //! default; numbers go through the C library's `strtoul` / `strtoull` (base 0: `0x` hex, a leading
 //! `0` octal, stopping at the first character that does not fit, no digits = 0) or `atoi`, as the
-//! C++ does, so a value parses here exactly as it did there. Every key of the table is read and
-//! stored at init ([`Settings`]), also those of areas not ported yet, so nothing is silently
-//! ignored when they are.
+//! C++ does, so a value parses here exactly as it did there. The backend reads the table into [`Settings`] at init.
 #![forbid(unsafe_code)]
 
 use sai_core::backend::Profile;
@@ -178,8 +176,7 @@ pub enum NetdevMode {
     Create,
 }
 
-/// Every key's value as the C++ backend reads it, parsed once at init. Fields of areas not ported
-/// yet are read now so their keys are not silently ignored later (G2 uses them).
+/// Profile values parsed once at init, using the vendor defaults.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools, reason = "one flag per on/off key")]
 pub struct Settings {

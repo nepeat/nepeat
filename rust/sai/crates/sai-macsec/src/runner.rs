@@ -31,6 +31,12 @@ pub struct SeqError {
 /// - Parameter bytes are never logged or put into [`SeqError::why`].
 /// - A failed `run` may have executed a prefix of the sequence.
 pub trait SeqRunner {
+    /// A separate PHY process holds live associations across switch restarts.
+    /// Its probe/reset errors must abort attachment before new keys are accepted.
+    fn require_recovery(&self) -> bool {
+        false
+    }
+
     /// The names of all sequences the table has.
     fn sequence_names(&self) -> Vec<String>;
 

@@ -5,12 +5,7 @@
 //! The vendor-derived text itself is never stored: only digests, and nothing here writes it anywhere.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, reason = "a test harness")]
 
-// the digest used by the generator's own header, included without widening the library's API
-#[path = "../src/sha256.rs"]
-#[allow(dead_code, clippy::pedantic, clippy::nursery, reason = "included as is")]
-mod sha256;
-
-use ifcs_gen::{Input, dump_model, generate, templates};
+use ifcs_gen::{Input, dump_model, generate, sha256, templates};
 
 const MODEL_GOLDEN: &str = include_str!("golden/ishell-2.0.1.model.sha256");
 /// The nix build's check file (unchanged): the header digests.

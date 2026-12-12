@@ -18,22 +18,18 @@ pkgs.runCommand "sai-rs-teralynx-target-run" { } ''
   chmod -R u+w work
   mkdir -p $out
   rc=0
-  PREBUILT=1 GOLDEN_CR=$PWD/work/create_remove-cpp.txt bash work/test-ifcs.sh $PWD/work - - - - \
+  PREBUILT=1 GOLDEN_CR=$PWD/work/create_remove-cpp.txt bash work/test-ifcs.sh "$PWD/work" \
     > $out/test_ifcs.txt 2>&1 || rc=$?
   cat $out/test_ifcs.txt
   # test_ifcs in Rust (tests/ifcs_e2e) on the bundle's libsai, shim and mock: its checks equal the C++ golden
-  if [ -x work/e2e/ifcs_e2e ]; then
-    IFCS_E2E_REQUIRE=1 IFCS_E2E_FIXTURES=$PWD/work/e2e IFCS_E2E_LIBSAI=$PWD/work/lib/libsai.so.1.0.0 \
-      IFCS_E2E_MOCK=$PWD/work/mock/libifcs.so IFCS_E2E_DIR=$PWD/work/e2e-run \
-      work/e2e/ifcs_e2e --nocapture > $out/ifcs_e2e.txt 2>&1 || rc=1
-    tail -n 6 $out/ifcs_e2e.txt
-    grep -q '^test result: ok. 1 passed' $out/ifcs_e2e.txt || rc=1
-  fi
-  if [ -x work/ifcs/abi ]; then
-    IFCS_ABI_FIXTURE=$PWD/work/ifcs/libifcs_abi_fixture.so work/ifcs/abi > $out/ifcs-abi.txt 2>&1 || rc=1
-    cat $out/ifcs-abi.txt
-    grep -q '^test result: ok. 1 passed' $out/ifcs-abi.txt || rc=1
-  fi
+  IFCS_E2E_REQUIRE=1 IFCS_E2E_FIXTURES=$PWD/work/e2e IFCS_E2E_LIBSAI=$PWD/work/lib/libsai.so.1.0.0 \
+    IFCS_E2E_MOCK=$PWD/work/mock/libifcs.so IFCS_E2E_DIR=$PWD/work/e2e-run \
+    work/e2e/ifcs_e2e --nocapture > $out/ifcs_e2e.txt 2>&1 || rc=1
+  tail -n 6 $out/ifcs_e2e.txt
+  grep -q '^test result: ok. 1 passed' $out/ifcs_e2e.txt || rc=1
+  IFCS_ABI_FIXTURE=$PWD/work/ifcs/libifcs_abi_fixture.so work/ifcs/abi > $out/ifcs-abi.txt 2>&1 || rc=1
+  cat $out/ifcs-abi.txt
+  grep -q '^test result: ok. 1 passed' $out/ifcs-abi.txt || rc=1
   for f in create_remove-rust.txt create_remove-rust.stderr create_remove.diff; do
     [ -f work/$f ] && cp work/$f $out/
   done

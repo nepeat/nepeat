@@ -20,7 +20,7 @@
 //! `0xffffffff - 2 x priority` (lower wins); table priority 12..=15 (`CoPP`'s is 11), egress 6.
 //!
 //! Cross-area: REDIRECT asks the L3 area (`L3Area::nexthop_handle`) and the LAG area
-//! (`LagArea::dest_handle`), MIRROR the mirror area's collector sets ([`MirrorSets`]).
+//! (`LagArea::dest_handle`), MIRROR the mirror area's collector sets ([`MirrorArea::collector_set`]).
 #![forbid(unsafe_code)]
 
 use core::mem::{offset_of, size_of};
@@ -39,6 +39,7 @@ use sai_sys as ssys;
 use crate::core::{Core, NODE};
 use crate::l3::L3Area;
 use crate::lag::LagArea;
+use crate::mirror::MirrorArea;
 
 /// Inno blocks probed at most (`MAX_IBS`).
 const MAX_IBS: u32 = 8;
@@ -83,29 +84,6 @@ pub struct CoppActions {
     pub red_drop: bool,
 }
 
-/// The mirror area's collector sets for ACL mirror actions (C++ `MirrorArea::collector_set` /
-/// `collector_set_release`: the set of a session and direction, created on first use and counted).
-/// TODO(G2 package E, mirror): `MirrorArea` implements it when the mirror area lands; until then
-/// [`NoMirror`] answers as the C++ does for a session it does not have.
-pub trait MirrorSets {
-    /// The collector set of session `id` in a direction (held until released).
-    fn collector_set(&mut self, core: &Core, id: MirrorId, ingress: bool) -> Result<Handle>;
-    /// Gives one hold back.
-    fn collector_set_release(&mut self, core: &Core, id: MirrorId, ingress: bool);
-}
-
-/// No mirror session exists (the mirror area is not ported yet: package E): `collector_set` answers
-/// `ITEM_NOT_FOUND` and a release does nothing, as the C++ for an unknown session.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct NoMirror;
-
-impl MirrorSets for NoMirror {
-    fn collector_set(&mut self, _core: &Core, _id: MirrorId, _ingress: bool) -> Result<Handle> {
-        Err(Error::ItemNotFound)
-    }
-    fn collector_set_release(&mut self, _core: &Core, _id: MirrorId, _ingress: bool) {}
-}
-
 /// What an ACL entry asks of the other areas (C++ `c_.l3`, `c_.lag`, `c_.mirror`).
 pub struct Peers<'a> {
     /// Next hops (REDIRECT to an egress object).
@@ -113,7 +91,7 @@ pub struct Peers<'a> {
     /// Ports and LAGs (REDIRECT to a destination).
     pub lag: &'a LagArea,
     /// Collector sets (MIRROR).
-    pub mirror: &'a mut dyn MirrorSets,
+    pub mirror: &'a mut MirrorArea,
 }
 
 impl core::fmt::Debug for Peers<'_> {
@@ -1118,7 +1096,7 @@ fn uentry_install(
 
 /// Takes an entry's ACEs and objects away (`uentry_uninstall`); the counter stays with
 /// `keep_counter`.
-fn uentry_uninstall(core: &Core, g: &UGroup, e: &mut UEntry, keep_counter: bool, mirror: &mut dyn MirrorSets) {
+fn uentry_uninstall(core: &Core, g: &UGroup, e: &mut UEntry, keep_counter: bool, mirror: &mut MirrorArea) {
     if !e.aces.is_empty() {
         let _ = core.call(core.lib.ifcs_acl_ace_remove(NODE, g.acl, &mut e.aces), "acl_ace_remove");
     }
@@ -2154,7 +2132,7 @@ impl AclArea {
     }
 
     /// `entry_destroy`: its ACEs and counter go, the table's ports follow the remaining entries.
-    pub fn entry_destroy(&mut self, core: &Core, mirror: &mut dyn MirrorSets, eid: FpEntryId) -> Result<()> {
+    pub fn entry_destroy(&mut self, core: &Core, mirror: &mut MirrorArea, eid: FpEntryId) -> Result<()> {
         let Some(mut e) = self.uentries.remove(&eid.0) else {
             return Err(Error::ItemNotFound);
         };

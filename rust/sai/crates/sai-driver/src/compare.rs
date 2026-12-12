@@ -108,20 +108,29 @@ pub struct Diff {
     pub rust: Vec<String>,
 }
 
+/// A mismatching pair of output lines as shown in a differential report.
+pub fn line_difference(cpp: Option<&str>, rust: Option<&str>) -> String {
+    fn short(line: Option<&str>) -> String {
+        let s = line.unwrap_or("<none>");
+        let cut: String = s.chars().take(70).collect();
+        if cut.len() < s.len() { format!("{cut}...") } else { cut }
+    }
+    format!("cpp {} | rust {}", short(cpp), short(rust)).replace('\t', " ")
+}
+
 impl Diff {
     /// The first line pair that differs, shortened (`TODO` reasons).
     pub fn first_difference(&self) -> String {
-        let short = |s: Option<&String>| {
-            let s = s.map_or("<none>", String::as_str);
-            let cut: String = s.chars().take(70).collect();
-            if cut.len() < s.len() { format!("{cut}...") } else { cut }
-        };
         let n = self.cpp.len().max(self.rust.len());
         (0..n)
             .find(|i| self.cpp.get(*i) != self.rust.get(*i))
-            .map(|i| format!("cpp {} | rust {}", short(self.cpp.get(i)), short(self.rust.get(i))))
+            .map(|i| {
+                line_difference(
+                    self.cpp.get(i).map(String::as_str),
+                    self.rust.get(i).map(String::as_str),
+                )
+            })
             .unwrap_or_default()
-            .replace('\t', " ")
     }
 
     /// How many lines of the longer block have no equal line in the other (a rough size).

@@ -137,6 +137,8 @@ pub enum Value {
     Chardata(Vec<u8>),
     /// `objlist`: for a get, the room (zeros)
     OidList(Vec<sys::sai_object_id_t>),
+    /// `vlanlist`
+    VlanList(Vec<u16>),
     /// `u32list`
     U32List(Vec<u32>),
     /// `s32list`
@@ -177,6 +179,7 @@ impl Attr {
 enum Store {
     None,
     Oids(usize),
+    Vlans(usize),
     U32(usize),
     S32(usize),
     Maps(usize),
@@ -189,6 +192,7 @@ pub(crate) struct Encoded {
     pub(crate) raw: Vec<sys::sai_attribute_t>,
     stores: Vec<Store>,
     oids: Vec<Vec<sys::sai_object_id_t>>,
+    vlans: Vec<Vec<u16>>,
     u32s: Vec<Vec<u32>>,
     s32s: Vec<Vec<i32>>,
     maps: Vec<Vec<sys::sai_qos_map_t>>,
@@ -299,6 +303,7 @@ impl Encoded {
             raw: Vec::with_capacity(attrs.len()),
             stores: Vec::with_capacity(attrs.len()),
             oids: Vec::new(),
+            vlans: Vec::new(),
             u32s: Vec::new(),
             s32s: Vec::new(),
             maps: Vec::new(),
@@ -353,6 +358,15 @@ impl Encoded {
                 let (i, ol) = self.oid_list(l);
                 u.objlist = ol;
                 return Store::Oids(i);
+            }
+            Value::VlanList(l) => {
+                let mut list = l.clone();
+                u.vlanlist = sys::sai_vlan_list_t {
+                    count: len32(list.len()),
+                    list: ptr_of(&mut list),
+                };
+                self.vlans.push(list);
+                return Store::Vlans(self.vlans.len() - 1);
             }
             Value::U32List(l) => {
                 let mut list = l.clone();
@@ -480,6 +494,10 @@ impl Encoded {
                     a.count = count;
                     Value::OidList(head(self.oids.get(*i), count))
                 }
+                (Value::VlanList(_), Store::Vlans(i)) => {
+                    a.count = count;
+                    Value::VlanList(head(self.vlans.get(*i), count))
+                }
                 (Value::U32List(_), Store::U32(i)) => {
                     a.count = count;
                     Value::U32List(head(self.u32s.get(*i), count))
@@ -521,6 +539,7 @@ impl Encoded {
 // The list structs carry their count first (checked here, at compile time).
 const _: () = {
     assert!(offset_of!(sys::sai_object_list_t, count) == 0);
+    assert!(offset_of!(sys::sai_vlan_list_t, count) == 0);
     assert!(offset_of!(sys::sai_u32_list_t, count) == 0);
     assert!(offset_of!(sys::sai_s32_list_t, count) == 0);
     assert!(offset_of!(sys::sai_qos_map_list_t, count) == 0);

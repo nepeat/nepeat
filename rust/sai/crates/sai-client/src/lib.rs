@@ -36,13 +36,32 @@ mod raw;
 pub mod tee;
 mod value;
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 pub use callback::{Event, replace_profile, set_event_sink, set_profile};
 #[cfg(feature = "mock")]
 pub use mock::Mock;
 pub use sai_sys as sys;
 pub use value::{AclAction, AclData, AclField, Attr, Notify, Prefix, QosMapEntry, QosParams, Value};
+
+/// The profile as the C++ reads it: `KEY=VALUE` lines (the first `=`), empty and `#` lines skipped,
+/// a repeated key: the last (`std::map`: served in key order); an unreadable file returns `None`.
+pub fn read_profile(path: &str) -> Option<BTreeMap<String, String>> {
+    let text = std::fs::read(path).ok()?;
+    let mut m = BTreeMap::new();
+    for line in String::from_utf8_lossy(&text).split('\n') {
+        if line.starts_with('#') {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            m.insert(k.to_owned(), v.to_owned());
+        }
+    }
+    Some(m)
+}
 
 /// A SAI status (`sai_status_t`).
 pub type Status = sys::sai_status_t;
@@ -104,12 +123,14 @@ pub enum Api {
     Lag,
     /// `SAI_API_FDB`
     Fdb,
+    /// `SAI_API_STP` (op-script driver).
+    Stp,
     /// `SAI_API_HASH`
     Hash,
 }
 
 impl Api {
-    /// Every API, in `sai_script.cpp`'s query order.
+    /// The oracle's APIs, in `sai_script.cpp`'s query order. The op-script driver also queries STP.
     pub const ALL: [Self; 24] = [
         Self::Switch,
         Self::Port,

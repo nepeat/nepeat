@@ -8,6 +8,7 @@
 # tests/ifcs_e2e/golden/test_ifcs-checks-cpp.txt.
 #
 #   tests/test-ifcs.sh OUT LIBSAI SHIM IFCS_INC SAI_INC
+#   PREBUILT=1 tests/test-ifcs.sh OUT
 #
 # LIBSAI: the Rust libsai.so; SHIM: libsai-teralynx-shim.so (the Rust one); IFCS_INC: the generated ifcs_api.h's
 # directory (only to compile the mock when MOCK_LIBIFCS is not given); SAI_INC: the SAI headers.
@@ -15,28 +16,29 @@
 # target, run there: nix/teralynx-target-run.nix); nothing is compiled. CC: the compiler (default cc).
 # Results: OUT/test_ifcs-result.txt; exit 1 if one is red.
 set -u
-out=$1 libsai=$2 shim=$3 gen=$4 sai=$5
+out=$1
 here=$(cd "$(dirname "$0")" && pwd)
-cc=${CC:-cc}
-warn="-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers"
 mkdir -p "$out/lib" "$out/mock"
 if [ "${PREBUILT:-}" != 1 ]; then
-set -e
-cp -f "$libsai" "$out/lib/libsai.so.1.0.0"
-ln -sf libsai.so.1.0.0 "$out/lib/libsai.so.1"
-ln -sf libsai.so.1 "$out/lib/libsai.so"
-cp -f "$shim" "$out/lib/libsai-teralynx-shim.so"
-# the mock: MOCK_LIBIFCS (nix/teralynx-mock.nix, the one derivation of every user), else compiled from
-# tests/teralynx-mock (MOCK_SRC) with the same flags
-if [ -n "${MOCK_LIBIFCS:-}" ]; then
-  cp -f "$MOCK_LIBIFCS" "$out/mock/libifcs.so"
-else
-  mock=${MOCK_SRC:-$here/../../../tests/teralynx-mock}
-  $cc -std=gnu11 -fPIC -shared $warn -Werror=incompatible-pointer-types -O2 -g -I"$gen" -I"$mock" \
-    -Wl,--no-undefined -o "$out/mock/libifcs.so" "$mock"/*.c -lpthread
-fi
-$cc -std=gnu11 -Wall -Wextra -O1 -g -I"$sai" -I"$sai/../experimental" -o "$out/create_remove" "$here/c/create_remove.c" -ldl
-set +e
+  set -e
+  libsai=$2 shim=$3 gen=$4 sai=$5
+  cc=${CC:-cc}
+  warn="-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers"
+  cp -f "$libsai" "$out/lib/libsai.so.1.0.0"
+  ln -sf libsai.so.1.0.0 "$out/lib/libsai.so.1"
+  ln -sf libsai.so.1 "$out/lib/libsai.so"
+  cp -f "$shim" "$out/lib/libsai-teralynx-shim.so"
+  # the mock: MOCK_LIBIFCS (nix/teralynx-mock.nix, the one derivation of every user), else compiled from
+  # tests/teralynx-mock (MOCK_SRC) with the same flags
+  if [ -n "${MOCK_LIBIFCS:-}" ]; then
+    cp -f "$MOCK_LIBIFCS" "$out/mock/libifcs.so"
+  else
+    mock=${MOCK_SRC:-$here/../../../tests/teralynx-mock}
+    $cc -std=gnu11 -fPIC -shared $warn -Werror=incompatible-pointer-types -O2 -g -I"$gen" -I"$mock" \
+      -Wl,--no-undefined -o "$out/mock/libifcs.so" "$mock"/*.c -lpthread
+  fi
+  $cc -std=gnu11 -Wall -Wextra -O1 -g -I"$sai" -I"$sai/../experimental" -o "$out/create_remove" "$here/c/create_remove.c" -ldl
+  set +e
 fi
 
 red=0
@@ -58,7 +60,7 @@ fi
 # the board's post-init register list on the mock's registers (Rust only: no C++ counterpart)
 regs=${REGS:-$here/post-init-regs.txt}
 watch=${WATCH:-$here/diag-regs.txt}
-"$out/create_remove" "$out/lib/libsai.so.1.0.0" "$out/mock/libifcs.so" "$out/cr-regs" "$regs" "$watch" > "$out/regs.txt" 2> "$out/regs.stderr"
+"$out/create_remove" "$out/lib/libsai.so.1.0.0" "$out/mock/libifcs.so" "$out/cr-regs" "$regs" "$watch" > "$out/regs.txt" 2> "$out/regs.stderr" || red=1
 want="create_switch: 0
 regs 1: 0x13514=0x808 0x13530=0x20 0x13538=0x18eec2 0x1353c=0x2
 diag: post-init registers: 4 listed, 4 applied, 0 mismatched, 0 failed

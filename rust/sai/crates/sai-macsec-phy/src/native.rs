@@ -21,6 +21,7 @@
 //! - **The trace** of `extmacsec trace` (`sai_extmacsec.cpp`): the bus operations of sequence runs,
 //!   key words as `****`, read values not shown, the last 50000 lines. Per switch here (the C++
 //!   keeps one per process).
+use crate::credo::Credo;
 use crate::{BusStatus, model_results, model_table, phy_params, seq_error};
 use phy_seq::{Dest, MacsecTable, Op, OpKind};
 use sai_core::backend::HwPort;
@@ -60,8 +61,11 @@ impl MacsecLoader for NativeLoader {
             ));
             return Err(Error::Failure);
         };
+        if text.starts_with(b"cs8210-credo ") {
+            return Ok(Box::new(Pending(Transport::Credo(Credo::parse(&text)?))));
+        }
         match MacsecTable::parse(&text) {
-            Ok(table) => Ok(Box::new(Pending(table))),
+            Ok(table) => Ok(Box::new(Pending(Transport::Mdio(table)))),
             Err(e) => {
                 let mut msg = Vec::new();
                 e.write_to(&mut msg);
@@ -86,7 +90,12 @@ impl MacsecLoader for NativeLoader {
 }
 
 /// A parsed table, waiting for the backend.
-struct Pending(MacsecTable);
+enum Transport {
+    Mdio(MacsecTable),
+    Credo(Credo),
+}
+
+struct Pending(Transport);
 
 impl MacsecPending for Pending {
     fn attach(
@@ -95,7 +104,7 @@ impl MacsecPending for Pending {
         ports: &[ChipPortInfo],
         macsec: MacsecOptions,
     ) -> Result<Box<dyn MacsecModel>> {
-        let engine = Engine::new(self.0, ports);
+        let (engine, table) = Engine::new(self.0, ports)?;
         let chip: Vec<ChipPort> = ports
             .iter()
             .map(|p| ChipPort {
@@ -112,7 +121,7 @@ impl MacsecPending for Pending {
                 io,
                 trace: &mut trace,
             };
-            Macsec::attach_chip(&model_table(&engine.table), &chip, options(&alloc, macsec), &mut runner)?
+            Macsec::attach_chip(&table, &chip, options(&alloc, macsec), &mut runner)?
         };
         Ok(Box::new(Native {
             model,
@@ -173,37 +182,68 @@ fn options(alloc: &AllocCell, macsec: MacsecOptions) -> Options {
 
 /// The table and where its ports' PHYs are.
 struct Engine {
-    table: MacsecTable,
+    transport: Transport,
     names: Vec<String>,
     phy_of: BTreeMap<PortKey, u16>,
 }
 
 impl Engine {
     /// Each table port is the last chip port whose first lane is the table's (`ext_macsec_attach`).
-    fn new(table: MacsecTable, ports: &[ChipPortInfo]) -> Self {
-        let phy_of = table
-            .ports()
-            .filter_map(|(lane, phy)| {
-                let port = ports.iter().rfind(|p| p.lanes.first() == Some(&lane))?;
-                Some((key_of(port.hw), phy))
-            })
-            .collect();
-        let names = table.sequences().map(|(name, _)| name.to_owned()).collect();
-        Self { table, names, phy_of }
+    fn new(transport: Transport, ports: &[ChipPortInfo]) -> Result<(Self, sai_macsec::Table)> {
+        let (table, names) = match &transport {
+            Transport::Mdio(t) => (model_table(t), t.sequences().map(|(name, _)| name.to_owned()).collect()),
+            Transport::Credo(c) => (c.table(), Credo::names()),
+        };
+        let mut phy_of = BTreeMap::new();
+        for addr in &table.engines {
+            let port = ports
+                .iter()
+                .rfind(|p| p.lanes.first() == Some(&addr.lane))
+                .ok_or(Error::InvalidParameter)?;
+            if matches!(transport, Transport::Credo(_)) && port.lanes.len() != 8 {
+                return Err(Error::InvalidParameter);
+            }
+            phy_of.insert(
+                key_of(port.hw),
+                u16::try_from(addr.phy).map_err(|_| Error::InvalidParameter)?,
+            );
+        }
+        Ok((
+            Self {
+                transport,
+                names,
+                phy_of,
+            },
+            table,
+        ))
+    }
+
+    fn has(&self, name: &str) -> bool {
+        match &self.transport {
+            Transport::Mdio(table) => table.sequence(name).is_some(),
+            Transport::Credo(_) => self.names.binary_search_by(|n| n.as_str().cmp(name)).is_ok(),
+        }
     }
 
     /// The PHYs any sequence of the table addresses when it runs for `port` (none for a port
     /// without a `MACsec` PHY).
     fn port_phys(&self, port: PortKey, into: &mut std::collections::BTreeSet<u16>) {
-        if let Some(&phy) = self.phy_of.get(&port) {
-            for (_, seq) in self.table.sequences() {
+        if let (Some(&phy), Transport::Mdio(table)) = (self.phy_of.get(&port), &self.transport) {
+            for (_, seq) in table.sequences() {
                 into.extend(sai_extphy_phys(seq.ops(), phy));
             }
         }
     }
 
     fn result_names(&self, name: &str) -> Vec<String> {
-        self.table.sequence(name).map_or_else(Vec::new, |seq| {
+        let Transport::Mdio(table) = &self.transport else {
+            return Credo::result_name(name)
+                .filter(|_| self.has(name))
+                .map(String::from)
+                .into_iter()
+                .collect();
+        };
+        table.sequence(name).map_or_else(Vec::new, |seq| {
             seq.ops()
                 .iter()
                 .filter_map(|op| match &op.kind {
@@ -397,7 +437,12 @@ impl CallRunner<'_> {
                 format!("port {} has no MACsec PHY in the table", port.0),
             );
         };
-        let Some(seq) = engine.table.sequence(name) else {
+        let table = match &engine.transport {
+            Transport::Mdio(table) => table,
+            Transport::Credo(client) if engine.has(name) => return Some(client.run(phy, name, params)),
+            Transport::Credo(_) => return fail(Error::NotSupported, "unknown Credo sequence".to_owned()),
+        };
+        let Some(seq) = table.sequence(name) else {
             return fail(
                 Error::NotSupported,
                 format!("the external MACsec table has no sequence {name}"),
@@ -455,12 +500,16 @@ fn sai_extphy_phys(ops: &[Op], phy: u16) -> Vec<u16> {
 }
 
 impl SeqRunner for CallRunner<'_> {
+    fn require_recovery(&self) -> bool {
+        self.engine.is_some_and(|e| matches!(e.transport, Transport::Credo(_)))
+    }
+
     fn sequence_names(&self) -> Vec<String> {
         self.engine.map_or_else(Vec::new, |e| e.names.clone())
     }
 
     fn has(&self, name: &str) -> bool {
-        self.engine.is_some_and(|e| e.table.sequence(name).is_some())
+        self.engine.is_some_and(|e| e.has(name))
     }
 
     fn result_names(&self, name: &str) -> Vec<String> {
@@ -505,7 +554,7 @@ impl SeqRunner for TableView<'_> {
         self.0.map_or_else(Vec::new, |e| e.names.clone())
     }
     fn has(&self, name: &str) -> bool {
-        self.0.is_some_and(|e| e.table.sequence(name).is_some())
+        self.0.is_some_and(|e| e.has(name))
     }
     fn result_names(&self, name: &str) -> Vec<String> {
         self.0.map_or_else(Vec::new, |e| e.result_names(name))
@@ -736,7 +785,7 @@ impl MacsecModel for Native {
             MacsecObject::Port => m.set_macsec_port(typed::<MacsecPortId>(id)?, &a),
             MacsecObject::Flow => m.set_flow(typed::<FlowId>(id)?, &a),
             MacsecObject::Sc => m.set_sc(typed::<ScId>(id)?, &a),
-            MacsecObject::Sa => m.set_sa(typed::<SaId>(id)?, &a),
+            MacsecObject::Sa => m.set_sa_with_runner(&mut r, typed::<SaId>(id)?, &a),
             MacsecObject::AclEntry => m.set_acl_entry(&mut r, typed::<AclEntryId>(id)?, &a),
             MacsecObject::AclTable => Err(Error::InvalidObjectType),
         }

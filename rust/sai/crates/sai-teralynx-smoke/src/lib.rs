@@ -20,7 +20,7 @@
 pub mod gate;
 pub mod legacy;
 
-use std::collections::BTreeMap;
+use sai_client::{Attr, Notify, Value, sys};
 use std::io::Write as _;
 
 /// A line on stdout, flushed.
@@ -41,20 +41,24 @@ pub fn pad(s: &str, w: usize) -> String {
     format!("{s}{}", " ".repeat(w.saturating_sub(s.len())))
 }
 
-/// The profile as the C++ reads it: `KEY=VALUE` lines (the first `=`), empty and `#` lines skipped,
-/// a repeated key: the last (`std::map`: served in key order); a missing file: empty.
-pub fn read_profile(path: &str) -> Option<BTreeMap<String, String>> {
-    let text = std::fs::read(path).ok()?;
-    let mut m = BTreeMap::new();
-    for line in String::from_utf8_lossy(&text).split('\n') {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if let Some((k, v)) = line.split_once('=') {
-            m.insert(k.to_owned(), v.to_owned());
-        }
-    }
-    Some(m)
+pub use sai_client::read_profile;
+
+fn switch_attrs() -> [Attr; 4] {
+    [
+        Attr::new(sys::SAI_SWITCH_ATTR_INIT_SWITCH, Value::Bool(true)),
+        Attr::new(
+            sys::SAI_SWITCH_ATTR_SRC_MAC_ADDRESS,
+            Value::Mac([0x0e, 0x48, 0xc6, 0x7a, 0x55, 0xce]),
+        ),
+        Attr::new(
+            sys::SAI_SWITCH_ATTR_PORT_STATE_CHANGE_NOTIFY,
+            Value::Notify(Notify::PortState),
+        ),
+        Attr::new(
+            sys::SAI_SWITCH_ATTR_SWITCH_SHUTDOWN_REQUEST_NOTIFY,
+            Value::Notify(Notify::Shutdown),
+        ),
+    ]
 }
 
 /// The program: the C++ form unless the first argument is an option.

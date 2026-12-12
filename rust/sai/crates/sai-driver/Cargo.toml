@@ -1,5 +1,6 @@
 [package]
 name = "sai-driver"
+default-run = "sai-rs-frontend-driver"
 description = "Op-script driver of the Rust SAI core (the Rust half of the C++-vs-Rust frontend differential: same grammar and output as sai-openbcm's tests/frontend_driver.cpp)"
 version.workspace = true
 edition.workspace = true
@@ -11,7 +12,16 @@ build = "build.rs"
 name = "sai-rs-frontend-driver"
 path = "src/main.rs"
 
+[[bin]]
+name = "tl-frontend-driver"
+path = "src/abi/main.rs"
+required-features = ["teralynx-parity"]
+
+[features]
+teralynx-parity = ["dep:sai-client"]
+
 [dependencies]
+sai-client = { path = "../sai-client", features = ["mock"], optional = true }
 sai-sys.workspace = true
 sai-meta.workspace = true
 sai-core.workspace = true

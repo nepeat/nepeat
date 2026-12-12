@@ -93,15 +93,25 @@ pub struct Digest {
 
 /// The digest of a run of lines.
 pub fn digest(lines: &[String]) -> Digest {
+    Digest {
+        lines: lines.len(),
+        sha: lines_sha(lines),
+        head: lines.iter().take(HEAD).map(|l| cap(l)).collect(),
+    }
+}
+
+fn lines_sha(lines: &[String]) -> String {
     let mut h = Sha256::new();
     for l in lines {
         h.update(l.as_bytes());
         h.update(b"\n");
     }
-    Digest {
-        lines: lines.len(),
-        sha: h.finish_hex(),
-        head: lines.iter().take(HEAD).map(|l| cap(l)).collect(),
+    h.finish_hex()
+}
+
+impl Digest {
+    fn matches(&self, actual: &[String]) -> bool {
+        self.lines == actual.len() && self.sha == lines_sha(actual)
     }
 }
 
@@ -133,10 +143,7 @@ impl RefLines {
     pub fn matches(&self, actual: &[String]) -> bool {
         match self {
             Self::Full(v) => v == actual,
-            Self::Digest(d) => {
-                let a = digest(actual);
-                a.lines == d.lines && a.sha == d.sha
-            }
+            Self::Digest(d) => d.matches(actual),
         }
     }
 }
@@ -528,12 +535,6 @@ pub struct RefComparison {
     pub diffs: Vec<RefDiff>,
 }
 
-fn short(s: Option<&String>) -> String {
-    let s = s.map_or("<none>", String::as_str);
-    let cut: String = s.chars().take(70).collect();
-    if cut.len() < s.len() { format!("{cut}...") } else { cut }
-}
-
 /// [`compare::compare`] against a golden's blocks: the echo lines and the count are a hard failure;
 /// a block differs when its digest does.
 pub fn compare_blocks(script: &str, golden: &[RefBlock], rust: &str) -> Result<RefComparison, String> {
@@ -557,12 +558,12 @@ pub fn compare_blocks(script: &str, golden: &[RefBlock], rust: &str) -> Result<R
         .iter()
         .zip(&b)
         .enumerate()
-        .filter(|(_, (x, y))| !RefLines::Digest(x.d.clone()).matches(&y.lines))
+        .filter(|(_, (x, y))| !x.d.matches(&y.lines))
         .map(|(index, (x, y))| RefDiff {
             index,
             op: x.op.clone(),
             first: match first_in_head(&x.d, &y.lines) {
-                Some((_, g, r)) => format!("cpp {} | rust {}", short(g.as_ref()), short(r.as_ref())).replace('\t', " "),
+                Some((_, g, r)) => compare::line_difference(g.as_deref(), r.as_deref()),
                 None => format!(
                     "differs beyond the first {} lines (golden {} lines, sha256 {}...; Rust {} lines)",
                     HEAD,

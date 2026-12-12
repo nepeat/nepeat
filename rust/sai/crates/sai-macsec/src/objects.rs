@@ -804,7 +804,7 @@ impl Macsec {
 
     /// The packet number of an SA: as configured until it is installed, then read from the
     /// PHY (`pn.<dir>.<an>`, when the table has it), 32 bits for a non-XPN suite.
-    fn sa_pn(&mut self, runner: &mut dyn SeqRunner, id: SaId) -> Result<u64> {
+    fn sa_pn(&mut self, runner: &mut dyn SeqRunner, id: SaId, current: bool) -> Result<u64> {
         let (dir, an, sc, pn) = self
             .sas
             .get(&id)
@@ -813,6 +813,12 @@ impl Macsec {
         let (Some(hw), Some(cipher)) = (self.holder(id), self.scs.get(&sc).map(|sc| sc.cipher)) else {
             return Ok(pn);
         };
+        let current_seq = format!("current-pn.{}.{}", dir.name(), an.get());
+        if current && runner.has(&current_seq) {
+            return Ok(self
+                .run(runner, hw, dir, &current_seq, &Params::new(), false)?
+                .u64(param::PN));
+        }
         let name = seq::pn(dir, an);
         // a get: the runner may skip the read (a diag lease on the PHY), the last read answers
         let Some(read) = self.poll(runner, hw, dir, &name, true)? else {
@@ -846,6 +852,21 @@ impl Macsec {
         Ok(())
     }
 
+    /// Apply a live ingress floor on engines that expose a PN update sequence.
+    pub fn set_sa_with_runner(&mut self, runner: &mut dyn SeqRunner, id: SaId, attr: &Attr) -> Result<()> {
+        self.set_sa(id, attr)?;
+        if let Some(hw) = self.holder(id) {
+            let sa = self.sas.get(&id).ok_or(Error::InvalidObjectId)?;
+            let name = format!("set-pn.ingress.{}", sa.an.get());
+            if runner.has(&name) {
+                let mut params = Params::new();
+                params.set(param::PN, &attr.u64(0)?.to_le_bytes());
+                self.run(runner, hw, Dir::Ingress, &name, &params, false)?;
+            }
+        }
+        Ok(())
+    }
+
     /// `get_macsec_sa_attribute`. SAK, SALT, AUTH_KEY and SSCI are write-only: the key is
     /// not kept once it is in the PHY.
     pub fn get_sa(&mut self, runner: &mut dyn SeqRunner, id: SaId, ids: &[sys::sai_attr_id_t]) -> Result<Vec<Value>> {
@@ -863,7 +884,9 @@ impl Macsec {
                 // egress: next PN; ingress: lowest acceptable PN
                 sys::SAI_MACSEC_SA_ATTR_CURRENT_XPN
                 | sys::SAI_MACSEC_SA_ATTR_MINIMUM_INGRESS_XPN
-                | sys::SAI_MACSEC_SA_ATTR_CONFIGURED_EGRESS_XPN => Value::U64(self.sa_pn(runner, id)?),
+                | sys::SAI_MACSEC_SA_ATTR_CONFIGURED_EGRESS_XPN => {
+                    Value::U64(self.sa_pn(runner, id, *attr == sys::SAI_MACSEC_SA_ATTR_CURRENT_XPN)?)
+                }
                 _ => return Err(not_supported(i)),
             });
         }

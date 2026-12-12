@@ -361,6 +361,7 @@ impl Macsec {
         options: Options,
         runner: &mut dyn SeqRunner,
     ) -> Result<Self> {
+        let require_recovery = runner.require_recovery();
         let mut m = Self::without_table(options);
         m.loaded = true;
         m.counters = table.counters;
@@ -392,17 +393,24 @@ impl Macsec {
                 if !runner.has(&probe) {
                     continue;
                 }
-                // a failed probe is logged; the port's MACsec calls will fail too
-                let Ok(res) = m.run(runner, key, dir, &probe, &Params::new(), false) else {
-                    continue;
+                let res = match m.run(runner, key, dir, &probe, &Params::new(), false) {
+                    Ok(res) => res,
+                    Err(e) if require_recovery => return Err(e),
+                    Err(_) => continue,
                 };
                 if res.u64("bypass") != 0 {
                     continue;
                 }
                 left += 1;
-                let _ = m.run(runner, key, dir, &seq::reset(dir), &Params::new(), true);
+                let reset = m.run(runner, key, dir, &seq::reset(dir), &Params::new(), true);
+                if require_recovery {
+                    reset?;
+                }
                 if !m.engines_on {
-                    let _ = m.run(runner, key, dir, &seq::disable(dir), &Params::new(), false);
+                    let disable = m.run(runner, key, dir, &seq::disable(dir), &Params::new(), false);
+                    if require_recovery {
+                        disable?;
+                    }
                 }
             }
         }

@@ -47,6 +47,7 @@ pub(crate) struct Tables {
     nhg: Option<sys::sai_next_hop_group_api_t>,
     lag: Option<sys::sai_lag_api_t>,
     pub(crate) fdb: Option<sys::sai_fdb_api_t>,
+    stp: Option<sys::sai_stp_api_t>,
     hash: Option<sys::sai_hash_api_t>,
 }
 
@@ -84,6 +85,7 @@ impl Tables {
             Api::NextHopGroup => q!(self, lib, nhg, SAI_API_NEXT_HOP_GROUP),
             Api::Lag => q!(self, lib, lag, SAI_API_LAG),
             Api::Fdb => q!(self, lib, fdb, SAI_API_FDB),
+            Api::Stp => q!(self, lib, stp, SAI_API_STP),
             Api::Hash => q!(self, lib, hash, SAI_API_HASH),
         }
     }
@@ -188,12 +190,14 @@ impl Tables {
             sys::SAI_OBJECT_TYPE_LAG_MEMBER => self.lag.and_then(|a| a.set_lag_member_attribute),
             sys::SAI_OBJECT_TYPE_HASH => self.hash.and_then(|a| a.set_hash_attribute),
             sys::SAI_OBJECT_TYPE_VLAN => self.vlan.and_then(|a| a.set_vlan_attribute),
+            sys::SAI_OBJECT_TYPE_VLAN_MEMBER => self.vlan.and_then(|a| a.set_vlan_member_attribute),
             _ => return Slot::Missing,
         })
     }
 
     pub(crate) fn get(&self, t: sys::sai_object_type_t) -> Slot<GetFn> {
         slot(match t {
+            sys::SAI_OBJECT_TYPE_STP => self.stp.and_then(|a| a.get_stp_attribute),
             sys::SAI_OBJECT_TYPE_QOS_MAP => self.qos_map.and_then(|a| a.get_qos_map_attribute),
             sys::SAI_OBJECT_TYPE_SCHEDULER => self.scheduler.and_then(|a| a.get_scheduler_attribute),
             sys::SAI_OBJECT_TYPE_SCHEDULER_GROUP => self.sched_group.and_then(|a| a.get_scheduler_group_attribute),

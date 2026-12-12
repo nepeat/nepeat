@@ -20,7 +20,7 @@
 use crate::backend::{Backend, HwPort, Profile, Vid};
 use crate::error::{AttrError, Error, Result};
 use crate::model::{Bag, Bridge, BridgePort, Kept, Port, Switch, Vlan, VlanMember};
-use crate::oid::{BridgeId, BridgePortId, ObjectType, PortId, SwitchId, TypedId};
+use crate::oid::{BridgeId, BridgePortId, ObjectType, PortId, RawOid, SwitchId, TypedId};
 use crate::port::{self, PortQuirks, stub_value};
 use crate::store::Store;
 use crate::temp::{self, Publisher};
@@ -464,13 +464,17 @@ fn build_objects<B: Backend>(
     Ok((id, store, quirks_ok))
 }
 
+/// Queues, priority groups and scheduler groups share the fixed (port, index) layout.
+pub(crate) fn port_child_id(kind: ObjectType, hw: HwPort, index: u8) -> RawOid {
+    kind.id((u64::from(hw.0) << 8) | u64::from(index))
+}
+
 /// The queues, priority groups and scheduler groups of a front-panel port. Their ids carry the
 /// port and the index (the C++ layout `(hw << 8) | n`): one flat level, a scheduler group per
 /// queue with the port as its parent (C++ `qos_build_port`).
 fn build_port_queues(store: &mut Store, port: PortId, hw: HwPort) -> Result<()> {
-    let index_of = |n: u8| (u64::from(hw.0) << 8) | u64::from(n);
     for queue in 0..QUEUES_PER_PORT {
-        let group = ObjectType::SchedulerGroup.id(index_of(queue));
+        let group = port_child_id(ObjectType::SchedulerGroup, hw, queue);
         store.insert_bag_at(
             group,
             Bag {
@@ -484,7 +488,7 @@ fn build_port_queues(store: &mut Store, port: PortId, hw: HwPort) -> Result<()> 
             },
         )?;
         store.insert_bag_at(
-            ObjectType::Queue.id(index_of(queue)),
+            port_child_id(ObjectType::Queue, hw, queue),
             Bag {
                 object_type: ObjectType::Queue,
                 attrs: Kept::from([
@@ -501,7 +505,7 @@ fn build_port_queues(store: &mut Store, port: PortId, hw: HwPort) -> Result<()> 
     }
     for group in 0..IPGS_PER_PORT {
         store.insert_bag_at(
-            ObjectType::IngressPriorityGroup.id(index_of(group)),
+            port_child_id(ObjectType::IngressPriorityGroup, hw, group),
             Bag {
                 object_type: ObjectType::IngressPriorityGroup,
                 attrs: Kept::from([
