@@ -80,7 +80,22 @@ let
   # thinking.type + reasoning_effort). Models the coding plan rejects are left
   # out; a model new to the snapshot shows up without levels until added there.
   arkReasoning = builtins.fromJSON (builtins.readFile ./dsh/ark-reasoning.json);
+  arkModels = removeAttrs (builtins.fromJSON (builtins.readFile ./omp/ark-context.json)) arkReasoning.unavailable;
+  # OpenCode Go model lists (just update-opencode-go-models): pi-ai's bundled
+  # opencode-go route can't take uncatalogued models (its catalog mixes
+  # protocols), so gateway models newer than the catalog (glm-5.4, …) get the
+  # companion chat-completions route opencode-go-new.
+  opencodeGoModels = builtins.fromJSON (builtins.readFile ./dsh/opencode-go-models.json);
   managedRoutes = {
+    opencode-go-new = {
+      displayName = "OpenCode Go (new models)";
+      apiKeyEnv = "OPENCODE_API_KEY";
+      api = "openai-completions";
+      baseURL = "https://opencode.ai/inference/go/openai/v1";
+      # as pi-ai's catalog sets them for the opencode-go chat models
+      compat = { supportsStore = false; supportsDeveloperRole = false; supportsStrictMode = true; maxTokensField = "max_tokens"; };
+      models = opencodeGoModels.extra;
+    };
     volcengine-ark = {
       displayName = "Volcengine Ark";
       apiKeyEnv = "ARK_API_KEY";
@@ -90,7 +105,7 @@ let
       models = lib.mapAttrsToList
         (id: m: { inherit id; } // m
           // lib.optionalAttrs (arkReasoning.models ? ${id}) { inherit (arkReasoning.models.${id}) reasoningEfforts; })
-        (removeAttrs (builtins.fromJSON (builtins.readFile ./omp/ark-context.json)) arkReasoning.unavailable);
+        arkModels;
     };
   };
   managedRoutesFile = pkgs.writeText "dsh-managed-routes.json" (builtins.toJSON managedRoutes);
@@ -104,7 +119,18 @@ let
     exa = "https://mcp.exa.ai/mcp";
     context7 = "https://mcp.context7.com/mcp";
   };
+  # Routes a subagent may be started on (the spawn tool's provider/model
+  # fields; dsh-tui's standard preset already exposes them). dsh only allows
+  # the parent's own route unless this policy lists more.
+  subagentRoutes =
+    map (model: { provider = "opencode-go"; inherit model; }) opencodeGoModels.catalog
+    ++ map (m: { provider = "opencode-go-new"; model = m.id; }) opencodeGoModels.extra
+    ++ map (model: { provider = "dsh-opencode-go"; inherit model; }) opencodeGoModels.live
+    ++ map (model: { provider = "volcengine-ark"; inherit model; }) (builtins.attrNames arkModels);
+
   mcpPatch = pkgs.writeText "dsh-tui-mcp.yml" (builtins.toJSON [
+  # Cross-provider subagents: record the route list in each new top-level session.
+  { id = "dsh-tui-subagent-model-selection-settings"; config = { enabled = true; allowedModels = subagentRoutes; }; }
   # Shipped disabled: lets agents message/interrupt/wait on their subagents.
   { id = "tool-subagent-control"; disabled = false; }
   # dsh-opencode-go: run these chat-completions models as Responses over

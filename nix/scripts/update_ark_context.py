@@ -15,6 +15,8 @@ import urllib.request
 
 BASE_URL = "https://ark.cn-beijing.volces.com/api/coding/v3"
 DEFAULT_OUTPUT = Path(__file__).resolve().parents[1] / "module/omp/ark-context.json"
+DEFAULT_REASONING = Path(__file__).resolve().parents[1] / "module/dsh/ark-reasoning.json"
+LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"]
 
 
 def resolve_key():
@@ -95,8 +97,63 @@ def context_overrides(payload):
     return overrides, skipped
 
 
-def write_overrides(output, overrides):
-    rendered = json.dumps(overrides, indent=2, sort_keys=True) + "\n"
+def ark_chat(key, body):
+    """POST a tiny chat request; returns (ok, error message)."""
+    request = urllib.request.Request(
+        BASE_URL + "/chat/completions", data=json.dumps(body).encode(),
+        headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            json.load(response)
+        return True, ""
+    except urllib.error.HTTPError as error:
+        try:
+            message = json.load(error).get("error", {}).get("message", "")
+        except (ValueError, AttributeError):
+            message = ""
+        return False, str(message)[:200]
+
+
+def probe_reasoning(key, model_id):
+    """Thinking levels Ark accepts for one model, or None when the coding plan rejects it."""
+    base = {"model": model_id, "messages": [{"role": "user", "content": "Reply with ok."}], "max_tokens": 64}
+    off, message = ark_chat(key, {**base, "thinking": {"type": "disabled"}})
+    if not off and "coding plan" in message.lower():
+        return None
+    efforts = {"off": None} if off else {}
+    for level in LEVELS:
+        accepted, _ = ark_chat(key, {**base, "thinking": {"type": "enabled"}, "reasoning_effort": level})
+        if accepted:
+            efforts[level] = level
+    return efforts if any(level != "off" for level in efforts) else None
+
+
+def update_reasoning(key, overrides, path):
+    """Keep dsh/ark-reasoning.json in step with the listed models; probe new ones."""
+    document = json.loads(path.read_text()) if path.exists() else {"models": {}, "unavailable": []}
+    models, unavailable = document.setdefault("models", {}), set(document.get("unavailable", []))
+    listed = set(overrides)
+    dropped = sorted((set(models) | unavailable) - listed)
+    for model_id in dropped:
+        models.pop(model_id, None)
+        unavailable.discard(model_id)
+    added = []
+    for model_id in sorted(listed - set(models) - unavailable):
+        efforts = probe_reasoning(key, model_id)
+        if efforts is None:
+            unavailable.add(model_id)
+        else:
+            models[model_id] = {"reasoningEfforts": efforts, "source": "probe (update_ark_context.py)"}
+        added.append(model_id)
+    document["models"] = dict(sorted(models.items()))
+    document["unavailable"] = sorted(unavailable)
+    write_overrides(path, document, sort_keys=False)
+    return added, dropped
+
+
+def write_overrides(output, overrides, sort_keys=True):
+    rendered = json.dumps(overrides, indent=2, sort_keys=sort_keys) + "\n"
     if output.exists() and output.read_text() == rendered:
         return False
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -116,10 +173,13 @@ def write_overrides(output, overrides):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--reasoning", type=Path, default=DEFAULT_REASONING)
     args = parser.parse_args(argv)
     try:
-        overrides, skipped = context_overrides(fetch_models(resolve_key()))
+        key = resolve_key()
+        overrides, skipped = context_overrides(fetch_models(key))
         changed = write_overrides(args.output, overrides)
+        added, dropped = update_reasoning(key, overrides, args.reasoning)
     except urllib.error.HTTPError as error:
         # Error bodies can echo credentials. Do not log them.
         print(f"error: Ark model lookup returned HTTP {error.code}", file=sys.stderr)
@@ -132,6 +192,10 @@ def main(argv=None):
     print(f"{status}: {len(overrides)} context overrides in {args.output}")
     if skipped:
         print(f"skipped {skipped} chat model(s) without an advertised context window")
+    if added:
+        print(f"probed thinking levels for: {', '.join(added)} (see {args.reasoning})")
+    if dropped:
+        print(f"no longer listed, removed from {args.reasoning.name}: {', '.join(dropped)}")
     print("apply with your normal home-manager/NixOS rebuild, then restart omp")
     return 0
 

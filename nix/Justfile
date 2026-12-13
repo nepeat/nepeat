@@ -34,6 +34,10 @@ update-openviking:
 update-ark-context:
     python3 scripts/update_ark_context.py
 
+# Refresh the OpenCode Go model lists dsh uses (module/dsh/opencode-go-models.json).
+update-opencode-go-models:
+    python3 scripts/update_opencode_go_models.py
+
 # Recompute the vendored cargo/npm hashes in package/openviking.nix.
 refresh-openviking-hashes:
     #!/usr/bin/env bash
