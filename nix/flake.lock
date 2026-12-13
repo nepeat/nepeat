@@ -95,11 +95,11 @@
     "dsh-opencode-go-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1797142669,
-        "narHash": "sha256-/EN542Jg88vgZsd9CWMbEbJvIF0WNvYJWoYe24Q4zuo=",
+        "lastModified": 1797144239,
+        "narHash": "sha256-Sz7DweeYwPlbql4iWMUCtD6SACjt8X54SbxcJ8owAFs=",
         "owner": "nepeat",
         "repo": "dsh-opencode-go",
-        "rev": "313828799c7466c017140924b6239f62cfd544ae",
+        "rev": "27ecd5f34198a52c7b3821b2aae6b5d7ccb8d034",
         "type": "github"
       },
       "original": {
