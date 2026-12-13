@@ -100,9 +100,15 @@ let
   mcpPatch = pkgs.writeText "dsh-tui-mcp.yml" (builtins.toJSON [
   # Shipped disabled: lets agents message/interrupt/wait on their subagents.
   { id = "tool-subagent-control"; disabled = false; }
-  # dsh-opencode-go: run DeepSeek models as Responses over WebSocket (delta
-  # turns); a model or gateway that refuses falls back to chat completions.
-  { id = "opencode-go"; config = { transport = "auto"; websocketModels = [ "deepseek-*" ]; }; }
+  # dsh-opencode-go: run these chat-completions models as Responses over
+  # WebSocket (delta turns); a model or gateway that refuses falls back to chat
+  # completions. Each family passed a text and a tool-call round trip over WS
+  # on 2026-12-12 (scripts/probe-tools.ts in the fork). Messages/Gemini models
+  # also answer text over WS but stay off until thinking/tool replay is tested.
+  { id = "opencode-go"; config = {
+      transport = "auto";
+      websocketModels = [ "deepseek-*" "glm-*" "kimi-*" "mimo-*" "hy4*" "minimax-m3.1-*" "minimax-m4*" "step-*" "longcat-*" ];
+    }; }
   {
     insert = lib.mapAttrsToList (name: url: {
       id = "mcp-${name}";
