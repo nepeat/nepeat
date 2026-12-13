@@ -1,8 +1,11 @@
 # Prints one model provider's API key, resolved at request time and never
 # while evaluating or building Nix: an env file or the environment first, then
 # Vault/OpenBao. Shared by the OMP and DSH modules.
-{ writeShellApplication, openbao }:
+{ callPackage, writeShellApplication, openbao }:
 
+let
+  vault = callPackage ./vault { };
+in
 writeShellApplication {
   name = "agent-provider-key";
   runtimeInputs = [ openbao ];
@@ -40,9 +43,10 @@ writeShellApplication {
       printf '%s\n' "$key"
     else
       # OMP gives command-backed keys ten seconds; fail within that window.
-      # Match nixos/module/vault-agent.nix; the shell's VAULT_ADDR still
-      # points at an old proxy. Keep this override local to the key lookup.
-      export VAULT_ADDR="''${AGENT_VAULT_ADDR:-''${OMP_VAULT_ADDR:-http://10.65.67.27:8201}}"
+      # The address and pinned certs come from package/vault; AGENT_VAULT_ADDR /
+      # OMP_VAULT_ADDR still override the address.
+      export VAULT_ADDR="''${AGENT_VAULT_ADDR:-''${OMP_VAULT_ADDR:-${vault.address}}}"
+      export VAULT_CACERT="''${VAULT_CACERT:-${vault.caBundle}}"
       export VAULT_CLIENT_TIMEOUT=5s VAULT_MAX_RETRIES=0
       bao kv get -mount=secret -field=key "$secret"
     fi

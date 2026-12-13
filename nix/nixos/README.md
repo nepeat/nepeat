@@ -108,9 +108,10 @@ and `OPENROUTER_API_KEY` / `OPENROUTER_KEY`, plus `ARK_API_KEY`, including the
 vault-agent environment when present (`/run/secrets/opencode.env` and
 `/run/secrets/ark.env`), or from the existing
 `infra/ai/{opencode,openrouter,volcengine_ark}` Vault paths
-using the current `bao` login. That lookup uses the machine Vault address
-`http://10.65.67.27:8201` (override with `OMP_VAULT_ADDR`), bypassing the shell's
-old proxy address. Keys never enter the Nix store. Vault must be reachable and
+using the current `bao` login. That lookup uses the Vault address and pinned
+certificates from `package/vault` (sea1-vault-0, `https://10.3.2.24:8200`; override
+the address with `OMP_VAULT_ADDR`), the same values the shell's `VAULT_ADDR` /
+`VAULT_CACERT` carry. Keys never enter the Nix store. Vault must be reachable and
 the login valid when using that fallback. Other hosts keep OpenCode.
 
 Codex's mutable `~/.codex/config.toml` is patched on home-manager activation to

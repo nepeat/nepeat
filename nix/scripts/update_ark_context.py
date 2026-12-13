@@ -37,7 +37,8 @@ def resolve_key():
 
     env = dict(
         os.environ,
-        VAULT_ADDR=os.environ.get("OMP_VAULT_ADDR", "http://10.65.67.27:8201"),
+        # package/vault: the shell's VAULT_ADDR/VAULT_CACERT point at the current cluster.
+        VAULT_ADDR=os.environ.get("OMP_VAULT_ADDR") or os.environ.get("VAULT_ADDR") or "https://10.3.2.24:8200",
         VAULT_CLIENT_TIMEOUT="5s",
         VAULT_MAX_RETRIES="0",
     )

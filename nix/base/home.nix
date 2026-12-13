@@ -45,9 +45,11 @@
   programs.htop.enable = true;
   programs.htop.settings.show_program_path = true;
 
-  home.sessionVariables = lib.optionalAttrs (config.home.username != "byteide") {
-    VAULT_ADDR = "https://vault-proxy.catgirls.dev:8200";
-  };
+  home.sessionVariables = lib.optionalAttrs (config.home.username != "byteide") (
+    let vault = pkgs.callPackage ../package/vault { }; in {
+      VAULT_ADDR = vault.address;
+      VAULT_CACERT = "${vault.caBundle}";
+    });
 
   home.packages = with pkgs; [
     # Some basics
