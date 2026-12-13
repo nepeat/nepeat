@@ -92,6 +92,23 @@
         "type": "github"
       }
     },
+    "dsh-opencode-go-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797140618,
+        "narHash": "sha256-u05gOtaswoUWXVhPOMuzNp3pRn85Q9VGRywhW+n9BwU=",
+        "owner": "nepeat",
+        "repo": "dsh-opencode-go",
+        "rev": "0f07177e2a54166a640ada630afb5ae534347573",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nepeat",
+        "ref": "feat/websocket",
+        "repo": "dsh-opencode-go",
+        "type": "github"
+      }
+    },
     "dsh-tui-src": {
       "flake": false,
       "locked": {
@@ -649,6 +666,7 @@
       "inputs": {
         "darwin": "darwin",
         "disko": "disko",
+        "dsh-opencode-go-src": "dsh-opencode-go-src",
         "dsh-tui-src": "dsh-tui-src",
         "home-manager": "home-manager",
         "lix": "lix",

@@ -12,6 +12,8 @@
 #   - OpenCode Go (catalog route opencode-go), default model DeepSeek V4 Pro;
 #     the key comes from agent-provider-key, or /provider inside the TUI
 #   - Volcengine Ark as a Nix-owned volcengine-ark route (managedRoutes)
+#   - dsh-opencode-go (our fork, Responses over WebSocket) as provider
+#     "DSH OpenCode Go"; DeepSeek models try WebSocket first (mcpPatch)
 #   - MCP servers exa (web search) and context7 (docs), via --patch (mcpPatch)
 #   - @openviking/dsh-memory-plugin: recall, capture and the OpenViking MCP
 #     tools against ~/.openviking/ovcli.conf (setup-openviking-config)
@@ -45,6 +47,10 @@ let
   memoryPlugin = "@openviking/dsh-memory-plugin";
   memoryVersion = "1.0.1"; # dsh peers >=0.1.7-rc.2 <1.0.0
   ovStatus = ../package/dsh-tui-ov-status;
+  # Our dsh-opencode-go fork (flake input dsh-opencode-go-src): the OpenCode Go
+  # provider "DSH OpenCode Go" with Responses over WebSocket.
+  opencodeGo = pkgs.callPackage ../package/dsh-opencode-go.nix { src = inputs.dsh-opencode-go-src; };
+  opencodeGoTarball = "${opencodeGo}/dsh-opencode-go.tgz";
 
   # dsh-TUI's /settings values (~/.dsh-tui/settings.json .values), applied
   # on every launch. Companion skin: the whale girl (on the DeepSeek brand
@@ -94,6 +100,9 @@ let
   mcpPatch = pkgs.writeText "dsh-tui-mcp.yml" (builtins.toJSON [
   # Shipped disabled: lets agents message/interrupt/wait on their subagents.
   { id = "tool-subagent-control"; disabled = false; }
+  # dsh-opencode-go: run DeepSeek models as Responses over WebSocket (delta
+  # turns); a model or gateway that refuses falls back to chat completions.
+  { id = "opencode-go"; config = { transport = "auto"; websocketModels = [ "deepseek-*" ]; }; }
   {
     insert = lib.mapAttrsToList (name: url: {
       id = "mcp-${name}";
@@ -148,6 +157,12 @@ let
       pin ${hookProtocol} ${hooksVersion} ${hookProtocol}@${hooksVersion} || true
       pin ${hooksPackage} ${hooksVersion} ${hooksPackage}@${hooksVersion} \
         || echo "dsh-tui: could not add ${hooksPackage}; Orca's hooks entry will fail to load" >&2
+      case "$(have dsh-opencode-go)" in
+        *${opencodeGoTarball}) ;;
+        *) echo "dsh-tui: adding dsh-opencode-go (fork, ${opencodeGo.version}) to the ${profile} profile…" >&2
+           dsh plugin --profile ${profile} add ${opencodeGoTarball} >&2 \
+             || echo "dsh-tui: could not add dsh-opencode-go" >&2 ;;
+      esac
       case "$(have dsh-tui-ov-status)" in
         *${ovStatus}) ;;
         *) dsh plugin --profile ${profile} add ${ovStatus} >&2 \

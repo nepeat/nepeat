@@ -51,6 +51,12 @@
       flake = false;
     };
 
+    # Our dsh-opencode-go fork with Responses over WebSocket (module/dsh.nix).
+    dsh-opencode-go-src = {
+      url = "github:nepeat/dsh-opencode-go/feat/websocket";
+      flake = false;
+    };
+
     nix-index-database.url = "github:nix-community/nix-index-database";
     nix-index-database.inputs.nixpkgs.follows = "nixpkgs";
 
