@@ -87,12 +87,26 @@ let
   # protocols), so gateway models newer than the catalog (glm-5.4, …) get the
   # companion chat-completions route opencode-go-new.
   opencodeGoModels = builtins.fromJSON (builtins.readFile ./dsh/opencode-go-models.json);
-  openrouterModels = (builtins.fromJSON (builtins.readFile ./dsh/openrouter-models.json)).models;
+  # OpenRouter model lists (just update-openrouter-models): like opencode-go,
+  # its catalog route can't take models newer than dsh's bundled catalog, so
+  # those (amazon/ergo-1.0, …) get the companion route openrouter-new.
+  openrouterLists = builtins.fromJSON (builtins.readFile ./dsh/openrouter-models.json);
+  openrouterModels = openrouterLists.models;
   managedRoutes = {
     # OpenRouter: a catalog route (dsh's bundled pi-ai supplies endpoints,
     # protocols and models); only the key reference is ours.
     openrouter = { apiKeyEnv = "OPENROUTER_API_KEY"; };
-    opencode-go-new = {
+    # null (dropped from the profile) while the bundled catalog covers everything
+    openrouter-new = if openrouterLists.extra == [ ] then null else {
+      displayName = "OpenRouter (new models)";
+      apiKeyEnv = "OPENROUTER_API_KEY";
+      api = "openai-completions";
+      baseURL = "https://openrouter.ai/api/v1";
+      # as pi-ai's catalog sets them for OpenRouter chat models
+      compat = { thinkingFormat = "openrouter"; supportsDeveloperRole = false; supportsStrictMode = true; };
+      models = openrouterLists.extra;
+    };
+    opencode-go-new = if opencodeGoModels.extra == [ ] then null else {
       displayName = "OpenCode Go (new models)";
       apiKeyEnv = "OPENCODE_API_KEY";
       api = "openai-completions";
@@ -132,7 +146,8 @@ let
     ++ map (m: { provider = "opencode-go-new"; model = m.id; }) opencodeGoModels.extra
     ++ map (model: { provider = "dsh-opencode-go"; inherit model; }) opencodeGoModels.live
     ++ map (model: { provider = "volcengine-ark"; inherit model; }) (builtins.attrNames arkModels)
-    ++ map (model: { provider = "openrouter"; inherit model; }) openrouterModels;
+    ++ map (model: { provider = "openrouter"; inherit model; }) openrouterModels
+    ++ map (m: { provider = "openrouter-new"; model = m.id; }) openrouterLists.extra;
 
   mcpPatch = pkgs.writeText "dsh-tui-mcp.yml" (builtins.toJSON [
   # Cross-provider subagents: record the route list in each new top-level session.

@@ -6,7 +6,8 @@ in the file, comments and `!!js` tags included, is left as it is: dsh's own
 Settings pages write this file too.
 
 Routes in the optional <managed routes JSON> are owned by Nix: each launch
-writes them over whatever the file holds under the same key.
+writes them over whatever the file holds under the same key, and a route given
+as null is removed.
 
 usage: dsh-seed-profile <cordis.patch.yml> <provider> <apiKeyEnv> <model> [managed routes JSON]
 """
@@ -52,7 +53,11 @@ if provider not in providers:
     changed = True
 
 for name, route in managed.items():
-    if providers.get(name) != route:
+    if route is None:
+        if name in providers:
+            del providers[name]
+            changed = True
+    elif providers.get(name) != route:
         providers[name] = route
         changed = True
 

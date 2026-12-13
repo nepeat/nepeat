@@ -112,11 +112,11 @@
     "dsh-tui-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1797094575,
-        "narHash": "sha256-OT8eogqLBYw7plezw0ESXh9zGljopgVMwP15MjA+59w=",
+        "lastModified": 1797169275,
+        "narHash": "sha256-/gPrxoNW9zaFSUhPZh+VkDhWn6xUeUNfeQdAsMTW2Jw=",
         "owner": "ccch1mneyyy",
         "repo": "dsh-TUI",
-        "rev": "b978f8ba76a21766f8c32f35beee43bcbbe88e5b",
+        "rev": "3c94e1d92ef5f10190d27b93fb4bd2dc6665e811",
         "type": "github"
       },
       "original": {
@@ -343,11 +343,11 @@
         "systems": "systems_2"
       },
       "locked": {
-        "lastModified": 1797070823,
-        "narHash": "sha256-/B+y7dI1eHfbuZ7MEiYqpQCgeBhGR4QiaCD9+ceXsrM=",
+        "lastModified": 1797151152,
+        "narHash": "sha256-UImoV5FV4aukterQMq4jKYE2kC90qw8UqGq39qScArc=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "58a16a31ac76f5b75393c8351f836236ea570650",
+        "rev": "74eb504725e496cc94f6b8d9092ec09bda4a009e",
         "type": "github"
       },
       "original": {
