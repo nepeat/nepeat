@@ -11,14 +11,8 @@
   "deepseek-v4-flash-ga-260731": {
     "contextWindow": 1048576
   },
-  "deepseek-v4-pro-260425": {
-    "contextWindow": 1048576
-  },
   "deepseek-v4-pro-ga-260813": {
     "contextWindow": 1048576
-  },
-  "doubao-seed-2-0-code-preview-260215": {
-    "contextWindow": 262144
   },
   "doubao-seed-2-0-lite-260428": {
     "contextWindow": 262144
@@ -57,6 +51,9 @@
     "contextWindow": 1048576
   },
   "glm-5-3-flash-260828": {
+    "contextWindow": 1048576
+  },
+  "glm-5-4-261123": {
     "contextWindow": 1048576
   },
   "kimi-k3-1-pro-261024": {
