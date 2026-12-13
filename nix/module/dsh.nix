@@ -75,15 +75,22 @@ let
 
   # Volcengine Ark (coding plan), the same endpoint and key helper as OMP.
   # Not in dsh's pi-ai catalog, so it's a hand-declared route with explicit
-  # models; context windows come from OMP's snapshot (just update-ark-context).
+  # models; context windows come from OMP's snapshot (just update-ark-context),
+  # thinking levels from dsh/ark-reasoning.json (Ark's DeepSeek-style
+  # thinking.type + reasoning_effort). Models the coding plan rejects are left
+  # out; a model new to the snapshot shows up without levels until added there.
+  arkReasoning = builtins.fromJSON (builtins.readFile ./dsh/ark-reasoning.json);
   managedRoutes = {
     volcengine-ark = {
       displayName = "Volcengine Ark";
       apiKeyEnv = "ARK_API_KEY";
       api = "openai-completions";
       baseURL = "https://ark.cn-beijing.volces.com/api/coding/v3";
-      models = lib.mapAttrsToList (id: m: { inherit id; } // m)
-        (builtins.fromJSON (builtins.readFile ./omp/ark-context.json));
+      compat = { thinkingFormat = "deepseek"; supportsReasoningEffort = true; };
+      models = lib.mapAttrsToList
+        (id: m: { inherit id; } // m
+          // lib.optionalAttrs (arkReasoning.models ? ${id}) { inherit (arkReasoning.models.${id}) reasoningEfforts; })
+        (removeAttrs (builtins.fromJSON (builtins.readFile ./omp/ark-context.json)) arkReasoning.unavailable);
     };
   };
   managedRoutesFile = pkgs.writeText "dsh-managed-routes.json" (builtins.toJSON managedRoutes);

@@ -1,0 +1,184 @@
+{
+  "//": "Thinking levels for the volcengine-ark coding-plan route (module/dsh.nix). Levels from dsh-volcengine-plugin 0.8.5 plan-models.json where it covers a model, otherwise from a live probe of /api/coding/v3 (thinking.type enabled + reasoning_effort) on 2026-12-13; \"off\": null means thinking may be disabled. unavailable: listed by /models but rejected by the coding plan.",
+  "unavailable": [
+    "doubao-seed-2-0-lite-260428",
+    "doubao-seed-character-251128",
+    "doubao-seed-character-260628",
+    "glm-4-5-air-20250728",
+    "qwen2-5-72b-20240919",
+    "qwen3-0-6b-20250429",
+    "qwen3-14b-20250429",
+    "qwen3-32b-20250429",
+    "qwen3-8b-20250429"
+  ],
+  "models": {
+    "deepseek-v4-1-flash-260910": {
+      "reasoningEfforts": {
+        "off": null,
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "source": "dsh-volcengine-plugin 0.8.5"
+    },
+    "deepseek-v4-1-flash-261017": {
+      "reasoningEfforts": {
+        "off": null,
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "source": "dsh-volcengine-plugin 0.8.5"
+    },
+    "deepseek-v4-1-flash-economy-261017": {
+      "reasoningEfforts": {
+        "off": null,
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "source": "dsh-volcengine-plugin 0.8.5"
+    },
+    "deepseek-v4-flash-ga-260731": {
+      "reasoningEfforts": {
+        "off": null,
+        "minimal": "minimal",
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "source": "dsh-volcengine-plugin 0.8.5"
+    },
+    "deepseek-v4-pro-ga-260813": {
+      "reasoningEfforts": {
+        "off": null,
+        "minimal": "minimal",
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "source": "dsh-volcengine-plugin 0.8.5"
+    },
+    "doubao-seed-2-0-mini-260428": {
+      "reasoningEfforts": {
+        "off": null,
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      },
+      "source": "dsh-volcengine-plugin 0.8.5"
+    },
+    "doubao-seed-2-0-pro-260215": {
+      "reasoningEfforts": {
+        "off": null,
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "source": "probe 2026-12-13"
+    },
+    "doubao-seed-2-1-lite-260915": {
+      "reasoningEfforts": {
+        "off": null,
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      },
+      "source": "dsh-volcengine-plugin 0.8.5"
+    },
+    "doubao-seed-2-1-pro-260628": {
+      "reasoningEfforts": {
+        "off": null,
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "source": "probe 2026-12-13"
+    },
+    "doubao-seed-2-1-pro-260915": {
+      "reasoningEfforts": {
+        "off": null,
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      },
+      "source": "dsh-volcengine-plugin 0.8.5"
+    },
+    "doubao-seed-2-1-turbo-260628": {
+      "reasoningEfforts": {
+        "off": null,
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      },
+      "source": "dsh-volcengine-plugin 0.8.5"
+    },
+    "doubao-seed-evolving": {
+      "reasoningEfforts": {
+        "off": null,
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "source": "probe 2026-12-13"
+    },
+    "glm-5-2-260617": {
+      "reasoningEfforts": {
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "source": "probe 2026-12-13"
+    },
+    "glm-5-3-flash-260828": {
+      "reasoningEfforts": {
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "source": "probe 2026-12-13"
+    },
+    "glm-5-4-261123": {
+      "reasoningEfforts": {
+        "off": null,
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "source": "probe 2026-12-13"
+    },
+    "kimi-k3-1-pro-261024": {
+      "reasoningEfforts": {
+        "off": null,
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "source": "probe 2026-12-13"
+    }
+  }
+}
