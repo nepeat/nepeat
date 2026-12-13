@@ -11,7 +11,8 @@
 # drifted, then seeds the profile's user patch:
 #   - OpenCode Go (catalog route opencode-go), default model DeepSeek V4 Pro;
 #     the key comes from agent-provider-key, or /provider inside the TUI
-#   - Volcengine Ark as a Nix-owned volcengine-ark route (managedRoutes)
+#   - Volcengine Ark as a Nix-owned volcengine-ark route, OpenRouter as a
+#     catalog route with its key (managedRoutes)
 #   - dsh-opencode-go (our fork, Responses over WebSocket) as provider
 #     "DSH OpenCode Go"; DeepSeek models try WebSocket first (mcpPatch)
 #   - MCP servers exa (web search) and context7 (docs), via --patch (mcpPatch)
@@ -86,7 +87,11 @@ let
   # protocols), so gateway models newer than the catalog (glm-5.4, …) get the
   # companion chat-completions route opencode-go-new.
   opencodeGoModels = builtins.fromJSON (builtins.readFile ./dsh/opencode-go-models.json);
+  openrouterModels = (builtins.fromJSON (builtins.readFile ./dsh/openrouter-models.json)).models;
   managedRoutes = {
+    # OpenRouter: a catalog route (dsh's bundled pi-ai supplies endpoints,
+    # protocols and models); only the key reference is ours.
+    openrouter = { apiKeyEnv = "OPENROUTER_API_KEY"; };
     opencode-go-new = {
       displayName = "OpenCode Go (new models)";
       apiKeyEnv = "OPENCODE_API_KEY";
@@ -126,7 +131,8 @@ let
     map (model: { provider = "opencode-go"; inherit model; }) opencodeGoModels.catalog
     ++ map (m: { provider = "opencode-go-new"; model = m.id; }) opencodeGoModels.extra
     ++ map (model: { provider = "dsh-opencode-go"; inherit model; }) opencodeGoModels.live
-    ++ map (model: { provider = "volcengine-ark"; inherit model; }) (builtins.attrNames arkModels);
+    ++ map (model: { provider = "volcengine-ark"; inherit model; }) (builtins.attrNames arkModels)
+    ++ map (model: { provider = "openrouter"; inherit model; }) openrouterModels;
 
   mcpPatch = pkgs.writeText "dsh-tui-mcp.yml" (builtins.toJSON [
   # Cross-provider subagents: record the route list in each new top-level session.
@@ -244,6 +250,15 @@ let
         else
           unset OPENCODE_API_KEY
           echo "dsh-tui: no OpenCode Go key from agent-provider-key (OpenBao logged in?); use /provider or a saved key" >&2
+        fi
+      fi
+
+      if [ -z "''${OPENROUTER_API_KEY:-}" ]; then
+        if OPENROUTER_API_KEY="$(agent-provider-key openrouter 2>/dev/null)"; then
+          export OPENROUTER_API_KEY
+        else
+          unset OPENROUTER_API_KEY
+          echo "dsh-tui: no OpenRouter key from agent-provider-key; the openrouter route will fail" >&2
         fi
       fi
 
