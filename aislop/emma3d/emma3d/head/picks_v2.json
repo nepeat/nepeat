@@ -1,0 +1,72 @@
+{
+ "p24": {
+  "file": "IMG_0011.JPG",
+  "box": [
+   0.24,
+   0.04,
+   0.8,
+   0.52
+  ],
+  "view": "front, standing, tight head crop"
+ },
+ "p44": {
+  "file": "IMG_3247.jpg",
+  "box": [
+   0.12,
+   0.02,
+   0.72,
+   0.5
+  ],
+  "view": "front, slightly from above, tight head crop"
+ },
+ "p12": {
+  "file": "IMG_3140.jpg",
+  "box": [
+   0.07,
+   0,
+   0.8,
+   0.53
+  ],
+  "view": "front, close, slightly from below, tight head crop"
+ },
+ "p43": {
+  "file": "PXL_20220323_022044019.MP.jpg",
+  "box": [
+   0.3,
+   0.2,
+   0.8,
+   0.62
+  ],
+  "view": "three-quarter, face turned to image right (her left side), tight head crop"
+ },
+ "p49": {
+  "file": "IMG_0967.JPG",
+  "box": [
+   0.21,
+   0.04,
+   0.68,
+   0.46
+  ],
+  "view": "three-quarter/near profile, face to image left, tight head crop"
+ },
+ "p27": {
+  "file": "PXL_20210517_133737843.jpg",
+  "box": [
+   0.17,
+   0.02,
+   0.82,
+   0.42
+  ],
+  "view": "from above, looking up, tight head crop"
+ },
+ "p9": {
+  "file": "IMG_3082.JPG",
+  "box": [
+   0.28,
+   0.07,
+   0.82,
+   0.75
+  ],
+  "view": "front-ish, slight turn, tight head crop"
+ }
+}

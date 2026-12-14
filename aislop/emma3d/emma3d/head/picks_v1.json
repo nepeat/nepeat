@@ -1,0 +1,112 @@
+{
+ "p9": {
+  "file": "IMG_3082.JPG",
+  "box": [
+   0.22,
+   0.05,
+   0.88,
+   0.9
+  ],
+  "view": "front-ish, slight turn"
+ },
+ "p12": {
+  "file": "IMG_3140.jpg",
+  "box": [
+   0.05,
+   0,
+   0.85,
+   0.7
+  ],
+  "view": "front, close, slightly from below"
+ },
+ "p21": {
+  "file": "IMG_9669.JPG",
+  "box": [
+   0.12,
+   0.08,
+   0.72,
+   0.7
+  ],
+  "view": "front, level, lying"
+ },
+ "p24": {
+  "file": "IMG_0011.JPG",
+  "box": [
+   0.15,
+   0.02,
+   0.85,
+   0.62
+  ],
+  "view": "front, standing"
+ },
+ "p27": {
+  "file": "PXL_20210517_133737843.jpg",
+  "box": [
+   0.15,
+   0.02,
+   0.82,
+   0.55
+  ],
+  "view": "from above, looking up"
+ },
+ "p30": {
+  "file": "IMG_2402.jpg",
+  "box": [
+   0.15,
+   0.3,
+   0.75,
+   0.82
+  ],
+  "view": "from slightly above, lying"
+ },
+ "p43": {
+  "file": "PXL_20220323_022044019.MP.jpg",
+  "box": [
+   0.28,
+   0.2,
+   0.85,
+   0.72
+  ],
+  "view": "three-quarter, face turned to image right (her left side)"
+ },
+ "p44": {
+  "file": "IMG_3247.jpg",
+  "box": [
+   0.1,
+   0.02,
+   0.75,
+   0.62
+  ],
+  "view": "front, slightly from above"
+ },
+ "p48": {
+  "file": "IMG_0968.jpg",
+  "box": [
+   0.2,
+   0.03,
+   0.75,
+   0.55
+  ],
+  "view": "three-quarter, face turned to image left (her right side)"
+ },
+ "p49": {
+  "file": "IMG_0967.JPG",
+  "box": [
+   0.18,
+   0.04,
+   0.72,
+   0.58
+  ],
+  "view": "three-quarter/near profile, face to image left"
+ },
+ "p59": {
+  "file": "IMG_3972.JPG",
+  "box": [
+   0.03,
+   0.03,
+   0.62,
+   0.82
+  ],
+  "view": "front-left, lying"
+ }
+}
