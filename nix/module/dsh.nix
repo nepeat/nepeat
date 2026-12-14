@@ -23,6 +23,8 @@
 #     and every profile then has to be able to import it
 #   - dsh-tui-ov-status (../package/dsh-tui-ov-status): the shared statusline's
 #     OpenViking segment as dsh-TUI footer fields
+#   - dsh-quota-retry (../package/dsh-quota-retry): waits out a provider's
+#     usage quota and retries the step; on for volcengine-ark (mcpPatch)
 # applies tuiSettings (skin, status bar, display) to ~/.dsh-tui/settings.json,
 # and marks its first-run onboarding done (~/.dsh-tui/onboarding.json).
 #
@@ -77,6 +79,7 @@ let
   memoryPlugin = "@openviking/dsh-memory-plugin";
   memoryVersion = "1.0.1"; # dsh peers >=0.1.7-rc.2 <1.0.0
   ovStatus = ../package/dsh-tui-ov-status;
+  quotaRetry = ../package/dsh-quota-retry;
   # Our dsh-opencode-go fork (flake input dsh-opencode-go-src): the OpenCode Go
   # provider "DSH OpenCode Go" with Responses over WebSocket.
   opencodeGo = pkgs.callPackage ../package/dsh-opencode-go.nix { src = inputs.dsh-opencode-go-src; };
@@ -183,6 +186,17 @@ let
   { id = "dsh-tui-subagent-model-selection-settings"; config = { enabled = true; allowedModels = subagentRoutes; }; }
   # Shipped disabled: lets agents message/interrupt/wait on their subagents.
   { id = "tool-subagent-control"; disabled = false; }
+  # dsh-quota-retry: the Ark coding plan's rolling 5-hour quota answers 429
+  # "You have exceeded the 5-hour usage quota. It will reset at <time>"
+  # (param=AccountQuotaExceeded), which dsh files as RATE_LIMIT and gives up on
+  # after five quick retries. Wait for the stated reset (+1 min), then retry
+  # the step; a reset more than 6 h out (weekly/monthly quota) still fails.
+  { id = "quota-retry"; config.providers.volcengine-ark = {
+      match = "AccountQuotaExceeded|usage quota";
+      fallbackDelayMs = 30 * 60 * 1000;
+      slackMs = 60 * 1000;
+      maxDelayMs = 6 * 3600 * 1000;
+    }; }
   # dsh-opencode-go: run these chat-completions models as Responses over
   # WebSocket (delta turns); a model or gateway that refuses falls back to chat
   # completions. Each family passed a text and a tool-call round trip over WS
@@ -271,6 +285,11 @@ let
         *${ovStatus}) ;;
         *) dsh plugin --profile ${profile} add ${ovStatus} >&2 \
              || echo "dsh-tui: could not add the OpenViking footer fields" >&2 ;;
+      esac
+      case "$(have dsh-quota-retry)" in
+        *${quotaRetry}) ;;
+        *) dsh plugin --profile ${profile} add ${quotaRetry} >&2 \
+             || echo "dsh-tui: could not add dsh-quota-retry; quota rejections end the turn" >&2 ;;
       esac
 
       dsh-seed-profile "$dir/cordis.patch.yml" ${provider} OPENCODE_API_KEY ${defaultModel} ${managedRoutesFile}
