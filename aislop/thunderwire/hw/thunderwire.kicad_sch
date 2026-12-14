@@ -6,11 +6,11 @@
 	(paper "A4")
 	(title_block
 		(title "thunderwire: Thunderbolt 3/4 to FireWire 800 adapter")
-		(rev "A")
+		(rev "B")
 		(company "look at my cat at emma.pet")
 	)
 	(lib_symbols)
-	(text "USB-C (TB3/TB4/USB4)  ->  ASM2464PD  ->  PCIe x1  ->  XIO2213B  ->  1394b 9-pin bilingual\n5 V bus power  ->  3V3 / 1V9 / 1V05   +   FW_EN-gated 1V5 / 3V3_FW / 1V8 / 11.9 V cable power"
+	(text "USB-C (TB3/TB4/USB4)  ->  ASM2464PD  ->  PCIe x1  ->  FW643E-2  ->  1394b 9-pin bilingual\n5 V bus power  ->  3V3 / 1V9 / 1V05   +   FW_EN-gated 1V0 / 3V3_FW / 11.9 V cable power"
 		(exclude_from_sim no)
 		(at 25.4 38.1 0)
 		(effects
@@ -89,7 +89,7 @@
 		(stroke (width 0.1524) (type solid))
 		(fill (color 0 0 0 0))
 		(uuid "e436f94d-dceb-5a9a-ab26-b5e1f1cd7876")
-		(property "Sheetname" "XIO2213B PCIe to 1394b OHCI + PHY"
+		(property "Sheetname" "FW643E-2 PCIe to 1394b OHCI + PHY"
 			(at 203.2 60.26 0)
 			(effects
 				(font (size 1.27 1.27))

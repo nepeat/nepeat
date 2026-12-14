@@ -224,9 +224,9 @@ def board_models():
     utongue = box(-3.35, ur + 2.4, 1.28, 3.35, uf - 0.6, 1.98)
     uback = box(-4.1, ur + 0.1, 0.25, 4.1, ur + 2.5, 3.0)
     model("USBC_Receptacle", [(us.cut(ucav), metal, 0.8), (utongue, lcp, 0.1), (uback, lcp, 0.1)])
-    # XIO2213B ZAY: 12x12x1.4 moulded BGA
-    body = rbox(-6, -6, 0.3, 6, 6, 1.4, 0.3)
-    model("XIO2213B_ZAY", [(body, black, 0.3), (cyl(-5.0, -5.0, 1.4, 1.42, 0.35), (0.5, 0.5, 0.5), 0.1)])
+    # FW643E-2: 7x7 mm moulded BGA.  No package drawing is public: 1.2 mm is the usual height of a 0.5 mm pitch part
+    body = rbox(-3.5, -3.5, 0.2, 3.5, 3.5, 1.2, 0.2)
+    model("FW643E_BGA127", [(body, black, 0.3), (cyl(-2.9, -2.9, 1.2, 1.22, 0.25), (0.5, 0.5, 0.5), 0.1)])
     # 1394b 9-pin bilingual receptacle (YWF PI4FW-R22B-003): shell 11.1 x 10.4 x 8.5, opening 7.65 x 4.5
     yb, yf = -(10.42 - 0.85), 0.83               # rear / front of the shell in footprint y
     shell = box(-5.55, yb, 0.0, 5.55, yf, 8.2)
@@ -247,8 +247,6 @@ def board_models():
     model("X1SON_DPY_1.0x0.6", [(box(-0.5, -0.3, 0.02, 0.5, 0.3, 0.4), black, 0.3)])
     model("X2SON_DQL_1.4x2.0", [(box(-0.7, -1.0, 0.02, 0.7, 1.0, 0.4), black, 0.3)])
     model("VQFN_RNR_2.5x2.0", [(box(-1.25, -1.0, 0.02, 1.25, 1.0, 0.9), black, 0.3)])
-    model("OSC_3.2x2.5", [(box(-1.6, -1.25, 0.02, 1.6, 1.25, 0.85), (0.72, 0.66, 0.5), 0.2),
-                          (box(-1.45, -1.1, 0.85, 1.45, 1.1, 1.2), metal, 0.8)])
 
 
 def props():

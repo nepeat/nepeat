@@ -39,35 +39,31 @@ def _asm():
                        ("Ground", d_l, d_r), ("No connect", e_l, e_r)])
 
 
-def _xio():
-    balls = load_balls("xio2213_zay_balls.json")
+def _lsi():
+    balls = load_balls("fw643e_balls.json")
     by = OrderedDict()
     for b in balls:
         by.setdefault(b["name"], []).append(b["ball"])
     sig = lambda n: [(n, x, "passive") for x in by[n]]
     pwr = lambda n: [(n, x, "power_in") for x in by[n]]
-    a_l = sum((sig(n) for n in ["RXP", "RXN", "TXP", "TXN", "REFCLKP", "REFCLKN", "PERST", "CLKREQ", "REFCLK_SEL",
-                                "REF0_PCIE", "REF1_PCIE", "GRST", "SCL", "SDA", "OHCI_PME"] +
-               [f"GPIO{i}" for i in range(8)]), [])
-    a_r = sum((sig(n) for n in ["XI", "PHY_RESET", "BMODE", "TESTM", "VREG_PD", "SE", "SM", "PD", "PC0", "PC1", "PC2",
-                                "DS0", "DS1", "CNA", "CPS", "CYCLEOUT", "R0", "R1"]), [])
-    b_l = sum((sig(n) for n in ["PCLK_L", "PCLK_P", "LCLK_L", "LCLK_P", "LPS_L", "LPS_P", "PINT_L", "PINT_P",
-                                "LREQ_L", "LREQ_P", "LINKON_L", "LKON_DS2", "CTL0", "CTL1"] +
-               [f"D{i}" for i in range(8)]), [])
+    a_l = sum((sig(n) for n in ["PCIE_RXD0P", "PCIE_RXD0N", "PCIE_TXD0P", "PCIE_TXD0N", "REFCLKP", "REFCLKN", "PERST#",
+                                "CLKREQN", "WAKE#", "FW_RESET#", "SCL", "SDA", "XI", "XO"]), [])
+    a_r = sum((sig(n) for n in ["REGCTL", "VAUX_DETECT", "VAUX_DISABLE", "OCR_CTL_V10", "OCR_CTL_V12", "TCK", "TDI",
+                                "TDO", "TMS", "TRST#", "SCIFCLK", "SCIFDAIN", "SCIFDOUT", "SCIFMC", "SE", "SM",
+                                "MODE_A", "CE", "JASI_EN", "FW620#", "NAND_TREE"]), [])
+    b_l = sum((sig(n) for n in ["DS0", "DS1", "DS2", "R0", "REXT", "TPCPS", "AVREG", "VBUF", "ATBUSB", "ATBUSH",
+                                "ATBUSN"]), [])
     b_r = sum((sig(n) for n in ["TPA0P", "TPA0N", "TPB0P", "TPB0N", "TPBIAS0", "TPA1P", "TPA1N", "TPB1P", "TPB1N",
                                 "TPBIAS1", "TPA2P", "TPA2N", "TPB2P", "TPB2N", "TPBIAS2"]), [])
-    c_l = sum((pwr(n) for n in ["VDD_15", "VDDA_15", "VDD_33", "VDD_33_AUX", "VDDA_33", "DVDD_33", "AVDD_33",
-                                "PLLVDD_33", "DVDD_CORE", "PLLVDD_CORE"]), []) + \
-        sum((sig(n) for n in ["VDD_15_COMB", "VDD_33_COMB", "VDD_33_COMBIO"]), [])
-    c_r = sum((pwr(n) for n in ["VSS", "VSSA", "VSSA_PCIE", "PLLGND", "GND", "RSVD_GND"]), []) + \
-        [("RSVD", x, "no_connect") for x in by["RSVD"]]
-    return dict(ref="U", desc="PCIe to IEEE 1394b OHCI + 3-port PHY, NFBGA-167 (ZAY) 12x12 mm",
+    c_l = sum((pwr(n) for n in ["VDD10", "VP", "VDD33", "VREG_PWR", "VDDH", "VP25"]), [])
+    c_r = sum((pwr(n) for n in ["VSS", "VREG_VSS"]), [])
+    return dict(ref="U", desc="PCIe to IEEE 1394b OHCI link + 3-port PHY, 127-ball BGA 7x7 mm",
                 units=[("PCIe / control", a_l, a_r), ("1394 PHY", b_l, b_r), ("Power / ground", c_l, c_r)])
 
 
 SYMS = {
     "ASM2464PD": _asm(),
-    "XIO2213B_ZAY": _xio(),
+    "FW643E": _lsi(),
     # 9-pin 1394b bilingual receptacle.  Pad numbers are the SMT tail positions
     # (YWF PI4FW-R22B-003 / Adam Tech MFW-D-S-RA-SMT-2 numbering); the IEEE
     # contact number is in brackets in the pin name.
@@ -88,15 +84,11 @@ SYMS = {
         "TPS22919",
         [("IN", "1", "power_in"), ("ON", "3", "input"), ("GND", "2", "power_in")],
         [("OUT", "6", "power_out"), ("QOD", "5", "passive"), ("NC", "4", "no_connect")])]),
-    "TLV75801PDBV": dict(ref="U", desc="500 mA adjustable LDO, SOT-23-5", units=[(
-        "TLV75801P",
-        [("IN", "1", "power_in"), ("EN", "3", "input"), ("GND", "2", "power_in")],
-        [("OUT", "5", "power_out"), ("FB", "4", "input")])]),
 }
 
 # power rails that get a generated power symbol (GND uses stock power:GND)
-RAILS = ["VBUS", "+5V", "+3V3", "+3V3A", "+1V9", "+1V05", "+3V3_FW", "+3V3A_FW", "+3V3P_FW", "+1V5_FW", "+1V5A_FW",
-         "+1V8_OSC", "+12V_BST"]
+RAILS = ["VBUS", "+5V", "+3V3", "+3V3A", "+1V9", "+1V05", "+3V3_FW", "+3V3A_FW", "+3V3P_FW", "+1V0_FW", "+1V0A_FW",
+         "+12V_BST"]
 
 
 def pinmap(lib_id: str) -> dict:

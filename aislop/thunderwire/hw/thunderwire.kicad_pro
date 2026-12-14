@@ -305,7 +305,7 @@
       },
       {
         "bus_width": 12,
-        "clearance": 0.1,
+        "clearance": 0.089,
         "diff_pair_gap": 0.25,
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.09,
@@ -362,7 +362,7 @@
       },
       {
         "bus_width": 12,
-        "clearance": 0.1,
+        "clearance": 0.089,
         "diff_pair_gap": 0.15,
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.25,
@@ -381,7 +381,7 @@
       },
       {
         "bus_width": 12,
-        "clearance": 0.1,
+        "clearance": 0.089,
         "diff_pair_gap": 0.15,
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.25,
@@ -446,7 +446,7 @@
       },
       {
         "netclass": "HS85",
-        "pattern": "XIO_TX_*"
+        "pattern": "LSI_TX_*"
       },
       {
         "netclass": "FW110",
@@ -494,11 +494,7 @@
       },
       {
         "netclass": "PWR",
-        "pattern": "+1V5*"
-      },
-      {
-        "netclass": "PWR",
-        "pattern": "+1V8_OSC"
+        "pattern": "+1V0*"
       },
       {
         "netclass": "PWR",
@@ -515,18 +511,6 @@
       {
         "netclass": "PWR",
         "pattern": "SW_*"
-      },
-      {
-        "netclass": "PWR",
-        "pattern": "PHY_CORE"
-      },
-      {
-        "netclass": "PWR",
-        "pattern": "PHY_PLL"
-      },
-      {
-        "netclass": "PWR",
-        "pattern": "OSC_VDD"
       }
     ]
   },

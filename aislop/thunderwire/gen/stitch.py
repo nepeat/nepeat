@@ -9,8 +9,8 @@ converters.  Resistors, and the pads this script finds no room for (it lists the
 router, which may tie them to a neighbour instead of the plane.
 
 For a pad the script tries rings of via positions around it and keeps the first one that (a) lies in
-that net's filled plane, (b) is outside every footprint keep-out, and (c) clears all other copper on
-every layer, as does the stub.  The result is checked by the next DRC.
+that net's filled plane, (b) is outside every footprint keep-out and every local pour of another net,
+and (c) clears all other copper on every layer, as does the stub.  The result is checked by the next DRC.
 """
 import math
 import re
@@ -35,6 +35,10 @@ pads = [(p, p.GetBoundingBox()) for fp in board.GetFootprints() for p in fp.Pads
 tracks = list(board.GetTracks())
 edge = board.GetBoardEdgesBoundingBox()
 keepouts = [z.GetBoundingBox() for fp in board.GetFootprints() for z in fp.Zones() if z.GetIsRuleArea() and z.GetDoNotAllowVias()]
+# the local pours on the outer layers (switch nodes, converter inputs and outputs) are rectangles: a via
+# of another net dropped into one would cut it in two
+local = [(z.GetNetname(), z.GetBoundingBox()) for z in board.Zones()
+         if not z.GetIsRuleArea() and z.GetAssignedPriority() > 0 and z.GetLayer() in (pcbnew.F_Cu, pcbnew.B_Cu)]
 
 
 def box(bb):
@@ -132,6 +136,8 @@ for ref, pad in sorted(todo, key=lambda t: (t[0], t[1].GetNumber())):
             if not (TOMM(edge.GetLeft()) + 1.9 < vx < TOMM(edge.GetRight()) - 1.3 and TOMM(edge.GetTop()) + 0.5 < vy < TOMM(edge.GetBottom()) - 0.5):
                 continue
             if any(box_dist(vx, vy, kb) < VIA_D / 2 + 0.1 for kb in keepouts):
+                continue
+            if any(zn != net and box_dist(vx, vy, zb) < VIA_D / 2 + CLR for zn, zb in local):
                 continue
             if not in_plane(vx, vy, net):
                 continue

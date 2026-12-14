@@ -12,8 +12,8 @@ the routed KiCad board, the two enclosure halves, and a few stand-in props. Noth
 
 58 x 30 mm, six layers, parts on both sides. KiCad's own ray tracer, straight from `hw/thunderwire.kicad_pcb`.
 
-**Top.** USB-C on the left, the ASM2464PD bridge (bare die on a green substrate), the XIO2213B FireWire
-controller, the 1394b socket on the right. The silkscreen line along the bottom edge is the bonus.
+**Top.** USB-C on the left, the ASM2464PD bridge (bare die on a green substrate), the L-FW643E-2 FireWire
+controller (the black 7 mm BGA next to it), the 1394b socket on the right. The silkscreen line along the bottom edge is the bonus.
 
 ![board, top](docs/renders/board_top.png)
 
@@ -73,7 +73,7 @@ A Thunderbolt cable with a single locking screw on the left, a FireWire 800 cabl
 |---|---|
 | Board, tracks, pads, silkscreen | the routed board, exported by KiCad |
 | Passives, SOIC / SOT / QFN parts | KiCad library models |
-| ASM2464PD, XIO2213B, both connectors, the TPD4S1394, the eight ESD diodes, the boost converter, the oscillator | plain bodies drawn from datasheet outlines in `case/shell.py`; the library has no model for them |
+| ASM2464PD, FW643E, both connectors, the TPD4S1394, the eight ESD diodes, the boost converter | plain bodies drawn from datasheet outlines in `case/shell.py`; the library has no model for them |
 | Lid and base | the printable solids in `case/out/`, the same files a slicer gets |
 | Heatsink | a generic 10 x 10 x 6 mm stick-on part, not on the BOM |
 | Cable plugs | props. The USB-C plug is drawn just inside the largest overmold the Type-C specification allows (12.35 x 6.5 mm), with the screw where the locking-connector specification puts it; the FireWire plug is a typical 9-pin overmold. Neither is a model of a particular product |

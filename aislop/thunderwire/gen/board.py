@@ -23,7 +23,7 @@ TIGHT = 0.04
 MODELS = {"J1": "USBC_Receptacle.wrl"}
 # ... and per footprint, where the library names a model file that it does not ship (case/shell.py draws plain bodies)
 MODELS_FP = {"Texas_DPY0002A_0.6x1mm_P0.65mm": "X1SON_DPY_1.0x0.6.wrl", "TI_DQL_X2SON-8_2.0x1.4mm_P0.5mm": "X2SON_DQL_1.4x2.0.wrl",
-             "Texas_VQFN-RNR0011A-11": "VQFN_RNR_2.5x2.0.wrl", "Oscillator_SMD_Abracon_ASE-4Pin_3.2x2.5mm": "OSC_3.2x2.5.wrl"}
+             "Texas_VQFN-RNR0011A-11": "VQFN_RNR_2.5x2.0.wrl"}
 
 
 def V(x, y):

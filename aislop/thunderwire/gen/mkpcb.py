@@ -23,17 +23,18 @@ from circuit import c
 L, W = 58.0, 30.0
 YC = 16.0                      # connector centre line
 ASM = (18.5, 12.78)            # U1 centre
-XIO = (34.0, 12.8)             # U20 centre
+LSI = (32.0, 14.39)            # U20 centre.  Rotated: row N (PCIe) faces the bridge, row A (1394) the socket;
+                               # y puts ball N7 on the line the bridge's TX pair leaves on
+LROWS = "ABCDEFGHJKLMN"
 J1X = 4.33                     # Molex 105450: footprint origin sits 4.33 mm inside the edge
 BX0, BX1 = 1.45, 57.15         # main body edges; the connector tongues reach x = 0 and x = L
 MECH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "case", "mech.json")))
 HOLES = [tuple(p) for p in MECH["screws"]]   # M2 case screws; posts and bosses of the enclosure: case/mech.json
 SHEET_TITLE = {"usbc": "USB-C port, ESD, AC coupling, 5 V input", "tb": "ASM2464PD USB4 / Thunderbolt to PCIe bridge",
-               "fw": "XIO2213B PCIe to 1394b OHCI + PHY", "port": "1394b port, termination, protection, cable power",
+               "fw": "FW643E-2 PCIe to 1394b OHCI + PHY", "port": "1394b port, termination, protection, cable power",
                "power": "Power tree"}
 
 ASMB = {b["ball"]: b for b in load_balls("asm2464pd_balls.json")}
-XIOB = {b["ball"]: b for b in load_balls("xio2213_zay_balls.json")}
 
 
 def asm(ball):
@@ -41,9 +42,9 @@ def asm(ball):
     return ASM[0] + b["x"], ASM[1] + b["y"]
 
 
-def xio(ball):
-    b = XIOB[ball]
-    return XIO[0] + b["x"], XIO[1] + b["y"]
+def lsi(site):
+    """Centre of a position of U20's 13 x 13 grid, with or without a ball on it, e.g. "M8"."""
+    return LSI[0] - (LROWS.index(site[0]) - 6) * 0.5, LSI[1] + (int(site[1:]) - 7) * 0.5
 
 
 def asm_slot(ball):
@@ -141,6 +142,15 @@ def build():
             s += 2 * h + flat + gap
         return pts[:i + 1] + new + pts[i + 1:]
 
+    def match(pts, i, extra, out, hmax=0.5, start=0.3, flat=0.15, gap=0.3):
+        """bumps() with as few bumps as segment i and the height limit allow."""
+        seg = math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1])
+        for n in range(1, 9):
+            h = extra / (n * 2 * (math.sqrt(2) - 1))
+            if h <= hmax and start + n * (2 * h + flat) + (n - 1) * gap < seg - 0.1:
+                return bumps(pts, i, extra, out, n=n, start=start, flat=flat, gap=gap)
+        raise AssertionError(("no room to match lengths", pts[i], pts[i + 1], extra))
+
     # ------------------------------------------------------------------ outline
     # outline: main body plus two tongues that carry the connectors through the enclosure end walls
     r = 1.5
@@ -163,7 +173,9 @@ def build():
     # --------------------------------------------------------------- big parts
     P("J1", J1X, YC, 270)
     P("U1", *ASM)
-    P("U20", *XIO)
+    P("U20", *LSI, 270)
+    for b in ("A1", "G7", "N13"):
+        assert math.hypot(B.pad("U20", b)[0] - lsi(b)[0], B.pad("U20", b)[1] - lsi(b)[1]) < 1e-6, (b, B.pad("U20", b), lsi(b))
     P("J2", L, YC, 90)
     U1N = c.parts["U1"].pins
     U20N = c.parts["U20"].pins
@@ -445,158 +457,300 @@ def build():
     T("GND", [asm("AA1"), (gx, gy)], 0.13)
 
     # =========================================================================
-    # PCIe lane 0 + REFCLK (top)
+    # PCIe lane 0 + REFCLK (top): straight across, from the bridge's east edge to row N of the FW643E
     # =========================================================================
+    # The six wires arrive on the FW643E's 0.5 mm ball pitch, each a single 0.13 mm line over the plane
+    # (as the USB4 lanes do next to the connector).  In each pair the wire with the ring-1 ball is
+    # shorter; it gets bumps on its long straight until the pair is matched end to end.
     n21, n20, r21, r20 = asm("N21"), asm("N20"), asm("R21"), asm("R20")
-    a03, a04, a08, a09, a01, b01 = xio("A03"), xio("A04"), xio("A08"), xio("A09"), xio("A01"), xio("B01")
-    # The three pairs run north side by side (x = RXX, TXX, 27.3) and turn east above the PHY.  In each
-    # pair the wire on the inside of the turns (and/or with the ring-1 ball) is shorter; it gets bumps on
-    # the long straight, on the side away from its partner, until the pair is matched end to end.
-    RXX, TXX, YR = 25.3, 26.1, 4.2
-    # PRX pair (XIO TX -> ASM RX):  P = N21 (ring 1), N = N20 (ring 2, leaves through the N21/P21 gap)
-    cp = byn("C", "XIO_TX_P", "PCIE_RX_P")
-    cn = byn("C", "XIO_TX_N", "PCIE_RX_N")
-    fpp = put2(cp, "XIO_TX_P", a09[0], 5.95, N)      # 0402: clear of the PHY's body
-    fpn = put2(cn, "XIO_TX_N", a08[0], 5.95, N)
-    T("XIO_TX_P", [a09, (a09[0], 5.95)], HS)
-    T("XIO_TX_N", [a08, (a08[0], 5.95)], HS)
-    rxp = [n21, (RXX - 0.15, n21[1]), (RXX, n21[1] - 0.15), (RXX, YR + 0.15), (RXX + 0.15, YR), (a09[0] - 0.15, YR),
-           (a09[0], YR + 0.15), fpp]
-    yg = n20[1] + 0.23
-    rxn0 = [n20, (n20[0] + 0.23, yg), (23.4, yg)]
-    rxn = [(23.4, yg), (RXX + 0.06, yg), (RXX + 0.21, yg - 0.15), (RXX + 0.21, YR + 0.36), (RXX + 0.36, YR + 0.21),
-           (a08[0] - 0.15, YR + 0.21), (a08[0], YR + 0.36), fpn]
-    e = plen(rxp) - plen(rxn0) - plen(rxn)
-    assert e > 0, e
-    T("PCIE_RX_P", rxp, HS)
-    T("PCIE_RX_N", rxn0, NK)
-    T("PCIE_RX_N", bumps(rxn, 2, e, E, n=2, start=1.0), HS)
-    # PTX pair (ASM TX -> XIO RX):  N = R21 (ring 1), P = R20 (ring 2, leaves through the P21/R21 gap)
+    XCAP, XLC = 24.18, 28.05        # AC capacitors: bridge side (bridge pad), FW643E side (chip pad, clear of the package)
+    # ASM TX -> FW643E RX:  P = R20 (ring 2, leaves through the P21/R21 gap) -> N7,  N = R21 (ring 1) -> N8
+    (bx, yp), (_, yn) = lsi("N7"), lsi("N8")
+    assert abs(yp - (r20[1] - 0.23)) < 1e-6, (yp, r20)
     tp = byn("C", "PCIE_TX_P", "PCIE_TX_C_P")
     tn = byn("C", "PCIE_TX_N", "PCIE_TX_C_N")
-    yp = r20[1] - 0.23
-    yn = r21[1] + 0.37
-    yq = yp + 0.21
-    put2(tp, "PCIE_TX_P", 24.18, yp, E)
-    put2(tn, "PCIE_TX_N", 24.18, yn, E)
-    txp0, txp1 = [r20, (r20[0] + 0.23, yp), (23.4, yp)], [(23.4, yp), (24.18, yp)]
-    txn = [r21, (23.45, r21[1]), (23.82, yn), (24.18, yn)]
-    tcp = [(24.82, yp), (TXX - 0.15, yp), (TXX, yp - 0.15), (TXX, 6.15), (TXX + 0.15, 6.0), (a04[0] - 0.15, 6.0), (a04[0], 6.15), a04]
-    tcn = [(24.82, yn), (25.0, yn), (25.0 + (yn - yq), yq), (TXX + 0.06, yq), (TXX + 0.21, yq - 0.15), (TXX + 0.21, 6.36),
-           (TXX + 0.36, 6.21), (a03[0] - 0.15, 6.21), (a03[0], 6.36), a03]
+    put2(tp, "PCIE_TX_P", XCAP, yp, E)
+    put2(tn, "PCIE_TX_N", XCAP, yn, E)
+    txp0, txp1 = [r20, (r20[0] + 0.23, yp), (23.4, yp)], [(23.4, yp), (XCAP, yp)]
+    txn = [r21, (23.45, r21[1]), (23.45 + (yn - r21[1]), yn), (XCAP, yn)]
+    tcp, tcn = [(XCAP + 0.64, yp), (bx, yp)], [(XCAP + 0.64, yn), (bx, yn)]
     e = plen(txp0) + plen(txp1) + plen(tcp) - plen(txn) - plen(tcn)
     assert e > 0, e
     T("PCIE_TX_P", txp0, NK)
-    T("PCIE_TX_P", txp1, HS)
-    T("PCIE_TX_N", txn, HS)
-    T("PCIE_TX_C_P", tcp, HS)
-    T("PCIE_TX_C_N", bumps(tcn, 4, e, E, n=3, start=1.0), HS)
-    # REFCLK: P = AA8 (ring 1), N = Y8 (ring 2, leaves through the AA7/AA8 gap)
+    T("PCIE_TX_P", txp1, HSU)
+    T("PCIE_TX_N", txn, HSU)
+    T("PCIE_TX_C_P", tcp, HSU)
+    T("PCIE_TX_C_N", match(tcn, 0, e, S, hmax=0.25, start=0.5), HSU)
+    # FW643E TX -> ASM RX:  N6 -> P = N21 (ring 1),  N5 -> N = N20 (ring 2).  N20 leaves through the M21/N21
+    # gap, north of N21: the order the pair has at the FW643E, so nothing crosses and nothing is inverted.
+    (_, yp), (_, yn) = lsi("N6"), lsi("N5")
+    cp = byn("C", "LSI_TX_P", "PCIE_RX_P")
+    cn = byn("C", "LSI_TX_N", "PCIE_RX_N")
+    fpp = put2(cp, "LSI_TX_P", XLC, yp, Wd)
+    fpn = put2(cn, "LSI_TX_N", XLC, yn, Wd)
+    T("LSI_TX_P", [(bx, yp), (XLC, yp)], HSU)
+    T("LSI_TX_N", [(bx, yn), (XLC, yn)], HSU)
+    yg = n20[1] - 0.23
+    rxp = [n21, (23.45, n21[1]), (23.45 + (yp - n21[1]), yp), fpp]
+    rxn0 = [n20, (n20[0] + 0.23, yg), (23.45, yg)]
+    rxn = [(23.45, yg), (23.45 + (yg - yn), yn), fpn]
+    e = plen(rxn0) + plen(rxn) - plen(rxp)
+    assert e > 0, e
+    T("PCIE_RX_N", rxn0, NK)
+    T("PCIE_RX_N", rxn, HSU)
+    T("PCIE_RX_P", match(rxp, 2, e, S, hmax=0.25, start=1.45, flat=0.1, gap=0.2), HSU)   # starts east of the TX capacitor
+    # REFCLK: P = AA8 (ring 1) -> N10,  N = Y8 (ring 2) -> N9.  N leaves through the AA8/AA9 gap, on the inside
+    # of the first two turns, and so arrives north of P.
     aa8, y8 = asm("AA8"), asm("Y8")
-    clkp = [aa8, (aa8[0], 18.55), (aa8[0] + 0.15, 18.7), (27.15, 18.7), (27.3, 18.55), (27.3, a01[1] + 0.15), (27.45, a01[1]), a01]
-    clkn0 = [y8, (y8[0] - 0.23, y8[1] + 0.23), (y8[0] - 0.23, 17.95)]
-    clkn = [(y8[0] - 0.23, 17.95), (y8[0] - 0.23, 18.78), (y8[0] - 0.08, 18.93), (27.38, 18.93), (27.53, 18.78),
-            (27.53, b01[1] + 0.15), (27.68, b01[1]), b01]
+    (_, ckp), (_, ckn) = lsi("N10"), lsi("N9")
+    YE, XN, xg = 18.7, 27.3, y8[0] + 0.23
+    clkn0 = [y8, (xg, y8[1] + 0.23), (xg, 17.95)]
+    clkn = [(xg, 17.95), (xg, YE - 0.15), (xg + 0.15, YE), (XN - 0.15, YE), (XN, YE - 0.15), (XN, ckn + 0.15), (XN + 0.15, ckn), (bx, ckn)]
+    clkp = [aa8, (aa8[0], YE + 0.08), (aa8[0] + 0.15, YE + 0.23), (XN + 0.08, YE + 0.23), (XN + 0.23, YE + 0.08),
+            (XN + 0.23, ckp + 0.15), (XN + 0.38, ckp), (bx, ckp)]
     e = plen(clkn0) + plen(clkn) - plen(clkp)
     assert e > 0, e
-    T("PCIE_CLK_P", bumps(clkp, 4, e, Wd, n=2, start=0.5), HS)
     T("PCIE_CLK_N", clkn0, NK)
     T("PCIE_CLK_N", clkn, HS)
+    T("PCIE_CLK_P", match(clkp, 2, e, S, hmax=0.3, start=1.0), HS)
+    # PERST#: ball N4 is shut in between the 1.0 V via of N3 and the capacitor of the lane next to it, so its
+    # way out is drawn here: west along the capacitors to the gate (U5), the pull-down on a branch.
+    P("U5", 25.95, 11.915, 0)
+    g4, n4, xk = B.pad("U5", "4"), lsi("N4"), 27.55
+    T("LSI_PERST#", [n4, (xk + (n4[1] - g4[1]), n4[1]), (xk, g4[1]), g4], 0.1)
+    put2(byn("R", "LSI_PERST#", "GND"), "LSI_PERST#", 27.93, 11.77, N)
+    T("LSI_PERST#", [(xk, g4[1]), (xk, 12.15), (27.93, 11.77)], 0.1)
 
     # =========================================================================
-    # XIO2213B fan-out (0.8 mm pitch): vias at interstitial sites and in the empty rows/columns
+    # FW643E fan-out (0.5 mm pitch, through vias only)
     # =========================================================================
-    def xs(col, row):                 # fractional column 1..14, row 1..14 (A=1)
-        return XIO[0] + (col - 7.5) * 0.8, XIO[1] + (row - 7.5) * 0.8
+    # The package leaves 42 grid positions empty: a ring three rows in (row C, column 3, column 11, row M)
+    # and a second ring around the centre.  A 0.4 mm via fits on an empty position with 0.185 mm to the
+    # balls around it, and every supply and ground ball is either next to one or on the outer two rows.
+    #   front    ball to via stubs, ball to ball links, 0.09 mm necks between the outer balls
+    #   In2      the 1.0 V core: a ring between the two via rings, spokes to the vias outside; VDDH
+    #   In3      3.3 V: the polygon that is there anyway, every VDD33 via drops into it
+    #   back     one 0201 capacitor on each supply via; VP / VP25 run west of row M to their beads
+    LV = {}
 
-    XV = {}
-
-    def xvia(key, net, col, row, balls):
-        x, y = xs(col, row)
-        B.via(net, x, y, 0.45, 0.2)
-        XV[key] = (x, y, net)
+    def lvia(key, net, x, y, balls=(), w=0.2):
+        B.via(net, x, y)
+        LV[key] = (x, y, net)
         for b in balls:
             assert U20N[b] == net, (b, U20N[b], net)
-            T(net, [xio(b), (x, y)], 0.2)
+            T(net, [lsi(b), (x, y)], w)
 
-    xvia("B05", "+1V5A_FW", 4.5, 2.5, ["B05"]); xvia("B07", "+1V5A_FW", 6.5, 2.5, ["B07"])
-    xvia("B08", "+1V5_FW", 7.5, 2.5, ["B08"]); xvia("B09", "+1V5A_FW", 9.5, 2.5, ["B09", "B10"])
-    xvia("B11", "XIO_33COMB", 10.5, 2.5, ["B11"]); xvia("B12", "XIO_B12", 11.5, 2.5, ["B12"])
-    xvia("C03", "+3V3A_FW", 3.5, 3.5, ["C03"]); xvia("C08", "+3V3_FW", 8, 4, ["C08"]); xvia("C09", "PHY_CORE", 9, 4, ["C09"])
-    xvia("C11", "XIO_33COMBIO", 11, 4, ["C11"]); xvia("C12", "XIO_15COMB", 12.5, 3.5, ["C12"])
-    xvia("A10", "+3V3A_FW", 10.5, 1.5, ["A10"])
-    xvia("E03", "+3V3_FW", 4, 5, ["E03"]); xvia("F03", "PHY_CORE", 4, 6, ["F03"]); xvia("G03", "+1V5_FW", 4, 7, ["G03"])
-    xvia("H03", "+1V5_FW", 4, 8, ["H03"]); xvia("J03", "+3V3_FW", 4, 9, ["J03"]); xvia("K03", "+3V3_FW", 4, 10, ["K03"])
-    xvia("E10", "+3V3P_FW", 11, 5, ["E10"]); xvia("F10", "+3V3P_FW", 11, 6, ["F10"]); xvia("G10", "+3V3_FW", 11, 7, ["G10"])
-    xvia("H10", "+3V3_FW", 11, 8, ["H10"]); xvia("J10", "+3V3_FW", 11, 9, ["J10"]); xvia("K10", "+1V5_FW", 11, 10, ["K10"])
-    xvia("J09", "+3V3P_FW", 9.5, 9.5, ["J09", "K09"])
-    xvia("M04", "+3V3P_FW", 4, 11, ["M04"]); xvia("M05", "+3V3_FW", 5, 11, ["M05"]); xvia("M06", "+1V5_FW", 6, 11, ["M06"])
-    xvia("M07", "PHY_PLL", 7, 11, ["M07"]); xvia("M09", "PHY_CORE", 9, 11, ["M09"]); xvia("M10", "+3V3P_FW", 10, 11, ["M10"])
-    xvia("N07", "+3V3P_FW", 6.5, 12.5, ["N07"]); xvia("P07", "+1V5_FW", 7.5, 13.5, ["P07"])
-    gi = 0
-    for (col, row, balls) in ((5.5, 6.5, ["F05", "F06", "G05", "G06"]), (7.5, 6.5, ["F07", "F08", "G07", "G08"]),
-                              (5.5, 8.5, ["H05", "H06", "J05", "J06"]), (7.5, 8.5, ["H07", "H08", "J07", "J08"]),
-                              (6.5, 7.5, ["G06", "G07", "H06", "H07"]), (8.5, 7.5, ["G08", "G09", "H08", "H09"]),
-                              (6.5, 9.5, ["J06", "J07", "K06", "K07"]), (8.5, 6.5, ["F09", "G09"]),
-                              (5.5, 9.5, ["K05", "K06", "J05"]), (7.5, 9.5, ["K08", "K07"]),
-                              (6.5, 5.5, ["E06", "E07", "F06", "F07"]),
-                              (5.5, 2.5, ["B06", "C05", "C06"]), (7, 4, ["C07"]), (10, 4, ["C10"]), (6.5, 1.5, ["A07"]),
-                              (12.5, 4.5, ["D12", "D13"]), (12.5, 6.5, ["G12"]), (8, 11, ["M08"]), (4.5, 12.5, ["N05"]),
-                              (13.5, 1.5, ["A14"]), (13.5, 13.5, ["P13", "P14"]), (2.5, 2.5, ["B03"])):
-        xvia(f"g{gi}", "GND", col, row, balls); gi += 1
-    xvia("gC04", "GND", 4.5, 3.5, ["C04"])
-    # power-class straps, hardwired low: PC0 / PC1 (E09, E08) and PC2 (A11)
-    xvia("gPC01", "GND", 8.5, 5.5, ["E08", "E09"]); xvia("gPC2", "GND", 11.5, 1.5, ["A11"])
-    # decoupling: pad 1 on the supply via, pad 2 into the back-side ground pour
-    dec = {"+1V5_FW": [("G03", E), ("K10", S), ("M06", N), ("B08", N), ("P07", S)],
-           "+1V5A_FW": [("B05", N), ("B07", N), ("B09", N)],
-           "+3V3_FW": [("E03", E), ("J03", Wd), ("G10", Wd), ("M05", S), ("C08", S)],
-           "+3V3A_FW": [("C03", Wd), ("A10", N)],
-           "+3V3P_FW": [("E10", E), ("J09", Wd), ("M04", S), ("M10", S)],
-           "PHY_CORE": [("F03", E), ("C09", S), ("M09", S)],
-           "PHY_PLL": [("M07", N)]}
+    def lsite(site, net, balls, w=0.2):
+        assert site not in U20N, site                       # an empty position
+        lvia(site, net, *lsi(site), balls, w)
+
+    def llink(a, b, w=0.2):
+        assert U20N[a] == U20N[b], (a, b)
+        T(U20N[a], [lsi(a), lsi(b)], w)
+
+    def lneck(ball, pts):
+        T(U20N[ball], [lsi(ball)] + pts, NK)
+
+    def at(site, dx=0.0, dy=0.0):
+        return lsi(site)[0] + dx, lsi(site)[1] + dy
+
+    # ---- ground: the inner ring of empty positions, two more for the capacitors of column 3
+    for site, balls in (("E6", ["E5", "F6"]), ("E7", ["D7", "F7"]), ("E8", ["E9", "F8"]), ("F5", ["F4"]), ("G5", ["G4", "G6"]),
+                        ("H5", ["H4", "H6"]), ("F9", ["F10"]), ("G9", ["G8", "G10"]), ("H9", ["H8", "H10"]),
+                        ("J6", ["J5", "K6"]), ("J7", ["H7", "K7"]), ("J8", ["J9", "K8"]), ("D3", ["D4"]), ("G3", ["G4"])):
+        lsite(site, "GND", balls)
+    # four more on the outer ring of empty positions, for the capacitors of rows C and M and column 11
+    for site, balls in (("C7", ["D7"]), ("C9", ["D9"]), ("J11", ["J10"]), ("M7", ["L7"])):
+        lsite(site, "GND", balls)
+    for a, b in (("E4", "E5"), ("D9", "E9"), ("D10", "D9"), ("K4", "K5"), ("K5", "K6"), ("K9", "K8"), ("K10", "K9"), ("G7", "G6"),
+                 ("J4", "J5"), ("J10", "J9"), ("L7", "K7")):
+        llink(a, b)
+    # B2 and L12 have neither: a neck out between two outer balls to a via beyond the package
+    lneck("B2", [at("B2", 0.25, 0.25), at("A2", 0.45, 0.25)])
+    lvia("gB2", "GND", *at("A2", 0.75, 0.25))
+    T("GND", [at("A2", 0.45, 0.25), at("A2", 0.75, 0.25)], 0.15)
+    lneck("L12", [at("L12", -0.25, 0.25), at("L13", -0.25, 0.45)])
+    lvia("gL12", "GND", *at("L13", -0.25, 0.71))
+    T("GND", [at("L13", -0.25, 0.45), at("L13", -0.25, 0.71)], 0.15)
+    # ---- 1.0 V core
+    for site, balls in (("E3", ["E2"]), ("H3", ["H2"]), ("K3", ["K2"]), ("E11", ["E10"]), ("H11", ["H12"])):
+        lsite(site, "+1V0_FW", balls)
+    lvia("vNE", "+1V0_FW", *at("A1", -0.15, -0.64), ["A1", "B1"])
+    lvia("vL1", "+1V0_FW", *at("L1", -0.3, -0.64), ["L1"])
+    lvia("vN3", "+1V0_FW", *at("N3", -0.9, 0.0), ["N3"])
+    lvia("vN11", "+1V0_FW", *at("N11", -0.9, -0.12))
+    T("+1V0_FW", [lsi("N11"), at("N11", -0.5, 0.0), at("N11", -0.9, -0.12)], 0.2)
+    lvia("vM12", "+1V0_FW", *at("N13", -0.45, 0.16))
+    T("+1V0_FW", [lsi("M12"), at("M12", -0.25, 0.25), at("N12", -0.3, 0.25)], NK)        # between N12 and N13
+    T("+1V0_FW", [at("N12", -0.3, 0.25), at("N13", -0.45, 0.16)], 0.15)
+    lvia("vSE", "+1V0_FW", *at("C13", 0.0, 0.71), ["C13"])
+    llink("B12", "C13", 0.15)
+    # ---- 3.3 V I/O and regulator supply: straight into the In3 polygon
+    lsite("L4", "+3V3_FW", ["L3"])
+    llink("M2", "L3", 0.15)
+    lsite("D11", "+3V3_FW", [])
+    T("+3V3_FW", [lsi("C12"), lsi("D11")], 0.1)
+    lsite("G11", "+3V3_FW", ["G12"])
+    lsite("K11", "+3V3_FW", ["K12", "L11"])
+    lvia("vC1", "+3V3_FW", *at("C1", 0.3, -0.7), ["C1"])
+    lvia("vF1", "+3V3_FW", *at("F1", 0.0, -0.75), ["F1"])
+    lvia("vJ1", "+3V3_FW", *at("J1", 0.0, -0.75), ["J1"])
+    # ---- filtered supplies
+    lsite("C5", "+3V3A_FW", ["D5"]); lsite("C6", "+3V3A_FW", ["D6"]); lsite("C8", "+3V3A_FW", ["D8"])
+    lvia("vA12", "+3V3A_FW", *at("A12", 0.75, 0.0), ["A12"])
+    lsite("M5", "+1V0A_FW", ["L5"]); lsite("M10", "+1V0A_FW", ["L10"])
+    lsite("M6", "+3V3P_FW", ["L6"]); lsite("M9", "+3V3P_FW", ["L9"])
+    # ---- signals that are not on an outer row
+    lsite("C4", "TPBIAS", ["C3"], 0.15)
+    lsite("C10", "LSI_CPS", ["B10"], 0.15)
+    # cable-power sense: both 100k next to that via ("place close to the PHY"), so the long wire is the
+    # cable-power rail and not the 200 k node
+    P(byn("R", "LSI_CPS_M", "LSI_CPS"), 37.1, 16.75, 0, "B")
+    P(byn("R", "FW_VP_SW", "LSI_CPS_M"), 37.1, 17.65, 0, "B")
+    lsite("C11", "LSI_R0", ["B11"], 0.15)
+    lsite("M8", "LSI_REXT", ["L8"], 0.15)
+    lsite("F11", "LSI_DS0", ["F12"], 0.15)
+    lneck("C2", [at("C2", -0.25, -0.25), at("C1", -0.25, -1.19)])                          # WAKE#, between C1 and D1 ...
+    put2(byn("R", "+3V3_FW", "LSI_WAKE#"), "LSI_WAKE#", *at("C1", -0.25, -1.19), N)        # ... and into its pull-up
+    lneck("L2", [at("L2", 0.25, -0.25), at("L1", 0.25, -1.1)])                             # CLKREQN, between K1 and L1
+    lneck("E12", [at("E12", 0.25, 0.25), at("E13", 0.25, 0.36), at("E13", 0.45, 0.56), at("E13", 0.45, 1.1)])   # DS1
+    lneck("E13", [at("E13", 0.0, 1.1)])                                                    # DS2
+    # SDA and SCL leave westwards and turn south before the REFCLK pair
+    lneck("M11", [at("M11", -0.25, 0.25), (27.8 + 0.25, at("N11", 0, 0.25)[1]), (27.8, at("N11", 0, 0.5)[1]), (27.8, 18.4)])
+    lneck("N12", [(28.05 + 0.2, lsi("N12")[1]), (28.05, lsi("N12")[1] + 0.2), (28.05, 18.4)])
+
+    # ---- In2: the 1.0 V ring with its stubs and spokes, and the VDDH links
+    V10, I2 = "+1V0_FW", "In2"
+    xw, xe_, yn_, ys_ = lsi("K4")[0], lsi("D4")[0], lsi("K4")[1], lsi("K10")[1]
+    T(V10, [(xw, yn_), (xe_, yn_), (xe_, ys_), (xw, ys_), (xw, yn_)], 0.25, I2)
+    for s in ("E3", "H3", "K3"):
+        T(V10, [lsi(s), (lsi(s)[0], yn_)], 0.25, I2)
+    for s in ("E11", "H11"):
+        T(V10, [lsi(s), (lsi(s)[0], ys_)], 0.25, I2)
+    T(V10, [lsi("K3"), LV["vN3"][:2]], 0.25, I2)
+    T(V10, [(LV["vL1"][0], lsi("K3")[1]), LV["vL1"][:2]], 0.25, I2)
+    ne = LV["vNE"][:2]
+    T(V10, [lsi("E3"), at("E3", 0.0, -0.89), (ne[0] - 0.45, at("E3", 0.0, -0.89)[1]), (ne[0], ne[1] + 0.3), ne], 0.25, I2)
+    sw, sm = LV["vN11"][:2], LV["vM12"][:2]
+    ysp = lsi("H11")[1] + 0.61
+    T(V10, [lsi("H11"), (lsi("H11")[0], ysp), (sw[0] + 0.35, ysp), (sw[0], ysp - 0.35), sw], 0.25, I2)
+    T(V10, [(sm[0] + (sm[1] - ysp), ysp), sm], 0.25, I2)
+    se = LV["vSE"][:2]
+    T(V10, [lsi("E11"), at("E11", 0.0, 1.21), (se[0] - 0.5, se[1]), se], 0.25, I2)
+    VH = "+3V3A_FW"
+    xb = lsi("B6")[0]
+    T(VH, [lsi("C5"), lsi("C6"), (xb, lsi("C6")[1]), (xb, lsi("C8")[1]), lsi("C8")], 0.2, I2)
+    T(VH, [(xb, lsi("C8")[1]), (xb, LV["vA12"][1]), LV["vA12"][:2]], 0.2, I2)
+
+    # ---- VP and VP25 (row M): each pair of vias is joined west of the row, VP on In2 and VP25 on the back
+    # (one inside the other, so not on the same layer), and each gets its bead by hand: there is no room
+    # for a through via between the PCIe wires just west of here.
+    xv, xq = 28.75, 29.05
+    T("+1V0A_FW", [lsi("M5"), (xv, lsi("M5")[1]), (xv, lsi("M10")[1]), lsi("M10")], 0.2, I2)
+    T("+3V3P_FW", [lsi("M6"), (xq, lsi("M6")[1]), (xq, lsi("M9")[1]), lsi("M9")], 0.2, "B")
+    fbx = 28.55
+    w10 = put2(byn("FB", "+1V0_FW", "+1V0A_FW"), "+1V0A_FW", fbx, lsi("M5")[1], Wd, "B")
+    T("+1V0A_FW", [lsi("M5"), (fbx, lsi("M5")[1])], 0.2, "B")
+    n3 = LV["vN3"][:2]
+    T("+1V0_FW", [w10, (w10[0], n3[1] + (n3[0] - w10[0])), n3], 0.2, "B")
+    put2(byn("FB", "+3V3_FW", "+3V3P_FW"), "+3V3P_FW", 29.25, 16.6, S, "B")
+    T("+3V3P_FW", [(xq, lsi("M9")[1]), (xq, 16.25), (29.25, 16.45), (29.25, 16.6)], 0.2, "B")
+    put2(byn("FB", "+3V3_FW", "+3V3A_FW"), "+3V3A_FW", *LV["vA12"][:2], S, "B")       # VDDH: on the via that ends its In2 link
+
+    # ---- back: decoupling.  One 0201 per supply via, the supply pad on the via (0.03 mm off centre, away
+    # from its neighbours), the other pad in the ground pour; on column 3 two of them reach a ground via.
+    def dcaps(net):
+        return [r for r in group("lsi_dec_10", "C") + group("lsi_dec_33", "C")
+                if sorted(c.parts[r].pins.values()) == sorted([net, "GND"]) and "C_0201_" in c.parts[r].footprint]
+
+    dec = {"+1V0_FW": [("E3", E, "D3"), ("H3", E, "G3"), ("K3", N, None), ("E11", S, None), ("H11", S, None), ("vN3", N, None),
+                       ("vM12", S, None)],
+           "+1V0A_FW": [("M5", E, None), ("M10", E, None)],
+           "+3V3_FW": [("L4", N, None), ("D11", S, None), ("G11", S, None), ("K11", S, None), ("vF1", N, None)],
+           "+3V3A_FW": [("C5", E, None), ("C6", E, None), ("C8", E, None)],
+           "+3V3P_FW": [("M6", E, None), ("M9", E, None)]}
+    GP = {}                                          # ground pad of the capacitor on each via
     for net, lst in dec.items():
-        caps = [r for r, p in c.parts.items() if r.startswith("C") and sorted(p.pins.values()) == sorted([net, "GND"])
-                and "C_0402_" in p.footprint and p.group.startswith("xio_dec")]
-        # which value sits on the ball's own via: TI wants 1 uF on each PHY core ball, 100 nF elsewhere
-        pref = ["1u", "100n", "1n"] if net.startswith("PHY_") else ["100n", "1n", "1u"]
-        caps.sort(key=lambda r: (pref.index(c.parts[r].value) if c.parts[r].value in pref else 9, natural(r)))
-        assert len(caps) >= len(lst), (net, len(caps), len(lst))
-        for r, (key, out) in zip(caps, lst):
-            x, y, vn = XV[key]
-            assert vn == net
-            put2(r, net, x, y, out, "B")
+        caps = dcaps(net)
+        assert len(caps) == len(lst), (net, len(caps), len(lst))
+        for r, (key, out, gkey) in zip(caps, lst):
+            x, y, vn = LV[key] if key in LV else (*lsi(key), U20N.get(key))
+            if key not in LV:
+                x, y, vn = *lsi(key), net
+            off = -0.07 if gkey else 0.03            # between a via pair: centred on the pair
+            far = put2(r, net, x + out[0] * off, y + out[1] * off, out, "B")
+            GP[key] = far
+            if gkey:
+                gx, gy = lsi(gkey)
+                assert math.hypot(far[0] - gx, far[1] - gy) < 0.1, (r, far, gkey)
+    # reference resistors: 0201, on their vias
+    GP["M8"] = put2(byn("R", "LSI_REXT", "GND"), "LSI_REXT", *at("M8", 0.03, 0.0), E, "B")
+    g0 = put2(byn("R", "LSI_R0", "GND"), "LSI_R0", *at("C11", 0.05, 0.0), E, "B")
+    # ground returns on the back: the far pads of each row of capacitors on one short bus, each bus on
+    # the ground via of the empty position in its row (rows C and M, column 11)
+    xg = GP["C6"][0]
+    T("GND", [GP["C5"], GP["C6"], GP["C8"], (xg, lsi("C9")[1]), lsi("C9")], 0.15, "B")
+    T("GND", [lsi("C7"), (xg, lsi("C7")[1])], 0.15, "B")
+    xg = GP["M6"][0]
+    T("GND", [GP["M5"], GP["M6"], GP["M8"], GP["M9"], GP["M10"]], 0.15, "B")
+    T("GND", [lsi("M7"), (xg, lsi("M7")[1]), lsi("J7")], 0.15, "B")
+    yg = GP["K11"][1]
+    T("GND", [GP["K11"], (lsi("J11")[0], yg), GP["H11"], GP["G11"], GP["E11"], GP["D11"]], 0.15, "B")
+    T("GND", [lsi("J11"), (lsi("J11")[0], yg)], 0.15, "B")
+    T("GND", [GP["D11"], (g0[0], yg), g0], 0.15, "B")                # R0's resistor returns on the same bus
+    # cable-power sense: from its via, south of the bulk capacitor's via and into the first 100k
+    rcps = byn("R", "LSI_CPS_M", "LSI_CPS")
+    rc, c10, ycp = B.pad(rcps, B.pin_on(rcps, "LSI_CPS")), lsi("C10"), 16.41
+    T("LSI_CPS", [c10, (35.0, c10[1]), (35.0 + (ycp - c10[1]), ycp), (rc[0] - (rc[1] - ycp), ycp), rc], 0.1, "B")
 
-    # 1394 pairs: straight out of the PHY, one via per wire for the back-side termination + clamp
-    tp_b = {"TPA_P": "K14", "TPA_N": "L14", "TPB_P": "M14", "TPB_N": "N14"}
+    # =========================================================================
+    # 1394 port 1: out of rows A / B, fanned onto four rows 0.8 mm apart
+    # =========================================================================
+    # Each wire gets one via on its row for the back-side termination and the clamp.  B5 and B6 leave
+    # between the row-A balls; the wires turn south-east one after the other, southernmost first, and all
+    # four 45 degree runs end at x = XF.
+    tp_ball = {"TPA_P": "A5", "TPA_N": "B5", "TPB_P": "A6", "TPB_N": "B6"}
+    tp_row = {"TPA_P": 14.8, "TPA_N": 15.6, "TPB_P": 16.4, "TPB_N": 17.2}
     tp_pad = {"TPA_P": "9", "TPA_N": "7", "TPB_P": "3", "TPB_N": "1"}
     tp_via = {"TPA_P": 40.75, "TPA_N": 42.6, "TPB_P": 42.6, "TPB_N": 40.75}
     tp_brk = {"TPA_P": 42.6, "TPA_N": 43.1, "TPB_P": 43.1, "TPB_N": 42.6}
     tp_stub = {"TPA_P": 15.1, "TPB_N": 16.9}          # outer wires: stub row that clears the inner legs
-    FWW = 0.09
+    FWW, XF = 0.09, 38.5
     P("U23", 44.55, 16.0, 0, "B")
-    for net, ball in tp_b.items():
-        bx, by = xio(ball)
+    tp_pts, tp_seg = {}, {}
+    for net, ball in tp_ball.items():
+        bx_, by_ = lsi(ball)
+        lead = [(bx_, by_)] if ball[0] == "A" else [(bx_, by_), (bx_ + 0.25, by_ + 0.25)]
+        ye, row = lead[-1][1], tp_row[net]
         px, py = B.pad("J2", tp_pad[net])
-        vx = tp_via[net]
         xk = tp_brk[net]
-        T(net, [(bx, by), (vx, by), (xk, by), (xk + abs(py - by), py), (px, py)], FWW)
-        B.via(net, vx, by)
+        tp_pts[net] = lead + [(XF - (row - ye), ye), (XF, row), (tp_via[net], row), (xk, row), (xk + abs(py - row), py), (px, py)]
+        tp_seg[net] = len(lead) + 1                     # index of the segment (XF, row) -> (via, row)
+    for pp_, nn_ in (("TPA_P", "TPA_N"), ("TPB_P", "TPB_N")):
+        e = plen(tp_pts[nn_]) - plen(tp_pts[pp_])
+        short, out = (pp_, N) if e > 0 else (nn_, S)    # bumps away from the partner
+        i = tp_seg[short]
+        seg = tp_pts[short][i + 1][0] - tp_pts[short][i][0]
+        if short == "TPA_P" and abs(e) > 0.02:
+            # its row is short (the via comes early): the bumps go on the straight next to the package
+            tp_pts[short] = match(tp_pts[short], 0, abs(e), out, hmax=0.8, start=0.3, gap=0.2)
+        elif abs(e) > 0.02:
+            tp_pts[short] = match(tp_pts[short], i, abs(e), out, hmax=0.45, start=0.2, gap=0.2)
+    for net in tp_ball:
+        row, vx = tp_row[net], tp_via[net]
+        T(net, tp_pts[net], FWW)
+        B.via(net, vx, row)
         cm = "TPBIAS" if net.startswith("TPA") else "TPB_CM"
         out = N if net.startswith("TPA") else S
-        r = byn("R", net, net + "_T")
-        l = byn("L", net + "_T", cm)
-        far = put2(r, net, vx, by, out, "B")
-        far2 = put2(l, net + "_T", far[0], far[1] + out[1] * 0.95, out, "B")
-        T(net + "_T", [far, (far[0], far[1] + out[1] * 0.95)], 0.2, "B")
+        put2(byn("R", net, cm), net, vx, row, out, "B")
         # stub to the clamp on the back
         pin = [n for n, v in c.parts["U23"].pins.items() if v == net][0]
         cx, cy = B.pad("U23", pin)
         if net in tp_stub:
             ys = tp_stub[net]
-            T(net, [(vx, by), (vx + abs(ys - by), ys), (cx - 0.5 - abs(cy - ys), ys), (cx - 0.5, cy), (cx, cy)], FWW, "B")
+            T(net, [(vx, row), (vx + abs(ys - row), ys), (cx - 0.5 - abs(cy - ys), ys), (cx - 0.5, cy), (cx, cy)], FWW, "B")
         else:
-            T(net, [(vx, by), (vx + abs(cy - by), cy), (cx, cy)], FWW, "B")
+            T(net, [(vx, row), (vx + abs(cy - row), cy), (cx, cy)], FWW, "B")
     P(byn("C", "TPBIAS", "GND"), 41.7, 12.0, 90, "B")
     cm_r = [r for r in group("fw_term", "R") if sorted(c.parts[r].pins.values()) == ["GND", "TPB_CM"]]
     P(cm_r[0], 41.7, 20.0, 90, "B")              # the other one of the pair is placed automatically, next to this one
@@ -644,7 +798,17 @@ def build():
     P("Y1", 13.3, 20.7, 0)
     for i, d in enumerate(("D21", "D24", "D25")):          # status LEDs in a row, clear of the lid boss
         P(d, 46.0 + i * 2.2, 1.5, 0)
-    P("X1", 31.2, 21.6, 0)
+    # crystal: XI is the amplifier input and gets the short straight wire; XO goes through its series resistor,
+    # in line under the ball, and around the crystal's ground pad
+    P("Y2", 31.65, 22.0, 270)
+    xi, xox = B.pad("Y2", B.pin_on("Y2", "LSI_XI")), B.pad("Y2", B.pin_on("Y2", "LSI_XO_X"))
+    assert xi[0] < xox[0] and xi[1] < xox[1], (xi, xox)
+    g13, f13 = lsi("G13"), lsi("F13")
+    rx = put2(byn("R", "LSI_XO", "LSI_XO_X"), "LSI_XO", f13[0], 18.42, S)
+    T("LSI_XO", [f13, (f13[0], 18.42)], 0.1)
+    T("LSI_XI", [g13, (g13[0], xi[1] - (g13[0] - xi[0])), xi], 0.1)
+    xe = xox[0] + 0.85
+    T("LSI_XO_X", [rx, (rx[0] + 0.45, rx[1]), (xe, rx[1] + (xe - rx[0] - 0.45)), (xe, xox[1] - 0.6), (xe - 0.35, xox[1] - 0.25), xox], 0.1)
     # cable power (top, SE corner)
     P("U24", 47.0, 26.4, 0)
     P("D22", 53.4, 24.0, 0)
@@ -684,9 +848,13 @@ def build():
     pcell("U10", "pwr_3v3", 10.5, 24.0, "+3V3", EAST)     # its inductor clears the screw post at (4.0, 27.2)
     pcell("U11", "pwr_1v9", 18.4, 24.0, "+1V9", [])       # no polygon: 1 A rails, routed as 0.25 mm tracks
     pcell("U12", "pwr_1v05", 27.4, 24.0, "+1V05", NORTH)
-    pcell("U13", "pwr_1v5", 36.4, 24.0, "+1V5_FW", [])
+    pcell("U13", "pwr_1v0", 36.4, 24.0, "+1V0_FW", [(0.0, -0.95)])
+    # the 1.0 V leaves through that one via (0.14 A) and runs up on In2 to the ring under the FW643E
+    co = [r for r in group("pwr_1v0", "C") if sorted(c.parts[r].pins.values()) == ["+1V0_FW", "GND"]][0]
+    fx, fy = padxy(co, "+1V0_FW")[0], padxy(co, "+1V0_FW")[1] - 0.95
+    se = LV["vSE"][:2]
+    T("+1V0_FW", [(fx, fy), (se[0], fy - abs(se[0] - fx)), se], 0.3, "In2")
     P("U15", 42.9, 22.6, 0, "B")
-    P("U14", 43.2, 27.0, 0, "B")
 
     # ---- boost cell (back, NE): inductor | IC | output caps in one row, SW towards the inductor,
     # VOUT / PGND pads straight into the first output capacitor (TPS61089 layout example).
@@ -742,9 +910,11 @@ def build():
         xs_, ys_ = [p[0] for p in pts], [p[1] for p in pts]
         keep.append(("B", "r", min(xs_) - mrg - 0.15, min(ys_) - mrg - 0.15, max(xs_) + mrg + 0.15, max(ys_) + mrg + 0.15))
     PL = Placer(B, (BX0 + 0.3, 0.3, BX1 - 0.3, W - 0.3), 1.5, keep)
-    BACK_FIRST = ("xio_dec", "pwr_", "fw_esd", "fw_conn", "fw_term")
+    BACK_FIRST = ("lsi_dec", "pwr_", "fw_esd", "fw_conn", "fw_term")
 
     def sides_of(ref):
+        if c.parts[ref].group == "lsi_xtal":
+            return ("F",)                                     # the load capacitors stay on the crystal's side
         return ("B", "F") if c.parts[ref].group.startswith(BACK_FIRST) else ("F", "B")
 
     def fallback(ref):
@@ -759,14 +929,8 @@ def build():
         if ics:
             pos = B.fps[ics[0]].GetPosition()
             return pcbnew.ToMM(pos.x), pcbnew.ToMM(pos.y)
-        return XIO if part.group.startswith("xio") else ASM if part.group.startswith("asm") else None
+        return LSI if part.group.startswith("lsi") else ASM if part.group.startswith("asm") else None
 
-    # COMB bypass stacks sit on their balls' vias, smallest value first (SCPA048 2.4)
-    for net, key in (("XIO_33COMB", "B11"), ("XIO_33COMBIO", "C11"), ("XIO_15COMB", "C12")):
-        vx, vy, _ = XV[key]
-        for val in ("1n", "10n", "1u"):
-            r = [r for r in group("xio_dec_core", "C") if net in c.parts[r].pins.values() and c.parts[r].value == val][0]
-            PL.place(r, anchor=(vx, vy), sides=("B",), back_penalty=0.0)
     todo = sorted([r for r in c.parts if r not in placed], key=lambda r: (-len(c.parts[r].pins), natural(r)))
     learned = None
     while todo:
@@ -793,7 +957,7 @@ def build():
 
     # ---------------------------------------------------------------- silkscreen
     B.text("look at my cat at emma.pet", 23.0, 28.3, 1.2, pcbnew.F_SilkS, thick=0.18)
-    B.text("thunderwire rev A", 12.0, 29.0, 0.8, pcbnew.B_SilkS, mirror=True)
+    B.text("thunderwire rev B", 12.0, 29.0, 0.8, pcbnew.B_SilkS, mirror=True)
     B.text("TB3/4", 5.0, 22.8, 0.9, pcbnew.F_SilkS)
     B.text("FW800", 51.5, 8.4, 0.9, pcbnew.F_SilkS)
     return B
@@ -807,7 +971,7 @@ def main(out):
     B.zone("GND", "In1", full, prio=0, clearance=0.15, name="GND plane (top reference)")
     B.zone("GND", "In4", full, prio=0, clearance=0.15, name="GND plane (bottom reference)")
     # ---- In3: power polygons; everything not claimed below is ground
-    IN2 = dict(clearance=0.1, minw=0.1)       # 0.1 mm keeps copper webs between the 0.65 / 0.8 mm via fields
+    IN2 = dict(clearance=0.1, minw=0.1)       # 0.1 mm keeps copper webs between the vias under the two BGAs
     B.zone("GND", "In3", full, prio=0, name="GND fill (power layer)", **IN2)
     # The 1.05 V leg ends just south of the buck's three output vias (y 20.75): the 3.3 V polygon needs
     # the room below it.

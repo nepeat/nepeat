@@ -31,10 +31,10 @@ PAIRS = [("USB4", [("UTX0_C_P", "UTX0_C_N"), ("UTX0_P", "UTX0_N")]),
          ("USB4", [("UTX1_C_P", "UTX1_C_N"), ("UTX1_P", "UTX1_N")]),
          ("USB4", [("URX1_C_P", "URX1_C_N"), ("URX1_P", "URX1_N")]),
          ("PCIe", [("PCIE_TX_P", "PCIE_TX_N"), ("PCIE_TX_C_P", "PCIE_TX_C_N")]),
-         ("PCIe", [("XIO_TX_P", "XIO_TX_N"), ("PCIE_RX_P", "PCIE_RX_N")]),
+         ("PCIe", [("LSI_TX_P", "LSI_TX_N"), ("PCIE_RX_P", "PCIE_RX_N")]),
          ("PCIe", [("PCIE_CLK_P", "PCIE_CLK_N")]),
          ("1394", [("TPA_P", "TPA_N")]), ("1394", [("TPB_P", "TPB_N")])]
-VIA_IN_PAD_OK = ("asm_dec", "xio_dec", "fw_term")      # part groups that are placed on their via on purpose
+VIA_IN_PAD_OK = ("asm_dec", "lsi_dec", "lsi_ref", "fw_term")      # part groups that are placed on their via on purpose
 VIA_IN_PAD_REFS = ("C14",)                             # ... and the bridge's analog 3.3 V bypass
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -90,8 +90,12 @@ for fp in board.GetFootprints():
             continue
         bb = p.GetBoundingBox()
         x0, y0, x1, y1 = T(bb.GetLeft()), T(bb.GetTop()), T(bb.GetRight()), T(bb.GetBottom())
+        round_ = p.GetShape() == pcbnew.PAD_SHAPE_CIRCLE
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         for vx, vy, v in vias:
             r = T(v.GetDrill()) / 2
+            if round_ and math.hypot(vx - cx, vy - cy) >= (x1 - x0) / 2 + r:
+                continue                 # next to a round pad, inside its bounding box only
             if x0 - r < vx < x1 + r and y0 - r < vy < y1 + r:
                 vip += 1
                 grp = c.parts[ref].group if ref in c.parts else ""

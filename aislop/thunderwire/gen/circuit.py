@@ -1,9 +1,9 @@
 """thunderwire: Thunderbolt 3/4 (USB-C) -> FireWire 800 adapter.  THE netlist.
 
-  USB-C --USB4/TB3--> ASM2464PD --PCIe x1 Gen1--> XIO2213B --1394b--> 9-pin bilingual
+  USB-C --USB4/TB3--> ASM2464PD --PCIe x1 Gen1--> FW643E-2 --1394b--> 9-pin bilingual
   5 V bus power -> input eFuse (5.4 V clamp, 2.4 A = 12 W limit) -> +5V
                 -> 3V3 / 1V9 / 1V05 (TB side, always on)
-                -> 1V5, then 3V3 / 1V8 (FireWire side, gated by ASM HDDPC = "FW_EN"; 3V3 drops first)
+                -> 1V0, then 3V3 (FireWire side, gated by ASM HDDPC = "FW_EN"; 3V3 drops first)
                 -> 11.9 V boost -> eFuse (0.46 A) -> Schottky -> VP (cable power, ~5 W)
                    (boost is shed while the 5 V input sags below 4.0 V)
 
@@ -29,6 +29,8 @@ def U(ref, lib_id, value, fp, nets, **kw):
 LED_GREEN = "LED green 0402"
 SUPERVISOR = dict(mpn="TPS3808G01DBVR", mfr="Texas Instruments",
                   desc="Supervisor, adjustable 0.405 V sense, 300 ms fixed or capacitor-set delay, SOT-23-6")
+# FW643E decoupling, capacitors per rail: Apple's counts (7 / 2 / 5 / 3 / 2), one on each supply via
+N_DEC = {"+1V0_FW": 7, "+1V0A_FW": 2, "+3V3_FW": 5, "+3V3A_FW": 3, "+3V3P_FW": 2}
 
 
 # =============================================================================
@@ -152,23 +154,28 @@ c.group = "asm_pcie"
 c.C("220n", "PCIE_TX_P", "PCIE_TX_C_P", size="0201", note="PCIe AC coupling")
 c.C("220n", "PCIE_TX_N", "PCIE_TX_C_N", size="0201", note="PCIe AC coupling")
 c.R("100k", "PCIE_PERST#", "GND")
-c.C("1n", "PCIE_PERST#", note="glitch filter")
-# PERST# reaches the XIO2213B only once its own rails have been good for >100 ms (U22).  The gate
+c.C("10n", "PCIE_PERST#", note="glitch filter (the gate behind it has Schmitt-trigger inputs)")
+# PERST# reaches the FW643E only once its own rails have been good for 300 ms (U22).  The gate
 # runs from the FireWire rail and has Ioff inputs, so the bridge cannot back-drive a dark chip.
-U("U5", "74xGxx:74LVC1G08", "74LVC1G08", "Package_TO_SOT_SMD:SOT-353_SC-70-5",
-  {"1": "PCIE_PERST#", "2": "FW_RST#", "4": "XIO_PERST#", "VCC": "+3V3_FW", "GND": "GND"},
-  mpn="SN74LVC1G08DCKR", mfr="Texas Instruments",
-  desc="Single AND gate with Ioff, SC-70-5 (PERST# qualified by FireWire-side power-good)")
+# Both inputs are slow (an open drain on a 10 k pull-up, a wire with a glitch filter), slower than
+# the 10 ns/V a plain LVC input allows, hence the configurable gate with Schmitt-trigger inputs:
+# Y = IN2 ? IN0 : IN1, an AND of IN0 and IN2 with IN1 at ground.
+U("U5", "74xGxx:74LVC1G97", "74LVC1G97", "Package_TO_SOT_SMD:SOT-363_SC-70-6",
+  {"IN0": "PCIE_PERST#", "IN1": "GND", "IN2": "FW_RST#", "Y": "LSI_PERST#", "VCC": "+3V3_FW", "GND": "GND"},
+  mpn="SN74LVC1G97DCKR", mfr="Texas Instruments",
+  desc="Configurable gate, Schmitt-trigger inputs, Ioff, SC-70-6 (as an AND: PERST# qualified by FireWire-side power-good)")
 c.C("100n", "+3V3_FW")
-c.R("100k", "XIO_PERST#", "GND")
+c.R("100k", "LSI_PERST#", "GND")
 c.R("10k", "+3V3", "PCIE_WAKE#")
-# CLKREQ# is asserted only while the FireWire side is powered and out of reset (what an M.2 device does).
+# CLKREQ# is asserted for as long as the FireWire side has its 3.3 V, so the reference clock is
+# requested from the moment the rail is up: 300 ms and more before PERST# lets go (PCIe wants the
+# clock stable 100 us before that; Apple asserts CLKREQ# 60 ms ahead of the reset).
 U("Q1", "Transistor_FET:BSS138", "BSS138W", "Package_TO_SOT_SMD:SOT-323_SC-70",
-  {"G": "FW_RST#", "S": "GND", "D": "PCIE_CLKREQ#"}, mpn="BSS138W-7-F", mfr="Diodes Incorporated",
-  desc="N-MOSFET 50 V 0.2 A SOT-323 (pulls CLKREQ# low while the 1394 side is up)")
+  {"G": "+3V3_FW", "S": "GND", "D": "PCIE_CLKREQ#"}, mpn="BSS138W-7-F", mfr="Diodes Incorporated",
+  desc="N-MOSFET 50 V 0.2 A SOT-323 (pulls CLKREQ# low while the 1394 side is powered)")
 c.R("10k", "+3V3", "PCIE_CLKREQ#")
-c.R("4.7k", "PCIE_CLKREQ#", "GND", dnp=True, note="fit to force CLKREQ# low (REFCLK requested all the time)")
-c.R("0", "XIO_CLKREQ#", "PCIE_CLKREQ#", dnp=True, note="CLKREQ# from the XIO2213B itself (needs CPM_EN set by software; remove Q1)")
+c.R("1k", "PCIE_CLKREQ#", "GND", dnp=True, note="fit to force CLKREQ# low (REFCLK requested all the time): 0.3 V against the 10k pull-up")
+c.R("0", "LSI_CLKREQ#", "PCIE_CLKREQ#", dnp=True, note="CLKREQ# from the FW643E itself (open drain; remove Q1)")
 c.R("1k", "PCIE_PRSNT#", "GND", note="device present")
 # FireWire-side power enable.  HDDPC is the bridge's "downstream device power" output.  The pin has
 # a weak internal pull-up (57-129 k) while the chip is in reset, hence the stiff pull-down.
@@ -202,138 +209,124 @@ for _ in range(3):
     c.C("2.2u", "+3V3", size="0201", note=UB)
 
 # =============================================================================
-# Sheet: XIO2213B PCIe -> 1394b OHCI + PHY
+# Sheet: FW643E-2 PCIe -> 1394b OHCI + PHY
 # =============================================================================
+# There is no public datasheet for this chip.  The ball assignment and every hookup below follow the
+# FW643E-2 pages of Apple logic-board schematics (MacBook Pro 13-inch boards and the Thunderbolt
+# Display), which are not part of this repository.  BOM.md says what was taken from where and what
+# is inferred.
 c.sheet = "fw"
-c.group = "xio"
-xio_nets = {
-    "RXP": "PCIE_TX_C_P", "RXN": "PCIE_TX_C_N", "TXP": "XIO_TX_P", "TXN": "XIO_TX_N",
-    "REFCLKP": "PCIE_CLK_P", "REFCLKN": "PCIE_CLK_N", "PERST": "XIO_PERST#", "CLKREQ": "XIO_CLKREQ#",
-    "REFCLK_SEL": "XIO_REFCLK_SEL", "REF0_PCIE": "XIO_REF0", "REF1_PCIE": "XIO_REF1",
-    "GRST": "FW_RST#", "PHY_RESET": "FW_RST#", "SCL": "FW_SCL", "SDA": "FW_SDA", "OHCI_PME": "XIO_PME#",
-    "XI": "XIO_XI", "BMODE": "XIO_BMODE", "TESTM": "XIO_TESTM", "VREG_PD": "XIO_A06",
-    "SE": "GND", "SM": "GND", "PD": "GND",
-    # power class 000 (takes no bus power, provides less than 15 W): hardwired low, which TI allows
-    "PC0": "GND", "PC1": "GND", "PC2": "GND", "DS0": "XIO_DS0", "DS1": "XIO_DS1",
-    # CNA and CYCLEOUT are outputs: TI wants them left open when unused (CYCLEOUT keeps a test pad)
-    "CNA": NC, "CPS": "XIO_CPS", "CYCLEOUT": "XIO_CYCLEOUT", "R0": "XIO_R0", "R1": "XIO_R1",
-    # PHY <-> link loop-backs the multi-chip package needs on the board
-    "PCLK_L": "XIO_PCLK", "PCLK_P": "XIO_PCLK", "LCLK_L": "XIO_LCLK", "LCLK_P": "XIO_LCLK",
-    "LPS_L": "XIO_LPS", "LPS_P": "XIO_LPS", "PINT_L": "XIO_PINT", "PINT_P": "XIO_PINT",
-    "LREQ_L": "XIO_LREQ", "LREQ_P": "XIO_LREQ", "LINKON_L": "XIO_LINKON", "LKON_DS2": "XIO_LKON",
-    "CTL0": NC, "CTL1": NC,
-    "TPA0P": "TPA_P", "TPA0N": "TPA_N", "TPB0P": "TPB_P", "TPB0N": "TPB_N", "TPBIAS0": "TPBIAS",
-    "VDD_15": "+1V5_FW", "VDDA_15": "+1V5A_FW", "VDD_33": "+3V3_FW", "VDD_33_AUX": "XIO_B12",
-    "VDDA_33": "+3V3A_FW", "DVDD_33": "+3V3_FW", "AVDD_33": "+3V3P_FW", "PLLVDD_33": "+3V3P_FW",
-    "DVDD_CORE": "PHY_CORE", "PLLVDD_CORE": "PHY_PLL",
-    "VDD_15_COMB": "XIO_15COMB", "VDD_33_COMB": "XIO_33COMB", "VDD_33_COMBIO": "XIO_33COMBIO",
-    "VSS": "GND", "VSSA": "GND", "VSSA_PCIE": "GND", "PLLGND": "GND", "GND": "GND", "RSVD_GND": "GND",
-    "RSVD": NC,
+c.group = "lsi"
+lsi_nets = {
+    "PCIE_RXD0P": "PCIE_TX_C_P", "PCIE_RXD0N": "PCIE_TX_C_N", "PCIE_TXD0P": "LSI_TX_P", "PCIE_TXD0N": "LSI_TX_N",
+    "REFCLKP": "PCIE_CLK_P", "REFCLKN": "PCIE_CLK_N", "PERST#": "LSI_PERST#", "CLKREQN": "LSI_CLKREQ#",
+    "WAKE#": "LSI_WAKE#", "FW_RESET#": "LSI_POR#", "SCL": "FW_SCL", "SDA": "FW_SDA",
+    "XI": "LSI_XI", "XO": "LSI_XO", "R0": "LSI_R0", "REXT": "LSI_REXT", "TPCPS": "LSI_CPS",
+    "DS0": "LSI_DS0", "DS1": "LSI_DS1", "DS2": "LSI_DS2", "VAUX_DETECT": "LSI_VAUX_DET", "TRST#": "LSI_TRST#",
+    # port 1 is the one in use, as on the MacBook Pro boards
+    "TPA1P": "TPA_P", "TPA1N": "TPA_N", "TPB1P": "TPB_P", "TPB1N": "TPB_N", "TPBIAS1": "TPBIAS",
+    "VDD10": "+1V0_FW", "VP": "+1V0A_FW", "VDD33": "+3V3_FW", "VREG_PWR": "+3V3_FW",
+    "VDDH": "+3V3A_FW", "VP25": "+3V3P_FW", "VSS": "GND", "VREG_VSS": "GND",
 }
-for i in range(8):
-    xio_nets[f"D{i}"] = NC
-    xio_nets[f"GPIO{i}"] = NC
-for port in "12":   # unused ports: TPB pair to ground (SCPS210F PHY section; mandatory VSS on the XIO2221),
-    for n in ("TPA%sP", "TPA%sN", "TPBIAS%s"):          # TPA and TPBIAS open
-        xio_nets[n % port] = NC
-    for n in ("TPB%sP", "TPB%sN"):
-        xio_nets[n % port] = "GND"
-U("U20", f"{LIB}:XIO2213B_ZAY", "XIO2213BZAY", f"{LIB}:TI_ZAY_NFBGA-167_12x12mm_P0.8mm", xio_nets,
-  mpn="XIO2213BZAY", mfr="Texas Instruments", desc=parts.SYMS["XIO2213B_ZAY"]["desc"],
-  note="drop-in: XIO2213AZAY, XIO2221ZAY (see variant table)")
+# Left open, as on every Apple board (a test point or nothing): the two unused ports ("all unused port
+# signals TP/NC", per LSI), the regulator-controller outputs (the 1.0 V comes from U13, not from a
+# pass transistor on OCR_CTL_V10), REGCTL (internal pull-down; its pull-up is drawn as an unfitted
+# option on the Apple boards looked at), the test controller, SCIF and the factory test pins.
+for n in ("TPA0P", "TPA0N", "TPB0P", "TPB0N", "TPBIAS0", "TPA2P", "TPA2N", "TPB2P", "TPB2N", "TPBIAS2",
+          "OCR_CTL_V10", "OCR_CTL_V12", "REGCTL", "VAUX_DISABLE", "TCK", "TDI", "TDO", "TMS",
+          "SCIFCLK", "SCIFDAIN", "SCIFDOUT", "SCIFMC", "SE", "SM", "MODE_A", "CE", "JASI_EN", "FW620#",
+          "NAND_TREE", "AVREG", "VBUF", "ATBUSB", "ATBUSH", "ATBUSN"):
+    lsi_nets[n] = NC
+U("U20", f"{LIB}:FW643E", "L-FW643E-2", f"{LIB}:LSI_FW643E_BGA-127_7x7mm_P0.5mm", lsi_nets,
+  mpn="L-FW643E-2", mfr="LSI (Agere)", desc=parts.SYMS["FW643E"]["desc"],
+  note="not stocked by authorised distributors: brokers or a donor board")
 
-c.group = "xio_pcie"
-c.C("100n", "XIO_TX_P", "PCIE_RX_P", note="PCIe AC coupling")
-c.C("100n", "XIO_TX_N", "PCIE_RX_N", note="PCIe AC coupling")
-# TX reference.  TI asks for 14,532 ohm and suggests 14.3k + 232R in series, 1 % each (XIO2001 data
-# manual; the XIO2213B manual names the pins but no value).  One 14.5k 0.1 % part is inside that band.
-c.R("14.5k", "XIO_REF0", "XIO_REF1", note="PCIe TX reference (TI: 14,532 ohm)")
-c.R("1k", "XIO_REFCLK_SEL", "GND", note="100 MHz differential common REFCLK")
-c.R("10k", "+3V3_FW", "XIO_PME#")
+c.group = "lsi_pcie"
+c.C("220n", "LSI_TX_P", "PCIE_RX_P", size="0201", note="PCIe AC coupling (Apple: 100 nF; an 0201 fits between the 0.5 mm balls)")
+c.C("220n", "LSI_TX_N", "PCIE_RX_N", size="0201", note="PCIe AC coupling")
+c.R("10k", "+3V3_FW", "LSI_WAKE#", note="WAKE# is open drain; not routed to the bridge")
 
-c.group = "xio_strap"
-c.R("1k", "+3V3_FW", "XIO_BMODE")
-c.R("1k", "+3V3_FW", "XIO_TESTM")
-c.R("1k", "XIO_A06", "GND", note="VREG_PD = L: internal 1.95 V PHY regulator (XIO2213B / XIO2221)")
-c.R("1k", "+3V3_FW", "XIO_A06", dnp=True, note="TESTW = H: fit instead for XIO2213A")
-c.R("10k", "XIO_B12", "GND", note="XIO2213B VDD_33_AUX: no aux supply, pulled down (SCPS210F, SCPA048 5.5)")
-c.R("0", "+3V3_FW", "XIO_B12", dnp=True, note="fit INSTEAD of the 10k for XIO2213A / XIO2221 (B12 is a VDD_33 supply ball there)")
-c.R("1k", "XIO_DS0", "GND", note="port 0 bilingual")
-c.R("1k", "+3V3_FW", "XIO_DS1", note="unused port 1 -> DS-only (no toning)")
-c.R("470", "+3V3_FW", "XIO_LKON", note="unused port 2 -> DS-only")
-c.R("1k", "XIO_LKON", "XIO_LINKON")
-c.TP("XIO_CYCLEOUT", "CYCLEOUT")
-c.R("6.34k", "XIO_R0", "XIO_R1", note="PHY bias: TI's value, 1 %")
+c.group = "lsi_strap"
+# Data-strobe straps, one per port.  The pins have internal 100 k pull-downs: low is bilingual (1394b
+# beta and legacy), high is legacy data-strobe only, which is what LSI wants on an unused port.
+c.R("10k", "+3V3_FW", "LSI_DS0", note="unused port 0 -> data-strobe only")
+c.R("10k", "LSI_DS1", "GND", note="port 1 bilingual")
+c.R("10k", "+3V3_FW", "LSI_DS2", note="unused port 2 -> data-strobe only")
+c.R("10k", "+3V3_FW", "LSI_VAUX_DET", note="as on every Apple board (the pin has an internal pull-down)")
+c.R("10k", "LSI_TRST#", "GND", note="holds the test controller in reset")
+# Power-on reset pin (internal 100 k pull-up).  Apple fits this network on every board and notes that
+# LSI allows leaving it out; PERST# resets the chip as well.
+c.C("330n", "LSI_POR#", size="0201", note="power-on reset delay against the internal 100 k pull-up")
+c.R("453k", "LSI_POR#", "GND", note="discharges the reset capacitor (Apple: 470 k)")
 
-c.group = "xio_osc"
-U("X1", "Oscillator:ASE-xxxMHz", "98.304MHz", "Oscillator:Oscillator_SMD_Abracon_ASE-4Pin_3.2x2.5mm",
-  {"EN": "OSC_VDD", "GND": "GND", "OUT": "OSC_OUT", "Vdd": "OSC_VDD"},
-  mpn="SiT8209AC-22-18E-98.304000", mfr="SiTime",
-  desc="Oscillator 98.304 MHz, 1.8 V CMOS, +/-25 ppm, <1 ps RMS phase jitter, 3225 4-pad")
-c.FB("120R", "+1V8_OSC", "OSC_VDD")
-c.C("1u", "OSC_VDD")
-c.C("100n", "OSC_VDD")
-c.R("56.2", "OSC_OUT", "XIO_XI", note="source termination")
+c.group = "lsi_ref"
+# The two reference resistors: 0201, on the back, each on the via of its ball.
+c.R("191", "LSI_REXT", "GND", size="0201", note="PCIe SerDes reference: Apple's value, 1 %; on its via under the BGA")
+c.R("2.94k", "LSI_R0", "GND", size="0201", note="1394 PHY bias: Apple's value, 1 %; on its via under the BGA")
 
-c.group = "xio_rom"
+c.group = "lsi_xtal"
+# Apple: a 24.576 MHz 3225 crystal, 22 pF to ground on each side, 412 ohm in series with XO.  Here two
+# 10 pF and 470 ohm (house values) with an 8 pF crystal: 5 pF from the capacitors plus about 3 pF of
+# pins and copper.  Calculated, not measured.
+U("Y2", "Device:Crystal_GND24", "24.576MHz", "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
+  {"1": "LSI_XI", "3": "LSI_XO_X", "G": "GND"}, mpn="CX3225GB24576D0HPQCC", mfr="Kyocera AVX",
+  desc="Crystal 24.576 MHz, CL 8 pF, 3225 4-pad (example MPN: confirm at order)")
+c.C("10p", "LSI_XI", note="crystal load")
+c.C("10p", "LSI_XO_X", note="crystal load")
+c.R("470", "LSI_XO", "LSI_XO_X", note="limits the crystal drive (Apple: 412 ohm)")
+
+c.group = "lsi_rom"
+# Configuration / GUID EEPROM: an option.  The MacBook Pro boards have none (SCL pulled down, SDA open;
+# the host firmware supplies the GUID); the Thunderbolt Display has a 24C02 with 4.7 k pull-ups.  The
+# image format is not public, so the board is built the first way and keeps the footprints for the
+# second: remove the SCL pull-down, fit U21, both pull-ups and the capacitor.
+c.R("10k", "FW_SCL", "GND", note="no EEPROM (default). REMOVE before fitting U21")
 U("U21", "Memory_EEPROM:24AA02-OT", "24LC02B", "Package_TO_SOT_SMD:SOT-23-5",
   {"SCL": "FW_SCL", "SDA": "FW_SDA", "WP": "GND", "V_{CC}": "+3V3_FW", "V_{SS}": "GND"},
-  mpn="24LC02BT-I/OT", mfr="Microchip", desc="2 kbit I2C EEPROM, SOT-23-5 (1394 GUID / OHCI config)")
-c.R("4.7k", "+3V3_FW", "FW_SCL")
-c.R("4.7k", "+3V3_FW", "FW_SDA")
-c.C("100n", "+3V3_FW")
+  mpn="24LC02BT-I/OT", mfr="Microchip", dnp=True,
+  desc="2 kbit I2C EEPROM, SOT-23-5 (1394 GUID / OHCI configuration; option)")
+c.R("4.7k", "+3V3_FW", "FW_SCL", dnp=True, note="EEPROM option")
+c.R("4.7k", "+3V3_FW", "FW_SDA", dnp=True, note="EEPROM option")
+c.C("100n", "+3V3_FW", dnp=True, note="EEPROM option")
 c.TP("FW_SCL", "SCL")
 c.TP("FW_SDA", "SDA")
 
-c.group = "xio_reset"
-# PERST# / GRST# must stay low for more than 100 ms after the rails are good (SCPS210F fig. 3-2).  CT
-# pulled to VDD gives a fixed 300 ms, 180 ms at worst.  A capacitor on CT is +/-40 %: the 22 nF of a
-# nominal 126 ms can release after 76 ms.
+c.group = "lsi_reset"
+# PERST# stays low until both FireWire-side rails are up and 300 ms have passed (Apple: a supervisor on
+# the 1.0 V rail, 60 ms).  SENSE watches the 3.3 V; the 1.0 V converter's open-drain power-good holds MR
+# low until that rail is in regulation (MR has its own 90 k pull-up to VDD, and the converter pulls PG
+# low while it is disabled).  CT pulled to VDD gives the fixed delay, 180 ms at worst.
 U("U22", "Power_Supervisor:TPS3808DBV", "TPS3808G01", "Package_TO_SOT_SMD:SOT-23-6", {
-    "VDD": "+3V3_FW", "SENSE": "FW_RST_SNS", "~{MR}": "+3V3_FW", "CT": "FW_RST_CT", "~{RESET}": "FW_RST#", "GND": "GND",
-}, note="GRST# / PHY_RESET# / PERST# gate: released 300 ms after +3V3_FW passes 2.92 V", **SUPERVISOR)
-c.R("75k", "+3V3_FW", "FW_RST_SNS", note="0.405 V x (1 + 75/12.1) = 2.92 V: under the 3.0 V the XIO needs, clear of the rail's 3.19 V minimum")
+    "VDD": "+3V3_FW", "SENSE": "FW_RST_SNS", "~{MR}": "PG_1V0", "CT": "FW_RST_CT", "~{RESET}": "FW_RST#", "GND": "GND",
+}, note="PERST# gate: released 300 ms after +3V3_FW is above 2.92 V and the 1.0 V converter reports power-good", **SUPERVISOR)
+c.R("75k", "+3V3_FW", "FW_RST_SNS", note="0.405 V x (1 + 75/12.1) = 2.92 V, clear of the rail's 3.19 V minimum")
 c.R("12.1k", "FW_RST_SNS", "GND")
 c.R("100k", "+3V3_FW", "FW_RST_CT", note="CT to VDD through 40k-200k: fixed 300 ms")
 c.R("10k", "+3V3_FW", "FW_RST#")
 c.C("100n", "+3V3_FW")
 
-# XIO decoupling: one 0402 per supply ball (or adjacent pair), placed on that ball's fan-out via on
-# the back; bulk parts and the ferrite beads sit outside the package shadow.
-c.group = "xio_dec_15"
-c.C("10u", "+1V5_FW", size="0603")
-for _ in range(5):
-    c.C("100n", "+1V5_FW")
-c.FB("120R", "+1V5_FW", "+1V5A_FW")
-c.C("1u", "+1V5A_FW")
-c.C("1n", "+1V5A_FW")
-for _ in range(3):
-    c.C("100n", "+1V5A_FW")
-c.group = "xio_dec_33"
-c.C("10u", "+3V3_FW", size="0603")
-for _ in range(5):
-    c.C("100n", "+3V3_FW")
+# Decoupling: Apple's counts, a capacitor on each supply via under the package (19 capacitors on the
+# 26 supply vias: the seven without sit beside the package, one of them under its ferrite bead) and one ferrite bead
+# per analog supply.  Apple fits 1 uF 0402; a 0402 pad does not fit between vias 0.5 mm apart, so these are the
+# 2.2 uF 0201 parts that sit under the bridge as well (about the same capacitance once biased at 3.3 V,
+# more at 1.0 V).  VREG_PWR shares a via, and its capacitor, with the VDD33 ball next to it.
+LB = "on its via under the BGA"
+c.group = "lsi_dec_10"
+for _ in range(N_DEC["+1V0_FW"]):
+    c.C("2.2u", "+1V0_FW", size="0201", note="VDD10: digital core, 110 mA; " + LB)
+c.FB("120R", "+1V0_FW", "+1V0A_FW")
+for _ in range(N_DEC["+1V0A_FW"]):
+    c.C("2.2u", "+1V0A_FW", size="0201", note="VP: PCIe SerDes 1.0 V, 25 mA; " + LB)
+c.group = "lsi_dec_33"
+c.C("10u", "+3V3_FW", size="0603", note="bulk behind the load switch")
+for _ in range(N_DEC["+3V3_FW"]):
+    c.C("2.2u", "+3V3_FW", size="0201", note="VDD33 / VREG_PWR: I/O, 7 mA; " + LB)
 c.FB("120R", "+3V3_FW", "+3V3A_FW")
-c.C("1u", "+3V3A_FW")
-c.C("1n", "+3V3A_FW")
-for _ in range(2):
-    c.C("100n", "+3V3A_FW")
+for _ in range(N_DEC["+3V3A_FW"]):
+    c.C("2.2u", "+3V3A_FW", size="0201", note="VDDH: 1394 PHY, 114 mA; " + LB)
 c.FB("120R", "+3V3_FW", "+3V3P_FW")
-c.C("10u", "+3V3P_FW", size="0603")
-c.C("1n", "+3V3P_FW")
-for _ in range(4):
-    c.C("100n", "+3V3P_FW")
-c.group = "xio_dec_core"
-for _ in range(3):
-    c.C("1u", "PHY_CORE", note="one per DVDD_CORE ball")
-c.C("1u", "PHY_PLL")
-for net in ("PHY_CORE", "PHY_PLL"):
-    c.C("100n", net)
-    c.C("1n", net)
-for net in ("XIO_15COMB", "XIO_33COMB", "XIO_33COMBIO"):
-    c.C("1n", net)
-    c.C("10n", net)
-    c.C("1u", net)
+for _ in range(N_DEC["+3V3P_FW"]):
+    c.C("2.2u", "+3V3P_FW", size="0201", note="VP25: PCIe SerDes 3.3 V, 17 mA; " + LB)
 
 # =============================================================================
 # Sheet: 1394b port, termination, protection, cable power
@@ -353,16 +346,14 @@ c.R("0", "FW_SHIELD", "GND", note="the one DC shell-to-VG link (no chassis in a 
 c.C("10n", "FW_SHIELD")
 
 c.group = "fw_term"
-# 1394b bilingual termination: 56R per leg + 18 nH peaking (1394TA FWDG item 4.12, TI MCM PHYs)
+# 1394b bilingual termination as on the Apple FW643E boards: 56.2 ohm per leg, TPA to TPBIAS (0.33 uF),
+# TPB to 5 k in parallel with a few hundred pF (Apple: 4.99 k and 220 pF).
 for leg, cm in (("TPA_P", "TPBIAS"), ("TPA_N", "TPBIAS"), ("TPB_P", "TPB_CM"), ("TPB_N", "TPB_CM")):
-    mid = leg + "_T"
-    c.R("56.2", leg, mid, note="1394 termination")
-    c.L("18n", mid, cm, "Inductor_SMD:L_0402_1005Metric", mpn="LQG15HS18NJ02D", mfr="Murata",
-        desc="Inductor 18 nH 0402 (S800 peaking)")
-c.C("1u", "TPBIAS", note="TI PHY value")
+    c.R("56.2", leg, cm, note="1394 termination")
+c.C("330n", "TPBIAS", size="0201", note="0.33 uF with a PHY that is not TI's (1394 TA design guide, item 3.2; Apple fits the same), 1 uF only with TI's")
 for _ in range(2):
     c.R("10k", "TPB_CM", "GND", note="two in parallel: the 5 k of the TPB common-mode termination")
-c.C("270p", "TPB_CM", note="TPB common-mode termination, TI PHY value")
+c.C("270p", "TPB_CM", note="TPB common-mode termination")
 
 c.group = "fw_esd"
 U("U23", "Power_Protection:TPD4S1394", "TPD4S1394", f"{LIB}:TI_DQL_X2SON-8_2.0x1.4mm_P0.5mm", {
@@ -397,7 +388,8 @@ c.C("100n", "FW_VP", note="50 V: another node may put up to 30 V on the bus")
 c.C("10n", "FW_VP")
 U("D23", "Device:D_TVS", "SMF33A", "Diode_SMD:D_SOD-123F", {"A1": "FW_VP", "A2": "GND"},
   mpn="SMF33A", mfr="Littelfuse", desc="TVS 33 V standoff, SOD-123FL (cable-power transients)")
-c.R("453k", "FW_VP_SW", "XIO_CPS", note="cable power sense (TI: about 400 k), on our side of D22: a powered peer cannot pump the dark PHY")
+c.R("100k", "FW_VP_SW", "LSI_CPS_M", note="2 x 100k: cable power sense (Apple: 200 k), on our side of D22 so that a powered peer cannot pump the dark chip through TPCPS")
+c.R("100k", "LSI_CPS_M", "LSI_CPS")
 U("D24", "Device:LED", "red", "LED_SMD:LED_0402_1005Metric", {"A": "LED_FLT_A", "K": "FW_FLT#"},
   desc="LED red 0402", note="cable-power fault")
 c.R("1k", "+3V3_FW", "LED_FLT_A")
@@ -434,40 +426,23 @@ c.R("100k", "+3V3", "PG_3V3")
 # VCCL is 1.85 to 1.95 V: 1 % from the regulator and 0.1 % resistors keep 1.896 V inside 1.874-1.918 V.
 buck("U11", "+1V9", "324k", "PG_3V3", "PG_CORE", "pwr_1v9", "ASM VCCL, 0.46 A", r_bot="150k")
 buck("U12", "+1V05", "75k", "PG_3V3", "PG_CORE", "pwr_1v05", "ASM core, 1.8 A")
-# FireWire side: 1.5 V core first up / last down (SCPA048 2.7).  FW_EN high -> EN_1V5 after ~4 ms ->
-# 1.5 V good -> PG released (pulled up FROM FW_EN) -> 3.3 V switch on.  FW_EN low -> PG node low at
-# once -> 3.3 V switch off and discharged (under 2 ms) -> 1.5 V follows 11 to 21 ms later.
-buck("U13", "+1V5_FW", "150k", "EN_1V5", "PG_1V5", "pwr_1v5", "XIO core")
-c.R("10k", "FW_EN", "PG_1V5", note="PG pull-up from FW_EN, not from a rail: the 3.3 V switch opens the moment FW_EN drops")
-c.R("100k", "FW_EN", "EN_1V5")
-c.C("100n", "EN_1V5", note="10 ms with the 100k: holds the 1.5 V rail until 3.3 V is discharged")
+# FireWire side: the 3.3 V first, the 1.0 V core after it.  The 1394 TA design guide (FW643 section,
+# item 4.25) wants VDD33 within 10 % of 3.3 V before VDD10 reaches 40 %, or the chip's reset held low
+# until the 3.3 V is there; this board does both.  FW_EN high -> load switch on, 3.3 V up in about
+# 1 ms -> EN_1V0 follows the rail through 100k / 100n and crosses the converter's threshold (0.4 to
+# 1.0 V) 0.7 to 3 ms after the rail is up -> 1.0 V -> power-good releases the supervisor's MR ->
+# 300 ms -> PERST#.  FW_EN low -> 3.3 V switched off and discharged (under 2 ms) -> the 1.0 V follows
+# 11 to 21 ms later.  The Thunderbolt Display derives its 1.0 V from the 3.3 V, the same order.
+buck("U13", "+1V0_FW", "100k", "EN_1V0", "PG_1V0", "pwr_1v0", "FW643E core and SerDes, 0.14 A", r_bot="150k")
+c.R("100k", "+3V3_FW", "EN_1V0", note="the 1.0 V converter is enabled from the 3.3 V rail: 3.3 V first (design guide item 4.25)")
+c.C("100n", "EN_1V0", note="10 ms with the 100k: the 1.0 V starts once the 3.3 V is up")
+c.R("100k", "+3V3_FW", "PG_1V0", note="power-good pull-up (in parallel with the 90 k inside the supervisor's MR pin)")
 
 c.group = "pwr_fw33"
 U("U15", f"{LIB}:TPS22919DCK", "TPS22919", "Package_TO_SOT_SMD:SOT-363_SC-70-6", {
-    "IN": "+3V3", "ON": "PG_1V5", "OUT": "+3V3_FW", "QOD": "+3V3_FW", "GND": "GND", "NC": NC,   # QOD on OUT: 24 ohm discharge
-}, mpn="TPS22919DCKR", mfr="Texas Instruments", desc="1.5 A load switch, controlled rise (3.3 V to the FireWire side after 1.5 V)")
+    "IN": "+3V3", "ON": "FW_EN", "OUT": "+3V3_FW", "QOD": "+3V3_FW", "GND": "GND", "NC": NC,   # QOD on OUT: 24 ohm discharge
+}, mpn="TPS22919DCKR", mfr="Texas Instruments", desc="1.5 A load switch, controlled rise (3.3 V to the FireWire side, the first rail up)")
 c.C("1u", "+3V3")
-
-c.group = "pwr_phy"
-U("U14", "Regulator_Linear:TLV75518PDBV", "TLV75518P", "Package_TO_SOT_SMD:SOT-23-5", {
-    "IN": "+3V3_FW", "EN": "+3V3_FW", "OUT": "+1V8_OSC", "GND": "GND", "NC": NC,
-}, mpn="TLV75518PDBVR", mfr="Texas Instruments", desc="500 mA LDO, fixed 1.8 V, SOT-23-5",
-  note="the 98.304 MHz oscillator (a 1.8 V +/-5 % part); tracks the 1394 3.3 V rail")
-c.C("1u", "+3V3_FW")
-c.C("1u", "+1V8_OSC", note="the LDO needs 0.47 uF effective")
-# XIO2213A only (no internal PHY-core regulator): its own 1.95 V LDO, enabled with the 1.5 V core
-# rail, one bead per supply ball group.  Everything in this group is DNP for XIO2213B / XIO2221.
-c.group = "pwr_phy_a"
-U("U17", f"{LIB}:TLV75801PDBV", "TLV75801P", "Package_TO_SOT_SMD:SOT-23-5", {
-    "IN": "+3V3", "EN": "EN_1V5", "OUT": "+1V95_PHY", "FB": "FB_U17", "GND": "GND",
-}, mpn="TLV75801PDBVR", mfr="Texas Instruments", dnp=True,
-  desc="500 mA adjustable LDO: 1.95 V PHY core supply, XIO2213A builds only")
-c.R("25.5k", "+1V95_PHY", "FB_U17", dnp=True, note="0.55 V x (1 + 25.5/10) = 1.953 V")
-c.R("10k", "FB_U17", "GND", dnp=True)
-c.C("1u", "+3V3", dnp=True)
-c.C("1u", "+1V95_PHY", dnp=True)
-c.FB("120R", "+1V95_PHY", "PHY_CORE", dnp=True)
-c.FB("120R", "+1V95_PHY", "PHY_PLL", dnp=True)
 
 c.group = "pwr_boost"
 U("U16", "Regulator_Switching:TPS61089", "TPS61089", "Package_DFN_QFN:Texas_VQFN-RNR0011A-11", {
@@ -508,7 +483,7 @@ U("D25", "Device:LED", "green", "LED_SMD:LED_0402_1005Metric", {"A": "+3V3_FW", 
   desc=LED_GREEN, note="FireWire side powered")
 c.R("1k", "LED_PWR_K", "GND")
 for net, name in (("+5V", "5V"), ("+3V3", "3V3"), ("+1V9", "1V9"), ("+1V05", "1V05"), ("+3V3_FW", "3V3_FW"),
-                  ("+1V5_FW", "1V5_FW"), ("+1V8_OSC", "1V8_OSC"), ("+12V_BST", "12V"), ("GND", "GND"), ("FW_EN", "FW_EN")):
+                  ("+1V0_FW", "1V0_FW"), ("+12V_BST", "12V"), ("GND", "GND"), ("FW_EN", "FW_EN")):
     c.TP(net, name)
 
 if __name__ == "__main__":

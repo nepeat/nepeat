@@ -15,10 +15,10 @@ import math
 import pcbnew
 
 TOMM = pcbnew.ToMM
-PLANES = {"GND", "+5V", "+3V3", "+3V3_FW", "+1V05", "+1V9", "+1V5_FW", "VBUS"}
+PLANES = {"GND", "+5V", "+3V3", "+3V3_FW", "+1V05", "+1V9", "+1V0_FW", "VBUS"}
 CLR = 0.13                      # pad to foreign copper
 HS_KEEP = 0.45                  # pad to a hand-routed high-speed pair: no parts in the pockets between pairs
-HS_NETS = ("UTX?_*", "URX?_*", "PCIE_*", "XIO_TX_*", "TPA_?", "TPB_?")     # the HS85 / FW110 classes of mkproj.py
+HS_NETS = ("UTX?_*", "URX?_*", "PCIE_*", "LSI_TX_*", "TPA_?", "TPB_?")     # the HS85 / FW110 classes of mkproj.py
 CELL = 1.0
 
 

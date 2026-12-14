@@ -4,9 +4,9 @@ A bus-powered **Thunderbolt 3/4 (USB-C) to FireWire 800** adapter: one board, tw
 It replaces the Apple TB3-to-TB2 dongle plus Thunderbolt-to-FireWire dongle chain, both discontinued.
 
 ```
- USB-C (your own TB cable) ── ASM2464PD ── PCIe x1 ── XIO2213B ── 1394b 9-pin bilingual socket
-      5 V, up to 12 W            │                        │
-                                 └ 3V3 / 1V9 / 1V05       └ 1V5 / 3V3 / 12 V cable power (0.46 A, about 5 W)
+ USB-C (your own TB cable) ── ASM2464PD ── PCIe x1 ── L-FW643E-2 ── 1394b 9-pin bilingual socket
+      5 V, up to 12 W            │                         │
+                                 └ 3V3 / 1V9 / 1V05        └ 3V3 / 1V0 / 12 V cable power (0.46 A, about 5 W)
 ```
 
 Renders of the board, the assembled unit and the unit with cables are in **[RENDERS.md](RENDERS.md)**.
@@ -15,41 +15,55 @@ Part choices, the chipset survey and sourcing are in **[BOM.md](BOM.md)**. The s
 
 ![assembled, cables plugged in](docs/renders/cables_usbc_side.png)
 
-## Status: revision A, never built
+## Status: revision B, never built
 
-Nothing here has been built or powered. Two model reviews were run over the design and acted on; no
-electrical engineer has looked at it. Treat it as a complete first pass for review.
+Nothing here has been built or powered. It is a one-off for personal use, and it leans on a FireWire
+chip that has no public datasheet: the LSI L-FW643E-2, the controller in Apple's own Thunderbolt to
+FireWire adapter. Its ball map and hookup come from Apple board schematics that are not in this
+repository ([BOM.md](BOM.md#firewire-side-lsi-l-fw643e-2) says what is known and what is inferred).
+Revision A, with TI's XIO2213B, is commit `b1a54d8`.
+
+Two model reviews were run over each revision; what they found was fixed or is listed under
+[Known compromises](#known-compromises). No electrical engineer has looked at it. Treat it as a
+complete first pass for review.
 
 | Item | State |
 |---|---|
 | Schematic | generated; KiCad ERC 0 violations; the netlist KiCad extracts matches the design model net for net |
-| BOM | 62 lines for the 263 fitted parts, from 18 resistor and 14 capacitor values ([BOM.md](BOM.md#keeping-the-list-short)) |
-| Placement | 294 footprints placed: 263 fitted parts, 14 DNP options, 17 test pads |
+| BOM | 58 lines for the 227 fitted parts, from 18 resistor and 13 capacitor values ([BOM.md](BOM.md#keeping-the-list-short)) |
+| Placement | 251 footprints placed: 227 fitted parts, 9 DNP options, 15 test pads |
 | Routing | complete: 0 unconnected pads. High-speed pairs and BGA fan-out are scripted by hand, the rest is autorouted |
-| DRC | 0 errors, schematic parity clean. 126 silkscreen warnings are left (text over pads and over other text) |
+| DRC | 0 errors, schematic parity clean. 104 silkscreen warnings are left (text over pads and over other text) |
 | Enclosure | two printable halves, valid solids, 59.2 x 33.9 x 17.2 mm. Never printed |
 | Fab outputs | `./run fab` writes gerbers, drill, placement, STEP and the BOM to `fab/` |
-| Firmware | not included: the bridge needs ASMedia's image in its SPI flash, the XIO2213B needs a GUID in its EEPROM |
+| Firmware | not included: the bridge needs ASMedia's image in its SPI flash. The FW643E runs without an EEPROM, but then has no GUID of its own |
 
 ## Before anyone orders boards
 
-1. **This is not a cheap board.** Six layers, 0.089 mm tracks, 0.2 mm drills, and 111 vias in pads that
-   must be filled and capped. The ASM2464PD's 0.46 mm ball rings leave no other way out.
-2. **Buzz out the FireWire socket.** The pad-to-contact map of J2 is derived from the YWF drawing plus the
+1. **This is not a cheap board.** Six layers, 0.089 mm tracks and gaps, 0.2 mm drills, and 123 vias in
+   pads that must be filled and capped. The ASM2464PD's 0.46 mm ball rings and the FW643E's 0.5 mm grid
+   leave no other way out.
+2. **Hold an FW643E against the footprint first.** The pitch (0.5 mm), the land (0.23 mm) and the height
+   are inferred, not taken from a package drawing, and the chip also exists in an 11x11 mm package that
+   does not fit. The ball map itself was transcribed twice and reviewed twice, from schematics of boards
+   that work.
+3. **Buzz out the FireWire socket.** The pad-to-contact map of J2 is derived from the YWF drawing plus the
    1394 Trade Association plug figure. If it is mirrored, cable power lands on the ground contact.
-3. **Try an ASM2464PD on your actual host** (any NVMe enclosure built on it will do). Thunderbolt-3-only
+4. **Try an ASM2464PD on your actual host** (any NVMe enclosure built on it will do). Thunderbolt-3-only
    Intel Macs and PCs are the uncertain case.
-4. **Have the fab confirm the impedances** on its own stack-up: 85 ohm (USB4, PCIe) is 0.111/0.102 mm over
+5. **Have the fab confirm the impedances** on its own stack-up: 85 ohm (USB4, PCIe) is 0.111/0.102 mm over
    0.076 mm of prepreg, taken from the open Leaves232 board; 110 ohm (1394) is scaled from that with
    microstrip formulas.
-5. **Review the high-speed layout.** Each pair is length-matched end to end, but lanes are not matched to
+6. **Review the high-speed layout.** Each pair is length-matched end to end, but lanes are not matched to
    each other, the two B-row USB4 lanes change layer twice, and nothing has been simulated.
-6. **Review the autorouted power.** 61 supply and ground pads had no room for a via of their own and are
-   tied in by routed tracks. +1V9 and +1V5_FW have no polygon at all: they are tracks, 0.25 mm where
-   there is room and down to 0.13 mm at the bridge's balls. Nobody has worked out the drop along them.
-7. USB 2.0 D+/D- are routed as two single 0.1 mm tracks, not as a coupled 90 ohm pair.
-8. The boost loop compensation and the crystal and oscillator part numbers are calculated or assembled
-   from ordering codes, not verified (details in BOM.md).
+7. **Review the autorouted power.** 56 supply and ground pads had no room for a via of their own and are
+   tied in by routed tracks. +1V9 and +1V0_FW have no polygon at all. +1V9 is tracks, 0.25 mm where
+   there is room and down to 0.13 mm at the bridge's balls. +1V0_FW (0.14 A) is a 0.3 mm feed on In2 into
+   a 0.25 mm ring under the FW643E, with a 0.09 mm neck to one of its balls. Nobody has worked out the
+   drop along them.
+8. USB 2.0 D+/D- are routed as two single 0.1 mm tracks, not as a coupled 90 ohm pair.
+9. The boost loop compensation, the FW643E crystal's load capacitors and both crystal part numbers are
+   calculated or assembled from ordering codes, not verified (details in BOM.md).
 
 ## Build
 
@@ -58,7 +72,7 @@ Everything in `hw/`, `bom/`, `case/out/`, `docs/` and `fab/` is generated. The s
 the only thing to install is nix.
 
 ```sh
-./run all      # everything below, in order; about five minutes on 32 cores
+./run all      # everything below, in order; about four minutes on 32 cores
 ./run sch      # schematic, ERC, netlist check, BOM
 ./run case     # enclosure, 3D models, render props
 ./run pcb      # placement, fan-out, hand-specified pairs, planes
@@ -76,12 +90,13 @@ seeded, and the router's output is byte-identical from run to run for a given th
 |---|---|
 | `gen/circuit.py` | the netlist: every part, every pin, every net, with the reasons in comments |
 | `gen/catalog.py`, `bom.py` | the house resistors, capacitors and bead (the netlist takes no others: one entry, one BOM line); the BOM writer |
-| `gen/parts.py`, `mksym.py`, `mkfp.py` | project symbols and footprints (ASM2464PD, XIO2213B ZAY, 1394b socket, TPD4S1394) |
+| `gen/parts.py`, `mksym.py`, `mkfp.py` | project symbols and footprints (ASM2464PD, FW643E, 1394b socket, TPD4S1394) |
+| `gen/data/` | the two ball maps (ASM2464PD, FW643E-2) |
 | `gen/sheets.py`, `mksch.py`, `check_sch.py` | schematic generator; the check diffs KiCad's netlist against the model |
 | `gen/mkpcb.py`, `board.py`, `autoplace.py` | placement, BGA fan-out, the hand-specified differential pairs, planes |
-| `gen/stitch.py` | a plane via for every supply and ground pad that has room for one |
+| `gen/stitch.py` | a plane via for every supply and ground pad that has room for one, outside the local pours of other nets |
 | `gen/rroute.py`, `router/` | board dump, the Rust autorouter, import of its result |
-| `gen/tune.py`, `placement_keepouts.json` | spots the router could not reach, kept free by the placer |
+| `gen/tune.py`, `placement_keepouts.json` | spots the router could not reach, kept free by the placer (none needed at present) |
 | `gen/check_pcb.py` | board checks KiCad's DRC does not make |
 | `case/shell.py`, `case/mech.json` | enclosure, 3D models for the custom footprints, render props (FreeCAD) |
 | `render/render.py` | assembly renders (Blender) |
@@ -98,7 +113,7 @@ walls of the shell.
 | | 0.076 mm prepreg (1080) | |
 | In1.Cu | 17.5 um | solid ground, the reference of everything on F.Cu |
 | | 0.50 mm core | |
-| In2.Cu | 17.5 um | autorouted low-speed signals |
+| In2.Cu | 17.5 um | autorouted low-speed signals; the FW643E's 1.0 V ring and its feed |
 | | 0.25 mm prepreg (2 x 2116) | |
 | In3.Cu | 17.5 um | supply polygons: +1V05 and +3V3 under the bridge, +3V3_FW under the FireWire chip, +5V, VBUS; ground elsewhere |
 | | 0.50 mm core | |
@@ -113,19 +128,27 @@ walls of the shell.
   ground via on the back.
 - **USB-C.** A-row lanes stay on top; B-row lanes drop between the two pad rows and run on the back over
   their own ground plane. Each wire has its own ESD diode, 220 k bleed and AC capacitor.
-- **1394 port.** 9 mm from PHY ball to socket pad, no common-mode choke (per the 1394TA guide for S800),
-  one via per wire feeding the termination and the late-VG clamp on the back.
+- **FW643E fan-out.** 127 balls on a 13 x 13 grid at 0.5 mm, through vias only. The package leaves 42
+  grid positions empty, and a 0.4 mm via fits on one with 0.185 mm to the balls around it: those
+  positions carry the supply, ground and inner-signal vias. Outer balls leave on F.Cu; where one has to
+  pass between two others it does so on a 0.09 mm neck. The 1.0 V core is a ring on In2 between the two via rings;
+  every 3.3 V via drops into the polygon on In3. On the back, a 0201 capacitor sits on 19 of the supply
+  vias and the two reference resistors sit on theirs; the capacitors of each row share a ground bus to
+  a ground via in that row. PCIe arrives from the west (row N), 1394 leaves to the east (rows A and B).
+- **1394 port.** 14.4 and 15.0 mm from PHY ball to socket pad, no common-mode choke (per the 1394TA
+  guide for S800), one via per wire feeding the termination and the late-VG clamp on the back.
 - **Power.** USB-C 5 V through a TVS and a 2.4 A eFuse, then four bucks: 3.3 V, 1.9 V and 1.05 V for the
-  bridge, 1.5 V for the FireWire chip. The FireWire side is switched as a group and sequenced core-first.
+  bridge, 1.0 V for the FireWire chip. The FireWire side is switched as a group: its 3.3 V first, the
+  1.0 V core enabled from that rail, reset released 300 ms after both are good.
   Cable power is a 12 V boost behind a 0.46 A eFuse and a diode. The bucks that feed a polygon reach it
   through three vias of their own, and no polygon is narrower than 1.25 mm anywhere: an earlier version
   hung a whole rail on one via and a 0.5 mm strip, which a single routed via could cut. `check_pcb.py`
   now fails the build if a supply polygon fills in more than one piece.
-- Silkscreen, front: `look at my cat at emma.pet`.
+- Silkscreen, front: `look at my cat at emma.pet`. Back: `thunderwire rev B`.
 
 ## The autorouter
 
-About 120 nets are left after the scripted part: straps, I2C, SPI, enables, feedback dividers, and the
+About 90 nets are left after the scripted part: straps, I2C, SPI, enables, feedback dividers, and the
 supply pads without a via. `router/` is a small autorouter for exactly that, written for this board in
 safe Rust (`#![forbid(unsafe_code)]`, standard library only, about 2100 lines with its tests).
 
@@ -149,18 +172,18 @@ safe Rust (`#![forbid(unsafe_code)]`, standard library only, about 2100 lines wi
   finished copper alone and fails (exit 4) if a net it calls complete is in pieces. Exit 3 means
   connections are left open. `./run route` runs its five unit tests first.
 
-On this board: 387 open connections on 118 nets become 2225 segments and 171 vias with nothing left
+On this board: 293 open connections on 91 nets become 1567 segments and 128 vias with nothing left
 open, in 20 to 30 seconds on 32 threads. Freerouting, which this replaced, was still above 200 unrouted
 connections when it was stopped; that was an earlier four-layer revision of the board, so it is not a
 like-for-like comparison.
 
 The result is electrically checked, not pretty, and a person with an afternoon would do better on the
-supply tracks. Where there was no room for the class width, a net is routed narrower: ground stubs and
-USB 2.0 at 0.10 mm, +3V3_FW and +5V stubs at 0.17 mm.
+supply tracks. Where there was no room for the class width, a net is routed narrower: ground stubs,
+USB 2.0 and +3V3_FW stubs at 0.10 mm, +5V stubs at 0.17 mm.
 
 `TW_THREADS` and `TW_ROUNDS` set the thread and round count. `./run tune` moves parts: where a pad
 could not be reached, it records a keep-out for the placer and builds again, until the board routes.
-The 18 keep-outs that came out of that are checked in.
+Revision B routes without any, so the checked-in list is empty.
 
 ## Checks
 
@@ -195,15 +218,42 @@ through the PCB into the lid. 59.2 x 33.9 x 17.2 mm.
 
 - **Bridge firmware.** U2 (SOIC-8, clip-friendly) needs an ASM2464PD image. ASMedia's MP tool flashes it
   over USB once a valid image is present; a blank flash needs a clip. UART and reset are on test pads.
-- **GUID.** U21 must hold a 1394 GUID or the OHCI controller reports zero. Program it before soldering,
-  through the SCL/SDA pads, or from the host through the XIO2213B's serial-bus registers.
+- **GUID.** The board follows the MacBook Pro hookup: no EEPROM, SCL pulled down. Expect the OHCI GUID
+  registers to read zero, and find out what the host's FireWire stack makes of that before anything
+  else. If it needs a GUID, fit the option parts (U21, the two 4.7 k pull-ups, the 100 nF; remove the
+  SCL pull-down) with an EEPROM image from a card that uses this chip: the image format is not public.
+  SCL and SDA are on test pads.
 - **FW_EN** follows the bridge's HDDPC output through R33. If your firmware does not drive it, remove R33
   and fit R34 (0R to +3V3): the FireWire side is then always on.
-- **CLKREQ#** is pulled low by Q1 while the FireWire side is powered and out of reset, as an M.2 device
-  would. R30 forces it low all the time; R31 hands it to the XIO2213B instead (remove Q1).
-- **Other XIO parts.** XIO2213AZAY and XIO2221ZAY fit the same footprint. Which option parts each one
-  needs is in the variant table on the fw sheet and in BOM.md.
-- Test pads on the back carry eight supply rails, ground, FW_EN, cable power, the I2C bus and CYCLEOUT.
+- **CLKREQ#** is pulled low by Q1 for as long as the FireWire side has its 3.3 V, so the reference
+  clock is requested well before PERST# is released. R30 (1 k) forces it low all the time; R31 hands it
+  to the FW643E instead (remove Q1). Whether this bridge firmware gates REFCLK on CLKREQ# at all is
+  not known.
+- **Power-up order** to look for on a scope: +3V3_FW, then +1V0_FW 1 to 3 ms later, then FW_RST# high
+  300 ms after that. The other order (1.0 V before 3.3 V) is the one the 1394 TA guide warns about.
+- **First sign of life:** `lspci -nn -d 11c1:5901` behind the bridge, then `firewire_ohci` in the log.
+- Fifteen test pads on the back: seven supply rails, ground, FW_EN, cable power, the bridge's UART and
+  reset, and the FW643E's I2C bus.
+
+## Known compromises
+
+Left as they are after the reviews of revision B, with the reason:
+
+- **1394 pairs longer than suggested.** 14.4 and 15.0 mm from PHY to socket against the 12 mm the 1394
+  TA guide suggests for a bilingual port; the terminations sit 6.5 to 8.5 mm from the balls (under 10 mm
+  asked) and tap the two wires of a pair about 2 mm apart. Shortening it means moving the chip.
+- **0.089 mm clearance everywhere for three net classes** (1394 pairs, supplies, plane nets). Only the
+  necks under the FW643E need it; a rule limited to that area would need the router to know about areas.
+  It is the fab's minimum either way.
+- **PCIe coupling capacitors of 220 nF** on the FW643E's transmit pair, where its PCIe 1.1 text says 200 nF
+  at most (BOM.md).
+- **150 k lower feedback legs** on the 1.9 V and 1.0 V bucks, where TI suggests 120 k at most (BOM.md).
+- **The 24.576 MHz crystal overlaps a corner of the 1.0 V buck's inductor**, which is on the other side
+  of the board with both ground planes in between.
+- **Five of the FW643E's nineteen bypass capacitors** return through the ground pour instead of a via
+  of their own row.
+- **Not known:** whether the bridge gates REFCLK on CLKREQ#, how the FW643E behaves without an EEPROM,
+  what REGCTL selects (left open, as on the MacBook Pro).
 
 ## Host support
 
@@ -215,7 +265,13 @@ through the PCB into the lid. 59.2 x 33.9 x 17.2 mm.
 
 - ASM2464PD ball map: [openchips/JITx-ASM2464PDX_design](https://github.com/openchips/JITx-ASM2464PDX_design) (BSD-3-Clause);
   stack-up, impedance and connector choice: [Leaves232/2230-USB4-SSD-Enclosure-Design](https://github.com/Leaves232/2230-USB4-SSD-Enclosure-Design) (MIT).
-- TI: XIO2213B data manual SCPS210F and implementation guide SCPA048; XIO2221 SCPS216B; TSB81BA3E; SLEA072A; TPD4S1394.
-- 1394 Trade Association *FireWire Design Guide* FWDG 1.0 (termination, peaking inductors, shields, power).
+- LSI FW643E product brief (November 2008), the only public LSI document on the chip. Ball map and
+  hookup: the FW643E-2 pages of Apple board schematics, which are not in this repository.
+- 1394 Trade Association *FireWire Design Guide* FWDG 1.0 (termination, shields, power, and a section
+  on the FW643: TPBIAS, VAUX_DETECT, supply sequencing).
+- TI: SLEA072A (late-VG damage), TPD4S1394; for revision A, the XIO2213B data manual SCPS210F and
+  implementation guide SCPA048.
+- Linux: `drivers/firewire/ohci.c`; commits 29a43dc130ce and 302b84e84d10 (the FW643 bus-reset quirk and
+  its revert).
 - USB-IF: Type-C Locking Connector Specification 1.0; USB4 / Thunderbolt 3 Compatibility Requirements 1.0.
 - YWF drawing P-I4F-005 (PI4FW-R22B-003) and Adam Tech MFW-D-S-RA-SMT-2 for the 1394b socket.

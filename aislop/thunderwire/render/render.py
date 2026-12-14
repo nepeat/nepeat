@@ -104,14 +104,12 @@ def bbox(objs):
 
 # The models drawn by case/shell.py reach the GLB through STEP, which FreeCAD writes without colour, so they
 # arrive as one mesh per part with no material at all.  They get one here, by reference designator; the two
-# parts that are visibly two-tone are split by height (substrate | bare die, ceramic base | metal lid).
+# part that is visibly two-tone is split by height (substrate | bare die).
 M_PKG = mat("package", (0.03, 0.03, 0.035), 0.45)
 M_DIE = mat("die", (0.20, 0.22, 0.26), 0.25, 0.6)
 M_SUBSTRATE = mat("substrate", (0.05, 0.25, 0.12), 0.5)
-M_CERAMIC = mat("ceramic", (0.62, 0.55, 0.40), 0.6)
-M_CAN = mat("can", (0.74, 0.72, 0.68), 0.3, 1.0)
 OWN_MODELS = {"U20": (M_PKG,), "U16": (M_PKG,), "U23": (M_PKG,), "J1": (M_STEEL,), "J2": (M_STEEL,),
-              "U1": (M_SUBSTRATE, M_DIE, 0.5), "X1": (M_CERAMIC, M_CAN, 0.75)}
+              "U1": (M_SUBSTRATE, M_DIE, 0.5)}
 OWN_MODELS.update({f"D{i}": (M_PKG,) for i in range(1, 9)})
 
 

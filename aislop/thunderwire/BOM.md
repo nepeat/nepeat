@@ -1,14 +1,14 @@
 # thunderwire BOM: what got picked, and why
 
 Full line-item list: [bom/bom-table.md](bom/bom-table.md) (generated) and
-[bom/thunderwire-bom.csv](bom/thunderwire-bom.csv). 62 lines buy the 263 fitted parts; 8 more lines
-describe 14 option footprints that stay empty.
+[bom/thunderwire-bom.csv](bom/thunderwire-bom.csv). 58 lines buy the 227 fitted parts; 5 more lines
+describe 9 option footprints that stay empty.
 Everything below was checked on 2026-12-14; stock numbers are a snapshot, not a promise.
 
 ## The chain
 
 ```
-USB-C (TB3 / TB4 / USB4)  ->  ASM2464PD  ->  PCIe x1, 2.5 GT/s  ->  XIO2213B  ->  1394b 9-pin bilingual
+USB-C (TB3 / TB4 / USB4)  ->  ASM2464PD  ->  PCIe x1, 2.5 GT/s  ->  L-FW643E-2  ->  1394b 9-pin bilingual
 ```
 
 Two chips instead of Apple's two dongles (TB3-to-TB2, then TB-to-FireWire, each with its own
@@ -16,58 +16,64 @@ Thunderbolt controller).
 
 ## Keeping the list short
 
-- **Passives come from one table.** [gen/catalog.py](gen/catalog.py) lists 18 resistors, 14 capacitors
+- **Passives come from one table.** [gen/catalog.py](gen/catalog.py) lists 18 resistors, 13 capacitors
   and one ferrite bead, and the netlist cannot place anything else: an unlisted value stops the build.
   A value has a line only where a datasheet names it or where no listed value does the job.
 - **A line's rating is the worst case over every place it is used**, so one line covers all of a
   value: every 100 nF is 50 V X7R (three of them sit on cable power), every 22 uF 0805 is 25 V,
   every 10 uF 0603 is 10 V.
-- **Dividers are built from what is already on the list**: 100 k lower legs on the bucks, 11.3 k
+- **Dividers are built from what is already on the list**: 100 k legs on the bucks, 11.3 k
   under both the 4.0 V input sense and the 11.9 V boost feedback, 12.1 k (the bridge's REXT value)
   under the 2.92 V reset sense. Where one part would have needed its own value, two listed ones are
   used instead: 2 x 1 k for the 2 k of the cable-power limit, 2 x 10 k for the 5 k of the 1394 TPB
-  termination.
+  termination, 2 x 100 k for the 200 k of the cable-power sense.
 - **One part number per job**: four TPS62823 bucks, two TPS3808G01 supervisors (each with CT pulled
-  to its supply for a fixed 300 ms, so neither needs a timing capacitor), one bead for the supply
-  filters and for cable power, a fixed 1.8 V LDO with no divider, two LED colours.
+  to its supply for a fixed 300 ms, so neither needs a timing capacitor), one bead for the three
+  FW643E supply filters and for cable power, one 2.2 uF 0201 for every bypass capacitor under both
+  BGAs, two LED colours.
 
 | Resistor | Fitted | Used for |
 |---|---:|---|
-| 0 ohm | 2 | VCCA33 feed, shell-to-ground link (and three unfitted option links) |
-| 56.2 ohm | 5 | 1394 line termination (4), oscillator series resistor |
-| 470 ohm | 2 | LKON pull-up (TI: 470 ohm or less), HDDPC to FW_EN |
-| 1 k | 13 | XIO2213B straps (TI: 1 k), LEDs, PRSNT#, the two halves of the cable-power limit |
-| 4.7 k | 10 | pull-ups and straps, VBUS sense, power-good to RST# |
-| 6.34 k | 1 | 1394 PHY bias: TI's value, 1 % |
-| 10 k | 11 | pull-ups and pull-downs, the two halves of the TPB 5 k |
+| 0 ohm | 2 | VCCA33 feed, shell-to-ground link (and two unfitted option links) |
+| 56.2 ohm | 4 | 1394 line termination |
+| 470 ohm | 2 | HDDPC to FW_EN, series resistor on the FW643E crystal |
+| 1 k | 6 | LEDs, PRSNT#, the two halves of the cable-power limit (and one unfitted option) |
+| 4.7 k | 8 | bridge pull-ups and straps, VBUS sense, power-good to RST#, FW_EN pull-down (and four unfitted options) |
+| 10 k | 15 | FW643E straps and pull-ups, bridge pull-ups, enables, the two halves of the TPB 5 k |
 | 11.3 k | 2 | lower leg of the 4.0 V input sense and of the boost feedback |
 | 12.1 k | 2 | ASM2464PD REXT, lower leg of the reset sense |
-| 14.5 k 0.1 % | 1 | XIO2213B PCIe TX reference |
 | 40.2 k | 3 | 2.4 A input limit, boost compensation, cable-power UVLO/OVLO string |
 | 75 k | 2 | 1.05 V feedback, upper leg of the reset sense |
-| 100 k | 16 | feedback lower legs, dividers, pull-ups and pull-downs, supervisor delay select |
-| 150 k 0.1 % | 3 | 1.9 V feedback, 1.5 V feedback, boost frequency |
+| 100 k | 19 | feedback legs, dividers, pull-ups and pull-downs, supervisor delay select, the two halves of the cable-power sense |
+| 150 k 0.1 % | 3 | 1.9 V feedback, 1.0 V feedback, boost frequency |
 | 324 k 0.1 % | 1 | 1.9 V feedback |
-| 453 k | 2 | 3.3 V feedback, cable-power sense |
+| 453 k | 2 | 3.3 V feedback, FW643E reset capacitor discharge |
 | 1 M | 2 | TPA shield bleed, top of the UVLO/OVLO string |
 | 220 k (0201) | 9 | USB4 lane bleeds (8), boost current limit |
+| 191 ohm (0201) | 1 | FW643E PCIe SerDes reference (REXT) |
+| 2.94 k (0201) | 1 | FW643E 1394 PHY bias (R0) |
 
-Where a shared value is not the one a datasheet prints, this is what it costs:
+Where a shared value is not the one a datasheet or a reference design prints, this is what it costs:
 
-| Place | Textbook | Fitted | Effect |
+| Place | Reference | Fitted | Effect |
 |---|---|---|---|
-| XIO2213B PCIe TX reference | 14,532 ohm; TI suggests 14.3 k + 232 ohm, 1 % each | one 14.5 k 0.1 % | 0.2 % low, inside the band of TI's own pair. The value is from the XIO2001 data manual; the XIO2213B manual names the pins without a value |
-| 1394 cable-power sense (CPS) | about 400 k | 453 k | the detect threshold moves up 13 %, to 5.3-8.5 V, against a 12 V supply |
+| FW643E cable-power sense (TPCPS) | 200 k (Apple) | 2 x 100 k in series | none |
+| FW643E reset capacitor discharge | 470 k (Apple) | 453 k | none that matters: Apple notes that LSI allows leaving the network out |
+| FW643E crystal network | 22 pF + 22 pF and 412 ohm (Apple, crystal unknown) | 10 pF + 10 pF and 470 ohm, for a crystal specified at 8 pF | **calculated, not measured**: 5 pF from the capacitors plus about 3 pF of pins and copper |
+| FW643E transmit pair, AC coupling | 100 nF (Apple); the PCIe 1.1 text allows 75 to 200 nF | 220 nF 0201, the value on every other lane | 10 % over the 1.1 maximum, inside the 75 to 265 nF that the base specification gives for 2.5 GT/s from revision 3.0 on (that range is quoted from secondary sources). A larger capacitor only lowers the corner frequency. Two 0402 parts do not fit side by side on the 0.5 mm ball pitch |
+| TPBIAS filter | 0.33 uF (1394 TA design guide, Apple) | 330 nF in 0201 | the nominal value; a 6.3 V 0201 part keeps roughly 0.25 uF at the 1.9 V bias (**estimate** from typical X5R curves) |
 | 1394 TPB common-mode resistor | 5 k | 2 x 10 k in parallel | none |
+| 1394 TPB common-mode capacitor | 220 pF (Apple), 270 pF (the design guide's reference circuits) | 270 pF | none |
 | Cable-power limit (TPS259631 ILM) | one resistor | 2 x 1 k in series | 0.46 A typical |
-| 1.9 V feed-forward capacitor | 80 pF for a 150 k lower leg (TPS6282x: 12 us / R2) | 120 pF, as on the other three rails | zero and pole sit 1.5 times lower (4.1 and 12.9 kHz). **Judgement, not measured** |
+| 1.9 V and 1.0 V lower feedback leg | at most 120 k, for 5 uA through the divider (TPS6282x) | 150 k: 4 uA | the feedback pin's leakage (50 nA at most) moves either output by up to 0.5 % instead of 0.4 %. Both feedback nets are short and on the back, away from the switch node |
+| 1.9 V and 1.0 V feed-forward capacitors | 80 pF for a 150 k lower leg (TPS6282x: 12 us / R2) | 120 pF, as on the other two rails | zero and pole sit 1.5 times lower. **Judgement, not measured** |
 | Boost frequency | free choice | 150 k: 0.9 MHz | inductor ripple 1.5 A peak to peak |
 | Boost current limit | free choice | 220 k in 0201: 4.7 A | under the inductor's 5.6 A saturation current; an 0201 part in a power stage, because the value is already on the board in that size |
 | 1.9 V divider | 1 % parts are not enough: VCCL is 1.85-1.95 V | 324 k / 150 k at 0.1 % | the two 0.1 % lines stay; the 150 k line is 0.1 % everywhere it is used |
 
-What is left as single-use lines, and why: 6.34 k, 14.5 k and 324 k above; 10 pF (crystal load),
-270 pF (TI's TPB value) and 4.7 uF 25 V (the most the Type-C specification lets a sink put on VBUS
-ahead of its switch).
+What is left as single-use lines, and why: 191 ohm, 2.94 k (the FW643E's two reference resistors, at
+the values every Apple board uses) and 324 k above; 270 pF (the TPB common-mode capacitor) and 4.7 uF 25 V (the most the
+Type-C specification lets a sink put on VBUS ahead of its switch).
 
 ## Thunderbolt side: ASMedia ASM2464PD
 
@@ -103,73 +109,107 @@ Risks to know about:
 - If the host only offers plain USB 3 (no PCIe tunnel) the bridge falls back to its NVMe-to-USB
   mode, which cannot reach a FireWire chip. The adapter needs TB3, TB4 or USB4 with PCIe tunnelling.
 
-## FireWire side: TI XIO2213B (and its two drop-ins)
+## FireWire side: LSI L-FW643E-2
 
-The awkward truth: **TI has obsoleted every PCIe-to-1394b part it made.** TI's own packaging addenda
-(datasheets regenerated 2025-11 to 2026-09) say:
+The FireWire controller is the LSI (formerly Agere) L-FW643E-2: a PCI Express 1.1 x1 OHCI 1394b link
+and a three-port S800 PHY in one 7x7 mm package. It is the chip in Apple's Thunderbolt to FireWire
+adapter (next to an Intel DSL2210), in the Thunderbolt Display and in the 13-inch MacBook Pro, so it
+is the 1394b controller with the longest record behind a Thunderbolt bridge.
 
-| Part | TI status | What it is |
+Revision A of this board (commit `b1a54d8`) used TI's XIO2213B. Revision B changes to the LSI part
+for what that removes: the 98.304 MHz oscillator and its regulator, the PCI bridge inside the TI
+part, the option group for the XIO2213A, and two thirds of the package area. The board went from 263
+fitted parts on 62 lines to 227 on 58. What it costs is said here once, plainly: **this part has no
+public datasheet and no authorised source.** For one board built for personal use that is acceptable.
+For a product it would not be.
+
+| | LSI L-FW643E-2 (fitted) | TI XIO2213B (revision A) |
 |---|---|---|
-| XIO2213BZAY / ZAJ | Obsolete | PCIe to 1394b OHCI + 3-port PHY (the chip on nearly every FireWire 800 PCIe card) |
-| XIO2221ZAY | Obsolete | same, 1 port |
-| XIO2213AZAY | NRND | older revision, needs an external 1.95 V PHY supply |
-| TSB81BA3E, TSB41BA3D (1394b PHYs) | Obsolete | |
-| TSB82AA2B (1394b link, PCI), XIO2001 (PCIe-to-PCI) | Active | a 3-chip "all active" chain would still need an obsolete PHY |
+| Structure | native PCIe OHCI link and PHY (one PCI device) | PCIe-to-PCI bridge, PCI OHCI link and PHY in one package (two PCI devices) |
+| 1394 ports | 3, S800 bilingual (one used) | 3, S800 |
+| Supplies | 3.3 V and a 1.0 V core (the brief's "single 3.3 V" relies on an on-chip regulator controller with an external pass transistor) | 3.3 V and 1.5 V |
+| Clock | 24.576 MHz crystal | 98.304 MHz low-jitter oscillator |
+| Package | 127 balls, 7x7 mm, 0.5 mm pitch (an 11x11 mm version exists) | 167 balls, 12x12 mm, 0.8 mm pitch |
+| Typical power | 480 mW | no total in the data manual |
+| Documents | 2-page product brief; the datasheet sat behind LSI's customer login | data manual and implementation guide, public |
+| Linux `firewire-ohci` | `11c1:5901`; its one quirk (MSI off) is for revision 06, the -2 reports 08 | reset-packet quirk (all TI) |
+| Supply (2026-12-14) | broker listings only, asking $2.50 to $21; no authorised stock found | obsolete; TI-authorised Rochester stock of the A and the ZAJ |
 
-So "a TI FireWire chipset" means channel stock. What can actually be bought (FindChips, 2026-12-14):
+### Where the pin data comes from
 
-| Part | Where | Stock | Price |
-|---|---|---|---|
-| XIO2213AZAY | Rochester Electronics (TI-authorised) | 6,479 | $18.30 @ 25 |
-| XIO2221ZAY | Rochester Electronics (TI-authorised) | 160 | $9.69 @ 25 |
-| XIO2213BZAY | Win Source (broker) | 419 | $29 @ 2, $23 @ 8 |
-| XIO2213BZAY | LCSC | 2 | $19.62 |
-| XIO2213BZAJ (7x7 mm, 0.5 mm pitch: different footprint, not used) | Rochester | 5,762 | $8.84 @ 25 |
-| any of them | a donor FireWire 800 PCIe card (about $15-25) | | also yields the socket |
+LSI never published a datasheet for this part. The only public document is the two-page product
+brief of November 2008. The ball map in `gen/data/fw643e_balls.json` and the hookup around the chip
+were transcribed from the FW643E-2 pages of four Apple board schematics that circulate among repair
+shops (three 13-inch MacBook Pro boards and the Thunderbolt Display). Those schematics are Apple's
+and are **not in this repository**; the ball-to-signal table derived from them is.
 
-**The board takes all three ZAY parts on one footprint.** XIO2213BZAY, XIO2213AZAY and XIO2221ZAY
-share the 167-ball 12x12 mm, 0.8 mm pitch ballout (compared ball by ball from the three TI data
-manuals). The differences are two straps and one supply, all brought out as option footprints:
+| What | From | How far to trust it |
+|---|---|---|
+| Ball assignment: 127 balls on a 13 x 13 grid | the Apple schematics | transcribed twice independently and compared ball by ball (127 of 127 agree), then re-derived by two design reviews |
+| Body 7x7 mm | product brief, board photographs | an 11x11 mm package exists too: see "Buying one" |
+| Ball pitch 0.5 mm | **inferred**: 13 positions across a 7 mm body | not from a package drawing |
+| Land 0.23 mm, height 1.2 mm | **inferred** from common 0.5 mm BGA practice | not from a package drawing; the land suits a 0.25 to 0.3 mm ball |
+| Supplies, straps, reference resistors (191 ohm, 2.94 k), reset network | the Apple schematics | values copied; the deviations are in the table further up |
+| TPBIAS capacitor, VAUX_DETECT, supply sequencing | 1394 Trade Association FireWire Design Guide 1.0 (2010), which has a section on the FW643 | followed, see below |
+| Current on the 1.0 V rail (0.14 A) | a note on the Apple schematics | not measured |
+| EEPROM contents | not public | no EEPROM fitted |
 
-| | XIO2213BZAY (default) | XIO2221ZAY | XIO2213AZAY |
-|---|---|---|---|
-| A06 | VREG_PD: 1k to GND | same | TESTW: 1k to +3V3_FW |
-| B12 | VDD_33_AUX: 10k to GND (no aux supply) | VDD_33: fit the 0R to +3V3_FW instead | VDD_33: fit the 0R to +3V3_FW instead |
-| PHY core 1.95 V | internal regulator | internal regulator | fit the DNP group: U17 (TLV75801P at 1.95 V), its divider and capacitors, and the two beads |
-| ports 1 and 2 | unused, strapped DS-only | reserved balls, left open | unused, strapped DS-only |
+What the design guide asks of this chip, and what the board does:
 
-Is anything cheaper or more reliable than TI? Not in a form this board can use.
-- The only other 800 Mbit/s PCIe controller is LSI/Agere FW643E; the L-FW643E-2 is the chip in
-  Apple's Thunderbolt to FireWire adapter (next to an Intel DSL2210). It is grey market only, and
-  its datasheet was never public:
+- **Item 3.2:** 0.33 uF on TPBIAS for any PHY that is not TI's (1 uF is TI's value). Fitted: 330 nF.
+- **Item 4.24:** VAUX_DETECT pulled high (it is pulled down inside), so that the sticky reset stays
+  separate from the ordinary one. Fitted: 10 k to 3.3 V.
+- **Item 4.25:** with separately controlled supplies, the 3.3 V has to be within 10 % before the
+  1.0 V reaches 40 %, or the chip's reset has to be held low until the 3.3 V is there. The board does
+  both (see Power).
+- The guide's layout advice is met in part: the terminations are 6.5 to 8.5 mm from the balls (under
+  10 mm asked), but the pairs are 14.4 and 15.0 mm long from PHY to socket where 12 mm is suggested
+  for a bilingual port. The board's length sets that.
 
-  | | TI XIO2213B (fitted) | LSI L-FW643E-2 |
-  |---|---|---|
-  | Structure | PCIe-to-PCI bridge, PCI OHCI link and PHY in one package (two PCI devices) | native PCIe OHCI link and PHY (one PCI device) |
-  | 1394 ports | 3, S800 | 3, S800 bilingual |
-  | Supplies | 3.3 V and 1.5 V | 3.3 V and a 1.0 V core (the brief's "single 3.3 V" relies on an on-chip regulator) |
-  | Clock | 98.304 MHz low-jitter oscillator | 24.576 MHz crystal |
-  | Package | 167-ball, 12x12 mm, 0.8 mm pitch | BGA, 7x7 mm (an 11x11 mm version existed); pitch and ball map not published |
-  | Typical power | no total in the data manual | 480 mW |
-  | Documents | data manual and implementation guide, public | 2-page product brief; the datasheet sat behind LSI's customer login |
-  | Linux `firewire-ohci` quirks | reset-packet quirk (all TI) | MSI off on revision 06 only |
-  | Supply (2026-12-14) | obsolete; TI-authorised Rochester stock of the A and the ZAJ | broker listings only, asking $2.50 to $21; no authorised stock found |
+Around the chip: a 2.2 uF 0201 capacitor on 19 of the 26 supply vias (Apple: 1 uF 0402, which does not
+fit between vias 0.5 mm apart) plus one 10 uF, a ferrite bead for each of the three analog supplies
+(PHY, 1.0 V SerDes, 3.3 V SerDes) as on the Apple boards. Fourteen of the capacitors return to a
+ground via on an empty grid position in their own row, two directly and twelve over 1 to 3 mm of
+0.15 mm bus; the five on vias beside the package return through the ground pour on the back.
 
-  The LSI column is from the November 2008 product brief and the kernel source. On paper it would
-  turn the 1.5 V rail into a 1.0 V one and remove the oscillator, its LDO and the XIO2213A option
-  group. Without a ball map the
-  footprint and netlist cannot be generated, and a broker-only part has no traceable source, so the
-  board stays on TI until a datasheet turns up.
-- VIA VT6315N, JMicron JMB38x and Ricoh are 400 Mbit/s (1394a) only.
-- "Other chipsets burn" is not what the documents say. TI's SLEA072A: *"All 1394 PHY devices are
-  susceptible"* to the same failure, a "late VG" hot-plug where cable power reaches the TPA/TPB pins
-  before ground mates. It is worst above 15 V cable power and with worn 6-pin connectors. The fix is
-  in the port design, not the brand, so this board has:
-  - TPD4S1394 (TI, active): clamps both pairs and drops FWPWR_EN about 2 us after a late-VG event;
-  - TPS259631 eFuse gated by FWPWR_EN, 0.46 A limit, auto-retry;
-  - 12 V cable power instead of the 25-30 V old Macs put out (TI: damage is rare below 15 V);
-  - a 60 V Schottky so another power provider on the bus (up to 33 V) cannot back-feed;
-  - the 9-pin socket, whose ground contacts mate first far more reliably than the 6-pin.
+### Buying one
+
+- **Brokers.** FindChips on 2026-12-14 listed only independent sellers: 25 and 10 pieces at a US
+  broker with no price, thousands at Chinese brokers. Ordering codes with several suffixes are in
+  circulation (L-FW643E-2, L-FW643E2-F139G-DB, M-L-FW643E-2-BP). Which suffix is which package is not
+  documented publicly, so **ask for the body size before paying**: the footprint takes the 7x7 mm,
+  127-ball part and nothing else.
+- **A donor board**: a PCIe FireWire 800 card built on this chip, Apple's own adapter, or a dead
+  13-inch MacBook Pro logic board. The chip has to come off and be reballed.
+- Parts from either source are untraceable. Expect to buy more than one.
+
+### Software
+
+- Linux binds `firewire-ohci` to `11c1:5901`. The driver's only FW643 quirk turns MSI off on
+  revision 06; the -2 reports revision 08. A PCI quirk from February 2024 that stopped the kernel from
+  resetting the bus behind this chip (29a43dc130ce) was reverted a month later (302b84e84d10): the
+  chip does recover from a secondary bus reset.
+- **GUID.** No EEPROM is fitted, as on the MacBook Pro, where the GUID has to come from the host
+  since the board has no EEPROM either. Nothing supplies one here, so expect the controller to come
+  up with an empty GUID (see the bring-up list in the README). The footprint for a 24LC02 is on the board; the image
+  format is not public, and the practical source of a valid image is the EEPROM of a donor card.
+
+### Ports that burn
+
+"FireWire ports of brand X burn" is not what the documents say. TI's SLEA072A: *"All 1394 PHY
+devices are susceptible"* to the same failure, a "late VG" hot-plug where cable power reaches the
+TPA/TPB pins before ground mates. It is worst above 15 V cable power and with worn 6-pin connectors.
+The fix is in the port design, not the brand, so this board has:
+- TPD4S1394 (TI, active): clamps both pairs and drops FWPWR_EN about 2 us after a late-VG event;
+- TPS259631 eFuse gated by FWPWR_EN, 0.46 A limit, auto-retry;
+- 12 V cable power instead of the 25-30 V old Macs put out (TI: damage is rare below 15 V);
+- a 60 V Schottky so another power provider on the bus (up to 33 V) cannot back-feed, with the
+  chip's cable-power sense taken on this board's side of it;
+- the 9-pin socket, whose ground contacts mate first far more reliably than the 6-pin.
+
+Other 1394 silicon: VIA VT6315N, JMicron JMB38x and Ricoh are 400 Mbit/s (1394a) only, and TI has
+obsoleted every PCIe-to-1394b part it made (XIO2213B, XIO2221; the XIO2213A is not recommended for
+new designs).
 
 ## Connectors
 
@@ -193,15 +233,13 @@ audio interfaces and hubs; a spinning 2.5" drive that wants 7 W at start-up need
 
 | Rail | Part | Notes |
 |---|---|---|
-| VBUS | TVS0500 clamp, then **TPS25200** eFuse | 20 V tolerant input, 5.4 V output clamp, 2.4 A limit (40.2 k), soft start, reverse blocking when off |
+| VBUS | TVS0500 clamp, then **TPS25200** eFuse | 20 V tolerant input, 5.4 V output clamp, 2.27 to 2.57 A limit (40.2 k), soft start, reverse blocking when off |
 | +5V | eFuse output | feeds the four bucks and the boost |
-| +3V3 | TPS62823 buck, 453 k / 100 k (3.318 V) | ASM I/O, flash, feeds the FireWire-side switches |
+| +3V3 | TPS62823 buck, 453 k / 100 k (3.318 V) | ASM I/O, flash, feeds the FireWire-side switch |
 | +1V9 | TPS62823 buck, 324 k / 150 k 0.1 % (1.896 V) | ASM VCCL (1.85-1.95 V), 0.46 A max |
 | +1V05 | TPS62823 buck, 75 k / 100 k | ASM core, 1.8 A max |
-| +1V5_FW | TPS62823 buck, 150 k / 100 k, enabled by FW_EN through an RC | XIO2213B core: first rail up, last down |
-| +3V3_FW | TPS22919 load switch, on with the 1.5 V power-good | XIO2213B I/O and analog; discharged through the switch's own 24 ohm when off |
-| +1V8_OSC | TLV75518P fixed 1.8 V LDO from +3V3_FW | 98.304 MHz oscillator (a 1.8 V +/-5 % part) |
-| +1V95_PHY | TLV75801P LDO at 1.95 V and two beads, **all DNP** | PHY core supply of an XIO2213A only; the B and the 2221 make it themselves |
+| +3V3_FW | TPS22919 load switch, on with FW_EN | FW643E I/O, PHY and SerDes supplies: first rail up; discharged through the switch's own 24 ohm when off |
+| +1V0_FW | TPS62823 buck, 100 k / 150 k (1.000 V), enabled from +3V3_FW through 100 k / 100 nF | FW643E core and SerDes, 0.14 A; starts 0.7 to 3 ms after the 3.3 V is up |
 | +12V_BST | TPS61089 boost at 11.9 V (100 k / 11.3 k), 0.9 MHz, 4.7 A switch limit | held off by a TPS3808G01 whenever +5V is under 4.0 V, 0.3 s retry |
 | FW_VP | TPS259631 eFuse: 0.46 A limit, on above 9.8 V, off above 13.7 V, 0.44 V/ms turn-on | 1394 cable power; then the PMEG6020 diode, SMF33A, ferrite |
 
@@ -209,31 +247,44 @@ The bucks are the 3 A member of the TPS6282x family on every rail. The 1 A and 2
 package, the pinout and the 0.6 V feedback, and the inductor (5 A) is rated for the 3 A part's current
 limit, so one part number serves all four.
 
-Sequencing and reset, FireWire side: FW_EN (the bridge's HDDPC output through 470 ohm, pulled down so the
-side stays dark while the bridge is in reset) starts the 1.5 V buck; its power-good switches 3.3 V on; a
-TPS3808G01 set to 2.92 V (75 k / 12.1 k) releases FW_RST# 300 ms later. That is 180 ms at the part's worst,
-against the 100 ms PCIe wants between good power and the end of PERST#; a timing capacitor on the same
-part is +/-40 % and would need 167 ms nominal to promise that. Until then an SN74LVC1G08 holds the XIO's
-PERST# low and a BSS138W holds CLKREQ# low. Bridge side: both core bucks' power-goods gate ASM_RST#
-through 4.7 k (a power-good pin may sink 1 mA).
+Sequencing and reset, FireWire side: FW_EN (the bridge's HDDPC output through 470 ohm, pulled down so
+the side stays dark while the bridge is in reset) closes the 3.3 V load switch. The 1.0 V buck is
+enabled from that rail through an RC, so the core comes up after the 3.3 V, the order the 1394 TA
+design guide gives for this chip. The buck's power-good releases the manual-reset input of a
+TPS3808G01 that watches the 3.3 V at 2.92 V (75 k / 12.1 k), and FW_RST# follows 300 ms after both are
+good. That is 180 ms at the part's worst, against the 100 ms PCIe wants between good power and the end
+of PERST#; a timing capacitor on the same part is +/-40 % and would need 167 ms nominal to promise
+that. Until then an SN74LVC1G97 holds the FW643E's PERST# low: a configurable gate wired as an AND,
+chosen for its Schmitt-trigger inputs, because an open-drain reset on a 10 k pull-up and a filtered
+PERST# are both slower than a plain LVC input allows. A BSS138W pulls CLKREQ# low for as long as the
+FireWire side has its 3.3 V, so the reference clock is requested 300 ms and more ahead of the end of
+reset. The chip's own power-on reset pin carries Apple's network on top (330 nF, 453 k). When FW_EN
+drops, the 3.3 V is switched off and discharged within 2 ms and the 1.0 V follows 11 to 21 ms later.
+Bridge side: both core bucks' power-goods gate ASM_RST# through 4.7 k (a power-good pin may sink 1 mA).
 
 All TI power and protection parts above are Active in TI's current datasheets. Live stock was only
 confirmed for some of them before the price-comparison site started rate-limiting:
 TPS61089RNRR, TPS22919DCKR, TPD1E01B04 (the 0201-size DPY package is what the board uses), TPD4S1394DQLR
-(21k at Rochester), DFE201612E-R47M. A web search on 2026-12-14 found TLV75518PDBVR and BLM15PX121SN1D
-(120 ohm, 2 A at 85 C, 55 mohm) listed active at DigiKey, and the 14.5 k 0.1 % resistor (Yageo
-RT0402BRE0714K5L) in stock at LCSC (C853036). **Not stock-checked**: TPS25200DRVR, TPS62823DLCR,
-SN74LVC1G08DCKR, BSS138W, TPS3808G01DBVR. They are mainstream catalogue parts; check when you order.
+(21k at Rochester), DFE201612E-R47M. A web search on 2026-12-14 found BLM15PX121SN1D (120 ohm, 2 A at
+85 C, 55 mohm) listed active at DigiKey. **Not stock-checked**: TPS25200DRVR, TPS62823DLCR,
+SN74LVC1G97DCKR (active in TI's datasheet of November 2026), BSS138W, TPS3808G01DBVR. They are
+mainstream catalogue parts; check when you order.
 
 ## Not yet confirmed
 
-- Y1 (25 MHz crystal) and X1 (98.304 MHz oscillator) part numbers are examples built from the
-  vendors' ordering codes. The requirements are in the description column; confirm the exact code.
+- **The FW643E footprint has never met a part.** Pitch, land and height are inferred (table above).
+  Measure a chip before ordering boards.
+- Y1 (25 MHz) and Y2 (24.576 MHz) part numbers are examples built from the vendors' ordering codes.
+  The requirements are in the description column; confirm the exact code. Y2's load capacitors are
+  calculated for an 8 pF crystal and are not Apple's values (table above): check the frequency on the
+  bench, 1394 wants it within 100 ppm.
+- How the FW643E behaves without a GUID EEPROM, and what REGCTL (left open, pulled down inside)
+  selects. Both follow the MacBook Pro hookup.
 - TPS61089 loop compensation (40.2 k / 10 nF, no second capacitor: it works out under the 10 pF below
   which the datasheet says to leave it out) is calculated from the datasheet equations for 15-30 uF of
   output capacitance left under bias. The feed-forward capacitors on the bucks are the datasheet's
-  120 pF, which is a compromise on the 1.9 V rail (table above). Check the boost's step response and
-  the 1.9 V rail's load step on the bench.
+  120 pF, which is a compromise on the 1.9 V and 1.0 V rails (table above). Check the boost's step
+  response and the load step of those two rails on the bench.
 - The LEDs have no part number. With 1 k from 3.3 V a part with a forward voltage near 2 V (red,
   yellow-green) gets about 1.3 mA; an InGaN green near 3 V gets a few tenths of a milliamp.
 - The ASM2464PD's HDDPC polarity and its CLKREQ# handling depend on the firmware image; the board has

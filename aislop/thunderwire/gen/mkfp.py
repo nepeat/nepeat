@@ -85,22 +85,26 @@ def asm2464pd():
     return name, fp
 
 
-# -- XIO2213B / XIO2213A / XIO2221, ZAY ---------------------------------------
-def xio_zay():
-    name = "TI_ZAY_NFBGA-167_12x12mm_P0.8mm"
-    fp = header(name, "TI ZAY (S-PBGA-N167) 12x12 mm, 14x14 grid 0.8 mm pitch, 167 balls: XIO2213BZAY, XIO2213AZAY, XIO2221ZAY",
-                "BGA 167 ZAY XIO2213B XIO2221", ref_y=-7.2, val_y=7.2)
-    for b in load_balls("xio2213_zay_balls.json"):
-        fp.append(smd(b["ball"], "circle", b["x"], b["y"], 0.4, 0.4, mask=0.05))
-    h = 6.0
-    fp += [rect(-h, -h, h, h, "F.Fab", FAB), rect(-h - 0.5, -h - 0.5, h + 0.5, h + 0.5, "F.CrtYd", CRT)]
+# -- LSI L-FW643E-2, 127-ball BGA ---------------------------------------------
+# No package drawing is public.  Body 7x7 mm (LSI product brief), 13x13 grid from the ball names, so
+# the pitch can only be 0.5 mm; the land diameter is a choice.  0.23 mm copper-defined lands leave
+# 0.27 mm between neighbours, which is one 0.089 mm track with 0.089 mm on either side.
+def fw643e():
+    name = "LSI_FW643E_BGA-127_7x7mm_P0.5mm"
+    fp = header(name, "LSI (Agere) L-FW643E-2, 127-ball BGA 7x7 mm, 13x13 grid at 0.5 mm with 42 positions unpopulated. "
+                "Pitch inferred from the body size, lands 0.23 mm copper-defined: check against a real part before ordering boards",
+                "BGA 127 FW643E 1394b", ref_y=-4.6, val_y=4.6)
+    for b in load_balls("fw643e_balls.json"):
+        fp.append(smd(b["ball"], "circle", b["x"], b["y"], 0.23, 0.23, mask=0.03))
+    h = 3.5
+    fp += [rect(-h, -h, h, h, "F.Fab", FAB), rect(-h - 0.15, -h - 0.15, h + 0.15, h + 0.15, "F.CrtYd", CRT)]
     c = h + 0.11
     for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
-        fp += [line(sx * c, sy * c, sx * (c - 1.2), sy * c, "F.SilkS", SILK),
-               line(sx * c, sy * c, sx * c, sy * (c - 1.2), "F.SilkS", SILK)]
-    fp.append(circle(-h - 0.5, -h + 0.4, 0.12, "F.SilkS", ["stroke", ["width", 0.2], ["type", "solid"]]))
+        fp += [line(sx * c, sy * c, sx * (c - 0.8), sy * c, "F.SilkS", SILK),
+               line(sx * c, sy * c, sx * c, sy * (c - 0.8), "F.SilkS", SILK)]
+    fp.append(circle(-h - 0.45, -h + 0.4, 0.12, "F.SilkS", ["stroke", ["width", 0.2], ["type", "solid"]]))   # A1
     fp.append(line(-h + 1, -h, -h, -h + 1, "F.Fab", FAB))
-    fp.append(model("XIO2213B_ZAY.wrl"))
+    fp.append(model("FW643E_BGA127.wrl"))
     return name, fp
 
 
@@ -167,7 +171,7 @@ def dql():
 
 def main(outdir):
     os.makedirs(outdir, exist_ok=True)
-    for gen in (asm2464pd, xio_zay, fw800, dql):
+    for gen in (asm2464pd, fw643e, fw800, dql):
         name, fp = gen()
         with open(os.path.join(outdir, name + ".kicad_mod"), "w") as f:
             f.write(dump(fp) + "\n")

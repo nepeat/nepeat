@@ -14,22 +14,22 @@ CLASSES = {
     #  name      track  clear  dp_w   dp_gap  via    drill
     "Default": (0.100, 0.089, 0.111, 0.102, 0.40, 0.20),
     "HS85":    (0.111, 0.089, 0.111, 0.102, 0.40, 0.20),   # USB4/TB3 lanes, PCIe lane + REFCLK
-    "FW110":   (0.090, 0.100, 0.090, 0.250, 0.40, 0.20),   # 1394b TPA/TPB
+    "FW110":   (0.090, 0.089, 0.090, 0.250, 0.40, 0.20),   # 1394b TPA/TPB (0.089: B5 / B6 leave between the row-A balls)
     "USB2":    (0.105, 0.089, 0.105, 0.120, 0.40, 0.20),
-    "PWR":     (0.250, 0.100, 0.250, 0.150, 0.45, 0.20),
+    "PWR":     (0.250, 0.089, 0.250, 0.150, 0.45, 0.20),
     # nets with a plane or plane polygon.  A class of their own so that the autorouter can be told to leave
     # them alone: every pad is tied by a pour, by mkpcb.py or by stitch.py.
-    "PLANE":   (0.250, 0.100, 0.250, 0.150, 0.45, 0.20),
+    "PLANE":   (0.250, 0.089, 0.250, 0.150, 0.45, 0.20),   # 0.089: signals leave the FW643E between its outer balls
     "GND":     (0.200, 0.089, 0.200, 0.150, 0.45, 0.20),   # ground links between 0.46 mm ring balls need the minimum
 }
 PATTERNS = [
     ("HS85", "UTX?_*"), ("HS85", "URX?_*"), ("HS85", "PCIE_TX_*"), ("HS85", "PCIE_RX_*"), ("HS85", "PCIE_CLK_*"),
-    ("HS85", "XIO_TX_*"),
+    ("HS85", "LSI_TX_*"),
     ("FW110", "TPA_?"), ("FW110", "TPB_?"),
     ("USB2", "USB_D?"),
     ("GND", "GND"), ("PLANE", "VBUS"), ("PLANE", "+5V"), ("PLANE", "+3V3"), ("PLANE", "+3V3_FW"), ("PLANE", "+1V05"),
-    ("PWR", "+3V3A*"), ("PWR", "+3V3P_FW"), ("PWR", "+1V5*"), ("PWR", "+1V8_OSC"), ("PWR", "+1V9*"), ("PWR", "+12V_BST"), ("PWR", "FW_VP*"),
-    ("PWR", "SW_*"), ("PWR", "PHY_CORE"), ("PWR", "PHY_PLL"), ("PWR", "OSC_VDD"),
+    ("PWR", "+3V3A*"), ("PWR", "+3V3P_FW"), ("PWR", "+1V0*"), ("PWR", "+1V9*"), ("PWR", "+12V_BST"), ("PWR", "FW_VP*"),
+    ("PWR", "SW_*"),
 ]
 RULES = {
     "max_error": 0.005, "min_clearance": 0.089, "min_connection": 0.0, "min_copper_edge_clearance": 0.2,
