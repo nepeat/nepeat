@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# env/run <venv-name> <cmd...>   run a command in the emma3d GPU env with data/venvs/<venv-name> active
+# env/run - <cmd...>             same, no venv
+# env/run --new <name> [python-version] [cuda-shell]   create data/venvs/<name> (default 3.11 cu128)
+#
+# Enters the FHS container built from env/flake.nix (CUDA toolkit + nvcc + gcc + libs), sets
+# HF_HOME/TORCH_HOME/... under data/cache, LD_LIBRARY_PATH for the NixOS driver, and execs <cmd>.
+# The CUDA shell (cu126/cu128/cu129/cu130) comes from data/venvs/<name>/.emma3d-cuda, else
+# $EMMA3D_CUDA, else cu128. Works from any cwd; the cwd is kept.
+set -euo pipefail
+
+ENV_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+ROOT="$(dirname "$ENV_DIR")"
+VENVS="$ROOT/data/venvs"
+GCROOTS="$ROOT/data/gcroots"
+
+die() { echo "env/run: $*" >&2; exit 2; }
+[ $# -ge 1 ] || die "usage: env/run <venv-name|-> <cmd...>  |  env/run --new <name> [python] [cuda]"
+
+new_name="" new_py="" venv=""
+if [ "$1" = --new ]; then
+  [ $# -ge 2 ] || die "usage: env/run --new <name> [python-version] [cu126|cu128|cu129|cu130]"
+  new_name="$2"; new_py="${3:-3.11}"; cuda="${4:-${EMMA3D_CUDA:-cu128}}"
+  [ -e "$VENVS/$new_name" ] && die "$VENVS/$new_name already exists"
+  set -- uv venv --seed --python "$new_py" "$VENVS/$new_name"
+else
+  venv="$1"; shift
+  [ $# -ge 1 ] || die "no command given"
+  if [ "$venv" = - ]; then
+    cuda="${EMMA3D_CUDA:-cu128}"
+  else
+    [ -x "$VENVS/$venv/bin/python" ] || die "no venv at $VENVS/$venv (create it: env/run --new $venv [python] [cuda])"
+    if [ -f "$VENVS/$venv/.emma3d-cuda" ]; then cuda="$(cat "$VENVS/$venv/.emma3d-cuda")"; else cuda="${EMMA3D_CUDA:-cu128}"; fi
+  fi
+fi
+case "$cuda" in cu126|cu128|cu129|cu130) ;; *) die "unknown cuda shell '$cuda'";; esac
+
+# Build (or refresh) the FHS env once per flake change; a gcroot keeps it out of nix GC.
+link="$GCROOTS/fhs-$cuda"
+stamp="$GCROOTS/fhs-$cuda.stamp"
+mkdir -p "$GCROOTS"
+if [ ! -e "$link" ] || [ ! -e "$stamp" ] || [ "$ENV_DIR/flake.nix" -nt "$stamp" ] || [ "$ENV_DIR/flake.lock" -nt "$stamp" ]; then
+  (
+    flock 9
+    if [ ! -e "$link" ] || [ ! -e "$stamp" ] || [ "$ENV_DIR/flake.nix" -nt "$stamp" ] || [ "$ENV_DIR/flake.lock" -nt "$stamp" ]; then
+      echo "env/run: building FHS env $cuda (once per flake change)..." >&2
+      nix build --accept-flake-config --no-warn-dirty --out-link "$link" "$ENV_DIR#fhs-$cuda" >&2
+      touch "$stamp"
+    fi
+  ) 9>"$GCROOTS/.lock"
+fi
+
+# Scrub host settings that would leak into the container (direnv/nix-shell pythons, other venvs, compilers).
+unset PYTHONPATH PYTHONHOME PYTHONSTARTUP VIRTUAL_ENV CONDA_PREFIX CONDA_DEFAULT_ENV \
+      LD_LIBRARY_PATH LD_PRELOAD CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH PKG_CONFIG_PATH \
+      CMAKE_PREFIX_PATH CC CXX CUDAHOSTCXX CUDA_HOME CUDA_PATH NIX_CFLAGS_COMPILE NIX_LDFLAGS NIX_CFLAGS_LINK \
+      UV_PYTHON UV_PROJECT_ENVIRONMENT PIP_REQUIRE_VIRTUALENV
+export PATH=/run/wrappers/bin:/run/current-system/sw/bin
+export EMMA3D_ROOT="$ROOT"
+if [ -n "$venv" ] && [ "$venv" != - ]; then export EMMA3D_VENV="$VENVS/$venv"; else unset EMMA3D_VENV; fi
+
+if [ -n "$new_name" ]; then
+  "$link/bin/emma3d-$cuda" "$@"
+  echo "$cuda" > "$VENVS/$new_name/.emma3d-cuda"
+  echo "env/run: created $VENVS/$new_name (python $new_py, shell $cuda); install with: env/run $new_name uv pip install ..." >&2
+  exit 0
+fi
+exec "$link/bin/emma3d-$cuda" "$@"

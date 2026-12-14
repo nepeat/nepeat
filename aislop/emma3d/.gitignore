@@ -1,0 +1,13 @@
+/data/
+/result*
+.venv/
+__pycache__/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+.env
+.env.*
+# the repo-root .gitignore ignores every env/ (python venvs); this one is the GPU env recipe
+!/env/

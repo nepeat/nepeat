@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# env/blender <script.py> [--] [args...]   run a Blender Python script headless (blender -b), from any cwd
+# env/blender --version | --cycles-devices    quick checks
+#
+# Blender 5.x from nixpkgs with CUDA/OptiX Cycles (env/flake.nix #blender, from cache.nixos-cuda.org), built once per
+# flake change into data/gcroots/blender. Factory settings (no user prefs/add-ons), Python errors exit non-zero,
+# PYTHONPATH = the project root so scripts can `import emma3d`; args after the script reach it after '--' in sys.argv.
+# Not inside the FHS container: Blender is a plain nix package; it finds libcuda in /run/opengl-driver/lib.
+# GPU renders: wrap in  flock data/gpu.lock  (and heavy ones in a systemd-run --user --scope, see env/README.md).
+set -euo pipefail
+
+ENV_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+ROOT="$(dirname "$ENV_DIR")"
+GCROOTS="$ROOT/data/gcroots"
+link="$GCROOTS/blender"
+stamp="$GCROOTS/blender.stamp"
+die() { echo "env/blender: $*" >&2; exit 2; }
+[ $# -ge 1 ] || die "usage: env/blender <script.py> [--] [args...]"
+
+mkdir -p "$GCROOTS"
+if [ ! -e "$link" ] || [ ! -e "$stamp" ] || [ "$ENV_DIR/flake.nix" -nt "$stamp" ] || [ "$ENV_DIR/flake.lock" -nt "$stamp" ]; then
+  (
+    flock 9
+    if [ ! -e "$link" ] || [ ! -e "$stamp" ] || [ "$ENV_DIR/flake.nix" -nt "$stamp" ] || [ "$ENV_DIR/flake.lock" -nt "$stamp" ]; then
+      echo "env/blender: fetching Blender (once per flake change)..." >&2
+      nix build --accept-flake-config --no-warn-dirty --out-link "$link" "$ENV_DIR#blender" >&2
+      touch "$stamp"
+    fi
+  ) 9>"$GCROOTS/.lock-blender"
+fi
+
+unset PYTHONHOME PYTHONSTARTUP VIRTUAL_ENV LD_PRELOAD
+export PYTHONPATH="$ROOT" PYTHONNOUSERSITE=1 EMMA3D_ROOT="$ROOT"
+c="$ROOT/data/cache"
+export BLENDER_USER_RESOURCES="$c/blender" XDG_CACHE_HOME="$c/xdg"   # no writes to ~/.config/blender; kernel caches here
+mkdir -p "$BLENDER_USER_RESOURCES" "$XDG_CACHE_HOME"
+B=("$link/bin/blender" -b --factory-startup --python-use-system-env --python-exit-code 1)
+
+case "$1" in
+  --version) exec "${B[@]}" --version ;;
+  --cycles-devices) exec "${B[@]}" --python-expr '
+import bpy
+p = bpy.context.preferences.addons["cycles"].preferences
+for t in ("CUDA", "OPTIX", "HIP", "ONEAPI", "METAL"):
+    try:
+        p.compute_device_type = t
+    except TypeError:
+        continue
+    p.get_devices()
+    print("cycles", t, [(d.name, d.type) for d in p.devices if d.type == t])
+' ;;
+esac
+
+script="$(readlink -f "$1")"; shift
+[ -f "$script" ] || die "no such script: $script"
+[ "${1:-}" = -- ] && shift
+exec "${B[@]}" --python "$script" -- "$@"
