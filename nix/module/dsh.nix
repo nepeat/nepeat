@@ -45,6 +45,35 @@ let
   hooksVersion = dsh.version; # peers pin dsh exactly
   # its peer, which neither dsh's own tree nor dsh-TUI provides
   hookProtocol = "@deepseek-ai/dsh-hook-protocol";
+  # Official Claude Code subagent backend (Claude Agent SDK): a profile bundle
+  # adding the global subagent_claude_code tool; versioned with dsh.
+  claudeCodeSubagent = "@deepseek-ai/dsh-subagent-claude-code";
+  # The Agent SDK runs the CLI from its platform package. Override that package
+  # with one whose `claude` is our Claude Code (llm-agents), and the SDK with
+  # the matching release (CLI 2.1.N ships in SDK 0.3.N): the pinned SDK's own
+  # CLI is older (rejects claude-mythos-5-2 from ~/.claude/settings.json) and a
+  # prebuilt binary NixOS can't run.
+  claudeCode = inputs.llm-agents.packages.${system}.claude-code;
+  claudeCodeVersion = claudeCode.version;
+  agentSdkVersion = "0.3." + lib.last (lib.splitString "." claudeCodeVersion);
+  agentSdkPlatform = pkgs.runCommand "claude-agent-sdk-linux-x64-nix-${agentSdkVersion}" { } ''
+    mkdir -p $out
+    ln -s ${claudeCode}/bin/claude $out/claude
+    cat > $out/package.json <<EOF
+    {"name": "@anthropic-ai/claude-agent-sdk-linux-x64", "version": "${agentSdkVersion}", "os": ["linux"], "cpu": ["x64"],
+     "description": "Claude Code from nixpkgs/llm-agents (${claudeCodeVersion}) standing in for the bundled CLI"}
+    EOF
+  '';
+  agentSdkPins = [
+    "@anthropic-ai/claude-agent-sdk=${agentSdkVersion}"
+    "@anthropic-ai/claude-agent-sdk-linux-x64=link:${agentSdkPlatform}"
+  ];
+  pinOverrides = pkgs.writeShellApplication {
+    name = "dsh-pin-overrides";
+    text = ''
+      exec ${pkgs.python3.withPackages (ps: [ ps.ruamel-yaml ])}/bin/python3 ${./dsh/pin-overrides.py} "$@"
+    '';
+  };
   memoryPlugin = "@openviking/dsh-memory-plugin";
   memoryVersion = "1.0.1"; # dsh peers >=0.1.7-rc.2 <1.0.0
   ovStatus = ../package/dsh-tui-ov-status;
@@ -190,7 +219,7 @@ let
   dshTui = pkgs.writeShellApplication {
     name = "dsh-tui";
     # dsh plugin forwards to pnpm (dsh-TUI needs pnpm >= 10).
-    runtimeInputs = [ dsh providerKey seedProfile pkgs.jq pkgs.pnpm pkgs.nodejs_24 pkgs.coreutils ];
+    runtimeInputs = [ dsh providerKey seedProfile pinOverrides pkgs.jq pkgs.pnpm pkgs.nodejs_24 pkgs.coreutils ];
     text = ''
       dir="''${DSH_HOME:-$HOME/.dsh}/profiles/${profile}"
       launcher="$dir/node_modules/${tuiPackage}/bin/dsh-tui.js"
@@ -215,6 +244,21 @@ let
       pin ${memoryPlugin} ${memoryVersion} ${memoryPlugin}@${memoryVersion} \
         || echo "dsh-tui: could not add ${memoryPlugin}; no OpenViking context" >&2
       pin ${hookProtocol} ${hooksVersion} ${hookProtocol}@${hooksVersion} || true
+      pin ${claudeCodeSubagent} ${hooksVersion} ${claudeCodeSubagent}@${hooksVersion} \
+        || echo "dsh-tui: could not add ${claudeCodeSubagent}; no Claude Code subagents" >&2
+      # The SDK resolves its CLI as @anthropic-ai/claude-agent-sdk-linux-x64/claude;
+      # pnpm won't materialise a link: override of an optional dependency, so
+      # the stand-in is also a direct (hoisted) dependency of the profile.
+      case "$(have @anthropic-ai/claude-agent-sdk-linux-x64)" in
+        *${agentSdkPlatform}) ;;
+        *) dsh plugin --profile ${profile} add ${agentSdkPlatform} >&2 \
+             || echo "dsh-tui: could not link our Claude Code into the Agent SDK" >&2 ;;
+      esac
+      if [ "$(dsh-pin-overrides "$dir/pnpm-workspace.yaml" ${lib.escapeShellArgs agentSdkPins})" = changed ]; then
+        echo "dsh-tui: pinning the Claude Agent SDK to ${agentSdkVersion} with our Claude Code ${claudeCodeVersion}…" >&2
+        dsh plugin --profile ${profile} install >&2 \
+          || echo "dsh-tui: could not apply the Claude Agent SDK pin" >&2
+      fi
       pin ${hooksPackage} ${hooksVersion} ${hooksPackage}@${hooksVersion} \
         || echo "dsh-tui: could not add ${hooksPackage}; Orca's hooks entry will fail to load" >&2
       case "$(have dsh-opencode-go)" in
