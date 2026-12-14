@@ -17,11 +17,13 @@ body.light #note{color:#444}
 #spinner{display:none;width:12px;height:12px;border:2px solid #888;border-top-color:#6cf;border-radius:50%;animation:s .8s linear infinite}
 .busy #spinner{display:block}
 @keyframes s{to{transform:rotate(360deg)}}
+#clips{position:fixed;bottom:34px;left:8px;right:8px;z-index:2;display:flex;flex-wrap:wrap;gap:6px}
+#clips button{padding:3px 9px}
 #msg{display:flex;gap:6px;align-items:center;position:fixed;bottom:8px;left:8px;color:#aaa;z-index:2}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="bar"><button id="bg">dark / light</button><button id="spin">auto-rotate</button><button id="reset">reset view</button></div>
-<div id="pick"></div><div id="note"></div>
+<div id="pick"></div><div id="note"></div><div id="clips"></div>
 <div id="msg"><span id="spinner"></span><span id="txt">loading...</span></div>
 <script type="module" src="./viewer.js"></script>
 </body></html>

@@ -318,3 +318,46 @@ are held, and topology and UVs are unchanged.
 **Eyes.** Iris colour measured on the raw p27 pixels, with no fur white balance: lit iris #64432b / #65503d; full-iris
 median #5c3a22 / #534031. It reads amber beside the portrait mostly through its contrast with the fur. eyes.json has
 these values plus the pupil shape and the eye centres and radius on the fitted mesh.
+
+
+## v3.1 head repaint and her real eyes (emma3d/paint/head31.py)
+
+**What it painted.** The portraits were re-projected straight onto the grafted v3.1 head tile (glb primitive
+`emma_rest_1`, u in [1,2)). The cameras are composed as `cameras_refined.json` V·inv(matrix_canonical_from_head_raw).
+- No image warp was applied (0 px). The composed cameras already hit the picks to within the head_fit.json residuals.
+- The face is p24 alone: 85% of the face region, with holes filled from p27/p44.
+- Her right side is p27 (18%) and her left side is p43 (11%); p49 sees only 3.5%. Most of the side and back stays the v3 base.
+- The crown is p44 (36%).
+- The matte is eroded 9 px.
+- White balance is cast-only, with mean gain 1. The other portraits are scaled to p24's white level: p43 ×1.8–2.1, p27 ×1.35–1.48.
+- Screened Poisson pins only the face. The band within 12 mm of the neck cut is byte-identical to v3, so the neck feather is untouched.
+- Previous tile: `albedo_head_paint_4k_v31m.png`. Source map: `data/out/paint/head31/source_map_head.png`.
+
+**Colour on the skin** (CIELAB, p24 view, eyes masked):
+
+| | L* | chroma |
+|---|---|---|
+| real | 65.2 | 9.5 |
+| new | 64.8 | 9.3 |
+| previous | 50.2 | 7.5 |
+
+From p49 the new head is brighter than the photo (61.8 vs 56.8 L*), because the face is p24's indoor light.
+
+**Eyes.** `albedo_eye_{L,R}.png` (1024², on the eyeball's own UVs) are p24 projected with its composed camera onto the
+camera-facing part of each ball. The catch-light is inpainted. The rest of the ball fades from the iris colour
+(#483724 / #45321c) to near-black.
+- The eyeball UVs are a front orthographic projection, so front and back share texels. Only the front hemisphere is
+  rasterised; the back repeats it in the dark.
+- Wiring: Image Texture (sRGB) on the eyeball UVMap -> Base Color, under the existing cornea; drop the procedural iris and the lid line.
+
+**Opening vs her eye (p24 view).** Each almond opening shows ball 0.32–0.37 eye distances above her photographed eye
+centre and 0.13 below. Its centre sits 0.07–0.12 eye distances high, and it is about 0.5 eye distances wide. The photo
+is extended over the whole visible ball (her upper lid there), so from p24 the region reads as the photograph.
+- Lowering the upper lid by about 0.15 eye distances would make the eyes hold from other angles too.
+
+**Verdict.** From the front (p24 composed camera, `closeup_p24.jpg`) the head is her photograph: the cream-orange
+brow, the grey brow marks, the large dark pupils.
+- From ±35° (`orbit.jpg`) it still reads as her.
+- From ±70° and from below, the sides and the back are the soft v3 base, which no portrait covers.
+- The p49 composed camera misses that photo's pose (head-fit residual 0.11 eye distances), so the p49 comparison is
+  qualitative.

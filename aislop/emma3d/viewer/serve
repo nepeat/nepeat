@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Serve the emma3d project on 127.0.0.1 only and print the viewer URL.
-  viewer/serve [splat.ply | dir | models.json] [--port 8765] [--up=-y|y|z|-z]  (note the =)
-A directory uses its models.json ({label,file,note} entries) if present, else every .ply in it, sorted.
+  viewer/serve [splat.ply | model.glb | dir | models.json] [--port 8765] [--up=-y|y|z|-z]  (note the =)
+A directory uses its models.json ({label,file,note} entries) if present, else every .ply / .glb in it, sorted.
 Only viewer/ and data/ are exposed (no listing of the rest of the repo)."""
 import argparse, json, functools, http.server, os, sys, urllib.parse
 
@@ -19,7 +19,7 @@ if not os.path.exists(ply):
     print('warning: %s does not exist yet' % ply, file=sys.stderr)
 
 def listing(d):  # fallback manifest: every .ply in the directory, sorted
-    return [{'label': f[:-4], 'file': '/' + os.path.relpath(os.path.join(d, f), root), 'note': ''} for f in sorted(os.listdir(d)) if f.endswith('.ply')]
+    return [{'label': f[:-4], 'file': '/' + os.path.relpath(os.path.join(d, f), root), 'note': ''} for f in sorted(os.listdir(d)) if f.endswith(('.ply', '.glb'))]
 
 class H(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, p):
@@ -40,7 +40,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         super().end_headers()
 
-H.extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.mjs': 'text/javascript', '.ply': 'application/octet-stream'}
+H.extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.mjs': 'text/javascript', '.ply': 'application/octet-stream', '.glb': 'model/gltf-binary'}
 rel = urllib.parse.quote(os.path.relpath(ply, root))
 if os.path.isdir(ply):
     has = os.path.exists(os.path.join(ply, 'models.json'))

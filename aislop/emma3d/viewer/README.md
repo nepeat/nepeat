@@ -22,6 +22,13 @@ Orientation: files written by TRELLIS/our `emma3d.refine.splat.save_ply` are y-d
 COLMAP-style 3DGS files, so the default is `up=-y` (a 180 deg roll). The model is centred on its bounding box and framed
 at 2.6 x its half-diagonal. Colours: GAMMA_SRGB output, no tone mapping (matches gsplat renders). SH degree 1-3 (`f_rest_*`) is rendered by the engine: view-dependent colour, checked with keyframes_sh.ply against a copy with f_rest stripped.
 
+## Rigged mesh (.glb)
+`viewer/serve data/out/asset/emma_rigged.glb` (or a .glb in a manifest, mixed freely with .ply; the switcher works across both). Loaded by the
+same engine (container asset, skinned mesh, textures). glTF is y-up, so `--up` is ignored for it. Default camera: three-quarter front
+(az 35, el 30; az 0 = straight at her face). Lighting: ambient 0.4 + one 0.6 directional key that follows the camera (sRGB, no tone mapping, so white stays <= 1.0).
+A button row lists the clips by name plus `rest` (bind pose); each clip loops (single-frame clips are just a pose). Switching model keeps the camera
+(distance rescales between splats and mesh). Proof: `node viewer/shoot.mjs <glb> <outdir>` (env `CLIPS=rest,stand,alert`, `FRONT_AZ=0`) -> `data/out/viewer-test/glb/`.
+
 ## Library
 PlayCanvas engine (GSplat renderer, WebGL2) **2.24.4**, MIT licence, https://github.com/playcanvas/engine ,
 npm `playcanvas@2.24.4`; vendored file `build/playcanvas.min.mjs` (2.9 MB, so not in git: `fetch-vendor` places it and

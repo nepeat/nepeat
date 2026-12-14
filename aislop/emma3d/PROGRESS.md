@@ -41,25 +41,26 @@ heavy here goes under data/ (gitignored): data/src (third-party clones), data/we
 "use this as a basis for painting the model. we'll need to model cat bones, cat fur, and texture the fur overall."
 Target: a rigged asset in Blender: skeleton + skinning, strand-fur groom, one complete painted texture.
 
-State (2026-12-14, ~06:40 local):
-- env/blender: Blender 5.2.3 headless, Cycles on the 3090 (CUDA/OptiX).
-- data/out/asset/: rest mesh (22k verts, 7 UV islands, canonical frame Z-up, metres by the tile GUESS),
-  asset_frame.json (transforms to the generator's asset frame, so every existing registration still applies),
-  emma.blend (armature + skinned mesh + painted texture + strand fur + pose actions), emma_rigged.glb, renders/.
-  One command rebuilds: emma3d/asset/assemble.sh.
-- data/out/rig/: 35-bone SMAL cat skeleton fitted to the asset (emma3d/rig). Head is rigid on the head bone.
-  poses.jsonl: her pose in 197 registered walking/standing frames (outline overlap 0.755 rigid -> 0.85 posed;
-  a fit, not validation). Grounded display poses + "stand" and "alert". A full sit crumples (plain LBS).
-- data/out/paint/: 4k texture from 8 real keyframes in 16 big regions, Poisson-blended (emma3d/paint).
-  Many-sighting fusion is still unsolved: silhouette-fitted poses align her outline, not her coat
-  (held-out DINO got worse with more posed sightings). Needs pose refinement against interior features.
-- data/out/fur/groom/: Blender hair-curves groom, ~350k strands in three layers, coloured from the texture at
-  the root, shader calibrated so dark stays dark (emma3d/fur/groom.py, groom.json). In warm light the left-side
-  render next to the real left-side frame is the first thing that looks like her.
-- Head: the generated body head was a featureless blob. New head = TRELLIS single-image head from a gallery
-  portrait (data/out/head), warped to her landmarks over 7 portraits and painted with her real portraits
-  (data/out/paint/head). Depth of the face is a guess: the gallery has no profile or back-of-head photo.
-  Graft onto the body, eye spheres, re-bind, re-groom, re-assemble: in progress (emma3d/asset/graft_head.py).
+State (2026-12-14, ~09:00 local): first complete rigged, furred, painted Emma.
+- THE ASSET: data/out/asset/ (README.md there is the guide). emma.blend = armature + skinned mesh + three 4k
+  textures + strand fur (six hair objects) + display poses as actions; emma_rigged.glb = the same without fur;
+  renders/ = turntable_stand.mp4, turntable_alert.mp4, hero_alert.png, head_vs_portraits.jpg.
+  Rebuild chain: graft_head.sh -> head_refine.py -> rig.build -> rig.display -> fur/groom.py -> asset/assemble.sh.
+  Browser: viewer/serve data/out/asset/emma_rigged.glb (pose buttons) or viewer/serve data/out/final (splats).
+- Body: generated shape (ReconViaGen), 35-bone fitted SMAL skeleton with a rigid head (emma3d/rig), texture from 8
+  real food-camera keyframes in 16 regions + generated fill (emma3d/paint), strand fur coloured from the texture
+  with a shader calibrated so dark stays dark (emma3d/fur). In warm light the left side matches the real frame.
+- Head: generated from one gallery portrait (emma3d/head), warped so eyes, nose, chin and ears sit where hers do
+  in the frontal plane (asset/head_refine.py, head_fit.md), grafted (asset/graft_head.py). Face texture and eyes
+  are her real portraits (paint/head31.py). On the face the photograph IS the fur: no strands over it, strands
+  fade in at cheeks, crown, ears and throat. From portrait p24's camera it is her.
+- Known faults: from the side the face is a flat disc (no profile or back-of-head photo exists, depth is a guess);
+  cheeks too narrow (2.22 vs her 2.93 eye distances); looks up slightly in "stand"; neck stretches on head lift;
+  a full sit crumples (plain skinning); thin-fur glow spots on the hind legs; a seam at the neck in the bare GLB.
+- Unsolved research problem: fusing MANY sightings. Averaging blurs, per-patch selection marbles, and
+  silhouette-fitted rig poses align her outline but not her coat (held-out DINO got worse with more sightings).
+  Next step would be pose refinement against interior features (patch edges, eyes, ears), not outlines.
+- Lengths are in metres by a GUESSED 0.457 m floor tile.
 
-Would help most, from the owner: a few sharp photos around her head (both profiles, back, top), and the
-length of one floor tile edge.
+Would help most, from the owner: sharp photos around her head (both profiles, back, top), and the length of one
+floor tile edge.

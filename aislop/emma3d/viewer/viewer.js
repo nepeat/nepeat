@@ -21,6 +21,12 @@ cam.addComponent('camera', { clearColor: new pc.Color(0.106, 0.106, 0.122), fov:
   // mapping the splat colours pass through unchanged (checked against gsplat, research/refine-results.md).
   gammaCorrection: pc.GAMMA_SRGB, toneMapping: pc.TONEMAP_NONE });
 app.root.addChild(cam);
+// meshes (GLB): ambient + one soft key that follows the camera; 0.4 + 0.6 keeps white fur at <= 1.0. Splats are unlit.
+app.scene.ambientLight = new pc.Color(0.4, 0.4, 0.4);
+const key = new pc.Entity('key');
+key.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), intensity: 0.6, castShadows: false });
+key.setLocalEulerAngles(-35, 25, 0);   // looks along the camera's -Z, from upper left
+cam.addChild(key);
 
 // rotate the file's up axis onto +Y (PlayCanvas is y-up)
 const UP = { 'y': [0, 0, 0], '-y': [0, 0, 180], 'z': [-90, 0, 0], '-z': [90, 0, 0] };
@@ -86,24 +92,54 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.delt
 // ---- models: ?manifest=<json url> (entries {label,file,note}, file relative to the manifest) or ?src=<ply> ----
 const txt = document.getElementById('txt'), pick = document.getElementById('pick'), note = document.getElementById('note');
 const say = s => { txt.textContent = s; };
-let models = [], idx = -1, cur = null, token = 0, frames = 0, frame = null;
+let models = [], idx = -1, cur = null, token = 0, frames = 0, frame = null; const frames_ = {};
 
 async function loadList() {
   if (!q.get('manifest')) return [{ label: src.split('/').pop(), file: src, note: '' }];
   const url = new URL(q.get('manifest'), location.href);
   const list = await (await fetch(url)).json();
   return (list.models ?? list).map(m => typeof m === 'string' ? { file: m } : m)
-    .map(m => ({ label: m.label ?? m.file.split('/').pop().replace(/\.ply$/, ''), note: m.note ?? '', file: new URL(m.file, url).pathname }));
+    .map(m => ({ label: m.label ?? m.file.split('/').pop().replace(/\.(ply|glb)$/, ''), note: m.note ?? '', file: new URL(m.file, url).pathname }));
+}
+
+const isGlb = m => /\.glb$/i.test(m.file);
+const DEFAULTS = { ply: { az: DEFAULT_AZ, el: DEFAULT_EL }, glb: { az: 35, el: 30 } };  // glb: three-quarter front, her face visible
+const clipBar = document.getElementById('clips');
+
+// ---- GLB: skinned mesh + named animation clips (single-frame clips are poses, longer ones loop) ----
+function glbBounds(ent) {
+  const box = new pc.BoundingBox(); let first = true;
+  for (const r of ent.findComponents('render')) for (const mi of r.meshInstances) {
+    const bb = mi.aabb;
+    if (first) { box.copy(bb); first = false; } else box.add(bb);
+  }
+  return { c: box.center.clone(), radius: Math.max(box.halfExtents.length() * 1.3, 1e-3) };  // x1.3: the rest-pose box is smaller than e.g. the alert pose (raised tail)
+}
+function setupClips(ent, container) {
+  const rest = [];
+  ent.forEach(n => rest.push([n, n.getLocalPosition().clone(), n.getLocalRotation().clone(), n.getLocalScale().clone()]));
+  ent.addComponent('anim', { activate: true });
+  ent.anim.loadStateGraph({ layers: [{ name: 'base', states: [{ name: 'START' }, { name: 'clip', speed: 1, loop: true }], transitions: [] }], parameters: {} });
+  const layer = ent.anim.baseLayer;
+  const stop = () => { layer.transition('START', 0); ent.anim.playing = false; rest.forEach(([n, p, r, s]) => { n.setLocalPosition(p); n.setLocalRotation(r); n.setLocalScale(s); }); };
+  const play = a => { stop(); layer.assignAnimation('clip', a.resource); ent.anim.playing = true; layer.transition('clip', 0); };
+  const mk = (label, fn) => {
+    const b = document.createElement('button'); b.textContent = label;
+    b.onclick = () => { [...clipBar.children].forEach(c => c.classList.toggle('on', c === b)); fn(); window.__clip = label; };
+    clipBar.appendChild(b); return b;
+  };
+  mk('rest', stop).click();
+  for (const a of container.resource.animations) mk(a.resource.name || a.name, () => play(a));
 }
 
 // load model i lazily, swap it in (camera, background, spin untouched), then unload the previous one
 async function select(i) {
   i = (i + models.length) % models.length;
-  const my = ++token, m = models[i];
+  const my = ++token, m = models[i], glb = isGlb(m);
   idx = i; note.textContent = m.note;
   [...pick.children].forEach((b, k) => b.classList.toggle('on', k === i));
   document.body.classList.add('busy'); say('loading ' + m.label + '...');
-  const asset = new pc.Asset(m.label, 'gsplat', { url: m.file });
+  const asset = new pc.Asset(m.label, glb ? 'container' : 'gsplat', { url: m.file });
   app.assets.add(asset);
   const ok = await new Promise(res => {
     asset.once('load', () => res(true));
@@ -114,26 +150,34 @@ async function select(i) {
   if (my !== token) return drop(asset);                    // a newer selection superseded this one
   document.body.classList.remove('busy');
   if (!ok) return drop(asset), say('failed to load ' + m.file);
-  const ent = new pc.Entity('splat');
-  ent.addComponent('gsplat', { asset });
+  holder.setEulerAngles(...(glb ? UP.y : UP[q.get('up') || '-y'] || UP.y));  // glTF is y-up on disk
+  const ent = glb ? asset.resource.instantiateRenderEntity({}) : new pc.Entity('splat');
+  if (!glb) ent.addComponent('gsplat', { asset });
   holder.addChild(ent);
-  // the first model fixes the frame (centre + radius) for all: variants share one pose frame, so the view stays put
-  if (!frame) {
-    const bb = asset.resource.aabb ?? asset.resource.gsplatData?.calcAabb?.(new pc.BoundingBox());
-    frame = { c: bb.center.clone(), radius: Math.max(bb.halfExtents.length(), 1e-3) };
-    view.radius = frame.radius;
-    Object.assign(view, { dist: frame.radius * 2.6, tx: 0, ty: 0, tz: 0, az: DEFAULT_AZ, el: DEFAULT_EL });
-    home = { ...view };
-    if (q.has('az')) view.az = +q.get('az');
-    if (q.has('el')) view.el = +q.get('el');
-    if (q.has('dist')) view.dist = view.radius * +q.get('dist');
+  // the first model of each kind fixes its frame (centre + radius): variants share one pose frame, so the view stays put
+  const kind = glb ? 'glb' : 'ply';
+  if (!frames_[kind]) {
+    if (glb) ent.setLocalPosition(0, 0, 0);
+    const bb = glb ? glbBounds(ent) : (() => { const x = asset.resource.aabb ?? asset.resource.gsplatData?.calcAabb?.(new pc.BoundingBox()); return { c: x.center.clone(), radius: Math.max(x.halfExtents.length(), 1e-3) }; })();
+    frames_[kind] = bb;
+    if (!frame) {                                          // very first model: initial camera
+      Object.assign(view, { dist: bb.radius * 2.6, tx: 0, ty: 0, tz: 0, ...DEFAULTS[kind] });
+      view.radius = bb.radius; home = { ...view };
+      if (q.has('az')) view.az = +q.get('az');
+      if (q.has('el')) view.el = +q.get('el');
+      if (q.has('dist')) view.dist = view.radius * +q.get('dist');
+    }
   }
+  const fr = frames_[kind];
+  if (frame && frame !== fr) { const s = fr.radius / view.radius; view.dist *= s; view.tx *= s; view.ty *= s; view.tz *= s; view.radius = fr.radius; if (home) home.dist *= s; }
+  frame = fr;
   ent.setLocalPosition(-frame.c.x, -frame.c.y, -frame.c.z);
   if (cur) { cur.ent.destroy(); drop(cur.asset); }
   cur = { ent, asset };
-  const n = asset.resource.numSplats ?? asset.resource.gsplatData?.numSplats ?? '?';
-  const sh = asset.resource.gsplatData?.shBands ?? asset.resource.shBands ?? '?';
-  say(m.label + ': ' + n + ' splats, SH bands ' + sh + ' (' + (i + 1) + '/' + models.length + ') - drag: orbit, right-drag: pan, wheel: zoom, arrows/1-9: model');
+  clipBar.replaceChildren();
+  if (glb) setupClips(ent, asset);
+  const n = glb ? 'GLB, ' + asset.resource.animations.length + ' clips' : (asset.resource.numSplats ?? asset.resource.gsplatData?.numSplats ?? '?') + ' splats, SH bands ' + (asset.resource.gsplatData?.shBands ?? asset.resource.shBands ?? '?');
+  say(m.label + ': ' + n + ' (' + (i + 1) + '/' + models.length + ') - drag: orbit, right-drag: pan, wheel: zoom, arrows/1-9: model');
   const u = new URL(location.href); u.searchParams.set('m', i); history.replaceState(null, '', u);
   frames = 0; window.__viewerReady = 0; window.__loaded = i;
 }
