@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Serve the emma3d project on 127.0.0.1 only and print the viewer URL.
+  viewer/serve [splat.ply | dir | models.json] [--port 8765] [--up=-y|y|z|-z]  (note the =)
+A directory uses its models.json ({label,file,note} entries) if present, else every .ply in it, sorted.
+Only viewer/ and data/ are exposed (no listing of the rest of the repo)."""
+import argparse, json, functools, http.server, os, sys, urllib.parse
+
+root = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..'))
+ap = argparse.ArgumentParser()
+ap.add_argument('ply', nargs='?', default='data/out/final/emma.ply')
+ap.add_argument('--port', type=int, default=8765)
+ap.add_argument('--up', default='-y', help="which file axis points up (default -y: 3DGS/COLMAP/TRELLIS-saved files; y for y-up files)")
+a = ap.parse_args()
+
+ply = os.path.realpath(a.ply)
+if not ply.startswith(root + os.sep):
+    sys.exit('the .ply must live inside ' + root)
+if not os.path.exists(ply):
+    print('warning: %s does not exist yet' % ply, file=sys.stderr)
+
+def listing(d):  # fallback manifest: every .ply in the directory, sorted
+    return [{'label': f[:-4], 'file': '/' + os.path.relpath(os.path.join(d, f), root), 'note': ''} for f in sorted(os.listdir(d)) if f.endswith('.ply')]
+
+class H(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, p):
+        rel = os.path.normpath(urllib.parse.unquote(p.split('?')[0].split('#')[0])).lstrip('/')
+        if rel.split('/')[0] not in ('viewer', 'data'):
+            return os.path.join(root, 'viewer', '__none__')
+        return os.path.join(root, rel)
+    def do_GET(self):
+        if self.path.startswith('/__models__/'):   # virtual manifest for a directory without models.json
+            d = os.path.realpath(os.path.join(root, urllib.parse.unquote(self.path[12:]).split('?')[0]))
+            if not d.startswith(root + os.sep) or not os.path.isdir(d): return self.send_error(404)
+            body = json.dumps(listing(d)).encode()
+            self.send_response(200); self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+        else:
+            super().do_GET()
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+
+H.extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.mjs': 'text/javascript', '.ply': 'application/octet-stream'}
+rel = urllib.parse.quote(os.path.relpath(ply, root))
+if os.path.isdir(ply):
+    has = os.path.exists(os.path.join(ply, 'models.json'))
+    param = 'manifest=/%s' % (rel + '/models.json' if has else '__models__/' + rel)
+elif ply.endswith('.json'):
+    param = 'manifest=/' + rel
+else:
+    param = 'src=/' + rel
+print('http://127.0.0.1:%d/viewer/index.html?%s&up=%s' % (a.port, param, urllib.parse.quote(a.up)), flush=True)
+http.server.ThreadingHTTPServer(('127.0.0.1', a.port), functools.partial(H, directory=root)).serve_forever()

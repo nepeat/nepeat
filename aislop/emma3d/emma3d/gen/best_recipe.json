@@ -1,0 +1,71 @@
+{
+ "note": "v2 (round 2): geometry = ReconViaGen sparse structure (seed 1, same as v1); appearance = TRELLIS-image-large structured latent sampled on that structure from the same views (stochastic multi-image), its Gaussians baked onto the ReconViaGen mesh. Same topology as v1, palette much closer to her dilute coat. v1 assets kept in BEST/walk_v1 and BEST/loaf_v1. Image paths are relative to aislop/emma3d.",
+ "overall_best": "walk",
+ "runs": {
+  "walk": {
+   "why": "v1 topology (one head, four legs, bushy tail, from all 8 azimuths) with TRELLIS' muted palette: dark patches no longer near-black (V p10 0.200 vs 0.137 in v1; input 0.224), no orange hot spots",
+   "images": [
+    "data/sets/hero/standing/front.png",
+    "data/sets/hero/standing/front-left.png",
+    "data/sets/hero/standing/left.png",
+    "data/sets/hero/standing/rear-left.png",
+    "data/sets/hero/standing/rear.png",
+    "data/sets/hero/standing/rear-right.png",
+    "data/sets/hero/standing/right.png",
+    "data/sets/hero/standing/front-right.png"
+   ],
+   "stages": [
+    {
+     "model": "rvg",
+     "name": "rvg_herostand-8_fused_s1_coords",
+     "seed": 1,
+     "mode": "multidiffusion",
+     "save_coords": true
+    },
+    {
+     "model": "trellis",
+     "name": "hyb_herostand-8_rvgss-trellisslat-st_s1",
+     "seed": 1,
+     "mode": "stochastic",
+     "simplify": 0,
+     "coords_from": "data/out/gen/rvg_herostand-8_fused_s1_coords/coords.pt",
+     "mesh_from": "data/out/gen/rvg_herostand-8_fused_s1_coords/mesh.glb"
+    }
+   ]
+  },
+  "loaf": {
+   "why": "v1 topology (single bowed head, tucked paws) with TRELLIS' muted palette (V p10 0.149 vs 0.114 in v1); TRELLIS painted eyes on the bowed head (invented)",
+   "images": [
+    "data/sets/hero/loaf/front.png",
+    "data/sets/hero/loaf/front-left.png",
+    "data/sets/hero/loaf/left.png",
+    "data/sets/hero/loaf/rear-left.png",
+    "data/sets/hero/loaf/rear-right.png",
+    "data/sets/hero/loaf/right.png",
+    "data/sets/hero/loaf/front-right.png"
+   ],
+   "stages": [
+    {
+     "model": "rvg",
+     "name": "rvg_heroloaf-7_fused_s1_coords",
+     "seed": 1,
+     "mode": "multidiffusion",
+     "save_coords": true
+    },
+    {
+     "model": "trellis",
+     "name": "hyb_heroloaf-7_rvgss-trellisslat-st_s1",
+     "seed": 1,
+     "mode": "stochastic",
+     "simplify": 0,
+     "coords_from": "data/out/gen/rvg_heroloaf-7_fused_s1_coords/coords.pt",
+     "mesh_from": "data/out/gen/rvg_heroloaf-7_fused_s1_coords/mesh.glb"
+    }
+   ]
+  }
+ },
+ "previous": {
+  "walk_v1": "data/out/gen/rvg_herostand-8_fused_s1",
+  "loaf_v1": "data/out/gen/rvg_heroloaf-7_fused_s1"
+ }
+}

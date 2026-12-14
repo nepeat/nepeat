@@ -1,0 +1,15 @@
+#!/bin/sh
+# Fetch the pinned PlayCanvas engine (MIT) into data/viewer-vendor/. Needs network once; the viewer is offline after.
+set -eu
+VER=2.24.4
+here=$(cd "$(dirname "$0")" && pwd)
+dest="$here/../data/viewer-vendor"
+mkdir -p "$dest/tmp"
+cd "$dest/tmp"
+export SSL_CERT_FILE="${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+npm pack "playcanvas@$VER" >/dev/null
+tar xzf "playcanvas-$VER.tgz"
+cp package/build/playcanvas.min.mjs "$dest/playcanvas.min.mjs"
+cp package/LICENSE "$dest/LICENSE.playcanvas"
+cd .. && rm -rf tmp
+echo "playcanvas $VER -> $dest/playcanvas.min.mjs"

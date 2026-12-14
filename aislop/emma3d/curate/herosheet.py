@@ -1,0 +1,2 @@
+import sys,json; sys.path.insert(0,'/home/erin/nepeat/aislop/emma3d/curate'); from sheet import sheet
+items=json.load(open(sys.argv[2])); sheet(items[:8], sys.argv[1]+'/hero_standing.jpg', 4, 400, title='hero: standing/walking (same mask height)', bg=(200,200,205)); sheet(items[8:], sys.argv[1]+'/hero_loaf.jpg', 4, 400, title='hero: crouched loaf (same mask height)', bg=(200,200,205))

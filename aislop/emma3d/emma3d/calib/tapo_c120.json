@@ -1,0 +1,345 @@
+{
+ "camera": "Tapo C120 food camera (protect/tp-link-tapo-c120), 2560x1440",
+ "width": 2560,
+ "height": 1440,
+ "model": "kannala_brandt",
+ "model_note": "theta_d = theta(1+k1 t^2+k2 t^4+k3 t^6+k4 t^8); identical to cv2.fisheye (K, D) for theta < 90 deg; pixel (0,0) = centre of the top-left pixel",
+ "lens": {
+  "fx": 1541.6935116825457,
+  "fy": 1541.6935116825457,
+  "cx": 1244.591761729537,
+  "cy": 663.8819841969071,
+  "D": [
+   -0.09012746587593398,
+   0.013849725222816838,
+   0.0,
+   0.0
+  ],
+  "K": [
+   [
+    1541.6935116825457,
+    0,
+    1244.591761729537
+   ],
+   [
+    0,
+    1541.6935116825457,
+    663.8819841969071
+   ],
+   [
+    0,
+    0,
+    1
+   ]
+  ],
+  "free": [
+   "f",
+   "c",
+   "k1",
+   "k2"
+  ],
+  "formal_std": {
+   "f": 1.2066567549622764,
+   "cx": 1.5310964259040145,
+   "cy": 0.7804621046761231,
+   "k1": 0.0019388643662869467,
+   "k2": 0.0024769125385116653
+  }
+ },
+ "fov_deg": {
+  "horizontal": 101.45705588821279,
+  "vertical": 54.614617219430116,
+  "diagonal": 118.78575526103914,
+  "horizontal_through_centre_row": 101.43290389298403
+ },
+ "units": "tiles: 1.0 = one floor tile edge. Not metric; see metric_guess.",
+ "world": "Floor = plane z=0, z up. x, y run along the two tile-edge directions; origin = the tile corner just left of the water bowl in epoch B (X1); +x towards the corner below/right of it (X4), +y towards the corner by the door (X2). Tile [i,i+1]x[j,j+1] is dark brown when i+j is even.",
+ "pose_convention": "X_cam = R @ X_world + t (OpenCV camera: x right, y down, z forward)",
+ "epochs": [
+  {
+   "name": "A",
+   "start_ms": 0,
+   "end_ms": 1795698142969,
+   "R": [
+    [
+     0.7443823086936192,
+     0.640671330862631,
+     -0.18824246150819055
+    ],
+    [
+     0.22062288190854845,
+     -0.5020389590266796,
+     -0.8362310850463375
+    ],
+    [
+     -0.6302543315855307,
+     0.580945031332667,
+     -0.5150556747455199
+    ]
+   ],
+   "t": [
+    -0.1410868699434676,
+    -0.014352464392584722,
+    1.5894179082792097
+   ],
+   "grid_corners_px": {
+    "0,1": [
+     1583.76,
+     312.62
+    ],
+    "1,1": [
+     2242.22,
+     426.22
+    ],
+    "1,0": [
+     2075.65,
+     947.08
+    ]
+   },
+   "rvec": [
+    2.0765057981488,
+    0.647654303835817,
+    -0.6154725793609803
+   ],
+   "camera_center": [
+    1.1099265734242423,
+    -0.8401796200751638,
+    0.780078196644617
+   ],
+   "height_tiles": 0.780078196644617,
+   "pitch_down_deg": 31.00117643604933,
+   "roll_deg": -12.68628319970863,
+   "n_negative_frames": 43,
+   "n_clip_dirs": 52
+  },
+  {
+   "name": "B",
+   "start_ms": 1795698697109,
+   "end_ms": 4611686018427387904,
+   "R": [
+    [
+     0.8049416203720503,
+     0.5855862746589612,
+     -0.0956958866611195
+    ],
+    [
+     0.25154122568268533,
+     -0.4828425598530739,
+     -0.8388027623801579
+    ],
+    [
+     -0.5373974316787069,
+     0.6511157940993069,
+     -0.5359591617833948
+    ]
+   ],
+   "t": [
+    -0.3272982590710285,
+    -0.0304076878637731,
+    1.5627170762107014
+   ],
+   "grid_corners_px": {
+    "0,0": [
+     928.72,
+     635.7
+    ],
+    "0,1": [
+     1419.68,
+     315.63
+    ],
+    "1,1": [
+     2085.97,
+     456.26
+    ],
+    "1,0": [
+     1895.31,
+     964.22
+    ]
+   },
+   "rvec": [
+    2.083705455884757,
+    0.6177357246966801,
+    -0.4671741874991208
+   ],
+   "camera_center": [
+    1.110904921273104,
+    -0.8405305276450682,
+    0.7807253845883156
+   ],
+   "height_tiles": 0.7807253845883156,
+   "pitch_down_deg": 32.40898280910739,
+   "roll_deg": -6.5085220679116045,
+   "n_negative_frames": 255,
+   "n_clip_dirs": 103
+  }
+ ],
+ "metric_guess": {
+  "tile_m": 0.457,
+  "range_m": [
+   0.4,
+   0.52
+  ],
+  "basis": "GUESS, not measured: nothing of standard size is cleanly in view. The fitted camera height is ~0.78 tile; the brief says the camera is ~30-40 cm above the floor, which fits 18-inch (0.457 m) or 50 cm tiles. Measure one tile edge to replace this."
+ },
+ "validation": {
+  "loo_corners": {
+   "per_corner": [
+    {
+     "epoch": "A",
+     "corner": [
+      0,
+      1
+     ],
+     "err_px": 1.142583737147066
+    },
+    {
+     "epoch": "A",
+     "corner": [
+      1,
+      1
+     ],
+     "err_px": 0.7674998264116577
+    },
+    {
+     "epoch": "A",
+     "corner": [
+      1,
+      0
+     ],
+     "err_px": 1.0844240212022738
+    },
+    {
+     "epoch": "B",
+     "corner": [
+      0,
+      0
+     ],
+     "err_px": 2.397316153115529
+    },
+    {
+     "epoch": "B",
+     "corner": [
+      0,
+      1
+     ],
+     "err_px": 1.362699727513059
+    },
+    {
+     "epoch": "B",
+     "corner": [
+      1,
+      1
+     ],
+     "err_px": 0.7529721593212139
+    },
+    {
+     "epoch": "B",
+     "corner": [
+      1,
+      0
+     ],
+     "err_px": 1.0858519027796463
+    }
+   ],
+   "median_px": 1.0858519027796463,
+   "p95_px": 2.086931225434787,
+   "max_px": 2.397316153115529
+  },
+  "heldout_frames": {
+   "A": {
+    "n": 129,
+    "n_rejected": 0,
+    "median_px": 0.6167285403707707,
+    "p95_px": 1.3400173042052543,
+    "drift": {
+     "0,1": {
+      "first_quarter": [
+       0.06,
+       0.01
+      ],
+      "last_quarter": [
+       -0.56,
+       -0.62
+      ],
+      "shift_px": 0.8791101249376571
+     },
+     "1,1": {
+      "first_quarter": [
+       0.02,
+       0.07
+      ],
+      "last_quarter": [
+       0.04,
+       -1.06
+      ],
+      "shift_px": 1.1348964166854922
+     },
+     "1,0": {
+      "first_quarter": [
+       0.26,
+       -0.24
+      ],
+      "last_quarter": [
+       0.52,
+       -1.3
+      ],
+      "shift_px": 1.0998327317893797
+     }
+    }
+   },
+   "B": {
+    "n": 1020,
+    "n_rejected": 1,
+    "median_px": 0.7246581936457235,
+    "p95_px": 1.7019927738398903,
+    "drift": {
+     "0,0": {
+      "first_quarter": [
+       0.0,
+       0.0
+      ],
+      "last_quarter": [
+       1.04,
+       1.0
+      ],
+      "shift_px": 1.445805200678401
+     },
+     "0,1": {
+      "first_quarter": [
+       0.64,
+       -0.43
+      ],
+      "last_quarter": [
+       -0.05,
+       -0.68
+      ],
+      "shift_px": 0.7383826401855738
+     },
+     "1,1": {
+      "first_quarter": [
+       0.48,
+       -0.21
+      ],
+      "last_quarter": [
+       -0.35,
+       -0.73
+      ],
+      "shift_px": 0.9735319710012291
+     },
+     "1,0": {
+      "first_quarter": [
+       0.54,
+       -0.67
+      ],
+      "last_quarter": [
+       -0.02,
+       -1.05
+      ],
+      "shift_px": 0.6791974495986727
+     }
+    }
+   }
+  }
+ },
+ "epoch_gap_note": "Clip start times in [A.end_ms, B.start_ms) have no calibration: the camera was being moved by hand (clip at A.end_ms shows it)."
+}

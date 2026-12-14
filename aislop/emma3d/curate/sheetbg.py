@@ -1,0 +1,2 @@
+import sys,json; sys.path.insert(0,'/home/erin/nepeat/aislop/emma3d/curate'); from sheet import sheet
+sheet(json.load(open(sys.argv[2])), sys.argv[1], int(sys.argv[3]), int(sys.argv[4]), bg=(30,60,160))
