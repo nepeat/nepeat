@@ -1,7 +1,7 @@
 """Build hw/thunderwire.kicad_pcb: placement, BGA fan-out, planes and the hand-specified
 high-speed pairs.  The remaining low-speed nets are finished by the router in router/ (./run route).
 
-Board: 58 x 30 mm, 6 layers (F.Cu signal / In1 GND / In2 signal / In3 power / In4 GND / B.Cu signal).
+Board: 53 x 28.5 mm (the size is in case/mech.json), 6 layers (F.Cu signal / In1 GND / In2 signal / In3 power / In4 GND / B.Cu signal).
 All coordinates in mm, origin = top-left board corner, +x towards the FireWire end.
 """
 from __future__ import annotations
@@ -20,15 +20,15 @@ from autoplace import Placer
 from mksch import uid
 from circuit import c
 
-L, W = 58.0, 30.0
+MECH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "case", "mech.json")))
+L, W = MECH["board"]           # outline, shared with the enclosure
 YC = 16.0                      # connector centre line
 ASM = (18.5, 12.78)            # U1 centre
 LSI = (32.0, 14.39)            # U20 centre.  Rotated: row N (PCIe) faces the bridge, row A (1394) the socket;
                                # y puts ball N7 on the line the bridge's TX pair leaves on
 LROWS = "ABCDEFGHJKLMN"
 J1X = 4.33                     # Molex 105450: footprint origin sits 4.33 mm inside the edge
-BX0, BX1 = 1.45, 57.15         # main body edges; the connector tongues reach x = 0 and x = L
-MECH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "case", "mech.json")))
+BX0, BX1 = 1.45, L - 0.85      # main body edges; the connector tongues reach x = 0 and x = L
 HOLES = [tuple(p) for p in MECH["screws"]]   # M2 case screws; posts and bosses of the enclosure: case/mech.json
 SHEET_TITLE = {"usbc": "USB-C port, ESD, AC coupling, 5 V input", "tb": "ASM2464PD USB4 / Thunderbolt to PCIe bridge",
                "fw": "FW643E-2 PCIe to 1394b OHCI + PHY", "port": "1394b port, termination, protection, cable power",
@@ -610,8 +610,6 @@ def build():
     lsite("C11", "LSI_R0", ["B11"], 0.15)
     lsite("M8", "LSI_REXT", ["L8"], 0.15)
     lsite("F11", "LSI_DS0", ["F12"], 0.15)
-    lneck("C2", [at("C2", -0.25, -0.25), at("C1", -0.25, -1.19)])                          # WAKE#, between C1 and D1 ...
-    put2(byn("R", "+3V3_FW", "LSI_WAKE#"), "LSI_WAKE#", *at("C1", -0.25, -1.19), N)        # ... and into its pull-up
     lneck("L2", [at("L2", 0.25, -0.25), at("L1", 0.25, -1.1)])                             # CLKREQN, between K1 and L1
     lneck("E12", [at("E12", 0.25, 0.25), at("E13", 0.25, 0.36), at("E13", 0.45, 0.56), at("E13", 0.45, 1.1)])   # DS1
     lneck("E13", [at("E13", 0.0, 1.1)])                                                    # DS2
@@ -704,62 +702,64 @@ def build():
     T("LSI_CPS", [c10, (35.0, c10[1]), (35.0 + (ycp - c10[1]), ycp), (rc[0] - (rc[1] - ycp), ycp), rc], 0.1, "B")
 
     # =========================================================================
-    # 1394 port 1: out of rows A / B, fanned onto four rows 0.8 mm apart
+    # 1394 port 1: out of rows A / B, straight onto the socket's pad rows
     # =========================================================================
-    # Each wire gets one via on its row for the back-side termination and the clamp.  B5 and B6 leave
-    # between the row-A balls; the wires turn south-east one after the other, southernmost first, and all
-    # four 45 degree runs end at x = XF.
+    # The two pads of a pair are 1.3 mm apart at the socket, so every wire runs on its own (class FW110).
+    # A5 leaves straight for its pad; the other three turn south-east one after the other, southernmost
+    # first, and their 45 degree runs all end at x = XF.  Just west of the pads each wire has one via to
+    # the back: its termination resistor lies west of the via, under the wire, and the clamp east of it,
+    # under the pads.  In both pairs the wire from the row-A ball is 1 mm shorter and gets the bumps.
     tp_ball = {"TPA_P": "A5", "TPA_N": "B5", "TPB_P": "A6", "TPB_N": "B6"}
-    tp_row = {"TPA_P": 14.8, "TPA_N": 15.6, "TPB_P": 16.4, "TPB_N": 17.2}
     tp_pad = {"TPA_P": "9", "TPA_N": "7", "TPB_P": "3", "TPB_N": "1"}
-    tp_via = {"TPA_P": 40.75, "TPA_N": 42.6, "TPB_P": 42.6, "TPB_N": 40.75}
-    tp_brk = {"TPA_P": 42.6, "TPA_N": 43.1, "TPB_P": 43.1, "TPB_N": 42.6}
-    tp_stub = {"TPA_P": 15.1, "TPB_N": 16.9}          # outer wires: stub row that clears the inner legs
-    FWW, XF = 0.09, 38.5
-    P("U23", 44.55, 16.0, 0, "B")
-    tp_pts, tp_seg = {}, {}
+    FWW = 0.09
+    PX = B.pad("J2", "9")[0]                      # pad centres; the pads begin 1.2 mm west of them
+    XC = PX - 1.58                                # vias of the socket's other pads
+    XV = XC - 0.5                                 # vias of the four wires
+    XF = XV - 0.4
+    tp_pts, tp_via = {}, {}
     for net, ball in tp_ball.items():
         bx_, by_ = lsi(ball)
         lead = [(bx_, by_)] if ball[0] == "A" else [(bx_, by_), (bx_ + 0.25, by_ + 0.25)]
-        ye, row = lead[-1][1], tp_row[net]
+        ye = lead[-1][1]
         px, py = B.pad("J2", tp_pad[net])
-        xk = tp_brk[net]
-        tp_pts[net] = lead + [(XF - (row - ye), ye), (XF, row), (tp_via[net], row), (xk, row), (xk + abs(py - row), py), (px, py)]
-        tp_seg[net] = len(lead) + 1                     # index of the segment (XF, row) -> (via, row)
-    for pp_, nn_ in (("TPA_P", "TPA_N"), ("TPB_P", "TPB_N")):
-        e = plen(tp_pts[nn_]) - plen(tp_pts[pp_])
-        short, out = (pp_, N) if e > 0 else (nn_, S)    # bumps away from the partner
-        i = tp_seg[short]
-        seg = tp_pts[short][i + 1][0] - tp_pts[short][i][0]
-        if short == "TPA_P" and abs(e) > 0.02:
-            # its row is short (the via comes early): the bumps go on the straight next to the package
-            tp_pts[short] = match(tp_pts[short], 0, abs(e), out, hmax=0.8, start=0.3, gap=0.2)
-        elif abs(e) > 0.02:
-            tp_pts[short] = match(tp_pts[short], i, abs(e), out, hmax=0.45, start=0.2, gap=0.2)
-    for net in tp_ball:
-        row, vx = tp_row[net], tp_via[net]
-        T(net, tp_pts[net], FWW)
-        B.via(net, vx, row)
-        cm = "TPBIAS" if net.startswith("TPA") else "TPB_CM"
-        out = N if net.startswith("TPA") else S
-        put2(byn("R", net, cm), net, vx, row, out, "B")
-        # stub to the clamp on the back
-        pin = [n for n, v in c.parts["U23"].pins.items() if v == net][0]
-        cx, cy = B.pad("U23", pin)
-        if net in tp_stub:
-            ys = tp_stub[net]
-            T(net, [(vx, row), (vx + abs(ys - row), ys), (cx - 0.5 - abs(cy - ys), ys), (cx - 0.5, cy), (cx, cy)], FWW, "B")
+        if py - ye < 0.05:                          # A5 is on the row of its pad
+            tp_via[net] = (XV, ye)
+            tp_pts[net] = lead + [(XV, ye), (px, py)]
         else:
-            T(net, [(vx, row), (vx + abs(cy - row), cy), (cx, cy)], FWW, "B")
-    P(byn("C", "TPBIAS", "GND"), 41.7, 12.0, 90, "B")
+            tp_via[net] = (XV, py)
+            tp_pts[net] = lead + [(XF - (py - ye), ye), (XF, py), (XV, py), (px, py)]
+    D45 = math.sqrt(0.5)
+    # TPA_P is matched on its straight (once clear of the package), TPB_P on its 45 degree run; both away from the partner
+    for pp_, nn_, i, out, start in (("TPA_P", "TPA_N", 0, N, 1.2), ("TPB_P", "TPB_N", 1, (D45, -D45), 0.5)):
+        e = plen(tp_pts[nn_]) - plen(tp_pts[pp_])
+        assert e > 0.02, (pp_, e)
+        tp_pts[pp_] = match(tp_pts[pp_], i, e, out, hmax=0.45, start=start, gap=0.3)
+    far = {}
+    for net in tp_ball:
+        T(net, tp_pts[net], FWW)
+        B.via(net, *tp_via[net])
+        far[net] = put2(byn("R", net, "TPBIAS" if net.startswith("TPA") else "TPB_CM"), net, *tp_via[net], Wd, "B")
+    # the clamp, under the pads: a stub from each via, the outer two around the inner two
+    P("U23", PX + 1.35, 16.0, 0, "B")
+    for net in tp_ball:
+        vx, vy = tp_via[net]
+        cx, cy = B.pad("U23", [n for n, v in c.parts["U23"].pins.items() if v == net][0])
+        T(net, [(vx, vy), (cx - 0.3 - abs(cy - vy), vy), (cx - 0.3, cy), (cx, cy)], FWW, "B")
+    # common-mode nodes: TPBIAS and its capacitor north of the TPA resistors, the TPB network south of the TPB ones
+    xb, ybi = far["TPA_P"][0], far["TPA_P"][1] - 0.95
+    put2(byn("C", "TPBIAS", "GND"), "TPBIAS", xb, ybi, N, "B")
+    T("TPBIAS", [(xb, ybi), far["TPA_P"], far["TPA_N"]], 0.15, "B")
     cm_r = [r for r in group("fw_term", "R") if sorted(c.parts[r].pins.values()) == ["GND", "TPB_CM"]]
-    P(cm_r[0], 41.7, 20.0, 90, "B")              # the other one of the pair is placed automatically, next to this one
-    P(byn("C", "TPB_CM", "GND"), 43.9, 20.0, 90, "B")
+    ycm = far["TPB_N"][1] + 1.0
+    for r, dx in zip(cm_r + [byn("C", "TPB_CM", "GND")], (-1.02, 0.0, 1.02)):
+        put2(r, "TPB_CM", xb + dx, ycm, S, "B")
+    T("TPB_CM", [far["TPB_P"], far["TPB_N"], (xb, ycm)], 0.15, "B")
+    T("TPB_CM", [(xb - 1.02, ycm), (xb + 1.02, ycm)], 0.15, "B")
     # connector: VP, VG and the two pair-shield pads get a via just west of the pads
     for padn, net in (("8", "TPA_REF"), ("4", "FW_VP"), ("6", "GND"), ("2", "GND")):
         px, py = B.pad("J2", padn)
-        B.via(net, 46.0, py, 0.45 if net == "FW_VP" else 0.4)
-        T(net, [(46.0, py), (px, py)], 0.25 if net == "FW_VP" else 0.2)
+        B.via(net, XC, py, 0.45 if net == "FW_VP" else 0.4)
+        T(net, [(XC, py), (px, py)], 0.25 if net == "FW_VP" else 0.2)
 
     # =========================================================================
     # everything else: placement only (routed by the autorouter)
@@ -796,8 +796,6 @@ def build():
     T("+5V", [B.pad(cb, B.pin_on(cb, "+5V")), (9.6, 8.85)], 0.4)
     P("U2", 18.2, 3.6, 0)
     P("Y1", 13.3, 20.7, 0)
-    for i, d in enumerate(("D21", "D24", "D25")):          # status LEDs in a row, clear of the lid boss
-        P(d, 46.0 + i * 2.2, 1.5, 0)
     # crystal: XI is the amplifier input and gets the short straight wire; XO goes through its series resistor,
     # in line under the ball, and around the crystal's ground pad
     P("Y2", 31.65, 22.0, 270)
@@ -809,10 +807,10 @@ def build():
     T("LSI_XI", [g13, (g13[0], xi[1] - (g13[0] - xi[0])), xi], 0.1)
     xe = xox[0] + 0.85
     T("LSI_XO_X", [rx, (rx[0] + 0.45, rx[1]), (xe, rx[1] + (xe - rx[0] - 0.45)), (xe, xox[1] - 0.6), (xe - 0.35, xox[1] - 0.25), xox], 0.1)
-    # cable power (top, SE corner)
-    P("U24", 47.0, 26.4, 0)
-    P("D22", 53.4, 24.0, 0)
-    P("D23", 53.4, 27.2, 0)
+    # cable power (top, south of the socket)
+    P("U24", L - 10.8, W - 2.86, 0)
+    P("D22", L - 3.7, W - 4.45, 0)
+    P("D23", L - 3.7, W - 1.6, 0)
 
     B.hulls = []
 
@@ -845,7 +843,7 @@ def build():
 
     NORTH = [(-0.9, -0.95), (0.0, -0.95), (0.9, -0.95)]
     EAST = [(0.95, -1.2), (0.95, -0.3), (0.95, 0.6)]      # north of U10's capacitor is J1's shell leg
-    pcell("U10", "pwr_3v3", 10.5, 24.0, "+3V3", EAST)     # its inductor clears the screw post at (4.0, 27.2)
+    pcell("U10", "pwr_3v3", 12.0, 24.0, "+3V3", EAST)     # its inductor clears the screw post in the SW corner
     pcell("U11", "pwr_1v9", 18.4, 24.0, "+1V9", [])       # no polygon: 1 A rails, routed as 0.25 mm tracks
     pcell("U12", "pwr_1v05", 27.4, 24.0, "+1V05", NORTH)
     pcell("U13", "pwr_1v0", 36.4, 24.0, "+1V0_FW", [(0.0, -0.95)])
@@ -854,14 +852,14 @@ def build():
     fx, fy = padxy(co, "+1V0_FW")[0], padxy(co, "+1V0_FW")[1] - 0.95
     se = LV["vSE"][:2]
     T("+1V0_FW", [(fx, fy), (se[0], fy - abs(se[0] - fx)), se], 0.3, "In2")
-    P("U15", 42.9, 22.6, 0, "B")
+    P("U15", 39.6, 22.6, 0, "B")
 
     # ---- boost cell (back, NE): inductor | IC | output caps in one row, SW towards the inductor,
     # VOUT / PGND pads straight into the first output capacitor (TPS61089 layout example).
-    P("U16", 49.3, 7.8, 0, "B")
+    P("U16", L - 8.7, 7.8, 0, "B")
     orient("U16", "11", Wd)
     bl = group("pwr_boost", "L")[0]
-    P(bl, 45.2, 7.8, 0, "B")
+    P(bl, L - 12.8, 7.8, 0, "B")
     orient(bl, B.pin_on(bl, "SW_BST"), E)
     B.hulls.append(("SW_BST", [padxy("U16", "SW_BST"), padxy(bl, "SW_BST")], 0.35))
     vo, gd = padxy("U16", "+12V_BST"), B.pad("U16", "5")
@@ -869,7 +867,7 @@ def build():
     couts = [r for r in group("pwr_boost", "C") if sorted(c.parts[r].pins.values()) == ["+12V_BST", "GND"]]
     pts12 = [vo]
     for i, r in enumerate(couts):
-        P(r, 51.9 + i * 2.1, 7.8, 90, "B")
+        P(r, L - 6.1 + i * 2.1, 7.8, 90, "B")
         orient(r, B.pin_on(r, "+12V_BST"), side)
         pts12.append(padxy(r, "+12V_BST"))
         gx, gy = padxy(r, "GND")
@@ -878,9 +876,9 @@ def build():
     B.hulls.append(("+12V_BST", pts12, 0.42))
     T("GND", [gd, (padxy(couts[0], "GND")[0], padxy(couts[0], "GND")[1])], 0.4, "B")
     cin = [r for r in group("pwr_boost", "C") if sorted(c.parts[r].pins.values()) == ["+5V", "GND"] and "C_0805_" in c.parts[r].footprint][0]
-    P(cin, 44.0, 4.25, 0, "B")
+    P(cin, L - 14.0, 4.25, 0, "B")
     lx, ly = padxy(bl, "+5V")
-    orient(cin, B.pin_on(cin, "+5V"), (-1 if lx < 45.2 else 1, 0))
+    orient(cin, B.pin_on(cin, "+5V"), (-1 if lx < L - 12.8 else 1, 0))
     cx, cy = padxy(cin, "+5V")
     B.hulls.append(("+5V", [(cx, cy - 0.4), (cx, cy), (lx, ly - 1.3), (lx, ly + 1.3)], 0.3))
     for vx, vy in ((cx - 0.95, cy), (lx - 0.85, ly - 1.2), (lx - 0.85, ly + 1.2)):
@@ -889,13 +887,26 @@ def build():
     gx, gy = padxy(cin, "GND")
     B.via("GND", gx + (gx - cx) * 0.6, gy, 0.5, 0.3)
     T("GND", [(gx, gy), (gx + (gx - cx) * 0.6, gy)], 0.5, "B")
+    # test pads: one row along the top edge of the back, each with its name in silkscreen.  The names
+    # alternate above and below the row, so that each has two pad pitches of room.
     tps = sorted([r for r in c.parts if r.startswith("TP")], key=natural)
-    grid(tps, 6.7, 1.7, 2.25, 2.2, 13, 0, "B")
+    TPX, TPY, TPP = 6.7, 2.1, 2.25
+    grid(tps, TPX, TPY, TPP, 0, len(tps), 0, "B")
+    keep = []
+    for i, r in enumerate(tps):
+        x, ly, hw = TPX + i * TPP, TPY + (-1.25 if i % 2 == 0 else 1.2), 0.31 * len(c.parts[r].value) + 0.15
+        B.text(c.parts[r].value, x, ly, 0.7, pcbnew.B_SilkS, thick=0.1, mirror=True)
+        keep.append(("B", "c", x, TPY, 0.85))
+        keep.append(("B", "r", x - hw, ly - 0.5, x + hw, ly + 0.5))
+    # front silkscreen texts: (text, x, y, size, stroke); no part goes on them
+    SILK = [("look at my cat at emma.pet", 22.5, W - 1.25, 1.2, 0.18), ("TB3/4", 5.0, 22.3, 0.9, None), ("FW800", L - 10.0, 1.3, 0.9, None)]
+    for s, x, y, size, _ in SILK:
+        hw = 0.42 * size * len(s) + 0.2
+        keep.append(("F", "r", x - hw, y - 0.75 * size, x + hw, y + 0.75 * size))
     # ASM_XO sits on the second ball ring (Y4).  Its way out is the 0.28 mm gap between AA3 and AA4,
     # which only a 0.09 mm track on the exact centre line clears: drawn here, the router's grid cannot.
     T("ASM_XO", [(15.28, 16.92), (15.05, 17.15), (15.05, 17.95)], NK)
     # ---- everything else: next to what it connects to (autoplace.py)
-    keep = []
     for (x, y) in MECH["screws"]:
         keep.append(("B", "c", x, y, MECH["screw_post_r_bottom"] + MECH["part_clearance"]))
         keep.append(("F", "c", x, y, MECH["screw_boss_r_top"] + MECH["part_clearance"]))
@@ -956,10 +967,9 @@ def build():
     assert not B.unmapped, f"copper pads without a net in the model: {B.unmapped}"
 
     # ---------------------------------------------------------------- silkscreen
-    B.text("look at my cat at emma.pet", 23.0, 28.3, 1.2, pcbnew.F_SilkS, thick=0.18)
-    B.text("thunderwire rev B", 12.0, 29.0, 0.8, pcbnew.B_SilkS, mirror=True)
-    B.text("TB3/4", 5.0, 22.8, 0.9, pcbnew.F_SilkS)
-    B.text("FW800", 51.5, 8.4, 0.9, pcbnew.F_SilkS)
+    for s, x, y, size, th in SILK:
+        B.text(s, x, y, size, pcbnew.F_SilkS, thick=th)
+    B.text("thunderwire rev C", 14.0, W - 0.65, 0.7, pcbnew.B_SilkS, thick=0.1, mirror=True)
     return B
 
 
@@ -986,15 +996,16 @@ def main(out):
     # 3.3 V: buck (SW block) -> east under the 1.05 V leg -> north column to the bridge and flash, and
     # on east along the south edge to the FireWire load switch (SE block).  Nowhere under 1.25 mm wide:
     # a 0.5 mm strip here once carried both halves, and one routed via was enough to cut it.
-    B.zone("+3V3", "In3", [(12.2, 0.8), (28.3, 0.8), (28.3, 22.9), (39.9, 22.9), (39.9, 24.6), (45.2, 24.6), (45.2, 20.6),
-                           (52.5, 20.6), (52.5, 25.85), (5.8, 25.85), (5.8, 19.9), (22.8, 19.9), (22.8, 22.3), (26.5, 22.3),
+    B.zone("+3V3", "In3", [(12.2, 0.8), (28.3, 0.8), (28.3, 22.9), (36.6, 22.9), (36.6, 24.6), (41.9, 24.6), (41.9, 20.6),
+                           (47.5, 20.6), (47.5, 25.85), (7.8, 25.85), (7.8, 19.9), (22.8, 19.9), (22.8, 22.3), (26.5, 22.3),
                            (26.5, 6.3), (22.6, 6.3), (22.6, 8.8), (12.2, 8.8)], prio=2, name="3V3", **IN2)
-    B.zone("+3V3_FW", "In3", [(28.6, 0.8), (41.3, 0.8), (41.3, 9.3), (40.2, 9.3), (40.2, 20.4), (44.9, 20.4), (44.9, 24.3),
-                              (40.2, 24.3), (40.2, 22.6), (28.6, 22.6)], prio=2, name="3V3_FW", **IN2)
-    # +5V: eFuse output (NW) -> west column -> south band (buck inputs) -> east column -> boost (NE)
-    B.zone("+5V", "In3", [(1.9, 0.8), (12.0, 0.8), (12.0, 9.6), (6.9, 9.6), (6.9, 8.0), (4.0, 8.0), (4.0, 26.05), (53.2, 26.05),
-                          (53.2, 9.6), (41.6, 9.6), (41.6, 0.8), (56.6, 0.8), (56.6, 29.5), (1.9, 29.5)],
-           prio=2, name="5V bus", **IN2)
+    B.zone("+3V3_FW", "In3", [(28.6, 0.8), (36.3, 0.8), (36.3, 9.9), (40.2, 9.9), (40.2, 20.4), (41.6, 20.4), (41.6, 24.3),
+                              (36.9, 24.3), (36.9, 22.6), (28.6, 22.6)], prio=2, name="3V3_FW", **IN2)
+    # +5V: eFuse output (NW) -> west column, which widens to pass north and east of the screw in the SW
+    # corner -> south band (buck inputs) -> east column -> boost (NE)
+    B.zone("+5V", "In3", [(1.9, 0.8), (12.0, 0.8), (12.0, 9.6), (6.9, 9.6), (6.9, 8.0), (4.0, 8.0), (4.0, 21.6), (7.5, 21.6),
+                          (7.5, 26.05), (L - 4.8, 26.05), (L - 4.8, 9.6), (L - 16.4, 9.6), (L - 16.4, 0.8), (L - 1.4, 0.8),
+                          (L - 1.4, W - 0.5), (1.9, W - 0.5)], prio=2, name="5V bus", **IN2)
     # VBUS: its own 2.2 mm strip from the two connector vias (tabs at x 6.55-7.35) up to the eFuse,
     # west of the B.Cu lane vias so the lanes keep ground under them
     B.zone("VBUS", "In3", [(4.3, 8.3), (6.6, 8.3), (6.6, 14.3), (7.35, 14.3), (7.35, 15.2), (6.6, 15.2), (6.6, 16.8), (7.35, 16.8),

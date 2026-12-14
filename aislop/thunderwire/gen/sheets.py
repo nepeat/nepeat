@@ -88,8 +88,7 @@ def build(circuit, outdir):
     s.bank("+1V05 core decoupling (0201 under the BGA + bulk)", s.twopin("asm_dec_1v05"), 30.48, y2, cols=15)
     s.bank("+1V9 decoupling", s.twopin("asm_dec_1v9"), 185.42, y2, cols=9)
     s.bank("+3V3 decoupling", s.twopin("asm_dec_3v3"), 284.48, y2, cols=7)
-    s.bank("link LED", s.twopin("asm_led"), 363.22, y2, cols=3)
-    s.tps("debug pads", [r for r in s.group("asm_led") if r.startswith("TP")], 414.02, y2 - 2.54)
+    s.tps("debug pads", [r for r in s.group("asm_tp") if r.startswith("TP")], 363.22, y2 - 2.54)
     s.text("Straps: SPI_DO/GPIO5 = SKT_DET (H: PCIe hot-plug support), UART_TX = MEMREPAIR (H: enabled).\n"
            "Both have pull-up fitted (chip default) and a DNP pull-down footprint.\n"
            "Firmware: ASMedia image in U2; flash with a SOIC clip or over USB with the ASMedia MP tool.", 30, 392, 1.5)
@@ -166,8 +165,7 @@ def build(circuit, outdir):
     s.bank("", s.twopin("pwr_fw33"), 96.52, 182.88, cols=2)
     s.ic("U16", 281.94, 185.42)
     s.bank("boost passives (compensation calculated, verify on the bench)", s.twopin("pwr_boost"), 30.48, 246.38, cols=16)
-    s.bank("power LED", s.twopin("pwr_led"), 248.92, 246.38, cols=2)
-    s.tps("rail test pads", [r for r in s.group("pwr_led") if r.startswith("TP")], 284.48, 243.84)
+    s.tps("rail test pads", [r for r in s.group("pwr_tp") if r.startswith("TP")], 248.92, 243.84)
     s.text("Input-sag guard: releases BST_EN 0.3 s after +5V is back above 4.0 V", 25, 306, 1.6, True)
     s.ic("U18", 66.04, 332.74)
     for i, net in enumerate(("+3V3", "+1V9", "+1V05", "+1V0_FW")):
@@ -180,7 +178,7 @@ def build(circuit, outdir):
     assert not missing, f"unplaced parts: {missing[:20]}"
     root = ["kicad_sch", ["version", "20260306"], ["generator", Q("thunderwire-gen")], ["generator_version", Q("10.0")],
             ["uuid", Q(root_uuid)], ["paper", Q("A4")],
-            ["title_block", ["title", Q("thunderwire: Thunderbolt 3/4 to FireWire 800 adapter")], ["rev", Q("B")],
+            ["title_block", ["title", Q("thunderwire: Thunderbolt 3/4 to FireWire 800 adapter")], ["rev", Q("C")],
              ["company", Q("look at my cat at emma.pet")]],
             ["lib_symbols"]]
     root.append(["text", Q("USB-C (TB3/TB4/USB4)  ->  ASM2464PD  ->  PCIe x1  ->  FW643E-2  ->  1394b 9-pin bilingual\n"

@@ -1,6 +1,6 @@
 """thunderwire enclosure + 3D helper models.  Run with:  freecadcmd case/shell.py
 
-Coordinates follow the PCB: x along the board (USB-C end at x = 0, FireWire end at x = 58), y across
+Coordinates follow the PCB: x along the board (USB-C end at x = 0, FireWire end at x = PCB_L), y across
 (as in the KiCad file, y grows "down" in the top view), z up with the PCB bottom at z = 0.  Shapes
 are mirrored in y on export so the files are right-handed and line up with KiCad's STEP export
 (x, -y, z).
@@ -27,17 +27,17 @@ for d in (OUT, LIB3D, PROPS):
 
 # ----------------------------------------------------------------------------- parameters
 PCB_T = 1.6
-BODY_X0, BODY_X1 = 1.45, 57.15        # PCB main body; the connector tongues run out to x = 0 and x = 58
-PCB_W = 30.0
+MECH = json.load(open(os.path.join(HERE, "mech.json")))
+PCB_L, PCB_W = MECH["board"]
+BODY_X0, BODY_X1 = 1.45, PCB_L - 0.85  # PCB main body; the connector tongues run out to x = 0 and x = PCB_L
 YC = 16.0                             # connector centre line
-USB_FACE, FW_FACE = -0.17, 58.83      # receptacle front faces (they overhang the tongues)
+USB_FACE, FW_FACE = -0.17, PCB_L + 0.83   # receptacle front faces (they overhang the tongues)
 USB_W, USB_H = 8.94, 3.26             # Molex 105450-0101 shell
 USB_ZC = PCB_T + 1.62                 # receptacle centre line above the PCB bottom
 FW_W, FW_H = 11.8, 8.5                # YWF PI4FW-R22B-003 shell incl. side tabs
 LOCK_OFFSET = 6.8                     # USB Type-C Locking Connector Spec 1.0, single screw: hole axis above the port centre
 LOCK_MODE = os.environ.get("TW_LOCK", "insert")   # "insert": 3.2 mm bore for an M2 heat-set insert; "tap": 1.6 mm pilot for an M2 tap
 
-MECH = json.load(open(os.path.join(HERE, "mech.json")))
 FIT = 0.35                            # clearance on every sliding / dropping fit (FDM: +/-0.2 mm parts)
 WALL = 1.6
 WALL_END = 1.4                        # end walls: leaves FIT between the PCB body and the wall
@@ -140,7 +140,7 @@ def build():
         v = box(cx - 0.7, ASM[1] - 5.2, Z_ROOF_IN - 1, cx + 0.7, ASM[1] + 5.2, Z1 + 1)
         cuts.append(v.makeFillet(0.65, [e for e in v.Edges if abs(e.Vertexes[0].Point.z - e.Vertexes[1].Point.z) > 1e-6]))
     # paw print on the lid (0.5 mm deboss)
-    px, py, pz = 41.0, 15.6, Z1 - 0.5
+    px, py, pz = PCB_L - 15.0, 15.6, Z1 - 0.5
     paw = Part.makeCylinder(1.0, 2.0, V(0, 0, 0), V(0, 0, 1))
     m = FreeCAD.Matrix(); m.scale(3.2, 2.5, 1.0)
     pad = paw.transformGeometry(m); pad.translate(V(px + 1.2, py, pz))

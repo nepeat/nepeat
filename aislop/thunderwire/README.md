@@ -15,26 +15,29 @@ Part choices, the chipset survey and sourcing are in **[BOM.md](BOM.md)**. The s
 
 ![assembled, cables plugged in](docs/renders/cables_usbc_side.png)
 
-## Status: revision B, never built
+## Status: revision C, never built
 
 Nothing here has been built or powered. It is a one-off for personal use, and it leans on a FireWire
 chip that has no public datasheet: the LSI L-FW643E-2, the controller in Apple's own Thunderbolt to
 FireWire adapter. Its ball map and hookup come from Apple board schematics that are not in this
 repository ([BOM.md](BOM.md#firewire-side-lsi-l-fw643e-2) says what is known and what is inferred).
-Revision A, with TI's XIO2213B, is commit `b1a54d8`.
+Earlier revisions: A, with TI's XIO2213B, is commit `b1a54d8`; B, the first FW643E board (58 x 30 mm,
+227 parts), is commit `437b152`. Revision C is B with nine parts removed and the board cut to
+53 x 28.5 mm, which also shortened the 1394 pairs.
 
-Two model reviews were run over each revision; what they found was fixed or is listed under
-[Known compromises](#known-compromises). No electrical engineer has looked at it. Treat it as a
-complete first pass for review.
+Two model reviews were run over revisions A and B; what they found was fixed or is listed under
+[Known compromises](#known-compromises). A third review of B looked only for parts and board area to
+take out, and revision C is what came of it: **C itself has not been reviewed**, only checked by the
+build. No electrical engineer has looked at any of it. Treat it as a complete first pass for review.
 
 | Item | State |
 |---|---|
 | Schematic | generated; KiCad ERC 0 violations; the netlist KiCad extracts matches the design model net for net |
-| BOM | 58 lines for the 227 fitted parts, from 18 resistor and 13 capacitor values ([BOM.md](BOM.md#keeping-the-list-short)) |
-| Placement | 251 footprints placed: 227 fitted parts, 9 DNP options, 15 test pads |
+| BOM | 56 lines for the 218 fitted parts, from 18 resistor and 13 capacitor values ([BOM.md](BOM.md#keeping-the-list-short)) |
+| Placement | 242 footprints placed: 218 fitted parts, 9 DNP options, 15 test pads |
 | Routing | complete: 0 unconnected pads. High-speed pairs and BGA fan-out are scripted by hand, the rest is autorouted |
-| DRC | 0 errors, schematic parity clean. 104 silkscreen warnings are left (text over pads and over other text) |
-| Enclosure | two printable halves, valid solids, 59.2 x 33.9 x 17.2 mm. Never printed |
+| DRC | 0 errors, schematic parity clean. 97 silkscreen warnings are left (text over pads and over other text) |
+| Enclosure | two printable halves, valid solids, 54.2 x 32.4 x 17.2 mm. Never printed |
 | Fab outputs | `./run fab` writes gerbers, drill, placement, STEP and the BOM to `fab/` |
 | Firmware | not included: the bridge needs ASMedia's image in its SPI flash. The FW643E runs without an EEPROM, but then has no GUID of its own |
 
@@ -98,13 +101,13 @@ seeded, and the router's output is byte-identical from run to run for a given th
 | `gen/rroute.py`, `router/` | board dump, the Rust autorouter, import of its result |
 | `gen/tune.py`, `placement_keepouts.json` | spots the router could not reach, kept free by the placer (none needed at present) |
 | `gen/check_pcb.py` | board checks KiCad's DRC does not make |
-| `case/shell.py`, `case/mech.json` | enclosure, 3D models for the custom footprints, render props (FreeCAD) |
+| `case/shell.py`, `case/mech.json` | enclosure, 3D models for the custom footprints, render props (FreeCAD); `mech.json` holds the board size, screws and supports for both the board and the shell |
 | `render/render.py` | assembly renders (Blender) |
 | `hw/` | KiCad 10 project: 5 schematic sheets and the board |
 
 ## Board
 
-58 x 30 mm, 1.6 mm, six layers, ENIG. The two connectors ride on short tongues that pass through the end
+53 x 28.5 mm, 1.6 mm, six layers, ENIG. The two connectors ride on short tongues that pass through the end
 walls of the shell.
 
 | Layer | | Use |
@@ -135,8 +138,11 @@ walls of the shell.
   every 3.3 V via drops into the polygon on In3. On the back, a 0201 capacitor sits on 19 of the supply
   vias and the two reference resistors sit on theirs; the capacitors of each row share a ground bus to
   a ground via in that row. PCIe arrives from the west (row N), 1394 leaves to the east (rows A and B).
-- **1394 port.** 14.4 and 15.0 mm from PHY ball to socket pad, no common-mode choke (per the 1394TA
-  guide for S800), one via per wire feeding the termination and the late-VG clamp on the back.
+- **1394 port.** 8.6 mm (TPA) and 10.0 mm (TPB) from PHY ball to socket pad. The wires leave rows A and B
+  and run straight onto the socket's pad rows, each on its own (the two pads of a pair are 1.3 mm apart).
+  No common-mode choke (per the 1394TA guide for S800). Just west of the pads each wire has one via:
+  on the back its termination resistor sits on that via, 6.5 to 8 mm of track from the ball, and a
+  3.5 mm stub runs on to the late-VG clamp under the pads.
 - **Power.** USB-C 5 V through a TVS and a 2.4 A eFuse, then four bucks: 3.3 V, 1.9 V and 1.05 V for the
   bridge, 1.0 V for the FireWire chip. The FireWire side is switched as a group: its 3.3 V first, the
   1.0 V core enabled from that rail, reset released 300 ms after both are good.
@@ -144,11 +150,11 @@ walls of the shell.
   through three vias of their own, and no polygon is narrower than 1.25 mm anywhere: an earlier version
   hung a whole rail on one via and a 0.5 mm strip, which a single routed via could cut. `check_pcb.py`
   now fails the build if a supply polygon fills in more than one piece.
-- Silkscreen, front: `look at my cat at emma.pet`. Back: `thunderwire rev B`.
+- Silkscreen, front: `look at my cat at emma.pet`. Back: `thunderwire rev C` and the name of each test pad.
 
 ## The autorouter
 
-About 90 nets are left after the scripted part: straps, I2C, SPI, enables, feedback dividers, and the
+About 85 nets are left after the scripted part: straps, I2C, SPI, enables, feedback dividers, and the
 supply pads without a via. `router/` is a small autorouter for exactly that, written for this board in
 safe Rust (`#![forbid(unsafe_code)]`, standard library only, about 2100 lines with its tests).
 
@@ -156,7 +162,7 @@ safe Rust (`#![forbid(unsafe_code)]`, standard library only, about 2100 lines wi
   outlines, keep-outs, net classes. `twroute` writes back segments and vias. `rroute.py import` merges
   them, removes fan-out vias and stubs that ended up unused, refills the zones, and KiCad's DRC is the
   judge. The script repeats that up to four times; one pass is enough today.
-- **Method.** A 0.05 mm grid over three signal layers (1163 x 603 cells each). For each width class a
+- **Method.** A 0.05 mm grid over three signal layers (1063 x 573 cells each). For each width class a
   bitmap says where a track centre, or a via, may be: all foreign copper grown by clearance plus half the
   width. Each connection is an A* search from every cell of one piece of a net to the nearest other piece,
   with vias as moves. When a net cannot get through, it rips up what is in its way and that copper pays a
@@ -172,7 +178,7 @@ safe Rust (`#![forbid(unsafe_code)]`, standard library only, about 2100 lines wi
   finished copper alone and fails (exit 4) if a net it calls complete is in pieces. Exit 3 means
   connections are left open. `./run route` runs its five unit tests first.
 
-On this board: 293 open connections on 91 nets become 1567 segments and 128 vias with nothing left
+On this board: 278 open connections on 84 nets become 1428 segments and 129 vias with nothing left
 open, in 20 to 30 seconds on 32 threads. Freerouting, which this replaced, was still above 200 unrouted
 connections when it was stopped; that was an earlier four-layer revision of the board, so it is not a
 like-for-like comparison.
@@ -183,7 +189,7 @@ USB 2.0 and +3V3_FW stubs at 0.10 mm, +5V stubs at 0.17 mm.
 
 `TW_THREADS` and `TW_ROUNDS` set the thread and round count. `./run tune` moves parts: where a pad
 could not be reached, it records a keep-out for the placer and builds again, until the board routes.
-Revision B routes without any, so the checked-in list is empty.
+Revisions B and C route without any, so the checked-in list is empty.
 
 ## Checks
 
@@ -202,7 +208,7 @@ the model in `gen/circuit.py`.
 ## Enclosure
 
 Two FDM/SLA-printable halves split at the PCB top surface, half-lap joint, two M2 screws from below
-through the PCB into the lid. 59.2 x 33.9 x 17.2 mm.
+through the PCB into the lid. 54.2 x 32.4 x 17.2 mm.
 
 - One opening for the USB-C receptacle, one for the FireWire socket.
 - **Locking USB-C:** an M2 hole 6.80 mm above the port centre line, on the port's centre, in the lid's
@@ -223,25 +229,29 @@ through the PCB into the lid. 59.2 x 33.9 x 17.2 mm.
   else. If it needs a GUID, fit the option parts (U21, the two 4.7 k pull-ups, the 100 nF; remove the
   SCL pull-down) with an EEPROM image from a card that uses this chip: the image format is not public.
   SCL and SDA are on test pads.
-- **FW_EN** follows the bridge's HDDPC output through R33. If your firmware does not drive it, remove R33
-  and fit R34 (0R to +3V3): the FireWire side is then always on.
+- **FW_EN** follows the bridge's HDDPC output through R32. If your firmware does not drive it, remove R32
+  and fit R33 (0R to +3V3): the FireWire side is then always on.
 - **CLKREQ#** is pulled low by Q1 for as long as the FireWire side has its 3.3 V, so the reference
-  clock is requested well before PERST# is released. R30 (1 k) forces it low all the time; R31 hands it
+  clock is requested well before PERST# is released. R29 (1 k) forces it low all the time; R30 hands it
   to the FW643E instead (remove Q1). Whether this bridge firmware gates REFCLK on CLKREQ# at all is
   not known.
 - **Power-up order** to look for on a scope: +3V3_FW, then +1V0_FW 1 to 3 ms later, then FW_RST# high
   300 ms after that. The other order (1.0 V before 3.3 V) is the one the 1394 TA guide warns about.
 - **First sign of life:** `lspci -nn -d 11c1:5901` behind the bridge, then `firewire_ohci` in the log.
-- Fifteen test pads on the back: seven supply rails, ground, FW_EN, cable power, the bridge's UART and
-  reset, and the FW643E's I2C bus.
+- Fifteen test pads in a row along the top edge of the back, each named in silkscreen: UART_TX, UART_RX,
+  RST# (the bridge), SCL, SDA (the FW643E's I2C bus), VP (cable power at the socket), 5V, 3V3, 1V9, 1V05,
+  3V3_FW, 1V0_FW, 12V (the boost output), GND, FW_EN.
+- **There are no LEDs.** The shell has no window, and with the lid off the pads say more: 3V3_FW shows
+  that the bridge has switched the FireWire side on, 12V and VP show the cable power. The two fault
+  outputs (input eFuse, cable-power eFuse) are not brought out.
 
 ## Known compromises
 
 Left as they are after the reviews of revision B, with the reason:
 
-- **1394 pairs longer than suggested.** 14.4 and 15.0 mm from PHY to socket against the 12 mm the 1394
-  TA guide suggests for a bilingual port; the terminations sit 6.5 to 8.5 mm from the balls (under 10 mm
-  asked) and tap the two wires of a pair about 2 mm apart. Shortening it means moving the chip.
+- **The 1394 clamp hangs on a stub.** Each wire's via feeds the TPD4S1394 through about 3.5 mm of track
+  on the back instead of running through its pads. (Revision B's other 1394 item, pairs of 14.4 and
+  15.0 mm against the 12 mm the 1394 TA guide suggests, is gone: they are 8.6 and 10.0 mm now.)
 - **0.089 mm clearance everywhere for three net classes** (1394 pairs, supplies, plane nets). Only the
   necks under the FW643E need it; a rule limited to that area would need the router to know about areas.
   It is the fab's minimum either way.
@@ -254,6 +264,24 @@ Left as they are after the reviews of revision B, with the reason:
   of their own row.
 - **Not known:** whether the bridge gates REFCLK on CLKREQ#, how the FW643E behaves without an EEPROM,
   what REGCTL selects (left open, as on the MacBook Pro).
+
+### Smaller still
+
+The review that led to revision C found more to take out than was taken. What is left, and what each
+step costs:
+
+- **The PERST# hold-off** (supervisor U22 with five passives, gate U5 with three): nine parts and
+  about 30 mm2. The open ASM2464PD reference board runs PERST# straight to its M.2 slot and leaves the
+  timing to the bridge firmware, which nobody here has measured. Kept, because it is the one thing
+  between an undocumented chip and an undocumented firmware.
+- **The north edge.** The test-pad row, the flash and the screw post above the boost converter hold the
+  top 3 mm of the board. Taking them back means splitting the test pads into blocks, moving the flash
+  east of the bridge and repacking the boost: the review put a 52 x 25 mm board at two chances in three
+  of routing after that, and it needs the PERST# parts gone as well.
+- **The south edge** is set by the cable-power eFuse (an 8-pin SOIC with a thermal pad, the only package
+  the TPS2596 comes in) between the socket and the edge, and by the row of bucks on the back.
+- Kept on purpose: every bypass capacitor (the reference board fits twice as many on the bridge), the
+  USB4 lane ESD diodes, the four identical bucks, the nine option footprints.
 
 ## Host support
 

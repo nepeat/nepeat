@@ -1,12 +1,16 @@
 {
-  "_comment": "Mechanical features shared by the enclosure (case/shell.py) and the board (gen/mkpcb.py, gen/check_pcb.py). mm, board coordinates.",
+  "_comment": "Board outline (length, width) and the mechanical features shared by the enclosure (case/shell.py) and the board (gen/mkpcb.py, gen/check_pcb.py). mm, board coordinates.",
+  "board": [
+    53,
+    28.5
+  ],
   "screws": [
     [
       4,
-      27.2
+      25.7
     ],
     [
-      55,
+      50,
       2.8
     ]
   ],
@@ -18,8 +22,8 @@
       3.4
     ],
     [
-      55.2,
-      27.2
+      50.2,
+      25.7
     ]
   ],
   "support_r_bottom": 1.6,

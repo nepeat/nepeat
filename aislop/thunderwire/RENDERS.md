@@ -10,7 +10,7 @@ the routed KiCad board, the two enclosure halves, and a few stand-in props. Noth
 
 ## The board
 
-58 x 30 mm, six layers, parts on both sides. KiCad's own ray tracer, straight from `hw/thunderwire.kicad_pcb`.
+53 x 28.5 mm, six layers, parts on both sides. KiCad's own ray tracer, straight from `hw/thunderwire.kicad_pcb`.
 
 **Top.** USB-C on the left, the ASM2464PD bridge (bare die on a green substrate), the L-FW643E-2 FireWire
 controller (the black 7 mm BGA next to it), the 1394b socket on the right. The silkscreen line along the bottom edge is the bonus.
@@ -18,7 +18,7 @@ controller (the black 7 mm BGA next to it), the 1394b socket on the right. The s
 ![board, top](docs/renders/board_top.png)
 
 **Bottom.** The four buck converters along the lower edge, the boost cell for cable power at the upper left, bypass
-capacitors under both BGAs, and the test pads in a row along the top.
+capacitors under both BGAs, and the fifteen test pads in a row along the top, each with its name.
 
 ![board, bottom](docs/renders/board_bottom.png)
 
@@ -28,7 +28,7 @@ capacitors under both BGAs, and the test pads in a row along the top.
 
 ## The assembled unit
 
-59.2 x 33.9 x 17.2 mm. Lid and base meet at the top face of the board. Blender Cycles from here on.
+54.2 x 32.4 x 17.2 mm. Lid and base meet at the top face of the board. Blender Cycles from here on.
 
 **USB-C end.** The one opening for the receptacle, and above it the threaded hole for a locking cable's screw:
 on the port's centre line, 6.8 mm above its centre.

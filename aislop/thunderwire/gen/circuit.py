@@ -3,7 +3,7 @@
   USB-C --USB4/TB3--> ASM2464PD --PCIe x1 Gen1--> FW643E-2 --1394b--> 9-pin bilingual
   5 V bus power -> input eFuse (5.4 V clamp, 2.4 A = 12 W limit) -> +5V
                 -> 3V3 / 1V9 / 1V05 (TB side, always on)
-                -> 1V0, then 3V3 (FireWire side, gated by ASM HDDPC = "FW_EN"; 3V3 drops first)
+                -> 3V3 switch, then 1V0 (FireWire side, gated by ASM HDDPC = "FW_EN"; the 3V3 also drops first)
                 -> 11.9 V boost -> eFuse (0.46 A) -> Schottky -> VP (cable power, ~5 W)
                    (boost is shed while the 5 V input sags below 4.0 V)
 
@@ -26,7 +26,6 @@ def U(ref, lib_id, value, fp, nets, **kw):
 
 
 # parts that are used in more than one place: one description each, so that each is one BOM line
-LED_GREEN = "LED green 0402"
 SUPERVISOR = dict(mpn="TPS3808G01DBVR", mfr="Texas Instruments",
                   desc="Supervisor, adjustable 0.405 V sense, 300 ms fixed or capacitor-set delay, SOT-23-6")
 # FW643E decoupling, capacitors per rail: Apple's counts (7 / 2 / 5 / 3 / 2), one on each supply via
@@ -78,13 +77,12 @@ c.C("100n", "VBUS")
 # and caps what the adapter can pull from the host: 40.2k -> 2.27 / 2.42 / 2.57 A (min/typ/max),
 # i.e. the 12 W a bus-powered USB4/TB3 device with a detachable cable may take.
 U("U4", f"{LIB}:TPS25200DRV", "TPS25200", "Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm", {
-    "IN": "VBUS", "OUT": "+5V", "EN": "VBUS_ON", "ILIM": "VBUS_ILIM", "~{FAULT}": "VBUS_FLT#", "GND": "GND",
+    "IN": "VBUS", "OUT": "+5V", "EN": "VBUS_ON", "ILIM": "VBUS_ILIM", "~{FAULT}": NC, "GND": "GND",   # open drain, not used
 }, mpn="TPS25200DRVR", mfr="Texas Instruments",
   desc="5 V eFuse: 20 V tolerant input, 5.4 V output clamp, adjustable current limit, soft start")
 c.R("100k", "VBUS", "VBUS_ON", note="EN = VBUS/2: on above ~3.8 V, stays under the 7 V pin limit while the TVS clamps")
 c.R("100k", "VBUS_ON", "GND")
 c.R("40.2k", "VBUS_ILIM", "GND", note="input current limit 2.4 A")
-c.R("100k", "+3V3", "VBUS_FLT#")
 c.C("22u", "+5V", size="0805")
 # VBUS sense for the ASM2464PD (5 V tolerant pin, divided like the reference design)
 c.R("4.7k", "VBUS", "ASM_VBUS")
@@ -107,14 +105,14 @@ asm_nets = {
     "HDDPC": "ASM_HDDPC",
     "PTXP0": "PCIE_TX_P", "PTXN0": "PCIE_TX_N", "PRXP0": "PCIE_RX_P", "PRXN0": "PCIE_RX_N",
     "REFCLKP0": "PCIE_CLK_P", "REFCLKN0": "PCIE_CLK_N", "PERST0#": "PCIE_PERST#",
-    "GPIO2": "PCIE_PRSNT#", "GPIO8": "PCIE_CLKREQ#", "GPIO22": "PCIE_WAKE#", "GPIO15": "LED_LINK#",
+    "GPIO2": "PCIE_PRSNT#", "GPIO8": "PCIE_CLKREQ#", "GPIO22": "PCIE_WAKE#",
     "VDD": "+1V05", "VCCL": "+1V9", "VCCH": "+3V3", "VCCA33": "+3V3A", "GND": "GND", "GNDA": "GND",
     "NC": NC,
 }
 for lane in "123":
     for n in ("PTXP", "PTXN", "PRXP", "PRXN"):
         asm_nets[n + lane] = NC
-for g in (0, 1, 3, 14, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27):
+for g in (0, 1, 3, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27):      # GPIO15 would drive a port LED
     asm_nets[f"GPIO{g}"] = NC
 U("U1", f"{LIB}:ASM2464PD", "ASM2464PD", f"{LIB}:ASMedia_FCCSP-273_10x10mm", asm_nets,
   mpn="ASM2464PD", mfr="ASMedia", desc=parts.SYMS["ASM2464PD"]["desc"])
@@ -183,10 +181,8 @@ c.R("470", "ASM_HDDPC", "FW_EN", note="FW_EN follows HDDPC (default). REMOVE bef
 c.R("0", "+3V3", "FW_EN", dnp=True, note="force the FireWire side always on (only with the 470R removed)")
 c.R("4.7k", "FW_EN", "GND")
 
-c.group = "asm_led"
-U("D21", "Device:LED", "green", "LED_SMD:LED_0402_1005Metric", {"A": "+3V3", "K": "LED_LINK_K"},
-  desc=LED_GREEN, note="PCIe port LED, firmware dependent")
-c.R("1k", "LED_LINK_K", "LED_LINK#")
+# No LEDs on this board: the enclosure has no window, and with the lid off the test pads say more.
+c.group = "asm_tp"
 c.TP("ASM_UART_TX", "UART_TX")
 c.TP("ASM_UART_RX", "UART_RX")
 c.TP("ASM_RST#", "RST#")
@@ -220,7 +216,7 @@ c.group = "lsi"
 lsi_nets = {
     "PCIE_RXD0P": "PCIE_TX_C_P", "PCIE_RXD0N": "PCIE_TX_C_N", "PCIE_TXD0P": "LSI_TX_P", "PCIE_TXD0N": "LSI_TX_N",
     "REFCLKP": "PCIE_CLK_P", "REFCLKN": "PCIE_CLK_N", "PERST#": "LSI_PERST#", "CLKREQN": "LSI_CLKREQ#",
-    "WAKE#": "LSI_WAKE#", "FW_RESET#": "LSI_POR#", "SCL": "FW_SCL", "SDA": "FW_SDA",
+    "WAKE#": NC, "FW_RESET#": "LSI_POR#", "SCL": "FW_SCL", "SDA": "FW_SDA",       # WAKE#: open drain, not routed to the bridge
     "XI": "LSI_XI", "XO": "LSI_XO", "R0": "LSI_R0", "REXT": "LSI_REXT", "TPCPS": "LSI_CPS",
     "DS0": "LSI_DS0", "DS1": "LSI_DS1", "DS2": "LSI_DS2", "VAUX_DETECT": "LSI_VAUX_DET", "TRST#": "LSI_TRST#",
     # port 1 is the one in use, as on the MacBook Pro boards
@@ -244,7 +240,6 @@ U("U20", f"{LIB}:FW643E", "L-FW643E-2", f"{LIB}:LSI_FW643E_BGA-127_7x7mm_P0.5mm"
 c.group = "lsi_pcie"
 c.C("220n", "LSI_TX_P", "PCIE_RX_P", size="0201", note="PCIe AC coupling (Apple: 100 nF; an 0201 fits between the 0.5 mm balls)")
 c.C("220n", "LSI_TX_N", "PCIE_RX_N", size="0201", note="PCIe AC coupling")
-c.R("10k", "+3V3_FW", "LSI_WAKE#", note="WAKE# is open drain; not routed to the bridge")
 
 c.group = "lsi_strap"
 # Data-strobe straps, one per port.  The pins have internal 100 k pull-downs: low is bilingual (1394b
@@ -342,8 +337,7 @@ U("J2", f"{LIB}:FW800_Receptacle", "1394b 9-pin bilingual", f"{LIB}:FW800_Recept
 # pair shields per the 1394TA design guide: TPA(R) HF-coupled, TPB(R) solid
 c.R("1M", "TPA_REF", "GND")
 c.C("100n", "TPA_REF")
-c.R("0", "FW_SHIELD", "GND", note="the one DC shell-to-VG link (no chassis in a plastic shell); swap for 1M to float the shell at DC")
-c.C("10n", "FW_SHIELD")
+c.R("0", "FW_SHIELD", "GND", note="the one DC shell-to-VG link (no chassis in a plastic shell)")
 
 c.group = "fw_term"
 # 1394b bilingual termination as on the Apple FW643E boards: 56.2 ohm per leg, TPA to TPBIAS (0.33 uF),
@@ -367,7 +361,7 @@ c.R("10k", "FWPWR_EN", "GND", note="keeps the eFuse off while the clamp IC is un
 c.group = "fw_vp"
 U("U24", "Power_Management:TPS2596xx", "TPS259631", "Package_SO:TI_SO-PowerPAD-8", {
     "VIN": "+12V_BST", "OUT": "FW_VP_SW", "EN/UVLO": "FW_UVLO", "OVLO/OVCSEL": "FW_OVLO",
-    "dV/dT": "FW_DVDT", "ILM": "FW_ILM", "~{FLT}": "FW_FLT#", "GND": "GND",
+    "dV/dT": "FW_DVDT", "ILM": "FW_ILM", "~{FLT}": NC, "GND": "GND",      # FLT: open drain, not used
 }, mpn="TPS259631DDAR", mfr="Texas Instruments", desc="19 V eFuse, adjustable current limit, auto-retry (cable power)")
 c.R("1k", "FW_ILM", "FW_ILM_M", note="2 x 1k: cable-power limit 0.46 A (903/R + 0.011)")
 c.R("1k", "FW_ILM_M", "GND")
@@ -390,9 +384,6 @@ U("D23", "Device:D_TVS", "SMF33A", "Diode_SMD:D_SOD-123F", {"A1": "FW_VP", "A2":
   mpn="SMF33A", mfr="Littelfuse", desc="TVS 33 V standoff, SOD-123FL (cable-power transients)")
 c.R("100k", "FW_VP_SW", "LSI_CPS_M", note="2 x 100k: cable power sense (Apple: 200 k), on our side of D22 so that a powered peer cannot pump the dark chip through TPCPS")
 c.R("100k", "LSI_CPS_M", "LSI_CPS")
-U("D24", "Device:LED", "red", "LED_SMD:LED_0402_1005Metric", {"A": "LED_FLT_A", "K": "FW_FLT#"},
-  desc="LED red 0402", note="cable-power fault")
-c.R("1k", "+3V3_FW", "LED_FLT_A")
 c.TP("FW_VP", "VP")
 
 # =============================================================================
@@ -478,10 +469,7 @@ c.C("100n", "+5V")
 for _ in range(3):
     c.C("22u", "+12V_BST", size="0805")
 
-c.group = "pwr_led"
-U("D25", "Device:LED", "green", "LED_SMD:LED_0402_1005Metric", {"A": "+3V3_FW", "K": "LED_PWR_K"},
-  desc=LED_GREEN, note="FireWire side powered")
-c.R("1k", "LED_PWR_K", "GND")
+c.group = "pwr_tp"
 for net, name in (("+5V", "5V"), ("+3V3", "3V3"), ("+1V9", "1V9"), ("+1V05", "1V05"), ("+3V3_FW", "3V3_FW"),
                   ("+1V0_FW", "1V0_FW"), ("+12V_BST", "12V"), ("GND", "GND"), ("FW_EN", "FW_EN")):
     c.TP(net, name)

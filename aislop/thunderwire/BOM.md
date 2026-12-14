@@ -1,7 +1,7 @@
 # thunderwire BOM: what got picked, and why
 
 Full line-item list: [bom/bom-table.md](bom/bom-table.md) (generated) and
-[bom/thunderwire-bom.csv](bom/thunderwire-bom.csv). 58 lines buy the 227 fitted parts; 5 more lines
+[bom/thunderwire-bom.csv](bom/thunderwire-bom.csv). 56 lines buy the 218 fitted parts; 5 more lines
 describe 9 option footprints that stay empty.
 Everything below was checked on 2026-12-14; stock numbers are a snapshot, not a promise.
 
@@ -30,21 +30,25 @@ Thunderbolt controller).
 - **One part number per job**: four TPS62823 bucks, two TPS3808G01 supervisors (each with CT pulled
   to its supply for a fixed 300 ms, so neither needs a timing capacitor), one bead for the three
   FW643E supply filters and for cable power, one 2.2 uF 0201 for every bypass capacitor under both
-  BGAs, two LED colours.
+  BGAs.
+- **Nothing that a closed shell hides or that goes nowhere.** Revision C took out the three status LEDs
+  with their resistors (the shell has no window; the rails they showed are on labelled test pads), the
+  pull-ups on two open-drain outputs nothing reads (the input eFuse's FAULT#, the FW643E's WAKE#) and
+  the 10 nF that sat across the 0 ohm shell-to-ground link: nine parts and two lines.
 
 | Resistor | Fitted | Used for |
 |---|---:|---|
 | 0 ohm | 2 | VCCA33 feed, shell-to-ground link (and two unfitted option links) |
 | 56.2 ohm | 4 | 1394 line termination |
 | 470 ohm | 2 | HDDPC to FW_EN, series resistor on the FW643E crystal |
-| 1 k | 6 | LEDs, PRSNT#, the two halves of the cable-power limit (and one unfitted option) |
+| 1 k | 3 | PRSNT#, the two halves of the cable-power limit (and one unfitted option) |
 | 4.7 k | 8 | bridge pull-ups and straps, VBUS sense, power-good to RST#, FW_EN pull-down (and four unfitted options) |
-| 10 k | 15 | FW643E straps and pull-ups, bridge pull-ups, enables, the two halves of the TPB 5 k |
+| 10 k | 14 | FW643E straps and pull-ups, bridge pull-ups, enables, the two halves of the TPB 5 k |
 | 11.3 k | 2 | lower leg of the 4.0 V input sense and of the boost feedback |
 | 12.1 k | 2 | ASM2464PD REXT, lower leg of the reset sense |
 | 40.2 k | 3 | 2.4 A input limit, boost compensation, cable-power UVLO/OVLO string |
 | 75 k | 2 | 1.05 V feedback, upper leg of the reset sense |
-| 100 k | 19 | feedback legs, dividers, pull-ups and pull-downs, supervisor delay select, the two halves of the cable-power sense |
+| 100 k | 18 | feedback legs, dividers, pull-ups and pull-downs, supervisor delay select, the two halves of the cable-power sense |
 | 150 k 0.1 % | 3 | 1.9 V feedback, 1.0 V feedback, boost frequency |
 | 324 k 0.1 % | 1 | 1.9 V feedback |
 | 453 k | 2 | 3.3 V feedback, FW643E reset capacitor discharge |
@@ -119,7 +123,8 @@ is the 1394b controller with the longest record behind a Thunderbolt bridge.
 Revision A of this board (commit `b1a54d8`) used TI's XIO2213B. Revision B changes to the LSI part
 for what that removes: the 98.304 MHz oscillator and its regulator, the PCI bridge inside the TI
 part, the option group for the XIO2213A, and two thirds of the package area. The board went from 263
-fitted parts on 62 lines to 227 on 58. What it costs is said here once, plainly: **this part has no
+fitted parts on 62 lines to 227 on 58, and revision C, which keeps the chip and trims around it, to
+218 on 56. What it costs is said here once, plainly: **this part has no
 public datasheet and no authorised source.** For one board built for personal use that is acceptable.
 For a product it would not be.
 
@@ -162,9 +167,10 @@ What the design guide asks of this chip, and what the board does:
 - **Item 4.25:** with separately controlled supplies, the 3.3 V has to be within 10 % before the
   1.0 V reaches 40 %, or the chip's reset has to be held low until the 3.3 V is there. The board does
   both (see Power).
-- The guide's layout advice is met in part: the terminations are 6.5 to 8.5 mm from the balls (under
-  10 mm asked), but the pairs are 14.4 and 15.0 mm long from PHY to socket where 12 mm is suggested
-  for a bilingual port. The board's length sets that.
+- The guide's layout advice: the terminations are 6.5 to 8 mm of track from the balls (under 10 mm
+  asked), and the pairs are 8.6 and 10.0 mm long from PHY to socket (12 mm at most suggested for a
+  bilingual port). Revision B missed the second figure with 14.4 and 15.0 mm; revision C moved the
+  socket 5 mm towards the chip.
 
 Around the chip: a 2.2 uF 0201 capacitor on 19 of the 26 supply vias (Apple: 1 uF 0402, which does not
 fit between vias 0.5 mm apart) plus one 10 uF, a ferrite bead for each of the three analog supplies
@@ -285,8 +291,6 @@ mainstream catalogue parts; check when you order.
   output capacitance left under bias. The feed-forward capacitors on the bucks are the datasheet's
   120 pF, which is a compromise on the 1.9 V and 1.0 V rails (table above). Check the boost's step
   response and the load step of those two rails on the bench.
-- The LEDs have no part number. With 1 k from 3.3 V a part with a forward voltage near 2 V (red,
-  yellow-green) gets about 1.3 mA; an InGaN green near 3 V gets a few tenths of a milliamp.
 - The ASM2464PD's HDDPC polarity and its CLKREQ# handling depend on the firmware image; the board has
   straps for both (see the bring-up list in the README).
 - 110 ohm and 90 ohm trace geometries are scaled from the fab's 85 ohm numbers (see README).
