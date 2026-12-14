@@ -1,0 +1,32 @@
+{
+  "_comment": "Mechanical features shared by the enclosure (case/shell.py) and the board (gen/mkpcb.py, gen/check_pcb.py). mm, board coordinates.",
+  "screws": [
+    [
+      4,
+      27.2
+    ],
+    [
+      55,
+      2.8
+    ]
+  ],
+  "screw_post_r_bottom": 2.8,
+  "screw_boss_r_top": 2.6,
+  "supports": [
+    [
+      3.2,
+      3.4
+    ],
+    [
+      55.2,
+      27.2
+    ]
+  ],
+  "support_r_bottom": 1.6,
+  "part_clearance": 0.3,
+  "heatsink": [
+    10,
+    10,
+    6
+  ]
+}

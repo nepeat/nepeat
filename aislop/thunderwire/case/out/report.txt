@@ -1,0 +1,5 @@
+lock mode: insert
+assembled outer size: 59.20 x 33.90 x 17.20 mm
+top:    volume 6439 mm3, valid True, solids 1
+bottom: volume 4046 mm3, valid True, solids 1
+locking screw axis: y = 16.00 (port centre), z = 10.02 above PCB bottom = 6.80 above port centre

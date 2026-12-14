@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# thunderwire build driver.  Everything is generated; nothing in hw/ is edited by hand.
+#
+#   ./run sch       symbols, footprints, schematic, netlist check, ERC, schematic PDF, BOM
+#   ./run pcb       placement, hand-routed pairs, planes, a plane via for every decoupling pad
+#   ./run route     the rest of the copper: router/ (twroute, Rust, every core), merged and re-checked
+#   ./run drc       design-rule check with schematic parity, then gen/check_pcb.py; fails on any error
+#   ./run case      enclosure STEP/STL, 3D models for the custom footprints, render props
+#   ./run fab       gerbers, drill, position file, BOM
+#   ./run render    board renders (kicad-cli) and assembly renders (Blender)
+#   ./run all       everything above, in order; stops at the first stage that fails
+#
+#   ./run tune      place, route, and turn every pad the router finds boxed in into a placement
+#                   keep-out (gen/placement_keepouts.json), until the board routes completely.
+#                   Only needed after a change that moves parts; the result is checked in.
+#
+# Tools come from one pinned nixpkgs revision; KiCad gets a throw-away config directory so it does
+# not touch the one in your home.  TW_ROUNDS / TW_THREADS / TW_SAMPLES tune router and renderer.
+set -euo pipefail
+cd "$(dirname "$0")"
+REV=59645adcb68be8601a751be4ce7de8f064e51e2e
+PKGS="github:NixOS/nixpkgs/$REV"
+mkdir -p build
+tool() {  # the output of a package that has programs in it
+  local p
+  for p in $(nix build --no-link --print-out-paths "$PKGS#$1"); do
+    if [ -d "$p/bin" ]; then echo "$p"; return 0; fi
+  done
+  echo "run: no programs in $1" >&2; return 1
+}
+KICAD=$(tool kicad)
+eval "$(grep -E '^export (KICAD10_[A-Z0-9_]+|PYTHONPATH)=' "$KICAD/bin/kicad-cli")"
+KBASE=$(sed -n 's/^exec "\(.*\)\/bin\/kicad-cli".*/\1/p' "$KICAD/bin/kicad-cli")
+PY=$(nix-store -q --references "$KBASE" | grep -E 'python3-[0-9.]+-env$' | head -1)/bin/python3
+export KICAD_CONFIG_HOME="$PWD/build/kicad-config"
+if [ ! -f "$KICAD_CONFIG_HOME/10.0/sym-lib-table" ]; then
+  mkdir -p "$KICAD_CONFIG_HOME/10.0"
+  cp "$KICAD10_SYMBOL_DIR/../template/sym-lib-table" "$KICAD10_FOOTPRINT_DIR/../template/fp-lib-table" "$KICAD_CONFIG_HOME/10.0/"
+  chmod u+w "$KICAD_CONFIG_HOME/10.0/"*
+fi
+cli() { (cd hw && "$KICAD/bin/kicad-cli" "$@"); }
+py() { (cd gen && "$PY" "$@"); }
+TWROUTE="$PWD/build/twroute-target/release/twroute"
+BOARD=../hw/thunderwire.kicad_pcb
+
+sch() {
+  py mksym.py ../hw/lib/thunderwire.kicad_sym
+  py mkfp.py ../hw/lib/thunderwire.pretty
+  py mkproj.py ../hw/thunderwire.kicad_pro
+  py sheets.py ../hw
+  cli sch export netlist --format kicadsexpr -o ../build/thunderwire.net thunderwire.kicad_sch
+  py check_sch.py ../build/thunderwire.net
+  cli sch erc --severity-all --exit-code-violations -o ../build/erc.rpt thunderwire.kicad_sch
+  cli sch export pdf -o ../docs/schematic.pdf thunderwire.kicad_sch
+  py bom.py ../bom
+}
+
+# Errors only, open connections aside: the gate for a board that is not routed yet.
+errors_only() {
+  cli pcb drc --severity-error --schematic-parity --format report -o "../build/$1" thunderwire.kicad_pcb > /dev/null
+  # "Footprint errors" is where the report counts what differs from the schematic
+  if ! grep -q 'Found 0 DRC violations' "build/$1" || ! grep -q 'Found 0 Footprint errors' "build/$1"; then
+    grep -E '^\*\* Found|^\[' "build/$1" | cut -d: -f1 | sort | uniq -c | sort -rn | head -20
+    echo "$2: design-rule errors, see build/$1" >&2
+    return 1
+  fi
+}
+
+pcb() {
+  py mkpcb.py $BOARD
+  py stitch.py $BOARD
+  errors_only drc-preroute.rpt pcb
+}
+
+router() {
+  local env=(env "PATH=$(tool cargo)/bin:$(tool rustc)/bin:$(tool gcc)/bin:$PATH" "CARGO_TARGET_DIR=$PWD/build/twroute-target")
+  "${env[@]}" cargo test --release --offline --quiet --manifest-path router/Cargo.toml > build/twroute-test.log 2>&1 \
+    || { cat build/twroute-test.log >&2; return 1; }
+  "${env[@]}" cargo build --release --offline --quiet --manifest-path router/Cargo.toml
+}
+
+twroute() { "$TWROUTE" build/board.txt build/routes.txt --rounds "${TW_ROUNDS:-6}" ${TW_THREADS:+--threads "$TW_THREADS"} 2> build/twroute.log; }
+
+route() {
+  router
+  # Merging refills every zone around the new copper.  That can leave a plane via on an island or
+  # take a pour away from a pad, so the board is dumped and routed again until KiCad finds it whole.
+  for pass in 1 2 3 4; do
+    py rroute.py export $BOARD ../build/board.txt
+    if ! twroute; then
+      grep -E '^(open|AUDIT)' build/twroute.log >&2 || tail -n 5 build/twroute.log >&2
+      echo "route: twroute left connections open (build/twroute.log); ./run tune adjusts the placement" >&2
+      return 1
+    fi
+    grep -E 'open connections on|segments' build/twroute.log
+    py rroute.py import $BOARD ../build/routes.txt
+    cli pcb drc --severity-error --format report -o ../build/drc-route.rpt thunderwire.kicad_pcb > /dev/null
+    if grep -q 'Found 0 unconnected pads' build/drc-route.rpt; then return 0; fi
+    echo "route: pass $pass left $(grep -c '^\[unconnected_items\]' build/drc-route.rpt) connections to the refill; again"
+  done
+  echo "route: still not whole after 4 passes, see build/drc-route.rpt" >&2
+  return 1
+}
+
+tune() {
+  router
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    pcb
+    py rroute.py export $BOARD ../build/board.txt
+    if TW_ROUNDS="${TW_ROUNDS:-4}" twroute; then
+      echo "tune: this placement routes completely; ./run route merges it"
+      return 0
+    fi
+    grep -E '^open' build/twroute.log || true
+    py tune.py ../build/routes.txt || { echo "tune: what is left open is not a boxed-in pad; see build/twroute.log" >&2; return 1; }
+  done
+  echo "tune: no complete route after 10 placements" >&2
+  return 1
+}
+
+drc() {
+  cli pcb drc --severity-all --schematic-parity --format report -o ../build/drc.rpt thunderwire.kicad_pcb > /dev/null
+  grep -E '^\*\* Found' build/drc.rpt
+  grep -E '^\[' build/drc.rpt | cut -d: -f1 | sort | uniq -c | sort -rn
+  # any error, open connection or schematic mismatch fails the build
+  cli pcb drc --severity-error --schematic-parity --exit-code-violations --format report -o ../build/drc-errors.rpt thunderwire.kicad_pcb > /dev/null
+  grep -q 'Found 0 unconnected pads' build/drc-errors.rpt
+  py check_pcb.py $BOARD
+}
+
+case_() {
+  "$(tool freecad)/bin/freecadcmd" case/shell.py > build/freecad.log 2>&1 || { tail -n 20 build/freecad.log >&2; return 1; }
+  cat case/out/report.txt
+}
+
+fab() {
+  mkdir -p fab
+  cli pcb export gerbers -o ../fab/ --layers F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts thunderwire.kicad_pcb
+  cli pcb export drill -o ../fab/ thunderwire.kicad_pcb
+  cli pcb export pos --units mm -o ../fab/thunderwire-pos.csv --format csv thunderwire.kicad_pcb
+  cli pcb export step --subst-models --user-origin 0x0mm -f -o ../fab/thunderwire-board.step thunderwire.kicad_pcb
+  cp bom/*.csv fab/
+}
+
+render() {
+  mkdir -p docs/renders
+  # (kicad-cli takes an angle that starts with a minus sign for an option, hence 310 for -50)
+  for v in "top:top:" "bottom:bottom:" "iso:top:--rotate 310,0,35 --perspective"; do
+    IFS=: read -r name side extra <<< "$v"
+    cli pcb render --quality high --floor --background opaque --width 2000 --height 1200 --side "$side" $extra -o "../docs/renders/board_$name.png" thunderwire.kicad_pcb
+  done
+  cli pcb export glb -f --subst-models --include-tracks --include-pads --include-zones --include-silkscreen --include-soldermask \
+      --user-origin 0x0mm -o ../build/board.glb thunderwire.kicad_pcb
+  "$(tool blender)/bin/blender" -b --python-exit-code 1 -P render/render.py -- build/board.glb docs/renders "${TW_SAMPLES:-128}" > build/blender.log 2>&1 \
+    || { tail -n 20 build/blender.log >&2; return 1; }
+}
+
+case "${1:-all}" in
+  sch) sch ;; pcb) pcb ;; route) route ;; tune) tune ;; drc) drc ;; case) case_ ;; fab) fab ;; render) render ;;
+  all) sch; case_; pcb; route; drc; fab; render ;;
+  *) sed -n '2,19p' "$0"; exit 1 ;;
+esac
