@@ -59,7 +59,6 @@
     less
 
     # flexing
-    fastfetch
     pfetch
 
     # good utils
@@ -109,8 +108,7 @@
     go
 
     ## rust
-    rustc
-    cargo
+    rustup
 
     ## ruby
     ruby_3_5
@@ -121,7 +119,6 @@
     ## cloud providers
     oci-cli
     google-cloud-sdk
-    vastai
 
     ## k8s
     kubectl
@@ -133,7 +130,7 @@
     ## iac stuff
     opentofu
     packer
-    (openbao.override { withUi = false; })
+    openbao
     pulumi
 
     ## c + misc
@@ -159,9 +156,6 @@
     ## password managers
     bitwarden-cli
     _1password-cli
-
-    ## devenv
-    coder
 
     ## code
     github-cli

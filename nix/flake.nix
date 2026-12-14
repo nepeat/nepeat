@@ -171,7 +171,6 @@
           ./module/opencode.nix
           ./module/codex.nix
           ./module/antigravity.nix
-          ./module/openviking.nix
           inputs.nix-index-database.darwinModules.nix-index
           # `home-manager` module
           home-manager.darwinModules.home-manager
