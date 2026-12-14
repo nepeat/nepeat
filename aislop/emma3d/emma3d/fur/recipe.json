@@ -1,0 +1,127 @@
+{
+ "walk": {
+  "deficit": {
+   "back": 0.004580957815051079,
+   "head": -0.01022995077073574,
+   "face": 0.010366516187787056,
+   "chest": -0.004193083383142948,
+   "belly": 0.021828316152095795,
+   "britches": 0.007696718908846378,
+   "tail": -0.002891671610996127,
+   "leg": 0.0035140224499627948,
+   "paw": -0.011101516894996166
+  },
+  "sink": {
+   "back": 0.006428662883117794,
+   "head": 0.008635014918632805,
+   "chest": 0.023331235074438156,
+   "belly": 0.004270956846885383,
+   "britches": 0.02030933581292629,
+   "tail": 0.02852108628954738,
+   "leg": 0.016638321327464654
+  },
+  "wisp_scale": 1.0,
+  "prior": {
+   "back": {
+    "wisp": 0.03,
+    "lift": 0.45,
+    "bend": 0.35
+   },
+   "head": {
+    "wisp": 0.012,
+    "lift": 0.35,
+    "bend": 0.3
+   },
+   "chest": {
+    "wisp": 0.04,
+    "lift": 0.7,
+    "bend": 0.3
+   },
+   "belly": {
+    "wisp": 0.035,
+    "lift": 0.45,
+    "bend": 0.45
+   },
+   "britches": {
+    "wisp": 0.04,
+    "lift": 0.55,
+    "bend": 0.4
+   },
+   "tail": {
+    "wisp": 0.045,
+    "lift": 0.9,
+    "bend": 0.25
+   },
+   "leg": {
+    "wisp": 0.014,
+    "lift": 0.3,
+    "bend": 0.4
+   }
+  },
+  "roots": 90000,
+  "seed": 0,
+  "note": "deficit = median signed outline offset (tiles) of the base on the measurement frames"
+ },
+ "loaf": {
+  "deficit": {
+   "back": -0.002207560813985765,
+   "head": -0.008917863480746746,
+   "face": 0.017369240522384644,
+   "chest": 0.008670005947351456,
+   "belly": 0.0033500026911497116,
+   "britches": 0.003456416307017207,
+   "tail": -0.025255247950553894,
+   "paw": -0.027542509138584137
+  },
+  "sink": {
+   "back": 0.021306462327484038,
+   "head": 0.0114,
+   "chest": 0.030770406213123352,
+   "belly": 0.027803595499135556,
+   "britches": null,
+   "tail": null,
+   "leg": 0.007
+  },
+  "wisp_scale": 1.0,
+  "prior": {
+   "back": {
+    "wisp": 0.03,
+    "lift": 0.45,
+    "bend": 0.35
+   },
+   "head": {
+    "wisp": 0.012,
+    "lift": 0.35,
+    "bend": 0.3
+   },
+   "chest": {
+    "wisp": 0.04,
+    "lift": 0.7,
+    "bend": 0.3
+   },
+   "belly": {
+    "wisp": 0.035,
+    "lift": 0.45,
+    "bend": 0.45
+   },
+   "britches": {
+    "wisp": 0.04,
+    "lift": 0.55,
+    "bend": 0.4
+   },
+   "tail": {
+    "wisp": 0.045,
+    "lift": 0.9,
+    "bend": 0.25
+   },
+   "leg": {
+    "wisp": 0.014,
+    "lift": 0.3,
+    "bend": 0.4
+   }
+  },
+  "roots": 90000,
+  "seed": 0,
+  "note": "deficit = median signed outline offset (tiles) of the base on the measurement frames"
+ }
+}

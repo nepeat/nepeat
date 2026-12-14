@@ -1,0 +1,456 @@
+{
+ "_doc": "Groom parameters for emma3d/fur/groom.py. Lengths in metres (canonical frame; the tile size is a GUESS of 0.457 m). 'measured' = set from the silhouette deficit (research/fur-results.md); everything else is a groomer's prior. Eyes and nose (found from the albedo) stay bare within clear_radius; fur shortens toward them over clear_ramp.",
+ "mesh": "data/out/asset/emma_rest.blend",
+ "mesh_object": "emma_rest",
+ "uv_map": "UVMap",
+ "albedo": "data/out/asset/albedo_paint_4k.png",
+ "region_map": "data/out/fur/groom/groom_regions.png",
+ "seed": 1,
+ "points_per_guide": 9,
+ "layers": {
+  "coat": {
+   "strands": 260000,
+   "length_key": "length",
+   "radius_root": 0.00012,
+   "radius_tip": 0.00002,
+   "clump": 0.45,
+   "clump_shape": 0.4,
+   "clump_distance": 0.004,
+   "frizz": 0.0012,
+   "trim_min": 0.65,
+   "guides": 9000,
+   "regions": [
+    "back",
+    "chest",
+    "belly",
+    "britches",
+    "tail",
+    "leg",
+    "paw"
+   ]
+  },
+  "guard": {
+   "strands": 30000,
+   "length_key": "guard",
+   "radius_root": 0.0001,
+   "radius_tip": 0.00001,
+   "clump": 0.2,
+   "clump_shape": 0.5,
+   "clump_distance": 0.006,
+   "frizz": 0.0025,
+   "trim_min": 0.8,
+   "guides": 3000,
+   "regions": [
+    "back",
+    "chest",
+    "belly",
+    "britches",
+    "tail"
+   ]
+  }
+ },
+ "regions": {
+  "back": {
+   "length": 0.012,
+   "guard": 0.03,
+   "lift": 0.2,
+   "bend": 0.4,
+   "density": 1,
+   "shrink": 0.0045
+  },
+  "head": {
+   "length": 0.006,
+   "guard": 0,
+   "lift": 0.12,
+   "bend": 0.4,
+   "density": 1.3,
+   "shrink": 0.003
+  },
+  "face": {
+   "length": 0.0035,
+   "guard": 0,
+   "lift": 0.06,
+   "bend": 0.6,
+   "density": 2,
+   "shrink": 0
+  },
+  "chest": {
+   "length": 0.034,
+   "guard": 0.044,
+   "lift": 0.35,
+   "bend": 0.35,
+   "density": 1.2,
+   "shrink": 0.013
+  },
+  "belly": {
+   "length": 0.035,
+   "guard": 0.045,
+   "lift": 0.3,
+   "bend": 0.45,
+   "density": 1,
+   "shrink": 0.004
+  },
+  "britches": {
+   "length": 0.04,
+   "guard": 0.05,
+   "lift": 0.35,
+   "bend": 0.4,
+   "density": 1.1,
+   "shrink": 0.0155
+  },
+  "tail": {
+   "length": 0.027,
+   "guard": 0.04,
+   "lift": 0.3,
+   "bend": 0.25,
+   "density": 1.3,
+   "shrink": 0.012
+  },
+  "leg": {
+   "length": 0.007,
+   "guard": 0,
+   "lift": 0.12,
+   "bend": 0.4,
+   "density": 1.4,
+   "shrink": 0.004
+  },
+  "paw": {
+   "length": 0.004,
+   "guard": 0,
+   "lift": 0.15,
+   "bend": 0.3,
+   "density": 1.6,
+   "shrink": 0.005
+  },
+  "ear": {
+   "length": 0.0025,
+   "guard": 0,
+   "lift": 0.1,
+   "bend": 0.3,
+   "density": 1.6,
+   "shrink": 0
+  }
+ },
+ "material": {
+  "roughness": 0.45,
+  "radial_roughness": 0.5,
+  "coat": 0,
+  "ior": 1.35,
+  "tip_lighten": 0,
+  "tip_desaturate": 0,
+  "strand_random": 0.04,
+  "color_gain": 1,
+  "skin_roughness": 0.9,
+  "skin_specular": 0.1,
+  "skin_sheen": 0.35,
+  "precomp": {
+   "power": [
+    2.457,
+    2.65,
+    2.75
+   ],
+   "gain": [
+    13.411,
+    24.147,
+    39.332
+   ],
+   "_doc": "per channel c = clamp(gain * albedo^power) in linear light; fitted by emma3d.fur.color_stages fit (2 iterations, IOR 1.55), then IOR lowered to 1.35 to cut the white specular sheen that greyed the dark patches. A single shared power/gain (2.62 / 23.4) kept hues but lost 20-35 % brightness on orange and mid (color/stages_fur_c3.md), so the per-channel fit stays."
+  },
+  "skin_gain": 0.85
+ },
+ "clear_ramp": 0.04,
+ "shrink_cap_frac": 0.3,
+ "shrink_smooth_iters": 30,
+ "clear_radius": 0.006,
+ "features_uv": {
+  "eye_l": [
+   0.792236328125,
+   0.869384765625
+  ],
+  "eye_r": [
+   0.826416015625,
+   0.791259765625
+  ],
+  "nose_from_eyes": 0.6
+ },
+ "_features_doc": "eye_l / eye_r: UV of the eye centres read off the painted albedo (data/out/paint/albedo_4k.png, 4k px (3245,535) and (3385,855)); nose: on the face midline at nose_from_eyes x eye distance (or give 'nose': [u, v]).",
+ "bare_eye": 0.0055,
+ "bare_nose": 0.005,
+ "cheek_mult": 2.2,
+ "ear_tuft_mult": 3,
+ "head": {
+  "landmarks": "data/out/asset/head_placement.json",
+  "_doc": "Grafted head, groomed from the landmarks (emma3d/fur/head.py) in a head frame (eye midpoint, eye axis, nape->nose); lengths metres; zones eye and nose are bare",
+  "smooth_iters": 6,
+  "ruff_ramp": 0.9,
+  "ruff_min": 0.6,
+  "zones": {
+   "eye": {
+    "length": 0,
+    "density": 0
+   },
+   "nose": {
+    "length": 0,
+    "density": 0
+   },
+   "muzzle": {
+    "length": 0.0015,
+    "lift": 0.02,
+    "bend": 0.5,
+    "density": 2.5
+   },
+   "pad": {
+    "length": 0.002,
+    "lift": 0.03,
+    "bend": 0.5,
+    "density": 2.5
+   },
+   "chin": {
+    "length": 0.005,
+    "lift": 0.08,
+    "bend": 0.4,
+    "density": 1.6
+   },
+   "brow": {
+    "length": 0.002,
+    "lift": 0.02,
+    "bend": 0.5,
+    "density": 2.5
+   },
+   "cheek": {
+    "length": 0.003,
+    "lift": 0.03,
+    "bend": 0.5,
+    "density": 2.5
+   },
+   "crown": {
+    "length": 0.005,
+    "lift": 0.04,
+    "bend": 0.5,
+    "density": 1.8
+   },
+   "head": {
+    "length": 0.005,
+    "lift": 0.05,
+    "bend": 0.5,
+    "density": 1.8
+   },
+   "ruff": {
+    "length": 0.045,
+    "lift": 1.3,
+    "bend": 0.15,
+    "density": 3,
+    "z_ramp": [
+     0.05,
+     -0.8,
+     0.35,
+     1
+    ]
+   },
+   "throat": {
+    "length": 0.032,
+    "lift": 0.4,
+    "bend": 0.4,
+    "density": 2
+   },
+   "ear_back": {
+    "length": 0.003,
+    "lift": 0.05,
+    "bend": 0.4,
+    "density": 1.8
+   },
+   "ear_rim": {
+    "length": 0.007,
+    "lift": 0.4,
+    "bend": 0.2,
+    "density": 1.4
+   },
+   "ear_tuft": {
+    "length": 0.012,
+    "lift": 0.55,
+    "bend": 0.15,
+    "density": 1
+   },
+   "_eye_ring": [
+    1,
+    2.6,
+    0.4
+   ]
+  },
+  "layers": {
+   "face": {
+    "zones": [
+     "muzzle",
+     "pad",
+     "chin",
+     "brow",
+     "cheek",
+     "crown",
+     "head",
+     "ear_back"
+    ],
+    "guides": 8000,
+    "strands": 400000,
+    "length_key": "length",
+    "radius_root": 0.00003,
+    "radius_tip": 0.000008,
+    "clump": 0.05,
+    "clump_shape": 0.5,
+    "clump_distance": 0.0015,
+    "frizz": 0.0001,
+    "trim_min": 0.85,
+    "points": 5,
+    "precomp": {
+     "power": [
+      1.6,
+      1.6,
+      1.6
+     ],
+     "gain": [
+      1.4,
+      1.4,
+      1.4
+     ],
+     "_doc": "short flat face fur: milder than the body fit (power 2.5-2.75 / gain 13-39 clamps her cream-orange brow to white)"
+    }
+   },
+   "ruff": {
+    "zones": [
+     "ruff",
+     "throat",
+     "ear_rim"
+    ],
+    "guides": 5000,
+    "strands": 250000,
+    "length_key": "length",
+    "radius_root": 0.00008,
+    "radius_tip": 0.00005,
+    "clump": 0.4,
+    "clump_shape": 0.15,
+    "clump_distance": 0.004,
+    "frizz": 0.0015,
+    "trim_min": 0.8,
+    "points": 8,
+    "precomp": {
+     "power": [
+      1.6,
+      1.6,
+      1.6
+     ],
+     "gain": [
+      1.4,
+      1.4,
+      1.4
+     ]
+    }
+   },
+   "eartuft": {
+    "zones": [
+     "ear_tuft"
+    ],
+    "guides": 400,
+    "strands": 2500,
+    "length_key": "length",
+    "radius_root": 0.00004,
+    "radius_tip": 0.000005,
+    "clump": 0.3,
+    "clump_shape": 0.3,
+    "clump_distance": 0.002,
+    "frizz": 0.0006,
+    "trim_min": 0.6,
+    "points": 8,
+    "tint": [
+     0.93,
+     0.9,
+     0.86,
+     0.5
+    ]
+   },
+   "fuzz": {
+    "zones": [
+     "muzzle",
+     "pad",
+     "brow",
+     "cheek",
+     "chin",
+     "crown"
+    ],
+    "mask": "photo",
+    "guides": 3000,
+    "strands": 0,
+    "length_key": "length",
+    "radius_root": 0.000015,
+    "radius_tip": 0.000005,
+    "clump": 0,
+    "clump_shape": 0.5,
+    "clump_distance": 0.001,
+    "frizz": 0.0001,
+    "trim_min": 0.7,
+    "points": 4,
+    "precomp": {
+     "power": [
+      1,
+      1,
+      1
+     ],
+     "gain": [
+      1,
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "whiskers": {
+   "rows": 4,
+   "cols": 3,
+   "pad_length": 0.06,
+   "brow_count": 3,
+   "brow_length": 0.035,
+   "chin_count": 3,
+   "chin_length": 0.012,
+   "droop": 0.15,
+   "points": 12,
+   "radius_root": 0.00025,
+   "radius_tip": 0.00003,
+   "color": [
+    0.9,
+    0.9,
+    0.88
+   ]
+  },
+  "_landmarks_doc": "the graft's placement (landmarks, eye centres and radius, neck cut plane), published by the MESH builder beside the rest mesh; the eye spheres eye_L / eye_R in the mesh file override the eye landmarks.",
+  "_zones_doc": "z_ramp [z0, z1, m0, m1]: length multiplier linear in height (eye distances, + up); _eye_ring [r0, r1, m]: fur shortens toward the eyes (radii in eye-opening radii)",
+  "eye_bare": [
+   1,
+   0.0018
+  ],
+  "_eye_bare_doc": "bare radius around each eye centre = eye_bare[0] x the visible opening radius + eye_bare[1] metres (lid rim stays clear)",
+  "photo_zones": [
+   "muzzle",
+   "pad",
+   "brow",
+   "cheek",
+   "nose",
+   "eye"
+  ],
+  "photo_smooth": 120,
+  "photo_length_cut": 0.85,
+  "_photo_doc": "face = the painted photograph: in photo_zones (+ chin front, forehead between the brow marks) the head layers fade out; photo weight smoothed over photo_smooth mesh-edge iterations (about 1-2 cm gradient); lengths x (1 - photo_length_cut x weight), densities x (1 - weight)^2",
+  "throat_chin_ramp": [
+   0.4,
+   1.4,
+   0.15
+  ],
+  "_fuzz_doc": "optional whisper of fuzz over the photo region (strands 0 = off; compared from p24's camera)"
+ },
+ "objects": [
+  "fur_coat",
+  "fur_guard",
+  "fur_face",
+  "fur_ruff",
+  "fur_eartuft",
+  "fur_whiskers"
+ ],
+ "_objects_doc": "every hair object groom.py makes (assemble.py appends all of them)"
+}
