@@ -1,0 +1,176 @@
+(kicad_sch
+	(version 20260306)
+	(generator "thunderwire-gen")
+	(generator_version "10.0")
+	(uuid "5210f3c7-b740-59e7-8337-a4f409c99d39")
+	(paper "A4")
+	(title_block
+		(title "thunderwire card: Thunderbolt 3/4 to FireWire 800, Framework Expansion Card")
+		(rev "A")
+		(company "look at my cat at emma.pet")
+	)
+	(lib_symbols)
+	(text "USB-C (TB3/TB4/USB4)  ->  ASM2464PD  ->  PCIe x1  ->  FW643E-2  ->  1394b 9-pin bilingual\n5 V bus power  ->  3V3 / 1V9 / 1V05   +   FW_EN-gated 1V0 / 3V3_FW / 11.9 V cable power"
+		(exclude_from_sim no)
+		(at 25.4 38.1 0)
+		(effects
+			(font (size 2.2 2.2))
+			(justify left bottom)
+		)
+		(uuid "31410baf-e681-5fc0-a422-7f8fd9427c73")
+	)
+	(sheet
+		(at 25.4 60.96)
+		(size 68.58 30.48)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke (width 0.1524) (type solid))
+		(fill (color 0 0 0 0))
+		(uuid "93cc0ab8-bd81-570e-9076-ea1be907eb35")
+		(property "Sheetname" "USB-C port, ESD, AC coupling, 5 V input"
+			(at 25.4 60.26 0)
+			(effects
+				(font (size 1.27 1.27))
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "usbc.kicad_sch"
+			(at 25.4 92.16 0)
+			(effects
+				(font (size 1.27 1.27))
+				(justify left top)
+			)
+		)
+		(instances
+			(project "thunderwire"
+				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39" (page "2"))
+			)
+		)
+	)
+	(sheet
+		(at 114.3 60.96)
+		(size 68.58 30.48)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke (width 0.1524) (type solid))
+		(fill (color 0 0 0 0))
+		(uuid "04912326-98f3-5e29-a964-50995fe7a438")
+		(property "Sheetname" "ASM2464PD USB4 / Thunderbolt to PCIe bridge"
+			(at 114.3 60.26 0)
+			(effects
+				(font (size 1.27 1.27))
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "tb.kicad_sch"
+			(at 114.3 92.16 0)
+			(effects
+				(font (size 1.27 1.27))
+				(justify left top)
+			)
+		)
+		(instances
+			(project "thunderwire"
+				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39" (page "3"))
+			)
+		)
+	)
+	(sheet
+		(at 203.2 60.96)
+		(size 68.58 30.48)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke (width 0.1524) (type solid))
+		(fill (color 0 0 0 0))
+		(uuid "e436f94d-dceb-5a9a-ab26-b5e1f1cd7876")
+		(property "Sheetname" "FW643E-2 PCIe to 1394b OHCI + PHY"
+			(at 203.2 60.26 0)
+			(effects
+				(font (size 1.27 1.27))
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "fw.kicad_sch"
+			(at 203.2 92.16 0)
+			(effects
+				(font (size 1.27 1.27))
+				(justify left top)
+			)
+		)
+		(instances
+			(project "thunderwire"
+				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39" (page "4"))
+			)
+		)
+	)
+	(sheet
+		(at 25.4 111.76)
+		(size 68.58 30.48)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke (width 0.1524) (type solid))
+		(fill (color 0 0 0 0))
+		(uuid "8bf93eb9-9ca9-5e2d-9054-ce82b63232fc")
+		(property "Sheetname" "1394b port, termination, protection, cable power"
+			(at 25.4 111.06 0)
+			(effects
+				(font (size 1.27 1.27))
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "port.kicad_sch"
+			(at 25.4 142.96 0)
+			(effects
+				(font (size 1.27 1.27))
+				(justify left top)
+			)
+		)
+		(instances
+			(project "thunderwire"
+				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39" (page "5"))
+			)
+		)
+	)
+	(sheet
+		(at 114.3 111.76)
+		(size 68.58 30.48)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke (width 0.1524) (type solid))
+		(fill (color 0 0 0 0))
+		(uuid "f3b435db-e019-5fc3-955c-05b398292f85")
+		(property "Sheetname" "Power tree"
+			(at 114.3 111.06 0)
+			(effects
+				(font (size 1.27 1.27))
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "power.kicad_sch"
+			(at 114.3 142.96 0)
+			(effects
+				(font (size 1.27 1.27))
+				(justify left top)
+			)
+		)
+		(instances
+			(project "thunderwire"
+				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39" (page "6"))
+			)
+		)
+	)
+	(sheet_instances
+		(path "/" (page "1"))
+	)
+	(embedded_fonts no)
+)

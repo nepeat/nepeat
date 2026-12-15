@@ -1,0 +1,5 @@
+(version 1)
+
+(rule "plug contacts beside the edges of their tongue"
+  (condition "A.memberOfFootprint('J1') && A.Type == 'Pad'")
+  (constraint edge_clearance (min 0.1mm)))

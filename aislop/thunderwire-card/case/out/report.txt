@@ -1,0 +1,171 @@
+thunderwire card enclosure (case/shell.py)
+card body: port of Framework's Parametric Expansion Card, (c) 2021 Nirav Patel, Framework Computer LLC, CC BY 4.0
+screw mode: insert
+
+parts
+  shell_bottom volume   2155 mm3  valid True  solids 1  bbox x 2.16..53.90 y 1.00..31.00 z -0.00..6.80
+  ok    shell_bottom is one valid solid
+  shell_top    volume   2027 mm3  valid True  solids 1  bbox x 3.16..53.90 y 1.00..31.00 z 3.85..13.40
+  ok    shell_top is one valid solid
+
+card body envelope (both parts, x <= card_x[1])
+  length (x) 32.000  width (y) 30.000  thickness (z) 6.800   Framework: 32.0 x 30.0 x 6.8
+  x 2.160..34.160 (card_x 2.16..34.16)  y 1.000..31.000  z -0.000..6.800
+  ok    envelope 32.0 x 30.0 x 6.8
+  lump: x 34.16..53.90, width 30.00, height 13.40 (lump_h 13.4), bottom at z 0.000
+  ok    lump bottom flush with z = 0, top at lump_h
+
+USB-C plug
+  plug shell x -4.80..5.20 (6.96 beyond the plug-end face), centre z 3.450, the board's mid-plane (Framework's opening: 3.515)
+  smallest gap plug to tray 0.180 mm at (5.20, 13.42, 1.35) (opening r 1.400 around z 3.450 against shell r 1.20; Framework: r 1.315 around 3.515)
+  ok    plug clears the opening by more than 0.1 mm
+
+free height (measured on the solids along verticals)
+  card body at (20.0, 24.0): over the front 2.150 (needs 2.15), under the back 1.550 (needs 1.55)
+  ok    free height at (20.0, 24.0)
+  card body at (28.0, 10.0): over the front 2.150 (needs 2.15), under the back 1.550 (needs 1.55)
+  ok    free height at (28.0, 10.0)
+  lump      at (40.0, 22.0): over the front 8.750 (needs 8.75), under the back 2.250 (needs 2.10)
+  ok    free height at (40.0, 22.0)
+  lump      at (47.0, 14.0): over the front 8.750 (needs 8.75), under the back 2.250 (needs 2.10)
+  ok    free height at (47.0, 14.0)
+  inductor pocket: under the back 2.550; XAL4020 2.10 + margin 0.25
+  ok    inductor pocket depth
+  over the socket: roof underside 12.600, socket top 12.350, gap 0.250
+  ok    roof clears the socket
+
+walls (measured)
+  card side wall (x 20, z 5.5)                            1.500 (designed 1.50)
+  ok    card side wall (x 20, z 5.5)
+  card side wall at the latch thickening (x 5.0, z 5.0)   2.500 (designed 2.50)
+  ok    card side wall at the latch thickening (x 5.0, z 5.0)
+  card floor (x 28, y 24)                                 1.500 (designed 1.50)
+  ok    card floor (x 28, y 24)
+  plug-end wall (y 6, z 3)                                1.500 (designed 1.50)
+  ok    plug-end wall (y 6, z 3)
+  lid (x 20, y 16)                                        0.800 (designed 0.80)
+  ok    lid (x 20, y 16)
+  thermal rebate ledge (x 12.0, y 12.8)                   0.500 (designed 0.50)
+  ok    thermal rebate ledge (x 12.0, y 12.8)
+  lump floor (x 47, y 20)                                 0.800 (designed 0.80)
+  ok    lump floor (x 47, y 20)
+  lump floor under the inductor                           0.500 (designed 0.50)
+  ok    lump floor under the inductor
+  lump side wall, bottom half (x 45, z 2)                 1.100 (designed 1.10)
+  ok    lump side wall, bottom half (x 45, z 2)
+  lump side wall, top half (x 45, z 8)                    1.200 (designed 1.20)
+  ok    lump side wall, top half (x 45, z 8)
+  lump roof (x 45, y 16)                                  0.800 (designed 0.80)
+  ok    lump roof (x 45, y 16)
+  shoulder (y 8, z 10)                                    1.200 (designed 1.20)
+  ok    shoulder (y 8, z 10)
+  end wall, top half (y 8, z 8)                           1.200 (designed 1.20)
+  ok    end wall, top half (y 8, z 8)
+  end wall, bottom half (y 5, z 2)                        1.200 (designed 1.20)
+  ok    end wall, bottom half (y 5, z 2)
+  board to wall: card body 0.50 (Framework), lump 0.30
+  note: lump side walls are 1.10 in the bottom half (beside the board edge, gap 0.30) and lump_wall = 1.20 above it
+
+interference (volume of the boolean common, mm3; all must be ~0)
+  shell_top    x board slab                        0.0000
+  ok    shell_top    x board slab
+  shell_bottom x board slab                        0.0000
+  ok    shell_bottom x board slab
+  shell_top    x socket                            0.0000
+  ok    shell_top    x socket
+  shell_bottom x socket                            0.0000
+  ok    shell_bottom x socket
+  shell_top    x shell_bottom                      0.0000
+  ok    shell_top    x shell_bottom
+  shell_top    x plug                              0.0000
+  ok    shell_top    x plug
+  shell_bottom x plug                              0.0000
+  ok    shell_bottom x plug
+  shell_top    x components (226 courtyard boxes)  0.0000
+  ok    shell_top    x components (226 courtyard boxes)
+  shell_bottom x components                        0.0000
+  ok    shell_bottom x components
+
+assembly paths (volume of the common at each pose, mm3)
+  board in: plug first through the cut-out, socket end raised (turned about the cut-out), slid home, lowered
+    shifted 8.4 mm, tilted 3.0 deg: 0.0000
+  ok    board path at 8.4 mm / 3.0 deg
+    shifted 6.0 mm, tilted 3.0 deg: 0.0000
+  ok    board path at 6.0 mm / 3.0 deg
+    shifted 3.0 mm, tilted 3.0 deg: 0.0000
+  ok    board path at 3.0 mm / 3.0 deg
+    shifted 0.0 mm, tilted 3.0 deg: 0.0000
+  ok    board path at 0.0 mm / 3.0 deg
+    shifted 0.0 mm, tilted 1.5 deg: 0.0000
+  ok    board path at 0.0 mm / 1.5 deg
+  lid on: hooks into the plug-end wall with the lump end raised, then swung down about the hooks
+    shifted 0.7 mm, tilted 4.0 deg: 0.0000
+  ok    lid path at 0.7 mm / 4.0 deg
+    shifted 0.0 mm, tilted 4.0 deg: 0.0000
+  ok    lid path at 0.0 mm / 4.0 deg
+    shifted 0.0 mm, tilted 2.0 deg: 0.0000
+  ok    lid path at 0.0 mm / 2.0 deg
+    shifted 0.0 mm, tilted 0.7 deg: 0.0000
+  ok    lid path at 0.0 mm / 0.7 deg
+
+thermal plate and gap filler
+  window in the floor 12.0 x 12.0 mm at x 12.5..24.5, y 6.8..18.8 (under U1)
+  plate 25.0 x 20.0 x 1.0 mm at x 7.0..32.0, y 3.8..23.8 (corners r 1.0), glued from outside into a 25.30 x 20.30 x 1.0 rebate,
+    outer face flush.  Alumina (a TO-3P insulator plate is this size) is the default: it conducts heat well enough
+    for this and is no floating piece of metal 2 mm from the bridge.  An aluminium plate works too if it is
+    anodised or bonded to ground (copper tape to the GND test pad).
+  plate to the back of the board 2.05 mm, filled through the window with a dispensed, non-setting thermal gap
+    filler (putty).  Not a pad: 2.50 mm of pad squeezed into that gap pushes on a 0.8 mm board for good, with
+    nothing above the bridge to hold it down.
+  parts on the back inside the window, which the filler flows around (height):
+    Q1    SOT-323_SC-70                      1.10
+    C21   C_0603_1608Metric                  1.00
+    C22   C_0603_1608Metric                  1.00
+    C12   C_0402_1005Metric                  0.55
+    C15   C_0402_1005Metric                  0.55
+    R17   R_0402_1005Metric                  0.40
+    R19   R_0402_1005Metric                  0.40
+    R31   R_0402_1005Metric                  0.40
+    R15   R_0402_1005Metric                  0.40
+    R27   R_0402_1005Metric                  0.40
+    R14   R_0402_1005Metric                  0.40
+    C40   C_0201_0603Metric                  0.33
+    C32   C_0201_0603Metric                  0.33
+    C36   C_0201_0603Metric                  0.33
+    C23   C_0201_0603Metric                  0.33
+    C33   C_0201_0603Metric                  0.33
+    C39   C_0201_0603Metric                  0.33
+    C29   C_0201_0603Metric                  0.33
+    C24   C_0201_0603Metric                  0.33
+    C27   C_0201_0603Metric                  0.33
+    C30   C_0201_0603Metric                  0.33
+    C26   C_0201_0603Metric                  0.33
+    C28   C_0201_0603Metric                  0.33
+    C14   C_0201_0603Metric                  0.33
+    C38   C_0201_0603Metric                  0.33
+    C35   C_0201_0603Metric                  0.33
+    C25   C_0201_0603Metric                  0.33
+    C34   C_0201_0603Metric                  0.33
+
+printing (FDM, 0.4 mm nozzle)
+  shell_bottom: outer bottom face on the bed.  Support from the build plate only: under the ledge cut at
+    the plug end (3.2 mm deep, 0.6 high) and in the two latch pockets / ramps (ceiling at z 4.25, 1.8 deep).
+    The rail grooves (0.81 overhang), the hook slots (0.6) and the plug opening print without support.
+    The plate's rebate is a pocket 1 mm deep in the face that lies on the bed, with a 0.5 mm ceiling 20 mm
+    across: print it over support, or bridge it and accept a rough face that the plate hides.
+    Material: the card runs warm in a closed bay.  PLA softens there; use PETG at least, ASA/ABS or PA12 for choice.
+  shell_top: stands on the end wall's outer face (x = 53.90 on the bed), lid pointing up: no support.  The
+    shoulder's underside bridges 27.6 mm between the side walls; the hook wedges are 45 degrees; brim advised
+    (52 mm tall).
+assembly
+  1. board: feed the plug through the opening from inside with the socket end raised ~2.5 mm, slide it home
+     until the ears meet their stops, lower the socket end (the tongue drops into the slot in the end wall,
+     the ears onto the ledges, the east edge in front of the two ribs on the end wall);
+  2. lid: push its two hooks under the plug-end wall with the lump end raised, swing the lump down over the socket;
+  3. one M2 screw from below through the post and the board into the lid's boss: M2 x 6 button head into an M2 x 3 heat-set insert (set into the lid first);
+  4. turn the card over, press gap filler through the window onto the back of the board until it stands a
+     little proud of the rebate's floor, and glue the plate in (it squeezes the filler flat).
+  board stops: 0.15 mm of play each way between the ears and the blocks on the plug-end wall, and between the
+    board's east edge and the ribs on the end wall; file them if the print comes out tight.
+
+result: all checks passed
