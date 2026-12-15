@@ -1,0 +1,224 @@
+{
+ "about": "Hand-placed landmarks on data/sets/head2/v1/crop/<view>.jpg (crop pixels), read off gridded crops. eye_* = pupil centre; nose_tip = most forward point of the nose leather; chin = front of the lower jaw below the mouth; ear_tip_* = apex of the pinna ignoring hair tufts; ear_base_* = lowest point of the ear's outer (lateral) edge where it meets the head outline. her right/left (eye_right = her right eye). Only used to pose cameras for review; uncertainty ~3-8 crop px (chin and ear bases the worst).",
+ "front_63": {
+  "label": "front",
+  "points": {
+   "eye_right": [
+    162,
+    174
+   ],
+   "eye_left": [
+    239,
+    164
+   ],
+   "nose_tip": [
+    210,
+    208
+   ],
+   "chin": [
+    210,
+    245
+   ],
+   "ear_tip_right": [
+    85,
+    83
+   ],
+   "ear_tip_left": [
+    263,
+    51
+   ]
+  }
+ },
+ "front_20": {
+  "label": "front",
+  "points": {
+   "eye_right": [
+    90,
+    146
+   ],
+   "eye_left": [
+    149,
+    151
+   ],
+   "nose_tip": [
+    117,
+    185
+   ],
+   "chin": [
+    117,
+    209
+   ],
+   "ear_tip_right": [
+    54,
+    63
+   ],
+   "ear_tip_left": [
+    196,
+    77
+   ]
+  }
+ },
+ "r34_161": {
+  "label": "3/4 right",
+  "points": {
+   "eye_right": [
+    202,
+    130
+   ],
+   "eye_left": [
+    280,
+    104
+   ],
+   "nose_tip": [
+    261,
+    167
+   ],
+   "chin": [
+    257,
+    198
+   ],
+   "ear_tip_right": [
+    111,
+    28
+   ]
+  }
+ },
+ "l34_62": {
+  "label": "3/4 left",
+  "points": {
+   "eye_left": [
+    110,
+    142
+   ],
+   "eye_right": [
+    74,
+    153
+   ],
+   "nose_tip": [
+    75,
+    182
+   ],
+   "chin": [
+    78,
+    200
+   ],
+   "ear_tip_left": [
+    173,
+    62
+   ]
+  }
+ },
+ "l34_186": {
+  "label": "3/4 left",
+  "points": {
+   "eye_right": [
+    136,
+    119
+   ],
+   "eye_left": [
+    182,
+    134
+   ],
+   "nose_tip": [
+    125,
+    162
+   ],
+   "chin": [
+    130,
+    176
+   ],
+   "ear_tip_left": [
+    250,
+    62
+   ]
+  }
+ },
+ "rprof_143": {
+  "label": "right profile",
+  "points": {
+   "eye_right": [
+    371,
+    358
+   ],
+   "nose_tip": [
+    510,
+    397
+   ],
+   "chin": [
+    474,
+    445
+   ],
+   "ear_tip_right": [
+    165,
+    126
+   ]
+  },
+  "prior_el_deg": -20,
+  "prior_deg": 20,
+  "note": "chin raised ~25 deg: the camera sits below the head axis"
+ },
+ "rprof_177": {
+  "label": "right profile",
+  "points": {
+   "eye_right": [
+    288,
+    189
+   ],
+   "nose_tip": [
+    323,
+    240
+   ],
+   "chin": [
+    312,
+    262
+   ],
+   "ear_tip_right": [
+    272,
+    76
+   ],
+   "ear_tip_left": [
+    316,
+    114
+   ]
+  }
+ },
+ "lprof_73": {
+  "label": "left profile",
+  "points": {
+   "eye_left": [
+    79,
+    198
+   ],
+   "nose_tip": [
+    10,
+    263
+   ],
+   "chin": [
+    25,
+    290
+   ],
+   "ear_tip_left": [
+    105,
+    52
+   ]
+  },
+  "prior_el_deg": -20,
+  "prior_deg": 20,
+  "note": "looking up: the camera sits below the head axis"
+ },
+ "rear_119": {
+  "label": "rear",
+  "prior_deg": 12,
+  "points": {
+   "ear_tip_left": [
+    198,
+    41
+   ],
+   "ear_tip_right": [
+    413,
+    75
+   ]
+  },
+  "note": "rear: ear tips only (ear bases are not reliably lifted on generated heads); the camera direction leans on the label prior (12 deg)"
+ }
+}

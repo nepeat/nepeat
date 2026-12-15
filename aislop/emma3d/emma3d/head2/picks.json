@@ -1,0 +1,275 @@
+{
+ "front_63": {
+  "file": "IMG_1618.jpg",
+  "box": [
+   0.28,
+   0,
+   0.82,
+   0.34
+  ],
+  "view": "front",
+  "photo_id": "ph_IMG_1618_jpg",
+  "body_view": "front-left",
+  "posture": "sitting-upright"
+ },
+ "front_20": {
+  "file": "PXL_20220204_031035983.jpg",
+  "box": [
+   0.26,
+   0.22,
+   0.74,
+   0.52
+  ],
+  "view": "front",
+  "photo_id": "ph_PXL_20220204_031035983_jpg",
+  "body_view": "front",
+  "posture": "sitting-upright"
+ },
+ "front_14": {
+  "file": "IMG_7203.jpg",
+  "box": [
+   0.24,
+   0.17,
+   0.7,
+   0.48
+  ],
+  "view": "front",
+  "photo_id": "ph_IMG_7203_jpg",
+  "body_view": "front",
+  "posture": "sitting-upright"
+ },
+ "r34_159": {
+  "file": "PXL_20210405_012845014.jpg",
+  "box": [
+   0.58,
+   0,
+   0.98,
+   0.42
+  ],
+  "view": "3/4 right",
+  "photo_id": "ph_PXL_20210405_012845014_jpg",
+  "body_view": "right",
+  "posture": "walking"
+ },
+ "r34_161": {
+  "file": "20210327-7N5A6858.jpg",
+  "box": [
+   0.38,
+   0.4,
+   0.67,
+   0.74
+  ],
+  "view": "3/4 right",
+  "photo_id": "ph_20210327-7N5A6858_jpg",
+  "body_view": "front-right",
+  "posture": "loaf"
+ },
+ "r34_166": {
+  "file": "PXL_20220401_024555916.jpg",
+  "box": [
+   0.52,
+   0,
+   0.88,
+   0.45
+  ],
+  "view": "3/4 right, looking down",
+  "photo_id": "ph_PXL_20220401_024555916_jpg",
+  "body_view": "front-right",
+  "posture": "loaf"
+ },
+ "r34_150": {
+  "file": "20210319-7N5A6776.jpg",
+  "box": [
+   0.45,
+   0.33,
+   0.8,
+   0.56
+  ],
+  "view": "3/4 right, looking up",
+  "photo_id": "ph_20210319-7N5A6776_jpg",
+  "body_view": "right",
+  "posture": "sitting-upright"
+ },
+ "rprof_153": {
+  "file": "IMG_0652.JPG",
+  "box": [
+   0.5,
+   0.14,
+   0.8,
+   0.5
+  ],
+  "view": "3/4 right, looking down",
+  "photo_id": "ph_IMG_0652_JPG",
+  "body_view": "right",
+  "posture": "standing"
+ },
+ "rprof_177": {
+  "file": "PXL_20211121_234957001.jpg",
+  "box": [
+   0.38,
+   0.04,
+   0.66,
+   0.42
+  ],
+  "view": "right profile",
+  "photo_id": "ph_PXL_20211121_234957001_jpg",
+  "body_view": "front-right",
+  "posture": "sitting"
+ },
+ "rprof_143": {
+  "file": "DSC00254.jpg",
+  "box": [
+   0.27,
+   0.08,
+   0.7,
+   0.62
+  ],
+  "view": "right profile, chin up",
+  "photo_id": "ph_DSC00254_jpg",
+  "body_view": "right",
+  "posture": "lying-sphinx"
+ },
+ "l34_34": {
+  "file": "20210320-7N5A6787.jpg",
+  "box": [
+   0.05,
+   0.2,
+   0.38,
+   0.5
+  ],
+  "view": "3/4 left",
+  "photo_id": "ph_20210320-7N5A6787_jpg",
+  "body_view": "front-left",
+  "posture": "loaf"
+ },
+ "l34_62": {
+  "file": "IMG_0878.jpg",
+  "box": [
+   0.38,
+   0.13,
+   0.72,
+   0.45
+  ],
+  "view": "3/4 left",
+  "photo_id": "ph_IMG_0878_jpg",
+  "body_view": "front-left",
+  "posture": "sitting-upright"
+ },
+ "l34_76": {
+  "file": "IMG_0967.JPG",
+  "box": [
+   0.2,
+   0.03,
+   0.75,
+   0.45
+  ],
+  "view": "3/4 left",
+  "photo_id": "ph_IMG_0967_JPG",
+  "body_view": "front-left",
+  "posture": "walking"
+ },
+ "l34_186": {
+  "file": "PXL_20220318_171139698.MP.jpg",
+  "box": [
+   0.26,
+   0.36,
+   0.62,
+   0.62
+  ],
+  "view": "3/4 left",
+  "photo_id": "ph_PXL_20220318_171139698.MP_jpg",
+  "body_view": "front-right",
+  "posture": "sitting-upright"
+ },
+ "lprof_73": {
+  "file": "IMG_9845.JPG",
+  "box": [
+   0.15,
+   0,
+   0.5,
+   0.35
+  ],
+  "view": "left profile, looking up",
+  "photo_id": "ph_IMG_9845_JPG",
+  "body_view": "front-left",
+  "posture": "standing"
+ },
+ "lprof_46": {
+  "file": "PXL_20210125_221805106_20_282_29.jpg",
+  "box": [
+   0.56,
+   0.1,
+   0.82,
+   0.48
+  ],
+  "view": "left profile, looking down",
+  "photo_id": "ph_PXL_20210125_221805106_20_282_29_jpg",
+  "body_view": "front-left",
+  "posture": "lying-sphinx"
+ },
+ "rear_119": {
+  "file": "PXL_20211211_212252022.PORTRAIT.jpg",
+  "box": [
+   0.25,
+   0.18,
+   0.7,
+   0.58
+  ],
+  "view": "rear",
+  "photo_id": "ph_PXL_20211211_212252022.PORTRAIT_jpg",
+  "body_view": "rear",
+  "posture": "sitting-upright"
+ },
+ "rear_117": {
+  "file": "PXL_20210605_025146753.jpg",
+  "box": [
+   0.4,
+   0.18,
+   0.72,
+   0.55
+  ],
+  "view": "rear, head turned to her right",
+  "photo_id": "ph_PXL_20210605_025146753_jpg",
+  "body_view": "rear-left",
+  "posture": "sitting-upright"
+ },
+ "rear_120": {
+  "file": "PXL_20220328_003341637.MP.jpg",
+  "box": [
+   0.34,
+   0.22,
+   0.66,
+   0.6
+  ],
+  "view": "rear",
+  "photo_id": "ph_PXL_20220328_003341637.MP_jpg",
+  "body_view": "rear",
+  "posture": "sitting-upright"
+ },
+ "rl34_116": {
+  "file": "PXL_20210605_025136930.jpg",
+  "box": [
+   0.33,
+   0.22,
+   0.58,
+   0.58
+  ],
+  "view": "rear 3/4 left",
+  "photo_id": "ph_PXL_20210605_025136930_jpg",
+  "body_view": "rear-left",
+  "posture": "sitting-upright"
+ },
+ "top_33": {
+  "file": "IMG_9583.jpg",
+  "box": [
+   0.22,
+   0.25,
+   0.62,
+   0.75
+  ],
+  "view": "top (looking down)",
+  "photo_id": "ph_IMG_9583_jpg",
+  "body_view": "front",
+  "posture": "walking"
+ }
+}

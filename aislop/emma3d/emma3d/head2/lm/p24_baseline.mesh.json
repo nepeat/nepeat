@@ -1,0 +1,49 @@
+{
+ "mesh": "data/out/head/trellis_t24_single_s4/mesh.glb",
+ "points": {
+  "eye_right": [
+   180,
+   190,
+   265
+  ],
+  "eye_left": [
+   180,
+   295,
+   260
+  ],
+  "nose_tip": [
+   90,
+   192,
+   315
+  ],
+  "chin": [
+   90,
+   220,
+   360
+  ],
+  "ear_tip_right": [
+   180,
+   150,
+   97
+  ],
+  "ear_tip_left": [
+   180,
+   387,
+   114
+  ],
+  "ear_base_right": [
+   180,
+   137,
+   160
+  ],
+  "ear_base_left": [
+   180,
+   395,
+   150
+  ]
+ },
+ "midline": [
+  "nose_tip",
+  "chin"
+ ]
+}

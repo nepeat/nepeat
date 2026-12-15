@@ -1,0 +1,61 @@
+{
+ "points": {
+  "eye_right": [
+   270,
+   405,
+   253,
+   15
+  ],
+  "eye_left": [
+   90,
+   97,
+   256,
+   15
+  ],
+  "nose_tip": [
+   90,
+   72,
+   278
+  ],
+  "chin": [
+   90,
+   84,
+   301
+  ],
+  "ear_tip_left": [
+   270,
+   361,
+   130
+  ],
+  "ear_tip_right": [
+   90,
+   147,
+   128
+  ],
+  "ear_base_right": [
+   135,
+   124,
+   221
+  ],
+  "ear_base_left": [
+   225,
+   403,
+   241
+  ],
+  "nape": [
+   90,
+   121,
+   328
+  ],
+  "throat": [
+   90,
+   121,
+   328
+  ]
+ },
+ "midline": [
+  "nose_tip",
+  "chin"
+ ],
+ "note": "ear tips: the far ear shows higher at pitch 30 deg, so the side-view pick is the far ear; nape/throat are replaced by emma3d.head2.neck"
+}

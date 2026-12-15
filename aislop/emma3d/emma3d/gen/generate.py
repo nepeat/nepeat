@@ -140,6 +140,10 @@ def run_job(pipe, tp, postprocessing_utils, model, job):
     peak_resv = torch.cuda.max_memory_reserved() / 2**20
     gs, mesh = res['gaussian'][0], res['mesh'][0]
     save_ply_yup(gs, out / 'splat.ply', model)
+    if job.get('raw_mesh'):
+        # the decoder's own mesh, before to_glb simplifies it: raw frame (z up, nose -y; to_glb's y-up turn not applied)
+        import trimesh
+        trimesh.Trimesh(mesh.vertices.detach().cpu().numpy(), mesh.faces.detach().cpu().numpy(), process=False).export(out / 'mesh_raw.ply')
     t2 = time.time()
     simplify, tex = job.get('simplify', 0.95), job.get('texture_size', 1024)
     torch.set_grad_enabled(True)    # to_glb optimises the texture bake
