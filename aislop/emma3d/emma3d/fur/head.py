@@ -128,11 +128,20 @@ def length_scale(V, zone, lm, eye_r, fr, ZZ):
     return s
 
 
-def whiskers(V, N, is_head, lm, fr, W, rng):
-    """Whisker polylines (n, k, 3) and root vertex indices: pads (rows x columns, fanned, drooping), brows, chin."""
+def whiskers(V, N, is_head, lm, fr, W, rng, zone=None):
+    """Whisker polylines (n, k, 3) and root vertex indices.
+    Pads: rows x cols per side on the whisker pad (roots snapped to pad / muzzle vertices), fanned W['spread'] degrees
+    vertically (top row up, bottom row down) and over W['azimuth'] degrees horizontally (front column forward), lengths
+    from W['length_top'] (top row) to W['length_bottom'], a slight downward curve; they point out and forward, so none
+    runs back through the cheek ruff. Brows: brow_count per eye along the brow, fanned up and out. Chin: a few short."""
     E, X, F, U, e = fr
     hv = np.nonzero(is_head)[0]
-    snap = lambda p: hv[np.argmin(np.linalg.norm(V[hv] - p, axis=1))]
+    if zone is not None:
+        padv = hv[np.isin(zone[hv], [Z['pad'], Z['muzzle']])]
+        hv_pad = padv if len(padv) > 20 else hv
+    else:
+        hv_pad = hv
+    snap = lambda p, pool=hv: pool[np.argmin(np.linalg.norm(V[pool] - p, axis=1))]
     curves, roots = [], []
     k = W.get('points', 12)
 
@@ -145,24 +154,35 @@ def whiskers(V, N, is_head, lm, fr, W, rng):
             pts.append(pts[-1] + d * length / (k - 1))
         return np.array(pts)
 
+    def aim(sx, elev, azim):
+        """Unit direction: lateral sx turned azim degrees toward the nose, then elev degrees up."""
+        a, b = np.radians(azim), np.radians(elev)
+        h = np.cos(a) * sx + np.sin(a) * F
+        return np.cos(b) * h + np.sin(b) * U
+
     nose = lm['nose_tip']
+    rows, cols = W.get('rows', 4), W.get('cols', 3)
+    sp, az = W.get('spread', 60.0), W.get('azimuth', [40.0, 22.0, 5.0])
+    elev0 = W.get('elev_top', 20.0)
     for sgn in (1, -1):
         sx = sgn * X
-        pad = nose + (0.33 * sx - 0.22 * U + -0.12 * F) * e
-        rows, cols = W.get('rows', 4), W.get('cols', 3)
+        pad = nose + (0.33 * sx - 0.22 * U - 0.12 * F) * e
         for r in range(rows):
             for c in range(cols):
-                p = pad + ((c - (cols - 1) / 2) * 0.11 * (sx * 0.4 - F) + (r - (rows - 1) / 2) * 0.1 * U) * e
-                i = snap(p)
-                fan = (r - (rows - 1) / 2) * 0.22
-                d = sx + 0.3 * F + (0.08 - fan) * U + 0.05 * rng.standard_normal(3)
-                L = W['pad_length'] * (1 - 0.18 * abs(r - (rows - 1) / 2)) * rng.uniform(0.9, 1.08)
-                curves.append(strand(i, d, L, W.get('droop', 0.35))); roots.append(i)
-        for j in range(W.get('brow_count', 3)):
-            eye = lm['eye_left' if sgn > 0 else 'eye_right']
-            i = snap(eye + (0.42 * U + (0.08 + 0.08 * j) * sx + 0.1 * F) * e)
-            d = 0.9 * U + 0.5 * sx + 0.35 * F
-            curves.append(strand(i, d, W['brow_length'] * rng.uniform(0.85, 1.1), 0.2)); roots.append(i)
+                p = pad + ((c - (cols - 1) / 2) * 0.11 * (sx * 0.4 - F) + ((rows - 1) / 2 - r) * 0.1 * U) * e
+                i = snap(p, hv_pad)
+                el = elev0 - sp * r / max(rows - 1, 1) + rng.uniform(-4, 4)
+                d = aim(sx, el, az[c % len(az)] + rng.uniform(-4, 4))
+                L = W.get('length_top', 0.075) + (W.get('length_bottom', 0.05) - W.get('length_top', 0.075)) * r / max(rows - 1, 1)
+                L = float(np.clip(L * rng.uniform(0.93, 1.05) * (0.92 if c == 0 else 1.0), W.get('length_bottom', 0.05), W.get('length_top', 0.075)))
+                curves.append(strand(i, d, L, W.get('droop', 0.2))); roots.append(i)
+        eye = lm['eye_left' if sgn > 0 else 'eye_right']
+        nb = W.get('brow_count', 4)
+        for j in range(nb):
+            t = j / max(nb - 1, 1)
+            i = snap(eye + ((0.5 + 0.05 * t) * U + (-0.05 + 0.4 * t) * sx + (0.12 - 0.1 * t) * F) * e)
+            d = aim(sx, 75 - 25 * t, 60 - 30 * t)
+            curves.append(strand(i, d, W['brow_length'] * rng.uniform(0.85, 1.1), 0.15)); roots.append(i)
     for j in range(W.get('chin_count', 3)):
         i = snap(lm['chin'] + ((j - 1) * 0.08 * X + 0.02 * F) * e)
         d = -U + 0.6 * F + (j - 1) * 0.3 * X

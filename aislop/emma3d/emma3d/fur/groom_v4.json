@@ -1,0 +1,749 @@
+{
+ "_doc": "v4 groom (fur rebuilt to measurements from her photos, research/fur-results.md 'v4'): one dense lying coat whose depth fills the reconstructed envelope (emma3d/fur/coat.py), short leg/paw fur with toe tufts and foreleg feathering, no guard halo; head groomed from the landmarks with fur over the whole face (no photo-only region). Lengths in metres in the canonical frame (model eye distance 0.0419 m; scale converted from eye distance in each photo).",
+ "mesh": "data/out/asset/emma_rest.blend",
+ "mesh_object": "emma_rest",
+ "uv_map": "UVMap",
+ "albedo": "data/out/asset/albedo_paint_4k_daylight_v4b.png",
+ "region_map": "data/out/fur/groom/groom_regions.png",
+ "seed": 1,
+ "points_per_guide": 9,
+ "layers": {
+  "coat": {
+   "strands": 1860000,
+   "guides": 22300,
+   "points": 12,
+   "radius_root": 0.000035,
+   "radius_tip": 0.000008,
+   "clump": 0.65,
+   "clump_shape": 0.3,
+   "clump_distance": 0.007,
+   "tip_spread": 0.0015,
+   "clump2": {
+    "factor": 0.35,
+    "distance": 0.0025,
+    "shape": 0.4
+   },
+   "noise": {
+    "distance": 0.0015,
+    "scale": 25
+   },
+   "frizz": 0.0003,
+   "trim_min": 0.7,
+   "regions": [
+    "back",
+    "chest",
+    "belly",
+    "britches"
+   ],
+   "clump_power": 1.2
+  },
+  "tail": {
+   "strands": 140000,
+   "guides": 1700,
+   "points": 12,
+   "radius_root": 0.000035,
+   "radius_tip": 0.000008,
+   "clump": 0.65,
+   "clump_shape": 0.3,
+   "clump_distance": 0.007,
+   "tip_spread": 0.0015,
+   "clump2": {
+    "factor": 0.35,
+    "distance": 0.0025,
+    "shape": 0.4
+   },
+   "noise": {
+    "distance": 0.0015,
+    "scale": 25
+   },
+   "frizz": 0.0003,
+   "trim_min": 0.7,
+   "regions": [
+    "tail"
+   ],
+   "clump_power": 1.2,
+   "envelope_margin": 0.004
+  },
+  "legs": {
+   "strands": 600000,
+   "guides": 8000,
+   "points": 6,
+   "radius_root": 0.000035,
+   "radius_tip": 0.000008,
+   "clump": 0.45,
+   "clump_shape": 0.4,
+   "clump_distance": 0.002,
+   "frizz": 0.0006,
+   "trim_min": 0.8,
+   "regions": [
+    "leg",
+    "paw"
+   ]
+  }
+ },
+ "regions": {
+  "back": {
+   "length": 0.012,
+   "guard": 0.03,
+   "lift": 0.2,
+   "bend": 0.4,
+   "density": 1,
+   "shrink": 0.0045
+  },
+  "head": {
+   "length": 0.006,
+   "guard": 0,
+   "lift": 0.12,
+   "bend": 0.4,
+   "density": 1.3,
+   "shrink": 0.003
+  },
+  "face": {
+   "length": 0.0035,
+   "guard": 0,
+   "lift": 0.06,
+   "bend": 0.6,
+   "density": 2,
+   "shrink": 0
+  },
+  "chest": {
+   "length": 0.034,
+   "guard": 0.044,
+   "lift": 0.35,
+   "bend": 0.35,
+   "density": 1.2,
+   "shrink": 0.013
+  },
+  "belly": {
+   "length": 0.035,
+   "guard": 0.045,
+   "lift": 0.3,
+   "bend": 0.45,
+   "density": 1,
+   "shrink": 0.004
+  },
+  "britches": {
+   "length": 0.04,
+   "guard": 0.05,
+   "lift": 0.35,
+   "bend": 0.4,
+   "density": 1.1,
+   "shrink": 0.0155
+  },
+  "tail": {
+   "length": 0.027,
+   "guard": 0.04,
+   "lift": 0.3,
+   "bend": 0.25,
+   "density": 1.3,
+   "shrink": 0.012
+  },
+  "leg": {
+   "length": 0.007,
+   "guard": 0,
+   "lift": 0.12,
+   "bend": 0.4,
+   "density": 1.4,
+   "shrink": 0.004
+  },
+  "paw": {
+   "length": 0.004,
+   "guard": 0,
+   "lift": 0.15,
+   "bend": 0.3,
+   "density": 1.6,
+   "shrink": 0.005
+  },
+  "ear": {
+   "length": 0.0025,
+   "guard": 0,
+   "lift": 0.1,
+   "bend": 0.3,
+   "density": 1.6,
+   "shrink": 0
+  }
+ },
+ "material": {
+  "roughness": 0.45,
+  "radial_roughness": 0.5,
+  "coat": 0,
+  "ior": 1.2,
+  "tip_lighten": 0,
+  "tip_desaturate": 0,
+  "strand_random": 0.04,
+  "color_gain": 1,
+  "skin_roughness": 1,
+  "skin_specular": 0,
+  "skin_sheen": 0.6,
+  "precomp": {
+   "curve": [
+    [
+     0.049,
+     0.02
+    ],
+    [
+     0.1077,
+     0.05
+    ],
+    [
+     0.2018,
+     0.1
+    ],
+    [
+     0.372,
+     0.2
+    ],
+    [
+     0.5532,
+     0.35
+    ],
+    [
+     0.6621,
+     0.5
+    ],
+    [
+     0.7327,
+     0.7
+    ],
+    [
+     0.7614,
+     1
+    ]
+   ],
+   "_doc": "v4 daylight: hair colour c = R^-1(R(1) a / a_white) on every channel, R = the measured response of this groom under neutral soft light (emma3d.fur.palette calib, groom_render --what calib); precomp_v32 is the old power/gain fit for the lamp-lit albedo"
+  },
+  "skin_gain": 0.85,
+  "precomp_v32": {
+   "power": [
+    2.457,
+    2.65,
+    2.75
+   ],
+   "gain": [
+    13.411,
+    24.147,
+    39.332
+   ],
+   "_doc": "per channel c = clamp(gain * albedo^power) in linear light; fitted by emma3d.fur.color_stages fit (2 iterations, IOR 1.55), then IOR lowered to 1.35 to cut the white specular sheen that greyed the dark patches. A single shared power/gain (2.62 / 23.4) kept hues but lost 20-35 % brightness on orange and mid (color/stages_fur_c3.md), so the per-channel fit stays."
+  }
+ },
+ "clear_ramp": 0.04,
+ "shrink_cap_frac": 0.3,
+ "shrink_smooth_iters": 30,
+ "clear_radius": 0.006,
+ "features_uv": {
+  "eye_l": [
+   0.792236328125,
+   0.869384765625
+  ],
+  "eye_r": [
+   0.826416015625,
+   0.791259765625
+  ],
+  "nose_from_eyes": 0.6
+ },
+ "_features_doc": "eye_l / eye_r: UV of the eye centres read off the painted albedo (data/out/paint/albedo_4k.png, 4k px (3245,535) and (3385,855)); nose: on the face midline at nose_from_eyes x eye distance (or give 'nose': [u, v]).",
+ "bare_eye": 0.0055,
+ "bare_nose": 0.005,
+ "cheek_mult": 2.2,
+ "ear_tuft_mult": 3,
+ "head": {
+  "landmarks": "data/out/asset/head_placement.json",
+  "_doc": "Grafted head, groomed from the landmarks (emma3d/fur/head.py) in a head frame (eye midpoint, eye axis, nape->nose); lengths metres; zones eye and nose are bare",
+  "smooth_iters": 6,
+  "ruff_ramp": 0.9,
+  "ruff_min": 0.6,
+  "zones": {
+   "eye": {
+    "length": 0,
+    "density": 0
+   },
+   "nose": {
+    "length": 0,
+    "density": 0
+   },
+   "muzzle": {
+    "length": 0.003,
+    "lift": 0.05,
+    "bend": 0.5,
+    "density": 3
+   },
+   "pad": {
+    "length": 0.004,
+    "lift": 0.06,
+    "bend": 0.5,
+    "density": 3
+   },
+   "chin": {
+    "length": 0.006,
+    "lift": 0.1,
+    "bend": 0.4,
+    "density": 2
+   },
+   "brow": {
+    "length": 0.005,
+    "lift": 0.06,
+    "bend": 0.5,
+    "density": 3
+   },
+   "cheek": {
+    "length": 0.008,
+    "lift": 0.1,
+    "bend": 0.5,
+    "density": 2.5
+   },
+   "crown": {
+    "length": 0.012,
+    "lift": 0.15,
+    "bend": 0.5,
+    "density": 2
+   },
+   "head": {
+    "length": 0.012,
+    "lift": 0.15,
+    "bend": 0.5,
+    "density": 2
+   },
+   "ruff": {
+    "length": 0.04,
+    "lift": 1.4,
+    "bend": 0.15,
+    "density": 3,
+    "z_ramp": [
+     0.05,
+     -0.8,
+     0.35,
+     1
+    ],
+    "tip_angle": 30,
+    "droop": 0.1
+   },
+   "throat": {
+    "length": 0.03,
+    "lift": 0.4,
+    "bend": 0.4,
+    "density": 2
+   },
+   "ear_back": {
+    "length": 0.003,
+    "lift": 0.05,
+    "bend": 0.4,
+    "density": 1.8
+   },
+   "ear_rim": {
+    "length": 0.007,
+    "lift": 0.4,
+    "bend": 0.2,
+    "density": 1.4
+   },
+   "ear_tuft": {
+    "length": 0.012,
+    "lift": 0.55,
+    "bend": 0.15,
+    "density": 1
+   },
+   "_eye_ring": [
+    1,
+    2.6,
+    0.4
+   ]
+  },
+  "layers": {
+   "face": {
+    "zones": [
+     "muzzle",
+     "pad",
+     "chin",
+     "brow",
+     "cheek",
+     "crown",
+     "head",
+     "ear_back"
+    ],
+    "guides": 12000,
+    "strands": 600000,
+    "length_key": "length",
+    "radius_root": 0.00003,
+    "radius_tip": 0.000008,
+    "clump": 0.05,
+    "clump_shape": 0.5,
+    "clump_distance": 0.0015,
+    "frizz": 0.0001,
+    "trim_min": 0.85,
+    "points": 5,
+    "precomp": {
+     "power": [
+      1.6,
+      1.6,
+      1.6
+     ],
+     "gain": [
+      1.4,
+      1.4,
+      1.4
+     ],
+     "_doc": "short flat face fur: milder than the body fit (power 2.5-2.75 / gain 13-39 clamps her cream-orange brow to white)"
+    }
+   },
+   "ruff": {
+    "zones": [
+     "ruff",
+     "throat",
+     "ear_rim"
+    ],
+    "guides": 7000,
+    "strands": 400000,
+    "length_key": "length",
+    "radius_root": 0.000045,
+    "radius_tip": 0.00001,
+    "clump": 0.5,
+    "clump_shape": 0.3,
+    "clump_distance": 0.006,
+    "frizz": 0.0003,
+    "trim_min": 0.8,
+    "points": 10,
+    "precomp": {
+     "power": [
+      1.6,
+      1.6,
+      1.6
+     ],
+     "gain": [
+      1.4,
+      1.4,
+      1.4
+     ]
+    },
+    "clump2": {
+     "factor": 0.3,
+     "distance": 0.002
+    }
+   },
+   "eartuft": {
+    "zones": [
+     "ear_tuft"
+    ],
+    "guides": 400,
+    "strands": 2500,
+    "length_key": "length",
+    "radius_root": 0.00004,
+    "radius_tip": 0.000005,
+    "clump": 0.3,
+    "clump_shape": 0.3,
+    "clump_distance": 0.002,
+    "frizz": 0.0006,
+    "trim_min": 0.6,
+    "points": 8,
+    "tint": [
+     0.93,
+     0.9,
+     0.86,
+     0.5
+    ]
+   },
+   "fuzz": {
+    "zones": [
+     "muzzle",
+     "pad",
+     "brow",
+     "cheek",
+     "chin",
+     "crown"
+    ],
+    "mask": "photo",
+    "guides": 3000,
+    "strands": 0,
+    "length_key": "length",
+    "radius_root": 0.000015,
+    "radius_tip": 0.000005,
+    "clump": 0,
+    "clump_shape": 0.5,
+    "clump_distance": 0.001,
+    "frizz": 0.0001,
+    "trim_min": 0.7,
+    "points": 4,
+    "precomp": {
+     "power": [
+      1,
+      1,
+      1
+     ],
+     "gain": [
+      1,
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "whiskers": {
+   "rows": 4,
+   "cols": 3,
+   "pad_length": 0.06,
+   "brow_count": 3,
+   "brow_length": 0.035,
+   "chin_count": 3,
+   "chin_length": 0.012,
+   "droop": 0.15,
+   "points": 12,
+   "radius_root": 0.00025,
+   "radius_tip": 0.00003,
+   "color": [
+    0.9,
+    0.9,
+    0.88
+   ]
+  },
+  "_landmarks_doc": "the graft's placement (landmarks, eye centres and radius, neck cut plane), published by the MESH builder beside the rest mesh; the eye spheres eye_L / eye_R in the mesh file override the eye landmarks.",
+  "_zones_doc": "z_ramp [z0, z1, m0, m1]: length multiplier linear in height (eye distances, + up); _eye_ring [r0, r1, m]: fur shortens toward the eyes (radii in eye-opening radii)",
+  "eye_bare": [
+   1,
+   0.0018
+  ],
+  "_eye_bare_doc": "bare radius around each eye centre = eye_bare[0] x the visible opening radius + eye_bare[1] metres (lid rim stays clear)",
+  "photo_zones": [],
+  "photo_smooth": 0,
+  "photo_length_cut": 0.85,
+  "_photo_doc": "face = the painted photograph: in photo_zones (+ chin front, forehead between the brow marks) the head layers fade out; photo weight smoothed over photo_smooth mesh-edge iterations (about 1-2 cm gradient); lengths x (1 - photo_length_cut x weight), densities x (1 - weight)^2",
+  "throat_chin_ramp": [
+   0.4,
+   1.4,
+   0.15
+  ],
+  "_fuzz_doc": "optional whisper of fuzz over the photo region (strands 0 = off; compared from p24's camera)",
+  "_doc_v4": "v4: no photo-only region; colour from the texture at each root like the body; lengths 3 mm muzzle -> 5 brow -> 12 crown -> 40 cheek ruff (measured, fur-results v4)",
+  "ruff_depth_frac": 0.85
+ },
+ "objects": [
+  "fur_coat",
+  "fur_tail",
+  "fur_legs",
+  "fur_face",
+  "fur_ruff",
+  "fur_eartuft",
+  "fur_whiskers"
+ ],
+ "_objects_doc": "every hair object groom.py makes (assemble.py appends all of them)",
+ "coat": {
+  "_doc": "per-region coat fields (length m, depth_frac = coat depth / length, angle = root angle above the skin in degrees, droop = gravity pull, wave = lateral S amplitude as a fraction of length, cap = max skin sink as a fraction of the local thickness), then rules in order; see research/fur-results.md v4 for the photo each number came from",
+  "defaults": {
+   "depth_frac": 0.35,
+   "angle": 30,
+   "tip_angle": 0,
+   "droop": 0,
+   "density": 1,
+   "wave": 0.05,
+   "cap": 0.3,
+   "over": 0.08
+  },
+  "regions": {
+   "back": {
+    "length": 0.038,
+    "depth_frac": 0.35,
+    "angle": 28,
+    "droop": 0.1
+   },
+   "chest": {
+    "length": 0.045,
+    "depth_frac": 0.5,
+    "angle": 40,
+    "droop": 0.35,
+    "density": 1.2,
+    "over": 0.1,
+    "layer_frac": 0.75
+   },
+   "belly": {
+    "length": 0.065,
+    "depth_frac": 0.55,
+    "angle": 35,
+    "droop": 0.8,
+    "over": 0.4,
+    "tip_angle": -10,
+    "layer_frac": 0.85
+   },
+   "britches": {
+    "length": 0.055,
+    "depth_frac": 0.55,
+    "angle": 35,
+    "droop": 0.5,
+    "density": 1.1,
+    "over": 0.15,
+    "layer_frac": 0.75
+   },
+   "tail": {
+    "length": 0.075,
+    "depth_frac": 0.75,
+    "angle": 70,
+    "droop": 0.35,
+    "cap": 0.42,
+    "wave": 0.04,
+    "density": 1.3,
+    "tip_angle": 35,
+    "over": 0.1,
+    "outset": 0.004
+   },
+   "leg": {
+    "length": 0.009,
+    "depth_frac": 0.5,
+    "angle": 35,
+    "droop": 0,
+    "cap": 0.3,
+    "wave": 0,
+    "density": 1.5,
+    "layer_frac": 0.7
+   },
+   "paw": {
+    "length": 0.008,
+    "depth_frac": 0.5,
+    "angle": 35,
+    "cap": 0.15,
+    "wave": 0,
+    "density": 1.8
+   }
+  },
+  "rules": [
+   {
+    "_doc": "flanks: longer, a little droop",
+    "regions": [
+     "back"
+    ],
+    "where": {
+     "nx_abs_gt": 0.6
+    },
+    "set": {
+     "length": 0.045,
+     "droop": 0.15
+    }
+   },
+   {
+    "_doc": "legs lengthen upward into the body coat (ramp in z, no step)",
+    "regions": [
+     "leg"
+    ],
+    "where": {},
+    "set": {},
+    "ramp_z": [
+     0.03,
+     0.095,
+     0.7,
+     2.2
+    ]
+   },
+   {
+    "_doc": "foreleg rear feathering",
+    "regions": [
+     "leg"
+    ],
+    "where": {
+     "y_lt": -0.02,
+     "ny_gt": 0.35,
+     "z_gt": 0.045
+    },
+    "set": {
+     "length": 0.018,
+     "depth_frac": 0.5,
+     "angle": 30,
+     "droop": 0.3
+    }
+   },
+   {
+    "_doc": "hind hock, rear",
+    "regions": [
+     "leg"
+    ],
+    "where": {
+     "y_gt": 0.03,
+     "ny_gt": 0.35,
+     "z_lt": 0.07
+    },
+    "set": {
+     "length": 0.012,
+     "droop": 0.2
+    }
+   },
+   {
+    "_doc": "toe tufts",
+    "regions": [
+     "paw"
+    ],
+    "where": {
+     "ny_lt": -0.4,
+     "z_lt": 0.02
+    },
+    "set": {
+     "length": 0.012,
+     "angle": 25
+    }
+   },
+   {
+    "_doc": "lower britches = hock: short",
+    "regions": [
+     "britches"
+    ],
+    "where": {
+     "z_lt": 0.075
+    },
+    "set": {
+     "length": 0.016,
+     "over": 0.1,
+     "droop": 0.2
+    }
+   },
+   {
+    "_doc": "paw sides near the floor hang over the pads",
+    "regions": [
+     "paw"
+    ],
+    "where": {
+     "nz_lt": 0.2,
+     "z_lt": 0.016
+    },
+    "set": {
+     "length": 0.01,
+     "droop": 0.5,
+     "angle": 30
+    }
+   },
+   {
+    "_doc": "top of the back: no gravity pull to the sides (droop parted the coat along the spine: herringbone from above)",
+    "regions": [
+     "back"
+    ],
+    "where": {
+     "nz_gt": 0.7
+    },
+    "set": {
+     "droop": 0
+    }
+   },
+   {
+    "_doc": "forward-facing slope of the withers (neck to shoulder hump): hair lies flat up and over the crest instead of standing up in a whorl",
+    "regions": [
+     "back",
+     "chest"
+    ],
+    "where": {
+     "ny_lt": -0.3,
+     "z_gt": 0.18
+    },
+    "set": {
+     "angle": 8,
+     "droop": 0,
+     "over": 0.05
+    }
+   }
+  ],
+  "smooth": 8,
+  "flow_smooth": 12,
+  "length_jitter": 0.15,
+  "wave_length": 0.03,
+  "wave_cell": 0.04,
+  "over": 0.08,
+  "floor_z": 0.003
+ },
+ "shrink_relax": [
+  0.8,
+  12
+ ],
+ "_doc_v4b": "v4b: the coat is combed into the skin sink actually applied (capped + smoothed), not the uncapped depth, so the furred outline lands on the reconstructed envelope (matched-camera outline offsets, matched/build_measure*.json); leg cap 0.1 -> 0.3, paw 0.1 -> 0.15; fringe allowance 'over' cut (chest 0.35 -> 0.1, britches 0.6 -> 0.15, tail 0.3 -> 0.1, belly 1.2 -> 0.4). Lengths unchanged. Colour v4b: albedo_paint_4k_daylight_v4b.png (L* gain of the class mapping capped at 1: the photos' within-class spread includes lighting, the 1.47 gain on grey mottled the patches pale; class medians settled onto the palette, cream 65.7 -> 62.9), hair IOR 1.35 -> 1.2 (the colourless primary reflection veiled the dark patches: grey 57.7 -> 49.3 exposure-matched at IOR 1.02, color/d2), precomp curve refitted for this groom (palette calib --tag v4b). Tail: plume across, hers 48-55 mm (food camera, rear sightings, floor-tile scale, matched/build_measure_fur_v4b.json tail_plume) and 64 mm (50-75, head ruler, body_ruler.md); the mesh tail is 45-60 mm, so it is the envelope too: outset 4 mm only. Locks are held in the layer of the surface under each step (chest / belly hair over the top of a leg lies on the leg). The geometry-nodes envelope clamp (groom.envelope_clamp, opt-in per layer with envelope_margin) works but costs >10 min of CPU per posed render at 2.6 M strands, so it is off; instead layer_frac combs the coat into a thinner layer where posed outlines overshot: chest 0.75, britches 0.75, belly 0.85, leg 0.7. The tail is its own layer (fur_tail, 140 k strands) with the geometry-nodes envelope clamp (4 mm): posing turns each lock rigidly with its root, so on a bent tail 75 mm locks stood ~25 mm off the outside of the bend (plume ~100 mm posed vs 45-60 mm bare and 48-55 mm hers)."
+}
