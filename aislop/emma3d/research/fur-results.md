@@ -532,3 +532,124 @@ clipped):
   - the painted face reads as a flat disc against a grey, narrow head
   - a hard edge shows under the chin, where the bare chin skin meets the ruff
   - the cheek and side fur is greyer than her cream
+
+
+## v4: fur rebuilt to measurements from her photos (2026-12-14)
+
+The v3.2 groom was rejected on sight. It had a short sparse coat (back 12 mm, 260 k strands) with a 30 k halo of guard hairs, it looked skinny, and the tail was a bottle brush. This round I measured her coat from the gallery photos and regroomed.
+
+### A. Measurements
+
+Model scale throughout: the model's eye distance (ED) is 0.0419 m. The scale in each photo comes from its eye distance in pixels.
+
+| photo | ED in px | model mm per px | note |
+|---|---|---|---|
+| ph_IMG_1239_JPG | 63 | 0.665 | face frontal |
+| ph_IMG_5579_JPG | 66.7 | 0.628 | face frontal, backlit |
+| ph_IMG_4132_JPG | 25 | 1.68 | face frontal |
+| ph_IMG_0652_JPG | 50.6 measured, about 66 corrected | 0.635 | head 3/4; yaw about 40 deg assumed, ±20 % |
+| ph_20210319-7N5A6776_jpg | about 47 | 0.89 | from the eye-opening width ratio, ±25 % |
+
+| what | measured (model mm) | photo, crop (source px) | groom value |
+|---|---|---|---|
+| flank: lock length, parting to tip | 38-57 (60-90 px) | 0652 (300,260)-(660,620) | 45 |
+| flank: lock width | 10-16 (15-25 px) | 0652, same crop | clump distance 7 mm (two scales: 7 / 2.5 mm) |
+| flank: wave | wavelength 25-38, amplitude 2-3 (slight) | 0652, same crop | 30 mm, amplitude 5 % of length |
+| lay direction | back toward the tail along the spine; down and back on the flanks; britches back and down | 0652, printer photo, PORTRAIT rear | flow field in coat.py |
+| dorsal back: locks | 30-40, width 8-12 (relative scale only, no eyes visible) | printer photo, PORTRAIT rear | 38 |
+| belly fringe below the opaque line | 25-38 (40-60 px) | 0652 belly, x 380-640 | 65, droop 0.8, may extend 2.2x the coat depth |
+| belly fringe, lying | 27-33 (40-50 px) | 1239 (540-660, 590-640) | |
+| britches beyond the thigh | 32-45 (50-70 px) | 0652 x 160-260, y 300-560 | 55; hock 16 |
+| tail plume diameter | 96-113 (144-170 px) | 1239 tail | 75 mm hair at 70->35 deg on a core of 6-17 mm |
+| tail plume diameter | about 109 (65 px) | 4132 | |
+| tail plume, lying sideways (compressed) | about 71 (80 px) | 7N5A6776 | |
+| tail: radial hair at the tip puff | about 60 (90 px) | 1239 | |
+| chest bib, forward of the sternum | 27-36 (30-40 px); locks 36-53 | 7N5A6776 chest | 45, droop 0.35 |
+| chest/ruff: translucent fringe | 13-22 (20-35 px) | 5579 backlit | |
+| cheek: translucent fringe beyond the opaque cheek | about 11 (18 px) | 5579 backlit | |
+| forelegs, front | 5-8, short and smooth | 7N5A6776, 0652, 2957 | 9 at the paw, ramping x0.7 -> x2.2 up the leg |
+| foreleg rear feathering | 13-22 (15-25 px) | 7N5A6776 | 18 |
+| toe tufts beyond the toes | 5-8 (8-12 px) | 1239 forepaws | 12 (it is lying, so it reads shorter) |
+| back of the head / crown | 11-15 (scaled from head width at about 2.9 ED; rough) | PORTRAIT rear | 12 |
+
+### Cheek width test
+
+The test was whether her cheeks are wide because of fur. I could not confirm or refute it cleanly. Findings:
+
+- **The v3.2 bare skull** measures 2.03 ED at the cheek row (head-only render from the portrait cameras, tag v4bare).
+- **Her cheek width from uncropped photos:**
+  - 5579, frontal: about 2.8 ED to the edge of the opaque fur and about 3.3 ED including the backlit fringe. Measured on the left half and doubled, because the right side merges with the body.
+  - 1239: about 2.3 ED.
+  - So her cheek fur adds roughly 0.15-0.45 ED per side.
+- **The old 2.93 figure is frame-limited.** The head_outline.py number of 2.93 ED came from portrait crops only 2.55-3.47 ED wide (p24: 2.55). Model silhouettes touch the frame edges on most rows. So 2.93 is partly a frame artifact, and the round-1 "cheek 2.22 vs 2.93" comparison was not sound.
+- **Measuring on v4 needs wider crops.**
+- **The v4 head groom on v3.2 does not widen the cheek row.** Even with flared cheek fur (lift 1.4, tip angle 40 deg) the cheek row stays at 2.05-2.06, against 2.03 bare. The cheek-side fur hangs under the jaw instead of standing out.
+
+### B/C. Groom
+
+- **emma3d/fur/coat.py** (new):
+  - Per-region fields plus rules: length, depth fraction, root and tip angle, droop, wave, sink cap and fringe allowance.
+  - Guides lie inside the coat layer. At each step the strand is held between the original surface and the envelope (nearest-vertex plane).
+  - The skin sinks by depth = depth_frac × length, capped at a per-region fraction of the local thickness (tail 0.42, legs and paws 0.1).
+  - A Smooth modifier relaxes folds left by deep sinks.
+- **Render strands are grown in numpy** (groom.py grow_children):
+  - Each strand blends its four nearest guides in their local frames.
+  - A random trim makes shorter hairs lie lower, like an undercoat.
+  - Two clumping scales, a small tip spread, very little frizz.
+  - There is no geometry-nodes interpolation. Blender's hair node assets went out of memory at 12 GB on 2.3 M strands.
+- **Layers:**
+  - fur_coat: 2.0 M strands, 12 points, root radius 0.035 mm.
+  - fur_legs: 0.6 M strands.
+  - Head layers from the landmarks with fur over the whole face (no photo-only region): fur_face 0.6 M, fur_ruff 0.4 M.
+  - No guard layer.
+- **Rendering:** OptiX is now required. CUDA builds the curve BVH on the host and ran out of memory at 12 GB. Peak about 6.5 GB of VRAM for about 3.6 M strands; host about 7.7 GB.
+- **One command:** `env/blender emma3d/fur/groom.py -- --params emma3d/fur/groom_v4.json --out data/out/fur/groom2/emma_fur_v4.blend` (about 20 s). Assembled with `assemble.py -- build --fur ... --out data/out/fur/groom2/asset_v4`.
+
+### Silhouette check
+
+Walk registrations, rest pose, median IoU (verify / measure split):
+
+| version | verify | measure |
+|---|---|---|
+| bare envelope | 0.730 | 0.735 |
+| skin sunk, no fur | 0.593 | |
+| fur v4 | 0.691 | 0.698 |
+
+The fur restores the volume and ends slightly beyond her masks: back about 4 mm, chest about 8 mm, legs about 12 mm, head about 12-15 mm. Belly, britches, tail and paws are within ±6 mm. She comes out as chunky as the masks or chunkier, not slimmer.
+
+### Colour
+
+Groom and bare skin match in median per channel. Quantiles from the same camera, for the flank, back and front: groom 0.09 / 0.17 / 0.31 against bare 0.12 / 0.19 / 0.28. So the precomp was kept.
+
+The brown and maroon of her dark patches and the orange of her buff patches come from the painted albedo (albedo_paint_4k.png). The bare-skin render shows them too. In 0652 and 4132 her dark patches are blue-grey and her light patches cream-buff. This is the largest visible mismatch left in the sheets, and it belongs to PAINT, not FUR.
+
+### E. Sheets and what still looks wrong
+
+Sheets are in data/out/fur/groom2/review/:
+
+- whole_side
+- flank
+- britches_hindlegs
+- back_above
+- whole_front_left
+- chest_ruff_fl
+- forelegs_paws
+- tail
+
+The renders use the stand or alert pose under soft indoor light. Cameras were matched by eye, not solved.
+
+What still looks wrong in these sheets:
+
+1. **Colour:** brown/orange instead of blue-grey/cream (the texture).
+2. **Proportions in the side view:** her body is deep and her legs look short; the model's torso is shallower and its legs longer and thinner. The belly fringe helps, but not enough.
+3. **Forelegs and paws:**
+   - The forelegs are thin.
+   - Paws read as smooth white shapes with dark pad rims.
+   - There is a cuff at the wrist of the extended foreleg.
+   - She has plush straight forelegs and round furred paws.
+4. **Head and neck** (v3.2 head, to be regroomed on v4):
+   - A box-shaped jaw/throat block.
+   - Stray long hairs hanging off the chest (head throat/ruff layer).
+   - A dark crossing-strand web on the side of the head in the side view.
+5. **Back from above:** a whorl where the neck-sleeve flow meets the back flow, and blotchy patches. Hers is smooth.
+6. **Tail:** now a plume of about 60 % of body width (hers is close to that), but darker and with less of a soft fringe than hers.

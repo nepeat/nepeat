@@ -23,6 +23,7 @@ COLMAP-style 3DGS files, so the default is `up=-y` (a 180 deg roll). The model i
 at 2.6 x its half-diagonal. Colours: GAMMA_SRGB output, no tone mapping (matches gsplat renders). SH degree 1-3 (`f_rest_*`) is rendered by the engine: view-dependent colour, checked with keyframes_sh.ply against a copy with f_rest stripped.
 
 ## Rigged mesh (.glb)
+Default (`viewer/serve` with no argument): `data/out/asset_v4/final/models.json`, the v4 GLB (`emma_rigged_v4.glb`, one button per pose / clip) with the v3.2 `emma_rigged.glb` as the second model.
 `viewer/serve data/out/asset/emma_rigged.glb` (or a .glb in a manifest, mixed freely with .ply; the switcher works across both). Loaded by the
 same engine (container asset, skinned mesh, textures). glTF is y-up, so `--up` is ignored for it. Default camera: three-quarter front
 (az 35, el 30; az 0 = straight at her face). Lighting: ambient 0.4 + one 0.6 directional key that follows the camera (sRGB, no tone mapping, so white stays <= 1.0).
