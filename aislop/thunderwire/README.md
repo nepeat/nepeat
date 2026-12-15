@@ -15,28 +15,29 @@ Part choices, the chipset survey and sourcing are in **[BOM.md](BOM.md)**. The s
 
 ![assembled, cables plugged in](docs/renders/cables_usbc_side.png)
 
-## Status: revision C, never built
+## Status: revision D, never built
 
 Nothing here has been built or powered. It is a one-off for personal use, and it leans on a FireWire
 chip that has no public datasheet: the LSI L-FW643E-2, the controller in Apple's own Thunderbolt to
 FireWire adapter. Its ball map and hookup come from Apple board schematics that are not in this
 repository ([BOM.md](BOM.md#firewire-side-lsi-l-fw643e-2) says what is known and what is inferred).
 Earlier revisions: A, with TI's XIO2213B, is commit `b1a54d8`; B, the first FW643E board (58 x 30 mm,
-227 parts), is commit `437b152`. Revision C is B with nine parts removed and the board cut to
-53 x 28.5 mm, which also shortened the 1394 pairs.
+227 parts), is commit `437b152`; C, which is B with nine parts removed and the board cut to 53 x 28.5 mm,
+is commit `c4eeaaf`. Revision D puts two status LEDs back, one beside each port, with openings for
+them in the enclosure.
 
 Two model reviews were run over revisions A and B; what they found was fixed or is listed under
 [Known compromises](#known-compromises). A third review of B looked only for parts and board area to
-take out, and revision C is what came of it: **C itself has not been reviewed**, only checked by the
+take out, and revision C is what came of it: **C and D have not been reviewed**, only checked by the
 build. No electrical engineer has looked at any of it. Treat it as a complete first pass for review.
 
 | Item | State |
 |---|---|
 | Schematic | generated; KiCad ERC 0 violations; the netlist KiCad extracts matches the design model net for net |
-| BOM | 56 lines for the 218 fitted parts, from 18 resistor and 13 capacitor values ([BOM.md](BOM.md#keeping-the-list-short)) |
-| Placement | 242 footprints placed: 218 fitted parts, 9 DNP options, 15 test pads |
+| BOM | 58 lines for the 223 fitted parts, from 18 resistor and 13 capacitor values ([BOM.md](BOM.md#keeping-the-list-short)) |
+| Placement | 247 footprints placed: 223 fitted parts, 9 DNP options, 15 test pads |
 | Routing | complete: 0 unconnected pads. High-speed pairs and BGA fan-out are scripted by hand, the rest is autorouted |
-| DRC | 0 errors, schematic parity clean. 97 silkscreen warnings are left (text over pads and over other text) |
+| DRC | 0 errors, schematic parity clean. 98 silkscreen warnings are left (text over pads and over other text) |
 | Enclosure | two printable halves, valid solids, 54.2 x 32.4 x 17.2 mm. Never printed |
 | Fab outputs | `./run fab` writes gerbers, drill, placement, STEP and the BOM to `fab/` |
 | Firmware | not included: the bridge needs ASMedia's image in its SPI flash. The FW643E runs without an EEPROM, but then has no GUID of its own |
@@ -101,7 +102,7 @@ seeded, and the router's output is byte-identical from run to run for a given th
 | `gen/rroute.py`, `router/` | board dump, the Rust autorouter, import of its result |
 | `gen/tune.py`, `placement_keepouts.json` | spots the router could not reach, kept free by the placer (none needed at present) |
 | `gen/check_pcb.py` | board checks KiCad's DRC does not make |
-| `case/shell.py`, `case/mech.json` | enclosure, 3D models for the custom footprints, render props (FreeCAD); `mech.json` holds the board size, screws and supports for both the board and the shell |
+| `case/shell.py`, `case/mech.json` | enclosure, 3D models for the custom footprints, render props (FreeCAD); `mech.json` holds the board size, the connector tongues, screws, supports and the two LED positions for both the board and the shell |
 | `render/render.py` | assembly renders (Blender) |
 | `hw/` | KiCad 10 project: 5 schematic sheets and the board |
 
@@ -150,11 +151,16 @@ walls of the shell.
   through three vias of their own, and no polygon is narrower than 1.25 mm anywhere: an earlier version
   hung a whole rail on one via and a 0.5 mm strip, which a single routed via could cut. `check_pcb.py`
   now fails the build if a supply polygon fills in more than one piece.
-- Silkscreen, front: `look at my cat at emma.pet`. Back: `thunderwire rev C` and the name of each test pad.
+- **Status LEDs.** Two side-view parts, each to the right of its port as seen from outside. D21 (green)
+  sits on the USB-C tongue, which is 2.9 mm wider on that side to carry it, with its lens at the end of
+  the tongue. D24 (red and green in one package) sits north of the 1394 socket with its lens over the
+  edge of the board. Each has its 1 k resistor beside it. Their positions are in `case/mech.json`, and
+  `check_pcb.py` fails the build if a LED is not where the enclosure has its opening.
+- Silkscreen, front: `look at my cat at emma.pet`. Back: `thunderwire rev D` and the name of each test pad.
 
 ## The autorouter
 
-About 85 nets are left after the scripted part: straps, I2C, SPI, enables, feedback dividers, and the
+About 90 nets are left after the scripted part: straps, I2C, SPI, enables, feedback dividers, and the
 supply pads without a via. `router/` is a small autorouter for exactly that, written for this board in
 safe Rust (`#![forbid(unsafe_code)]`, standard library only, about 2100 lines with its tests).
 
@@ -178,7 +184,7 @@ safe Rust (`#![forbid(unsafe_code)]`, standard library only, about 2100 lines wi
   finished copper alone and fails (exit 4) if a net it calls complete is in pieces. Exit 3 means
   connections are left open. `./run route` runs its five unit tests first.
 
-On this board: 278 open connections on 84 nets become 1428 segments and 129 vias with nothing left
+On this board: 286 open connections on 89 nets become 1552 segments and 123 vias with nothing left
 open, in 20 to 30 seconds on 32 threads. Freerouting, which this replaced, was still above 200 unrouted
 connections when it was stopped; that was an earlier four-layer revision of the board, so it is not a
 like-for-like comparison.
@@ -189,7 +195,7 @@ USB 2.0 and +3V3_FW stubs at 0.10 mm, +5V stubs at 0.17 mm.
 
 `TW_THREADS` and `TW_ROUNDS` set the thread and round count. `./run tune` moves parts: where a pad
 could not be reached, it records a keep-out for the placer and builds again, until the board routes.
-Revisions B and C route without any, so the checked-in list is empty.
+Revisions B, C and D route without any, so the checked-in list is empty.
 
 ## Checks
 
@@ -200,6 +206,7 @@ Revisions B and C route without any, so the checked-in list is empty.
 - Every differential pair matched end to end: within 0.127 mm for USB4 and PCIe, 0.25 mm for 1394.
 - Every via in a pad belongs to a group that was meant to have one (they set the fab class).
 - No part closer than 0.3 mm to an enclosure post.
+- Both status LEDs at the positions the enclosure cuts its light openings from.
 - Every supply polygon on In3 fills as one piece.
 
 `./run sch` fails unless ERC is clean and the netlist KiCad reads back from the drawn schematic equals
@@ -211,6 +218,10 @@ Two FDM/SLA-printable halves split at the PCB top surface, half-lap joint, two M
 through the PCB into the lid. 54.2 x 32.4 x 17.2 mm.
 
 - One opening for the USB-C receptacle, one for the FireWire socket.
+- **Light openings**, both at the parting line. The USB-C opening has a wing 1.2 mm high on its right-hand
+  side, over the tongue, where D21 sits 0.4 mm behind the outer face. D24 looks out of a window of its
+  own, 2.6 x 1.6 mm, 0.9 mm to the right of the FireWire opening; its lens is 1.3 mm behind the outer face.
+  Neither opening has a light pipe or a cover.
 - **Locking USB-C:** an M2 hole 6.80 mm above the port centre line, on the port's centre, in the lid's
   front face. That is the single-screw position from the USB-IF Type-C Locking Connector Specification 1.0
   (the common "screw on top" cables: Newnex and similar). Default bore is 3.2 mm for an M2 x 3 heat-set
@@ -241,9 +252,13 @@ through the PCB into the lid. 54.2 x 32.4 x 17.2 mm.
 - Fifteen test pads in a row along the top edge of the back, each named in silkscreen: UART_TX, UART_RX,
   RST# (the bridge), SCL, SDA (the FW643E's I2C bus), VP (cable power at the socket), 5V, 3V3, 1V9, 1V05,
   3V3_FW, 1V0_FW, 12V (the boost output), GND, FW_EN.
-- **There are no LEDs.** The shell has no window, and with the lid off the pads say more: 3V3_FW shows
-  that the bridge has switched the FireWire side on, 12V and VP show the cable power. The two fault
-  outputs (input eFuse, cable-power eFuse) are not brought out.
+- **LED beside the USB-C port (D21, green):** the bridge's LED output for its PCIe port (GPIO15, active
+  low). When it lights and whether it blinks is up to the firmware image; nobody here has seen it.
+- **LED beside the FireWire port (D24):** green whenever the FireWire side has its 3.3 V, that is, once
+  the bridge has raised FW_EN. It does not show bus activity: the FW643E has no output for that. Red is
+  added while the cable-power eFuse holds its fault output low, so a fault looks orange; the eFuse
+  retries by itself, so the red can come and go. The input
+  eFuse's fault output is not brought out.
 
 ## Known compromises
 
@@ -262,8 +277,15 @@ Left as they are after the reviews of revision B, with the reason:
   of the board with both ground planes in between.
 - **Five of the FW643E's nineteen bypass capacitors** return through the ground pour instead of a via
   of their own row.
+- **The LEDs sit close to the ports.** D21 is 6.7 mm from the centre of the USB-C port and D24 8.5 mm from
+  the centre of the FireWire port; a lid boss stands in the way of moving either further out. A plug with the widest
+  overmold the Type-C specification allows (12.35 mm) reaches exactly to the edge of D21's lens; a
+  FireWire plug 16 mm wide covers about a quarter of D24's, seen head on. Both stay visible from above
+  and from the side.
+- **A cable-power fault shows orange, not red.** The two-colour LED is a common-anode part, so the green
+  cannot be switched off by the fault output without a transistor.
 - **Not known:** whether the bridge gates REFCLK on CLKREQ#, how the FW643E behaves without an EEPROM,
-  what REGCTL selects (left open, as on the MacBook Pro).
+  what REGCTL selects (left open, as on the MacBook Pro), what the firmware puts on the bridge's LED output.
 
 ### Smaller still
 

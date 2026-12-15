@@ -18,8 +18,10 @@
 | 1 | Y2 | 24.576MHz | Kyocera AVX CX3225GB24576D0HPQCC | Crystal 24.576 MHz, CL 8 pF, 3225 4-pad (example MPN: confirm at order) |
 | 8 | D1-D8 | TPD1E01B04 | Texas Instruments TPD1E01B04DPYR | ESD diode 0.18 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3 |
 | 1 | D20 | TVS0500 | Texas Instruments TVS0500DRVR | 5 V flat-clamp surge protector |
+| 1 | D21 | green | Kingbright APA1606CGCK | LED green 570 nm, side view, 1.6 x 1.2 x 0.6 mm, water clear |
 | 1 | D22 | PMEG6020ER | Nexperia PMEG6020ER,115 | Schottky 60 V 2 A SOD-123W (blocks other power providers on the bus) |
 | 1 | D23 | SMF33A | Littelfuse SMF33A | TVS 33 V standoff, SOD-123FL (cable-power transients) |
+| 1 | D24 | red/green | Lite-On LTST-S326KGJRKT | LED red 631 nm / green 571 nm, common anode, side view, 3.0 x 2.0 x 1.0 mm, water clear |
 | 1 | D26 | 1N4148WS | Diodes Incorporated 1N4148WS-7-F | Switching diode SOD-323 (late-VG fault opens the cable-power switch) |
 | 4 | L1-L4 | 470n | Murata DFE201612E-R47M=P2 | Inductor 470 nH 5 A 2016 |
 | 1 | L5 | 2.2u | Coilcraft XAL4020-222MEC | Inductor 2.2 uH 5.6 A 4x4x2 mm |
@@ -44,7 +46,7 @@
 | 14 | R13, R27, R28, R35-R39, R44, R50, R57-R59, R81 | 10k | generic | Resistor 10 kohm 1% 0402 |
 | 2 | R14, R48 | 12.1k | generic | Resistor 12.1 kohm 1% 0402 |
 | 2 | R22, R52 | 0 | generic | Resistor 0 ohm jumper 0402 |
-| 3 | R31, R60, R61 | 1k | generic | Resistor 1 kohm 1% 0402 |
+| 6 | R31, R60, R61, R87-R89 | 1k | generic | Resistor 1 kohm 1% 0402 |
 | 2 | R32, R43 | 470 | generic | Resistor 470 ohm 1% 0402 |
 | 2 | R40, R67 | 453k | generic | Resistor 453 kohm 1% 0402 |
 | 1 | R41 | 191 | generic | Resistor 191 ohm 1% 0201 |

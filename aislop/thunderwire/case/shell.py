@@ -52,6 +52,8 @@ SPLIT = PCB_T                         # parting plane = PCB top surface
 LAP = 1.0                             # half-lap joint height
 LAP_PLAY = 0.2                        # radial play in the lap
 SCREWS = [tuple(p) for p in MECH["screws"]]       # M2 through the PCB (the board's mounting holes)
+UT, FT = MECH["usb_tongue"], MECH["fw_tongue"]    # y range of the two PCB tongues
+LED_USB, LED_FW = MECH["led_usb"], MECH["led_fw"]  # status LEDs beside the ports (footprint origins)
 POSTS = [tuple(p) for p in MECH["supports"]]      # plain supports under the PCB
 ASM = (18.5, 12.78)                   # hot chip (vents + heatsink)
 
@@ -116,12 +118,18 @@ def build():
     cuts = []
     # USB-C: opening for the receptacle shell, and the slot the PCB tongue passes through
     cuts.append(slot_x(X0 - 1, X0 + WALL + 0.5, YC - USB_W / 2 - 0.3, YC + USB_W / 2 + 0.3, SPLIT - 0.6, PCB_T + USB_H + 0.3, 0.5))
-    usb_tongue = (X0 - 1, YC - 5.4 - FIT, BODY_X0 + 0.2, YC + 5.4 + FIT)        # tongue is 10.8 wide
+    usb_tongue = (X0 - 1, UT[0] - FIT, BODY_X0 + 0.2, UT[1] + FIT)
     cuts.append(box(usb_tongue[0], usb_tongue[1], -0.15, usb_tongue[2], usb_tongue[3], SPLIT))
     # FireWire: opening for the shell, and the tongue slot
     cuts.append(slot_x(X1 - WALL - 0.5, X1 + 1, YC - FW_W / 2 - FIT, YC + FW_W / 2 + FIT, SPLIT - 0.6, PCB_T + FW_H + FIT, 0.5))
-    fw_tongue = (BODY_X1 - 0.2, YC - 5.9 - FIT, X1 + 1, YC + 5.9 + FIT)           # tongue is 11.8 wide
+    fw_tongue = (BODY_X1 - 0.2, FT[0] - FIT, X1 + 1, FT[1] + FIT)
     cuts.append(box(fw_tongue[0], fw_tongue[1], -0.15, fw_tongue[2], fw_tongue[3], SPLIT))
+    # status LEDs (side-view parts).  USB-C end: the LED sits on the tongue beside the receptacle with its lens
+    # at the tongue's end, so the port opening gets a low wing over it (LED 0.6 high).  FireWire end: the LED
+    # sits behind the end wall north of the socket, its lens over the edge of the board, and looks out of a
+    # window of its own (lens 2.0 wide, 1.0 high).
+    cuts.append(box(X0 - 1, YC + USB_W / 2, SPLIT, BODY_X0 + 0.2, UT[1] + FIT, SPLIT + 1.2))
+    cuts.append(box(X1 - WALL_END - 0.6, LED_FW[1] - 1.3, SPLIT, X1 + 1, LED_FW[1] + 1.3, SPLIT + 1.6))
     # locking-screw hole above the USB-C port
     if LOCK_MODE == "insert":
         cuts.append(xcyl(X0 - 0.1, X0 + 4.0, YC, lock_z, 1.6))       # 3.2 mm bore, 4 mm deep: M2 x 3 heat-set insert (OD 3.5 knurl)
@@ -247,6 +255,12 @@ def board_models():
     model("X1SON_DPY_1.0x0.6", [(box(-0.5, -0.3, 0.02, 0.5, 0.3, 0.4), black, 0.3)])
     model("X2SON_DQL_1.4x2.0", [(box(-0.7, -1.0, 0.02, 0.7, 1.0, 0.4), black, 0.3)])
     model("VQFN_RNR_2.5x2.0", [(box(-1.25, -1.0, 0.02, 1.25, 1.0, 0.9), black, 0.3)])
+    # status LEDs, side view: Kingbright APA1606 (body 1.6 x 0.6, lens 0.6 in front of it, 0.6 high) and Lite-On
+    # LTST-S326 (body 3.0 x 1.0, 1.0 high, half-round lens of 1.0 radius in front of it)
+    white, clear = (0.92, 0.92, 0.88), (0.72, 0.9, 0.72)
+    model("LED_APA1606", [(box(-0.8, -0.3, 0.0, 0.8, 0.3, 0.6), white, 0.2), (box(-0.55, -0.9, 0.05, 0.55, -0.3, 0.55), clear, 0.9)])
+    dome = cyl(0.5, 0.0, 0.0, 1.0, 1.0).common(box(0.5, -2.0, -1.0, 3.0, 2.0, 2.0))   # the half in front of the body
+    model("LED_S326", [(box(-0.5, -1.5, 0.0, 0.5, 1.5, 1.0), white, 0.2), (dome, clear, 0.9)])
 
 
 def props():

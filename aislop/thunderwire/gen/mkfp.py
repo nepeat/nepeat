@@ -169,9 +169,38 @@ def dql():
     return name, fp
 
 
+# -- status LEDs (side view) ---------------------------------------------------
+# Both parts have a footprint in the stock library.  These copies keep the datasheet lands and draw the
+# courtyard round pads and body only: each LED sits between a connector and a lid boss with a few tenths
+# of a millimetre to spare, and the lens is allowed to look over the edge of the board.
+def led_apa1606():
+    name = "LED_Kingbright_APA1606_RightAngle"
+    fp = header(name, "Kingbright APA1606 right-angle chip LED, 1.6 x 1.2 x 0.6 mm.  Lands per the datasheet: 0.9 x 1.0 mm, "
+                "1.6 mm between centres.  Pad 1 = cathode.  The lens points to -Y", "LED side view right angle APA1606",
+                ref_y=1.5, val_y=2.5)
+    fp += [smd("1", "roundrect", -0.8, 0, 0.9, 1.0), smd("2", "roundrect", 0.8, 0, 0.9, 1.0),
+           rect(-0.8, -0.3, 0.8, 0.3, "F.Fab", FAB), rect(-0.55, -0.9, 0.55, -0.3, "F.Fab", FAB),
+           rect(-1.29, -0.94, 1.29, 0.54, "F.CrtYd", CRT)]
+    fp.append(model("LED_APA1606.wrl"))
+    return name, fp
+
+
+def led_s326():
+    name = "LED_LiteOn_LTST-S326_RightAngle"
+    fp = header(name, "Lite-On LTST-S326 right-angle two-colour chip LED, 3.0 x 2.0 x 1.0 mm.  Lands per the datasheet: "
+                "two of 1.5 x 0.75 mm, 3.5 mm over all, and 0.9 x 0.9 mm for the centre terminal.  Pad 1 = C1 (red), "
+                "pad 2 = C2 (green), pad 3 = common anode.  The lens points to +X", "LED side view right angle dual LTST-S326",
+                ref_y=-2.6, val_y=2.6)
+    fp += [smd("1", "rect", 0, -1.375, 1.5, 0.75), smd("2", "rect", -0.65, 0, 0.9, 0.9), smd("3", "rect", 0, 1.375, 1.5, 0.75),
+           rect(-0.5, -1.5, 0.5, 1.5, "F.Fab", FAB), rect(0.5, -1.0, 1.5, 1.0, "F.Fab", FAB),
+           rect(-1.14, -1.79, 0.79, 1.79, "F.CrtYd", CRT)]
+    fp.append(model("LED_S326.wrl"))
+    return name, fp
+
+
 def main(outdir):
     os.makedirs(outdir, exist_ok=True)
-    for gen in (asm2464pd, fw643e, fw800, dql):
+    for gen in (asm2464pd, fw643e, fw800, dql, led_apa1606, led_s326):
         name, fp = gen()
         with open(os.path.join(outdir, name + ".kicad_mod"), "w") as f:
             f.write(dump(fp) + "\n")

@@ -144,6 +144,12 @@ for fp in board.GetFootprints():
     if hs and side == "F" and ref != "U1" and not (rect[2] <= hs[0] or rect[0] >= hs[2] or rect[3] <= hs[1] or rect[1] >= hs[3]):
         fail(f"{ref} sits under the heatsink")
 print(f"enclosure clearance: tightest is {worst[1]} at {worst[0]:.2f} mm from a {worst[2]}")
+for ref, key, rot in (("D21", "led_usb", 90.0), ("D24", "led_fw", 0.0)):
+    fp = board.FindFootprintByReference(ref)
+    at = (T(fp.GetPosition().x), T(fp.GetPosition().y)) if fp else None
+    if not fp or math.hypot(at[0] - mech[key][0], at[1] - mech[key][1]) > 0.01 or abs(fp.GetOrientationDegrees() - rot) > 0.1:
+        fail(f"{ref} is not where the enclosure has its light opening ({key} in case/mech.json): {at}")
+print("status LEDs: D21 and D24 sit at the enclosure's light openings")
 
 # -- 6 ------------------------------------------------------------------------------------------
 supply = {}

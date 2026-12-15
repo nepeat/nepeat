@@ -105,14 +105,14 @@ asm_nets = {
     "HDDPC": "ASM_HDDPC",
     "PTXP0": "PCIE_TX_P", "PTXN0": "PCIE_TX_N", "PRXP0": "PCIE_RX_P", "PRXN0": "PCIE_RX_N",
     "REFCLKP0": "PCIE_CLK_P", "REFCLKN0": "PCIE_CLK_N", "PERST0#": "PCIE_PERST#",
-    "GPIO2": "PCIE_PRSNT#", "GPIO8": "PCIE_CLKREQ#", "GPIO22": "PCIE_WAKE#",
+    "GPIO2": "PCIE_PRSNT#", "GPIO8": "PCIE_CLKREQ#", "GPIO22": "PCIE_WAKE#", "GPIO15": "LED_LINK#",
     "VDD": "+1V05", "VCCL": "+1V9", "VCCH": "+3V3", "VCCA33": "+3V3A", "GND": "GND", "GNDA": "GND",
     "NC": NC,
 }
 for lane in "123":
     for n in ("PTXP", "PTXN", "PRXP", "PRXN"):
         asm_nets[n + lane] = NC
-for g in (0, 1, 3, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27):      # GPIO15 would drive a port LED
+for g in (0, 1, 3, 14, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27):
     asm_nets[f"GPIO{g}"] = NC
 U("U1", f"{LIB}:ASM2464PD", "ASM2464PD", f"{LIB}:ASMedia_FCCSP-273_10x10mm", asm_nets,
   mpn="ASM2464PD", mfr="ASMedia", desc=parts.SYMS["ASM2464PD"]["desc"])
@@ -181,7 +181,7 @@ c.R("470", "ASM_HDDPC", "FW_EN", note="FW_EN follows HDDPC (default). REMOVE bef
 c.R("0", "+3V3", "FW_EN", dnp=True, note="force the FireWire side always on (only with the 470R removed)")
 c.R("4.7k", "FW_EN", "GND")
 
-# No LEDs on this board: the enclosure has no window, and with the lid off the test pads say more.
+# (the port LED on GPIO15 is netted with the other status LED, at the end of this file)
 c.group = "asm_tp"
 c.TP("ASM_UART_TX", "UART_TX")
 c.TP("ASM_UART_RX", "UART_RX")
@@ -361,7 +361,7 @@ c.R("10k", "FWPWR_EN", "GND", note="keeps the eFuse off while the clamp IC is un
 c.group = "fw_vp"
 U("U24", "Power_Management:TPS2596xx", "TPS259631", "Package_SO:TI_SO-PowerPAD-8", {
     "VIN": "+12V_BST", "OUT": "FW_VP_SW", "EN/UVLO": "FW_UVLO", "OVLO/OVCSEL": "FW_OVLO",
-    "dV/dT": "FW_DVDT", "ILM": "FW_ILM", "~{FLT}": NC, "GND": "GND",      # FLT: open drain, not used
+    "dV/dT": "FW_DVDT", "ILM": "FW_ILM", "~{FLT}": "FW_FLT#", "GND": "GND",
 }, mpn="TPS259631DDAR", mfr="Texas Instruments", desc="19 V eFuse, adjustable current limit, auto-retry (cable power)")
 c.R("1k", "FW_ILM", "FW_ILM_M", note="2 x 1k: cable-power limit 0.46 A (903/R + 0.011)")
 c.R("1k", "FW_ILM_M", "GND")
@@ -473,6 +473,32 @@ c.group = "pwr_tp"
 for net, name in (("+5V", "5V"), ("+3V3", "3V3"), ("+1V9", "1V9"), ("+1V05", "1V05"), ("+3V3_FW", "3V3_FW"),
                   ("+1V0_FW", "1V0_FW"), ("+12V_BST", "12V"), ("GND", "GND"), ("FW_EN", "FW_EN")):
     c.TP(net, name)
+
+# =============================================================================
+# Status LEDs (netted last, so that adding them moved no other reference)
+# =============================================================================
+# Two side-view parts, one at each end of the board, each looking out of the enclosure's end wall to the
+# right of its port (seen from outside).
+c.sheet = "tb"
+c.group = "asm_led"
+# GPIO15 is the bridge's LED output for PCIe port 1 (P1_LED on the open reference designs: active low, weak
+# pull-up inside).  What it shows is up to the firmware.  The 1 k sits between the LED and the ball, so a
+# discharge into the light opening meets the 3.3 V rail or a resistor, never the ball itself.
+U("D21", "Device:LED", "green", f"{LIB}:LED_Kingbright_APA1606_RightAngle", {"A": "+3V3", "K": "LED_USB_K"},
+  mpn="APA1606CGCK", mfr="Kingbright", desc="LED green 570 nm, side view, 1.6 x 1.2 x 0.6 mm, water clear",
+  note="bridge PCIe port LED (firmware dependent); beside the USB-C port")
+c.R("1k", "LED_USB_K", "LED_LINK#", note="about 1.3 mA")
+c.sheet = "port"
+c.group = "fw_led"
+# One two-colour part for the FireWire end.  Green burns whenever the FireWire side has its 3.3 V (the FW643E
+# has no activity output); red is the cable-power eFuse's open-drain fault output.  The part is common anode,
+# so a fault shows as both together: orange.
+U("D24", "Device:LED_Dual_KKA", "red/green", f"{LIB}:LED_LiteOn_LTST-S326_RightAngle",
+  {"K1": "LED_FLT_K", "K2": "LED_FW_K", "A": "+3V3_FW"}, mpn="LTST-S326KGJRKT", mfr="Lite-On",
+  desc="LED red 631 nm / green 571 nm, common anode, side view, 3.0 x 2.0 x 1.0 mm, water clear",
+  note="green: FireWire side powered; red: cable-power fault; beside the 1394 socket")
+c.R("1k", "LED_FW_K", "GND", note="green, about 1.3 mA")
+c.R("1k", "LED_FLT_K", "FW_FLT#", note="red, about 1.3 mA into U24's fault output")
 
 if __name__ == "__main__":
     import collections

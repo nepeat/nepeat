@@ -6,7 +6,7 @@
 	(paper "A4")
 	(title_block
 		(title "thunderwire: Thunderbolt 3/4 to FireWire 800 adapter")
-		(rev "C")
+		(rev "D")
 		(company "look at my cat at emma.pet")
 	)
 	(lib_symbols)

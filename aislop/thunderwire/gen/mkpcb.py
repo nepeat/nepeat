@@ -152,10 +152,12 @@ def build():
         raise AssertionError(("no room to match lengths", pts[i], pts[i + 1], extra))
 
     # ------------------------------------------------------------------ outline
-    # outline: main body plus two tongues that carry the connectors through the enclosure end walls
+    # outline: main body plus two tongues that carry the connectors through the enclosure end walls (the USB-C
+    # tongue is wider on its south side: the port LED sits there)
+    (ut0, ut1), (ft0, ft1) = MECH["usb_tongue"], MECH["fw_tongue"]
     r = 1.5
-    pts = [(BX0 + r, 0), (BX1 - r, 0), "arc", (BX1, r), (BX1, 10.1), (L, 10.1), (L, 21.9), (BX1, 21.9), (BX1, W - r), "arc",
-           (BX1 - r, W), (BX0 + r, W), "arc", (BX0, W - r), (BX0, 21.4), (0, 21.4), (0, 10.6), (BX0, 10.6), (BX0, r), "arc",
+    pts = [(BX0 + r, 0), (BX1 - r, 0), "arc", (BX1, r), (BX1, ft0), (L, ft0), (L, ft1), (BX1, ft1), (BX1, W - r), "arc",
+           (BX1 - r, W), (BX0 + r, W), "arc", (BX0, W - r), (BX0, ut1), (0, ut1), (0, ut0), (BX0, ut0), (BX0, r), "arc",
            (BX0 + r, 0)]
     centers = iter([(BX1 - r, r, r, 270, 360), (BX1 - r, W - r, r, 0, 90), (BX0 + r, W - r, r, 90, 180), (BX0 + r, r, r, 180, 270)])
     prev = pts[0]
@@ -796,6 +798,18 @@ def build():
     T("+5V", [B.pad(cb, B.pin_on(cb, "+5V")), (9.6, 8.85)], 0.4)
     P("U2", 18.2, 3.6, 0)
     P("Y1", 13.3, 20.7, 0)
+    # status LEDs: side-view parts beside the ports, at positions shared with the enclosure (case/mech.json).
+    # D21 sits on the USB-C tongue with its lens at the tongue's end; D24 sits north of the 1394 socket and
+    # looks over the edge of the board through the end wall.  Each resistor is beside its LED.
+    ux, uy = MECH["led_usb"]
+    P("D21", ux, uy, 90)
+    assert B.pad("D21", "2")[1] < uy < B.pad("D21", "1")[1], "D21: anode north, cathode south, lens west"
+    put2(byn("R", "LED_USB_K", "LED_LINK#"), "LED_USB_K", ux + 1.0, uy - 0.85, E)
+    fx, fy = MECH["led_fw"]
+    P("D24", fx, fy, 0)
+    assert B.pad("D24", "1")[1] < fy < B.pad("D24", "3")[1] and B.pad("D24", "2")[0] < fx, "D24: lens east"
+    put2(byn("R", "LED_FW_K", "GND"), "LED_FW_K", fx - 1.6, fy - 0.15, S)
+    put2(byn("R", "LED_FLT_K", "FW_FLT#"), "LED_FLT_K", fx - 1.54, fy - 1.15, Wd)
     # crystal: XI is the amplifier input and gets the short straight wire; XO goes through its series resistor,
     # in line under the ball, and around the crystal's ground pad
     P("Y2", 31.65, 22.0, 270)
@@ -871,8 +885,9 @@ def build():
         orient(r, B.pin_on(r, "+12V_BST"), side)
         pts12.append(padxy(r, "+12V_BST"))
         gx, gy = padxy(r, "GND")
-        B.via("GND", gx, gy - side[1] * 1.15, 0.5, 0.3)
-        T("GND", [(gx, gy), (gx, gy - side[1] * 1.15)], 0.5, "B")
+        gv = 1.5 if i == len(couts) - 1 else 1.15       # the last via steps clear of D24's pad on the front
+        B.via("GND", gx, gy - side[1] * gv, 0.5, 0.3)
+        T("GND", [(gx, gy), (gx, gy - side[1] * gv)], 0.5, "B")
     B.hulls.append(("+12V_BST", pts12, 0.42))
     T("GND", [gd, (padxy(couts[0], "GND")[0], padxy(couts[0], "GND")[1])], 0.4, "B")
     cin = [r for r in group("pwr_boost", "C") if sorted(c.parts[r].pins.values()) == ["+5V", "GND"] and "C_0805_" in c.parts[r].footprint][0]
@@ -969,7 +984,7 @@ def build():
     # ---------------------------------------------------------------- silkscreen
     for s, x, y, size, th in SILK:
         B.text(s, x, y, size, pcbnew.F_SilkS, thick=th)
-    B.text("thunderwire rev C", 14.0, W - 0.65, 0.7, pcbnew.B_SilkS, thick=0.1, mirror=True)
+    B.text("thunderwire rev D", 14.0, W - 0.65, 0.7, pcbnew.B_SilkS, thick=0.1, mirror=True)
     return B
 
 

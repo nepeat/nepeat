@@ -89,6 +89,7 @@ def build(circuit, outdir):
     s.bank("+1V9 decoupling", s.twopin("asm_dec_1v9"), 185.42, y2, cols=9)
     s.bank("+3V3 decoupling", s.twopin("asm_dec_3v3"), 284.48, y2, cols=7)
     s.tps("debug pads", [r for r in s.group("asm_tp") if r.startswith("TP")], 363.22, y2 - 2.54)
+    s.bank("port LED (side view, beside the USB-C port)", s.twopin("asm_led"), 414.02, y2, cols=2)
     s.text("Straps: SPI_DO/GPIO5 = SKT_DET (H: PCIe hot-plug support), UART_TX = MEMREPAIR (H: enabled).\n"
            "Both have pull-up fitted (chip default) and a DNP pull-down footprint.\n"
            "Firmware: ASMedia image in U2; flash with a SOIC clip or over USB with the ASMedia MP tool.", 30, 392, 1.5)
@@ -142,9 +143,12 @@ def build(circuit, outdir):
     s.bank("termination: 56.2R per leg; TPA to TPBIAS, TPB to 5k (2 x 10k) || 270p", s.twopin("fw_term"), 30.48, y, cols=12)
     s.bank("pair shields + shell", s.twopin("fw_conn"), 182.88, y, cols=4)
     s.bank("clamp supply", s.twopin("fw_esd"), 246.38, y, cols=3)
+    s.text("status LED beside the socket (side view):\ngreen = FireWire side powered, red = cable-power fault", 300, 124.5, 1.6, True)
+    s.ic("D24", 320.04, y)
+    s.bank("", s.twopin("fw_led"), 353.06, y, cols=2)
     y2 = 228.6
-    s.bank("cable-power path", s.twopin("fw_vp"), 30.48, y2, cols=13)
-    s.tps("", [r for r in s.group("fw_vp") if r.startswith("TP")], 208.28, y2 - 2.54)
+    s.bank("cable-power path", s.twopin("fw_vp"), 30.48, y2, cols=16)
+    s.tps("", [r for r in s.group("fw_vp") if r.startswith("TP")], 246.38, y2 - 2.54)
     s.text("Why this much protection: TI SLEA072A - every 1394 PHY dies from a 'late VG' hot-plug (cable power reaching TPx\n"
            "before ground mates).  U23 clamps the pairs and flags the event on FWPWR_EN (0.5-5 us); D26 pulls U24's enable low and\n"
            "U24 opens ~10 us later.  The ~0.2 uF already behind the switch still reaches the fault, so this bounds the stress, it does\n"
@@ -178,7 +182,7 @@ def build(circuit, outdir):
     assert not missing, f"unplaced parts: {missing[:20]}"
     root = ["kicad_sch", ["version", "20260306"], ["generator", Q("thunderwire-gen")], ["generator_version", Q("10.0")],
             ["uuid", Q(root_uuid)], ["paper", Q("A4")],
-            ["title_block", ["title", Q("thunderwire: Thunderbolt 3/4 to FireWire 800 adapter")], ["rev", Q("C")],
+            ["title_block", ["title", Q("thunderwire: Thunderbolt 3/4 to FireWire 800 adapter")], ["rev", Q("D")],
              ["company", Q("look at my cat at emma.pet")]],
             ["lib_symbols"]]
     root.append(["text", Q("USB-C (TB3/TB4/USB4)  ->  ASM2464PD  ->  PCIe x1  ->  FW643E-2  ->  1394b 9-pin bilingual\n"

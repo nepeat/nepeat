@@ -1,7 +1,7 @@
 # thunderwire BOM: what got picked, and why
 
 Full line-item list: [bom/bom-table.md](bom/bom-table.md) (generated) and
-[bom/thunderwire-bom.csv](bom/thunderwire-bom.csv). 56 lines buy the 218 fitted parts; 5 more lines
+[bom/thunderwire-bom.csv](bom/thunderwire-bom.csv). 58 lines buy the 223 fitted parts; 5 more lines
 describe 9 option footprints that stay empty.
 Everything below was checked on 2026-12-14; stock numbers are a snapshot, not a promise.
 
@@ -31,17 +31,18 @@ Thunderbolt controller).
   to its supply for a fixed 300 ms, so neither needs a timing capacitor), one bead for the three
   FW643E supply filters and for cable power, one 2.2 uF 0201 for every bypass capacitor under both
   BGAs.
-- **Nothing that a closed shell hides or that goes nowhere.** Revision C took out the three status LEDs
-  with their resistors (the shell has no window; the rails they showed are on labelled test pads), the
-  pull-ups on two open-drain outputs nothing reads (the input eFuse's FAULT#, the FW643E's WAKE#) and
-  the 10 nF that sat across the 0 ohm shell-to-ground link: nine parts and two lines.
+- **Nothing that a closed shell hides or that goes nowhere.** Revision C took out three status LEDs that
+  sat under the lid, the pull-ups on two open-drain outputs nothing reads (the input eFuse's FAULT#, the
+  FW643E's WAKE#) and the 10 nF that sat across the 0 ohm shell-to-ground link: nine parts and two lines.
+  Revision D has two LEDs again, where they can be seen: side-view parts at the two ends, looking out
+  beside the ports (five parts and two lines; see [Status LEDs](#status-leds)).
 
 | Resistor | Fitted | Used for |
 |---|---:|---|
 | 0 ohm | 2 | VCCA33 feed, shell-to-ground link (and two unfitted option links) |
 | 56.2 ohm | 4 | 1394 line termination |
 | 470 ohm | 2 | HDDPC to FW_EN, series resistor on the FW643E crystal |
-| 1 k | 3 | PRSNT#, the two halves of the cable-power limit (and one unfitted option) |
+| 1 k | 6 | the three LED currents, PRSNT#, the two halves of the cable-power limit (and one unfitted option) |
 | 4.7 k | 8 | bridge pull-ups and straps, VBUS sense, power-good to RST#, FW_EN pull-down (and four unfitted options) |
 | 10 k | 14 | FW643E straps and pull-ups, bridge pull-ups, enables, the two halves of the TPB 5 k |
 | 11.3 k | 2 | lower leg of the 4.0 V input sense and of the boost feedback |
@@ -124,7 +125,7 @@ Revision A of this board (commit `b1a54d8`) used TI's XIO2213B. Revision B chang
 for what that removes: the 98.304 MHz oscillator and its regulator, the PCI bridge inside the TI
 part, the option group for the XIO2213A, and two thirds of the package area. The board went from 263
 fitted parts on 62 lines to 227 on 58, and revision C, which keeps the chip and trims around it, to
-218 on 56. What it costs is said here once, plainly: **this part has no
+218 on 56 (223 on 58 in revision D, with its two status LEDs). What it costs is said here once, plainly: **this part has no
 public datasheet and no authorised source.** For one board built for personal use that is acceptable.
 For a product it would not be.
 
@@ -229,6 +230,29 @@ new designs).
   TPA(R), TPA+. That comes from the contact numbers on the YWF drawing combined with the plug-face
   figure in the 1394 Trade Association FireWire Design Guide. **Buzz it out against a real cable
   before ordering boards**: a mirrored assumption would swap VP with VG.
+
+## Status LEDs
+
+Both are side-view (right-angle) chip LEDs, so that they shine out of the end walls of the enclosure.
+
+| | Part | Shows | Wiring |
+|---|---|---|---|
+| D21, beside the USB-C port | Kingbright APA1606CGCK: green 570 nm, 1.6 x 1.2 x 0.6 mm | the bridge's LED output for its PCIe port (GPIO15; behaviour set by the firmware) | +3V3, LED, 1 k, GPIO15 (active low) |
+| D24, beside the FireWire port | Lite-On LTST-S326KGJRKT: red 631 nm and green 571 nm in one package, common anode, 3.0 x 2.0 x 1.0 mm | green: the FireWire side has its 3.3 V. Red as well: the cable-power eFuse reports a fault | +3V3_FW to the anode; green through 1 k to ground, red through 1 k to the TPS259631's FLT output |
+
+- All three run at about 1.3 mA (AlInGaP parts with 2.0 to 2.1 V forward voltage on a 3.3 V rail): a few
+  millicandela, meant to be looked at, not to light anything up. **Estimate**, scaled from the 20 mA figures.
+- The FW643E has no activity or link output, so "FireWire side powered" is all the green can say.
+- A fault shows as red and green together, which is orange: with a common anode the fault output cannot
+  switch the green off. A part with four terminals would allow red alone.
+- The 1 k of D21 sits between the LED and the bridge's ball, so a discharge into the opening in the
+  enclosure meets a supply rail or a resistor.
+- Pin order of both parts was read off the datasheet drawings and agrees with the stock KiCad
+  footprints (LTST-S326: C1 = red, C2 = green on the centre terminal, anode at the other end; APA1606:
+  pad 1 = cathode). The footprints in `hw/lib` copy the datasheet lands with a tighter courtyard.
+- Supply on 2026-12-14: both are catalogue parts at DigiKey and LCSC (LTST-S326KGJRKT: LCSC C125116;
+  APA1606CGCK: LCSC C3034701). The stock figures a web search returned differed from one regional page
+  to the next, so check when you order.
 
 ## Power
 

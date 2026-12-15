@@ -13,7 +13,9 @@ the routed KiCad board, the two enclosure halves, and a few stand-in props. Noth
 53 x 28.5 mm, six layers, parts on both sides. KiCad's own ray tracer, straight from `hw/thunderwire.kicad_pcb`.
 
 **Top.** USB-C on the left, the ASM2464PD bridge (bare die on a green substrate), the L-FW643E-2 FireWire
-controller (the black 7 mm BGA next to it), the 1394b socket on the right. The silkscreen line along the bottom edge is the bonus.
+controller (the black 7 mm BGA next to it), the 1394b socket on the right. The silkscreen line along the bottom edge is the bonus. The two pale parts at
+the ends are the side-view status LEDs: one on the USB-C tongue at the lower left, one beside the socket at the
+upper right, its lens over the edge of the board.
 
 ![board, top](docs/renders/board_top.png)
 
@@ -31,11 +33,13 @@ capacitors under both BGAs, and the fifteen test pads in a row along the top, ea
 54.2 x 32.4 x 17.2 mm. Lid and base meet at the top face of the board. Blender Cycles from here on.
 
 **USB-C end.** The one opening for the receptacle, and above it the threaded hole for a locking cable's screw:
-on the port's centre line, 6.8 mm above its centre.
+on the port's centre line, 6.8 mm above its centre. The low extension of the opening to the right of the receptacle
+is where the port LED sits, on the board's tongue.
 
 ![assembled, USB-C end](docs/renders/assembled_usbc_end.png)
 
-**FireWire end.**
+**FireWire end.** The small window to the right of the socket is the status LED's (green: FireWire side powered;
+orange: cable-power fault). Nothing is lit in these pictures.
 
 ![assembled, FireWire end](docs/renders/assembled_fw_end.png)
 
@@ -73,7 +77,7 @@ A Thunderbolt cable with a single locking screw on the left, a FireWire 800 cabl
 |---|---|
 | Board, tracks, pads, silkscreen | the routed board, exported by KiCad |
 | Passives, SOIC / SOT / QFN parts | KiCad library models |
-| ASM2464PD, FW643E, both connectors, the TPD4S1394, the eight ESD diodes, the boost converter | plain bodies drawn from datasheet outlines in `case/shell.py`; the library has no model for them |
+| ASM2464PD, FW643E, both connectors, the TPD4S1394, the eight ESD diodes, the boost converter, the two status LEDs | plain bodies drawn from datasheet outlines in `case/shell.py`; the library has no model for them |
 | Lid and base | the printable solids in `case/out/`, the same files a slicer gets |
 | Heatsink | a generic 10 x 10 x 6 mm stick-on part, not on the BOM |
 | Cable plugs | props. The USB-C plug is drawn just inside the largest overmold the Type-C specification allows (12.35 x 6.5 mm), with the screw where the locking-connector specification puts it; the FireWire plug is a typical 9-pin overmold. Neither is a model of a particular product |
