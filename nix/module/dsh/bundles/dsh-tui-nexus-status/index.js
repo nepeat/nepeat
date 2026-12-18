@@ -9,9 +9,11 @@
  * break the TUI.
  */
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 export const name = "dsh-tui-nexus-status";
@@ -26,7 +28,36 @@ const USAGE_TTL_MS = 60_000;
 const RETRY_MS = 30_000;
 const TICK_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 4_000;
+const MODEL_SWITCH_RECORD = "plugin:dsh-tui-nexus-status/model-switch";
 const execFileAsync = promisify(execFile);
+
+async function resolveAppendPluginRecord() {
+	const anchors = new Set();
+	const addAnchor = (value) => {
+		if (typeof value !== "string" || !value) return;
+		anchors.add(value);
+		try {
+			if (!value.startsWith("file:")) anchors.add(realpathSync(value));
+		} catch { /* path may be a URL or already gone */ }
+	};
+	addAnchor(import.meta.url);
+	addAnchor(process.argv[1]);
+	for (const anchor of anchors) {
+		try {
+			const require = createRequire(anchor);
+			for (const target of ["@deepseek-ai/dsh-session-store", "@deepseek-ai/dsh-session"]) {
+				try {
+					const resolved = require.resolve(target);
+					const mod = await import(pathToFileURL(resolved).href);
+					if (typeof mod?.appendPluginRecord === "function") return mod.appendPluginRecord;
+				} catch { /* try next package or anchor */ }
+			}
+		} catch { /* unresolvable anchor */ }
+	}
+	return undefined;
+}
+
+const appendPluginRecord = await resolveAppendPluginRecord();
 
 function readJson(path) {
 	try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; }
@@ -239,12 +270,41 @@ export function apply(ctx) {
 	const sessionInfo = (session) => {
 		let info = sessions.get(session);
 		if (!info) {
-			info = { provider: "", model: "", servedModel: "", effort: "" };
+			info = { provider: "", model: "", servedModel: "", effort: "", loggedServedModel: null };
 			sessions.set(session, info);
 		}
 		return info;
 	};
 	const currentInfo = () => (current ? sessions.get(current) ?? null : null);
+
+	const queueModelSwitchRecord = (session, event, data, info, previous) => {
+		if (typeof appendPluginRecord !== "function") return;
+		if (!Number.isFinite(event?.seq) || !Number.isFinite(data?.turn) || !Number.isFinite(data?.step)) return;
+		const provider = typeof info.provider === "string" ? info.provider : "";
+		const requestedModel = typeof info.model === "string" ? info.model : "";
+		const servedModel = typeof info.servedModel === "string" ? info.servedModel : "";
+		if (!provider || !servedModel) return;
+		const payload = {
+			version: 1,
+			assistantSeq: event.seq,
+			turn: data.turn,
+			step: data.step,
+			provider,
+			requestedModel,
+			servedModel,
+			previousServedModel: previous,
+			switched: previous !== null && previous !== servedModel,
+			...(info.effort ? { effort: info.effort } : {}),
+		};
+		// Plugin records are ignorable and log-only: durable for transcript
+		// parsers, never part of the model-visible surface.
+		queueMicrotask(() => {
+			if (!alive || !sessions.has(session)) return;
+			try {
+				appendPluginRecord(session, MODEL_SWITCH_RECORD, payload);
+			} catch { /* session closed or the append guard is still held */ }
+		});
+	};
 
 	const persist = () => writeJson(STATE_FILE, { account, usage, opencodeUsage });
 
@@ -450,6 +510,16 @@ export function apply(ctx) {
 				if (typeof source.model === "string" && source.model) info.model = source.model;
 				const served = source.replayState?.response?.responseModel;
 				if (typeof served === "string" && served) info.servedModel = served;
+				if (
+					typeof served === "string" && served &&
+					isNexusProvider(info.provider) &&
+					(typeof session?.firstLiveSeq !== "number" || event.seq >= session.firstLiveSeq) &&
+					info.loggedServedModel !== served
+				) {
+					const previous = info.loggedServedModel;
+					info.loggedServedModel = served;
+					queueModelSwitchRecord(session, event, data, info, previous);
+				}
 				changed = true;
 			}
 			if (!changed) return;
