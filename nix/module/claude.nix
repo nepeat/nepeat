@@ -1,9 +1,9 @@
-{ pkgs, inputs, lib, isStandalone, ... }:
+{ pkgs, inputs, lib, isStandalone, llmAgents, ... }:
 let
   commonPrompt = builtins.readFile ./common/AGENTS.md;
 
   claudeHomeConfig = {
-    home.packages = [ inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-code ];
+    home.packages = [ llmAgents.${pkgs.stdenv.hostPlatform.system}.claude-code ];
 
     home.file.".claude/CLAUDE.md".text = commonPrompt;
 

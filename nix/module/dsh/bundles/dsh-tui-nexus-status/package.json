@@ -1,0 +1,19 @@
+{
+  "name": "dsh-tui-nexus-status",
+  "version": "0.1.0",
+  "description": "Fireworks Nexus usage and served-model footer fields for dsh-TUI (nepeat local plugin)",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "license": "MIT",
+  "private": true,
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

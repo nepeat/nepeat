@@ -20,6 +20,7 @@
   # disko from the flake input rather than whatever nixpkgs pinned, so the
   # CLI matches the module that generated the layout.
   nixpkgs.overlays = [
+    inputs.self.overlays.openviking
     (final: prev: {
       disko = inputs.disko.packages.${prev.stdenv.hostPlatform.system}.default;
     })

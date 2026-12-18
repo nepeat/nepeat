@@ -34,6 +34,9 @@
     # us the cache and rebuild every agent from source. The price is a second
     # nixpkgs evaluation.
     llm-agents.url = "github:numtide/llm-agents.nix";
+    # llm-agents's own nixpkgs revision, exposed so we can apply its package
+    # overlay directly instead of forcing its whole `packages` output.
+    llm-agents-nixpkgs.follows = "llm-agents/nixpkgs";
 
     # Built from source; `just update-openviking` bumps this input and
     # refreshes the vendored dependency hashes in package/openviking.nix.
@@ -84,6 +87,19 @@
     inherit (darwin.lib) darwinSystem;
     inherit (inputs.nixpkgs.lib) attrValues makeOverridable optionalAttrs singleton;
 
+    # The package sets llm-agents builds against its own nixpkgs. Accessing
+    # `.packages.<system>` forces every package's meta (and some extra fetches),
+    # while applying the same overlay to the same nixpkgs keeps exact output
+    # paths and evaluates only the package we ask for.
+    llmAgents = inputs.nixpkgs.lib.genAttrs
+      [ "aarch64-darwin" "x86_64-darwin" "aarch64-linux" "x86_64-linux" ]
+      (system:
+        let
+          la = inputs.llm-agents;
+          pkgs = import inputs.llm-agents-nixpkgs { inherit system; };
+        in
+        (la.overlays.shared-nixpkgs pkgs pkgs).llm-agents);
+
     # Configuration for `nixpkgs`
     nixpkgsConfig = {
       config = {
@@ -106,7 +122,7 @@
             # isStandalone = false selects the "home-manager module is loaded"
             # branch in module/{claude,opencode,openviking}.nix, same as darwin.
             specialArgs = {
-              inherit inputs self;
+              inherit inputs self llmAgents;
               isStandalone = false;
             };
             modules = [
@@ -133,8 +149,9 @@
         pkgs = import nixpkgs {
           system = "x86_64-linux";
           config.allowUnfree = true;
+          overlays = attrValues self.overlays;
         };
-        extraSpecialArgs = { inherit inputs; isStandalone = true; };
+        extraSpecialArgs = { inherit inputs llmAgents; isStandalone = true; };
         modules = [
           inputs.nix-index-database.homeModules.nix-index
           ./base/configuration.nix
@@ -159,7 +176,7 @@
     # nix-darwin
     darwinConfigurations = rec {
       newPersonal = darwinSystem {
-        specialArgs = { inherit inputs; isStandalone = false; };
+        specialArgs = { inherit inputs llmAgents; isStandalone = false; };
         modules = [
           lix-module.darwinModules.default
           # Main `nix-darwin` config
@@ -184,7 +201,7 @@
         ];
       };
       personal = darwinSystem {
-        specialArgs = { inherit inputs; isStandalone = false; };
+        specialArgs = { inherit inputs llmAgents; isStandalone = false; };
         modules = [
           lix-module.darwinModules.default
           # Main `nix-darwin` config

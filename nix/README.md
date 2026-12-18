@@ -16,6 +16,10 @@ snapshots the whole Git worktree before selecting the flake subdirectory.
 just switch "$machine"
 ```
 
+On Darwin, `just switch` updates the system profile and runs `activate` from
+the closure it already built, so the flake is not evaluated a second time as
+root.
+
 The main nixpkgs input follows `nixpkgs-unstable`, the rolling channel that
 publishes after Hydra builds. `just update` refreshes the lock to the latest
 promoted revision. The official cache is configured for upstream packages.
@@ -54,8 +58,29 @@ prefix at `~/.local/share/dsh-runtime/engine`. The TUI stays in its DSH
 profile. The [local launchers](module/dsh) load those installs and keep their
 Vault and profile settings when either package updates.
 
-`just switch personal` installs the shared [Nexus Auto provider](module/dsh/cordis.patch.yml)
-and its reasoning effort levels as `~/.dsh/cordis.patch.yml`. Edit the
-repository file for provider-wide changes. Per-profile defaults still belong
-in `~/.dsh/profiles/<profile>/cordis.patch.yml`. The managed file references
+`just switch personal` owns the DSH configuration and local host plugins:
+
+- `~/.dsh/cordis.patch.yml` comes from [module/dsh/cordis.patch.yml](module/dsh/cordis.patch.yml)
+  (the shared Nexus Auto provider and reasoning effort levels).
+- `~/.dsh/profiles/dsh-tui/cordis.patch.yml` comes from
+  [module/dsh/profile/cordis.patch.yml](module/dsh/profile/cordis.patch.yml)
+  plus the local plugin rows generated from [module/dsh/bundles](module/dsh/bundles).
+- `~/.dsh-tui/settings.json` comes from the declarative `tuiSettings` in
+  [module/dsh/default.nix](module/dsh/default.nix).
+- `~/.dsh/AGENTS.md` comes from [module/common/AGENTS.md](module/common/AGENTS.md)
+  (the user-global soul/agent instructions for both DSH profiles).
+
+The activation script clobbers those live files on every switch, removes the
+old local plugin bundle entries from the profile, and deletes their local
+`~/.dsh/bundles` copies. Edit the repository files; runtime changes to the
+managed files are overwritten on the next rebuild. The provider patch references
 `FIREWORKS_API_KEY` by name, and the Vault helper supplies its value at runtime.
+Third-party profile plugins remain in the profile's `package.json` and are
+updated by the DSH/TUI tooling.
+
+`dsh-tui-incognito` is the same TUI profile without the OpenViking bundle and
+its status field. Each launch gets a fresh temporary `DSH_TUI_SESSION_ROOT`
+that the launcher removes on exit, so no DSH session transcripts are kept in
+`~/.dsh/sessions`. The shared `~/.dsh-tui` data dir is not ephemeral, though:
+prompt history, session-list metadata, `last-run.json`, and usage/effect
+ledgers still persist after an incognito launch.

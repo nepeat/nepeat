@@ -1,0 +1,4 @@
+# Insert the Fireworks Nexus footer-field plugin into the dsh-TUI profile.
+- insert:
+    - id: nexus-status
+      name: 'dsh-tui-nexus-status'

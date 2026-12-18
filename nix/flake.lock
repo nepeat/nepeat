@@ -672,6 +672,10 @@
         "lix": "lix",
         "lix-module": "lix-module",
         "llm-agents": "llm-agents",
+        "llm-agents-nixpkgs": [
+          "llm-agents",
+          "nixpkgs"
+        ],
         "nix-index-database": "nix-index-database",
         "nix-rosetta-builder": "nix-rosetta-builder",
         "nixos-hardware": "nixos-hardware",

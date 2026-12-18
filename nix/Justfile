@@ -149,20 +149,28 @@ switch machine_name="":
     # Build the system
     nix build --out-link "$result" -vL --max-jobs 2 --cores 24 --always-allow-substitutes --log-format internal-json "path:$PWD#$ATTR" 2>&1 | nix run 'nixpkgs#nix-output-monitor' -- --json
 
-    # Apply the update using the rebuild tool from PATH, falling back to the
-    # one in the freshly built result (darwin-rebuild lives in the system
-    # closure; nixos-rebuild only does when it's in systemPackages).
-    if command -v "$REBUILD" &> /dev/null; then
-        echo "Using $REBUILD from PATH"
-        REBUILD=$(command -v "$REBUILD")
-    else
-        echo "Using $REBUILD from built result"
-        REBUILD="$result/sw/bin/$REBUILD"
-    fi
-
     if [ "$(uname -s)" = Darwin ]; then
-        sudo "$REBUILD" switch --flake "path:$PWD#$MACHINE" -vL
+        system=$(readlink -f "$result")
+        nix_env=$(command -v nix-env || echo "$system/sw/bin/nix-env")
+        # `darwin-rebuild switch --flake` evaluates the flake a second time as
+        # root, without our eval cache. Update the system profile and activate
+        # the exact closure we just built instead.
+        sudo -H env PATH="$PATH" NIX_REMOTE="${NIX_REMOTE:-daemon}" \
+            "$nix_env" -p /nix/var/nix/profiles/system --set "$system"
+        sudo -H env PATH="$PATH" NIX_REMOTE="${NIX_REMOTE:-daemon}" \
+            "$system/activate"
     else
+        # Apply the update using the rebuild tool from PATH, falling back to
+        # the one in the freshly built result (nixos-rebuild only lives there
+        # when it's in systemPackages).
+        if command -v "$REBUILD" &> /dev/null; then
+            echo "Using $REBUILD from PATH"
+            REBUILD=$(command -v "$REBUILD")
+        else
+            echo "Using $REBUILD from built result"
+            REBUILD="$result/sw/bin/$REBUILD"
+        fi
+
         # Activate exactly what we built as the invoking user. Root needn't
         # evaluate the flake again with a different HOME or Git/SSH config.
         # Skip nixos-rebuild's self-rebuild, which otherwise evaluates the

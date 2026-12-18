@@ -14,10 +14,10 @@
 # it like a password. For the phone, stop the unit and run
 # `orca serve --pairing-address $(tailscale ip -4) --mobile-pairing` by hand
 # once to get the QR code.
-{ inputs, lib, pkgs, ... }:
+{ inputs, lib, pkgs, llmAgents, ... }:
 
 let
-  orca = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.orca;
+  orca = llmAgents.${pkgs.stdenv.hostPlatform.system}.orca;
   port = 6768;
 in
 {

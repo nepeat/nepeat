@@ -1,0 +1,7 @@
+# Insert the quota-retry plugin into the profile. It does nothing until a
+# provider is configured (providers: {}); nix/module/dsh/default.nix enables it per route.
+- insert:
+    - id: quota-retry
+      name: 'dsh-quota-retry'
+      config:
+        providers: {}

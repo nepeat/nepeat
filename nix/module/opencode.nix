@@ -1,8 +1,8 @@
-{ pkgs, inputs, lib, isStandalone, ... }:
+{ pkgs, inputs, lib, isStandalone, llmAgents, ... }:
 let
   commonPrompt = builtins.readFile ./common/AGENTS.md + builtins.readFile ./common/reasoning-cat-soul.md;
 
-  opencodePkg = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.opencode;
+  opencodePkg = llmAgents.${pkgs.stdenv.hostPlatform.system}.opencode;
 
   opencodeHomeConfig = {
     home.packages = [ opencodePkg ];

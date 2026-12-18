@@ -1,6 +1,5 @@
 { config, pkgs, lib, inputs, isStandalone, ... }:
 let
-  openviking = inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.openviking;
   setupOpenvikingConfig = pkgs.writeShellApplication {
     name = "setup-openviking-config";
     runtimeInputs = with pkgs; [
@@ -15,7 +14,9 @@ let
   openvikingHomeConfig = {
     home.packages = [
       setupOpenvikingConfig
-      (if !isStandalone && config.programs.openviking.cliOnly then openviking.ovCli else openviking)
+      (if !isStandalone && config.programs.openviking.cliOnly
+      then pkgs.openviking.ovCli
+      else pkgs.openviking)
     ];
   };
 in

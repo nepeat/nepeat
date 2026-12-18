@@ -1,0 +1,31 @@
+#!/bin/sh
+runtime="$HOME/.local/share/dsh-runtime"
+node_bin="$runtime/node_modules/node-bin-darwin-arm64/bin"
+dsh_home="${DSH_HOME:-$HOME/.dsh}"
+profile="$dsh_home/profiles/dsh-tui-incognito"
+launcher="$profile/node_modules/@deepseek-harness-tui/dsh-tui/bin/dsh-tui.js"
+
+export DSH_TUI_UPDATE_LAUNCHER=0
+case "${1:-}" in
+  update)
+    exec "$(dirname "$0")/dsh-tui" update
+    ;;
+  doctor|safe|version|help|--version|-v|--help|-h)
+    export PATH="$node_bin:$runtime/engine/bin:$PATH"
+    exec "$node_bin/node" "$launcher" "$@"
+    ;;
+esac
+
+session_root="$(mktemp -d "${TMPDIR:-/tmp}/dsh-tui-incognito.XXXXXX")"
+cleanup() { rm -rf "$session_root"; }
+trap cleanup EXIT INT TERM
+export DSH_TUI_SESSION_ROOT="$session_root"
+
+desktop_patch="$dsh_home/profiles/dsh-tui/desktop-launch.yml"
+if [ -f "$desktop_patch" ]; then
+  "$(dirname "$0")/dsh" --profile dsh-tui-incognito --patch "$desktop_patch" "$@"
+else
+  "$(dirname "$0")/dsh" --profile dsh-tui-incognito "$@"
+fi
+status=$?
+exit "$status"
