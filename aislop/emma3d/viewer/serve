@@ -7,7 +7,8 @@ import argparse, json, functools, http.server, os, sys, urllib.parse
 
 root = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..'))
 ap = argparse.ArgumentParser()
-ap.add_argument('ply', nargs='?', default='data/out/asset_v4/final/models.json')   # v4 rigged GLB first, v3.2 second
+manifests = [os.path.join(root, 'data/out', version, 'final/models.json') for version in ('asset_v7', 'asset_v6', 'asset_v5', 'asset_v4')]
+ap.add_argument('ply', nargs='?', default=next((p for p in manifests if os.path.isfile(p)), manifests[-1]))
 ap.add_argument('--port', type=int, default=8765)
 ap.add_argument('--up', default='-y', help="which file axis points up (default -y: 3DGS/COLMAP/TRELLIS-saved files; y for y-up files)")
 a = ap.parse_args()

@@ -2,13 +2,15 @@
 // URL params: manifest=<models.json url> | src=<.ply url>, m=<start index>, up=y|-y|z|-z (file's up axis, default -y: 3DGS/TRELLIS files are y-down) az= el= (degrees) dist= (x radius) spin=1 light=1 shot=1
 import * as pc from '../data/viewer-vendor/playcanvas.min.mjs';
 
+import { walkStage } from './walk.js';
+
 const q = new URLSearchParams(location.search);
 const msg = document.getElementById('msg');
 const canvas = document.getElementById('c');
 const src = q.get('src') || '/data/out/final/emma.ply';
 
 const app = new pc.Application(canvas, {
-  graphicsDeviceOptions: { antialias: false, alpha: false, preserveDrawingBuffer: true },
+  graphicsDeviceOptions: { antialias: true, alpha: false, preserveDrawingBuffer: true },
 });
 app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
 app.setCanvasResolution(pc.RESOLUTION_AUTO);
@@ -21,11 +23,11 @@ cam.addComponent('camera', { clearColor: new pc.Color(0.106, 0.106, 0.122), fov:
   // mapping the splat colours pass through unchanged (checked against gsplat, research/refine-results.md).
   gammaCorrection: pc.GAMMA_SRGB, toneMapping: pc.TONEMAP_NONE });
 app.root.addChild(cam);
-// meshes (GLB): ambient + one soft key that follows the camera; 0.4 + 0.6 keeps white fur at <= 1.0. Splats are unlit.
-app.scene.ambientLight = new pc.Color(0.4, 0.4, 0.4);
+// meshes (GLB): ambient + one soft key that follows the camera; fill the shadow side of the coat. Splats are unlit.
+app.scene.ambientLight = new pc.Color(0.59, 0.59, 0.59);
 const key = new pc.Entity('key');
 key.addComponent('light', { type: 'directional', color: new pc.Color(1, 1, 1), intensity: 0.6, castShadows: false });
-key.setLocalEulerAngles(-35, 25, 0);   // looks along the camera's -Z, from upper left
+key.setLocalEulerAngles(54, -25, 0);   // directional light travels along its local -Y
 cam.addChild(key);
 
 // rotate the file's up axis onto +Y (PlayCanvas is y-up)
@@ -99,11 +101,11 @@ async function loadList() {
   const url = new URL(q.get('manifest'), location.href);
   const list = await (await fetch(url)).json();
   return (list.models ?? list).map(m => typeof m === 'string' ? { file: m } : m)
-    .map(m => ({ label: m.label ?? m.file.split('/').pop().replace(/\.(ply|glb)$/, ''), note: m.note ?? '', file: new URL(m.file, url).pathname }));
+    .map(m => ({ clip: m.clip, label: m.label ?? m.file.split('/').pop().replace(/\.(ply|glb)$/, ''), note: m.note ?? '', file: new URL(m.file, url).pathname }));
 }
 
 const isGlb = m => /\.glb$/i.test(m.file);
-const DEFAULTS = { ply: { az: DEFAULT_AZ, el: DEFAULT_EL }, glb: { az: 35, el: 30 } };  // glb: three-quarter front, her face visible
+const DEFAULTS = { ply: { az: DEFAULT_AZ, el: DEFAULT_EL }, glb: { az: 54, el: 10 } };  // leave the tail and all four legs in view
 const clipBar = document.getElementById('clips');
 
 // ---- GLB: skinned mesh + named animation clips (single-frame clips are poses, longer ones loop) ----
@@ -115,7 +117,7 @@ function glbBounds(ent) {
   }
   return { c: box.center.clone(), radius: Math.max(box.halfExtents.length() * 1.3, 1e-3) };  // x1.3: the rest-pose box is smaller than e.g. the alert pose (raised tail)
 }
-function setupClips(ent, container) {
+function setupClips(ent, container, initialClip) {
   const rest = [];
   ent.forEach(n => rest.push([n, n.getLocalPosition().clone(), n.getLocalRotation().clone(), n.getLocalScale().clone()]));
   ent.addComponent('anim', { activate: true });
@@ -128,8 +130,14 @@ function setupClips(ent, container) {
     b.onclick = () => { [...clipBar.children].forEach(c => c.classList.toggle('on', c === b)); fn(); window.__clip = label; };
     clipBar.appendChild(b); return b;
   };
-  mk('rest', stop).click();
-  for (const a of container.resource.animations) mk(a.resource.name || a.name, () => play(a));
+  const restButton = mk('rest', stop);
+  let initial = restButton;
+  for (const a of container.resource.animations) {
+    const name = a.resource.name || a.name;
+    const button = mk(name, () => play(a));
+    if (name === initialClip) initial = button;
+  }
+  initial.click();
 }
 
 // load model i lazily, swap it in (camera, background, spin untouched), then unload the previous one
@@ -161,7 +169,8 @@ async function select(i) {
     const bb = glb ? glbBounds(ent) : (() => { const x = asset.resource.aabb ?? asset.resource.gsplatData?.calcAabb?.(new pc.BoundingBox()); return { c: x.center.clone(), radius: Math.max(x.halfExtents.length(), 1e-3) }; })();
     frames_[kind] = bb;
     if (!frame) {                                          // very first model: initial camera
-      Object.assign(view, { dist: bb.radius * 2.6, tx: 0, ty: 0, tz: 0, ...DEFAULTS[kind] });
+      Object.assign(view, { dist: bb.radius * (glb ? 2.45 : 2.6), tx: 0, ty: 0, tz: 0, ...DEFAULTS[kind] });
+      if (glb && ent.findByName('blade.L')) Object.assign(view, { az: -53, el: 10, dist: bb.radius * 2.22 });
       view.radius = bb.radius; home = { ...view };
       if (q.has('az')) view.az = +q.get('az');
       if (q.has('el')) view.el = +q.get('el');
@@ -172,10 +181,11 @@ async function select(i) {
   if (frame && frame !== fr) { const s = fr.radius / view.radius; view.dist *= s; view.tx *= s; view.ty *= s; view.tz *= s; view.radius = fr.radius; if (home) home.dist *= s; }
   frame = fr;
   ent.setLocalPosition(-frame.c.x, -frame.c.y, -frame.c.z);
-  if (cur) { cur.ent.destroy(); drop(cur.asset); }
+  if (cur) { cur.releaseStage?.(); cur.ent.destroy(); drop(cur.asset); }
   cur = { ent, asset };
   clipBar.replaceChildren();
-  if (glb) setupClips(ent, asset);
+  if (glb) setupClips(ent, asset, q.get('clip') || m.clip);
+  if (glb && ent.findByName('blade.L')) cur.releaseStage = walkStage(app, ent, frame.c);
   const n = glb ? 'GLB, ' + asset.resource.animations.length + ' clips' : (asset.resource.numSplats ?? asset.resource.gsplatData?.numSplats ?? '?') + ' splats, SH bands ' + (asset.resource.gsplatData?.shBands ?? asset.resource.shBands ?? '?');
   say(m.label + ': ' + n + ' (' + (i + 1) + '/' + models.length + ') - drag: orbit, right-drag: pan, wheel: zoom, arrows/1-9: model');
   const u = new URL(location.href); u.searchParams.set('m', i); history.replaceState(null, '', u);

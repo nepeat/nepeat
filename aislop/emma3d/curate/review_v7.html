@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>emma · v7</title>
+<style>
+* {box-sizing:border-box}
+body {background:#17191c;color:#f8f4ed;font:16px/1.45 system-ui,sans-serif;margin:0 auto;padding:3vh 3vw;max-width:1500px}
+header,nav,footer,#transport {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+header,footer {justify-content:space-between}
+h1 {margin:0;font-size:1.55rem;font-weight:600;letter-spacing:-.03em}
+small,footer,p,output {font-size:.9rem;color:#bdc2c4}
+p {margin:.85rem 0}
+button,a {border:1px solid #45494b;background:#222528;color:inherit;font:inherit;padding:.42rem .85rem;border-radius:1.1rem;cursor:pointer;text-decoration:none}
+nav {margin:1.2rem 0 .8rem}
+button:hover,a:hover,button:focus-visible,a:focus-visible {border-color:#edc597}
+button[aria-pressed=true] {background:#f2d3ae;color:#2a211b;border-color:#f2d3ae}
+main {background:#101112;border-radius:12px;overflow:hidden}
+img,video {display:block;width:100%;object-fit:contain;max-height:65vh}
+img {height:auto}
+img.tall {max-height:none;max-width:1052px;margin:auto}
+#transport {padding:.85rem 1rem;background:#222528}
+#transport button {background:#17191c}
+input {flex:1;accent-color:#efc48e;min-width:110px}
+output {font-variant-numeric:tabular-nums}
+[hidden] {display:none!important}
+footer {border-top:1px solid #404245;padding:1.05rem 0;margin-top:1.4rem}
+footer a {display:inline-block;margin:.15rem}
+</style>
+<header><h1>emma &nbsp; <small>v7</small></h1><small>private review · local files only</small></header>
+<nav aria-label="views">
+<button data-file="entry_vs_v7.mp4">camera + model</button>
+<button data-file="emma_v7_walk.mp4">walk</button>
+<button data-file="steps.jpg">paw placement</button>
+<button data-file="face_comparison.jpg">face</button>
+<button data-file="emma_v7_hero.png">portrait</button>
+<button data-file="emma_v7_right.png">right</button>
+<button data-file="emma_v7_side.png">left</button>
+</nav>
+<main>
+<video muted loop playsinline src="renders/entry_vs_v7.mp4"></video>
+<img hidden alt="">
+<div id="transport">
+<button id="play">play</button>
+<button id="previous" aria-label="previous frame">−1</button>
+<button id="next" aria-label="next frame">+1</button>
+<input type="range" min="0" max="161" value="0" step="1" aria-label="frame">
+<output>000 / 161</output>
+</div>
+</main>
+<p id="note"></p>
+<footer><span>30 fps · use ← and → to step through the video</span>
+<div><a href="final/emma_v7.blend" download>blender · full coat</a>
+<a href="final/emma_rigged_v7.glb" download>animated glb</a></div></footer>
+<script>
+const find = selector => document.querySelector(selector);
+const video = find('video'), still = find('img'), range = find('input');
+const buttons = [...document.querySelectorAll('nav button')];
+const captions = [
+  'front entry frames 352–405 beside the travelling model. the first pass plays at normal speed, then repeats at half speed.',
+  'two strides across a fixed floor. the camera follows her for three repeats.',
+  'the camera and the model at four corresponding frames. the overhead angle is approximate.',
+  'gallery photo img_5805 beside the model. the eyes and jaw are the main remaining differences.',
+  'idle pose with her head turned toward the camera.',
+  'dark saddle and white shoulder on her right side.',
+  'ginger patches and the diagonal dark stripe on her left side.'
+];
+function show(i) {
+  video.pause();
+  buttons.forEach((b,j) => b.setAttribute('aria-pressed',String(i===j)));
+  const file = 'renders/' + buttons[i].dataset.file;
+  const motion = file.endsWith('.mp4');
+  video.hidden = find('#transport').hidden = !motion;
+  still.hidden = motion;
+  if (motion) {
+    video.src = file;
+    video.play().catch(() => {});
+  } else {
+    still.src = file;
+    still.alt = captions[i];
+    still.classList.toggle('tall',i===2);
+  }
+  find('#note').textContent = captions[i];
+}
+function display(f) {
+  range.value = f;
+  find('output').textContent = String(f).padStart(3,'0') + ' / 161';
+}
+function seek(f) {
+  video.pause();
+  f=(f+162)%162;
+  video.currentTime = (f+.25)/30;
+  display(f);
+}
+buttons.forEach((b,i) => b.onclick=() => show(i));
+find('#play').onclick = () => video.paused ? video.play() : video.pause();
+video.onplay = () => { find('#play').textContent='pause'; };
+video.onpause = () => { find('#play').textContent='play'; };
+video.ontimeupdate = () => display(Math.min(161,Math.floor(video.currentTime*30)));
+find('#previous').onclick = () => seek(+range.value-1);
+find('#next').onclick = () => seek(+range.value+1);
+range.oninput = () => seek(+range.value);
+document.onkeydown = event => {
+  if (video.hidden || !['ArrowRight','ArrowLeft'].includes(event.key)) return;
+  event.preventDefault();
+  seek(+range.value + (event.key==='ArrowRight'?1:-1));
+};
+show(0);
+</script>
+</html>
