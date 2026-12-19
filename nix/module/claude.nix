@@ -10,6 +10,14 @@ let
     # Opt into Code Mode (the REPL-driven tool surface) everywhere.
     home.sessionVariables.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1";
 
+    # WebSearch is capped at 200 calls per session by default, shared between
+    # the main conversation and every subagent, refilling at ~100/hour; a
+    # parallel research fan-out burns through that in minutes.  The cap takes
+    # any positive whole number but cannot be turned off.  (WebFetch has no
+    # call-count cap.)  https://code.claude.com/docs/en/env-vars
+    home.sessionVariables.CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION = "5000";
+    home.sessionVariables.CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR = "2000";
+
     home.file.".claude/output-styles/feral-catgirl.md".text = ''
       ---
       name: feral catgirl

@@ -227,7 +227,9 @@ alias tfa="tofu apply"
 alias pip="uv pip"
 
 ## slop machine
-alias yoloclaude="claude --dangerously-skip-permissions"
+# Pin the WebSearch cap onto the alias itself, so it holds even in a shell
+# that predates the home-manager session variables (see nix/module/claude.nix).
+alias yoloclaude="CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION=5000 CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR=2000 claude --dangerously-skip-permissions"
 alias yoloagy="agy --dangerously-skip-permissions"
 
 # include internal profile
