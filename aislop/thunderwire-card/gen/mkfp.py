@@ -41,6 +41,8 @@ def smd(num, shape, x, y, w, h, mask=None, paste=True, extra=()):
         p.append(["roundrect_rratio", 0.25])
     if mask is not None:
         p.append(["solder_mask_margin", mask])
+    if paste and paste is not True:
+        p.append(["solder_paste_margin_ratio", round((paste ** 0.5 - 1) / 2, 3)])       # share of the pad's area
     p += list(extra)
     return p
 
@@ -64,15 +66,15 @@ def asm2464pd():
             top_row = (row == "A" and col not in (1, 21))
             bot_row = (row == "AA" and col != 21 and col != 1)
             if left_col or right_col:
-                fp.append(smd(n, "oval", x, y, 0.33, 0.18, mask=0.03))
+                fp.append(smd(n, "oval", x, y, 0.33, 0.18, mask=0))
             elif top_row or bot_row:
-                fp.append(smd(n, "oval", x, y, 0.18, 0.33, mask=0.03))
+                fp.append(smd(n, "oval", x, y, 0.18, 0.33, mask=0))
             else:
-                fp.append(smd(n, "circle", x, y, 0.18, 0.18, mask=0.03))
+                fp.append(smd(n, "circle", x, y, 0.18, 0.18, mask=0))
         elif ring == 2:
-            fp.append(smd(n, "circle", x, y, 0.18, 0.18, mask=0.03))
+            fp.append(smd(n, "circle", x, y, 0.18, 0.18, mask=0))
         else:
-            fp.append(smd(n, "circle", x, y, 0.2, 0.2, mask=0.03))
+            fp.append(smd(n, "circle", x, y, 0.2, 0.2, mask=0))
     h = 5.0
     fp += [rect(-h, -h, h, h, "F.Fab", FAB), rect(-h - 0.25, -h - 0.25, h + 0.25, h + 0.25, "F.CrtYd", CRT)]
     c = h + 0.11
@@ -95,7 +97,7 @@ def fw643e():
                 "Pitch inferred from the body size, lands 0.23 mm copper-defined: check against a real part before ordering boards",
                 "BGA 127 FW643E 1394b", ref_y=-4.6, val_y=4.6)
     for b in load_balls("fw643e_balls.json"):
-        fp.append(smd(b["ball"], "circle", b["x"], b["y"], 0.23, 0.23, mask=0.03))
+        fp.append(smd(b["ball"], "circle", b["x"], b["y"], 0.23, 0.23, mask=0))
     h = 3.5
     fp += [rect(-h, -h, h, h, "F.Fab", FAB), rect(-h - 0.15, -h - 0.15, h + 0.15, h + 0.15, "F.CrtYd", CRT)]
     c = h + 0.11
@@ -141,7 +143,6 @@ def fw800():
     front = FW_OVERHANG
     fp += [rect(-5.55, back + 1.25, 5.55, front, "F.Fab", FAB),
            rect(-6.6, yp - 1.5, 6.6, front + 0.25, "F.CrtYd", CRT),
-           line(-5.67, back + 2.1, -5.67, yp + 0.6, "F.SilkS", SILK), line(5.67, back + 2.1, 5.67, yp + 0.6, "F.SilkS", SILK),
            line(-5.67, yp + 5.2, -5.67, -0.3, "F.SilkS", SILK), line(5.67, yp + 5.2, 5.67, -0.3, "F.SilkS", SILK),
            line(-6.5, 0, 6.5, 0, "Dwgs.User", FAB),
            ["fp_text", "user", Q("PCB edge"), ["at", 0, 0.9, 0], ["layer", Q("Dwgs.User")],
@@ -193,11 +194,12 @@ def usbc_plug():
         return [[x[0]] + [Q(str(l).strip('"').replace("F.", "B.")) for l in x[1:]] if isinstance(x, list) and x[0] == "layers" else x for x in p]
 
     for i in range(12):
-        fp.append(smd(f"A{i + 1}", "rect", -2.75 + 0.5 * i, PLUG_PAD_Y, 0.38, 1.0))
+        # (no paste on any of the plug's lands: it goes on last, by hand, and printed bumps would keep it off the tongue)
+        fp.append(smd(f"A{i + 1}", "rect", -2.75 + 0.5 * i, PLUG_PAD_Y, 0.38, 1.0, paste=False))
         if 12 - i not in (6, 7):
-            fp.append(back(smd(f"B{12 - i}", "rect", -2.75 + 0.5 * i, PLUG_PAD_Y, 0.38, 1.0)))
-    fp.append(smd("SH", "rect", -3.42, 0.88, 0.7, 1.15))
-    fp.append(back(smd("SH", "rect", 3.42, 0.88, 0.7, 1.15)))
+            fp.append(back(smd(f"B{12 - i}", "rect", -2.75 + 0.5 * i, PLUG_PAD_Y, 0.38, 1.0, paste=False)))
+    fp.append(smd("SH", "rect", -3.42, 0.88, 0.7, 1.15, paste=False))
+    fp.append(back(smd("SH", "rect", 3.42, 0.88, 0.7, 1.15, paste=False)))
     # Four lands on the board's two ears, beside the plug's shell on both faces: Framework's template has
     # them (as test points, 1.5 mm square, 5.7 mm either side of the centre line and 1 mm towards the plug)
     # "for manual soldering for additional strength".  The plug has no board lock of its own, and every
@@ -227,7 +229,7 @@ def husb332():
         y = -0.65 + 0.65 * i
         fp.append(smd(str(i + 1), "roundrect", -0.875, y, 0.55, 0.30))
         fp.append(smd(str(6 - i), "roundrect", 0.875, y, 0.55, 0.30))
-    fp.append(smd("7", "rect", 0, 0, 0.5, 1.0))
+    fp.append(smd("7", "rect", 0, 0, 0.5, 1.0, paste=0.6))
     fp += [rect(-1.0, -1.0, 1.0, 1.0, "F.Fab", FAB), rect(-1.4, -1.25, 1.4, 1.25, "F.CrtYd", CRT),
            line(-1.0, -1.11, 1.0, -1.11, "F.SilkS", SILK), line(-1.0, 1.11, 1.0, 1.11, "F.SilkS", SILK)]
     fp.append(circle(-1.35, -1.0, 0.08, "F.SilkS", ["stroke", ["width", 0.16], ["type", "solid"]]))

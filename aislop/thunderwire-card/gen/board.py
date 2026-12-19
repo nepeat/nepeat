@@ -78,8 +78,13 @@ class Board:
         lib, name = part.footprint.split(":")
         fp_name = name
         fp.SetFPID(pcbnew.LIB_ID(lib, name))
+        if "_0201_" in name:
+            self._slim_0201(fp)
         if "_0201_" in name or "_0402_" in name or "DPY0002A" in name:
             self._tight_courtyard(fp)
+            self._silk_to_fab(fp)
+        if name.startswith("TestPoint_"):
+            self._silk_to_fab(fp)                   # its ring would cross the name under it
         fp.SetReference(ref)
         fp.SetValue(part.value)
         self.b.Add(fp)                      # must have a parent board before Flip()
@@ -107,6 +112,11 @@ class Board:
                 pad.SetNet(self.nets[name])
         if part.dnp:
             fp.SetDNP(True)
+            for pad in fp.Pads():                   # an option that stays empty gets no solder paste
+                ls = pad.GetLayerSet()
+                for l in (pcbnew.F_Paste, pcbnew.B_Paste):
+                    ls.RemoveLayer(l)
+                pad.SetLayerSet(ls)
         u = self.uuids.get(ref)
         if u:
             fp.SetPath(pcbnew.KIID_PATH(f"/{u[0]}/{u[1]}"))
@@ -134,6 +144,21 @@ class Board:
             fp.Models().push_back(m)
         self.fps[ref] = fp
         return fp
+
+    @staticmethod
+    def _slim_0201(fp):
+        """0201 lands 0.35 mm wide instead of the library's 0.40 (the part is 0.30): 0.15 mm between the lands
+        of two parts side by side on the 0.5 mm pitch of the lanes, which is the fab's minimum."""
+        for p in fp.Pads():
+            w, h = pcbnew.ToMM(p.GetSize(pcbnew.F_Cu).x), pcbnew.ToMM(p.GetSize(pcbnew.F_Cu).y)
+            p.SetSize(pcbnew.F_Cu, V(w, min(h, 0.35 if p.GetNumber() else 0.32)))     # (no number: paste aperture)
+
+    @staticmethod
+    def _silk_to_fab(fp):
+        """The two short lines beside a chip part say nothing and end up on the neighbours' lands."""
+        for g in fp.GraphicalItems():
+            if g.GetLayer() == pcbnew.F_SilkS:
+                g.SetLayer(pcbnew.F_Fab)
 
     @staticmethod
     def _tight_courtyard(fp):
@@ -200,7 +225,7 @@ class Board:
             t.SetLocked(lock)
             self.b.Add(t)
 
-    def via(self, net, x, y, dia=0.4, drill=0.2, lock=True):
+    def via(self, net, x, y, dia=0.45, drill=0.2, lock=True):
         v = pcbnew.PCB_VIA(self.b)
         v.SetPosition(V(x, y))
         v.SetViaType(pcbnew.VIATYPE_THROUGH)
@@ -309,12 +334,12 @@ class Board:
         self.seg(r, 0, w - r, 0); self.seg(w, r, w, h - r); self.seg(w - r, h, r, h); self.seg(0, h - r, 0, r)
         self.arc(r, r, r, 180, 270); self.arc(w - r, r, r, 270, 360); self.arc(w - r, h - r, r, 0, 90); self.arc(r, h - r, r, 90, 180)
 
-    def text(self, s, x, y, size=1.0, layer=pcbnew.F_SilkS, rot=0, thick=None, mirror=False):
+    def text(self, s, x, y, size=1.0, layer=pcbnew.F_SilkS, rot=0, thick=None, mirror=False, width=None):
         t = pcbnew.PCB_TEXT(self.b)
         t.SetText(s)
         t.SetPosition(V(x, y))
         t.SetLayer(layer)
-        t.SetTextSize(pcbnew.VECTOR2I(MM(size), MM(size)))
+        t.SetTextSize(pcbnew.VECTOR2I(MM(width or size), MM(size)))
         t.SetTextThickness(MM(thick or size * 0.15))
         t.SetTextAngleDegrees(rot)
         if mirror:

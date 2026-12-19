@@ -2962,6 +2962,13 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "LCSC" "C134082"
+			(at 66.04 104.14 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "A1" (uuid "3f663935-d050-5131-9b25-ac882db69716"))
 		(pin "A2" (uuid "2bbca866-06e4-5c74-8e76-6d280f093ba7"))
 		(pin "A3" (uuid "82ca2b2e-97d4-5ff3-b9e0-bcfa240bd679"))
@@ -3418,6 +3425,13 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "LCSC" "C962978"
+			(at 165.1 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "d5a75b3c-609b-59cb-8c76-8eb0789628e0"))
 		(pin "2" (uuid "c0b8fdda-79ea-5bb2-82ef-853b260cf297"))
 		(pin "3" (uuid "d3f642ab-deaa-5d59-bcaf-9e8d5b60b83c"))
@@ -3834,6 +3848,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL05B104KB5NNNC"
+			(at 200.66 111.76 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 200.66 111.76 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C960916"
+			(at 200.66 111.76 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "at the marker's supply pin (well under the 10 uF a cable may put on VCONN)"
 			(at 200.66 111.76 0)
 			(hide yes)
@@ -4136,6 +4171,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "TCC0201X5R224K6R3ZT"
+			(at 236.22 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "CCTC"
+			(at 236.22 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C5142561"
+			(at 236.22 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "USB4 TX AC coupling"
 			(at 236.22 50.8 0)
 			(hide yes)
@@ -4233,7 +4289,28 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "MLCC 330 nF 6.3 V X5R 0201"
+		(property "Description" "MLCC 330 nF 25 V X5R 10% 0201"
+			(at 248.92 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "GRM033R61E334KE15D"
+			(at 248.92 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Murata"
+			(at 248.92 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C723889"
 			(at 248.92 50.8 0)
 			(hide yes)
 			(effects
@@ -4344,6 +4421,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "TCC0201X5R224K6R3ZT"
+			(at 261.62 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "CCTC"
+			(at 261.62 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C5142561"
+			(at 261.62 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "USB4 TX AC coupling"
 			(at 261.62 50.8 0)
 			(hide yes)
@@ -4441,7 +4539,28 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "MLCC 330 nF 6.3 V X5R 0201"
+		(property "Description" "MLCC 330 nF 25 V X5R 10% 0201"
+			(at 274.32 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "GRM033R61E334KE15D"
+			(at 274.32 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Murata"
+			(at 274.32 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C723889"
 			(at 274.32 50.8 0)
 			(hide yes)
 			(effects
@@ -4552,6 +4671,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "TCC0201X5R224K6R3ZT"
+			(at 287.02 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "CCTC"
+			(at 287.02 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C5142561"
+			(at 287.02 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "USB4 TX AC coupling"
 			(at 287.02 50.8 0)
 			(hide yes)
@@ -4649,7 +4789,28 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "MLCC 330 nF 6.3 V X5R 0201"
+		(property "Description" "MLCC 330 nF 25 V X5R 10% 0201"
+			(at 299.72 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "GRM033R61E334KE15D"
+			(at 299.72 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Murata"
+			(at 299.72 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C723889"
 			(at 299.72 50.8 0)
 			(hide yes)
 			(effects
@@ -4760,6 +4921,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "TCC0201X5R224K6R3ZT"
+			(at 312.42 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "CCTC"
+			(at 312.42 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C5142561"
+			(at 312.42 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "USB4 TX AC coupling"
 			(at 312.42 50.8 0)
 			(hide yes)
@@ -4857,7 +5039,28 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "MLCC 330 nF 6.3 V X5R 0201"
+		(property "Description" "MLCC 330 nF 25 V X5R 10% 0201"
+			(at 325.12 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "GRM033R61E334KE15D"
+			(at 325.12 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Murata"
+			(at 325.12 50.8 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C723889"
 			(at 325.12 50.8 0)
 			(hide yes)
 			(effects
@@ -4971,6 +5174,27 @@
 			)
 		)
 		(property "Description" "Resistor 220 kohm 1% 0201"
+			(at 236.22 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "RC0201FR-07220KL"
+			(at 236.22 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 236.22 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C142020"
 			(at 236.22 96.52 0)
 			(hide yes)
 			(effects
@@ -5104,6 +5328,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "RC0201FR-07220KL"
+			(at 248.92 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 248.92 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C142020"
+			(at 248.92 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "a62d1c44-46ce-57ea-8ec4-2cf62e564fe6"))
 		(pin "2" (uuid "cb468d40-d271-5522-8570-bf465a8c9379"))
 		(instances
@@ -5225,6 +5470,27 @@
 			)
 		)
 		(property "Description" "Resistor 220 kohm 1% 0201"
+			(at 261.62 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "RC0201FR-07220KL"
+			(at 261.62 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 261.62 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C142020"
 			(at 261.62 96.52 0)
 			(hide yes)
 			(effects
@@ -5358,6 +5624,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "RC0201FR-07220KL"
+			(at 274.32 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 274.32 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C142020"
+			(at 274.32 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "78a6d3fa-c463-5a9c-be9c-9eba7ac93074"))
 		(pin "2" (uuid "4ce70afd-5257-5f44-9160-45bcff04435b"))
 		(instances
@@ -5479,6 +5766,27 @@
 			)
 		)
 		(property "Description" "Resistor 220 kohm 1% 0201"
+			(at 287.02 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "RC0201FR-07220KL"
+			(at 287.02 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 287.02 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C142020"
 			(at 287.02 96.52 0)
 			(hide yes)
 			(effects
@@ -5612,6 +5920,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "RC0201FR-07220KL"
+			(at 299.72 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 299.72 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C142020"
+			(at 299.72 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "c081b473-4be3-5020-a845-0784a8fb330e"))
 		(pin "2" (uuid "7efa87e0-8080-5b42-87c8-45f6d7af123b"))
 		(instances
@@ -5739,6 +6068,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "RC0201FR-07220KL"
+			(at 312.42 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 312.42 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C142020"
+			(at 312.42 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "38756588-4191-5286-9272-5a9a9789f4e9"))
 		(pin "2" (uuid "4e235477-ddaf-5efb-a4e6-e679676dfd1a"))
 		(instances
@@ -5860,6 +6210,27 @@
 			)
 		)
 		(property "Description" "Resistor 220 kohm 1% 0201"
+			(at 325.12 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "RC0201FR-07220KL"
+			(at 325.12 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 325.12 96.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C142020"
 			(at 325.12 96.52 0)
 			(hide yes)
 			(effects
@@ -5995,14 +6366,14 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "ESD diode 0.18 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
+		(property "Description" "ESD diode 0.2 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
 			(at 238.76 137.16 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "TPD1E01B04DPYR"
+		(property "MPN" "TPD1E01B04DPYRQ1"
 			(at 238.76 137.16 0)
 			(hide yes)
 			(effects
@@ -6010,6 +6381,13 @@
 			)
 		)
 		(property "Manufacturer" "Texas Instruments"
+			(at 238.76 137.16 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C3705129"
 			(at 238.76 137.16 0)
 			(hide yes)
 			(effects
@@ -6106,14 +6484,14 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "ESD diode 0.18 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
+		(property "Description" "ESD diode 0.2 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
 			(at 259.08 137.16 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "TPD1E01B04DPYR"
+		(property "MPN" "TPD1E01B04DPYRQ1"
 			(at 259.08 137.16 0)
 			(hide yes)
 			(effects
@@ -6121,6 +6499,13 @@
 			)
 		)
 		(property "Manufacturer" "Texas Instruments"
+			(at 259.08 137.16 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C3705129"
 			(at 259.08 137.16 0)
 			(hide yes)
 			(effects
@@ -6217,14 +6602,14 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "ESD diode 0.18 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
+		(property "Description" "ESD diode 0.2 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
 			(at 279.4 137.16 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "TPD1E01B04DPYR"
+		(property "MPN" "TPD1E01B04DPYRQ1"
 			(at 279.4 137.16 0)
 			(hide yes)
 			(effects
@@ -6232,6 +6617,13 @@
 			)
 		)
 		(property "Manufacturer" "Texas Instruments"
+			(at 279.4 137.16 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C3705129"
 			(at 279.4 137.16 0)
 			(hide yes)
 			(effects
@@ -6328,14 +6720,14 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "ESD diode 0.18 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
+		(property "Description" "ESD diode 0.2 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
 			(at 299.72 137.16 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "TPD1E01B04DPYR"
+		(property "MPN" "TPD1E01B04DPYRQ1"
 			(at 299.72 137.16 0)
 			(hide yes)
 			(effects
@@ -6343,6 +6735,13 @@
 			)
 		)
 		(property "Manufacturer" "Texas Instruments"
+			(at 299.72 137.16 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C3705129"
 			(at 299.72 137.16 0)
 			(hide yes)
 			(effects
@@ -6439,14 +6838,14 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "ESD diode 0.18 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
+		(property "Description" "ESD diode 0.2 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
 			(at 320.04 137.16 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "TPD1E01B04DPYR"
+		(property "MPN" "TPD1E01B04DPYRQ1"
 			(at 320.04 137.16 0)
 			(hide yes)
 			(effects
@@ -6454,6 +6853,13 @@
 			)
 		)
 		(property "Manufacturer" "Texas Instruments"
+			(at 320.04 137.16 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C3705129"
 			(at 320.04 137.16 0)
 			(hide yes)
 			(effects
@@ -6550,14 +6956,14 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "ESD diode 0.18 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
+		(property "Description" "ESD diode 0.2 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
 			(at 340.36 137.16 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "TPD1E01B04DPYR"
+		(property "MPN" "TPD1E01B04DPYRQ1"
 			(at 340.36 137.16 0)
 			(hide yes)
 			(effects
@@ -6565,6 +6971,13 @@
 			)
 		)
 		(property "Manufacturer" "Texas Instruments"
+			(at 340.36 137.16 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C3705129"
 			(at 340.36 137.16 0)
 			(hide yes)
 			(effects
@@ -6661,14 +7074,14 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "ESD diode 0.18 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
+		(property "Description" "ESD diode 0.2 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
 			(at 360.68 137.16 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "TPD1E01B04DPYR"
+		(property "MPN" "TPD1E01B04DPYRQ1"
 			(at 360.68 137.16 0)
 			(hide yes)
 			(effects
@@ -6676,6 +7089,13 @@
 			)
 		)
 		(property "Manufacturer" "Texas Instruments"
+			(at 360.68 137.16 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C3705129"
 			(at 360.68 137.16 0)
 			(hide yes)
 			(effects
@@ -6772,14 +7192,14 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "ESD diode 0.18 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
+		(property "Description" "ESD diode 0.2 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3"
 			(at 381 137.16 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "TPD1E01B04DPYR"
+		(property "MPN" "TPD1E01B04DPYRQ1"
 			(at 381 137.16 0)
 			(hide yes)
 			(effects
@@ -6787,6 +7207,13 @@
 			)
 		)
 		(property "Manufacturer" "Texas Instruments"
+			(at 381 137.16 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C3705129"
 			(at 381 137.16 0)
 			(hide yes)
 			(effects
@@ -6913,6 +7340,13 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "LCSC" "C609571"
+			(at 50.8 220.98 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "02a5f797-6e1d-53da-a307-0d3b7db36866"))
 		(pin "2" (uuid "82c0a06b-b9c0-5a1a-92c9-cb26c7dbe4ad"))
 		(pin "3" (uuid "f12d1bc5-80c7-5ddf-820c-0cfcb0e96827"))
@@ -7023,6 +7457,13 @@
 			)
 		)
 		(property "Manufacturer" "Texas Instruments"
+			(at 109.22 220.98 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C128401"
 			(at 109.22 220.98 0)
 			(hide yes)
 			(effects
@@ -7225,6 +7666,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL10A475KA8NQNC"
+			(at 180.34 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 180.34 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C69335"
+			(at 180.34 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "under the 10 uF Type-C sink limit"
 			(at 180.34 223.52 0)
 			(hide yes)
@@ -7389,6 +7851,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL05B104KB5NNNC"
+			(at 193.04 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 193.04 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C960916"
+			(at 193.04 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "375d1348-8b51-5e53-8e8c-c0ab5bd56bba"))
 		(pin "2" (uuid "d4232b85-5a68-5dfe-9e3e-ac49966f51e8"))
 		(instances
@@ -7540,6 +8023,27 @@
 			)
 		)
 		(property "Description" "MLCC 22 uF 25 V X5R 0805"
+			(at 205.74 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL21A226MAYNNNE"
+			(at 205.74 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 205.74 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C602037"
 			(at 205.74 223.52 0)
 			(hide yes)
 			(effects
@@ -7703,6 +8207,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL05A105KP5NNNC"
+			(at 218.44 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 218.44 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C14445"
+			(at 218.44 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "4d4a2a1f-0098-5a54-a7b8-ad32c0a45a04"))
 		(pin "2" (uuid "fa6c7544-9680-5a8a-85f1-c2d4f331c54b"))
 		(instances
@@ -7824,6 +8349,27 @@
 			)
 		)
 		(property "Description" "Resistor 100 kohm 1% 0402"
+			(at 231.14 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "0402WGF1003TCE"
+			(at 231.14 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 231.14 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25741"
 			(at 231.14 223.52 0)
 			(hide yes)
 			(effects
@@ -7964,6 +8510,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF1003TCE"
+			(at 243.84 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 243.84 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25741"
+			(at 243.84 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "123b2aa3-bb99-5136-9f61-bd123987c7fe"))
 		(pin "2" (uuid "9bb115b5-a031-56de-b55a-bf2433b38778"))
 		(instances
@@ -8085,6 +8652,27 @@
 			)
 		)
 		(property "Description" "Resistor 40.2 kohm 1% 0402"
+			(at 256.54 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "0402WGF4022TCE"
+			(at 256.54 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 256.54 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25893"
 			(at 256.54 223.52 0)
 			(hide yes)
 			(effects
@@ -8225,6 +8813,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF4701TCE"
+			(at 269.24 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 269.24 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
+			(at 269.24 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "359ce6eb-9734-5c54-a269-034064b09120"))
 		(pin "2" (uuid "c062f47d-6567-5c1d-a8fd-cdbfc3181860"))
 		(instances
@@ -8346,6 +8955,27 @@
 			)
 		)
 		(property "Description" "Resistor 10 kohm 1% 0402"
+			(at 281.94 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "0402WGF1002TCE"
+			(at 281.94 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 281.94 223.52 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25744"
 			(at 281.94 223.52 0)
 			(hide yes)
 			(effects

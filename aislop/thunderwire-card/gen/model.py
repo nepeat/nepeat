@@ -59,7 +59,7 @@ class Circuit:
         given = {"desc", "mpn", "mfr"} & set(kw)
         assert not given, f"{kind} {value}: {sorted(given)} come from catalog.py; describe the use in note="
         part = catalog.lookup(kind, value, size, kw.get("dnp", False))
-        kw.update(desc=part["desc"], mpn=part.get("mpn", ""), mfr=part.get("mfr", ""))
+        kw.update(desc=part["desc"], mpn=part.get("mpn", ""), mfr=part.get("mfr", ""), lcsc=part.get("lcsc", ""))
         return kw
 
     def R(self, value, a, b="GND", size="0402", **kw):

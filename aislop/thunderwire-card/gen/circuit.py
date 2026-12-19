@@ -29,7 +29,7 @@ def U(ref, lib_id, value, fp, nets, **kw):
 
 
 # parts that are used in more than one place: one description each, so that each is one BOM line
-SUPERVISOR = dict(mpn="TPS3808G01DBVR", mfr="Texas Instruments",
+SUPERVISOR = dict(mpn="TPS3808G01DBVR", mfr="Texas Instruments", lcsc="C19653",
                   desc="Supervisor, adjustable 0.405 V sense, 300 ms fixed or capacitor-set delay, SOT-23-6")
 # FW643E decoupling, capacitors per rail: Apple's counts (7 / 2 / 5 / 3 / 2), one on each supply via
 N_DEC = {"+1V0_FW": 7, "+1V0A_FW": 2, "+3V3_FW": 5, "+3V3A_FW": 3, "+3V3P_FW": 2}
@@ -52,7 +52,7 @@ U("J1", "Connector:USB_C_Plug", "USB-C plug (TB3/USB4)", f"{LIB}:USB_C_Plug_Mole
     "CC": "CC1", "VCONN": "VCONN", "D+": "USB_DP", "D-": "USB_DM", "SBU1": "SBU2", "SBU2": "SBU1",
     "TX1+": "URX0_C_P", "TX1-": "URX0_C_N", "RX1+": "UTX0_C_P", "RX1-": "UTX0_C_N",
     "TX2+": "URX1_C_P", "TX2-": "URX1_C_N", "RX2+": "UTX1_C_P", "RX2-": "UTX1_C_N",
-}, mpn="105444-0001", mfr="Molex", desc="USB Type-C plug, 22 contacts, straddle mount on a 0.8 mm board (the plug of Framework's Expansion Card reference design)")
+}, mpn="105444-0001", mfr="Molex", lcsc="C134082", desc="USB Type-C plug, 22 contacts, straddle mount on a 0.8 mm board (the plug of Framework's Expansion Card reference design)")
 
 # USB4 / TB3 high-speed lanes: TX 220 nF, RX 330 nF + 220 k bleed (USB4 / Type-C spec values,
 # same as the ASMedia reference boards).  One single-line ESD diode per wire (ASMedia: no
@@ -68,18 +68,18 @@ for lane in ("0", "1"):
         c.R("220k", rx_conn, "GND", size="0201")
         for net in (tx_conn, rx_conn):
             U(c._ref("D"), "Power_Protection:TPD1E05U06DPY", "TPD1E01B04", "Package_SON:Texas_DPY0002A_0.6x1mm_P0.65mm",
-              {"I/O": net, "GND": "GND"}, mpn="TPD1E01B04DPYR", mfr="Texas Instruments",
-              desc="ESD diode 0.18 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3")
+              {"I/O": net, "GND": "GND"}, mpn="TPD1E01B04DPYRQ1", mfr="Texas Instruments", lcsc="C3705129",
+              desc="ESD diode 0.2 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3")
 
 c.group = "usbc_ls"
 U("U3", "Power_Protection:TPD6E05U06RVZ", "TPD6E05U06", "Package_SON:Texas_R-PUSON-N14", {
     "D1+": "CC1", "D1-": NC, "D2+": "USB_DP", "D2-": "USB_DM", "D3+": "SBU1", "D3-": "SBU2",
     "GND": "GND", "NC": NC,
-}, mpn="TPD6E05U06RVZR", mfr="Texas Instruments", desc="6-channel ESD array (CC, SBU, USB 2.0; one channel spare)")
+}, mpn="TPD6E05U06RVZR", mfr="Texas Instruments", lcsc="C962978", desc="6-channel ESD array (CC, SBU, USB 2.0; one channel spare)")
 
 c.group = "vbus_in"
 U("D20", "Power_Protection:TVS0500DRV", "TVS0500", "Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm",
-  {"IN": "VBUS", "GND": "GND"}, mpn="TVS0500DRVR", mfr="Texas Instruments", desc="5 V flat-clamp surge protector")
+  {"IN": "VBUS", "GND": "GND"}, mpn="TVS0500DRVR", mfr="Texas Instruments", lcsc="C609571", desc="5 V flat-clamp surge protector")
 c.C("4.7u", "VBUS", size="0603", note="under the 10 uF Type-C sink limit")
 c.C("100n", "VBUS")
 # Input eFuse.  20 V tolerant (a 5 V TVS alone leaves the 6 V parts behind it exposed), clamps +5V
@@ -88,7 +88,7 @@ c.C("100n", "VBUS")
 # i.e. the 12 W a bus-powered USB4/TB3 device with a detachable cable may take.
 U("U4", f"{LIB}:TPS25200DRV", "TPS25200", "Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm", {
     "IN": "VBUS", "OUT": "+5V", "EN": "VBUS_ON", "ILIM": "VBUS_ILIM", "~{FAULT}": NC, "GND": "GND",   # open drain, not used
-}, mpn="TPS25200DRVR", mfr="Texas Instruments",
+}, mpn="TPS25200DRVR", mfr="Texas Instruments", lcsc="C128401",
   desc="5 V eFuse: 20 V tolerant input, 5.4 V output clamp, adjustable current limit, soft start")
 c.R("100k", "VBUS", "VBUS_ON", note="EN = VBUS/2: on above ~3.8 V, stays under the 7 V pin limit while the TVS clamps")
 c.R("100k", "VBUS_ON", "GND")
@@ -145,15 +145,15 @@ c.C("2.2u", "+3V3A", size="0201", note="VCCA33, under the BGA")
 
 c.group = "asm_xtal"
 U("Y1", "Device:Crystal_GND24", "25MHz", "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
-  {"1": "ASM_XI", "3": "ASM_XO", "G": "GND"}, mpn="ABM8AIG-25.000MHZ-12-2Z-T3", mfr="Abracon",
-  desc="Crystal 25.000 MHz, CL 12 pF, +/-20 ppm, 3225 4-pad (example MPN: confirm at order)")
+  {"1": "ASM_XI", "3": "ASM_XO", "G": "GND"}, mpn="X322525MOB4SI", mfr="YXC", lcsc="C9006",
+  desc="Crystal 25.000 MHz, CL 12 pF, +/-10 ppm, 3225 4-pad")
 c.C("10p", "ASM_XI", "ASM_XO", note="differential-mode crystal load, datasheet CX")
 
 c.group = "asm_flash"
 U("U2", "Memory_Flash:W25Q32JVSS", "W25Q32JV", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", {
     "~{CS}": "SPI_CS#", "CLK": "SPI_CLK", "DI/IO_{0}": "SPI_MOSI", "DO/IO_{1}": "SPI_MISO",
     "~{WP}/IO_{2}": "SPI_WP#", "~{HOLD}/~{RESET}/IO_{3}": "SPI_HOLD#", "VCC": "+3V3", "GND": "GND",
-}, mpn="W25Q32JVSNIQ", mfr="Winbond", desc="32 Mbit SPI NOR flash, SOIC-8 150 mil, 1.75 mm high (ASM2464PD firmware; clip-programmable)")
+}, mpn="W25Q32JVSNIQ", mfr="Winbond", lcsc="C5355146", desc="32 Mbit SPI NOR flash, SOIC-8 150 mil, 1.75 mm high (ASM2464PD firmware; clip-programmable)")
 c.R("4.7k", "+3V3", "SPI_WP#")
 c.R("4.7k", "+3V3", "SPI_HOLD#")
 c.C("100n", "+3V3")
@@ -170,7 +170,7 @@ c.C("10n", "PCIE_PERST#", note="glitch filter (the gate behind it has Schmitt-tr
 # Y = IN2 ? IN0 : IN1, an AND of IN0 and IN2 with IN1 at ground.
 U("U5", "74xGxx:74LVC1G97", "74LVC1G97", "Package_TO_SOT_SMD:SOT-363_SC-70-6",
   {"IN0": "PCIE_PERST#", "IN1": "GND", "IN2": "FW_RST#", "Y": "LSI_PERST#", "VCC": "+3V3_FW", "GND": "GND"},
-  mpn="SN74LVC1G97DCKR", mfr="Texas Instruments",
+  mpn="74LVC1G97DW-7", mfr="Diodes Incorporated", lcsc="C460532",
   desc="Configurable gate, Schmitt-trigger inputs, Ioff, SC-70-6 (as an AND: PERST# qualified by FireWire-side power-good)")
 c.C("100n", "+3V3_FW")
 c.R("100k", "LSI_PERST#", "GND")
@@ -179,7 +179,7 @@ c.R("10k", "+3V3", "PCIE_WAKE#")
 # requested from the moment the rail is up: 300 ms and more before PERST# lets go (PCIe wants the
 # clock stable 100 us before that; Apple asserts CLKREQ# 60 ms ahead of the reset).
 U("Q1", "Transistor_FET:BSS138", "BSS138W", "Package_TO_SOT_SMD:SOT-323_SC-70",
-  {"G": "+3V3_FW", "S": "GND", "D": "PCIE_CLKREQ#"}, mpn="BSS138W-7-F", mfr="Diodes Incorporated",
+  {"G": "+3V3_FW", "S": "GND", "D": "PCIE_CLKREQ#"}, mpn="LBSS138WT1G", mfr="LRC", lcsc="C383201",
   desc="N-MOSFET 50 V 0.2 A SOT-323 (pulls CLKREQ# low while the 1394 side is powered)")
 c.R("10k", "+3V3", "PCIE_CLKREQ#")
 c.R("1k", "PCIE_CLKREQ#", "GND", dnp=True, note="fit to force CLKREQ# low (REFCLK requested all the time): 0.3 V against the 10k pull-up")
@@ -228,7 +228,7 @@ lsi_nets = {
     "REFCLKP": "PCIE_CLK_P", "REFCLKN": "PCIE_CLK_N", "PERST#": "LSI_PERST#", "CLKREQN": "LSI_CLKREQ#",
     "WAKE#": NC, "FW_RESET#": "LSI_POR#", "SCL": "FW_SCL", "SDA": "FW_SDA",       # WAKE#: open drain, not routed to the bridge
     "XI": "LSI_XI", "XO": "LSI_XO", "R0": "LSI_R0", "REXT": "LSI_REXT", "TPCPS": "LSI_CPS",
-    "DS0": "LSI_DS0", "DS1": "LSI_DS1", "DS2": "LSI_DS2", "VAUX_DETECT": "LSI_VAUX_DET", "TRST#": "LSI_TRST#",
+    "DS0": "LSI_DS02", "DS1": "LSI_DS1", "DS2": "LSI_DS02", "VAUX_DETECT": "LSI_VAUX_DET", "TRST#": "LSI_TRST#",
     # port 1 is the one in use, as on the MacBook Pro boards
     "TPA1P": "TPA_P", "TPA1N": "TPA_N", "TPB1P": "TPB_P", "TPB1N": "TPB_N", "TPBIAS1": "TPBIAS",
     "VDD10": "+1V0_FW", "VP": "+1V0A_FW", "VDD33": "+3V3_FW", "VREG_PWR": "+3V3_FW",
@@ -254,9 +254,11 @@ c.C("220n", "LSI_TX_N", "PCIE_RX_N", size="0201", note="PCIe AC coupling")
 c.group = "lsi_strap"
 # Data-strobe straps, one per port.  The pins have internal 100 k pull-downs: low is bilingual (1394b
 # beta and legacy), high is legacy data-strobe only, which is what LSI wants on an unused port.
-c.R("10k", "+3V3_FW", "LSI_DS0", note="unused port 0 -> data-strobe only")
+# The two unused ports share one pull-up (4.7 k against two times 100 k: 3.0 V): their balls are diagonal
+# neighbours, so only one wire has to leave the package.
+c._ref("R")                                  # port 0 had one of its own; the number stays unused
 c.R("10k", "LSI_DS1", "GND", note="port 1 bilingual")
-c.R("10k", "+3V3_FW", "LSI_DS2", note="unused port 2 -> data-strobe only")
+c.R("4.7k", "+3V3_FW", "LSI_DS02", note="unused ports 0 and 2 -> data-strobe only")
 c.R("10k", "+3V3_FW", "LSI_VAUX_DET", note="as on every Apple board (the pin has an internal pull-down)")
 c.R("10k", "LSI_TRST#", "GND", note="holds the test controller in reset")
 # Power-on reset pin (internal 100 k pull-up).  Apple fits this network on every board and notes that
@@ -271,13 +273,13 @@ c.R("2.94k", "LSI_R0", "GND", size="0201", note="1394 PHY bias: Apple's value, 1
 
 c.group = "lsi_xtal"
 # Apple: a 24.576 MHz 3225 crystal, 22 pF to ground on each side, 412 ohm in series with XO.  Here two
-# 10 pF and 470 ohm (house values) with an 8 pF crystal: 5 pF from the capacitors plus about 3 pF of
-# pins and copper.  Calculated, not measured.
+# 18 pF and 470 ohm with a 12 pF crystal (the one 24.576 MHz 3225 crystal that LCSC stocks in depth): 9 pF
+# from the capacitors plus about 3 pF of pins and copper.  Calculated, not measured.
 U("Y2", "Device:Crystal_GND24", "24.576MHz", "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
-  {"1": "LSI_XI", "3": "LSI_XO_X", "G": "GND"}, mpn="CX3225GB24576D0HPQCC", mfr="Kyocera AVX",
-  desc="Crystal 24.576 MHz, CL 8 pF, 3225 4-pad (example MPN: confirm at order)")
-c.C("10p", "LSI_XI", note="crystal load")
-c.C("10p", "LSI_XO_X", note="crystal load")
+  {"1": "LSI_XI", "3": "LSI_XO_X", "G": "GND"}, mpn="X322524576MOB4SI", mfr="YXC", lcsc="C70568",
+  desc="Crystal 24.576 MHz, CL 12 pF, +/-10 ppm, 3225 4-pad")
+c.C("18p", "LSI_XI", note="crystal load")
+c.C("18p", "LSI_XO_X", note="crystal load")
 c.R("470", "LSI_XO", "LSI_XO_X", note="limits the crystal drive (Apple: 412 ohm)")
 
 c.group = "lsi_rom"
@@ -365,7 +367,7 @@ c.group = "fw_esd"
 U("U23", "Power_Protection:TPD4S1394", "TPD4S1394", f"{LIB}:TI_DQL_X2SON-8_2.0x1.4mm_P0.5mm", {
     "8": "TPA_P", "7": "TPA_N", "6": "TPB_P", "5": "TPB_N",
     "VCC": "+3V3_FW", "GND": "GND", "VCLMP": NC, "FWPWR_EN": "FWPWR_EN",   # VCLMP: trip reference, left open (SLVA449)
-}, mpn="TPD4S1394DQLR", mfr="Texas Instruments",
+}, mpn="TPD4S1394DQLR", mfr="Texas Instruments", lcsc="C2867395",
   desc="FireWire ESD clamp + live-insertion (late-VG) detector: cuts cable power on a fault")
 c.C("100n", "+3V3_FW")
 c.R("10k", "FWPWR_EN", "GND", note="keeps the eFuse off while the clamp IC is unpowered (pulls EN/UVLO to 0.5 V through D26)")
@@ -374,7 +376,7 @@ c.group = "fw_vp"
 U("U24", "Power_Management:TPS2596xx", "TPS259631", "Package_SO:TI_SO-PowerPAD-8", {
     "VIN": "+12V_BST", "OUT": "FW_VP_SW", "EN/UVLO": "FW_UVLO", "OVLO/OVCSEL": "FW_OVLO",
     "dV/dT": "FW_DVDT", "ILM": "FW_ILM", "~{FLT}": NC, "GND": "GND",      # FLT: open drain, not used
-}, mpn="TPS259631DDAR", mfr="Texas Instruments", desc="19 V eFuse, adjustable current limit, auto-retry (cable power)")
+}, mpn="TPS259631DDAR", mfr="Texas Instruments", lcsc="C2155778", desc="19 V eFuse, adjustable current limit, auto-retry (cable power)")
 c.R("1k", "FW_ILM", "FW_ILM_M", note="2 x 1k: cable-power limit 0.46 A (903/R + 0.011)")
 c.R("1k", "FW_ILM_M", "GND")
 c.C("100n", "FW_DVDT", note="0.44 V/ms turn-on (2.11 uA x 20.9 / C): 12 V in 27 ms")
@@ -385,15 +387,15 @@ c.R("1M", "+12V_BST", "FW_UVLO", note="1.2 V at EN/UVLO = 9.8 V")
 c.R("40.2k", "FW_UVLO", "FW_OVLO")
 c.R("100k", "FW_OVLO", "GND", note="1.2 V at OVLO = 13.7 V")
 U("D26", "Diode:1N4148WS", "1N4148WS", "Diode_SMD:D_SOD-323", {"A": "FW_UVLO", "K": "FWPWR_EN"},
-  mpn="1N4148WS-7-F", mfr="Diodes Incorporated", desc="Switching diode SOD-323 (late-VG fault opens the cable-power switch)")
+  mpn="1N4148WS", mfr="JSCJ", lcsc="C2128", desc="Switching diode SOD-323 (late-VG fault opens the cable-power switch)")
 c.C("100n", "FW_VP_SW", note="kept small: this charge feeds a port fault")
 U("D22", "Device:D_Schottky", "PMEG6020ER", "Diode_SMD:D_SOD-123F", {"A": "FW_VP_SW", "K": "FW_VP_F"},
-  mpn="PMEG6020ER,115", mfr="Nexperia", desc="Schottky 60 V 2 A SOD-123W (blocks other power providers on the bus)")
+  mpn="PMEG6020ER,115", mfr="Nexperia", lcsc="C98663", desc="Schottky 60 V 2 A SOD-123W (blocks other power providers on the bus)")
 c.FB("120R", "FW_VP_F", "FW_VP", note="0.46 A through a 2 A part")
 c.C("100n", "FW_VP", note="50 V: another node may put up to 30 V on the bus")
 c.C("10n", "FW_VP")
 U("D23", "Device:D_TVS", "SMF33A", "Diode_SMD:D_SOD-123F", {"A1": "FW_VP", "A2": "GND"},
-  mpn="SMF33A", mfr="Littelfuse", desc="TVS 33 V standoff, SOD-123FL (cable-power transients)")
+  mpn="SMF33A", mfr="Littelfuse", lcsc="C720059", desc="TVS 33 V standoff, SOD-123FL (cable-power transients)")
 c.R("100k", "FW_VP_SW", "LSI_CPS_M", note="2 x 100k: cable power sense (Apple: 200 k), on our side of D22 so that a powered peer cannot pump the dark chip through TPCPS")
 c.R("100k", "LSI_CPS_M", "LSI_CPS")
 c.TP("FW_VP", "VP")
@@ -414,9 +416,9 @@ def buck(ref, rail, r_top, en, pg, grp, load, r_bot="100k"):
     vout = 0.6 * (1 + catalog.ohms(r_top) / catalog.ohms(r_bot))
     U(ref, "Regulator_Switching:TPS62823DLC", "TPS62823", BUCK_FP, {
         "VIN": "+5V", "EN": en, "SW": sw, "FB": fb, "PG": pg, "AGND": "GND", "PGND": "GND", "NC": NC,
-    }, mpn="TPS62823DLCR", mfr="Texas Instruments", desc="5.5 V 3 A synchronous buck, 2.2 MHz, VSON-HR-8",
+    }, mpn="TPS62823DLCR", mfr="Texas Instruments", lcsc="C2693497", desc="5.5 V 3 A synchronous buck, 2.2 MHz, VSON-HR-8",
       note=f"{rail}: {vout:.3f} V, {load}")
-    c.L("470n", sw, rail, BUCK_L, mpn="DFE201612E-R47M=P2", mfr="Murata", desc="Inductor 470 nH 5 A 2016")
+    c.L("470n", sw, rail, BUCK_L, mpn="DFE201612E-R47M=P2", mfr="Murata", lcsc="C668312", desc="Inductor 470 nH 5 A 2016")
     c.R(r_top, rail, fb, note=f"feedback: 0.6 V x (1 + {r_top} / {r_bot}) = {vout:.3f} V")
     c.R(r_bot, fb, "GND", note="feedback")
     c.C("120p", rail, fb, note="feed-forward (TPS6282x 9.2.2.3)")
@@ -426,8 +428,9 @@ def buck(ref, rail, r_top, en, pg, grp, load, r_bot="100k"):
 
 buck("U10", "+3V3", "453k", "+5V", "PG_3V3", "pwr_3v3", "about 0.6 A")
 c.R("100k", "+3V3", "PG_3V3")
-# VCCL is 1.85 to 1.95 V: 1 % from the regulator and 0.1 % resistors keep 1.896 V inside 1.874-1.918 V.
-buck("U11", "+1V9", "324k", "PG_3V3", "PG_CORE", "pwr_1v9", "ASM VCCL, 0.46 A", r_bot="150k")
+# VCCL is 1.85 to 1.95 V: 1 % from the regulator and 0.1 % resistors keep 1.894 V inside 1.872-1.916 V.
+# (220k / 102k because both are stocked by the thousand at 0.1 %; the 324k of 324k / 150k is not.)
+buck("U11", "+1V9", "220k", "PG_3V3", "PG_CORE", "pwr_1v9", "ASM VCCL, 0.46 A", r_bot="102k")
 buck("U12", "+1V05", "75k", "PG_3V3", "PG_CORE", "pwr_1v05", "ASM core, 1.8 A")
 # FireWire side: the 3.3 V first, the 1.0 V core after it.  The 1394 TA design guide (FW643 section,
 # item 4.25) wants VDD33 within 10 % of 3.3 V before VDD10 reaches 40 %, or the chip's reset held low
@@ -444,15 +447,15 @@ c.R("100k", "+3V3_FW", "PG_1V0", note="power-good pull-up (in parallel with the 
 c.group = "pwr_fw33"
 U("U15", f"{LIB}:TPS22919DCK", "TPS22919", "Package_TO_SOT_SMD:SOT-363_SC-70-6", {
     "IN": "+3V3", "ON": "FW_EN", "OUT": "+3V3_FW", "QOD": "+3V3_FW", "GND": "GND", "NC": NC,   # QOD on OUT: 24 ohm discharge
-}, mpn="TPS22919DCKR", mfr="Texas Instruments", desc="1.5 A load switch, controlled rise (3.3 V to the FireWire side, the first rail up)")
+}, mpn="TPS22919DCKR", mfr="Texas Instruments", lcsc="C2149796", desc="1.5 A load switch, controlled rise (3.3 V to the FireWire side, the first rail up)")
 c.C("1u", "+3V3")
 
 c.group = "pwr_boost"
 U("U16", "Regulator_Switching:TPS61089", "TPS61089", "Package_DFN_QFN:Texas_VQFN-RNR0011A-11", {
     "VIN": "+5V", "EN": "BST_EN", "SW": "SW_BST", "BOOT": "BST_BOOT", "FSW": "BST_FSW", "VCC": "BST_VCC",
     "FB": "BST_FB", "COMP": "BST_COMP", "ILIM": "BST_ILIM", "VOUT": "+12V_BST", "GND": "GND",
-}, mpn="TPS61089RNRR", mfr="Texas Instruments", desc="12.6 V 7 A synchronous boost, VQFN-11", note="5 V -> 11.9 V cable power")
-c.L("2.2u", "+5V", "SW_BST", "Inductor_SMD:L_Coilcraft_XAL4020-XXX", mpn="XAL4020-222MEC", mfr="Coilcraft",
+}, mpn="TPS61089RNRR", mfr="Texas Instruments", lcsc="C165129", desc="12.6 V 7 A synchronous boost, VQFN-11", note="5 V -> 11.9 V cable power")
+c.L("2.2u", "+5V", "SW_BST", "Inductor_SMD:L_Coilcraft_XAL4020-XXX", mpn="XAL4020-222MEC", mfr="Coilcraft", lcsc="C3151182",
     desc="Inductor 2.2 uH 5.6 A 4x4x2 mm")
 c.C("100n", "BST_BOOT", "SW_BST")
 c.R("150k", "BST_FSW", "SW_BST", note="0.9 MHz: 1/f = R x 24 pF / 4 + 86 ns x Vout / Vin")
@@ -511,6 +514,10 @@ c.C("100n", "VCONN", note="at the marker's supply pin (well under the 10 uF a ca
 c.group = "usbc_tp"
 c.TP("CC1", "CC")
 c.TP("VCONN", "VCN")
+
+# at U24's input pin: the boost's own capacitors are 24 mm away (last, so that the others keep their numbers)
+c.sheet, c.group = "port", "fw_vp"
+c.C("100n", "+12V_BST", note="at the eFuse's input pin")
 
 if __name__ == "__main__":
     import collections

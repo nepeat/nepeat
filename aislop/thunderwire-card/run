@@ -122,10 +122,12 @@ tune() {
 drc() {
   cli pcb drc --severity-all --schematic-parity --format report -o ../build/drc.rpt thunderwire.kicad_pcb > /dev/null
   grep -E '^\*\* Found' build/drc.rpt
-  grep -E '^\[' build/drc.rpt | cut -d: -f1 | sort | uniq -c | sort -rn
+  { grep -E '^\[' build/drc.rpt || true; } | cut -d: -f1 | sort | uniq -c | sort -rn
   # any error, open connection or schematic mismatch fails the build
   cli pcb drc --severity-error --schematic-parity --exit-code-violations --format report -o ../build/drc-errors.rpt thunderwire.kicad_pcb > /dev/null
   grep -q 'Found 0 unconnected pads' build/drc-errors.rpt
+  # printed text and marks: none may touch a land, the board's edge or each other
+  if grep -q '^\[silk' build/drc.rpt; then echo "drc: silkscreen warnings, see build/drc.rpt" >&2; return 1; fi
   py check_pcb.py $BOARD
 }
 
@@ -136,9 +138,9 @@ case_() {
 
 fab() {
   mkdir -p fab
-  cli pcb export gerbers -o ../fab/ --layers F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts thunderwire.kicad_pcb
+  cli pcb export gerbers -o ../fab/ --subtract-soldermask --layers F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts thunderwire.kicad_pcb
   cli pcb export drill -o ../fab/ thunderwire.kicad_pcb
-  cli pcb export pos --units mm -o ../fab/thunderwire-pos.csv --format csv thunderwire.kicad_pcb
+  cli pcb export pos --units mm -o ../fab/thunderwire-pos.csv --format csv --exclude-dnp thunderwire.kicad_pcb
   cli pcb export step --subst-models --user-origin 0x0mm -f -o ../fab/thunderwire-board.step thunderwire.kicad_pcb
   cp bom/*.csv fab/
 }

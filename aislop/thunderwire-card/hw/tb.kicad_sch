@@ -10943,14 +10943,21 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "SN74LVC1G97DCKR"
+		(property "MPN" "74LVC1G97DW-7"
 			(at 452.12 302.26 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Manufacturer" "Texas Instruments"
+		(property "Manufacturer" "Diodes Incorporated"
+			(at 452.12 302.26 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C460532"
 			(at 452.12 302.26 0)
 			(hide yes)
 			(effects
@@ -11142,14 +11149,21 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "BSS138W-7-F"
+		(property "MPN" "LBSS138WT1G"
 			(at 513.08 302.26 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Manufacturer" "Diodes Incorporated"
+		(property "Manufacturer" "LRC"
+			(at 513.08 302.26 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C383201"
 			(at 513.08 302.26 0)
 			(hide yes)
 			(effects
@@ -11284,6 +11298,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL05A105KP5NNNC"
+			(at 30.48 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 30.48 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C14445"
+			(at 30.48 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "power-on reset RC, 100 ms"
 			(at 30.48 248.92 0)
 			(hide yes)
@@ -11412,6 +11447,27 @@
 			)
 		)
 		(property "Description" "MLCC 2.2 uF 6.3 V X5R 0201"
+			(at 43.18 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 43.18 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 43.18 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
 			(at 43.18 248.92 0)
 			(hide yes)
 			(effects
@@ -11582,6 +11638,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "RC0402FR-0712K1L"
+			(at 55.88 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 55.88 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C132157"
+			(at 55.88 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "REXT"
 			(at 55.88 248.92 0)
 			(hide yes)
@@ -11716,6 +11793,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF4701TCE"
+			(at 68.58 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 68.58 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
+			(at 68.58 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "1565a190-6ab0-5875-aa76-7518cef4de41"))
 		(pin "2" (uuid "b740ec4e-8806-5bd5-9a2c-7f953015a4d4"))
 		(instances
@@ -11837,6 +11935,27 @@
 			)
 		)
 		(property "Description" "Resistor 100 kohm 1% 0402"
+			(at 81.28 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "0402WGF1003TCE"
+			(at 81.28 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 81.28 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25741"
 			(at 81.28 248.92 0)
 			(hide yes)
 			(effects
@@ -11970,6 +12089,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF4701TCE"
+			(at 93.98 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 93.98 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
+			(at 93.98 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "1V9 / 1V05 power-good (open drain): holds reset, discharges the RC in 5 ms on a dip"
 			(at 93.98 248.92 0)
 			(hide yes)
@@ -12068,6 +12208,27 @@
 			)
 		)
 		(property "Description" "Resistor 4.7 kohm 1% 0402"
+			(at 106.68 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "0402WGF4701TCE"
+			(at 106.68 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 106.68 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
 			(at 106.68 248.92 0)
 			(hide yes)
 			(effects
@@ -12208,6 +12369,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF4701TCE"
+			(at 119.38 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 119.38 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
+			(at 119.38 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "strap GPIO5/SKT_DET = L option"
 			(at 119.38 248.92 0)
 			(hide yes)
@@ -12336,6 +12518,27 @@
 			)
 		)
 		(property "Description" "Resistor 4.7 kohm 1% 0402"
+			(at 132.08 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "0402WGF4701TCE"
+			(at 132.08 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 132.08 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
 			(at 132.08 248.92 0)
 			(hide yes)
 			(effects
@@ -12476,6 +12679,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF4701TCE"
+			(at 144.78 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 144.78 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
+			(at 144.78 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "strap UART_TX/MEMREPAIR = L option"
 			(at 144.78 248.92 0)
 			(hide yes)
@@ -12604,6 +12828,27 @@
 			)
 		)
 		(property "Description" "Resistor 0 ohm jumper 0402"
+			(at 157.48 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "RC0402FR-070RL"
+			(at 157.48 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 157.48 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C106231"
 			(at 157.48 248.92 0)
 			(hide yes)
 			(effects
@@ -12746,21 +12991,28 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "Crystal 25.000 MHz, CL 12 pF, +/-20 ppm, 3225 4-pad (example MPN: confirm at order)"
+		(property "Description" "Crystal 25.000 MHz, CL 12 pF, +/-10 ppm, 3225 4-pad"
 			(at 198.12 248.92 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "ABM8AIG-25.000MHZ-12-2Z-T3"
+		(property "MPN" "X322525MOB4SI"
 			(at 198.12 248.92 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Manufacturer" "Abracon"
+		(property "Manufacturer" "YXC"
+			(at 198.12 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C9006"
 			(at 198.12 248.92 0)
 			(hide yes)
 			(effects
@@ -12896,6 +13148,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402CG100J500NT"
+			(at 228.6 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "FH"
+			(at 228.6 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C1545"
+			(at 228.6 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "differential-mode crystal load, datasheet CX"
 			(at 228.6 248.92 0)
 			(hide yes)
@@ -13017,6 +13290,13 @@
 			)
 		)
 		(property "Manufacturer" "Winbond"
+			(at 292.1 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C5355146"
 			(at 292.1 248.92 0)
 			(hide yes)
 			(effects
@@ -13261,6 +13541,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL05B104KB5NNNC"
+			(at 330.2 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 330.2 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C960916"
+			(at 330.2 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "9fff1a92-5841-54ac-85e4-e9416b45ef04"))
 		(pin "2" (uuid "93bddc5c-c021-584e-b762-4e2092b4c8cd"))
 		(instances
@@ -13418,6 +13719,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF4701TCE"
+			(at 342.9 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 342.9 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
+			(at 342.9 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "b208ebe0-52ac-507c-a1c1-10a97162f76b"))
 		(pin "2" (uuid "1c876422-016e-50e3-9b63-74f00de25ac2"))
 		(instances
@@ -13539,6 +13861,27 @@
 			)
 		)
 		(property "Description" "Resistor 4.7 kohm 1% 0402"
+			(at 355.6 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "0402WGF4701TCE"
+			(at 355.6 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 355.6 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
 			(at 355.6 248.92 0)
 			(hide yes)
 			(effects
@@ -13681,6 +14024,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "TCC0201X5R224K6R3ZT"
+			(at 391.16 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "CCTC"
+			(at 391.16 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C5142561"
+			(at 391.16 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "PCIe AC coupling"
 			(at 391.16 248.92 0)
 			(hide yes)
@@ -13785,6 +14149,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "TCC0201X5R224K6R3ZT"
+			(at 403.86 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "CCTC"
+			(at 403.86 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C5142561"
+			(at 403.86 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "PCIe AC coupling"
 			(at 403.86 248.92 0)
 			(hide yes)
@@ -13883,6 +14268,27 @@
 			)
 		)
 		(property "Description" "MLCC 10 nF 50 V X7R 0402"
+			(at 416.56 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "TCC0402X7R103M500AT"
+			(at 416.56 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "CCTC"
+			(at 416.56 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C696856"
 			(at 416.56 248.92 0)
 			(hide yes)
 			(effects
@@ -14017,6 +14423,27 @@
 			)
 		)
 		(property "Description" "MLCC 100 nF 50 V X7R 0402"
+			(at 429.26 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL05B104KB5NNNC"
+			(at 429.26 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 429.26 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C960916"
 			(at 429.26 248.92 0)
 			(hide yes)
 			(effects
@@ -14180,6 +14607,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF1003TCE"
+			(at 441.96 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 441.96 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25741"
+			(at 441.96 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "69efafc9-fd4b-5a3c-ba2a-3c4630cd29fe"))
 		(pin "2" (uuid "2bb384a9-1494-52ed-99bd-4b063593586c"))
 		(instances
@@ -14301,6 +14749,27 @@
 			)
 		)
 		(property "Description" "Resistor 100 kohm 1% 0402"
+			(at 454.66 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "0402WGF1003TCE"
+			(at 454.66 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 454.66 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25741"
 			(at 454.66 248.92 0)
 			(hide yes)
 			(effects
@@ -14434,6 +14903,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF1002TCE"
+			(at 467.36 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 467.36 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25744"
+			(at 467.36 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "b8590103-f568-5d3c-87f8-cc832a25a4d2"))
 		(pin "2" (uuid "99ef9015-28e0-59ed-ab1e-a709e2ede3cf"))
 		(instances
@@ -14561,6 +15051,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF1002TCE"
+			(at 480.06 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 480.06 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25744"
+			(at 480.06 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "005c9f42-fd54-5d97-ac02-aeff7ca64805"))
 		(pin "2" (uuid "5d8396b8-6754-5334-a0b3-553dbc2baccd"))
 		(instances
@@ -14682,6 +15193,27 @@
 			)
 		)
 		(property "Description" "Resistor 1 kohm 1% 0402"
+			(at 492.76 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "FRC0402F1001TS"
+			(at 492.76 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "FOJAN"
+			(at 492.76 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C2906864"
 			(at 492.76 248.92 0)
 			(hide yes)
 			(effects
@@ -14822,6 +15354,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "RC0402FR-070RL"
+			(at 505.46 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 505.46 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C106231"
+			(at 505.46 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "CLKREQ# from the FW643E itself (open drain; remove Q1)"
 			(at 505.46 248.92 0)
 			(hide yes)
@@ -14920,6 +15473,27 @@
 			)
 		)
 		(property "Description" "Resistor 1 kohm 1% 0402"
+			(at 518.16 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "FRC0402F1001TS"
+			(at 518.16 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "FOJAN"
+			(at 518.16 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C2906864"
 			(at 518.16 248.92 0)
 			(hide yes)
 			(effects
@@ -15060,6 +15634,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF4700TCE"
+			(at 530.86 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 530.86 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25117"
+			(at 530.86 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "FW_EN follows HDDPC (default). REMOVE before fitting the force-on link"
 			(at 530.86 248.92 0)
 			(hide yes)
@@ -15158,6 +15753,27 @@
 			)
 		)
 		(property "Description" "Resistor 0 ohm jumper 0402"
+			(at 543.56 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "RC0402FR-070RL"
+			(at 543.56 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 543.56 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C106231"
 			(at 543.56 248.92 0)
 			(hide yes)
 			(effects
@@ -15298,6 +15914,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF4701TCE"
+			(at 391.16 289.56 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 391.16 289.56 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
+			(at 391.16 289.56 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "a5c18acd-2b0f-5a05-8a20-5c9f63906921"))
 		(pin "2" (uuid "5054a840-6cf0-5e04-a0ba-a2290d0a1f69"))
 		(instances
@@ -15428,6 +16065,27 @@
 			)
 		)
 		(property "Description" "MLCC 22 uF 6.3 V X5R 0603"
+			(at 30.48 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL10A226MQ8NRNC"
+			(at 30.48 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 30.48 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C59461"
 			(at 30.48 337.82 0)
 			(hide yes)
 			(effects
@@ -15591,6 +16249,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL10A226MQ8NRNC"
+			(at 43.18 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 43.18 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C59461"
+			(at 43.18 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "0588587d-46a9-5094-83a6-432ddcaa86ee"))
 		(pin "2" (uuid "de43b4ad-8fe9-5023-86b3-84a783f7b116"))
 		(instances
@@ -15742,6 +16421,27 @@
 			)
 		)
 		(property "Description" "MLCC 2.2 uF 6.3 V X5R 0201"
+			(at 55.88 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 55.88 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 55.88 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
 			(at 55.88 337.82 0)
 			(hide yes)
 			(effects
@@ -15912,6 +16612,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 68.58 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 68.58 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 68.58 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "under the BGA, across a via pair"
 			(at 68.58 337.82 0)
 			(hide yes)
@@ -16070,6 +16791,27 @@
 			)
 		)
 		(property "Description" "MLCC 2.2 uF 6.3 V X5R 0201"
+			(at 81.28 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 81.28 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 81.28 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
 			(at 81.28 337.82 0)
 			(hide yes)
 			(effects
@@ -16240,6 +16982,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 93.98 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 93.98 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 93.98 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "under the BGA, across a via pair"
 			(at 93.98 337.82 0)
 			(hide yes)
@@ -16398,6 +17161,27 @@
 			)
 		)
 		(property "Description" "MLCC 2.2 uF 6.3 V X5R 0201"
+			(at 106.68 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 106.68 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 106.68 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
 			(at 106.68 337.82 0)
 			(hide yes)
 			(effects
@@ -16568,6 +17352,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 119.38 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 119.38 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 119.38 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "under the BGA, across a via pair"
 			(at 119.38 337.82 0)
 			(hide yes)
@@ -16732,6 +17537,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 132.08 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 132.08 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 132.08 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "under the BGA, across a via pair"
 			(at 132.08 337.82 0)
 			(hide yes)
@@ -16890,6 +17716,27 @@
 			)
 		)
 		(property "Description" "MLCC 2.2 uF 6.3 V X5R 0201"
+			(at 144.78 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 144.78 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 144.78 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
 			(at 144.78 337.82 0)
 			(hide yes)
 			(effects
@@ -17069,6 +17916,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL10A106KP8NNNC"
+			(at 185.42 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 185.42 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C19702"
+			(at 185.42 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "74af3ca8-4494-5069-b5b4-2faff8789903"))
 		(pin "2" (uuid "d8ba2dd4-1b02-58c9-90fa-fc59ffa429ac"))
 		(instances
@@ -17220,6 +18088,27 @@
 			)
 		)
 		(property "Description" "MLCC 2.2 uF 6.3 V X5R 0201"
+			(at 198.12 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 198.12 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 198.12 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
 			(at 198.12 337.82 0)
 			(hide yes)
 			(effects
@@ -17390,6 +18279,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 210.82 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 210.82 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 210.82 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "under the BGA, across a via pair"
 			(at 210.82 337.82 0)
 			(hide yes)
@@ -17548,6 +18458,27 @@
 			)
 		)
 		(property "Description" "MLCC 2.2 uF 6.3 V X5R 0201"
+			(at 223.52 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 223.52 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 223.52 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
 			(at 223.52 337.82 0)
 			(hide yes)
 			(effects
@@ -17718,6 +18649,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 236.22 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 236.22 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 236.22 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "under the BGA, across a via pair"
 			(at 236.22 337.82 0)
 			(hide yes)
@@ -17876,6 +18828,27 @@
 			)
 		)
 		(property "Description" "MLCC 2.2 uF 6.3 V X5R 0201"
+			(at 248.92 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 248.92 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 248.92 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
 			(at 248.92 337.82 0)
 			(hide yes)
 			(effects
@@ -18055,6 +19028,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL10A106KP8NNNC"
+			(at 284.48 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 284.48 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C19702"
+			(at 284.48 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "d9062029-af51-5c16-bb9c-a1a4fa82dcb5"))
 		(pin "2" (uuid "c2494fee-de76-53ea-9089-ef4b7fb9c0c6"))
 		(instances
@@ -18206,6 +19200,27 @@
 			)
 		)
 		(property "Description" "MLCC 2.2 uF 6.3 V X5R 0201"
+			(at 297.18 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 297.18 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 297.18 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
 			(at 297.18 337.82 0)
 			(hide yes)
 			(effects
@@ -18376,6 +19391,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 309.88 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 309.88 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 309.88 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "under the BGA, across a via pair"
 			(at 309.88 337.82 0)
 			(hide yes)
@@ -18534,6 +19570,27 @@
 			)
 		)
 		(property "Description" "MLCC 2.2 uF 6.3 V X5R 0201"
+			(at 322.58 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 322.58 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 322.58 337.82 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
 			(at 322.58 337.82 0)
 			(hide yes)
 			(effects

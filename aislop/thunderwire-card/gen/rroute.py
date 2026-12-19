@@ -32,7 +32,7 @@ MIN_W = 0.089
 # mask web between a via and any pad, the guard around the hand-routed pairs (tracks, vias) and how
 # far inside its plane polygon a plane via has to sit
 RULE_MARGIN = (0.05, 0.01, 0.01)
-PADWEB, HS_GUARD, HS_VIA, PLANE_MARGIN = 0.1, 0.15, 0.2, 0.3
+PADWEB, HS_GUARD, HS_VIA, PLANE_MARGIN = 0.1, 0.15, 0.175, 0.3
 NECK = 0.75
 
 mode, board_path, other = sys.argv[1:4]

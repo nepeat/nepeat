@@ -1,63 +1,65 @@
-Qty,Refs,Value,Footprint,Manufacturer,MPN,Description,DNP
-1,U1,ASM2464PD,ASMedia_FCCSP-273_10x10mm,ASMedia,ASM2464PD,"USB4/Thunderbolt to PCIe Gen4 x4 bridge, FCCSP-273 10x10 mm",
-1,U2,W25Q32JV,SOIC-8_3.9x4.9mm_P1.27mm,Winbond,W25Q32JVSNIQ,"32 Mbit SPI NOR flash, SOIC-8 150 mil, 1.75 mm high (ASM2464PD firmware; clip-programmable)",
-1,U3,TPD6E05U06,Texas_R-PUSON-N14,Texas Instruments,TPD6E05U06RVZR,"6-channel ESD array (CC, SBU, USB 2.0; one channel spare)",
-1,U4,TPS25200,WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm,Texas Instruments,TPS25200DRVR,"5 V eFuse: 20 V tolerant input, 5.4 V output clamp, adjustable current limit, soft start",
-1,U5,74LVC1G97,SOT-363_SC-70-6,Texas Instruments,SN74LVC1G97DCKR,"Configurable gate, Schmitt-trigger inputs, Ioff, SC-70-6 (as an AND: PERST# qualified by FireWire-side power-good)",
-1,U6,HUSB332A,Hynetek_DFN-6-1EP_2x2mm_P0.65mm,Hynetek,HUSB332A_U31DA,"USB Type-C cable marker (SOP'), factory default: USB 3.2 Gen 2 passive cable; DFN-6 2 x 2 mm (pin-compatible HUSB332B_U31DA: USB4 Gen 3)",
-4,U10 U11 U12 U13,TPS62823,Texas_VSON-HR-8_1.5x2mm_P0.5mm,Texas Instruments,TPS62823DLCR,"5.5 V 3 A synchronous buck, 2.2 MHz, VSON-HR-8",
-1,U15,TPS22919,SOT-363_SC-70-6,Texas Instruments,TPS22919DCKR,"1.5 A load switch, controlled rise (3.3 V to the FireWire side, the first rail up)",
-1,U16,TPS61089,Texas_VQFN-RNR0011A-11,Texas Instruments,TPS61089RNRR,"12.6 V 7 A synchronous boost, VQFN-11",
-2,U18 U22,TPS3808G01,SOT-23-6,Texas Instruments,TPS3808G01DBVR,"Supervisor, adjustable 0.405 V sense, 300 ms fixed or capacitor-set delay, SOT-23-6",
-1,U20,L-FW643E-2,LSI_FW643E_BGA-127_7x7mm_P0.5mm,LSI (Agere),L-FW643E-2,"PCIe to IEEE 1394b OHCI link + 3-port PHY, 127-ball BGA 7x7 mm",
-1,U23,TPD4S1394,TI_DQL_X2SON-8_2.0x1.4mm_P0.5mm,Texas Instruments,TPD4S1394DQLR,FireWire ESD clamp + live-insertion (late-VG) detector: cuts cable power on a fault,
-1,U24,TPS259631,TI_SO-PowerPAD-8,Texas Instruments,TPS259631DDAR,"19 V eFuse, adjustable current limit, auto-retry (cable power)",
-1,J1,USB-C plug (TB3/USB4),USB_C_Plug_Molex_105444_Straddle,Molex,105444-0001,"USB Type-C plug, 22 contacts, straddle mount on a 0.8 mm board (the plug of Framework's Expansion Card reference design)",
-1,J2,1394b 9-pin bilingual,FW800_Receptacle_YWF_PI4FW-R22B-003,YWF (Yuwenfa),PI4FW-R22B-003,"IEEE 1394b 9-pin bilingual receptacle, right-angle SMT (alt: Adam Tech MFW-D-S-RA-SMT-2)",
-1,Y1,25MHz,Crystal_SMD_3225-4Pin_3.2x2.5mm,Abracon,ABM8AIG-25.000MHZ-12-2Z-T3,"Crystal 25.000 MHz, CL 12 pF, +/-20 ppm, 3225 4-pad (example MPN: confirm at order)",
-1,Y2,24.576MHz,Crystal_SMD_3225-4Pin_3.2x2.5mm,Kyocera AVX,CX3225GB24576D0HPQCC,"Crystal 24.576 MHz, CL 8 pF, 3225 4-pad (example MPN: confirm at order)",
-8,D1 D2 D3 D4 D5 D6 D7 D8,TPD1E01B04,Texas_DPY0002A_0.6x1mm_P0.65mm,Texas Instruments,TPD1E01B04DPYR,"ESD diode 0.18 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3",
-1,D20,TVS0500,WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm,Texas Instruments,TVS0500DRVR,5 V flat-clamp surge protector,
-1,D22,PMEG6020ER,D_SOD-123F,Nexperia,"PMEG6020ER,115",Schottky 60 V 2 A SOD-123W (blocks other power providers on the bus),
-1,D23,SMF33A,D_SOD-123F,Littelfuse,SMF33A,"TVS 33 V standoff, SOD-123FL (cable-power transients)",
-1,D26,1N4148WS,D_SOD-323,Diodes Incorporated,1N4148WS-7-F,Switching diode SOD-323 (late-VG fault opens the cable-power switch),
-4,L1 L2 L3 L4,470n,L_Murata_DFE201610P,Murata,DFE201612E-R47M=P2,Inductor 470 nH 5 A 2016,
-1,L5,2.2u,L_Coilcraft_XAL4020-XXX,Coilcraft,XAL4020-222MEC,Inductor 2.2 uH 5.6 A 4x4x2 mm,
-4,FB1 FB2 FB3 FB4,120R,L_0402_1005Metric,Murata,BLM15PX121SN1D,"Ferrite bead 120 ohm at 100 MHz, 2 A, 55 mohm, 0402",
-8,C1 C3 C5 C7 C17 C18 C41 C42,220n,C_0201_0603Metric,,,MLCC 220 nF 6.3 V X5R 0201,
-6,C2 C4 C6 C8 C43 C69,330n,C_0201_0603Metric,,,MLCC 330 nF 6.3 V X5R 0201,
-1,C9,4.7u,C_0603_1608Metric,,,MLCC 4.7 uF 25 V X5R 0603,
-14,C10 C16 C20 C47 C68 C71 C72 C73 C74 C88 C90 C92 C95 C99,100n,C_0402_1005Metric,,,MLCC 100 nF 50 V X7R 0402,
-5,C11 C94 C96 C97 C98,22u,C_0805_2012Metric,,,MLCC 22 uF 25 V X5R 0805,
-3,C12 C13 C89,1u,C_0402_1005Metric,,,MLCC 1 uF 10 V X5R 0402,
-36,C14 C23 C24 C25 C26 C27 C28 C29 C30 C32 C33 C34 C35 C36 C38 C39 C40 C48 C49 C50 C51 C52 C53 C54 C55 C56 C58 C59 C60 C61 C62 C63 C64 C65 C66 C67,2.2u,C_0201_0603Metric,,,MLCC 2.2 uF 6.3 V X5R 0201,
-3,C15 C44 C45,10p,C_0402_1005Metric,,,MLCC 10 pF 50 V C0G 0402,
-3,C19 C75 C93,10n,C_0402_1005Metric,,,MLCC 10 nF 50 V X7R 0402,
-6,C21 C22 C78 C81 C84 C87,22u,C_0603_1608Metric,,,MLCC 22 uF 6.3 V X5R 0603,
-8,C31 C37 C57 C77 C80 C83 C86 C91,10u,C_0603_1608Metric,,,MLCC 10 uF 10 V X5R 0603,
-1,C70,270p,C_0402_1005Metric,,,MLCC 270 pF 50 V C0G 0402,
-4,C76 C79 C82 C85,120p,C_0402_1005Metric,,,MLCC 120 pF 50 V C0G 0402,
-9,R1 R2 R3 R4 R5 R6 R7 R8 R86,220k,R_0201_0603Metric,,,Resistor 220 kohm 1% 0201,
-18,R9 R10 R16 R25 R26 R49 R64 R65 R66 R68 R69 R73 R74 R76 R77 R79 R82 R84,100k,R_0402_1005Metric,,,Resistor 100 kohm 1% 0402,
-3,R11 R63 R85,40.2k,R_0402_1005Metric,,,Resistor 40.2 kohm 1% 0402,
-8,R12 R15 R17 R18 R20 R23 R24 R34,4.7k,R_0402_1005Metric,,,Resistor 4.7 kohm 1% 0402,
-14,R13 R27 R28 R35 R36 R37 R38 R39 R44 R50 R57 R58 R59 R81,10k,R_0402_1005Metric,,,Resistor 10 kohm 1% 0402,
-2,R14 R48,12.1k,R_0402_1005Metric,,,Resistor 12.1 kohm 1% 0402,
-1,R22,0,R_0402_1005Metric,,,Resistor 0 ohm jumper 0402,
-3,R31 R60 R61,1k,R_0402_1005Metric,,,Resistor 1 kohm 1% 0402,
-2,R32 R43,470,R_0402_1005Metric,,,Resistor 470 ohm 1% 0402,
-2,R40 R67,453k,R_0402_1005Metric,,,Resistor 453 kohm 1% 0402,
-1,R41,191,R_0201_0603Metric,,,Resistor 191 ohm 1% 0201,
-1,R42,2.94k,R_0201_0603Metric,,,Resistor 2.94 kohm 1% 0201,
-2,R47 R72,75k,R_0402_1005Metric,,,Resistor 75 kohm 1% 0402,
-2,R51 R62,1M,R_0402_1005Metric,,,Resistor 1 Mohm 1% 0402,
-4,R53 R54 R55 R56,56.2,R_0402_1005Metric,,,Resistor 56.2 ohm 1% 0402,
-1,R70,324k,R_0402_1005Metric,,,"Resistor 324 kohm 0.1% 0402, thin film",
-3,R71 R75 R78,150k,R_0402_1005Metric,,,"Resistor 150 kohm 0.1% 0402, thin film",
-2,R80 R83,11.3k,R_0402_1005Metric,,,Resistor 11.3 kohm 1% 0402,
-1,Q1,BSS138W,SOT-323_SC-70,Diodes Incorporated,BSS138W-7-F,N-MOSFET 50 V 0.2 A SOT-323 (pulls CLKREQ# low while the 1394 side is powered),
-1,U21,24LC02B,SOT-23-5,Microchip,24LC02BT-I/OT,"2 kbit I2C EEPROM, SOT-23-5 (1394 GUID / OHCI configuration; option)",DNP
-1,C46,100n,C_0402_1005Metric,,,MLCC 100 nF 50 V X7R 0402,DNP
-4,R19 R21 R45 R46,4.7k,R_0402_1005Metric,,,Resistor 4.7 kohm 1% 0402,DNP
-1,R29,1k,R_0402_1005Metric,,,Resistor 1 kohm 1% 0402,DNP
-2,R30 R33,0,R_0402_1005Metric,,,Resistor 0 ohm jumper 0402,DNP
+Qty,Refs,Value,Footprint,Manufacturer,MPN,Description,DNP,LCSC
+1,U1,ASM2464PD,ASMedia_FCCSP-273_10x10mm,ASMedia,ASM2464PD,"USB4/Thunderbolt to PCIe Gen4 x4 bridge, FCCSP-273 10x10 mm",,
+1,U2,W25Q32JV,SOIC-8_3.9x4.9mm_P1.27mm,Winbond,W25Q32JVSNIQ,"32 Mbit SPI NOR flash, SOIC-8 150 mil, 1.75 mm high (ASM2464PD firmware; clip-programmable)",,C5355146
+1,U3,TPD6E05U06,Texas_R-PUSON-N14,Texas Instruments,TPD6E05U06RVZR,"6-channel ESD array (CC, SBU, USB 2.0; one channel spare)",,C962978
+1,U4,TPS25200,WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm,Texas Instruments,TPS25200DRVR,"5 V eFuse: 20 V tolerant input, 5.4 V output clamp, adjustable current limit, soft start",,C128401
+1,U5,74LVC1G97,SOT-363_SC-70-6,Diodes Incorporated,74LVC1G97DW-7,"Configurable gate, Schmitt-trigger inputs, Ioff, SC-70-6 (as an AND: PERST# qualified by FireWire-side power-good)",,C460532
+1,U6,HUSB332A,Hynetek_DFN-6-1EP_2x2mm_P0.65mm,Hynetek,HUSB332A_U31DA,"USB Type-C cable marker (SOP'), factory default: USB 3.2 Gen 2 passive cable; DFN-6 2 x 2 mm (pin-compatible HUSB332B_U31DA: USB4 Gen 3)",,C7471912
+4,U10 U11 U12 U13,TPS62823,Texas_VSON-HR-8_1.5x2mm_P0.5mm,Texas Instruments,TPS62823DLCR,"5.5 V 3 A synchronous buck, 2.2 MHz, VSON-HR-8",,C2693497
+1,U15,TPS22919,SOT-363_SC-70-6,Texas Instruments,TPS22919DCKR,"1.5 A load switch, controlled rise (3.3 V to the FireWire side, the first rail up)",,C2149796
+1,U16,TPS61089,Texas_VQFN-RNR0011A-11,Texas Instruments,TPS61089RNRR,"12.6 V 7 A synchronous boost, VQFN-11",,C165129
+2,U18 U22,TPS3808G01,SOT-23-6,Texas Instruments,TPS3808G01DBVR,"Supervisor, adjustable 0.405 V sense, 300 ms fixed or capacitor-set delay, SOT-23-6",,C19653
+1,U20,L-FW643E-2,LSI_FW643E_BGA-127_7x7mm_P0.5mm,LSI (Agere),L-FW643E-2,"PCIe to IEEE 1394b OHCI link + 3-port PHY, 127-ball BGA 7x7 mm",,
+1,U23,TPD4S1394,TI_DQL_X2SON-8_2.0x1.4mm_P0.5mm,Texas Instruments,TPD4S1394DQLR,FireWire ESD clamp + live-insertion (late-VG) detector: cuts cable power on a fault,,C2867395
+1,U24,TPS259631,TI_SO-PowerPAD-8,Texas Instruments,TPS259631DDAR,"19 V eFuse, adjustable current limit, auto-retry (cable power)",,C2155778
+1,J1,USB-C plug (TB3/USB4),USB_C_Plug_Molex_105444_Straddle,Molex,105444-0001,"USB Type-C plug, 22 contacts, straddle mount on a 0.8 mm board (the plug of Framework's Expansion Card reference design)",,C134082
+1,J2,1394b 9-pin bilingual,FW800_Receptacle_YWF_PI4FW-R22B-003,YWF (Yuwenfa),PI4FW-R22B-003,"IEEE 1394b 9-pin bilingual receptacle, right-angle SMT (alt: Adam Tech MFW-D-S-RA-SMT-2)",,C55061496
+1,Y1,25MHz,Crystal_SMD_3225-4Pin_3.2x2.5mm,YXC,X322525MOB4SI,"Crystal 25.000 MHz, CL 12 pF, +/-10 ppm, 3225 4-pad",,C9006
+1,Y2,24.576MHz,Crystal_SMD_3225-4Pin_3.2x2.5mm,YXC,X322524576MOB4SI,"Crystal 24.576 MHz, CL 12 pF, +/-10 ppm, 3225 4-pad",,C70568
+8,D1 D2 D3 D4 D5 D6 D7 D8,TPD1E01B04,Texas_DPY0002A_0.6x1mm_P0.65mm,Texas Instruments,TPD1E01B04DPYRQ1,"ESD diode 0.2 pF, DPY 0402 X1SON (1.0 x 0.6 mm), rated for USB 3.1 Gen 2 / Thunderbolt 3",,C3705129
+1,D20,TVS0500,WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm,Texas Instruments,TVS0500DRVR,5 V flat-clamp surge protector,,C609571
+1,D22,PMEG6020ER,D_SOD-123F,Nexperia,"PMEG6020ER,115",Schottky 60 V 2 A SOD-123W (blocks other power providers on the bus),,C98663
+1,D23,SMF33A,D_SOD-123F,Littelfuse,SMF33A,"TVS 33 V standoff, SOD-123FL (cable-power transients)",,C720059
+1,D26,1N4148WS,D_SOD-323,JSCJ,1N4148WS,Switching diode SOD-323 (late-VG fault opens the cable-power switch),,C2128
+4,L1 L2 L3 L4,470n,L_Murata_DFE201610P,Murata,DFE201612E-R47M=P2,Inductor 470 nH 5 A 2016,,C668312
+1,L5,2.2u,L_Coilcraft_XAL4020-XXX,Coilcraft,XAL4020-222MEC,Inductor 2.2 uH 5.6 A 4x4x2 mm,,C3151182
+4,FB1 FB2 FB3 FB4,120R,L_0402_1005Metric,TDK,MPZ1005S121HT000,"Ferrite bead 120 ohm at 100 MHz, 2 A, 55 mohm, 0402",,C275478
+8,C1 C3 C5 C7 C17 C18 C41 C42,220n,C_0201_0603Metric,CCTC,TCC0201X5R224K6R3ZT,MLCC 220 nF 6.3 V X5R 0201,,C5142561
+6,C2 C4 C6 C8 C43 C69,330n,C_0201_0603Metric,Murata,GRM033R61E334KE15D,MLCC 330 nF 25 V X5R 10% 0201,,C723889
+1,C9,4.7u,C_0603_1608Metric,Samsung,CL10A475KA8NQNC,MLCC 4.7 uF 25 V X5R 0603,,C69335
+15,C10 C16 C20 C47 C68 C71 C72 C73 C74 C88 C90 C92 C95 C99 C100,100n,C_0402_1005Metric,Samsung,CL05B104KB5NNNC,MLCC 100 nF 50 V X7R 0402,,C960916
+5,C11 C94 C96 C97 C98,22u,C_0805_2012Metric,Samsung,CL21A226MAYNNNE,MLCC 22 uF 25 V X5R 0805,,C602037
+3,C12 C13 C89,1u,C_0402_1005Metric,Samsung,CL05A105KP5NNNC,MLCC 1 uF 10 V X5R 0402,,C14445
+36,C14 C23 C24 C25 C26 C27 C28 C29 C30 C32 C33 C34 C35 C36 C38 C39 C40 C48 C49 C50 C51 C52 C53 C54 C55 C56 C58 C59 C60 C61 C62 C63 C64 C65 C66 C67,2.2u,C_0201_0603Metric,Samsung,CL03A225MQ3CRNC,MLCC 2.2 uF 6.3 V X5R 0201,,C77762
+1,C15,10p,C_0402_1005Metric,FH,0402CG100J500NT,MLCC 10 pF 50 V C0G 0402,,C1545
+3,C19 C75 C93,10n,C_0402_1005Metric,CCTC,TCC0402X7R103M500AT,MLCC 10 nF 50 V X7R 0402,,C696856
+6,C21 C22 C78 C81 C84 C87,22u,C_0603_1608Metric,Samsung,CL10A226MQ8NRNC,MLCC 22 uF 6.3 V X5R 0603,,C59461
+8,C31 C37 C57 C77 C80 C83 C86 C91,10u,C_0603_1608Metric,Samsung,CL10A106KP8NNNC,MLCC 10 uF 10 V X5R 0603,,C19702
+2,C44 C45,18p,C_0402_1005Metric,Murata,GRM1555C1H180JA01D,MLCC 18 pF 50 V C0G 0402,,C33149
+1,C70,270p,C_0402_1005Metric,YAGEO,CC0402JRNPO9BN271,MLCC 270 pF 50 V C0G 0402,,C107003
+4,C76 C79 C82 C85,120p,C_0402_1005Metric,YAGEO,CC0402JRNPO9BN121,MLCC 120 pF 50 V C0G 0402,,C106996
+9,R1 R2 R3 R4 R5 R6 R7 R8 R86,220k,R_0201_0603Metric,YAGEO,RC0201FR-07220KL,Resistor 220 kohm 1% 0201,,C142020
+18,R9 R10 R16 R25 R26 R49 R64 R65 R66 R68 R69 R73 R74 R76 R77 R79 R82 R84,100k,R_0402_1005Metric,UNI-ROYAL,0402WGF1003TCE,Resistor 100 kohm 1% 0402,,C25741
+3,R11 R63 R85,40.2k,R_0402_1005Metric,UNI-ROYAL,0402WGF4022TCE,Resistor 40.2 kohm 1% 0402,,C25893
+9,R12 R15 R17 R18 R20 R23 R24 R34 R37,4.7k,R_0402_1005Metric,UNI-ROYAL,0402WGF4701TCE,Resistor 4.7 kohm 1% 0402,,C25900
+12,R13 R27 R28 R36 R38 R39 R44 R50 R57 R58 R59 R81,10k,R_0402_1005Metric,UNI-ROYAL,0402WGF1002TCE,Resistor 10 kohm 1% 0402,,C25744
+2,R14 R48,12.1k,R_0402_1005Metric,YAGEO,RC0402FR-0712K1L,Resistor 12.1 kohm 1% 0402,,C132157
+1,R22,0,R_0402_1005Metric,YAGEO,RC0402FR-070RL,Resistor 0 ohm jumper 0402,,C106231
+3,R31 R60 R61,1k,R_0402_1005Metric,FOJAN,FRC0402F1001TS,Resistor 1 kohm 1% 0402,,C2906864
+2,R32 R43,470,R_0402_1005Metric,UNI-ROYAL,0402WGF4700TCE,Resistor 470 ohm 1% 0402,,C25117
+2,R40 R67,453k,R_0402_1005Metric,UNI-ROYAL,0402WGF4533TCE,Resistor 453 kohm 1% 0402,,C27009
+1,R41,191,R_0201_0603Metric,,,Resistor 191 ohm 1% 0201,,
+1,R42,2.94k,R_0201_0603Metric,FH,RC-01W2941FT,Resistor 2.94 kohm 1% 0201,,C320809
+2,R47 R72,75k,R_0402_1005Metric,UNI-ROYAL,0402WGF7502TCE,Resistor 75 kohm 1% 0402,,C25798
+2,R51 R62,1M,R_0402_1005Metric,UNI-ROYAL,0402WGF1004TCE,Resistor 1 Mohm 1% 0402,,C26083
+4,R53 R54 R55 R56,56.2,R_0402_1005Metric,RALEC,RTT0256R2FTH,Resistor 56.2 ohm 1% 0402,,C159009
+1,R70,220k,R_0402_1005Metric,YAGEO,RT0402BRD07220KL,"Resistor 220 kohm 0.1% 0402, thin film",,C852641
+1,R71,102k,R_0402_1005Metric,YAGEO,RT0402BRD07102KL,"Resistor 102 kohm 0.1% 0402, thin film",,C852473
+2,R75 R78,150k,R_0402_1005Metric,UNI-ROYAL,0402WGF1503TCE,Resistor 150 kohm 1% 0402,,C25755
+2,R80 R83,11.3k,R_0402_1005Metric,LIZ,CR0402FF1132G,Resistor 11.3 kohm 1% 0402,,C100212
+1,Q1,BSS138W,SOT-323_SC-70,LRC,LBSS138WT1G,N-MOSFET 50 V 0.2 A SOT-323 (pulls CLKREQ# low while the 1394 side is powered),,C383201
+1,U21,24LC02B,SOT-23-5,Microchip,24LC02BT-I/OT,"2 kbit I2C EEPROM, SOT-23-5 (1394 GUID / OHCI configuration; option)",DNP,
+1,C46,100n,C_0402_1005Metric,Samsung,CL05B104KB5NNNC,MLCC 100 nF 50 V X7R 0402,DNP,C960916
+4,R19 R21 R45 R46,4.7k,R_0402_1005Metric,UNI-ROYAL,0402WGF4701TCE,Resistor 4.7 kohm 1% 0402,DNP,C25900
+1,R29,1k,R_0402_1005Metric,FOJAN,FRC0402F1001TS,Resistor 1 kohm 1% 0402,DNP,C2906864
+2,R30 R33,0,R_0402_1005Metric,YAGEO,RC0402FR-070RL,Resistor 0 ohm jumper 0402,DNP,C106231

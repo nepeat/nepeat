@@ -12,10 +12,10 @@ import sys
 
 CLASSES = {
     #  name      track  clear  dp_w   dp_gap  via    drill
-    "Default": (0.100, 0.089, 0.111, 0.102, 0.40, 0.20),
-    "HS85":    (0.111, 0.089, 0.111, 0.102, 0.40, 0.20),   # USB4/TB3 lanes, PCIe lane + REFCLK
-    "FW110":   (0.090, 0.089, 0.090, 0.250, 0.40, 0.20),   # 1394b TPA/TPB (0.089: B5 / B6 leave between the row-A balls)
-    "USB2":    (0.105, 0.089, 0.105, 0.120, 0.40, 0.20),
+    "Default": (0.100, 0.089, 0.111, 0.102, 0.45, 0.20),
+    "HS85":    (0.111, 0.089, 0.111, 0.102, 0.45, 0.20),   # USB4/TB3 lanes, PCIe lane + REFCLK
+    "FW110":   (0.090, 0.089, 0.090, 0.250, 0.45, 0.20),   # 1394b TPA/TPB (0.089: B5 / B6 leave between the row-A balls)
+    "USB2":    (0.105, 0.089, 0.105, 0.120, 0.45, 0.20),
     "PWR":     (0.250, 0.089, 0.250, 0.150, 0.45, 0.20),
     # nets with a plane or plane polygon.  A class of their own so that the autorouter can be told to leave
     # them alone: every pad is tied by a pour, by mkpcb.py or by stitch.py.
@@ -31,12 +31,13 @@ PATTERNS = [
     ("PWR", "+3V3A*"), ("PWR", "+3V3P_FW"), ("PWR", "+1V0*"), ("PWR", "+1V9*"), ("PWR", "+12V_BST"), ("PWR", "FW_VP*"),
     ("PWR", "SW_*"),
 ]
+# No via pad under 0.45 mm: with one, JLCPCB charges a multilayer board with 0.2 mm holes extra (README.md).
 RULES = {
     "max_error": 0.005, "min_clearance": 0.089, "min_connection": 0.0, "min_copper_edge_clearance": 0.2,
     "min_groove_width": 0.0, "min_hole_clearance": 0.15, "min_hole_to_hole": 0.2, "min_microvia_diameter": 0.2,
     "min_microvia_drill": 0.1, "min_resolved_spokes": 1, "min_silk_clearance": 0.0, "min_text_height": 0.5,
     "min_text_thickness": 0.08, "min_through_hole_diameter": 0.2, "min_track_width": 0.089,
-    "min_via_annular_width": 0.1, "min_via_diameter": 0.4, "solder_mask_to_copper_clearance": 0.0,
+    "min_via_annular_width": 0.1, "min_via_diameter": 0.45, "solder_mask_to_copper_clearance": 0.0,
     "use_height_for_length_calcs": True,
 }
 

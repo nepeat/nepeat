@@ -4232,14 +4232,14 @@
 		(stroke (width 0) (type default))
 		(uuid "2194d7dc-d00b-57cf-b7e4-979ad147c1fb")
 	)
-	(global_label "LSI_DS0"
+	(global_label "LSI_DS02"
 		(shape passive)
 		(at 175.26 78.74 180)
 		(effects
 			(font (size 1.1 1.1))
 			(justify right)
 		)
-		(uuid "c716bf52-50c8-5a59-be0c-37bb089e6ed1")
+		(uuid "aa92442a-d33a-54c7-bca7-5c1565591f0a")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 0 0 0)
 			(hide yes)
@@ -4274,14 +4274,14 @@
 		(stroke (width 0) (type default))
 		(uuid "707623ce-385c-5947-8698-a3dc15a54bdf")
 	)
-	(global_label "LSI_DS2"
+	(global_label "LSI_DS02"
 		(shape passive)
 		(at 175.26 83.82 180)
 		(effects
 			(font (size 1.1 1.1))
 			(justify right)
 		)
-		(uuid "38684599-cf4e-5ffe-8783-2c06b8f69b79")
+		(uuid "3bb64a3a-7e2a-5eea-909c-ba09b88687b3")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 0 0 0)
 			(hide yes)
@@ -5852,6 +5852,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "TCC0201X5R224K6R3ZT"
+			(at 30.48 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "CCTC"
+			(at 30.48 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C5142561"
+			(at 30.48 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "PCIe AC coupling (Apple: 100 nF; an 0201 fits between the 0.5 mm balls)"
 			(at 30.48 248.92 0)
 			(hide yes)
@@ -5950,6 +5971,27 @@
 			)
 		)
 		(property "Description" "MLCC 220 nF 6.3 V X5R 0201"
+			(at 43.18 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "TCC0201X5R224K6R3ZT"
+			(at 43.18 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "CCTC"
+			(at 43.18 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C5142561"
 			(at 43.18 248.92 0)
 			(hide yes)
 			(effects
@@ -6203,6 +6245,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "RC-01W2941FT"
+			(at 96.52 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "FH"
+			(at 96.52 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C320809"
+			(at 96.52 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "1394 PHY bias: Apple's value, 1 %; on its via under the BGA"
 			(at 96.52 248.92 0)
 			(hide yes)
@@ -6339,7 +6402,28 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "MLCC 330 nF 6.3 V X5R 0201"
+		(property "Description" "MLCC 330 nF 25 V X5R 10% 0201"
+			(at 127 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "GRM033R61E334KE15D"
+			(at 127 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Murata"
+			(at 127 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C723889"
 			(at 127 248.92 0)
 			(hide yes)
 			(effects
@@ -6444,8 +6528,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "c160b7b0-2ed1-5e57-aabb-14a08ee7fc8d")
-		(property "Reference" "R35"
+		(uuid "6fe926d4-42e6-5823-b915-1d9222b77aa5")
+		(property "Reference" "R36"
 			(at 141.6 247.92 0)
 			(effects
 				(font (size 1 1))
@@ -6480,19 +6564,40 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Note" "unused port 0 -> data-strobe only"
+		(property "MPN" "0402WGF1002TCE"
 			(at 139.7 248.92 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "a83435e2-e6b2-59f6-b124-34b3b7bffa12"))
-		(pin "2" (uuid "d296f0a1-8bb5-5734-bba2-e6364f2c9669"))
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 139.7 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25744"
+			(at 139.7 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Note" "port 1 bilingual"
+			(at 139.7 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(pin "1" (uuid "3aaa87d4-71d7-57d2-8858-0059f32f6d6b"))
+		(pin "2" (uuid "8c4b5b28-9d05-527c-9db1-043645ff54f6"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "R35")
+					(reference "R36")
 					(unit 1)
 				)
 			)
@@ -6503,49 +6608,19 @@
 		(stroke (width 0) (type default))
 		(uuid "39fbe2eb-cb78-5b43-8470-6a6938f4dffa")
 	)
-	(symbol
-		(lib_id "thunderwire:+3V3_FW")
-		(at 139.7 242.57 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "73f6c378-0476-5c0a-a8c2-b93f868bfd74")
-		(property "Reference" "#PWR3004"
-			(at 139.7 245.11 0)
+	(global_label "LSI_DS1"
+		(shape passive)
+		(at 139.7 242.57 90)
+		(effects
+			(font (size 1.1 1.1))
+			(justify left)
+		)
+		(uuid "149638dc-f32c-5caf-a77a-dc9d8857de7b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 0 0 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
-			)
-		)
-		(property "Value" "+3V3_FW"
-			(at 139.7 239.17 0)
-			(effects
-				(font (size 1 1))
-			)
-		)
-		(property "Footprint" ""
-			(at 139.7 242.57 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(property "Datasheet" ""
-			(at 139.7 242.57 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(pin "1" (uuid "83144f4c-87be-5078-9882-d738bda89498"))
-		(instances
-			(project "thunderwire"
-				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3004")
-					(unit 1)
-				)
 			)
 		)
 	)
@@ -6554,19 +6629,49 @@
 		(stroke (width 0) (type default))
 		(uuid "31190115-211a-5b9c-b195-6a6ea3299ab1")
 	)
-	(global_label "LSI_DS0"
-		(shape passive)
-		(at 139.7 255.27 270)
-		(effects
-			(font (size 1.1 1.1))
-			(justify right)
-		)
-		(uuid "5e417ee8-43da-5ba8-ab59-042dfd96f75e")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 0 0 0)
+	(symbol
+		(lib_id "power:GND")
+		(at 139.7 255.27 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "3f35a5d8-5916-5fb2-88f1-2ff07fa4060c")
+		(property "Reference" "#PWR3004"
+			(at 139.7 257.81 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
+			)
+		)
+		(property "Value" "GND"
+			(at 139.7 258.87 0)
+			(effects
+				(font (size 1 1))
+			)
+		)
+		(property "Footprint" ""
+			(at 139.7 255.27 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Datasheet" ""
+			(at 139.7 255.27 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(pin "1" (uuid "876dcf21-ecae-5ed1-bc89-2319a3a8bad9"))
+		(instances
+			(project "thunderwire"
+				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
+					(reference "#PWR3004")
+					(unit 1)
+				)
 			)
 		)
 	)
@@ -6578,15 +6683,15 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "6fe926d4-42e6-5823-b915-1d9222b77aa5")
-		(property "Reference" "R36"
+		(uuid "209a32e4-26aa-5b70-b24a-484338cbec9d")
+		(property "Reference" "R37"
 			(at 154.3 247.92 0)
 			(effects
 				(font (size 1 1))
 				(justify left)
 			)
 		)
-		(property "Value" "10k"
+		(property "Value" "4.7k"
 			(at 154.3 250.02 0)
 			(effects
 				(font (size 1 1))
@@ -6607,26 +6712,47 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "Resistor 10 kohm 1% 0402"
+		(property "Description" "Resistor 4.7 kohm 1% 0402"
 			(at 152.4 248.92 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Note" "port 1 bilingual"
+		(property "MPN" "0402WGF4701TCE"
 			(at 152.4 248.92 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "3aaa87d4-71d7-57d2-8858-0059f32f6d6b"))
-		(pin "2" (uuid "8c4b5b28-9d05-527c-9db1-043645ff54f6"))
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 152.4 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
+			(at 152.4 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Note" "unused ports 0 and 2 -> data-strobe only"
+			(at 152.4 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(pin "1" (uuid "46a1d7a7-c01f-5a54-ad61-064a2949bca2"))
+		(pin "2" (uuid "b19e4e44-1c57-5029-a803-6756f001fb0f"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "R36")
+					(reference "R37")
 					(unit 1)
 				)
 			)
@@ -6637,19 +6763,49 @@
 		(stroke (width 0) (type default))
 		(uuid "8ff17e17-3e27-5495-b0e7-871259789529")
 	)
-	(global_label "LSI_DS1"
-		(shape passive)
-		(at 152.4 242.57 90)
-		(effects
-			(font (size 1.1 1.1))
-			(justify left)
-		)
-		(uuid "6b03986f-de49-5a74-8b95-8d67230be31f")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 0 0 0)
+	(symbol
+		(lib_id "thunderwire:+3V3_FW")
+		(at 152.4 242.57 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "25899600-8eed-5a95-a1c1-3598fb6eb1b3")
+		(property "Reference" "#PWR3005"
+			(at 152.4 245.11 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
+			)
+		)
+		(property "Value" "+3V3_FW"
+			(at 152.4 239.17 0)
+			(effects
+				(font (size 1 1))
+			)
+		)
+		(property "Footprint" ""
+			(at 152.4 242.57 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Datasheet" ""
+			(at 152.4 242.57 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(pin "1" (uuid "fc0eaa2a-a654-5c3b-9b70-8dfe74aeca0d"))
+		(instances
+			(project "thunderwire"
+				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
+					(reference "#PWR3005")
+					(unit 1)
+				)
 			)
 		)
 	)
@@ -6658,49 +6814,19 @@
 		(stroke (width 0) (type default))
 		(uuid "7196ead3-f9ed-5545-955f-280c10382b6e")
 	)
-	(symbol
-		(lib_id "power:GND")
-		(at 152.4 255.27 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "51adbcee-2c0c-54b6-98fe-84e376780686")
-		(property "Reference" "#PWR3005"
-			(at 152.4 257.81 0)
+	(global_label "LSI_DS02"
+		(shape passive)
+		(at 152.4 255.27 270)
+		(effects
+			(font (size 1.1 1.1))
+			(justify right)
+		)
+		(uuid "aa95b9e7-7863-5ed0-a785-fcba4fac7790")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 0 0 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
-			)
-		)
-		(property "Value" "GND"
-			(at 152.4 258.87 0)
-			(effects
-				(font (size 1 1))
-			)
-		)
-		(property "Footprint" ""
-			(at 152.4 255.27 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(property "Datasheet" ""
-			(at 152.4 255.27 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(pin "1" (uuid "57bc0611-37b6-553b-85c9-221584d96357"))
-		(instances
-			(project "thunderwire"
-				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3005")
-					(unit 1)
-				)
 			)
 		)
 	)
@@ -6712,8 +6838,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "209a32e4-26aa-5b70-b24a-484338cbec9d")
-		(property "Reference" "R37"
+		(uuid "6c3644c6-87a0-5819-a4a1-27253d8cda7c")
+		(property "Reference" "R38"
 			(at 167 247.92 0)
 			(effects
 				(font (size 1 1))
@@ -6748,19 +6874,40 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Note" "unused port 2 -> data-strobe only"
+		(property "MPN" "0402WGF1002TCE"
 			(at 165.1 248.92 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "46a1d7a7-c01f-5a54-ad61-064a2949bca2"))
-		(pin "2" (uuid "b19e4e44-1c57-5029-a803-6756f001fb0f"))
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 165.1 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25744"
+			(at 165.1 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Note" "as on every Apple board (the pin has an internal pull-down)"
+			(at 165.1 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(pin "1" (uuid "44c182fe-16de-5f7b-94d0-875a01b4a96c"))
+		(pin "2" (uuid "931f08c0-eaab-5b50-b0cc-51196dd735a5"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "R37")
+					(reference "R38")
 					(unit 1)
 				)
 			)
@@ -6822,14 +6969,14 @@
 		(stroke (width 0) (type default))
 		(uuid "774252f4-4c8f-55ec-99bb-f307f03d5a9b")
 	)
-	(global_label "LSI_DS2"
+	(global_label "LSI_VAUX_DET"
 		(shape passive)
 		(at 165.1 255.27 270)
 		(effects
 			(font (size 1.1 1.1))
 			(justify right)
 		)
-		(uuid "76316b54-7780-5eff-a3c0-ee5331a49328")
+		(uuid "089c4cae-0811-530b-b6bc-4b644dee0308")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 0 0 0)
 			(hide yes)
@@ -6846,8 +6993,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "6c3644c6-87a0-5819-a4a1-27253d8cda7c")
-		(property "Reference" "R38"
+		(uuid "133170e2-09a6-5aeb-bd10-5534534e9613")
+		(property "Reference" "R39"
 			(at 179.7 247.92 0)
 			(effects
 				(font (size 1 1))
@@ -6882,19 +7029,40 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Note" "as on every Apple board (the pin has an internal pull-down)"
+		(property "MPN" "0402WGF1002TCE"
 			(at 177.8 248.92 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "44c182fe-16de-5f7b-94d0-875a01b4a96c"))
-		(pin "2" (uuid "931f08c0-eaab-5b50-b0cc-51196dd735a5"))
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 177.8 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25744"
+			(at 177.8 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Note" "holds the test controller in reset"
+			(at 177.8 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(pin "1" (uuid "3de08359-1bf9-5626-8479-a28b5366ac4b"))
+		(pin "2" (uuid "777f883d-3de9-5cd7-8926-f18991589828"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "R38")
+					(reference "R39")
 					(unit 1)
 				)
 			)
@@ -6905,49 +7073,19 @@
 		(stroke (width 0) (type default))
 		(uuid "538d3543-6077-5384-97b7-851fba5efb12")
 	)
-	(symbol
-		(lib_id "thunderwire:+3V3_FW")
-		(at 177.8 242.57 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "9e0f4705-282e-5246-8f11-02cb57ef0c04")
-		(property "Reference" "#PWR3007"
-			(at 177.8 245.11 0)
+	(global_label "LSI_TRST#"
+		(shape passive)
+		(at 177.8 242.57 90)
+		(effects
+			(font (size 1.1 1.1))
+			(justify left)
+		)
+		(uuid "11190561-3ea2-5a09-a319-3fee08892af5")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 0 0 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
-			)
-		)
-		(property "Value" "+3V3_FW"
-			(at 177.8 239.17 0)
-			(effects
-				(font (size 1 1))
-			)
-		)
-		(property "Footprint" ""
-			(at 177.8 242.57 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(property "Datasheet" ""
-			(at 177.8 242.57 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(pin "1" (uuid "57322f59-a0a1-5788-b89a-3f09850234eb"))
-		(instances
-			(project "thunderwire"
-				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3007")
-					(unit 1)
-				)
 			)
 		)
 	)
@@ -6956,19 +7094,49 @@
 		(stroke (width 0) (type default))
 		(uuid "e63d2460-61bb-5cb6-93c8-b09cae6e11d5")
 	)
-	(global_label "LSI_VAUX_DET"
-		(shape passive)
-		(at 177.8 255.27 270)
-		(effects
-			(font (size 1.1 1.1))
-			(justify right)
-		)
-		(uuid "6913b516-cf85-59bf-9992-1d72e8fd833c")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 0 0 0)
+	(symbol
+		(lib_id "power:GND")
+		(at 177.8 255.27 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "645d0968-52fe-5da4-acac-7a65d5bfe136")
+		(property "Reference" "#PWR3007"
+			(at 177.8 257.81 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
+			)
+		)
+		(property "Value" "GND"
+			(at 177.8 258.87 0)
+			(effects
+				(font (size 1 1))
+			)
+		)
+		(property "Footprint" ""
+			(at 177.8 255.27 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Datasheet" ""
+			(at 177.8 255.27 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(pin "1" (uuid "4ae8edbe-a335-56c8-aaa5-730aa1c1ab65"))
+		(instances
+			(project "thunderwire"
+				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
+					(reference "#PWR3007")
+					(unit 1)
+				)
 			)
 		)
 	)
@@ -6980,15 +7148,15 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "133170e2-09a6-5aeb-bd10-5534534e9613")
-		(property "Reference" "R39"
+		(uuid "3aeda3b3-6c65-52d7-bc6e-53df2d54dd69")
+		(property "Reference" "R40"
 			(at 192.4 247.92 0)
 			(effects
 				(font (size 1 1))
 				(justify left)
 			)
 		)
-		(property "Value" "10k"
+		(property "Value" "453k"
 			(at 192.4 250.02 0)
 			(effects
 				(font (size 1 1))
@@ -7009,26 +7177,47 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "Resistor 10 kohm 1% 0402"
+		(property "Description" "Resistor 453 kohm 1% 0402"
 			(at 190.5 248.92 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Note" "holds the test controller in reset"
+		(property "MPN" "0402WGF4533TCE"
 			(at 190.5 248.92 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "3de08359-1bf9-5626-8479-a28b5366ac4b"))
-		(pin "2" (uuid "777f883d-3de9-5cd7-8926-f18991589828"))
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 190.5 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C27009"
+			(at 190.5 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Note" "discharges the reset capacitor (Apple: 470 k)"
+			(at 190.5 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(pin "1" (uuid "8c8ad537-70aa-51fa-869c-719373295df3"))
+		(pin "2" (uuid "efb27e5f-3847-5406-aa97-d6d2fc1e85e0"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "R39")
+					(reference "R40")
 					(unit 1)
 				)
 			)
@@ -7039,14 +7228,14 @@
 		(stroke (width 0) (type default))
 		(uuid "6bbfa325-3984-513b-a60c-16e5e1bcf10c")
 	)
-	(global_label "LSI_TRST#"
+	(global_label "LSI_POR#"
 		(shape passive)
 		(at 190.5 242.57 90)
 		(effects
 			(font (size 1.1 1.1))
 			(justify left)
 		)
-		(uuid "65470f79-00fe-5826-abc7-40d1ee048624")
+		(uuid "be7956c1-fb8c-5e38-a240-9846b7012edb")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 0 0 0)
 			(hide yes)
@@ -7106,141 +7295,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:R")
-		(at 203.2 248.92 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "3aeda3b3-6c65-52d7-bc6e-53df2d54dd69")
-		(property "Reference" "R40"
-			(at 205.1 247.92 0)
-			(effects
-				(font (size 1 1))
-				(justify left)
-			)
-		)
-		(property "Value" "453k"
-			(at 205.1 250.02 0)
-			(effects
-				(font (size 1 1))
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0402_1005Metric"
-			(at 203.2 248.92 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(property "Datasheet" ""
-			(at 203.2 248.92 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(property "Description" "Resistor 453 kohm 1% 0402"
-			(at 203.2 248.92 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(property "Note" "discharges the reset capacitor (Apple: 470 k)"
-			(at 203.2 248.92 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(pin "1" (uuid "8c8ad537-70aa-51fa-869c-719373295df3"))
-		(pin "2" (uuid "efb27e5f-3847-5406-aa97-d6d2fc1e85e0"))
-		(instances
-			(project "thunderwire"
-				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "R40")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts (xy 203.2 245.11) (xy 203.2 242.57))
-		(stroke (width 0) (type default))
-		(uuid "94f0329c-e3be-5576-beb6-7100c424fa2a")
-	)
-	(global_label "LSI_POR#"
-		(shape passive)
-		(at 203.2 242.57 90)
-		(effects
-			(font (size 1.1 1.1))
-			(justify left)
-		)
-		(uuid "b166708c-af57-5af7-bbce-fe6d13ca0305")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 0 0 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-	)
-	(wire
-		(pts (xy 203.2 252.73) (xy 203.2 255.27))
-		(stroke (width 0) (type default))
-		(uuid "d49f03f1-7203-58ae-9eb7-db85b019e8b9")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 203.2 255.27 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "0561e0ee-9c7f-5773-b85b-6093ecbfbafd")
-		(property "Reference" "#PWR3009"
-			(at 203.2 257.81 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(property "Value" "GND"
-			(at 203.2 258.87 0)
-			(effects
-				(font (size 1 1))
-			)
-		)
-		(property "Footprint" ""
-			(at 203.2 255.27 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(property "Datasheet" ""
-			(at 203.2 255.27 0)
-			(hide yes)
-			(effects
-				(font (size 1.27 1.27))
-			)
-		)
-		(pin "1" (uuid "7fc6a424-e402-510d-8e7d-9a908a136985"))
-		(instances
-			(project "thunderwire"
-				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3009")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(text "24.576 MHz crystal (2 x 10 pF, 470R in series with XO)"
+	(text "24.576 MHz crystal (2 x 18 pF, 470R in series with XO)"
 		(exclude_from_sim no)
 		(at 320.04 228.6 0)
 		(effects
@@ -7286,21 +7341,28 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "Crystal 24.576 MHz, CL 8 pF, 3225 4-pad (example MPN: confirm at order)"
+		(property "Description" "Crystal 24.576 MHz, CL 12 pF, +/-10 ppm, 3225 4-pad"
 			(at 337.82 248.92 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "CX3225GB24576D0HPQCC"
+		(property "MPN" "X322524576MOB4SI"
 			(at 337.82 248.92 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Manufacturer" "Kyocera AVX"
+		(property "Manufacturer" "YXC"
+			(at 337.82 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C70568"
 			(at 337.82 248.92 0)
 			(hide yes)
 			(effects
@@ -7323,7 +7385,7 @@
 	(wire
 		(pts (xy 334.01 248.92) (xy 331.47 248.92))
 		(stroke (width 0) (type default))
-		(uuid "878ac4b4-f282-5cd1-8744-a9785a1bc514")
+		(uuid "a9d463f5-f9ec-5785-9195-618f98648328")
 	)
 	(global_label "LSI_XI"
 		(shape passive)
@@ -7344,7 +7406,7 @@
 	(wire
 		(pts (xy 337.82 254) (xy 337.82 256.54))
 		(stroke (width 0) (type default))
-		(uuid "ca33ac57-a562-534e-8f31-2da2a6d1e07a")
+		(uuid "02fbfcd5-4dbd-5998-aa8d-78a94d4f27ea")
 	)
 	(global_label "GND"
 		(shape passive)
@@ -7365,7 +7427,7 @@
 	(wire
 		(pts (xy 341.63 248.92) (xy 344.17 248.92))
 		(stroke (width 0) (type default))
-		(uuid "8910a81d-7dd3-5f86-bfbe-2475af687be7")
+		(uuid "032c5238-9e57-54f1-b14d-9acc7e2f9c61")
 	)
 	(global_label "LSI_XO_X"
 		(shape passive)
@@ -7408,7 +7470,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10p"
+		(property "Value" "18p"
 			(at 372.74 250.02 0)
 			(effects
 				(font (size 1 1))
@@ -7429,7 +7491,28 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "MLCC 10 pF 50 V C0G 0402"
+		(property "Description" "MLCC 18 pF 50 V C0G 0402"
+			(at 370.84 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "GRM1555C1H180JA01D"
+			(at 370.84 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Murata"
+			(at 370.84 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C33149"
 			(at 370.84 248.92 0)
 			(hide yes)
 			(effects
@@ -7457,7 +7540,7 @@
 	(wire
 		(pts (xy 370.84 245.11) (xy 370.84 242.57))
 		(stroke (width 0) (type default))
-		(uuid "5bd23e84-5eca-5b10-b4c1-f48b1a762bc2")
+		(uuid "d777d404-d74b-5934-8702-99b081b141f6")
 	)
 	(global_label "LSI_XI"
 		(shape passive)
@@ -7478,7 +7561,7 @@
 	(wire
 		(pts (xy 370.84 252.73) (xy 370.84 255.27))
 		(stroke (width 0) (type default))
-		(uuid "8464c9c6-fe8a-5e50-b081-615f43eb499f")
+		(uuid "deed1fd7-cf2b-5cfe-a6da-5100843d3c74")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -7488,8 +7571,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "310a4e28-0f0b-50a0-8079-8224b81bc261")
-		(property "Reference" "#PWR3010"
+		(uuid "5b680743-e52a-57bc-9de3-ec7656e5b2df")
+		(property "Reference" "#PWR3009"
 			(at 370.84 257.81 0)
 			(hide yes)
 			(effects
@@ -7516,11 +7599,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "e94779b1-6d5b-52af-94fa-193074d3c8f8"))
+		(pin "1" (uuid "dfd7d118-b73d-557c-8ae9-f255b275a713"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3010")
+					(reference "#PWR3009")
 					(unit 1)
 				)
 			)
@@ -7542,7 +7625,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10p"
+		(property "Value" "18p"
 			(at 385.44 250.02 0)
 			(effects
 				(font (size 1 1))
@@ -7563,7 +7646,28 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Description" "MLCC 10 pF 50 V C0G 0402"
+		(property "Description" "MLCC 18 pF 50 V C0G 0402"
+			(at 383.54 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "MPN" "GRM1555C1H180JA01D"
+			(at 383.54 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Murata"
+			(at 383.54 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C33149"
 			(at 383.54 248.92 0)
 			(hide yes)
 			(effects
@@ -7591,7 +7695,7 @@
 	(wire
 		(pts (xy 383.54 245.11) (xy 383.54 242.57))
 		(stroke (width 0) (type default))
-		(uuid "9fad067a-3ac3-514d-a125-3b4bcea0cd1f")
+		(uuid "abfe1ea9-1495-5f45-8657-d2a17be3bf55")
 	)
 	(global_label "LSI_XO_X"
 		(shape passive)
@@ -7612,7 +7716,7 @@
 	(wire
 		(pts (xy 383.54 252.73) (xy 383.54 255.27))
 		(stroke (width 0) (type default))
-		(uuid "c0f8088e-576f-5ae0-a8fd-a815c5cf8354")
+		(uuid "a45a0934-0780-58a9-8389-ca6aec956881")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -7622,8 +7726,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "d809c474-ca4d-5b55-bbb2-ca00a119570e")
-		(property "Reference" "#PWR3011"
+		(uuid "27099f40-2965-5411-ae74-47e9c2d9f001")
+		(property "Reference" "#PWR3010"
 			(at 383.54 257.81 0)
 			(hide yes)
 			(effects
@@ -7650,11 +7754,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "4588351b-fc2f-598f-8903-0793d7f841e4"))
+		(pin "1" (uuid "80a4b443-feb9-516b-94b2-141321b29c1f"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3011")
+					(reference "#PWR3010")
 					(unit 1)
 				)
 			)
@@ -7704,6 +7808,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF4700TCE"
+			(at 396.24 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 396.24 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25117"
+			(at 396.24 248.92 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "limits the crystal drive (Apple: 412 ohm)"
 			(at 396.24 248.92 0)
 			(hide yes)
@@ -7725,7 +7850,7 @@
 	(wire
 		(pts (xy 396.24 245.11) (xy 396.24 242.57))
 		(stroke (width 0) (type default))
-		(uuid "06b409b5-07dc-5f12-837c-cdee936b5462")
+		(uuid "79eb42d4-3306-53de-b75a-c951102ec3b8")
 	)
 	(global_label "LSI_XO"
 		(shape passive)
@@ -7746,7 +7871,7 @@
 	(wire
 		(pts (xy 396.24 252.73) (xy 396.24 255.27))
 		(stroke (width 0) (type default))
-		(uuid "4dc4132a-54b0-57e3-97dc-4992f6375961")
+		(uuid "47c1a4c9-0712-5aec-ae90-a3db8a573532")
 	)
 	(global_label "LSI_XO_X"
 		(shape passive)
@@ -7848,7 +7973,7 @@
 	(wire
 		(pts (xy 55.88 317.5) (xy 58.42 317.5))
 		(stroke (width 0) (type default))
-		(uuid "fbd9e854-a689-5a9d-be3b-f0286d6bf3ee")
+		(uuid "4deeba6f-8f0d-5b3a-ab8e-9b5943524594")
 	)
 	(global_label "FW_SDA"
 		(shape passive)
@@ -7869,7 +7994,7 @@
 	(wire
 		(pts (xy 55.88 320.04) (xy 58.42 320.04))
 		(stroke (width 0) (type default))
-		(uuid "82c0d036-a3bc-5459-bad1-17001cb830ef")
+		(uuid "305c27e5-3647-5f67-9430-32ce6df9ad38")
 	)
 	(global_label "FW_SCL"
 		(shape passive)
@@ -7890,7 +8015,7 @@
 	(wire
 		(pts (xy 45.72 327.66) (xy 45.72 330.2))
 		(stroke (width 0) (type default))
-		(uuid "d1d0daf0-f5e6-54ee-80d8-eef3d248dfa1")
+		(uuid "5b38de3a-6ba7-50b9-89e5-05476f5b7942")
 	)
 	(global_label "GND"
 		(shape passive)
@@ -7911,7 +8036,7 @@
 	(wire
 		(pts (xy 45.72 312.42) (xy 45.72 309.88))
 		(stroke (width 0) (type default))
-		(uuid "f779b9b2-0ff6-520d-ba8e-cc541d1653dd")
+		(uuid "9b6466bb-50e7-5f53-a9ea-04ac51c47c7f")
 	)
 	(global_label "+3V3_FW"
 		(shape passive)
@@ -7932,7 +8057,7 @@
 	(wire
 		(pts (xy 35.56 320.04) (xy 33.02 320.04))
 		(stroke (width 0) (type default))
-		(uuid "42dde84c-46a4-5ff5-9e5c-a9cfb3044ef4")
+		(uuid "1d99c841-afd5-5939-8bb9-93b8e74c7dca")
 	)
 	(global_label "GND"
 		(shape passive)
@@ -8003,6 +8128,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL05B104KB5NNNC"
+			(at 78.74 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 78.74 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C960916"
+			(at 78.74 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "EEPROM option"
 			(at 78.74 320.04 0)
 			(hide yes)
@@ -8024,7 +8170,7 @@
 	(wire
 		(pts (xy 78.74 316.23) (xy 78.74 313.69))
 		(stroke (width 0) (type default))
-		(uuid "29c89b11-9948-5eb0-acb5-2ac8db95f55a")
+		(uuid "a69e36dc-fe27-5d26-90f3-3312519d272e")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -8034,8 +8180,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "75afe266-7f04-52de-954b-6cdd5e41bf3f")
-		(property "Reference" "#PWR3012"
+		(uuid "d350ea52-39ab-5e77-b55c-6e5b4d7b08de")
+		(property "Reference" "#PWR3011"
 			(at 78.74 316.23 0)
 			(hide yes)
 			(effects
@@ -8062,11 +8208,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "77743d55-ee5e-5451-912e-c8552611fd87"))
+		(pin "1" (uuid "51d25d8f-0086-5a6b-ae3e-6474abd96c91"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3012")
+					(reference "#PWR3011")
 					(unit 1)
 				)
 			)
@@ -8075,7 +8221,7 @@
 	(wire
 		(pts (xy 78.74 323.85) (xy 78.74 326.39))
 		(stroke (width 0) (type default))
-		(uuid "02642cc7-6f88-5679-8bea-a7a85e9937f0")
+		(uuid "ab74ad52-0ddc-56b4-9522-7f6ed7ff084c")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -8085,8 +8231,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "d77c34c4-faf8-5a9f-9462-6ac3a4705902")
-		(property "Reference" "#PWR3013"
+		(uuid "a9a73c92-b729-573f-8a91-623e54b66567")
+		(property "Reference" "#PWR3012"
 			(at 78.74 328.93 0)
 			(hide yes)
 			(effects
@@ -8113,11 +8259,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "8a52ae2e-378f-5ef6-bae9-3d67016fc1f7"))
+		(pin "1" (uuid "76164e80-3098-5e6d-824f-ac34c7841390"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3013")
+					(reference "#PWR3012")
 					(unit 1)
 				)
 			)
@@ -8167,6 +8313,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF1002TCE"
+			(at 91.44 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 91.44 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25744"
+			(at 91.44 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "no EEPROM (default). REMOVE before fitting U21"
 			(at 91.44 320.04 0)
 			(hide yes)
@@ -8188,7 +8355,7 @@
 	(wire
 		(pts (xy 91.44 316.23) (xy 91.44 313.69))
 		(stroke (width 0) (type default))
-		(uuid "7d93d8e6-9b65-5c22-a3ec-b1995341db98")
+		(uuid "c6c8a6e4-3f89-5055-a28e-743b2ca0f696")
 	)
 	(global_label "FW_SCL"
 		(shape passive)
@@ -8209,7 +8376,7 @@
 	(wire
 		(pts (xy 91.44 323.85) (xy 91.44 326.39))
 		(stroke (width 0) (type default))
-		(uuid "eb3572d1-6296-5b31-9e47-68fa652254c3")
+		(uuid "d931078b-b7ea-5233-a63f-5f5326f056b2")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -8219,8 +8386,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "b441a4b9-8118-5428-b40e-02562106672b")
-		(property "Reference" "#PWR3014"
+		(uuid "e074060e-e6af-5971-845c-5fc8504fc086")
+		(property "Reference" "#PWR3013"
 			(at 91.44 328.93 0)
 			(hide yes)
 			(effects
@@ -8247,11 +8414,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "3c2de4d1-15fe-58e9-836b-d2ec5cb3f50e"))
+		(pin "1" (uuid "dea00bfe-8e31-5584-93e5-2e8805151d3f"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3014")
+					(reference "#PWR3013")
 					(unit 1)
 				)
 			)
@@ -8301,6 +8468,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF4701TCE"
+			(at 104.14 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 104.14 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
+			(at 104.14 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "EEPROM option"
 			(at 104.14 320.04 0)
 			(hide yes)
@@ -8322,7 +8510,7 @@
 	(wire
 		(pts (xy 104.14 316.23) (xy 104.14 313.69))
 		(stroke (width 0) (type default))
-		(uuid "8673aa70-aea4-54ad-ac60-8f169e7415e8")
+		(uuid "da14fdd4-5dcb-5e9d-865c-115174aa71e7")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -8332,8 +8520,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "3601cbeb-c5e0-5640-9d45-a8233ba253d6")
-		(property "Reference" "#PWR3015"
+		(uuid "d8c28425-1bd0-57de-875c-4f54bef6fc7b")
+		(property "Reference" "#PWR3014"
 			(at 104.14 316.23 0)
 			(hide yes)
 			(effects
@@ -8360,11 +8548,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "7c7f52fc-fee1-53aa-8a77-17686f020873"))
+		(pin "1" (uuid "e92897d0-a00e-5890-bc7d-766bfe179688"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3015")
+					(reference "#PWR3014")
 					(unit 1)
 				)
 			)
@@ -8373,7 +8561,7 @@
 	(wire
 		(pts (xy 104.14 323.85) (xy 104.14 326.39))
 		(stroke (width 0) (type default))
-		(uuid "84f170f8-97ec-5089-abbe-0062ab705dee")
+		(uuid "e75e1b3e-e331-5d4e-8c74-6abe00d77703")
 	)
 	(global_label "FW_SCL"
 		(shape passive)
@@ -8435,6 +8623,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF4701TCE"
+			(at 116.84 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 116.84 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25900"
+			(at 116.84 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "EEPROM option"
 			(at 116.84 320.04 0)
 			(hide yes)
@@ -8456,7 +8665,7 @@
 	(wire
 		(pts (xy 116.84 316.23) (xy 116.84 313.69))
 		(stroke (width 0) (type default))
-		(uuid "430d20cb-33a6-5946-863f-a7e4b6eac539")
+		(uuid "14067196-4f38-5a66-a117-b5efef3370f4")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -8466,8 +8675,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "dcca7de0-ea05-53c8-a757-f66294470968")
-		(property "Reference" "#PWR3016"
+		(uuid "b7d2d4df-5b32-5a31-9ab1-84078bee1e5e")
+		(property "Reference" "#PWR3015"
 			(at 116.84 316.23 0)
 			(hide yes)
 			(effects
@@ -8494,11 +8703,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "ce54a123-d2ca-5bb8-941f-76600474802a"))
+		(pin "1" (uuid "ad2f0823-5520-5e52-aa00-5c2200a39d0e"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3016")
+					(reference "#PWR3015")
 					(unit 1)
 				)
 			)
@@ -8507,7 +8716,7 @@
 	(wire
 		(pts (xy 116.84 323.85) (xy 116.84 326.39))
 		(stroke (width 0) (type default))
-		(uuid "c871962c-aee0-5b8b-95d5-b7a2339179c9")
+		(uuid "c55e8274-0198-5c8b-914f-c9e841ce42bf")
 	)
 	(global_label "FW_SDA"
 		(shape passive)
@@ -8591,7 +8800,7 @@
 	(wire
 		(pts (xy 137.16 317.5) (xy 137.16 320.04))
 		(stroke (width 0) (type default))
-		(uuid "1cf21330-1328-50dd-a77a-65dd56e67381")
+		(uuid "f24f23b3-74e3-52de-9739-107d2bae0bc6")
 	)
 	(global_label "FW_SCL"
 		(shape passive)
@@ -8666,7 +8875,7 @@
 	(wire
 		(pts (xy 149.86 317.5) (xy 149.86 320.04))
 		(stroke (width 0) (type default))
-		(uuid "fd67acea-4803-5778-950a-a0c40d64e554")
+		(uuid "44ca18a7-d2f6-5ebc-bfd0-884192969962")
 	)
 	(global_label "FW_SDA"
 		(shape passive)
@@ -8751,6 +8960,13 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "LCSC" "C19653"
+			(at 190.5 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "PERST# gate: released 300 ms after +3V3_FW is above 2.92 V and the 1.0 V converter reports power-good"
 			(at 190.5 320.04 0)
 			(hide yes)
@@ -8776,7 +8992,7 @@
 	(wire
 		(pts (xy 200.66 320.04) (xy 203.2 320.04))
 		(stroke (width 0) (type default))
-		(uuid "1054dd3a-24b3-5efd-a441-5f24bcc6e202")
+		(uuid "b12fc99b-cfc6-5535-a6d6-2ab1e02d3466")
 	)
 	(global_label "FW_RST#"
 		(shape passive)
@@ -8797,7 +9013,7 @@
 	(wire
 		(pts (xy 190.5 327.66) (xy 190.5 330.2))
 		(stroke (width 0) (type default))
-		(uuid "f5b22943-de2e-57ab-879f-2afae214089a")
+		(uuid "c7405fdd-9409-52bc-b876-dba0a0a5e5c0")
 	)
 	(global_label "GND"
 		(shape passive)
@@ -8818,7 +9034,7 @@
 	(wire
 		(pts (xy 180.34 317.5) (xy 177.8 317.5))
 		(stroke (width 0) (type default))
-		(uuid "47a9ef8b-7629-5dad-87cc-cfbd5d8ca756")
+		(uuid "6f9d78d6-9d28-56cb-a248-7ac0ebbd4afd")
 	)
 	(global_label "FW_RST_SNS"
 		(shape passive)
@@ -8839,7 +9055,7 @@
 	(wire
 		(pts (xy 180.34 320.04) (xy 177.8 320.04))
 		(stroke (width 0) (type default))
-		(uuid "af8ac85d-7f13-5c36-a71f-ae72fd35d542")
+		(uuid "d4de0e02-a99d-5c63-ae59-693bfa4e343d")
 	)
 	(global_label "PG_1V0"
 		(shape passive)
@@ -8860,7 +9076,7 @@
 	(wire
 		(pts (xy 180.34 322.58) (xy 177.8 322.58))
 		(stroke (width 0) (type default))
-		(uuid "61518c30-1e45-562a-b091-23ed80bd7778")
+		(uuid "05d28a30-a700-55e9-aa9f-bbaff4637bb7")
 	)
 	(global_label "FW_RST_CT"
 		(shape passive)
@@ -8881,7 +9097,7 @@
 	(wire
 		(pts (xy 190.5 312.42) (xy 190.5 309.88))
 		(stroke (width 0) (type default))
-		(uuid "efc611d5-3bbb-5b49-9f8c-a1648c0aa3c4")
+		(uuid "d23194ad-aa4a-5b72-8126-9a4e9eb0683c")
 	)
 	(global_label "+3V3_FW"
 		(shape passive)
@@ -8952,6 +9168,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL05B104KB5NNNC"
+			(at 226.06 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 226.06 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C960916"
+			(at 226.06 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "8336b6da-4cfa-57bd-9514-7936da7de736"))
 		(pin "2" (uuid "98bdfb23-667d-5eba-9401-08462ca0424c"))
 		(instances
@@ -8966,7 +9203,7 @@
 	(wire
 		(pts (xy 226.06 316.23) (xy 226.06 313.69))
 		(stroke (width 0) (type default))
-		(uuid "47ba3281-2974-5d4f-84a5-345f540eaa3d")
+		(uuid "51d8c975-3175-55b2-8786-4d554b6adaee")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -8976,8 +9213,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "9fd59f48-87fb-5e88-b496-6eb52710a43f")
-		(property "Reference" "#PWR3017"
+		(uuid "4d74248a-20da-5ea9-8dda-161b049e38c7")
+		(property "Reference" "#PWR3016"
 			(at 226.06 316.23 0)
 			(hide yes)
 			(effects
@@ -9004,11 +9241,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "634c8ee7-dedd-567c-9b98-f9a80b599cf0"))
+		(pin "1" (uuid "0034c57e-204e-5741-babd-fc79237c9513"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3017")
+					(reference "#PWR3016")
 					(unit 1)
 				)
 			)
@@ -9017,7 +9254,7 @@
 	(wire
 		(pts (xy 226.06 323.85) (xy 226.06 326.39))
 		(stroke (width 0) (type default))
-		(uuid "4c177be8-51b6-57da-8df7-1a299a1721f0")
+		(uuid "58f435bf-e2af-54ec-bf29-affa6f90908f")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -9027,8 +9264,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "fd81f50a-d8ba-5ae7-94e5-6cb1d0fd0d4e")
-		(property "Reference" "#PWR3018"
+		(uuid "48ab4c76-468c-5860-af64-5efbf9da71f4")
+		(property "Reference" "#PWR3017"
 			(at 226.06 328.93 0)
 			(hide yes)
 			(effects
@@ -9055,11 +9292,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "d34b2dde-d4a4-5390-8621-d08bdc25358d"))
+		(pin "1" (uuid "58b68c10-46c1-5168-94f6-8617b098396f"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3018")
+					(reference "#PWR3017")
 					(unit 1)
 				)
 			)
@@ -9109,6 +9346,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF7502TCE"
+			(at 238.76 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 238.76 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25798"
+			(at 238.76 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "0.405 V x (1 + 75/12.1) = 2.92 V, clear of the rail's 3.19 V minimum"
 			(at 238.76 320.04 0)
 			(hide yes)
@@ -9130,7 +9388,7 @@
 	(wire
 		(pts (xy 238.76 316.23) (xy 238.76 313.69))
 		(stroke (width 0) (type default))
-		(uuid "045e84da-85b2-533e-b5f1-793d67e5cd82")
+		(uuid "85360c37-1a44-580e-9ad3-62232580d645")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -9140,8 +9398,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "58456893-3332-505a-beb0-0ae30be1ce8f")
-		(property "Reference" "#PWR3019"
+		(uuid "7050d872-6af5-531c-af78-35da68f50947")
+		(property "Reference" "#PWR3018"
 			(at 238.76 316.23 0)
 			(hide yes)
 			(effects
@@ -9168,11 +9426,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "9493b115-2b36-59ca-93c4-8ed58b731c39"))
+		(pin "1" (uuid "310dc64c-7dc2-5725-bc58-f66dbef5915f"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3019")
+					(reference "#PWR3018")
 					(unit 1)
 				)
 			)
@@ -9181,7 +9439,7 @@
 	(wire
 		(pts (xy 238.76 323.85) (xy 238.76 326.39))
 		(stroke (width 0) (type default))
-		(uuid "a450f62a-4867-50fe-838e-8860f61364f0")
+		(uuid "a5d4aacc-c32c-5b9e-b529-d3ba53118dfa")
 	)
 	(global_label "FW_RST_SNS"
 		(shape passive)
@@ -9243,6 +9501,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "RC0402FR-0712K1L"
+			(at 251.46 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 251.46 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C132157"
+			(at 251.46 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "57070b02-70cc-58fc-8d91-551c03665fe4"))
 		(pin "2" (uuid "601b3efb-39f4-5b3a-8953-760680fc8124"))
 		(instances
@@ -9257,7 +9536,7 @@
 	(wire
 		(pts (xy 251.46 316.23) (xy 251.46 313.69))
 		(stroke (width 0) (type default))
-		(uuid "7066479d-b460-5c93-9a03-a161ddcf31a8")
+		(uuid "31bb0e78-c574-58b3-92d8-f108469f76a9")
 	)
 	(global_label "FW_RST_SNS"
 		(shape passive)
@@ -9278,7 +9557,7 @@
 	(wire
 		(pts (xy 251.46 323.85) (xy 251.46 326.39))
 		(stroke (width 0) (type default))
-		(uuid "1d979ae4-282f-5e40-9904-f11139a23e37")
+		(uuid "2f4fdd22-bed4-5df3-83c6-71464079852d")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -9288,8 +9567,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "8170bebf-6a14-59db-ba6c-489628f024ce")
-		(property "Reference" "#PWR3020"
+		(uuid "8dc83d8e-01a5-5951-a9b5-8dcec19d5033")
+		(property "Reference" "#PWR3019"
 			(at 251.46 328.93 0)
 			(hide yes)
 			(effects
@@ -9316,11 +9595,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "d26de91f-e51b-5a51-aa8f-a23cc460a5b2"))
+		(pin "1" (uuid "23d5ddf9-ad83-5330-b0aa-bdb0a3202924"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3020")
+					(reference "#PWR3019")
 					(unit 1)
 				)
 			)
@@ -9370,6 +9649,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF1003TCE"
+			(at 264.16 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 264.16 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25741"
+			(at 264.16 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "CT to VDD through 40k-200k: fixed 300 ms"
 			(at 264.16 320.04 0)
 			(hide yes)
@@ -9391,7 +9691,7 @@
 	(wire
 		(pts (xy 264.16 316.23) (xy 264.16 313.69))
 		(stroke (width 0) (type default))
-		(uuid "b359f63a-a46e-5710-8c47-2b7f0f06f915")
+		(uuid "1855b935-909a-5207-9f65-227d2945701b")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -9401,8 +9701,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "6a05d92c-dbf3-5c51-8de8-eeec305a0f1a")
-		(property "Reference" "#PWR3021"
+		(uuid "276ea04c-07c5-5dcd-8b8d-e342f06b67d2")
+		(property "Reference" "#PWR3020"
 			(at 264.16 316.23 0)
 			(hide yes)
 			(effects
@@ -9429,11 +9729,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "2f911312-21f6-580e-996e-15de4f2422c4"))
+		(pin "1" (uuid "a56269de-0041-57a6-82e2-af1d11bb6c5f"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3021")
+					(reference "#PWR3020")
 					(unit 1)
 				)
 			)
@@ -9442,7 +9742,7 @@
 	(wire
 		(pts (xy 264.16 323.85) (xy 264.16 326.39))
 		(stroke (width 0) (type default))
-		(uuid "87e579ab-4e73-5c38-ae00-82dead76b078")
+		(uuid "ad709ade-3d54-59e1-95c9-311113f134fa")
 	)
 	(global_label "FW_RST_CT"
 		(shape passive)
@@ -9504,6 +9804,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "0402WGF1002TCE"
+			(at 276.86 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "UNI-ROYAL"
+			(at 276.86 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C25744"
+			(at 276.86 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(pin "1" (uuid "d0a60ed9-ecbd-5bd4-b0fd-405c91094c46"))
 		(pin "2" (uuid "2f001b90-400a-559f-b78f-45cde6ab0525"))
 		(instances
@@ -9518,7 +9839,7 @@
 	(wire
 		(pts (xy 276.86 316.23) (xy 276.86 313.69))
 		(stroke (width 0) (type default))
-		(uuid "c8897137-ef3c-504b-8a0e-659e3ff175cf")
+		(uuid "36fe5004-a45a-5d7c-bd6a-1d7f91fecd48")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -9528,8 +9849,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "8159d034-f6e5-516e-88b6-c6cf6b706789")
-		(property "Reference" "#PWR3022"
+		(uuid "f8ac8b3b-1ece-577d-836a-130fcc7cc9bd")
+		(property "Reference" "#PWR3021"
 			(at 276.86 316.23 0)
 			(hide yes)
 			(effects
@@ -9556,11 +9877,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "25d2942a-8a7d-5281-907d-31007f8636af"))
+		(pin "1" (uuid "217c4b5c-eb7d-5a48-92b2-410762139497"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3022")
+					(reference "#PWR3021")
 					(unit 1)
 				)
 			)
@@ -9569,7 +9890,7 @@
 	(wire
 		(pts (xy 276.86 323.85) (xy 276.86 326.39))
 		(stroke (width 0) (type default))
-		(uuid "6b9bdb45-506a-55d3-b6f5-a06203361de2")
+		(uuid "495fe924-c152-5602-8934-8fd8109ac7bd")
 	)
 	(global_label "FW_RST#"
 		(shape passive)
@@ -9640,6 +9961,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 292.1 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 292.1 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 292.1 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDD10: digital core, 110 mA; on its via under the BGA"
 			(at 292.1 320.04 0)
 			(hide yes)
@@ -9661,7 +10003,7 @@
 	(wire
 		(pts (xy 292.1 316.23) (xy 292.1 313.69))
 		(stroke (width 0) (type default))
-		(uuid "9de10367-2356-5a27-b1db-46ffa42e70c2")
+		(uuid "43ffc317-a3d2-5077-aad3-57a3404ab5c6")
 	)
 	(symbol
 		(lib_id "thunderwire:+1V0_FW")
@@ -9671,8 +10013,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "d8e716be-552c-5051-b94b-8a3df8abb49b")
-		(property "Reference" "#PWR3023"
+		(uuid "20233bed-71c0-5cbc-94c6-2940a3e1d15d")
+		(property "Reference" "#PWR3022"
 			(at 292.1 316.23 0)
 			(hide yes)
 			(effects
@@ -9699,11 +10041,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "9eac8882-17b6-5665-b196-b9936aeade08"))
+		(pin "1" (uuid "5f5f86c5-8aa8-5b7e-ba97-1c94af7517e9"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3023")
+					(reference "#PWR3022")
 					(unit 1)
 				)
 			)
@@ -9712,7 +10054,7 @@
 	(wire
 		(pts (xy 292.1 323.85) (xy 292.1 326.39))
 		(stroke (width 0) (type default))
-		(uuid "c4e7f7bb-9b37-534c-8db8-b36547e91743")
+		(uuid "6859a4bc-9a01-5480-9e66-a9c500a233ac")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -9722,8 +10064,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "a22e9003-8aac-55f8-9db0-1ebbd949a7f0")
-		(property "Reference" "#PWR3024"
+		(uuid "3e8f0868-bf60-5913-9ea7-ad32244f0b58")
+		(property "Reference" "#PWR3023"
 			(at 292.1 328.93 0)
 			(hide yes)
 			(effects
@@ -9750,11 +10092,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "42cc10af-7bac-5cdb-a510-abc9f442eed8"))
+		(pin "1" (uuid "a8f7fce6-880c-53a5-888f-ced1292556f9"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3024")
+					(reference "#PWR3023")
 					(unit 1)
 				)
 			)
@@ -9804,6 +10146,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 304.8 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 304.8 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 304.8 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDD10: digital core, 110 mA; on its via under the BGA"
 			(at 304.8 320.04 0)
 			(hide yes)
@@ -9825,7 +10188,7 @@
 	(wire
 		(pts (xy 304.8 316.23) (xy 304.8 313.69))
 		(stroke (width 0) (type default))
-		(uuid "efcdd706-0497-5d5b-abc9-a7c9b2a0d527")
+		(uuid "0b75d5fe-0155-599c-bd03-6e5c32277746")
 	)
 	(symbol
 		(lib_id "thunderwire:+1V0_FW")
@@ -9835,8 +10198,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "e42f3156-e47d-5351-8065-fe40850db414")
-		(property "Reference" "#PWR3025"
+		(uuid "fa006ba6-bec8-5da7-be31-8f64140ca4e6")
+		(property "Reference" "#PWR3024"
 			(at 304.8 316.23 0)
 			(hide yes)
 			(effects
@@ -9863,11 +10226,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "25839531-d4cd-517b-9515-47feaef85483"))
+		(pin "1" (uuid "9ae46e82-04b5-588e-9c55-709c96a7b87b"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3025")
+					(reference "#PWR3024")
 					(unit 1)
 				)
 			)
@@ -9876,7 +10239,7 @@
 	(wire
 		(pts (xy 304.8 323.85) (xy 304.8 326.39))
 		(stroke (width 0) (type default))
-		(uuid "adb05f9b-8bca-5a5f-8d4b-a40b804cc146")
+		(uuid "3ef6eced-df72-5086-8b45-acc7a6d16083")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -9886,8 +10249,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "9bd32302-9923-55bc-9e3a-a9bf81f96454")
-		(property "Reference" "#PWR3026"
+		(uuid "a98a6ba7-818d-55d5-a981-2414e37f0188")
+		(property "Reference" "#PWR3025"
 			(at 304.8 328.93 0)
 			(hide yes)
 			(effects
@@ -9914,11 +10277,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "91c52590-c030-59bf-863b-d6b13d600949"))
+		(pin "1" (uuid "074d6c46-72b4-5791-8481-44e321abdee4"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3026")
+					(reference "#PWR3025")
 					(unit 1)
 				)
 			)
@@ -9968,6 +10331,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 317.5 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 317.5 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 317.5 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDD10: digital core, 110 mA; on its via under the BGA"
 			(at 317.5 320.04 0)
 			(hide yes)
@@ -9989,7 +10373,7 @@
 	(wire
 		(pts (xy 317.5 316.23) (xy 317.5 313.69))
 		(stroke (width 0) (type default))
-		(uuid "b830cfd9-18e5-5f10-bddb-7fd18c35cf8d")
+		(uuid "15f9cbd3-6742-5e52-800f-a9fe41361277")
 	)
 	(symbol
 		(lib_id "thunderwire:+1V0_FW")
@@ -9999,8 +10383,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "0e68da1f-a9b9-5092-b746-1ae71241e8f9")
-		(property "Reference" "#PWR3027"
+		(uuid "6b23e8f4-148f-5b22-92e1-e1f15e1d3b85")
+		(property "Reference" "#PWR3026"
 			(at 317.5 316.23 0)
 			(hide yes)
 			(effects
@@ -10027,11 +10411,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "1f8bab20-dcc9-538b-b6e0-f3f15cae73d4"))
+		(pin "1" (uuid "1c35de13-4541-55fb-b2e4-af24ef4c0b35"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3027")
+					(reference "#PWR3026")
 					(unit 1)
 				)
 			)
@@ -10040,7 +10424,7 @@
 	(wire
 		(pts (xy 317.5 323.85) (xy 317.5 326.39))
 		(stroke (width 0) (type default))
-		(uuid "1eb88b2d-dc21-5136-b64a-202fb8ad3f0f")
+		(uuid "db7d9527-0e58-5ce4-b65b-dcfe1b6045b7")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -10050,8 +10434,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "57711fb1-8998-5d71-879b-c0313a2bf1f0")
-		(property "Reference" "#PWR3028"
+		(uuid "8703ef80-99f0-58e9-bbd8-a47e43a380b0")
+		(property "Reference" "#PWR3027"
 			(at 317.5 328.93 0)
 			(hide yes)
 			(effects
@@ -10078,11 +10462,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "f64f06bb-cc0d-54f0-b494-a9555739ae6d"))
+		(pin "1" (uuid "68669659-06b6-5241-82b2-14688f8c1739"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3028")
+					(reference "#PWR3027")
 					(unit 1)
 				)
 			)
@@ -10132,6 +10516,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 330.2 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 330.2 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 330.2 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDD10: digital core, 110 mA; on its via under the BGA"
 			(at 330.2 320.04 0)
 			(hide yes)
@@ -10153,7 +10558,7 @@
 	(wire
 		(pts (xy 330.2 316.23) (xy 330.2 313.69))
 		(stroke (width 0) (type default))
-		(uuid "3c0a9a9f-a172-5793-810f-0713b94abb70")
+		(uuid "b874525d-f408-57b0-9f26-25ee36b00631")
 	)
 	(symbol
 		(lib_id "thunderwire:+1V0_FW")
@@ -10163,8 +10568,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "9da959b7-154c-5094-8b38-e6f6fefec53b")
-		(property "Reference" "#PWR3029"
+		(uuid "feaec1a6-e552-54be-b616-66e2925b1b63")
+		(property "Reference" "#PWR3028"
 			(at 330.2 316.23 0)
 			(hide yes)
 			(effects
@@ -10191,11 +10596,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "ec1ebc06-f8a3-55f9-b79c-2c77cde9492c"))
+		(pin "1" (uuid "6966c07d-04d3-5297-a0b9-9a1e4d24fb58"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3029")
+					(reference "#PWR3028")
 					(unit 1)
 				)
 			)
@@ -10204,7 +10609,7 @@
 	(wire
 		(pts (xy 330.2 323.85) (xy 330.2 326.39))
 		(stroke (width 0) (type default))
-		(uuid "333b3d67-27ba-5715-866f-66b2017695cb")
+		(uuid "a235b8a2-ff69-5202-a252-71f6c927b9c9")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -10214,8 +10619,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "e6765d9a-1baa-547e-8006-8e25d48979d0")
-		(property "Reference" "#PWR3030"
+		(uuid "a5437024-b7bb-5a7a-80b7-770bea0faf24")
+		(property "Reference" "#PWR3029"
 			(at 330.2 328.93 0)
 			(hide yes)
 			(effects
@@ -10242,11 +10647,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "55628d84-57bb-55e4-ac13-72cbdaa4d907"))
+		(pin "1" (uuid "3732a57a-45b5-5201-896e-be65fbee554d"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3030")
+					(reference "#PWR3029")
 					(unit 1)
 				)
 			)
@@ -10296,6 +10701,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 342.9 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 342.9 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 342.9 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDD10: digital core, 110 mA; on its via under the BGA"
 			(at 342.9 320.04 0)
 			(hide yes)
@@ -10317,7 +10743,7 @@
 	(wire
 		(pts (xy 342.9 316.23) (xy 342.9 313.69))
 		(stroke (width 0) (type default))
-		(uuid "62c29f90-6a9b-578c-8a20-f438a6f9fee4")
+		(uuid "12311225-1e81-5c4a-9431-668029880bf1")
 	)
 	(symbol
 		(lib_id "thunderwire:+1V0_FW")
@@ -10327,8 +10753,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "f1780dc5-3b86-565f-95de-c73f98e18d4f")
-		(property "Reference" "#PWR3031"
+		(uuid "eed44210-7393-5c56-b9bd-0b6750bc003a")
+		(property "Reference" "#PWR3030"
 			(at 342.9 316.23 0)
 			(hide yes)
 			(effects
@@ -10355,11 +10781,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "4e45c209-003a-578a-9fe5-da4abf1eb112"))
+		(pin "1" (uuid "65f9a621-76e4-5ccc-ad6c-6e96a5b29f37"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3031")
+					(reference "#PWR3030")
 					(unit 1)
 				)
 			)
@@ -10368,7 +10794,7 @@
 	(wire
 		(pts (xy 342.9 323.85) (xy 342.9 326.39))
 		(stroke (width 0) (type default))
-		(uuid "9aa35e70-d591-52f0-a12b-cff5a99446fc")
+		(uuid "1394af1d-630f-599a-af47-5ae2872ad668")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -10378,8 +10804,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "220e416d-2c18-5ca5-869f-e344406ec2ec")
-		(property "Reference" "#PWR3032"
+		(uuid "6584d155-d2aa-50be-8685-10a457de2260")
+		(property "Reference" "#PWR3031"
 			(at 342.9 328.93 0)
 			(hide yes)
 			(effects
@@ -10406,11 +10832,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "a99c13ba-ec3a-59a1-a1a3-c13f1f29a23b"))
+		(pin "1" (uuid "c9dcf388-a674-5c48-bc41-539fb6422868"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3032")
+					(reference "#PWR3031")
 					(unit 1)
 				)
 			)
@@ -10460,6 +10886,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 355.6 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 355.6 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 355.6 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDD10: digital core, 110 mA; on its via under the BGA"
 			(at 355.6 320.04 0)
 			(hide yes)
@@ -10481,7 +10928,7 @@
 	(wire
 		(pts (xy 355.6 316.23) (xy 355.6 313.69))
 		(stroke (width 0) (type default))
-		(uuid "82335361-3a09-5997-a2be-6139023d2b65")
+		(uuid "5f15ec57-1631-593b-b003-bef56b2b8ccd")
 	)
 	(symbol
 		(lib_id "thunderwire:+1V0_FW")
@@ -10491,8 +10938,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "f132ae16-6f4b-5f9f-8ea0-66f52673e0f2")
-		(property "Reference" "#PWR3033"
+		(uuid "7fa8934b-278d-5210-a43d-464ce53f6d5e")
+		(property "Reference" "#PWR3032"
 			(at 355.6 316.23 0)
 			(hide yes)
 			(effects
@@ -10519,11 +10966,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "7bcbb56b-421f-5220-9a48-dcd029b5d0cf"))
+		(pin "1" (uuid "fb8be84a-e2ab-53af-957e-b56a5fcf487e"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3033")
+					(reference "#PWR3032")
 					(unit 1)
 				)
 			)
@@ -10532,7 +10979,7 @@
 	(wire
 		(pts (xy 355.6 323.85) (xy 355.6 326.39))
 		(stroke (width 0) (type default))
-		(uuid "8992ceff-0899-5e6b-a88f-1121e2f5513b")
+		(uuid "4ab15868-4441-5af0-9b06-2d523076719a")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -10542,8 +10989,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "242c48b2-f69d-54d3-ba8f-50721cee439b")
-		(property "Reference" "#PWR3034"
+		(uuid "fe5281b8-2469-55b3-bf57-0b2cdc479e8d")
+		(property "Reference" "#PWR3033"
 			(at 355.6 328.93 0)
 			(hide yes)
 			(effects
@@ -10570,11 +11017,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "a92be81a-a055-5b02-a586-6918b6a082b5"))
+		(pin "1" (uuid "93b201fe-ad36-5a9c-a2fd-a91add0a2748"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3034")
+					(reference "#PWR3033")
 					(unit 1)
 				)
 			)
@@ -10624,6 +11071,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 368.3 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 368.3 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 368.3 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDD10: digital core, 110 mA; on its via under the BGA"
 			(at 368.3 320.04 0)
 			(hide yes)
@@ -10645,7 +11113,7 @@
 	(wire
 		(pts (xy 368.3 316.23) (xy 368.3 313.69))
 		(stroke (width 0) (type default))
-		(uuid "f12d1885-d76f-5620-9414-2e6b69cf15f4")
+		(uuid "437071a6-9532-564f-8574-0ab4025b02aa")
 	)
 	(symbol
 		(lib_id "thunderwire:+1V0_FW")
@@ -10655,8 +11123,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "bc263e60-1c4c-5d9f-b1f7-6b101a83716e")
-		(property "Reference" "#PWR3035"
+		(uuid "34109e67-5389-5902-a986-fb27c19cc346")
+		(property "Reference" "#PWR3034"
 			(at 368.3 316.23 0)
 			(hide yes)
 			(effects
@@ -10683,11 +11151,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "f3e1361a-e56d-5b54-a6b1-bbe0d2149eb5"))
+		(pin "1" (uuid "2be1cf7d-7d89-5233-b0f2-bc2cd7a55098"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3035")
+					(reference "#PWR3034")
 					(unit 1)
 				)
 			)
@@ -10696,7 +11164,7 @@
 	(wire
 		(pts (xy 368.3 323.85) (xy 368.3 326.39))
 		(stroke (width 0) (type default))
-		(uuid "04a7d407-89d6-56ad-90cc-bf9d985cd318")
+		(uuid "63681977-ead2-5aab-a08a-c4833552bfe3")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -10706,8 +11174,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "e1ed2754-da34-502f-a549-aa6e52a94a15")
-		(property "Reference" "#PWR3036"
+		(uuid "e1e0f517-5730-599a-a13f-c2f0954ffcec")
+		(property "Reference" "#PWR3035"
 			(at 368.3 328.93 0)
 			(hide yes)
 			(effects
@@ -10734,11 +11202,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "098f865b-c1fa-5d48-8b3f-8e70deda2d94"))
+		(pin "1" (uuid "22cd1b6f-61f8-54bf-8606-2173031130d6"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3036")
+					(reference "#PWR3035")
 					(unit 1)
 				)
 			)
@@ -10788,6 +11256,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 381 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 381 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 381 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VP: PCIe SerDes 1.0 V, 25 mA; on its via under the BGA"
 			(at 381 320.04 0)
 			(hide yes)
@@ -10809,7 +11298,7 @@
 	(wire
 		(pts (xy 381 316.23) (xy 381 313.69))
 		(stroke (width 0) (type default))
-		(uuid "34cf646b-3436-5af0-9e97-f3525f7781e2")
+		(uuid "f7fa19f7-b408-5a55-ae2c-e60343704f34")
 	)
 	(symbol
 		(lib_id "thunderwire:+1V0A_FW")
@@ -10819,8 +11308,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "93e6b4bd-6d1f-5993-a2ba-3252f65261c0")
-		(property "Reference" "#PWR3037"
+		(uuid "19235526-82e5-5025-a90d-073fa9477e3b")
+		(property "Reference" "#PWR3036"
 			(at 381 316.23 0)
 			(hide yes)
 			(effects
@@ -10847,11 +11336,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "975a15d2-d24f-50b3-aba0-fbb87557aa5f"))
+		(pin "1" (uuid "dd2af124-4a19-5578-bc83-c3fd2cffbce7"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3037")
+					(reference "#PWR3036")
 					(unit 1)
 				)
 			)
@@ -10860,7 +11349,7 @@
 	(wire
 		(pts (xy 381 323.85) (xy 381 326.39))
 		(stroke (width 0) (type default))
-		(uuid "eab62760-6a2a-590f-9c4f-33f9cc721fd1")
+		(uuid "8d868546-399b-56cc-bfda-d3c42ec0553b")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -10870,8 +11359,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "231321f6-0d89-5377-aeeb-b6f13506f931")
-		(property "Reference" "#PWR3038"
+		(uuid "57055fcc-d948-5b5d-9f92-f442160f9bb9")
+		(property "Reference" "#PWR3037"
 			(at 381 328.93 0)
 			(hide yes)
 			(effects
@@ -10898,11 +11387,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "d04f7fb5-75b5-5ad5-b927-1205eb45784b"))
+		(pin "1" (uuid "8b593135-9988-51d6-88f2-a44a9ba7ea66"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3038")
+					(reference "#PWR3037")
 					(unit 1)
 				)
 			)
@@ -10952,6 +11441,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 393.7 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 393.7 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 393.7 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VP: PCIe SerDes 1.0 V, 25 mA; on its via under the BGA"
 			(at 393.7 320.04 0)
 			(hide yes)
@@ -10973,7 +11483,7 @@
 	(wire
 		(pts (xy 393.7 316.23) (xy 393.7 313.69))
 		(stroke (width 0) (type default))
-		(uuid "0ea9ab08-838c-523a-a594-5d28326c527e")
+		(uuid "2d70431f-8f5a-5558-8e67-9a53ea31dc0f")
 	)
 	(symbol
 		(lib_id "thunderwire:+1V0A_FW")
@@ -10983,8 +11493,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "db7accc7-febf-5f3f-a37e-c23b212272da")
-		(property "Reference" "#PWR3039"
+		(uuid "acc5734a-06fa-54dc-a6a8-b50b98a5dab0")
+		(property "Reference" "#PWR3038"
 			(at 393.7 316.23 0)
 			(hide yes)
 			(effects
@@ -11011,11 +11521,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "2b893c31-ed53-597e-b922-6b671de1e10f"))
+		(pin "1" (uuid "c96e2a19-9c18-52f2-a245-c012fb91d683"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3039")
+					(reference "#PWR3038")
 					(unit 1)
 				)
 			)
@@ -11024,7 +11534,7 @@
 	(wire
 		(pts (xy 393.7 323.85) (xy 393.7 326.39))
 		(stroke (width 0) (type default))
-		(uuid "9510c04e-8ad9-592c-8681-a43f256b871f")
+		(uuid "cad88e30-0bc7-59ee-ad08-ddc3d7311af9")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -11034,8 +11544,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "47166a5c-8f20-5b61-957e-dc39ed41e516")
-		(property "Reference" "#PWR3040"
+		(uuid "72d4b9f9-0d05-5ac0-bdfa-31d5656b657d")
+		(property "Reference" "#PWR3039"
 			(at 393.7 328.93 0)
 			(hide yes)
 			(effects
@@ -11062,11 +11572,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "18389e6f-0cbc-53d5-a76d-cbe5253c533c"))
+		(pin "1" (uuid "17343dd5-16d0-56dc-84ab-f1930de8f864"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3040")
+					(reference "#PWR3039")
 					(unit 1)
 				)
 			)
@@ -11116,14 +11626,21 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "BLM15PX121SN1D"
+		(property "MPN" "MPZ1005S121HT000"
 			(at 406.4 320.04 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Manufacturer" "Murata"
+		(property "Manufacturer" "TDK"
+			(at 406.4 320.04 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C275478"
 			(at 406.4 320.04 0)
 			(hide yes)
 			(effects
@@ -11144,7 +11661,7 @@
 	(wire
 		(pts (xy 406.4 316.23) (xy 406.4 313.69))
 		(stroke (width 0) (type default))
-		(uuid "ae2f035a-2be1-56cc-a235-107ededd32e8")
+		(uuid "40e1f066-52a8-5ea6-93ab-f0c31ebc7d68")
 	)
 	(symbol
 		(lib_id "thunderwire:+1V0_FW")
@@ -11154,8 +11671,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "a5bb7db1-1b49-557f-8a7b-7b35be1baa07")
-		(property "Reference" "#PWR3041"
+		(uuid "4ce21a40-523e-5a71-a5fb-77ae1d498db4")
+		(property "Reference" "#PWR3040"
 			(at 406.4 316.23 0)
 			(hide yes)
 			(effects
@@ -11182,11 +11699,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "0c5eda28-8635-5f13-898d-d10774bef872"))
+		(pin "1" (uuid "d8137d3d-caac-5f99-b612-339d48d4d85a"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3041")
+					(reference "#PWR3040")
 					(unit 1)
 				)
 			)
@@ -11195,7 +11712,7 @@
 	(wire
 		(pts (xy 406.4 323.85) (xy 406.4 326.39))
 		(stroke (width 0) (type default))
-		(uuid "babedf3a-a930-548e-9d5a-d64431fef0ac")
+		(uuid "48cbf01b-cb35-5bfd-be59-c79fc6f6e62d")
 	)
 	(global_label "+1V0A_FW"
 		(shape passive)
@@ -11266,6 +11783,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL10A106KP8NNNC"
+			(at 30.48 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 30.48 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C19702"
+			(at 30.48 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "bulk behind the load switch"
 			(at 30.48 386.08 0)
 			(hide yes)
@@ -11287,7 +11825,7 @@
 	(wire
 		(pts (xy 30.48 382.27) (xy 30.48 379.73))
 		(stroke (width 0) (type default))
-		(uuid "adb12488-234f-5811-b18a-0d9dd38177b3")
+		(uuid "0360fda7-7019-5d57-9595-10685b08fb5c")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -11297,8 +11835,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "bb16cc34-fe45-5fb0-862a-aa74b38799e8")
-		(property "Reference" "#PWR3042"
+		(uuid "8f8d80f6-b9b7-5f2d-8a0e-5cf1e8f3f41e")
+		(property "Reference" "#PWR3041"
 			(at 30.48 382.27 0)
 			(hide yes)
 			(effects
@@ -11325,11 +11863,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "a6c6cae5-e69b-5ebc-ba1d-14229feedfc3"))
+		(pin "1" (uuid "54e969f9-8e4f-5b5d-abbb-0a73eaa10c42"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3042")
+					(reference "#PWR3041")
 					(unit 1)
 				)
 			)
@@ -11338,7 +11876,7 @@
 	(wire
 		(pts (xy 30.48 389.89) (xy 30.48 392.43))
 		(stroke (width 0) (type default))
-		(uuid "3574b9a7-472a-5fac-9a69-b79387a5d87a")
+		(uuid "2719b03b-169c-594e-872b-df88ce5291ac")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -11348,8 +11886,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "8b11facb-7f30-5aa0-a43a-a56dd1c558f2")
-		(property "Reference" "#PWR3043"
+		(uuid "7707a2e5-0633-5499-8e53-1a65860847f4")
+		(property "Reference" "#PWR3042"
 			(at 30.48 394.97 0)
 			(hide yes)
 			(effects
@@ -11376,11 +11914,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "b869ffb7-c6fe-50c5-b948-a1c2260be9c8"))
+		(pin "1" (uuid "2e062ca6-a68c-5752-a1b1-a779cf553c84"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3043")
+					(reference "#PWR3042")
 					(unit 1)
 				)
 			)
@@ -11430,6 +11968,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 43.18 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 43.18 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 43.18 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDD33 / VREG_PWR: I/O, 7 mA; on its via under the BGA"
 			(at 43.18 386.08 0)
 			(hide yes)
@@ -11451,7 +12010,7 @@
 	(wire
 		(pts (xy 43.18 382.27) (xy 43.18 379.73))
 		(stroke (width 0) (type default))
-		(uuid "0704d744-9b6c-5ce8-84b4-82bcfa784d6b")
+		(uuid "846aef17-42c0-59e6-864a-9841916d81a4")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -11461,8 +12020,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "ef2d8ad3-852a-5e8b-a671-1a71100600ce")
-		(property "Reference" "#PWR3044"
+		(uuid "44d2eae2-9f6d-52a2-a9be-18994f18b9c6")
+		(property "Reference" "#PWR3043"
 			(at 43.18 382.27 0)
 			(hide yes)
 			(effects
@@ -11489,11 +12048,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "4b674a50-f0db-59b4-9dd7-3442005bf022"))
+		(pin "1" (uuid "531a4a1d-7b50-56dd-8fee-3fec3ff025f9"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3044")
+					(reference "#PWR3043")
 					(unit 1)
 				)
 			)
@@ -11502,7 +12061,7 @@
 	(wire
 		(pts (xy 43.18 389.89) (xy 43.18 392.43))
 		(stroke (width 0) (type default))
-		(uuid "8c09caa1-fd49-5db2-ab7d-c3edfd984495")
+		(uuid "20e64bc9-a9c5-5415-84bb-20a68cb7f3df")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -11512,8 +12071,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "1617fb94-f8ec-5ccd-a409-eb7db031cd68")
-		(property "Reference" "#PWR3045"
+		(uuid "5aec25b2-f114-5045-a32e-f5f7b0f40929")
+		(property "Reference" "#PWR3044"
 			(at 43.18 394.97 0)
 			(hide yes)
 			(effects
@@ -11540,11 +12099,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "21f46257-6c57-5877-84e5-873d9087dda8"))
+		(pin "1" (uuid "4e5ba4f2-9f0d-51e5-9855-5e1eef2bba1a"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3045")
+					(reference "#PWR3044")
 					(unit 1)
 				)
 			)
@@ -11594,6 +12153,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 55.88 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 55.88 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 55.88 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDD33 / VREG_PWR: I/O, 7 mA; on its via under the BGA"
 			(at 55.88 386.08 0)
 			(hide yes)
@@ -11615,7 +12195,7 @@
 	(wire
 		(pts (xy 55.88 382.27) (xy 55.88 379.73))
 		(stroke (width 0) (type default))
-		(uuid "f0807cd4-7b4a-5585-901a-3c9a70e2b4b3")
+		(uuid "57daddc9-76ce-5659-b6bf-b23b02b73fdf")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -11625,8 +12205,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "6ab6b007-95f2-5657-902a-21b5156fc28f")
-		(property "Reference" "#PWR3046"
+		(uuid "a0fe6325-79d5-5812-aefe-4f5f65cc9625")
+		(property "Reference" "#PWR3045"
 			(at 55.88 382.27 0)
 			(hide yes)
 			(effects
@@ -11653,11 +12233,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "ae1c9c3f-2f1d-5510-85d6-08db4806db5d"))
+		(pin "1" (uuid "2b9331ce-ba3c-56e1-a78e-d55e602037ff"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3046")
+					(reference "#PWR3045")
 					(unit 1)
 				)
 			)
@@ -11666,7 +12246,7 @@
 	(wire
 		(pts (xy 55.88 389.89) (xy 55.88 392.43))
 		(stroke (width 0) (type default))
-		(uuid "859baf2d-2bfa-50cf-b982-e96537315377")
+		(uuid "05a8147d-fe32-5975-a014-476527504333")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -11676,8 +12256,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "77ad96fe-33ea-538c-acb3-f92a7461981d")
-		(property "Reference" "#PWR3047"
+		(uuid "5acf922c-1990-578f-b277-c5fd5f83685a")
+		(property "Reference" "#PWR3046"
 			(at 55.88 394.97 0)
 			(hide yes)
 			(effects
@@ -11704,11 +12284,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "055505ff-3578-5647-9f99-c6ec1dd3af41"))
+		(pin "1" (uuid "cb8b97b5-914e-5d31-942c-9631e16630e0"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3047")
+					(reference "#PWR3046")
 					(unit 1)
 				)
 			)
@@ -11758,6 +12338,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 68.58 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 68.58 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 68.58 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDD33 / VREG_PWR: I/O, 7 mA; on its via under the BGA"
 			(at 68.58 386.08 0)
 			(hide yes)
@@ -11779,7 +12380,7 @@
 	(wire
 		(pts (xy 68.58 382.27) (xy 68.58 379.73))
 		(stroke (width 0) (type default))
-		(uuid "4a8a9296-a56a-5ce9-b288-3a2f1da23c36")
+		(uuid "480d0b4a-52b0-5a84-8857-c56d9de82a3e")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -11789,8 +12390,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "ec51a42c-6b79-5235-968d-b8b0663a8344")
-		(property "Reference" "#PWR3048"
+		(uuid "ea86e805-4e05-5165-8e9a-ae8ecb36acb1")
+		(property "Reference" "#PWR3047"
 			(at 68.58 382.27 0)
 			(hide yes)
 			(effects
@@ -11817,11 +12418,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "09150ae9-0892-5ca9-879e-8a7c8483ced9"))
+		(pin "1" (uuid "5b60b2b1-544a-5d84-9e54-0ca1ec0719ed"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3048")
+					(reference "#PWR3047")
 					(unit 1)
 				)
 			)
@@ -11830,7 +12431,7 @@
 	(wire
 		(pts (xy 68.58 389.89) (xy 68.58 392.43))
 		(stroke (width 0) (type default))
-		(uuid "a01a8b9f-949f-5068-8f3a-59ee151974b9")
+		(uuid "f9575393-5bdd-508d-b193-98bd19fc416e")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -11840,8 +12441,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "6616a05f-3023-5eb0-b720-dfdf3678c61b")
-		(property "Reference" "#PWR3049"
+		(uuid "059bef4f-ae2d-54e3-b71a-51077c3fe255")
+		(property "Reference" "#PWR3048"
 			(at 68.58 394.97 0)
 			(hide yes)
 			(effects
@@ -11868,11 +12469,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "3ec3c5d5-f3e3-501a-99e9-10c9ce9f4572"))
+		(pin "1" (uuid "5237bc0c-6b44-5034-b57c-7dd668608c3e"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3049")
+					(reference "#PWR3048")
 					(unit 1)
 				)
 			)
@@ -11922,6 +12523,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 81.28 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 81.28 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 81.28 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDD33 / VREG_PWR: I/O, 7 mA; on its via under the BGA"
 			(at 81.28 386.08 0)
 			(hide yes)
@@ -11943,7 +12565,7 @@
 	(wire
 		(pts (xy 81.28 382.27) (xy 81.28 379.73))
 		(stroke (width 0) (type default))
-		(uuid "c965950f-d6eb-5958-b109-20543bb08582")
+		(uuid "03f57267-4e8a-598e-8a19-c2f36fd28e09")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -11953,8 +12575,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "9a92c3ee-b578-5a61-88eb-698a3a11fd70")
-		(property "Reference" "#PWR3050"
+		(uuid "1799e722-7f49-5b9b-86f4-3b18bdda9020")
+		(property "Reference" "#PWR3049"
 			(at 81.28 382.27 0)
 			(hide yes)
 			(effects
@@ -11981,11 +12603,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "8f2e738b-9c5a-5203-82e1-84066208de17"))
+		(pin "1" (uuid "0f6010dd-e3b0-5923-ba6b-d7f56f3c674d"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3050")
+					(reference "#PWR3049")
 					(unit 1)
 				)
 			)
@@ -11994,7 +12616,7 @@
 	(wire
 		(pts (xy 81.28 389.89) (xy 81.28 392.43))
 		(stroke (width 0) (type default))
-		(uuid "cb77af87-3791-5e36-99d6-0485b79c8a05")
+		(uuid "1d315cbe-ac16-561f-81d1-f0a52545d798")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -12004,8 +12626,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "4bbf6f12-c1d4-59fb-a0d4-3f2019cf391b")
-		(property "Reference" "#PWR3051"
+		(uuid "39e5c4d0-119a-512b-bedd-9e440c2005c1")
+		(property "Reference" "#PWR3050"
 			(at 81.28 394.97 0)
 			(hide yes)
 			(effects
@@ -12032,11 +12654,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "e84cb421-39b5-5891-920a-beaeac91b634"))
+		(pin "1" (uuid "9c2797c9-48f3-58e0-808a-3b05032a2988"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3051")
+					(reference "#PWR3050")
 					(unit 1)
 				)
 			)
@@ -12086,6 +12708,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 93.98 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 93.98 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 93.98 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDD33 / VREG_PWR: I/O, 7 mA; on its via under the BGA"
 			(at 93.98 386.08 0)
 			(hide yes)
@@ -12107,7 +12750,7 @@
 	(wire
 		(pts (xy 93.98 382.27) (xy 93.98 379.73))
 		(stroke (width 0) (type default))
-		(uuid "5a5a016f-3902-58e6-b191-378b60101b12")
+		(uuid "4b3e627c-78ca-5fe8-9970-158ed1eabe98")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -12117,8 +12760,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "8dab0ffc-981c-51d0-8eee-e34f756cfae7")
-		(property "Reference" "#PWR3052"
+		(uuid "bb1e9a2e-fe98-59d2-9629-e0cf79e6b32c")
+		(property "Reference" "#PWR3051"
 			(at 93.98 382.27 0)
 			(hide yes)
 			(effects
@@ -12145,11 +12788,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "8efc87f4-bb28-58d1-b1e6-b61071a1ceaf"))
+		(pin "1" (uuid "6ab401e7-80d8-50c5-b3b9-9cfb50ffe286"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3052")
+					(reference "#PWR3051")
 					(unit 1)
 				)
 			)
@@ -12158,7 +12801,7 @@
 	(wire
 		(pts (xy 93.98 389.89) (xy 93.98 392.43))
 		(stroke (width 0) (type default))
-		(uuid "f63f4afc-1d17-55a6-b9be-23746623ecf4")
+		(uuid "8bdcacff-ae6e-5506-b87f-3f3efdc81baa")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -12168,8 +12811,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "1b07eb14-5da2-597a-81c0-b15d1b8f3731")
-		(property "Reference" "#PWR3053"
+		(uuid "1b752908-b581-5afa-baf4-ab11b2aee944")
+		(property "Reference" "#PWR3052"
 			(at 93.98 394.97 0)
 			(hide yes)
 			(effects
@@ -12196,11 +12839,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "bc90d2ce-ce24-5b90-8f6d-516a6e31f4de"))
+		(pin "1" (uuid "ff914b72-7774-5442-8f63-e61d3eacc8eb"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3053")
+					(reference "#PWR3052")
 					(unit 1)
 				)
 			)
@@ -12250,6 +12893,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 106.68 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 106.68 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 106.68 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDDH: 1394 PHY, 114 mA; on its via under the BGA"
 			(at 106.68 386.08 0)
 			(hide yes)
@@ -12271,7 +12935,7 @@
 	(wire
 		(pts (xy 106.68 382.27) (xy 106.68 379.73))
 		(stroke (width 0) (type default))
-		(uuid "589dce1d-5f43-560b-8b0a-f8d457476077")
+		(uuid "bd6ea6e8-77eb-5b1b-ab62-7a5703e2783e")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3A_FW")
@@ -12281,8 +12945,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "dfef08e5-6247-5ac0-91fb-e4a0718856be")
-		(property "Reference" "#PWR3054"
+		(uuid "cf174934-3bf9-5621-9f89-4005bc094ba9")
+		(property "Reference" "#PWR3053"
 			(at 106.68 382.27 0)
 			(hide yes)
 			(effects
@@ -12309,11 +12973,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "0602c134-1b5d-5265-87cd-c78f6a5407d1"))
+		(pin "1" (uuid "f8704260-6d16-5092-88f9-6dbd14d72eda"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3054")
+					(reference "#PWR3053")
 					(unit 1)
 				)
 			)
@@ -12322,7 +12986,7 @@
 	(wire
 		(pts (xy 106.68 389.89) (xy 106.68 392.43))
 		(stroke (width 0) (type default))
-		(uuid "d0312709-a86e-535c-ab9d-681d9966a530")
+		(uuid "54f2d026-3b13-5137-816d-94be09b73d12")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -12332,8 +12996,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "17ac671f-2278-5599-afc4-09eab4c9976d")
-		(property "Reference" "#PWR3055"
+		(uuid "15a98128-ead0-5b38-8ab1-0d87389343aa")
+		(property "Reference" "#PWR3054"
 			(at 106.68 394.97 0)
 			(hide yes)
 			(effects
@@ -12360,11 +13024,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "afd33c87-7414-5771-8e3e-7013a8e4c0ac"))
+		(pin "1" (uuid "f6b1efd8-80f9-5a31-8313-e60ef4996d4d"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3055")
+					(reference "#PWR3054")
 					(unit 1)
 				)
 			)
@@ -12414,6 +13078,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 119.38 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 119.38 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 119.38 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDDH: 1394 PHY, 114 mA; on its via under the BGA"
 			(at 119.38 386.08 0)
 			(hide yes)
@@ -12435,7 +13120,7 @@
 	(wire
 		(pts (xy 119.38 382.27) (xy 119.38 379.73))
 		(stroke (width 0) (type default))
-		(uuid "6c798069-9182-5ae8-a872-d102dcfc4aa6")
+		(uuid "fcfa223c-a2d5-53a6-8177-5a4261a28a64")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3A_FW")
@@ -12445,8 +13130,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "ba53b9b2-76b5-5134-8a4a-ec63fa1f16bc")
-		(property "Reference" "#PWR3056"
+		(uuid "7480d19a-8bfc-5efd-8970-96e85411cf47")
+		(property "Reference" "#PWR3055"
 			(at 119.38 382.27 0)
 			(hide yes)
 			(effects
@@ -12473,11 +13158,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "1c9ead51-fa70-5ec9-a98b-4a1daa5959e7"))
+		(pin "1" (uuid "da93e8c6-022c-5285-9094-0c4cf7a6cbd0"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3056")
+					(reference "#PWR3055")
 					(unit 1)
 				)
 			)
@@ -12486,7 +13171,7 @@
 	(wire
 		(pts (xy 119.38 389.89) (xy 119.38 392.43))
 		(stroke (width 0) (type default))
-		(uuid "bb3c02ac-78be-510c-a7d7-a2ff2233b145")
+		(uuid "73a4cadf-117d-5e61-832a-46ec737a606b")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -12496,8 +13181,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "a1da3de3-5f46-51c6-9795-87be03be47ce")
-		(property "Reference" "#PWR3057"
+		(uuid "37a6ccd9-0e8e-5744-a8a0-97a1465e65b4")
+		(property "Reference" "#PWR3056"
 			(at 119.38 394.97 0)
 			(hide yes)
 			(effects
@@ -12524,11 +13209,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "038d9bbe-9d24-5a31-ba24-f1e051632688"))
+		(pin "1" (uuid "fe8da530-e53a-50ab-9fb1-a33d790622c4"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3057")
+					(reference "#PWR3056")
 					(unit 1)
 				)
 			)
@@ -12578,6 +13263,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 132.08 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 132.08 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 132.08 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VDDH: 1394 PHY, 114 mA; on its via under the BGA"
 			(at 132.08 386.08 0)
 			(hide yes)
@@ -12599,7 +13305,7 @@
 	(wire
 		(pts (xy 132.08 382.27) (xy 132.08 379.73))
 		(stroke (width 0) (type default))
-		(uuid "a13e3268-bbfb-503f-823a-af08b6c95ec9")
+		(uuid "8025546d-2627-57f0-8c46-c86312e11d3f")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3A_FW")
@@ -12609,8 +13315,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "5d643cdd-d3d8-5f86-9763-3b8f8b599dd2")
-		(property "Reference" "#PWR3058"
+		(uuid "c2099c2f-a76f-5ca7-813a-01c95401431a")
+		(property "Reference" "#PWR3057"
 			(at 132.08 382.27 0)
 			(hide yes)
 			(effects
@@ -12637,11 +13343,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "f17b359a-2df4-535a-b477-26eeeefd441d"))
+		(pin "1" (uuid "2ead4f52-c8b4-5716-84bd-1b64ba4e158a"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3058")
+					(reference "#PWR3057")
 					(unit 1)
 				)
 			)
@@ -12650,7 +13356,7 @@
 	(wire
 		(pts (xy 132.08 389.89) (xy 132.08 392.43))
 		(stroke (width 0) (type default))
-		(uuid "f2aa21b0-008d-5458-ab84-64502cf66e7c")
+		(uuid "b8278cc5-185f-55f8-88d0-8439fc54db67")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -12660,8 +13366,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "b5e92284-63fe-522c-9a06-d702ca6ec25b")
-		(property "Reference" "#PWR3059"
+		(uuid "c8dd3bc6-745b-5cb8-8467-71b150b2acc5")
+		(property "Reference" "#PWR3058"
 			(at 132.08 394.97 0)
 			(hide yes)
 			(effects
@@ -12688,11 +13394,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "e249a0ad-b565-50ea-8e1b-a412ead543b6"))
+		(pin "1" (uuid "295f5fc6-7531-577c-aa3d-71c2af0ea468"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3059")
+					(reference "#PWR3058")
 					(unit 1)
 				)
 			)
@@ -12742,6 +13448,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 144.78 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 144.78 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 144.78 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VP25: PCIe SerDes 3.3 V, 17 mA; on its via under the BGA"
 			(at 144.78 386.08 0)
 			(hide yes)
@@ -12763,7 +13490,7 @@
 	(wire
 		(pts (xy 144.78 382.27) (xy 144.78 379.73))
 		(stroke (width 0) (type default))
-		(uuid "422ebf20-9c98-5b08-a435-990dec7a76e1")
+		(uuid "dd3baea8-a5c8-5638-9340-29f1c43f30f7")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3P_FW")
@@ -12773,8 +13500,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "01d51f56-3964-5f53-8be2-e75aab09b19e")
-		(property "Reference" "#PWR3060"
+		(uuid "8f5c17dd-1206-5105-9c64-ff66d19c4106")
+		(property "Reference" "#PWR3059"
 			(at 144.78 382.27 0)
 			(hide yes)
 			(effects
@@ -12801,11 +13528,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "90645ead-38e7-5f5e-8ad4-d1aed4bbc547"))
+		(pin "1" (uuid "50151ce2-1188-5f3f-bc3e-b71d01256843"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3060")
+					(reference "#PWR3059")
 					(unit 1)
 				)
 			)
@@ -12814,7 +13541,7 @@
 	(wire
 		(pts (xy 144.78 389.89) (xy 144.78 392.43))
 		(stroke (width 0) (type default))
-		(uuid "48ef2f02-4c19-5651-baed-a6ecc1d1d5fb")
+		(uuid "48069413-8d8a-509d-9990-fef225689fb3")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -12824,8 +13551,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "8c742a22-4ae7-55fd-be94-df55a57e9556")
-		(property "Reference" "#PWR3061"
+		(uuid "557a68a0-394a-58a1-baef-c3f355240679")
+		(property "Reference" "#PWR3060"
 			(at 144.78 394.97 0)
 			(hide yes)
 			(effects
@@ -12852,11 +13579,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "5637a0fb-42fc-5e44-89c5-f429bf70cb57"))
+		(pin "1" (uuid "29a523b4-fac5-53a7-8bca-b694fdb9ffc6"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3061")
+					(reference "#PWR3060")
 					(unit 1)
 				)
 			)
@@ -12906,6 +13633,27 @@
 				(font (size 1.27 1.27))
 			)
 		)
+		(property "MPN" "CL03A225MQ3CRNC"
+			(at 157.48 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "Manufacturer" "Samsung"
+			(at 157.48 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C77762"
+			(at 157.48 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
 		(property "Note" "VP25: PCIe SerDes 3.3 V, 17 mA; on its via under the BGA"
 			(at 157.48 386.08 0)
 			(hide yes)
@@ -12927,7 +13675,7 @@
 	(wire
 		(pts (xy 157.48 382.27) (xy 157.48 379.73))
 		(stroke (width 0) (type default))
-		(uuid "d6b82fa2-0926-515c-9ca6-c80ee2a624cf")
+		(uuid "11a3d068-50da-5564-9ef0-67d877a192f5")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3P_FW")
@@ -12937,8 +13685,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "3cb2cb5b-7bba-5007-a7a4-247573e68d42")
-		(property "Reference" "#PWR3062"
+		(uuid "4b0429be-c6cb-5a19-b6d6-a1521e6b5b8b")
+		(property "Reference" "#PWR3061"
 			(at 157.48 382.27 0)
 			(hide yes)
 			(effects
@@ -12965,11 +13713,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "bb9b8dda-f654-5586-9b09-deb99fa9dccb"))
+		(pin "1" (uuid "f8d4fe62-dbd9-56e8-865e-a39865631048"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3062")
+					(reference "#PWR3061")
 					(unit 1)
 				)
 			)
@@ -12978,7 +13726,7 @@
 	(wire
 		(pts (xy 157.48 389.89) (xy 157.48 392.43))
 		(stroke (width 0) (type default))
-		(uuid "e649c9f7-2aeb-5fa3-945b-52330642d20e")
+		(uuid "0890caf2-6a11-5c71-a174-9249fea72ddd")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -12988,8 +13736,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "5eac99f8-dd83-5131-9d88-92f3d731d096")
-		(property "Reference" "#PWR3063"
+		(uuid "6cd91f20-c033-5365-8fb5-2f8eb34ca1a6")
+		(property "Reference" "#PWR3062"
 			(at 157.48 394.97 0)
 			(hide yes)
 			(effects
@@ -13016,11 +13764,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "71219b6e-8942-5394-ac9f-1e1d284353fe"))
+		(pin "1" (uuid "5e80fa04-ad83-5e60-a616-2ff587f6f8d0"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3063")
+					(reference "#PWR3062")
 					(unit 1)
 				)
 			)
@@ -13070,14 +13818,21 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "BLM15PX121SN1D"
+		(property "MPN" "MPZ1005S121HT000"
 			(at 170.18 386.08 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Manufacturer" "Murata"
+		(property "Manufacturer" "TDK"
+			(at 170.18 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C275478"
 			(at 170.18 386.08 0)
 			(hide yes)
 			(effects
@@ -13098,7 +13853,7 @@
 	(wire
 		(pts (xy 170.18 382.27) (xy 170.18 379.73))
 		(stroke (width 0) (type default))
-		(uuid "94531a08-a082-5e54-9426-d5ee26f6673f")
+		(uuid "42fefac5-051f-5714-95a7-61fb2c563935")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -13108,8 +13863,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "311b56ad-d602-567b-865e-e8a82c57a740")
-		(property "Reference" "#PWR3064"
+		(uuid "13f9f343-5374-53bc-bc86-e761f2be25c5")
+		(property "Reference" "#PWR3063"
 			(at 170.18 382.27 0)
 			(hide yes)
 			(effects
@@ -13136,11 +13891,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "2d56c5db-8aec-5f69-abbf-8e7e5f9f0da5"))
+		(pin "1" (uuid "40d603ab-927b-5476-a80d-32298c320368"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3064")
+					(reference "#PWR3063")
 					(unit 1)
 				)
 			)
@@ -13149,7 +13904,7 @@
 	(wire
 		(pts (xy 170.18 389.89) (xy 170.18 392.43))
 		(stroke (width 0) (type default))
-		(uuid "9e082264-f817-5166-abe7-a0dc4a0baaf1")
+		(uuid "d96fb1ee-e45e-5a89-a33b-705a096947e4")
 	)
 	(global_label "+3V3A_FW"
 		(shape passive)
@@ -13211,14 +13966,21 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "MPN" "BLM15PX121SN1D"
+		(property "MPN" "MPZ1005S121HT000"
 			(at 182.88 386.08 0)
 			(hide yes)
 			(effects
 				(font (size 1.27 1.27))
 			)
 		)
-		(property "Manufacturer" "Murata"
+		(property "Manufacturer" "TDK"
+			(at 182.88 386.08 0)
+			(hide yes)
+			(effects
+				(font (size 1.27 1.27))
+			)
+		)
+		(property "LCSC" "C275478"
 			(at 182.88 386.08 0)
 			(hide yes)
 			(effects
@@ -13239,7 +14001,7 @@
 	(wire
 		(pts (xy 182.88 382.27) (xy 182.88 379.73))
 		(stroke (width 0) (type default))
-		(uuid "1455c065-2845-5ccd-abbc-15bb7047205e")
+		(uuid "2677311d-1a92-520d-904a-3feb8a12bc2f")
 	)
 	(symbol
 		(lib_id "thunderwire:+3V3_FW")
@@ -13249,8 +14011,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "c50b5e62-9c3e-5226-b28f-11bb4b1fa849")
-		(property "Reference" "#PWR3065"
+		(uuid "1360b0d2-9f4a-5776-a3c4-334d9a0f6826")
+		(property "Reference" "#PWR3064"
 			(at 182.88 382.27 0)
 			(hide yes)
 			(effects
@@ -13277,11 +14039,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "d2aea4d4-55b1-5aba-b246-335207169bbb"))
+		(pin "1" (uuid "dc3a5adc-f730-5f2a-9d67-649369f97dfb"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#PWR3065")
+					(reference "#PWR3064")
 					(unit 1)
 				)
 			)
@@ -13290,7 +14052,7 @@
 	(wire
 		(pts (xy 182.88 389.89) (xy 182.88 392.43))
 		(stroke (width 0) (type default))
-		(uuid "d5d7f68a-d103-5bf9-a2fb-821ec8d0446a")
+		(uuid "914e3d55-d99f-5a07-828e-5af5da757c4c")
 	)
 	(global_label "+3V3P_FW"
 		(shape passive)
@@ -13311,7 +14073,7 @@
 	(wire
 		(pts (xy 401.32 139.7) (xy 401.32 142.24))
 		(stroke (width 0) (type default))
-		(uuid "1cee5127-a4e6-5d0a-83bf-397aded8d852")
+		(uuid "37539b88-6dab-57db-bd2d-6158f42d5dc9")
 	)
 	(symbol
 		(lib_id "power:PWR_FLAG")
@@ -13321,8 +14083,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "3f2afc2e-81a7-5458-8bfb-427c8ffbb950")
-		(property "Reference" "#FLG3066"
+		(uuid "de2b7e3b-d635-5f35-bf2b-e7d8847d0df1")
+		(property "Reference" "#FLG3065"
 			(at 401.32 142.24 0)
 			(hide yes)
 			(effects
@@ -13349,11 +14111,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "93784630-8db9-5628-b45d-93d4559114d1"))
+		(pin "1" (uuid "31786afa-a55b-5bc5-b525-3de75b7be531"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#FLG3066")
+					(reference "#FLG3065")
 					(unit 1)
 				)
 			)
@@ -13378,7 +14140,7 @@
 	(wire
 		(pts (xy 421.64 139.7) (xy 421.64 142.24))
 		(stroke (width 0) (type default))
-		(uuid "04d6e72f-7365-5c37-959b-1daf75de5d41")
+		(uuid "0a4d6672-1e61-5b8f-9594-dcce08a7f659")
 	)
 	(symbol
 		(lib_id "power:PWR_FLAG")
@@ -13388,8 +14150,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "7eba8a8f-acdd-536a-b128-6f6602ba2324")
-		(property "Reference" "#FLG3067"
+		(uuid "34fb9679-aee8-5ed8-a6bc-3908349e7261")
+		(property "Reference" "#FLG3066"
 			(at 421.64 142.24 0)
 			(hide yes)
 			(effects
@@ -13416,11 +14178,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "3cdbb986-6506-5348-89dd-bb176a7299ff"))
+		(pin "1" (uuid "e1ccb513-9cb6-5712-8535-5f83652c8401"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#FLG3067")
+					(reference "#FLG3066")
 					(unit 1)
 				)
 			)
@@ -13445,7 +14207,7 @@
 	(wire
 		(pts (xy 441.96 139.7) (xy 441.96 142.24))
 		(stroke (width 0) (type default))
-		(uuid "dfb0472f-9b5d-58a6-9e80-2502b4b0f90d")
+		(uuid "f4dd0a9b-a7b7-5f13-b713-f8b124d084e5")
 	)
 	(symbol
 		(lib_id "power:PWR_FLAG")
@@ -13455,8 +14217,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "3b18e848-beb9-5ed4-b64b-5a2e194a8f9e")
-		(property "Reference" "#FLG3068"
+		(uuid "4c38ccf7-f982-5e9e-97bf-38481667654b")
+		(property "Reference" "#FLG3067"
 			(at 441.96 142.24 0)
 			(hide yes)
 			(effects
@@ -13483,11 +14245,11 @@
 				(font (size 1.27 1.27))
 			)
 		)
-		(pin "1" (uuid "435503e0-c48a-51de-ae28-b4dd84f49479"))
+		(pin "1" (uuid "12f8f9f9-493c-5ba6-a4d3-b503ed83cb64"))
 		(instances
 			(project "thunderwire"
 				(path "/5210f3c7-b740-59e7-8337-a4f409c99d39/e436f94d-dceb-5a9a-ab26-b5e1f1cd7876"
-					(reference "#FLG3068")
+					(reference "#FLG3067")
 					(unit 1)
 				)
 			)

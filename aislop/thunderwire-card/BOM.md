@@ -5,7 +5,7 @@ the chipset survey, the sourcing notes and the list of things not yet confirmed 
 **[../thunderwire/BOM.md](../thunderwire/BOM.md)**. This page lists only what differs.
 
 Full line-item list: [bom/bom-table.md](bom/bom-table.md) (generated) and
-[bom/thunderwire-bom.csv](bom/thunderwire-bom.csv). 57 lines buy the 219 fitted parts; 5 more lines
+[bom/thunderwire-bom.csv](bom/thunderwire-bom.csv). 59 lines buy the 219 fitted parts; 5 more lines
 describe 9 option footprints that stay empty. The house-value rules are unchanged: every passive comes
 from [gen/catalog.py](gen/catalog.py), and a value that is not listed there stops the build.
 
@@ -16,10 +16,25 @@ from [gen/catalog.py](gen/catalog.py), and a value that is not listed there stop
 | J1 | Molex 105450-0101, USB-C receptacle | **Molex 105444-0001**, USB-C plug, straddle mount | the card plugs straight into the laptop |
 | U6, C99 | none: the marker is in the cable | **Hynetek HUSB332A_U31DA** (LCSC C7471912), DFN 2 x 2 mm, and 100 nF | a card without a cable answers for the cable itself |
 | R52 | 0 ohm, socket shell to ground | **gone** | the shell's legs are on the ground planes |
+| R35 | 10 k, strap DS0 | **gone** | the straps of both unused 1394 ports share R37, now 4.7 k |
+| C100 | none | **100 nF** | at the input pin of the cable-power eFuse U24 |
 | TP16, TP17 | none | test pads on CC and VCONN | for a USB-PD analyser: a fixed plug leaves no other place |
 | U2 | Winbond W25Q32JVSSIQ, SOIC-8 208 mil, 2.16 mm high | **W25Q32JVSNIQ**, SOIC-8 150 mil, 1.75 mm high | 2.15 mm of room under the lid; still takes a clip |
 | D21, D24 and their three 1 k resistors | fitted | **gone** | nothing of the card but the socket shows once it is in the laptop |
 | PCB | 53 x 28.5 mm, 1.6 mm | 48.8 x 27.2 mm outline (1258 mm2), **0.8 mm** | the plug straddles a 0.8 mm board |
+| Y1, Y2 | Abracon and Kyocera ordering codes, Y2 for 8 pF | **YXC X322525MOB4SI, X322524576MOB4SI**, both 12 pF | the Kyocera code was not for sale anywhere; these are stocked by the thousand |
+| C44, C45 | 10 pF | **18 pF** | load of the 12 pF crystal (calculated, not measured) |
+| R70, R71 | 324 k / 150 k, 0.1 % | **220 k / 102 k**, 0.1 % | four pieces of the 324 k were left at LCSC; 1.894 V instead of 1.896 V |
+| R75, R78 | 150 k, 0.1 % | 150 k, 1 % | no longer half of the 1.9 V divider |
+| D1 to D8 | TPD1E01B04DPYR | **TPD1E01B04DPYRQ1** | the automotive version of the same diode, in stock |
+| C2, C4, C6, C8, C43, C69 | 330 nF, no part named | **Murata GRM033R61E334KE15D**, 25 V | stays near its nominal value under bias |
+| U5, Q1, D26, FB1 to FB4 | TI, Diodes Inc., Diodes Inc., Murata | Diodes Inc. 74LVC1G97DW-7, LRC LBSS138WT1G, JSCJ 1N4148WS, TDK MPZ1005S121HT000 | same package and ratings, in stock, cheaper |
+
+Every line now names one orderable part, with its LCSC number where there is one. Not at LCSC on
+2026-12-14: the bridge, the FireWire controller, TPS3808G01DBVR and TPD4S1394DQLR (number listed, stock
+zero) and the 191 ohm 0201 resistor. [bom/price-check.csv](bom/price-check.csv) is that day's price and
+stock for every line, once for two boards and once in quantities worth keeping for other projects; it is
+written by hand, not by the build.
 
 Everything else is part for part the same, down to the reference designators, with one net left open
 that the receptacle used: the bridge's CC2 (a plug has one CC wire). One channel of the six-channel ESD

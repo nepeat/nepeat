@@ -13,6 +13,8 @@ usage: check_pcb.py BOARD [--pre]      (--pre: board before autorouting; skips n
   6. every supply polygon on In3 fills as one piece (a row of via antipads can cut one in two, and
      the autorouter would then patch the net with a thin track that no rail should depend on);
      the narrowest track of every supply net is printed
+  7. every plated hole stays in the fab's free tier (JLCPCB, multilayer): a hole under 0.3 mm needs a
+     pad of at least 0.45 mm
 
 Exit status 1 if any check fails.
 """
@@ -35,7 +37,7 @@ PAIRS = [("USB4", [("UTX0_C_P", "UTX0_C_N"), ("UTX0_P", "UTX0_N")]),
          ("PCIe", [("PCIE_CLK_P", "PCIE_CLK_N")]),
          ("1394", [("TPA_P", "TPA_N")]), ("1394", [("TPB_P", "TPB_N")])]
 VIA_IN_PAD_OK = ("asm_dec", "lsi_dec", "lsi_ref", "fw_term")      # part groups that are placed on their via on purpose
-VIA_IN_PAD_REFS = ("C14",)                             # ... and the bridge's analog 3.3 V bypass
+VIA_IN_PAD_REFS = ("C14", "U5")                        # ... the bridge's analog 3.3 V bypass, the gate's supply pin (no room beside it)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -109,6 +111,16 @@ if vip_bad:
     fail("via in pad outside the decoupling / termination groups: " + ", ".join(vip_bad[:12]))
 
 # -- 5 ------------------------------------------------------------------------------------------
+small = [(f"via {v.GetNetname()} at ({x:.2f}, {y:.2f})", T(v.GetDrillValue()), T(v.GetWidth(pcbnew.F_Cu))) for x, y, v in vias]
+for p in board.GetPads():
+    if p.GetAttribute() == pcbnew.PAD_ATTRIB_PTH:
+        small.append((f"pad {p.GetParentFootprint().GetReference()}.{p.GetNumber()}", T(min(p.GetDrillSize())), T(min(p.GetSize(pcbnew.F_Cu)))))
+paid = [n for n, hole, pad in small if hole < 0.3 - 1e-6 and pad < 0.45 - 1e-6]
+print(f"{len(small)} plated holes, the smallest pad around a hole under 0.3 mm is {min(pad for _, hole, pad in small if hole < 0.3 - 1e-6):.2f} mm")
+if paid:
+    fail(f"{len(paid)} plated holes cost extra (hole under 0.3 mm in a pad under 0.45 mm), e.g. {paid[0]}")
+
+
 def courtyard(fp):
     fp.BuildCourtyardCaches()
     poly = fp.GetCourtyard(pcbnew.B_CrtYd if fp.IsFlipped() else pcbnew.F_CrtYd)

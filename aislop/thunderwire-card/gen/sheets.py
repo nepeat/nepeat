@@ -117,7 +117,7 @@ def build(circuit, outdir):
     s.bank("PCIe AC coupling, WAKE#", s.twopin("lsi_pcie"), 30.48, y, cols=3)
     s.bank("references: REXT, R0", s.twopin("lsi_ref"), 83.82, y, cols=2)
     s.bank("straps: port modes, VAUX_DETECT, TRST#, power-on reset", s.twopin("lsi_strap"), 127.0, y, cols=10)
-    s.text("24.576 MHz crystal (2 x 10 pF, 470R in series with XO)", 320, y - 20.3, 1.6, True)
+    s.text("24.576 MHz crystal (2 x 18 pF, 470R in series with XO)", 320, y - 20.3, 1.6, True)
     s.ic("Y2", 337.82, y)
     s.bank("", s.twopin("lsi_xtal"), 370.84, y, cols=4)
     y2 = 320.04

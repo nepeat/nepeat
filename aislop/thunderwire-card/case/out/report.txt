@@ -119,33 +119,32 @@ thermal plate and gap filler
     nothing above the bridge to hold it down.
   parts on the back inside the window, which the filler flows around (height):
     Q1    SOT-323_SC-70                      1.10
-    C21   C_0603_1608Metric                  1.00
     C22   C_0603_1608Metric                  1.00
+    C21   C_0603_1608Metric                  1.00
     C12   C_0402_1005Metric                  0.55
-    C15   C_0402_1005Metric                  0.55
-    R17   R_0402_1005Metric                  0.40
+    R27   R_0402_1005Metric                  0.40
     R19   R_0402_1005Metric                  0.40
     R31   R_0402_1005Metric                  0.40
-    R15   R_0402_1005Metric                  0.40
-    R27   R_0402_1005Metric                  0.40
+    R17   R_0402_1005Metric                  0.40
     R14   R_0402_1005Metric                  0.40
-    C40   C_0201_0603Metric                  0.33
-    C32   C_0201_0603Metric                  0.33
-    C36   C_0201_0603Metric                  0.33
-    C23   C_0201_0603Metric                  0.33
-    C33   C_0201_0603Metric                  0.33
-    C39   C_0201_0603Metric                  0.33
-    C29   C_0201_0603Metric                  0.33
-    C24   C_0201_0603Metric                  0.33
-    C27   C_0201_0603Metric                  0.33
+    R15   R_0402_1005Metric                  0.40
     C30   C_0201_0603Metric                  0.33
+    C40   C_0201_0603Metric                  0.33
+    C39   C_0201_0603Metric                  0.33
+    C24   C_0201_0603Metric                  0.33
     C26   C_0201_0603Metric                  0.33
-    C28   C_0201_0603Metric                  0.33
+    C35   C_0201_0603Metric                  0.33
+    C29   C_0201_0603Metric                  0.33
+    C25   C_0201_0603Metric                  0.33
+    C33   C_0201_0603Metric                  0.33
+    C23   C_0201_0603Metric                  0.33
+    C36   C_0201_0603Metric                  0.33
+    C27   C_0201_0603Metric                  0.33
     C14   C_0201_0603Metric                  0.33
     C38   C_0201_0603Metric                  0.33
-    C35   C_0201_0603Metric                  0.33
-    C25   C_0201_0603Metric                  0.33
     C34   C_0201_0603Metric                  0.33
+    C32   C_0201_0603Metric                  0.33
+    C28   C_0201_0603Metric                  0.33
 
 printing (FDM, 0.4 mm nozzle)
   shell_bottom: outer bottom face on the bed.  Support from the build plate only: under the ledge cut at

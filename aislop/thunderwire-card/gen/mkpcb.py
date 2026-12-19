@@ -25,6 +25,7 @@ from board import Board, V, MM
 import outline
 import mkfp
 from autoplace import Placer
+import silk
 from mksch import uid
 from circuit import c
 
@@ -254,9 +255,12 @@ def build():
     T(chip, chip_p[:4], HS)
     T(chip, chip_p[3:], NK)
     # ground spine through the four ground pads in the wedge; its two vias are also the lanes' return vias
-    B.via("GND", 8.95, 16.1)
+    # (XG: far enough from SBU1's via, and that one from CC1's, for a wire through each gap on In2; its hole
+    # stays off the ground pad of the diode east of it)
+    XG = 9.02
+    B.via("GND", XG, 16.1)
     B.via("GND", 12.6, 16.3)          # (east of the parent's: UTX1_N passes x 12.1 on the back)
-    T("GND", [(8.95, 16.1), (9.1, 16.25), (11.29, 16.25), (12.6, 16.3)], 0.2)
+    T("GND", [(XG, 16.1), (XG + 0.15, 16.25), (11.29, 16.25), (12.6, 16.3)], 0.2)
 
     # ---- bottom lanes (row A of the plug, on B.Cu from the pad on -> via at the BGA): URX0 (P1/P2) and UTX1 (V1/V2)
     BS = 0.6                        # the stations sit this much further east than on the parent: the 1.4 mm
@@ -318,7 +322,7 @@ def build():
 
     for pn, sy in (("A3", 1), ("A10", -1)):
         gx, gy = gpad(pn, "D")
-        T("GND", [(gx, gy), (gx + 0.4, gy + sy * 0.4), (8.95, 16.1 - sy * 0.6), (8.95, 16.1)], 0.2, "B")
+        T("GND", [(gx, gy), (gx + 0.4, gy + sy * 0.4), (XG, 16.1 - sy * 0.6), (XG, 16.1)], 0.2, "B")
     OUTER = {pn: [gpad(pn, "D"), gpad(pn, "R")] for pn in ("A2", "A11")}
 
     # ---- the middle of the plug: supply, CC, USB 2.0, sideband.  The two rows lie back to back, so all of
@@ -327,6 +331,7 @@ def build():
     #   column 1: VBUS, D+ (A6), the sideband wire of A8, VBUS      column 2: VBUS, CC (A5), D- (A7), VBUS
     #   column 3: the sideband wire of B8, which is the only wire on the front and dodges the CC via
     X1, X2, X3 = 7.1, 7.7, 8.3
+    OUTW = 1 if jp("A9")[1] > jp("A4")[1] else -1
 
     def lyr(pn):
         return "F" if pn[0] == "B" else "B"
@@ -335,24 +340,25 @@ def build():
         for pn in pns:
             x0, y0 = jp(pn)
             T("VBUS", [(x0, y0), (X2, y0)], 0.25, lyr(pn))
+        # The contacts are 0.5 mm apart, two 0.45 mm vias of different nets need 0.54: each side gives 0.02.
         for xv in (X1, X2):                       # two vias per row: 2.4 A worst case over four contacts
-            B.via("VBUS", xv, jp(pns[0])[1])
+            B.via("VBUS", xv, jp(pns[0])[1] + (0.02 if pns[0] == "A9" else -0.02) * OUTW)
     for pn, xv in (("A5", X2), ("A6", X1), ("A7", X2), ("A8", X1)):
         x0, y0 = jp(pn)
         net = c.parts["J1"].pins[pn]
         T(net, [(x0, y0), (xv, y0)], 0.15, "B")
-        B.via(net, xv, y0)
+        B.via(net, xv, y0 + {"A5": 0.02, "A8": -0.02}.get(pn, 0.0) * OUTW)
     x0, y0 = jp("B8")
     net = c.parts["J1"].pins["B8"]
-    T(net, [(x0, y0), (X1 + 0.05, y0), (X2 - 0.05, y0 + 0.5), (X3, y0 + 0.5)], 0.1)
-    B.via(net, X3, y0 + 0.5)
+    T(net, [(x0, y0), (X1 + 0.05, y0), (X2 - 0.05, y0 + 0.5), (X3 + 0.04, y0 + 0.5)], 0.1)
+    B.via(net, X3 + 0.04, y0 + 0.48)
     # VCONN (B5), the other wire on the front: through the gap between the D+ and A8 vias of column 1, back
     # down between the D- and VBUS vias of column 2, and up again to a via in column 3 (straight on, the
     # ground pad of a lane diode has the back).  From there the router takes it to the marker chip.
     x0, y0 = jp("B5")
     T("VCONN", [(x0, y0), (x0 + 0.35, y0), (X1 - 0.05, y0 - 0.5), (X1 + 0.05, y0 - 0.5), (X2 - 0.05, y0), (X2 + 0.05, y0),
                 (X3 - 0.05, y0 - 0.5), (X3, y0 - 0.5)], 0.1)
-    B.via("VCONN", X3, y0 - 0.5)
+    B.via("VCONN", X3, y0 - 0.48)
     # ground: the outermost contacts of both rows, two vias each side, outside the lanes; on the back the
     # track goes on to the ground pads of the outer lane's diode and resistor
     for pns, lane in ((("A1", "B12"), "A2"), (("A12", "B1"), "A11")):
@@ -393,7 +399,10 @@ def build():
             corners = [cell(s[0] + a, s[1] + b) for a in (0, 1) for b in (0, 1)]
             assert any(U1N[x] == net for x in corners), (net, s, corners)
             sites[s] = net
-            B.via(net, *site(*s))
+            vx, vy = site(*s)
+            if math.hypot(vx - 20.775, vy - 13.755) < 0.01:      # half a micron short of the 1.9 V wire from the next ball
+                vx, vy = vx + 0.003, vy + 0.003
+            B.via(net, vx, vy)
     # link every inner ball to a via (directly, or through same-net neighbours)
     anchored = {}
     for r in range(11):
@@ -567,20 +576,42 @@ def build():
     P("U5", 25.95, 11.915, 0)
     g4, n4, xk = B.pad("U5", "4"), lsi("N4"), 27.55
     T("LSI_PERST#", [n4, (xk + (n4[1] - g4[1]), n4[1]), (xk, g4[1]), g4], 0.1)
-    put2(byn("R", "LSI_PERST#", "GND"), "LSI_PERST#", 27.93, 11.77, N)
+    put2(byn("R", "LSI_PERST#", "GND"), "LSI_PERST#", 27.97, 11.77, N)
+    # the gate's bypass capacitor: on the back, under its supply pin
+    u5v = [r for r in group(c.parts["U5"].group, "C") if sorted(c.parts[r].pins.values()) == ["+3V3_FW", "GND"]]
+    cb5 = [r for r in u5v if c.parts[r].group == c.parts["U5"].group][0]
+    p5 = B.pad("U5", "5")
+    B.via("+3V3_FW", 27.32, p5[1] - 0.06)
+    T("+3V3_FW", [p5, (27.32, p5[1] - 0.06)], 0.2)
+    put2(cb5, "+3V3_FW", 27.32, 11.2, N, "B")
+    T("+3V3_FW", [(27.32, p5[1] - 0.06), (27.32, 11.2)], 0.2, "B")
     T("LSI_PERST#", [(xk, g4[1]), (xk, 12.15), (27.93, 11.77)], 0.1)
 
     # =========================================================================
     # FW643E fan-out (0.5 mm pitch, through vias only)
     # =========================================================================
     # The package leaves 42 grid positions empty: a ring three rows in (row C, column 3, column 11, row M)
-    # and a second ring around the centre.  A 0.4 mm via fits on an empty position with 0.185 mm to the
+    # and a second ring around the centre.  A 0.45 mm via fits on an empty position with 0.16 mm to the
     # balls around it, and every supply and ground ball is either next to one or on the outer two rows.
+    # Two such vias of different nets on neighbouring positions would be 0.05 mm apart.  The rings are lanes,
+    # though: a via can slide along one and stay as far from the balls on both sides.  SHIFT moves the vias
+    # off their positions until any two nets are 0.54 mm apart; where the lane is too short for that, every
+    # other via also leans towards the ball it belongs to.
     #   front    ball to via stubs, ball to ball links, 0.09 mm necks between the outer balls
     #   In2      the 1.0 V core: a ring between the two via rings, spokes to the vias outside; VDDH
     #   In3      3.3 V: the polygon that is there anyway, every VDD33 via drops into it
     #   back     one 0201 capacitor on each supply via; VP / VP25 run west of row M to their beads
     LV = {}
+    SHIFT = {"M5": (0.14, -0.056), "M6": (0, -0.034), "M7": (0.14, -0.011), "M8": (0, 0.011), "M9": (0.14, 0.034), "M10": (0, 0.056),
+             "L4": (0, -0.08),
+             "C4": (0, -0.12), "C5": (0, -0.08), "C6": (0, -0.08), "C7": (-0.14, -0.055), "C8": (0, -0.03),
+             "C9": (-0.14, -0.005), "C10": (0, 0.02), "C11": (0, 0.06),
+             "D11": (-0.04, 0), "E11": (-0.08, 0), "G11": (0.12, 0), "H11": (0.08, 0), "J11": (0.04, 0),
+             "E3": (-0.04, 0), "G3": (0.02, 0), "H3": (-0.02, 0), "K3": (0.04, 0)}
+
+    def lv(site):
+        """Where the via of an empty position is."""
+        return LV[site][:2]
 
     def lvia(key, net, x, y, balls=(), w=0.2):
         B.via(net, x, y)
@@ -591,7 +622,7 @@ def build():
 
     def lsite(site, net, balls, w=0.2):
         assert site not in U20N, site                       # an empty position
-        lvia(site, net, *lsi(site), balls, w)
+        lvia(site, net, *at(site, *SHIFT.get(site, (0, 0))), balls, w)
 
     def llink(a, b, w=0.2):
         assert U20N[a] == U20N[b], (a, b)
@@ -638,7 +669,7 @@ def build():
     lsite("L4", "+3V3_FW", ["L3"])
     llink("M2", "L3", 0.15)
     lsite("D11", "+3V3_FW", [])
-    T("+3V3_FW", [lsi("C12"), lsi("D11")], 0.1)
+    T("+3V3_FW", [lsi("C12"), at("C12", -0.25, 0.0), at("C12", -0.25, -0.14), lv("D11")], NK)   # around the via of R0
     lsite("G11", "+3V3_FW", ["G12"])
     lsite("K11", "+3V3_FW", ["K12", "L11"])
     lvia("vC1", "+3V3_FW", *at("C1", 0.3, -0.7), ["C1"])
@@ -658,50 +689,61 @@ def build():
     P(byn("R", "FW_VP_SW", "LSI_CPS_M"), 37.1, 17.65, 0, "B")
     lsite("C11", "LSI_R0", ["B11"], 0.15)
     lsite("M8", "LSI_REXT", ["L8"], 0.15)
-    lsite("F11", "LSI_DS0", ["F12"], 0.15)
+    lneck("F12", [lsi("E13")])                                                             # DS0 to DS2: one strap for both unused ports
     lneck("L2", [at("L2", 0.25, -0.25), at("L1", 0.25, -1.1)])                             # CLKREQN, between K1 and L1
-    lneck("E12", [at("E12", 0.25, 0.25), at("E13", 0.25, 0.36), at("E13", 0.45, 0.56), at("E13", 0.45, 1.1)])   # DS1
-    lneck("E13", [at("E13", 0.0, 1.1)])                                                    # DS2
+    lneck("E12", [at("E12", 0.25, 0.25), at("E13", 0.25, 0.36), at("E13", 0.45, 0.56), at("E13", 0.45, 0.96), at("E13", 0.7, 1.21), at("E13", 1.6, 1.21)])   # DS1
+    # both straps on the back, each beside a via at the end of its neck (DS1's beyond the 1.0 V spoke on In2)
+    sx, sy = at("E13", 1.6, 1.21)
+    B.via("LSI_DS1", sx, sy)
+    put2(byn("R", "LSI_DS1", "GND"), "LSI_DS1", sx + 0.6, sy + 0.1, E, "B")
+    T("LSI_DS1", [(sx, sy), (sx + 0.6, sy + 0.1)], 0.1, "B")
+    sx, sy = at("E13", 0.3, 1.46)
+    B.via("LSI_DS02", sx, sy)
+    T("LSI_DS02", [at("E13", 0.0, 1.16), (sx, sy)], NK)
+    put2(byn("R", "+3V3_FW", "LSI_DS02"), "LSI_DS02", sx - 0.62, sy, Wd, "B")
+    T("LSI_DS02", [(sx, sy), (sx - 0.62, sy)], 0.1, "B")
+    lneck("E13", [at("E13", 0.0, 1.1)])                                                    # DS0 and DS2
     # SDA and SCL leave westwards and turn south before the REFCLK pair
     lneck("M11", [at("M11", -0.25, 0.25), (27.8 + 0.25, at("N11", 0, 0.25)[1]), (27.8, at("N11", 0, 0.5)[1]), (27.8, 18.4)])
     lneck("N12", [(28.05 + 0.2, lsi("N12")[1]), (28.05, lsi("N12")[1] + 0.2), (28.05, 18.4)])
 
     # ---- In2: the 1.0 V ring with its stubs and spokes, and the VDDH links
     V10, I2 = "+1V0_FW", "In2"
-    xw, xe_, yn_, ys_ = lsi("K4")[0], lsi("D4")[0], lsi("K4")[1], lsi("K10")[1]
-    T(V10, [(xw, yn_), (xe_, yn_), (xe_, ys_), (xw, ys_), (xw, yn_)], 0.25, I2)
+    xw, xe_, yn_, ys_ = lsi("K4")[0], lsi("D4")[0] - 0.07, lsi("K4")[1], lsi("K10")[1]
+    T(V10, [(xe_, yn_), (xw, yn_), (xw, ys_), (xe_, ys_)], 0.25, I2)
+    T(V10, [(xe_, yn_), (xe_, ys_)], 0.23, I2)                 # between the two rings of vias, 0.09 mm to each
     for s in ("E3", "H3", "K3"):
-        T(V10, [lsi(s), (lsi(s)[0], yn_)], 0.25, I2)
+        T(V10, [lv(s), (lv(s)[0], yn_)], 0.25, I2)
     for s in ("E11", "H11"):
-        T(V10, [lsi(s), (lsi(s)[0], ys_)], 0.25, I2)
-    T(V10, [lsi("K3"), LV["vN3"][:2]], 0.25, I2)
+        T(V10, [lv(s), (lv(s)[0], ys_)], 0.25, I2)
+    T(V10, [lsi("K3"), LV["vN3"][:2]], 0.2, I2)                # (0.09 mm north of L4's via)
     T(V10, [(LV["vL1"][0], lsi("K3")[1]), LV["vL1"][:2]], 0.25, I2)
     ne = LV["vNE"][:2]
-    T(V10, [lsi("E3"), at("E3", 0.0, -0.89), (ne[0] - 0.45, at("E3", 0.0, -0.89)[1]), (ne[0], ne[1] + 0.3), ne], 0.25, I2)
+    T(V10, [lv("E3"), (lv("E3")[0], at("E3", 0.0, -0.89)[1]), (ne[0] - 0.45, at("E3", 0.0, -0.89)[1]), (ne[0], ne[1] + 0.3), ne], 0.25, I2)
     sw, sm = LV["vN11"][:2], LV["vM12"][:2]
     ysp = lsi("H11")[1] + 0.61
-    T(V10, [lsi("H11"), (lsi("H11")[0], ysp), (sw[0] + 0.35, ysp), (sw[0], ysp - 0.35), sw], 0.25, I2)
+    T(V10, [lv("H11"), (lv("H11")[0], ysp), (sw[0] + 0.35, ysp), (sw[0], ysp - 0.35), sw], 0.25, I2)
     T(V10, [(sm[0] + (sm[1] - ysp), ysp), sm], 0.25, I2)
     se = LV["vSE"][:2]
-    T(V10, [lsi("E11"), at("E11", 0.0, 1.21), (se[0] - 0.5, se[1]), se], 0.25, I2)
+    T(V10, [lv("E11"), (lv("E11")[0], at("E11", 0.0, 1.21)[1]), (se[0] - 0.5, se[1]), se], 0.25, I2)
     VH = "+3V3A_FW"
     xb = lsi("B6")[0]
-    T(VH, [lsi("C5"), lsi("C6"), (xb, lsi("C6")[1]), (xb, lsi("C8")[1]), lsi("C8")], 0.2, I2)
-    T(VH, [(xb, lsi("C8")[1]), (xb, LV["vA12"][1]), LV["vA12"][:2]], 0.2, I2)
+    T(VH, [lv("C5"), lv("C6"), (xb, lv("C6")[1]), (xb, lv("C8")[1]), lv("C8")], 0.2, I2)
+    T(VH, [(xb, lv("C8")[1]), (xb, LV["vA12"][1]), LV["vA12"][:2]], 0.2, I2)
 
     # ---- VP and VP25 (row M): each pair of vias is joined west of the row, VP on In2 and VP25 on the back
     # (one inside the other, so not on the same layer), and each gets its bead by hand: there is no room
     # for a through via between the PCIe wires just west of here.
-    xv, xq = 28.75, 29.05
-    T("+1V0A_FW", [lsi("M5"), (xv, lsi("M5")[1]), (xv, lsi("M10")[1]), lsi("M10")], 0.2, I2)
-    T("+3V3P_FW", [lsi("M6"), (xq, lsi("M6")[1]), (xq, lsi("M9")[1]), lsi("M9")], 0.2, "B")
+    xv, xq = 28.75, 29.0
+    T("+1V0A_FW", [lv("M5"), (xv, lv("M5")[1]), (xv, lv("M10")[1]), lv("M10")], 0.2, I2)
+    T("+3V3P_FW", [lv("M6"), (xq, lv("M6")[1]), (xq, lv("M9")[1]), lv("M9")], 0.2, "B")
     fbx = 28.55
-    w10 = put2(byn("FB", "+1V0_FW", "+1V0A_FW"), "+1V0A_FW", fbx, lsi("M5")[1], Wd, "B")
-    T("+1V0A_FW", [lsi("M5"), (fbx, lsi("M5")[1])], 0.2, "B")
+    w10 = put2(byn("FB", "+1V0_FW", "+1V0A_FW"), "+1V0A_FW", fbx, lv("M5")[1], Wd, "B")
+    T("+1V0A_FW", [lv("M5"), (fbx, lv("M5")[1])], 0.2, "B")
     n3 = LV["vN3"][:2]
     T("+1V0_FW", [w10, (w10[0], n3[1] + (n3[0] - w10[0])), n3], 0.2, "B")
     put2(byn("FB", "+3V3_FW", "+3V3P_FW"), "+3V3P_FW", 29.25, 16.6, S, "B")
-    T("+3V3P_FW", [(xq, lsi("M9")[1]), (xq, 16.25), (29.25, 16.45), (29.25, 16.6)], 0.2, "B")
+    T("+3V3P_FW", [(xq, lv("M9")[1]), (xq, 16.25), (29.25, 16.45), (29.25, 16.6)], 0.2, "B")
     put2(byn("FB", "+3V3_FW", "+3V3A_FW"), "+3V3A_FW", *LV["vA12"][:2], S, "B")       # VDDH: on the via that ends its In2 link
 
     # ---- back: decoupling.  One 0201 per supply via, the supply pad on the via (0.03 mm off centre, away
@@ -724,30 +766,31 @@ def build():
             x, y, vn = LV[key] if key in LV else (*lsi(key), U20N.get(key))
             if key not in LV:
                 x, y, vn = *lsi(key), net
-            off = -0.07 if gkey else 0.03            # between a via pair: centred on the pair
+            # between a via pair: centred on the pair; M10 and K11 meet at a corner and give way to each other
+            off = -0.05 if gkey else {"M10": -0.08, "K11": 0.09}.get(key, 0.03)
             far = put2(r, net, x + out[0] * off, y + out[1] * off, out, "B")
             GP[key] = far
             if gkey:
-                gx, gy = lsi(gkey)
+                gx, gy = lv(gkey)
                 assert math.hypot(far[0] - gx, far[1] - gy) < 0.1, (r, far, gkey)
     # reference resistors: 0201, on their vias
-    GP["M8"] = put2(byn("R", "LSI_REXT", "GND"), "LSI_REXT", *at("M8", 0.03, 0.0), E, "B")
-    g0 = put2(byn("R", "LSI_R0", "GND"), "LSI_R0", *at("C11", 0.05, 0.0), E, "B")
+    GP["M8"] = put2(byn("R", "LSI_REXT", "GND"), "LSI_REXT", lv("M8")[0] + 0.03, lv("M8")[1], E, "B")
+    g0 = put2(byn("R", "LSI_R0", "GND"), "LSI_R0", lv("C11")[0] + 0.05, lv("C11")[1], E, "B")
     # ground returns on the back: the far pads of each row of capacitors on one short bus, each bus on
     # the ground via of the empty position in its row (rows C and M, column 11)
     xg = GP["C6"][0]
-    T("GND", [GP["C5"], GP["C6"], GP["C8"], (xg, lsi("C9")[1]), lsi("C9")], 0.15, "B")
-    T("GND", [lsi("C7"), (xg, lsi("C7")[1])], 0.15, "B")
+    T("GND", [GP["C5"], GP["C6"], GP["C8"], (xg, lv("C9")[1]), lv("C9")], 0.15, "B")
+    T("GND", [lv("C7"), (xg, lv("C7")[1])], 0.15, "B")
     xg = GP["M6"][0]
     T("GND", [GP["M5"], GP["M6"], GP["M8"], GP["M9"], GP["M10"]], 0.15, "B")
-    T("GND", [lsi("M7"), (xg, lsi("M7")[1]), lsi("J7")], 0.15, "B")
+    T("GND", [lv("M7"), (xg, lv("M7")[1]), lsi("J7")], 0.15, "B")
     yg = GP["K11"][1]
-    T("GND", [GP["K11"], (lsi("J11")[0], yg), GP["H11"], GP["G11"], GP["E11"], GP["D11"]], 0.15, "B")
-    T("GND", [lsi("J11"), (lsi("J11")[0], yg)], 0.15, "B")
+    T("GND", [GP["K11"], (lv("J11")[0], yg), GP["H11"], GP["G11"], GP["E11"], GP["D11"]], 0.15, "B")
+    T("GND", [lv("J11"), (lv("J11")[0], yg)], 0.15, "B")
     T("GND", [GP["D11"], (g0[0], yg), g0], 0.15, "B")                # R0's resistor returns on the same bus
     # cable-power sense: from its via, south of the bulk capacitor's via and into the first 100k
     rcps = byn("R", "LSI_CPS_M", "LSI_CPS")
-    rc, c10, ycp = B.pad(rcps, B.pin_on(rcps, "LSI_CPS")), lsi("C10"), 16.41
+    rc, c10, ycp = B.pad(rcps, B.pin_on(rcps, "LSI_CPS")), lv("C10"), 16.41
     T("LSI_CPS", [c10, (35.0, c10[1]), (35.0 + (ycp - c10[1]), ycp), (rc[0] - (rc[1] - ycp), ycp), rc], 0.1, "B")
 
     # =========================================================================
@@ -807,7 +850,7 @@ def build():
     # connector: VP, VG and the two pair-shield pads get a via just west of the pads
     for padn, net in (("8", "TPA_REF"), ("4", "FW_VP"), ("6", "GND"), ("2", "GND")):
         px, py = B.pad("J2", padn)
-        B.via(net, XC, py, 0.45 if net == "FW_VP" else 0.4)
+        B.via(net, XC, py)
         T(net, [(XC, py), (px, py)], 0.25 if net == "FW_VP" else 0.2)
 
     # =========================================================================
@@ -829,6 +872,8 @@ def build():
     # the cable marker: on the back of the north ear, west of U3 where CC surfaces; CC pin towards it
     P("U6", 6.3, 7.6, 0, "B")
     orient("U6", B.pin_on("U6", "CC1"), E)
+    vcc = put2(byn("C", "VCONN", "GND"), "VCONN", 8.15, 6.3, N, "B")
+    T("VCONN", [B.pad("U6", B.pin_on("U6", "VCONN")), (7.6, 6.7), (8.15, 6.3)], 0.15, "B")
 
     # 5 V input: in the SW corner, on the ear south of the plug.  VBUS comes down from the plug's vias on
     # its own In3 strip (see main()) and surfaces through three vias on the ear, south of the land that the
@@ -852,14 +897,22 @@ def build():
     V5V = [(8.0, 26.6), (8.7, 26.6)]
     for vx, vy in V5V:
         B.via("+5V", vx, vy, 0.5, 0.3)
-    T("+5V", [uout, (uout[0], 26.6), V5V[1]], 0.35)
+    T("+5V", [uout, (uout[0], 26.6), V5V[1]], 0.56)          # 2.4 A
     cb = [r for r in group("vbus_in", "C") if "C_0805_" in c.parts[r].footprint][0]
     P(cb, 10.6, 27.4, 0)
     orient(cb, B.pin_on(cb, "+5V"), Wd)
     T("+5V", [B.pad(cb, B.pin_on(cb, "+5V")), (V5V[1][0], B.pad(cb, B.pin_on(cb, "+5V"))[1]), V5V[1]], 0.4)
     # the flash: a 150 mil SOIC on the front, north-east of the bridge (1.75 mm high under a 2.15 mm lid)
     P("U2", 30.5, 6.15, 0)
-    P("Y1", 13.3, 20.7, 0)
+    # Y1: XO (second ball ring) leaves west of XI, so the crystal stands with XO at its north-west and XI at
+    # its south-east corner: two short wires on the front, no via, the differential load right under the balls.
+    P("Y1", 13.9, 21.3, 90)
+    y1i, y1o = B.pad("Y1", B.pin_on("Y1", "ASM_XI")), B.pad("Y1", B.pin_on("Y1", "ASM_XO"))
+    assert y1o[0] < y1i[0] and y1o[1] < y1i[1], (y1i, y1o)
+    cxi = put2(byn("C", "ASM_XI", "ASM_XO"), "ASM_XO", 14.24, 18.75, E)
+    aa4 = asm("AA4")
+    T("ASM_XO", [(15.05, 17.95), (14.24, 18.75), (y1o[0] + 0.55, 18.95), y1o], 0.1)
+    T("ASM_XI", [aa4, (aa4[0], 18.2), (cxi[0] + 0.02, 18.45), cxi, (15.75, 19.24), (15.75, 21.8), (15.15, 22.4), y1i], 0.1)
     # crystal: XI is the amplifier input and gets the short straight wire; XO goes through its series resistor,
     # in line under the ball, and around the crystal's ground pad
     P("Y2", 31.65, 22.0, 270)
@@ -869,12 +922,29 @@ def build():
     rx = put2(byn("R", "LSI_XO", "LSI_XO_X"), "LSI_XO", f13[0], 18.42, S)
     T("LSI_XO", [f13, (f13[0], 18.42)], 0.1)
     T("LSI_XI", [g13, (g13[0], xi[1] - (g13[0] - xi[0])), xi], 0.1)
+    put2(byn("C", "LSI_XI", "GND"), "LSI_XI", 30.52, 19.34, E)                      # its load capacitor, in the corner of the wire
+    T("LSI_XI", [(30.52, 19.34), (30.36, 19.6), (30.36, 20.3), xi], 0.1)
     xe = xox[0] + 0.85
     T("LSI_XO_X", [rx, (rx[0] + 0.45, rx[1]), (xe, rx[1] + (xe - rx[0] - 0.45)), (xe, xox[1] - 0.6), (xe - 0.35, xox[1] - 0.25), xox], 0.1)
+    put2(byn("C", "LSI_XO_X", "GND"), "LSI_XO_X", 33.75, xox[1] + 0.25, S)          # its load capacitor, beside the pad
+    T("LSI_XO_X", [xox, (33.3, xox[1]), (33.75, xox[1] + 0.25)], 0.1)
     # cable power (top, south of the socket)
     P("U24", L - 10.8, W - 2.86, 0)
     P("D22", L - 3.7, W - 4.45, 0)
-    P("D23", L - 3.7, W - 1.6, 0)
+    # the clamp of the cable power: on the back under the socket, beside the bead that feeds the VP contact
+    put2(byn("FB", "FW_VP_F", "FW_VP"), "FW_VP", 43.84, 18.32, S, "B")
+    P("D23", 47.4, 17.75, 0, "B")
+    orient("D23", B.pin_on("D23", "FW_VP"), Wd)
+    dk, da = B.pad("D23", B.pin_on("D23", "FW_VP")), B.pad("D23", B.pin_on("D23", "GND"))
+    T("FW_VP", [(43.84, 18.32), (44.4, 17.75), dk], 0.4, "B")
+    for dy in (-0.45, 0.45):
+        B.via("GND", da[0] + 1.1, da[1] + dy, 0.5, 0.3)
+        T("GND", [da, (da[0] + 1.1, da[1] + dy)], 0.5, "B")
+    # 100 nF at the eFuse's input pin
+    vin = B.pad("U24", B.pin_on("U24", "+12V_BST"))
+    cin24 = [r for r in group("fw_vp", "C") if sorted(c.parts[r].pins.values()) == ["+12V_BST", "GND"]][0]
+    put2(cin24, "+12V_BST", vin[0], vin[1] + 1.2, Wd)
+    T("+12V_BST", [vin, (vin[0], vin[1] + 1.2)], 0.25)
 
     B.hulls = []
 
@@ -908,7 +978,15 @@ def build():
     NORTH = [(-0.9, -0.95), (0.0, -0.95), (0.9, -0.95)]
     EAST = [(0.95, -1.2), (0.95, -0.3), (0.95, 0.6)]      # (as on the parent; the 5 V input now sits west of this cell)
     pcell("U10", "pwr_3v3", 12.0, 24.0, "+3V3", EAST)
-    pcell("U11", "pwr_1v9", 18.4, 24.0, "+1V9", [])       # no polygon: 1 A rails, routed as 0.25 mm tracks
+    pcell("U11", "pwr_1v9", 18.4, 24.0, "+1V9", [])       # no polygon on In3:
+    # ... a wide track on In2, straight from the output capacitor to the bridge's nearest VCCL via.  (Left to the
+    # router it went round the east side in 0.25 mm and lost 20 mV of the 24 mV that the rail has to spare.)
+    c19 = [r for r in group("pwr_1v9", "C") if sorted(c.parts[r].pins.values()) == ["+1V9", "GND"] and "0603" in c.parts[r].footprint][0]
+    x19, y19 = padxy(c19, "+1V9")
+    for vx in (x19 + 0.28, x19 + 0.88):
+        B.via("+1V9", vx, y19 - 1.05, 0.45, 0.25)
+        T("+1V9", [(x19, y19), (vx, y19 - 1.05)], 0.4, "B")
+    T("+1V9", [(x19 + 0.88, y19 - 1.05), (x19 + 0.28, y19 - 1.05), (16.42, y19 - 1.25), (16.42, 15.75), (16.23, 15.5), (16.23, 15.05)], 0.4, "In2")
     pcell("U12", "pwr_1v05", 27.4, 24.0, "+1V05", NORTH)
     pcell("U13", "pwr_1v0", 36.4, 24.0, "+1V0_FW", [(0.0, -0.95)])
     # the 1.0 V leaves through that one via (0.14 A) and runs up on In2 to the ring under the FW643E
@@ -926,6 +1004,34 @@ def build():
     P(bl, L - 12.8, 7.8, 0, "B")
     orient(bl, B.pin_on(bl, "SW_BST"), E)
     B.hulls.append(("SW_BST", [padxy("U16", "SW_BST"), padxy(bl, "SW_BST")], 0.35))
+    # the small parts at the pins they belong to: feedback divider and VCC capacitor north of the chip, boot,
+    # input and current-limit parts south of it (left to the placer, the feedback wire was 12 mm long and ran
+    # beside the switch node)
+    def u16(net):
+        return padxy("U16", net)
+    fsw = byn("R", "BST_FSW", "SW_BST")
+    fs = put2(fsw, "BST_FSW", 42.98, 5.68, N, "B")
+    T("BST_FSW", [u16("BST_FSW"), (42.98, 6.05), (42.98, 5.68)], 0.1, "B")
+    T("SW_BST", [fs, (42.4, fs[1] + 0.62), (41.9, 6.6)], 0.15, "B")
+    put2(byn("C", "BST_VCC", "GND"), "BST_VCC", 44.09, 5.2, N, "B")
+    T("BST_VCC", [u16("BST_VCC"), (44.05, 5.5)], 0.2, "B")
+    put2(byn("R", "BST_COMP", "BST_COMP_RC"), "BST_COMP", 45.25, 5.6, E, "B")
+    T("BST_COMP", [u16("BST_COMP"), (45.05, 5.8), (45.25, 5.6)], 0.1, "B")
+    put2(byn("R", "BST_FB", "GND"), "BST_FB", 45.2, 4.86, E, "B")
+    put2(byn("R", "+12V_BST", "BST_FB"), "BST_FB", 45.2, 4.12, E, "B")
+    T("BST_FB", [u16("BST_FB"), (44.55, 6.05), (44.76, 5.84), (44.76, 5.3), (45.2, 4.86), (45.2, 4.12)], 0.1, "B")
+    # (a shell leg of the socket comes through at (44.47, 10.6): only vias fit between it and the south pins)
+    cbs = put2(byn("C", "BST_BOOT", "SW_BST"), "BST_BOOT", 43.15, 10.65, Wd, "B")
+    T("BST_BOOT", [u16("BST_BOOT"), (43.4, 9.5), (43.15, 10.2), (43.15, 10.65)], 0.15, "B")
+    T("SW_BST", [cbs, (41.8, 10.2), (41.6, 9.3)], 0.2, "B")
+    cvin = [r for r in group("pwr_boost", "C") if sorted(c.parts[r].pins.values()) == ["+5V", "GND"] and "C_0402_" in c.parts[r].footprint][0]
+    B.via("+5V", 43.98, 9.45)
+    T("+5V", [B.pad("U16", "9"), (43.98, 9.45)], 0.2, "B")
+    put2(cvin, "+5V", 42.9, 8.93, Wd)
+    T("+5V", [(43.98, 9.45), (43.5, 8.97), (42.9, 8.93)], 0.2)
+    for net, vx, vy in (("BST_ILIM", 44.62, 9.45), ("BST_EN", 45.3, 9.5)):
+        B.via(net, vx, vy)
+        T(net, [u16(net), (u16(net)[0], 9.2), (vx, vy)], 0.1, "B")
     vo, gd = padxy("U16", "+12V_BST"), B.pad("U16", "5")
     side = (0, 1) if vo[1] > gd[1] else (0, -1)
     couts = [r for r in group("pwr_boost", "C") if sorted(c.parts[r].pins.values()) == ["+12V_BST", "GND"]]
@@ -964,14 +1070,14 @@ def build():
         P(r, x, y, 0, "B")
         name = SHORT.get(c.parts[r].value, c.parts[r].value)
         assert len(name) <= 4, name
-        hw = 0.23 * len(name) + 0.1
-        B.text(name, x, y + 1.0, 0.5, pcbnew.B_SilkS, thick=0.08, mirror=True)
+        hw = 0.26 * len(name) + 0.1
+        B.text(name, x, y + 1.02, 0.8, pcbnew.B_SilkS, thick=0.13, mirror=True, width=0.5)
         keep.append(("B", "c", x, y, 0.8))
         keep.append(("B", "r", x - hw, y + 0.6, x + hw, y + 1.4))
     # CC and VCONN for a USB-PD analyser: on the front of the north ear (the marker is under them)
     for r, (x, y) in zip(sorted(group("usbc_tp"), key=natural), ((5.9, 5.1), (5.9, 7.4))):
         P(r, x, y, 0)
-        B.text(c.parts[r].value, x, y + 1.0, 0.5, pcbnew.F_SilkS, thick=0.08)
+        B.text(c.parts[r].value, x, y + 1.02, 0.8, pcbnew.F_SilkS, thick=0.13, width=0.6)
         keep.append(("F", "c", x, y, 0.8))
         keep.append(("F", "r", x - 0.8, y + 0.6, x + 0.8, y + 1.4))
     # the lands on the ears that the plug's shell is soldered to, both faces
@@ -983,7 +1089,9 @@ def build():
     for x0 in (30.5 - 3.0 - 1.6, 30.5 + 3.0):
         keep.append(("F", "r", x0, 6.15 - 2.6, x0 + 1.6, 6.15 + 2.6))
     # front silkscreen texts: (text, x, y, size, stroke); no part goes on them
-    SILK = [("look at my cat at emma.pet", 25.0, 27.35, 1.1, 0.17), ("FW800", L - 12.5, 3.6, 0.8, None)]
+    SILK = [("look at my cat at emma.pet", 25.0, 27.35, 1.1, 0.17), ("FW800", L - 12.5, 3.6, 1.0, 0.15)]
+    REV = ("thunderwire card rev A", 22.0, BY1 - 0.95, 1.0, 0.15)
+    keep.append(("B", "r", 22.0 - 10.2, BY1 - 1.6, 22.0 + 10.2, BY1))
     for s, x, y, size, _ in SILK:
         hw = 0.42 * size * len(s) + 0.2
         keep.append(("F", "r", x - hw, y - 0.75 * size, x + hw, y + 0.75 * size))
@@ -1015,6 +1123,12 @@ def build():
     for net, pts, mrg in B.hulls:                            # local supply / switch-node pours on the back
         xs_, ys_ = [p[0] for p in pts], [p[1] for p in pts]
         keep.append(("B", "r", min(xs_) - mrg - 0.15, min(ys_) - mrg - 0.15, max(xs_) + mrg + 0.15, max(ys_) + mrg + 0.15))
+    for fp in B.b.GetFootprints():                           # printed outlines and pin-1 marks stay readable
+        for g in fp.GraphicalItems():
+            if g.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS):
+                bb = g.GetBoundingBox()
+                keep.append(("B" if g.GetLayer() == pcbnew.B_SilkS else "F", "r",
+                             pcbnew.ToMM(bb.GetLeft()), pcbnew.ToMM(bb.GetTop()), pcbnew.ToMM(bb.GetRight()), pcbnew.ToMM(bb.GetBottom())))
     PL = Placer(B, (BX0 + 0.3, BY0 + 0.3, BX1 - 0.3, BY1 - 0.3), 0.3, keep)
     BACK_FIRST = ("lsi_dec", "pwr_", "fw_esd", "fw_conn", "fw_term")
 
@@ -1064,7 +1178,12 @@ def build():
     # ---------------------------------------------------------------- silkscreen
     for s, x, y, size, th in SILK:
         B.text(s, x, y, size, pcbnew.F_SilkS, thick=th)
-    B.text("thunderwire card rev A", 22.0, BY1 - 0.65, 0.7, pcbnew.B_SilkS, thick=0.1, mirror=True)
+    B.text(*REV[:4], pcbnew.B_SilkS, thick=REV[4], mirror=True)
+    silk.label(B)
+    tb = B.b.GetTitleBlock()
+    tb.SetTitle("thunderwire card")
+    tb.SetRevision("A")
+    B.b.SetTitleBlock(tb)
     return B
 
 

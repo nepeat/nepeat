@@ -12,12 +12,12 @@ def rows():
     for p in c.parts.values():
         if p.ref.startswith("TP"):
             continue
-        key = (p.value, p.footprint, p.mpn, p.mfr, p.desc, p.dnp)
+        key = (p.value, p.footprint, p.mpn, p.mfr, p.desc, p.dnp, p.lcsc)
         groups.setdefault(key, []).append(p.ref)
     out = []
-    for (value, fp, mpn, mfr, desc, dnp), refs in groups.items():
+    for (value, fp, mpn, mfr, desc, dnp, lcsc), refs in groups.items():
         refs.sort(key=natural)
-        out.append(dict(refs=refs, qty=len(refs), value=value, footprint=fp.split(":")[1], mpn=mpn, mfr=mfr, desc=desc, dnp=dnp))
+        out.append(dict(refs=refs, qty=len(refs), value=value, footprint=fp.split(":")[1], mpn=mpn, mfr=mfr, desc=desc, dnp=dnp, lcsc=lcsc))
     order = {"U": 0, "J": 1, "X": 2, "Y": 2, "D": 3, "L": 4, "FB": 5, "C": 6, "R": 7}
     out.sort(key=lambda r: (r["dnp"], order.get(natural(r["refs"][0])[0], 9), natural(r["refs"][0])))
     return out
@@ -40,14 +40,14 @@ def main(outdir):
     rs = rows()
     with open(os.path.join(outdir, "thunderwire-bom.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["Qty", "Refs", "Value", "Footprint", "Manufacturer", "MPN", "Description", "DNP"])
+        w.writerow(["Qty", "Refs", "Value", "Footprint", "Manufacturer", "MPN", "Description", "DNP", "LCSC"])
         for r in rs:
-            w.writerow([r["qty"], " ".join(r["refs"]), r["value"], r["footprint"], r["mfr"], r["mpn"], r["desc"], "DNP" if r["dnp"] else ""])
+            w.writerow([r["qty"], " ".join(r["refs"]), r["value"], r["footprint"], r["mfr"], r["mpn"], r["desc"], "DNP" if r["dnp"] else "", r["lcsc"]])
     with open(os.path.join(outdir, "bom-table.md"), "w") as f:
-        f.write("| Qty | Refs | Value | Part | Description |\n|---:|---|---|---|---|\n")
+        f.write("| Qty | Refs | Value | Part | LCSC | Description |\n|---:|---|---|---|---|---|\n")
         for r in rs:
             part = f"{r['mfr']} {r['mpn']}".strip() or "generic"
-            f.write(f"| {r['qty']} | {compress(r['refs'])} | {r['value']}{' (DNP)' if r['dnp'] else ''} | {part} | {r['desc']} |\n")
+            f.write(f"| {r['qty']} | {compress(r['refs'])} | {r['value']}{' (DNP)' if r['dnp'] else ''} | {part} | {r['lcsc']} | {r['desc']} |\n")
     fit = [r for r in rs if not r["dnp"]]
     kinds = {k: sum(1 for r in fit if natural(r["refs"][0])[0] == k) for k in ("R", "C")}
     print(f"{len(rs)} BOM lines ({len(fit)} to buy, {len(rs) - len(fit)} for unfitted options), "

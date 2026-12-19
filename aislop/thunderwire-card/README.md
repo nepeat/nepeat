@@ -24,16 +24,16 @@ LEDs taken out and a plug in place of the receptacle, so everything the parent's
 [Before anyone orders boards](../thunderwire/README.md#before-anyone-orders-boards) applies here as well:
 the FireWire chip has no public datasheet, no electrical engineer has looked at any of it, and the bridge
 needs a firmware image that is not included. Five automated reviews did look at this fork, and found
-one fault that would have kept it from working at all; [Reviews](#reviews) has what they found and what
-was done about it.
+one fault that would have kept it from working at all; three more read the board again after its layout
+was changed for a cheaper fab option. [Reviews](#reviews) has what they found and what was done about it.
 
 | Item | State |
 |---|---|
 | Schematic | generated; KiCad ERC 0 violations; the netlist KiCad extracts matches the design model net for net |
-| BOM | 57 lines for the 219 fitted parts (5 more lines for 9 option footprints that stay empty) |
+| BOM | 59 lines for the 219 fitted parts (5 more lines for 9 option footprints that stay empty) |
 | Placement | 246 footprints: 219 fitted parts, 9 options, 17 test pads, the screw hole |
-| Routing | complete: 0 unconnected pads; 279 connections left to the autorouter became 1563 segments and 142 vias, plus 11 ground vias along the edges |
-| DRC | 0 errors, schematic parity clean; 105 silkscreen warnings (text over pads and over other text) |
+| Routing | complete: 0 unconnected pads; 258 connections left to the autorouter became 1352 segments and 121 vias, plus 10 ground vias along the edges |
+| DRC | 0 errors, 0 warnings, schematic parity clean |
 | Enclosure | two printable parts, valid solids, no interference with the board or its parts. Never printed |
 | Fab outputs | `./run fab` writes gerbers, drill, placement, STEP and the BOM to `fab/` |
 
@@ -45,6 +45,7 @@ was done about it.
 | Cable marker | in the cable | on the board: U6, a marker chip on the CC wire ([why](#the-cable-marker)) |
 | FireWire socket shell | to ground through one 0 ohm link | straight onto the ground planes at its six legs |
 | Board | 53 x 28.5 mm, 1.6 mm | 48.8 x 27.2 mm outline with a notch for the plug, 1258 mm2, **0.8 mm** |
+| Via pads | 0.40 mm for most | none under 0.45 mm, which saves 16.71 USD on five boards at JLCPCB ([item 7](#before-anyone-orders-boards)) |
 | Enclosure | 54.2 x 32.4 x 17.2 mm box, two screws | 32 x 30 x 6.8 mm card body plus a 19.7 x 30 x 13.4 mm lump, one screw |
 | Status LEDs | two | none: only the socket end shows once the card is in the laptop |
 | Bridge cooling | stick-on heatsink under a vented lid | a ceramic plate in the card's floor behind gap filler ([Heat](#heat)) |
@@ -53,10 +54,13 @@ was done about it.
 
 The two chips, the power tree, the FireWire port and its protection, the PERST# hold-off, the option
 footprints and the reference designators are the parent's (R52, the link the socket's shell no longer
-needs, leaves a gap in the numbering; U6, C99, TP16 and TP17 are new). The bridge, the FireWire controller and the
-socket stand where they stand on the parent's board, with the same fan-out and the same PCIe and 1394
-pairs; what was redrawn is the plug end, the input power, and everything that had to move inside a
-narrower outline.
+needs, and R35, a strap resistor, leave gaps in the numbering; U6, C99, TP16 and TP17 are new). The bridge, the FireWire controller and the
+socket stand where they stand on the parent's board, with the same PCIe and 1394 pairs; what was redrawn
+is the plug end, the input power, everything that had to move inside a narrower outline, and the vias
+under the FireWire controller. Those stand 0.5 mm apart on the parent, too close for 0.45 mm pads of
+different nets, so here they are shifted by up to 0.16 mm along the rows of empty ball positions. The
+straps of the two unused 1394 ports (DS0, DS2) share one 4.7 k pull-up, so that one wire less has to
+leave the package: 3.0 V against the chip's two internal 100 k pull-downs.
 
 ## Before anyone orders boards
 
@@ -95,7 +99,18 @@ In addition to the parent's list:
    outermost contacts are 0.11 mm from the routed edge of the tongue, the notch has 0.3 mm inside
    corners (a 0.6 mm cutter), and no breakaway tab may sit on the tongue or in the notch. The outer
    0.076 mm prepreg and the track geometry on it (85 and 110 ohm pairs) are the parent's and need the
-   fab's confirmation on this stack-up; 62 vias in pads need filling and capping.
+   fab's confirmation on this stack-up; 63 vias in pads need filling and capping, the rest tenting.
+   Ask for green solder mask (the web between the bridge's 0.18 mm lands is thin, and other colours need
+   more), and answer "do not change" if the fab offers to trim the copper beside the tongue's edge.
+   What to tick at JLCPCB (instant quote of 2026-12-14, five boards, before shipping and duty): 6 layers,
+   0.8 mm, ENIG, stack-up JLC06081H-1080A (its outer prepreg is the 0.076 mm used here, and it costs
+   nothing extra), impedance tolerance "no requirement", and the via option without a surcharge:
+   48.70 USD. The fab's form says that on a multilayer board a 0.2 mm hole costs nothing extra if its pad
+   is 0.45 mm or more; every via here is (0.2 mm holes in 0.45 mm pads, a few larger), and `check_pcb.py`
+   fails the build otherwise. The fab measures the vias when the files are uploaded, which nobody has
+   done: if the price comes back 16.71 USD higher, it disagrees about them. The paid +/-10 % impedance
+   tolerance adds 33.08 USD; without it the stack-up is the same, but the fab neither tunes the track
+   widths nor guarantees the result.
 8. **Hold the parts against the height list.** There is 2.15 mm over the board and 1.55 mm under it
    inside the card body. The heights in `case/mech.json` are datasheet maxima written down from memory;
    the FW643E's (1.4 mm) is a guess, because its package drawing is not public.
@@ -194,7 +209,7 @@ bridge each to the shell with an iron after reflow. Every insertion of the card 
 
 **VBUS.** Four vias, two behind each pair of facing VBUS contacts, drop VBUS onto In3, where a 4 mm wide field under the lane parts narrows
 to a channel 1.65 mm wide and runs along the south ear to the eFuse (U4) in the south-west corner, south
-of the shell land there; its input TVS (D20) is on the back under it. Two reviews computed 4 to 5 mohm
+of the shell land there; its input TVS (D20) is on the back under it. Reviews computed 4 to 7 mohm
 from the plug to the eFuse. Rule areas keep vias out of that copper, the router and the
 plane-stitching script both honour them, and `check_pcb.py` fails the build unless a 1 mm wide path
 exists from both rows of the plug to the eFuse.
@@ -232,7 +247,10 @@ itself, two answers would collide: leave U6 off.
   `3V3`, `5V`, `VP`, `GND`, `12V`.
 - **Cable power** (boost, eFuse, diode) and the 1394 protection are in the lump, where there is height
   for the 2.1 mm inductor.
-- Silkscreen, front: `look at my cat at emma.pet`. Back: `thunderwire card rev A`.
+- Silkscreen, front: `look at my cat at emma.pet`. Back: `thunderwire card rev A`. The connectors, the
+  crystals and the ICs carry their designators (`gen/silk.py` finds each a spot off every land and
+  part); the passives, diodes and Q1 do not, because nothing a fab can print fits between them. Use the
+  KiCad board to place those.
 
 ## Enclosure
 
@@ -321,7 +339,9 @@ supply polygon in one piece) and these as well:
 - VBUS on In3 is at least 1 mm wide from both rows of the plug to the eFuse;
 - under each of the plug's eight lane contacts the nearest plane is open and the layer behind it is
   ground;
-- the cable marker's supply and CC pins are on the nets of the plug's VCONN and CC contacts.
+- the cable marker's supply and CC pins are on the nets of the plug's VCONN and CC contacts;
+- no plated hole under 0.3 mm has a pad under 0.45 mm;
+- no silkscreen touches a land, the board's edge or other silkscreen.
 
 One rule is relaxed: the plug's outermost contacts are 0.11 mm from the sides of their tongue, so
 `hw/thunderwire.kicad_dru` allows the plug's pads 0.1 mm to the board edge. The edge is part of the
@@ -332,7 +352,30 @@ the walls and free heights measure what `mech.json` asks for, and neither part i
 plug, the socket, the other part or any of the 226 component bodies, at rest and along the assembly path,
 and the plug's shell clears the tray by more than 0.1 mm.
 
+## Assembly
+
+Both faces carry parts: 72 fitted on the front with both BGAs, 147 on the back. By hand or with a hot
+plate and a stencil, in this order:
+
+1. Dry-fit the plug (J1) on a bare board before anything else. It has to slide over the tongue without
+   force; if it does not, the fab's thickness is wrong and no soldering will fix it.
+2. Back first, with paste and reflow. Then the front, the back's parts hanging from their own solder;
+   support the board at its edges in a nest (a spare board with the back's parts cut out will do).
+3. Use a 0.08 mm stencil. The lands of the two BGAs are too small to release paste from a 0.10 mm one;
+   if the parts arrive with their balls on, tacky flux alone on those lands is enough.
+4. Before the FireWire controller goes down, compare its ball pattern with the artwork under
+   magnification. The ball map has no public source and the pattern has only one right way round.
+5. The plug, the four shell lands and the socket's legs last, with an iron. The plug's contacts and the
+   empty option footprints are left out of the stencil files on purpose.
+6. Parts stand 0.2 to 0.45 mm from the edges of both BGAs. Cover them with polyimide tape before any hot-air
+   rework.
+
+The placement file in `fab/` lists the fitted parts only.
+
 ## Bring-up
+
+Before power, with a meter: no short from any rail's test pad to `GND`, and the socket's fourth and
+sixth tails (counted from the marked end) on cable contacts 8 (VP) and 6 (VG).
 
 The parent's [bring-up notes](../thunderwire/README.md#bring-up-notes) apply, without the two LEDs. For
 bench work the bare board plugs into any ordinary Thunderbolt or USB4 port on the side of a computer,
@@ -351,8 +394,14 @@ First things to look at on this fork, in order:
 5. Cable power last, with a bus-powered FireWire device, watching the 5 V rail and the port.
 
 A clip on the flash has 1.2 mm beside the tips of U2's leads before the next part (R24, R18) and
-0.6 mm beyond the ends of its package (R45, R44, R23, all 0.4 mm high). Program the flash before
+0.6 mm beyond the ends of its package (R45, R39, R44, R23, all 0.4 mm high). Program the flash before
 soldering it if in doubt.
+
+Worth a measurement while the board is open, because a review could only calculate them: 1.9 V on the
+`1V9` test pad, whose track starts at the far side of the bridge (it wants 1.85 V at least, worst case about 1.86 V), the drive of the 24.576 MHz
+crystal (calculated 130 to 230 uW against its 200 uW; raise R43 to 680 ohm or 1 k if it is high), and how
+fast `5V` rises behind the eFuse (up to 7.3 ms by its datasheet; the bridge asks for its supplies
+within 6 ms).
 
 ## Known compromises
 
@@ -364,7 +413,7 @@ The parent's [list](../thunderwire/README.md#known-compromises) minus the LED it
   needs the B version of the chip and a plug nobody has rated for it.
 - **Nothing limits the card to what the port grants** (see item 5 under
   [Before anyone orders boards](#before-anyone-orders-boards)).
-- **The ground fence along the edges is thin.** `gen/fence.py` found room for 11 vias. The supply
+- **The ground fence along the edges is thin.** `gen/fence.py` found room for 10 vias. The supply
   polygons on In3 still run to the board's edge in places, and a few ground islands on In2 and In3
   hang on one or two vias. The EMI review rated the risk to the laptop's radios low to moderate; its
   cheapest remedies, should Wi-Fi suffer, are a clip-on ferrite on the FireWire cable and copper tape
@@ -418,7 +467,28 @@ row is on (nothing mirrored), the lane and SBU crossings, the AC coupling, the p
 ground under every fast pair away from the plug, the input copper, and the card body against
 Framework's own model.
 
-Two of the findings are the parent's as much as the card's and are not fixed there: the socket
+A second round, three reviewers of the same kind, read the board after every via had been given a 0.45 mm
+pad. None found a new fault that would keep it from working; one advised against ordering boards before the
+bridge's firmware image is in hand. They were also asked about assembly, placement and the printed text.
+Two of them found the first item independently:
+
+| Finding | Outcome |
+|---|---|
+| 1.9 V rail: 19 mV lost on the way to the bridge leaves 1 to 6 mV of margin in the worst case | fixed: wide feed on In2, 13 mV now, about 10 mV of margin (calculated) |
+| Both crystals: load capacitors at the end of long wires with vias | fixed: no vias in either crystal's wires; 14 mm down to 6 mm for the worst one |
+| Boost converter: feedback divider 12 mm away beside the switch node, boot capacitor behind a via | fixed: 2.8 mm and 1.7 mm, no vias |
+| Cable-power clamp D23 three vias from the socket's VP contact | fixed: on the back beside the bead that feeds the contact |
+| Supply capacitors of U5 and U6 too far away, none at U24 | fixed; C100 is new |
+| DS0/DS2 strap wire 16 mm long round a crystal, its level only 2.75 V | fixed: 3 mm, 3.0 V |
+| +5 V track behind the eFuse loses about 50 mV at full load | fixed: 0.56 mm wide instead of 0.35 |
+| Lane capacitors 0.10 mm apart, land to land | fixed: 0.15 mm |
+| Solder mask opening of one ball reaches towards its neighbour's via | fixed: openings the size of the land |
+| Paste on the empty option footprints, on the plug and all over U6's centre pad; unfitted parts in the placement file | fixed |
+| Printed names over lands and over each other, too small for the fab | fixed, and checked by the build |
+| The card can draw more than a 1.5 A port grants | documented, not changed |
+| No fiducials or panel rails | not added: only an assembly house needs them |
+
+Two of the first round's findings are the parent's as much as the card's and are not fixed there: the socket
 shell's long path to ground, and the count of vias in pads in its README.
 
 ## Sources
