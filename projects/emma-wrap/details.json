@@ -1,0 +1,716 @@
+[
+  {
+    "photo": "gallery-042",
+    "x": 273,
+    "y": 448,
+    "span": 18,
+    "angle": -98
+  },
+  {
+    "photo": "emma_pet-138",
+    "x": 742,
+    "y": 448,
+    "span": 18,
+    "angle": 75
+  },
+  {
+    "photo": "emma_pet-149",
+    "x": 394,
+    "y": 746,
+    "span": 19,
+    "angle": 14
+  },
+  {
+    "photo": "emma_pet-099",
+    "x": 619,
+    "y": 746,
+    "span": 20,
+    "angle": 0
+  },
+  {
+    "photo": "emma_pet-179",
+    "x": 367,
+    "y": 928,
+    "span": 25,
+    "angle": -8
+  },
+  {
+    "photo": "emma_pet-085",
+    "x": 318,
+    "y": 966,
+    "span": 28,
+    "angle": -17
+  },
+  {
+    "photo": "emma_pet-139",
+    "x": 369,
+    "y": 985,
+    "span": 21,
+    "angle": 1
+  },
+  {
+    "photo": "emma_pet-112",
+    "x": 657,
+    "y": 926,
+    "span": 26,
+    "angle": 13
+  },
+  {
+    "photo": "emma_pet-175",
+    "x": 709,
+    "y": 965,
+    "span": 29,
+    "angle": 13
+  },
+  {
+    "photo": "emma_pet-167",
+    "x": 655,
+    "y": 982,
+    "span": 23,
+    "angle": 18
+  },
+  {
+    "photo": "emma_pet-132",
+    "x": 196,
+    "y": 942,
+    "span": 25,
+    "angle": -79
+  },
+  {
+    "photo": "emma_pet-109",
+    "x": 831,
+    "y": 937,
+    "span": 25,
+    "angle": 76
+  },
+  {
+    "photo": "emma_pet-096",
+    "x": 351,
+    "y": 100,
+    "span": 26,
+    "angle": 180
+  },
+  {
+    "photo": "emma_pet-095",
+    "x": 670,
+    "y": 100,
+    "span": 26,
+    "angle": 184
+  },
+  {
+    "photo": "emma_pet-102",
+    "x": 440,
+    "y": 66,
+    "span": 22,
+    "angle": 164
+  },
+  {
+    "photo": "gallery-054",
+    "x": 508,
+    "y": 66,
+    "span": 22,
+    "angle": 184
+  },
+  {
+    "photo": "emma_pet-143",
+    "x": 575,
+    "y": 66,
+    "span": 22,
+    "angle": 191
+  },
+  {
+    "photo": "emma_pet-009",
+    "x": 225,
+    "y": 229,
+    "span": 16,
+    "angle": -84
+  },
+  {
+    "photo": "emma_pet-121",
+    "x": 803,
+    "y": 243,
+    "span": 17,
+    "angle": 97
+  },
+  {
+    "photo": "emma_pet-151",
+    "x": 143,
+    "y": 331,
+    "span": 14,
+    "angle": -76
+  },
+  {
+    "photo": "emma_pet-090",
+    "x": 931,
+    "y": 345,
+    "span": 14,
+    "angle": 95
+  },
+  {
+    "photo": "emma_pet-137",
+    "x": 379,
+    "y": 892,
+    "span": 15,
+    "angle": -4
+  },
+  {
+    "photo": "emma_pet-103",
+    "x": 646,
+    "y": 893,
+    "span": 15,
+    "angle": -12
+  },
+  {
+    "photo": "emma_pet-100",
+    "x": 828,
+    "y": 782,
+    "span": 14,
+    "angle": 76
+  },
+  {
+    "photo": "emma_pet-153",
+    "x": 81,
+    "y": 693,
+    "span": 14,
+    "angle": -92
+  },
+  {
+    "photo": "emma_pet-024",
+    "x": 787,
+    "y": 195,
+    "span": 14,
+    "angle": 102
+  },
+  {
+    "photo": "emma_pet-126",
+    "x": 215,
+    "y": 925,
+    "span": 15,
+    "angle": -100
+  },
+  {
+    "photo": "emma_pet-161",
+    "x": 300,
+    "y": 108,
+    "span": 16,
+    "angle": 175
+  },
+  {
+    "photo": "emma_pet-146",
+    "x": 725,
+    "y": 108,
+    "span": 16,
+    "angle": 186
+  },
+  {
+    "photo": "emma_pet-125",
+    "x": 407,
+    "y": 61,
+    "span": 15,
+    "angle": 163
+  },
+  {
+    "photo": "emma_pet-108",
+    "x": 617,
+    "y": 61,
+    "span": 15,
+    "angle": 177
+  },
+  {
+    "photo": "emma_pet-018",
+    "x": 285,
+    "y": 178,
+    "span": 9,
+    "angle": -101
+  },
+  {
+    "photo": "emma_pet-111",
+    "x": 293,
+    "y": 203,
+    "span": 9,
+    "angle": -97
+  },
+  {
+    "photo": "emma_pet-058",
+    "x": 301,
+    "y": 228,
+    "span": 9,
+    "angle": -91
+  },
+  {
+    "photo": "emma_pet-141",
+    "x": 308,
+    "y": 253,
+    "span": 9,
+    "angle": -89
+  },
+  {
+    "photo": "emma_pet-115",
+    "x": 315,
+    "y": 277,
+    "span": 9,
+    "angle": -79
+  },
+  {
+    "photo": "emma_pet-033",
+    "x": 322,
+    "y": 302,
+    "span": 9,
+    "angle": -75
+  },
+  {
+    "photo": "emma_pet-163",
+    "x": 329,
+    "y": 327,
+    "span": 9,
+    "angle": -73
+  },
+  {
+    "photo": "emma_pet-123",
+    "x": 334,
+    "y": 352,
+    "span": 9,
+    "angle": -96
+  },
+  {
+    "photo": "protect-030",
+    "x": 339,
+    "y": 377,
+    "span": 9,
+    "angle": -91
+  },
+  {
+    "photo": "emma_pet-113",
+    "x": 344,
+    "y": 402,
+    "span": 9,
+    "angle": -104
+  },
+  {
+    "photo": "emma_pet-173",
+    "x": 348,
+    "y": 426,
+    "span": 9,
+    "angle": -98
+  },
+  {
+    "photo": "emma_pet-078",
+    "x": 352,
+    "y": 451,
+    "span": 9,
+    "angle": -94
+  },
+  {
+    "photo": "emma_pet-160",
+    "x": 355,
+    "y": 476,
+    "span": 9,
+    "angle": -80
+  },
+  {
+    "photo": "emma_pet-148",
+    "x": 358,
+    "y": 501,
+    "span": 9,
+    "angle": -76
+  },
+  {
+    "photo": "emma_pet-165",
+    "x": 360,
+    "y": 526,
+    "span": 9,
+    "angle": -102
+  },
+  {
+    "photo": "emma_pet-098",
+    "x": 363,
+    "y": 551,
+    "span": 9,
+    "angle": -102
+  },
+  {
+    "photo": "protect-057",
+    "x": 365,
+    "y": 576,
+    "span": 9,
+    "angle": -107
+  },
+  {
+    "photo": "emma_pet-122",
+    "x": 368,
+    "y": 600,
+    "span": 9,
+    "angle": -95
+  },
+  {
+    "photo": "emma_pet-150",
+    "x": 370,
+    "y": 625,
+    "span": 9,
+    "angle": -92
+  },
+  {
+    "photo": "emma_pet-104",
+    "x": 372,
+    "y": 650,
+    "span": 9,
+    "angle": -73
+  },
+  {
+    "photo": "emma_pet-076",
+    "x": 374,
+    "y": 675,
+    "span": 9,
+    "angle": -84
+  },
+  {
+    "photo": "emma_pet-092",
+    "x": 54,
+    "y": 394,
+    "span": 14,
+    "angle": -103
+  },
+  {
+    "photo": "emma_pet-155",
+    "x": 52,
+    "y": 432,
+    "span": 14,
+    "angle": -82
+  },
+  {
+    "photo": "emma_pet-079",
+    "x": 49,
+    "y": 470,
+    "span": 14,
+    "angle": -95
+  },
+  {
+    "photo": "emma_pet-135",
+    "x": 47,
+    "y": 508,
+    "span": 14,
+    "angle": -82
+  },
+  {
+    "photo": "emma_pet-114",
+    "x": 44,
+    "y": 546,
+    "span": 14,
+    "angle": -80
+  },
+  {
+    "photo": "protect-023",
+    "x": 42,
+    "y": 584,
+    "span": 14,
+    "angle": -97
+  },
+  {
+    "photo": "emma_pet-142",
+    "x": 39,
+    "y": 622,
+    "span": 14,
+    "angle": -81
+  },
+  {
+    "photo": "emma_pet-178",
+    "x": 37,
+    "y": 660,
+    "span": 14,
+    "angle": -95
+  },
+  {
+    "photo": "emma_pet-168",
+    "x": 34,
+    "y": 698,
+    "span": 14,
+    "angle": -75
+  },
+  {
+    "photo": "emma_pet-120",
+    "x": 31,
+    "y": 736,
+    "span": 14,
+    "angle": -85
+  },
+  {
+    "photo": "emma_pet-159",
+    "x": 28,
+    "y": 774,
+    "span": 14,
+    "angle": -77
+  },
+  {
+    "photo": "emma_pet-186",
+    "x": 739,
+    "y": 178,
+    "span": 9,
+    "angle": 90
+  },
+  {
+    "photo": "emma_pet-127",
+    "x": 731,
+    "y": 207,
+    "span": 9,
+    "angle": 90
+  },
+  {
+    "photo": "emma_pet-181",
+    "x": 723,
+    "y": 228,
+    "span": 9,
+    "angle": 76
+  },
+  {
+    "photo": "emma_pet-172",
+    "x": 716,
+    "y": 253,
+    "span": 9,
+    "angle": 73
+  },
+  {
+    "photo": "emma_pet-119",
+    "x": 709,
+    "y": 277,
+    "span": 9,
+    "angle": 94
+  },
+  {
+    "photo": "emma_pet-091",
+    "x": 702,
+    "y": 302,
+    "span": 9,
+    "angle": 104
+  },
+  {
+    "photo": "protect-058",
+    "x": 695,
+    "y": 327,
+    "span": 9,
+    "angle": 84
+  },
+  {
+    "photo": "emma_pet-144",
+    "x": 690,
+    "y": 352,
+    "span": 9,
+    "angle": 100
+  },
+  {
+    "photo": "emma_pet-129",
+    "x": 685,
+    "y": 377,
+    "span": 9,
+    "angle": 101
+  },
+  {
+    "photo": "emma_pet-030",
+    "x": 680,
+    "y": 402,
+    "span": 9,
+    "angle": 104
+  },
+  {
+    "photo": "emma_pet-188",
+    "x": 676,
+    "y": 426,
+    "span": 9,
+    "angle": 95
+  },
+  {
+    "photo": "emma_pet-133",
+    "x": 672,
+    "y": 451,
+    "span": 9,
+    "angle": 102
+  },
+  {
+    "photo": "emma_pet-192",
+    "x": 669,
+    "y": 476,
+    "span": 9,
+    "angle": 82
+  },
+  {
+    "photo": "emma_pet-055",
+    "x": 666,
+    "y": 501,
+    "span": 9,
+    "angle": 87
+  },
+  {
+    "photo": "emma_pet-152",
+    "x": 664,
+    "y": 526,
+    "span": 9,
+    "angle": 75
+  },
+  {
+    "photo": "emma_pet-166",
+    "x": 661,
+    "y": 551,
+    "span": 9,
+    "angle": 97
+  },
+  {
+    "photo": "emma_pet-116",
+    "x": 659,
+    "y": 576,
+    "span": 9,
+    "angle": 85
+  },
+  {
+    "photo": "emma_pet-130",
+    "x": 656,
+    "y": 600,
+    "span": 9,
+    "angle": 97
+  },
+  {
+    "photo": "emma_pet-081",
+    "x": 654,
+    "y": 625,
+    "span": 9,
+    "angle": 90
+  },
+  {
+    "photo": "emma_pet-117",
+    "x": 652,
+    "y": 650,
+    "span": 9,
+    "angle": 107
+  },
+  {
+    "photo": "emma_pet-128",
+    "x": 650,
+    "y": 675,
+    "span": 9,
+    "angle": 80
+  },
+  {
+    "photo": "protect-062",
+    "x": 970,
+    "y": 394,
+    "span": 14,
+    "angle": 94
+  },
+  {
+    "photo": "emma_pet-067",
+    "x": 972,
+    "y": 432,
+    "span": 14,
+    "angle": 92
+  },
+  {
+    "photo": "emma_pet-184",
+    "x": 975,
+    "y": 470,
+    "span": 14,
+    "angle": 82
+  },
+  {
+    "photo": "emma_pet-147",
+    "x": 977,
+    "y": 508,
+    "span": 14,
+    "angle": 107
+  },
+  {
+    "photo": "emma_pet-134",
+    "x": 980,
+    "y": 546,
+    "span": 14,
+    "angle": 81
+  },
+  {
+    "photo": "emma_pet-187",
+    "x": 982,
+    "y": 584,
+    "span": 14,
+    "angle": 92
+  },
+  {
+    "photo": "emma_pet-158",
+    "x": 985,
+    "y": 622,
+    "span": 14,
+    "angle": 74
+  },
+  {
+    "photo": "emma_pet-140",
+    "x": 987,
+    "y": 660,
+    "span": 14,
+    "angle": 85
+  },
+  {
+    "photo": "protect-043",
+    "x": 990,
+    "y": 698,
+    "span": 14,
+    "angle": 95
+  },
+  {
+    "photo": "emma_pet-065",
+    "x": 993,
+    "y": 736,
+    "span": 14,
+    "angle": 80
+  },
+  {
+    "photo": "emma_pet-182",
+    "x": 996,
+    "y": 774,
+    "span": 14,
+    "angle": 84
+  },
+  {
+    "photo": "gallery-056",
+    "x": 389,
+    "y": 718,
+    "span": 14,
+    "angle": 0
+  },
+  {
+    "photo": "gallery-089",
+    "x": 635,
+    "y": 718,
+    "span": 14,
+    "angle": 0
+  },
+  {
+    "photo": "gallery-008",
+    "x": 440,
+    "y": 917,
+    "span": 14,
+    "angle": 0
+  },
+  {
+    "photo": "gallery-082",
+    "x": 580,
+    "y": 917,
+    "span": 14,
+    "angle": 0
+  },
+  {
+    "photo": "gallery-014",
+    "x": 512,
+    "y": 916,
+    "span": 15,
+    "angle": 0
+  },
+  {
+    "photo": "gallery-043",
+    "x": 357,
+    "y": 54,
+    "span": 15,
+    "angle": 180
+  },
+  {
+    "photo": "gallery-011",
+    "x": 667,
+    "y": 54,
+    "span": 15,
+    "angle": 180
+  }
+]

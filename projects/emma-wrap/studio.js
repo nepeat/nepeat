@@ -7,7 +7,7 @@ const paintNames = new Set(["Paint", "PaintRough", "Exterior", "ExteriorFade"]);
 const views = {
     "front-left": [0.90, 0.31, -1.24],
     left: [0, 0.2, -1],
-    "rear-left": [-1.1, 0.5, -1],
+    "rear-left": [-1.5, 0.44, -0.79],
     front: [1, 0.24, 0],
     rear: [-1, 0.24, 0],
     "front-right": [0.90, 0.31, 1.24],
@@ -128,7 +128,7 @@ export async function studio() {
         if (!obj.isMesh) return;
         const mat = obj.material.name,
             part = obj.parent.name || obj.name;
-        if (/Ground_Plane/i.test(mat) || /Floor|Plate_EU/.test(part)) {
+        if (/Ground_Plane/i.test(mat) || /Floor|Plate_/.test(part) || /plate/i.test(mat)) {
             obj.visible = false;
             return;
         }
@@ -230,10 +230,13 @@ export async function studio() {
                 mid = l.clone().lerp(r, 0.5),
                 axis = r.clone().sub(l);
             const scale = d.eye_span / axis.lengthSq();
-            return [...eyes, d.nose ?? features[2]].map((pt, index) => {
+            const points = [...eyes, d.nose ?? features[2]];
+            if (d.tongue) points.push(d.tongue);
+            const angle = T.MathUtils.degToRad(d.tilt ?? 0);
+            return points.map((pt, index) => {
                 const delta = pixels(pt).sub(mid);
-                const u = delta.dot(axis) * scale,
-                    down = axis.cross(delta) * scale;
+                const local = new T.Vector2(delta.dot(axis), axis.cross(delta)).multiplyScalar(scale);
+                const { x: u, y: down } = local.rotateAround(new T.Vector2(), angle);
                 const origin = new T.Vector3(),
                     inward = new T.Vector3();
                 let expected;
@@ -282,12 +285,13 @@ export async function studio() {
                 return {
                     placement,
                     photo: d.photo,
-                    pose: [d.surface,d.center,d.eye_line,d.eye_span],
+                    pose: [d.surface,d.center,d.eye_line,d.eye_span,d.tilt ?? 0,d.tongue ?? null],
                     uv: paintable ? hit.uv1.toArray() : undefined,
                     feature: [
                         "left pupil",
                         "right pupil",
                         "nose",
+                        "tongue",
                     ][index],
                     expected,
                     hit: part || hit?.object.name || null,

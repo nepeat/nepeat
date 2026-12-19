@@ -65,51 +65,55 @@ def mix(a, b, t):
     return a + (b - a) * t[..., None]
 
 
-def ground(x, y, z, coat):
-    # A flowing set of long calico bands wraps continuously around the fenders and bumpers.
-    curve = (
-        0.22
-        + 0.035 * np.sin((x + 0.2) * 1.7)
-        + 0.26 * smooth(0.78, 2.05, -x)
-        + 0.09 * smooth(0.95, 2.0, x)
-    )
-    line = y - curve
-    graphite = np.array([66, 61, 64])
-    caramel = np.array([176, 122, 78])
-    sand = np.array([212, 173, 135])
-    # One large coat photograph flows from nose to tail across UV islands.
-    # Mirrored borders keep its continuous weave at the tips of the bumpers.
-    h, w = coat.shape[:2]
-    u = (0.53 + x * 0.33 + z * 0.18) * w
-    v = (0.39 + (0.87 - y) * 0.80 + z * 0.25) * h
-    fur = cv2.remap(
-        coat,
-        u.astype("f"),
-        v.astype("f"),
-        cv2.INTER_LINEAR,
-        borderMode=cv2.BORDER_REFLECT_101,
-    )
-    ivory = np.array([233, 218, 195])
-    strength = (
-        0.18
-        + 0.18 * smooth(0.9, 1.9, np.abs(x))
-        + 0.07 * (1 - smooth(0.15, 0.50, line))
-    )
-    field = mix(ivory, fur, strength)
-    base = mix(graphite, caramel, smooth(-0.013, 0.001, line))
-    base = mix(base, sand, smooth(0.035, 0.046, line))
-    base = mix(base, field, smooth(0.060, 0.073, line))
-    # Pair of fine stripes near the outside of the hood, continuous over the nose.
-    stripe = abs(z) - (0.51 + 0.08 * (1.6 - x))
-    top = smooth(0.8, 1.12, x) * smooth(0.37, 0.66, y)
-    for lo, hi, color in [(0, 0.045, caramel), (0.064, 0.077, graphite)]:
-        weight = (
-            smooth(lo - 0.006, lo + 0.006, stripe)
-            * (1 - smooth(hi - 0.006, hi + 0.006, stripe))
-            * top
+def ground(outline, portraits, landmarks, details):
+    """Lay small cutouts along the UV islands behind the large vehicle-space portraits."""
+    size = outline.shape[0]
+    base = Image.new("RGB", (size, size))
+    owners = Image.new("I", base.size)
+    coat = Image.open(portraits / "coat.jpg").convert("RGB").resize((180, 180))
+    for y in range(0, size, 180):
+        for x in range(0, size, 180):
+            tile = coat
+            if x // 180 % 2:
+                tile = tile.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if y // 180 % 2:
+                tile = tile.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            base.paste(tile, (x, y))
+
+    # Coordinates are eye midpoints in the 1024 px classic template, before rotating each crop.
+    def place(index, name, x, y, span, angle=0):
+        im = Image.open(portraits / (name + ".png")).convert("RGBA")
+        eyes = np.asarray(landmarks[name]) * im.size
+        delta = eyes[1] - eyes[0]
+        scale = span / np.linalg.norm(delta)
+        theta = np.radians(angle) + np.arctan2(delta[1], delta[0])
+        c, s = np.cos(theta) / scale, np.sin(theta) / scale
+        radius = round(span * 3.5)
+        mx, my = eyes.mean(axis=0)
+        patch = im.transform(
+            (2 * radius, 2 * radius),
+            Image.Transform.AFFINE,
+            (c, -s, mx - radius * (c - s), s, c, my - radius * (s + c)),
+            Image.Resampling.BICUBIC,
         )
-        base = mix(base, color, weight)
-    return base
+        base.paste(patch, (x - radius, y - radius), patch)
+
+        owners.paste(
+            index,
+            (x - radius, y - radius, x + radius, y + radius),
+            patch.getchannel("A").point(lambda a: 255 if a > 135 else 0),
+        )
+
+    for index, detail in enumerate(details, 1):
+        place(
+            index,
+            detail["photo"],
+            detail["x"],
+            detail["y"],
+            detail["span"],
+            detail["angle"],
+        )
+    return np.asarray(base, dtype=np.float32), np.array(owners)
 
 
 def project(xyz, facing, panel, desc, portrait, eyes):
@@ -142,11 +146,14 @@ def project(xyz, facing, panel, desc, portrait, eyes):
     else:
         raise ValueError(view)
     h, w = portrait.shape[:2]
-    # Map the measured eye centres to a level line at a specified spacing in metres.
+    # Map the measured eye centres to a tilted line at a specified spacing in metres.
     # Both sides keep Emma's real left/right markings when viewed from outside.
     left, right = np.asarray(eyes) * [w - 1, h - 1]
     eye_x, eye_y = (left + right) / 2
     dx, dy = (right - left) / desc["eye_span"]
+    tilt = np.radians(desc.get("tilt", 0))
+    c, s = np.cos(tilt), np.sin(tilt)
+    dx, dy = c * dx + s * dy, c * dy - s * dx
     mx = eye_x + u * dx - down * dy
     my = eye_y + u * dy + down * dx
     rgba = cv2.remap(
@@ -178,9 +185,13 @@ class LayerAudit:
                 d["center"],
                 d["eye_line"],
                 d["eye_span"],
+                d.get("tilt", 0),
+                d.get("tongue"),
             ]
 
-        if len(self.rays) != 3 * len(layout) or not all(current(r) for r in self.rays):
+        if len(self.rays) != sum(3 + ("tongue" in d) for d in layout) or not all(
+            current(r) for r in self.rays
+        ):
             raise ValueError("render this layout again before measuring it")
         uv = np.asarray([r.get("uv", [0, 0]) for r in self.rays])
         self.xy = np.clip(
@@ -243,11 +254,16 @@ def bake(args):
     ]  # extend UV islands to the exact Tesla silhouette and its antialiased edge
     facing, panel = facing[tuple(nearest)], panel[tuple(nearest)]
     outline = np.asarray(Image.open(args.template).convert("RGBA"))[:, :, 3]
-    x, y, z = xyz.transpose(2, 0, 1)
-    coat = np.asarray(Image.open(args.portraits / "coat.jpg").convert("RGB"))
-    base = ground(x, y, z, coat)
-    landmarks = {p["name"]: p["eyes"] for p in json.loads(args.selection.read_text())}
+    sources = {p["name"]: p for p in json.loads(args.selection.read_text())}
+    landmarks = {name: p["eyes"] for name, p in sources.items()}
     layout = json.loads(args.layout.read_text())
+    details = json.loads(args.details.read_text())
+    names = [d["photo"] for d in layout + details]
+    photos = {sources[n].get("source_url") or sources[n]["id"] for n in names}
+    if len(names) != len(photos):
+        raise ValueError("use each portrait only once across layout and details")
+    base, owners = ground(outline, args.portraits, landmarks, details)
+    owners[outline < 200] = -1
     audit = LayerAudit(args.measure, layout, outline) if args.measure else None
     for i, desc in enumerate(layout):
         portrait = np.asarray(
@@ -257,18 +273,27 @@ def bake(args):
             xyz, facing, panel, desc, portrait, landmarks[desc["photo"]]
         )
         base = mix(base, colors, alpha)
+        owners[alpha > 0.5] = -1
         if audit:
             audit.add(i, alpha)
     if audit:
         audit.report(args.measure.with_name("overlap.json"))
+        counts = np.bincount(owners[owners > 0], minlength=len(details) + 1)
+        visible_details = {d["photo"]: int(counts[i]) for i, d in enumerate(details, 1)}
+        args.measure.with_name("detail-coverage.json").write_text(
+            json.dumps(visible_details, indent=2) + "\n"
+        )
     rgba = np.dstack([np.clip(base, 0, 255).astype("uint8"), outline])
     rgba[outline == 0] = 0
     image = Image.fromarray(rgba)
     image.save(args.out, optimize=True)
-    if args.out.stat().st_size > 1_000_000:
-        image.quantize(colors=256, method=Image.Quantize.FASTOCTREE).save(
-            args.out, optimize=True
-        )
+    for bits in (7, 6, 5):
+        if args.out.stat().st_size <= 1_000_000:
+            break
+        # Reduce colour precision only. Keep all 256 levels of template transparency.
+        reduced = rgba.copy()
+        reduced[:, :, :3] &= 256 - (1 << (8 - bits))
+        Image.fromarray(reduced).save(args.out, optimize=True)
     if args.out.stat().st_size > 1_000_000:
         raise ValueError("PNG exceeds Paint Shop's size limit")
     visible = outline > 200
@@ -287,6 +312,7 @@ if __name__ == "__main__":
     p.add_argument("--surface", type=Path, default=Path("work/surface.json"))
     p.add_argument("--template", type=Path, default=Path("work/template.png"))
     p.add_argument("--selection", type=Path, default=Path("selection.json"))
+    p.add_argument("--details", type=Path, default=Path("details.json"))
     p.add_argument("--layout", type=Path, default=Path("layout.json"))
     p.add_argument("--portraits", type=Path, default=Path("portraits"))
     p.add_argument("--out", type=Path, default=Path("Emma 2021.png"))
