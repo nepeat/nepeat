@@ -1,0 +1,18 @@
+#!/bin/sh
+runtime="$HOME/.local/share/dsh-runtime"
+node_bin="$runtime/node_modules/node-bin-darwin-arm64/bin"
+engine="$runtime/engine/bin"
+export PATH="$node_bin:$engine:$PATH"
+
+# Diagnostic and package-management commands do not need provider keys.
+for argument in "$@"; do
+  case "$argument" in
+    --help|-h|--version|-V|--dump-config|--dump-config-schema|--dump-default-config)
+      exec "$engine/dsh" "$@"
+      ;;
+  esac
+done
+if [ "${1:-}" != plugin ] && command -v with-agent-provider-keys >/dev/null 2>&1; then
+  exec with-agent-provider-keys "$engine/dsh" "$@"
+fi
+exec "$engine/dsh" "$@"

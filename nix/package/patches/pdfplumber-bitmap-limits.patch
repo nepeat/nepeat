@@ -1,0 +1,60 @@
+--- a/pdfplumber/display.py
++++ b/pdfplumber/display.py
+@@ -1,4 +1,6 @@
++import math
+ import pathlib
++from ctypes import c_int, sizeof
+ from io import BufferedReader, BytesIO
+ from typing import TYPE_CHECKING, Any, List, Optional, Tuple, Union
+
+@@ -54,28 +56,30 @@
+         src = stream
+
+     try:
+-        pdfium_doc = pypdfium2.PdfDocument(src, password=password)
++        with pypdfium2.PdfDocument(src, password=password) as pdfium_doc:
++            # Set up AcroForm rendering before loading any pages (#1367).
++            pdfium_doc.init_forms()
++            pdfium_page = pdfium_doc.get_page(page_ix)
++            scale = resolution / 72
++
++            # PDFium takes signed C ints for bitmap dimensions and stride.
++            # Reject unrepresentable geometry before pypdfium2 allocates a buffer.
++            int_max = (1 << (8 * sizeof(c_int) - 1)) - 1
++            width, height = (dimension * scale for dimension in pdfium_page.get_size())
++            if not (0 < width <= int_max // 4 and 0 < height <= int_max):
++                raise MalformedPDFException("Page dimensions exceed PDFium bitmap limits")
++            if math.ceil(width) * 4 * math.ceil(height) > (1 << 32) - 1:
++                raise MalformedPDFException("Page bitmap exceeds PDFium buffer limits")
++
++            img: PIL.Image.Image = pdfium_page.render(
++                scale=scale,
++                no_smoothtext=not antialias,
++                no_smoothpath=not antialias,
++                no_smoothimage=not antialias,
++                prefer_bgrx=True,
++            ).to_pil()
+     except pypdfium2.PdfiumError as e:
+-        raise MalformedPDFException(e)
+-
+-    # Initialize the form environment so that filled AcroForm field
+-    # content is drawn into the rendered bitmap. Must be called after
+-    # opening the document and before loading any pages.
+-    # See https://github.com/jsvine/pdfplumber/issues/1367
+-    pdfium_doc.init_forms()
+-
+-    pdfium_page = pdfium_doc.get_page(page_ix)
+-
+-    img: PIL.Image.Image = pdfium_page.render(
+-        # Modifiable arguments
+-        scale=resolution / 72,
+-        no_smoothtext=not antialias,
+-        no_smoothpath=not antialias,
+-        no_smoothimage=not antialias,
+-        # Non-modifiable arguments
+-        prefer_bgrx=True,
+-    ).to_pil()
+-    pdfium_doc.close()
++        raise MalformedPDFException(e) from e
+
+     return img.convert("RGB")

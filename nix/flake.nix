@@ -2,8 +2,8 @@
   description = "erin's base config";
 
   inputs = {
-    # Package sets
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # Rolling nixpkgs after the Hydra channel promotion, including Darwin builds.
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
     # lix
     lix = {
@@ -97,7 +97,7 @@
     # NixOS ------------------------------------------------------------------
     #
     # These share nixos/base.nix; per-host config lives in nixos/machine/<name>.
-    # Deploy with `nixos-rebuild switch --flake .#<name>`.
+    # Deploy with `nixos-rebuild switch --flake "path:$PWD#<name>"`.
     nixosConfigurations =
       let
         mkNixos =
@@ -205,7 +205,11 @@
             # `home-manager` config
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
-            home-manager.users.nep = import ./base/home.nix;
+            home-manager.users.nep.imports = [
+              ./base/home.nix
+              ./module/darwin-agent-vault.nix
+              ./module/dsh
+            ];
             environment.etc."machine_name".text = "personal";
           }
         ];

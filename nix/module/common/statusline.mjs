@@ -39,7 +39,7 @@ const blue = (s) => c("34", s);
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const clampPct = (v) => Math.min(100, Math.max(0, Math.round(v)));
-const isAgy = (stdin) => stdin?.product === "antigravity";
+const isAgy = (stdin) => stdin?.product === "antigravity" || process.argv.includes("--antigravity");
 
 function human(n) {
   if (typeof n !== "number" || !Number.isFinite(n)) return "?";

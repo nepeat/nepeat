@@ -66,21 +66,9 @@ let
       after = [ "writeBoundary" ];
       before = [ ];
       data = ''
-        settings="$HOME/.gemini/antigravity-cli/settings.json"
-        run mkdir -p "$HOME/.gemini/antigravity-cli"
-        [ -s "$settings" ] || run sh -c 'echo "{}" > "$1"' sh "$settings"
-        if [ -z "''${DRY_RUN:-}" ]; then
-          tmp="$(mktemp "$settings.XXXXXX")"
-          if ${pkgs.jq}/bin/jq \
-            --arg cmd '${node} "$HOME/.gemini/antigravity-cli/statusline.mjs"' \
-            '.statusLine = { type: "command", command: $cmd }' \
-            "$settings" > "$tmp"; then
-            mv "$tmp" "$settings"
-          else
-            rm -f "$tmp"
-            echo "antigravity: could not patch statusLine in $settings" >&2
-          fi
-        fi
+        run ${pkgs.runtimeShell} ${./antigravity/configure-statusline.sh} \
+          "$HOME/.gemini/antigravity-cli/settings.json" ${pkgs.jq}/bin/jq \
+          '${node} "$HOME/.gemini/antigravity-cli/statusline.mjs" --antigravity'
       '';
     };
   };

@@ -10,7 +10,7 @@
     # shell stuff
     programs.bash = {
         enable = true;
-        profileExtra = (builtins.readFile ./dotfiles/profile);
+        profileExtra = (builtins.readFile ./profile.sh);
     };
 
     programs.zsh = {

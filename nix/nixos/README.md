@@ -221,5 +221,6 @@ fails the connection.
   fmt2 k8s, an SSH CA, and fleet tagging).
 - **These hosts are on stock nix, not lix.** The darwin configs in this flake
   use `lix-module`; the NixOS ones deliberately do not.
-- `nixpkgs` here tracks `master`, which is looser than the `nixos-unstable`
-  these machines used to build against. Expect the occasional broken package.
+- `nixpkgs` here tracks the promoted `nixpkgs-unstable` channel shared with Darwin.
+  This channel has binary builds and a different test gate from `nixos-unstable`.
+  Packages changed by local overlays may still need to build from source.

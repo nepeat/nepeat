@@ -1,0 +1,16 @@
+#!/bin/sh
+runtime="$HOME/.local/share/dsh-runtime"
+node_bin="$runtime/node_modules/node-bin-darwin-arm64/bin"
+profile="${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui"
+launcher="$profile/node_modules/@deepseek-harness-tui/dsh-tui/bin/dsh-tui.js"
+
+# The updater owns only the dedicated npm engine and this profile's TUI package.
+# This wrapper always reads the launcher from the profile.
+export DSH_TUI_UPDATE_LAUNCHER=0
+case "${1:-}" in
+  update|doctor|safe|version|help|--version|-v|--help|-h)
+    export PATH="$node_bin:$runtime/engine/bin:$PATH"
+    exec "$node_bin/node" "$launcher" "$@"
+    ;;
+esac
+exec "$(dirname "$0")/dsh" --profile dsh-tui --patch "$profile/desktop-launch.yml" "$@"

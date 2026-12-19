@@ -222,6 +222,16 @@ let
         pythonImportsCheck = [ ];
       };
 
+      # On Darwin, PDFium can return dimensions outside its bitmap API's
+      # integer range for malformed input. Keep the OSS-Fuzz checks enabled.
+      pdfplumber =
+        if stdenv.hostPlatform.isDarwin && prev.pdfplumber.version == "0.11.11" then
+          prev.pdfplumber.overridePythonAttrs (old: {
+            patches = (old.patches or [ ]) ++ [ ./patches/pdfplumber-bitmap-limits.patch ];
+          })
+        else
+          prev.pdfplumber;
+
       # Lix's private build directory allows traversal but denies directory
       # reads. Resource resolution only needs directory descriptors for openat.
       turbohtml =
