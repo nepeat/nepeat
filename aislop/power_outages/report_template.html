@@ -198,6 +198,80 @@ summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
 summary:focus-visible { outline: 2px solid var(--pse); outline-offset: 2px; }
 details .table-wrap { margin-top: 10px; max-height: 360px; overflow: auto; }
 
+/* outage table */
+.filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: end; }
+.filters label { display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-3); }
+.filters select, .filters input, .btn {
+  font: 15px var(--body);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 8px 10px;
+  min-height: 40px;
+}
+.filters input[type="search"] { width: min(240px, 100%); }
+.filters input[type="number"] { width: 110px; }
+.filters label.grow { flex: 1 1 200px; }
+.filters label.grow input { width: 100%; }
+.btn { cursor: pointer; color: var(--ink-2); }
+.btn:hover:not(:disabled) { border-color: var(--ink-3); color: var(--ink); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.filters :focus-visible, .btn:focus-visible, .sort:focus-visible, #outage-table tbody tr:focus-visible {
+  outline: 2px solid var(--pse); outline-offset: 2px;
+}
+.table-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; color: var(--ink-2); font-size: 14px; }
+.pager { display: flex; align-items: center; gap: 10px; }
+#outage-table { min-width: 860px; }
+#outage-table tbody tr { cursor: pointer; }
+#outage-table tbody tr:hover { background: var(--grid); }
+.sort { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+.sort[aria-sort="ascending"]::after { content: "▲"; font-size: 9px; }
+.sort[aria-sort="descending"]::after { content: "▼"; font-size: 9px; }
+.pill { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--rule); color: var(--ink-2); white-space: nowrap; }
+.pill.restored { border-color: var(--good); color: var(--good); }
+.pill.open { border-color: var(--critical); color: var(--critical); }
+.empty { color: var(--ink-3); padding: 18px 0; }
+
+/* outage popover */
+#outage-pop {
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  padding: 0;
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+}
+#outage-pop::backdrop { background: rgba(10, 14, 16, 0.45); }
+.pop { display: grid; gap: 18px; padding: 20px 22px 22px; }
+.pop-head { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+.pop-head h3 { font-size: 26px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pop-head .sub { color: var(--ink-2); margin-top: 4px; }
+.close { all: unset; cursor: pointer; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 6px; color: var(--ink-2); font-size: 22px; flex: none; }
+.close:hover { background: var(--grid); color: var(--ink); }
+.close:focus-visible { outline: 2px solid var(--pse); }
+.flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 0; }
+.flow li { display: flex; align-items: center; }
+.node { display: grid; gap: 2px; padding: 8px 11px; border: 1.5px solid var(--rule); border-radius: 6px; background: var(--bg); min-width: 118px; max-width: 190px; }
+.node b { font-weight: 600; font-size: 14px; line-height: 1.2; }
+.node span { font: 11.5px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.node.start { border-color: var(--critical); }
+.node.end { border-color: var(--good); }
+.node.future { border-style: dashed; }
+.node.future b { color: var(--ink-2); }
+.arrow { display: grid; justify-items: center; padding: 0 6px; color: var(--ink-3); min-width: 44px; }
+.arrow i { font-style: normal; font-size: 18px; line-height: 1; }
+.arrow small { font: 11px var(--mono); white-space: nowrap; }
+@media (max-width: 600px) {
+  .flow { flex-direction: column; align-items: stretch; }
+  .flow li { flex-direction: column; align-items: stretch; }
+  .node { max-width: none; }
+  .arrow { grid-auto-flow: column; justify-content: start; gap: 8px; padding: 4px 0 4px 14px; }
+  .arrow i { transform: rotate(90deg); }
+}
+.map-hint { color: var(--ink-3); font-size: 13px; }
 .notes { display: grid; gap: 8px; color: var(--ink-2); font-size: 14px; }
 .notes li { max-width: 80ch; }
 footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule); padding-top: 14px; }
@@ -248,7 +322,7 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   <section>
     <div class="section-head">
       <h2>Where the power is out</h2>
-      <p class="muted">Every open outage, sized by customers affected. Hover a dot for its count.</p>
+      <p class="muted">Every open outage, sized by customers affected. Hover a dot for its count, or select it for details.</p>
     </div>
     <div class="legend" id="map-legend"></div>
     <div class="chart" id="map"></div>
@@ -271,10 +345,46 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
 
   <section>
     <div class="section-head">
-      <h2>Largest open outages</h2>
+      <h2>Outages</h2>
+      <p class="muted">Every outage seen since monitoring began. Select a row, or a dot on the map, for its details and timeline.</p>
     </div>
-    <div class="table-wrap"><table id="largest"></table></div>
+    <div class="filters" id="filters">
+      <label for="f-state">Show
+        <select id="f-state">
+          <option value="open">Open outages</option>
+          <option value="restored">Restored outages</option>
+          <option value="all">All outages</option>
+        </select>
+      </label>
+      <label for="f-util">Utility
+        <select id="f-util"><option value="">Both utilities</option></select>
+      </label>
+      <label for="f-status">Repair status
+        <select id="f-status"><option value="">Any status</option></select>
+      </label>
+      <label for="f-cause">Cause
+        <select id="f-cause"><option value="">Any cause</option></select>
+      </label>
+      <label for="f-min">Min. customers
+        <input type="number" id="f-min" min="0" step="1" inputmode="numeric" placeholder="0">
+      </label>
+      <label for="f-q" class="grow">Search
+        <input type="search" id="f-q" placeholder="Area or outage ID" autocomplete="off">
+      </label>
+      <button type="button" class="btn" id="f-reset">Reset filters</button>
+    </div>
+    <div class="table-meta">
+      <span id="t-count" aria-live="polite"></span>
+      <div class="pager">
+        <button type="button" class="btn" id="t-prev">Previous</button>
+        <span id="t-page" class="num"></span>
+        <button type="button" class="btn" id="t-next">Next</button>
+      </div>
+    </div>
+    <div class="table-wrap"><table id="outage-table"><thead></thead><tbody></tbody></table></div>
   </section>
+
+  <dialog id="outage-pop" aria-labelledby="pop-title"></dialog>
 
   <section>
     <div class="section-head">
@@ -588,7 +698,7 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   function drawMap() {
     const host = document.getElementById("map");
     host.replaceChildren();
-    const pts = P.flatMap((p) => p.points.map(([lon, lat, c]) => ({ lon, lat, c, p })));
+    const pts = P.flatMap((p) => p.points.map(([lon, lat, c, row]) => ({ lon, lat, c, row, p })));
     if (!pts.length) return;
     const lons = pts.map((d) => d.lon), lats = pts.map((d) => d.lat);
     const [x0, x1, y0, y1] = [Math.min(...lons), Math.max(...lons), Math.min(...lats), Math.max(...lats)];
@@ -614,7 +724,7 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
     host.append(svg);
     const tip = el("div", { class: "tip", hidden: "" });
     host.append(tip);
-    svg.addEventListener("pointermove", (ev) => {
+    function nearest(ev) {
       const r = svg.getBoundingClientRect();
       const px = (ev.clientX - r.left) / r.width * W, py = (ev.clientY - r.top) / r.height * H;
       let best = null, bd = Infinity;
@@ -622,7 +732,17 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
         const dd = (d.x - px) ** 2 + (d.y - py) ** 2 - R(d.c) ** 2;
         if (dd < bd) { bd = dd; best = d; }
       }
-      if (!best || bd > 24 ** 2) { tip.hidden = true; ring.setAttribute("visibility", "hidden"); return; }
+      return best && bd <= 24 ** 2 ? best : null;
+    }
+    svg.style.cursor = "pointer";
+    svg.addEventListener("click", (ev) => {
+      const best = nearest(ev);
+      if (best && best.row != null) openOutage(best.row);
+    });
+    svg.addEventListener("pointermove", (ev) => {
+      const r = svg.getBoundingClientRect();
+      const best = nearest(ev);
+      if (!best) { tip.hidden = true; ring.setAttribute("visibility", "hidden"); return; }
       ring.setAttribute("cx", best.x); ring.setAttribute("cy", best.y); ring.setAttribute("r", R(best.c) + 2);
       ring.setAttribute("visibility", "visible");
       const row = el("div", { class: "row" });
@@ -675,24 +795,292 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
     du.append(barList(`${p.name} · ${fmtN(p.restored)} restored`, p, rows, (r) => r[1], (r) => fmtN(r[1])));
   }
 
-  /* largest outages table */
-  const lt = document.getElementById("largest");
-  const lh = el("tr");
-  for (const [h, n] of [["Utility"], ["Outage"], ["Area"], ["Customers", 1], ["Status"], ["Cause"], ["Started"], ["Est. restore"]]) lh.append(el("th", n ? { class: "n" } : {}, h));
-  lt.append(head(lh));
-  const lb = el("tbody");
-  const all = P.flatMap((p) => p.largest.map((o) => ({ ...o, p }))).sort((a, b) => b.customers - a.customers).slice(0, 12);
-  for (const o of all) {
-    const tr = el("tr");
-    const who = el("td"); const w = el("span", { class: "who" }); const sw = el("span", { class: "swatch" });
-    sw.style.background = color(o.p); sw.style.width = "10px"; sw.style.height = "10px";
-    w.append(sw, document.createTextNode(o.p.key.toUpperCase())); who.append(w);
-    tr.append(who, el("td", { class: "mono" }, o.id), el("td", {}, o.area || "–"), el("td", { class: "n" }, fmtN(o.customers)),
-      el("td", {}, o.status || "Not dispatched"), el("td", {}, o.cause || "–"),
-      el("td", {}, o.start ? fmtT(o.start) : "–"), el("td", {}, o.etr ? fmtT(o.etr) : "–"));
-    lb.append(tr);
+  /* outage table: filter, sort and page over typed columns; render one page at a time */
+  const T = DATA.table;
+  const N = T.rows.length;
+  const D = T.dict;
+  const col = {
+    prov: new Uint8Array(N), area: new Uint16Array(N), status: new Uint16Array(N), cause: new Uint16Array(N),
+    cust: new Float64Array(N), peak: new Float64Array(N), start: new Float64Array(N), end: new Float64Array(N),
+    dur: new Float64Array(N),
+  };
+  const ids = new Array(N), hay = new Array(N);
+  const abs = (m) => m == null ? NaN : T.base + m * 60;
+  const areaLower = D.area.map((a) => a.toLowerCase());
+  for (let i = 0; i < N; i++) {
+    const r = T.rows[i];
+    col.prov[i] = r[0]; ids[i] = r[1]; col.area[i] = r[2]; col.cust[i] = r[3]; col.peak[i] = r[4];
+    col.status[i] = r[5]; col.cause[i] = r[6]; col.start[i] = abs(r[7]); col.end[i] = abs(r[8]);
+    const stop = isNaN(col.end[i]) ? gen : col.end[i];
+    col.dur[i] = isNaN(col.start[i]) ? NaN : stop - col.start[i];
+    hay[i] = `${r[1]} ${areaLower[r[2]]}`.toLowerCase();
   }
-  lt.append(lb);
+  const statusLabel = (pi, si) => D.status[si] || (P[pi].key === "scl" ? "Not dispatched" : "Unknown");
+  const fmtDur = (sec) => {
+    if (isNaN(sec)) return "–";
+    const h = sec / 3600;
+    return h < 1 ? `${Math.max(1, Math.round(sec / 60))} min` : h < 48 ? `${h.toFixed(1)} h` : `${(h / 24).toFixed(1)} d`;
+  };
+  const fmtTs = (t) => isNaN(t) || t == null ? "–" : fmtT(t);
+
+  const COLS = [
+    ["Utility", "prov"], ["Outage", "id"], ["Area", "area"], ["Customers", "cust", 1], ["Peak", "peak", 1],
+    ["Status", "status"], ["Cause", "cause"], ["Started", "start"], ["Duration", "dur", 1], ["Restored / est.", "end"],
+  ];
+  const PAGE = 50;
+  const DEFAULTS = { state: "open", util: "", status: "", cause: "", min: "", q: "", sort: "cust", dir: -1, page: 0 };
+  let st = { ...DEFAULTS };
+  let view = new Uint32Array(0);
+
+  const $ = (id) => document.getElementById(id);
+  const fState = $("f-state"), fUtil = $("f-util"), fStatus = $("f-status"), fCause = $("f-cause"), fMin = $("f-min"), fQ = $("f-q");
+  P.forEach((p, i) => fUtil.append(el("option", { value: String(i) }, p.name)));
+  // only offer statuses and causes that occur, most common first
+  function options(select, column, label) {
+    const n = new Map();
+    for (let i = 0; i < N; i++) n.set(column[i], (n.get(column[i]) || 0) + 1);
+    const seen = new Set();
+    [...n.entries()].sort((a, b) => b[1] - a[1]).forEach(([k]) => {
+      const text = label(k);
+      if (seen.has(text)) return;
+      seen.add(text);
+      select.append(el("option", { value: text }, text));
+    });
+  }
+  options(fStatus, col.status, (k) => D.status[k] || "Not dispatched / unknown");
+  options(fCause, col.cause, (k) => D.cause[k] || "Not given");
+  const statusText = (i) => D.status[col.status[i]] || "Not dispatched / unknown";
+  const causeText = (i) => D.cause[col.cause[i]] || "Not given";
+
+  const thead = document.querySelector("#outage-table thead");
+  const tbody = document.querySelector("#outage-table tbody");
+  const hr = el("tr");
+  for (const [label, key, num] of COLS) {
+    const th = el("th", num ? { class: "n" } : {});
+    const b = el("button", { type: "button", class: "sort", "data-key": key }, label);
+    th.append(b); hr.append(th);
+  }
+  thead.append(hr);
+
+  function apply() {
+    const q = st.q.trim().toLowerCase();
+    const min = +st.min || 0;
+    const util = st.util === "" ? -1 : +st.util;
+    const out = new Uint32Array(N);
+    let n = 0;
+    for (let i = 0; i < N; i++) {
+      const open = isNaN(col.end[i]);
+      if (st.state === "open" ? !open : st.state === "restored" ? open : false) continue;
+      if (util >= 0 && col.prov[i] !== util) continue;
+      if (col.cust[i] < min && col.peak[i] < min) continue;
+      if (st.status && statusText(i) !== st.status) continue;
+      if (st.cause && causeText(i) !== st.cause) continue;
+      if (q && !hay[i].includes(q)) continue;
+      out[n++] = i;
+    }
+    view = out.subarray(0, n);
+    sortView();
+  }
+  function sortView() {
+    const k = st.sort, dir = st.dir;
+    let key;
+    if (k === "id") key = (i) => ids[i];
+    else if (k === "area") key = (i) => areaLower[col.area[i]];
+    else if (k === "status") key = (i) => statusText(i);
+    else if (k === "cause") key = (i) => causeText(i);
+    else if (k === "end") key = (i) => isNaN(col.end[i]) ? abs(T.rows[i][9]) : col.end[i];
+    else key = (i) => col[k][i];
+    const keys = new Map();
+    for (const i of view) keys.set(i, key(i));
+    const arr = Array.from(view).sort((a, b) => {
+      const x = keys.get(a), y = keys.get(b);
+      const xm = x == null || (typeof x === "number" && isNaN(x)), ym = y == null || (typeof y === "number" && isNaN(y));
+      if (xm || ym) return xm === ym ? 0 : xm ? 1 : -1;  // blanks last either way
+      return (x < y ? -1 : x > y ? 1 : 0) * dir;
+    });
+    view = Uint32Array.from(arr);
+    render();
+  }
+  function cell(text, cls) { const td = el("td", cls ? { class: cls } : {}); td.textContent = text; return td; }
+  function render() {
+    const pages = Math.max(1, Math.ceil(view.length / PAGE));
+    st.page = Math.min(st.page, pages - 1);
+    const from = st.page * PAGE, to = Math.min(view.length, from + PAGE);
+    const frag = document.createDocumentFragment();
+    for (let j = from; j < to; j++) {
+      const i = view[j], r = T.rows[i], p = P[col.prov[i]];
+      const open = isNaN(col.end[i]);
+      const tr = el("tr", { tabindex: "0", "data-row": String(i) });
+      const who = el("td"); const w = el("span", { class: "who" }); const sw = el("span", { class: "swatch" });
+      sw.style.background = color(p); sw.style.width = "10px"; sw.style.height = "10px";
+      w.append(sw, document.createTextNode(p.key.toUpperCase())); who.append(w);
+      const stTd = el("td");
+      stTd.append(open ? document.createTextNode(statusLabel(col.prov[i], col.status[i])) : el("span", { class: "pill restored" }, "Restored"));
+      const endTd = open
+        ? cell(r[9] == null ? "No estimate" : `est. ${fmtT(abs(r[9]))}`, r[9] == null ? "muted" : "")
+        : cell(fmtT(col.end[i]));
+      tr.append(who, cell(ids[i], "mono"), cell(D.area[col.area[i]] || "–"), cell(fmtN(col.cust[i]), "n"), cell(fmtN(col.peak[i]), "n"),
+        stTd, cell(D.cause[col.cause[i]] || "–"), cell(fmtTs(col.start[i])), cell(fmtDur(col.dur[i]), "n"), endTd);
+      frag.append(tr);
+    }
+    if (!view.length) {
+      const tr = el("tr"); const td = el("td", { colspan: String(COLS.length), class: "empty" }, "No outages match these filters.");
+      tr.append(td); frag.append(tr);
+    }
+    tbody.replaceChildren(frag);
+    const total = st.state === "open" ? "open outages" : st.state === "restored" ? "restored outages" : "outages";
+    $("t-count").textContent = view.length
+      ? `Showing ${fmtN(from + 1)}–${fmtN(to)} of ${fmtN(view.length)} ${total}`
+      : `0 ${total}`;
+    $("t-page").textContent = `Page ${st.page + 1} of ${pages}`;
+    $("t-prev").disabled = st.page === 0;
+    $("t-next").disabled = st.page >= pages - 1;
+    for (const b of thead.querySelectorAll(".sort")) {
+      if (b.dataset.key === st.sort) b.setAttribute("aria-sort", st.dir > 0 ? "ascending" : "descending");
+      else b.removeAttribute("aria-sort");
+    }
+  }
+  function syncControls() {
+    fState.value = st.state; fUtil.value = st.util; fStatus.value = st.status; fCause.value = st.cause;
+    fMin.value = st.min; fQ.value = st.q;
+  }
+  const onFilter = () => {
+    Object.assign(st, { state: fState.value, util: fUtil.value, status: fStatus.value, cause: fCause.value,
+      min: fMin.value, q: fQ.value, page: 0 });
+    apply();
+  };
+  let deb;
+  const typed = () => { clearTimeout(deb); deb = setTimeout(onFilter, 160); };
+  for (const s of [fState, fUtil, fStatus, fCause]) s.addEventListener("change", onFilter);
+  fMin.addEventListener("input", typed);
+  fQ.addEventListener("input", typed);
+  $("f-reset").addEventListener("click", () => { st = { ...DEFAULTS }; syncControls(); apply(); });
+  $("t-prev").addEventListener("click", () => { st.page--; render(); });
+  $("t-next").addEventListener("click", () => { st.page++; render(); });
+  thead.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".sort");
+    if (!b) return;
+    const k = b.dataset.key;
+    if (st.sort === k) st.dir = -st.dir;
+    else { st.sort = k; st.dir = ["id", "area", "status", "cause", "prov"].includes(k) ? 1 : -1; }
+    st.page = 0;
+    sortView();
+  });
+  tbody.addEventListener("click", (ev) => {
+    const tr = ev.target.closest("tr[data-row]");
+    if (tr) openOutage(+tr.dataset.row, tr);
+  });
+  tbody.addEventListener("keydown", (ev) => {
+    const tr = ev.target.closest("tr[data-row]");
+    if (tr && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); openOutage(+tr.dataset.row, tr); }
+  });
+
+  // the page is republished often; keep each viewer's filters across reloads
+  const hot = window.claude?.hot;
+  hot?.snapshot?.(() => ({ table: st }));
+  const boot = (d) => {
+    if (d?.table) st = { ...DEFAULTS, ...d.table };
+    syncControls();
+    apply();
+  };
+  if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});
+
+  addEventListener("claude:export", (e) => {
+    e.detail?.setRows?.("#outage-table", Array.from(view, (i) => {
+      const r = T.rows[i], open = isNaN(col.end[i]);
+      return {
+        Utility: P[col.prov[i]].name, Outage: ids[i], Area: D.area[col.area[i]] || "", Customers: String(col.cust[i]),
+        Peak: String(col.peak[i]), Status: open ? statusLabel(col.prov[i], col.status[i]) : "Restored",
+        Cause: D.cause[col.cause[i]] || "", Started: fmtTs(col.start[i]), Duration: fmtDur(col.dur[i]),
+        "Restored / est.": open ? (r[9] == null ? "" : `est. ${fmtT(abs(r[9]))}`) : fmtT(col.end[i]),
+      };
+    }));
+  });
+
+  /* outage popover: stats plus a start → status changes → restored timeline */
+  const pop = $("outage-pop");
+  let returnFocus = null;
+  pop.addEventListener("click", (ev) => { if (ev.target === pop) pop.close(); });  // backdrop
+  pop.addEventListener("close", () => { returnFocus?.focus?.(); returnFocus = null; });
+
+  function node(title, time, cls, note) {
+    const li = el("li");
+    const n = el("div", { class: `node ${cls || ""}` });
+    n.append(el("b", {}, title));
+    n.append(el("span", {}, time == null || isNaN(time) ? (note || "time unknown") : fmtT(time)));
+    if (note && time != null && !isNaN(time)) n.append(el("span", {}, note));
+    li.append(n);
+    return li;
+  }
+  function arrow(t0, t1) {
+    const li = el("li", { "aria-hidden": "true" });
+    const a = el("div", { class: "arrow" });
+    a.append(el("i", {}, "→"));
+    if (!isNaN(t0) && !isNaN(t1) && t0 != null && t1 != null && t1 >= t0) a.append(el("small", {}, `+${fmtDur(t1 - t0)}`));
+    li.append(a);
+    return li;
+  }
+
+  function openOutage(i, from) {
+    const r = T.rows[i], p = P[col.prov[i]];
+    const open = isNaN(col.end[i]);
+    const etr = abs(r[9]);
+    const box = el("div", { class: "pop" });
+
+    const headEl = el("div", { class: "pop-head" });
+    const titleWrap = el("div");
+    const h = el("h3", { id: "pop-title" });
+    const sw = el("span", { class: "swatch" }); sw.style.background = color(p);
+    h.append(sw, document.createTextNode(`${p.key.toUpperCase()} ${ids[i]}`),
+      el("span", { class: `pill ${open ? "open" : "restored"}` }, open ? "Open" : "Restored"));
+    titleWrap.append(h, el("div", { class: "sub" }, `${D.area[col.area[i]] || "Unknown area"} · ${p.name}`));
+    const close = el("button", { type: "button", class: "close", "aria-label": "Close" }, "×");
+    close.addEventListener("click", () => pop.close());
+    headEl.append(titleWrap, close);
+
+    const stats = el("dl", { class: "stats" });
+    for (const [k, v] of [
+      [open ? "Customers out" : "Customers at restore", fmtN(col.cust[i])],
+      ["Peak customers", fmtN(col.peak[i])],
+      ["Repair status", open ? statusLabel(col.prov[i], col.status[i]) : "Restored"],
+      ["Cause", D.cause[col.cause[i]] || "Not given"],
+      [open ? "Out for" : "Lasted", fmtDur(col.dur[i])],
+      [open ? "Est. restore" : "Restored", open ? (r[9] == null ? "No estimate" : fmtT(etr)) : fmtT(col.end[i])],
+    ]) {
+      const d = el("div"); d.append(el("dt", {}, k), el("dd", {}, v)); stats.append(d);
+    }
+
+    // timeline: start, each status as first seen, then restored or the estimate
+    const flowHead = el("div");
+    flowHead.append(el("h3", {}, "Timeline"));
+    const flow = el("ol", { class: "flow", "aria-label": "Outage timeline" });
+    let prevT = col.start[i];
+    flow.append(node("Outage started", prevT, "start"));
+    for (const [si, m] of r[10]) {
+      const t = abs(m);
+      flow.append(arrow(prevT, t));
+      flow.append(node(statusLabel(col.prov[i], si), t, "", m == null ? "before monitoring" : null));
+      prevT = t;  // an unknown time breaks the chain, so the next gap isn't measured from too early
+    }
+    if (open) {
+      flow.append(arrow(NaN, NaN));
+      flow.append(r[9] == null
+        ? node("Restore not yet estimated", null, "end future", "waiting on the utility")
+        : node("Estimated restore", etr, "end future", "utility estimate"));
+    } else {
+      flow.append(arrow(prevT, col.end[i]));
+      flow.append(node("Restored", col.end[i], "end", "left the outage map"));
+    }
+    const note = el("p", { class: "muted" },
+      "Status times are when the watcher first saw each status, within about a minute. The start time is the utility's own.");
+    note.style.fontSize = "13px";
+
+    box.append(headEl, stats, flowHead, flow, note);
+    pop.replaceChildren(box);
+    returnFocus = from || document.activeElement;
+    if (!pop.open) pop.showModal();
+    close.focus();
+  }
 
   /* data quality */
   const qt = document.getElementById("quality");
