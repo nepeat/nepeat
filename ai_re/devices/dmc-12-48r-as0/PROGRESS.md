@@ -176,6 +176,26 @@ Phase 1
 
 ## Log (newest first)
 
+### 2026-12-20: Debian arm64 module audit
+
+- The deployed `7.3.9-dmc12.1` covered 216 of Debian 7.3.9-1's 4,487 loadable
+  paths (146 files + 70 built-ins). [Host build and checks](../../nix/packages/dmc12-kernel-debs/README.md#checking-debian-module-coverage)
+  for `7.3.9-dmc12.2` cover all 4,487 (4,416 + 71) and all 650 Debian
+  built-ins (648 built in, FUSE and virtiofs modular). The package has
+  4,420 modules including both board drivers. The minimal appliance kernel
+  derivation stayed `2qfkdh65nzkfa62lsy0xdflg8b22r2rh` before and after.
+- The extracted deb passed depmod with no unresolved symbols. Removing
+  `xt_hl.ko` in a scratch copy failed the inventory check. APT simulation
+  and a cross-built arm64 C module using the packaged headers passed.
+  On QEMU Cortex-A57, 48 modules loaded, Landlock and BPF both appeared
+  after fixing LSM quoting, and loopback passed 3/3 with trixie's UFW
+  before6 rules and input policy DROP.
+- Candidate only. No publication or physical boot. The image package
+  uses about 347 MiB installed. Modules lack individual signatures, as
+  on .1, and QEMU logged an unsigned-module taint. GCC warned about an
+  uninitialized read in the unrelated Myricom driver. Verify storage,
+  boot menu, watchdog/reset, al_eth and 48 ports on serial before rollout.
+
 ### 2026-12-20: Debian kernel upgrades
 
 - UFW failed to load `before6.rules` on the original host kernel. The

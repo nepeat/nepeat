@@ -28,7 +28,7 @@ in
       type = lib.types.enum [ "trimmed" "lean" "minimal" "host" ];
       # trimmed booted on DMC-12 u01 (2026-11-15); lean is the next run's.
       default = "lean";
-      description = "packages/linux-alpine variant: trimmed (nixpkgs minus foreign SoCs), lean (+ per-family cuts), minimal (allnoconfig + explicit), host (minimal + a user-facing console server's networking/USB/security set).";
+      description = "packages/linux-alpine variant: trimmed (nixpkgs minus foreign SoCs), lean (+ per-family cuts), minimal (allnoconfig + explicit), host (Debian arm64 defaults with board and console server requirements).";
     };
     kernelRust = lib.mkOption {
       type = lib.types.bool;

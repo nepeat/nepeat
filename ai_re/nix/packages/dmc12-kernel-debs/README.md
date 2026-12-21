@@ -9,6 +9,65 @@ On Debian with dpkg-dev installed, run
 `bash ai_re/nix/packages/dmc12-kernel-debs/test-apt.sh result` to simulate
 an upgrade with a temporary package index and dpkg database.
 
+## Checking Debian module coverage
+
+The host uses the [Debian arm64 baseline](../linux-alpine/debian-arm64.nix)
+for Linux 7.3.9-1 (sid, the same upstream version as the Nix kernel).
+This uses the Debian config and two Binder patches at build time only.
+The board stays on trixie. No sid APT source belongs on the board.
+
+When bumping kernels, use authenticated Debian indexes to refresh the
+version, ABI, URLs and hashes of `linux-base-<ABI>` and the matching
+`linux` source packaging tarball. Check the two Binder patches against
+`debian/patches/series`. Compare `modules.order` to the files in
+`linux-modules-<ABI>` after removing compression suffixes.
+
+[check-modules.py](check-modules.py) runs during packaging. It requires
+every Debian modular config option to be enabled and checks the staged
+files and built-ins against Debian's manifests. Drivers may move between
+modules and built-ins. It also checks that every entry in the new
+`modules.order` is packaged. Board-specific drivers are checked separately.
+For a manual audit, run it with the extracted Debian ABI directory, the
+candidate's `/boot/config-<release>` and its `/lib/modules/<release>`.
+
+The DMC-12 keeps SATA, ext4, the serial console, CP210x ports and SP805
+watchdog built in. Loading `mtdblock` at boot preserves the flash block
+devices while allowing Debian's alternative `mtdblock_ro` to be built.
+Use one block driver at a time. Unlike Debian, the host optimizes for size,
+omits debug info and BTF, uses a board-specific LSM order and ships
+uncompressed modules inside a compressed deb. BTF-dependent tracing and
+BPF features such as sched_ext are outside this module comparison.
+Firmware, external hardware and service configuration need separate tests.
+
+APT authenticates the archive. This build's individual modules have no
+embedded signatures. Loading them taints the kernel and enforcing module
+signatures would prevent the board drivers from loading. A future module
+signing setup needs a kernel-trusted certificate and signatures on the
+final in-tree and external modules. Keep the archive signing key separate.
+
+### Boot smoke test
+
+On a Linux builder with kmod, cpio and qemu-system-aarch64, use an
+unprivileged scratch directory. On Debian with arm64 indexes available,
+prepare trixie userland for the test as follows.
+
+```sh
+apt-get download busybox-static:arm64/trixie iptables:arm64/trixie \
+  ufw/trixie libc6:arm64/trixie libxtables12:arm64/trixie \
+  libmnl0:arm64/trixie libnftnl11:arm64/trixie
+for deb in ./*.deb; do dpkg-deb -x "$deb" guest; done
+bash "$repo/ai_re/nix/packages/dmc12-kernel-debs/test-boot.sh" \
+  "$repo/result" guest/usr/bin/busybox guest
+```
+
+Set `repo` to the absolute Git root containing the build result. The
+[VM test](test-boot.sh) boots the packaged image on a Cortex-A57 with
+no external network, checks active LSMs, IPv6 loopback and module loads,
+then applies trixie's UFW before6 rules with a default drop input policy.
+Omitting the last argument skips the UFW portion. Confirm both
+`UFW6_PASSED` and `DMC12_VM_PASSED` for a release. The VM does not emulate
+Alpine PCIe, the 48 ports, CPLD reset or the hardware watchdog.
+
 ## Tracking new releases
 
 This is for a provisioned Debian host with `dmc12-trial-boot` 1.0.1 or newer,

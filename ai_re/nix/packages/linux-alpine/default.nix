@@ -1,4 +1,4 @@
-# Mainline kernel for Annapurna Labs Alpine boards, two variants, plus board
+# Mainline kernel for Annapurna Labs Alpine boards, several variants, plus board
 # DTBs compiled apart from the kernel (a DTS edit doesn't rebuild it).
 #   linuxAlpine = import ./linux-alpine { inherit pkgs lib; variant = "trimmed"; };
 #   linuxAlpine.kernelPackages, linuxAlpine.alEth, linuxAlpine.dtbs { name; dts; }
@@ -22,7 +22,9 @@
 #   yama, RTC_HCTOSYS, USB NICs as modules. Every driver bound on lean is y
 #   (al_eth/cpld-reset modules build); ARM_PMUV3, fuse, dm_mod are left out.
 #   Image 11.1 MiB vs 45.7, 20 modules vs 1506, system -70 MiB (diff-closures).
-# Board-only drivers go in `boardConfig` (both variants).
+# - "host": Debian arm64 defaults with the minimal board/boot requirements
+#   and hostConfig enforced. See ../dmc12-kernel-debs/README.md.
+# Board-only drivers go in `boardConfig` (all variants).
 # Rust (CONFIG_RUST, needed to load modules written in Rust): trimmed and lean
 # have it already (nixpkgs turns it on for aarch64 from 6.12); minimal gets it
 # with `rust = true` (opt-in: the default derivation is unchanged). Check with
@@ -40,7 +42,7 @@ let
   # locking bugs in driver code without KASAN (Kconfig: RUST depends on
   # !KASAN || CC_IS_CLANG; these kernels are GCC builds). Boot with
   # slub_debug=FZPU (and e.g. kfence.sample_interval=10) to turn SLUB checks on.
-  # "host" (2026-12-20): minimal + what a general-purpose, user-facing console
+  # "host" (2026-12-20): require what a general-purpose, user-facing console
   # server needs (Debian or NixOS): people log in, run firewalls/VPNs/VLAN
   # routing, plug in any USB console cable, mount sticks and shares. Built from
   # what the Debian DMC-12 runs (devices/dmc-12-48r-as0/PROGRESS.md):
@@ -48,9 +50,15 @@ let
   # features are modules (Debian loads them on demand).
   # Bump on incompatible same-upstream-version rebuilds to preserve the
   # known-good image, initrd and modules as a separate serial menu entry.
-  hostSuffix = "-dmc12.1";
+  hostSuffix = "-dmc12.2";
+  debian = import ./debian-arm64.nix { pkgs = pkgs.buildPackages; };
   hostConfig = with lib.kernel; {
     LOCALVERSION = freeform hostSuffix;
+    MTD_BLOCK = module; # MTD_BLOCK_RO requires MTD_BLOCK != y
+    MTD_BLOCK_RO = module;
+    ANDROID_BINDER_IPC = module;
+    ZRAM_BACKEND_LZO = yes;
+    MODULE_COMPRESS = no; # dpkg compresses the archive
     # --- networking a console server is asked to do ---------------------------
     NET_CORE = yes;
     VLAN_8021Q = module;
@@ -189,11 +197,11 @@ let
     CRYPTO_CHACHA20 = module;
     CRYPTO_CHACHA20POLY1305 = module;
     CRYPTO_CTR = module;
-    CRYPTO_XTS = module;
+    CRYPTO_XTS = yes; # selected by built-in storage support
     CRYPTO_GCM = module;
     CRYPTO_ESSIV = module;
     CRYPTO_USER_API_AEAD = module;
-    LSM = freeform "\"landlock,lockdown,yama,apparmor,bpf\"";
+    LSM = freeform "landlock,lockdown,yama,apparmor,bpf";
   };
   debugConfig = with lib.kernel; {
     DEBUG_KERNEL = yes;
@@ -215,15 +223,8 @@ let
     RUST_DEBUG_ASSERTIONS = yes;
     RUST_OVERFLOW_CHECKS = yes;
   };
-  minimalKernel = pkgs.linux_latest.override ({
-    defconfig = "allnoconfig";
-    enableCommonConfig = false;
-    autoModules = false;
-    preferBuiltin = true;
-    ignoreConfigErrors = false;
-    buildDTBs = false;
-    features = { efiBootStub = false; ia32Emulation = false; };
-    structuredExtraConfig = with lib.kernel; {
+  requiredConfig = with lib.kernel;
+    {
       # --- Alpine V2/V3 SoC: 4x Cortex-A57 (v2) / A72 (v3) ----------------------
       ARCH_ALPINE = yes;
       ALPINE_MSI = yes; # MSI-X domain for al_eth / external PCIe
@@ -454,13 +455,40 @@ let
     // lib.optionalAttrs debug debugConfig
     // lib.optionalAttrs (variant == "host") hostConfig
     // boardConfig;
+  # Resolve built-in dependencies before nixpkgs asks Kconfig questions.
+  # For example, NFT_FIB_INET=y needs its IPv4/IPv6 providers built in.
+  seed = pkgs.buildPackages.runCommand "alpine-host.config" {
+    overrides = pkgs.writeText "alpine-host-overrides" (lib.concatStringsSep "\n"
+      (lib.mapAttrsToList (name: value: "CONFIG_${name}=${value.tristate}")
+        (lib.filterAttrs (_: value: (value.tristate or null) != null) requiredConfig)));
+  } ''
+    awk -F= 'NR==FNR { seen[$1]=1; next }
+      { key=$1; sub(/^# /,"",key); sub(/ is not set$/,"",key) }
+      !(key in seen)' "$overrides" ${debian.reference}/config > "$out"
+    cat "$overrides" >> "$out"
+  '';
+  boardKernel = pkgs.linux_latest.override ({
+    # Preserve Debian's modular choices. The strict overrides below still own
+    # the console, storage, watchdog, Rust drivers and board-specific settings.
+    defconfig = if variant == "host"
+      then "KCONFIG_ALLCONFIG=${seed} alldefconfig"
+      else "allnoconfig";
+    enableCommonConfig = false;
+    autoModules = false;
+    preferBuiltin = true;
+    ignoreConfigErrors = false;
+    buildDTBs = false;
+    features = { efiBootStub = false; ia32Emulation = false; };
+    structuredExtraConfig = requiredConfig;
   } // lib.optionalAttrs (variant == "host") {
     argsOverride.modDirVersion = pkgs.linux_latest.modDirVersion + hostSuffix;
-  } // lib.optionalAttrs rustNet {
-    kernelPatches = pkgs.linux_latest.kernelPatches ++ [{
-      name = "rust-net-bindings-and-helpers";
-      patch = ../kernel-rust/0001-rust-net-bindings-and-helpers.patch;
-    }];
+  } // lib.optionalAttrs (rustNet || variant == "host") {
+    kernelPatches = pkgs.linux_latest.kernelPatches
+      ++ lib.optionals (variant == "host") debian.patches
+      ++ lib.optionals rustNet [{
+        name = "rust-net-bindings-and-helpers";
+        patch = ../kernel-rust/0001-rust-net-bindings-and-helpers.patch;
+      }];
   });
   # Foreign SoC families nixpkgs turns on for aarch64 (7.3.4 config, 2026-11-15);
   # their sub-options (R8A*, TEGRA_*_SOC, ...) depend on these.
@@ -643,7 +671,14 @@ let
     // lib.mapAttrs (_: lib.mkForce) boardConfig;
   };
   # "lean" = trimmed + leanCuts (same derivation shape, more symbols off).
-  kernel = if lib.elem variant [ "minimal" "host" ] then minimalKernel else trimmedKernel;
+  # The uncompressed arm64 Image can embed absolute diagnostic paths
+  # into the source tree under $dev. Since $dev propagates $out, retaining
+  # that reference makes the two Nix outputs cyclic. Leave modules alone.
+  kernel = if variant == "host" then boardKernel.overrideAttrs (old: {
+    postFixup = (old.postFixup or "") + ''
+      ${pkgs.buildPackages.removeReferencesTo}/bin/remove-references-to -t "$dev" "$out/Image"
+    '';
+  }) else if variant == "minimal" then boardKernel else trimmedKernel;
   kp = pkgs.linuxPackagesFor kernel;
 
   dtsIncludes = pkgs.runCommand "alpine-dts-includes-${kernel.version}" { } ''

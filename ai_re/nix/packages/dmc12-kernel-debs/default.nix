@@ -17,6 +17,7 @@
 # See README.md for enrollment and the boot script prerequisites.
 { lib, pkgs, kernel, extraModules ? [ ], dtbs }:
 let
+  debian = import ../linux-alpine/debian-arm64.nix { inherit pkgs; };
   ver = kernel.modDirVersion;
   debVersion = "${ver}-2+dmc12";
   arch = "arm64";
@@ -166,6 +167,7 @@ EOF
     cat > "$img/usr/lib/modules-load.d/dmc12-$ver.conf" <<'EOF'
 al_eth
 dmc12_cpld_reset
+mtdblock
 EOF
 
     cp -a "$kmods/lib/modules/$ver/." "$img/lib/modules/$ver/"
@@ -185,14 +187,20 @@ EOF
       fi
     done
     chmod -R u+w "$img/lib/modules/$ver"
-    for want in al_eth dmc12_cpld_reset ip6t_rt xt_hl; do
+    for want in al_eth dmc12_cpld_reset ip6t_rt xt_hl mtdblock mtdblock_ro binder_linux; do
       if ! find "$img/lib/modules/$ver" -type f \( -name "$want.ko" -o -name "$want.ko.gz" -o -name "$want.ko.xz" -o -name "$want.ko.zst" \) -print -quit | grep -q .; then
         echo "error: expected DMC-12 module $want not found in staging" >&2
         exit 1
       fi
     done
 
-    depmod -b "$img" -a -F "$img/boot/System.map-$ver" "$ver"
+    python3 ${./check-modules.py} ${debian.reference} "$kcfg" "$img/lib/modules/$ver"
+    depmod -b "$img" -a -e -F "$img/boot/System.map-$ver" "$ver" 2>depmod.log || {
+      cat depmod.log >&2
+      exit 1
+    }
+    cat depmod.log >&2
+    if grep -q "unknown symbol" depmod.log; then exit 1; fi
 
     write_docs "$img" "linux-image-$ver"
     cat > "$img/usr/share/doc/linux-image-$ver/README.Debian" <<EOF
@@ -212,7 +220,7 @@ The linux-image package installs:
   /usr/lib/linux-image-$ver/amazon/alpine-v2-dmc12.dtb
   /lib/modules/$ver/  (in-tree modules, updates/al_eth.ko,
                        updates/dmc12_cpld_reset.ko)
-  /usr/lib/modules-load.d/dmc12-$ver.conf  (loads al_eth and dmc12_cpld_reset)
+  /usr/lib/modules-load.d/dmc12-$ver.conf  (loads al_eth, dmc12_cpld_reset and mtdblock)
 
 On install, the image postinst copies the board DTB to
 /boot/amazon/alpine-v2-dmc12.dtb. initramfs-tools (if installed) generates
