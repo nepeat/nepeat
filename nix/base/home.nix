@@ -1,5 +1,21 @@
 { config, pkgs, lib, ... }:
 
+let
+  hasVault = config.home.username != "byteide";
+  vault = pkgs.callPackage ../package/vault { };
+  vaultEnv = {
+    VAULT_ADDR = vault.address;
+    VAULT_CACERT = "${vault.caBundle}";
+    # bao reads BAO_* before VAULT_*, so a stale BAO_ADDR would win without these
+    BAO_ADDR = vault.address;
+    BAO_CACERT = "${vault.caBundle}";
+  };
+  # exported by every shell, not only through hm-session-vars (which runs once per
+  # session), so env inherited from an old tmux server or login can't keep a dead address
+  vaultExports = lib.optionalString hasVault (
+    "\n# Vault/OpenBao (nix/package/vault)\n"
+    + lib.concatStrings (lib.mapAttrsToList (k: v: "export ${k}=${lib.escapeShellArg v}\n") vaultEnv));
+in
 {
     imports = [
         ./darwin_home.nix
@@ -10,7 +26,8 @@
     # shell stuff
     programs.bash = {
         enable = true;
-        profileExtra = (builtins.readFile ./profile.sh);
+        profileExtra = (builtins.readFile ./profile.sh) + vaultExports;
+        initExtra = vaultExports;
     };
 
     programs.zsh = {
@@ -73,12 +90,17 @@
   home.sessionVariables = lib.mkMerge [
     # macOS's own terminfo lacks tmux-256color; let system tools find nix's.
     (lib.mkIf pkgs.stdenv.hostPlatform.isDarwin { TERMINFO_DIRS = "${pkgs.ncurses}/share/terminfo:"; })
-    (lib.optionalAttrs (config.home.username != "byteide") (
-      let vault = pkgs.callPackage ../package/vault { }; in {
-        VAULT_ADDR = vault.address;
-        VAULT_CACERT = "${vault.caBundle}";
-      }))
+    (lib.optionalAttrs hasVault vaultEnv)
   ];
+
+  # a tmux server started before a Vault move hands its old VAULT_*/BAO_* to every
+  # new pane; point its global env at the current cluster on each switch
+  home.activation.tmuxVaultEnv = lib.mkIf hasVault (lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if ${pkgs.tmux}/bin/tmux list-sessions >/dev/null 2>&1; then
+      ${lib.concatStrings (lib.mapAttrsToList (k: v:
+        "run ${pkgs.tmux}/bin/tmux set-environment -g ${k} ${lib.escapeShellArg v} || true\n      ") vaultEnv)}
+    fi
+  '');
 
   home.packages = with pkgs; [
     # Some basics

@@ -83,9 +83,8 @@ else
 	export PATH="$PATH:$HOME/.local/share/JetBrains/Toolbox/scripts"
 fi
 
-# vault + nomad
+# nomad (Vault's address and certs come from nix/package/vault, set in home.nix)
 if [[ -d "$HOME/etc/nomad.d" ]]; then
-	export VAULT_ADDR=https://vault-proxy.catgirls.dev:8200
 	export NOMAD_ADDR=https://127.0.0.1:4646
 	export NOMAD_CACERT=$HOME/etc/nomad.d/ca.crt
 	export NOMAD_CLIENT_CERT=$HOME/etc/nomad.d/cli.crt
