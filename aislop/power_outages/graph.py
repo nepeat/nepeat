@@ -6,10 +6,8 @@
 """Render PNG graphs from each provider's outage database."""
 
 import argparse
-import os
-import sqlite3
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -20,11 +18,10 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 
+from analysis import DATA_ROOT, open_ro, replay
 from providers import PROVIDERS
 
-DATA_ROOT = Path(os.environ.get("POWER_OUTAGES_DIR", "/mnt/data/erin/power_outages"))
 TZ = ZoneInfo("America/Los_Angeles")
-FLAP_GRACE = 30 * 60  # an outage gone for less than this was a feed glitch
 
 # dataviz reference palette, light mode; fixed slot order
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"]
@@ -54,32 +51,6 @@ def fmt_time_axis(ax):
     ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(loc, tz=TZ))
 
 
-def replay(db, since: int):
-    """Yield (fetched_at, {event_id: state}) for each successful poll, oldest first."""
-    snap_t = dict(db.execute("SELECT id, fetched_at FROM snapshots"))
-    states, by_event = defaultdict(list), defaultdict(list)
-    for eid, sid, present, cust, status, cause in db.execute(
-            "SELECT event_id, snapshot_id, present, customers, status, cause FROM outage_states "
-            "ORDER BY snapshot_id"):
-        states[sid].append((eid, present, cust, status, cause))
-        by_event[eid].append((sid, present))
-    # PSE's feed drops batches of outages for a few minutes; don't draw those as restorations
-    blips = {(eid, sid) for eid, rows in by_event.items()
-             for (sid, present), (nxt, _) in zip(rows, rows[1:])
-             if not present and snap_t[nxt] - snap_t[sid] <= FLAP_GRACE}
-    active = {}
-    for sid, t in db.execute(
-            "SELECT id, fetched_at FROM snapshots WHERE error IS NULL AND body_hash IS NOT NULL "
-            "ORDER BY id"):
-        for eid, present, cust, status, cause in states.get(sid, ()):
-            if present:
-                active[eid] = (cust, status, cause)
-            elif (eid, sid) not in blips:
-                active.pop(eid, None)
-        if t >= since:
-            yield t, active
-
-
 def stacked(ax, times, series: dict[str, list[int]], top_n: int = 7):
     totals = Counter({k: max(v) for k, v in series.items()})
     keep = [k for k, _ in totals.most_common(top_n)]
@@ -103,13 +74,12 @@ def save(fig, out: Path, name: str):
 
 
 def render(provider, hours: float):
-    path = DATA_ROOT / provider.DIR / "outages.sqlite"
-    if not path.exists():
+    db = open_ro(provider)
+    if db is None:
         print(f"{provider.KEY}: no database yet")
         return
-    out = path.parent / "graphs"
+    out = DATA_ROOT / provider.DIR / "graphs"
     out.mkdir(exist_ok=True)
-    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     since = int(datetime.now().timestamp() - hours * 3600) if hours else 0
     areas = dict(db.execute("SELECT event_id, area FROM outages"))
 

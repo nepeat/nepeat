@@ -1,8 +1,9 @@
 [Unit]
-Description=Render power outage graphs
+Description=Render power outage graphs and HTML report
 
 [Service]
 Type=oneshot
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/src/nepeat/aislop/power_outages/graph.py
+ExecStart=%h/src/nepeat/aislop/power_outages/report.py
 Nice=15

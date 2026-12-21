@@ -1,0 +1,664 @@
+<title>Puget Sound Outage Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:wght@400;600&display=swap">
+<style>
+:root {
+  --bg: #f5f6f4;
+  --panel: #ffffff;
+  --ink: #15191b;
+  --ink-2: #4f575b;
+  --ink-3: #788084;
+  --rule: #dcdfdc;
+  --grid: #e7e9e6;
+  --pse: #2a78d6;
+  --scl: #eb6834;
+  --pse-wash: rgba(42, 120, 214, 0.14);
+  --scl-wash: rgba(235, 104, 52, 0.14);
+  --good: #0ca30c;
+  --critical: #d03b3b;
+  --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111416;
+    --panel: #181c1e;
+    --ink: #eef1ef;
+    --ink-2: #b4bbbd;
+    --ink-3: #868e91;
+    --rule: #2b3134;
+    --grid: #232729;
+    --pse: #3987e5;
+    --scl: #d95926;
+    --pse-wash: rgba(57, 135, 229, 0.2);
+    --scl-wash: rgba(217, 89, 38, 0.2);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111416;
+  --panel: #181c1e;
+  --ink: #eef1ef;
+  --ink-2: #b4bbbd;
+  --ink-3: #868e91;
+  --rule: #2b3134;
+  --grid: #232729;
+  --pse: #3987e5;
+  --scl: #d95926;
+  --pse-wash: rgba(57, 135, 229, 0.2);
+  --scl-wash: rgba(217, 89, 38, 0.2);
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 var(--body);
+}
+.wrap {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-inline: max(16px, 3vw);
+  padding-block: 28px 56px;
+  display: grid;
+  gap: 40px;
+}
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.05; }
+h1 { font-size: clamp(34px, 6vw, 56px); font-weight: 700; letter-spacing: 0.005em; }
+h2 { font-size: 26px; font-weight: 600; }
+h3 { font-size: 19px; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow {
+  font: 500 12px/1.3 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--ink-2); }
+.mono { font-family: var(--mono); font-size: 13px; }
+
+header { display: grid; gap: 10px; }
+header .lede { color: var(--ink-2); font-size: 17px; }
+
+section { display: grid; gap: 16px; }
+.section-head { display: grid; gap: 4px; border-top: 1px solid var(--rule); padding-top: 14px; }
+
+/* provider summary panels: the only boxed elements on the page */
+.providers { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 18px 20px;
+  display: grid;
+  gap: 14px;
+}
+.panel-head { display: flex; align-items: center; gap: 10px; }
+.swatch { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.big { font: 700 clamp(44px, 7vw, 64px)/1 var(--display); font-variant-numeric: tabular-nums; }
+.big-label { color: var(--ink-2); }
+.delta { font: 500 13px var(--mono); display: inline-flex; gap: 6px; align-items: center; }
+.delta.down { color: var(--good); }
+.delta.up { color: var(--critical); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px 18px; margin: 0; }
+.stats div { display: grid; gap: 2px; }
+.stats dt { font-size: 12.5px; color: var(--ink-3); }
+.stats dd { margin: 0; font: 600 20px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 16px; height: 2px; border-radius: 1px; display: inline-block; }
+
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart svg:focus-visible { outline: 2px solid var(--pse); outline-offset: 4px; border-radius: 2px; }
+.axis text { fill: var(--ink-3); font: 11px var(--mono); }
+.grid line { stroke: var(--grid); }
+.tip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 8px 10px;
+  font-size: 13px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  min-width: 150px;
+  display: grid;
+  gap: 4px;
+  z-index: 2;
+}
+.tip[hidden] { display: none; }
+.tip .t { color: var(--ink-3); font: 11px var(--mono); }
+.tip .row { display: flex; align-items: center; gap: 8px; }
+.tip .row i { width: 12px; height: 2px; display: inline-block; flex: none; }
+.tip .row b { font-variant-numeric: tabular-nums; }
+.tip .row span { color: var(--ink-2); }
+
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 28px 40px; }
+.split > div { display: grid; gap: 10px; align-content: start; }
+.split.pairs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+
+.bars { display: grid; gap: 6px; }
+.bar-row { display: grid; grid-template-columns: minmax(90px, 30%) 1fr; gap: 10px; align-items: center; font-size: 13.5px; }
+.bar-row .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.bar-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bar { height: 14px; border-radius: 0 3px 3px 0; min-width: 2px; flex: none; }
+.bar-val { font: 12px var(--mono); color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font: 500 11.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+td .who { display: inline-flex; align-items: center; gap: 6px; }
+
+details { border-top: 1px solid var(--rule); padding-top: 10px; }
+summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
+summary:focus-visible { outline: 2px solid var(--pse); outline-offset: 2px; }
+details .table-wrap { margin-top: 10px; max-height: 360px; overflow: auto; }
+
+.notes { display: grid; gap: 8px; color: var(--ink-2); font-size: 14px; }
+.notes li { max-width: 80ch; }
+footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule); padding-top: 14px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar { transition: filter 0.15s; }
+}
+.bar:hover { filter: brightness(1.12); }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow" id="eyebrow">Outage map polls</div>
+    <h1>Puget Sound Outage Report</h1>
+    <p class="lede" id="lede">Customers without power across Puget Sound Energy and Seattle City Light, from the utilities' public outage maps.</p>
+  </header>
+
+  <div class="providers" id="providers"></div>
+
+  <section>
+    <div class="section-head">
+      <h2>Recovery so far</h2>
+      <p class="muted">Customers still out as a share of each utility's peak since monitoring began. Hover or use the arrow keys for exact counts.</p>
+    </div>
+    <div class="legend" id="recovery-legend"></div>
+    <div class="chart" id="recovery"></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Customers out over time</h2>
+      <p class="muted">Each utility on its own scale. Outages that drop off the map for under 30 minutes are treated as a feed glitch, not a restoration.</p>
+    </div>
+    <div class="split" id="per-provider"></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Where the power is out</h2>
+      <p class="muted">Every open outage, sized by customers affected. Hover a dot for its count.</p>
+    </div>
+    <div class="legend" id="map-legend"></div>
+    <div class="chart" id="map"></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Repair status and hardest-hit areas</h2>
+    </div>
+    <div class="split pairs" id="breakdowns"></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>How long restored outages lasted</h2>
+      <p class="muted">Hours from the utility's reported start time to the outage leaving the map.</p>
+    </div>
+    <div class="split" id="durations"></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Largest open outages</h2>
+    </div>
+    <div class="table-wrap"><table id="largest"></table></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Data collection</h2>
+      <p class="muted">Both feeds are polled once a minute. Every distinct response is kept as a standalone zstd frame.</p>
+    </div>
+    <div class="table-wrap"><table id="quality"></table></div>
+    <ul class="notes">
+      <li>PSE sometimes answers with an empty <code>{}</code> body. Those polls count as failures, not as every outage being restored.</li>
+      <li>Both CDNs occasionally serve an older copy of the feed for a minute. Those copies are stored but skipped.</li>
+      <li>PSE drops batches of outages for a few minutes at a time and then lists them again. The charts ignore gaps shorter than 30 minutes.</li>
+    </ul>
+    <details>
+      <summary>Hourly table of customers out</summary>
+      <div class="table-wrap"><table id="hourly"></table></div>
+    </details>
+  </section>
+
+  <footer id="footer"></footer>
+</div>
+
+<script type="application/json" id="report-data">/*__REPORT_DATA__*/null</script>
+<script>
+(() => {
+  const DATA = JSON.parse(document.getElementById("report-data").textContent);
+  if (!DATA || !DATA.providers.length) {
+    document.getElementById("lede").textContent = "No data yet. Run report.py after the pollers have collected a few snapshots.";
+    return;
+  }
+  const P = DATA.providers;
+  const TZ = "America/Los_Angeles";
+  const NS = "http://www.w3.org/2000/svg";
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const color = (p) => `var(--${p.key})`;
+  const wash = (p) => `var(--${p.key}-wash)`;
+
+  const fmtN = (n) => n == null ? "–" : n.toLocaleString("en-US");
+  const fmtK = (n) => n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, "")}k` : String(n);
+  const dtf = new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const tf = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric" });
+  const df = new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" });
+  const fmtT = (t) => dtf.format(new Date(t * 1000));
+  const bytes = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${(b / 1e6).toFixed(1)} MB`;
+
+  function el(tag, attrs = {}, text) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function svgEl(tag, attrs = {}) {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      // presentation attributes don't take var(); style does, and follows theme changes
+      if ((k === "fill" || k === "stroke") && String(v).startsWith("var(")) e.style[k] = v;
+      else e.setAttribute(k, v);
+    }
+    return e;
+  }
+  function head(tr) {
+    const thead = el("thead");
+    thead.append(tr);
+    return thead;
+  }
+  // value of a step series (change points) at time t
+  function at(points, t) {
+    let lo = 0, hi = points.length - 1;
+    if (t < points[0][0]) return null;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (points[mid][0] <= t) lo = mid; else hi = mid - 1;
+    }
+    return points[lo];
+  }
+  function niceMax(v) {
+    const p = 10 ** Math.floor(Math.log10(v || 1));
+    return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((m) => m * p).find((m) => m >= v);
+  }
+  // hour ticks aligned to Pacific wall-clock hours
+  function timeTicks(t0, t1, maxTicks) {
+    const span = (t1 - t0) / 3600;
+    const step = [1, 2, 3, 4, 6, 12, 24, 48].find((s) => span / s <= maxTicks) || 96;
+    const offset = (() => {
+      const parts = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "shortOffset" }).formatToParts(new Date(t0 * 1000));
+      const m = (parts.find((x) => x.type === "timeZoneName")?.value || "GMT-8").match(/GMT([+-]\d+)/);
+      return (m ? +m[1] : -8) * 3600;
+    })();
+    const ticks = [];
+    let t = Math.ceil((t0 + offset) / (step * 3600)) * step * 3600 - offset;
+    for (; t <= t1; t += step * 3600) ticks.push(t);
+    return ticks;
+  }
+  function tickLabel(t, i, ticks) {
+    const d = new Date(t * 1000);
+    const hour = tf.format(d);
+    const newDay = i === 0 || df.format(d) !== df.format(new Date(ticks[i - 1] * 1000));
+    return newDay ? `${df.format(d)} ${hour}` : hour;
+  }
+
+  /* line chart with a crosshair tooltip that reads every series at the hovered time */
+  function lineChart(host, { series, yMax, yFmt, tipRows, height = 260 }) {
+    function draw() {
+      host.replaceChildren();
+      const W = Math.max(host.clientWidth, 300), H = height;
+      const m = { t: 12, r: 14, b: 28, l: 48 };
+      const t0 = Math.min(...series.map((s) => s.points[0][0]));
+      const t1 = Math.max(...series.map((s) => s.end));
+      const ymax = yMax ?? niceMax(Math.max(...series.flatMap((s) => s.points.map((p) => p[1]))) * 1.05);
+      const x = (t) => m.l + (t - t0) / (t1 - t0 || 1) * (W - m.l - m.r);
+      const y = (v) => H - m.b - v / ymax * (H - m.t - m.b);
+      const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, tabindex: "0", role: "img",
+        "aria-label": series.map((s) => s.name).join(" and ") + " over time" });
+
+      const grid = svgEl("g", { class: "grid axis" });
+      for (let i = 0; i <= 4; i++) {
+        const v = ymax / 4 * i;
+        grid.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), "stroke-width": 1 }));
+        const lab = svgEl("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" });
+        lab.textContent = yFmt(v);
+        grid.append(lab);
+      }
+      const ticks = timeTicks(t0, t1, Math.max(3, Math.floor(W / 110)));
+      ticks.forEach((t, i) => {
+        const lab = svgEl("text", { x: x(t), y: H - 8, "text-anchor": "middle" });
+        lab.textContent = tickLabel(t, i, ticks);
+        grid.append(lab);
+      });
+      svg.append(grid);
+
+      for (const s of series) {
+        let d = "";
+        s.points.forEach((p, i) => {
+          d += i === 0 ? `M${x(p[0])},${y(p[1])}` : `H${x(p[0])}V${y(p[1])}`;
+        });
+        d += `H${x(s.end)}`;
+        if (s.fill) {
+          svg.append(svgEl("path", { d: `${d}V${y(0)}H${x(s.points[0][0])}Z`, fill: s.fill, stroke: "none" }));
+        }
+        svg.append(svgEl("path", { d, fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round" }));
+        const last = s.points[s.points.length - 1];
+        svg.append(svgEl("circle", { cx: x(s.end), cy: y(last[1]), r: 4, fill: s.color, stroke: css("--bg"), "stroke-width": 2 }));
+      }
+
+      const cross = svgEl("line", { y1: m.t, y2: H - m.b, stroke: css("--ink-3"), "stroke-width": 1, visibility: "hidden" });
+      const dots = series.map((s) => svgEl("circle", { r: 4, fill: s.color, stroke: css("--bg"), "stroke-width": 2, visibility: "hidden" }));
+      svg.append(cross, ...dots);
+      const hit = svgEl("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent" });
+      svg.append(hit);
+      host.append(svg);
+
+      const tip = el("div", { class: "tip", hidden: "" });
+      host.append(tip);
+      let cur = null;
+      function show(t) {
+        t = Math.min(Math.max(t, t0), t1);
+        cur = t;
+        const X = x(t);
+        cross.setAttribute("x1", X); cross.setAttribute("x2", X);
+        cross.setAttribute("visibility", "visible");
+        tip.replaceChildren(el("div", { class: "t" }, fmtT(t)));
+        series.forEach((s, i) => {
+          const p = at(s.points, t);
+          if (!p || t > s.end) { dots[i].setAttribute("visibility", "hidden"); return; }
+          dots[i].setAttribute("cx", X); dots[i].setAttribute("cy", y(p[1]));
+          dots[i].setAttribute("visibility", "visible");
+          for (const r of tipRows(s, p)) {
+            const row = el("div", { class: "row" });
+            const key = el("i"); key.style.background = s.color;
+            row.append(key, el("b", {}, r[0]), el("span", {}, r[1]));
+            tip.append(row);
+          }
+        });
+        tip.hidden = false;
+        const scale = host.clientWidth / W;
+        const left = X * scale;
+        tip.style.top = "4px";
+        tip.style.left = left + tip.offsetWidth + 16 > host.clientWidth ? `${left - tip.offsetWidth - 12}px` : `${left + 12}px`;
+      }
+      function hide() {
+        tip.hidden = true; cur = null;
+        cross.setAttribute("visibility", "hidden");
+        dots.forEach((d) => d.setAttribute("visibility", "hidden"));
+      }
+      const toT = (ev) => {
+        const r = svg.getBoundingClientRect();
+        const px = (ev.clientX - r.left) / r.width * W;
+        return t0 + (px - m.l) / (W - m.l - m.r) * (t1 - t0);
+      };
+      svg.addEventListener("pointermove", (ev) => show(toT(ev)));
+      svg.addEventListener("pointerleave", hide);
+      svg.addEventListener("blur", hide);
+      svg.addEventListener("keydown", (ev) => {
+        const step = (t1 - t0) / 60;
+        if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+          ev.preventDefault();
+          show((cur ?? (ev.key === "ArrowRight" ? t0 : t1)) + (ev.key === "ArrowRight" ? step : -step));
+        } else if (ev.key === "Escape") hide();
+      });
+    }
+    draw();
+    onResize(draw);
+  }
+
+  const redraws = [];
+  function onResize(fn) { redraws.push(fn); }
+  let rz;
+  addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => redraws.forEach((f) => f()), 120); });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => redraws.forEach((f) => f()));
+  new MutationObserver(() => redraws.forEach((f) => f())).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  /* header + provider panels */
+  const gen = DATA.generated;
+  const firstT = Math.min(...P.map((p) => p.first.t));
+  document.getElementById("eyebrow").textContent = `Generated ${fmtT(gen)} PT · watching since ${fmtT(firstT)}`;
+  const totalNow = P.reduce((a, p) => a + p.now.customers, 0);
+  document.getElementById("lede").textContent =
+    `${fmtN(totalNow)} customers are without power across ${P.map((p) => p.name).join(" and ")}, from the utilities' public outage maps.`;
+
+  const panels = document.getElementById("providers");
+  for (const p of P) {
+    const panel = el("div", { class: "panel" });
+    const head = el("div", { class: "panel-head" });
+    const sw = el("span", { class: "swatch" }); sw.style.background = color(p);
+    head.append(sw, el("h3", {}, p.name));
+    const change = p.now.customers - p.first.customers;
+    const pct = p.first.customers ? Math.round(change / p.first.customers * 100) : 0;
+    const delta = el("span", { class: `delta ${change <= 0 ? "down" : "up"}` },
+      `${change <= 0 ? "▼" : "▲"} ${fmtN(Math.abs(change))} (${Math.abs(pct)}%) since ${fmtT(p.first.t)}`);
+    const bigWrap = el("div");
+    bigWrap.append(el("div", { class: "big" }, fmtN(p.now.customers)), el("div", { class: "big-label" }, "customers without power"), delta);
+    bigWrap.style.display = "grid"; bigWrap.style.gap = "4px";
+    const stats = el("dl", { class: "stats" });
+    const etrPct = p.now.outages ? Math.round(p.with_etr / p.now.outages * 100) : 0;
+    for (const [k, v] of [
+      ["Open outages", fmtN(p.now.outages)],
+      ["Peak observed", `${fmtK(p.peak.customers)}`],
+      ["Restored", fmtN(p.restored)],
+      ["New since start", fmtN(p.new_since_first)],
+      ["Median restore", p.median_hours == null ? "–" : `${p.median_hours} h`],
+      ["Have an ETR", `${etrPct}%`],
+    ]) {
+      const d = el("div"); d.append(el("dt", {}, k), el("dd", {}, v)); stats.append(d);
+    }
+    panel.append(head, bigWrap, stats);
+    panels.append(panel);
+  }
+
+  /* recovery: indexed to each provider's peak, so both share one axis */
+  const legend = document.getElementById("recovery-legend");
+  for (const p of P) {
+    const s = el("span"); const i = el("i"); i.style.background = color(p);
+    s.append(i, document.createTextNode(p.name)); legend.append(s);
+  }
+  lineChart(document.getElementById("recovery"), {
+    yMax: 100,
+    yFmt: (v) => `${Math.round(v)}%`,
+    series: P.map((p) => ({
+      name: p.name, color: color(p), end: p.now.t,
+      points: p.series.map(([t, c]) => [t, c / p.peak.customers * 100, c]),
+    })),
+    tipRows: (s, pt) => [[`${pt[1].toFixed(0)}%`, `${s.name} · ${fmtN(pt[2])}`]],
+  });
+
+  /* per-provider absolute charts */
+  const per = document.getElementById("per-provider");
+  for (const p of P) {
+    const box = el("div");
+    box.append(el("h3", {}, p.name));
+    const host = el("div", { class: "chart" });
+    box.append(host);
+    per.append(box);
+    lineChart(host, {
+      height: 220,
+      yFmt: fmtK,
+      series: [{ name: p.name, color: color(p), fill: wash(p), end: p.now.t, points: p.series.map(([t, c, n]) => [t, c, n]) }],
+      tipRows: (s, pt) => [[fmtN(pt[1]), "customers"], [fmtN(pt[2]), "open outages"]],
+    });
+  }
+
+  /* map: equirectangular with cos(lat) correction, both utilities on one canvas */
+  const mapLegend = document.getElementById("map-legend");
+  for (const p of P) {
+    const s = el("span"); const i = el("i"); i.style.background = color(p); i.style.height = "10px"; i.style.width = "10px"; i.style.borderRadius = "50%";
+    s.append(i, document.createTextNode(`${p.name} · ${fmtN(p.points.length)} outages`)); mapLegend.append(s);
+  }
+  function drawMap() {
+    const host = document.getElementById("map");
+    host.replaceChildren();
+    const pts = P.flatMap((p) => p.points.map(([lon, lat, c]) => ({ lon, lat, c, p })));
+    if (!pts.length) return;
+    const lons = pts.map((d) => d.lon), lats = pts.map((d) => d.lat);
+    const [x0, x1, y0, y1] = [Math.min(...lons), Math.max(...lons), Math.min(...lats), Math.max(...lats)];
+    const k = Math.cos((y0 + y1) / 2 * Math.PI / 180);
+    const W = Math.max(host.clientWidth, 300);
+    const pad = 16;
+    const H = Math.min(Math.max((y1 - y0) / ((x1 - x0) * k) * (W - 2 * pad) + 2 * pad, 320), 900);
+    const s = Math.min((W - 2 * pad) / ((x1 - x0) * k), (H - 2 * pad) / (y1 - y0));
+    const ox = (W - (x1 - x0) * k * s) / 2, oy = (H - (y1 - y0) * s) / 2;
+    const X = (lon) => ox + (lon - x0) * k * s, Y = (lat) => oy + (y1 - lat) * s;
+    const maxC = Math.max(...pts.map((d) => d.c));
+    const R = (c) => 2 + Math.sqrt(c / maxC) * Math.min(22, W / 40);
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Map of open outages sized by customers affected" });
+    const bg = css("--bg");
+    // biggest first so small outages stay visible on top
+    const sorted = [...pts].sort((a, b) => b.c - a.c);
+    for (const d of sorted) {
+      d.x = X(d.lon); d.y = Y(d.lat);
+      svg.append(svgEl("circle", { cx: d.x, cy: d.y, r: R(d.c), fill: css(`--${d.p.key}`), "fill-opacity": 0.55, stroke: bg, "stroke-width": 0.8 }));
+    }
+    const ring = svgEl("circle", { r: 0, fill: "none", stroke: css("--ink"), "stroke-width": 1.5, visibility: "hidden" });
+    svg.append(ring);
+    host.append(svg);
+    const tip = el("div", { class: "tip", hidden: "" });
+    host.append(tip);
+    svg.addEventListener("pointermove", (ev) => {
+      const r = svg.getBoundingClientRect();
+      const px = (ev.clientX - r.left) / r.width * W, py = (ev.clientY - r.top) / r.height * H;
+      let best = null, bd = Infinity;
+      for (const d of pts) {
+        const dd = (d.x - px) ** 2 + (d.y - py) ** 2 - R(d.c) ** 2;
+        if (dd < bd) { bd = dd; best = d; }
+      }
+      if (!best || bd > 24 ** 2) { tip.hidden = true; ring.setAttribute("visibility", "hidden"); return; }
+      ring.setAttribute("cx", best.x); ring.setAttribute("cy", best.y); ring.setAttribute("r", R(best.c) + 2);
+      ring.setAttribute("visibility", "visible");
+      const row = el("div", { class: "row" });
+      const key = el("i"); key.style.background = color(best.p);
+      row.append(key, el("b", {}, fmtN(best.c)), el("span", {}, "customers"));
+      tip.replaceChildren(el("div", { class: "t" }, `${best.p.name} · ${best.lat.toFixed(3)}, ${best.lon.toFixed(3)}`), row);
+      tip.hidden = false;
+      const sc = r.width / W;
+      const left = best.x * sc, top = best.y * sc;
+      tip.style.left = left + tip.offsetWidth + 20 > host.clientWidth ? `${left - tip.offsetWidth - 14}px` : `${left + 14}px`;
+      tip.style.top = `${Math.max(0, top - 20)}px`;
+    });
+    svg.addEventListener("pointerleave", () => { tip.hidden = true; ring.setAttribute("visibility", "hidden"); });
+  }
+  drawMap();
+  onResize(drawMap);
+
+  /* bar lists */
+  function barList(title, p, rows, valueOf, labelOf) {
+    const box = el("div");
+    box.append(el("h3", {}, title));
+    const list = el("div", { class: "bars" });
+    const max = Math.max(...rows.map(valueOf), 1);
+    for (const r of rows) {
+      const row = el("div", { class: "bar-row" });
+      row.append(el("div", { class: "label", title: r[0] }, r[0]));
+      const track = el("div", { class: "bar-track" });
+      const bar = el("div", { class: "bar", title: `${r[0]}: ${labelOf(r)}` });
+      bar.style.width = `calc((100% - 9ch) * ${valueOf(r) / max})`;
+      bar.style.background = color(p);
+      track.append(bar, el("span", { class: "bar-val" }, labelOf(r)));
+      row.append(track);
+      list.append(row);
+    }
+    box.append(list);
+    return box;
+  }
+  const bd = document.getElementById("breakdowns");
+  for (const p of P) {
+    bd.append(barList(`${p.name}: customers by repair status`, p, p.status, (r) => r[2],
+      (r) => `${fmtK(r[2])} · ${fmtN(r[1])}`));
+    bd.append(barList(`${p.name}: top areas`, p, p.areas.slice(0, 10), (r) => r[2],
+      (r) => `${fmtK(r[2])} · ${fmtN(r[1])}`));
+  }
+
+  const du = document.getElementById("durations");
+  for (const p of P) {
+    const { bins, counts } = p.durations;
+    const rows = bins.map((lo, i) => [i === bins.length - 1 ? `${lo}+ h` : `${lo}–${bins[i + 1]} h`, counts[i]]);
+    du.append(barList(`${p.name} · ${fmtN(p.restored)} restored`, p, rows, (r) => r[1], (r) => fmtN(r[1])));
+  }
+
+  /* largest outages table */
+  const lt = document.getElementById("largest");
+  const lh = el("tr");
+  for (const [h, n] of [["Utility"], ["Outage"], ["Area"], ["Customers", 1], ["Status"], ["Cause"], ["Started"], ["Est. restore"]]) lh.append(el("th", n ? { class: "n" } : {}, h));
+  lt.append(head(lh));
+  const lb = el("tbody");
+  const all = P.flatMap((p) => p.largest.map((o) => ({ ...o, p }))).sort((a, b) => b.customers - a.customers).slice(0, 12);
+  for (const o of all) {
+    const tr = el("tr");
+    const who = el("td"); const w = el("span", { class: "who" }); const sw = el("span", { class: "swatch" });
+    sw.style.background = color(o.p); sw.style.width = "10px"; sw.style.height = "10px";
+    w.append(sw, document.createTextNode(o.p.key.toUpperCase())); who.append(w);
+    tr.append(who, el("td", { class: "mono" }, o.id), el("td", {}, o.area || "–"), el("td", { class: "n" }, fmtN(o.customers)),
+      el("td", {}, o.status || "Not dispatched"), el("td", {}, o.cause || "–"),
+      el("td", {}, o.start ? fmtT(o.start) : "–"), el("td", {}, o.etr ? fmtT(o.etr) : "–"));
+    lb.append(tr);
+  }
+  lt.append(lb);
+
+  /* data quality */
+  const qt = document.getElementById("quality");
+  const qh = el("tr");
+  for (const [h, n] of [["Utility"], ["Polls", 1], ["Failed", 1], ["Stale copies", 1], ["Distinct bodies", 1], ["Raw", 1], ["Stored", 1], ["Ratio", 1]]) qh.append(el("th", n ? { class: "n" } : {}, h));
+  qt.append(head(qh));
+  const qb = el("tbody");
+  for (const p of P) {
+    const q = p.quality;
+    const tr = el("tr");
+    tr.append(el("td", {}, p.name), el("td", { class: "n" }, fmtN(q.polls)), el("td", { class: "n" }, fmtN(q.failed)),
+      el("td", { class: "n" }, fmtN(q.stale)), el("td", { class: "n" }, fmtN(q.bodies)),
+      el("td", { class: "n" }, bytes(q.raw_bytes)), el("td", { class: "n" }, bytes(q.stored_bytes)),
+      el("td", { class: "n" }, `${(q.raw_bytes / q.stored_bytes).toFixed(0)}×`));
+    qb.append(tr);
+  }
+  qt.append(qb);
+
+  /* hourly table: the chart data without hovering */
+  const ht = document.getElementById("hourly");
+  const hh = el("tr"); hh.append(el("th", {}, "Time (PT)"));
+  for (const p of P) { hh.append(el("th", { class: "n" }, `${p.key.toUpperCase()} customers`), el("th", { class: "n" }, `${p.key.toUpperCase()} outages`)); }
+  ht.append(head(hh));
+  const hb = el("tbody");
+  const lastT = Math.max(...P.map((p) => p.now.t));
+  for (let t = Math.ceil(firstT / 3600) * 3600; t <= lastT; t += 3600) {
+    const tr = el("tr"); tr.append(el("td", {}, fmtT(t)));
+    for (const p of P) {
+      const pt = at(p.series, t);
+      tr.append(el("td", { class: "n" }, pt ? fmtN(pt[1]) : "–"), el("td", { class: "n" }, pt ? fmtN(pt[2]) : "–"));
+    }
+    hb.append(tr);
+  }
+  ht.append(hb);
+
+  // charts measured before their siblings existed; redraw once the grid has settled
+  requestAnimationFrame(() => redraws.forEach((f) => f()));
+
+  document.getElementById("footer").textContent =
+    `Sources: ${P.map((p) => p.name).join(", ")} public outage map feeds. Customer counts are as the utilities report them. Generated ${fmtT(gen)} PT by aislop/power_outages/report.py.`;
+})();
+</script>

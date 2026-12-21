@@ -15,9 +15,13 @@ Each data dir holds `outages.sqlite` and `graphs/*.png`.
 - `outages.py dump pse|scl [snapshot_id]` – print a stored raw body (latest by default)
 - `outages.py rebuild [pse|scl ...]` – wipe the parsed tables and reparse every raw body
 - `graph.py [pse|scl ...] [--hours N]` – render PNGs
+- `report.py [--out FILE]` – fill `report_template.html` into a self-contained
+  `report.html` (default `/mnt/data/erin/power_outages/report.html`) with
+  interactive SVG charts; it is also valid as a Claude Artifact page
 
-Both are `uv run --script` files pinned to Debian's `/usr/bin/python3.14`
-(stdlib `compression.zstd`; nix python can't load the numpy wheels).
+All are `uv run --script` files pinned to Debian's `/usr/bin/python3.14`
+(stdlib `compression.zstd`; nix python can't load the numpy wheels). Only
+`graph.py` has dependencies; `analysis.py` holds the replay shared by `graph.py` and `report.py`.
 Override the data root with `POWER_OUTAGES_DIR`.
 
 ## Adding a provider
