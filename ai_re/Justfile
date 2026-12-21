@@ -6,6 +6,7 @@
 #
 #   just test                      everything
 #   just test-eval                 fast: every target evaluates (no building) + coverage guards
+#   just slow-test                 slow builds/artifact checks (dmc12 kernel debs, nix/ hosts); -k to select
 #   just test-uboot -k as7772      pytest arguments pass through
 #   just nix_args="--max-jobs 2" test-systems
 #   just jobs=3 test-packages      three targets at a time
@@ -28,9 +29,9 @@ set positional-arguments
 default:
     @just --list
 
-# everything: evaluation, U-Boot, packages, systems, git-flake (deploy) builds, VM tests, tools
+# everything except slow tests: evaluation, U-Boot, packages, systems, git-flake (deploy) builds, VM tests, tools
 test *args:
-    @tests/run-pytest.sh "{{jobs}}" tests tools/tests "$@"
+    @tests/run-pytest.sh "{{jobs}}" tests tools/tests -m "not slow" "$@"
 
 # every target evaluates to a derivation, plus the coverage guards; builds nothing
 test-eval *args:
@@ -55,6 +56,10 @@ test-deploy *args:
 # NixOS VM tests of the SONiC stack (kvm; slow unless cached)
 test-vm *args:
     @tests/run-pytest.sh "{{jobs}}" tests -m vm "$@"
+
+# slow builds and artifact checks (dmc12 kernel debs, nix/ host toplevels); select with -k, e.g. -k dmc12 or -k host
+slow-test *args:
+    @tests/run-pytest.sh "{{jobs}}" tests -m slow "$@"
 
 # unit tests of tools/ (ai-re-images) and lab-power (rust/lab-power: fmt, clippy and its tests run in its nix build)
 test-tools *args:

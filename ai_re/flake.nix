@@ -263,6 +263,10 @@
             file
             ripgrep
           ] ++ lib.optionals stdenv.hostPlatform.isLinux [
+            # Debian kernel package artifact tests (tests/test_slow_builds.py):
+            # dpkg-deb to inspect dmc12-kernel-debs; modinfo for module metadata.
+            dpkg
+            kmod
             atftp # TFTP client/server for read-only CFE firmware acquisition
           ] ++ [
             # CS8210-32X SSD acquisition and read-only ext filesystem analysis.

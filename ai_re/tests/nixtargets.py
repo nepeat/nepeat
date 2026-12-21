@@ -364,6 +364,7 @@ PACKAGE_DIRS: dict[str, list[tuple]] = {
     "kernel-rust": [("target", r"^extra:kernel-rust\.dmc12-cpld-reset-qemu-test$")],
     "dmc12-firmware": [("target", r"^git:packages\.aarch64-linux\.dmc12-firmware$"), ("closure", _DMC12, r"-dmc12-firmware")],
     "dmc12-images": [("target", r"^git:packages\.x86_64-linux\.dmc12-netboot$")],
+    "dmc12-kernel-debs": [("target", r"^git:packages\.x86_64-linux\.dmc12-kernel-debs$")],
     "linux-iproc": [("target", r"^git:packages\.x86_64-linux\.az3048up-kernel$")],
     "az3048up-images": [("target", r"^git:packages\.x86_64-linux\.az3048up-netboot$")],
     "dmc12-metrics": [("target", r"^path:dmc12-metrics-test$"), ("closure", _DMC12, r"-dmc12-metrics")],
