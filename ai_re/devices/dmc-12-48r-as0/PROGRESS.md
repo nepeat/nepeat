@@ -2,8 +2,9 @@
 
 ## Status
 - **Debian unit (2026-12-20):** U-Boot 2026.10 from SPI IPXE 0 at 115200 8N1
-  boots Debian 13 and Linux `7.3.9-dmc12.1` using `/boot/boot.scr` on
-  `scsi0:1`. Choose 7.3.9 on serial for fallback (its UFW IPv6 rules fail).
+  booted Debian 13 and `7.3.9-dmc12.2` in a verified one-shot trial via
+  `/boot/boot.scr` on `scsi0:1`. The next reboot defaults to the pinned
+  `7.3.9-dmc12.1`. Avoid the older 7.3.9 fallback for IPv6 (UFW fails).
   The factory prompt was readable at 9600 despite reporting `baudrate=115200`.
 - **u01 (2026-11-15): stage3 → our U-Boot 2026.10 from SPI → standard boot (`bootflow scan`) →
   nixpkgs extlinux on sda1 → NixOS root sda2**; login ≈ 38 s, soak 3/3. Disk: `dmc12-disk-image`
@@ -176,6 +177,25 @@ Phase 1
 
 ## Log (newest first)
 
+### 2026-12-20: live .2 trial on the Debian unit
+
+- Installed only the versioned image and headers after pinning .1. The
+  tracking packages and APT feed stayed on .1. Fallback image, initrd,
+  DTB and boot script checksums were unchanged. No promotion.
+- Serial showed CPLD reset after the SP805 shutdown warning, U-Boot
+  clearing the request and arming the watchdog, then Linux booting .2.
+  The verifier confirmed the IPv4 gateway and sshd at +41.55 s. The
+  request sector was idle and CPLD register 0x28 was zero. No forced expiry.
+- SSH worked over both families. UFW loaded both IPv6 matches. Loopback,
+  IPv6 gateway, external IPv6 and IPv4 gateway each passed 3/3. All 48
+  CP210x ports enumerated. Fan control, three temperature sensors and
+  both MTD block devices returned. A C module built natively against .2.
+- OpenIPMI started. DHCP and TFTP still failed as on .1. systemd logged
+  a bpf-restrict-fs object load failure. Chrony corrected the 1209 s RTC
+  offset at +130 s. The hardware clock itself remained fast.
+- Local evidence under `~/Documents/Codex/dmc12-recovery-2026-12-20/kernel-7.3.9-dmc12.2/live/`:
+  `serial.txt` (SHA256 prefix 090c2b6385a52da3), `live-checks.txt` (78b613bbcbc7922f).
+
 ### 2026-12-20: Debian arm64 module audit
 
 - The deployed `7.3.9-dmc12.1` covered 216 of Debian 7.3.9-1's 4,487 loadable
@@ -190,11 +210,10 @@ Phase 1
   On QEMU Cortex-A57, 48 modules loaded, Landlock and BPF both appeared
   after fixing LSM quoting, and loopback passed 3/3 with trixie's UFW
   before6 rules and input policy DROP.
-- Candidate only. No publication or physical boot. The image package
+- The image package
   uses about 347 MiB installed. Modules lack individual signatures, as
   on .1, and QEMU logged an unsigned-module taint. GCC warned about an
-  uninitialized read in the unrelated Myricom driver. Verify storage,
-  boot menu, watchdog/reset, al_eth and 48 ports on serial before rollout.
+  uninitialized read in the unrelated Myricom driver.
 
 ### 2026-12-20: Debian kernel upgrades
 
@@ -207,7 +226,7 @@ Phase 1
   `7.3.9-dmc12.1` release so the original remains selectable. The first
   APT simulation with only a package revision change would have replaced
   the original files in place.
-- The deployed trial helper 1.0.1 has no pin. Its menu generator selected
+- The initial trial helper 1.0.1 setup had no pin. Its menu generator selected
   7.3.10 over 7.3.9 in scratch tests, skipped a release without its DTB,
   honored a pin and fell back after initrd removal.
 - [APT metapackages](../../nix/packages/dmc12-kernel-debs/README.md)
