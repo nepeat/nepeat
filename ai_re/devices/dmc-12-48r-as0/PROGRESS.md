@@ -1,6 +1,9 @@
 # DMC-12-48R-AS0 serial console server
 
 ## Status
+- **Debian unit (2026-12-20):** U-Boot 2026.10 from SPI IPXE 0 at 115200 8N1
+  boots Debian 13 and Linux 7.3.9 using `/boot/boot.scr` on `scsi0:1`.
+  The factory prompt was readable at 9600 despite reporting `baudrate=115200`.
 - **u01 (2026-11-15): stage3 → our U-Boot 2026.10 from SPI → standard boot (`bootflow scan`) →
   nixpkgs extlinux on sda1 → NixOS root sda2**; login ≈ 38 s, soak 3/3. Disk: `dmc12-disk-image`
   (`hardware.dmc12.bootLoader = "standard"`, installed with `reimage.py`).
@@ -171,6 +174,26 @@ Phase 1
   net_device/NAPI/skb/ethtool APIs); the hardware layer has none.
 
 ## Log (newest first)
+
+### 2026-12-20: Debian boot from SPI
+
+- The default bootflow scan skipped Debian's GPT root. A RAM boot with
+  `bootflow scan -lb scsi0:1` reached Linux. The SPI build now tries that
+  partition after the default scan returns.
+- Both SPI chips were backed up. The factory loader accepted the new IPXE 0
+  object, and readback matched the expected image and boot selector.
+- After reset, the SPI build found the boot script and reached Linux 7.3.9.
+  All 48 USB serial ports enumerated, the gateway answered, and SSH came up.
+  The CPLD watchdog was disarmed on the normal boot. Linux emitted
+  `watchdog0: watchdog did not stop!` during shutdown and reached the boot ROM
+  afterward.
+- The rebuilt image and headers installed on Debian. The rebuilt image booted
+  from SPI and the installed headers compiled a minimal external arm64 C module.
+  The optional `linux-libc-dev` stayed staged to preserve Debian's UAPI headers.
+  UFW still reported IPv6 errors in `before6.rules` on both 7.3.9 builds.
+- The [firmware pin](../../nix/packages/dmc12-firmware/default.nix) identifies
+  the tested cross build. The factory environment was left alone. Keep serial
+  access for recovery. No forced watchdog expiry was tested on this image.
 - 2026-11-16 14:05: **p01 runs our U-Boot from SPI.** Forge 41a06a5 (lock c337363) deployed by comin, one reboot
   for the DT windows (status: factory, IPXE 0/1 blank, pins match, disk `both`), `dmc12-firmware install` (owner)
   -> IPXE 0, reboot -> `running: our U-Boot`, proof recorded 14:03. Next, owner's call: `bootLoader = "standard"`.

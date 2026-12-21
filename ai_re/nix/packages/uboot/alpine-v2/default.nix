@@ -28,6 +28,9 @@ let
   # Kconfig of dmc12-selfinit on top of alpine_v2_dmc12_defconfig.
   selfinitConfig = ''
     CONFIG_LOCALVERSION="-dmc12-selfinit"
+    # Debian's GPT root partition may be skipped by the default partition scan.
+    # Successful boot does not return, so try its boot script if the scan returns.
+    CONFIG_BOOTCOMMAND="bootflow scan -lb; bootflow scan -lb scsi0:1"
     CONFIG_PCIE_ALPINE_V2=y
     CONFIG_CMD_ALPINE_V2_PCIE=y
     CONFIG_ALPINE_V2_MUIO_INIT=y

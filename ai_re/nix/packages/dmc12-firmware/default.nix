@@ -4,9 +4,9 @@
 #   nix run --refresh 'github:nepeat/nepeat?dir=ai_re#dmc12-firmware' -- status
 # works on any DMC-12. The tool still needs the firmware windows in the running DT (the board module).
 { pkgs, lib ? pkgs.lib, bootLoader ? "auto",
-  # uboot-dmc12-stage3app with the reproducible CC_VERSION_STRING: identical from x86 cross and
-  # native aarch64 builds (proven 2026-11-16, booted on u01). Earlier: 94f29fd0 (cross only).
-  ubootSha256 ? "d3df4b8088c116d0530dccfe4f3d7926535953d0cafae326030d6fa64cfb5c75" }:
+  # uboot-dmc12-stage3app with the scsi0:1 fallback. The x86 cross build booted
+  # the Debian unit from IPXE 0 on 2026-12-20. Native builds must match it.
+  ubootSha256 ? "a92a49ba7d02d6253cc910945e5d64b1672b4225fc4f98aac066459371fb76d9" }:
 let
   bp = pkgs.buildPackages;
   uboots = import ../uboot { pkgs = bp; };

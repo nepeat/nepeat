@@ -227,6 +227,7 @@ let
               SPI_FLASH_WRITE_WINDOW_JEDEC=0xc22538 SPI_FLASH_WRITE_WINDOW_CHIP_SIZE=0x1000000 \
               ENV_ADDR=0x0 \
               CMD_EXT4=y CMD_LOADB=y CMD_WGET=y CMD_I2C=y CMD_PCI=y BOOTMETH_EXTLINUX=y \
+              'BOOTCOMMAND="bootflow scan -lb; bootflow scan -lb scsi0:1"' \
               'LOCALVERSION="-dmc12-selfinit"' PCIE_ALPINE_V2=y CMD_ALPINE_V2_PCIE=y PCI_INIT_R=y \
               ALPINE_V2_MUIO_INIT=y ALPINE_V2_GPIO_INIT=y ALPINE_V2_CCU_IO_COHERENCY=y CMD_ALPINE_V2=y \
               DESIGNWARE_SPI=y DM_SPI_FLASH=y SPI_FLASH_MACRONIX=y CMD_SF=y \
