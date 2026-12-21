@@ -20,7 +20,10 @@ let
     # consumers alias the SONiC spelling instead of us forking libnl.
     libnl-sonic = pkgs.libnl;
     nhIdAlias = "-Drtnl_route_get_nh_id=rtnl_route_get_nhid -Drtnl_route_set_nh_id=rtnl_route_set_nhid";
-    swss-common = pkgs.callPackage ./swss-common { sonic = self; };
+    # SONiC expects libyang 3.x; nixpkgs-unstable's 6.x breaks swss-common and
+    # SONiC's libyang-python bindings.
+    libyang = pkgs.callPackage ./libyang { };
+    swss-common = pkgs.callPackage ./swss-common { sonic = self; inherit libyang; };
     sairedis = pkgs.callPackage ./sairedis { sonic = self; };
     # libteam 1.31 + SONiC's teamd patches (nixpkgs has no libteam).
     libteam = pkgs.callPackage ./libteam { sonic = self; };
@@ -31,7 +34,7 @@ let
     sairedis-openbcm = libsai: pkgs.callPackage ./sairedis { sonic = self; inherit libsai; };
     # Python side: sonic-py-common, sonic-cfggen, YANG models + validator,
     # sonic-utilities (show/config). See ./python/default.nix.
-    python = pkgs.callPackage ./python { sonic = self; };
+    python = pkgs.callPackage ./python { sonic = self; inherit libyang; };
     routing = import ./routing { inherit pkgs; sonic = self; };   # FRR + bgpcfgd (./routing/default.nix)
     platform = pkgs.callPackage ./platform { sonic = self; };      # pmon daemons, platform CLI, LLDP (./platform/default.nix)
     metrics = pkgs.callPackage ./metrics { };                      # sonic_* textfile producer (./metrics/default.nix)

@@ -153,7 +153,7 @@ let
     install -D ${pkgs.ndisc6}/bin/ndisc6 $out/bin/ndisc6
     remove-references-to -t ${pkgs.ndisc6} $out/bin/ndisc6
   '';
-  daemonPath = with pkgs; [ iproute2 bridge-utils iptables conntrack-tools ndisc6 procps
+  daemonPath = with pkgs; [ iproute2 iptables conntrack-tools ndisc6 procps
     coreutils gnugrep gnused kmod util-linux sonic.libteam ];
   # syncd -> {portsyncd, orchagent} -> managers: a stop/crash of the upstream
   # unit stops the downstream ones (BindsTo), and they come back with it

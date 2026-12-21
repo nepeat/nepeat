@@ -1,6 +1,8 @@
 # kernel-rust-ppc64be: Rust kernel modules on 64-bit big-endian PowerPC
 
 State of 2026-11-23: Linux 7.3.4, nixpkgs rustc 1.99.1 (LLVM 23.1.3), bindgen
+(series rebased to 7.3.9 on 2026-12-20; the patches apply cleanly, the proof
+below was on 7.3.4)
 0.72.1 (libclang 21), GCC 16.2.0, binutils 2.46. Upstream 7.3 has Rust for ppc32
 and ppc64le only (`arch/powerpc/Kconfig:288-289`). This directory carries the
 big-endian enablement ahead of upstream, written to be sendable, plus its proof.

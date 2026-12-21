@@ -1,5 +1,5 @@
 # Rust in the kernel on 64-bit big-endian PowerPC: a patch series against
-# Linux 7.3.6 (upstream has Rust for ppc32 and ppc64le only) and the config a
+# Linux 7.3.9 (upstream has Rust for ppc32 and ppc64le only) and the config a
 # kernel recipe adds. Platform-generic: every ppc64 BE board's kernel recipe
 # takes it (linux-qoriq-t2080: `rust = true`). README.md: what, why, proof.
 #   import ./kernel-rust-ppc64be { inherit lib; }
@@ -27,7 +27,7 @@ let
     { file = "0005-powerpc-Enable-Rust-for-big-endian-ppc64-ELFv2.patch"; scope = "ppc64-be"; }
     { file = "0006-rust-bindings-add-linux-hwmon.h.patch"; scope = "rust"; }
   ];
-  version = "7.3.6";
+  version = "7.3.9";
   onDisk = builtins.attrNames (lib.filterAttrs (n: _: lib.hasSuffix ".patch" n) (builtins.readDir ./patches));
   listed = map (p: p.file) series;
 in
