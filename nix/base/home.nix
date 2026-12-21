@@ -45,6 +45,20 @@
   programs.htop.enable = true;
   programs.htop.settings.show_program_path = true;
 
+  # Tmux; non_nix_home.nix layers the ssh-agent socket handling on top.
+  programs.tmux = {
+    enable = true;
+    # Click/tap to focus panes, drag borders to resize, wheel/swipe to scroll.
+    mouse = true;
+    # HM's 500ms default makes Esc lag in editors, worse over ssh.
+    escapeTime = 10;
+    historyLimit = 50000;
+    # Lets editors notice focus changes (vim autoread etc.).
+    focusEvents = true;
+    # Size windows per viewing client, so a phone attach doesn't shrink the laptop's.
+    aggressiveResize = true;
+  };
+
   home.sessionVariables = lib.optionalAttrs (config.home.username != "byteide") (
     let vault = pkgs.callPackage ../package/vault { }; in {
       VAULT_ADDR = vault.address;
@@ -148,7 +162,6 @@
     git-lfs
     p7zip
     protobuf
-    tmux
     just
     pre-commit
     devenv
