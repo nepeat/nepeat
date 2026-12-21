@@ -11,6 +11,9 @@ let
     inherit (pins.${name}) owner repo rev hash;
     fetchSubmodules = pins.${name}.fetchSubmodules or false;
   };
+  # SONiC expects libyang 3.x; nixpkgs-unstable's 6.x breaks swss-common and
+  # SONiC's libyang-python bindings.
+  libyang = pkgs.callPackage ./libyang.nix { };
   self = {
     sources = lib.mapAttrs (name: _: fetch name) pins;
     version = name: "0-${lib.substring 0 7 pins.${name}.rev}";
@@ -20,9 +23,7 @@ let
     # consumers alias the SONiC spelling instead of us forking libnl.
     libnl-sonic = pkgs.libnl;
     nhIdAlias = "-Drtnl_route_get_nh_id=rtnl_route_get_nhid -Drtnl_route_set_nh_id=rtnl_route_set_nhid";
-    # SONiC expects libyang 3.x; nixpkgs-unstable's 6.x breaks swss-common and
-    # SONiC's libyang-python bindings.
-    libyang = pkgs.callPackage ./libyang { };
+    inherit libyang;
     swss-common = pkgs.callPackage ./swss-common { sonic = self; inherit libyang; };
     sairedis = pkgs.callPackage ./sairedis { sonic = self; };
     # libteam 1.31 + SONiC's teamd patches (nixpkgs has no libteam).
