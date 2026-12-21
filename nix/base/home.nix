@@ -57,13 +57,28 @@
     focusEvents = true;
     # Size windows per viewing client, so a phone attach doesn't shrink the laptop's.
     aggressiveResize = true;
+    terminal = "tmux-256color";
+    extraConfig = ''
+      # Assume the outer terminal does truecolor and OSC 52, so copies
+      # (mouse selections included) reach the local clipboard over ssh.
+      set -as terminal-features ",*:RGB,*:clipboard"
+      set -g set-clipboard on
+
+      # Splits open in the current pane's directory.
+      bind '"' split-window -v -c "#{pane_current_path}"
+      bind % split-window -h -c "#{pane_current_path}"
+    '';
   };
 
-  home.sessionVariables = lib.optionalAttrs (config.home.username != "byteide") (
-    let vault = pkgs.callPackage ../package/vault { }; in {
-      VAULT_ADDR = vault.address;
-      VAULT_CACERT = "${vault.caBundle}";
-    });
+  home.sessionVariables = lib.mkMerge [
+    # macOS's own terminfo lacks tmux-256color; let system tools find nix's.
+    (lib.mkIf pkgs.stdenv.hostPlatform.isDarwin { TERMINFO_DIRS = "${pkgs.ncurses}/share/terminfo:"; })
+    (lib.optionalAttrs (config.home.username != "byteide") (
+      let vault = pkgs.callPackage ../package/vault { }; in {
+        VAULT_ADDR = vault.address;
+        VAULT_CACERT = "${vault.caBundle}";
+      }))
+  ];
 
   home.packages = with pkgs; [
     # Some basics
