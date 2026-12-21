@@ -1,4 +1,5 @@
 <title>Puget Sound Outage Report</title>
+<meta name="claude:search" content="A storm outage report for Puget Sound Energy and Seattle City Light. It shows how many customers are without power, how fast each utility is restoring them, a map of open outages, repair status, hardest-hit areas and restore times, with hover readouts on the charts. Also known as a power outage tracker or dashboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:wght@400;600&display=swap">
@@ -731,6 +732,6 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   requestAnimationFrame(() => redraws.forEach((f) => f()));
 
   document.getElementById("footer").textContent =
-    `Sources: ${P.map((p) => p.name).join(", ")} public outage map feeds. Customer counts are as the utilities report them. Generated ${fmtT(gen)} PT by aislop/power_outages/report.py.`;
+    `Sources: ${P.map((p) => p.name).join(", ")} public outage map feeds. Customer counts are as the utilities report them. Generated ${fmtT(gen)} PT.`;
 })();
 </script>
