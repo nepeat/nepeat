@@ -2,9 +2,9 @@
 
 ## Status
 - **Debian unit (2026-12-20):** U-Boot 2026.10 from SPI IPXE 0 at 115200 8N1
-  booted Debian 13 and `7.3.9-dmc12.2` in a verified one-shot trial via
-  `/boot/boot.scr` on `scsi0:1`. The next reboot defaults to the pinned
-  `7.3.9-dmc12.1`. Avoid the older 7.3.9 fallback for IPv6 (UFW fails).
+  boots Debian 13 via `/boot/boot.scr` on `scsi0:1`. The verified
+  `7.3.9-dmc12.2` is pinned as default. Select `7.3.9-dmc12.1` for
+  fallback on serial. Avoid the older 7.3.9 for IPv6 (UFW fails).
   The factory prompt was readable at 9600 despite reporting `baudrate=115200`.
 - **u01 (2026-11-15): stage3 → our U-Boot 2026.10 from SPI → standard boot (`bootflow scan`) →
   nixpkgs extlinux on sda1 → NixOS root sda2**; login ≈ 38 s, soak 3/3. Disk: `dmc12-disk-image`
@@ -181,7 +181,10 @@ Phase 1
 
 - Installed only the versioned image and headers after pinning .1. The
   tracking packages and APT feed stayed on .1. Fallback image, initrd,
-  DTB and boot script checksums were unchanged. No promotion.
+  DTB and boot script checksums were unchanged.
+- After the successful trial, `dmc12-trial-boot promote` pinned .2.
+  Verified the saved pin, menu default, .1 fallback and idle request.
+  No second reboot. The pin overrides automatic newest-kernel selection.
 - Serial showed CPLD reset after the SP805 shutdown warning, U-Boot
   clearing the request and arming the watchdog, then Linux booting .2.
   The verifier confirmed the IPv4 gateway and sshd at +41.55 s. The
