@@ -100,6 +100,11 @@ mkdir -p ~/.config/power_outages
 echo "pse INC1135522864" >> ~/.config/power_outages/watch
 ```
 
+Add `critical` as a third word (`pse INC… critical`) to send every change at
+Pushover emergency priority, repeating each minute for up to an hour until
+acknowledged; critical outages also alert on customer count and cause changes.
+`notify.py test` sends one normal and one emergency test alert.
+
 Alerts: "Now watching" on the first poll, then new or changed restore estimates,
 status changes, "Back out", and "Restored" once the outage has been off the
 map for 30 minutes (so feed flaps don't fire it). Keys come from

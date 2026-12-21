@@ -1,5 +1,7 @@
 { config, pkgs, lib, isStandalone, ... }:
 let
+  vault = pkgs.callPackage ../package/vault { };
+
   # `pushover` sends one notification; every script can call it.
   pushover = pkgs.writeShellApplication {
     name = "pushover";
@@ -17,7 +19,14 @@ let
       pushover
       (openbao.override { withUi = false; })
     ];
-    text = builtins.readFile ./pushover/setup-pushover-config.sh;
+    # pin the cluster address and certs like agent-provider-key does, so a stale
+    # VAULT_ADDR/BAO_ADDR in the login environment can't send it to the old proxy
+    text = ''
+      export VAULT_ADDR="''${PUSHOVER_VAULT_ADDR:-${vault.address}}"
+      export BAO_ADDR="$VAULT_ADDR"
+      export VAULT_CACERT="${vault.caBundle}" BAO_CACERT="${vault.caBundle}"
+      export VAULT_CLIENT_TIMEOUT=10s
+    '' + builtins.readFile ./pushover/setup-pushover-config.sh;
   };
 
   pushoverHomeConfig = {

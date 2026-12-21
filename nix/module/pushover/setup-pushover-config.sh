@@ -20,6 +20,7 @@ Options:
 Environment:
   PUSHOVER_USER_KEY, PUSHOVER_APP_TOKEN  Skip Vault and the prompts
   PUSHOVER_CONFIG_FILE                   Config path (default: ~/.config/pushover/env)
+  PUSHOVER_VAULT_ADDR                    Vault address (default: the cluster in nix/package/vault)
 EOF
 }
 
@@ -64,7 +65,7 @@ case "$mode" in
         tmp="$(umask 077; mktemp "${XDG_RUNTIME_DIR:-/tmp}/pushover.XXXXXX")"
         trap 'rm -f "$tmp"' EXIT
         jq -n --arg u "$user" --arg t "$token" '{"user-key": $u, "app-token": $t}' > "$tmp"
-        echo "Saving keys to Vault ($VAULT_MOUNT/$VAULT_PATH)..."
+        echo "Saving keys to Vault ($VAULT_ADDR, $VAULT_MOUNT/$VAULT_PATH)..."
         if ! bao kv put -mount="$VAULT_MOUNT" "$VAULT_PATH" "@$tmp" > /dev/null; then
             echo "error: could not write to Vault. Log in first ('bao login') or use --local." >&2
             exit 1
@@ -77,7 +78,7 @@ case "$mode" in
     vault)
         user="${PUSHOVER_USER_KEY:-}" token="${PUSHOVER_APP_TOKEN:-}"
         if [ -z "$user" ] || [ -z "$token" ]; then
-            echo "Fetching Pushover keys from Vault ($VAULT_MOUNT/$VAULT_PATH)..."
+            echo "Fetching Pushover keys from Vault ($VAULT_ADDR, $VAULT_MOUNT/$VAULT_PATH)..."
             if ! user="$(bao kv get -mount="$VAULT_MOUNT" -field=user-key "$VAULT_PATH")" \
                 || ! token="$(bao kv get -mount="$VAULT_MOUNT" -field=app-token "$VAULT_PATH")"; then
                 echo "error: could not read the keys from Vault." >&2
