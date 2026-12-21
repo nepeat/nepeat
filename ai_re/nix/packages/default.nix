@@ -28,6 +28,8 @@ in {
   # the same u-boot.bin wrapped as an al-boot stage3 application (not flashed).
   uboot-dmc12-selfinit = ubootsAlpine.dmc12-selfinit;
   uboot-dmc12-stage3app = ubootsAlpine.dmc12-stage3app;
+  # Debian package: boot config + one-shot trial boots for Debian DMC-12s (./dmc12-trial-boot).
+  dmc12-trial-boot-deb = import ./dmc12-trial-boot { inherit pkgs; };
   uboot-alpine-v2-qemu = ubootsAlpine.qemu-virt;     # test fixture build
   uboot-alpine-v2-tests = import ./uboot/alpine-v2/tests.nix { inherit pkgs; alpine = ubootsAlpine; };
 

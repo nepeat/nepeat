@@ -1,0 +1,12 @@
+[Unit]
+Description=DMC-12 trial boot: verify a trial kernel, disarm the CPLD watchdog
+After=network-online.target ssh.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/dmc12-trial-boot verify
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

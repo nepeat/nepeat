@@ -1,0 +1,271 @@
+#!/bin/bash
+# dmc12-trial-boot 1.0.0: boot config + one-shot trial boots for Debian on the Edgecore DMC-12,
+# with the board CPLD's watchdog as the safety net. The Debian port of nix/modules/profiles/trial-boot.
+#
+# Boot chain (our SPI U-Boot, bootflow scan -lb): standard boot scans sda1 only (no GPT bootable
+# flags), finds /boot/boot.scr (script bootmeth; there must be NO /boot/extlinux/extlinux.conf on
+# sda1, or extlinux would win), and the script:
+#   request in LBA 2047 ("TRIALBT1")? -> clear it, arm the CPLD watchdog, sysboot
+#        /boot/dmc12/trial.conf (the trial, once); failure to start -> disarm, fall through
+#   -> sysboot /boot/dmc12/extlinux.conf (the default)
+# In the trial (trialboot=<nonce> on the cmdline) dmc12-trial-boot-verify.service checks the
+# network; pass: disarm, stay up (not the default until 'promote'); fail: reboot -> default.
+#
+#   dmc12-trial-boot setup                      install /boot/boot.scr, write the default config
+#   dmc12-trial-boot update                     rewrite /boot/dmc12/extlinux.conf (kernel hook)
+#   dmc12-trial-boot stage REL [--reboot]       next boot only: REL as a trial
+#   dmc12-trial-boot cancel | status | promote
+#   dmc12-trial-boot wdt-selftest               arm, see the count fall, disarm (no reset)
+#   dmc12-trial-boot kexec REL                  trial REL now via kexec (any boot loader, even
+#                                               the factory one): watchdog armed, same verify
+#   dmc12-trial-boot kexec-uboot [REL]          rehearse the SPI boot path without flashing: kexec
+#                                               into the RAM build of our U-Boot with REL staged
+#   dmc12-trial-boot verify                     (the service)
+set -euo pipefail
+VERSION=1.0.0
+LIB=/usr/lib/dmc12-trial-boot
+CONF=/etc/default/dmc12-trial-boot
+STATE=/var/lib/dmc12-trial-boot
+DTB_REL=amazon/alpine-v2-dmc12.dtb
+ROOT_SPEC= CMDLINE_EXTRA= DEFAULT_KERNEL= TIMEOUT=3 MATCH='*'
+FLAG_DEVICE=/dev/sda FLAG_LBA=2047 CPLD_BUS=4 TRIAL_SECONDS=240 VERIFY_WINDOW=180 VERIFY_HOSTS=
+[ -r "$CONF" ] && . "$CONF"
+ADDR=0x68
+BOOTDIR=/boot/dmc12
+
+die() { echo "dmc12-trial-boot: $*" >&2; logger -t dmc12-trial-boot -- "ERROR: $*" 2>/dev/null || true; exit 1; }
+say() { echo "dmc12-trial-boot: $*"; logger -t dmc12-trial-boot -- "$*" 2>/dev/null || true; }
+need_root() { [ "$(id -u)" = 0 ] || die "run as root"; }
+root_spec() { [ -n "$ROOT_SPEC" ] && echo "$ROOT_SPEC" || echo "PARTUUID=$(findmnt -no PARTUUID /)"; }
+cmdline_base() { echo "root=$(root_spec) rw rootwait console=ttyS0,115200 pci=pcie_bus_perf $CMDLINE_EXTRA"; }
+hist() { mkdir -p "$STATE"; echo "$(date -u +%FT%TZ) $*" >> "$STATE/history"; }
+
+# ---- CPLD watchdog (devices/dmc-12-48r-as0/cpld.md): 0x28 b0 run, 0x29 load/count (1.034 s),
+# 0x2a = 0 reloads the count and clears wdt_fired (b1, forces fans full). At 0: whole-board reset.
+rd() { i2cget -y "$CPLD_BUS" "$ADDR" "$1"; }
+wr() { i2cset -y "$CPLD_BUS" "$ADDR" "$1" "$2"; }
+ticks() { local t=$(( ($1 * 1000 + 1033) / 1034 )); [ "$t" -le 255 ] || t=255; echo "$t"; }
+wdt_arm() { wr 0x29 "$(ticks "$1")" && wr 0x28 1 && wr 0x2a 0 && [ "$(rd 0x28)" = 0x01 ]; }
+wdt_kick() { wr 0x29 "$(ticks "$1")" && wr 0x2a 0; }
+wdt_disarm() { wr 0x28 0 && [ "$(rd 0x28)" = 0x00 ]; }
+cpld_ok() {
+  local v; v=$(rd 0x01) || die "CPLD not readable on i2c-$CPLD_BUS/$ADDR"
+  [ "$v" = 0x88 ] || [ -f "$STATE/selftest-$v" ] || die "CPLD version $v: run 'dmc12-trial-boot wdt-selftest' first"
+}
+
+# ---- request sector -----------------------------------------------------------------------
+check_sector() {
+  [ -b "$FLAG_DEVICE" ] || die "$FLAG_DEVICE is not a block device"
+  local first; first=$(partx -g -o START "$FLAG_DEVICE" | sort -n | head -n1 | tr -d ' ')
+  [ -n "$first" ] && [ "$FLAG_LBA" -lt "$first" ] && [ "$FLAG_LBA" -ge 34 ] || die "LBA $FLAG_LBA is not free space between the GPT and the first partition ($first)"
+  [ "$(findmnt -no SOURCE /)" = "${FLAG_DEVICE}1" ] || die "/ is not ${FLAG_DEVICE}1: U-Boot scans partition 1 only"
+}
+sector_state() {
+  local hex; hex=$(dd if="$FLAG_DEVICE" bs=512 skip="$FLAG_LBA" count=1 iflag=direct status=none | od -An -v -tx1 | tr -d ' \n')
+  if [ "$hex" = "$(printf '%01024d' 0)" ]; then echo idle
+  elif [ "${hex:0:16}" = 545249414c425431 ]; then echo pending
+  else echo foreign; fi
+}
+write_sector() {
+  dd if="$1" of="$FLAG_DEVICE" bs=512 seek="$FLAG_LBA" count=1 conv=notrunc,fsync oflag=direct status=none
+  blockdev --flushbufs "$FLAG_DEVICE" 2>/dev/null || true
+}
+cmdline_nonce() { sed -n 's/.*\btrialboot=\([0-9a-f]*\).*/\1/p' /proc/cmdline; }
+
+# ---- kernels ------------------------------------------------------------------------------
+dtb_of() { local d; for d in "/usr/lib/linux-image-$1" "/boot/dtbs/$1"; do [ -f "$d/$DTB_REL" ] && { echo "$d/$DTB_REL"; return 0; }; done; return 1; }
+kernel_ok() {   # booti: raw Image or Image.gz, not EFI zboot
+  [ "$(od -An -tx1 -N2 "$1" | tr -d ' ')" = 1f8b ] || [ "$(od -An -tx1 -j56 -N4 "$1" | tr -d ' ')" = 41524d64 ]
+}
+bootable() { [ -f "/boot/vmlinuz-$1" ] && [ -f "/boot/initrd.img-$1" ] && dtb_of "$1" >/dev/null && kernel_ok "/boot/vmlinuz-$1"; }
+entry() {   # REL LABEL EXTRA
+  echo "LABEL $2"
+  echo "  MENU LABEL Debian, Linux $1 $2"
+  echo "  LINUX /boot/vmlinuz-$1"
+  echo "  INITRD /boot/initrd.img-$1"
+  echo "  FDT $(dtb_of "$1")"
+  echo "  APPEND $(cmdline_base) $3"
+  echo
+}
+atomic() { sync "$1.tmp"; mv -f "$1.tmp" "$1"; sync "$(dirname "$1")"; }
+
+cmd_update() {
+  need_root; mkdir -p "$BOOTDIR"
+  local v n=0 first="" out=$BOOTDIR/extlinux.conf
+  : > "$out.entries"
+  for v in $(ls /boot/vmlinuz-* 2>/dev/null | sed 's|/boot/vmlinuz-||' | sort -rV); do
+    case "$v" in $MATCH) ;; *) continue ;; esac
+    bootable "$v" || continue
+    [ -n "$first" ] || first=$v
+    entry "$v" "$v" "" >> "$out.entries"; n=$((n + 1))
+  done
+  [ "$n" -gt 0 ] || { rm -f "$out.entries"; say "no bootable DMC-12 kernel in /boot (vmlinuz+initrd+DTB); $out left alone"; return 0; }
+  local def=${DEFAULT_KERNEL:-$first}
+  grep -qx "LABEL $def" "$out.entries" || { rm -f "$out.entries"; die "DEFAULT_KERNEL=$def is not bootable"; }
+  { echo "# dmc12-trial-boot $VERSION, $(date -u +%FT%TZ): the default boot; edit $CONF, not this"
+    echo "MENU TITLE DMC-12 Debian"; echo "TIMEOUT $((TIMEOUT * 10))"; echo "DEFAULT $def"; echo
+    cat "$out.entries"; } > "$out.tmp"
+  rm -f "$out.entries"
+  [ -f "$out" ] && cp -f "$out" "$out.prev"
+  atomic "$out"
+  say "$out: $n entries, default $def"
+}
+
+cmd_setup() {
+  need_root; check_sector
+  for f in /boot/extlinux/extlinux.conf /extlinux/extlinux.conf; do
+    if [ -e "$f" ]; then mv -f "$f" "$f.disabled-by-dmc12-trial-boot"; say "moved $f aside: U-Boot's extlinux bootmeth would run it before boot.scr"; fi
+  done
+  if ! cmp -s "$LIB/boot.scr" /boot/boot.scr; then
+    cp "$LIB/boot.scr" /boot/boot.scr.tmp && atomic /boot/boot.scr
+    say "installed /boot/boot.scr ($(sha256sum /boot/boot.scr | cut -c1-16))"
+  fi
+  cmd_update
+  [ -s "$BOOTDIR/extlinux.conf" ] || say "WARNING: no default config yet (install a DMC-12 kernel)"
+}
+
+cmd_stage() {
+  need_root
+  local rel="" reboot=0 nonce
+  while [ $# -gt 0 ]; do case $1 in --reboot) reboot=1 ;; -*) die "unknown $1" ;; *) rel=$1 ;; esac; shift; done
+  [ -n "$rel" ] || die "usage: stage REL [--reboot]"
+  bootable "$rel" || die "$rel is not bootable (vmlinuz, initrd, $DTB_REL)"
+  check_sector; cpld_ok
+  cmp -s "$LIB/boot.scr" /boot/boot.scr || die "/boot/boot.scr missing or old: run setup"
+  [ ! -e /boot/extlinux/extlinux.conf ] || die "/boot/extlinux/extlinux.conf exists: U-Boot would skip boot.scr (run setup)"
+  [ "$(sector_state)" != foreign ] || die "LBA $FLAG_LBA holds something else: not touching it"
+  nonce=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+  mkdir -p "$BOOTDIR" "$STATE"
+  { echo "# dmc12-trial-boot trial $nonce $(date -u +%FT%TZ): booted once by /boot/boot.scr"
+    echo "DEFAULT trial"; entry "$rel" trial "trialboot=$nonce panic=10"; } > "$BOOTDIR/trial.conf.tmp"
+  atomic "$BOOTDIR/trial.conf"
+  echo "$nonce $rel uboot $(date -u +%FT%TZ)" > "$STATE/staged"; sync "$STATE/staged"
+  local req; req=$(mktemp); { printf 'TRIALBT1'; printf ' %s %s\n' "$nonce" "$rel"; } > "$req"; truncate -s 512 "$req"
+  write_sector "$req"; rm -f "$req"
+  [ "$(sector_state)" = pending ] || die "request did not read back"
+  hist "staged $nonce $rel (u-boot)"
+  say "staged trial $nonce: $rel on the next boot only (default stays $(sed -n 's/^DEFAULT //p' "$BOOTDIR/extlinux.conf" 2>/dev/null))"
+  [ "$reboot" = 0 ] || { say "rebooting"; systemctl reboot; }
+}
+
+cmd_cancel() {
+  need_root; check_sector
+  case $(sector_state) in
+    pending) local z; z=$(mktemp); truncate -s 512 "$z"; write_sector "$z"; rm -f "$z"; hist "cancelled"; say "request cancelled" ;;
+    idle) say "no request pending" ;;
+    *) die "LBA $FLAG_LBA holds something else" ;;
+  esac
+}
+
+cmd_status() {
+  local n; n=$(cmdline_nonce)
+  echo "dmc12-trial-boot $VERSION; running $(uname -r)"
+  [ -n "$n" ] && echo "this boot: trial $n ($(cat /run/dmc12-trial-boot 2>/dev/null || echo verifying))" || echo "this boot: not a trial"
+  echo "request LBA $FLAG_LBA: $(sector_state 2>/dev/null || echo unreadable)"
+  echo "default: $(sed -n 's/^DEFAULT //p' "$BOOTDIR/extlinux.conf" 2>/dev/null || echo none)"
+  echo "CPLD $(rd 0x01 2>/dev/null) wdt 0x28=$(rd 0x28 2>/dev/null) 0x29=$(rd 0x29 2>/dev/null) 0x2a=$(rd 0x2a 2>/dev/null)"
+  [ -f "$STATE/history" ] && { echo "history:"; tail -n 10 "$STATE/history"; }; true
+}
+
+cmd_promote() {
+  need_root
+  local n; n=$(cmdline_nonce)
+  [ -n "$n" ] && [ "$(cat /run/dmc12-trial-boot 2>/dev/null)" = verified ] || die "this boot is not a verified trial"
+  local rel; rel=$(uname -r)
+  if grep -q '^DEFAULT_KERNEL=' "$CONF"; then sed -i "s|^DEFAULT_KERNEL=.*|DEFAULT_KERNEL=$rel|" "$CONF"; else echo "DEFAULT_KERNEL=$rel" >> "$CONF"; fi
+  DEFAULT_KERNEL=$rel cmd_update
+  hist "promoted $rel ($n)"; say "promoted $rel: the default from now on"
+}
+
+cmd_selftest() {
+  need_root
+  local v; v=$(rd 0x01); say "CPLD $v: 0x28=$(rd 0x28) 0x29=$(rd 0x29) 0x2a=$(rd 0x2a)"
+  [ "$(rd 0x28)" = 0x00 ] || die "watchdog already running; not touching it"
+  trap 'wdt_disarm || say "DISARM FAILED: the board resets within ~263 s"' EXIT
+  wdt_arm 263 || die "arm did not stick"
+  local a b; a=$(rd 0x29); sleep 3.2; b=$(rd 0x29)
+  wdt_disarm || die "DISARM FAILED: the board resets within ~263 s"; trap - EXIT
+  say "count $a -> $b in 3.2 s"
+  [ $((b)) -lt $((a)) ] && [ $((a - b)) -le 5 ] || die "count did not fall by 2..4: do not rely on this watchdog"
+  mkdir -p "$STATE"; date -u +%FT%TZ > "$STATE/selftest-$v"; hist "selftest ok CPLD $v"
+  say "selftest passed (armed, counted, disarmed; a real reset was not tested)"
+}
+
+kexec_prep() {   # common checks; $1 = what
+  need_root; cpld_ok
+  command -v kexec >/dev/null || die "kexec-tools missing"
+  [ -w /sys/devices/system/cpu/cpu1/online ] || die "no CPU hotplug: kexec can't park the secondary CPUs"
+  [ "$(rd 0x28)" = 0x00 ] || die "watchdog already running"
+}
+
+cmd_kexec() {
+  local rel=${1:?usage: kexec REL} nonce
+  bootable "$rel" || die "$rel is not bootable"
+  kexec_prep
+  nonce=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+  mkdir -p "$STATE"; echo "$nonce $rel kexec $(date -u +%FT%TZ)" > "$STATE/staged"; sync "$STATE/staged"
+  kexec -l "/boot/vmlinuz-$rel" --initrd="/boot/initrd.img-$rel" --dtb="$(dtb_of "$rel")" \
+    --command-line="$(cmdline_base) trialboot=$nonce panic=10" || die "kexec -l failed"
+  wdt_arm "$TRIAL_SECONDS" || { wdt_disarm || true; kexec -u; die "arm failed"; }
+  hist "kexec trial $nonce $rel"
+  say "watchdog armed ($TRIAL_SECONDS s); kexec into $rel. No verify -> board reset -> the normal boot."
+  systemctl kexec
+}
+
+cmd_kexec_uboot() {
+  local rel=${1:-} ub=$LIB/u-boot-chainload.bin
+  [ -f "$ub" ] || die "no $ub"
+  [ -z "$rel" ] || cmd_stage "$rel"
+  [ "$(sector_state)" = pending ] || die "no trial staged (give REL)"
+  [ -s "$BOOTDIR/extlinux.conf" ] || die "no default config: run setup"
+  kexec_prep
+  kexec -l "$ub" --dtb="$(dtb_of "$(awk '{print $2}' "$STATE/staged")")" --command-line="" || { cmd_cancel; die "kexec -l of U-Boot failed"; }
+  # U-Boot's own arm (boot.scr) reloads the count; this one covers U-Boot hanging before it.
+  wdt_arm 263 || { wdt_disarm || true; kexec -u; cmd_cancel; die "arm failed"; }
+  hist "kexec-uboot rehearsal"
+  say "watchdog armed (263 s); kexec into our U-Boot (RAM build) -> boot.scr -> the staged trial"
+  systemctl kexec
+}
+
+cmd_verify() {
+  local n; n=$(cmdline_nonce)
+  if [ -z "$n" ]; then   # normal boot: note and clear a watchdog reset
+    if [ "$(rd 0x2a 2>/dev/null)" = 0x03 ]; then wr 0x2a 0 || true; hist "boot after a CPLD watchdog reset ($(cat "$STATE/staged" 2>/dev/null))"; say "this boot follows a watchdog reset: a trial failed (status)"; fi
+    exit 0
+  fi
+  wdt_kick "$TRIAL_SECONDS" || true
+  echo verifying > /run/dmc12-trial-boot
+  local end=$((SECONDS + VERIFY_WINDOW)) why="" gw h
+  while :; do
+    why=""
+    gw=$(ip -4 route show default | awk '{print $3; exit}')
+    if [ -z "$gw" ]; then why="no default route"
+    elif ! ping -c1 -W2 "$gw" >/dev/null 2>&1; then why="gateway $gw does not answer"
+    elif ! systemctl is-active -q ssh; then why="sshd not active"
+    else for h in $VERIFY_HOSTS; do ping -c1 -W2 "$h" >/dev/null 2>&1 || why="$h does not answer"; done; fi
+    [ -z "$why" ] && break
+    [ $SECONDS -lt $end ] || break
+    sleep 3
+  done
+  if [ -z "$why" ]; then
+    wdt_disarm || die "disarm failed: the board resets soon"
+    wr 0x2a 0 || true
+    echo verified > /run/dmc12-trial-boot
+    hist "trial $n $(uname -r) verified (gateway $gw, sshd)"
+    say "trial $n verified, watchdog disarmed. Not the default: 'dmc12-trial-boot promote' to keep it"
+  else
+    echo failed > /run/dmc12-trial-boot
+    hist "trial $n $(uname -r) FAILED: $why"
+    say "trial FAILED ($why): rebooting into the default"
+    wdt_kick 60 || true
+    systemctl reboot
+  fi
+}
+
+case ${1:-} in
+  setup) cmd_setup ;; update) cmd_update ;; stage) shift; cmd_stage "$@" ;; cancel) cmd_cancel ;;
+  status) cmd_status ;; promote) cmd_promote ;; wdt-selftest) cmd_selftest ;;
+  kexec) shift; cmd_kexec "$@" ;; kexec-uboot) shift; cmd_kexec_uboot "$@" ;; verify) cmd_verify ;;
+  --version) echo "$VERSION" ;;
+  *) sed -n 2,26p "$0"; exit 2 ;;
+esac

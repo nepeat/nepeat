@@ -1,0 +1,19 @@
+# /etc/default/dmc12-trial-boot (dmc12-trial-boot)
+# root= for every entry; empty = PARTUUID of the current /
+ROOT_SPEC=
+# extra kernel arguments for every entry
+CMDLINE_EXTRA="panic=30"
+# the default entry (set by 'dmc12-trial-boot promote'); empty = newest bootable DMC-12 kernel
+DEFAULT_KERNEL=
+# extlinux menu timeout, seconds (serial console only)
+TIMEOUT=3
+# glob of releases to list
+MATCH='*'
+# trial: CPLD watchdog seconds (max 263), verify window, extra hosts that must answer
+TRIAL_SECONDS=240
+VERIFY_WINDOW=180
+VERIFY_HOSTS=
+# request sector and CPLD bus (defaults match the DMC-12)
+FLAG_DEVICE=/dev/sda
+FLAG_LBA=2047
+CPLD_BUS=4

@@ -48,6 +48,7 @@
   env window is writable in the Linux DT); `fw_printenv` for reading.
 - Recovery ladder: `spi-recovery.md` (A/B in SPI, CS1 older al-boot, UART XMODEM, clip). Full images in
   `dumps/u01/`; the SSD is removable.
+- **Debian hosts** (not NixOS): our U-Boot from Linux + kernel debs + kexec trial, `debian.md` (drafts, 2026-12-20).
 - Reference: units and versions `units.md` (serials in `units-private.txt`, ignored); images
   `ai-re-images` / `images.jsonl`; K2 uC + factory U-Boot internals `k2-uc.md`, vendor commands
   `uboot-vendor-commands.md`, factory hardware tooling `vendor-tooling.md`. Earlier Status text: `HISTORY.md`.
@@ -264,6 +265,16 @@ Phase 1
 - The [firmware pin](../../nix/packages/dmc12-firmware/default.nix) identifies
   the tested cross build. The factory environment was left alone. Keep serial
   access for recovery. No forced watchdog expiry was tested on this image.
+
+### 2026-12-20: Debian hosts: Linux SPI flasher, kernel-deb installer, kexec trial (drafts)
+- Reviewed a production Debian DMC-12 (64.71.168.163; vendor 4.19 kernel, factory U-Boot, CPLD 0x8a,
+  SPI BOOT_MODE/IPXE/env window blank, CS0 writable from Linux). Findings + plan: [debian.md](debian.md).
+- New, not yet run on hardware: `spi-upgrade-linux.py` (spi-upgrade.py through /dev/mtd0; fake-flash
+  simulation passes), `debian/dmc12-kernel-install.sh`, the `dmc12-trial-boot` 1.0.0 deb
+  (`nix/packages/dmc12-trial-boot`: boot.scr default + one-shot trials, kexec and kexec-uboot rehearsals),
+  kernel debs on the new `linux-alpine` `host` variant.
+- Open: unit id, VLAN attach on that host, console/hands for its first SPI boot, a Debian kernel config.
+
 - 2026-11-16 14:05: **p01 runs our U-Boot from SPI.** Forge 41a06a5 (lock c337363) deployed by comin, one reboot
   for the DT windows (status: factory, IPXE 0/1 blank, pins match, disk `both`), `dmc12-firmware install` (owner)
   -> IPXE 0, reboot -> `running: our U-Boot`, proof recorded 14:03. Next, owner's call: `bootLoader = "standard"`.

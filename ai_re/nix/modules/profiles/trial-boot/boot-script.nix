@@ -1,12 +1,20 @@
 # The U-Boot half of trial-boot: boot.scr (+ its source boot.cmd), for standard
 # boot's script bootmeth. Protocol: ./default.nix.
-{ lib, pkgs, loader, lba }:
+# defaultConfPath (optional, null = unchanged): an extlinux.conf on the script's own partition that
+# the script boots itself when there is no trial (or the trial fails to start), for boards whose
+# U-Boot env can't put the script bootmeth before extlinux (dmc12-trial-boot on Debian).
+{ lib, pkgs, loader, lba, defaultConfPath ? null }:
 let
   lbaHex = lib.toHexString lba;
   chain = lib.concatStringsSep " && ";
   # "TRIALBT1" as two little-endian words
   m0 = "0x41495254";
   m1 = "0x3154424c";
+  defaultBoot = lib.optionalString (defaultConfPath != null) ''
+    echo "trial-boot: booting the default (${defaultConfPath})"
+    sysboot ''${devtype} ''${devnum}:''${distro_bootpart} any ''${pxefile_addr_r} ${defaultConfPath}
+    echo "trial-boot: the default did not boot"
+  '';
   cmd = pkgs.writeText "trial-boot.cmd" ''
     # trial-boot (nix/modules/profiles/trial-boot): one-shot request in block 0x${lbaHex}
     setenv tb_ok 0
@@ -40,7 +48,7 @@ let
       echo "trial-boot: no request"
       ${if loader.ubootDisarmOnDefault then chain loader.ubootDisarm else "true"}
     fi
-    # fail, so standard boot goes on to the next bootflow: extlinux.conf, the default
+    ${defaultBoot}# fail, so standard boot goes on to the next bootflow: extlinux.conf, the default
     false
   '';
 in

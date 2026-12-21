@@ -1,0 +1,4 @@
+#!/bin/sh
+# kernel package hook: rewrite the DMC-12 default boot config (dmc12-trial-boot)
+[ -x /usr/sbin/dmc12-trial-boot ] || exit 0
+/usr/sbin/dmc12-trial-boot update >&2 || true
