@@ -1,0 +1,8 @@
+[Unit]
+Description=Render PSE outage graphs every 10 minutes
+
+[Timer]
+OnCalendar=*:0/10:30
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Poll the PSE outage map feed every minute
+
+[Timer]
+OnCalendar=*:*:00
+AccuracySec=1s
+RandomizedDelaySec=5
+
+[Install]
+WantedBy=timers.target

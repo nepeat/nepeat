@@ -1,0 +1,8 @@
+[Unit]
+Description=Render PSE outage graphs
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/src/nepeat/aislop/pse_outages/pse_graph.py
+Nice=15
