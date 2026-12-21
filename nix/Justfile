@@ -129,6 +129,12 @@ switch machine_name="":
     #!/usr/bin/env bash
     set -euo pipefail
 
+    # Non-NixOS Linux hosts only carry a standalone home-manager profile.
+    if [ "$(uname -s)" = Linux ] && [ ! -e /etc/NIXOS ]; then
+        just _home-switch "{{ machine_name }}"
+        exit
+    fi
+
     MACHINE=$(just _machine "{{ machine_name }}")
 
     echo "Switching for machine: $MACHINE"
@@ -177,6 +183,47 @@ switch machine_name="":
         # legacy <nixpkgs/nixos> configuration even with --store-path.
         sudo "$REBUILD" switch --no-reexec --store-path "$(readlink -f "$result")" -v
     fi
+
+# Switch a standalone home-manager profile: explicit arg, user@host, or user
+[private]
+_home-switch profile="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    # Prefer an installed nom; otherwise fetch it from nixpkgs.
+    nom() {
+        if type -P nom >/dev/null; then command nom "$@"
+        else nix run 'nixpkgs#nix-output-monitor' -- "$@"; fi
+    }
+
+    known=$(nix eval --raw "path:$PWD#homeConfigurations" \
+        --apply 'cs: builtins.concatStringsSep "\n" (builtins.attrNames cs)')
+    PROFILE=""
+    for candidate in "{{ profile }}" "$USER@$(hostname)" "$USER"; do
+        if [ -n "$candidate" ] && grep -Fxq "$candidate" <<<"$known"; then
+            PROFILE="$candidate"
+            break
+        fi
+    done
+
+    if [ -z "$PROFILE" ]; then
+        echo "No known home-manager profile; falling back to a plain home-manager switch"
+        home-manager switch --flake . -v -L |& nom
+        exit
+    fi
+
+    echo "Switching home-manager profile: $PROFILE"
+
+    build_dir=$(mktemp -d)
+    trap 'rm -f "$build_dir/result"; rmdir "$build_dir"' EXIT
+    result="$build_dir/result"
+
+    nix build --out-link "$result" -vL --always-allow-substitutes --log-format internal-json \
+        "path:$PWD#homeConfigurations.\"$PROFILE\".activationPackage" 2>&1 \
+        | nom --json
+
+    # Same as `home-manager switch`, minus re-evaluating the flake.
+    "$(readlink -f "$result")/activate"
 
 # Resolve the target machine: explicit arg, /etc/machine_name, or (NixOS) the hostname
 [private]
