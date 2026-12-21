@@ -26,6 +26,13 @@
     })
   ];
 
+  # Weekly GC, matching darwin and standalone home-manager.
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    options = "--delete-older-than 7d";
+  };
+
   nix.settings = {
     # Wheel members already have root access through sudo. Let their user-side
     # builds use trusted options such as --always-allow-substitutes too.

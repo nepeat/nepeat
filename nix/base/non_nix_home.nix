@@ -2,6 +2,13 @@
 {
     nix.package = pkgs.lix;
 
+    # Weekly GC via a systemd user timer, matching darwin and NixOS.
+    nix.gc = {
+        automatic = true;
+        dates = "weekly";
+        options = "--delete-older-than 7d";
+    };
+
     # CLI bits the laptop gets from base/system-packages.nix.
     home.packages = with pkgs; [
         file

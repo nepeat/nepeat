@@ -16,11 +16,11 @@
 
   # Weekly GC so old system/home-manager generations don't pile up in the store.
   # Lives here, not base/configuration.nix: standalone home-manager imports that
-  # file too, and its nix.gc takes `frequency` where nix-darwin takes `interval`.
+  # file too, and its nix.gc takes `dates` where nix-darwin takes `interval`.
   nix.gc = {
     automatic = true;
     interval = { Weekday = 0; Hour = 3; Minute = 15; };
-    options = "--delete-older-than 14d";
+    options = "--delete-older-than 7d";
   };
 
   # remote builder for arm64 linux
