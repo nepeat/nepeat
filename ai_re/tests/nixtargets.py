@@ -307,7 +307,7 @@ KNOWN_BROKEN: dict[str, str] = {
     r"(path:as77(60|72)-(system|sd-image|sd-image-ram|boot-files|netboot|size-check)|system:as77(60|72)(-netboot)?)":
         "limit of path:./nix: the AS7760 / AS7772 SAI is rust/sai, outside it (hardware.openbcm.rustSai, "
         "configs/default.nix); built as git:... and extra:as77*-system",
-    r"(path:dmc12-(?!metrics-test).*|system:dmc12(-netboot)?)":
+    r"(path:dmc12-(?!metrics-test|trial-boot-deb).*|system:dmc12(-netboot)?)":
         "limit of path:./nix: the DMC-12 config needs services.consoled from rust/, which only the root git flake "
         "passes (nix/README.md, 'fand and path:./nix'); built as git:...dmc12*",
 }
@@ -365,6 +365,7 @@ PACKAGE_DIRS: dict[str, list[tuple]] = {
     "dmc12-firmware": [("target", r"^git:packages\.aarch64-linux\.dmc12-firmware$"), ("closure", _DMC12, r"-dmc12-firmware")],
     "dmc12-images": [("target", r"^git:packages\.x86_64-linux\.dmc12-netboot$")],
     "dmc12-kernel-debs": [("target", r"^git:packages\.x86_64-linux\.dmc12-kernel-debs$")],
+    "dmc12-trial-boot": [("target", r"^path:dmc12-trial-boot-deb$"), ("target", r"^git:packages\.x86_64-linux\.dmc12-trial-boot-deb$")],
     "linux-iproc": [("target", r"^git:packages\.x86_64-linux\.az3048up-kernel$")],
     "az3048up-images": [("target", r"^git:packages\.x86_64-linux\.az3048up-netboot$")],
     "dmc12-metrics": [("target", r"^path:dmc12-metrics-test$"), ("closure", _DMC12, r"-dmc12-metrics")],
