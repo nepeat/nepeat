@@ -24,6 +24,7 @@ from providers import PROVIDERS
 
 DATA_ROOT = Path(os.environ.get("POWER_OUTAGES_DIR", "/mnt/data/erin/power_outages"))
 TZ = ZoneInfo("America/Los_Angeles")
+FLAP_GRACE = 30 * 60  # an outage gone for less than this was a feed glitch
 
 # dataviz reference palette, light mode; fixed slot order
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"]
@@ -55,10 +56,17 @@ def fmt_time_axis(ax):
 
 def replay(db, since: int):
     """Yield (fetched_at, {event_id: state}) for each successful poll, oldest first."""
-    states = defaultdict(list)
+    snap_t = dict(db.execute("SELECT id, fetched_at FROM snapshots"))
+    states, by_event = defaultdict(list), defaultdict(list)
     for eid, sid, present, cust, status, cause in db.execute(
-            "SELECT event_id, snapshot_id, present, customers, status, cause FROM outage_states"):
+            "SELECT event_id, snapshot_id, present, customers, status, cause FROM outage_states "
+            "ORDER BY snapshot_id"):
         states[sid].append((eid, present, cust, status, cause))
+        by_event[eid].append((sid, present))
+    # PSE's feed drops batches of outages for a few minutes; don't draw those as restorations
+    blips = {(eid, sid) for eid, rows in by_event.items()
+             for (sid, present), (nxt, _) in zip(rows, rows[1:])
+             if not present and snap_t[nxt] - snap_t[sid] <= FLAP_GRACE}
     active = {}
     for sid, t in db.execute(
             "SELECT id, fetched_at FROM snapshots WHERE error IS NULL AND body_hash IS NOT NULL "
@@ -66,7 +74,7 @@ def replay(db, since: int):
         for eid, present, cust, status, cause in states.get(sid, ()):
             if present:
                 active[eid] = (cust, status, cause)
-            else:
+            elif (eid, sid) not in blips:
                 active.pop(eid, None)
         if t >= since:
             yield t, active
@@ -131,10 +139,11 @@ def render(provider, hours: float):
     a1.step(times, total, where="post", color=SERIES[0])
     a1.set_title(f"{provider.NAME}: customers without power — {total[-1]:,} {now}")
     a1.yaxis.set_major_formatter(thousands)
-    a1.set_ylim(bottom=0)
     pk = max(range(len(total)), key=total.__getitem__)
+    a1.set_ylim(0, total[pk] * 1.18 or 1)  # headroom so the peak label clears the title
+    edge = "left" if pk < len(total) * 0.1 else "right" if pk > len(total) * 0.9 else "center"
     a1.annotate(f"peak {total[pk]:,}\n{times[pk]:%b %-d %-I:%M %p}", (times[pk], total[pk]),
-                xytext=(0, 8), textcoords="offset points", ha="center", va="bottom",
+                xytext=(0, 8), textcoords="offset points", ha=edge, va="bottom",
                 color=INK2, fontsize=9)
     a2.step(times, count, where="post", color=SERIES[0])
     a2.set_title(f"Active outage events — {count[-1]:,}", fontsize=11)

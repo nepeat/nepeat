@@ -3,7 +3,7 @@
 import hashlib
 import json
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 
 # every parser returns a list of dicts with exactly these keys
 OUTAGE_KEYS = ("event_id", "ref", "start_at", "planned_start", "area", "lat", "lon", "planned",
@@ -15,6 +15,11 @@ def iso_ts(s: str | None) -> int | None:
     if not s:
         return None
     return int(datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp())
+
+
+def iso_utc(t: int | None) -> str | None:
+    """Unix seconds as sortable ISO-8601 UTC; used as each body's feed version."""
+    return datetime.fromtimestamp(t, UTC).isoformat() if t else None
 
 
 def ms_ts(v) -> int | None:

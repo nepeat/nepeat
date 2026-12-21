@@ -1,9 +1,8 @@
 """Seattle City Light: DataCapable/utilisocial JSON list of events."""
 
 import json
-from datetime import UTC, datetime
 
-from .common import ms_ts, norm_cause, outage, report_drift
+from .common import iso_utc, ms_ts, norm_cause, outage, report_drift
 
 KEY = "scl"
 NAME = "Seattle City Light"
@@ -18,10 +17,7 @@ KNOWN_POLYGON = {"type", "spatialReference", "rings", "hasM", "hasZ"}
 KNOWN_POLY_TYPES = {"polygon"}
 
 
-def check_drift(doc) -> None:
-    if not isinstance(doc, list):
-        report_drift("top-level type", {type(doc).__name__})
-        return
+def check_drift(doc: list) -> None:
     events, poly, ptypes = set(), set(), set()
     for e in doc:
         events |= set(e) - KNOWN_EVENT
@@ -36,9 +32,11 @@ def check_drift(doc) -> None:
 def parse(body: bytes) -> tuple[str | None, list[dict]]:
     """Return (newest lastUpdatedTime as ISO, outages)."""
     doc = json.loads(body)
+    if not isinstance(doc, list):
+        raise ValueError(f"expected an event list, got {body[:80]!r}")
     check_drift(doc)
     out, newest = {}, 0
-    for e in doc if isinstance(doc, list) else []:
+    for e in doc:
         if e.get("id") is None:
             continue
         newest = max(newest, e.get("lastUpdatedTime") or 0)
@@ -58,5 +56,4 @@ def parse(body: bytes) -> tuple[str | None, list[dict]]:
             etr_at=ms_ts(e.get("etrTime")),
             geometry=e.get("polygons"),
         )
-    updated = datetime.fromtimestamp(newest / 1000, UTC).isoformat() if newest else None
-    return updated, list(out.values())
+    return iso_utc(newest // 1000 if newest else None), list(out.values())

@@ -40,6 +40,21 @@ Drop a module in `providers/` with `KEY`, `NAME`, `DIR`, `URL` and
 Identical polls store only a `snapshots` row. The parsed tables are derived and
 can always be regenerated from `raw_bodies` with `rebuild`.
 
+## Feed quirks
+
+- **Empty bodies.** PSE sometimes answers 200 with `{}`. Parsers raise on a body
+  without a feature/event list, so the poll is recorded as a parse error (body
+  still stored) instead of "every outage restored".
+- **Stale CDN copies.** Both feeds occasionally serve an older version for a
+  minute. Each body's `feed_updated` is the newest per-outage update stamp (ISO
+  UTC); a body older than the last applied one is stored with
+  `error = 'stale: ...'` and not applied.
+- **Flapping.** Even in newer versions, PSE drops batches of outages for a few
+  minutes and then lists them again. `outage_states` records that exactly as the feed
+  showed it; `graph.py` ignores disappearances shorter than `FLAP_GRACE` (30 min).
+- **Localized attributes.** PSE's `Attributes[].Name` is sometimes Spanish or
+  Chinese; the parsed top-level properties stay English.
+
 ## Feed fields
 
 Unknown keys log `schema drift: ...` to the journal:
@@ -55,9 +70,10 @@ Parsed from each feature's `properties`: `OutageEventId` → event id, `StartDat
 (case-normalised), `Status`, `AreaName`, `Planned`, `OrderType`, `MapCategory`,
 `Latitude`/`Longitude` (strings in the feed), `IsHve`, plus the GeoJSON `Polygon`.
 
-Seen but not parsed: per-outage `LastUpdated` (bumps on every refresh),
-`IsEPSEnabled` (always false so far), `Attributes` (display strings duplicating
-the fields above), `bbox`.
+Seen but not parsed: `IsEPSEnabled` (always false so far), `Attributes`
+(display strings duplicating the fields above, drift-checked by `RefName`),
+`bbox`, top-level `LastUpdated` (local time without a year). Per-outage
+`LastUpdated` only becomes the snapshot's `feed_updated`.
 
 ### SCL (`providers/scl.py`)
 
@@ -67,7 +83,7 @@ Parsed from each event: `id` → event id, `identifier` → `ref`, `startTime` a
 `city` → area, `latitude`/`longitude`, plus `polygons` (ESRI JSON polygon,
 `rings` in WGS84). The newest `lastUpdatedTime` becomes the snapshot's `feed_updated`.
 
-Seen but not parsed: per-event `lastUpdatedTime`, `state` (always "WA").
+Seen but not parsed: `state` (always "WA").
 
 ## Timers
 

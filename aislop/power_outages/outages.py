@@ -142,11 +142,21 @@ def ingest(db: sqlite3.Connection, provider, fetched_at: int, status: int, body:
     feed_updated, outages = provider.parse(body)
     store_body(db, body)
     customers = sum(o["customers"] for o in outages)
+    error = stale(feed_updated, prev[3] if prev else None)
     snap = db.execute(
-        "INSERT INTO snapshots (fetched_at, http_status, body_hash, feed_updated, n_outages, "
-        "customers) VALUES (?, ?, ?, ?, ?, ?)",
-        (fetched_at, status, h, feed_updated, len(outages), customers)).lastrowid
+        "INSERT INTO snapshots (fetched_at, http_status, error, body_hash, feed_updated, "
+        "n_outages, customers) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (fetched_at, status, error, h, feed_updated, len(outages), customers)).lastrowid
+    if error:
+        return f"skipped {error}"
     return apply(db, snap, fetched_at, outages)
+
+
+def stale(feed_updated: str | None, last_applied: str | None) -> str | None:
+    """CDN edges sometimes serve an older copy; those must not un-restore outages."""
+    if feed_updated and last_applied and feed_updated < last_applied:
+        return f"stale: feed {feed_updated} older than {last_applied}"
+    return None
 
 
 def apply(db: sqlite3.Connection, snap: int, fetched_at: int, outages: list[dict]) -> str:
@@ -162,8 +172,10 @@ def apply(db: sqlite3.Connection, snap: int, fetched_at: int, outages: list[dict
 
     changed = 0
     for o in outages:
-        if o["geom_hash"]:
-            db.execute("INSERT OR IGNORE INTO geometries VALUES (?, ?)",
+        # compressing is the slow part, so only do it for polygons we haven't stored
+        if o["geom_hash"] and not db.execute("SELECT 1 FROM geometries WHERE hash = ?",
+                                             (o["geom_hash"],)).fetchone():
+            db.execute("INSERT INTO geometries VALUES (?, ?)",
                        (o["geom_hash"], zstd.compress(o["geom_json"], ZSTD_LEVEL)))
         db.execute(
             "INSERT INTO outages (event_id, start_at, planned_start, area, lat, lon, planned, "
@@ -222,7 +234,7 @@ def cmd_rebuild(provider, args) -> int:
         db.execute("DELETE FROM outage_states")
         db.execute("DELETE FROM outages")
         db.execute("DELETE FROM geometries")
-        last = None
+        last_hash = last_updated = None
         rows = db.execute("SELECT id, fetched_at, body_hash FROM snapshots "
                           "WHERE body_hash IS NOT NULL ORDER BY id").fetchall()
         for sid, fetched_at, h in rows:
@@ -231,12 +243,15 @@ def cmd_rebuild(provider, args) -> int:
             except PARSE_ERRORS as e:
                 db.execute("UPDATE snapshots SET error = ? WHERE id = ?", (f"parse: {e!r}"[:500], sid))
                 continue
-            db.execute("UPDATE snapshots SET error = NULL, feed_updated = ?, n_outages = ?, "
-                       "customers = ? WHERE id = ?", (feed_updated, len(outages),
+            error = stale(feed_updated, last_updated)
+            db.execute("UPDATE snapshots SET error = ?, feed_updated = ?, n_outages = ?, "
+                       "customers = ? WHERE id = ?", (error, feed_updated, len(outages),
                                                       sum(o["customers"] for o in outages), sid))
-            if h != last:
+            if error:
+                continue
+            if h != last_hash:
                 apply(db, sid, fetched_at, outages)
-                last = h
+                last_hash, last_updated = h, feed_updated
     print(f"{provider.KEY}: rebuilt from {len(rows)} snapshots")
     db.execute("VACUUM")
     return 0
@@ -260,7 +275,9 @@ def cmd_stats(provider, args) -> int:
     print(f"[{provider.NAME}]")
     for label, q in [
         ("snapshots", "SELECT COUNT(*) FROM snapshots"),
-        ("failed polls", "SELECT COUNT(*) FROM snapshots WHERE error IS NOT NULL"),
+        ("failed polls", "SELECT COUNT(*) FROM snapshots WHERE error IS NOT NULL "
+                         "AND error NOT LIKE 'stale:%'"),
+        ("stale bodies", "SELECT COUNT(*) FROM snapshots WHERE error LIKE 'stale:%'"),
         ("distinct bodies", "SELECT COUNT(*) FROM raw_bodies"),
         ("raw bytes", "SELECT SUM(size) FROM raw_bodies"),
         ("stored raw bytes", "SELECT SUM(LENGTH(data)) FROM raw_bodies"),
