@@ -43,10 +43,14 @@ let
   # "host" (2026-12-20): minimal + what a general-purpose, user-facing console
   # server needs (Debian or NixOS): people log in, run firewalls/VPNs/VLAN
   # routing, plug in any USB console cable, mount sticks and shares. Built from
-  # what the Debian DMC-12 at AS21903 runs (devices/dmc-12-48r-as0/debian.md):
+  # what the Debian DMC-12 runs (devices/dmc-12-48r-as0/PROGRESS.md):
   # VLANs, ufw/iptables-nft, tailscale, fail2ban, kexec trials. Non-boot
   # features are modules (Debian loads them on demand).
+  # Bump on incompatible same-upstream-version rebuilds to preserve the
+  # known-good image, initrd and modules as a separate serial menu entry.
+  hostSuffix = "-dmc12.1";
   hostConfig = with lib.kernel; {
+    LOCALVERSION = freeform hostSuffix;
     # --- networking a console server is asked to do ---------------------------
     NET_CORE = yes;
     VLAN_8021Q = module;
@@ -99,6 +103,7 @@ let
     NETFILTER_XT_MATCH_COMMENT = module;
     NETFILTER_XT_MATCH_CONNTRACK = module; # ufw
     NETFILTER_XT_MATCH_HASHLIMIT = module;
+    NETFILTER_XT_MATCH_HL = module; # UFW checks hop limits on IPv6 NDP
     NETFILTER_XT_MATCH_IPRANGE = module;
     NETFILTER_XT_MATCH_LIMIT = module; # ufw (missing on the vendor 4.19)
     NETFILTER_XT_MATCH_MAC = module;
@@ -124,6 +129,7 @@ let
     IP6_NF_IPTABLES = module;
     IP6_NF_IPTABLES_LEGACY = module;
     IP6_NF_FILTER = module;
+    IP6_NF_MATCH_RT = module; # UFW drops IPv6 routing header type 0
     IP6_NF_TARGET_REJECT = module;
     IP6_NF_MANGLE = module;
     IP6_NF_RAW = module;
@@ -448,6 +454,8 @@ let
     // lib.optionalAttrs debug debugConfig
     // lib.optionalAttrs (variant == "host") hostConfig
     // boardConfig;
+  } // lib.optionalAttrs (variant == "host") {
+    argsOverride.modDirVersion = pkgs.linux_latest.modDirVersion + hostSuffix;
   } // lib.optionalAttrs rustNet {
     kernelPatches = pkgs.linux_latest.kernelPatches ++ [{
       name = "rust-net-bindings-and-helpers";
