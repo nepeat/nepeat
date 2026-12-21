@@ -6,5 +6,5 @@
   openrouter = { path = "openrouter"; variable = "OPENROUTER_API_KEY"; aliases = [ "OPENROUTER_KEY" ]; };
   volcengine-ark = { path = "volcengine_ark"; variable = "ARK_API_KEY"; };
   deepseek = { path = "deepseek"; variable = "DEEPSEEK_API_KEY"; };
-  fireworks = { path = "fireworks"; variable = "FIREWORKS_API_KEY"; };
+  fireworks = { path = "fireworks"; variable = "FIREWORKS_API_KEY"; aliases = [ "FIREWORKS_NEXUS_KEY" ]; };
 }
