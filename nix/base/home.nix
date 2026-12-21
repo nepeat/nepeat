@@ -181,7 +181,7 @@ in
     ## iac stuff
     opentofu
     packer
-    openbao
+    (callPackage ../package/vault/bao.nix { }) # openbao, with LDAP login
     pulumi
 
     ## c + misc
