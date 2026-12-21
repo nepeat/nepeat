@@ -3,7 +3,7 @@
 # requires-python = ">=3.14"
 # dependencies = ["matplotlib>=3.9"]
 # ///
-"""Render PNG graphs from the PSE outage database."""
+"""Render PNG graphs from each provider's outage database."""
 
 import argparse
 import os
@@ -20,7 +20,9 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 
-DATA_DIR = Path(os.environ.get("PSE_DATA_DIR", "/mnt/data/erin/pse_outages"))
+from providers import PROVIDERS
+
+DATA_ROOT = Path(os.environ.get("POWER_OUTAGES_DIR", "/mnt/data/erin/power_outages"))
 TZ = ZoneInfo("America/Los_Angeles")
 
 # dataviz reference palette, light mode; fixed slot order
@@ -92,14 +94,15 @@ def save(fig, out: Path, name: str):
     print(out / name)
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--hours", type=float, default=0, help="only the last N hours (0 = all)")
-    ap.add_argument("--out", type=Path, default=DATA_DIR / "graphs")
-    args = ap.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(f"file:{DATA_DIR / 'pse_outages.sqlite'}?mode=ro", uri=True)
-    since = int(datetime.now().timestamp() - args.hours * 3600) if args.hours else 0
+def render(provider, hours: float):
+    path = DATA_ROOT / provider.DIR / "outages.sqlite"
+    if not path.exists():
+        print(f"{provider.KEY}: no database yet")
+        return
+    out = path.parent / "graphs"
+    out.mkdir(exist_ok=True)
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    since = int(datetime.now().timestamp() - hours * 3600) if hours else 0
     areas = dict(db.execute("SELECT event_id, area FROM outages"))
 
     times, total, count = [], [], []
@@ -111,13 +114,14 @@ def main():
         agg = {k: Counter() for k in by}
         for eid, (cust, status, cause) in active.items():
             agg["area"][areas.get(eid) or "?"] += cust
-            agg["cause"][cause or "?"] += cust
-            agg["status"][status or "?"] += cust
+            agg["cause"][cause or "(none)"] += cust
+            agg["status"][status or "(none)"] += cust
         for k, c in agg.items():
             for key in c.keys() | by[k].keys():
                 by[k].setdefault(key, [0] * i).append(c[key])
     if not times:
-        raise SystemExit("no snapshots yet")
+        print(f"{provider.KEY}: no snapshots yet")
+        return
     now = f"as of {times[-1]:%b %-d %-I:%M %p}"
 
     # overview: two panels sharing x instead of a dual axis
@@ -125,7 +129,7 @@ def main():
                                  gridspec_kw={"height_ratios": [2, 1]})
     a1.fill_between(times, total, step="post", color=SERIES[0], alpha=0.18, linewidth=0)
     a1.step(times, total, where="post", color=SERIES[0])
-    a1.set_title(f"PSE customers without power — {total[-1]:,} {now}")
+    a1.set_title(f"{provider.NAME}: customers without power — {total[-1]:,} {now}")
     a1.yaxis.set_major_formatter(thousands)
     a1.set_ylim(bottom=0)
     pk = max(range(len(total)), key=total.__getitem__)
@@ -136,14 +140,14 @@ def main():
     a2.set_title(f"Active outage events — {count[-1]:,}", fontsize=11)
     a2.set_ylim(bottom=0)
     fmt_time_axis(a2)
-    save(fig, args.out, "overview.png")
+    save(fig, out, "overview.png")
 
     for key, title in [("area", "Customers out by area"), ("cause", "Customers out by cause"),
                        ("status", "Customers out by repair status")]:
         fig, ax = plt.subplots(figsize=(12, 5.5))
         stacked(ax, times, by[key])
-        ax.set_title(f"{title} — {now}")
-        save(fig, args.out, f"by_{key}.png")
+        ax.set_title(f"{provider.NAME} · {title} — {now}")
+        save(fig, out, f"by_{key}.png")
 
     # where it's worst right now
     cur = sorted(((v[-1], k) for k, v in by["area"].items() if v[-1]), reverse=True)[:25]
@@ -155,8 +159,8 @@ def main():
         ax.grid(axis="x")
         ax.grid(axis="y", visible=False)
         ax.xaxis.set_major_formatter(thousands)
-        ax.set_title(f"Top areas by customers out — {now}")
-        save(fig, args.out, "areas_now.png")
+        ax.set_title(f"{provider.NAME} · Top areas by customers out — {now}")
+        save(fig, out, "areas_now.png")
 
     # history the watcher missed: outages still open at the first poll, by start time
     first = db.execute(
@@ -180,14 +184,14 @@ def main():
         ax.fill_between(xs, ys, step="post", color=SERIES[1], alpha=0.18, linewidth=0)
         ax.step(xs, ys, where="post", color=SERIES[1])
         ax.set_xlim(lo - (xs[-1] - lo) * 0.02, xs[-1])
-        ax.set_title(f"Backfill: customers still out at first poll ({local(first):%b %-d %-I:%M %p}),"
+        ax.set_title(f"{provider.NAME} · Backfill: customers still out at first poll ({local(first):%b %-d %-I:%M %p}),"
                      " by outage start time", pad=22)
         ax.text(0, 1.02, "lower bound — outages already restored before the watcher started "
                 "aren't in the feed", transform=ax.transAxes, color=INK2, fontsize=9, va="bottom")
         ax.yaxis.set_major_formatter(thousands)
         ax.set_ylim(bottom=0)
         fmt_time_axis(ax)
-        save(fig, args.out, "backfill.png")
+        save(fig, out, "backfill.png")
 
     # map of what's out right now plus what's been restored
     pts = db.execute(
@@ -197,7 +201,9 @@ def main():
         "                     WHERE event_id = o.event_id AND present = 1) "
         "WHERE o.lon IS NOT NULL").fetchall()
     if pts:
-        fig, ax = plt.subplots(figsize=(9, 10))
+        lons, lats = [p[0] for p in pts], [p[1] for p in pts]
+        ratio = (max(lons) - min(lons)) * 0.68 / max(max(lats) - min(lats), 1e-3)
+        fig, ax = plt.subplots(figsize=(min(max(10 * ratio, 6), 14), 10))
         for is_active, color, label in [(0, OTHER, "restored"), (1, SERIES[0], "out now")]:
             sel = [p for p in pts if p[3] == is_active]
             if sel:
@@ -208,18 +214,27 @@ def main():
         ax.grid(False)
         ax.set_xticks([])
         ax.set_yticks([])
-        ax.set_title(f"Outage locations, sized by customers — {now}")
+        ax.set_title(f"{provider.NAME} · Outage locations\nsized by customers — {now}")
         ax.legend(loc="lower left", markerscale=0.6)
-        save(fig, args.out, "map.png")
+        save(fig, out, "map.png")
 
     durs = [(end - start) / 3600 for start, end in db.execute(
         "SELECT start_at, ended_at FROM outages WHERE ended_at IS NOT NULL AND start_at IS NOT NULL")]
     if durs:
         fig, ax = plt.subplots(figsize=(10, 4.5))
         ax.hist(durs, bins=40, color=SERIES[2], edgecolor=SURFACE, linewidth=1)
-        ax.set_title(f"Restored outages: hours without power ({len(durs):,} outages)")
+        ax.set_title(f"{provider.NAME} · Restored outages: hours without power ({len(durs):,} outages)")
         ax.set_xlabel("hours from outage start to dropping off the map")
-        save(fig, args.out, "durations.png")
+        save(fig, out, "durations.png")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("provider", nargs="*", choices=sorted(PROVIDERS), help="default: all")
+    ap.add_argument("--hours", type=float, default=0, help="only the last N hours (0 = all)")
+    args = ap.parse_args()
+    for key in args.provider or sorted(PROVIDERS):
+        render(PROVIDERS[key], args.hours)
 
 
 if __name__ == "__main__":

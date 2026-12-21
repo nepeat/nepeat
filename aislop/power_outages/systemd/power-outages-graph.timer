@@ -1,5 +1,5 @@
 [Unit]
-Description=Render PSE outage graphs every 10 minutes
+Description=Render power outage graphs every 10 minutes
 
 [Timer]
 OnCalendar=*:0/10:30

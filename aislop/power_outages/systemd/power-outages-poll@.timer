@@ -1,5 +1,5 @@
 [Unit]
-Description=Poll the PSE outage map feed every minute
+Description=Poll the %i outage map feed every minute
 
 [Timer]
 OnCalendar=*:*:00

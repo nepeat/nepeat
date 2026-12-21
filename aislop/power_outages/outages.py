@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.14"
 # ///
-"""Poll the PSE outage map feed and store it in SQLite.
+"""Poll utility outage map feeds and store them in SQLite, one database per provider.
 
 Raw bodies are kept zstd-compressed and content-addressed; parsed outages are
 stored as change-only state rows so unchanged polls cost one tiny row.
@@ -18,13 +18,13 @@ import sys
 import time
 import urllib.request
 from compression import zstd
-from datetime import datetime
 from pathlib import Path
 
-URL = "https://www.pse.com/api/sitecore/OutageMap/GetOutagesForAnonymousUser"
-DATA_DIR = Path(os.environ.get("PSE_DATA_DIR", "/mnt/data/erin/pse_outages"))
-DB_PATH = DATA_DIR / "pse_outages.sqlite"
+from providers import PROVIDERS
+
+DATA_ROOT = Path(os.environ.get("POWER_OUTAGES_DIR", "/mnt/data/erin/power_outages"))
 ZSTD_LEVEL = 19
+PARSE_ERRORS = (json.JSONDecodeError, ValueError, KeyError, TypeError, AttributeError)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS raw_bodies (
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS snapshots (
     http_status  INTEGER,
     error        TEXT,
     body_hash    BLOB REFERENCES raw_bodies,
-    feed_updated TEXT,                    -- top-level "LastUpdated", local time, no year
+    feed_updated TEXT,                    -- provider's own "last updated" stamp, as given
     n_outages    INTEGER,
     customers    INTEGER
 );
@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS outages (
     planned       INTEGER,
     first_seen    INTEGER NOT NULL,
     last_seen     INTEGER NOT NULL,
-    ended_at      INTEGER                 -- first poll it was missing from; NULL while active
+    ended_at      INTEGER,                -- first poll it was missing from; NULL while active
+    ref           TEXT                    -- provider's secondary id (SCL "identifier")
 );
 
 -- one row per change; present=0 marks the outage dropping off the feed
@@ -85,18 +86,26 @@ STATE_FIELDS = ("customers", "status", "cause", "order_type", "map_category",
                 "etr_at", "is_hve", "geom_hash")
 
 
-def connect(path: Path = DB_PATH) -> sqlite3.Connection:
+def db_path(provider) -> Path:
+    return DATA_ROOT / provider.DIR / "outages.sqlite"
+
+
+def connect(provider) -> sqlite3.Connection:
+    path = db_path(provider)
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=30)
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA synchronous=NORMAL")
     db.executescript(SCHEMA)
+    # databases created before the ref column existed
+    if "ref" not in {r[1] for r in db.execute("PRAGMA table_info(outages)")}:
+        db.execute("ALTER TABLE outages ADD COLUMN ref TEXT")
     return db
 
 
-def fetch() -> tuple[int, bytes]:
-    req = urllib.request.Request(URL, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) pse-outage-watcher",
+def fetch(url: str) -> tuple[int, bytes]:
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) power-outage-watcher",
         "Accept": "application/json",
         "Accept-Encoding": "gzip",
     })
@@ -106,8 +115,6 @@ def fetch() -> tuple[int, bytes]:
             body = gzip.decompress(body)
         return resp.status, body
 
-
-# --- raw body store ---------------------------------------------------------
 
 def load_body(db: sqlite3.Connection, h: bytes) -> bytes:
     (data,) = db.execute("SELECT data FROM raw_bodies WHERE hash = ?", (h,)).fetchone()
@@ -121,86 +128,7 @@ def store_body(db: sqlite3.Connection, body: bytes) -> bytes:
     return h
 
 
-# --- parser -----------------------------------------------------------------
-
-def ts(s: str | None) -> int | None:
-    if not s:
-        return None
-    return int(datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp())
-
-
-def num(s) -> float | None:
-    try:
-        return float(s)
-    except (TypeError, ValueError):
-        return None
-
-
-# every key seen in the feed so far; anything else gets logged as schema drift.
-# Ignored on purpose: per-outage LastUpdated (bumps every refresh), IsEPSEnabled
-# (always false so far), Attributes (display strings duplicating the fields), bbox.
-KNOWN_TOP = {"type", "LastUpdated", "features"}
-KNOWN_FEATURE = {"type", "geometry", "properties", "bbox"}
-KNOWN_PROPS = {"OutageEventId", "StartDateTime", "PlannedStartDateTime", "EstimatedRestoreDateTime",
-               "CustomersAffected", "Cause", "Status", "AreaName", "LastUpdated", "Planned",
-               "OrderType", "MapCategory", "Latitude", "Longitude", "IsHve", "IsEPSEnabled",
-               "Attributes"}
-KNOWN_ATTRS = {"Start time", "Customers impacted", "Status", "Cause", "Last update",
-               "Est. restoration time", "Outage ID"}
-KNOWN_GEOMS = {"Polygon"}
-
-
-def check_drift(doc: dict) -> list[str]:
-    seen = {"top": set(doc) - KNOWN_TOP, "feature": set(), "property": set(),
-            "attribute": set(), "geometry": set()}
-    for feat in doc.get("features") or []:
-        seen["feature"] |= set(feat) - KNOWN_FEATURE
-        p = feat.get("properties") or {}
-        seen["property"] |= set(p) - KNOWN_PROPS
-        seen["attribute"] |= {a.get("Name") for a in p.get("Attributes") or []} - KNOWN_ATTRS
-        if feat.get("geometry"):
-            seen["geometry"] |= {feat["geometry"].get("type")} - KNOWN_GEOMS
-    return [f"unknown {kind}: {k!r}" for kind, keys in seen.items() for k in sorted(keys, key=str)]
-
-
-def parse(body: bytes) -> tuple[str | None, list[dict]]:
-    """Return (feed LastUpdated, outage dicts) from a feed body."""
-    doc = json.loads(body)
-    for msg in check_drift(doc):
-        print(f"schema drift: {msg}", file=sys.stderr)
-    out = {}
-    for feat in doc.get("features") or []:
-        p = feat.get("properties") or {}
-        eid = p.get("OutageEventId")
-        if not eid:
-            continue
-        geom = feat.get("geometry")
-        geom_json = json.dumps(geom, separators=(",", ":"), sort_keys=True).encode() if geom else None
-        out[eid] = {
-            "event_id": eid,
-            "start_at": ts(p.get("StartDateTime")),
-            "planned_start": ts(p.get("PlannedStartDateTime")),
-            "area": p.get("AreaName"),
-            "lat": num(p.get("Latitude")),
-            "lon": num(p.get("Longitude")),
-            "planned": int(bool(p.get("Planned"))),
-            "customers": int(p.get("CustomersAffected") or 0),
-            "status": p.get("Status"),
-            # PSE mixes "Under investigation" / "Under Investigation"
-            "cause": (p.get("Cause") or "").strip().capitalize() or None,
-            "order_type": p.get("OrderType"),
-            "map_category": p.get("MapCategory"),
-            "etr_at": ts(p.get("EstimatedRestoreDateTime")),
-            "is_hve": int(bool(p.get("IsHve"))),
-            "geom_json": geom_json,
-            "geom_hash": hashlib.sha256(geom_json).digest()[:16] if geom_json else None,
-        }
-    return doc.get("LastUpdated"), list(out.values())
-
-
-# --- ingest -----------------------------------------------------------------
-
-def ingest(db: sqlite3.Connection, fetched_at: int, status: int, body: bytes) -> str:
+def ingest(db: sqlite3.Connection, provider, fetched_at: int, status: int, body: bytes) -> str:
     prev = db.execute(
         "SELECT body_hash, n_outages, customers, feed_updated FROM snapshots "
         "WHERE body_hash IS NOT NULL AND error IS NULL ORDER BY id DESC LIMIT 1").fetchone()
@@ -211,7 +139,7 @@ def ingest(db: sqlite3.Connection, fetched_at: int, status: int, body: bytes) ->
                    (fetched_at, status, h, prev[3], prev[1], prev[2]))
         return f"unchanged ({prev[1]} outages, {prev[2]} customers)"
 
-    feed_updated, outages = parse(body)
+    feed_updated, outages = provider.parse(body)
     store_body(db, body)
     customers = sum(o["customers"] for o in outages)
     snap = db.execute(
@@ -239,11 +167,12 @@ def apply(db: sqlite3.Connection, snap: int, fetched_at: int, outages: list[dict
                        (o["geom_hash"], zstd.compress(o["geom_json"], ZSTD_LEVEL)))
         db.execute(
             "INSERT INTO outages (event_id, start_at, planned_start, area, lat, lon, planned, "
-            "first_seen, last_seen) VALUES (:event_id, :start_at, :planned_start, :area, :lat, "
-            ":lon, :planned, :t, :t) ON CONFLICT (event_id) DO UPDATE SET "
+            "first_seen, last_seen, ref) VALUES (:event_id, :start_at, :planned_start, :area, "
+            ":lat, :lon, :planned, :t, :t, :ref) ON CONFLICT (event_id) DO UPDATE SET "
             "start_at = excluded.start_at, planned_start = excluded.planned_start, "
             "area = excluded.area, lat = excluded.lat, lon = excluded.lon, "
-            "planned = excluded.planned, last_seen = excluded.last_seen, ended_at = NULL",
+            "planned = excluded.planned, last_seen = excluded.last_seen, ref = excluded.ref, "
+            "ended_at = NULL",
             {**o, "t": fetched_at})
         state = tuple(o[f] for f in STATE_FIELDS)
         if current.pop(o["event_id"], None) != state:
@@ -261,34 +190,34 @@ def apply(db: sqlite3.Connection, snap: int, fetched_at: int, outages: list[dict
             f"{changed} changed, {len(current)} ended")
 
 
-def cmd_poll(args) -> int:
-    db = connect()
+def cmd_poll(provider, args) -> int:
+    db = connect(provider)
     fetched_at = int(time.time())
     try:
-        status, body = fetch()
+        status, body = fetch(provider.URL)
     except Exception as e:
         with db:
             db.execute("INSERT INTO snapshots (fetched_at, http_status, error) VALUES (?, ?, ?)",
                        (fetched_at, getattr(e, "code", None), repr(e)[:500]))
-        print(f"fetch failed: {e!r}", file=sys.stderr)
+        print(f"{provider.KEY}: fetch failed: {e!r}", file=sys.stderr)
         return 1
     try:
         with db:
-            print(ingest(db, fetched_at, status, body))
-    except (json.JSONDecodeError, ValueError, KeyError, TypeError) as e:
-        # keep the body even when the parser chokes so it can be reingested later
+            print(f"{provider.KEY}: {ingest(db, provider, fetched_at, status, body)}")
+    except PARSE_ERRORS as e:
+        # keep the body even when the parser chokes so it can be rebuilt later
         with db:
             db.execute("INSERT INTO snapshots (fetched_at, http_status, error, body_hash) "
                        "VALUES (?, ?, ?, ?)", (fetched_at, status, f"parse: {e!r}"[:500],
                                                store_body(db, body)))
-        print(f"parse failed: {e!r}", file=sys.stderr)
+        print(f"{provider.KEY}: parse failed: {e!r}", file=sys.stderr)
         return 1
     return 0
 
 
-def cmd_rebuild(args) -> int:
+def cmd_rebuild(provider, args) -> int:
     """Re-derive all parsed tables from the stored raw bodies."""
-    db = connect()
+    db = connect(provider)
     with db:
         db.execute("DELETE FROM outage_states")
         db.execute("DELETE FROM outages")
@@ -298,8 +227,8 @@ def cmd_rebuild(args) -> int:
                           "WHERE body_hash IS NOT NULL ORDER BY id").fetchall()
         for sid, fetched_at, h in rows:
             try:
-                feed_updated, outages = parse(load_body(db, h))
-            except (json.JSONDecodeError, ValueError, KeyError, TypeError) as e:
+                feed_updated, outages = provider.parse(load_body(db, h))
+            except PARSE_ERRORS as e:
                 db.execute("UPDATE snapshots SET error = ? WHERE id = ?", (f"parse: {e!r}"[:500], sid))
                 continue
             db.execute("UPDATE snapshots SET error = NULL, feed_updated = ?, n_outages = ?, "
@@ -308,14 +237,14 @@ def cmd_rebuild(args) -> int:
             if h != last:
                 apply(db, sid, fetched_at, outages)
                 last = h
-    print(f"rebuilt from {len(rows)} snapshots")
+    print(f"{provider.KEY}: rebuilt from {len(rows)} snapshots")
     db.execute("VACUUM")
     return 0
 
 
-def cmd_dump(args) -> int:
+def cmd_dump(provider, args) -> int:
     """Write the raw body of a snapshot (default: latest) to stdout."""
-    db = connect()
+    db = connect(provider)
     q = "SELECT body_hash FROM snapshots WHERE body_hash IS NOT NULL"
     row = db.execute(q + (" AND id = ?" if args.id else " ORDER BY id DESC LIMIT 1"),
                      (args.id,) if args.id else ()).fetchone()
@@ -326,8 +255,9 @@ def cmd_dump(args) -> int:
     return 0
 
 
-def cmd_stats(args) -> int:
-    db = connect()
+def cmd_stats(provider, args) -> int:
+    db = connect(provider)
+    print(f"[{provider.NAME}]")
     for label, q in [
         ("snapshots", "SELECT COUNT(*) FROM snapshots"),
         ("failed polls", "SELECT COUNT(*) FROM snapshots WHERE error IS NOT NULL"),
@@ -340,22 +270,30 @@ def cmd_stats(args) -> int:
         ("geometries", "SELECT COUNT(*) FROM geometries"),
     ]:
         print(f"{label:>18}: {db.execute(q).fetchone()[0]}")
-    print(f"{'db file bytes':>18}: {DB_PATH.stat().st_size}")
+    print(f"{'db file bytes':>18}: {db_path(provider).stat().st_size}")
     return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("poll", help="fetch once and store").set_defaults(fn=cmd_poll)
-    d = sub.add_parser("dump", help="print a stored raw body")
-    d.add_argument("id", nargs="?", type=int)
-    d.set_defaults(fn=cmd_dump)
-    sub.add_parser("rebuild", help="reparse every raw body into fresh tables").set_defaults(
-        fn=cmd_rebuild)
-    sub.add_parser("stats", help="storage summary").set_defaults(fn=cmd_stats)
+    for name, fn, help_ in [("poll", cmd_poll, "fetch once and store"),
+                            ("rebuild", cmd_rebuild, "reparse every raw body into fresh tables"),
+                            ("dump", cmd_dump, "print a stored raw body"),
+                            ("stats", cmd_stats, "storage summary")]:
+        p = sub.add_parser(name, help=help_)
+        # dump writes one body, so it takes exactly one provider
+        p.add_argument("provider", choices=sorted(PROVIDERS),
+                       nargs=None if name == "dump" else "*")
+        if name == "dump":
+            p.add_argument("id", nargs="?", type=int)
+        p.set_defaults(fn=fn)
     args = ap.parse_args()
-    return args.fn(args)
+    keys = [args.provider] if isinstance(args.provider, str) else args.provider or sorted(PROVIDERS)
+    rc = 0
+    for key in keys:
+        rc |= args.fn(PROVIDERS[key], args)
+    return rc
 
 
 if __name__ == "__main__":
