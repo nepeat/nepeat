@@ -13,14 +13,31 @@ an upgrade with a temporary package index and dpkg database.
 
 This is for a provisioned Debian host with `dmc12-trial-boot` 1.0.1 or newer,
 `/boot/boot.scr` on the root filesystem, and SPI U-Boot booting that script.
-The trial helper is a separate prerequisite. A standard extlinux configuration
+The signed archive includes the trial helper. A standard extlinux configuration
 can take precedence over the script. Check the actual boot path on serial
 before enrolling a new host.
 
-Publish the versioned image and headers **and** both metapackages to a signed
-APT repository configured on the host. Keep `linux-libc-dev` out of that feed
-to avoid replacing Debian's userspace headers. This build does not publish
-packages or change APT sources.
+The [trixie arm64 source](https://apt.owo.me/owo.sources) embeds its archive
+key under `Signed-By`. Its OpenPGP fingerprint is
+`D07FF380DA63A64F3D2A7DDDE65DAC3AC0958F9C`. On a provisioned board,
+verify the download against this trusted checkout before installing it.
+
+```sh
+(
+  set -eu
+  tmp=$(mktemp)
+  trap 'unlink "$tmp"' EXIT
+  curl -fsS https://apt.owo.me/owo.sources -o "$tmp"
+  echo "7f2c0b0b97ed13cabf80cfa37979602033222be9b9b357caa2a9ddce1ba63d4e  $tmp" | sha256sum -c -
+  sudo install -m 0644 "$tmp" /etc/apt/sources.list.d/owo.sources
+  sudo apt update
+  apt -s install linux-image-dmc12 linux-headers-dmc12
+)
+```
+
+Publish the versioned image and headers, both metapackages and the matching
+trial helper together. Keep `linux-libc-dev` out of the feed to preserve
+Debian's userspace headers. The Nix build alone does not publish packages.
 
 Install `linux-image-dmc12` once, plus `linux-headers-dmc12` if needed.
 `apt update` refreshes the index. `apt upgrade` can then install a new

@@ -192,8 +192,11 @@ Phase 1
   honored a pin and fell back after initrd removal.
 - [APT metapackages](../../nix/packages/dmc12-kernel-debs/README.md)
   and versioned image and headers installed as four new packages with no
-  removals. Debian's `linux-libc-dev` stayed installed. No DMC-12 feed is
-  configured. The old image and initrd still matched their backups.
+  removals. Debian's `linux-libc-dev` stayed installed. The old image and
+  initrd still matched their backups.
+- The Debian unit now uses the [signed trixie arm64 feed](https://apt.owo.me/owo.sources).
+  A clean APT client downloaded all five packages. The board authenticated
+  the index and the metapackage install simulation proposed no changes.
 - The default entry booted unattended. UFW loaded the IPv6 rules, both
   modules loaded and loopback, gateway and external IPv6 each passed 3/3.
   The tested route was static. SSH accepted IPv4 and IPv6 connections, all
