@@ -23,13 +23,22 @@
       # (the same outputs as "path:./nix", plus what needs the whole monorepo).
       # rust: the monorepo's Rust NixOS modules (fand, consoled), reachable here
       # because this is a git flake over the whole repository.
+      buildOutputs = buildSystem: (import ./nix).flakeOutputs {
+        nixpkgs = nixpkgs-systems;
+        inherit buildSystem;
+        rust = import ./nix/modules/rust-modules.nix;
+      };
+      arm64 = (buildOutputs "aarch64-linux").packages.aarch64-linux;
       shared = nixpkgs.lib.recursiveUpdate
-        ((import ./nix).flakeOutputs { nixpkgs = nixpkgs-systems; rust = import ./nix/modules/rust-modules.nix; })
+        (buildOutputs "x86_64-linux")
         {
           # On a DMC-12: nix run --refresh 'github:nepeat/nepeat?dir=ai_re#dmc12-firmware' -- status
-          packages.aarch64-linux.dmc12-firmware = (import ./nix/packages/dmc12-firmware {
-            pkgs = import nixpkgs-systems { system = "aarch64-linux"; };
-          }).tool;
+          packages.aarch64-linux = {
+            inherit (arm64) dmc12-kernel-debs uboot-dmc12-stage3app;
+            dmc12-firmware = (import ./nix/packages/dmc12-firmware {
+              pkgs = import nixpkgs-systems { system = "aarch64-linux"; };
+            }).tool;
+          };
         };
     in
     nixpkgs.lib.recursiveUpdate shared (flake-utils.lib.eachDefaultSystem (system:

@@ -25,10 +25,10 @@ in
       description = "Board .dts; may #include \"alpine-v2.dtsi\" and dt-bindings.";
     };
     kernelVariant = lib.mkOption {
-      type = lib.types.enum [ "trimmed" "lean" "minimal" ];
+      type = lib.types.enum [ "trimmed" "lean" "minimal" "host" ];
       # trimmed booted on DMC-12 u01 (2026-11-15); lean is the next run's.
       default = "lean";
-      description = "packages/linux-alpine variant: trimmed (nixpkgs minus foreign SoCs), lean (+ per-family cuts), minimal (allnoconfig + explicit).";
+      description = "packages/linux-alpine variant: trimmed (nixpkgs minus foreign SoCs), lean (+ per-family cuts), minimal (allnoconfig + explicit), host (minimal + a user-facing console server's networking/USB/security set).";
     };
     kernelRust = lib.mkOption {
       type = lib.types.bool;
@@ -78,7 +78,7 @@ in
     boot.initrd.availableKernelModules = lib.mkForce [ ];
     # NixOS's default initrd module is dm_mod (LVM); the minimal kernel has no
     # device mapper and nothing here uses LVM.
-    boot.initrd.includeDefaultModules = lib.mkIf (cfg.kernelVariant == "minimal") false;
+    boot.initrd.includeDefaultModules = lib.mkIf (lib.elem cfg.kernelVariant [ "minimal" "host" ]) false;
     # The kernel, not U-Boot, unpacks the initrd (legacy uImage via the factory
     # loader, or raw via upstream U-Boot's booti), so any compressor it has works.
     boot.initrd.compressor = "zstd";

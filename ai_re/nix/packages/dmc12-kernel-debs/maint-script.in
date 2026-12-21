@@ -1,0 +1,46 @@
+#!/bin/sh
+
+set -e
+
+# Pass maintainer script parameters to hook scripts
+export DEB_MAINT_PARAMS="$*"
+
+# Tell initramfs builder whether it's wanted (CONFIG_BLK_DEV_INITRD=y)
+export INITRD=Yes
+
+# Refresh module dependencies before initramfs hooks run (kmod is a Depends).
+if [ "@HOOK@" = postinst ] && command -v depmod >/dev/null 2>&1; then
+  depmod -a "@VER@" || true
+fi
+
+# Run Debian kernel hook scripts like builddeb: /etc overrides /usr/share by
+# hook name. Invoke them directly (run-parts on older Debian accepts only one
+# directory, and two hook directories can both exist).
+seen=
+for dir in /etc/kernel /usr/share/kernel; do
+  hookdir="$dir/@HOOK@.d"
+  test -d "$hookdir" || continue
+  for hook in "$hookdir"/*; do
+    test -f "$hook" && test -x "$hook" || continue
+    name="${hook##*/}"
+    case "$name" in
+      *[!A-Za-z0-9_-]*) continue ;;
+    esac
+    case " $seen " in
+      *" $name "*) continue ;;
+    esac
+    seen="$seen $name"
+    "$hook" "@VER@" "/boot/vmlinuz-@VER@"
+  done
+done
+
+# The DTB copy made by zz-dmc12-dtb is outside the package's file list.
+if [ "@HOOK@" = postrm ]; then
+  case "$1" in
+    remove|purge)
+      rm -f /boot/amazon/alpine-v2-dmc12.dtb
+      rmdir /boot/amazon 2>/dev/null || true
+      ;;
+  esac
+fi
+exit 0

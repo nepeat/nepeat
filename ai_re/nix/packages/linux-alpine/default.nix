@@ -33,13 +33,162 @@
 # - `debug`: the memory/locking debug set for test kernels (`debugConfig` below;
 #   GCC-built, so KFENCE rather than KASAN: RUST needs CC_IS_CLANG for KASAN).
 { pkgs, lib, boardConfig ? { }, variant ? "trimmed", rust ? false, rustNet ? false, debug ? false }:
-assert lib.assertMsg ((rustNet || debug) -> (rust && variant == "minimal"))
-  "linux-alpine: rustNet and debug need rust = true and variant = \"minimal\"";
+assert lib.assertMsg ((rustNet || debug) -> (rust && lib.elem variant [ "minimal" "host" ]))
+  "linux-alpine: rustNet and debug need rust = true and variant = \"minimal\" or \"host\"";
 let
   # Test-kernel debug options (`debug = true`): what catches memory and
   # locking bugs in driver code without KASAN (Kconfig: RUST depends on
   # !KASAN || CC_IS_CLANG; these kernels are GCC builds). Boot with
   # slub_debug=FZPU (and e.g. kfence.sample_interval=10) to turn SLUB checks on.
+  # "host" (2026-12-20): minimal + what a general-purpose, user-facing console
+  # server needs (Debian or NixOS): people log in, run firewalls/VPNs/VLAN
+  # routing, plug in any USB console cable, mount sticks and shares. Built from
+  # what the Debian DMC-12 at AS21903 runs (devices/dmc-12-48r-as0/debian.md):
+  # VLANs, ufw/iptables-nft, tailscale, fail2ban, kexec trials. Non-boot
+  # features are modules (Debian loads them on demand).
+  hostConfig = with lib.kernel; {
+    # --- networking a console server is asked to do ---------------------------
+    NET_CORE = yes;
+    VLAN_8021Q = module;
+    BRIDGE = module;
+    BRIDGE_VLAN_FILTERING = yes;
+    BONDING = module;
+    DUMMY = module;
+    MACVLAN = module;
+    VETH = module; # containers, netns tests
+    TUN = module; # tailscale, OpenVPN
+    WIREGUARD = module;
+    NET_IPIP = module;
+    IPV6_SIT = module;
+    NET_IPGRE_DEMUX = module;
+    NET_IPGRE = module;
+    PPP = module; # dial-out over a console port
+    PPP_ASYNC = module;
+    NET_SCH_HTB = module;
+    NET_SCH_FQ = module;
+    NET_SCH_INGRESS = module;
+    NET_CLS_ACT = yes;
+    NET_CLS_U32 = module;
+    NET_ACT_MIRRED = module;
+    TCP_CONG_ADVANCED = yes;
+    TCP_CONG_BBR = module;
+    # --- firewall: nftables + iptables-nft + iptables-legacy (ufw, fail2ban) --
+    NETFILTER_NETLINK_QUEUE = module;
+    NF_CT_NETLINK = module; # conntrack(8)
+    NF_NAT = module;
+    NFT_NAT = module;
+    NFT_MASQ = module;
+    NFT_REDIR = module;
+    NFT_LIMIT = module;
+    NFT_QUOTA = module;
+    NFT_COMPAT = module;
+    NFT_SOCKET = module;
+    NFT_QUEUE = module;
+    NF_TABLES_NETDEV = yes;
+    NETFILTER_XTABLES = module;
+    NETFILTER_XTABLES_LEGACY = yes;
+    NETFILTER_XT_MARK = module; # tailscale ts-forward
+    NETFILTER_XT_CONNMARK = module;
+    NETFILTER_XT_TARGET_CONNMARK = module;
+    NETFILTER_XT_TARGET_MASQUERADE = module;
+    NETFILTER_XT_TARGET_LOG = module;
+    NETFILTER_XT_TARGET_TCPMSS = module;
+    NETFILTER_XT_TARGET_REDIRECT = module;
+    NETFILTER_XT_TARGET_NFLOG = module;
+    NETFILTER_XT_MATCH_ADDRTYPE = module; # ufw
+    NETFILTER_XT_MATCH_COMMENT = module;
+    NETFILTER_XT_MATCH_CONNTRACK = module; # ufw
+    NETFILTER_XT_MATCH_HASHLIMIT = module;
+    NETFILTER_XT_MATCH_IPRANGE = module;
+    NETFILTER_XT_MATCH_LIMIT = module; # ufw (missing on the vendor 4.19)
+    NETFILTER_XT_MATCH_MAC = module;
+    NETFILTER_XT_MATCH_MARK = module;
+    NETFILTER_XT_MATCH_MULTIPORT = module; # fail2ban
+    NETFILTER_XT_MATCH_OWNER = module;
+    NETFILTER_XT_MATCH_PKTTYPE = module;
+    NETFILTER_XT_MATCH_RECENT = module;
+    NETFILTER_XT_MATCH_STATE = module;
+    NETFILTER_XT_MATCH_TCPMSS = module;
+    NETFILTER_XT_SET = module;
+    IP_SET = module; # fail2ban ipset actions
+    IP_SET_HASH_IP = module;
+    IP_SET_HASH_NET = module;
+    IP_NF_IPTABLES = module;
+    IP_NF_IPTABLES_LEGACY = module;
+    IP_NF_FILTER = module;
+    IP_NF_TARGET_REJECT = module;
+    IP_NF_NAT = module;
+    IP_NF_TARGET_MASQUERADE = module;
+    IP_NF_MANGLE = module;
+    IP_NF_RAW = module;
+    IP6_NF_IPTABLES = module;
+    IP6_NF_IPTABLES_LEGACY = module;
+    IP6_NF_FILTER = module;
+    IP6_NF_TARGET_REJECT = module;
+    IP6_NF_MANGLE = module;
+    IP6_NF_RAW = module;
+    IP6_NF_NAT = module;
+    IP6_NF_TARGET_MASQUERADE = module;
+    BRIDGE_NETFILTER = module;
+    # --- USB console cables and sticks people plug in -------------------------
+    USB_ACM = module; # CDC-ACM consoles (Cisco/Juniper USB console, many dev boards)
+    USB_SERIAL_GENERIC = yes;
+    USB_SERIAL_FTDI_SIO = module;
+    USB_SERIAL_PL2303 = module;
+    USB_SERIAL_CH341 = module;
+    USB_SERIAL_CP210X = yes; # (board) the 48 front ports
+    USB_SERIAL_OPTION = module;
+    USB_STORAGE = yes;
+    USB_UAS = module;
+    VFAT_FS = yes;
+    EXFAT_FS = module;
+    ISO9660_FS = module;
+    FAT_DEFAULT_UTF8 = yes;
+    NLS_UTF8 = yes;
+    FUSE_FS = module;
+    NFS_FS = module;
+    NFS_V4 = module;
+    NFS_V4_0 = yes;
+    CONFIGFS_FS = module;
+    SWAP = yes;
+    ZRAM = module;
+    BLK_DEV_NBD = module;
+    MD = yes;
+    BLK_DEV_MD = module;
+    MD_RAID1 = module;
+    BLK_DEV_DM = module;
+    DM_CRYPT = module;
+    TASKSTATS = yes;
+    TASK_DELAY_ACCT = yes;
+    TASK_XACCT = yes;
+    TASK_IO_ACCOUNTING = yes;
+    CPU_ISOLATION = yes;
+    CPUSETS = yes;
+    BLK_CGROUP = yes;
+    PERF_EVENTS = yes;
+    CGROUP_PERF = yes;
+    ARM_PMUV3 = yes;
+    FANOTIFY = yes;
+    QUOTA = yes;
+    PSTORE = yes;
+    PSTORE_COMPRESS = yes;
+    SUSPEND = yes; # arm64's KEXEC depends on PM_SLEEP_SMP.
+    KEXEC = yes;
+    AUDIT = yes;
+    SECURITY_APPARMOR = yes;
+    SECURITY_LOCKDOWN_LSM = yes;
+    MODULE_SIG = yes;
+    MODULE_SIG_ALL = yes;
+    MODULE_SIG_SHA512 = yes;
+    CRYPTO_CHACHA20 = module;
+    CRYPTO_CHACHA20POLY1305 = module;
+    CRYPTO_CTR = module;
+    CRYPTO_XTS = module;
+    CRYPTO_GCM = module;
+    CRYPTO_ESSIV = module;
+    CRYPTO_USER_API_AEAD = module;
+    LSM = freeform "\"landlock,lockdown,yama,apparmor,bpf\"";
+  };
   debugConfig = with lib.kernel; {
     DEBUG_KERNEL = yes;
     KALLSYMS_ALL = yes;
@@ -297,6 +446,7 @@ let
     }
     // lib.optionalAttrs rust { RUST = yes; }
     // lib.optionalAttrs debug debugConfig
+    // lib.optionalAttrs (variant == "host") hostConfig
     // boardConfig;
   } // lib.optionalAttrs rustNet {
     kernelPatches = pkgs.linux_latest.kernelPatches ++ [{
@@ -485,7 +635,7 @@ let
     // lib.mapAttrs (_: lib.mkForce) boardConfig;
   };
   # "lean" = trimmed + leanCuts (same derivation shape, more symbols off).
-  kernel = if variant == "minimal" then minimalKernel else trimmedKernel;
+  kernel = if lib.elem variant [ "minimal" "host" ] then minimalKernel else trimmedKernel;
   kp = pkgs.linuxPackagesFor kernel;
 
   dtsIncludes = pkgs.runCommand "alpine-dts-includes-${kernel.version}" { } ''

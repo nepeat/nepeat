@@ -53,6 +53,18 @@ let
     ./dmc12/configuration.nix ../modules/profiles/netboot-root.nix { boot.loader.grub.enable = false; }
   ];
   dmc12NetbootFiles = import ../packages/dmc12-images/netboot-files.nix { pkgs = native; config = dmc12Netboot.config; };
+  # Installable Debian packages for the same kernel (linux-image, linux-headers,
+  # linux-libc-dev), for installing a Debian system on a DMC-12.
+  # Debian hosts get the "host" kernel variant (firewall/VPN/VLAN, USB console
+  # cables, kexec, AppArmor/audit) instead of the console appliance's minimal.
+  dmc12Debian = mkHost "aarch64-linux" (dmc12Modules ++ [ { hardware.alpineV2.kernelVariant = "host"; } ]);
+  dmc12KernelDebs = import ../packages/dmc12-kernel-debs {
+    inherit (nixpkgs) lib;
+    pkgs = native;
+    kernel = dmc12Debian.config.boot.kernelPackages.kernel;
+    extraModules = dmc12Debian.config.boot.extraModulePackages;
+    dtbs = dmc12Debian.config.system.build.alpineDtbs;
+  };
 
   # --- Edgecore AS5114-48X (Armada 7040) -----------------------------------
   # Installed on the SATA SSD (sd-image layout), booted by the factory U-Boot's sysboot.
@@ -73,6 +85,8 @@ in {
     as5114-sd-image = as5114.config.system.build.sdImage;
     dmc12-system = dmc12.config.system.build.toplevel;
     dmc12-kernel = dmc12.config.boot.kernelPackages.kernel;
+    dmc12-kernel-debs = dmc12KernelDebs;
+    dmc12-kernel-host = dmc12Debian.config.boot.kernelPackages.kernel;
     dmc12-dtbs = dmc12.config.system.build.alpineDtbs;
     dmc12-disk-image = dmc12.config.system.build.diskImage;
     dmc12-disk-image-chainload = dmc12Chainload.config.system.build.diskImage;
