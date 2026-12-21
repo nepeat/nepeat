@@ -55,8 +55,8 @@
     historyLimit = 50000;
     # Lets editors notice focus changes (vim autoread etc.).
     focusEvents = true;
-    # Size windows per viewing client, so a phone attach doesn't shrink the laptop's.
-    aggressiveResize = true;
+    # Off: iTerm2's tmux integration (tmux -CC) refuses to attach with it on.
+    aggressiveResize = false;
     terminal = "tmux-256color";
     extraConfig = ''
       # Assume the outer terminal does truecolor and OSC 52, so copies
