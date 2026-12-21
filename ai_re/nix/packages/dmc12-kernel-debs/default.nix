@@ -4,7 +4,8 @@
 # and builddeb (bindeb-pkg):
 #   linux-image-<KERNELRELEASE>   Image, modules, DTBs, System.map, config
 #   linux-headers-<KERNELRELEASE> relocatable kbuild/extmod tree
-#   linux-libc-dev                userspace UAPI headers
+#   linux-libc-dev                userspace headers (separate uapi output)
+#   tracking/linux-{image,headers}-dmc12   metapackages for APT upgrades
 # The image package also carries the DMC-12 out-of-tree drivers (al_eth,
 # dmc12_cpld_reset) under /lib/modules/<ver>/updates and loads them through
 # modules-load.d. The headers package supports external C modules (GCC 14+,
@@ -13,12 +14,11 @@
 # replaces the distribution's userspace kernel headers.
 #
 #   nix build 'git+file://<repo>?dir=ai_re#dmc12-kernel-debs'
-#   sudo dpkg -i result/linux-image-*.deb result/linux-headers-*.deb
-#   sudo dpkg -i result/linux-libc-dev_*.deb   # only if you want the UAPI headers
+# See README.md for enrollment and the boot script prerequisites.
 { lib, pkgs, kernel, extraModules ? [ ], dtbs }:
 let
   ver = kernel.modDirVersion;
-  debVersion = "${ver}-1+dmc12";
+  debVersion = "${ver}-2+dmc12";
   arch = "arm64";
   maintainer = "nepeat <nepeat@gmail.com>";
   muslCc = pkgs.pkgsCross.aarch64-multiplatform-musl.stdenv.cc;
@@ -27,6 +27,7 @@ in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "dmc12-kernel-debs";
   version = debVersion;
+  outputs = [ "out" "uapi" ];
 
   dontUnpack = true;
   __structuredAttrs = true;
@@ -162,25 +163,10 @@ EOF
     # Load the DMC-12 NIC and CPLD reset drivers at boot (the reset module has
     # no modalias, so depmod alone cannot autoload it).
     mkdir -p "$img/usr/lib/modules-load.d"
-    cat > "$img/usr/lib/modules-load.d/dmc12.conf" <<'EOF'
+    cat > "$img/usr/lib/modules-load.d/dmc12-$ver.conf" <<'EOF'
 al_eth
 dmc12_cpld_reset
 EOF
-
-    # DMC-12 U-Boot standard boot reads the boot partition; copy the board DTB
-    # there on kernel install so extlinux can reference /amazon/alpine-v2-dmc12.dtb.
-    mkdir -p "$img/etc/kernel/postinst.d"
-    cat > "$img/etc/kernel/postinst.d/zz-dmc12-dtb" <<'EOF'
-#!/bin/sh
-set -e
-version="$1"
-src="/usr/lib/linux-image-$version/amazon/alpine-v2-dmc12.dtb"
-[ -f "$src" ] || exit 0
-if [ -d /boot ]; then
-  install -D -m644 "$src" "/boot/amazon/alpine-v2-dmc12.dtb"
-fi
-EOF
-    chmod 755 "$img/etc/kernel/postinst.d/zz-dmc12-dtb"
 
     cp -a "$kmods/lib/modules/$ver/." "$img/lib/modules/$ver/"
     chmod -R u+w "$img/lib/modules/$ver"
@@ -199,7 +185,7 @@ EOF
       fi
     done
     chmod -R u+w "$img/lib/modules/$ver"
-    for want in al_eth dmc12_cpld_reset; do
+    for want in al_eth dmc12_cpld_reset ip6t_rt xt_hl; do
       if ! find "$img/lib/modules/$ver" -type f \( -name "$want.ko" -o -name "$want.ko.gz" -o -name "$want.ko.xz" -o -name "$want.ko.zst" \) -print -quit | grep -q .; then
         echo "error: expected DMC-12 module $want not found in staging" >&2
         exit 1
@@ -214,8 +200,10 @@ DMC-12 Debian boot integration
 ==============================
 
 This kernel is built for the Edgecore DMC-12-48R-AS0 (Annapurna Alpine V2,
-arm64). The standard layout boots from the SPI U-Boot's standard boot, which
-reads /extlinux/extlinux.conf on the bootable sda1 ext4 /boot partition.
+arm64). With dmc12-trial-boot configured on a single root partition,
+/boot/boot.scr loads /boot/dmc12/extlinux.conf. Leave DEFAULT_KERNEL empty
+in /etc/default/dmc12-trial-boot to select the newest compatible release.
+Keep the previous kernel installed to retain its serial menu entry.
 
 The linux-image package installs:
   /boot/vmlinuz-$ver
@@ -224,13 +212,15 @@ The linux-image package installs:
   /usr/lib/linux-image-$ver/amazon/alpine-v2-dmc12.dtb
   /lib/modules/$ver/  (in-tree modules, updates/al_eth.ko,
                        updates/dmc12_cpld_reset.ko)
-  /usr/lib/modules-load.d/dmc12.conf  (loads al_eth and dmc12_cpld_reset)
+  /usr/lib/modules-load.d/dmc12-$ver.conf  (loads al_eth and dmc12_cpld_reset)
 
-On install, /etc/kernel/postinst.d/zz-dmc12-dtb copies the board DTB to
+On install, the image postinst copies the board DTB to
 /boot/amazon/alpine-v2-dmc12.dtb. initramfs-tools (if installed) generates
 /boot/initrd.img-$ver via its kernel hook.
 
-An example /boot/extlinux/extlinux.conf entry:
+For a separate boot partition without the trial script, an example
+/boot/extlinux/extlinux.conf entry follows. Do not create this file on
+trial systems as it takes precedence over boot.scr.
 
   label dmc12-debian
     menu label Debian GNU/Linux $ver
@@ -250,7 +240,7 @@ supported by this headers package.
 EOF
     write_maint_scripts "$img"
     write_control "$img" "linux-image-$ver" "kernel" "optional" \
-      "kmod" "Recommends: initramfs-tools | linux-initramfs-tool" \
+      "kmod, initramfs-tools | linux-initramfs-tool" "" \
       "Linux kernel $ver for the Edgecore DMC-12-48R-AS0
  This package contains the Linux $ver kernel image, modules (including the
  DMC-12 al_eth and dmc12_cpld_reset drivers), the DMC-12 device tree blob,
@@ -355,6 +345,29 @@ EOF
     cp -a --no-preserve=links "$hroot/." "$independentHeaders/"
     build_deb "$independentHeaders" "linux-headers-$ver"
 
+    # Stable names let APT pull in the next distinct kernel release.
+    # Keep them out of the legacy installer's *.deb glob.
+    mkdir -p "$work/debs/tracking"
+    for kind in image headers; do
+      meta="linux-$kind-dmc12"
+      stage="$work/stage-$meta"
+      write_docs "$stage" "$meta"
+      deps="linux-$kind-$ver (= $pkgver)"
+      if [ "$kind" = image ]; then
+        deps="$deps, dmc12-trial-boot (>= 1.0.1)"
+        mkdir -p "$stage/DEBIAN"
+        sed 's|@VER@|${ver}|g' ${./tracking-postinst.in} > "$stage/DEBIAN/postinst"
+        chmod 755 "$stage/DEBIAN/postinst"
+      else
+        deps="$deps, linux-image-dmc12 (= $pkgver)"
+      fi
+      write_control "$stage" "$meta" "kernel" "optional" "$deps" "" \
+        "Track DMC-12 Linux $kind releases on arm64
+ This metapackage follows the versioned DMC-12 Linux $kind package."
+      build_deb "$stage" "$meta"
+      mv "$work/debs/$meta"_*.deb "$work/debs/tracking/"
+    done
+
     # --- linux-libc-dev ----------------------------------------------------
     lroot="$work/stage-libc"
     make -C "$work/ksrc" ARCH=arm64 headers_install INSTALL_HDR_PATH="$lroot/usr"
@@ -370,8 +383,11 @@ Multi-Arch: same" \
   '';
 
   installPhase = ''
-    mkdir -p "$out"
-    cp -v debs/*.deb "$out/"
+    # Recursively indexing the kernel output must not offer Debian systems
+    # an unsolicited replacement for their distribution's UAPI headers.
+    mkdir -p "$out" "$uapi"
+    mv debs/linux-libc-dev_*.deb "$uapi/"
+    cp -rv debs/. "$out/"
   '';
 
   meta = {

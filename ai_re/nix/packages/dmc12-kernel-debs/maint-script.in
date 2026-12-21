@@ -8,9 +8,17 @@ export DEB_MAINT_PARAMS="$*"
 # Tell initramfs builder whether it's wanted (CONFIG_BLK_DEV_INITRD=y)
 export INITRD=Yes
 
+menu=/boot/dmc12/extlinux.conf
+if [ "@HOOK@" = prerm ] && [ "$1" = remove ]; then
+  if [ "$(uname -r)" = "@VER@" ] || grep -Fxq 'DEFAULT @VER@' "$menu" 2>/dev/null; then
+    echo "Refusing to remove the running or default DMC-12 kernel @VER@. Boot and select another release first." >&2
+    exit 1
+  fi
+fi
+
 # Refresh module dependencies before initramfs hooks run (kmod is a Depends).
 if [ "@HOOK@" = postinst ] && command -v depmod >/dev/null 2>&1; then
-  depmod -a "@VER@" || true
+  depmod -a "@VER@"
 fi
 
 # Run Debian kernel hook scripts like builddeb: /etc overrides /usr/share by
@@ -34,13 +42,28 @@ for dir in /etc/kernel /usr/share/kernel; do
   done
 done
 
-# The DTB copy made by zz-dmc12-dtb is outside the package's file list.
-if [ "@HOOK@" = postrm ]; then
-  case "$1" in
-    remove|purge)
-      rm -f /boot/amazon/alpine-v2-dmc12.dtb
-      rmdir /boot/amazon 2>/dev/null || true
-      ;;
-  esac
+# The installed trial hook ignores errors. Check the result after all
+# initramfs hooks, including when installing a versioned image directly.
+if [ -x /usr/sbin/dmc12-trial-boot ] && [ -s /boot/boot.scr ]; then
+  if [ "@HOOK@" = postinst ] && [ "$1" = configure ]; then
+    test -s /boot/initrd.img-@VER@
+    /usr/sbin/dmc12-trial-boot update
+    grep -Fxq 'LABEL @VER@' "$menu"
+  elif [ "@HOOK@" = postrm ] && [ "$1" = remove ]; then
+    /usr/sbin/dmc12-trial-boot update
+  fi
+fi
+
+# Keep the legacy separate-/boot DTB current without shipping the same
+# hook in every kernel package. Trial menus use the per-release paths.
+if [ "@HOOK@" = postinst ] || { [ "@HOOK@" = postrm ] && [ "$1" = remove ]; }; then
+  dtb=amazon/alpine-v2-dmc12.dtb
+  latest=$(find /usr/lib -mindepth 3 -maxdepth 3 -path "/usr/lib/linux-image-*/$dtb" -type f | sort -Vr | head -n1)
+  if [ -n "$latest" ]; then
+    install -D -m644 "$latest" "/boot/$dtb.new"
+    mv -f "/boot/$dtb.new" "/boot/$dtb"
+  elif [ "@HOOK@" = postrm ]; then
+    rm -f "/boot/$dtb"
+  fi
 fi
 exit 0

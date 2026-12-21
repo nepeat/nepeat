@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+[ "$1" = configure ] || exit 0
+
+# The 1.0.1 kernel hook tolerates update failures. A tracking upgrade must
+# report a missing menu entry while leaving the operator's pin intact.
+if [ ! -s /boot/boot.scr ] || [ -e /boot/extlinux/extlinux.conf ] || [ -e /extlinux/extlinux.conf ]; then
+  echo "linux-image-dmc12 needs the dmc12-trial-boot layout. Check /boot before rebooting." >&2
+  exit 1
+fi
+test -s /boot/vmlinuz-@VER@
+test -s /boot/initrd.img-@VER@
+test -s /usr/lib/linux-image-@VER@/amazon/alpine-v2-dmc12.dtb
+/usr/sbin/dmc12-trial-boot update
+menu=/boot/dmc12/extlinux.conf
+if ! grep -Fxq 'LABEL @VER@' "$menu"; then
+  echo "DMC-12 kernel @VER@ is missing from $menu. Check the initrd, DTB and MATCH before rebooting." >&2
+  exit 1
+fi
+grep '^DEFAULT ' "$menu"

@@ -2,7 +2,8 @@
 
 ## Status
 - **Debian unit (2026-12-20):** U-Boot 2026.10 from SPI IPXE 0 at 115200 8N1
-  boots Debian 13 and Linux 7.3.9 using `/boot/boot.scr` on `scsi0:1`.
+  boots Debian 13 and Linux `7.3.9-dmc12.1` using `/boot/boot.scr` on
+  `scsi0:1`. Choose 7.3.9 on serial for fallback (its UFW IPv6 rules fail).
   The factory prompt was readable at 9600 despite reporting `baudrate=115200`.
 - **u01 (2026-11-15): stage3 → our U-Boot 2026.10 from SPI → standard boot (`bootflow scan`) →
   nixpkgs extlinux on sda1 → NixOS root sda2**; login ≈ 38 s, soak 3/3. Disk: `dmc12-disk-image`
@@ -174,6 +175,30 @@ Phase 1
   net_device/NAPI/skb/ethtool APIs); the hardware layer has none.
 
 ## Log (newest first)
+
+### 2026-12-20: Debian kernel upgrades
+
+- UFW failed to load `before6.rules` on the original host kernel. The
+  IPv6 input policy was DROP and even `::1` timed out. Both `-m rt` and
+  `-m hl` failed in an isolated network namespace. Restoring loopback,
+  neighbor discovery with hop limit 255 and return traffic at runtime
+  restored loopback, the static gateway and external IPv6.
+- The new host kernel adds `ip6t_rt` and `xt_hl` and uses a distinct
+  `7.3.9-dmc12.1` release so the original remains selectable. The first
+  APT simulation with only a package revision change would have replaced
+  the original files in place.
+- The deployed trial helper 1.0.1 has no pin. Its menu generator selected
+  7.3.10 over 7.3.9 in scratch tests, skipped a release without its DTB,
+  honored a pin and fell back after initrd removal.
+- [APT metapackages](../../nix/packages/dmc12-kernel-debs/README.md)
+  and versioned image and headers installed as four new packages with no
+  removals. Debian's `linux-libc-dev` stayed installed. No DMC-12 feed is
+  configured. The old image and initrd still matched their backups.
+- The default entry booted unattended. UFW loaded the IPv6 rules, both
+  modules loaded and loopback, gateway and external IPv6 each passed 3/3.
+  The tested route was static. SSH accepted IPv4 and IPv6 connections, all
+  48 serial ports appeared and a C module built against the new headers.
+  The previous shutdown still logged the watchdog warning. No expiry test.
 
 ### 2026-12-20: Debian boot from SPI
 
