@@ -64,9 +64,9 @@ export function sessionReport(environmentId, agent, now) {
   return { scope, state, version: state === 'done' ? agent.updatedAt : null }
 }
 
-async function report(executable, scope, state) {
+async function report(executable, scope, state, title) {
   const { stdout } = await exec(executable,
-    ['report', '--scope', scope, '--state', state, '--app', 'orca', '--title', 'Orca remote session'],
+    ['report', '--scope', scope, '--state', state, '--app', 'orca', '--title', title],
     { timeout: 4_000 })
   if (!JSON.parse(stdout).ok) throw new Error('SidePulse rejected a report')
 }
@@ -94,29 +94,38 @@ export default async function activate(orca) {
   async function sync() {
     const desired = new Map()
     const now = Date.now()
-    let hostCount = 0
+    let hostCount = 1 // this Mac
     let unavailable = 0
+    let environments = []
     try {
-      const { environments } = await orcaJson(['environment', 'list'])
-      hostCount = environments.length
-      const snapshots = await Promise.allSettled(environments.map(async environment => ({
-        id: environment.id,
-        ...await orcaJson(['agent', 'list', '--environment', environment.id]),
-      })))
-      for (const snapshot of snapshots) {
-        if (snapshot.status === 'rejected') {
-          unavailable++
-          continue
-        }
-        const { id, agents, truncated, hostScope } = snapshot.value
-        if (truncated || hostScope?.omittedHostIds?.length) unavailable++
-        for (const agent of agents) {
-          const entry = sessionReport(id, agent, now)
-          if (entry) desired.set(entry.scope, entry)
-        }
-      }
+      const listed = await orcaJson(['environment', 'list'])
+      environments = listed.environments
+      hostCount += environments.length
     } catch {
-      unavailable = 1
+      unavailable++
+    }
+    if (stopped) return
+
+    const snapshots = await Promise.all([
+      orcaJson(['agent', 'list']).then(result => ({ id: 'local', ...result }), () => null),
+      ...environments.map(environment =>
+        orcaJson(['agent', 'list', '--environment', environment.id])
+          .then(result => ({ id: environment.id, ...result }), () => null)),
+    ])
+    for (const snapshot of snapshots) {
+      if (!snapshot) {
+        unavailable++
+        continue
+      }
+      const { id, agents, truncated, hostScope } = snapshot
+      // The local listing always omits paired-runtime hosts, which this loop
+      // queries directly below, so only remote snapshots can add real omissions.
+      if (truncated) unavailable++
+      else if (id !== 'local' && hostScope?.omittedHostIds?.length) unavailable++
+      for (const agent of agents ?? []) {
+        const entry = sessionReport(id, agent, now)
+        if (entry) desired.set(entry.scope, entry)
+      }
     }
     if (stopped) return
 
@@ -124,7 +133,7 @@ export default async function activate(orca) {
     const save = () => orca.host.call('storage.set', { key: storageKey, value: [...published.keys()] })
     const retired = [...published.keys()].filter(scope => !desired.has(scope))
     for (const scope of retired) {
-      await report(executable, scope, 'clear')
+      await report(executable, scope, 'clear', 'Orca session')
       published.delete(scope)
     }
     if (retired.length) await save()
@@ -144,11 +153,11 @@ export default async function activate(orca) {
       const last = published.get(scope)
       if (last?.state === state && last.version === version &&
           (state === 'done' || now - last.sentAt < refreshMs)) continue
-      await report(executable, scope, state)
+      await report(executable, scope, state, 'Orca session')
       published.set(scope, { state, version, sentAt: now })
     }
 
-    const summary = `SidePulse: ${hostCount} paired server(s), ${desired.size} reported session(s)`
+    const summary = `SidePulse: ${hostCount} host(s), ${desired.size} reported session(s)`
     await status(unavailable ? `${summary}, ${unavailable} unavailable or incomplete` : summary,
       unavailable ? 'warning' : 'neutral')
   }
