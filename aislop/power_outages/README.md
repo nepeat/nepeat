@@ -89,6 +89,23 @@ Parsed from each event: `id` → event id, `identifier` → `ref`, `startTime` a
 
 Seen but not parsed: `state` (always "WA").
 
+## Pushover alerts
+
+`notify.py` pings you when a watched outage changes. List outages in
+`~/.config/power_outages/watch`, one `<utility> <outage ID>` per line (IDs as
+the report shows them). It lives outside the repo because an outage ID is a location.
+
+```sh
+mkdir -p ~/.config/power_outages
+echo "pse INC1135522864" >> ~/.config/power_outages/watch
+```
+
+Alerts: "Now watching" on the first poll, then new or changed restore estimates,
+status changes, "Back out", and "Restored" once the outage has been off the
+map for 30 minutes (so feed flaps don't fire it). Keys come from
+`~/.config/pushover/env`, written by `setup-pushover-config` from the nix flake.
+A failed send never breaks polling; it is retried on the next poll.
+
 ## Timers
 
 ```sh

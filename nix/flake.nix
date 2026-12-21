@@ -162,6 +162,7 @@
           ./module/opencode.nix
           ./module/codex.nix
           ./module/antigravity.nix
+          ./module/pushover.nix
           ./module/openviking.nix
           ./module/omp.nix
           ./module/dsh.nix
@@ -189,6 +190,7 @@
           ./module/opencode.nix
           ./module/codex.nix
           ./module/antigravity.nix
+          ./module/pushover.nix
           inputs.nix-index-database.darwinModules.nix-index
           # `home-manager` module
           home-manager.darwinModules.home-manager
@@ -214,6 +216,7 @@
           ./module/opencode.nix
           ./module/codex.nix
           ./module/antigravity.nix
+          ./module/pushover.nix
           ./module/openviking.nix
           inputs.nix-index-database.darwinModules.nix-index
           # `home-manager` module

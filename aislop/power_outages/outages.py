@@ -20,6 +20,7 @@ import urllib.request
 from compression import zstd
 from pathlib import Path
 
+import notify
 from providers import PROVIDERS
 
 DATA_ROOT = Path(os.environ.get("POWER_OUTAGES_DIR", "/mnt/data/erin/power_outages"))
@@ -216,6 +217,9 @@ def cmd_poll(provider, args) -> int:
     try:
         with db:
             print(f"{provider.KEY}: {ingest(db, provider, fetched_at, status, body)}")
+        # every poll, unchanged ones too: the restored alert waits out the flap window
+        with db:
+            notify.check(db, provider, fetched_at)
     except PARSE_ERRORS as e:
         # keep the body even when the parser chokes so it can be rebuilt later
         with db:
