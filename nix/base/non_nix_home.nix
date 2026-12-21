@@ -2,6 +2,13 @@
 {
     nix.package = pkgs.lix;
 
+    # CLI bits the laptop gets from base/system-packages.nix.
+    home.packages = with pkgs; [
+        file
+        openssl
+        wireguard-tools
+    ];
+
     # hijack bash to run zsh
     programs.bash = {
         enable = true;

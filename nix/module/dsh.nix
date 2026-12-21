@@ -364,10 +364,12 @@ let
     '';
   };
 
-  dshHomeConfig = lib.warnIf (!tuiCompatible)
-    "dsh.nix: dsh-TUI ${tuiVersion} does not list dsh ${dsh.version} as a peer; update dsh-tui-src and llm-agents together"
-  {
-    home.packages = [
+  # The warning sits on a value, not the attrset: standalone HM's pkgs comes
+  # from config, so forcing it to learn the module's keys recurses.
+  dshHomeConfig = {
+    home.packages = lib.warnIf (!tuiCompatible)
+      "dsh.nix: dsh-TUI ${tuiVersion} does not list dsh ${dsh.version} as a peer; update dsh-tui-src and llm-agents together"
+    [
       dsh
       dshTui
       (pkgs.runCommand "dst" { } "mkdir -p $out/bin; ln -s ${dshTui}/bin/dsh-tui $out/bin/dst")

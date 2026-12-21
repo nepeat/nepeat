@@ -164,6 +164,7 @@
           ./module/antigravity.nix
           ./module/openviking.nix
           ./module/omp.nix
+          ./module/dsh.nix
           {
             programs.home-manager.enable = true;
             home.homeDirectory = "/home/${username}";
