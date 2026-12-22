@@ -171,7 +171,9 @@
             home.homeDirectory = "/home/${username}";
             home.username = username;
           }
-        ];
+        ]
+        # The coder workspaces have no Tailscale to serve on.
+        ++ inputs.nixpkgs.lib.optional (username == "erin") ./module/orca-home.nix;
       }
     );
 
