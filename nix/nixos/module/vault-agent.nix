@@ -1,6 +1,6 @@
-# Vault Agent with AppRole auth. Copied verbatim from the generalprogramming
-# megarepo (nix/modules/vault-agent.nix) -- kept byte-identical on purpose so
-# fixes can be diffed between the two repos.
+# Vault Agent with AppRole auth. Follows the generalprogramming megarepo
+# (nix/modules/vault-agent.nix); only the defaults for the address and the
+# pinned certificates differ, and come from package/vault here.
 #
 # The agent authenticates with role_id/secret_id files from
 # vaultAgent.credentialsDir (seeded by `just vault-provision` / `just vault-rekey`),
@@ -14,12 +14,14 @@
 
 {
   lib,
+  pkgs,
   config,
   ...
 }:
 
 let
   cfg = config.vaultAgent;
+  vault = pkgs.callPackage ../../package/vault { };
 in
 {
   options.vaultAgent = {
@@ -27,8 +29,16 @@ in
 
     address = lib.mkOption {
       type = lib.types.str;
-      default = "http://10.65.67.27:8201";
+      default = vault.address;
+      defaultText = lib.literalMD "the address in `package/vault`";
       description = "Address of the Vault server.";
+    };
+
+    caCertFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = vault.caBundle;
+      defaultText = lib.literalMD "the Vault nodes' pinned certificates";
+      description = "CA bundle the agent verifies Vault against (null: system trust store).";
     };
 
     credentialsDir = lib.mkOption {
@@ -75,7 +85,10 @@ in
 
   config = lib.mkIf cfg.enable {
     services.vault-agent.instances.node.settings = {
-      vault.address = cfg.address;
+      vault = {
+        address = cfg.address;
+      }
+      // lib.optionalAttrs (cfg.caCertFile != null) { ca_cert = toString cfg.caCertFile; };
 
       auto_auth = {
         method = [
