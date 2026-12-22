@@ -831,6 +831,39 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
     for (const poly of B.water) for (const ring of poly) { trace(water, ring); water.closePath(); }
     B.roads.forEach((lines, i) => lines.forEach((d) => trace(roads[i], d)));
 
+    /* side roads and street names (streets.py): separate files, fetched only for the
+       area on screen once zoomed in. If they can't load, the map just has less detail. */
+    const MAXZ = 60, STREET_Z = 7;
+    const have = new Set(B.streets?.files), cs = B.streets?.chunk || 1;
+    const chunks = new Map();  // key -> { path, names, at } once loaded; oldest dropped first
+    function streets(s) {
+      const hw = W / 2 / s, hh = H / 2 / s, out = [];
+      for (let cx = Math.floor((v.x - hw) / cs); cx <= Math.floor((v.x + hw) / cs); cx++) {
+        for (let cy = Math.floor((v.y - hh) / cs); cy <= Math.floor((v.y + hh) / cs); cy++) {
+          const key = `${cx}-${cy}`;
+          if (!have.has(key)) continue;
+          const c = chunks.get(key);
+          if (!c) load(key);
+          else { chunks.delete(key); chunks.set(key, c); if (c.path) out.push(c); }
+        }
+      }
+      return out;
+    }
+    async function load(key) {
+      chunks.set(key, {});  // in flight
+      try {
+        const res = await fetch(`streets/${key}.json`);
+        if (!res.ok) throw new Error(res.status);
+        const d = await res.json(), path = new Path2D();
+        for (const line of d.roads) trace(path, line);
+        chunks.set(key, { path, names: d.names });
+        for (const old of chunks.keys()) { if (chunks.size <= 24) break; chunks.delete(old); }
+        paint();
+      } catch {
+        setTimeout(() => { if (!chunks.get(key)?.path) chunks.delete(key); }, 15000);  // allow a retry later
+      }
+    }
+
     const pts = P.flatMap((p) => p.points.map(([lon, lat, c, row]) => {
       const [x, y] = project(lon, lat);
       return { x, y, c, row, p };
@@ -856,7 +889,7 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
     const R = (c) => (1.6 + Math.sqrt(c / maxC) * Math.min(18, W / 32)) * Math.min(2.4, Math.max(0.7, v.z ** 0.4));
     const home = () => ({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: 1 });
     function clamp() {
-      v.z = Math.min(Math.max(v.z, minK / fit), 40);
+      v.z = Math.min(Math.max(v.z, minK / fit), MAXZ);
       const hw = W / 2 / k(), hh = H / 2 / k();
       v.x = hw * 2 >= SX ? SX / 2 : Math.min(Math.max(v.x, hw), SX - hw);
       v.y = hh * 2 >= SY ? SY / 2 : Math.min(Math.max(v.y, hh), SY - hh);
@@ -884,15 +917,17 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
       if (!W) return;
       const s = k(), dpr = Math.min(devicePixelRatio || 1, 2);
       const ox = W / 2 - v.x * s, oy = H / 2 - v.y * s;
-      const c = { land: css("--land"), water: css("--water"), road: css("--road"), place: css("--place"), ink: css("--ink") };
+      const c = { land: css("--land"), water: css("--water"), road: css("--road"), place: css("--place"), street: css("--ink-2"), ink: css("--ink") };
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = c.land; ctx.fillRect(0, 0, W, H);
       ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
       ctx.fillStyle = c.water; ctx.fill(water, "evenodd");
       ctx.strokeStyle = c.road; ctx.lineJoin = "round";
-      if (v.z >= 3.5) { ctx.lineWidth = Math.min(1.2, 0.3 + v.z / 12) / s; ctx.stroke(roads[2]); }
-      if (v.z >= 1.8) { ctx.lineWidth = Math.min(1.6, 0.5 + v.z / 8) / s; ctx.stroke(roads[1]); }
-      ctx.lineWidth = Math.min(3.2, 1 + v.z / 5) / s; ctx.stroke(roads[0]);
+      const near = v.z >= STREET_Z ? streets(s) : [];
+      if (near.length) { ctx.lineWidth = Math.min(2, 0.6 + v.z / 40) / s; for (const n of near) ctx.stroke(n.path); }
+      if (v.z >= 3.5) { ctx.lineWidth = Math.min(2.4, 0.3 + v.z / 12) / s; ctx.stroke(roads[2]); }
+      if (v.z >= 1.8) { ctx.lineWidth = Math.min(3, 0.5 + v.z / 8) / s; ctx.stroke(roads[1]); }
+      ctx.lineWidth = Math.min(4.5, 1 + v.z / 5) / s; ctx.stroke(roads[0]);
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       for (const p of P) p.fill = css(`--${p.key}`);
@@ -917,18 +952,75 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
         if (X < 0 || Y < 0 || X > W || Y > H) continue;
         ctx.font = `600 ${level === 0 ? 12 : 11}px "Source Sans 3", system-ui, sans-serif`;
         const w = ctx.measureText(name).width / 2 + 4;
-        if (X - w < 0 || X + w > W || used.some((u) => Math.abs(u[0] - X) < u[2] + w && Math.abs(u[1] - Y) < 15)) continue;
-        used.push([X, Y, w]);
+        if (X - w < 0 || X + w > W || used.some((u) => Math.abs(u[0] - X) < u[2] + w && Math.abs(u[1] - Y) < u[3] + 7)) continue;
+        used.push([X, Y, w, 8]);
         ctx.lineWidth = 3; ctx.strokeText(name, X, Y); ctx.fillText(name, X, Y);
       }
-      btn.in.disabled = v.z >= 40; btn.out.disabled = k() <= minK * 1.001;
+      if (near.length && v.z >= 9) streetNames(near, s, ox, oy, used, c);
+      btn.in.disabled = v.z >= MAXZ; btn.out.disabled = k() <= minK * 1.001;
+    }
+    // names run along their street, only where the stretch is long enough to hold them
+    function streetNames(near, s, ox, oy, used, c) {
+      const seen = new Map();
+      let n = 0;
+      ctx.font = '600 10.5px "Source Sans 3", system-ui, sans-serif';
+      ctx.fillStyle = c.street; ctx.lineWidth = 2.5;
+      for (const { names } of near) for (const [name, mx, my, deg, len] of names) {
+        if (len * s < name.length * 5) break;  // sorted longest first
+        const X = mx * s + ox, Y = my * s + oy;
+        if (X < 0 || Y < 0 || X > W || Y > H) continue;
+        const w = ctx.measureText(name).width / 2;
+        if (len * s < w * 2) continue;
+        const a = deg * Math.PI / 180;
+        const bw = Math.abs(Math.cos(a)) * w + 6, bh = Math.abs(Math.sin(a)) * w + 6;
+        if (X - bw < 0 || X + bw > W || Y - bh < 0 || Y + bh > H) continue;
+        if (seen.get(name)?.some(([x, y]) => Math.hypot(x - X, y - Y) < 260)) continue;
+        if (used.some((u) => Math.abs(u[0] - X) < u[2] + bw && Math.abs(u[1] - Y) < u[3] + bh)) continue;
+        used.push([X, Y, bw, bh]);
+        seen.set(name, [...(seen.get(name) || []), [X, Y]]);
+        ctx.save(); ctx.translate(X, Y); ctx.rotate(a);
+        ctx.strokeText(name, 0, 0); ctx.fillText(name, 0, 0);
+        ctx.restore();
+        if (++n >= 70) return;
+      }
     }
     let queued = 0;
-    const paint = () => { queued ||= requestAnimationFrame(() => { queued = 0; draw(); }); };
+    /* Where a full redraw is slow, moving the map slides the last picture instead and
+       redraws a few times a second, then once more when the movement stops. */
+    const snap = document.createElement("canvas");
+    let shot = null, cost = 0, last = 0, moving = false, settle;
+    function full() {
+      const t = performance.now();
+      draw();
+      last = t;
+      snap.width = canvas.width; snap.height = canvas.height;
+      snap.getContext("2d").drawImage(canvas, 0, 0);
+      shot = { x: v.x, y: v.y, s: k() };
+      requestAnimationFrame(() => { cost = performance.now() - t; });
+    }
+    function slide() {
+      const f = k() / shot.s, dpr = canvas.width / W;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = css("--land"); ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(snap, (W / 2 * (1 - f) + (shot.x - v.x) * k()) * dpr, (H / 2 * (1 - f) + (shot.y - v.y) * k()) * dpr,
+        canvas.width * f, canvas.height * f);
+      clearTimeout(settle);
+      settle = setTimeout(paint, 110);
+    }
+    function paint() {
+      queued ||= requestAnimationFrame(() => {
+        queued = 0;
+        if (!W) return;
+        if (moving && shot && cost > 40 && performance.now() - last < Math.max(250, cost * 3)) slide();
+        else { clearTimeout(settle); full(); }
+        moving = false;
+      });
+    }
 
     function resize() {
       W = host.clientWidth; H = W < 420 ? 420 : 540;
       const dpr = Math.min(devicePixelRatio || 1, 2);
+      shot = null;
       canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.height = `${H}px`;
       const pad = 18;
       fit = Math.min((W - 2 * pad) / ((x1 - x0) || 1), (H - 2 * pad) / ((y1 - y0) || 1), 0.4);
@@ -968,11 +1060,11 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
     function zoom(f, px = W / 2, py = H / 2) {
       setHover(null);
       const s0 = k(), mx = v.x + (px - W / 2) / s0, my = v.y + (py - H / 2) / s0;
-      v.z = Math.min(Math.max(v.z * f, minK / fit), 40);
+      v.z = Math.min(Math.max(v.z * f, minK / fit), MAXZ);
       v.x = mx - (px - W / 2) / k(); v.y = my - (py - H / 2) / k();
-      clamp(); paint();
+      clamp(); moving = true; paint();
     }
-    function pan(dx, dy) { setHover(null); v.x -= dx / k(); v.y -= dy / k(); clamp(); paint(); }
+    function pan(dx, dy) { setHover(null); v.x -= dx / k(); v.y -= dy / k(); clamp(); moving = true; paint(); }
     let msgT;
     function say(text) { msg.textContent = text; msg.hidden = false; clearTimeout(msgT); msgT = setTimeout(() => { msg.hidden = true; }, 1300); }
 
