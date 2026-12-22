@@ -100,6 +100,11 @@ if [[ -d "$HOME/.local/bin" ]]; then
 	export PATH="$HOME/.local/bin:$PATH"
 fi
 
+# capy dock
+if [[ -d "$HOME/.capy/bin" ]]; then
+	export PATH="$HOME/.capy/bin:$PATH"
+fi
+
 # aliases
 
 ## good for yeeting log files
