@@ -2,8 +2,9 @@
 
 The watch file holds one outage per line: the utility key and the outage ID as shown
 in the report (PSE's INC number, SCL's identifier), e.g. `pse INC0000000000`.
-Add `critical` as a third word to send every change at Pushover emergency priority,
-which repeats until acknowledged; changes then also cover customer count and cause.
+Add `critical` as a third word to send changes at Pushover emergency priority, which
+repeats until acknowledged. Critical outages also alert on cause (emergency) and on
+customer count (normal priority, since it drifts by one or two all the time).
 Lines starting with # are ignored. It lives outside the repo because an outage ID
 says where someone lives.
 
@@ -159,11 +160,11 @@ def _check_one(db, provider, now, eid, label, area, start, ended, critical=False
         head, prio = "Restore estimate withdrawn", 0
     elif seen[0] != status:
         head, prio = "Status changed", 0
-    elif seen[3] is not None and seen[3] != customers:
-        head, prio = "Customer count changed", 0
-    else:
+    elif not old_row and seen[4] != cause:
         head, prio = "Cause updated", 0
-    if critical and head != "Now watching":
+    else:
+        head, prio = "Customer count changed", 0
+    if critical and head not in ("Now watching", "Customer count changed"):
         prio = EMERGENCY
     body = (f"{status} · {customers:,} customers · out {hours}\n"
             f"Est. restore: {fmt(etr)}\nCause: {cause or 'not given'}")
