@@ -47,6 +47,8 @@ writeShellApplication {
       # OMP_VAULT_ADDR still override the address.
       export VAULT_ADDR="''${AGENT_VAULT_ADDR:-''${OMP_VAULT_ADDR:-${vault.address}}}"
       export VAULT_CACERT="''${VAULT_CACERT:-${vault.caBundle}}"
+      # bao reads BAO_* first, and the login environment sets those
+      export BAO_ADDR="$VAULT_ADDR" BAO_CACERT="$VAULT_CACERT"
       export VAULT_CLIENT_TIMEOUT=5s VAULT_MAX_RETRIES=0
       bao kv get -mount=secret -field=key "$secret"
     fi

@@ -71,8 +71,6 @@ if [ -z "$user" ] || [ -z "$token" ]; then
 fi
 
 args=(
-    --form-string "token=$token"
-    --form-string "user=$user"
     --form-string "message=$message"
     --form-string "priority=$priority"
 )
@@ -84,7 +82,9 @@ args=(
 # emergency priority must say how often to repeat and when to give up
 [ "$priority" = "2" ] && args+=(--form-string "retry=60" --form-string "expire=3600")
 
-if ! response="$(curl -sS --max-time 20 "${args[@]}" "$API")"; then
+# the keys go in through a config pipe: arguments show up in the process list
+if ! response="$(curl -sS --max-time 20 "${args[@]}" \
+    --config <(printf 'form-string = "token=%s"\nform-string = "user=%s"\n' "$token" "$user") "$API")"; then
     echo "error: could not reach Pushover." >&2
     exit 1
 fi

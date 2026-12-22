@@ -37,10 +37,12 @@ def resolve_key():
             if key:
                 return key
 
+    address = os.environ.get("OMP_VAULT_ADDR") or os.environ.get("VAULT_ADDR") or "https://10.3.2.24:8200"
     env = dict(
         os.environ,
         # package/vault: the shell's VAULT_ADDR/VAULT_CACERT point at the current cluster.
-        VAULT_ADDR=os.environ.get("OMP_VAULT_ADDR") or os.environ.get("VAULT_ADDR") or "https://10.3.2.24:8200",
+        VAULT_ADDR=address,
+        BAO_ADDR=address,  # bao reads this one first
         VAULT_CLIENT_TIMEOUT="5s",
         VAULT_MAX_RETRIES="0",
     )

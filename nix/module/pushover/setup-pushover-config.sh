@@ -94,7 +94,7 @@ check_format "app token" "$token"
 
 echo "Checking the keys with Pushover..."
 response="$(curl -sS --max-time 20 \
-    --form-string "token=$token" --form-string "user=$user" \
+    --config <(printf 'form-string = "token=%s"\nform-string = "user=%s"\n' "$token" "$user") \
     https://api.pushover.net/1/users/validate.json)" || {
     echo "error: could not reach Pushover." >&2
     exit 1

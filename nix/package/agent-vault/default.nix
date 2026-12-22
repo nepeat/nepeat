@@ -17,6 +17,8 @@ let
   vaultEnvironment = ''
     export VAULT_ADDR="''${AGENT_VAULT_ADDR:-${address}}"
     export VAULT_CACERT="''${VAULT_CACERT:-${caBundle}}"
+    # bao reads BAO_* first, and the login environment sets those
+    export BAO_ADDR="$VAULT_ADDR" BAO_CACERT="$VAULT_CACERT"
     export VAULT_CLIENT_TIMEOUT=5s VAULT_MAX_RETRIES=0
   '';
   policy = writeText "${role}.hcl" (lib.concatMapStringsSep "\n" (entry: ''
@@ -91,6 +93,7 @@ in
       mkdir -p ${lib.escapeShellArg directory}/keys
       chmod 700 ${lib.escapeShellArg directory} ${lib.escapeShellArg directory}/keys
       unset VAULT_ADDR VAULT_TOKEN VAULT_CACERT VAULT_CAPATH VAULT_SKIP_VERIFY
+      unset BAO_ADDR BAO_TOKEN BAO_CACERT BAO_CAPATH BAO_SKIP_VERIFY
       exec bao agent -config=${agentConfig}
     '';
   };
