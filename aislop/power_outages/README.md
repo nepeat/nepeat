@@ -20,7 +20,7 @@ Each data dir holds `outages.sqlite` and `graphs/*.png`.
   interactive SVG charts; it is also valid as a Claude Artifact page
 - `basemap.py` – rebuild `basemap.json`, the report's map background: shoreline,
   lakes, main roads and place names from OpenStreetMap (via OpenFreeMap vector
-  tiles), simplified to about 240 kB. It is committed and inlined because the
+  tiles), simplified to about 410 kB. It is committed and inlined because the
   published page can't load map tiles. Rerun only to change the area or detail. The map must keep
   its OpenMapTiles and OpenStreetMap credit.
 

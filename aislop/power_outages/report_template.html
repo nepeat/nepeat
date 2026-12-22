@@ -827,7 +827,7 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
       path.moveTo(x, y);
       for (let i = 2; i < d.length; i += 2) path.lineTo(x += d[i], y += d[i + 1]);
     }
-    const water = new Path2D(), roads = [new Path2D(), new Path2D()];
+    const water = new Path2D(), roads = B.roads.map(() => new Path2D());
     for (const poly of B.water) for (const ring of poly) { trace(water, ring); water.closePath(); }
     B.roads.forEach((lines, i) => lines.forEach((d) => trace(roads[i], d)));
 
@@ -862,6 +862,24 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
       v.y = hh * 2 >= SY ? SY / 2 : Math.min(Math.max(v.y, hh), SY - hh);
     }
 
+    // thousands of dots share a few sizes, so draw each size once and copy it
+    const stamps = new Map();
+    function stamp(fill, edge, r, dpr) {
+      const q = Math.round(r * 4) / 4, key = `${fill}|${edge}|${q}|${dpr}`;
+      let dot = stamps.get(key);
+      if (dot) return dot;
+      if (stamps.size > 600) stamps.clear();
+      dot = document.createElement("canvas");
+      dot.half = Math.ceil(q + 1);
+      dot.width = dot.height = dot.half * 2 * dpr;
+      const g = dot.getContext("2d");
+      g.scale(dpr, dpr); g.beginPath(); g.arc(dot.half, dot.half, q, 0, 7);
+      g.globalAlpha = 0.6; g.fillStyle = fill; g.fill();
+      g.globalAlpha = 1; g.strokeStyle = edge; g.lineWidth = 0.7; g.stroke();
+      stamps.set(key, dot);
+      return dot;
+    }
+
     function draw() {
       if (!W) return;
       const s = k(), dpr = Math.min(devicePixelRatio || 1, 2);
@@ -872,18 +890,17 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
       ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
       ctx.fillStyle = c.water; ctx.fill(water, "evenodd");
       ctx.strokeStyle = c.road; ctx.lineJoin = "round";
+      if (v.z >= 3.5) { ctx.lineWidth = Math.min(1.2, 0.3 + v.z / 12) / s; ctx.stroke(roads[2]); }
       if (v.z >= 1.8) { ctx.lineWidth = Math.min(1.6, 0.5 + v.z / 8) / s; ctx.stroke(roads[1]); }
       ctx.lineWidth = Math.min(3.2, 1 + v.z / 5) / s; ctx.stroke(roads[0]);
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.strokeStyle = c.land; ctx.lineWidth = 0.7;
       for (const p of P) p.fill = css(`--${p.key}`);
       for (const d of pts) {
         const r = R(d.c), X = d.x * s + ox, Y = d.y * s + oy;
         if (X < -r || Y < -r || X > W + r || Y > H + r) continue;
-        ctx.beginPath(); ctx.arc(X, Y, r, 0, 7);
-        ctx.globalAlpha = 0.6; ctx.fillStyle = d.p.fill; ctx.fill();
-        ctx.globalAlpha = 1; ctx.stroke();
+        const dot = stamp(d.p.fill, c.land, r, dpr);
+        ctx.drawImage(dot, X - dot.half, Y - dot.half, dot.half * 2, dot.half * 2);
       }
       if (hover) {
         ctx.beginPath(); ctx.arc(hover.x * s + ox, hover.y * s + oy, R(hover.c) + 2, 0, 7);

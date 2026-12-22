@@ -30,9 +30,9 @@ from shapely.ops import linemerge, unary_union
 OUT = Path(__file__).with_name("basemap.json")
 SOURCE = "https://tiles.openfreemap.org/planet"
 BOX = (-124.0, 46.55, -119.9, 49.05)  # lon/lat around both service areas
-ZOOM = 10
+ZOOM = 11
 SIZE = 50000  # units across the box; one is about 6 m on the ground
-ROADS = {"motorway": 0, "trunk": 0, "primary": 1}  # 1 = only drawn once zoomed in
+ROADS = {"motorway": 0, "trunk": 0, "primary": 1, "secondary": 2}  # 1 and 2 are drawn only once zoomed in
 PLACES = {"city": 0, "town": 1, "village": 2}
 
 
@@ -87,29 +87,29 @@ def main():
     template = json.loads(get(SOURCE))["tiles"][0]
     n = 2 ** ZOOM
     coords = [(x, y) for x in range(int(X0 * n), int(X1 * n) + 1) for y in range(int(Y0 * n), int(Y1 * n) + 1)]
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(6) as pool:
         tiles = list(pool.map(lambda c: tile(template, *c), coords))
     frame = box(0, 0, SIZE, (Y1 - Y0) * K)
 
     # tiles overlap a little at their edges; the union removes the seams
     water = unary_union([make_valid(g).buffer(0.5) for t in tiles for p, g in t["water"]
                          if g.geom_type.endswith("Polygon") and p.get("class") != "swimming_pool"])
-    water = make_valid(water.intersection(frame).simplify(11))
+    water = make_valid(water.intersection(frame).simplify(7))
     polys = []
     for poly in parts(water, "Polygon"):
-        if poly.area < 12000:  # about 0.4 km²
+        if poly.area < 6000:  # about 0.2 km²
             continue
         polys.append([deltas(r.coords) for r in (poly.exterior, *poly.interiors)
                       if r is poly.exterior or abs(LineString(r).convex_hull.area) > 5000])
 
-    roads = [[], []]
-    for level in (0, 1):
+    roads = [[], [], []]
+    for level in range(3):
         lines = [g for t in tiles for p, g in t["transportation"]
                  if ROADS.get(p.get("class")) == level and not p.get("ramp") and "LineString" in g.geom_type]
         merged = set_precision(unary_union(lines).intersection(frame), 2)
         merged = linemerge(parts(merged, "LineString"))
-        for line in parts(merged.simplify(9), "LineString"):
-            if line.length > (60 if level == 0 else 150):
+        for line in parts(merged.simplify(9 if level < 2 else 6), "LineString"):
+            if line.length > (60, 150, 100)[level]:
                 roads[level].append(deltas(line.coords))
 
     places = {}
@@ -126,7 +126,7 @@ def main():
            "water": polys, "roads": roads, "places": [v[:4] for v in labels]}
     OUT.write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False))
     print(f"{len(tiles)} tiles -> {OUT} ({OUT.stat().st_size / 1000:.0f} kB): {len(polys)} water, "
-          f"{len(roads[0])}+{len(roads[1])} roads, {len(labels)} places")
+          f"{'+'.join(str(len(r)) for r in roads)} roads, {len(labels)} places")
 
 
 if __name__ == "__main__":
