@@ -56,7 +56,9 @@ Drop a module in `providers/` with `KEY`, `NAME`, `DIR`, `URL` and
 | `geometries` | deduplicated outage polygons, zstd JSON as the provider sent them |
 
 Identical polls store only a `snapshots` row. The parsed tables are derived and
-can always be regenerated from `raw_bodies` with `rebuild`.
+can always be regenerated from `raw_bodies` with `rebuild`. It is safe while the
+pollers run: it replays into memory without a lock, then swaps the tables in a
+fraction of a second. Killing it midway changes nothing.
 
 ## Feed quirks
 

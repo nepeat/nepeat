@@ -131,6 +131,7 @@ def store_body(db: sqlite3.Connection, body: bytes) -> bytes:
 
 
 def ingest(db: sqlite3.Connection, provider, fetched_at: int, status: int, body: bytes) -> str:
+    db.execute("BEGIN IMMEDIATE")  # so a rebuild can't swap the tables between our reads and writes
     prev = db.execute(
         "SELECT body_hash, n_outages, customers, feed_updated, id FROM snapshots "
         "WHERE body_hash IS NOT NULL AND error IS NULL ORDER BY id DESC LIMIT 1").fetchone()
@@ -243,35 +244,77 @@ def cmd_poll(provider, args) -> int:
     return 0
 
 
+DERIVED = ("geometries", "outages", "outage_states")
+
+
+class Replay:
+    """Re-derives the parsed tables in memory from stored bodies, only reading `db`."""
+
+    def __init__(self, db: sqlite3.Connection, provider):
+        self.db, self.provider = db, provider
+        self.mem = sqlite3.connect(":memory:")
+        self.mem.executescript(SCHEMA)
+        self.last_id = self.count = 0
+        self.fixes = []  # (error, feed_updated, n_outages, customers, id) where the stored row differs
+        self.last_hash = self.last = self.since = None
+
+    def catch_up(self) -> int:
+        """Replay snapshots newer than the last one seen; returns how many there were."""
+        rows = self.db.execute(
+            "SELECT id, fetched_at, body_hash, error, feed_updated, n_outages, customers "
+            "FROM snapshots WHERE id > ? AND body_hash IS NOT NULL ORDER BY id", (self.last_id,)).fetchall()
+        for sid, fetched_at, h, *stored in rows:
+            result = self.replay(sid, fetched_at, h, stored)
+            if result != stored:
+                self.fixes.append((*result, sid))
+            self.last_id = sid
+        self.count += len(rows)
+        return len(rows)
+
+    def replay(self, sid: int, fetched_at: int, h: bytes, stored: list) -> list:
+        if h == self.last_hash:  # same body as the one in effect, as in ingest()
+            self.since = None
+            return [None, *self.last]
+        try:
+            feed_updated, outages = self.provider.parse(load_body(self.db, h))
+        except PARSE_ERRORS as e:
+            return [f"parse: {e!r}"[:500], *stored[1:]]
+        result = [feed_updated, len(outages), sum(o["customers"] for o in outages)]
+        error = stale(feed_updated, self.last[0] if self.last else None, fetched_at, self.since)
+        if error:
+            self.since = self.since or fetched_at
+        else:
+            self.since = None
+            apply(self.mem, sid, fetched_at, outages)
+            self.last_hash, self.last = h, result
+        return [error, *result]
+
+    def swap(self) -> None:
+        """Replace the derived tables. Call inside a write transaction on `db`."""
+        for table in DERIVED:
+            cols = [c[1] for c in self.mem.execute(f"PRAGMA table_info({table})")]
+            self.db.execute(f"DELETE FROM {table}")
+            self.db.executemany(
+                f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                self.mem.execute(f"SELECT {', '.join(cols)} FROM {table}"))
+        self.db.executemany("UPDATE snapshots SET error = ?, feed_updated = ?, n_outages = ?, "
+                            "customers = ? WHERE id = ?", self.fixes)
+
+
 def cmd_rebuild(provider, args) -> int:
-    """Re-derive all parsed tables from the stored raw bodies."""
+    """Re-derive all parsed tables from the stored raw bodies; safe while polls are running."""
     db = connect(provider)
+    replay = Replay(db, provider)
+    # the slow part takes no lock; go round again for polls that landed meanwhile
+    while replay.catch_up() > 2:
+        pass
     with db:
-        db.execute("DELETE FROM outage_states")
-        db.execute("DELETE FROM outages")
-        db.execute("DELETE FROM geometries")
-        last_hash = last_updated = since = None
-        rows = db.execute("SELECT id, fetched_at, body_hash FROM snapshots "
-                          "WHERE body_hash IS NOT NULL ORDER BY id").fetchall()
-        for sid, fetched_at, h in rows:
-            try:
-                feed_updated, outages = provider.parse(load_body(db, h))
-            except PARSE_ERRORS as e:
-                db.execute("UPDATE snapshots SET error = ? WHERE id = ?", (f"parse: {e!r}"[:500], sid))
-                continue
-            error = stale(feed_updated, last_updated, fetched_at, since)
-            db.execute("UPDATE snapshots SET error = ?, feed_updated = ?, n_outages = ?, "
-                       "customers = ? WHERE id = ?", (error, feed_updated, len(outages),
-                                                      sum(o["customers"] for o in outages), sid))
-            if error:
-                since = since or fetched_at
-                continue
-            since = None
-            if h != last_hash:
-                apply(db, sid, fetched_at, outages)
-                last_hash, last_updated = h, feed_updated
-    print(f"{provider.KEY}: rebuilt from {len(rows)} snapshots")
-    db.execute("VACUUM")
+        db.execute("BEGIN IMMEDIATE")
+        t = time.monotonic()
+        replay.catch_up()
+        replay.swap()
+    print(f"{provider.KEY}: rebuilt from {replay.count} snapshots, {len(replay.fixes)} corrected; "
+          f"polls were held for {time.monotonic() - t:.1f} s")
     return 0
 
 
