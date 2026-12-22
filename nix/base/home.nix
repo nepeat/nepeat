@@ -168,7 +168,7 @@ in
     temurin-bin-21
 
     ## cloud providers
-    oci-cli
+    (callPackage ../package/ociauthd { }) # oci, with short-lived logins per tenancy
     google-cloud-sdk
 
     ## k8s
