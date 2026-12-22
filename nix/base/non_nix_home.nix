@@ -26,6 +26,19 @@
                 fi
             fi
         '';
+        # Orca starts terminals as `bash --rcfile` and sources /etc/profile from
+        # there. By then /etc/bash.bashrc has already run nix-daemon.sh, so
+        # /etc/profile resets PATH and the once-only guard keeps Nix off it. Runs
+        # ahead of base/profile.sh, which looks for nix.
+        profileExtra = lib.mkBefore ''
+            for nix_bin in /nix/var/nix/profiles/default/bin "$HOME/.nix-profile/bin"; do
+                case ":$PATH:" in
+                    *":$nix_bin:"*) ;;
+                    *) [ -d "$nix_bin" ] && export PATH="$nix_bin:$PATH" ;;
+                esac
+            done
+            unset nix_bin
+        '';
     };
 
     # On foreign distros the single-user Nix installer wires Nix onto PATH via
