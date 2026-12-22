@@ -116,10 +116,7 @@ func runOCI(ctx context.Context, args []string) error {
 	if want == "" {
 		return passthrough()
 	}
-	name, ok, err := cfg.resolve(want)
-	if err != nil {
-		return err
-	}
+	name, ok := cfg.resolve(want)
 	if !ok {
 		return passthrough() // a profile in ~/.oci/config
 	}
@@ -157,11 +154,11 @@ func managed(want string) (string, error) {
 	if want == "" {
 		want = cfg.Default
 	}
-	name, ok, err := cfg.resolve(want)
-	if err == nil && !ok {
-		err = fmt.Errorf("no profile or tenancy %q; see: ociauthd status", want)
+	name, ok := cfg.resolve(want)
+	if !ok {
+		return "", fmt.Errorf("no profile %q; see: ociauthd status", want)
 	}
-	return name, err
+	return name, nil
 }
 
 func ensure(ctx context.Context, name string) (SessionInfo, error) {

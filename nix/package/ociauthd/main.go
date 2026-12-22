@@ -23,17 +23,20 @@ import (
 
 const usage = `ociauthd: short-lived Oracle Cloud logins, one per tenancy
 
-  ociauthd profile add NAME --tenancy TENANCY --region REGION [--default]
-                       [--tenancy-id OCID] [--idp PROVIDER] [--domain DOMAIN]
-  ociauthd profile rm NAME
+  ociauthd profile add TENANCY --region REGION [--default] [--tenancy-id OCID]
+                       [--idp PROVIDER] [--domain DOMAIN]
+  ociauthd profile rm TENANCY
   ociauthd login [PROFILE] [--no-wait]   log in with a browser, here or elsewhere
   ociauthd callback [PROFILE]            paste the http://localhost:8181/#... address
   ociauthd status [--json]               profiles and how long each login has left
   ociauthd renew [PROFILE]               renew now instead of at half life
   ociauthd logout [PROFILE]              delete the key and token
-  ociauthd oci ARGS...                   run oci; --profile takes a profile or tenancy
+  ociauthd oci ARGS...                   run oci; --profile and --region work as usual
   ociauthd exec PROFILE -- COMMAND...    run anything that reads OCI_CLI_*
   ociauthd env [PROFILE]                 print those variables for eval
+
+A profile has the name of its tenancy. Its region is only where you log in and
+the default for oci: one login works in every region, with oci --region.
 `
 
 func main() {
@@ -152,9 +155,8 @@ func parseMixed(fs *flag.FlagSet, args []string) ([]string, error) {
 func runProfile(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("profile", flag.ContinueOnError)
 	var p Profile
-	fs.StringVar(&p.Tenancy, "tenancy", "", "tenancy name, as typed on the Oracle login page")
 	fs.StringVar(&p.TenancyID, "tenancy-id", "", "tenancy OCID to pin")
-	fs.StringVar(&p.Region, "region", "", "region to log in to, such as us-ashburn-1")
+	fs.StringVar(&p.Region, "region", "", "region to log in at and use by default, such as us-ashburn-1")
 	fs.StringVar(&p.IDP, "idp", "", "identity provider name")
 	fs.StringVar(&p.Domain, "domain", "", "realm domain, if not oraclecloud.com")
 	def := fs.Bool("default", false, "use when no profile is given")
@@ -163,7 +165,7 @@ func runProfile(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(pos) != 2 || (pos[0] != "add" && pos[0] != "rm") {
-		return errors.New("usage: ociauthd profile add|rm NAME")
+		return errors.New("usage: ociauthd profile add|rm TENANCY")
 	}
 	name := pos[1]
 	cfg, err := loadConfig()
@@ -172,10 +174,13 @@ func runProfile(ctx context.Context, args []string) error {
 	}
 	old, existed := cfg.Profiles[name]
 	if pos[0] == "add" {
+		if same, ok := cfg.resolve(name); ok && same != name {
+			return fmt.Errorf("that tenancy already has the profile %q", same)
+		}
 		if err := validateProfile(name, p); err != nil {
 			return err
 		}
-		if p.TenancyID == "" && old.Tenancy == p.Tenancy {
+		if p.TenancyID == "" {
 			p.TenancyID = old.TenancyID
 		}
 		cfg.Profiles[name] = p
@@ -223,19 +228,19 @@ func showStatus(ctx context.Context, asJSON bool) error {
 		return nil
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "PROFILE\tTENANCY\tREGION\tSTATE\tTOKEN LEFT\tNOTE")
+	fmt.Fprintln(w, "TENANCY\tREGION\tSTATE\tTOKEN LEFT\tNOTE")
 	for _, i := range all {
 		left := "-"
 		if !i.Expires.IsZero() {
 			left = time.Until(i.Expires).Round(time.Minute).String()
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", i.Profile, i.Tenancy, i.Region, i.State, left, i.LastError)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", i.Profile, i.Region, i.State, left, i.LastError)
 	}
 	return w.Flush()
 }
 
 func report(i SessionInfo) {
-	fmt.Fprintf(os.Stderr, "%s: logged in to %s, token good until %s\n", i.Profile, i.Tenancy, i.Expires.Format("15:04"))
+	fmt.Fprintf(os.Stderr, "%s: logged in, token good until %s\n", i.Profile, i.Expires.Format("15:04"))
 }
 
 func runLogin(ctx context.Context, c *client, name string, noWait bool) error {

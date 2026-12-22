@@ -89,7 +89,7 @@ func fingerprint(k *rsa.PublicKey) (string, error) {
 	return strings.Join(parts, ":"), nil
 }
 
-func loginURL(p Profile, k *rsa.PublicKey, nonce string) (string, error) {
+func loginURL(tenancy string, p Profile, k *rsa.PublicKey, nonce string) (string, error) {
 	key, err := json.Marshal(publicJWK(k))
 	if err != nil {
 		return "", err
@@ -102,7 +102,7 @@ func loginURL(p Profile, k *rsa.PublicKey, nonce string) (string, error) {
 		"scope":         {"openid"},
 		"public_key":    {base64.URLEncoding.EncodeToString(key)},
 		"redirect_uri":  {"http://localhost:" + callbackPort},
-		"tenant":        {p.Tenancy},
+		"tenant":        {tenancy},
 	}
 	if p.IDP != "" {
 		q.Set("provider", p.IDP)

@@ -8,14 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 )
 
-// Profile pins one OCI tenancy. TenancyID is filled in by the first login that
-// proves it belongs to Tenancy; after that no other tenancy is accepted.
+// Profile pins one OCI tenancy, and has its name. TenancyID is filled in by the first login that
+// proves it belongs to the named tenancy; after that no other is accepted.
+// Region is where the login happens and what oci defaults to: the token itself
+// works in every region the tenancy uses.
 type Profile struct {
-	Tenancy   string `json:"tenancy"`
 	TenancyID string `json:"tenancy_id,omitempty"`
 	Region    string `json:"region"`
 	Domain    string `json:"domain,omitempty"`
@@ -37,9 +37,6 @@ func validateProfile(name string, p Profile) error {
 	// DEFAULT is special in ini files: its keys leak into every other profile.
 	if !nameRE.MatchString(name) || name == "." || name == ".." || strings.EqualFold(name, "default") {
 		return fmt.Errorf("invalid profile name %q", name)
-	}
-	if p.Tenancy == "" {
-		return errors.New("a tenancy name is required")
 	}
 	if !regionRE.MatchString(p.Region) {
 		return fmt.Errorf("invalid region %q", p.Region)
@@ -113,26 +110,15 @@ func saveConfig(c Config) error {
 	return writePrivate(path, append(raw, '\n'))
 }
 
-// resolve finds a profile by its name, or by tenancy name when only one
-// profile uses that tenancy. ok is false for a name ociauthd does not manage.
-func (c Config) resolve(want string) (name string, ok bool, err error) {
-	if _, found := c.Profiles[want]; found {
-		return want, true, nil
-	}
-	var hits []string
-	for n, p := range c.Profiles {
-		if strings.EqualFold(p.Tenancy, want) {
-			hits = append(hits, n)
+// resolve finds a profile, ignoring case as Oracle does for tenancy names. ok
+// is false for a name ociauthd does not manage.
+func (c Config) resolve(want string) (name string, ok bool) {
+	for n := range c.Profiles {
+		if strings.EqualFold(n, want) {
+			return n, true
 		}
 	}
-	sort.Strings(hits)
-	switch len(hits) {
-	case 0:
-		return "", false, nil
-	case 1:
-		return hits[0], true, nil
-	}
-	return "", false, fmt.Errorf("tenancy %q has several profiles, pick one: %s", want, strings.Join(hits, ", "))
+	return "", false
 }
 
 // writePrivate replaces path atomically, so a reader never sees half a token.

@@ -129,13 +129,13 @@ func setup(t *testing.T) (*daemon, *fakeOCI, *time.Time) {
 	t.Setenv("OCIAUTHD_CONFIG", filepath.Join(dir, "config.json"))
 	t.Setenv("OCIAUTHD_RUNTIME_DIR", filepath.Join(dir, "run"))
 	err := saveConfig(Config{Default: "a", Profiles: map[string]Profile{
-		"a": {Tenancy: "acme", Region: "us-ashburn-1"},
-		"b": {Tenancy: "bravo", Region: "us-chicago-1", TenancyID: tenantB},
+		"a": {Region: "us-ashburn-1"},
+		"b": {Region: "us-chicago-1", TenancyID: tenantB},
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeOCI{t: t, names: map[string]string{tenantA: "acme", tenantB: "bravo"}}
+	f := &fakeOCI{t: t, names: map[string]string{tenantA: "A", tenantB: "b"}}
 	f.srv = httptest.NewServer(f)
 	t.Cleanup(f.srv.Close)
 	run, err := runtimeDir()
@@ -350,7 +350,7 @@ func TestParseCallback(t *testing.T) {
 
 func TestLoginURL(t *testing.T) {
 	k, _ := rsa.GenerateKey(rand.Reader, 2048)
-	raw, err := loginURL(Profile{Tenancy: "acme", Region: "us-ashburn-1", IDP: "sso"}, &k.PublicKey, "n")
+	raw, err := loginURL("acme", Profile{Region: "us-ashburn-1", IDP: "sso"}, &k.PublicKey, "n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,6 +365,21 @@ func TestLoginURL(t *testing.T) {
 	}
 }
 
+func TestOneProfilePerTenancy(t *testing.T) {
+	t.Setenv("OCIAUTHD_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	add := func(args string) error { return runProfile(context.Background(), strings.Fields("add "+args)) }
+	if err := add("acme --region us-ashburn-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := add("Acme --region us-chicago-1"); err == nil {
+		t.Error("added a second profile for one tenancy")
+	}
+	c, err := loadConfig()
+	if err != nil || len(c.Profiles) != 1 || c.Profiles["acme"].Region != "us-ashburn-1" {
+		t.Errorf("profiles = %+v, %v", c.Profiles, err)
+	}
+}
+
 func TestSplitProfile(t *testing.T) {
 	for _, c := range []struct {
 		in, rest, profile string
@@ -375,6 +390,7 @@ func TestSplitProfile(t *testing.T) {
 		{"iam region list", "iam region list", "", false},
 		{"iam region list --auth api_key --profile x", "iam region list --auth api_key", "x", true},
 		{"session authenticate", "session authenticate", "", true},
+		{"--region us-chicago-1 --profile a iam region list", "--region us-chicago-1 iam region list", "a", false},
 		{"--version", "--version", "", true},
 	} {
 		rest, profile, own := splitProfile(strings.Fields(c.in))
@@ -385,14 +401,11 @@ func TestSplitProfile(t *testing.T) {
 }
 
 func TestResolve(t *testing.T) {
-	c := Config{Profiles: map[string]Profile{"iad": {Tenancy: "acme"}, "ord": {Tenancy: "acme"}, "b": {Tenancy: "bravo"}}}
-	if n, ok, err := c.resolve("Bravo"); n != "b" || !ok || err != nil {
-		t.Errorf("by tenancy: %q %v %v", n, ok, err)
+	c := Config{Profiles: map[string]Profile{"acme": {}, "bravo": {}}}
+	if n, ok := c.resolve("Bravo"); n != "bravo" || !ok {
+		t.Errorf("got %q %v", n, ok)
 	}
-	if _, _, err := c.resolve("acme"); err == nil {
-		t.Error("an ambiguous tenancy must not pick one")
-	}
-	if _, ok, err := c.resolve("DEFAULT"); ok || err != nil {
+	if _, ok := c.resolve("DEFAULT"); ok {
 		t.Error("an unmanaged profile must fall through to oci")
 	}
 }
@@ -415,7 +428,9 @@ func TestRealOCI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(oci, "--endpoint", f.srv.URL, "iam", "region", "list")
+	// With --config-file, an oci that is our own wrapper steps aside instead of
+	// starting a daemon that outlives the test.
+	cmd := exec.Command(oci, "--config-file", info.Config, "--endpoint", f.srv.URL, "iam", "region", "list")
 	cmd.Env = childEnv(append(os.Environ(), "HOME="+t.TempDir()), info)
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "us-ashburn-1") {

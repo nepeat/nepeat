@@ -68,7 +68,6 @@ type daemon struct {
 // SessionInfo is what clients see. It has paths, never the token or key.
 type SessionInfo struct {
 	Profile   string    `json:"profile"`
-	Tenancy   string    `json:"tenancy"`
 	TenancyID string    `json:"tenancy_id,omitempty"`
 	Region    string    `json:"region"`
 	State     string    `json:"state"`
@@ -216,7 +215,7 @@ func (d *daemon) startLogin(name string) (LoginInfo, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return LoginInfo{}, err
 	}
-	u, err := loginURL(p, &key.PublicKey, hex.EncodeToString(nonce))
+	u, err := loginURL(name, p, &key.PublicKey, hex.EncodeToString(nonce))
 	if err != nil {
 		return LoginInfo{}, err
 	}
@@ -253,19 +252,19 @@ func (d *daemon) finishLogin(ctx context.Context, want, data string) (SessionInf
 	}
 	p := pend.profile
 	if p.TenancyID != "" && c.Tenant != p.TenancyID {
-		return SessionInfo{}, fmt.Errorf("that login is for tenancy %s, but profile %s is pinned to %s", c.Tenant, name, p.TenancyID)
+		return SessionInfo{}, fmt.Errorf("that login is for tenancy %s, but %s is pinned to %s", c.Tenant, name, p.TenancyID)
 	}
 	// Proves Oracle accepts this token with our key, and names its tenancy.
 	got, err := d.oci.tenancyName(ctx, p, c.Tenant, token, pend.key)
 	switch status := statusOf(err); {
-	case err == nil && !strings.EqualFold(got, p.Tenancy):
-		return SessionInfo{}, fmt.Errorf("that login is for tenancy %q, but profile %s is for %q", got, name, p.Tenancy)
+	case err == nil && !strings.EqualFold(got, name):
+		return SessionInfo{}, fmt.Errorf("that login is for tenancy %q, not %q", got, name)
 	case err == nil:
 	case p.TenancyID != "" && (status == http.StatusForbidden || status == http.StatusNotFound):
 		// Allowed to log in, not to read the tenancy; the pinned OCID matched.
 	case status == http.StatusForbidden || status == http.StatusNotFound:
-		return SessionInfo{}, fmt.Errorf("cannot confirm that %s is tenancy %q (no permission to read it); if it is, pin it with: ociauthd profile add %s --tenancy %s --region %s --tenancy-id %s",
-			c.Tenant, p.Tenancy, name, p.Tenancy, p.Region, c.Tenant)
+		return SessionInfo{}, fmt.Errorf("cannot confirm that %s is tenancy %q (no permission to read it); if it is, pin it with: ociauthd profile add %s --region %s --tenancy-id %s",
+			c.Tenant, name, name, p.Region, c.Tenant)
 	default:
 		return SessionInfo{}, fmt.Errorf("checking the login: %w", err)
 	}
@@ -288,7 +287,7 @@ func (d *daemon) finishLogin(ctx context.Context, want, data string) (SessionInf
 	delete(d.pending, name)
 	close(pend.done)
 	d.unlistenIfIdle()
-	log.Printf("%s: logged in to %s until %s", name, p.Tenancy, time.Unix(c.Exp, 0).Format(time.RFC3339))
+	log.Printf("%s: logged in until %s", name, time.Unix(c.Exp, 0).Format(time.RFC3339))
 	return d.info(s), nil
 }
 
@@ -298,7 +297,7 @@ func pinTenancy(name string, p Profile) error {
 		return err
 	}
 	cur, ok := cfg.Profiles[name]
-	if !ok || cur.Tenancy != p.Tenancy {
+	if !ok || cur.TenancyID != "" {
 		return fmt.Errorf("profile %s changed during the login; start again", name)
 	}
 	cur.TenancyID = p.TenancyID
@@ -330,7 +329,7 @@ func (d *daemon) matchPending(want string, c claims) (string, *pending, error) {
 }
 
 func (d *daemon) info(s *session) SessionInfo {
-	i := SessionInfo{Profile: s.name, Tenancy: s.profile.Tenancy, TenancyID: s.profile.TenancyID, Region: s.profile.Region,
+	i := SessionInfo{Profile: s.name, TenancyID: s.profile.TenancyID, Region: s.profile.Region,
 		State: "live", Expires: time.Unix(s.claims.Exp, 0), Config: d.configFile(), LastError: s.lastError}
 	if s.ended {
 		i.State = "ending"
@@ -347,7 +346,7 @@ func (d *daemon) status() ([]SessionInfo, error) {
 	defer d.mu.Unlock()
 	out := []SessionInfo{}
 	for name, p := range cfg.Profiles {
-		i := SessionInfo{Profile: name, Tenancy: p.Tenancy, TenancyID: p.TenancyID, Region: p.Region, State: "logged out"}
+		i := SessionInfo{Profile: name, TenancyID: p.TenancyID, Region: p.Region, State: "logged out"}
 		if s := d.live(name); s != nil {
 			i = d.info(s)
 		} else if pend := d.pending[name]; pend != nil && d.now().Before(pend.deadline) {
@@ -537,7 +536,7 @@ func (d *daemon) callbackHandler() http.Handler {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		fmt.Fprintf(w, "Logged in to %s. You can close this window.", info.Tenancy)
+		fmt.Fprintf(w, "Logged in to %s. You can close this window.", info.Profile)
 	})
 	return mux
 }
