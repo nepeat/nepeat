@@ -2,9 +2,11 @@
 # nixos/module/orca.nix. Pairing: `journalctl --user -u orca` prints the URL,
 # which is as good as a password.
 #
-# Needs lingering (`loginctl enable-linger`) to run without a login. Nothing
-# here can manage the host's firewall, so the server binds the Tailscale
-# address alone and refuses public clients.
+# Needs lingering (`loginctl enable-linger`) to run without a login. The server
+# binds the Tailscale address alone and refuses public clients. The host's own
+# firewall is out of reach here and has to allow the port; if firewalld does
+# not, clients fail at once with close code 1006:
+#   firewall-cmd [--permanent] --zone=public --add-rich-rule='rule family=ipv4 source address=100.64.0.0/10 port port=6768 protocol=tcp accept'
 { config, lib, pkgs, llmAgents, ... }:
 
 let
