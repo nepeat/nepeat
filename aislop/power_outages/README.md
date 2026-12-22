@@ -18,15 +18,14 @@ Each data dir holds `outages.sqlite` and `graphs/*.png`.
 - `report.py [--out FILE]` – fill `report_template.html` into a self-contained
   `report.html` (default `/mnt/data/erin/power_outages/report.html`) with
   interactive SVG charts; it is also valid as a Claude Artifact page
+- `basemap.py` – rebuild `basemap.json`, the report's map background: shoreline,
+  lakes, main roads and place names from OpenStreetMap (via OpenFreeMap vector
+  tiles), simplified to about 240 kB. It is committed and inlined because the
+  published page can't load map tiles. Rerun only to change the area or detail. The map must keep
+  its OpenMapTiles and OpenStreetMap credit.
 
 All are `uv run --script` files pinned to Debian's `/usr/bin/python3.14`
 (stdlib `compression.zstd`; nix python can't load the numpy wheels). Only
-- `basemap.py` – rebuild `basemap.json`, the report's map background: shoreline,
-  lakes, main roads and place names from OpenStreetMap (via OpenFreeMap vector
-  tiles), simplified to about 240 kB. It is committed and inlined because the published page can't
-  load map tiles. Rerun only to change the area or detail. The map must keep
-  its OpenMapTiles and OpenStreetMap credit.
-
 `graph.py` and `basemap.py` have dependencies; `analysis.py` holds the replay shared by `graph.py` and `report.py`.
 Override the data root with `POWER_OUTAGES_DIR`.
 
