@@ -1,7 +1,7 @@
 """Pushover alerts for outages listed in ~/.config/power_outages/watch.
 
 The watch file holds one outage per line: the utility key and the outage ID as shown
-in the report (PSE's INC number, SCL's identifier), e.g. `pse INC1135518185`.
+in the report (PSE's INC number, SCL's identifier), e.g. `pse INC0000000000`.
 Add `critical` as a third word to send every change at Pushover emergency priority,
 which repeats until acknowledged; changes then also cover customer count and cause.
 Lines starting with # are ignored. It lives outside the repo because an outage ID
@@ -139,13 +139,14 @@ def _check_one(db, provider, now, eid, label, area, start, ended, critical=False
                            "VALUES (?, ?, ?, ?) ON CONFLICT (event_id) "
                            "DO UPDATE SET restored_at = excluded.restored_at",
                            (eid, status, etr, ended))
+                db.commit()
         return
 
-    # critical outages also alert on customer count and cause; old rows have NULL for both
-    def same(a, b):
-        return a is None or a == b
+    # critical outages also alert on customer count and cause; rows from before those
+    # columns existed have no customer count, while a NULL cause alone means "not given yet"
+    old_row = seen and seen[3] is None
     unchanged = seen and not seen[2] and (seen[0], seen[1]) == (status, etr) and (
-        not critical or (same(seen[3], customers) and same(seen[4], cause)))
+        not critical or old_row or (seen[3], seen[4]) == (customers, cause))
     if unchanged:
         return
     if seen is None:
@@ -176,6 +177,7 @@ def _check_one(db, provider, now, eid, label, area, start, ended, critical=False
                    "status = excluded.status, etr_at = excluded.etr_at, restored_at = NULL, "
                    "customers = excluded.customers, cause = excluded.cause",
                    (eid, status, etr, customers, cause))
+        db.commit()  # a later send that hangs must not undo this and repeat the alert
 
 
 def send_tests() -> None:

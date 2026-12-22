@@ -21,7 +21,8 @@ Each data dir holds `outages.sqlite` and `graphs/*.png`.
 - `streets.py [--measure]` – rebuild the street-level map files in
   `<data root>/streets/`: side roads and street names for every area that has had
   an outage, as about 110 square files, plus alleys, driveways and parking aisles in
-  matching `-s` files. The map fetches only the ones on screen, `-s` files last. They are not committed. After a rebuild, publish all of them beside
+  matching `-s` files. The map fetches only the ones on screen, `-s` files last. They are not
+  committed. After a rebuild, publish all of them beside
   the page under `streets/` together with a fresh report, because the
   report lists which files exist. Republishing only `index.html` keeps them.
   Opened from disk, the report can't fetch them and just shows less detail.
@@ -29,8 +30,8 @@ Each data dir holds `outages.sqlite` and `graphs/*.png`.
 - `basemap.py` – rebuild `basemap.json`, the report's map background: shoreline,
   lakes, main roads and place names from OpenStreetMap (via OpenFreeMap vector
   tiles), simplified to about 410 kB. It is committed and inlined because the
-  published page can't load map tiles. Rerun only to change the area or detail. The map must keep
-  its OpenMapTiles and OpenStreetMap credit.
+  published page can't load map tiles. Rerun only to change the area or detail.
+  The map must keep its OpenMapTiles and OpenStreetMap credit.
 
 All are `uv run --script` files pinned to Debian's `/usr/bin/python3.14`
 (stdlib `compression.zstd`; nix python can't load the numpy wheels). Only
@@ -65,7 +66,8 @@ can always be regenerated from `raw_bodies` with `rebuild`.
 - **Stale CDN copies.** Both feeds occasionally serve an older version for a
   minute. Each body's `feed_updated` is the newest per-outage update stamp (ISO
   UTC); a body older than the last applied one is stored with
-  `error = 'stale: ...'` and not applied.
+  `error = 'stale: ...'` and not applied. That stamp also drops when the most recently
+  updated outage is restored, so after `STALE_GRACE` (10 min) of older bodies they are applied.
 - **Flapping.** Even in newer versions, PSE drops batches of outages for a few
   minutes and then lists them again. `outage_states` records that exactly as the feed
   showed it; `graph.py` ignores disappearances shorter than `FLAP_GRACE` (30 min).
@@ -110,7 +112,7 @@ the report shows them). It lives outside the repo because an outage ID is a loca
 
 ```sh
 mkdir -p ~/.config/power_outages
-echo "pse INC1135522864" >> ~/.config/power_outages/watch
+echo "pse INC0000000000" >> ~/.config/power_outages/watch
 ```
 
 Add `critical` as a third word (`pse INC… critical`) to send every change at

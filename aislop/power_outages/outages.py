@@ -25,6 +25,7 @@ from providers import PROVIDERS
 
 DATA_ROOT = Path(os.environ.get("POWER_OUTAGES_DIR", "/mnt/data/erin/power_outages"))
 ZSTD_LEVEL = 19
+STALE_GRACE = 10 * 60  # an "older" feed that persists this long is the real one
 PARSE_ERRORS = (json.JSONDecodeError, ValueError, KeyError, TypeError, AttributeError)
 
 SCHEMA = """
@@ -131,7 +132,7 @@ def store_body(db: sqlite3.Connection, body: bytes) -> bytes:
 
 def ingest(db: sqlite3.Connection, provider, fetched_at: int, status: int, body: bytes) -> str:
     prev = db.execute(
-        "SELECT body_hash, n_outages, customers, feed_updated FROM snapshots "
+        "SELECT body_hash, n_outages, customers, feed_updated, id FROM snapshots "
         "WHERE body_hash IS NOT NULL AND error IS NULL ORDER BY id DESC LIMIT 1").fetchone()
     h = hashlib.sha256(body).digest()
     if prev and prev[0] == h:
@@ -143,7 +144,11 @@ def ingest(db: sqlite3.Connection, provider, fetched_at: int, status: int, body:
     feed_updated, outages = provider.parse(body)
     store_body(db, body)
     customers = sum(o["customers"] for o in outages)
-    error = stale(feed_updated, prev[3] if prev else None)
+    error = None
+    if prev:
+        since = db.execute("SELECT MIN(fetched_at) FROM snapshots WHERE id > ? AND error LIKE 'stale:%'",
+                           (prev[4],)).fetchone()[0]
+        error = stale(feed_updated, prev[3], fetched_at, since)
     snap = db.execute(
         "INSERT INTO snapshots (fetched_at, http_status, error, body_hash, feed_updated, "
         "n_outages, customers) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -153,9 +158,16 @@ def ingest(db: sqlite3.Connection, provider, fetched_at: int, status: int, body:
     return apply(db, snap, fetched_at, outages)
 
 
-def stale(feed_updated: str | None, last_applied: str | None) -> str | None:
-    """CDN edges sometimes serve an older copy; those must not un-restore outages."""
+def stale(feed_updated: str | None, last_applied: str | None, now: int, since: int | None) -> str | None:
+    """CDN edges sometimes serve an older copy; those must not un-restore outages.
+
+    The stamp is the newest one among listed outages, so it also drops when that outage
+    is restored. `since` is when the current run of older bodies began; CDN copies
+    clear up within a few minutes, so a longer run is applied.
+    """
     if feed_updated and last_applied and feed_updated < last_applied:
+        if since is not None and now - since >= STALE_GRACE:
+            return None
         return f"stale: feed {feed_updated} older than {last_applied}"
     return None
 
@@ -238,7 +250,7 @@ def cmd_rebuild(provider, args) -> int:
         db.execute("DELETE FROM outage_states")
         db.execute("DELETE FROM outages")
         db.execute("DELETE FROM geometries")
-        last_hash = last_updated = None
+        last_hash = last_updated = since = None
         rows = db.execute("SELECT id, fetched_at, body_hash FROM snapshots "
                           "WHERE body_hash IS NOT NULL ORDER BY id").fetchall()
         for sid, fetched_at, h in rows:
@@ -247,12 +259,14 @@ def cmd_rebuild(provider, args) -> int:
             except PARSE_ERRORS as e:
                 db.execute("UPDATE snapshots SET error = ? WHERE id = ?", (f"parse: {e!r}"[:500], sid))
                 continue
-            error = stale(feed_updated, last_updated)
+            error = stale(feed_updated, last_updated, fetched_at, since)
             db.execute("UPDATE snapshots SET error = ?, feed_updated = ?, n_outages = ?, "
                        "customers = ? WHERE id = ?", (error, feed_updated, len(outages),
                                                       sum(o["customers"] for o in outages), sid))
             if error:
+                since = since or fetched_at
                 continue
+            since = None
             if h != last_hash:
                 apply(db, sid, fetched_at, outages)
                 last_hash, last_updated = h, feed_updated

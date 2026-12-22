@@ -6,5 +6,6 @@ After=network-online.target
 Type=oneshot
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/src/nepeat/aislop/power_outages/outages.py poll %i
-TimeoutStartSec=55
+# room for a slow fetch plus several alert sends; the timer skips while one is running
+TimeoutStartSec=150
 Nice=10

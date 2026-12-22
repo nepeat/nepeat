@@ -55,7 +55,8 @@ def provider_data(provider) -> dict | None:
             cust[k or "(none)"] += c
         return [[k, n[k], v] for k, v in cust.most_common()]
 
-    durs = [(end - start) / 3600 for start, end in db.execute(
+    # a utility can revise the start past the end; count those as zero length
+    durs = [max(0, end - start) / 3600 for start, end in db.execute(
         "SELECT start_at, ended_at FROM outages WHERE ended_at IS NOT NULL AND start_at IS NOT NULL")]
     hist = [0] * len(DURATION_BINS)
     for d in durs:

@@ -52,6 +52,9 @@ def fmt_time_axis(ax):
 
 
 def stacked(ax, times, series: dict[str, list[int]], top_n: int = 7):
+    if not series:  # nothing was out in this window
+        fmt_time_axis(ax)
+        return
     totals = Counter({k: max(v) for k, v in series.items()})
     keep = [k for k, _ in totals.most_common(top_n)]
     rest = [k for k in series if k not in keep]
