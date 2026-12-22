@@ -20,6 +20,10 @@
   --scl-wash: rgba(235, 104, 52, 0.14);
   --good: #0ca30c;
   --critical: #d03b3b;
+  --land: #eef0ec;
+  --water: #cfdce2;
+  --road: #c3c8c4;
+  --place: #3f474a;
   --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
   --body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
@@ -38,6 +42,10 @@
     --scl: #d95926;
     --pse-wash: rgba(57, 135, 229, 0.2);
     --scl-wash: rgba(217, 89, 38, 0.2);
+    --land: #1c2123;
+    --water: #0c161c;
+    --road: #3a4245;
+    --place: #c3cacb;
   }
 }
 :root[data-theme="dark"] {
@@ -53,6 +61,10 @@
   --scl: #d95926;
   --pse-wash: rgba(57, 135, 229, 0.2);
   --scl-wash: rgba(217, 89, 38, 0.2);
+  --land: #1c2123;
+  --water: #0c161c;
+  --road: #3a4245;
+  --place: #c3cacb;
 }
 
 body {
@@ -280,6 +292,21 @@ details .table-wrap { margin-top: 10px; max-height: 360px; overflow: auto; }
 .arrow i { font-style: normal; font-size: 18px; line-height: 1; }
 .arrow small { font: 11px var(--mono); white-space: nowrap; }
 .map-hint { color: var(--ink-3); }
+.map-box { overflow: hidden; border: 1px solid var(--rule); border-radius: 6px; background: var(--land); }
+.map-box canvas { display: block; width: 100%; cursor: grab; touch-action: pan-x pan-y; }
+.map-box canvas.dot { cursor: pointer; }
+.map-box canvas.drag { cursor: grabbing; }
+.map-box canvas:focus-visible { outline: 2px solid var(--pse); outline-offset: -2px; }
+.map-ctl { position: absolute; top: 8px; right: 8px; display: grid; gap: 4px; }
+.map-ctl button { width: 34px; height: 34px; padding: 0; border: 1px solid var(--rule); border-radius: 5px; background: var(--panel); color: var(--ink); font: 600 18px/1 var(--body); cursor: pointer; display: grid; place-items: center; }
+.map-ctl button:disabled { color: var(--ink-3); cursor: default; }
+.map-ctl button:focus-visible { outline: 2px solid var(--pse); outline-offset: 1px; }
+.map-ctl svg { width: 15px; height: 15px; }
+.map-msg { position: absolute; inset: auto 0 34px; margin: auto; width: fit-content; max-width: 90%; padding: 4px 10px; border-radius: 5px; background: var(--ink); color: var(--bg); font-size: 12px; pointer-events: none; }
+.map-msg[hidden] { display: none; }
+.map-credit { position: absolute; right: 0; bottom: 0; padding: 1px 6px; font-size: 10.5px; background: var(--panel); color: var(--ink-2); border-radius: 5px 0 0 0; opacity: 0.9; }
+.map-credit a { color: inherit; }
+@media (pointer: coarse) { .map-ctl button { width: 42px; height: 42px; } }
 .notes { display: grid; gap: 4px; align-content: start; margin: 0; padding-left: 16px; color: var(--ink-2); font-size: 12.5px; }
 .notes li { max-width: 80ch; }
 footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rule); padding-top: 9px; }
@@ -384,8 +411,18 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
       <p class="muted">Every open outage, sized by customers. Select a dot for details.</p>
     </div>
     <div class="legend" id="map-legend"></div>
-    <div class="chart" id="map"></div>
-    <p class="map-hint" id="map-hint" hidden></p>
+    <div class="chart map-box" id="map">
+      <canvas id="map-canvas" tabindex="0" role="img" aria-label="Map of open outages sized by customers affected. Arrow keys move it, plus and minus zoom, 0 resets."></canvas>
+      <div class="map-ctl">
+        <button type="button" id="map-in" aria-label="Zoom in">+</button>
+        <button type="button" id="map-out" aria-label="Zoom out">−</button>
+        <button type="button" id="map-reset" aria-label="Reset the map view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
+      <div class="map-msg" id="map-msg" hidden></div>
+      <div class="tip" id="map-tip" hidden></div>
+      <div class="map-credit">© <a href="https://www.openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</div>
+    </div>
+    <p class="map-hint" id="map-hint"></p>
   </section>
   </div>
 
@@ -480,6 +517,7 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
   <footer id="footer"></footer>
 </div>
 
+<script type="application/json" id="basemap">/*__BASEMAP__*/null</script>
 <script type="application/json" id="report-data">/*__REPORT_DATA__*/null</script>
 <script>
 /* theme switch; with no saved choice it mirrors the system or host theme */
@@ -765,85 +803,225 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
     });
   }
 
-  /* map: equirectangular with cos(lat) correction, both utilities on one canvas */
+  /* map: outages over an OpenStreetMap background (basemap.py), on one canvas.
+     Map units are the basemap's: web mercator, x right, y down. */
   const mapLegend = document.getElementById("map-legend");
   for (const p of P) {
     const s = el("span"); const i = el("i"); i.style.background = color(p); i.style.height = "10px"; i.style.width = "10px"; i.style.borderRadius = "50%";
     s.append(i, document.createTextNode(`${p.name} · ${fmtN(p.points.length)} outages`)); mapLegend.append(s);
   }
-  function drawMap() {
-    const host = document.getElementById("map");
-    host.replaceChildren();
-    const all = P.flatMap((p) => p.points.map(([lon, lat, c, row]) => ({ lon, lat, c, row, p })));
-    if (!all.length) return;
-    // frame the middle 99% on each axis; a few far-flung outages would shrink the rest to specks
+  const map = (() => {
+    const B = JSON.parse(document.getElementById("basemap").textContent);
+    const host = document.getElementById("map"), canvas = document.getElementById("map-canvas");
+    const tip = document.getElementById("map-tip"), msg = document.getElementById("map-msg");
+    const btn = { in: document.getElementById("map-in"), out: document.getElementById("map-out"), reset: document.getElementById("map-reset") };
+    const ctx = canvas.getContext("2d");
+    const [SX, SY] = B.size;
+    const project = (lon, lat) => [
+      ((lon + 180) / 360 - B.box[0]) * B.box[2],
+      ((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 - B.box[1]) * B.box[2]];
+
+    // delta-encoded lines to reusable paths
+    function trace(path, d) {
+      let x = d[0], y = d[1];
+      path.moveTo(x, y);
+      for (let i = 2; i < d.length; i += 2) path.lineTo(x += d[i], y += d[i + 1]);
+    }
+    const water = new Path2D(), roads = [new Path2D(), new Path2D()];
+    for (const poly of B.water) for (const ring of poly) { trace(water, ring); water.closePath(); }
+    B.roads.forEach((lines, i) => lines.forEach((d) => trace(roads[i], d)));
+
+    const pts = P.flatMap((p) => p.points.map(([lon, lat, c, row]) => {
+      const [x, y] = project(lon, lat);
+      return { x, y, c, row, p };
+    })).sort((a, b) => b.c - a.c);  // biggest first so small outages stay visible on top
+    const maxC = pts.length ? pts[0].c || 1 : 1;
+
+    // start on the middle 99% of outages; a few far-flung ones would shrink the rest to specks
     const span = (vals) => {
       const v = vals.sort((a, b) => a - b), cut = Math.floor(v.length * 0.005);
-      return [v[cut], v[v.length - 1 - cut]];
+      return v.length ? [v[cut], v[v.length - 1 - cut]] : [0, SX];
     };
-    const [x0, x1] = span(all.map((d) => d.lon)), [y0, y1] = span(all.map((d) => d.lat));
-    const pts = all.filter((d) => d.lon >= x0 && d.lon <= x1 && d.lat >= y0 && d.lat <= y1);
-    const far = all.length - pts.length;
-    const hint = document.getElementById("map-hint");
-    hint.hidden = !far;
-    hint.textContent = `${fmtN(far)} far-off outage${far === 1 ? " is" : "s are"} outside this view; the table has them all.`;
-    const k = Math.cos((y0 + y1) / 2 * Math.PI / 180);
-    const W = Math.max(host.clientWidth, 240);
-    const pad = 14;
-    const H = Math.min(Math.max((y1 - y0) / (((x1 - x0) * k) || 1) * (W - 2 * pad) + 2 * pad, 260), W < 420 ? 440 : 520);
-    const s = Math.min((W - 2 * pad) / (((x1 - x0) * k) || 1), (H - 2 * pad) / ((y1 - y0) || 1));
-    const ox = (W - (x1 - x0) * k * s) / 2, oy = (H - (y1 - y0) * s) / 2;
-    const X = (lon) => ox + (lon - x0) * k * s, Y = (lat) => oy + (y1 - lat) * s;
-    const maxC = Math.max(...pts.map((d) => d.c));
-    const R = (c) => 1.6 + Math.sqrt(c / maxC) * Math.min(18, W / 32);
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Map of open outages sized by customers affected" });
-    const bg = css("--bg");
-    // biggest first so small outages stay visible on top
-    const sorted = [...pts].sort((a, b) => b.c - a.c);
-    for (const d of sorted) {
-      d.x = X(d.lon); d.y = Y(d.lat);
-      svg.append(svgEl("circle", { cx: d.x, cy: d.y, r: R(d.c), fill: css(`--${d.p.key}`), "fill-opacity": 0.55, stroke: bg, "stroke-width": 0.8 }));
+    const [x0, x1] = span(pts.map((d) => d.x)), [y0, y1] = span(pts.map((d) => d.y));
+    const far = pts.filter((d) => d.x < x0 || d.x > x1 || d.y < y0 || d.y > y1).length;
+    const touch = matchMedia("(pointer: coarse)").matches;
+    const mod = /Mac|iP/.test(navigator.platform) ? "⌘" : "Ctrl";
+    document.getElementById("map-hint").textContent =
+      (touch ? "Pinch to zoom, two fingers to move." : `Drag to move, ${mod} + scroll to zoom.`)
+      + (far ? ` ${fmtN(far)} far-off outage${far === 1 ? "" : "s"} may start out of view.` : "");
+
+    let W = 0, H = 0, fit = 1, minK = 1;
+    let v = null;      // { x, y: centre in map units, z: zoom relative to the starting view }
+    const k = () => fit * v.z;  // pixels per map unit
+    const R = (c) => (1.6 + Math.sqrt(c / maxC) * Math.min(18, W / 32)) * Math.min(2.4, Math.max(0.7, v.z ** 0.4));
+    const home = () => ({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: 1 });
+    function clamp() {
+      v.z = Math.min(Math.max(v.z, minK / fit), 40);
+      const hw = W / 2 / k(), hh = H / 2 / k();
+      v.x = hw * 2 >= SX ? SX / 2 : Math.min(Math.max(v.x, hw), SX - hw);
+      v.y = hh * 2 >= SY ? SY / 2 : Math.min(Math.max(v.y, hh), SY - hh);
     }
-    const ring = svgEl("circle", { r: 0, fill: "none", stroke: css("--ink"), "stroke-width": 1.5, visibility: "hidden" });
-    svg.append(ring);
-    host.append(svg);
-    const tip = el("div", { class: "tip", hidden: "" });
-    host.append(tip);
-    function nearest(ev) {
-      const r = svg.getBoundingClientRect();
-      const px = (ev.clientX - r.left) / r.width * W, py = (ev.clientY - r.top) / r.height * H;
+
+    function draw() {
+      if (!W) return;
+      const s = k(), dpr = Math.min(devicePixelRatio || 1, 2);
+      const ox = W / 2 - v.x * s, oy = H / 2 - v.y * s;
+      const c = { land: css("--land"), water: css("--water"), road: css("--road"), place: css("--place"), ink: css("--ink") };
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = c.land; ctx.fillRect(0, 0, W, H);
+      ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
+      ctx.fillStyle = c.water; ctx.fill(water, "evenodd");
+      ctx.strokeStyle = c.road; ctx.lineJoin = "round";
+      if (v.z >= 1.8) { ctx.lineWidth = Math.min(1.6, 0.5 + v.z / 8) / s; ctx.stroke(roads[1]); }
+      ctx.lineWidth = Math.min(3.2, 1 + v.z / 5) / s; ctx.stroke(roads[0]);
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.strokeStyle = c.land; ctx.lineWidth = 0.7;
+      for (const p of P) p.fill = css(`--${p.key}`);
+      for (const d of pts) {
+        const r = R(d.c), X = d.x * s + ox, Y = d.y * s + oy;
+        if (X < -r || Y < -r || X > W + r || Y > H + r) continue;
+        ctx.beginPath(); ctx.arc(X, Y, r, 0, 7);
+        ctx.globalAlpha = 0.6; ctx.fillStyle = d.p.fill; ctx.fill();
+        ctx.globalAlpha = 1; ctx.stroke();
+      }
+      if (hover) {
+        ctx.beginPath(); ctx.arc(hover.x * s + ox, hover.y * s + oy, R(hover.c) + 2, 0, 7);
+        ctx.strokeStyle = c.ink; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+
+      // place names, most important first, skipping any that would overlap
+      const used = [];
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.strokeStyle = c.land; ctx.fillStyle = c.place;
+      const deepest = v.z >= 4 ? 2 : v.z >= 1.5 ? 1 : 0;
+      for (const [name, mx, my, level] of B.places) {
+        if (level > deepest) break;
+        const X = mx * s + ox, Y = my * s + oy;
+        if (X < 0 || Y < 0 || X > W || Y > H) continue;
+        ctx.font = `600 ${level === 0 ? 12 : 11}px "Source Sans 3", system-ui, sans-serif`;
+        const w = ctx.measureText(name).width / 2 + 4;
+        if (X - w < 0 || X + w > W || used.some((u) => Math.abs(u[0] - X) < u[2] + w && Math.abs(u[1] - Y) < 15)) continue;
+        used.push([X, Y, w]);
+        ctx.lineWidth = 3; ctx.strokeText(name, X, Y); ctx.fillText(name, X, Y);
+      }
+      btn.in.disabled = v.z >= 40; btn.out.disabled = k() <= minK * 1.001;
+    }
+    let queued = 0;
+    const paint = () => { queued ||= requestAnimationFrame(() => { queued = 0; draw(); }); };
+
+    function resize() {
+      W = host.clientWidth; H = W < 420 ? 420 : 540;
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.height = `${H}px`;
+      const pad = 18;
+      fit = Math.min((W - 2 * pad) / ((x1 - x0) || 1), (H - 2 * pad) / ((y1 - y0) || 1), 0.4);
+      minK = Math.min(fit, Math.max(W / SX, H / SY));
+      v ??= home();
+      clamp(); paint();
+    }
+
+    let hover = null;
+    function setHover(d) {
+      if (d === hover) return;
+      hover = d;
+      canvas.classList.toggle("dot", Boolean(d));
+      tip.hidden = !d;
+      if (d) {
+        const row = el("div", { class: "row" }), key = el("i");
+        key.style.background = color(d.p);
+        row.append(key, el("b", {}, fmtN(d.c)), el("span", {}, "customers"));
+        tip.replaceChildren(el("div", { class: "t" }, T.dict.area[T.rows[d.row]?.[2]] || d.p.name), row);
+        const X = (d.x - v.x) * k() + W / 2, Y = (d.y - v.y) * k() + H / 2;
+        tip.style.left = X + tip.offsetWidth + 20 > W ? `${X - tip.offsetWidth - 14}px` : `${X + 14}px`;
+        tip.style.top = `${Math.min(Math.max(4, Y - 20), H - tip.offsetHeight - 4)}px`;
+      }
+      paint();
+    }
+    const pos = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    function nearest(e) {
+      const [px, py] = pos(e), s = k();
       let best = null, bd = Infinity;
       for (const d of pts) {
-        const dd = (d.x - px) ** 2 + (d.y - py) ** 2 - R(d.c) ** 2;
-        if (dd < bd) { bd = dd; best = d; }
+        const dist = Math.hypot((d.x - v.x) * s + W / 2 - px, (d.y - v.y) * s + H / 2 - py) - R(d.c);
+        if (dist < bd || (dist <= 0 && bd <= 0)) { bd = dist; best = d; }  // inside several: the smallest, drawn on top
       }
-      return best && bd <= 24 ** 2 ? best : null;
+      return bd <= (touch ? 20 : 8) ? best : null;
     }
-    svg.style.cursor = "pointer";
-    svg.addEventListener("click", (ev) => {
-      const best = nearest(ev);
-      if (best && best.row != null) openOutage(best.row);
+    // zoom by f, keeping the map point under (px, py) still
+    function zoom(f, px = W / 2, py = H / 2) {
+      setHover(null);
+      const s0 = k(), mx = v.x + (px - W / 2) / s0, my = v.y + (py - H / 2) / s0;
+      v.z = Math.min(Math.max(v.z * f, minK / fit), 40);
+      v.x = mx - (px - W / 2) / k(); v.y = my - (py - H / 2) / k();
+      clamp(); paint();
+    }
+    function pan(dx, dy) { setHover(null); v.x -= dx / k(); v.y -= dy / k(); clamp(); paint(); }
+    let msgT;
+    function say(text) { msg.textContent = text; msg.hidden = false; clearTimeout(msgT); msgT = setTimeout(() => { msg.hidden = true; }, 1300); }
+
+    let grab = null, moved = false;
+    canvas.addEventListener("pointerdown", (e) => {
+      moved = false;
+      if (e.pointerType === "touch" || e.button) return;
+      grab = pos(e); canvas.setPointerCapture(e.pointerId);
     });
-    svg.addEventListener("pointermove", (ev) => {
-      const r = svg.getBoundingClientRect();
-      const best = nearest(ev);
-      if (!best) { tip.hidden = true; ring.setAttribute("visibility", "hidden"); return; }
-      ring.setAttribute("cx", best.x); ring.setAttribute("cy", best.y); ring.setAttribute("r", R(best.c) + 2);
-      ring.setAttribute("visibility", "visible");
-      const row = el("div", { class: "row" });
-      const key = el("i"); key.style.background = color(best.p);
-      row.append(key, el("b", {}, fmtN(best.c)), el("span", {}, "customers"));
-      tip.replaceChildren(el("div", { class: "t" }, `${best.p.name} · ${best.lat.toFixed(3)}, ${best.lon.toFixed(3)}`), row);
-      tip.hidden = false;
-      const sc = r.width / W;
-      const left = best.x * sc, top = best.y * sc;
-      tip.style.left = left + tip.offsetWidth + 20 > host.clientWidth ? `${left - tip.offsetWidth - 14}px` : `${left + 14}px`;
-      tip.style.top = `${Math.max(0, top - 20)}px`;
+    canvas.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch") return;
+      if (!grab) { setHover(nearest(e)); return; }
+      const [x, y] = pos(e);
+      if (!moved && Math.hypot(x - grab[0], y - grab[1]) < 4) return;
+      moved = true; canvas.classList.add("drag");
+      pan(x - grab[0], y - grab[1]); grab = [x, y];
     });
-    svg.addEventListener("pointerleave", () => { tip.hidden = true; ring.setAttribute("visibility", "hidden"); });
-  }
-  drawMap();
-  onResize(drawMap);
+    const release = () => { grab = null; canvas.classList.remove("drag"); };
+    canvas.addEventListener("pointerup", release);
+    canvas.addEventListener("pointercancel", release);
+    canvas.addEventListener("pointerleave", () => { if (!grab) setHover(null); });
+    canvas.addEventListener("click", (e) => {
+      if (moved) return;
+      const d = nearest(e);
+      if (d && d.row != null) openOutage(d.row, canvas);
+    });
+    // plain scrolling belongs to the page; ctrl/cmd (and trackpad pinch) zooms the map
+    canvas.addEventListener("wheel", (e) => {
+      if (!e.ctrlKey && !e.metaKey) { say(`Hold ${mod} and scroll to zoom the map`); return; }
+      e.preventDefault();
+      zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 20 : 1))) * 0.008), ...pos(e));
+    }, { passive: false });
+    // likewise one finger scrolls the page and two move the map
+    let pinch = null;
+    const two = (e) => {
+      const [a, b] = [pos(e.touches[0]), pos(e.touches[1])];
+      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 };
+    };
+    canvas.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 2) return;
+      e.preventDefault(); moved = true; pinch = two(e);
+    }, { passive: false });
+    canvas.addEventListener("touchmove", (e) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      const n = two(e);
+      pan(n.x - pinch.x, n.y - pinch.y); zoom(n.d / pinch.d, n.x, n.y);
+      pinch = n;
+    }, { passive: false });
+    for (const t of ["touchend", "touchcancel"]) canvas.addEventListener(t, () => { pinch = null; });
+    canvas.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const act = { ArrowLeft: () => pan(60, 0), ArrowRight: () => pan(-60, 0), ArrowUp: () => pan(0, 60), ArrowDown: () => pan(0, -60),
+        "+": () => zoom(1.6), "=": () => zoom(1.6), "-": () => zoom(1 / 1.6), 0: () => btn.reset.click() }[e.key];
+      if (act) { e.preventDefault(); act(); }
+    });
+    btn.in.addEventListener("click", () => zoom(1.8));
+    btn.out.addEventListener("click", () => zoom(1 / 1.8));
+    btn.reset.addEventListener("click", () => { setHover(null); v = home(); clamp(); paint(); });
+    document.fonts?.ready.then(paint);
+
+    return { resize, get: () => v, set: (s) => { if ([s?.x, s?.y, s?.z].every(Number.isFinite)) { v = { x: s.x, y: s.y, z: s.z }; clamp(); paint(); } } };
+  })();
+
+  map.resize();
+  onResize(map.resize);
 
   /* bar lists */
   function barList(title, p, rows, valueOf, labelOf) {
@@ -1075,11 +1253,12 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
     if (tr && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); openOutage(+tr.dataset.row, tr); }
   });
 
-  // the page is republished often; keep each viewer's filters across reloads
+  // the page is republished often; keep each viewer's filters and map view across reloads
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => ({ table: st }));
+  hot?.snapshot?.(() => ({ table: st, map: map.get() }));
   const boot = (d) => {
     if (d?.table) st = { ...DEFAULTS, ...d.table };
+    map.set(d?.map);
     syncControls();
     showMore(Boolean(st.util || st.status || st.cause || st.min));  // never hide an active filter
     apply();
@@ -1221,6 +1400,6 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
   requestAnimationFrame(() => redraws.forEach((f) => f()));
 
   document.getElementById("footer").textContent =
-    `Sources: ${P.map((p) => p.name).join(", ")} public outage map feeds. Customer counts are as the utilities report them. Generated ${fmtT(gen)} PT.`;
+    `Sources: ${P.map((p) => p.name).join(", ")} public outage map feeds; map background from OpenStreetMap. Customer counts are as the utilities report them. Generated ${fmtT(gen)} PT.`;
 })();
 </script>

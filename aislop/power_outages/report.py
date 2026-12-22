@@ -15,6 +15,8 @@ from analysis import DATA_ROOT, open_ro, replay
 from providers import PROVIDERS
 
 TEMPLATE = Path(__file__).with_name("report_template.html")
+BASEMAP = Path(__file__).with_name("basemap.json")  # built by basemap.py
+BASEMAP_PLACEHOLDER = "/*__BASEMAP__*/null"
 PLACEHOLDER = "/*__REPORT_DATA__*/null"
 DURATION_BINS = [0, 2, 4, 6, 8, 10, 12, 16, 20, 24]  # hours; last bin is open-ended
 
@@ -165,6 +167,8 @@ def main():
     blob = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     html = TEMPLATE.read_text()
     assert PLACEHOLDER in html, f"{TEMPLATE.name} lost its {PLACEHOLDER} marker"
+    assert BASEMAP_PLACEHOLDER in html, f"{TEMPLATE.name} lost its {BASEMAP_PLACEHOLDER} marker"
+    html = html.replace(BASEMAP_PLACEHOLDER, BASEMAP.read_text().replace("</", "<\\/"))
     args.out.write_text(html.replace(PLACEHOLDER, blob))
     print(args.out)
 
