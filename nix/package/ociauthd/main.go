@@ -23,10 +23,12 @@ import (
 
 const usage = `ociauthd: short-lived Oracle Cloud logins, one per tenancy
 
+  ociauthd login [TENANCY] [--region REGION] [--no-wait]
+                       log in with a browser, here or elsewhere; the first login
+                       to a tenancy also sets up its profile
   ociauthd profile add TENANCY --region REGION [--default] [--tenancy-id OCID]
                        [--idp PROVIDER] [--domain DOMAIN]
   ociauthd profile rm TENANCY
-  ociauthd login [PROFILE] [--no-wait]   log in with a browser, here or elsewhere
   ociauthd callback [PROFILE]            paste the http://localhost:8181/#... address
   ociauthd status [--json]               profiles and how long each login has left
   ociauthd renew [PROFILE]               renew now instead of at half life
@@ -81,6 +83,7 @@ func run(ctx context.Context, args []string) error {
 
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	noWait := fs.Bool("no-wait", false, "print the login address and return")
+	region := fs.String("region", "", "region to log in at and use by default (first login: "+defaultRegion+")")
 	asJSON := fs.Bool("json", false, "print JSON")
 	pos, err := parseMixed(fs, args)
 	if err != nil {
@@ -95,18 +98,19 @@ func run(ctx context.Context, args []string) error {
 	case "status":
 		return showStatus(ctx, *asJSON)
 	case "callback":
-		if want != "" {
-			if want, err = managed(want); err != nil {
-				return err
-			}
+		if name, err := managed(want); want != "" && err == nil {
+			want = name
 		}
-		return runCallback(ctx, want)
+		return runCallback(ctx, want) // a first login has no profile yet
 	case "login", "renew", "logout", "env":
 	default:
 		return fmt.Errorf("unknown command %q; try ociauthd help", cmd)
 	}
 
 	name, err := managed(want)
+	if err != nil && cmd == "login" && want != "" {
+		name, err = want, nil
+	}
 	if err != nil {
 		return err
 	}
@@ -117,7 +121,7 @@ func run(ctx context.Context, args []string) error {
 	var info SessionInfo
 	switch cmd {
 	case "login":
-		return runLogin(ctx, c, name, *noWait)
+		return runLogin(ctx, c, name, *region, *noWait)
 	case "logout":
 		return c.call(ctx, "/logout", request{Profile: name}, &struct{}{})
 	case "renew":
@@ -243,9 +247,9 @@ func report(i SessionInfo) {
 	fmt.Fprintf(os.Stderr, "%s: logged in, token good until %s\n", i.Profile, i.Expires.Format("15:04"))
 }
 
-func runLogin(ctx context.Context, c *client, name string, noWait bool) error {
+func runLogin(ctx context.Context, c *client, name, region string, noWait bool) error {
 	var l LoginInfo
-	if err := c.call(ctx, "/login", request{Profile: name}, &l); err != nil {
+	if err := c.call(ctx, "/login", request{Profile: name, Region: region}, &l); err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "Open this address and log in (good for %s):\n\n", loginWindow)

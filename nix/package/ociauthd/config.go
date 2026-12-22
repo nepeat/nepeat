@@ -22,6 +22,9 @@ type Profile struct {
 	IDP       string `json:"idp,omitempty"`
 }
 
+// defaultRegion is where a first login goes unless told otherwise.
+const defaultRegion = "us-ashburn-1"
+
 type Config struct {
 	Default  string             `json:"default,omitempty"`
 	Profiles map[string]Profile `json:"profiles"`

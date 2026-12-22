@@ -152,7 +152,7 @@ func setup(t *testing.T) (*daemon, *fakeOCI, *time.Time) {
 
 func login(t *testing.T, d *daemon, name, tenant string, now time.Time) (SessionInfo, error) {
 	t.Helper()
-	if _, err := d.startLogin(name); err != nil {
+	if _, err := d.startLogin(name, ""); err != nil {
 		t.Fatal(err)
 	}
 	tok := makeToken(t, &d.pending[name].key.PublicKey, tenant, now, time.Hour)
@@ -177,6 +177,37 @@ func TestLoginPinsTenancyAndWritesPrivateFiles(t *testing.T) {
 		if err != nil || st.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v %v", f, st, err)
 		}
+	}
+}
+
+func TestFirstLoginSetsUpTheProfile(t *testing.T) {
+	d, f, now := setup(t)
+	if err := saveConfig(Config{}); err != nil {
+		t.Fatal(err)
+	}
+	f.names = map[string]string{tenantA: "acme", tenantB: "bravo"}
+	if _, err := login(t, d, "typo", tenantA, *now); err == nil {
+		t.Error("accepted a login for another tenancy")
+	}
+	if c, _ := loadConfig(); len(c.Profiles) != 0 {
+		t.Errorf("a refused login saved %+v", c.Profiles)
+	}
+	if _, err := login(t, d, "acme", tenantA, *now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := login(t, d, "bravo", tenantB, *now); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := loadConfig()
+	want := Profile{TenancyID: tenantA, Region: defaultRegion}
+	if c.Default != "acme" || c.Profiles["acme"] != want || len(c.Profiles) != 2 {
+		t.Errorf("config = %+v", c)
+	}
+	if l, err := d.startLogin("acme", "us-chicago-1"); err != nil || !strings.Contains(l.URL, "login.us-chicago-1.") {
+		t.Errorf("login --region: %+v, %v", l, err)
+	}
+	if _, err := d.startLogin("../x", ""); err == nil {
+		t.Error("accepted a name that is a path")
 	}
 }
 
@@ -205,7 +236,7 @@ func TestUnreadableTenancyNeedsAPin(t *testing.T) {
 
 func TestCallbackMustAnswerOurLogin(t *testing.T) {
 	d, _, now := setup(t)
-	if _, err := d.startLogin("a"); err != nil {
+	if _, err := d.startLogin("a", ""); err != nil {
 		t.Fatal(err)
 	}
 	other, _ := rsa.GenerateKey(rand.Reader, 2048)
@@ -310,7 +341,7 @@ func TestRestartKeepsSessions(t *testing.T) {
 
 func TestBrowserRedirect(t *testing.T) {
 	d, _, now := setup(t)
-	if _, err := d.startLogin("a"); err != nil {
+	if _, err := d.startLogin("a", ""); err != nil {
 		t.Fatal(err)
 	}
 	tok := makeToken(t, &d.pending["a"].key.PublicKey, tenantA, *now, time.Hour)

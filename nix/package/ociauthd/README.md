@@ -4,15 +4,15 @@ Keeps short-lived Oracle Cloud logins alive, one per tenancy, and runs plain
 `oci` commands with them. No API keys.
 
 ```sh
-ociauthd profile add genprog --region us-ashburn-1 --default    # genprog is the tenancy
-ociauthd login genprog
+ociauthd login genprog                   # genprog is the tenancy
 oci iam region list                      # the default profile
 oci --profile genprog iam region list
 ociauthd status
 ```
 
-A profile has the name of its tenancy, as typed on Oracle's login page. Its
-region is where you log in and what `oci` uses by default. The login itself works
+The first login to a tenancy saves a profile with its name, as typed on Oracle's
+login page, and the first profile becomes the default. Its region, us-ashburn-1
+unless you pass `login --region`, is where you log in and what `oci` uses by default. The login itself works
 in every region the tenancy uses:
 
 ```sh

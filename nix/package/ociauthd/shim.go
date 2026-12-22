@@ -154,9 +154,12 @@ func managed(want string) (string, error) {
 	if want == "" {
 		want = cfg.Default
 	}
+	if want == "" {
+		return "", errors.New("no default profile; name a tenancy")
+	}
 	name, ok := cfg.resolve(want)
 	if !ok {
-		return "", fmt.Errorf("no profile %q; see: ociauthd status", want)
+		return "", fmt.Errorf("not logged in to %q yet; run: ociauthd login %s", want, want)
 	}
 	return name, nil
 }

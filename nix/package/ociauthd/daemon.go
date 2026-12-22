@@ -198,14 +198,21 @@ func (d *daemon) loadOne(name string) (*session, error) {
 	return s, err
 }
 
-func (d *daemon) startLogin(name string) (LoginInfo, error) {
+// startLogin also takes a tenancy with no profile yet: finishLogin saves one
+// once the login has worked, so a mistyped name leaves nothing behind.
+func (d *daemon) startLogin(name, region string) (LoginInfo, error) {
 	cfg, err := loadConfig()
 	if err != nil {
 		return LoginInfo{}, err
 	}
 	p, ok := cfg.Profiles[name]
-	if !ok {
-		return LoginInfo{}, fmt.Errorf("no profile %q", name)
+	if region != "" {
+		p.Region = region
+	} else if !ok {
+		p.Region = defaultRegion
+	}
+	if err := validateProfile(name, p); err != nil {
+		return LoginInfo{}, err
 	}
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -268,11 +275,9 @@ func (d *daemon) finishLogin(ctx context.Context, want, data string) (SessionInf
 	default:
 		return SessionInfo{}, fmt.Errorf("checking the login: %w", err)
 	}
-	if p.TenancyID == "" {
-		p.TenancyID = c.Tenant
-		if err := pinTenancy(name, p); err != nil {
-			return SessionInfo{}, err
-		}
+	p.TenancyID = c.Tenant
+	if err := saveLogin(name, p); err != nil {
+		return SessionInfo{}, err
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -291,17 +296,24 @@ func (d *daemon) finishLogin(ctx context.Context, want, data string) (SessionInf
 	return d.info(s), nil
 }
 
-func pinTenancy(name string, p Profile) error {
+// saveLogin records what a login proved: the tenancy's OCID, and the profile
+// itself if this was its first. The first profile of all becomes the default.
+func saveLogin(name string, p Profile) error {
 	cfg, err := loadConfig()
 	if err != nil {
 		return err
 	}
 	cur, ok := cfg.Profiles[name]
-	if !ok || cur.TenancyID != "" {
+	if ok && cur.TenancyID != "" && cur.TenancyID != p.TenancyID {
 		return fmt.Errorf("profile %s changed during the login; start again", name)
 	}
-	cur.TenancyID = p.TenancyID
-	cfg.Profiles[name] = cur
+	if ok && cur == p {
+		return nil
+	}
+	if len(cfg.Profiles) == 0 {
+		cfg.Default = name
+	}
+	cfg.Profiles[name] = p
 	return saveConfig(cfg)
 }
 
@@ -543,6 +555,7 @@ func (d *daemon) callbackHandler() http.Handler {
 
 type request struct {
 	Profile string `json:"profile"`
+	Region  string `json:"region,omitempty"`
 	Data    string `json:"data,omitempty"`
 	Force   bool   `json:"force,omitempty"`
 }
@@ -564,7 +577,7 @@ func (d *daemon) apiHandler() http.Handler {
 			json.NewEncoder(w).Encode(out) //nolint:errcheck
 		})
 	}
-	handle("/login", func(_ context.Context, r request) (any, error) { return d.startLogin(r.Profile) })
+	handle("/login", func(_ context.Context, r request) (any, error) { return d.startLogin(r.Profile, r.Region) })
 	handle("/callback", func(ctx context.Context, r request) (any, error) { return d.finishLogin(ctx, r.Profile, r.Data) })
 	handle("/ensure", func(ctx context.Context, r request) (any, error) { return d.ensure(ctx, r.Profile, r.Force) })
 	handle("/status", func(context.Context, request) (any, error) { return d.status() })
