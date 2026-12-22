@@ -58,7 +58,7 @@ func splitProfile(args []string) (rest []string, profile string, own bool) {
 			}
 			profile = val
 			continue
-		case "--auth", "--config-file":
+		case "--auth", "--config-file", "--help", "-h", "-?":
 			own = true
 		}
 		rest = append(rest, a)
@@ -113,18 +113,39 @@ func runOCI(ctx context.Context, args []string) error {
 	if want == "" {
 		want = cfg.Default
 	}
-	if want == "" {
-		return passthrough()
-	}
 	name, ok := cfg.resolve(want)
 	if !ok {
-		return passthrough() // a profile in ~/.oci/config
+		if hasOwnLogin() {
+			return passthrough()
+		}
+		if want == "" {
+			want = "TENANCY"
+		}
+		return fmt.Errorf("not logged in; run: ociauthd login %s", want)
 	}
 	info, err := ensure(ctx, name)
 	if err != nil {
 		return err
 	}
 	return syscall.Exec(real, append([]string{"oci"}, rest...), childEnv(os.Environ(), info))
+}
+
+// hasOwnLogin reports whether plain oci has credentials to work with. Without
+// any it stops to ask about creating a config file, which hangs a script.
+func hasOwnLogin() bool {
+	if os.Getenv("OCI_CLI_AUTH") != "" || os.Getenv("OCI_CLI_USER") != "" {
+		return true
+	}
+	path := os.Getenv("OCI_CLI_CONFIG_FILE")
+	if path == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return false
+		}
+		path = filepath.Join(home, ".oci", "config")
+	}
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func runExec(ctx context.Context, want string, args []string) error {

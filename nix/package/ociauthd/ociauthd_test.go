@@ -423,6 +423,7 @@ func TestSplitProfile(t *testing.T) {
 		{"session authenticate", "session authenticate", "", true},
 		{"--region us-chicago-1 --profile a iam region list", "--region us-chicago-1 iam region list", "a", false},
 		{"--version", "--version", "", true},
+		{"iam region list --help", "iam region list --help", "", true},
 	} {
 		rest, profile, own := splitProfile(strings.Fields(c.in))
 		if strings.Join(rest, " ") != c.rest || profile != c.profile || own != c.own {
@@ -438,6 +439,19 @@ func TestResolve(t *testing.T) {
 	}
 	if _, ok := c.resolve("DEFAULT"); ok {
 		t.Error("an unmanaged profile must fall through to oci")
+	}
+}
+
+func TestOCIWithoutALoginFailsInsteadOfPrompting(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("OCIAUTHD_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("OCIAUTHD_REAL_OCI", "/nonexistent")
+	for _, k := range scoped {
+		t.Setenv(k, "")
+	}
+	err := runOCI(context.Background(), strings.Fields("--profile acme iam region list"))
+	if err == nil || !strings.Contains(err.Error(), "ociauthd login acme") {
+		t.Errorf("err = %v", err)
 	}
 }
 
