@@ -293,7 +293,8 @@ details .table-wrap { margin-top: 10px; max-height: 360px; overflow: auto; }
 .arrow small { font: 11px var(--mono); white-space: nowrap; }
 .map-hint { color: var(--ink-3); }
 .map-box { overflow: hidden; border: 1px solid var(--rule); border-radius: 6px; background: var(--land); }
-.map-box canvas { display: block; width: 100%; cursor: grab; touch-action: pan-x pan-y; }
+.map-box canvas { display: block; width: 100%; cursor: grab; touch-action: pan-y; }
+.map-box canvas.zoomed { touch-action: none; }  /* one finger moves the map instead of the page */
 .map-box canvas.dot { cursor: pointer; }
 .map-box canvas.drag { cursor: grabbing; }
 .map-box canvas:focus-visible { outline: 2px solid var(--pse); outline-offset: -2px; }
@@ -831,16 +832,16 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
     for (const poly of B.water) for (const ring of poly) { trace(water, ring); water.closePath(); }
     B.roads.forEach((lines, i) => lines.forEach((d) => trace(roads[i], d)));
 
-    /* side roads and street names (streets.py): separate files, fetched only for the
-       area on screen once zoomed in. If they can't load, the map just has less detail. */
-    const MAXZ = 60, STREET_Z = 7;
+    /* side roads and street names, then alleys and driveways (streets.py): separate files,
+       fetched only for the area on screen once zoomed in far enough. If they can't load, the map just has less detail. */
+    const MAXZ = 60, STREET_Z = 7, LANE_Z = 15;
     const have = new Set(B.streets?.files), cs = B.streets?.chunk || 1;
     const chunks = new Map();  // key -> { path, names, at } once loaded; oldest dropped first
-    function streets(s) {
+    function streets(s, suffix = "") {
       const hw = W / 2 / s, hh = H / 2 / s, out = [];
       for (let cx = Math.floor((v.x - hw) / cs); cx <= Math.floor((v.x + hw) / cs); cx++) {
         for (let cy = Math.floor((v.y - hh) / cs); cy <= Math.floor((v.y + hh) / cs); cy++) {
-          const key = `${cx}-${cy}`;
+          const key = `${cx}-${cy}${suffix}`;
           if (!have.has(key)) continue;
           const c = chunks.get(key);
           if (!c) load(key);
@@ -856,8 +857,8 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
         if (!res.ok) throw new Error(res.status);
         const d = await res.json(), path = new Path2D();
         for (const line of d.roads) trace(path, line);
-        chunks.set(key, { path, names: d.names });
-        for (const old of chunks.keys()) { if (chunks.size <= 24) break; chunks.delete(old); }
+        chunks.set(key, { path, names: d.names || [] });
+        for (const old of chunks.keys()) { if (chunks.size <= 36) break; chunks.delete(old); }
         paint();
       } catch {
         setTimeout(() => { if (!chunks.get(key)?.path) chunks.delete(key); }, 15000);  // allow a retry later
@@ -878,9 +879,8 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
     const [x0, x1] = span(pts.map((d) => d.x)), [y0, y1] = span(pts.map((d) => d.y));
     const far = pts.filter((d) => d.x < x0 || d.x > x1 || d.y < y0 || d.y > y1).length;
     const touch = matchMedia("(pointer: coarse)").matches;
-    const mod = /Mac|iP/.test(navigator.platform) ? "⌘" : "Ctrl";
     document.getElementById("map-hint").textContent =
-      (touch ? "Pinch to zoom, two fingers to move." : `Drag to move, ${mod} + scroll to zoom.`)
+      (touch ? "Pinch or double-tap to zoom, then drag with one finger." : "Drag to move. Click the map, then scroll to zoom.")
       + (far ? ` ${fmtN(far)} far-off outage${far === 1 ? "" : "s"} may start out of view.` : "");
 
     let W = 0, H = 0, fit = 1, minK = 1;
@@ -924,6 +924,7 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
       ctx.fillStyle = c.water; ctx.fill(water, "evenodd");
       ctx.strokeStyle = c.road; ctx.lineJoin = "round";
       const near = v.z >= STREET_Z ? streets(s) : [];
+      if (v.z >= LANE_Z) { ctx.lineWidth = Math.min(0.9, 0.3 + v.z / 90) / s; for (const n of streets(s, "-s")) ctx.stroke(n.path); }
       if (near.length) { ctx.lineWidth = Math.min(2, 0.6 + v.z / 40) / s; for (const n of near) ctx.stroke(n.path); }
       if (v.z >= 3.5) { ctx.lineWidth = Math.min(2.4, 0.3 + v.z / 12) / s; ctx.stroke(roads[2]); }
       if (v.z >= 1.8) { ctx.lineWidth = Math.min(3, 0.5 + v.z / 8) / s; ctx.stroke(roads[1]); }
@@ -957,6 +958,7 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
         ctx.lineWidth = 3; ctx.strokeText(name, X, Y); ctx.fillText(name, X, Y);
       }
       if (near.length && v.z >= 9) streetNames(near, s, ox, oy, used, c);
+      canvas.classList.toggle("zoomed", v.z > 1.15);
       btn.in.disabled = v.z >= MAXZ; btn.out.disabled = k() <= minK * 1.001;
     }
     // names run along their street, only where the stretch is long enough to hold them
@@ -1068,10 +1070,12 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
     let msgT;
     function say(text) { msg.textContent = text; msg.hidden = false; clearTimeout(msgT); msgT = setTimeout(() => { msg.hidden = true; }, 1300); }
 
-    let grab = null, moved = false;
+    let grab = null, moved = false, active = false, tapped = null, opening;
     canvas.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch") return;  // handled below
       moved = false;
-      if (e.pointerType === "touch" || e.button) return;
+      if (e.button) return;
+      active = true;
       grab = pos(e); canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener("pointermove", (e) => {
@@ -1085,36 +1089,76 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
     const release = () => { grab = null; canvas.classList.remove("drag"); };
     canvas.addEventListener("pointerup", release);
     canvas.addEventListener("pointercancel", release);
-    canvas.addEventListener("pointerleave", () => { if (!grab) setHover(null); });
+    canvas.addEventListener("pointerleave", () => { if (!grab) { setHover(null); active = false; } });
     canvas.addEventListener("click", (e) => {
       if (moved) return;
-      const d = nearest(e);
-      if (d && d.row != null) openOutage(d.row, canvas);
+      const d = nearest(e), at = pos(e);
+      clearTimeout(opening);
+      // double tap zooms in there; a mouse opens a dot at once, so for it only empty map counts
+      if (tapped && e.timeStamp - tapped.t < 320 && Math.hypot(at[0] - tapped.at[0], at[1] - tapped.at[1]) < 30) {
+        tapped = null; zoom(2.2, ...at); return;
+      }
+      const open = d && d.row != null ? () => openOutage(d.row, canvas) : null;
+      const finger = e.pointerType === "touch" || (e.pointerType === undefined && touch);
+      if (open && !finger) { tapped = null; open(); return; }
+      tapped = { t: e.timeStamp, at };
+      if (open) opening = setTimeout(open, 280);  // wait out a possible second tap
     });
-    // plain scrolling belongs to the page; ctrl/cmd (and trackpad pinch) zooms the map
+    // scrolling belongs to the page until the map is clicked, and again once the pointer leaves;
+    // ctrl/cmd + scroll and trackpad pinch always zoom
     canvas.addEventListener("wheel", (e) => {
-      if (!e.ctrlKey && !e.metaKey) { say(`Hold ${mod} and scroll to zoom the map`); return; }
+      if (!active && !e.ctrlKey && !e.metaKey) { say("Click the map to zoom with scroll"); return; }
       e.preventDefault();
-      zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 20 : 1))) * 0.008), ...pos(e));
+      const d = e.deltaY * (e.deltaMode ? 20 : 1);
+      zoom(Math.exp(-Math.max(-60, Math.min(60, d)) * (e.ctrlKey ? 0.008 : 0.004)), ...pos(e));
     }, { passive: false });
-    // likewise one finger scrolls the page and two move the map
-    let pinch = null;
-    const two = (e) => {
-      const [a, b] = [pos(e.touches[0]), pos(e.touches[1])];
-      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 };
-    };
+
+    /* touch: at the starting view a vertical swipe scrolls the page, so nobody gets stuck
+       on the map; once zoomed in one finger moves the map, with a short glide on release */
+    let from = null, glide = 0;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)");
+    function fingers(e) {
+      const t = [...e.touches].slice(0, 2).map(pos), a = t[0], b = t[1] || a;
+      return { n: t.length, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, t: e.timeStamp, vx: 0, vy: 0 };
+    }
     canvas.addEventListener("touchstart", (e) => {
-      if (e.touches.length !== 2) return;
-      e.preventDefault(); moved = true; pinch = two(e);
+      cancelAnimationFrame(glide);
+      if (e.touches.length === 1) moved = false;
+      else { moved = true; e.preventDefault(); }
+      from = fingers(e);
     }, { passive: false });
     canvas.addEventListener("touchmove", (e) => {
-      if (!pinch || e.touches.length !== 2) return;
-      e.preventDefault();
-      const n = two(e);
-      pan(n.x - pinch.x, n.y - pinch.y); zoom(n.d / pinch.d, n.x, n.y);
-      pinch = n;
+      if (!from) return;
+      const now = fingers(e);
+      if (now.n !== from.n) { from = now; return; }
+      const dx = now.x - from.x, dy = now.y - from.y;
+      if (!moved && Math.hypot(dx, dy) < 6) return;  // still a tap
+      // at the starting view an up-down swipe is someone scrolling past
+      if (!moved && now.n === 1 && v.z <= 1.15 && Math.abs(dy) > Math.abs(dx)) { from = null; moved = true; return; }
+      moved = true;
+      if (e.cancelable) e.preventDefault();
+      pan(dx, dy);
+      if (now.n === 2) zoom(now.d / from.d, now.x, now.y);
+      const dt = Math.max(1, now.t - from.t);
+      now.vx = from.vx * 0.4 + dx / dt * 0.6; now.vy = from.vy * 0.4 + dy / dt * 0.6;
+      from = now;
     }, { passive: false });
-    for (const t of ["touchend", "touchcancel"]) canvas.addEventListener(t, () => { pinch = null; });
+    canvas.addEventListener("touchend", (e) => {
+      if (e.touches.length) { from = fingers(e); return; }  // one finger of a pinch lifted: keep moving with the other
+      const f = from;
+      from = null;
+      if (!f || !moved || f.n !== 1 || calm.matches || e.timeStamp - f.t > 60) return;
+      let { vx, vy } = f, last = performance.now();
+      const step = (t) => {
+        const dt = Math.min(40, Math.max(0, t - last)); last = t;
+        const drag = Math.exp(-dt / 220); vx *= drag; vy *= drag;
+        if (Math.hypot(vx, vy) < 0.03) return;
+        pan(vx * dt, vy * dt);
+        glide = requestAnimationFrame(step);
+      };
+      if (Math.hypot(vx, vy) > 0.15) glide = requestAnimationFrame(step);
+    });
+    canvas.addEventListener("touchcancel", () => { from = null; });
     canvas.addEventListener("keydown", (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const act = { ArrowLeft: () => pan(60, 0), ArrowRight: () => pan(-60, 0), ArrowUp: () => pan(0, 60), ArrowDown: () => pan(0, -60),
@@ -1123,7 +1167,7 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
     });
     btn.in.addEventListener("click", () => zoom(1.8));
     btn.out.addEventListener("click", () => zoom(1 / 1.8));
-    btn.reset.addEventListener("click", () => { setHover(null); v = home(); clamp(); paint(); });
+    btn.reset.addEventListener("click", () => { cancelAnimationFrame(glide); setHover(null); v = home(); clamp(); paint(); });
     document.fonts?.ready.then(paint);
 
     return { resize, get: () => v, set: (s) => { if ([s?.x, s?.y, s?.z].every(Number.isFinite)) { v = { x: s.x, y: s.y, z: s.z }; clamp(); paint(); } } };

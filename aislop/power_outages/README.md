@@ -20,12 +20,12 @@ Each data dir holds `outages.sqlite` and `graphs/*.png`.
   interactive SVG charts; it is also valid as a Claude Artifact page
 - `streets.py [--measure]` – rebuild the street-level map files in
   `<data root>/streets/`: side roads and street names for every area that has had
-  an outage, as about 110 square files. The map fetches only the ones on screen once
-  zoomed in. They are not committed. After a rebuild, publish all of them beside
-  the page as `streets/<x>-<y>.json` together with a fresh report, because the
+  an outage, as about 110 square files, plus alleys, driveways and parking aisles in
+  matching `-s` files. The map fetches only the ones on screen, `-s` files last. They are not committed. After a rebuild, publish all of them beside
+  the page under `streets/` together with a fresh report, because the
   report lists which files exist. Republishing only `index.html` keeps them.
   Opened from disk, the report can't fetch them and just shows less detail.
-  `--measure` also sizes up service roads and buildings.
+  `--measure` also sizes up building outlines.
 - `basemap.py` – rebuild `basemap.json`, the report's map background: shoreline,
   lakes, main roads and place names from OpenStreetMap (via OpenFreeMap vector
   tiles), simplified to about 410 kB. It is committed and inlined because the

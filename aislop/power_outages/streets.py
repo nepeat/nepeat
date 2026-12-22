@@ -8,7 +8,8 @@
 Side roads and street names for every area that has had an outage, cut into square
 files so a viewer downloads only the part they look at. Same source and coordinates
 as basemap.py. Output goes to <data root>/streets/ (not committed); the source tiles are cached, so
-a rebuild only fetches new ones. `--measure` also reports what further tiers would weigh.
+a rebuild only fetches new ones. Alleys, driveways and parking aisles go in separate "-s" files that load
+later still. `--measure` also reports what building outlines would weigh.
 """
 
 import argparse
@@ -105,7 +106,7 @@ def build(job):
             if "Line" in g.geom_type and not p.get("ramp"):
                 if p.get("class") in SIDE:
                     roads.append(g)
-                elif measure and p.get("class") == "service":
+                elif p.get("class") == "service":
                     service.append(g)
         for p, g in feats("transportation_name"):
             if "Line" in g.geom_type and p.get("class") in NAMED and p.get("name"):
@@ -132,19 +133,21 @@ def build(job):
     def dump(o):
         return json.dumps(o, separators=(",", ":"), ensure_ascii=False).encode()
     body = dump(out)
-    sizes = {"side roads": dump(out["roads"]), "street names": dump(labels)}
+    lanes = [deltas(g.coords) for g in lines_of(service, 0.8)]
+    sizes = {"service": dump(lanes), "side roads": dump(out["roads"]), "street names": dump(labels)}
     if measure:
-        sizes["service"] = dump([deltas(g.coords) for g in lines_of(service, 0.8)])
         sizes["buildings"] = dump([deltas(np.array(q.exterior.coords) * 4) for g in houses for q in get_parts(make_valid(g))
                                    if q.geom_type == "Polygon"])
     if out["roads"] or labels:
         (OUT / f"{cx}-{cy}.json").write_bytes(body)
-    return (cx, cy), bool(out["roads"] or labels), {k: (len(v), len(gzip.compress(v))) for k, v in sizes.items()}
+    if lanes:
+        (OUT / f"{cx}-{cy}-s.json").write_bytes(dump({"roads": lanes}))
+    return (cx, cy), (bool(out["roads"] or labels), bool(lanes)), {k: (len(v), len(gzip.compress(v))) for k, v in sizes.items()}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--measure", action="store_true", help="also size up service roads and buildings")
+    ap.add_argument("--measure", action="store_true", help="also size up building outlines")
     args = ap.parse_args()
     template = json.loads(get(SOURCE))["tiles"][0]
     build_id = template.split("/planet/")[1].split("/")[0]
@@ -159,7 +162,7 @@ def main():
         old.unlink()
     with ProcessPoolExecutor(8) as pool:
         done = list(pool.map(build, [(c, t, args.measure) for c, t in groups.items()]))
-    keys = sorted(f"{cx}-{cy}" for (cx, cy), used, _ in done if used)
+    keys = sorted(f"{cx}-{cy}{suffix}" for (cx, cy), used, _ in done for suffix, on in zip(("", "-s"), used) if on)
     (OUT / "index.json").write_text(json.dumps({"chunk": CHUNK, "files": keys}, separators=(",", ":")))
     print(f"{len(tiles)} tiles -> {len(keys)} files in {OUT}")
     for kind in done[0][2]:
