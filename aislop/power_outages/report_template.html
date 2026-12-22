@@ -1,4 +1,6 @@
 <title>Puget Sound Outage Report</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="claude:search" content="A storm outage report for Puget Sound Energy and Seattle City Light. It shows how many customers are without power, how fast each utility is restoring them, a map of open outages, repair status, hardest-hit areas and restore times, with hover readouts on the charts. Also known as a power outage tracker or dashboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -56,41 +58,43 @@
 body {
   background: var(--bg);
   color: var(--ink);
-  font: 15px/1.5 var(--body);
+  font: 13.5px/1.4 var(--body);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
 }
+*, ::before, ::after { box-sizing: border-box; }
 .wrap {
-  max-width: 1180px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding-inline: max(16px, 3vw);
-  padding-block: 28px 56px;
+  padding-inline: clamp(12px, 2.5vw, 28px);
+  padding-block: 14px 32px;
   display: grid;
-  gap: 40px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
 }
 h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.05; }
-h1 { font-size: clamp(34px, 6vw, 56px); font-weight: 700; letter-spacing: 0.005em; }
-h2 { font-size: 26px; font-weight: 600; }
-h3 { font-size: 19px; font-weight: 600; }
-p { margin: 0; max-width: 68ch; }
+h1 { font-size: clamp(25px, 4vw, 34px); font-weight: 700; letter-spacing: 0.005em; }
+h2 { font-size: 19px; font-weight: 600; }
+h3 { font-size: 15.5px; font-weight: 600; }
+p { margin: 0; max-width: 90ch; }
 .eyebrow {
-  font: 500 12px/1.3 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 11.5px/1.3 var(--mono);
   color: var(--ink-3);
 }
 .num { font-variant-numeric: tabular-nums; }
 .muted { color: var(--ink-2); }
-.mono { font-family: var(--mono); font-size: 13px; }
+.mono { font-family: var(--mono); font-size: 12px; }
 
-header { display: grid; gap: 10px; }
-.topline { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+header { display: grid; gap: 3px; }
+.topline { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; }
 
 /* light/dark switch: a checkbox styled as a sliding track */
-.theme-switch { display: inline-flex; align-items: center; gap: 8px; font: 500 12px var(--mono); color: var(--ink-3); cursor: pointer; user-select: none; }
+.theme-switch { display: inline-flex; align-items: center; gap: 6px; padding-block: 8px; font: 11.5px var(--mono); color: var(--ink-3); cursor: pointer; user-select: none; }
 .theme-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .theme-switch .track {
   position: relative;
-  width: 46px;
-  height: 24px;
+  width: 40px;
+  height: 22px;
   border-radius: 12px;
   background: var(--grid);
   border: 1px solid var(--rule);
@@ -100,8 +104,8 @@ header { display: grid; gap: 10px; }
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: var(--panel);
   border: 1px solid var(--rule);
@@ -112,47 +116,55 @@ header { display: grid; gap: 10px; }
 .theme-switch .thumb svg { width: 12px; height: 12px; }
 .theme-switch .moon, .theme-switch input:checked + .track .sun { display: none; }
 .theme-switch input:checked + .track .moon { display: block; }
-.theme-switch input:checked + .track .thumb { transform: translateX(22px); }
+.theme-switch input:checked + .track .thumb { transform: translateX(18px); }
 .theme-switch input:checked + .track { background: var(--pse-wash); border-color: var(--pse); }
 .theme-switch input:focus-visible + .track { outline: 2px solid var(--pse); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
   .theme-switch .thumb { transition: transform 0.18s ease; }
 }
-header .lede { color: var(--ink-2); font-size: 17px; }
+header .lede { color: var(--ink-2); }
 
-section { display: grid; gap: 16px; }
-.section-head { display: grid; gap: 4px; border-top: 1px solid var(--rule); padding-top: 14px; }
+section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; align-content: start; }
+.section-head { display: grid; gap: 2px; border-top: 1px solid var(--rule); padding-top: 9px; }
+.section-head p, .map-hint { font-size: 12.5px; }
+/* charts beside the map once there is room for both */
+.duo, .duo > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; }
+@media (min-width: 900px) { .duo { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 28px; } }
 
 /* provider summary panels: the only boxed elements on the page */
-.providers { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.providers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .panel {
   background: var(--panel);
   border: 1px solid var(--rule);
   border-radius: 6px;
-  padding: 18px 20px;
+  padding: 10px 14px 12px;
   display: grid;
-  gap: 14px;
+  gap: 9px;
+  align-content: start;
 }
-.panel-head { display: flex; align-items: center; gap: 10px; }
-.swatch { width: 14px; height: 14px; border-radius: 3px; flex: none; }
-.big { font: 700 clamp(44px, 7vw, 64px)/1 var(--display); font-variant-numeric: tabular-nums; }
-.big-label { color: var(--ink-2); }
-.delta { font: 500 13px var(--mono); display: inline-flex; gap: 6px; align-items: center; }
+.panel-head { display: flex; align-items: center; gap: 7px; }
+.swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+.big { font: 700 clamp(31px, 5vw, 44px)/1 var(--display); font-variant-numeric: tabular-nums; }
+.headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 10px; }
+.big-label { color: var(--ink-2); font-size: 12.5px; }
+.delta { font: 500 12px var(--mono); }
+.delta small { font-size: 11px; font-weight: 400; color: var(--ink-3); }
 .delta.down { color: var(--good); }
 .delta.up { color: var(--critical); }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px 18px; margin: 0; }
-.stats div { display: grid; gap: 2px; }
-.stats dt { font-size: 12.5px; color: var(--ink-3); }
-.stats dd { margin: 0; font: 600 20px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 7px 12px; margin: 0; }
+.stats div { display: grid; gap: 0; align-content: start; }
+.stats dt { font-size: 11.5px; color: var(--ink-3); }
+.stats dd { margin: 0; font: 600 16.5px/1.15 var(--display); font-variant-numeric: tabular-nums; }
 
-.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-2); }
+.legend { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 12px; color: var(--ink-2); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 16px; height: 2px; border-radius: 1px; display: inline-block; }
 
 .chart { position: relative; width: 100%; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart svg:focus-visible { outline: 2px solid var(--pse); outline-offset: 4px; border-radius: 2px; }
-.axis text { fill: var(--ink-3); font: 11px var(--mono); }
+.chart svg[tabindex] { touch-action: pan-y; }
+.axis text { fill: var(--ink-3); font: 10.5px var(--mono); }
 .grid line { stroke: var(--grid); }
 .tip {
   position: absolute;
@@ -160,12 +172,12 @@ section { display: grid; gap: 16px; }
   background: var(--panel);
   border: 1px solid var(--rule);
   border-radius: 5px;
-  padding: 8px 10px;
-  font-size: 13px;
+  padding: 6px 8px;
+  font-size: 12px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
-  min-width: 150px;
+  min-width: 130px;
   display: grid;
-  gap: 4px;
+  gap: 2px;
   z-index: 2;
 }
 .tip[hidden] { display: none; }
@@ -175,43 +187,45 @@ section { display: grid; gap: 16px; }
 .tip .row b { font-variant-numeric: tabular-nums; }
 .tip .row span { color: var(--ink-2); }
 
-.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 28px 40px; }
-.split > div { display: grid; gap: 10px; align-content: start; }
-.split.pairs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px 28px; }
+.split > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; align-content: start; }
+#durations { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px clamp(14px, 3vw, 28px); }
+#durations .bar-row { grid-template-columns: 52px minmax(0, 1fr); }
 
-.bars { display: grid; gap: 6px; }
-.bar-row { display: grid; grid-template-columns: minmax(90px, 30%) 1fr; gap: 10px; align-items: center; font-size: 13.5px; }
+.bars { display: grid; gap: 2px; }
+.bar-row { display: grid; grid-template-columns: minmax(106px, 32%) minmax(0, 1fr); gap: 8px; align-items: center; font-size: 12.5px; }
 .bar-row .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
-.bar-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.bar { height: 14px; border-radius: 0 3px 3px 0; min-width: 2px; flex: none; }
-.bar-val { font: 12px var(--mono); color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bar-track { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bar { height: 10px; border-radius: 0 3px 3px 0; min-width: 2px; flex: none; }
+.bar-val { font: 11px var(--mono); color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .table-wrap { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
-th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
-th { font: 500 11.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+th, td { text-align: left; padding: 3.5px 10px 3.5px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font: 11px var(--mono); color: var(--ink-3); }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 td .who { display: inline-flex; align-items: center; gap: 6px; }
 
-details { border-top: 1px solid var(--rule); padding-top: 10px; }
-summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
+details { border-top: 1px solid var(--rule); padding-top: 4px; }
+summary { cursor: pointer; color: var(--ink-2); padding-block: 6px; }
 summary:focus-visible { outline: 2px solid var(--pse); outline-offset: 2px; }
 details .table-wrap { margin-top: 10px; max-height: 360px; overflow: auto; }
 
 /* outage table */
-.filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: end; }
-.filters label { display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-3); }
+.filters { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: end; }
+.filters label { display: grid; gap: 2px; font-size: 11.5px; color: var(--ink-3); }
 .filters select, .filters input, .btn {
-  font: 15px var(--body);
+  font: 13px var(--body);
   color: var(--ink);
   background: var(--panel);
   border: 1px solid var(--rule);
   border-radius: 5px;
-  padding: 8px 10px;
-  min-height: 40px;
+  padding: 4px 8px;
+  min-height: 32px;
 }
 .filters input[type="search"] { width: min(240px, 100%); }
-.filters input[type="number"] { width: 110px; }
+.filters input[type="number"] { width: 90px; }
+.phone-only { display: none !important; }
 .filters label.grow { flex: 1 1 200px; }
 .filters label.grow input { width: 100%; }
 .btn { cursor: pointer; color: var(--ink-2); }
@@ -220,15 +234,16 @@ details .table-wrap { margin-top: 10px; max-height: 360px; overflow: auto; }
 .filters :focus-visible, .btn:focus-visible, .sort:focus-visible, #outage-table tbody tr:focus-visible {
   outline: 2px solid var(--pse); outline-offset: 2px;
 }
-.table-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; color: var(--ink-2); font-size: 14px; }
-.pager { display: flex; align-items: center; gap: 10px; }
-#outage-table { min-width: 860px; }
+.table-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; color: var(--ink-2); font-size: 12.5px; }
+.pager { display: flex; align-items: center; gap: 8px; }
+#outage-table { min-width: 800px; }
+#outage-table td { white-space: nowrap; }
 #outage-table tbody tr { cursor: pointer; }
 #outage-table tbody tr:hover { background: var(--grid); }
 .sort { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
 .sort[aria-sort="ascending"]::after { content: "▲"; font-size: 9px; }
 .sort[aria-sort="descending"]::after { content: "▼"; font-size: 9px; }
-.pill { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--rule); color: var(--ink-2); white-space: nowrap; }
+.pill { display: inline-block; font-size: 11.5px; padding: 0 7px; border-radius: 10px; border: 1px solid var(--rule); color: var(--ink-2); white-space: nowrap; }
 .pill.restored { border-color: var(--good); color: var(--good); }
 .pill.open { border-color: var(--critical); color: var(--critical); }
 .empty { color: var(--ink-3); padding: 18px 0; }
@@ -245,18 +260,18 @@ details .table-wrap { margin-top: 10px; max-height: 360px; overflow: auto; }
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
 }
 #outage-pop::backdrop { background: rgba(10, 14, 16, 0.45); }
-.pop { display: grid; gap: 18px; padding: 20px 22px 22px; }
+.pop { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; padding: 14px 16px 16px; }
 .pop-head { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
-.pop-head h3 { font-size: 26px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.pop-head .sub { color: var(--ink-2); margin-top: 4px; }
+.pop-head h3 { font-size: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pop-head .sub { color: var(--ink-2); margin-top: 2px; }
 .close { all: unset; cursor: pointer; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 6px; color: var(--ink-2); font-size: 22px; flex: none; }
 .close:hover { background: var(--grid); color: var(--ink); }
 .close:focus-visible { outline: 2px solid var(--pse); }
 .flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 0; }
 .flow li { display: flex; align-items: center; }
-.node { display: grid; gap: 2px; padding: 8px 11px; border: 1.5px solid var(--rule); border-radius: 6px; background: var(--bg); min-width: 118px; max-width: 190px; }
-.node b { font-weight: 600; font-size: 14px; line-height: 1.2; }
-.node span { font: 11.5px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.node { display: grid; gap: 2px; padding: 5px 9px; border: 1.5px solid var(--rule); border-radius: 6px; background: var(--bg); min-width: 108px; max-width: 190px; }
+.node b { font-weight: 600; font-size: 13px; line-height: 1.2; }
+.node span { font: 11px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .node.start { border-color: var(--critical); }
 .node.end { border-color: var(--good); }
 .node.future { border-style: dashed; }
@@ -264,28 +279,70 @@ details .table-wrap { margin-top: 10px; max-height: 360px; overflow: auto; }
 .arrow { display: grid; justify-items: center; padding: 0 6px; color: var(--ink-3); min-width: 44px; }
 .arrow i { font-style: normal; font-size: 18px; line-height: 1; }
 .arrow small { font: 11px var(--mono); white-space: nowrap; }
-@media (max-width: 600px) {
-  .flow { flex-direction: column; align-items: stretch; }
-  .flow li { flex-direction: column; align-items: stretch; }
-  .node { max-width: none; }
-  .arrow { grid-auto-flow: column; justify-content: start; gap: 8px; padding: 4px 0 4px 14px; }
-  .arrow i { transform: rotate(90deg); }
-}
-.map-hint { color: var(--ink-3); font-size: 13px; }
-.notes { display: grid; gap: 8px; color: var(--ink-2); font-size: 14px; }
+.map-hint { color: var(--ink-3); }
+.notes { display: grid; gap: 4px; align-content: start; margin: 0; padding-left: 16px; color: var(--ink-2); font-size: 12.5px; }
 .notes li { max-width: 80ch; }
-footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule); padding-top: 14px; }
+footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rule); padding-top: 9px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .bar { transition: filter 0.15s; }
 }
 .bar:hover { filter: brightness(1.12); }
+
+@media (max-width: 640px) {
+  .wrap { gap: 16px; }
+  .topline { flex-wrap: nowrap; }
+  .theme-switch > span:not(.track) { display: none; }
+  .theme-switch { padding: 11px 2px; }
+  .panel .stats dt { font-size: 11px; white-space: nowrap; }
+  .providers { gap: 8px; }
+  .panel { padding: 8px 10px 10px; }
+  .panel .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
+
+  /* filters: search and state stay visible, the rest fold away */
+  .phone-only { display: grid !important; }
+  .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters label.grow { grid-column: 1 / -1; order: -1; }
+  .filters:not(.more) .extra { display: none; }
+  /* 16px stops iOS zooming the page when a control is focused */
+  .filters select, .filters input { width: 100% !important; font-size: 16px; min-height: 40px; }
+  .btn { min-height: 40px; padding-inline: 12px; }
+  .filters .btn { place-items: center; }
+
+  /* each outage becomes two short lines; the rest is in its popover */
+  #outage-table { min-width: 0; display: block; }
+  #outage-table thead { display: none; }
+  #outage-table tbody { display: block; border-top: 1px solid var(--rule); }
+  #outage-table tr { display: grid; grid-template-columns: 11px minmax(0, 1fr) 46px 50px; column-gap: 7px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+  #outage-table td { display: none; border: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; }
+  #outage-table td.c-prov, #outage-table td.c-area, #outage-table td.c-cust, #outage-table td.c-dur, #outage-table td.c-status, #outage-table td.c-end { display: block; }
+  #outage-table td.c-prov { font-size: 0; padding-top: 4px; }
+  #outage-table td.c-area { font-size: 13.5px; font-weight: 600; }
+  #outage-table td.c-cust { font-size: 13.5px; font-weight: 600; }
+  #outage-table td.c-dur { color: var(--ink-2); }
+  #outage-table tr[data-row] { grid-template-rows: auto auto; }
+  #outage-table td.c-status { grid-area: 2 / 2; color: var(--ink-2); font-size: 12px; }
+  #outage-table td.c-end { grid-area: 2 / 3 / 3 / 5; justify-self: end; margin-left: -90px; font-size: 12px; }
+  #outage-table td.empty { display: block; grid-column: 1 / -1; padding: 12px 0; }
+
+  /* popover: a bottom sheet with the timeline as a compact list */
+  #outage-pop { width: 100%; max-width: 100%; margin: auto 0 0; border-width: 1px 0 0; border-radius: 12px 12px 0 0; max-height: 88vh; max-height: 88dvh; }
+  .pop { padding: 12px 14px max(16px, env(safe-area-inset-bottom, 0px)); }
+  .close { width: 44px; height: 44px; margin: -6px -8px 0 0; }
+  .flow { flex-direction: column; flex-wrap: nowrap; gap: 0; }
+  .flow li { display: block; }
+  .node { max-width: none; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px; }
+  .node span { text-align: right; }
+  .node span + span { grid-column: 1 / -1; }
+  .arrow { display: flex; align-items: center; gap: 6px; padding: 1px 0 1px 12px; }
+  .arrow i { font-size: 14px; transform: rotate(90deg); }
+}
 </style>
 
 <div class="wrap">
   <header>
     <div class="topline">
-      <div class="eyebrow" id="eyebrow">Outage map polls</div>
+      <h1>Puget Sound Outage Report</h1>
       <label class="theme-switch" for="theme-toggle">
         <span>Light</span>
         <input type="checkbox" role="switch" id="theme-toggle" aria-label="Dark mode">
@@ -296,16 +353,17 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
         <span>Dark</span>
       </label>
     </div>
-    <h1>Puget Sound Outage Report</h1>
     <p class="lede" id="lede">Customers without power across Puget Sound Energy and Seattle City Light, from the utilities' public outage maps.</p>
+    <div class="eyebrow" id="eyebrow">Outage map polls</div>
   </header>
 
   <div class="providers" id="providers"></div>
 
+  <div class="duo"><div>
   <section>
     <div class="section-head">
       <h2>Recovery so far</h2>
-      <p class="muted">Customers still out as a share of each utility's peak since monitoring began. Hover or use the arrow keys for exact counts.</p>
+      <p class="muted">Share of each utility's peak still out. Hover, drag or use the arrow keys for exact counts.</p>
     </div>
     <div class="legend" id="recovery-legend"></div>
     <div class="chart" id="recovery"></div>
@@ -314,25 +372,28 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   <section>
     <div class="section-head">
       <h2>Customers out over time</h2>
-      <p class="muted">Each utility on its own scale. Outages that drop off the map for under 30 minutes are treated as a feed glitch, not a restoration.</p>
+      <p class="muted">Each utility on its own scale.</p>
     </div>
     <div class="split" id="per-provider"></div>
   </section>
+  </div>
 
   <section>
     <div class="section-head">
       <h2>Where the power is out</h2>
-      <p class="muted">Every open outage, sized by customers affected. Hover a dot for its count, or select it for details.</p>
+      <p class="muted">Every open outage, sized by customers. Select a dot for details.</p>
     </div>
     <div class="legend" id="map-legend"></div>
     <div class="chart" id="map"></div>
+    <p class="map-hint" id="map-hint" hidden></p>
   </section>
+  </div>
 
   <section>
     <div class="section-head">
       <h2>Repair status and hardest-hit areas</h2>
     </div>
-    <div class="split pairs" id="breakdowns"></div>
+    <div class="split" id="breakdowns"></div>
   </section>
 
   <section>
@@ -346,7 +407,7 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   <section>
     <div class="section-head">
       <h2>Outages</h2>
-      <p class="muted">Every outage seen since monitoring began. Select a row, or a dot on the map, for its details and timeline.</p>
+      <p class="muted">Everything seen since monitoring began. Select one for its details and timeline.</p>
     </div>
     <div class="filters" id="filters">
       <label for="f-state">Show
@@ -356,21 +417,32 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
           <option value="all">All outages</option>
         </select>
       </label>
-      <label for="f-util">Utility
+      <label for="f-util" class="extra">Utility
         <select id="f-util"><option value="">Both utilities</option></select>
       </label>
-      <label for="f-status">Repair status
+      <label for="f-status" class="extra">Repair status
         <select id="f-status"><option value="">Any status</option></select>
       </label>
-      <label for="f-cause">Cause
+      <label for="f-cause" class="extra">Cause
         <select id="f-cause"><option value="">Any cause</option></select>
       </label>
-      <label for="f-min">Min. customers
+      <label for="f-min" class="extra">Min. customers
         <input type="number" id="f-min" min="0" step="1" inputmode="numeric" placeholder="0">
       </label>
       <label for="f-q" class="grow">Search
         <input type="search" id="f-q" placeholder="Area or outage ID" autocomplete="off">
       </label>
+      <label for="f-sort" class="phone-only">Sort by
+        <select id="f-sort">
+          <option value="cust:-1">Most customers</option>
+          <option value="dur:-1">Longest out</option>
+          <option value="start:-1">Newest</option>
+          <option value="end:1">Restore time</option>
+          <option value="area:1">Area</option>
+          <option value="custom" hidden>Custom</option>
+        </select>
+      </label>
+      <button type="button" class="btn phone-only" id="f-more" aria-expanded="false" aria-controls="filters">More filters</button>
       <button type="button" class="btn" id="f-reset">Reset filters</button>
     </div>
     <div class="table-meta">
@@ -391,12 +463,14 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
       <h2>Data collection</h2>
       <p class="muted">Both feeds are polled once a minute. Every distinct response is kept as a standalone zstd frame.</p>
     </div>
+    <div class="split">
     <div class="table-wrap"><table id="quality"></table></div>
     <ul class="notes">
       <li>PSE sometimes answers with an empty <code>{}</code> body. Those polls count as failures, not as every outage being restored.</li>
       <li>Both CDNs occasionally serve an older copy of the feed for a minute. Those copies are stored but skipped.</li>
       <li>PSE drops batches of outages for a few minutes at a time and then lists them again. The charts ignore gaps shorter than 30 minutes.</li>
     </ul>
+    </div>
     <details>
       <summary>Hourly table of customers out</summary>
       <div class="table-wrap"><table id="hourly"></table></div>
@@ -510,11 +584,11 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   }
 
   /* line chart with a crosshair tooltip that reads every series at the hovered time */
-  function lineChart(host, { series, yMax, yFmt, tipRows, height = 260 }) {
+  function lineChart(host, { series, yMax, yFmt, tipRows, height = 240 }) {
     function draw() {
       host.replaceChildren();
-      const W = Math.max(host.clientWidth, 300), H = height;
-      const m = { t: 12, r: 14, b: 28, l: 48 };
+      const W = Math.max(host.clientWidth, 240), H = W < 420 ? Math.round(height * 0.66) : height;
+      const m = { t: 8, r: 8, b: 20, l: 36 };
       const t0 = Math.min(...series.map((s) => s.points[0][0]));
       const t1 = Math.max(...series.map((s) => s.end));
       const ymax = yMax ?? niceMax(Math.max(...series.flatMap((s) => s.points.map((p) => p[1]))) * 1.05);
@@ -527,13 +601,13 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
       for (let i = 0; i <= 4; i++) {
         const v = ymax / 4 * i;
         grid.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), "stroke-width": 1 }));
-        const lab = svgEl("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" });
+        const lab = svgEl("text", { x: m.l - 5, y: y(v) + 3.5, "text-anchor": "end" });
         lab.textContent = yFmt(v);
         grid.append(lab);
       }
-      const ticks = timeTicks(t0, t1, Math.max(3, Math.floor(W / 110)));
+      const ticks = timeTicks(t0, t1, Math.max(3, Math.floor(W / 85)));
       ticks.forEach((t, i) => {
-        const lab = svgEl("text", { x: x(t), y: H - 8, "text-anchor": "middle" });
+        const lab = svgEl("text", { x: x(t), y: H - 4, "text-anchor": x(t) > W - 24 ? "end" : x(t) < m.l + 24 ? "start" : "middle" });
         lab.textContent = tickLabel(t, i, ticks);
         grid.append(lab);
       });
@@ -599,7 +673,9 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
         return t0 + (px - m.l) / (W - m.l - m.r) * (t1 - t0);
       };
       svg.addEventListener("pointermove", (ev) => show(toT(ev)));
-      svg.addEventListener("pointerleave", hide);
+      svg.addEventListener("pointerdown", (ev) => show(toT(ev)));
+      // a finger lifting also "leaves"; keep the reading until focus moves elsewhere
+      svg.addEventListener("pointerleave", (ev) => { if (ev.pointerType !== "touch") hide(); });
       svg.addEventListener("blur", hide);
       svg.addEventListener("keydown", (ev) => {
         const step = (t1 - t0) / 60;
@@ -626,7 +702,7 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   document.getElementById("eyebrow").textContent = `Generated ${fmtT(gen)} PT · watching since ${fmtT(firstT)}`;
   const totalNow = P.reduce((a, p) => a + p.now.customers, 0);
   document.getElementById("lede").textContent =
-    `${fmtN(totalNow)} customers are without power across ${P.map((p) => p.name).join(" and ")}, from the utilities' public outage maps.`;
+    `${fmtN(totalNow)} customers without power across ${P.map((p) => p.name).join(" and ")}, from their public outage maps.`;
 
   const panels = document.getElementById("providers");
   for (const p of P) {
@@ -637,19 +713,19 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
     const change = p.now.customers - p.first.customers;
     const pct = p.first.customers ? Math.round(change / p.first.customers * 100) : 0;
     const delta = el("span", { class: `delta ${change <= 0 ? "down" : "up"}` },
-      `${change <= 0 ? "▼" : "▲"} ${fmtN(Math.abs(change))} (${Math.abs(pct)}%) since ${fmtT(p.first.t)}`);
-    const bigWrap = el("div");
-    bigWrap.append(el("div", { class: "big" }, fmtN(p.now.customers)), el("div", { class: "big-label" }, "customers without power"), delta);
-    bigWrap.style.display = "grid"; bigWrap.style.gap = "4px";
+      `${change <= 0 ? "▼" : "▲"} ${fmtN(Math.abs(change))} (${Math.abs(pct)}%) `);
+    delta.append(el("small", {}, `since ${fmtT(p.first.t)}`));
+    const bigWrap = el("div", { class: "headline" });
+    bigWrap.append(el("div", { class: "big" }, fmtN(p.now.customers)), el("div", { class: "big-label" }, "customers out"), delta);
     const stats = el("dl", { class: "stats" });
     const etrPct = p.now.outages ? Math.round(p.with_etr / p.now.outages * 100) : 0;
     for (const [k, v] of [
-      ["Open outages", fmtN(p.now.outages)],
-      ["Peak observed", `${fmtK(p.peak.customers)}`],
+      ["Outages", fmtN(p.now.outages)],
+      ["Peak", fmtK(p.peak.customers)],
       ["Restored", fmtN(p.restored)],
-      ["New since start", fmtN(p.new_since_first)],
-      ["Median restore", p.median_hours == null ? "–" : `${p.median_hours} h`],
-      ["Have an ETR", `${etrPct}%`],
+      ["New", fmtN(p.new_since_first)],
+      ["Median time", p.median_hours == null ? "–" : `${p.median_hours} h`],
+      ["Have ETR", `${etrPct}%`],
     ]) {
       const d = el("div"); d.append(el("dt", {}, k), el("dd", {}, v)); stats.append(d);
     }
@@ -682,7 +758,7 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
     box.append(host);
     per.append(box);
     lineChart(host, {
-      height: 220,
+      height: 190,
       yFmt: fmtK,
       series: [{ name: p.name, color: color(p), fill: wash(p), end: p.now.t, points: p.series.map(([t, c, n]) => [t, c, n]) }],
       tipRows: (s, pt) => [[fmtN(pt[1]), "customers"], [fmtN(pt[2]), "open outages"]],
@@ -698,19 +774,28 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   function drawMap() {
     const host = document.getElementById("map");
     host.replaceChildren();
-    const pts = P.flatMap((p) => p.points.map(([lon, lat, c, row]) => ({ lon, lat, c, row, p })));
-    if (!pts.length) return;
-    const lons = pts.map((d) => d.lon), lats = pts.map((d) => d.lat);
-    const [x0, x1, y0, y1] = [Math.min(...lons), Math.max(...lons), Math.min(...lats), Math.max(...lats)];
+    const all = P.flatMap((p) => p.points.map(([lon, lat, c, row]) => ({ lon, lat, c, row, p })));
+    if (!all.length) return;
+    // frame the middle 99% on each axis; a few far-flung outages would shrink the rest to specks
+    const span = (vals) => {
+      const v = vals.sort((a, b) => a - b), cut = Math.floor(v.length * 0.005);
+      return [v[cut], v[v.length - 1 - cut]];
+    };
+    const [x0, x1] = span(all.map((d) => d.lon)), [y0, y1] = span(all.map((d) => d.lat));
+    const pts = all.filter((d) => d.lon >= x0 && d.lon <= x1 && d.lat >= y0 && d.lat <= y1);
+    const far = all.length - pts.length;
+    const hint = document.getElementById("map-hint");
+    hint.hidden = !far;
+    hint.textContent = `${fmtN(far)} far-off outage${far === 1 ? " is" : "s are"} outside this view; the table has them all.`;
     const k = Math.cos((y0 + y1) / 2 * Math.PI / 180);
-    const W = Math.max(host.clientWidth, 300);
-    const pad = 16;
-    const H = Math.min(Math.max((y1 - y0) / ((x1 - x0) * k) * (W - 2 * pad) + 2 * pad, 320), 900);
-    const s = Math.min((W - 2 * pad) / ((x1 - x0) * k), (H - 2 * pad) / (y1 - y0));
+    const W = Math.max(host.clientWidth, 240);
+    const pad = 14;
+    const H = Math.min(Math.max((y1 - y0) / (((x1 - x0) * k) || 1) * (W - 2 * pad) + 2 * pad, 260), W < 420 ? 440 : 520);
+    const s = Math.min((W - 2 * pad) / (((x1 - x0) * k) || 1), (H - 2 * pad) / ((y1 - y0) || 1));
     const ox = (W - (x1 - x0) * k * s) / 2, oy = (H - (y1 - y0) * s) / 2;
     const X = (lon) => ox + (lon - x0) * k * s, Y = (lat) => oy + (y1 - lat) * s;
     const maxC = Math.max(...pts.map((d) => d.c));
-    const R = (c) => 2 + Math.sqrt(c / maxC) * Math.min(22, W / 40);
+    const R = (c) => 1.6 + Math.sqrt(c / maxC) * Math.min(18, W / 32);
     const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Map of open outages sized by customers affected" });
     const bg = css("--bg");
     // biggest first so small outages stay visible on top
@@ -766,12 +851,13 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
     box.append(el("h3", {}, title));
     const list = el("div", { class: "bars" });
     const max = Math.max(...rows.map(valueOf), 1);
+    const room = Math.max(...rows.map((r) => labelOf(r).length)) * 6.7 + 8;  // widest value label, 11px mono
     for (const r of rows) {
       const row = el("div", { class: "bar-row" });
       row.append(el("div", { class: "label", title: r[0] }, r[0]));
       const track = el("div", { class: "bar-track" });
       const bar = el("div", { class: "bar", title: `${r[0]}: ${labelOf(r)}` });
-      bar.style.width = `calc((100% - 9ch) * ${valueOf(r) / max})`;
+      bar.style.width = `calc((100% - ${room}px) * ${valueOf(r) / max})`;
       bar.style.background = color(p);
       track.append(bar, el("span", { class: "bar-val" }, labelOf(r)));
       row.append(track);
@@ -782,9 +868,9 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   }
   const bd = document.getElementById("breakdowns");
   for (const p of P) {
-    bd.append(barList(`${p.name}: customers by repair status`, p, p.status, (r) => r[2],
+    bd.append(barList(`${p.key.toUpperCase()} customers by repair status`, p, p.status.map((r) => [r[0] === "(none)" ? "Not dispatched" : r[0], ...r.slice(1)]), (r) => r[2],
       (r) => `${fmtK(r[2])} · ${fmtN(r[1])}`));
-    bd.append(barList(`${p.name}: top areas`, p, p.areas.slice(0, 10), (r) => r[2],
+    bd.append(barList(`${p.key.toUpperCase()} top areas`, p, p.areas.slice(0, 10), (r) => r[2],
       (r) => `${fmtK(r[2])} · ${fmtN(r[1])}`));
   }
 
@@ -792,7 +878,7 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   for (const p of P) {
     const { bins, counts } = p.durations;
     const rows = bins.map((lo, i) => [i === bins.length - 1 ? `${lo}+ h` : `${lo}–${bins[i + 1]} h`, counts[i]]);
-    du.append(barList(`${p.name} · ${fmtN(p.restored)} restored`, p, rows, (r) => r[1], (r) => fmtN(r[1])));
+    du.append(barList(`${p.key.toUpperCase()} · ${fmtN(p.restored)} restored`, p, rows, (r) => r[1], (r) => fmtN(r[1])));
   }
 
   /* outage table: filter, sort and page over typed columns; render one page at a time */
@@ -827,13 +913,13 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
     ["Utility", "prov"], ["Outage", "id"], ["Area", "area"], ["Customers", "cust", 1], ["Peak", "peak", 1],
     ["Status", "status"], ["Cause", "cause"], ["Started", "start"], ["Duration", "dur", 1], ["Restored / est.", "end"],
   ];
-  const PAGE = 50;
+  const PAGE = matchMedia("(max-width: 640px)").matches ? 25 : 50;
   const DEFAULTS = { state: "open", util: "", status: "", cause: "", min: "", q: "", sort: "cust", dir: -1, page: 0 };
   let st = { ...DEFAULTS };
   let view = new Uint32Array(0);
 
   const $ = (id) => document.getElementById(id);
-  const fState = $("f-state"), fUtil = $("f-util"), fStatus = $("f-status"), fCause = $("f-cause"), fMin = $("f-min"), fQ = $("f-q");
+  const fState = $("f-state"), fUtil = $("f-util"), fStatus = $("f-status"), fCause = $("f-cause"), fMin = $("f-min"), fQ = $("f-q"), fSort = $("f-sort"), fMore = $("f-more");
   P.forEach((p, i) => fUtil.append(el("option", { value: String(i) }, p.name)));
   // only offer statuses and causes that occur, most common first
   function options(select, column, label) {
@@ -921,6 +1007,7 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
         : cell(fmtT(col.end[i]));
       tr.append(who, cell(ids[i], "mono"), cell(D.area[col.area[i]] || "–"), cell(fmtN(col.cust[i]), "n"), cell(fmtN(col.peak[i]), "n"),
         stTd, cell(D.cause[col.cause[i]] || "–"), cell(fmtTs(col.start[i])), cell(fmtDur(col.dur[i]), "n"), endTd);
+      COLS.forEach(([, key], c) => tr.children[c].classList.add(`c-${key}`));
       frag.append(tr);
     }
     if (!view.length) {
@@ -930,11 +1017,13 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
     tbody.replaceChildren(frag);
     const total = st.state === "open" ? "open outages" : st.state === "restored" ? "restored outages" : "outages";
     $("t-count").textContent = view.length
-      ? `Showing ${fmtN(from + 1)}–${fmtN(to)} of ${fmtN(view.length)} ${total}`
+      ? `${fmtN(from + 1)}–${fmtN(to)} of ${fmtN(view.length)} ${total}`
       : `0 ${total}`;
-    $("t-page").textContent = `Page ${st.page + 1} of ${pages}`;
+    $("t-page").textContent = `${st.page + 1} / ${pages}`;
     $("t-prev").disabled = st.page === 0;
     $("t-next").disabled = st.page >= pages - 1;
+    fSort.value = `${st.sort}:${st.dir}`;
+    if (fSort.selectedIndex < 0) fSort.value = "custom";
     for (const b of thead.querySelectorAll(".sort")) {
       if (b.dataset.key === st.sort) b.setAttribute("aria-sort", st.dir > 0 ? "ascending" : "descending");
       else b.removeAttribute("aria-sort");
@@ -954,6 +1043,17 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   for (const s of [fState, fUtil, fStatus, fCause]) s.addEventListener("change", onFilter);
   fMin.addEventListener("input", typed);
   fQ.addEventListener("input", typed);
+  fSort.addEventListener("change", () => {
+    const [k, d] = fSort.value.split(":");
+    Object.assign(st, { sort: k, dir: +d, page: 0 });
+    sortView();
+  });
+  function showMore(on) {
+    $("filters").classList.toggle("more", on);
+    fMore.setAttribute("aria-expanded", String(on));
+    fMore.textContent = on ? "Fewer filters" : "More filters";
+  }
+  fMore.addEventListener("click", () => showMore(!$("filters").classList.contains("more")));
   $("f-reset").addEventListener("click", () => { st = { ...DEFAULTS }; syncControls(); apply(); });
   $("t-prev").addEventListener("click", () => { st.page--; render(); });
   $("t-next").addEventListener("click", () => { st.page++; render(); });
@@ -981,6 +1081,7 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   const boot = (d) => {
     if (d?.table) st = { ...DEFAULTS, ...d.table };
     syncControls();
+    showMore(Boolean(st.util || st.status || st.cause || st.min));  // never hide an active filter
     apply();
   };
   if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});
@@ -1073,7 +1174,7 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
     }
     const note = el("p", { class: "muted" },
       "Status times are when the watcher first saw each status, within about a minute. The start time is the utility's own.");
-    note.style.fontSize = "13px";
+    note.style.fontSize = "11.5px";
 
     box.append(headEl, stats, flowHead, flow, note);
     pop.replaceChildren(box);
@@ -1085,16 +1186,16 @@ footer { color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--rule)
   /* data quality */
   const qt = document.getElementById("quality");
   const qh = el("tr");
-  for (const [h, n] of [["Utility"], ["Polls", 1], ["Failed", 1], ["Stale copies", 1], ["Distinct bodies", 1], ["Raw", 1], ["Stored", 1], ["Ratio", 1]]) qh.append(el("th", n ? { class: "n" } : {}, h));
+  qh.append(el("th", {}, "Feed"), ...P.map((p) => el("th", { class: "n" }, p.key.toUpperCase())));
   qt.append(head(qh));
   const qb = el("tbody");
-  for (const p of P) {
-    const q = p.quality;
+  for (const [label, f] of [
+    ["Polls", (q) => fmtN(q.polls)], ["Failed", (q) => fmtN(q.failed)], ["Stale copies skipped", (q) => fmtN(q.stale)],
+    ["Distinct responses", (q) => fmtN(q.bodies)], ["Raw size", (q) => bytes(q.raw_bytes)],
+    ["Stored size", (q) => `${bytes(q.stored_bytes)} (${(q.raw_bytes / q.stored_bytes).toFixed(0)}×)`],
+  ]) {
     const tr = el("tr");
-    tr.append(el("td", {}, p.name), el("td", { class: "n" }, fmtN(q.polls)), el("td", { class: "n" }, fmtN(q.failed)),
-      el("td", { class: "n" }, fmtN(q.stale)), el("td", { class: "n" }, fmtN(q.bodies)),
-      el("td", { class: "n" }, bytes(q.raw_bytes)), el("td", { class: "n" }, bytes(q.stored_bytes)),
-      el("td", { class: "n" }, `${(q.raw_bytes / q.stored_bytes).toFixed(0)}×`));
+    tr.append(el("td", {}, label), ...P.map((p) => el("td", { class: "n" }, f(p.quality))));
     qb.append(tr);
   }
   qt.append(qb);
