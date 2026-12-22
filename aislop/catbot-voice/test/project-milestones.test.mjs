@@ -85,7 +85,7 @@ test('readouts are opt-in and each launched project keeps its own latest pending
     const signal = new AbortController();
     const events = [];
     const store = {
-      requestLaunchReceipt() {}, forgetLaunch() {},
+      requestLaunchReceipt() {}, forgetLaunch() {}, launches: op => [op],
       launchReceipt(op) { return op === operation ? { session: id, title: 'One' } : { session: other, title: 'Two' }; },
     };
     const live = [row(id, marker('plan-ready')), row(other, '<voice-milestone ' + secondOp + ' checks-passed>')];

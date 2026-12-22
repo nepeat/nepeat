@@ -43,7 +43,7 @@ export class CallProjects {
     if (this.closed || this.transcript.signal.aborted) return;
     const bySession = new Map(live.map(row => [row.id, row.digest]));
     let index = 0;
-    for (const operation of this.operations) {
+    for (const operation of [...this.operations].flatMap(id => this.store.launches(id))) {
       index++;
       const receipt = this.store.launchReceipt(operation);
       if (!receipt?.session) continue;

@@ -155,7 +155,8 @@ service package without updating the checkout's service executable link.
 from this project directory run `./result/bin/catbot-voice watch`. leave the
 terminal open or attach it in tmux. the window refreshes every three seconds
 and shows the selected driver, the last execution request’s actual destination
-or attempted handoff, its receipt, and the latest public update available.
+or attempted handoff, its receipt, the latest public update available, and every
+listed agent catbot started.
 redirecting the command prints a single snapshot. the monitor reads local
 state and the Orca roster. it can run between voice calls.
 
@@ -170,8 +171,8 @@ workspace and submits the project brief. codex is the default, and you can ask f
 say “have luna review this diff” or “ask opus to design the importer.” catbot uses the
 chosen model for the new worker and reports the selection from orca's provider hook
 when available. codex choices are astra (6.2), sol (6.2), and luna (6). claude choices
-are mythos or fable (5.2), and opus, sonnet, or haiku (5.5). the execution driver defaults to low-effort sol. a model name alone is enough to select its provider. a spoken
-version or provider (“claude opus 5.5”) selects the same exact model; a version or
+are mythos or fable (5.2), opus or sonnet (5.6, or 5.5 by number), and haiku (5.5). the execution driver defaults to low-effort sol. a model name alone is enough to select its provider. a spoken
+version or provider (“claude opus 5.5”) selects that exact model; a version or
 provider that does not match is refused with a question, never swapped for another model.
 the realtime layer passes the named worker to sol as a separate `worker` field, and
 caller transcription gets the worker names as a vocabulary hint.
@@ -179,20 +180,37 @@ without a named workspace, orca picks the workspace containing the tool's curren
 directory. a spoken workspace name is resolved before launch: the current workspace
 (or the registered worktree containing it) wins, any other name must match exactly
 one live orca workspace, and an unknown or ambiguous name is asked about instead of launched.
-follow-ups to terminal workers go to the pane's terminal handle; orca refuses to
-message terminal agents by session id. orca also accepts orchestration mail only
-from a live orca terminal, so from the headless service a follow-up reports that it
-is unavailable and sends nothing; it never types into the pane or borrows another
-sender. a successful send is reported as queued, not as read.
-new projects open in terminal tabs so orca mobile can connect to the same running
-agent through the workspace's terminal view.
+new projects open as native orca chats, in the background of their workspace.
+follow-ups reach a chat by session id with `orca agent send`. they queue behind its
+current turn, or steer that turn when you ask to redirect it. terminal agents only
+accept orchestration mail from a live orca terminal, so a follow-up to one from the
+headless service reports that it is unavailable and sends nothing. catbot never types
+into the pane or borrows another sender. a successful send is reported as queued or
+steered, not as read. if orca falls back to a terminal for a launch, the receipt says so.
+
+one request can start several agents: “have opus fix the parser and luna write the
+docs.” each assignment gets its own worker, workspace and launch id. a retry replays
+the same launch, and reusing an assignment number for other work is refused. when a
+request starts several agents none of them takes the focus, so name the one you mean.
+at most six agents started by voice run at once. `CATBOT_MAX_AGENTS` changes the
+limit, and finished agents do not count. the orca CLI cannot close a chat, so close
+finished tabs in orca.
+
+ask “what’s everyone doing?” at any time. realtime reads the roster directly, even
+while sol is busy, and starts with any agent that needs you.
+
+separate requests take turns with the driver and each gets its own answer. a
+correction to the running request steers it. after eight seconds a request moves to
+the background so you can keep talking, and its result is spoken when the call is
+idle. image requests stay in the foreground.
+
 catbot gives it a short title and focuses it for voice follow-ups when watches are active.
 spoken launch confirmations use the friendly model name and checkout name.
 ask for the full path or exact model id when you need to copy it.
 an unrelated new project gets its own session. follow-ups continue in the existing one.
 
 on the first voice connection catbot quietly records the local Orca sessions already
-open. it discovers new sessions and checks for changes every ten seconds while you
+open. it discovers new sessions and checks for changes every five seconds while you
 are in voice. it announces sessions that become blocked, waiting, or done. say
 “focus the compiler session” to hear brief public reply excerpts, state changes and periodic check-ins while it is working.
 “run the tests again” goes to the focused session. “what changed?” reads its status.
@@ -209,8 +227,9 @@ beside the voice state database. after a restart or rejoin, catbot compares the 
 snapshot with that state and reports relevant changes when you are quiet. a watch
 can recover the latest state seen by Orca. intermediate transitions between
 snapshots may pass unheard. an announcement interrupted before its checkpoint can
-be repeated. proactive watch updates wait for twelve seconds of quiet after either
-side speaks, while the roster and opted-in milestones continue to be checked.
+be repeated. a session that becomes blocked or waiting is announced first, after three
+quiet seconds. other updates wait for twelve seconds of quiet after either
+side speaks, share a sentence where they can, and include the public result of agents catbot started, while the roster and opted-in milestones continue to be checked.
 say “mute that session”, “clear focus”, “stop watching”, or “watch
 all sessions again” to change the saved settings.
 

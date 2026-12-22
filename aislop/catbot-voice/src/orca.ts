@@ -1,4 +1,5 @@
 import { shortPublicText } from './progress.js';
+import { mayContainCredential } from './public-text.js';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -50,7 +51,7 @@ export async function sessions(): Promise<Snapshot[]> {
   for (const a of agents) {
     if (!a.orcaSessionId || (a.kind === 'terminal' && !panes.has(a.paneKey))) continue;
     live.set(a.orcaSessionId, { id: a.orcaSessionId, title: String(a.title || a.agent || 'Session'),
-      state: a.state || 'unknown', publicNote: shortPublicText(a.lastAssistantMessage), digest: a.lastAssistantMessage ? createHash('sha256').update(a.lastAssistantMessage).digest('hex') : '' });
+      state: a.state || 'unknown', publicNote: mayContainCredential(a.lastAssistantMessage ?? '') ? undefined : shortPublicText(a.lastAssistantMessage), digest: a.lastAssistantMessage ? createHash('sha256').update(a.lastAssistantMessage).digest('hex') : '' });
   }
   return [...live.values()];
 }

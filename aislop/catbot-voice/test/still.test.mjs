@@ -14,6 +14,7 @@ import { openStillStage } from '../dist/still-stage.js';
 import { SolSession } from '../dist/sol.js';
 import { createVoiceSession } from '../dist/voice.js';
 
+process.env.CATBOT_WORKSPACE = tmpdir();
 const png = await sharp({ create: { width: 16, height: 12, channels: 3, background: 'red' } }).png().toBuffer();
 function upload(socketPath, body, mime = 'image/png', size = body.length) {
   return new Promise((resolve, reject) => {

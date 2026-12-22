@@ -29,11 +29,16 @@ const instructions = 'You are the persistent conversational brain of Catbot, a w
   'Preserve the requested model in the tool arguments, including a spoken version such as Opus 5.5. A caller-assigned worker model line in the voice request is authoritative. ' +
   'Supply agent only when explicitly named. Ask about conflicting choices or an unavailable version before launching. ' +
   'A model choice applies to the new worker. For an explicit request to switch an existing session, explain the new-worker option before launching. ' +
-  'When a model is requested, name the observedModel from the receipt. If absent, say the selection is unconfirmed; if different, report both. Never substitute or retry with another model. ' +
+  'When a model is requested, name the observedModel from the receipt. For a chat receipt, say it was launched with the requested model, without claiming the running model was checked. For a terminal receipt with none, say the selection is unconfirmed; if different, report both. Never substitute or retry with another model. ' +
   'Send the requested deliverable, scope, constraints and relevant context in the initial brief. Prefer Codex unless the caller requests Claude. ' +
   'Use the launch receipt to report the handoff, including any uncertain prompt delivery. ' +
   'Name the launch workspace only from the receipt’s workspace; when it is null, say the workspace is unconfirmed. ' +
   'Pass a caller-named workspace to start_project as worktree, and ask the caller when it cannot be resolved. ' +
+  'One voice request can start several projects. Call start_project once per project with the same operationId and part 1, 2, 3 and so on. ' +
+  'When the request lists numbered assignments, part N is assignment N. Give each agent its own standalone brief, and keep their files from overlapping. ' +
+  'Reuse a part number only to retry that same project. Prefer send_prompt to an existing agent over starting another for the same work. ' +
+  'If Catbot is at its agent limit, say so and offer the choices from the error. ' +
+  'The caller is waiting on the call, so keep your own turns short: dispatch sustained work, report the receipts and finish. Never wait for an agent to complete. ' +
   'Never submit the same brief a second time via send_prompt or a fresh launch. ' +
   'Use the current workspace unless the caller identifies another location: omit worktree for it, and pass another workspace by the name or absolute path the caller gave. ' +
   'For a named integration, use its configured authentication within the caller’s requested scope. ' +
@@ -64,6 +69,9 @@ export class SolSession {
   private connection?: ClientConnection;
   private id?: string;
   private turn?: SolTurn;
+  // Separate requests take turns. Only an explicit addition steers the running one.
+  private tail: Promise<void> = Promise.resolve();
+  private requests = 0;
   private closing = false;
   private newThread = false;
   private state?: VoiceState;
@@ -71,10 +79,11 @@ export class SolSession {
   transcriptDirectory!: string;
   watches?: Watches;
   constructor(readonly selection = workers.find(w => w.model === model)!) {}
-  private readonly workspace = resolve(process.env.CATBOT_WORKSPACE || join(homedir(), 'nepeat'));
+  static workspace() { return resolve(process.env.CATBOT_WORKSPACE || join(homedir(), 'nepeat')); }
+  private readonly workspace = SolSession.workspace();
   private ownsWatches = false;
 
-  static stateBase(controller: string, workspace = resolve(process.env.CATBOT_WORKSPACE || join(homedir(), 'nepeat'))) {
+  static stateBase(controller: string, workspace = SolSession.workspace()) {
     const directory = join(process.env.XDG_STATE_HOME || join(homedir(), '.local/state'), 'catbot-voice');
     const key = createHash('sha256').update(JSON.stringify([controller, workspace])).digest('hex');
     return { directory, base: join(directory, key), transcriptDirectory: join(directory, 'transcripts', key) };
@@ -116,7 +125,7 @@ export class SolSession {
       this.ownsWatches = !sharedWatches;
       this.watches = sharedWatches ?? new Watches(watchPath);
       const init = await conn.agent.request('initialize', { protocolVersion: 1, clientCapabilities: {} });
-      const toolEnv = ['HOME','PATH','XDG_RUNTIME_DIR','CATBOT_ORCA_BIN'].flatMap(name =>
+      const toolEnv = ['HOME','PATH','XDG_RUNTIME_DIR','CATBOT_ORCA_BIN','CATBOT_MAX_AGENTS'].flatMap(name =>
         process.env[name] ? [{ name, value: process.env[name]! }] : []);
       const config = { cwd: this.workspace, mcpServers: [{ name: 'catbot_orca', command: process.execPath,
         args: [watchTools, watchPath, this.workspace], env: toolEnv }], systemPrompt: {
@@ -130,7 +139,9 @@ export class SolSession {
           'In send_prompt pass projectLaunchId as operationId and source implicit for a default destination, or identified for a caller-identified target. ' +
           'If that snapshot is missing or ambiguous ask for a session name. ' +
           'Use read_session for status and what changed. Use send_prompt once for a task or correction ' +
-          'directed at an agent. Forward the caller’s own request to one session. Only confirm a successful receipt, and call it queued rather than delivered. ' +
+          'directed at an agent. Forward the caller’s own request to one session. Only confirm a successful receipt, and call it queued or steered rather than delivered. ' +
+          'Set steer only when the caller wants to redirect or interrupt what the agent is doing now. ' +
+          'In list_sessions, catbotAgent marks agents you started. '+
           'If send_prompt reports follow-ups unavailable, tell the caller plainly; never work around it. ' +
           'After an ambiguous delivery error, check before retrying. ' +
           'For machine questions and ordinary conversation answer here. An explicit target or a clear reference to a specific update ' +
@@ -179,7 +190,7 @@ export class SolSession {
   }
 
   async ask(text: string, voiceContext?: string, onProgress?: (update: Progress) => void, still?: StillGrant,
-            projects?: CallProjects, handoff?: VoiceHandoff, route?: SpokenRoute, selection?: LaunchSelection) {
+            projects?: CallProjects, handoff?: VoiceHandoff, route?: SpokenRoute, selection?: LaunchSelection, steer = false): Promise<{ reply: string; image?: Buffer; steering?: undefined } | { steering: string; reply?: undefined; image?: undefined }> {
     if (!this.id || !this.connection || this.closing) throw new Error('Sol is unavailable');
     const prompt = [{ type: 'text' as const, text }];
     prompt.push({ type: 'text', text: 'Call setting: the current request is from the Discord voice caller. You are Catbot’s ' +
@@ -199,7 +210,7 @@ export class SolSession {
         JSON.stringify({ ...spoken.context, projectLaunchId }) });
     }
     const agent = this.connection.agent;
-    if (this.turn) {
+    if (this.turn && steer) {
       try {
         const result = await agent.request<{ outcome: string }>('_session/steering', {
           sessionId: this.id, prompt, _meta: { steering: { idleBehavior: 'promptRequired' } },
@@ -209,6 +220,20 @@ export class SolSession {
       } catch (error) {
         this.watches?.driverUpdate(projectLaunchId, 'steering unconfirmed');
         throw error;
+      }
+    }
+    const previous = this.tail;
+    let release!: () => void;
+    this.tail = new Promise(resolve => { release = resolve; });
+    // Count waiting requests too, so a new one cannot slip in between two turns.
+    if (this.requests++) {
+      this.watches?.driverUpdate(projectLaunchId, 'waiting for the current request');
+      onProgress?.({ activity: 'That’s next, right after what I’m working on.' });
+      await previous;
+      if (this.closing) {
+        this.requests--;
+        release();
+        throw new Error('Sol closed before this request started');
       }
     }
     const turn = new SolTurn(update => {
@@ -241,6 +266,8 @@ export class SolSession {
     } finally {
       await stage?.close();
       this.turn = undefined;
+      this.requests--;
+      release();
       if (this.closing) this.disconnect();
     }
   }

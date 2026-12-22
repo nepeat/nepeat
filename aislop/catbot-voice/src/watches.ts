@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { closeSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { Snapshot } from './orca.js';
@@ -7,10 +8,22 @@ export { orca, OrcaError, sessionCounts, sessions, focusCheckIn, type Snapshot }
 
 type Watch = Snapshot & { enabled: number; revision: string };
 interface Policy { initialized: number; all_sessions: number; focus: string | null; recent: string | null }
-interface Change { before: Watch; after: Snapshot; notice?: string }
+export interface Change { before: Watch; after: Snapshot; notice?: string }
 
 export type RoutingContext = ReturnType<Watches['context']>;
-export interface LaunchSelection { worker?: string; workspace?: string }
+export interface Assignment { task: string; worker?: string; workspace?: string }
+export interface LaunchSelection { worker?: string; workspace?: string; assignments?: Assignment[] }
+export interface PackAgent { launch: string; session: string | null; title: string; model: string | null; created: number }
+// Whether each session in the current roster is running, and how many of Catbot's agents may run at once.
+export interface Room { live: Map<string, boolean>; limit: number }
+interface Launch { operation: string; part: number; title: string; brief: string; model?: string }
+
+// One caller request can start several projects. Each part has its own stable launch ID, so a
+// retry replays that part and can never be mistaken for a different project.
+export function launchId(operation: string, part = 1) {
+  if (part === 1) return operation;
+  return operation.slice(0, 13) + '-' + createHash('sha256').update(operation + '/' + part).digest('hex').slice(0, 32);
+}
 export interface SpokenRoute { at: number; context?: RoutingContext }
 
 export class Watches {
@@ -25,11 +38,19 @@ export class Watches {
       CREATE TABLE IF NOT EXISTS project_selections (
         operation TEXT PRIMARY KEY REFERENCES voice_work(operation) ON DELETE CASCADE,
         worker TEXT, workspace TEXT, attempted INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS pack (
+        launch TEXT PRIMARY KEY, operation TEXT NOT NULL, part INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+        session TEXT, title TEXT NOT NULL, model TEXT, created INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS pack_session ON pack(session);
       CREATE TABLE IF NOT EXISTS policy (id INTEGER PRIMARY KEY CHECK(id=1), all_sessions INTEGER, focus TEXT, recent TEXT, initialized INTEGER);
       INSERT OR IGNORE INTO policy VALUES(1,1,NULL,NULL,0);
       CREATE TABLE IF NOT EXISTS transcript_launches (operation TEXT PRIMARY KEY, session TEXT, title TEXT);
       CREATE TABLE IF NOT EXISTS watches (id TEXT PRIMARY KEY, title TEXT, state TEXT, digest TEXT, enabled INTEGER, revision TEXT);
       CREATE INDEX IF NOT EXISTS live_watches ON watches(title,id) WHERE enabled=1 AND state <> 'not listed';`);
+    this.transaction(() => {
+      const columns = this.db.prepare('PRAGMA table_info(project_selections)').all();
+      if (!columns.some(column => column.name === 'assignments')) this.db.exec('ALTER TABLE project_selections ADD COLUMN assignments TEXT');
+    });
   }
   close() { this.db.close(); }
 
@@ -40,23 +61,64 @@ export class Watches {
     this.transaction(() => {
       this.db.prepare("INSERT INTO voice_work VALUES(?,?,?,'driver',?,'Voice driver',?,'submitted',NULL)")
         .run(operation, route.at, implicit, session, model);
-      this.db.prepare('INSERT INTO project_selections (operation,worker,workspace) VALUES(?,?,?)')
-        .run(operation, selection?.worker ?? null, selection?.workspace ?? null);
+      this.db.prepare('INSERT INTO project_selections (operation,worker,workspace,assignments) VALUES(?,?,?,?)')
+        .run(operation, selection?.worker ?? null, selection?.workspace ?? null,
+          selection?.assignments?.length ? JSON.stringify(selection.assignments) : null);
       this.db.exec('DELETE FROM voice_work WHERE rowid IN (SELECT rowid FROM voice_work ORDER BY spoken_at DESC,rowid DESC LIMIT -1 OFFSET 128)');
     });
   }
 
-  launchSelection(operation: string) {
-    const row = this.db.prepare(`SELECT worker,workspace FROM voice_work
+  // With separate assignments, part N carries the caller's choices for assignment N only.
+  launchSelection(operation: string, part = 1): { worker: string | null; workspace: string | null } {
+    const row = this.db.prepare(`SELECT worker,workspace,assignments FROM voice_work
       LEFT JOIN project_selections USING(operation) WHERE operation=?`).get(operation);
     if (!row) throw new Error('Unknown or expired voice operation. Use the operation ID from the caller’s request.');
-    return row as { worker: string | null; workspace: string | null };
+    const shared = { worker: row.worker as string | null, workspace: row.workspace as string | null };
+    if (!row.assignments) return shared;
+    const assignment = (JSON.parse(String(row.assignments)) as Assignment[])[part - 1];
+    if (!assignment) throw new Error('The caller’s request has no assignment ' + part + '. Nothing was launched.');
+    return { worker: assignment.worker ?? shared.worker, workspace: assignment.workspace ?? shared.workspace };
   }
 
-  claimInitialLaunch(operation: string) {
-    // Old receipts predate the claim. Treat them as replays to preserve any caller-chosen title.
-    return !!this.db.prepare('UPDATE project_selections SET attempted=1 WHERE operation=? AND attempted=0')
-      .run(operation).changes;
+  // Claims one launch before dispatch. Returns false for a replay of the same project. The live set and
+  // limit are checked in the same transaction, so parallel launches cannot exceed the limit together.
+  claimInitialLaunch({ operation, part, title, brief, model }: Launch, room?: Room) {
+    const launch = launchId(operation, part);
+    const fingerprint = createHash('sha256').update(JSON.stringify([brief, model ?? null])).digest('hex');
+    return this.transaction(() => {
+      const known = this.db.prepare('SELECT fingerprint FROM pack WHERE launch=?').get(launch);
+      if (known) {
+        if (known.fingerprint !== fingerprint) throw new Error('Part ' + part + ' of this request already started a different project. ' +
+          'Nothing was launched. Use the next part number for another project.');
+        return false;
+      }
+      // Old receipts predate the claim. Treat them as replays to preserve any caller-chosen title.
+      if (part === 1 && !this.db.prepare('UPDATE project_selections SET attempted=1 WHERE operation=? AND attempted=0')
+        .run(operation).changes) return false;
+      if (room) {
+        // A new agent can be missing from the roster for a moment. Count it as running.
+        const running = this.pack().filter(agent => room.live.get(agent.session ?? '') ?? agent.created > Date.now() - 120000).length;
+        if (running >= room.limit) throw new Error('Catbot already has ' + running + ' agents running, its limit. Nothing was launched. ' +
+          'Tell the caller, and offer to give this work to an existing agent or wait for one to finish.');
+      }
+      this.db.prepare('INSERT INTO pack VALUES(?,?,?,?,NULL,?,?,?)').run(launch, operation, part, fingerprint, title, model ?? null, Date.now());
+      this.db.exec('DELETE FROM pack WHERE rowid IN (SELECT rowid FROM pack ORDER BY created DESC,rowid DESC LIMIT -1 OFFSET 256)');
+      return true;
+    });
+  }
+
+  packSession(launch: string, session: string, title?: string) {
+    this.db.prepare('UPDATE pack SET session=?,title=COALESCE(?,title) WHERE launch=?').run(session, title ?? null, launch);
+  }
+
+  // Agents Catbot started, newest first.
+  pack() {
+    return this.db.prepare('SELECT launch,session,title,model,created FROM pack ORDER BY created DESC,rowid DESC').all() as unknown as PackAgent[];
+  }
+
+  launches(operation: string) {
+    return [operation, ...this.db.prepare('SELECT launch FROM pack WHERE operation=? AND part>1 ORDER BY part').all(operation)
+      .map(row => String(row.launch))];
   }
 
   verifyTarget(operation: string, id: string, source: 'identified' | 'implicit') {
@@ -92,7 +154,8 @@ export class Watches {
       .run(id, title, operation);
   }
   forgetLaunch(operation: string) {
-    this.db.prepare('DELETE FROM transcript_launches WHERE operation=?').run(operation);
+    const forget = this.db.prepare('DELETE FROM transcript_launches WHERE operation=?');
+    for (const launch of this.launches(operation)) forget.run(launch);
   }
 
   private transaction<T>(fn: () => T): T {
@@ -166,6 +229,7 @@ export class Watches {
       const policy = this.policy;
       if (policy.all_sessions) this.discover(live, !policy.initialized);
       const byId = new Map(live.map(s => [s.id,s]));
+      const pack = new Set(this.pack().map(agent => agent.session));
       const changes: Change[] = [];
       for (const before of this.rows()) {
         const after = byId.get(before.id) ?? { ...before, state: 'not listed' };
@@ -173,6 +237,8 @@ export class Watches {
         let notice: string | undefined;
         if (before.state !== after.state && (policy.focus === before.id || ['blocked','waiting','done'].includes(after.state))) {
           notice = after.title + ' is ' + after.state + '.';
+          // Say what Catbot's own agent found or needs, not only that it stopped.
+          if (pack.has(before.id) && policy.focus !== before.id && after.publicNote) notice += ' ' + after.publicNote;
         }
         if (policy.focus === before.id && after.digest && before.digest !== after.digest) {
           if (after.publicNote) notice = (notice ?? after.title + ' reports.') + ' ' + after.publicNote;

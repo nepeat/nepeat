@@ -92,7 +92,7 @@ export class VoiceDriver {
 
   async ask(request: string, context?: string, progress?: Parameters<SolSession['ask']>[2],
             still?: Parameters<SolSession['ask']>[3], projects?: Parameters<SolSession['ask']>[4],
-            route?: SpokenRoute, selection?: LaunchSelection): ReturnType<SolSession['ask']> {
+            route?: SpokenRoute, selection?: LaunchSelection, steer = false): ReturnType<SolSession['ask']> {
     if (!request.trim()) return { steering: 'Ask what the caller meant before handing off work.' };
     if (this.closed || !this.chosen) return { steering: 'The execution harness is unavailable.' };
     if (this.changing) return { steering: 'Wait for the execution model switch to finish, then ask again.' };
@@ -106,7 +106,7 @@ export class VoiceDriver {
       const driver = this.current;
       if (!driver || this.closed) return { steering: 'The execution harness closed.' };
       const handoff = this.handoff;
-      const result = await driver.ask(request, context, progress, still, projects, handoff, route, selection);
+      const result = await driver.ask(request, context, progress, still, projects, handoff, route, selection, steer);
       if (handoff && this.handoff === handoff && result.reply !== undefined) {
         this.handoff = undefined;
         try { this.state!.saveDriver(driver.selection.model); }

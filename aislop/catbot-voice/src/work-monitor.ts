@@ -3,7 +3,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { workers } from './project-models.js';
 import { model, SolSession } from './sol.js';
-import { sessions } from './orca.js';
+import { sessions, type Snapshot } from './orca.js';
+import { fleet } from './fleet.js';
+import type { PackAgent } from './watches.js';
 
 interface Receipt {
   kind: 'driver' | 'worker'; session: string | null; title: string;
@@ -11,14 +13,29 @@ interface Receipt {
 }
 
 // A monitor can be opened before the first voice call, including on an older database.
-function row<T>(path: string, table: string, sql: string): T | undefined {
-  if (!existsSync(path)) return;
+function rows<T>(path: string, table: string, sql: string): T[] {
+  if (!existsSync(path)) return [];
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table)) {
-      return db.prepare(sql).get() as T | undefined;
+      return db.prepare(sql).all() as T[];
     }
+    return [];
   } finally { db.close(); }
+}
+function row<T>(path: string, table: string, sql: string): T | undefined {
+  return rows<T>(path, table, sql)[0];
+}
+
+function packView(base: string, live?: Snapshot[]) {
+  const pack = rows<PackAgent>(base + '.watches.sqlite', 'pack', 'SELECT launch,session,title,model,created FROM pack ORDER BY created DESC,rowid DESC');
+  if (!pack.length) return [];
+  if (!live) return ['', 'agents', '  roster unavailable'];
+  const { agents, moreAgents, running, limit } = fleet({ pack: () => pack, context: () => ({ all: true, focus: null, recent: null, watching: [] }) }, live);
+  return ['', 'agents · ' + running + ' of ' + limit + ' running',
+    ...agents.flatMap(a => ['  ' + (a.needsCaller ? '! ' : '') + line(a.title) + (a.model ? ' · ' + line(a.model) : '') + ' · ' + line(a.state),
+      ...(a.latest ? ['    ' + line(a.latest)] : [])]),
+    ...(moreAgents ? ['  and ' + moreAgents + ' more'] : [])];
 }
 
 function friendly(id: string) {
@@ -37,22 +54,21 @@ export async function workView(base: string, roster = sessions) {
     'SELECT * FROM voice_work ORDER BY spoken_at DESC,rowid DESC LIMIT 1');
   const lines = ['catbot voice', '', 'selected driver', '  ' + friendly(selected?.model ?? model), '', 'last work request'];
   if (!work) return [...lines, '  waiting for the first request'].join('\n');
+  const live = await roster().catch(() => undefined);
   let title = work.title;
   let state = work.status;
   let note = work.note;
   if (work.kind === 'worker' && work.session) {
-    try {
-      const live = (await roster()).find(s => s.id === work.session);
-      if (live) {
-        title = live.title;
-        state += ' · ' + live.state;
-        note = live.publicNote ?? null;
-      } else state += ' · no longer listed';
-    } catch { state += ' · roster unavailable'; }
+    const session = live?.find(s => s.id === work.session);
+    if (session) {
+      title = session.title;
+      state += ' · ' + session.state;
+      note = session.publicNote ?? null;
+    } else state += live ? ' · no longer listed' : ' · roster unavailable';
   }
   lines.push('  ' + line(title) + (work.model ? ' · ' + line(friendly(work.model)) : ''),
     '  ' + line(state) + ' · ' + new Date(work.spoken_at).toLocaleTimeString(),
-    ...(work.session ? ['  ' + line(work.session)] : []), '', 'latest public update', '  ' + line(note ?? 'no public update yet'));
+    ...(work.session ? ['  ' + line(work.session)] : []), '', 'latest public update', '  ' + line(note ?? 'no public update yet'), ...packView(base, live));
   return lines.join('\n');
 }
 

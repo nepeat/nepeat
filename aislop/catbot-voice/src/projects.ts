@@ -2,13 +2,14 @@ import { orca } from './orca.js';
 import { renameSession } from './rename.js';
 import { publicProjectName } from './public-text.js';
 import { milestoneInstructions } from './project-milestones.js';
-import { type Watches } from './watches.js';
+import { launchId, type Room, type Watches } from './watches.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { observedProjectModel, selectProjectModel } from './project-models.js';
 import { basename, isAbsolute, normalize } from 'node:path';
 
 interface Project {
   operationId: string;
+  part?: number;
   agent?: 'codex' | 'claude';
   model?: string;
   title: string;
@@ -69,9 +70,10 @@ export async function resolveWorktree(requested: string | undefined, workspace: 
 }
 
 export async function startProject(project: Project, watches: Watches, run = orca, observe = observedProjectModel,
-                                   workspace?: string) {
-  const { operationId, title, brief } = project;
-  const caller = watches.launchSelection(operationId);
+                                   workspace?: string, room?: Room) {
+  const { operationId, title, brief, part = 1 } = project;
+  const caller = watches.launchSelection(operationId, part);
+  const launch = launchId(operationId, part);
   const { agent, model } = selectProjectModel(project.agent, caller.worker ?? project.model);
   if (caller.worker && project.model && selectProjectModel(project.agent, project.model).model !== model) {
     throw new Error('The worker conflicts with the caller’s selection. Nothing was launched.');
@@ -82,30 +84,33 @@ export async function startProject(project: Project, watches: Watches, run = orc
       await resolveWorktree(project.worktree, workspace, run) !== worktree) {
     throw new Error('The workspace conflicts with the caller’s selection. Nothing was launched.');
   }
+  // Claim before dispatch. Even a crash or lost reply must not rename a tab on replay.
+  const initial = watches.claimInitialLaunch({ operation: operationId, part, title, brief, model }, room);
   const share = !!watches.launchReceipt(operationId);
+  if (share && initial && part > 1) watches.requestLaunchReceipt(launch);
   // The installed Orca CLI passes this ID to agent.launchReplay on the first
   // submission as well as subsequent attempts. Only the first creates a tab.
-  // Mobile can connect directly to these panes, even when native chat activation fails.
-  const args = ['agent', 'launch', '--agent', agent, '--surface', 'terminal', '--retry-launch', operationId];
+  // Chats accept follow-ups from this headless service. Terminal agents do not. Without --focus the
+  // chat opens in the background of its workspace.
+  const args = ['agent', 'launch', '--agent', agent, '--surface', 'chat', '--retry-launch', launch];
   if (model) args.push('--model', model);
   if (worktree) args.push('--worktree', worktree);
   args.push('--prompt', brief + '\n\nVoice progress: During longer work, post short public updates in first person. ' +
     'Summarize the approach, an observed result, or what still needs checking at meaningful milestones so the caller can follow along.' +
-    (share ? milestoneInstructions(operationId) : ''));
-  // Claim before dispatch. Even a crash or lost reply must not rename a tab on replay.
-  const initial = watches.claimInitialLaunch(operationId);
+    (share ? milestoneInstructions(launch) : ''));
   let result;
   try {
     result = await run(args, 60000);
   } catch {
-    throw new Error('Orca did not confirm the launch. Inspect the roster; use the same operation ID and arguments for recovery.');
+    throw new Error('Orca did not confirm the launch. Inspect the roster; use the same operation ID, part and arguments for recovery.');
   }
   const outcome = result.outcome;
   // workspace is the checkout Orca reports for the new session, or null while unconfirmed.
   // Speech names a launch location only from this field.
-  const receipt = { operationId, handle: outcome?.handle, delivery: result.prompt?.outcome ?? 'unconfirmed',
+  const receipt = { operationId, part, surface: outcome?.kind === 'structured' ? 'chat' : 'terminal', handle: outcome?.handle, delivery: result.prompt?.outcome ?? 'unconfirmed',
     ...(requested?.trim() && { requestedWorkspace: requested.trim() }), workspace: null as string | null,
-    ...(model && { agent, requestedModel: model, observedModel: null as string | null }) };
+    ...(model && { agent, requestedModel: model, observedModel: null as string | null }),
+    ...(model && outcome?.kind === 'structured' && { modelNote: 'Orca accepted this model for the launch. It does not report which model a chat is running.' }) };
   const checkout = (row?: { worktreeId?: unknown }) => {
     const path = typeof row?.worktreeId === 'string' ? row.worktreeId.split('::').at(-1) : undefined;
     return path && isAbsolute(path) ? path : null;
@@ -148,6 +153,7 @@ export async function startProject(project: Project, watches: Watches, run = orc
       renamed = true;
     } catch { /* Naming is optional after launch. */ }
   }
+  watches.packSession(launch, id, renamed ? displayTitle : rosterTitle);
   if (model && outcome?.kind === 'terminal' && outcome.paneKey) {
     for (const wait of [0, 400, 1000]) {
       if (wait) await delay(wait);
@@ -156,9 +162,16 @@ export async function startProject(project: Project, watches: Watches, run = orc
     }
   }
   if (share && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) {
-    watches.confirmLaunch(operationId, id, renamed ? publicProjectName(displayTitle) : '');
+    watches.confirmLaunch(launch, id, renamed ? publicProjectName(displayTitle) : '');
   }
-  const focused = initial ? watches.active() : watches.context().focus === id;
-  if (initial && focused) watches.configure('focus', [id], [{ id, title: displayTitle, state: 'unknown', digest: '' }]);
+  // Several agents from one request leave "it" ambiguous, so none of them keeps the focus.
+  const context = watches.context();
+  const siblings = new Set(watches.launches(operationId));
+  const shared = watches.pack().some(a => siblings.has(a.launch) && a.launch !== launch);
+  const focused = initial ? watches.active() && !shared : context.focus === id;
+  if (initial && watches.active()) {
+    watches.configure(focused ? 'focus' : 'watch', [id], [{ id, title: displayTitle, state: 'unknown', digest: '' }]);
+    if (shared && watches.pack().some(a => siblings.has(a.launch) && a.session === context.focus)) watches.configure('unfocus', [], []);
+  }
   return { ...receipt, id, title: renamed ? displayTitle : rosterTitle, focused };
 }

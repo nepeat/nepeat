@@ -33,8 +33,11 @@ test('regression: a follow-up to a terminal worker goes to its pane handle, not 
 test('a native chat keeps session-ID delivery', async () => {
   const { commands, run } = host('chat');
   await sendPrompt(id, 'hi', run);
-  assert.deepEqual(commands.map(c => c[0]), ['agent', 'orchestration']);
-  assert.equal(commands.at(-1)[3], 'orca_session_id:' + id);
+  assert.deepEqual(commands.at(-1), ['agent', 'send', '--id', 'orca_session_id:' + id, '--text', 'hi']);
+  assert.ok(!commands.some(c => c[0] === 'orchestration'), 'no caller terminal needed');
+  const steered = await sendPrompt(id, 'stop that', run, true);
+  assert.equal(steered.delivery, 'steered');
+  assert.equal(commands.at(-1).at(-1), '--now');
 });
 
 test('no single live pane, a closed session or an odd handle sends nothing', async () => {

@@ -41,7 +41,7 @@ test('a misheard worker asks for clarification and the corrected handoff still c
   assert.equal(calls.length,0);
   await ask.execute({request:'yeah, do that one',worker:'opus'},opts);
   assert.equal(calls.length,1);
-  assert.deepEqual(calls[0][6], { worker: 'opus', workspace: undefined });
-  assert.match(calls[0][0],/claude-opus-5-5/);
+  assert.deepEqual(calls[0][6], { worker: 'opus', workspace: undefined, assignments: undefined });
+  assert.match(calls[0][0],/claude-opus-5-6/);
   assert.deepEqual(JSON.parse(calls[0][1]).recent.map(m=>m.text),['The second project is the importer.']);
 });

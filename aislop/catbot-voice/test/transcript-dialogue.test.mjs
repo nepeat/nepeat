@@ -24,7 +24,7 @@ test('public dialogue needs a successful input or committed audio reply, with pr
     const rows = [];
     const spoken = Promise.withResolvers();
     const op = 'test-launch';
-    const watches = { active: () => false, acknowledge() {}, requestLaunchReceipt() {}, forgetLaunch() {}, launchReceipt() { return { session: 'child', title: 'Compiler' }; } };
+    const watches = { active: () => false, acknowledge() {}, requestLaunchReceipt() {}, forgetLaunch() {}, launches: op => [op], launchReceipt() { return { session: 'child', title: 'Compiler' }; } };
     const poll = CallProjects.prototype.poll;
     t.mock.method(CallProjects.prototype, 'poll', function (live) {
       this.requestReceipt(op);

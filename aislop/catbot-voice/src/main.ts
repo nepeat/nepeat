@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { dispose } from '@livekit/rtc-node';
 import { VoiceDriver } from './voice-driver.js';
 import { runDiscord } from './discord.js';
+import { SolSession } from './sol.js';
 import { CallRoom, type Keys, rate, url } from './room.js';
 
 function required(name: string, format: RegExp): string {
@@ -78,6 +80,9 @@ async function main() {
   const voiceConfig = discord && apiKey && process.env.CATBOT_VOICE_MODE !== 'echo'
     ? { apiKey, getSol, model: process.env.OPENAI_REALTIME_MODEL || 'gpt-realtime-2.1' }
     : undefined;
+  if (voiceConfig && !existsSync(SolSession.workspace())) {
+    throw new Error('the workspace ' + SolSession.workspace() + ' does not exist. set CATBOT_WORKSPACE in .env');
+  }
   const stop = new AbortController();
   const abort = () => stop.abort();
   process.once('SIGTERM', abort);

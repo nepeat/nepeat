@@ -20,7 +20,7 @@ export function helperText(text: string) {
 
 // Keep each announcement short enough to interrupt comfortably.
 export function shortPublicText(text?: string) {
-  const prose = text?.replace(/```[\s\S]*?(?:```|$)/g, '').replace(/<\/?voice-progress>/g, '')
+  const prose = text?.replace(/```[\s\S]*?(?:```|$)/g, '').replace(/<\/?voice-progress>|<voice-milestone [^>]*>/g, '')
     .replace(/[`*_]/g, '').replace(/\s+/g, ' ').trim();
   if (!prose) return;
   if (prose.length <= 220) return prose;

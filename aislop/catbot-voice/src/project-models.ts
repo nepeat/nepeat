@@ -10,15 +10,18 @@ export const workers: readonly Worker[] = [
   { family: 'luna', agent: 'codex', model: 'gpt-6-luna', version: '6' },
   { family: 'mythos', agent: 'claude', model: 'claude-mythos-5-2', version: '5.2' },
   { family: 'fable', agent: 'claude', model: 'claude-fable-5-2', version: '5.2' },
+  // A family's first entry is its default. Older versions stay selectable by number.
+  { family: 'opus', agent: 'claude', model: 'claude-opus-5-6', version: '5.6' },
   { family: 'opus', agent: 'claude', model: 'claude-opus-5-5', version: '5.5' },
+  { family: 'sonnet', agent: 'claude', model: 'claude-sonnet-5-6', version: '5.6' },
   { family: 'sonnet', agent: 'claude', model: 'claude-sonnet-5-5', version: '5.5' },
   { family: 'haiku', agent: 'claude', model: 'claude-haiku-5-5', version: '5.5' },
 ];
 const providerWords: Record<string, Provider> = { claude: 'claude', anthropic: 'claude', codex: 'codex', gpt: 'codex', openai: 'codex' };
 const label = (family: string) => family[0].toUpperCase() + family.slice(1);
-export const workerFamilies = workers.map(w => w.family).join(', ');
+export const workerFamilies = [...new Set(workers.map(w => w.family))].join(', ');
 export const workerVocabulary = workers.map(w => label(w.family) + ' ' + w.version).join(', ');
-export const workerProviders = workers.map(w => label(w.family) + ' (' + w.agent + ')').join(', ');
+export const workerProviders = [...new Set(workers.map(w => label(w.family) + ' (' + w.agent + ')'))].join(', ');
 const unknownWorker = 'Unknown worker model. Ask which of ' + workerFamilies + ' to use.';
 
 // Spoken and written requests name a family, optionally with its provider and
@@ -32,11 +35,12 @@ export function selectProjectModel(provider?: Provider, requested?: string): { a
   const numbers = name.match(/\d+/g) ?? [];
   const named = new Set(words.flatMap(word => providerWords[word] ? [providerWords[word]] : []));
   const families = words.filter(word => !providerWords[word]);
-  const worker = families.length === 1 ? workers.find(w => w.family === families[0]) : undefined;
+  const versions = families.length === 1 ? workers.filter(w => w.family === families[0]) : [];
+  const worker = numbers.length ? versions.find(w => w.version === numbers.join('.')) ?? versions[0] : versions[0];
   if (!worker || named.size > 1) throw new Error(unknownWorker);
   const label = worker.family[0].toUpperCase() + worker.family.slice(1);
   if (numbers.length && numbers.join('.') !== worker.version) {
-    throw new Error(`${label} is available only as version ${worker.version} (${worker.model}). Ask the caller before launching a different version.`);
+    throw new Error(`${label} is available only as version ${versions.map(w => w.version + ' (' + w.model + ')').join(' or ')}. Ask the caller before launching a different version.`);
   }
   for (const choice of [...named, provider]) {
     if (choice && choice !== worker.agent) {
