@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Refresh nix/module/dsh/opencode-go-models.json from OpenCode Go's public model list.
 
-Records, for module/dsh.nix:
+Records, for module/dsh:
   catalog  chat model ids dsh's bundled pi-ai catalog already serves on its
            opencode-go route (that route is left as shipped)
   extra    chat-completions models the gateway serves but the catalog lacks

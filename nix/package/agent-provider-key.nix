@@ -1,10 +1,14 @@
 # Prints one model provider's API key, resolved at request time and never
 # while evaluating or building Nix: an env file or the environment first, then
-# Vault/OpenBao. Shared by the OMP and DSH modules.
-{ callPackage, writeShellApplication, openbao }:
+# the key the Mac's agent-vault rendered, then Vault/OpenBao. Shared by the OMP
+# and DSH modules on every machine; the providers are in agent-providers.nix.
+{ lib, callPackage, writeShellApplication, openbao }:
 
 let
   vault = callPackage ./vault { };
+  providers = import ./agent-providers.nix;
+  # "{A:-{B:-}}"
+  fromEnvironment = p: lib.foldr (v: rest: "\${${v}:-${rest}}") "" ([ p.variable ] ++ p.aliases or [ ]);
 in
 writeShellApplication {
   name = "agent-provider-key";
@@ -20,24 +24,16 @@ writeShellApplication {
     done
 
     case "''${1:-}" in
-      opencode)
-        key="''${OPENCODE_API_KEY:-''${OPENCODE_GO_KEY:-}}"
-        secret=infra/ai/opencode
-        ;;
-      openrouter)
-        key="''${OPENROUTER_API_KEY:-''${OPENROUTER_KEY:-}}"
-        secret=infra/ai/openrouter
-        ;;
-      volcengine-ark)
-        key="''${ARK_API_KEY:-}"
-        secret=infra/ai/volcengine_ark
-        ;;
-      deepseek)
-        key="''${DEEPSEEK_API_KEY:-}"
-        secret=infra/ai/deepseek
-        ;;
-      *) echo 'usage: agent-provider-key {opencode|openrouter|volcengine-ark|deepseek}' >&2; exit 2 ;;
+      ${lib.concatStrings (lib.mapAttrsToList (name: p: ''
+        ${name}) key="${fromEnvironment p}"; secret=infra/ai/${p.path} ;;
+      '') providers)}
+      *) echo 'usage: agent-provider-key {${lib.concatStringsSep "|" (lib.attrNames providers)}}' >&2; exit 2 ;;
     esac
+
+    rendered="$HOME/.local/state/agent-vault/keys/$1"
+    if [ -z "$key" ] && [ -s "$rendered" ]; then
+      key=$(<"$rendered")
+    fi
 
     if [ -n "$key" ]; then
       printf '%s\n' "$key"

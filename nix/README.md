@@ -49,38 +49,25 @@ and AppRole files are owner-readable and live outside the Nix store.
 Fireworks uses the KV v2 path `secret/infra/ai/fireworks`, field `key`.
 The existing `nixos-core` policy already permits reads under `infra/`.
 
-## Updating DeepSeek Harness on the personal Mac
+## DeepSeek Harness
 
-`just update` attempts the same update as `just update-dsh` before switching
-the system. It delegates to the TUI's updater, which picks an engine version
-supported by the TUI's declared peers. The engine lives in a dedicated npm
-prefix at `~/.local/share/dsh-runtime/engine`. The TUI stays in its DSH
-profile. The [local launchers](module/dsh) load those installs and keep their
-Vault and profile settings when either package updates.
+[module/dsh](module/dsh) is one configuration for the Mac, sea420-desktop and
+the standalone home profiles: the same engine (`llm-agents-dsh`), dsh-TUI,
+plugins, model routes, MCP servers and settings. The header of
+[default.nix](module/dsh/default.nix) lists the commands and the files it owns.
 
-`just switch personal` owns the DSH configuration and local host plugins:
+Nix wins over local changes. Every `dsh-tui` launch rewrites the profile
+(`package.json`, `cordis.patch.yml`, `pnpm-workspace.yaml`) and
+`~/.dsh-tui/settings.json`, and reinstalls the npm plugins when the declared set
+changed. Settings or plugins added inside the TUI are gone on the next launch;
+add them to the module instead. In `~/.dsh/cordis.patch.yml`, Orca's marked
+hooks block is kept.
 
-- `~/.dsh/cordis.patch.yml` comes from [module/dsh/cordis.patch.yml](module/dsh/cordis.patch.yml)
-  (the shared Nexus Auto provider and reasoning effort levels).
-- `~/.dsh/profiles/dsh-tui/cordis.patch.yml` comes from
-  [module/dsh/profile/cordis.patch.yml](module/dsh/profile/cordis.patch.yml)
-  plus the local plugin rows generated from [module/dsh/bundles](module/dsh/bundles).
-- `~/.dsh-tui/settings.json` comes from the declarative `tuiSettings` in
-  [module/dsh/default.nix](module/dsh/default.nix).
-- `~/.dsh/AGENTS.md` comes from [module/common/AGENTS.md](module/common/AGENTS.md)
-  (the user-global soul/agent instructions for both DSH profiles).
+Update dsh-TUI with `just update-dsh` and switch. dsh itself is pinned by
+revision in `flake.nix`, because dsh-TUI only accepts exact dsh releases.
 
-The activation script clobbers those live files on every switch, removes the
-old local plugin bundle entries from the profile, and deletes their local
-`~/.dsh/bundles` copies. Edit the repository files; runtime changes to the
-managed files are overwritten on the next rebuild. The provider patch references
-`FIREWORKS_API_KEY` by name, and the Vault helper supplies its value at runtime.
-Third-party profile plugins remain in the profile's `package.json` and are
-updated by the DSH/TUI tooling.
-
-`dsh-tui-incognito` is the same TUI profile without the OpenViking bundle and
-its status field. Each launch gets a fresh temporary `DSH_TUI_SESSION_ROOT`
-that the launcher removes on exit, so no DSH session transcripts are kept in
-`~/.dsh/sessions`. The shared `~/.dsh-tui` data dir is not ephemeral, though:
-prompt history, session-list metadata, `last-run.json`, and usage/effect
-ledgers still persist after an incognito launch.
+`dsh-tui-incognito` is the same without the OpenViking plugin and its status
+field. Each launch gets a temporary `DSH_TUI_SESSION_ROOT` that is removed on
+exit, so no transcripts are kept in `~/.dsh/sessions`. The shared `~/.dsh-tui`
+is not ephemeral: prompt history, session-list metadata, `last-run.json` and
+usage/effect ledgers persist after an incognito launch.

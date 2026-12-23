@@ -1,7 +1,7 @@
 // node --test nix/tests/test_dsh_quota_retry.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apply, parseResetAt, planWait, resolveProvider } from "../package/dsh-quota-retry/index.js";
+import { apply, parseResetAt, planWait, resolveProvider } from "../module/dsh/bundles/dsh-quota-retry/index.js";
 
 // Verbatim from an OMP session on volcengine-ark (2026-11-29).
 const ARK = "429 You have exceeded the 5-hour usage quota. It will reset at 2026-11-29 17:20:43 +0800 CST. We recommend upgrading your plan for more quota, or waiting for the reset. Request id: 021795936894382851c6674979656280acb89444bc1bceea90a6d (type=TooManyRequests param=AccountQuotaExceeded)";

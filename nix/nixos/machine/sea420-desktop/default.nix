@@ -25,7 +25,7 @@
     ../../module/erin.nix
     ../../module/orca.nix
     ../../../module/omp.nix
-    ../../../module/dsh.nix
+    ../../../module/dsh
 
     ./hardware.nix
     ./boot.nix

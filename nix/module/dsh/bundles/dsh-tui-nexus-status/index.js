@@ -206,14 +206,15 @@ async function fetchUsage(key, account) {
 	const data = await response.json();
 	const monthlyUsed = finiteNumber(data?.monthly?.usedPercent);
 	const sessionUsed = finiteNumber(data?.rollingWindow?.usedPercent);
-	if (monthlyUsed === null || sessionUsed === null) throw new Error("nexusPlanUsage missing usage windows");
+	if (monthlyUsed === null) throw new Error("nexusPlanUsage missing the monthly window");
 	return {
 		monthly: {
 			usedPercent: monthlyUsed,
 			startTime: data.monthly.startTime,
 			endTime: data.monthly.endTime,
 		},
-		rollingWindow: {
+		// null while no 5-hour window is running
+		rollingWindow: sessionUsed === null ? null : {
 			usedPercent: sessionUsed,
 			startTime: data.rollingWindow.startTime,
 			endTime: data.rollingWindow.endTime,
@@ -367,11 +368,14 @@ export function apply(ctx) {
 		const monthlyRemaining = Math.max(0, 100 - monthlyUsed);
 		const sessionTime = formatCountdown(usage.rollingWindow?.endTime, now);
 		const monthlyTime = formatCountdown(usage.monthly?.endTime, now);
-		const text = `nx 5h ${formatPercent(sessionRemaining)}${sessionTime ? ` ${sessionTime}` : ""} · mo ${formatPercent(monthlyRemaining)}${monthlyTime ? ` ${monthlyTime}` : ""}`;
+		const session = usage.rollingWindow ? `5h ${formatPercent(sessionRemaining)}${sessionTime ? ` ${sessionTime}` : ""} · ` : "";
+		const text = `nx ${session}mo ${formatPercent(monthlyRemaining)}${monthlyTime ? ` ${monthlyTime}` : ""}`;
 		const minRemaining = Math.min(sessionRemaining, monthlyRemaining);
 		const tone = minRemaining <= 10 ? "error" : minRemaining <= 30 ? "warning" : "dim";
 		const detail = [
-			`Nexus 5h ${formatPercent(sessionRemaining)} left (${sessionUsed.toFixed(1)}% used, resets ${formatClock(usage.rollingWindow?.endTime)})`,
+			usage.rollingWindow
+				? `Nexus 5h ${formatPercent(sessionRemaining)} left (${sessionUsed.toFixed(1)}% used, resets ${formatClock(usage.rollingWindow.endTime)})`
+				: "Nexus: no 5h window running",
 			`month ${formatPercent(monthlyRemaining)} left (${monthlyUsed.toFixed(1)}% used, resets ${formatDate(usage.monthly?.endTime)})`,
 			lastError ? `refresh failed: ${lastError.slice(0, 48)}` : "",
 		].filter(Boolean).join(" · ");

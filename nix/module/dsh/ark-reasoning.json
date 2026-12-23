@@ -1,5 +1,5 @@
 {
-  "//": "Thinking levels for the volcengine-ark coding-plan route (module/dsh.nix). Levels from dsh-volcengine-plugin 0.8.5 plan-models.json where it covers a model, otherwise from a live probe of /api/coding/v3 (thinking.type enabled + reasoning_effort) on 2026-12-13; \"off\": null means thinking may be disabled. unavailable: listed by /models but rejected by the coding plan.",
+  "//": "Thinking levels for the volcengine-ark coding-plan route (module/dsh). Levels from dsh-volcengine-plugin 0.8.5 plan-models.json where it covers a model, otherwise from a live probe of /api/coding/v3 (thinking.type enabled + reasoning_effort) on 2026-12-13; \"off\": null means thinking may be disabled. unavailable: listed by /models but rejected by the coding plan.",
   "unavailable": [
     "doubao-seed-2-0-lite-260428",
     "doubao-seed-character-251128",

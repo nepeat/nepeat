@@ -20,18 +20,13 @@ update machine_name="":
     # cargo/npm hashes pinned in package/openviking.nix.
     just refresh-openviking-hashes
 
-    if [ "$(uname -s)" = Darwin ] && [ "$MACHINE" = personal ] && command -v dsh-tui >/dev/null; then
-        if ! just update-dsh; then
-            echo "dsh update did not finish; continuing with the system update." >&2
-        fi
-    fi
-
     # Build and switch the system
     just switch "$MACHINE"
 
-# Update the local DSH engine and TUI using the upstream compatibility check
+# Bump dsh-TUI (apply with the next switch). dsh itself is pinned by revision as
+# llm-agents-dsh in flake.nix; evaluation warns when the two don't match.
 update-dsh:
-    dsh-tui update
+    nix flake update --flake "path:$PWD" dsh-tui-src
 
 # Bump OpenViking to the latest upstream master and refresh its hashes
 update-openviking:

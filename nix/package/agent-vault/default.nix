@@ -1,4 +1,4 @@
-{ lib, writeText, writeShellApplication, openbao, coreutils, jq, homeDirectory }:
+{ lib, callPackage, writeText, writeShellApplication, openbao, coreutils, jq, homeDirectory }:
 
 let
   directory = "${homeDirectory}/.local/state/agent-vault";
@@ -7,13 +7,7 @@ let
     builtins.readFile ./sea1-vault-0.pem + builtins.readFile ./sea420-vault-0.pem
   );
   role = "nepeat-darwin-personal-agents";
-  providers = {
-    opencode = { path = "opencode"; variable = "OPENCODE_API_KEY"; };
-    openrouter = { path = "openrouter"; variable = "OPENROUTER_API_KEY"; };
-    volcengine-ark = { path = "volcengine_ark"; variable = "ARK_API_KEY"; };
-    deepseek = { path = "deepseek"; variable = "DEEPSEEK_API_KEY"; };
-    fireworks = { path = "fireworks"; variable = "FIREWORKS_API_KEY"; };
-  };
+  providers = import ../agent-providers.nix;
   vaultEnvironment = ''
     export VAULT_ADDR="''${AGENT_VAULT_ADDR:-${address}}"
     export VAULT_CACERT="''${VAULT_CACERT:-${caBundle}}"
@@ -45,45 +39,11 @@ let
       error_on_missing_key = true;
     }) providers;
   });
-
-  providerKey = writeShellApplication {
-    name = "agent-provider-key";
-    runtimeInputs = [ openbao ];
-    text = ''
-      case "''${1:-}" in
-        ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: entry: ''
-          ${name})
-            key="''${${entry.variable}:-}"
-            path=${lib.escapeShellArg entry.path}
-            ;;
-        '') providers)}
-        *)
-          echo "usage: agent-provider-key {opencode|openrouter|volcengine-ark|deepseek|fireworks}" >&2
-          exit 2
-          ;;
-      esac
-
-      if [ -z "$key" ]; then
-        case "$1" in
-          opencode) key="''${OPENCODE_GO_KEY:-}" ;;
-          openrouter) key="''${OPENROUTER_KEY:-}" ;;
-        esac
-      fi
-      rendered=${lib.escapeShellArg directory}/keys/"$1"
-      if [ -z "$key" ] && [ -s "$rendered" ]; then
-        key=$(<"$rendered")
-      fi
-      if [ -n "$key" ]; then
-        printf '%s\n' "$key"
-      else
-        ${vaultEnvironment}
-        bao kv get -mount=secret -field=key "infra/ai/$path"
-      fi
-    '';
-  };
 in
 {
-  inherit address caBundle providerKey;
+  inherit address caBundle;
+  providerKey = callPackage ../agent-provider-key.nix { };
+  withProviderKeys = callPackage ../with-agent-provider-keys.nix { };
 
   agent = writeShellApplication {
     name = "darwin-agent-vault";
@@ -128,20 +88,6 @@ in
       mv "$staging/role-id" "$directory/role-id"
       mv "$staging/secret-id" "$directory/secret-id"
       printf 'Enrolled %s.\n' "$role"
-    '';
-  };
-
-  withProviderKeys = writeShellApplication {
-    name = "with-agent-provider-keys";
-    runtimeInputs = [ providerKey ];
-    text = ''
-      ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: entry: ''
-        if [ -z "''${${entry.variable}:-}" ] && key=$(agent-provider-key ${name} 2>/dev/null); then
-          export ${entry.variable}="$key"
-        fi
-      '') providers)}
-      unset key
-      exec "$@"
     '';
   };
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Refresh nix/module/dsh/openrouter-models.json from OpenRouter's public model list.
 
-Records, for module/dsh.nix:
+Records, for module/dsh:
   models  chat model ids dsh's bundled pi-ai catalog serves on its openrouter
           route (left as shipped)
   extra   chat models OpenRouter serves (text in/out, tool calling) that the

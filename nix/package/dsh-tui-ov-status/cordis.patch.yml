@@ -1,4 +1,0 @@
-# Insert the footer-field plugin into the dsh-TUI profile.
-- insert:
-    - id: ov-status
-      name: 'dsh-tui-ov-status'

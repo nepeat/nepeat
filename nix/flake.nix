@@ -45,10 +45,10 @@
       flake = false;
     };
 
-    # dsh-TUI (module/dsh.nix) installs from npm at the version in this
+    # dsh-TUI (module/dsh) installs from npm at the version in this
     # checkout's package.json, so `nix flake update dsh-tui-src` bumps it.
     # Tracks main: if main is ahead of the last npm release the launcher's
-    # `dsh plugin add` fails and keeps the old install.
+    # plugin install fails and keeps the old one.
     dsh-tui-src = {
       url = "github:ccch1mneyyy/dsh-TUI";
       flake = false;
@@ -59,7 +59,7 @@
     # the current dsh, drop this input and take dsh from llm-agents again.
     llm-agents-dsh.url = "github:numtide/llm-agents.nix/9a7d0a883d1da85d420eb58839fba7b857b213c7";
 
-    # Our dsh-opencode-go fork with Responses over WebSocket (module/dsh.nix).
+    # Our dsh-opencode-go fork with Responses over WebSocket (module/dsh).
     dsh-opencode-go-src = {
       url = "github:nepeat/dsh-opencode-go/feat/websocket";
       flake = false;
@@ -170,7 +170,7 @@
           ./module/pushover.nix
           ./module/openviking.nix
           ./module/omp.nix
-          ./module/dsh.nix
+          ./module/dsh
           {
             programs.home-manager.enable = true;
             home.homeDirectory = "/home/${username}";
@@ -225,6 +225,7 @@
           ./module/antigravity.nix
           ./module/pushover.nix
           ./module/openviking.nix
+          ./module/dsh
           inputs.nix-index-database.darwinModules.nix-index
           # `home-manager` module
           home-manager.darwinModules.home-manager
@@ -236,7 +237,6 @@
             home-manager.users.nep.imports = [
               ./base/home.nix
               ./module/darwin-agent-vault.nix
-              ./module/dsh
             ];
             environment.etc."machine_name".text = "personal";
           }
