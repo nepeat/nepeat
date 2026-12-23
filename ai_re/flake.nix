@@ -201,7 +201,11 @@
             # zstd-qcow2 export (tools/images.py, tools/README.md).
             (writeShellApplication {
               name = "ai-re-images";
-              runtimeInputs = [ python3 zstd xz util-linux ubootTools qemu-utils file ];
+              # ubootTools is Linux-only in nixpkgs; without dumpimage the tool
+              # just skips the uImage/FIT listing.
+              runtimeInputs = [ python3 zstd xz util-linux ]
+                ++ lib.optionals stdenv.hostPlatform.isLinux [ ubootTools ]
+                ++ [ qemu-utils file ];
               text = ''exec python3 ${./tools/images.py} "$@"'';
             })
 
@@ -258,13 +262,18 @@
             hexyl # friendly hex viewer
             file
             ripgrep
+          ] ++ lib.optionals stdenv.hostPlatform.isLinux [
             atftp # TFTP client/server for read-only CFE firmware acquisition
+          ] ++ [
             # CS8210-32X SSD acquisition and read-only ext filesystem analysis.
             zstd
             smartmontools
             e2fsprogs
-            # CS8210 boot-image packaging and offline ARM64 smoke tests.
+          ] ++ lib.optionals stdenv.hostPlatform.isLinux [
+            # CS8210 boot-image packaging (mkimage/dumpimage; Linux-only in nixpkgs).
             ubootTools
+          ] ++ [
+            # Offline ARM64 smoke tests.
             qemu
             # CS8210 I2C FPGA: simulate the netlist recovered from the
             # bitstream (verilator: the whole 52k-primitive design per cycle
