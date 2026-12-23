@@ -54,6 +54,11 @@
       flake = false;
     };
 
+    # dsh alone, held at 0.3.0-rc.2: dsh-TUI 0.21.3 refuses anything newer, and
+    # llm-agents moved on to rc.4 (ccch1mneyyy/dsh-TUI#2246). Once dsh-TUI lists
+    # the current dsh, drop this input and take dsh from llm-agents again.
+    llm-agents-dsh.url = "github:numtide/llm-agents.nix/9a7d0a883d1da85d420eb58839fba7b857b213c7";
+
     # Our dsh-opencode-go fork with Responses over WebSocket (module/dsh.nix).
     dsh-opencode-go-src = {
       url = "github:nepeat/dsh-opencode-go/feat/websocket";

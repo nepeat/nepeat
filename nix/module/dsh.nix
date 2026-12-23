@@ -5,8 +5,8 @@
 #                     dsh-TUI's own launcher, `update` is refused (bump the pins)
 #   dsh               the upstream launcher (dsh web, other profiles)
 #
-# dsh itself comes from llm-agents; dsh-TUI and the plugins install into the
-# mutable profile ~/.dsh/profiles/dsh-tui through `dsh plugin` (pnpm), which
+# dsh itself comes from llm-agents-dsh (a pinned llm-agents); dsh-TUI and the
+# plugins install into the mutable profile ~/.dsh/profiles/dsh-tui through `dsh plugin` (pnpm), which
 # is how dsh loads bundles. Each launch adds what is missing or re-pins what
 # drifted, then seeds the profile's user patch:
 #   - OpenCode Go (catalog route opencode-go), default model DeepSeek V4 Pro;
@@ -29,12 +29,13 @@
 # and marks its first-run onboarding done (~/.dsh-tui/onboarding.json).
 #
 # dsh-TUI's version comes from the dsh-tui-src flake input. It pins its dsh
-# peers to exact releases, so evaluation warns when llm-agents' dsh isn't in
-# the list; update both inputs together.
+# peers to exact releases, so evaluation warns when llm-agents-dsh's dsh
+# isn't in the list; update both inputs together.
 { pkgs, inputs, lib, isStandalone, ... }:
 let
   system = pkgs.stdenv.hostPlatform.system;
-  dsh = inputs.llm-agents.packages.${system}.dsh;
+  # not llm-agents: held at the newest release dsh-TUI accepts (see flake.nix)
+  dsh = inputs.llm-agents-dsh.packages.${system}.dsh;
   providerKey = pkgs.callPackage ../package/agent-provider-key.nix { };
 
   profile = "dsh-tui";
@@ -368,7 +369,7 @@ let
   # from config, so forcing it to learn the module's keys recurses.
   dshHomeConfig = {
     home.packages = lib.warnIf (!tuiCompatible)
-      "dsh.nix: dsh-TUI ${tuiVersion} does not list dsh ${dsh.version} as a peer; update dsh-tui-src and llm-agents together"
+      "dsh.nix: dsh-TUI ${tuiVersion} does not list dsh ${dsh.version} as a peer; update dsh-tui-src and llm-agents-dsh together"
     [
       dsh
       dshTui
