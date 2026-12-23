@@ -1,0 +1,10 @@
+# Allowlist: only notes and our own scripts are trackable. Ford firmware, the
+# Ghidra project (it embeds the firmware bytes) and decompiled code stay local.
+/*
+!/.gitignore
+!/*.md
+!/scripts/
+/scripts/*
+!/scripts/*.py
+!/scripts/*.java
+!/scripts/*.sh
