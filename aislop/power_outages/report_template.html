@@ -223,6 +223,22 @@ summary { cursor: pointer; color: var(--ink-2); padding-block: 6px; }
 summary:focus-visible { outline: 2px solid var(--pse); outline-offset: 2px; }
 details .table-wrap { margin-top: 10px; max-height: 360px; overflow: auto; }
 
+/* lost vs restored */
+.flow-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 16px; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 5px; background: var(--panel); overflow: hidden; width: fit-content; }
+.seg button { all: unset; white-space: nowrap; cursor: pointer; padding: 5px 12px; font: 12px var(--mono); color: var(--ink-2); }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg button:focus-visible { outline: 2px solid var(--pse); outline-offset: -2px; }
+@media (pointer: coarse) { .seg button { padding: 11px 13px; } }
+.legend i.box { width: 10px; height: 10px; border-radius: 2px; }
+.legend i.net { width: 12px; height: 3px; background: var(--ink); }
+.flow-table { max-height: 262px; overflow: auto; }
+.flow-table thead th { position: sticky; top: 0; background: var(--bg); }
+.flow-table th, .flow-table td { white-space: nowrap; }
+.flow-table td:last-child, .flow-table th:last-child { padding-right: 4px; }
+.flow-table .delta { font-size: 12px; }
+
 /* outage table */
 .filters { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: end; }
 .filters label { display: grid; gap: 2px; font-size: 11.5px; color: var(--ink-3); }
@@ -325,6 +341,10 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
   .panel .stats dt { font-size: 11px; white-space: nowrap; }
   .providers { gap: 8px; }
   .panel { padding: 8px 10px 10px; }
+  .flow-table th, .flow-table td { padding-right: 6px; }
+  .flow-table table { font-size: 12px; }
+  .flow-table .delta { font-size: 11px; }
+  .flow-table th { font-size: 10px; }
   .panel .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
 
   /* filters: search and state stay visible, the rest fold away */
@@ -364,6 +384,11 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
   .node span + span { grid-column: 1 / -1; }
   .arrow { display: flex; align-items: center; gap: 6px; padding: 1px 0 1px 12px; }
   .arrow i { font-size: 14px; transform: rotate(90deg); }
+}
+@media (max-width: 350px) {
+  .flow-table table { font-size: 11px; }
+  .flow-table .delta { font-size: 10px; }
+  .flow-table th, .flow-table td { padding-right: 4px; }
 }
 </style>
 
@@ -427,6 +452,23 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
     <p class="map-hint" id="map-hint"></p>
   </section>
   </div>
+
+  <section>
+    <div class="section-head">
+      <h2>Power lost vs restored</h2>
+      <p class="muted">Net is customers who lost power minus customers restored: + means more people out, − means fewer. The percentage is against how many were out when the period began.</p>
+    </div>
+    <div class="flow-bar">
+      <div class="seg" id="flow-size" role="group" aria-label="Length of each time period"></div>
+      <div class="legend">
+        <span><i class="box" style="background: var(--critical)"></i>Lost power</span>
+        <span><i class="box" style="background: var(--good)"></i>Restored</span>
+        <span><i class="net"></i>Net</span>
+      </div>
+    </div>
+    <div class="split" id="flows"></div>
+    <p class="map-hint">Counted from the change in each utility's total at every feed update. Losses and repairs in the same update cancel out, so both can be undercounts. The net isn't affected.</p>
+  </section>
 
   <section>
     <div class="section-head">
@@ -602,15 +644,17 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
     const p = 10 ** Math.floor(Math.log10(v || 1));
     return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((m) => m * p).find((m) => m >= v);
   }
+  // seconds to add to unix time to get Pacific wall-clock time
+  function pacificOffset(t) {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "shortOffset" }).formatToParts(new Date(t * 1000));
+    const m = (parts.find((x) => x.type === "timeZoneName")?.value || "GMT-8").match(/GMT([+-]\d+)/);
+    return (m ? +m[1] : -8) * 3600;
+  }
   // hour ticks aligned to Pacific wall-clock hours
   function timeTicks(t0, t1, maxTicks) {
     const span = (t1 - t0) / 3600;
     const step = [1, 2, 3, 4, 6, 12, 24, 48].find((s) => span / s <= maxTicks) || 96;
-    const offset = (() => {
-      const parts = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "shortOffset" }).formatToParts(new Date(t0 * 1000));
-      const m = (parts.find((x) => x.type === "timeZoneName")?.value || "GMT-8").match(/GMT([+-]\d+)/);
-      return (m ? +m[1] : -8) * 3600;
-    })();
+    const offset = pacificOffset(t0);
     const ticks = [];
     let t = Math.ceil((t0 + offset) / (step * 3600)) * step * 3600 - offset;
     for (; t <= t1; t += step * 3600) ticks.push(t);
@@ -1176,6 +1220,163 @@ footer { color: var(--ink-3); font-size: 11.5px; border-top: 1px solid var(--rul
 
   map.resize();
   onResize(map.resize);
+
+  /* power lost vs restored per period. Works from the change in the total at each update, not
+     per outage: utilities often swap outage IDs, which would count the same people both ways. */
+  function flowBuckets(p, hours) {
+    const len = hours * 3600, off = pacificOffset(p.first.t), end = p.now.t;
+    const out = [];
+    let i = 1, total = p.first.customers;
+    for (let t = Math.floor((p.first.t + off) / len) * len - off; t <= end; t += len) {
+      const b = { t0: Math.max(t, p.first.t), t1: Math.min(t + len, end), edge: t, live: t + len > end, start: total, lost: 0, back: 0 };
+      for (; i < p.series.length && p.series[i][0] < t + len; i++) {
+        const d = p.series[i][1] - total;
+        if (d > 0) b.lost += d; else b.back -= d;
+        total += d;
+      }
+      b.net = b.lost - b.back;
+      b.pct = b.start ? b.net / b.start * 100 : null;
+      out.push(b);
+    }
+    return out;
+  }
+  const signed = (n, text) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${text}`;
+  const fmtNet = (b) => signed(b.net, fmtN(Math.abs(b.net)));
+  const fmtPct = (b) => {
+    if (b.pct == null) return "–";
+    const a = Math.abs(b.pct);
+    return signed(b.net, `${a.toFixed(a < 0.095 && a > 0 ? 2 : a < 9.95 ? 1 : 0)}%`);
+  };
+  const netClass = (b) => b.net > 0 ? "delta up" : b.net < 0 ? "delta down" : "delta";
+  function flowLabel(b, hours) {
+    const from = new Date(b.t0 * 1000), day = df.format(from), late = b.t0 > b.edge;  // watching began mid-period
+    const start = late ? fmtT(b.t0).split(", ").pop() : tf.format(from);
+    if (hours === 24) return day + (b.live ? " so far" : late ? ` from ${start}` : "");
+    return `${day}, ${start} – ${b.live ? "now" : tf.format(new Date(b.t1 * 1000))}`;
+  }
+
+  function flowChart(host, p, state) {
+    function draw() {
+      host.replaceChildren();
+      const bs = state.of(p);
+      const W = Math.max(host.clientWidth, 240), H = 170, m = { t: 8, r: 8, b: 20, l: 40 };
+      const up = Math.max(...bs.map((b) => b.lost)), down = Math.max(...bs.map((b) => b.back));
+      const step = niceMax(Math.max(up + down, 4) / 4);
+      const hi = Math.ceil(up / step) * step, lo = -Math.ceil(down / step) * step;
+      const t0 = bs[0].edge, t1 = bs[bs.length - 1].edge + state.hours * 3600;
+      const x = (t) => m.l + (t - t0) / (t1 - t0) * (W - m.l - m.r);
+      const y = (v) => m.t + (hi - v) / (hi - lo || 1) * (H - m.t - m.b);
+      const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, tabindex: "0", role: "img",
+        "aria-label": `${p.name}: customers who lost power and customers restored per period. The table below has every value.` });
+      const grid = svgEl("g", { class: "grid axis" });
+      for (let v = lo; v <= hi + step / 2; v += step) {
+        const line = svgEl("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), "stroke-width": 1 });
+        if (Math.abs(v) < step / 2) line.style.stroke = "var(--ink-3)";
+        const lab = svgEl("text", { x: m.l - 5, y: y(v) + 3.5, "text-anchor": "end" });
+        lab.textContent = Math.abs(v) < step / 2 ? "0" : signed(v, fmtK(Math.abs(v)));
+        grid.append(line, lab);
+      }
+      const ticks = timeTicks(t0, t1 - 1, Math.max(3, Math.floor(W / 85)));
+      ticks.forEach((t, i) => {
+        const midnight = (t + pacificOffset(t)) % 86400 === 0;
+        const text = midnight ? df.format(new Date(t * 1000)) : tickLabel(t, i, ticks);
+        const X = x(t), half = text.length * 3.2;  // 10.5px mono
+        const lab = svgEl("text", { x: X, y: H - 4, "text-anchor": X + half > W ? "end" : X - half < m.l ? "start" : "middle" });
+        lab.textContent = text;
+        grid.append(lab);
+      });
+      const slot = x(t0 + state.hours * 3600) - x(t0), w = Math.max(1, Math.min(slot - 2, 34));
+      const shade = svgEl("rect", { y: m.t, height: H - m.t - m.b, width: slot, fill: "var(--grid)", visibility: "hidden" });
+      svg.append(shade, grid);
+      // square at zero, rounded at the far end
+      const bar = (X, v, fill) => {
+        const h = Math.abs(y(v) - y(0)), r = Math.min(3, w / 2, h), s = v > 0 ? -1 : 1;
+        svg.append(svgEl("path", { fill, d: `M${X},${y(0)}v${s * (h - r)}q0,${s * r} ${r},${s * r}h${w - 2 * r}q${r},0 ${r},${-s * r}v${-s * (h - r)}z` }));
+      };
+      for (const b of bs) {
+        const X = x(b.edge) + (slot - w) / 2;
+        if (b.lost) bar(X, b.lost, "var(--critical)");
+        if (b.back) bar(X, -b.back, "var(--good)");
+        const over = Math.min(2, (slot - w) / 2);
+        svg.append(svgEl("rect", { x: X - over, y: y(b.net) - 2.5, width: w + 2 * over, height: 5, fill: "var(--bg)" }),
+          svgEl("rect", { x: X - over, y: y(b.net) - 1.5, width: w + 2 * over, height: 3, fill: "var(--ink)" }));
+      }
+      const tip = el("div", { class: "tip", hidden: "" });
+      host.append(svg, tip);
+      let cur = null;
+      function show(i) {
+        cur = Math.min(Math.max(i, 0), bs.length - 1);
+        const b = bs[cur], X = x(b.edge);
+        shade.setAttribute("x", X); shade.setAttribute("visibility", "visible");
+        tip.replaceChildren(el("div", { class: "t" }, flowLabel(b, state.hours)));
+        for (const [c, v, name] of [["--critical", fmtN(b.lost), "lost power"], ["--good", fmtN(b.back), "restored"], ["--ink", `${fmtNet(b)} (${fmtPct(b)})`, "net"]]) {
+          const row = el("div", { class: "row" }), key = el("i");
+          key.style.background = `var(${c})`;
+          row.append(key, el("b", {}, v), el("span", {}, name));
+          tip.append(row);
+        }
+        tip.hidden = false;
+        const right = X + slot + 8, left = X - tip.offsetWidth - 8;
+        tip.style.top = "4px";
+        tip.style.left = `${right + tip.offsetWidth <= host.clientWidth ? right : Math.max(0, left)}px`;
+      }
+      function hide() { tip.hidden = true; cur = null; shade.setAttribute("visibility", "hidden"); }
+      const point = (ev) => {
+        const r = svg.getBoundingClientRect();
+        show(Math.floor(((ev.clientX - r.left) / r.width * W - m.l) / slot));
+      };
+      svg.addEventListener("pointermove", point);
+      svg.addEventListener("pointerdown", point);
+      svg.addEventListener("pointerleave", (ev) => { if (ev.pointerType !== "touch") hide(); });
+      svg.addEventListener("blur", hide);
+      svg.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+          ev.preventDefault();
+          const d = ev.key === "ArrowRight" ? 1 : -1;
+          show(cur == null ? (d > 0 ? 0 : bs.length - 1) : cur + d);
+        } else if (ev.key === "Escape") hide();
+      });
+    }
+    onResize(draw);
+    return draw;
+  }
+
+  (() => {
+    const state = { hours: 6, of: (p) => flowBuckets(p, state.hours) };
+    const size = document.getElementById("flow-size"), host = document.getElementById("flows");
+    const updates = P.map((p) => {
+      const box = el("div"), chart = el("div", { class: "chart" }), wrap = el("div", { class: "table-wrap flow-table", tabindex: "0", role: "region", "aria-label": `${p.name}: power lost and restored per period` });
+      const table = el("table"), tr = el("tr"), body = el("tbody");
+      tr.append(el("th", {}, "Period (PT)"), ...["Lost", "Restored", "Net", "Net %"].map((h) => el("th", { class: "n" }, h)));
+      table.append(head(tr), body); wrap.append(table);
+      box.append(el("h3", {}, p.name), chart, wrap);
+      host.append(box);
+      const draw = flowChart(chart, p, state);
+      return () => {
+        draw();
+        body.replaceChildren(...state.of(p).reverse().map((b) => {
+          const r = el("tr");
+          const net = el("td", { class: "n" }), pct = el("td", { class: "n" });
+          net.append(el("span", { class: netClass(b) }, fmtNet(b)));
+          pct.append(el("span", { class: netClass(b) }, fmtPct(b)));
+          r.append(el("td", {}, flowLabel(b, state.hours)), el("td", { class: "n" }, fmtN(b.lost)), el("td", { class: "n" }, fmtN(b.back)), net, pct);
+          return r;
+        }));
+        wrap.scrollTop = 0;
+      };
+    });
+    const buttons = [1, 3, 6, 12, 24].map((h) => {
+      const b = el("button", { type: "button" }, h === 24 ? "1 day" : `${h} h`);
+      b.addEventListener("click", () => { state.hours = h; sync(); });
+      size.append(b);
+      return [h, b];
+    });
+    function sync() {
+      buttons.forEach(([h, b]) => b.setAttribute("aria-pressed", h === state.hours));
+      updates.forEach((f) => f());
+    }
+    sync();
+  })();
 
   /* bar lists */
   function barList(title, p, rows, valueOf, labelOf) {

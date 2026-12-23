@@ -17,7 +17,10 @@ Each data dir holds `outages.sqlite` and `graphs/*.png`.
 - `graph.py [pse|scl ...] [--hours N]` – render PNGs
 - `report.py [--out FILE]` – fill `report_template.html` into a self-contained
   `report.html` (default `/mnt/data/erin/power_outages/report.html`) with
-  interactive SVG charts; it is also valid as a Claude Artifact page
+  interactive SVG charts; it is also valid as a Claude Artifact page.
+  "Power lost vs restored" sums the change in each utility's total per poll, not per
+  outage: PSE often swaps outage IDs within one poll, and counting by outage would call
+  the same customers both restored and newly out (379k vs 78k lost in the first 50 hours)
 - `streets.py [--measure]` – rebuild the street-level map files in
   `<data root>/streets/`: side roads and street names for every area that has had
   an outage, as about 110 square files, plus alleys, driveways and parking aisles in
