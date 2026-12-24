@@ -259,12 +259,10 @@ in
       {
         name = "bluefield2-trim";
         patch = null;
-        structuredExtraConfig =
-          lib.genAttrs cut (_: lib.mkForce lib.kernel.no)
-          // {
-            FWCTL = lib.kernel.module;
-            FWCTL_MLX5 = lib.kernel.module;
-          };
+        structuredExtraConfig = lib.genAttrs cut (_: lib.mkForce lib.kernel.no) // {
+          FWCTL = lib.kernel.module;
+          FWCTL_MLX5 = lib.kernel.module;
+        };
       }
     ];
 
