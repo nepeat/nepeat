@@ -47,10 +47,13 @@
       # Prebuilt claude-code / opencode / codex from numtide's llm-agents.nix.
       # Only hits because that input does NOT follow our nixpkgs -- see flake.nix.
       "https://cache.numtide.com"
+      # Lix main, warmed by the AFNix Hydra (best effort, x86_64-linux only).
+      "https://afnix-hydra.s3-bulk-web.afnix.fr/"
     ];
     trusted-public-keys = [
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
       "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
+      "afnix:oqt801y+IwJ09XRtNDQYCKb7zuCw9DQXQk8fDWPkwxM="
     ];
   };
 

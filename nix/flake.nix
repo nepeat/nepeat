@@ -5,14 +5,11 @@
     # Rolling nixpkgs after the Hydra channel promotion, including Darwin builds.
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
-    # lix
+    # Lix main, per https://wiki.lix.systems/books/contributing/page/running-lix-main.
+    # The flake itself ships the darwin/NixOS modules and overlay that used to live
+    # in lix-project/nixos-module. Bump with `nix flake update lix`.
     lix = {
-      url = "git+https://git@git.lix.systems/lix-project/lix";
-    };
-
-    lix-module = {
-      url = "git+https://git.lix.systems/lix-project/nixos-module";
-      inputs.lix.follows = "lix";
+      url = "https://git.lix.systems/lix-project/lix/archive/main.tar.gz";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -82,7 +79,7 @@
     self,
     darwin,
     nixpkgs,
-    lix-module,
+    lix,
     home-manager,
     nix-rosetta-builder,
     ...
@@ -105,12 +102,29 @@
         in
         (la.overlays.shared-nixpkgs pkgs pkgs).llm-agents);
 
-    # Configuration for `nixpkgs`
+    # Lix main is built from source on the Macs: the AFNix Hydra only builds it
+    # for x86_64-linux, so skip its test suites rather than sit through them.
+    # Darwin-only on purpose: overriding nixpkgs' stock lix elsewhere (the
+    # standalone home profiles) would change its hash and miss cache.nixos.org.
+    # Must run after lix.darwinModules.default's overlay, which it does because
+    # that module comes first in each darwin config's module list. The override
+    # goes inside Lix's scope because its overlay points nix, lix and
+    # nix-eval-jobs at final.__lixInternal.nix, and nix.package is pkgs.nix.
+    lixNoTests = final: prev: inputs.nixpkgs.lib.optionalAttrs (prev ? __lixInternal) {
+      __lixInternal = prev.__lixInternal.overrideScope (_: p: {
+        nix = p.nix.overrideAttrs {
+          doCheck = false;
+          doInstallCheck = false;
+        };
+      });
+    };
+
+    # Configuration for `nixpkgs` (darwin)
     nixpkgsConfig = {
       config = {
         allowUnfree = true;
       };
-      overlays = attrValues self.overlays;
+      overlays = attrValues self.overlays ++ [ lixNoTests ];
       # hostPlatform = "aarch64-darwin";
     };
   in
@@ -187,7 +201,7 @@
       newPersonal = darwinSystem {
         specialArgs = { inherit inputs llmAgents; isStandalone = false; };
         modules = [
-          lix-module.darwinModules.default
+          lix.darwinModules.default
           # Main `nix-darwin` config
           ./base/configuration.nix
           ./base/system-packages.nix
@@ -214,7 +228,7 @@
       personal = darwinSystem {
         specialArgs = { inherit inputs llmAgents; isStandalone = false; };
         modules = [
-          lix-module.darwinModules.default
+          lix.darwinModules.default
           # Main `nix-darwin` config
           ./base/configuration.nix
           ./base/system-packages.nix
@@ -259,15 +273,6 @@
     };
 
     overlays = {
-        # Lix is built from source by lix-module; skip its test suites so a
-        # rebuild doesn't sit through them.
-        lix-no-tests = final: prev: {
-          lix = prev.lix.overrideAttrs {
-            doCheck = false;
-            doInstallCheck = false;
-          };
-        };
-
         openviking = final: prev: {
           openviking = final.callPackage ./package/openviking.nix {
             src = inputs.openviking-src;
