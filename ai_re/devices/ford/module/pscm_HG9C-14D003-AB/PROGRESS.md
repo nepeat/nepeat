@@ -74,7 +74,7 @@ Severity 2 blocks lane keep only; severity 3 blocks everything this function con
 | `7b5e` probably yaw rate | CAN `0x077`, writer `0x545f8` | only invalid/missing (`0x7fff`) reaches +/-30000 | 2 |
 | `7cd6` angle validity | writer `0x52d2c` | angle tracker not ready or faulted | 2 |
 | `7cda` speed validity | writer `0x5d638` | every speed source invalid | 3 |
-| `7c1c` yaw stability index, % ([source](../ford-fusion-2018-abs/PROGRESS.md)) | CAN `0x4B0` from the ABS, 9-bit minus 256, writer `0x55592` | >= 80 (clears < 30) or <= -80 (clears > -30); `0x7fff` on timeout | 3 |
+| `7c1c` yaw stability index, % ([source](../abs_HG9C-2D053-AH/PROGRESS.md)) | CAN `0x4B0` from the ABS, 9-bit minus 256, writer `0x55592` | >= 80 (clears < 30) or <= -80 (clears > -30); `0x7fff` on timeout | 3 |
 | `7b5c` speed | | out of range | 3 |
 | `811c` torque | | beyond +/-0x6400 | 3 |
 | `7cd1`, `7cc3`, `7cd8` | | > 1, != 0, != 5 (system state) | 3 |

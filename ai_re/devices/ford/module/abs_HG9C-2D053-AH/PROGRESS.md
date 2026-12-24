@@ -1,6 +1,6 @@
 # Ford Fusion Energi 2018: brake module (ABS)
 
-Companion to [the power steering module](../ford-fusion-2018-pscm/PROGRESS.md).
+Companion to [the power steering module](../pscm_HG9C-14D003-AB/PROGRESS.md).
 Reason to look: the ABS sends CAN `0x4B0`, which can block lane keep.
 
 ## Status

@@ -1,6 +1,6 @@
 """List functions in the BCM decompile that mention each token: xref.py token..."""
-import sys,re
-t=open('analysis/bcm/all.c').read().split('\n=== ')[1:]
+import sys,re,os
+t=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../analysis/all.c')).read().split('\n=== ')[1:]
 for q in sys.argv[1:]:
     hits=[]
     for f in t:

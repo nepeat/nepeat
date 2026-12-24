@@ -1,0 +1,17 @@
+# Allowlist: only notes and our own scripts are trackable. Ford firmware,
+# Ghidra projects (they embed it) and decompiled code stay local.
+/*
+!/.gitignore
+!/fusion_2018/
+/fusion_2018/*
+!/fusion_2018/*.md
+!/module/
+/module/*
+!/module/*/
+/module/*/*
+!/module/*/*.md
+!/module/*/scripts/
+/module/*/scripts/*
+!/module/*/scripts/*.py
+!/module/*/scripts/*.java
+!/module/*/scripts/*.sh
