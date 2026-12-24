@@ -27,3 +27,7 @@ devices/**/ghidra/
 *.lock~
 # just drvpaths snapshots
 .drvpaths/
+
+# Private device work — proprietary firmware, dumps, credentials, and RE
+# artifacts live under private/devices/ and must never be committed publicly.
+/private/
