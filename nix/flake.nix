@@ -276,6 +276,10 @@
       pkgs = import nixpkgs { system = "x86_64-linux"; };
     };
 
+    checks.aarch64-linux.imds = import ./tests/imds.nix {
+      pkgs = import nixpkgs { system = "aarch64-linux"; };
+    };
+
     overlays = {
         openviking = final: prev: {
           openviking = final.callPackage ./package/openviking.nix {
