@@ -50,7 +50,7 @@ Ubuntu is (a BFB pushed with `bfctl boot`), then updated with
      systemd-boot, `efibootmgr` entry, write the RShim log milestones
      ("DPU is ready") so `bfctl` sees the end, reboot.
 5. **Config knobs** (where bf.cfg sat): plain NixOS options. Users/ssh keys,
-   `hvc0` getty, OOB DHCP, hostname. The test password `bluefield42069!` here too.
+   `hvc0` getty, OOB DHCP, hostname. The test password `bflabtest_42069_donotuse` here too.
 
 ## secure boot (pick one, decide before step 4)
 

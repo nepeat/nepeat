@@ -97,16 +97,16 @@ BFBs for BF2 come from NVIDIA, e.g.
 (check it against the `.sha256sum` next to it). see [docs/flashing.md](docs/flashing.md).
 
 test setup, deliberately not secret: our bf.cfg sets the `ubuntu` user's
-password to **`bluefield42069!`** (`ubuntu_PASSWORD` takes an `openssl passwd -1` hash).
+password to **`bflabtest_42069_donotuse`** (`ubuntu_PASSWORD` takes an `openssl passwd -1` hash).
 change it before the card sees a real network. without a bf.cfg the login is
 `ubuntu`/`ubuntu` and a new password is forced at first login. root stays locked
 either way: log in as `ubuntu` and use sudo.
 
 ```sh
-printf "ubuntu_PASSWORD='%s'\nWITH_NIC_FW_UPDATE=yes\n" "$(openssl passwd -1 'bluefield42069!')" > build/bfb/bf.cfg
+printf "ubuntu_PASSWORD='%s'\nWITH_NIC_FW_UPDATE=yes\n" "$(openssl passwd -1 'bflabtest_42069_donotuse')" > build/bfb/bf.cfg
 ```
 
-the UEFI setup password on the test card is `bluefield420`.
+the test card's UEFI setup password is the same one.
 
 ### slow boot? turn Redfish off
 
