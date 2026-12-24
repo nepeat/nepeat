@@ -96,9 +96,11 @@ the card turns out not to support a shared FDB.
   stays disconnected.
 - A bond the kernel refuses leaves the Mac on the management port. The journal says
   so; set `uplinkPorts = [ "p0" ]`.
-- Kernel options: `MLX5_BRIDGE`, `BONDING`, `VETH`, `DUMMY`, `NET_SCH_INGRESS`,
-  `NET_CLS_FLOWER`, `NET_CLS_U32`, `NET_CLS_MATCHALL`, `NET_ACT_GACT`,
-  `NET_ACT_MIRRED`, `NET_ACT_SKBMOD`, `NET_ACT_PEDIT`.
+- Kernel options: `MLX5_BRIDGE`, `MLX5_CLS_ACT`, `NET_TC_SKB_EXT`, `BONDING`, `VETH`,
+  `DUMMY`, `NET_SCH_INGRESS`, `NET_CLS_FLOWER`, `NET_CLS_U32`, `NET_CLS_MATCHALL`,
+  `NET_ACT_GACT`, `NET_ACT_MIRRED`, `NET_ACT_SKBMOD`, `NET_ACT_PEDIT`.
+- `MLX5_CLS_ACT` depends on `NET_TC_SKB_EXT`. Without them mlx5 has no tc offload and
+  refuses the `trap` rules, so the gateway carries no traffic at all.
 
 ## Where the speed limit is
 
@@ -141,6 +143,12 @@ show that the counters catch both.
   storm control on the switch if it has it.
 
 ### Before enabling
+
+- Check the running kernel. Each of these must be `=y`; stop here if one is not:
+
+  ```sh
+  zcat /proc/config.gz | grep -E 'CONFIG_(NET_TC_SKB_EXT|MLX5_CLS_ACT|MLX5_BRIDGE)='
+  ```
 
 - Take the Mac's interfaces down before the card boots with this module. Changing
   the eswitch mode while a Mac driver was up has faulted it.
