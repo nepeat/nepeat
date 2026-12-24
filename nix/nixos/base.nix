@@ -130,6 +130,7 @@
   home-manager.useUserPackages = true;
 
   imports = [
+    ./module/doca.nix
     ./module/remote-builders.nix
     ./module/remote-builder-host.nix
     ./module/kexec-reboot.nix

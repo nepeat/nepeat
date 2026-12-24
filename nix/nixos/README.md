@@ -19,6 +19,7 @@ nixos/
   base.nix                    shared by both
   module/
     agent-secrets.nix         vault-rendered opencode / openviking secrets
+    doca.nix                  `programs.doca`: NVIDIA DOCA for the BlueField-2 (unfree, off by default)
     erin.nix                  erin@ + the shared home-manager config
     glances-tty.nix           glances pinned to a VT, switched to at boot
     impermanence.nix          /persist bind mounts + zroot rollback in stage 1

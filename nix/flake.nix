@@ -270,7 +270,23 @@
       (system: {
         openviking = (import nixpkgs { inherit system; config.allowUnfree = true; })
           .callPackage ./package/openviking.nix { src = inputs.openviking-src; };
-      });
+      }
+      # NVIDIA DOCA for the BlueField-2's Arm cores (unfree, aarch64-linux only).
+      // optionalAttrs (system == "aarch64-linux") (
+        let
+          doca = (import nixpkgs { inherit system; config.allowUnfree = true; })
+            .callPackage ./package/doca { };
+        in
+        {
+          doca-sdk = doca.sdk;
+          doca-dpdk-bridge = doca.dpdk-bridge;
+          doca-tools = doca.tools;
+          doca-flow-tune = doca.flow-tune;
+          doca-mft = doca.mft;
+        }
+      ));
+
+    checks.aarch64-linux.doca = import ./tests/doca.nix { inherit nixpkgs; };
 
     checks.x86_64-linux.zfs-linux-7-3 = import ./tests/zfs-linux-7.3.nix {
       pkgs = import nixpkgs { system = "x86_64-linux"; };
