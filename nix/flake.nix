@@ -300,6 +300,14 @@
     checks.aarch64-linux.imds = import ./tests/imds.nix {
       pkgs = import nixpkgs { system = "aarch64-linux"; };
     };
+    checks.aarch64-linux.bf2-gateway-passthrough = import ./tests/bf2-gateway.nix {
+      pkgs = import nixpkgs { system = "aarch64-linux"; };
+      mode = "passthrough";
+    };
+    checks.aarch64-linux.bf2-gateway-routed = import ./tests/bf2-gateway.nix {
+      pkgs = import nixpkgs { system = "aarch64-linux"; };
+      mode = "routed";
+    };
 
     overlays = {
         openviking = final: prev: {
