@@ -202,7 +202,7 @@
 
     # nix-darwin
     darwinConfigurations = rec {
-      newPersonal = darwinSystem {
+      m4_air = darwinSystem {
         specialArgs = { inherit inputs llmAgents; isStandalone = false; };
         modules = [
           lix.darwinModules.default
@@ -225,7 +225,7 @@
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
             home-manager.users.nepeat = import ./base/home.nix;
-            environment.etc."machine_name".text = "newPersonal";
+            environment.etc."machine_name".text = "m4_air";
           }
         ];
       };
