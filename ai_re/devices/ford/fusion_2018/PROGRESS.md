@@ -64,6 +64,9 @@ Powertrain computer memory read, `0x23`, default session, parked in ready-to-dri
 
 So the service exists in the default session and seems to take 4-byte addresses, but refused this one.
 Not known: whether any address is allowed, or whether others need an unlock. No fault codes are stored.
+Stopped here on 2026-12-23. Next: up to six 4-byte reads at the chip's working memory and program flash,
+**not sent yet**. First confirm the chip (Infineon TC1767 is a guess from related cars) and take the addresses
+from its manual, staying out of the peripheral registers, where a read can change state.
 Its settings blocks `DE00` to `DE02` are readable; whether they cover adaptive cruise is not known.
 
 OBDLink MX+ on macOS: open `/dev/cu.OBDLink*` once and keep it open. The Mac drops the link about
