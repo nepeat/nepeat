@@ -23,6 +23,7 @@ nixos/
     glances-tty.nix           glances pinned to a VT, switched to at boot
     impermanence.nix          /persist bind mounts + zroot rollback in stage 1
     nvidia.nix                cuda + open kernel module
+    imds.nix                  EC2 metadata simulator for machines behind the host (package/imds)
     iscsi-ibft.nix            attach the root LUN from iBFT (stage-1 systemd unit)
     iscsi-xfs.nix             disko: ESP + XFS root on that LUN
     kexec-reboot.nix          `kexec_reboot`: kexec into the system profile, skipping firmware
