@@ -287,6 +287,11 @@
       ));
 
     checks.aarch64-linux.doca = import ./tests/doca.nix { inherit nixpkgs; };
+    checks.aarch64-linux.doca-ofed = import ./tests/doca-ofed.nix { inherit (self.nixosConfigurations) bf2; };
+    checks.aarch64-linux.doca-ofed-vm = import ./tests/doca-ofed-vm.nix {
+      inherit nixpkgs;
+      inherit (self.nixosConfigurations.bf2.config.boot) kernelPackages;
+    };
 
     checks.x86_64-linux.zfs-linux-7-3 = import ./tests/zfs-linux-7.3.nix {
       pkgs = import nixpkgs { system = "x86_64-linux"; };
