@@ -270,14 +270,18 @@ traffic.
 - `bfctl net --ping N` runs the same path without the utun or root.
 - `SIGUSR1` makes `bfctl net` start the rebuilt binary in place with the same
   utun: no root, ssh sessions survive. (a DEXT swap is survived as well.)
-- **throughput, and why it stops there:** Mac to card 140 Mbit/s TCP, 155 with
-  four streams, 165 UDP. card to Mac 25 Mbit/s, and that is the bus: the Mac has
-  to *read* each 8-byte word, a read takes 2.1 to 2.4 us, and issuing 2, 4 or 8 at
-  once doesn't help (`bfctl bench --threads`), so 30 Mbit/s is the ceiling.
-  writes cost 0.24 us, about 270 Mbit/s in theory; what limits us before that is
-  on the card's side or in the hand-off, not identified further. more than this
-  needs DMA, i.e. the fiber driver below.
-- both ways at once the Mac's side gets only 6 to 11 Mbit/s next to 22 to 24.
+- **throughput, and why it stops there:** Mac to card 270 Mbit/s TCP, 281 UDP.
+  that is the bus: one posted write per 8-byte word, 0.22 us each, and the Arm
+  empties the FIFO faster than that. card to Mac 25 Mbit/s, the bus again: the Mac
+  has to *read* each word, a read takes 2.1 to 2.4 us, and issuing 2, 4 or 8 at once
+  doesn't help (`bfctl bench --threads`), so 30 Mbit/s is the ceiling. more than
+  this needs DMA, i.e. the fiber driver below.
+- **both ways at once:** 53 to the card next to 20 from it. together they fill the
+  bus; reads take about 80 % of its time.
+- **the utun queue:** a utun holds one packet for its reader unless
+  `UTUN_OPT_MAX_PENDING_PACKETS` says otherwise. with the default, `bfctl net` got
+  one packet per turn of its loop: 140 Mbit/s alone, and under 1 Mbit/s next to a
+  receive stream, where a turn takes 4 ms. it now asks for a full NetWrite batch.
 - a console client that stops reading still holds back the shared FIFO, and the
   network with it.
 - not done: waking the reader (it polls at 1 ms while busy, 10 ms idle), NAT for
