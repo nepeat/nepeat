@@ -20,7 +20,10 @@ let
   '';
 in
 {
-  imports = [ ./tools.nix ];
+  imports = [
+    ./kernel-trim.nix
+    ./tools.nix
+  ];
 
   # Plain priority: base.nix sets an mkDefault x86_64-linux.
   nixpkgs.hostPlatform = "aarch64-linux";
@@ -43,6 +46,7 @@ in
         GPIO_MLXBF2 = module; # also the OOB PHY's interrupt: mlxbf_gige defers without it
         POWER_MLXBF = module; # reset and low-power requests, needs GPIO_MLXBF2
         EDAC_BLUEFIELD = module;
+        NET_TC_SKB_EXT = yes; # MLX5_CLS_ACT, tc offload on the ConnectX, depends on it
       };
     }
   ];

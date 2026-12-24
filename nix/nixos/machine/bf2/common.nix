@@ -6,6 +6,8 @@
 
   imports = [ ../../module/bf2 ];
 
+  hardware.bluefield2.trimKernel = true;
+
   # oob_net0 (the RJ45) is the management port; tmfifo_net0 is the fallback that
   # needs no cable. Neither holds up boot.
   #
