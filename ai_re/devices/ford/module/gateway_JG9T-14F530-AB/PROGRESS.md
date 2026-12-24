@@ -4,7 +4,7 @@ CAN gateway, address `0x716`, with its calibration `JG9T-14F535-AB`. From the
 [2018 Fusion Energi](../../fusion_2018/PROGRESS.md).
 
 ## Status
-- **Offline static analysis only.** No car, module or CAN adapter was touched.
+- Static analysis, plus listening and part number reads on the car (2026-12-23). The car runs this part number.
 - Routing table decoded with `scripts/gw_routes.py`. `0x186` sent on network 0 reaches the
   brakes directly and is copied to network 1. On networks 1, 2 or 3 the gateway does not
   listen for it, so it goes nowhere else.
@@ -62,8 +62,8 @@ Read from the table. "Read" means the gateway also uses the content itself.
 - `DE00`-`DE0D`: meaning not worked out.
 - Diagnostic requests (`0x7DF`, `0x700`-`0x7FF`) are repeated by `0x27840` depending on the tester
   network and a state per network. Default table `0x38E90` is 2, 2, 0, 0 (2 = no requests), so
-  requests from network 0 do not reach network 1 unless opened. Which network the OBD port is
-  on is not known.
+  requests from network 0 do not reach network 1 unless opened. The OBD port has
+  both: pins 6/14 are network 1, pins 3/11 are network 0, each at 500 kbit/s (listened on the car).
 
 ## Not shown by this file
 Whether the ABS or the powertrain computer would act on `0x186` in this car. It was

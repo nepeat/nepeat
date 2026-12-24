@@ -4,18 +4,22 @@ The car as a whole. Each module has its own folder in [`../module/`](../module/)
 module and Ford part number, so it can be reused for another Ford with the same part.
 
 ## Status
-- **Offline static analysis only.** No car, module or CAN adapter was touched.
+- Static analysis, plus a first parked session on the car (2026-12-23): listening, plain reads, one honk.
+- **OBD port:** pins 6/14 are gateway network 1 (powertrain, body), pins 3/11 are network 0 (brakes,
+  steering, gateway diagnostics), both 500 kbit/s. No 125 kbit/s traffic was seen on 3/11.
+- **Installed software matches our files** for gateway, bcm, abs, pscm, becm, charger, sapp, acm and epm.
 - Adaptive cruise braking and lane keep are in the firmware but switched off by settings:
   brakes `DE01` (`760-02`) byte 4 bits 7/6, steering `DE00` (`730-01`) byte 4. Whether
   changing them is enough is not known.
 - Networks and message routes: see the [gateway](../module/gateway_JG9T-14F530-AB/PROGRESS.md).
-- Horn: two untested ways, see [horn.md](../module/bcm_HU5T-14C184-AAK/horn.md).
+- Horn: the diagnostic command works, the `0x446` message is untested, see [horn.md](../module/bcm_HU5T-14C184-AAK/horn.md).
 - All modules swept for CAN messages, readable IDs, settings, routines and flashing. Local only:
   notes in `analysis/atlas/<module>/notes.md`, joined tables in `analysis/atlas/merged/`.
 - Not available from Ford: powertrain computer, steering column, cluster and radio files.
 
 ## Modules
-The files are Ford updates; whether they match what is installed has not been checked.
+The files are Ford updates. Nine match what is installed (see Status); the shifter, doors, seat,
+modem, `dacmc` and `rfr` did not answer or were not asked on the right network, so are unchecked.
 Firmware is in each module's `firmware/`, git-ignored. All file and block checksums pass.
 
 | module | part | what (from the file unless noted) | address |
@@ -37,7 +41,27 @@ Firmware is in each module's `firmware/`, git-ignored. All file and block checks
 | [rfr](../module/rfr_GD9T-14G090-AB/PROGRESS.md) | `GD9T-14G090-AB` | "FO00RF_AP", Delphi, not identified; tables read only | `0x751` |
 | [dsm](../module/dsm_HU5T-14C030-AD/PROGRESS.md) | `HU5T-14C030-AD` | "Hella MSM/CCSM", "DSM", probably driver seat; tables read only | `0x744` |
 
+## Read from the car
+Software (`F188`) and hardware (`F113`) part numbers for modules with no file here:
+
+| address | software | hardware | pins |
+| --- | --- | --- | --- |
+| `0x7E0` powertrain computer | `JS7A-14C204-ANE` | `HS7A-12A650-TB` | 6/14 |
+| `0x7E6` | `JG98-14G069-CC` | `HG98-7P120-JA` | 6/14 |
+| `0x7D0` | `GB5T-14G374-CD` | `JS7T-14G371-CDC` | 6/14 |
+| `0x7C7` | `DG9H-14D491-AB` | `DG9H-19F611-AB` | 6/14 |
+| `0x737` | `HD9T-14C028-AC` | `HS7T-14B321-AF` | 3/11 |
+
+Confirmed fault codes: only `B124D:02` and `B1182:00` (tyre pressure sensors) in the body module.
+
+OBDLink MX+ on macOS: open `/dev/cu.OBDLink*` once and keep it open. The Mac drops the link about
+10 s after nothing uses it, and reopening the port hung until Bluetooth was reset. Unfiltered
+listening overflows the adapter's buffer, so an ID missing from a log proves little.
+Raw logs are in `logs/`, scripts in `tools/`, both local only.
+
 ## Log
+- 2026-12-23: first session on the car. Port networks settled, part numbers read, horn command works.
+  Leaving the body module's extended session restarts it; see [horn.md](../module/bcm_HU5T-14C184-AAK/horn.md).
 - 2026-12-23: moved everything to `ford/`: this page for the car, one folder per module.
 - 2026-12-23: swept every module. Adaptive cruise braking and lane keep exist but are switched off
   by settings: brakes `DE01` byte 4 bits 7/6, steering `DE00` byte 4. Both rechecked in the code.

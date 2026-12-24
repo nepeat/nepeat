@@ -1,7 +1,12 @@
 # Horn over CAN (body control module, `0x726`)
 
-From `HU5T-14C184-AAK` only, by static analysis. **Nothing has been sent to a car.**
-The part number the car actually runs has not been checked against this file.
+From `HU5T-14C184-AAK`, by static analysis. The car runs this same part number (read 2026-12-23).
+
+**Route B works on the car, 2026-12-23: one honk heard by the owner, then 30 more accepted.** Parked, 0 km/h, from OBD
+pins 6/14. Replies: `50 03 00 32 01 F4`, then `6F 41 D3 03 00` for the honk. Route A is untested.
+
+**Never use route B while driving. Leaving the extended session restarts the body module**, see
+"Side effect". The cabin lights went off and came back on by themselves around this test.
 
 Two ways: a normal message (`0x446`, no diagnostics) and diagnostic commands.
 
@@ -63,6 +68,28 @@ Read only, no session change needed: `03 22 41 D2 00 00 00 00` horn button
 **`02` is honk and `01` is off**, the reverse of most outputs in this module.
 Any other value gets NRC `31`.
 
+## Side effect: the body module restarts
+From the code:
+- Going from the extended to the default session sets a pending state (`0x8fc34`, `0x8fdce`). The periodic
+  `0x8fb3e` then runs `0x8fa82`, which waits and calls `0xaab40`. That ends in `0xab7e2`, which writes mode
+  0 with the key pair to `0xC3FDC004`, the MPC56xx mode control register. Mode 0 is reset.
+- With the extended session open, speed above 5 (probably km/h) takes the same path (`0x8fb3e`).
+- Honk, horn off and return control (`0x85e5c`, `0x85dd0`) only change horn variables.
+
+Recorded on the car, second run: about 5 s after the last diagnostic message, every message from the
+body module (`0x041`, `0x242`, `0x3B6`, `0x3EB`) stopped for about 1 s while other modules kept sending, then
+came back. So an idle session ends in this restart. It fits the cabin lights blinking, which the owner
+saw after the first run. Outside lights could also drop out.
+
+Keep the session open with `3E 00` for a whole run, so there is one restart and not many.
+
+## How fast
+30 honks sent in one session, all accepted. The shortest spacing sent was about 0.42 to 0.48 s, which
+matches the script (200 ms on, 250 ms off). Not known by instrument: whether every one of those was a
+separate sound. The state in `41D3` lags the request by up to about 0.2 s and showed the fifth honk of the
+speed test starting late or not at all, so 0.45 s is at the limit; 0.6 s is the fastest spacing where
+the state showed a clean honk each time.
+
 ## Confirmed in the firmware
 - `41D3` is the horn relay. Its handler (`0x85e5c`) uses output slot `0x2e`; the
   test for fault code `9C5512` (B1C55:12, `0x9425a`) reads the fault flag of the same
@@ -86,19 +113,18 @@ Any other value gets NRC `31`.
   can also set off the alarm (`0xdd20c`). Unlock the car first. Whether this car has the option is not known.
 
 ## Inferred
-- Reply address, padding and positive reply `6F 41 D3 03 xx`: from the UDS standard.
-- That `0x726` gets through from the OBD port: see "Which network is the OBD port on".
+- Padding: from the UDS standard. The last reply byte is the horn state; it read `00` right after the honk.
 - Ignition on: usual practice. The module has to be awake.
 - `426B` looks like a second alarm horn, used only if configured.
 
 ## Which network is the OBD port on
-Not known, and both routes depend on it. The body module is on gateway network 1.
-- Port on network 1: both routes reach it directly.
-- Port on network 0: probably neither does. The gateway only takes `0x446` from network 3, and its
+**Pins 6/14 are network 1** (`0x24B`, `0x24C`, `0x3C7`, `0x43D` seen on the car), so the body module is
+reached directly. **Pins 3/11 are network 0** at 500 kbit/s (`0x3CC`, `0x41E` seen).
+From network 0 probably neither route works: the gateway only takes `0x446` from network 3, and its
   default table at `0x38E90` seems to block diagnostic requests from 0 to 1 (rule read
   from `0x27840`, not checked again here).
 
-Listen-only test on OBD pins 6/14, using IDs the gateway receives on one network and never forwards:
+The listen-only test used IDs the gateway receives on one network and never forwards:
 
 | seen | port is on |
 | --- | --- |
@@ -118,7 +144,8 @@ has no radar or camera to send it.
   no message or diagnostic write to it was found.
 
 ## Not checked
-- Anything on a car.
+- Route A on a car.
+- Whether route B can be used without the restart afterwards.
 
 ## Tools
 `scripts/bcm_rebuild.sh` unpacks, patches a copy for analysis and dumps the code; the
