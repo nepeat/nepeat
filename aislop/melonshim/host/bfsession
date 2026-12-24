@@ -1,0 +1,153 @@
+#!/bin/bash
+# bfsession: one supervised tmux session per BlueField console.
+#
+# The pane runs a loop, not bfctl itself: when 'bfctl console' exits (card
+# gone for good, a crash, Ctrl-] q) the loop starts it again, and one-off
+# commands (boot, reset, ...) are queued into the same pane so the console
+# log stays one continuous file. Nothing here kills the tmux session.
+#
+#   bfsession start            create the session (or revive a dead pane)
+#   bfsession adopt            turn an existing tmux session NAME into one
+#                              (respawns its pane; attached clients stay)
+#   bfsession attach           tmux attach to it
+#   bfsession run ARGS...      run 'bfctl ARGS' in the pane, then back to console
+#   bfsession status           what the pane is doing, last exits
+#   bfsession stop             end the loop after the current command
+#   bfsession log [N]          last N lines of the console log
+#   bfsession net              'sudo bfctl net' in its own tmux session net-NAME
+#                              (asks for your password there); again: attach
+#
+# Environment: BFSESSION (name, default bf2), BFCARD (index, default 0),
+# BFCTL (default build/bfctl), BFSTATE (default build/session/NAME).
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+self="$here/host/bfsession"
+BFCTL=${BFCTL:-$here/build/bfctl}
+NAME=${BFSESSION:-bf2}
+CARD=${BFCARD:-0}
+STATE=${BFSTATE:-$here/build/session/$NAME}
+LOG="$STATE/console.log"
+export BFCTL BFSESSION="$NAME" BFCARD="$CARD" BFSTATE="$STATE"
+
+die() { echo "bfsession: $*" >&2; exit 1; }
+stamp() { date '+%Y-%m-%d %H:%M:%S'; }
+have() { tmux has-session -t "$NAME" 2>/dev/null; }
+current() { cat "$STATE/current" 2>/dev/null || echo none; }
+pane_dead() { [ "$(tmux display-message -p -t "$NAME" '#{pane_dead}' 2>/dev/null)" = 1 ]; }
+
+# Ask the running console to quit with its own escape (Ctrl-] q): it
+# releases the card cleanly. Never sent to anything but the console.
+nudge() { if [ "$(current)" = console ]; then tmux send-keys -t "$NAME" C-] q; fi; }
+
+loop() {
+  mkdir -p "$STATE"
+  local fast=0 rc t0 delay
+  trap 'echo none > "$STATE/current"' EXIT
+  # A stray Ctrl-C in the pane must not end the supervisor: with nobody
+  # draining the console, UEFI blocks on its full output FIFO and the card
+  # stops booting (seen: a week stuck before Linux). A handler (not '') so
+  # bfctl itself still gets the default SIGINT.
+  trap 'echo; echo "[bfsession: Ctrl-C ignored; use bfsession stop]"' INT
+  while :; do
+    if [ -f "$STATE/stop" ]; then
+      rm -f "$STATE/stop"
+      echo "[bfsession $(stamp): stopped; 'bfsession start' brings it back]"
+      exit 0
+    fi
+    if [ -f "$STATE/queue" ]; then
+      args=()
+      while IFS= read -r a; do args+=("$a"); done < "$STATE/queue"
+      rm -f "$STATE/queue"
+      echo "run ${args[*]}" > "$STATE/current"
+      echo "[bfsession $(stamp): bfctl ${args[*]}]"
+      set +e; "$BFCTL" "${args[@]}"; rc=$?; set -e
+      echo "$(stamp) rc=$rc bfctl ${args[*]}" >> "$STATE/exits"
+      echo "[bfsession $(stamp): bfctl ${args[*]} exited $rc; back to the console]"
+      continue
+    fi
+    echo console > "$STATE/current"
+    t0=$(date +%s)
+    set +e; "$BFCTL" console "$CARD"; rc=$?; set -e
+    echo "$(stamp) rc=$rc console" >> "$STATE/exits"
+    if [ -f "$STATE/queue" ] || [ -f "$STATE/stop" ]; then fast=0; continue; fi
+    # Crash-looping (no card, DEXT missing): back off up to 30 s.
+    if [ $(( $(date +%s) - t0 )) -lt 10 ]; then fast=$(( fast < 5 ? fast + 1 : 5 )); else fast=0; fi
+    delay=$(( fast ? 1 << fast : 1 )); [ $delay -gt 30 ] && delay=30
+    echo "[bfsession $(stamp): console exited $rc; restarting in ${delay}s]"
+    echo waiting > "$STATE/current"
+    sleep "$delay"
+  done
+}
+
+start() {
+  mkdir -p "$STATE"
+  rm -f "$STATE/stop"
+  if have; then
+    if pane_dead; then
+      tmux respawn-pane -t "$NAME" "$self _loop"
+      echo "bfsession: revived the dead pane in '$NAME'"
+    elif ! tmux display-message -p -t "$NAME" '#{pane_start_command}' | grep -q '_loop'; then
+      die "'$NAME' exists but isn't a bfsession pane: 'bfsession adopt' takes it over"
+    else
+      echo "bfsession: '$NAME' already running ($(current))"
+    fi
+  else
+    tmux new-session -d -s "$NAME" -x 200 -y 50 \
+      -e "BFCTL=$BFCTL" -e "BFSESSION=$NAME" -e "BFCARD=$CARD" -e "BFSTATE=$STATE" "$self _loop"
+    tmux set-option -w -t "$NAME" remain-on-exit on >/dev/null
+    tmux set-option -t "$NAME" history-limit 100000 >/dev/null
+    echo "bfsession: started '$NAME'; log $LOG"
+  fi
+  # pipe-pane -o toggles; only attach the logger when none is running.
+  [ "$(tmux display-message -p -t "$NAME" '#{pane_pipe}')" = 1 ] ||
+    tmux pipe-pane -t "$NAME" "cat >> '$LOG'"
+}
+
+case "${1:-}" in
+  _loop) loop ;;
+  start) start ;;
+  adopt)
+    have || die "no tmux session '$NAME' (use start)"
+    mkdir -p "$STATE"; rm -f "$STATE/stop" "$STATE/queue"
+    tmux pipe-pane -t "$NAME"   # close whatever logger was attached
+    tmux respawn-pane -k -t "$NAME" -e "BFCTL=$BFCTL" -e "BFSESSION=$NAME" -e "BFCARD=$CARD" \
+      -e "BFSTATE=$STATE" "$self _loop"
+    tmux set-option -w -t "$NAME" remain-on-exit on >/dev/null
+    tmux set-option -t "$NAME" history-limit 100000 >/dev/null
+    tmux pipe-pane -t "$NAME" "cat >> '$LOG'"
+    echo "bfsession: adopted '$NAME'; log $LOG"
+    ;;
+  attach) have || start; exec tmux attach -t "$NAME" ;;
+  run)
+    shift; [ $# -gt 0 ] || die "run needs bfctl arguments"
+    { have && ! pane_dead; } || die "'$NAME' is not running: bfsession start"
+    [ ! -f "$STATE/queue" ] || die "a command is already queued"
+    case "$(current)" in run*) die "busy: $(current)";; esac
+    for a in "$@"; do case "$a" in *$'\n'*) die "newline in an argument";; esac; done
+    printf '%s\n' "$@" > "$STATE/queue.tmp" && mv "$STATE/queue.tmp" "$STATE/queue"
+    nudge
+    echo "bfsession: queued 'bfctl $*' in '$NAME' (watch: bfsession attach)"
+    ;;
+  status)
+    have || { echo "$NAME: no tmux session"; exit 1; }
+    if pane_dead; then echo "$NAME: pane DEAD (bfsession start revives it)"; else echo "$NAME: $(current)"; fi
+    [ ! -f "$STATE/queue" ] || echo "queued: $(tr '\n' ' ' < "$STATE/queue")"
+    [ ! -f "$STATE/exits" ] || { echo "last exits:"; tail -5 "$STATE/exits"; }
+    echo "log: $LOG"
+    ;;
+  net)
+    n="net-$NAME"
+    if ! tmux has-session -t "=$n" 2>/dev/null; then
+      tmux new-session -d -s "$n" -x 160 -y 40 "sudo '$BFCTL' net '$CARD'"
+      tmux set-option -w -t "$n" remain-on-exit on >/dev/null
+    elif [ "$(tmux display-message -p -t "$n" '#{pane_dead}')" = 1 ]; then
+      tmux respawn-pane -t "$n" "sudo '$BFCTL' net '$CARD'"
+    fi
+    if [ -t 0 ] && [ -z "${TMUX:-}" ]; then exec tmux attach -t "$n"; fi
+    echo "bfsession: '$n' is up; tmux attach -t $n (type your password there if it asks)"
+    ;;
+  stop) mkdir -p "$STATE"; touch "$STATE/stop"; nudge; echo "bfsession: '$NAME' will stop after $(current)" ;;
+  log) tail -n "${2:-50}" "$LOG" ;;
+  *) sed -n '2,19p' "$self" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

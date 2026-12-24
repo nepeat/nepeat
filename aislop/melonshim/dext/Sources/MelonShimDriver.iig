@@ -1,0 +1,66 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * MelonShimDriver: one instance per BlueField-2 RShim PCIe function
+ * (15b3:c2d3). Owns BAR0 access and runs the portable core on a timer.
+ * Register access never leaves this process; clients get console bytes
+ * and status, not MMIO. Lifecycle borrowed from MelonDMA's MlxPCIDriver
+ * (Apache-2.0): Start/SUPERDISPATCH, Open, timer on the Default queue,
+ * Cancel-with-completion teardown.
+ */
+#ifndef MELONSHIM_DRIVER_IIG
+#define MELONSHIM_DRIVER_IIG
+
+#include <DriverKit/IOService.iig>
+#include <DriverKit/IOTimerDispatchSource.iig>
+#include <PCIDriverKit/IOPCIDevice.iig>
+
+class MelonShimUserClient;
+struct ms_uc_info;
+struct ms_uc_cons_read_resp;
+struct ms_uc_log_resp;
+struct ms_uc_bench_resp;
+struct ms_uc_boot_result_resp;
+struct ms_uc_net_read_resp;
+
+class MelonShimDriver : public IOService
+{
+public:
+    virtual bool init() override;
+    virtual void free() override;
+
+    virtual kern_return_t Start(IOService * provider) LOCAL;
+    virtual kern_return_t Stop(IOService * provider) LOCAL;
+    virtual kern_return_t NewUserClient(uint32_t type, IOUserClient ** userClient) override;
+
+    /* Called by MelonShimUserClient. All take the driver lock. */
+    uint64_t Generation() LOCALONLY;
+    void     GetInfo(MelonShimUserClient * c, struct ms_uc_info * out) LOCALONLY;
+    uint32_t Claim(MelonShimUserClient * c) LOCALONLY;
+    uint32_t Release(MelonShimUserClient * c) LOCALONLY;
+    uint32_t ConsoleRead(MelonShimUserClient * c, uint32_t max,
+                         struct ms_uc_cons_read_resp * out) LOCALONLY;
+    uint32_t ConsoleWrite(MelonShimUserClient * c, const uint8_t * data,
+                          uint32_t len, uint32_t * accepted) LOCALONLY;
+    uint32_t Reset(MelonShimUserClient * c) LOCALONLY;
+    uint32_t Detach(MelonShimUserClient * c, bool force) LOCALONLY;
+    uint32_t LogRead(MelonShimUserClient * c, bool clear, struct ms_uc_log_resp * out) LOCALONLY;
+    uint32_t Bench(uint32_t count, uint32_t threads, struct ms_uc_bench_resp * out) LOCALONLY;
+    uint32_t BootBegin(MelonShimUserClient * c) LOCALONLY;
+    uint32_t BootWrite(MelonShimUserClient * c, const uint8_t * data, uint32_t len,
+                       uint32_t * accepted, uint64_t * bootBytes) LOCALONLY;
+    uint32_t BootEnd(MelonShimUserClient * c, bool abort, struct ms_uc_boot_result_resp * out) LOCALONLY;
+    uint32_t NetOpen(MelonShimUserClient * c) LOCALONLY;
+    uint32_t NetClose(MelonShimUserClient * c) LOCALONLY;
+    uint32_t NetRead(MelonShimUserClient * c, struct ms_uc_net_read_resp * out) LOCALONLY;
+    uint32_t NetWrite(MelonShimUserClient * c, const uint8_t * data, uint32_t len,
+                      uint32_t * accepted) LOCALONLY;
+    void     ClientGone(MelonShimUserClient * c) LOCALONLY;
+
+private:
+    kern_return_t StartTimer() LOCALONLY;
+    void          StopTimer() LOCALONLY;
+    virtual void  TimerFired(OSAction * action, uint64_t time)
+        TYPE(IOTimerDispatchSource::TimerOccurred) LOCAL;
+};
+
+#endif
