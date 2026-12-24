@@ -2,8 +2,8 @@
 
 For a Dell 0JNDCM (dual 25 GbE BlueField-2, 32 GB RAM, about 39 GB eMMC).
 
-**Status: builds, and the RAM image boots in an aarch64 VM. Never booted on the
-card.** See "Untested" below.
+**Status: the RAM image boots on the card.** The eMMC install has not been tried.
+See "Tested" and "Untested" below.
 
 | output | what it is |
 |---|---|
@@ -24,9 +24,26 @@ out=$(nix build --eval-store auto --store $builder --no-link --print-out-paths \
 nix copy --no-check-sigs --from $builder "$out"
 ```
 
-The BFB is 561 MB: a 538 MB initrd and a 15 MB kernel. The installed system is
-1.7 GiB. The BFB contains NVIDIA's boot firmware, fetched by hash. Do not publish
+The BFB is 457 MB: a 439 MB initrd and an 11 MB kernel. The installed system is
+1.5 GB. The BFB contains NVIDIA's boot firmware, fetched by hash. Do not publish
 it.
+
+### Kernel
+
+`hardware.bluefield2.trimKernel` (on in `common.nix`) leaves out hardware the
+card cannot have: display, sound, radios, SATA, other vendors' NICs and SoCs. The
+list is in `../../module/bf2/kernel-trim.nix`, next to a list of options that must
+stay. The system build fails if either list does not match the generated kernel
+config.
+
+| Linux 7.3.9 | full | trimmed |
+|---|---|---|
+| build, `--cores 16`, one run each | 61 min | 24 min |
+| modules | 7,936 (136 MB) | 2,597 (40 MB) |
+| kernel image, uncompressed | 73 MB | 47 MB |
+| BFB | 561 MB | 457 MB |
+
+If a driver is missing, set the option to `false` to get the full kernel back.
 
 ## Secure Boot
 
@@ -69,6 +86,14 @@ boot firmware in the eMMC's boot partitions. The build fails if one is present.
 
 SSH takes keys only, on every port; no account has a password. The card's BMC
 shares the RJ45 and asks for its own DHCP lease (`dpu-bmc`) with another MAC.
+
+**`oob_net0` loses its link about four minutes after the BMC starts**, with BMC
+firmware 23.04. The RJ45 goes through a small switch on the card that the BMC
+controls. Without a BMC restart the link does not come back, whatever the Arm
+side does: the same happens under NVIDIA's Ubuntu, and resetting only the Arm
+cores does not help. `ipmitool mc reset cold` brings it back for about three and a
+half minutes. That needs NVIDIA's `ipmb-host` driver, so it works from their
+Ubuntu, not from here. Until this is solved, manage the card over `tmfifo_net0`.
 
 systemd-networkd sends and receives LLDP on `oob_net0`, `p0` and `p1`. Neighbors:
 `networkctl lldp`. The ConnectX firmware has an LLDP agent of its own, so frames
@@ -121,11 +146,23 @@ image with `nix copy`, then on the card:
 nixos-install --system <toplevel> --no-root-passwd --no-channel-copy
 ```
 
+## Tested on the card
+
+With the RAM image, on both the full and the trimmed kernel:
+
+- `hvc0` login and SSH over `tmfifo_net0`, 12 s after the kernel starts, with no
+  failed units.
+- A BFB without the capsule; "DPU is ready" in the RShim log; a reboot afterwards
+  starts the OS on the eMMC again.
+- `oob_net0` while the BMC leaves it up: 1 Gbps, DHCP, SSH, LLDP both ways.
+- The eMMC is detected (not written).
+- Read-only: `mlxbf-bootctl`, `mstconfig`, `devlink` and `rdma link`. `mstflint` and
+  `mstlink` on the full kernel only.
+
 ## Untested
 
-- Everything on real hardware: a BFB without the capsule, `hvc0`, `tmfifo_net0`,
-  `oob_net0`, the eMMC, the RShim "DPU is ready" log line.
 - The eMMC install and its UEFI boot entry.
+- `p0` and `p1` with a cable, and so LLDP and tc offload on them.
 
 Not configured: traffic on the 25 GbE ports. In DPU mode the host's ports pass no traffic
 until the card sets up switchdev and a bridge. The third ConnectX function
