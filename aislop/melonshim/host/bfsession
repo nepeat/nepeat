@@ -76,7 +76,8 @@ loop() {
     delay=$(( fast ? 1 << fast : 1 )); [ $delay -gt 30 ] && delay=30
     echo "[bfsession $(stamp): console exited $rc; restarting in ${delay}s]"
     echo waiting > "$STATE/current"
-    sleep "$delay"
+    # Ctrl-C ends the sleep too, and 'set -e' must not take the loop with it.
+    sleep "$delay" || true
   done
 }
 

@@ -28,7 +28,7 @@ CORE_H := core/melonshim.h core/ms_regs.h
 WARN := -Wall -Wextra -Werror
 HOST := -isysroot $(MACSDK) -arch arm64
 
-.PHONY: test-term test-net test-stamp all test test-fast test-san check-upstream check-dext dext bfctl app sign clean
+.PHONY: test-term test-net test-stamp test-session all test test-fast test-san check-upstream check-dext dext bfctl app sign clean
 
 all: test check-upstream check-dext dext bfctl
 
@@ -36,7 +36,7 @@ $(B) $(B)/gen $(B)/gen/MelonShim:
 	mkdir -p $@
 
 # ---- portable tests ----
-test: test-fast test-san test-term test-net test-stamp
+test: test-fast test-san test-term test-net test-stamp test-session
 
 test-fast: $(B)/test_core
 	./$(B)/test_core
@@ -148,3 +148,6 @@ test-stamp: | $(B)
 	$(CC) $(HOST) -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -g \
 	    tests/test_stamp.c host/stamp.c -o $(B)/test_stamp
 	$(B)/test_stamp
+
+test-session:
+	tests/test_bfsession.sh
