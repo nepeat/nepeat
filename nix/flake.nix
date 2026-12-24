@@ -160,6 +160,10 @@
         cs8210 = mkNixos "cs8210" [ ./nixos/machine/cs8210 ];
         # Delta TN48M switch (aarch64, Armada 7040 + Prestera); see nixos/module/tn48m.
         tn48m = mkNixos "tn48m" [ ./nixos/machine/tn48m ];
+        # NVIDIA BlueField-2 DPU (aarch64); see nixos/module/bf2. bf2-ram is the
+        # same system running from RAM, built as a BFB to push over RShim.
+        bf2 = mkNixos "bf2" [ ./nixos/machine/bf2 ];
+        bf2-ram = mkNixos "bf2-ram" [ ./nixos/machine/bf2/ram.nix ];
       };
 
     # home-manager
