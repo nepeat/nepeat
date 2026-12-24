@@ -56,7 +56,9 @@ build/bfctl detach [--force]  # let a newly activated DEXT version take over
 
 one tmux session per card, run by a loop instead of by bfctl itself: when the
 console exits it is started again (with backoff), one-off commands are queued
-into the same pane, and the whole thing logs to `build/session/<name>/console.log`.
+into the same pane, and the whole thing logs to `build/session/<name>/console.log`,
+each line with the time its first byte arrived. only the log has the times
+(`bfctl stamp` adds them); the live console is untouched. `cut -b27-` removes them.
 
 ```sh
 host/bfsession start          # create it, or revive a dead pane
@@ -80,9 +82,9 @@ scp file ubuntu@192.168.100.2:
 
 runs beside a console, survives card resets and DEXT swaps, and needs your
 password once to make the `utun` interface. after a rebuild, `pkill -USR1 -f
-'bfctl net'` moves it to the new binary without one. iperf3: **140 Mbit/s to the
-card, 25 Mbit/s from it** (every 8 bytes from the card is a bus round trip; see
-PR 7 in [PLAN.md](PLAN.md)). use it instead of the console for bulk
+'bfctl net'` moves it to the new binary without one. iperf3: **270 Mbit/s to the
+card, 25 Mbit/s from it**, 53 and 20 when both run at once (every 8 bytes from the
+card is a bus round trip; see PR 7 in [PLAN.md](PLAN.md)). use it instead of the console for bulk
 output: the card's own console buffer drops bytes in bursts above about 50 KB.
 
 it also answers DHCP on that link, so UEFI can netboot from the Mac:
@@ -126,6 +128,7 @@ ready went from 418 s to about 107 s.
 | `host/bfsession` | supervised tmux console (restart loop, command queue, log) |
 | `host/bfb.c` | BFB parser, RShim log decoder |
 | `host/net.c` | ARP, DHCP and Ethernet framing for `bfctl net` |
+| `host/stamp.c` | timestamps for the console log |
 | `loader/` | activation app |
 | `tests/` | fake RShim, core tests, upstream checks |
 | `hw/` | hardware baselines |
