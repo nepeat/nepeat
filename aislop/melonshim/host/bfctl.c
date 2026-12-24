@@ -59,6 +59,7 @@
 #include "melonshim.h"
 #include "ms_ucio.h"
 #include "bfb.h"
+#include "stamp.h"
 #include "term.h"
 #include "net.h"
 
@@ -990,6 +991,17 @@ static int utun_inherited(char *name, socklen_t nlen)
   return fd;
 }
 
+/* A utun holds one packet for its reader by default, and the kernel fetches
+ * the next only after that one is read. One packet per turn of the loop is all
+ * the card then gets while it is sending: every turn waits milliseconds on
+ * register reads. Let a turn's worth wait instead. */
+static void utun_queue(int fd)
+{
+  uint32_t n = MS_UC_NET_WRITE_MAX / NET_MTU;
+  if (setsockopt(fd, SYSPROTO_CONTROL, UTUN_OPT_MAX_PENDING_PACKETS, &n, sizeof n) < 0)
+    perror("bfctl: utun queue (the link still works, only slower)");
+}
+
 static int net_cmd(int index)
 {
   char name[32] = "", me[16], card[16];
@@ -1001,6 +1013,7 @@ static int net_cmd(int index)
     return 1;
   }
   if (!inherited && (fd = utun_open(name, sizeof name)) < 0) return 1;
+  utun_queue(fd);
   struct in_addr a = { htonl(net.host_ip) }, b = { htonl(net.card_ip) };
   inet_ntop(AF_INET, &a, me, sizeof me);
   inet_ntop(AF_INET, &b, card, sizeof card);
@@ -1149,6 +1162,33 @@ static int net_ping_cmd(int index, uint32_t count, size_t size, uint32_t window)
   return pg.got == count ? 0 : 1;
 }
 
+/* ---- log filter ---- */
+
+/* stdin to stdout with the time in front of every line, for bfsession's log. */
+static int stamp_cmd(void)
+{
+  static uint8_t in[4096], out[STAMP_OUT(sizeof in)];
+  stamp_t st = { 0 };
+  signal(SIGINT, SIG_IGN);
+  for (;;) {
+    ssize_t n = read(STDIN_FILENO, in, sizeof in);
+    if (n < 0 && errno == EINTR) continue;
+    if (n <= 0) return n ? 1 : 0;
+    char now[STAMP_LEN + 1], t[24];
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    strftime(t, sizeof t, "%Y-%m-%d %H:%M:%S", localtime(&ts.tv_sec));
+    snprintf(now, sizeof now, "[%s.%03ld] ", t, ts.tv_nsec / 1000000);
+    size_t len = stamp_feed(&st, now, in, (size_t)n, out);
+    for (size_t o = 0; o < len;) {
+      ssize_t w = write(STDOUT_FILENO, out + o, len - o);
+      if (w < 0 && errno == EINTR) continue;
+      if (w <= 0) return 1;
+      o += (size_t)w;
+    }
+  }
+}
+
 static int usage(void)
 {
   fprintf(stderr, "usage: bfctl list | status [N] | console [N] [--no-reconnect] [--charset auto|utf8|cp437]\n"
@@ -1157,7 +1197,8 @@ static int usage(void)
                   "       bfctl bench [N] [--threads T] | bfb info FILE | detach [--force] [N]\n"
                   "       sudo bfctl net [N] [--host-ip A --card-ip B] [--no-dhcp] [--bootfile F] [--no-reconnect]\n"
                   "       bfctl net --ping COUNT [--size BYTES] [--window W] [N]\n"
-                  "       bfctl boot FILE.bfb [--cfg bf.cfg] [--yes] [N]   (dry run without --yes)\n");
+                  "       bfctl boot FILE.bfb [--cfg bf.cfg] [--yes] [N]   (dry run without --yes)\n"
+                  "       bfctl stamp   (stdin to stdout, the time in front of every line)\n");
   return 2;
 }
 
@@ -1184,6 +1225,7 @@ int main(int argc, char **argv)
     else if (argv[a][0] >= '0' && argv[a][0] <= '9' && strlen(argv[a]) <= 2) index = atoi(argv[a]);
   }
   card_index = index;
+  if (!strcmp(argv[1], "stamp")) return stamp_cmd();
   if (!strcmp(argv[1], "list")) {
     int n = 0;
     for (io_service_t s; (s = find(n)); n++) {

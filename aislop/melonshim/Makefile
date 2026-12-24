@@ -28,7 +28,7 @@ CORE_H := core/melonshim.h core/ms_regs.h
 WARN := -Wall -Wextra -Werror
 HOST := -isysroot $(MACSDK) -arch arm64
 
-.PHONY: test-term test-net all test test-fast test-san check-upstream check-dext dext bfctl app sign clean
+.PHONY: test-term test-net test-stamp all test test-fast test-san check-upstream check-dext dext bfctl app sign clean
 
 all: test check-upstream check-dext dext bfctl
 
@@ -36,7 +36,7 @@ $(B) $(B)/gen $(B)/gen/MelonShim:
 	mkdir -p $@
 
 # ---- portable tests ----
-test: test-fast test-san test-term test-net
+test: test-fast test-san test-term test-net test-stamp
 
 test-fast: $(B)/test_core
 	./$(B)/test_core
@@ -103,9 +103,9 @@ dext: $(B)/MelonShim
 # ---- host tool ----
 bfctl: $(B)/bfctl
 
-$(B)/bfctl: host/bfctl.c host/bfb.c host/bfb.h host/term.c host/term.h host/net.c host/net.h include/ms_ucio.h $(CORE) $(CORE_H) | $(B)
+$(B)/bfctl: host/bfctl.c host/bfb.c host/bfb.h host/term.c host/term.h host/net.c host/net.h host/stamp.c host/stamp.h include/ms_ucio.h $(CORE) $(CORE_H) | $(B)
 	$(CC) $(HOST) -std=c11 $(WARN) -O2 -g -I include -I core \
-	    host/bfctl.c host/bfb.c host/term.c host/net.c $(CORE) -lz -framework IOKit -framework CoreFoundation -o $@
+	    host/bfctl.c host/bfb.c host/term.c host/net.c host/stamp.c $(CORE) -lz -framework IOKit -framework CoreFoundation -o $@
 	@if [ "$(SIGN_ID)" != "none" ] && security find-identity -v -p codesigning | grep -q "$(SIGN_ID)"; then \
 	    codesign --force --options runtime --timestamp=none --sign "$(SIGN_ID)" \
 	        --entitlements host/bfctl.entitlements $@; \
@@ -143,3 +143,8 @@ test-net: | $(B)
 	$(CC) $(HOST) -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -g \
 	    tests/test_net.c host/net.c -o $(B)/test_net
 	$(B)/test_net
+
+test-stamp: | $(B)
+	$(CC) $(HOST) -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -g \
+	    tests/test_stamp.c host/stamp.c -o $(B)/test_stamp
+	$(B)/test_stamp
