@@ -97,14 +97,23 @@ BFBs for BF2 come from NVIDIA, e.g.
 (check it against the `.sha256sum` next to it). see [docs/flashing.md](docs/flashing.md).
 
 test setup, deliberately not secret: our bf.cfg sets the `ubuntu` user's
-password to **`stinky`** (`ubuntu_PASSWORD` takes an `openssl passwd -1` hash).
+password to **`bluefield42069!`** (`ubuntu_PASSWORD` takes an `openssl passwd -1` hash).
 change it before the card sees a real network. without a bf.cfg the login is
 `ubuntu`/`ubuntu` and a new password is forced at first login. root stays locked
 either way: log in as `ubuntu` and use sudo.
 
 ```sh
-printf "ubuntu_PASSWORD='%s'\nWITH_NIC_FW_UPDATE=yes\n" "$(openssl passwd -1 stinky)" > build/bfb/bf.cfg
+printf "ubuntu_PASSWORD='%s'\nWITH_NIC_FW_UPDATE=yes\n" "$(openssl passwd -1 'bluefield42069!')" > build/bfb/bf.cfg
 ```
+
+the UEFI setup password on the test card is `bluefield420`.
+
+### slow boot? turn Redfish off
+
+with no BMC answering, UEFI waits over 5 minutes at "Getting BMC Credentials".
+on the card, set `SYS_ENABLE_REDFISH=FALSE` in `/etc/bf.cfg` and run `bfcfg`, or
+flip the byte as in the [hardware notes](hw/macos-2026-12-16.md). `reboot` to
+ready went from 418 s to about 107 s.
 
 ## layout
 
