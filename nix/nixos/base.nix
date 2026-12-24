@@ -131,6 +131,7 @@
 
   imports = [
     ./module/doca.nix
+    ./module/doca-ofed.nix
     ./module/remote-builders.nix
     ./module/remote-builder-host.nix
     ./module/kexec-reboot.nix

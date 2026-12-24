@@ -50,4 +50,16 @@ in
 
     mft = { version = mft; hash = "sha256-0Vv2syunjCVVay2Z+e1IkPgpWXSIL4gM6pJeqbs1V44="; };
   };
+
+  # The kernel module sources NVIDIA ships for DKMS, from the part of the same
+  # release that has them (the "arm64-dpu" one only has modules prebuilt for
+  # NVIDIA's own 5.15 kernel). See ofed/.
+  ofed = {
+    version = "2610.0.77";
+    baseUrl = "https://linux.mellanox.com/public/repo/doca/3.6.1/ubuntu22.04/arm64-sbsa/pool";
+    debs = {
+      mlnx-ofed-kernel-dkms = { version = "2610.0.77-1"; hash = "sha256-5DRziY+yyoU7/368J54Gf0hpz1m4/OQXCppEdhSQB6k="; };
+      kernel-mft-dkms = { version = "4.38.1-12"; hash = "sha256-rELhMtZBTvfMizlm4jNwh1bKQaPY+y2kWpDq7csV+B0="; };
+    };
+  };
 }
