@@ -80,6 +80,10 @@ loop() {
   done
 }
 
+# The log's writer, outside the pane: the live console never sees the stamps.
+# A bfctl from before 'stamp' exits without reading, and cat takes the pipe over.
+logger() { tmux pipe-pane -t "$NAME" "'$BFCTL' stamp >> '$LOG' 2>/dev/null || exec cat >> '$LOG'"; }
+
 start() {
   mkdir -p "$STATE"
   rm -f "$STATE/stop"
@@ -101,7 +105,7 @@ start() {
   fi
   # pipe-pane -o toggles; only attach the logger when none is running.
   [ "$(tmux display-message -p -t "$NAME" '#{pane_pipe}')" = 1 ] ||
-    tmux pipe-pane -t "$NAME" "cat >> '$LOG'"
+    logger
 }
 
 case "${1:-}" in
@@ -115,7 +119,7 @@ case "${1:-}" in
       -e "BFSTATE=$STATE" "$self _loop"
     tmux set-option -w -t "$NAME" remain-on-exit on >/dev/null
     tmux set-option -t "$NAME" history-limit 100000 >/dev/null
-    tmux pipe-pane -t "$NAME" "cat >> '$LOG'"
+    logger
     echo "bfsession: adopted '$NAME'; log $LOG"
     ;;
   attach) have || start; exec tmux attach -t "$NAME" ;;
