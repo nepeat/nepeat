@@ -258,6 +258,15 @@
     };
 
     overlays = {
+        # Lix is built from source by lix-module; skip its test suites so a
+        # rebuild doesn't sit through them.
+        lix-no-tests = final: prev: {
+          lix = prev.lix.overrideAttrs {
+            doCheck = false;
+            doInstallCheck = false;
+          };
+        };
+
         openviking = final: prev: {
           openviking = final.callPackage ./package/openviking.nix {
             src = inputs.openviking-src;
