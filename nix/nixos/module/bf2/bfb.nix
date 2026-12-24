@@ -46,8 +46,15 @@ runCommand "${name}.bfb"
   ''
     dpkg-deb -x ${bootimages} bootimages
 
-    # This UEFI unpacks "LZMA alone" kernels, as in NVIDIA's own images.
+    # This UEFI unpacks "LZMA alone" kernels, as in NVIDIA's own images, but only
+    # with the unpacked size in the header (8 bytes, little-endian, at offset 5).
+    # xz always writes "unknown" there.
     xz --format=lzma --stdout ${kernelImage} > Image
+    size=$(printf '%016x' "$(stat -Lc %s ${kernelImage})")
+    for i in 14 12 10 8 6 4 2 0; do
+      printf "\\x''${size:$i:2}"
+    done | dd of=Image bs=1 seek=5 conv=notrunc status=none
+    xz --format=lzma --decompress --stdout Image | cmp - ${kernelImage}
     printf '%s' "$bootPath" > boot-path
     printf '%s' "$bootDesc" > boot-desc
     printf '%s' "$bootArgs" > boot-args
