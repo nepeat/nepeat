@@ -220,7 +220,7 @@ _home-switch profile="":
     # Same as `home-manager switch`, minus re-evaluating the flake.
     "$(readlink -f "$result")/activate"
 
-# Resolve the target machine: explicit arg, /etc/machine_name, or (NixOS) the hostname
+# Resolve the target machine: explicit arg, /etc/machine_name, (NixOS) the hostname, or (Darwin) the config whose home-manager user is $USER
 [private]
 _machine machine_name="":
     #!/usr/bin/env bash
@@ -233,8 +233,22 @@ _machine machine_name="":
         # mkNixos sets networking.hostName to the config name.
         hostname
     else
-        echo "Error: No machine name provided and /etc/machine_name not found" >&2
-        exit 1
+        # Darwin configs write /etc/machine_name, but a Mac that hasn't been
+        # switched yet (or switched before that existed) lacks it. Each config
+        # has exactly one home-manager user, so pick the one that owns $USER.
+        matches=$(nix eval --impure --raw "path:$PWD#darwinConfigurations" --apply '
+            cs: let user = builtins.getEnv "USER"; in
+            builtins.concatStringsSep "\n" (builtins.filter
+                (n: cs.${n}.config.home-manager.users ? ${user})
+                (builtins.attrNames cs))' 2>/dev/null || true)
+        if [ -n "$matches" ] && [ "$(wc -l <<<"$matches")" -eq 1 ]; then
+            echo "$matches"
+        else
+            echo "Error: No machine name provided, /etc/machine_name not found," >&2
+            echo "and no single darwinConfiguration has a home-manager user '$USER'" >&2
+            echo "(candidates: ${matches:-none}). Pass one: just switch <name>" >&2
+            exit 1
+        fi
     fi
 
 # Clean nix store

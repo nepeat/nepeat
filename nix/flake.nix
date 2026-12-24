@@ -207,6 +207,7 @@
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
             home-manager.users.nepeat = import ./base/home.nix;
+            environment.etc."machine_name".text = "newPersonal";
           }
         ];
       };

@@ -39,8 +39,8 @@ let
   # Hashes of the vendored dependency trees. `just update-openviking` refreshes
   # them when openviking-src moves, so keep each in `name = "sha256-...";` form.
   cargoHash = "sha256-TrmjsFucA3lsI3lDjt6BFPywoQE0jP+uhjoA1C6sbB0=";
-  npmDepsHash = "sha256-HzRm1A+MbFdfInR5+mrgJt5gjBUz7oexq7NSVAkCxpg=";
-  frontendNpmDepsHash = "sha256-AEQSv9ohfjJNdxaGNnVmjD7d/1FiCLgBPmIIULkT0RY=";
+  npmDepsHash = "sha256-+9+a3HWcwQTvYLxAKd30P4sPAIWjV2NBmrM6f9C/L9w=";
+  frontendNpmDepsHash = "sha256-OsF/922Kw4uL1nEPUIUOECr7WlUrDRwsVPWiTr5O3Ps=";
 
   # One vendored cargo tree covers the whole workspace, so both ov_cli and
   # ragfs-python share it.
