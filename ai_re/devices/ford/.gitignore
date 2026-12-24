@@ -5,6 +5,9 @@
 !/fusion_2018/
 /fusion_2018/*
 !/fusion_2018/*.md
+!/fusion_2018/tools/
+/fusion_2018/tools/*
+!/fusion_2018/tools/*.py
 !/module/
 /module/*
 !/module/*/

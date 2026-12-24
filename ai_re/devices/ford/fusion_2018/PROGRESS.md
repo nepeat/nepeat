@@ -72,7 +72,8 @@ Its settings blocks `DE00` to `DE02` are readable; whether they cover adaptive c
 OBDLink MX+ on macOS: open `/dev/cu.OBDLink*` once and keep it open. The Mac drops the link about
 10 s after nothing uses it, and reopening the port hung until Bluetooth was reset. Unfiltered
 listening overflows the adapter's buffer, so an ID missing from a log proves little.
-Raw logs are in `logs/`, scripts in `tools/`, both local only.
+Scripts are in `tools/`. Run them from that folder with `relay.py` already running; paths are the Mac's.
+Raw logs are in `logs/`, local only.
 
 ## Log
 - 2026-12-23: first session on the car. Port networks settled, part numbers read, horn command works.
