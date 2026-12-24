@@ -54,6 +54,18 @@ Software (`F188`) and hardware (`F113`) part numbers for modules with no file he
 
 Confirmed fault codes: only `B124D:02` and `B1182:00` (tyre pressure sensors) in the body module.
 
+Powertrain computer memory read, `0x23`, default session, parked in ready-to-drive with the engine at 0 rpm:
+
+| request | asks for | reply |
+| --- | --- | --- |
+| `23 14 00010000 04` | 4 bytes at `0x00010000` | `7F 23 31`, out of range |
+| `23 24 00010000 0004` | the same, 2-byte length | `7F 23 31` |
+| `23 13 010000 04` | the same, 3-byte address | `7F 23 13`, wrong length or format |
+
+So the service exists in the default session and seems to take 4-byte addresses, but refused this one.
+Not known: whether any address is allowed, or whether others need an unlock. No fault codes are stored.
+Its settings blocks `DE00` to `DE02` are readable; whether they cover adaptive cruise is not known.
+
 OBDLink MX+ on macOS: open `/dev/cu.OBDLink*` once and keep it open. The Mac drops the link about
 10 s after nothing uses it, and reopening the port hung until Bluetooth was reset. Unfiltered
 listening overflows the adapter's buffer, so an ID missing from a log proves little.
