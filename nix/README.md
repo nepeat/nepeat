@@ -28,6 +28,7 @@ need to compile.
 
 ## machines
 - personal
+- m4_air: also removes Apple Intelligence and its models, see [module/no-apple-ai](module/no-apple-ai/default.nix)
 
 ## credits
 - this gist for a quick and dirty base https://gist.github.com/jmatsushita/5c50ef14b4b96cb24ae5268dab613050
