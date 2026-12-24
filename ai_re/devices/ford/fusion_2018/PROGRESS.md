@@ -67,6 +67,7 @@ Not known: whether any address is allowed, or whether others need an unlock. No 
 Stopped here on 2026-12-23. Next: up to six 4-byte reads at the chip's working memory and program flash,
 **not sent yet**. First confirm the chip (Infineon TC1767 is a guess from related cars) and take the addresses
 from its manual, staying out of the peripheral registers, where a read can change state.
+Ranked ways to get its firmware, none tried yet: `analysis/pcm/README.md` (local only).
 Its settings blocks `DE00` to `DE02` are readable; whether they cover adaptive cruise is not known.
 
 OBDLink MX+ on macOS: open `/dev/cu.OBDLink*` once and keep it open. The Mac drops the link about
