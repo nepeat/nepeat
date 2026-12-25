@@ -44,6 +44,17 @@ export interface PathNode {
   sighting: Sighting;
 }
 
+/** What an asset is one of. Many assets can share it. */
+export interface Product {
+  id: number;
+  vendor: string;
+  name: string;
+  model: string;
+  partNumbers: string[];
+}
+
+export type CountedProduct = Product & { things: number };
+
 export interface Thing extends PathNode {
   description: string;
   parent: string | null;
@@ -53,7 +64,10 @@ export interface Thing extends PathNode {
   lastCountedAt: number | null;
   contentCount: number;
   countableCount: number;
+  product: Product | null;
   serialNumber: string;
+  /** Other numbers that belong to this unit only, such as a MAC address. */
+  identifiers: string[];
   assetTag: string;
   barcode: string;
   purchaseDate: string | null;

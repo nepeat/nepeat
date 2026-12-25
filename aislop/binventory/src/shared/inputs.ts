@@ -9,6 +9,24 @@ const cents = z.number().int().min(0).max(1_000_000_000);
 const quantity = z.number().int().min(0).max(1_000_000);
 const date = z.iso.date();
 
+const line = short.transform((text) => text.replace(/\s+/g, ' '));
+const numbers = z
+  .array(line)
+  .max(30)
+  .transform((values) => values.filter(Boolean));
+
+export const productInput = z.object({
+  vendor: line.default(''),
+  name: line.pipe(z.string().min(1, 'Name is required')),
+  model: line.default(''),
+  partNumbers: numbers.default([]),
+});
+/** With an id, the part numbers are added to that product and the rest is ignored. */
+const productChoice = z.union([
+  z.object({ id: z.number().int().positive(), partNumbers: numbers.default([]) }),
+  productInput,
+]);
+
 export const thingPatch = z
   .object({
     type: z.enum(THING_TYPES),
@@ -16,7 +34,9 @@ export const thingPatch = z
     description: text,
     portable: z.boolean(),
     elevation: short,
+    product: productChoice.nullable(),
     serialNumber: short,
+    identifiers: numbers,
     assetTag: short,
     barcode: short,
     purchaseDate: date.nullable(),
@@ -45,6 +65,8 @@ export const countInput = z.object({
   seen: z.array(code).max(2000),
 });
 
+export type ProductInput = z.input<typeof productInput>;
+export type ProductChoice = z.input<typeof productChoice>;
 export type ThingInput = z.input<typeof thingInput>;
 export type ThingPatch = z.input<typeof thingPatch>;
 export type MoveInput = z.input<typeof moveInput>;

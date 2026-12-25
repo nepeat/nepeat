@@ -1,13 +1,21 @@
 import { completeCode, parsePartialCode, parseScan } from '../shared/codes.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
 import type { Thing } from '../shared/types.js';
+import { unitKey } from '../shared/units.js';
 import type { Queries } from './storage.js';
 import { findThings } from './things.js';
 
 const GONE = "t.state IN ('sold', 'given_away', 'thrown_out')";
 const HAYSTACK = `lower(t.code || ' ' || t.name || ' ' || t.description || ' ' || t.elevation
   || ' ' || t.serial_number || ' ' || replace(t.serial_number, '-', '')
-  || ' ' || t.asset_tag || ' ' || t.barcode || ' ' || t.seller)`;
+  || ' ' || t.asset_tag || ' ' || t.barcode || ' ' || t.seller
+  || ' ' || COALESCE(v.name, '') || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(p.model, '')
+  || ' ' || COALESCE((SELECT string_agg(n.value || ' ' || n.plain, ' ') FROM part_numbers n WHERE n.product = p.id), '')
+  || ' ' || COALESCE((SELECT string_agg(i.value || ' ' || i.plain, ' ') FROM identifiers i WHERE i.thing = t.code), ''))`;
+const PLAIN_SERIAL = "replace(replace(replace(lower(t.serial_number), '-', ''), ':', ''), ' ', '')";
+/** A serial number or another number of this one unit. Part numbers are shared, so they do not count. */
+const isUnit = (key: string) =>
+  `(${key} <> '' AND (${PLAIN_SERIAL} = ${key} OR EXISTS (SELECT 1 FROM identifiers i WHERE i.thing = t.code AND i.plain = ${key})))`;
 
 export async function scan(db: Queries, raw: string): Promise<Thing[]> {
   const parsed = parseScan(raw);
@@ -15,8 +23,8 @@ export async function scan(db: Queries, raw: string): Promise<Thing[]> {
   if (!parsed.text) return [];
   return findThings(
     db,
-    '? IN (lower(t.asset_tag), lower(t.serial_number), lower(t.barcode))',
-    [parsed.text.toLowerCase()],
+    `(?1 IN (lower(t.asset_tag), lower(t.barcode)) OR ${isUnit('?2')})`,
+    [parsed.text.toLowerCase(), unitKey(parsed.text)],
     `${GONE}, t.last_seen_at DESC, t.code LIMIT 20`,
   );
 }
@@ -33,12 +41,13 @@ export async function search(db: Queries, query: string): Promise<Thing[]> {
   const whole = `?${words.length + 1}`;
   const prefix = `?${words.length + 2}`;
   const digits = `?${words.length + 3}`;
+  const unit = isUnit(`?${words.length + 4}`);
   const sameNumber = `ltrim(${NUMBER}, '0') = ltrim(${digits}, '0')`;
   const isPartOfCode = `(${digits} <> '' AND substr(t.code, 1, length(${prefix})) = ${prefix}
     AND (${sameNumber} OR strpos(${NUMBER}, ${digits}) > 0))`;
   const hasWords = words.map((_, index) => `strpos(${HAYSTACK}, ?${index + 1}) > 0`).join(' AND ');
   const distance = `CASE
-    WHEN ${whole} IN (lower(t.serial_number), lower(t.asset_tag), lower(t.barcode)) THEN 0
+    WHEN ${unit} OR ${whole} IN (lower(t.asset_tag), lower(t.barcode)) THEN 0
     WHEN (${isPartOfCode} AND ${sameNumber}) OR lower(t.name) = ${whole} THEN 1
     WHEN ${isPartOfCode} AND 1 IN (strpos(${NUMBER}, ${digits}), strpos(ltrim(${NUMBER}, '0'), ${digits})) THEN 2
     WHEN strpos(lower(t.name), ${whole}) = 1 THEN 3
@@ -48,8 +57,8 @@ export async function search(db: Queries, query: string): Promise<Thing[]> {
 
   return findThings(
     db,
-    `(${isPartOfCode} OR (${hasWords}))`,
-    [...words, phrase, part?.prefix ?? '', part?.digits ?? ''],
+    `(${isPartOfCode} OR ${unit} OR (${hasWords}))`,
+    [...words, phrase, part?.prefix ?? '', part?.digits ?? '', unitKey(phrase)],
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfCode} THEN t.code END NULLS FIRST, lower(t.name), t.created_at, t.code
      LIMIT ${SEARCH_LIMIT}`,
