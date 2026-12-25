@@ -1,0 +1,27 @@
+const PATHS = {
+  find: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5 21 21',
+  places: 'M12 3v5M5 13v-2h14v2M12 8v5M2.5 13h5v6h-5zM9.5 13h5v6h-5zM16.5 13h5v6h-5z',
+  scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7.5 8.5v7M10.5 8.5v7M13.5 8.5v7M16.5 8.5v7',
+  move: 'M3 12h13M11 6l6 6-6 6M21 4v16',
+  count: 'M9 6h12M9 12h12M9 18h12M3 6l1.5 1.5L7 4.5M3 12l1.5 1.5L7 10.5M3 18l1.5 1.5L7 16.5',
+  location: 'M12 21s7-6.3 7-11.5A7 7 0 0 0 5 9.500C5 14.700 12 21 12 21zM12 7.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
+  bin: 'M3 5h18v4H3zM4.500 9l1.200 11h12.600L19.500 9M9.500 13h5',
+  asset: 'M4 5h16v11H4zM9 20h6M12 16v4',
+  consumable: 'M12 3c4.400 0 8 1.300 8 3s-3.600 3-8 3-8-1.300-8-3 3.600-3 8-3zM4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6',
+  portable: 'M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 8h18v11H3z',
+  stationary: 'M12 3v10M8 3h8M6 13h12M12 13v8',
+  light: 'M8 3h8v4l-2 3v11h-4V10L8 7zM8 7h8',
+  chevron: 'M9 5l7 7-7 7',
+  close: 'M6 6l12 12M18 6 6 18',
+  stow: 'M12 3v11M7 9.500l5 5 5-5M4 15v5h16v-5',
+  add: 'M12 5v14M5 12h14',
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export const Icon = ({ name, label }: { name: IconName; label?: string }) => (
+  <svg class="icon" viewBox="0 0 24 24" role={label ? 'img' : undefined} aria-hidden={label ? undefined : 'true'}>
+    {label && <title>{label}</title>}
+    <path d={PATHS[name]} />
+  </svg>
+);

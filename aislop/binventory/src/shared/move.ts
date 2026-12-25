@@ -1,0 +1,56 @@
+import type { Thing } from './types.js';
+import { isGone, isPlaceType } from './types.js';
+
+export type Problem = { text: string; open?: string };
+
+const isAtRest = (thing: Thing) =>
+  (thing.state === 'stored' || thing.state === 'for_sale') && thing.sighting === 'seen';
+
+export function sourceProblem(source: Thing): Problem | null {
+  if (source.portable) return null;
+  return { text: `${source.name} is stationary. Open its page to move it on purpose.`, open: source.code };
+}
+
+export function destinationProblem(source: Thing, destination: Thing | null): Problem | null {
+  if (destination === null) {
+    if (!isPlaceType(source.type)) return { text: 'Only locations and bins can sit at the top level.' };
+    return source.parent === null ? { text: `${source.name} is already at the top level.` } : null;
+  }
+  if (destination.code === source.code) return { text: `${source.name} cannot be moved into itself.` };
+  if (destination.path.some((place) => place.code === source.code)) {
+    return { text: `${destination.name} is inside ${source.name}, so ${source.name} cannot go in it.` };
+  }
+  if (destination.type === 'consumable') {
+    return { text: `${destination.name} is a consumable and cannot hold anything.` };
+  }
+  if (isGone(destination.state)) return { text: `${destination.name} is gone, so nothing can go in it.` };
+  if (source.parent === destination.code && isAtRest(source)) {
+    return { text: `${source.name} is already in ${destination.name}.` };
+  }
+  return null;
+}
+
+export type MoveFlow =
+  | { step: 'source'; problem: Problem | null }
+  | { step: 'destination'; source: Thing; problem: Problem | null }
+  | { step: 'ready'; source: Thing; destination: Thing | null };
+
+export const startMove: MoveFlow = { step: 'source', problem: null };
+
+export const unknownCode = (code: string): Problem => ({ text: `Nothing has the code ${code}. Scan again.` });
+
+export function reportProblem(flow: MoveFlow, problem: Problem): MoveFlow {
+  if (flow.step === 'ready') return { step: 'destination', source: flow.source, problem };
+  return { ...flow, problem };
+}
+
+export function chooseThing(flow: MoveFlow, thing: Thing | null): MoveFlow {
+  if (flow.step === 'ready') return flow;
+  if (flow.step === 'source') {
+    if (thing === null) return flow;
+    const problem = sourceProblem(thing);
+    return problem ? { step: 'source', problem } : { step: 'destination', source: thing, problem: null };
+  }
+  const problem = destinationProblem(flow.source, thing);
+  return problem ? { ...flow, problem } : { step: 'ready', source: flow.source, destination: thing };
+}

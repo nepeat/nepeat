@@ -1,0 +1,128 @@
+export const PLACE_TYPES = ['location', 'bin'] as const;
+export const ITEM_TYPES = ['asset', 'consumable'] as const;
+export const THING_TYPES = [...PLACE_TYPES, ...ITEM_TYPES] as const;
+export const LEVELS = ['plenty', 'low', 'out'] as const;
+export const GONE_STATES = ['sold', 'given_away', 'thrown_out'] as const;
+export const STATES = ['stored', 'in_use', 'for_sale', ...GONE_STATES] as const;
+export const FILE_KINDS = ['photo', 'receipt'] as const;
+export const LISTS = ['low', 'missing', 'for_sale', 'in_use', 'unplaced', 'gone'] as const;
+export const EVENT_TYPES = [
+  'added',
+  'stowed',
+  'restocked',
+  'picked',
+  'moved',
+  'counted',
+  'found',
+  'missed',
+  'liquidated',
+  'removed',
+] as const;
+
+export type ThingType = (typeof THING_TYPES)[number];
+export type Level = (typeof LEVELS)[number];
+export type State = (typeof STATES)[number];
+export type FileKind = (typeof FILE_KINDS)[number];
+export type List = (typeof LISTS)[number];
+export type EventType = (typeof EVENT_TYPES)[number];
+export type Sighting = 'seen' | 'unverified' | 'lost';
+
+export const isPlaceType = (type: ThingType) => type === 'location' || type === 'bin';
+export const isGone = (state: State) => (GONE_STATES as readonly State[]).includes(state);
+
+export function sightingOf(misses: number): Sighting {
+  if (misses === 0) return 'seen';
+  return misses === 1 ? 'unverified' : 'lost';
+}
+
+export interface PathNode {
+  code: string;
+  type: ThingType;
+  name: string;
+  elevation: string;
+  portable: boolean;
+  sighting: Sighting;
+}
+
+export interface Thing extends PathNode {
+  description: string;
+  parent: string | null;
+  path: PathNode[];
+  state: State;
+  lastSeenAt: number;
+  lastCountedAt: number | null;
+  contentCount: number;
+  countableCount: number;
+  serialNumber: string;
+  assetTag: string;
+  barcode: string;
+  purchaseDate: string | null;
+  priceCents: number | null;
+  seller: string;
+  quantity: number | null;
+  level: Level | null;
+  soldPriceCents: number | null;
+  disposedOn: string | null;
+  createdAt: number;
+}
+
+export interface FileInfo {
+  id: string;
+  kind: FileKind;
+  name: string;
+  contentType: string;
+  size: number;
+}
+
+export interface EventDetail {
+  add?: number;
+  take?: number;
+  left?: number;
+  level?: Level;
+  state?: State;
+  priceCents?: number;
+  sighting?: Sighting;
+  confirmed?: number;
+  found?: number;
+  missed?: number;
+}
+
+export interface Reference {
+  code: string;
+  name: string;
+}
+
+export interface HistoryEvent {
+  id: number;
+  at: number;
+  actor: string;
+  type: EventType;
+  thing: Reference;
+  from: Reference | null;
+  to: Reference | null;
+  detail: EventDetail;
+}
+
+export interface Session {
+  email: string;
+  publicUrl: string;
+}
+
+export interface Overview {
+  places: Thing[];
+  lists: Record<List, number>;
+}
+
+export interface ThingDetail {
+  now: number;
+  thing: Thing;
+  contents: Thing[];
+  files: FileInfo[];
+  history: HistoryEvent[];
+}
+
+export interface CountResult {
+  confirmed: number;
+  found: (Reference & { from: string | null })[];
+  missed: (Reference & { sighting: Sighting })[];
+}

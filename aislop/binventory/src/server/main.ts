@@ -1,0 +1,43 @@
+import { serve } from '@hono/node-server';
+import { createApp } from './app.js';
+import { createMetrics } from './metrics.js';
+import { openStorage } from './open.js';
+import { readSignInSettings, readStorageSettings } from './settings.js';
+
+const STOP_SECONDS = 10;
+
+const hostname = process.env['HOST'] || '127.0.0.1';
+const { db, files } = openStorage(readStorageSettings(process.env));
+const metrics = createMetrics(db, process.env['COMMIT'] || undefined);
+
+const signIn = readSignInSettings(process.env);
+if ('problems' in signIn) {
+  console.error(`Every request will be refused until sign-in is configured: ${signIn.problems.join(', ')}`);
+}
+
+const app = createApp({
+  db,
+  files,
+  metrics,
+  site: 'dist/client',
+  signIn: 'settings' in signIn ? signIn.settings : null,
+});
+
+const listen = (name: string, fetch: typeof app.fetch, port: number) =>
+  serve({ fetch, hostname, port }, () => console.log(`${name} on ${hostname}:${port}`));
+
+const servers = [
+  listen('binventory', app.fetch, Number(process.env['PORT'] || 8080)),
+  listen('metrics', metrics.app.fetch, Number(process.env['METRICS_PORT'] || 9090)),
+];
+
+async function stop() {
+  const dropConnections = () => servers.forEach((server) => 'closeAllConnections' in server && server.closeAllConnections());
+  setTimeout(dropConnections, STOP_SECONDS * 1000).unref();
+  await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
+  db.close();
+  console.log('binventory stopped');
+  process.exit(0);
+}
+process.once('SIGINT', stop);
+process.once('SIGTERM', stop);

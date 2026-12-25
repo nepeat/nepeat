@@ -1,0 +1,54 @@
+import { z } from 'zod';
+import { GONE_STATES, LEVELS, THING_TYPES } from './types.js';
+
+const name = z.string().trim().min(1, 'Name is required').max(200);
+const text = z.string().trim().max(4000);
+const short = z.string().trim().max(200);
+const code = z.string().regex(/^(BIN|ITM)-\d+$/);
+const cents = z.number().int().min(0).max(1_000_000_000);
+const quantity = z.number().int().min(0).max(1_000_000);
+const date = z.iso.date();
+
+export const thingPatch = z
+  .object({
+    type: z.enum(THING_TYPES),
+    name,
+    description: text,
+    portable: z.boolean(),
+    elevation: short,
+    serialNumber: short,
+    assetTag: short,
+    barcode: short,
+    purchaseDate: date.nullable(),
+    priceCents: cents.nullable(),
+    seller: short,
+    quantity: quantity.nullable(),
+    level: z.enum(LEVELS).nullable(),
+  })
+  .partial();
+export const thingInput = thingPatch.extend({ name, parent: code.nullable().default(null) });
+
+export const moveInput = z.object({ to: code.nullable(), moveStationary: z.boolean().default(false) });
+export const pickInput = z.union([
+  z.object({ take: quantity.min(1) }),
+  z.object({ level: z.enum(LEVELS) }),
+  z.object({ inUse: z.literal(true) }),
+]);
+export const restockInput = z.union([z.object({ add: quantity.min(1) }), z.object({ level: z.enum(LEVELS) })]);
+export const liquidateInput = z.object({
+  state: z.enum(['for_sale', ...GONE_STATES, 'stored']),
+  priceCents: cents.nullable().default(null),
+  on: date.nullable().default(null),
+});
+export const countInput = z.object({
+  startedAt: z.number().int().positive(),
+  seen: z.array(code).max(2000),
+});
+
+export type ThingInput = z.input<typeof thingInput>;
+export type ThingPatch = z.input<typeof thingPatch>;
+export type MoveInput = z.input<typeof moveInput>;
+export type PickInput = z.input<typeof pickInput>;
+export type RestockInput = z.input<typeof restockInput>;
+export type LiquidateInput = z.input<typeof liquidateInput>;
+export type CountInput = z.input<typeof countInput>;

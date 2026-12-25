@@ -1,0 +1,292 @@
+import { useState } from 'preact/hooks';
+import { offeredTypes } from '../../shared/tree.js';
+import type { FileInfo, FileKind, Level, State, Thing } from '../../shared/types.js';
+import { isGone, LEVELS } from '../../shared/types.js';
+import { api } from '../api.js';
+import { ago, describeType, formatDate, formatPrice, parsePrice, STATE_NAMES, today } from '../format.js';
+import { useAction, useLoad } from '../hooks.js';
+import { Icon } from '../icons.js';
+import { shrinkPhoto } from '../photos.js';
+import { Badges, Choice, Field, History, isPlace, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
+
+type Act = (work: () => Promise<unknown>) => Promise<void>;
+
+export function ThingPage({ code }: { code: string }) {
+  const { data, error: loadError, reload } = useLoad(() => api.detail(code), [code]);
+  const { busy, error, run } = useAction();
+  const thing = data?.thing;
+  useTitle(thing?.name ?? code);
+  if (!thing) return <main>{loadError && <Problem text={loadError} />}</main>;
+
+  const act: Act = (work) =>
+    run(async () => {
+      await work();
+      await reload();
+    });
+  const holds = thing.type !== 'consumable' && !isGone(thing.state);
+  const showContents = holds && (isPlace(thing) || data.contents.length > 0);
+
+  return (
+    <main>
+      <Whereabouts thing={thing} links />
+      <h1>
+        {thing.elevation && <b class="elevation">{thing.elevation}</b>}
+        {thing.name}
+      </h1>
+      <p class="title-line">
+        <Tag code={code} />
+        <Badges thing={thing} mobility={false} />
+      </p>
+      <p class="kind">
+        <Icon name={thing.type} />
+        {describeType(thing)}
+        {thing.parent && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
+      </p>
+      <Sighting thing={thing} />
+      {thing.description && <p class="description">{thing.description}</p>}
+      <Problem text={error} />
+
+      <div class="buttons">
+        {thing.state === 'in_use' && thing.parent && (
+          <button
+            type="button"
+            class="primary"
+            disabled={busy}
+            onClick={() => act(() => api.move(code, { to: thing.parent }))}
+          >
+            Put back in {thing.path.at(-1)?.name}
+          </button>
+        )}
+        {holds && (
+          <a class={`button ${isPlace(thing) ? 'primary' : ''}`} href={`/stow/${code}`}>
+            {isPlace(thing) ? 'Stow here' : 'Put something in it'}
+          </a>
+        )}
+        {holds && data.contents.length > 0 && (
+          <a class="button" href={`/count/${code}`}>
+            Count
+          </a>
+        )}
+        <a class="button" href={thing.portable ? `/move?from=${code}` : `/${code}/edit`}>
+          Move
+        </a>
+        {!isGone(thing.state) && thing.type === 'asset' && thing.state !== 'in_use' && (
+          <button type="button" disabled={busy} onClick={() => act(() => api.pick(code, { inUse: true }))}>
+            Mark in use
+          </button>
+        )}
+        <a class="button" href={`/labels?codes=${code}`}>
+          Label
+        </a>
+        <a class="button" href={`/${code}/edit`}>
+          Edit
+        </a>
+      </div>
+
+      {thing.type === 'consumable' && !isGone(thing.state) && <Stock thing={thing} busy={busy} act={act} />}
+
+      {showContents && (
+        <Section title="Inside" action={<small>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>}>
+          {data.contents.length > 0 ? <ThingList things={data.contents} showPath={false} /> : <p class="empty">Nothing in here yet.</p>}
+        </Section>
+      )}
+      {holds && isPlace(thing) && (
+        <details class="add-inside">
+          <summary>Add something new in here</summary>
+          <div class="buttons">
+            {offeredTypes(thing).map((offer) => (
+              <a key={offer} class="button" href={`/new?in=${code}&as=${encodeURIComponent(offer)}`}>
+                {offer[0]!.toUpperCase() + offer.slice(1)}
+              </a>
+            ))}
+          </div>
+        </details>
+      )}
+
+      {!isPlace(thing) && <Facts thing={thing} />}
+      {!isPlace(thing) && <Files code={code} files={data.files} busy={busy} act={act} />}
+      {!isPlace(thing) && <Liquidate thing={thing} busy={busy} act={act} />}
+      <Section title="History">
+        <History events={data.history} about={code} />
+      </Section>
+    </main>
+  );
+}
+
+function Sighting({ thing }: { thing: Thing }) {
+  if (thing.sighting === 'seen') return null;
+  return (
+    <Notice tone="warn">
+      {thing.sighting === 'lost'
+        ? 'Missed in two counts. This is the last place it was seen.'
+        : 'Not seen in the last count here. Another miss marks it lost.'}
+    </Notice>
+  );
+}
+
+const LEVEL_NAMES: Record<Level, string> = { plenty: 'Plenty', low: 'Low', out: 'Out' };
+
+function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) {
+  const [amount, setAmount] = useState(1);
+  if (thing.quantity === null) {
+    const order = (level: Level) => LEVELS.indexOf(level);
+    const change = (level: Level) =>
+      act(() =>
+        order(level) < order(thing.level!) ? api.restock(thing.code, { level }) : api.pick(thing.code, { level }),
+      );
+    return (
+      <Choice
+        label="How much is left?"
+        value={thing.level!}
+        options={LEVELS.map((level) => [level, LEVEL_NAMES[level]] as const)}
+        onChange={change}
+      />
+    );
+  }
+  return (
+    <div class="stock">
+      <Stepper label="amount" value={amount} onChange={setAmount} />
+      <button type="button" class="primary" disabled={busy || thing.quantity === 0} onClick={() => act(() => api.pick(thing.code, { take: amount }))}>
+        Take {amount}
+      </button>
+      <button type="button" disabled={busy} onClick={() => act(() => api.restock(thing.code, { add: amount }))}>
+        Add {amount}
+      </button>
+    </div>
+  );
+}
+
+function Facts({ thing }: { thing: Thing }) {
+  const facts: [string, string | null][] = [
+    ['Serial number', thing.serialNumber],
+    ['Asset tag', thing.assetTag],
+    ['Barcode', thing.barcode],
+    ['Bought', thing.purchaseDate && formatDate(thing.purchaseDate)],
+    ['Price', thing.priceCents === null ? null : formatPrice(thing.priceCents)],
+    ['Seller', thing.seller],
+    ['Sold for', thing.soldPriceCents === null ? null : formatPrice(thing.soldPriceCents)],
+    [STATE_NAMES[thing.state], thing.disposedOn && formatDate(thing.disposedOn)],
+  ];
+  const known = facts.filter(([, value]) => value);
+  if (known.length === 0) return null;
+  return (
+    <dl class="facts">
+      {known.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+interface FilesProps {
+  code: string;
+  files: FileInfo[];
+  busy: boolean;
+  act: Act;
+}
+
+function Files({ code, files, busy, act }: FilesProps) {
+  const attach = (kind: FileKind) => async (event: Event & { currentTarget: HTMLInputElement }) => {
+    const input = event.currentTarget;
+    const chosen = [...(input.files ?? [])];
+    await act(async () => {
+      for (const file of chosen) await api.attach(code, kind, file.name, await shrinkPhoto(file));
+    });
+    input.value = '';
+  };
+  const detach = (file: FileInfo) => {
+    if (confirm(`Delete ${file.name}?`)) void act(() => api.detach(file.id));
+  };
+  return (
+    <Section title="Photos and receipts">
+      {files.length > 0 && (
+        <ul class="files">
+          {files.map((file) => (
+            <li key={file.id}>
+              <a href={`/files/${file.id}`} target="_blank" rel="noreferrer">
+                {file.contentType.startsWith('image/') ? (
+                  <img src={`/files/${file.id}`} alt={file.name} loading="lazy" />
+                ) : (
+                  <span class="document">PDF</span>
+                )}
+                <small>{file.kind === 'receipt' ? 'Receipt' : 'Photo'}</small>
+              </a>
+              <button type="button" class="link" disabled={busy} onClick={() => detach(file)}>
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div class="buttons">
+        <label class="button">
+          Add a photo
+          <input type="file" accept="image/*" multiple disabled={busy} onChange={attach('photo')} />
+        </label>
+        <label class="button">
+          Add a receipt
+          <input type="file" accept="image/*,application/pdf" multiple disabled={busy} onChange={attach('receipt')} />
+        </label>
+      </div>
+    </Section>
+  );
+}
+
+function Liquidate({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) {
+  const [price, setPrice] = useState('');
+  const [date, setDate] = useState(today());
+  const finish = (state: Exclude<State, 'in_use'>) =>
+    act(() => api.liquidate(thing.code, { state, priceCents: state === 'sold' ? parsePrice(price) : null, on: date }));
+
+  if (isGone(thing.state)) {
+    return (
+      <Notice tone="warn">
+        {STATE_NAMES[thing.state]}. If that was a mistake, move it into a bin to bring it back.
+      </Notice>
+    );
+  }
+  return (
+    <details class="liquidate" open={thing.state === 'for_sale'}>
+      <summary>Sell or get rid of it</summary>
+      <div class="buttons">
+        {thing.state === 'for_sale' ? (
+          <button type="button" disabled={busy} onClick={() => finish('stored')}>
+            Keep it after all
+          </button>
+        ) : (
+          <button type="button" disabled={busy} onClick={() => finish('for_sale')}>
+            Mark to sell
+          </button>
+        )}
+      </div>
+      <div class="pair">
+        <Field label="Sold for">
+          <input
+            type="text"
+            inputMode="decimal"
+            placeholder="0.00"
+            value={price}
+            onInput={(event) => setPrice(event.currentTarget.value)}
+          />
+        </Field>
+        <Field label="Date">
+          <input type="date" value={date} onInput={(event) => setDate(event.currentTarget.value || today())} />
+        </Field>
+      </div>
+      <div class="buttons">
+        <button type="button" disabled={busy} onClick={() => finish('sold')}>
+          Sold
+        </button>
+        <button type="button" disabled={busy} onClick={() => finish('given_away')}>
+          Gave it away
+        </button>
+        <button type="button" disabled={busy} onClick={() => finish('thrown_out')}>
+          Threw it out
+        </button>
+      </div>
+    </details>
+  );
+}
