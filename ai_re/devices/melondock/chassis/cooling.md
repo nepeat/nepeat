@@ -43,7 +43,7 @@ So the result is tied to one real reading. It is not a flow simulation.
 | one | 49 C | 67 C |
 | two | 52 C | 72 C |
 | three | 54 C | 75 C |
-| no inner row at all, as with an 8-pin card | 52 C | 72 C |
+| no inner row at all | 52 C | 72 C |
 
 ## Reaching 40-50 C
 
@@ -76,8 +76,16 @@ The enclosure's own heat is a guess, 3 to 8 W: no maker states it without an SSD
 | 115 C | 60 C (53-67) | 61 C (55-68) | 97 C (92-102) | 42 C (37-47) |
 
 - **The card will not hold at 99 C.** Flat in a closed case it can shed about 16 W at that temperature, and it draws 24 W idle. It should climb until its firmware shuts it down at 115 C.
-- **The printed parts hold on paper.** PC FR deflects at 108 to 113 C under 0.45 to 1.8 MPa [9]. The hottest printed edge I modelled is at 97 C, up to 102 C, and carries only soft foam.
-- **Parts that carry the card** are the bracket sill and three rests under its tail. Those see about 0.02 MPa, some twenty times less than the lighter of the two tests. A silicone pad keeps them off the board. Creep should not matter at that load, but it has not been tested.
+- **The printed parts hold on paper, with a margin of 6 to 16 C.** PC FR deflects at 108 to 113 C under 1.8 and 0.45 MPa [9]. Bambu measured that on annealed bars, so a normal print may give way earlier. The hottest printed edge I modelled is the gate over the heatsink, at 97 C and up to 102 C. It carries only soft foam.
+- **The rests that carry the card's tail** see about 0.02 MPa. They need their 3 mm silicone pads:
+
+| Card at 115 C | Pads 1 mm, as first drawn | Pads 3 mm, as drawn now |
+|---|---|---|
+| tail as hot as the chip, the worst case | 106 C (103-107) | 93 C (89-96) |
+| tail at 102 C (96-106), cooled as a plain board | 94 C (89-98) | 84 C (80-89) |
+
+- The regulators on the card's tail add heat, so the truth lies between the two rows.
+- The sill under the card's bracket touches bare steel. I estimate about 98 C (90-103) for the board edge behind it, so the bracket should be cooler than that. Its load is small, but nothing insulates it.
 - J1 and the Thunderbolt enclosure sit outside the card's bay. I expect them below 65 C, not modelled separately.
 - These figures are not tied to any reading.
 

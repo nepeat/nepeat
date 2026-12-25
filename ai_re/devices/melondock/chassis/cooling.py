@@ -198,7 +198,7 @@ def fans_dead(hot=None, watts=None, n=20000, seed=5):
         return L, F, A, a * h_sl * (S - L) + a * h_sf * (S - F) + s_air * (S - A)
     if watts is None:
         L, F, A, w = solve(np.full(n, float(hot)))
-        # Edge of the gate above 2.3 mm of silicone foam on the roof, and of a rest under 1 mm of solid pad.
+        # Edge of the gate above 2.3 mm of silicone foam on the roof. rest() does the parts that carry the card.
         near, far = u(.05, .1, n) / 2.3e-3 + u(3, 6, n), u(8, 16, n)
         return L, F, A, w, (near * hot + far * A) / (near + far)
     lo, hi = np.full(n, 30.0), np.full(n, 500.0)
@@ -207,6 +207,37 @@ def fans_dead(hot=None, watts=None, n=20000, seed=5):
         big = solve(mid)[3] > watts
         hi, lo = np.where(big, mid, hi), np.where(big, lo, mid)
     return mid
+
+
+def column(top, pad, area, touch, around, tall, air, base, spread, k):
+    """Top of a printed column whose pad touches something hot. Heat goes down the column, off its sides, and into its base."""
+    h, conduct = air[1], k * area
+    m = np.sqrt(h * around / conduct)
+    c, C, S = conduct * m, np.cosh(m * tall), np.sinh(m * tall)
+    g = pad * touch
+    # T - air = a cosh(mz) + b sinh(mz), z down from the pad.
+    pull = g / c * (c * C + spread * S)
+    a = (pull * (top - air[0]) - spread * (air[0] - base)) / (c * S + spread * C + pull)
+    return air[0] + a
+
+
+def rests(hot, pad_mm, tail=None, n=20000, seed=6):
+    """The three rests under the card's tail, 6.4 x 12 mm, and the two lid pins above it. With tail=None the tail is
+    cooler than the chip, by a plain board acting as a fin beyond the heatsink; its regulators would add to that."""
+    u = np.random.default_rng(seed).uniform
+    L, F, A, _, _ = fans_dead(hot, n=n)
+    fin = np.sqrt(u(10, 18, n) / (u(15, 40, n) * 1.57e-3))       # loss from both faces, and a multilayer board along its plane
+    at = lambda far: A + (hot - A) / np.cosh(fin * far)
+    t = at(.0356) if tail is None else np.full(n, float(tail))
+    k, side = u(.18, .25, n), u(5, 9, n)                         # printed PC, still air plus radiation
+    floor = np.sqrt((u(5, 9, n) + u(6, 13, n)) / (k * 2e-3)) * 4.9e-3       # 2 mm floor around a rest, as a round fin
+    s = np.linspace(0, 6, 400)[:, None]
+    k0, k1 = (np.trapezoid(np.exp(-floor * np.cosh(s)) * w, s, axis=0) for w in (1, np.cosh(s)))
+    spread = 2 * np.pi * k * 2e-3 * floor * k1 / k0
+    tall = 9.6 - pad_mm
+    rest = column(t, u(.18, .30, n) / (pad_mm * 1e-3), 6.4 * 12e-6, 4.45 * 12e-6, 36.8e-3, tall * 1e-3, (A, side), F, spread, k)
+    pin = column(t, u(.05, .10, n) / 1.6e-3, 4.8 * 4.8e-6, 4.8 * 4.8e-6, 19.2e-3, 21.7e-3, (A, side), L, spread, k)
+    return t, rest, pin, at(.043)
 
 
 def main():
@@ -252,6 +283,12 @@ def main():
     for hot in (99, 115):
         L, F, A, w, g = fans_dead(hot)
         say(f"  card at {hot}: lid {band(L)}, floor {band(F)}, gate edge at the foam {band(g)}, air in the bay {band(A)}; the case can shed {band(w)} W")
+    for hot in (99, 115):
+        for pad in (1.0, 3.0):
+            t, rest, pin, bracket = rests(hot, pad)
+            _, worst, high, _ = rests(hot, pad, tail=hot)
+            say(f"  card at {hot}, {pad:.0f} mm solid pads: top of the rests {band(rest)} with the tail at {band(t)}, {band(worst)} with the tail as hot as the chip"
+                + (f"; lid pins {band(high)}, bracket {band(bracket)}" if pad == 3 else ""))
     for w in (24, 42):
         t = fans_dead(watts=w)
         say(f"  {w} W and no shutdown: {band(t)}; stays below 99 in {np.mean(t < 99):.0%}, below 115 in {np.mean(t < 115):.0%}")

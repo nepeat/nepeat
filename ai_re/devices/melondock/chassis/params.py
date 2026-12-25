@@ -82,6 +82,16 @@ SIDE_Y = (0.6, 3.0)                          # wall between plenum and board
 BLEED = [(139.0, 152.0, 3.4, 10.9), (156.0, 169.0, 3.4, 10.9)]        # holes in that wall for our board, X and Z
 JETS = [(14.0, 24.0, 33.2, 37.2), (28.0, 38.0, 33.2, 37.2)]   # over the port cages, Y and Z
 
+# Fan screws, M3 through the whole fan, two per fan. Both rows leave the space between them free around FLANGE_X.
+# Inner row: pan heads behind the fans, nuts sunk into the plate. Outer row: sunk heads outside, nuts between the rows.
+INNER_SCREW, OUTER_SCREW, NUT_SUNK = 25.0, 30.0, 1.4
+NUT, NUT_H, PAN, PAN_H = 5.5, 2.4, 5.6, 2.4   # M3: nut across flats and its height, pan head
+
+PAD = 3.0                                    # solid silicone on the three rests that carry the card's tail
+RECESS = (16.5, 1.5)                         # pocket around the reset button: diameter, and X of its floor
+
+COIL = (62.0, -58.0)                         # spare length of the two long fan leads, above the front half of our board
+
 SENSOR = (12.8, -19.2, 33.0)                 # tie point under the front panel's lug, in the warm air on its way out
 
 # Thunderbolt enclosure: OWC Express 1M2 80G, port position scaled from photos.

@@ -3,8 +3,8 @@ import numpy as np
 import trimesh
 from build123d import Compound, Cone, Cylinder, Plane, Pos, RegularPolygon, extrude
 
-from chassis import (BASE, BUTTON, CLAMP_Y, EPS_X0, FLANGE_X, FLANGE_Z, FRONT_Y, LEDS, LUGS, POSTS_A, POSTS_B, REAR_Y, SIDE_X,
-                     SIDE_Z, TIE_Y, TURN, USB, box, fuse, rod)
+from chassis import (BASE, BUTTON, CLAMP_Y, EPS_X0, FAN_SCREWS, FLANGE_X, FLANGE_Z, FRONT_Y, LEDS, LUGS, POSTS_A, POSTS_B, REAR_Y,
+                     SIDE_X, SIDE_Z, TIE_Y, TURN, USB, box, fuse, rod)
 from params import *
 
 
@@ -93,10 +93,12 @@ def power_plug():
 
 
 def fan_blocks():
-    out = {}
+    """The fans' frames as full blocks with their four 4.3 mm holes, silicone pads left out."""
+    out, h = {}, FAN_HOLES / 2
     for r, (x0, x1) in enumerate((ROW1, ROW2)):
         for i, y in enumerate(FAN_Y):
-            out[f"fan {3 * r + i + 1}"] = box(x0 + FAN_PAD, x1 - FAN_PAD, y - FAN / 2, y + FAN / 2, FAN_Z - FAN / 2, FAN_Z + FAN / 2)
+            out[f"fan {3 * r + i + 1}"] = box(x0 + FAN_PAD, x1 - FAN_PAD, y - FAN / 2, y + FAN / 2, FAN_Z - FAN / 2, FAN_Z + FAN / 2) \
+                - [rod("x", (x0, y + a * h, FAN_Z + b * h), 4.3, 30) for a in (-1, 1) for b in (-1, 1)]
     return out
 
 
@@ -155,7 +157,7 @@ def board_blocks():
 
 # What chassis-interface.md allows the board: x0, x1, y0, y1 and the height, plugs included.
 GENERAL = 25.0
-LIMITS = [(130, 168, 45, 80, 10.0), (75, 118, 23, 44, 6.0), (0, 30, 24, 58, 8.0), (0, 22, 58, 80, 11.0), (0, 7, 0, 24, 20.0), (0, 13, 14, 25, 18.5)]
+LIMITS = [(130, 168, 45, 80, 10.0), (75, 118, 23, 44, 6.0), (0, 30, 24, 58, 8.0), (0, 22, 58, 80, 11.0), (0, 7, 0, 24, 20.0), (0, 16, 14, 25, 18.5), (0, 1, 61, 80, 8.5)]
 
 
 def board_allowance():
@@ -254,7 +256,7 @@ def foam():
            box(g0, g1, w1, SINK_Y[0], CARD_HIGH, roof), box(g0, 134.2, w0, w1, jamb, jamb + .5),
            box(g0, g1, .5, 105.2, CARD_LOW - 4.0, CARD_LOW), box(g0, g1, CARD_Y1, 105.2, 9, CARD_HIGH),
            box(133.1, 171, w0, w1, CARD_LOW - .4, CARD_HIGH + .6)]
-    out += [box(164.6, TAIL, y, y + 12, CARD_LOW - 1, CARD_LOW) for y in (12, 47, 88)]
+    out += [box(164.6, TAIL, y, y + 12, CARD_LOW - PAD, CARD_LOW) for y in (12, 47, 88)]
     m = MODULE
     out += [box(x, x + 20, m["yc"] + d - 5, m["yc"] + d + 5, m["z0"] + m["h"], LID) for x in (15, 95) for d in (-25, 20)]
     return Compound(out + [box(163.6, 168.4, y - 2.4, y + 2.4, CARD_HIGH, CARD_HIGH + 1.6) for y in (18, 62)])
@@ -280,7 +282,8 @@ def sensor():
     return Compound([rod("x", (x - 3, y, z - 2.6), 5, 9), tie])
 
 
-LEAD_D = 2.6                                 # sleeved fan lead, an estimate
+LEAD_D = 3.2                                 # sleeved fan lead, scaled from Noctua's drawing
+LEAD, EXTENSION, PAIR = 200.0, 300.0, 26.0   # fan's own lead, the extension supplied with it, and the two connectors where they meet
 
 
 def curved(points, r=5.0):
@@ -295,36 +298,82 @@ def curved(points, r=5.0):
     return np.vstack([p[:1], *out, p[-1:]])
 
 
+def coil(r, turns, z0, pitch=3.4, n=48):
+    """Round the coil from its side nearest the card, towards the front first."""
+    a = np.linspace(90, 90 + 360 * turns, int(n * turns))
+    return np.stack([COIL[0] + r * np.cos(np.radians(a)), COIL[1] + r * np.sin(np.radians(a)), z0 + pitch * (a - 90) / 360], 1)
+
+
+def length(path):
+    return np.linalg.norm(np.diff(path, axis=0), axis=1).sum()
+
+
+# Which connector each fan goes to, and the way there: X, Y and Z of the corners, as far as the leads run side by side.
+FAN_TO = {1: "J22", 2: "J21", 3: "J23", 4: "J25", 5: "J24", 6: "J26"}
+FAN_WAY = {
+    1: [(215.4, 8, 33.9), (215.4, -30.5, 33.9)],
+    2: [(212, 24, 10.2), (212, 5, 33.9), (212, -27, 33.9)],
+    3: [(207, 64.5, 12), (208.6, 54, 22), (208.6, 14, 22), (208.6, -9, 33.9), (208.6, -23.5, 33.9), (150, -45.5, 33.9), (134, -50.8, 28.6)],
+    4: [(215.4, 12, 30.2), (215.4, -30.5, 30.2)],
+    5: [(216, 25, 10.2), (215.4, 8, 10.2), (212, -9, 30.2), (212, -27, 30.2)],
+    6: [(216, 64, 10.2), (208.6, 46, 17), (208.6, 14, 17), (208.6, -9, 30.2), (208.6, -23.5, 30.2), (150, -45.5, 30.2), (134, -50.8, 21)],
+}
+
+
 def fan_leads():
-    """Six fan leads: down the space between the rows, through the notch, over the 12 V wires and the
-    OCuLink cable, and down onto J21 to J26."""
-    out = []
-    for i in range(6):
-        row, col = divmod(i, 3)
-        x, y = CON[f"J{21 + i}"]["pin1_xy_mm"]
+    """Six fan leads from their real exit, a notch in the frame's edge 9.7 mm from a corner, over the 12 V wires to J21 to J26.
+    The two fans farthest from the board use the extension: theirs carry a pair of connectors and a coil."""
+    leads, pairs = {}, {}
+    for n, way in FAN_WAY.items():
+        x, y = CON[FAN_TO[n]]["pin1_xy_mm"]
         x, y = bx(x) + 3.8, by(y)
-        lane, up = (col - 1) * 3.0, 30.0 + 3.0 * row              # three side by side, two layers
-        start = [ROW1[1] + .5 if row == 0 else ROW2[0] - .5, FAN_Y[col] - 15.5, 36.0 - 2.9 * row]
-        g = 212.0 + lane
-        out.append(curved([start, [g, start[1], start[2]], [g, -14, up], [g, -27, up], [196 + lane, -52 - lane, up], [146, -57 + lane, up], [x, y, up - .5 * row], [x, y, BOARD_TOP + 14.3]]))
-    return out
+        side = 1 if n in (1, 4) else -1              # these two are turned half round
+        face = ROW1[1] - FAN_PAD + 1.7 if n < 4 else ROW2[0] + FAN_PAD - 1.7
+        p = [(face, FAN_Y[(n - 1) % 3] + side * 18.2, FAN_Z + side * 10.3), *way]
+        top, end = way[-1][2], (x, y, BOARD_TOP + 14)
+        if n not in (3, 6):
+            leads[n] = smooth(curved([*p, (x, y, top), end], 5))
+            continue
+        first = smooth(curved([*p, (50, *way[-1][1:])], 5))
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(first, axis=0), axis=1))]
+        q = np.array([np.interp(LEAD, s, first[:, k]) for k in range(3)])              # the plug on the fan's own lead ends here
+        pairs[n] = box(q[0] - PAIR / 2, q[0] + PAIR / 2, q[1] - 5.5, q[1] + 5.5, q[2] - 3.5, q[2] + 3.5)
+        z0, r0, r1 = 28.9 if n == 3 else 22.0, 12.0, 24.0
+        for _ in range(20):
+            r = (r0 + r1) / 2
+            c = coil(r, 1.5, z0)
+            low, h = c[-1], c[-1][2]
+            tail = [(x - 9, low[1], h), (x, y, h)] if n == 3 else [(106, low[1], h), (111, -72.55, h), (121, -72.55, h), (x, y, h)]
+            leads[n] = np.vstack([first[s < LEAD], smooth(np.vstack([curved([q, (COIL[0] + 22, q[1], q[2]), (COIL[0] + 8, COIL[1] + r, z0), c[0]], 8),
+                                                                     c[1:], curved([low, *tail, end], 4)[1:]]))])
+            r0, r1 = (r, r1) if length(leads[n]) < LEAD + EXTENSION else (r0, r)
+    return leads, pairs
+
+
+def coil_tie():
+    """2.5 mm cable tie around the spare leads and their tab."""
+    x, y = COIL[0], SEAM + .15
+    return box(x - 1.25, x + 1.25, y, y + 8.4, 18.8, 36.9) - box(x - 2, x + 2, y + 1.1, y + 7.3, 19.9, 35.8)
 
 
 def panel_leads():
     """Two wires to the reset button, four to the lights and two to the temperature sensor."""
     out = []
-    for ref, n in (("J7", 2), ("J8", 4)):
-        x, y = CON[ref]["pin1_xy_mm"]
-        for i in range(n):
-            a = [18.5, BUTTON[0] - 2 + 4 * i, BUTTON[1]] if ref == "J7" else [X0 + 6.7, LEDS[min(i, 2)][0] + (0 if i < 3 else 1.1), LEDS[min(i, 2)][1] + (.6 if i == 2 else -.6 if i == 3 else 0)]
-            b = [bx(x) + 2.54 * i, by(y), BOARD_TOP + 16.7]
-            mid = [a[0] + 5, a[1], a[2]] if ref == "J7" else [a[0] + 3.5, a[1], a[2]]
-            out.append(curved([a, mid, [b[0], b[1], b[2] + 3], b], 2.5))
+    x, y = CON["J7"]["pin1_xy_mm"]
+    for i in (0, 1):
+        a, b = [RECESS[1] + 19.6, BUTTON[0] - 2 + 4 * i, BUTTON[1]], [bx(x) + 2.54 * i, by(y), BOARD_TOP + 16.7]
+        out.append(curved([a, [40, *a[1:]], [b[0], b[1], 27.5], b], 2.5))
+    x, y = CON["J8"]["pin1_xy_mm"]
+    for i in range(4):                               # the fourth is the lights' shared ground
+        (ly, lz), b = LEDS[min(i, 2)], [bx(x) + 2.54 * i, by(y), BOARD_TOP + 16.7]
+        lz += (0, 0, -.7, .7)[i]
+        way, h = -64 + 1.8 * i, 28.6 + 1.5 * i
+        out.append(curved([[X0 + 6.7, ly, lz], [9, ly, lz], [15, way, h], [b[0], way, h], [b[0], b[1], h], b], 2.5))
     x, y, z = SENSOR
     for i in (0, 1):
         b = [bx(CON["J9"]["pin1_xy_mm"][0]) + 2.5 * i, by(CON["J9"]["pin1_xy_mm"][1]), BOARD_TOP + 9.9]
         a = [x + 6.1, y - .7 + 1.4 * i, z - 2.6]
-        out.append(curved([a, [b[0], a[1], a[2]], [b[0], b[1], a[2]], b], 6.0))
+        out.append(curved([a, [x + 14, a[1], a[2]], [x + 22, a[1], 19.2], [b[0], a[1] - 3, 19.2], [b[0], b[1], 19.2], b], 3.0))
     return out
 
 
@@ -340,15 +389,15 @@ def eps_wires():
             turn = arc(c, 0, r, -90, -270, 0, 0)
             p = [np.array([[x0, y, z0 + dz]])] + [np.stack([turn[:, 0], np.full(len(turn), y), h + turn[:, 1]], 1)]
             zt = h + 8.6 - dz
-            p += [np.array([[185.0, y, zt], [212.0, y, EPS_Z - dz], [EPS_X0, y, EPS_Z - dz]])]
+            p += [np.array([[112.0, y, zt], [212.0, y, EPS_Z - dz], [EPS_X0, y, EPS_Z - dz]])]
             out.append(smooth(np.vstack(p)))
     return out
 
 
 def panel_parts():
-    x = X0
-    out = {"button": rod("x", (x - 1.8, *BUTTON), 14, 1.8) + rod("x", (x - 2.8, *BUTTON), 9.5, 2) + rod("x", (x, *BUTTON), 12, 18)
-           + rod("x", (.05, *BUTTON), 14, 3)}
+    x, f = X0, RECESS[1] + 1.05                 # the button's flange sits on the ring at the bottom of its pocket
+    out = {"button": rod("x", (f - 1.8, *BUTTON), 14, 1.8) + rod("x", (f - 2.8, *BUTTON), 9.5, 2) + rod("x", (f, *BUTTON), 12, 18)
+           + rod("x", (RECESS[1] + 2.55, *BUTTON), 14, 3)}
     return out | {f"led {i + 1}": rod("x", (x - .6, *l), 3, 7) for i, l in enumerate(LEDS)}
 
 
@@ -359,20 +408,46 @@ def screw(axis, p, length):
     return Pos(*p) * TURN[axis] * s
 
 
+def pan(axis, p, length):
+    """M3 pan head screw; p is the middle of its head's seat."""
+    d = {"x": (-1, 0, 0), "-x": (1, 0, 0), "z": (0, 0, -1), "-z": (0, 0, 1)}[axis]
+    return rod(axis, tuple(a + PAN_H * b for a, b in zip(p, d)), PAN, PAN_H) + rod(axis, p, 2.9, length)
+
+
+def nut(x, q):
+    """M3 nut on a fan screw, from x towards the rear."""
+    return Pos(x, *q) * TURN["x"] * (extrude(RegularPolygon(NUT / 2, 6, major_radius=False), NUT_H) - Cylinder(1.5, 9))
+
+
 def screws():
-    """All outside screws, by the part they hold, and the ones on the board and the socket clamp."""
-    h = FAN_HOLES / 2
-    fan = [(y + a * h, FAN_Z + a * h) for y in FAN_Y for a in (-1, 1)]
+    """Every screw and nut, by the part it comes off with. Fan screws come off with the fans."""
     out = {
         "front_panel": [screw("x", (X0, y, SCREW_Z), 10) for y in FRONT_Y],
         "usb_rest": [screw("x", (X0 - 3, y, SCREW_Z), 6) for y in TIE_Y],
-        "rear_panel": [screw("-x", (X1, y, SCREW_Z), 10) for y in REAR_Y] + [screw("-y", (FLANGE_X, Y1, FLANGE_Z[0]), 8)]
-                      + [screw("-x", (X1, *q), 30) for q in fan],
-        "lid_card": [screw("-z", (*q, TOP), 8) for q in LUGS + POSTS_A] + [screw("-y", (a, Y1, SIDE_Z), 8) for a in SIDE_X] + [screw("-y", (FLANGE_X, Y1, FLANGE_Z[1]), 8)],
+        "rear_panel": [screw("-x", (X1, y, SCREW_Z), 10) for y in REAR_Y] + [screw("-y", (FLANGE_X, Y1, FLANGE_Z[0]), 8)],
+        "fans_outer": [screw("-x", (X1, *q), OUTER_SCREW) for q in FAN_SCREWS] + [nut(ROW2[0] + FAN_PAD - NUT_H, q) for q in FAN_SCREWS],
+        "lid_card": [screw("-z", (*q, TOP), 6) for q in LUGS] + [screw("-z", (*q, TOP), 8) for q in POSTS_A]
+                    + [screw("-y", (a, Y1, SIDE_Z), 8) for a in SIDE_X],
+        "lid_to_rear": [screw("-y", (FLANGE_X, Y1, FLANGE_Z[1]), 8)],
         "lid_tb": [screw("-z", (*q, TOP), 8) for q in POSTS_B],
-        "fan_plate": [screw("x", (PLATE_X[0], *q), 30) for q in fan],
+        "fans_inner": [pan("-x", (ROW1[1] - FAN_PAD, *q), INNER_SCREW) for q in FAN_SCREWS] + [nut(PLATE_X[0] + NUT_SUNK - NUT_H, q) for q in FAN_SCREWS],
+        "socket_clamp": [pan("-z", (EPS_X0 + 8, y, EPS_Z + EPS[2] / 2 + 4.3), 12) for y in CLAMP_Y],
+        "board": [pan("-z", (*q, BOARD_TOP), 6) for q in HOLES],
     }
-    z = EPS_Z + EPS[2] / 2 + 4.3
-    out["socket_clamp"] = [rod("z", (EPS_X0 + 8, y, z), 5.5, 2) + rod("-z", (EPS_X0 + 8, y, z + .1), 2.9, 12) for y in CLAMP_Y]
-    out["board"] = [rod("z", (*q, BOARD_TOP), 5.5, 2) + rod("-z", (*q, BOARD_TOP + .1), 2.9, 5) for q in HOLES]
     return {k: Compound([s for p in v for s in p.solids()]) for k, v in out.items()}
+
+
+def inserts():
+    """Every heat-set insert as (part it sits in, body, screw's group). As wide as its hole, less 0.1."""
+    long, short, d = 5.7, 4.0, INSERT - .1
+    x1 = TRAY_X1
+    out = [("tray_card" if y > SEAM else "tray_tb", rod("x", (0, y, SCREW_Z), d, long), "front_panel") for y in FRONT_Y]
+    out += [("tray_card" if y > SEAM else "tray_tb", rod("-x", (x1, y, SCREW_Z), d, long), "rear_panel") for y in REAR_Y]
+    out += [("tray_card", rod("-y", (x, 105.2, SIDE_Z), d, long), g) for x, g in [(a, "lid_card") for a in SIDE_X] + [(FLANGE_X, "rear_panel")]]
+    out += [("lid_card", rod("-y", (FLANGE_X, 105.2, FLANGE_Z[1]), d, long), "lid_to_rear")]
+    out += [("tray_card", rod("-z", (*q, WALL_TOP), d, long), "lid_card") for q in POSTS_A]
+    out += [("tray_tb", rod("-z", (*q, WALL_TOP), d, long), "lid_tb") for q in POSTS_B]
+    out += [("tray_card", rod("-z", (EPS_X0 + 8, y, EPS_Z - EPS[2] / 2 + 6.5), d, long), "socket_clamp") for y in CLAMP_Y]
+    out += [("tray_card", rod("-z", (*q, FLOOR + UNDER), d, short), "board") for q in HOLES]
+    out += [("front_panel", rod("-z", (*q, WALL_TOP), d, short), "lid_card") for q in LUGS]
+    return out + [("front_panel", rod("x", (X0, y, SCREW_Z), d, short), "usb_rest") for y in TIE_Y]

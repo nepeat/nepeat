@@ -7,30 +7,36 @@ ok    41.0 high at the fans, 0.4 clear of the shelf
 
 == printing, limit 250 mm including brim
 ok    tray_card: 240.0 x 190.4 x 36.4 mm on the bed, 119 cm3
-ok    tray_card: one closed solid, walls 1.30 mm at the 1st percentile
+ok    tray_card: one closed solid, walls 1.10 mm at the 1st percentile
 ok    tray_tb: 240.0 x 75.4 x 36.4 mm on the bed, 72 cm3
 ok    tray_tb: one closed solid, walls 2.00 mm at the 1st percentile
 ok    front_panel: 208.4 x 215.3 x 20.0 mm on the bed, 25 cm3
 ok    front_panel: one closed solid, walls 1.30 mm at the 1st percentile
 ok    rear_panel: 215.7 x 216.4 x 40.2 mm on the bed, 31 cm3
-ok    rear_panel: one closed solid, walls 1.39 mm at the 1st percentile
+ok    rear_panel: one closed solid, walls 1.38 mm at the 1st percentile
 ok    lid_card: 239.8 x 190.4 x 36.4 mm on the bed, 105 cm3
 ok    lid_card: one closed solid, walls 1.60 mm at the 1st percentile
 ok    lid_tb: 237.2 x 75.4 x 4.2 mm on the bed, 36 cm3
 ok    lid_tb: one closed solid, walls 2.00 mm at the 1st percentile
 ok    fan_plate: 40.0 x 123.2 x 2.4 mm on the bed, 3 cm3
-ok    fan_plate: one closed solid, walls 1.01 mm at the 1st percentile
+ok    fan_plate: one closed solid, walls 0.85 mm at the 1st percentile
 ok    socket_clamp: 12.0 x 30.5 x 4.0 mm on the bed, 1 cm3
 ok    socket_clamp: one closed solid, walls 0.90 mm at the 1st percentile
 ok    usb_rest: 26.0 x 34.0 x 8.4 mm on the bed, 2 cm3
 ok    usb_rest: one closed solid, walls 1.20 mm at the 1st percentile
-plastic: 395 cm3, 466 g of PC FR at full density
-ok    board from melondock-board.step: 602 bodies, outline as in board-interface.json, 2.80 below and 11.4 above
+plastic: 394 cm3, 465 g of PC FR at full density
+ok    board from melondock-board.step: 573 bodies, outline as in board-interface.json, 2.80 below and 11.4 above
+
+== screws, nuts and inserts
+ok    29 inserts sit in their holes
+ok    every screw holds at least 2.9 of its insert
+ok    1.2 of plastic round at least 80% of every insert
 
 == collisions with everything in place
-ok    without the card: 61 bodies clear
-ok    fan leads and panel wires as drawn: 14 clear
-ok    every part of the real board: clear of 43 other bodies
+ok    without the card: 114 bodies clear, screws and nuts included
+ok    fan leads and panel wires against everything else: 17 clear
+ok    fan leads and panel wires against each other: clear
+ok    every part of the real board: clear of 98 other bodies
 ok    BF2 25G as scaled from the photo: clear; pressed by 98 of the socket's contacts
 ok    any one-slot card within the CEM limits: clear; pressed by 164 of the socket's contacts
 ok    the space chassis-interface.md gives the board: nothing else is in it
@@ -57,9 +63,10 @@ ok    Thunderbolt lid: front tongue goes into the front panel, then the back swi
 
 == cables
 ok    round OCuLink cable, 6.5 thick: 479 mm with both plugs, tightest bend 30, limit 30
-ok    fan leads: 128 to 233 mm from fan to board as drawn; 200 of their own and the 300 extension that comes with each
-ok    button, light and sensor wires: up to 89 mm as drawn, 150 planned
-ok    12 V extension: 155 to 169 mm of wire between the connectors as drawn
+ok    fan leads: 153 to 176 mm as drawn for the four with their own 200; fans 3 and 6 drawn with all of their 500, coil and connectors included
+ok    fan leads: tightest bend 5.2
+ok    button, light and sensor wires: up to 84 mm as drawn, 150 planned
+ok    12 V extension: 153 to 167 mm of wire between the connectors as drawn
 
 == openings, mm2
 at the gate, x 130, foam in place: 80 of slots over the port cages, 318 between and under the heatsink's blocks, 18 of other gaps

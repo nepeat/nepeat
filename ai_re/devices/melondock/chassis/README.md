@@ -2,7 +2,9 @@
 
 A printed 1U case for a BlueField DPU in a Thunderbolt dock. It sits on an ordinary rack shelf and holds the card, our board, six 40 mm fans and a bought Thunderbolt 5 NVMe enclosure.
 
-**Status: designed and checked in CAD, never printed.** The pictures use the chassis CAD and the 3D model of the routed board. The card, fans, enclosure and cables are simplified bodies.
+**Status: designed and checked in CAD, never printed. Do not print it yet.** The Thunderbolt controller is moving onto our own board, so the bought enclosure, its tray and lid, the front opening for it and the OCuLink cable will go. Everything here still describes the version with the enclosure.
+
+The pictures use the chassis CAD and the 3D model of the routed board. The card, fans, enclosure and cables are simplified bodies. The pictures are older than the current fan screws, fan leads and sunk reset button.
 
 ![Dock from the front](renders/hero.jpg)
 
@@ -30,7 +32,7 @@ Estimates for a Dell 0JNDCM BlueField-2 with 25 C air at the rear of the dock an
 - **There is no reserve.** The fans already run at full speed.
 - **The air behind a rack counts one for one.** At 35 C there, a loaded card reaches about 75 C.
 - **BlueField-3 at full slot power is not solved:** about 133 C at 75 W. At 35 W it is about 75 C, with wide error.
-- **With every fan stopped, the card overheats and should shut itself down at 115 C.** The printed parts hold on paper.
+- **With every fan stopped, the card overheats and should shut itself down at 115 C.** The printed parts hold on paper, but only with 3 mm silicone pads under the card's tail.
 
 Method, uncertainty and the fans-stopped case: [cooling.md](cooling.md). Raw output: [cooling.txt](cooling.txt).
 
@@ -50,7 +52,7 @@ Cold air enters at the rear through two rows of fans and reaches the card's tail
 |---|---|
 | `tray_card` | Floor under the card and our board; seat for the card's bracket; walls around the fans; cradle for the 12 V socket |
 | `tray_tb` | Floor under the Thunderbolt enclosure and the OCuLink cable's loops |
-| `front_panel`, `rear_panel` | One piece each. They hold the two trays together. The front has the reset button, the lights and the tie point for the temperature sensor. The rear carries the outer fans |
+| `front_panel`, `rear_panel` | One piece each. They hold the two trays together. The front has the reset button, sunk into a pocket so that brushing past it does not cut the power, the lights and the tie point for the temperature sensor. The rear carries the outer fans |
 | `lid_card` | Closes the air path, and holds the card in place |
 | `lid_tb` | Lid over the enclosure |
 | `fan_plate` | Carries the inner fans and drops into two grooves |
@@ -82,9 +84,9 @@ Needs `uv`, and Blender 5.3 for the pictures (`nix run nixpkgs#blender`).
 
 ## Not settled yet
 
-- **Our board** is routed but has never been built. This case fits revision A, `board-interface.json` 1.0.
+- **Our board** is routed but has never been built. This case fits revision A, `board-interface.json` 1.0. Version 1.1 moves nothing; it corrects J1's plug and marks J3 as not fitted. The CAD still keeps room for J3's plug.
 - **Fan speed.** The fans run at full speed until a curve is written once through J11. That curve needs measurements first: how the sensor behind the front panel follows the card's own temperature is unknown.
-- **OCuLink cable.** Drawn as a round 0.5 m cable in one U-turn and one full loop, tightest bend 30 mm. That is the one minimum a cable maker states [1]. A flat ribbon would have to be folded instead; not tried.
+- **OCuLink cable.** Drawn as a round 0.5 m cable in one U-turn and one full loop, tightest bend 30 mm. That is the one minimum a cable maker states [1], so there is no margin, and J1's plug really starts about 3 mm further back than drawn. Left as it is, because the cable is going away. A flat ribbon would have to be folded instead; not tried.
 
 ## Measure before printing
 

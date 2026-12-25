@@ -20,7 +20,7 @@ import trimesh
 from build123d import Compound, Pos
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from bought import (CABLE_D, LEAD_D, bf2, board_blocks, enclosure, eps_lead, eps_socket, eps_wires, fan_leads, foam, oculink_path,
+from bought import (CABLE_D, LEAD_D, bf2, board_blocks, coil_tie, enclosure, eps_lead, eps_socket, eps_wires, fan_leads, foam, oculink_path,
                     panel_leads, panel_parts, plug_bodies, screws, sensor, tube)
 from chassis import USB, box, build, rod
 from check import body
@@ -159,7 +159,7 @@ def main():
             for part, s in zip(("frame", "hub", "rotor"), fan(x, y)):
                 put(f"{row}{i}_{part}", s, "fan" if part == "frame" else "rotor", f"fans_{row}")
     for n, s in screws().items():
-        put(f"screws_{n}", s, "screw", n)
+        put(f"screws_{n}", s, "screw", "lid_card" if n == "lid_to_rear" else n)
     tape = []
     for a, b in (ROW1, (ROW2[0], ROW2[1] + .1)):
         tape.append(box(a - .1, b, STRIP_Y[0] - .1, STRIP_Y[1] + .1, TOP, STRIP_Z[1] - .38))
@@ -176,8 +176,12 @@ def main():
     put("oculink", tube(oculink_path(), CABLE_D, 20), "cable", "wiring")
     for n, s in plug_bodies().items():
         put(n.replace(" ", "_"), s, "plastic", "wiring" if n in ("J1 plug", "J2 plug", "enclosure plug") else "leads")
-    for i, w in enumerate(fan_leads()):
+    paths, pairs = fan_leads()
+    for i, w in paths.items():
         put(f"fan_lead{i}", tube(w, LEAD_D, 14), "black", "leads")
+    for i, s in pairs.items():
+        put(f"fan_pair{i}", s, "plastic", "leads")
+    put("coil_tie", coil_tie(), "plastic", "leads")
     for i, w in enumerate(panel_leads()):
         put(f"panel_wire{i}", tube(w, 1.2, 10), "black" if i in (0, 1, 5, 7) else "yellow", "leads")
     put("lead", eps_lead(), "plastic", "outside", cut=False)

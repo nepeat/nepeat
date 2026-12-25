@@ -6,7 +6,7 @@
 import shutil
 import zipfile
 
-from build123d import (Align, Axis, Box, Cone, Cylinder, Plane, Polygon, Pos, Rot, chamfer, export_step, export_stl,
+from build123d import (Align, Axis, Box, Cone, Cylinder, Plane, Polygon, Pos, RegularPolygon, Rot, chamfer, export_step, export_stl,
                        extrude, fillet)
 
 from params import *
@@ -57,7 +57,7 @@ def slots(y0, y1, z0, z1, x0, x1, w=5.0, web=1.5, r=2.4):
 FRONT_Y = [101.0, 45.0, 4.6, -88.0, -150.8]                  # front panel into the trays, at SCREW_Z
 REAR_Y = [-23.5, -44.0, -130.0, -150.8]                      # rear panel into the trays, at SCREW_Z
 SIDE_X, SIDE_Z = [15.0, 150.0], 6.8                          # lid wall into the card tray
-FLANGE_X = 212.0                                             # rear panel's side flange, low into the tray, high into the lid
+FLANGE_X = 210.2                                             # rear panel's side flange, low into the tray, high into the lid; between the fan screws
 FLANGE_Z = (SIDE_Z, 33.6)
 LUGS = [(4.8, SENSOR[1]), (4.8, -61.5)]                          # card lid into the front panel
 POSTS_A = [(190.0, -22.3), (212.0, -76.2)]                   # card lid into the card tray
@@ -67,10 +67,24 @@ FEET_B = [(20, -120), (112, -120), (190, -146), (226, -105)]
 CLAMP_Y = (EPS_Y - 12.7, EPS_Y + 12.7)
 EPS_X0 = X1 - EPS[0]                                         # wire end of the 12 V socket
 CABLE_NOTCH = (205.5, 218.5, 26.0)                           # fan leads and a card's own 8-pin cable: X, and Z from
-BUTTON = (-71.0, 26.5)
+BUTTON = (-72.4, 26.5)
 LEDS = [(-61.5, 20.8), (-61.5, 25.2), (-61.5, 29.6)]         # power, host, fan fault
 USB = (MODULE["yc"] + MODULE["usb_y"], MODULE["z0"] + MODULE["usb_z"])
 TIE_Y = (USB[0] - 12.5, USB[0] + 12.5)
+
+
+FAN_SCREWS = [(y + a * FAN_HOLES / 2, FAN_Z + a * FAN_HOLES / 2) for y in FAN_Y for a in (-1, 1)]    # Y and Z, two per fan
+
+
+def fan_screw_room():
+    """Room in the lid and the tray's floor for the ends of the fan screws, open towards the fans."""
+    a, b = PLATE_X[0], ROW1[1] - FAN_PAD
+    c, d = ROW2[0] + FAN_PAD, X1 - OUTER_SCREW
+    out = []
+    for y, z in FAN_SCREWS:
+        out += [rod("x", (b - INNER_SCREW - 0.4, y, z), 7.2, 5), rod("x", (b, y, z), 6.4, PAN_H + 0.4)]
+        out += [rod("-x", (c + 1, y, z), 7.2, 1 + NUT_H + 0.4), rod("-x", (c, y, z), 4.0, c - d + 0.4)]
+    return out
 
 
 def feet(points):
@@ -90,6 +104,7 @@ def tray_card():
     """Floor under the card, our board and the inner fans."""
     p = box(0, TRAY_X1, SEAM + 0.1, Y1, FEET, FLOOR)
     solid = [box(0, 204, SEAM + 0.1, SEAM + 1.7, FEET, 16)]                              # rib along the seam, stop for the board
+    solid += [box(COIL[0] - 7, COIL[0] + 7, SEAM + 0.1, SEAM + 2.0, 15.9, LID - 4.9)]       # tab for the tie around the spare fan leads
     solid += [box(0, 175, 103.9, 105.2, FEET, 5.5)]                                      # stiffens the edge under the lid's wall
     solid += [low_block(0, 8.5, y - 4.2, y + 4.2) for y in FRONT_Y[:3]]
     solid += [low_block(x - 5, x + 5, 97, 105.2) for x in SIDE_X]
@@ -102,7 +117,7 @@ def tray_card():
     solid += [box(0, 3.3, -24.6, -23.0, FEET, 26), box(1.15, 3.3, -24.6, -13.2, FEET, 26)]
     # Foam seat below the heatsink's tail end, wall to the board, rests under the tail.
     solid += [box(*GATE_X, 0.5, 105.2, FEET, CARD_LOW - 4.0), box(GATE_X[0], 171.2, *SIDE_Y, FEET, CARD_LOW - 0.4)]
-    solid += [box(164.6, 171.0, y, y + 12, FEET, CARD_LOW - 1.0) for y in (12, 47, 88)]
+    solid += [box(164.6, 171.0, y, y + 12, FEET, CARD_LOW - PAD) for y in (12, 47, 88)]
     # Walls around the fans. The slanted piece passes the board's corner.
     solid += [plan([(171.0, SIDE_Y[0]), (172.5, SIDE_Y[0]), (178.0, DUCT_Y[0]), (182, DUCT_Y[0]), (182, DUCT_Y[1]), (179.6, DUCT_Y[1]),
                     (174.6, SIDE_Y[1]), (171.0, SIDE_Y[1])], FEET, WALL_TOP)]
@@ -126,7 +141,9 @@ def tray_card():
     cut += [rod("z", (x, y, FLOOR + UNDER - SHORT), INSERT, 9) for x, y in HOLES]
     cut += [rod("-z", (x, y, WALL_TOP + 0.1), INSERT, DEPTH) for x, y in POSTS_A]
     cut += [rod("-z", (EPS_X0 + 8, y, z0 + 6.6), INSERT, DEPTH) for y in CLAMP_Y]
-    return p - cut - feet(FEET_A)
+    cut += [box(COIL[0] - 1.8, COIL[0] + 1.8, SEAM, SEAM + 3, 18.4, 20.6), box(COIL[0] - 1.8, COIL[0] + 1.8, SEAM, SEAM + 1.3, 18.4, 40)]
+    cut += [box(ROW1[1] - FAN_PAD - INNER_SCREW - 0.4, PLATE_X[0], y - 3.6, y + 3.6, z, 60) for y, z in FAN_SCREWS[:1]]    # the first fan's nut lifts out here
+    return p - cut - fan_screw_room() - feet(FEET_A)
 
 
 def tray_tb():
@@ -161,11 +178,13 @@ def front_panel():
     p = chamfer(p.edges().group_by(Axis.X)[0], 0.8)
     p += [box(-0.1, 9.5, y - 4, y + 4, 31.9, WALL_TOP) for _, y in LUGS]
     x, y, z = SENSOR
+    p += rod("x", (-0.1, *BUTTON), RECESS[0] + 3.6, RECESS[1] + 2.6)                       # floor of the button's pocket
     p += box(9.4, x + 3.2, y - 4, y + 4, z, z + 2) - [box(x - 1.5, x + 1.5, y + a, y + a + 1.3, z - 1, z + 3) for a in (-4.1, 2.8)]
     cut = [box(-9, 1, *PORTS_Y, SILL, 60), box(-9, 1, BRACKET_Y[1] - 0.15, 120, BRACKET_Z[0] - 0.3, 60)]
     cut += [sunk("x", (X0, y, SCREW_Z), 9) for y in FRONT_Y]
     cut += [rod("-z", (x, y, WALL_TOP + 0.1), INSERT, 4.7) for x, y in LUGS]
-    cut += [rod("x", (X0 - 1, *BUTTON), 12.2, 9)] + [rod("x", (X0 - 1, *l), 3.1, 9) for l in LEDS]
+    cut += [rod("x", (X0 - 1, *BUTTON), 12.2, 12), rod("x", (X0 - 1, *BUTTON), RECESS[0], RECESS[1] - X0 + 1)]
+    cut += [Pos(RECESS[1] - 0.001, *BUTTON) * TURN["x"] * Cone(RECESS[0] / 2, 7.2, RECESS[0] / 2 - 7.2, align=BASE)] + [rod("x", (X0 - 1, *l), 3.1, 9) for l in LEDS]
     cut += [box(X0 - 1, 1, USB[0] - 7.5, USB[0] + 7.5, USB[1] - 5.3, USB[1] + 5.3)]
     cut += [rod("x", (X0 - 1, y, SCREW_Z), INSERT, 9) for y in TIE_Y]
     cut += [box(-1.6, 1, a - 0.3, b + 0.3, LID - 1.35, LID + 0.15) for a, b in TONGUES]   # for the Thunderbolt lid
@@ -207,7 +226,9 @@ def fan_plate():
     p += box(*PLATE_X, -16.8, 106.4, FLOOR + 0.1, WALL_TOP - 0.1)
     h = FAN_HOLES / 2
     cut = [rod("x", (170, y, FAN_Z), FAN_BORE, 20) for y in FAN_Y]
-    cut += [sunk("x", (PLATE_X[0], y + a * h, FAN_Z + b * h), 9) for y in FAN_Y for a in (-1, 1) for b in (-1, 1)]
+    cut += [rod("x", (170, y + a * h, FAN_Z + b * h), M3_HOLE, 20) for y in FAN_Y for a in (-1, 1) for b in (-1, 1)]
+    cut += [Pos(PLATE_X[0] - 1, y + a * h, FAN_Z + b * h) * TURN["x"] * extrude(RegularPolygon((NUT + 0.2) / 2, 6, major_radius=False), 1 + NUT_SUNK)
+            for y in FAN_Y for a in (-1, 1) for b in (-1, 1)]
     return p - cut
 
 
@@ -223,14 +244,15 @@ def lid_card():
     p += box(*GATE_X, SIDE_Y[1] - 0.1, 105.6, roof, LID + 0.1)
     p += box(134.2, 170.8, *SIDE_Y, CARD_HIGH + 0.6, LID + 0.1) + box(GATE_X[0], 134.3, *SIDE_Y, BOARD_TOP + 9.45 + 0.5, LID + 0.1)
     p += [box(163.6, 168.4, y - 2.4, y + 2.4, CARD_HIGH + 1.6, LID + 0.1) for y in (18, 62)]
-    p += box(FLANGE_X - 5, FLANGE_X + 5, 98, 105.2, 30.2, LID + 0.1)
+    p += box(FLANGE_X - 4.2, FLANGE_X + 4.2, 98, 105.2, 30.2, LID + 0.1)                 # between the ends of the fan screws
     p += box(24, 200, SEAM + 0.1, SEAM + 2.1, LID - 4.5, LID + 0.1)                      # stiffens the edge at the seam
     cut = [box(PLATE_X[0] - 0.15, ROW1[1] + 0.3, *STRIP_Y, 0, 60), box(ROW2[0] - 0.3, 260, STRIP_Y[0], Y1 + 1, 0, 60)]
+    cut += [box(COIL[0] - 5, COIL[0] + 5, SEAM, SEAM + 3, 20, LID)]                       # gap in the stiffener for that tie
     cut += [sunk("-z", (x, y, TOP), 9) for x, y in LUGS + POSTS_A]
     cut += [sunk("-y", (x, Y1, SIDE_Z), 9) for x in SIDE_X] + [rod("-y", (FLANGE_X, 105.3, FLANGE_Z[1]), INSERT, DEPTH)]
     cut += [box(GATE_X[0] - 1, GATE_X[1] + 1, *j) for j in JETS]
     cut += slots(PORTS_Y[0] + 2.5, PORTS_Y[1] - 2.5, BRACKET_Z[1] + 0.4, LID - 0.3, X0 - 1, 1, w=7.8, web=1.6, r=1.0)
-    return p - cut
+    return p - cut - fan_screw_room()
 
 
 def lid_tb():
