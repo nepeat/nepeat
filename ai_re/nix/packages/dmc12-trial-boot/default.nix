@@ -6,7 +6,7 @@
 # Usage and protocol: ./dmc12-trial-boot (header), devices/dmc-12-48r-as0/debian.md.
 { pkgs, lib ? pkgs.lib }:
 let
-  version = "1.0.0";
+  version = "1.0.1";
   bp = pkgs.buildPackages;
   alpine = import ../uboot/alpine-v2 { pkgs = bp; uboots = import ../uboot { pkgs = bp; }; };
   bus = "4"; # CPLD at i2c 4/0x68 (U-Boot's DT aliases = Linux's numbering), as boards/dmc12/trial-boot.nix

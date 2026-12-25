@@ -1,7 +1,7 @@
 [Unit]
 Description=DMC-12 trial boot: verify a trial kernel, disarm the CPLD watchdog
-After=network-online.target ssh.service
-Wants=network-online.target
+# not network-online.target: that can wait 2 min while the CPLD watchdog runs; verify waits itself
+After=network.target ssh.service
 
 [Service]
 Type=oneshot

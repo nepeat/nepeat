@@ -8,7 +8,7 @@ not assigned yet (`u02` below is a placeholder).
 | piece | where | does |
 | --- | --- | --- |
 | kernel debs | `#dmc12-kernel-debs` (`nix/packages/dmc12-kernel-debs`, `host` variant) | linux-image/-headers/(-libc-dev) 7.3.x with al_eth, DTB |
-| `dmc12-trial-boot` 1.0.0 | `#dmc12-trial-boot-deb` (`nix/packages/dmc12-trial-boot`) | the boot config and trials, below |
+| `dmc12-trial-boot` 1.0.1 | `#dmc12-trial-boot-deb` (`nix/packages/dmc12-trial-boot`) | the boot config and trials, below |
 | `debian/dmc12-kernel-install.sh` | here, run on the box | checks the debs against this host's needs, installs them + dmc12-trial-boot (kexec-tools never takes over reboots), runs `setup` |
 | `spi-upgrade-linux.py` | here, run from a workstation | our U-Boot into IPXE + BOOT_MODE through `/dev/mtd0`; **vendor 4.19 kernel only** (whole-chip writable mtd0) |
 
@@ -35,7 +35,7 @@ into the RAM build of our U-Boot (`uboot-dmc12-chainload`, which has an arm64 Im
 trial staged: it rehearses boot.scr, sysboot and the extlinux files on this disk without flashing.
 A failure there may be the kexec entry, not the real boot path; a pass is strong evidence.
 
-## The host today (review 2026-12-20)
+## Production router before migration (2026-12-20)
 
 - **Boot:** factory U-Boot 2015.07 (SPI CS0, BOOT_MODE blank) → `bootcmd=run dmc12_bootnep`
   (custom env: preamble with `bootp`, `ext4load scsi 0:1 /boot/uImage`, `bootm … - 3b07010` =
@@ -59,13 +59,14 @@ A failure there may be the kexec entry, not the real boot path; a pass is strong
 
 ### Reboot risks that don't depend on the kernel (fix or check first)
 
-1. **VLANs:** `10-enp0s1.1x.netdev` define them, but no `.network` file anywhere has
-   `VLAN=` lines (the parent's config is netplan's `/run/systemd/network/10-netplan-enp0s1.network`,
-   DHCP only). They did come up at the March boot, and i can't see what attached them then.
-   If they don't come up, the public address and default route are gone. Fix: a drop-in
-   `/etc/systemd/network/10-netplan-enp0s1.network.d/vlans.conf` with
-   `[Network]` `VLAN=enp0s1.10` `VLAN=enp0s1.11` `VLAN=enp0s1.12`, then `networkctl reload`.
-   That's the owner's call.
+1. **VLANs:** the `10-enp0s1.1x.netdev` files are dead (no `.network` has `VLAN=`). The VLANs come
+   from `network-fix.service`: sleep 30, `/root/network-fix.sh` runs `ip link add … type vlan id
+   10/11/12` + restarts networkd, which then configures them from `20-enp0s1.1x.network`. It works
+   (did both March boots), and works on 7.3 too (`ip link add` autoloads `8021q`, `=m` in the host
+   variant). Costs: ~30 s with no public IP per boot, so the trial verify (gateway ping, 180 s)
+   waits it out. Clean fix, optional, owner's call: drop-in
+   `/etc/systemd/network/10-netplan-enp0s1.network.d/vlans.conf` (`VLAN=enp0s1.10` …), then
+   disable network-fix.
 2. **Console ports by number:** `/dev/ttyUSBn` order is USB enumeration order. A new kernel can
    renumber them. Use `/dev/serial/by-id/…` or udev names.
 3. **No console, no remote power known:** the box's own ttyS0 runs a getty; nobody here knows
@@ -102,18 +103,22 @@ board module adds to the DT. Open: put those windows in the Debian DTB.
 
 ## Serialless plan (each step's fallback in brackets)
 
-1. **Before anything reboots:** fix the VLAN attach (risk 1 above) [none: it hits the vendor path too].
+Use the full release printed by `--check` in the trial commands below.
+The examples use `7.3.9-dmc12.2`. See the [Debian unit log](PROGRESS.md)
+for the tested release and the IPv6 issue on the original 7.3.9.
+
+1. Optional: the VLAN drop-in (risk 1); if done, prove it with a vendor reboot first.
    `spi-upgrade-linux.py --unit u02 --host … backup` + `status` (read-only).
-2. Copy the kernel debs + `dmc12-trial-boot_1.0.0_arm64.deb` + `debian/` over;
+2. Copy the kernel debs + `dmc12-trial-boot_1.0.1_arm64.deb` + `debian/` over;
    `sudo ./dmc12-kernel-install.sh --check <dir>`, then without `--check`. Factory boot unchanged.
 3. `sudo dmc12-trial-boot wdt-selftest` (CPLD 0x8a is unverified; arm/count/disarm, no reset).
-4. `sudo dmc12-trial-boot kexec 7.3.9` → verify [watchdog → board reset → factory U-Boot → vendor
+4. `sudo dmc12-trial-boot kexec 7.3.9-dmc12.2` → verify [watchdog → board reset → factory U-Boot → vendor
    4.19]. Check VLANs, firewall (ufw rules start working: zabbix :10050 / apache :80 may become
    blocked), tailscale, console ports, fans. Then `reboot` (back to vendor; proves the fallback).
-5. `sudo dmc12-trial-boot kexec-uboot 7.3.9` [same fallback]. Then `reboot` back to vendor.
+5. `sudo dmc12-trial-boot kexec-uboot 7.3.9-dmc12.2` [same fallback]. Then `reboot` back to vendor.
 6. From the vendor kernel: `spi-upgrade-linux.py … install --proven-on u01` (dry run), then
-   `--write --console-plan "…"`; then `sudo dmc12-trial-boot stage 7.3.9 --reboot`.
-   [**none serialless**: the default is the same 7.3.9, and only a running vendor Linux can roll
+   `--write --console-plan "…"`; then `sudo dmc12-trial-boot stage 7.3.9-dmc12.2 --reboot`.
+   [**none serialless**: the default is the same 7.3.9-dmc12.2, and only a running vendor Linux can roll
    BOOT_MODE back. If the selfinit U-Boot or its cold al_eth/PCIe init fails on this unit: UART, `u`
    at stage3 → factory U-Boot → `run dmc12_bootnep` → `rollback --write`.]
 7. On the verified trial: `dmc12-trial-boot promote`.
@@ -124,13 +129,12 @@ boot, and the first boot of that exact payload on a disk other than u01's.
 
 ### Pre-flash checklist (step 6)
 - [ ] `/var/lib/dmc12-trial-boot/history`: kexec trial **and** kexec-uboot trial verified for this release
-- [ ] VLAN drop-in in place, and a vendor reboot after it came back with all three VLANs
+- [ ] the kexec trials came back with all three VLANs (network-fix or the drop-in)
 - [ ] `dmc12-trial-boot status`: default = the release, request idle; `/boot/boot.scr` present, no `/boot/extlinux/extlinux.conf`
 - [ ] `spi-upgrade-linux.py status`: `cs0_now: matches model`; console users told; UART reachable if it goes wrong
 
 ## Owner decisions
 
 1. Unit id for this box, and whether its dumps (CS0/CS1, serial) belong in this repo.
-2. The VLAN drop-in on a production router (and who tells the other admins).
+2. Whether to replace network-fix.service with the VLAN drop-in (and who tells the other admins).
 3. Who/what recovers a failed first SPI boot (console cable, remote hands, a switched PDU).
-4. Kernel config for Debian hosts: a new `linux-alpine` variant ("debian") vs `lean`.

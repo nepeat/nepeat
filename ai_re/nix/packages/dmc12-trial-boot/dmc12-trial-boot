@@ -1,5 +1,5 @@
 #!/bin/bash
-# dmc12-trial-boot 1.0.0: boot config + one-shot trial boots for Debian on the Edgecore DMC-12,
+# dmc12-trial-boot 1.0.1: boot config + one-shot trial boots for Debian on the Edgecore DMC-12,
 # with the board CPLD's watchdog as the safety net. The Debian port of nix/modules/profiles/trial-boot.
 #
 # Boot chain (our SPI U-Boot, bootflow scan -lb): standard boot scans sda1 only (no GPT bootable
@@ -22,7 +22,7 @@
 #                                               into the RAM build of our U-Boot with REL staged
 #   dmc12-trial-boot verify                     (the service)
 set -euo pipefail
-VERSION=1.0.0
+VERSION=1.0.1
 LIB=/usr/lib/dmc12-trial-boot
 CONF=/etc/default/dmc12-trial-boot
 STATE=/var/lib/dmc12-trial-boot
@@ -229,7 +229,9 @@ cmd_kexec_uboot() {
 
 cmd_verify() {
   local n; n=$(cmdline_nonce)
-  if [ -z "$n" ]; then   # normal boot: note and clear a watchdog reset
+  if [ -z "$n" ]; then   # normal boot: disarm a leftover watchdog, note and clear a watchdog reset
+    # (a trial whose kexec fell back to a plain reboot, under a loader that does not disarm)
+    if [ "$(rd 0x28 2>/dev/null)" = 0x01 ]; then wdt_disarm && hist "normal boot: disarmed a running watchdog" && say "disarmed a watchdog left running"; fi
     if [ "$(rd 0x2a 2>/dev/null)" = 0x03 ]; then wr 0x2a 0 || true; hist "boot after a CPLD watchdog reset ($(cat "$STATE/staged" 2>/dev/null))"; say "this boot follows a watchdog reset: a trial failed (status)"; fi
     exit 0
   fi
