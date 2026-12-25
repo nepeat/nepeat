@@ -98,7 +98,6 @@ def fan_blocks():
 
 
 J2_PLUG = (118.0, 145.9, 24.0, 43.0, .3, 14.0)
-CHIP_SINK = (30.73, 14.1, 6)                 # CTS BDN12-5CB/A01 on the USB4 controller: side, height, pins along a side
 
 
 def on_board(x0, x1, y0, y1, z0, z1):
@@ -117,24 +116,11 @@ def header(ref, h, pitch=2.54, wide=2.54):
     return on_board(x - pitch / 2, x + (n - .5) * pitch, y - wide / 2, y + wide / 2, .01, h)
 
 
-def usb_receptacle():
-    x, y, z = USB
-    return box(x, x + 7.4, y - 4.47, y + 4.47, BOARD_TOP + .01, z + 1.6) - box(x - 1, x + 6.6, y - 4.2, y + 4.2, z - 1.3, z + 1.3)
-
-
-def chip():
-    (x, y), (a, b) = CHIP["centre_xy_mm"], CHIP["package_mm"]
-    return on_board(x - a / 2, x + a / 2, y - b / 2, y + b / 2, .01, CHIP["height_mm"])
-
-
-def chip_sink():
-    """Pin-fin heatsink taped to the controller."""
-    (x0, x1), (y0, y1) = (CHIP["heatsink_area_mm"][k] for k in "xy")
-    (a, h, n), x, y, z = CHIP_SINK, (x0 + x1) / 2, (y0 + y1) / 2, CHIP["height_mm"] + .13
-    p = on_board(x - a / 2, x + a / 2, y - a / 2, y + a / 2, z, z + h)
-    step = 5.56
-    gaps = [(i + .5 - n / 2) * step + step / 2 for i in range(n - 1)]
-    return p - [on_board(x + g - 1.45, x + g + 1.45, 0, 99, z + 2.54, 40) for g in gaps] - [on_board(-9, 99, y + g - 1.45, y + g + 1.45, z + 2.54, 40) for g in gaps]
+def oculink_socket():
+    """Shell of J1 with its tongue, from SFF-8612."""
+    x, y, z = PORT
+    p = box(x, x + 9.2, y - 6.72, y + 6.72, BOARD_TOP + .01, BOARD_TOP + IFACE["oculink"]["shell_height_mm"])
+    return p - (box(x - 1, x + 4.15, y - 6.42, y + 6.42, z - 1.41, z + 1.41) - box(x + .85, x + 5, y - 5.6, y + 5.6, z - .54, z + .54))
 
 
 def board_blocks():
@@ -143,7 +129,7 @@ def board_blocks():
     out = {"board": board_blank()}
     slot = on_board(*s["body_x_mm"], *s["body_y_mm"], .01, s["body_height_mm"])
     out["J12"] = slot - on_board(s["body_x_mm"][0] + 1.2, s["body_x_mm"][1] - 1.2, -1, 8.2, s["card_centre_plane_z_mm"] - 1, s["card_centre_plane_z_mm"] + 1)
-    out |= {"USB-C receptacle": usb_receptacle(), "controller": chip()}
+    out["J1"] = oculink_socket()
     for ref in ("J2", *(f"J{i}" for i in range(21, 27))):
         x0, y0, x1, y1 = CON[ref]["courtyard_mm"]
         out[ref] = on_board(x0 + .5, x1 - .25, y0 + .25, y1 - .25, .01, CON[ref].get("bare_mm", 10.0))
@@ -151,6 +137,8 @@ def board_blocks():
     x, y = CON["J9"]["pin1_xy_mm"]
     out["J9"] = on_board(x - 2.5, x + 5, y - 3.5, y + 2.4, .01, 7)
     for t in IFACE["tall_parts"]:
+        if t["what"] == "J1":
+            continue
         for i, (x0, y0, x1, y1) in enumerate(t["areas_mm"]):
             out[f"{t['what']} {i + 1}"] = on_board(x0 + .5, x1 - .5, y0 + .3, y1 - .3, .01, t["mm"])
     return out
@@ -158,7 +146,7 @@ def board_blocks():
 
 # What chassis-interface.md allows the board: x0, x1, y0, y1 and the height, plugs included.
 GENERAL = 25.0
-LIMITS = [(75, 118, 23, 44, 6.0), (0, 7, 0, 24, 20.0), (0, 16, 14, 25, 18.5), (0, 20, 56, 80, 8.0), (0, 1, 56, 76, 6.5), (0, 45, 23, 56, 20.0)]
+LIMITS = [(75, 118, 23, 44, 6.0), (0, 7, 0, 24, 20.0), (0, 16, 14, 25, 18.5), (0, 20, 56, 80, 8.0), (0, 1, 56, 76, 6.5), (0, 12, 33, 51, 4.0)]
 
 
 def board_allowance():
@@ -188,8 +176,8 @@ def eps_lead():
     return p + box(X1 - 4.6, X1 + 9, EPS_Y - 3.5, EPS_Y + 3.5, EPS_Z + 6.3, EPS_Z + 8.3) + box(X1 + 4, X1 + 7, EPS_Y - 3.5, EPS_Y + 3.5, EPS_Z + 4.7, EPS_Z + 6.4)
 
 
-def tube(path, d, n=14):
-    """Closed round tube along a dense path."""
+def tube(path, d, n=14, wide=1.0):
+    """Closed round tube along a dense path, or one that much wider than high."""
     p = np.asarray(path, float)
     t = np.gradient(p, axis=0)
     t /= np.linalg.norm(t, axis=1)[:, None]
@@ -200,7 +188,7 @@ def tube(path, d, n=14):
         u /= np.linalg.norm(u)
         v = np.cross(k, u)
         a = np.linspace(0, 2 * np.pi, n, endpoint=False)
-        rings.append(q + d / 2 * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * v))
+        rings.append(q + d / 2 * (np.cos(a)[:, None] * u * wide + np.sin(a)[:, None] * v))
     v = np.vstack([*rings, p[0], p[-1]])
     f, m = [], len(p)
     for i in range(m - 1):
@@ -254,23 +242,42 @@ def plug_bodies():
     return out | {f"{ref} plug": header(ref, 16.5) - header(ref, 8.65) for ref in ("J7", "J8")}
 
 
-def usb_plug(detail=False):
-    """A USB-C plug with its cable: the largest the case allows for, or an ordinary one for the pictures."""
-    (x, y, z), (w, h, l), d = USB, (12.3, 6.5, 27.0) if detail else USB_PLUG, 4.7 if detail else 6.0
-    x -= .4
-    p = box(x - l, x, y - w / 2, y + w / 2, z - h / 2, z + h / 2)
-    p = fillet(p.edges().filter_by(Axis.X), 2.8) if detail else p
-    held, end = z - GROOVE + d / 2 * 2 ** .5 + .02, X0 - SHELF              # where the groove holds a cable of this thickness
-    path = smooth(np.array([[x - l + 1, y, z], [end + SADDLE + 1, y, held], [end - 45, y, held]]))
-    return {"USB-C plug": p + box(x - 1, x + 6.5, y - 4.12, y + 4.12, z - 1.2, z + 1.2), "USB-C cable": tube(path, d, 20)}
+# Two cables: the largest plug the standard allows with a round 7 mm cable, and a common one with a flat braided cable.
+# Housing width, height, reach below the middle, length; flex relief or sleeve; cable height and width.
+CABLES = {"largest": ((*PLUG[:2], PLUG_LOW, PLUG[2]), (14.0, 6.6, RELIEF), (7.0, 7.0)),
+          "flat": ((16.9, 7.0, 2.2, 20.0), (13.0, 5.6, 30.0), (5.0, 13.0))}
 
 
-def usb_ties(d=6.0):
-    """The two 2.5 mm cable ties that hold the USB-C cable in its groove."""
-    _, y, z = USB
-    top = z - GROOVE + d / 2 * (2 ** .5 + 1) + .1
-    return Compound([box(X0 - x - 1.25, X0 - x + 1.25, y - 5.9, y + 5.9, SHELF_Z + .15, top + 1.1)
-                     - box(X0 - x - 2, X0 - x + 2, y - 4.8, y + 4.8, SHELF_Z + 1.25, top) for x in TIE_X])
+def oculink_plug(kind="flat", detail=False):
+    """A seated OCuLink plug with its cable, held down on the support."""
+    (x, y, z), ((w, h, low, l), (rw, rh, rl), (ch, cw)) = PORT, CABLES[kind]
+    x -= SEAT
+    p = box(x - l, x, y - w / 2, y + w / 2, z - low, z - low + h)
+    if detail:
+        p = fillet(p.edges().filter_by(Axis.X), .6)
+        p -= [box(x - 11, x - .8, *sorted((y + s * 5.6, y + s * 6.1)), z - low + h - .8, 40) for s in (-1, 1)]       # the latch's press tab
+        p += [box(x - a - .4, x - a, y - 3, y + 3, z - low + h - .1, z - low + h + .25) for a in (2.0, 3.4, 4.8, 6.2)]
+    p += box(x - 1, x + 5.95, y - 6.36, y + 6.36, z - 1.36, z + 1.36) - box(x + 2, x + 9, y - 5.64, y + 5.64, z - .61, z + .61)
+    held, end = SHELF_TOP + .02, X0 - SHELF
+    if rl < 10:                                                                 # short relief at the height of the housing
+        relief = box(x - l - rl, x - l + .1, y - rw / 2, y + rw / 2, z - low, z - low + rh)
+        path = [[x - l - rl + 1, y, z - low + ch / 2 + .02], [X0 - TIE_X[0] + 2, y, held + ch / 2], [end - 45, y, held + ch / 2]]
+    else:                                                                       # shrink sleeve that comes down to the shelf
+        relief = tube(smooth(np.array([[x - l + .5, y, z - low + rh / 2], [x - l - 4, y, z - low + rh / 2], [x - l - 12, y, held + rh / 2], [x - l - rl, y, held + rh / 2]])), rh, 24, rw / rh)
+        path = [[x - l - rl + 3, y, held + rh / 2], [end - 45, y, held + rh / 2]]
+    return {"OCuLink plug": p, "OCuLink relief": relief, "OCuLink cable": tube(smooth(np.array(path)), ch, 24, cw / ch)}
+
+
+def cable_ties(kind="flat"):
+    """The two 2.5 mm cable ties that hold the OCuLink cable down."""
+    _, y, _ = PORT
+    _, (rw, rh, rl), (ch, cw) = CABLES[kind]
+    h, w = (ch, cw) if rl < 10 else (rh, rw)
+    a, b = next(q for q in TIE_SLOTS if q[1] > w / 2 + 1)
+    top = SHELF_TOP + .02 + h + .1
+    arch = lambda p, r: fillet(p.edges().filter_by(Axis.X).group_by(Axis.Z)[-1], r)
+    return Compound([arch(box(X0 - x - 1.25, X0 - x + 1.25, y - b + .1, y + b - .1, SHELF_Z + .15, top + 1.1), 2.6)
+                     - arch(box(X0 - x - 2, X0 - x + 2, y - b + 1.2, y + b - 1.2, SHELF_Z + 1.25, top), 1.5) for x in TIE_X])
 
 
 def sensor():
@@ -392,7 +399,7 @@ def screws():
     """Every screw and nut, by the part it comes off with. Fan screws come off with the fans."""
     out = {
         "front_panel": [screw("x", (X0, y, SCREW_Z), 10) for y in FRONT_Y] + [pan("-z", (*q, BOARD_TOP + LUG_T), 8) for q in FRONT_HOLES],
-        "usb_support": [screw("x", (X0 - 3, y, SCREW_Z), 6) for y in TIE_Y],
+        "cable_support": [screw("x", (X0 - 3, y, SCREW_Z), 6) for y in TIE_Y],
         "rear_panel": [screw("-x", (X1, y, SCREW_Z), 10) for y in REAR_Y] + [screw("-y", (FLANGE_X, Y1, FLANGE_Z[0]), 8)],
         "fans_outer": [screw("-x", (X1, *q), OUTER_SCREW) for q in FAN_SCREWS] + [nut(ROW2[0] + FAN_PAD - NUT_H, q) for q in FAN_SCREWS],
         "lid": [screw("-z", (*q, TOP), 6) for q in LUGS] + [screw("-z", (*q, TOP), 8) for q in POSTS]
@@ -417,4 +424,4 @@ def inserts():
     out += [("tray", rod("-z", (EPS_X0 + 8, y, EPS_Z - EPS[2] / 2 + 6.5), d, long), "socket_clamp") for y in CLAMP_Y]
     out += [("tray", rod("-z", (*q, FLOOR + UNDER), d, short), "front_panel" if q in FRONT_HOLES else "board") for q in HOLES]
     out += [("front_panel", rod("-z", (*q, WALL_TOP), d, short), "lid") for q in LUGS]
-    return out + [("front_panel", rod("x", (X0, y, SCREW_Z), d, short), "usb_support") for y in TIE_Y]
+    return out + [("front_panel", rod("x", (X0, y, SCREW_Z), d, short), "cable_support") for y in TIE_Y]

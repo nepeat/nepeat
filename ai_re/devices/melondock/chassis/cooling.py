@@ -22,9 +22,9 @@ FANS = json.loads((HERE / "fans.json").read_text())
 
 # Free areas from check.py, mm2. DUCT is taken smaller than the 3200 drawn: half of the first fan
 # blows at the slanted wall beside the board.
-AREA = dict(intake=2300.0, front=1280.0, jets=80.0, bleed=205.0, duct=2100.0)
-GRILLE = 510.0                                # the part of "front" that lies in front of our board
-BOARD_W, CHIP_W = 2.6, 2.8                    # everything on our board but the USB4 controller, and that controller; board-interface.json
+AREA = dict(intake=2300.0, front=1390.0, jets=80.0, bleed=153.0, duct=2100.0)
+GRILLE = 620.0                                # the part of "front" that lies in front of our board, the gap round the OCuLink plug included
+BOARD_W = 1.7                                 # our board at 7 A with its slot regulator fully loaded, board-interface.json; 3.7 at 20 A
 
 # L along the air, W across it, H total height; None is sampled.
 CARDS = {
@@ -166,35 +166,6 @@ def band(x, digits=0):
     return f"{mid:.{digits}f} ({lo:.{digits}f}-{hi:.{digits}f})"
 
 
-def sink_on_chip(v, u, n):
-    """CTS BDN12-5CB/A01 on a 10 x 10 mm chip, K/W, for air at v m/s: 16.5 in still air and 5.2 at 400 ft/min on the
-    maker's data sheet, for heat spread over the whole base. Under a small chip its tape, 0.82 C in2/W, takes 5.3 K/W,
-    and the heat has to spread through the base."""
-    forced = 5.2 * np.sqrt(2.03 / np.maximum(v, 1e-3))
-    return (16.5 ** -3 + forced ** -3) ** (-1 / 3) * u(.9, 1.2, n) + u(5, 7, n)
-
-
-def controller(r, room=25.0, front=AREA["front"], seed=9):
-    """Air over our board, air at the USB4 controller, and the top of its package: with the heatsink alone, and with a
-    guessed 15 to 35 K/W through the board beside it. The grille draws our board's air and some of what leaves the fins."""
-    u = np.random.default_rng(seed).uniform
-    n = len(r["t"])
-    board = room + BOARD_W / (RHO * CP * r["bleed"])
-    out = r["q"] * GRILLE / front
-    own, card = np.minimum(r["bleed"], out), np.maximum(out - r["bleed"], 0) * u(.3, 1, n)
-    air = (own * board + card * r["exit"]) / (own + card)
-    v = out / (u(900, 2400, n) * 1e-6)                           # through the heatsink's own cross-section, or all of the bay's
-    alone, through = sink_on_chip(v, u, n), u(15, 35, n)
-    return board, air, v, air + CHIP_W * alone, air + CHIP_W / (1 / alone + 1 / through)
-
-
-def controller_still(air, seed=10):
-    u = np.random.default_rng(seed).uniform
-    n = len(air)
-    alone, through = sink_on_chip(np.zeros(n), u, n), u(20, 45, n)
-    return air + CHIP_W * alone, air + CHIP_W / (1 / alone + 1 / through)
-
-
 def fans_dead(hot=None, watts=None, n=20000, seed=5):
     """Card flat in the closed case, no air movement but its own. Lid and floor beside the card, air around it, heat lost."""
     u = np.random.default_rng(seed).uniform
@@ -291,18 +262,15 @@ def main():
 
     say("\nAir and heat beside the fins")
     for w, x in zip((24, 42), r):
-        board, air, v, alone, both_ways = controller(x)
+        board = 25 + BOARD_W / (RHO * CP * x["bleed"])
         say(f"  {w} W: total {np.median(x['q']) / CFM:.1f} CFM, fins {band(x['fins'] / CFM, 1)}, board {np.median(x['bleed']) / CFM:.2f}, "
             f"slots over the cages {np.median(orifice(AREA['jets'], x['dp'])) / CFM:.2f}; {np.median(x['q']) * GRILLE / AREA['front'] / CFM:.1f} leave by the grille")
-        say(f"        air leaving the fins {band(x['exit'])}, over the board {band(board)}, at the USB4 controller {band(air)}, {band(v, 1)} m/s")
-        say(f"        top of the USB4 controller at {CHIP_W} W: {band(both_ways)}, {band(alone)} if the board took no heat; its designer asks for 85 at most")
+        say(f"        air leaving the fins {band(x['exit'])}, over the board {band(board)}")
 
     say("\nFans stopped, room 21 to 30 C, temperature in C")
     for hot in (99, 115):
         L, F, A, w, g = fans_dead(hot)
         say(f"  card at {hot}: lid {band(L)}, floor {band(F)}, gate edge at the foam {band(g)}, air in the bay {band(A)}; the case can shed {band(w)} W")
-        alone, both_ways = controller_still(A)
-        say(f"               top of the USB4 controller {band(both_ways)}, {band(alone)} if the board took no heat")
     for hot in (99, 115):
         for pad in (1.0, 3.0):
             t, rest, pin, bracket = rests(hot, pad)

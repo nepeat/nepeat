@@ -15,7 +15,7 @@ from mathutils import Matrix, Vector
 ap = argparse.ArgumentParser()
 ap.add_argument("mesh", type=Path)
 ap.add_argument("out", type=Path)
-ap.add_argument("--shots", default="hero,ports,rear,open,board,cutaway,exploded,rack")
+ap.add_argument("--shots", default="hero,ports,inlet,rear,open,board,cutaway,exploded,rack")
 ap.add_argument("--samples", type=int, default=192)
 ap.add_argument("--width", type=int, default=1920)
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
@@ -219,6 +219,9 @@ for shot in args.shots.split(","):
     elif shot == "ports":
         show(all_whole(AWAY))
         look(188, 14, 85, aspect=0.42)
+    elif shot == "inlet":
+        show(all_whole(("rack",)))
+        look(152, 24, 80, focus=whole["cable_support"], room=2.6)
     elif shot == "rear":
         show(all_whole(("rack",)))
         look(-28, 27, 75, focus=[o for k, g in whole.items() if k not in AWAY for o in g])
@@ -231,7 +234,7 @@ for shot in args.shots.split(","):
         look(150, 42, 80)
     elif shot == "cutaway":
         show({o for k, g in cut.items() if k not in AWAY for o in g})
-        look(180, 62, 80, aspect=0.86, room=1.14)
+        look(180, 62, 80, aspect=0.86, room=1.26)
         z = info["cut_z"] + 1.5
         for y in (4.5, 44.7, 84.9):
             arrow([(284, y, z), (262, y, z), (250, y, z)], "cool", 1.5)
@@ -242,9 +245,9 @@ for shot in args.shots.split(","):
             arrow([(38, y, z + 4), (20, y, z + 6), (-14, y, z + 8)], "warm", 1.5)
         arrow([(40, 14, z), (26, -8, z), (12, -32, z), (-14, -40, z)], "warm", 1.5)
     elif shot == "exploded":
-        moves = {"lid": (0, 20, 200), "tape": (0, 0, 210), "card": (0, 25, 118), "foam": (0, 0, 150), "front_panel": (-90, 0, 0), "usb_support": (-125, 0, 0),
+        moves = {"lid": (0, 20, 200), "tape": (0, 0, 210), "card": (0, 25, 118), "foam": (0, 0, 150), "front_panel": (-90, 0, 0), "cable_support": (-125, 0, 0),
                  "rear_panel": (150, 0, 0), "fans_outer": (95, 0, 0), "fan_plate": (20, 25, 75), "fans_inner": (48, 25, 75),
-                 "board": (0, 0, 40), "chip_sink": (0, 0, 72), "wiring": (0, 0, 75), "socket_clamp": (0, 0, 110)}
+                 "board": (0, 0, 40), "wiring": (0, 0, 75), "socket_clamp": (0, 0, 110)}
         for k, v in moves.items():
             shift([k], v)
         show(all_whole((*AWAY, "foam", "tape", "leads")))

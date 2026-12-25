@@ -45,9 +45,8 @@ FRONT_HOLES = [(x, y) for x, y in HOLES if x < 10 and y < -22]      # shared wit
 REST = [(bx(163), by(5))]                    # plain support under the corner that has no screw
 
 CON = {c["ref"]: c for c in IFACE["connectors"]}
-_u = IFACE["usb_c"]
-USB = (bx(_u["shell_front_x_mm"]), by(_u["centre_y_mm"]), BOARD_TOP + _u["plug_centre_line_above_board_mm"])      # middle of the receptacle's face
-CHIP = IFACE["controller"]
+_j = IFACE["oculink"]
+PORT = (bx(_j["shell_front_x_mm"]), by(_j["centre_y_mm"]), BOARD_TOP + _j["plug_centre_line_above_board_mm"])      # OCuLink: middle of the receptacle's face
 
 # Card, flat, component side up. The 1.4 from bracket face to card edge is an estimate.
 CARD_X0, CARD_LEN, CARD_T = 1.4, 167.65, 1.57
@@ -82,7 +81,6 @@ DUCT_Y = (-18.0, -16.0)                      # wall between the fans and the boa
 GATE_X = (128.0, 132.0)
 SIDE_Y = (0.6, 3.0)                          # wall between plenum and board
 BLEED = [(139.0, 152.0, 3.4, 10.9), (156.0, 169.0, 3.4, 10.9)]        # holes in that wall for our board, X and Z
-BLEED_FAN = (-13.0, -5.5, 9.0, 16.0)         # and one in the slanted wall in front of the first fan, Y and Z
 JETS = [(14.0, 24.0, 33.2, 37.2), (28.0, 38.0, 33.2, 37.2)]   # over the port cages, Y and Z
 
 # Fan screws, M3 through the whole fan, two per fan. Both rows leave the space between them free around FLANGE_X.
@@ -95,14 +93,16 @@ RECESS = (16.5, 1.5)                         # pocket around the reset button: d
 
 SENSOR = (12.8, -19.2, 33.0)                 # tie point under the front panel's lug, in the warm air on its way out
 
-# USB-C: opening for the plug's housing, and the largest housing allowed for. The USB specification stops at
-# 12.35 x 6.5; some Thunderbolt cables are thicker.
-USB_HOLE = (16.0, 10.0)                      # Y and Z
-USB_PLUG = (14.0, 8.5, 32.0)                 # width, thickness, length of the housing
-SHELF, SHELF_Z = 38.0, 1.2                   # the cable's support: how far it reaches forward, and its underside
-SADDLE = 12.0                                # its front end holds the cable itself, in a groove as high as the plug
-GROOVE = 4.0                                 # bottom of that groove below the middle of the plug
-TIE_X = (30.4, 35.4)                         # two cable ties through the saddle, from the front panel
+# OCuLink plug. SFF-8611 allows a housing of 17.0 x 7.5 x 25, reaching at most 2.6 below the middle of the shell,
+# a flex relief 7.75 long behind it, and a release for the latch in the first 10 of the housing.
+PLUG, PLUG_LOW, RELIEF = (17.0, 7.5, 25.0), 2.6, 7.75
+SEAT = 1.8                                   # seated housing in front of the receptacle's face: 5.95 of snout, 4.15 deep
+PORT_HOLE = (18.6, PORT[2] - 3.2, PORT[2] + 6.2)       # opening for the housing: width, and Z
+FINGER = (PORT[2] + 2.4, PORT[2] + 11.7, -0.4)         # recess for the finger on the latch: Z, and X of its floor
+SHELF, SHELF_Z = 41.0, 1.2                   # the cable's support: how far it reaches forward, and its underside
+SHELF_TOP = PORT[2] - PLUG_LOW - 0.3
+TIE_X = (32.0, 37.5)                         # two cable ties through the support, from the front panel
+TIE_SLOTS = ((3.6, 5.0), (7.9, 9.3))         # for a round cable and for a flat one, from the middle
 LUG_T = 2.5                                  # front panel's lugs on our board
 
 # 12 V: the free end of a short EPS extension, Molex 39-01-2081 or alike, 18.0 x 9.6 x 23.9.

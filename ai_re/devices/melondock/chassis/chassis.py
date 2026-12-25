@@ -59,15 +59,15 @@ REAR_Y = [-23.5, -44.0, -76.3]                               # rear panel into t
 SIDE_X, SIDE_Z = [15.0, 150.0], 6.8                          # lid wall into the tray
 FLANGE_X = 210.2                                             # rear panel's side flange, low into the tray, high into the lid; between the fan screws
 FLANGE_Z = (SIDE_Z, 33.6)
-LUGS = [(4.8, SENSOR[1]), (4.8, -61.0)]                      # lid into the front panel
+LUGS = [(4.8, SENSOR[1]), (4.8, -63.1)]                      # lid into the front panel
 POSTS = [(190.0, -22.3), (227.0, -76.3)]                     # lid into the tray
 FEET_AT = [(20, 60), (20, -72), (112, 92), (112, -72), (195, -72), (212, 40), (212, -8)]
 CLAMP_Y = (EPS_Y - 12.7, EPS_Y + 12.7)
 EPS_X0 = X1 - EPS[0]                                         # wire end of the 12 V socket
 CABLE_NOTCH = (205.5, 218.5, 26.0)                           # fan leads: X, and Z from
-BUTTON = (-65.2, 24.4)
+BUTTON = (-65.4, 24.4)
 LEDS = [(-77.9, 20.8), (-77.9, 25.2), (-77.9, 29.6)]         # power, host, fan fault
-TIE_Y = (USB[1] - 13.0, USB[1] + 13.0)                       # cable support into the front panel
+TIE_Y = (PORT[1] - 13.0, PORT[1] + 13.0)                      # cable support into the front panel
 
 
 FAN_SCREWS = [(y + a * FAN_HOLES / 2, FAN_Z + a * FAN_HOLES / 2) for y in FAN_Y for a in (-1, 1)]    # Y and Z, two per fan
@@ -129,7 +129,7 @@ def tray():
     cut += [box(PLATE_X[0] - 0.15, PLATE_X[1] + 0.15, -17.0, 106.6, FLOOR, 60)]          # grooves for the inner fan plate
     cut += [box(ROW1[1] + 0.7, 260, 105.3, Y1 + 1, 0, 60)]                               # the rear panel's flange goes here
     cut += [box(CABLE_NOTCH[0], CABLE_NOTCH[1], -20, -15, CABLE_NOTCH[2], 60)]
-    cut += [box(a, b, -1, 4, c, d) for a, b, c, d in BLEED] + [box(168, 179.3, *BLEED_FAN)]
+    cut += [box(a, b, -1, 4, c, d) for a, b, c, d in BLEED]
     cut += [box(EPS_X0 - 0.1, 250, EPS_Y - 9.15, EPS_Y + 9.15, z0, 60), box(210, EPS_X0, EPS_Y - 7.8, EPS_Y + 7.8, z0 + 1.2, 60)]
     cut += [box(205, 210, -60, -20, 10.0, 11.6)]
     cut += [rod("x", (-0.1, y, SCREW_Z), INSERT, DEPTH) for y in FRONT_Y]
@@ -144,14 +144,23 @@ def tray():
 
 PORTS_Y = (-3.7, 89.9)                       # opening for the card's ports; the lid closes its upper part
 SILL = 12.0
-GRILLE = (-54.8, -24.6, USB[2] + USB_HOLE[1] / 2 + 1.7, 36.7)   # warm air, above the USB-C opening: Y and Z
+GRILLE = (PORT[1] - 12.0, PORT[1] + 12.0, PORT_HOLE[2] + 1.6, 36.7)     # warm air, above the port: Y and Z
+SIDE_SLOT = (-28.7, -24.7, 13.0, 36.7)       # and beside it
 
 
-def usb_hole(x0, x1):
-    """Opening for the housing of the USB-C plug."""
-    (w, h), (_, y, z) = USB_HOLE, USB
-    s = box(x0, x1, y - w / 2, y + w / 2, z - h / 2, z + h / 2)
-    return fillet(s.edges().filter_by(Axis.X), 3.0)
+def port_hole(x0, x1):
+    """Opening for the housing of the OCuLink plug."""
+    w, z0, z1 = PORT_HOLE
+    s = box(x0, x1, PORT[1] - w / 2, PORT[1] + w / 2, z0, z1)
+    return fillet(s.edges().filter_by(Axis.X), 1.0)
+
+
+def finger_recess():
+    """The grille above the port sits further in, so that a finger reaches the latch on top of the plug."""
+    (z0, z1, x), y, w = FINGER, PORT[1], PORT_HOLE[0] / 2
+    d = x - X0 + 1
+    s = plan([(x, y - w), (x, y + w), (x - d, y + w + d), (x - d, y - w - d)], z0, 60)
+    return s & Pos(0, y, 0) * Rot(90, 0, 0) * extrude(Polygon((x, z0), (x, z1), (x - d, z1 + d), (x - d, z0), align=None), 40, both=True)
 
 
 def front_panel():
@@ -159,6 +168,8 @@ def front_panel():
     p = chamfer(p.edges().group_by(Axis.X)[0], 0.8)
     p += [box(-0.1, 9.5, y - 4, y + 4, 31.9, WALL_TOP) for _, y in LUGS]
     p += [box(-0.1, x + 3.8, y - 3.6, y + 3.6, BOARD_TOP + 0.1, BOARD_TOP + LUG_T) for x, y in FRONT_HOLES]    # these lie on our board and share its screws
+    z0, z1, x = FINGER
+    p += box(x, 2.5, PORT[1] - PORT_HOLE[0] / 2 - 2.4, PORT[1] + PORT_HOLE[0] / 2 + 2.4, z0 - 2.2, z1 + 2.4)     # carries the grille behind the recess
     x, y, z = SENSOR
     p += rod("x", (-0.1, *BUTTON), RECESS[0] + 3.6, RECESS[1] + 2.6)                       # floor of the button's pocket
     p += box(9.4, x + 3.2, y - 4, y + 4, z, z + 2) - [box(x - 1.5, x + 1.5, y + a, y + a + 1.3, z - 1, z + 3) for a in (-4.1, 2.8)]
@@ -167,9 +178,9 @@ def front_panel():
     cut += [rod("-z", (x, y, WALL_TOP + 0.1), INSERT, 4.7) for x, y in LUGS] + [rod("z", (x, y, BOARD_TOP), M3_HOLE, 9) for x, y in FRONT_HOLES]
     cut += [rod("x", (X0 - 1, *BUTTON), 12.2, 12), rod("x", (X0 - 1, *BUTTON), RECESS[0], RECESS[1] - X0 + 1)]
     cut += [Pos(RECESS[1] - 0.001, *BUTTON) * TURN["x"] * Cone(RECESS[0] / 2, 7.2, RECESS[0] / 2 - 7.2, align=BASE)] + [rod("x", (X0 - 1, *l), 3.1, 9) for l in LEDS]
-    cut += [usb_hole(X0 - 1, 1)]
+    cut += [port_hole(X0 - 1, 4), finger_recess()]
     cut += [rod("x", (X0 - 1, y, SCREW_Z), INSERT, 9) for y in TIE_Y]
-    return p - cut - slots(*GRILLE, X0 - 1, 1, w=6.4, web=1.4)
+    return p - cut - slots(*GRILLE, X0 - 1, 4, w=7.0, web=1.4) - slots(*SIDE_SLOT, X0 - 1, 4, w=4.0, r=1.6)
 
 
 def rear_panel():
@@ -239,19 +250,19 @@ def socket_clamp():
     return p - [rod("z", (x, y, z - 1), M3_HOLE, 9) for y in CLAMP_Y]
 
 
-def usb_support():
-    """Shelf under the USB-C plug. Two cable ties hold the cable itself in a groove, so a pull goes into the front panel;
-    the cheeks take a push to the side."""
-    _, y, z = USB
-    top, w, end = z - USB_PLUG[1] / 2 - 0.3, USB_HOLE[0] / 2, X0 - SHELF
-    p = box(end, X0, y - w - 2.4, y + w + 2.4, SHELF_Z, top) + box(X0 - 3, X0, TIE_Y[0] - 4.6, TIE_Y[1] + 4.6, SHELF_Z, z + 1.5)
+def cable_support():
+    """Shelf under the OCuLink plug, screwed to the front panel. Two cable ties hold the cable down on it, so a pull goes into the
+    panel; the cheeks take a push to the side, and the shelf takes the finger that presses the latch."""
+    _, y, z = PORT
+    w, end = PORT_HOLE[0] / 2, X0 - SHELF
+    p = box(end, X0, y - w - 2.4, y + w + 2.4, SHELF_Z, SHELF_TOP) + box(X0 - 3, X0, TIE_Y[0] - 4.6, TIE_Y[1] + 4.6, SHELF_Z, z + 1.5)
     p += [box(end, X0, *sorted((y + s * w, y + s * (w + 2.4))), SHELF_Z, z) for s in (-1, 1)]
-    p += box(end, end + SADDLE, y - w - 0.1, y + w + 0.1, SHELF_Z, z - 1.0)
-    cut = [box(X0 - 4, X0 + 1, y - w, y + w, top, 40)] + [sunk("x", (X0 - 3, t, SCREW_Z), 9) for t in TIE_Y]
-    cut += [Pos(0, y, z - GROOVE) * Rot(45, 0, 0) * box(end - 1, end + SADDLE + 1, 0, 9, 0, 9)]
+    cut = [box(X0 - 4, X0 + 1, y - w, y + w, SHELF_TOP, 40)] + [sunk("x", (X0 - 3, t, SCREW_Z), 9) for t in TIE_Y]
     for x in TIE_X:
-        cut += [box(X0 - x - 1.5, X0 - x + 1.5, *sorted((y + s * 4.6, y + s * 6.1)), 0, 40) for s in (-1, 1)]
-        cut += [box(X0 - x - 1.5, X0 - x + 1.5, y - 6.1, y + 6.1, 0, SHELF_Z + 1.3)]
+        cut += [box(X0 - x - 1.5, X0 - x + 1.5, *sorted((y + s * a, y + s * b)), 0, SHELF_TOP + 1) for s in (-1, 1) for a, b in TIE_SLOTS]
+        cut += [box(X0 - x - 1.5, X0 - x + 1.5, y - w, y + w, 0, SHELF_Z + 1.3)]
+    mid = sum(TIE_X) / 2
+    cut += [box(X0 - x - .5, X0 - x + .5, y - 7, y + 7, SHELF_TOP - .6, 40) for x in (mid - 5.5, mid, mid + 5.5)]     # grip
     return p - cut
 
 
@@ -263,7 +274,7 @@ PARTS = {
     "lid": (lid, Rot(180, 0, 0), 0, 1),
     "fan_plate": (fan_plate, Rot(0, 90, 0), 0, 1),
     "socket_clamp": (socket_clamp, Rot(0, 0, 0), 0, 1),
-    "usb_support": (usb_support, Rot(0, 0, 0), 0, 1),
+    "cable_support": (cable_support, Rot(0, 0, 0), 0, 1),
 }
 
 

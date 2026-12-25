@@ -20,8 +20,8 @@ import trimesh
 from build123d import Compound, Pos
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from bought import (LEAD_D, bf2, board_blocks, chip_sink, eps_lead, eps_socket, eps_wires, fan_leads, foam, panel_leads, panel_parts,
-                    plug_bodies, screws, sensor, tube, usb_plug, usb_ties)
+from bought import (LEAD_D, bf2, board_blocks, cable_ties, eps_lead, eps_socket, eps_wires, fan_leads, foam, oculink_plug, panel_leads,
+                    panel_parts, plug_bodies, screws, sensor, tube)
 from chassis import box, build, rod
 from check import body
 from params import *
@@ -144,7 +144,7 @@ def main():
         scene.append(dict(name=name, material=material, group=group, cut=part is not None))
 
     for n, s in build().items():
-        put(n, s, "duct" if n in ("fan_plate", "socket_clamp", "usb_support") else "shell", n)
+        put(n, s, "duct" if n in ("fan_plate", "socket_clamp", "cable_support") else "shell", n)
     look = dict(pcb="pcb", bracket="steel", cages="steel", rj45="steel", heatsink="nickel", dimples="nickel", heatpipes="copper",
                 inductors="inductor", chips="chip", caps="cap", battery="steel", label="label")
     for n, s in bf2(detail=True).items():
@@ -160,7 +160,6 @@ def main():
         tape.append(box(a - .1, b, STRIP_Y[0] - .1, STRIP_Y[1] + .1, TOP, STRIP_Z[1] - .38))
         tape.append(box(a - 5, b + (5 if b < ROW2[1] else 0), STRIP_Y[0] - 3, Y1, TOP, TOP + .12))
     put("tape", Compound(tape), "tape", "tape", cut=False)
-    put("chip_sink", chip_sink(), "chip", "chip_sink")
     for n, s in panel_parts().items():
         put(n.replace(" ", ""), s, "steel" if n == "button" else "led_off" if n.endswith("3") else "led_on", "front_panel")
     put("sensor", sensor(), "plastic", "front_panel")
@@ -179,11 +178,11 @@ def main():
         dy, up = -6.3 + 4.2 * (i % 4), i // 4
         path = bend([X1 + 12, EPS_Y + dy, EPS_Z - 2.1 + 4.2 * up], [X1 + 90, EPS_Y + dy, EPS_Z + 4.2 * up], [X1 + 100, EPS_Y + dy * .6, 1.5 + 2.4 * up], [X1 + 420, EPS_Y - 40 + dy * .55, 1.5 + 2.4 * up])
         put(f"lead_wire{i}", tube(path, 2.1, 10), "yellow" if up else "black", "outside", cut=False)
-    for n, s in usb_plug(detail=True).items():
-        put(n.replace(" ", "_"), s, "plastic" if n.endswith("plug") else "cable", "outside", cut=False)
-    x, y, z = X0 - SHELF - 44, USB[1], USB[2] - .7
-    put("usb_cable_away", tube(bend([x, y, z], [x - 50, y, z], [x - 60, y - 20, 2.5], [x - 360, y - 60, 2.5]), 4.7, 20), "cable", "outside", cut=False)
-    put("usb_ties", usb_ties(4.7), "plastic", "outside", cut=False)
+    for n, s in oculink_plug(detail=True).items():
+        put(n.replace(" ", "_"), s, "cable" if n.endswith("cable") else "plastic", "outside", cut=False)
+    x, y, z = X0 - SHELF - 44, PORT[1], SHELF_TOP + 2.8
+    put("oculink_cable_away", tube(bend([x, y, z], [x - 50, y, z], [x - 70, y - 20, 2.6], [x - 360, y - 60, 2.6]), 5.0, 24, 2.6), "cable", "outside", cut=False)
+    put("oculink_ties", cable_ties(), "plastic", "outside", cut=False)
     for n, (s, m) in rack().items():
         put(f"rack_{n}", s, m, "rack", cut=False)
     if len(sys.argv) > 2:

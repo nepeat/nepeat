@@ -1,13 +1,13 @@
-board-interface.json 2.0-draft, 2026-12-25
+board-interface.json 3.0-draft, 2026-12-25
 
 == outside size, limits from spec.md A12 and A13
-ok    case 191.0 wide, 249.0 deep; the card's bracket tab reaches 7.4 further forward, the USB-C cable's support 38
+ok    case 191.0 wide, 249.0 deep; the card's bracket tab reaches 7.4 further forward, the OCuLink cable's support 41
 ok    39.5 high outside the fan strip, screw heads flush, 1.0 of feet included
 ok    41.0 high at the fans, 0.4 clear of the shelf
 
 == printing, limit 250 mm including brim
 ok    tray: 240.0 x 191.0 x 36.4 mm on the bed, 133 cm3
-ok    tray: one closed solid, walls 1.30 mm at the 1st percentile
+ok    tray: one closed solid, walls 1.20 mm at the 1st percentile
 ok    front_panel: 38.5 x 191.0 x 20.0 mm on the bed, 16 cm3
 ok    front_panel: one closed solid, walls 1.40 mm at the 1st percentile
 ok    rear_panel: 40.6 x 191.0 x 40.2 mm on the bed, 22 cm3
@@ -18,9 +18,9 @@ ok    fan_plate: 40.0 x 123.2 x 2.4 mm on the bed, 3 cm3
 ok    fan_plate: one closed solid, walls 0.85 mm at the 1st percentile
 ok    socket_clamp: 12.0 x 30.5 x 4.0 mm on the bed, 1 cm3
 ok    socket_clamp: one closed solid, walls 0.90 mm at the 1st percentile
-ok    usb_support: 38.0 x 35.2 x 9.5 mm on the bed, 4 cm3
-ok    usb_support: one closed solid, walls 1.10 mm at the 1st percentile
-plastic: 285 cm3, 337 g of PC FR at full density
+ok    cable_support: 41.0 x 35.2 x 10.1 mm on the bed, 6 cm3
+ok    cable_support: one closed solid, walls 1.16 mm at the 1st percentile
+plastic: 287 cm3, 339 g of PC FR at full density
 
 == screws, nuts and inserts
 ok    26 inserts sit in their holes
@@ -28,7 +28,7 @@ ok    every screw holds at least 2.9 of its insert
 ok    1.2 of plastic round at least 80% of every insert
 
 == collisions with everything in place
-ok    without the card: 112 bodies clear, screws and nuts included
+ok    without the card: 108 bodies clear, screws and nuts included
 ok    fan leads and panel wires against everything else: 14 clear
 ok    fan leads and panel wires against each other: clear
 ok    BF2 25G as scaled from the photo: clear
@@ -54,9 +54,13 @@ ok    12 V socket: lowers into its cradle
 ok    rear panel: goes on after the 12 V socket
 
 == cables
-ok    USB-C: a plug housing of 14.0 x 8.5 x 32 and an ordinary one of 12.3 x 6.5 x 27 clear the front and the support
-ok    USB-C: the plug pulls straight out of the case
-USB-C: receptacle's face 7.4 behind the outside of the front panel; the groove holds a 4.7 thick cable 0.7 below the middle of the plug and a 6.0 thick one 0.2 above it
+ok    OCuLink: the largest housing SFF-8611 allows, 17.0 x 7.5 x 25 with its flex relief and a round 7 mm cable clears the front, the support and J1
+ok    OCuLink: with the ties cut, the plug pulls straight out of the closed case
+ok    OCuLink: a fingertip 17 wide and 13 thick, held at 45 degrees, gets to 0.7 from the front of the housing; its latch is released in the first 10
+ok    OCuLink: a common 16.9 x 7 x 20 one with a flat 13 x 5 cable clears the front, the support and J1
+ok    OCuLink: with the ties cut, the plug pulls straight out of the closed case
+ok    OCuLink: a fingertip 17 wide and 13 thick, held at 45 degrees, gets to 0.7 from the front of the housing; its latch is released in the first 10
+OCuLink: receptacle's face 6.0 behind the outside of the front panel, middle of the plug 2.2 above our board
 ok    fan leads: 120 to 170 mm as drawn, of their own 200
 ok    fan leads: tightest bend 5.0
 ok    button, light and sensor wires: up to 90 mm as drawn, 150 planned
@@ -64,9 +68,9 @@ ok    12 V extension: 153 to 167 mm of wire between the connectors as drawn
 
 == openings, mm2
 at the gate, x 130, foam in place: 80 of slots over the port cages, 318 between and under the heatsink's blocks, 18 of other gaps
-holes to our board, less the board's edge: 206
+holes to our board, less the board's edge: 153
 plenum in front of the fins: 3211; beside the card's tail 3533
-front: over the bracket 543, grille 513, bracket's own vents 224, sum 1281
+front: over the bracket 543, grille 576, round the OCuLink plug 46, bracket's own vents 224, sum 1390
 rear intake, three guards: 2303
 
 0 failures
