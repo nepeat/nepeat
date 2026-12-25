@@ -6908,350 +6908,6 @@
 			)
 		)
 	)
-	(symbol "PCIe_8pin_output"
-		(pin_names
-			(offset 0.762)
-		)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(property "Reference" "J"
-			(at 0 3.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "PCIe_8pin_output"
-			(at 0 6.35 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 0 0 0)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.molex.com/pdm_docs/sd/455860005_sd.pdf"
-			(at 0 0 0)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "PCI Express 150 W 8-pin, right angle, PCIe keying"
-			(at 0 0 0)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(symbol "PCIe_8pin_output_1_1"
-			(rectangle
-				(start -7.62 2.54)
-				(end 7.62 -10.16)
-				(stroke
-					(width 0.254)
-					(type default)
-				)
-				(fill
-					(type background)
-				)
-			)
-			(pin passive line
-				(at -10.16 -0 0)
-				(length 2.54)
-				(name "+12V"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "1"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -10.16 -2.54 0)
-				(length 2.54)
-				(name "+12V"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "2"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -10.16 -5.08 0)
-				(length 2.54)
-				(name "+12V"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "3"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -10.16 -7.62 0)
-				(length 2.54)
-				(name "SENSE1"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "4"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 10.16 -0 180)
-				(length 2.54)
-				(name "COM"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "5"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 10.16 -2.54 180)
-				(length 2.54)
-				(name "SENSE0"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "6"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 10.16 -5.08 180)
-				(length 2.54)
-				(name "COM"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "7"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 10.16 -7.62 180)
-				(length 2.54)
-				(name "COM"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "8"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-		)
-	)
-	(symbol "ATX12V_4pin"
-		(pin_names
-			(offset 0.762)
-		)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(property "Reference" "J"
-			(at 0 3.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "ATX12V_4pin"
-			(at 0 6.35 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 0 0 0)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 0 0 0)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "4-pin 12 V output, ATX12V pinout"
-			(at 0 0 0)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(symbol "ATX12V_4pin_1_1"
-			(rectangle
-				(start -6.35 2.54)
-				(end 6.35 -5.08)
-				(stroke
-					(width 0.254)
-					(type default)
-				)
-				(fill
-					(type background)
-				)
-			)
-			(pin passive line
-				(at -8.89 -0 0)
-				(length 2.54)
-				(name "COM"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "1"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -8.89 -2.54 0)
-				(length 2.54)
-				(name "COM"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "2"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 8.89 -0 180)
-				(length 2.54)
-				(name "+12V"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "3"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 8.89 -2.54 180)
-				(length 2.54)
-				(name "+12V"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "4"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-		)
-	)
 	(symbol "OCuLink_x4_endpoint"
 		(pin_names
 			(offset 0.762)
@@ -11132,6 +10788,250 @@
 			)
 		)
 	)
+	(symbol "TPD4E02B04DQA"
+		(pin_names
+			(offset 0.762)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(property "Reference" "D"
+			(at 0 3.81 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "TPD4E02B04DQA"
+			(at 0 6.35 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tpd4e02b04.pdf"
+			(at 0 0 0)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Four-channel static protection, 0.25 pF, USON-10. TI leaves pads 6, 7, 9 and 10 open for wires that run straight through"
+			(at 0 0 0)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "TPD4E02B04DQA_1_1"
+			(rectangle
+				(start -6.35 2.54)
+				(end 6.35 -12.7)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin passive line
+				(at -8.89 -0 0)
+				(length 2.54)
+				(name "IO1"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -8.89 -2.54 0)
+				(length 2.54)
+				(name "IO2"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -8.89 -5.08 0)
+				(length 2.54)
+				(name "GND"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -8.89 -7.62 0)
+				(length 2.54)
+				(name "IO3"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "4"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -8.89 -10.16 0)
+				(length 2.54)
+				(name "IO4"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "5"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 8.89 -0 180)
+				(length 2.54)
+				(name "IO1"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "10"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 8.89 -2.54 180)
+				(length 2.54)
+				(name "IO2"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "9"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 8.89 -5.08 180)
+				(length 2.54)
+				(name "GND"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "8"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 8.89 -7.62 180)
+				(length 2.54)
+				(name "IO3"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "7"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 8.89 -10.16 180)
+				(length 2.54)
+				(name "IO4"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "6"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+		)
+	)
 	(symbol "+12V_IN"
 		(power global)
 		(pin_numbers
@@ -11679,148 +11579,6 @@
 			)
 		)
 		(symbol "+12V_SLOT_1_1"
-			(pin power_in line
-				(at 0 0 90)
-				(length 0)
-				(name ""
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "1"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-		)
-		(embedded_fonts no)
-	)
-	(symbol "+12V_AUX"
-		(power global)
-		(pin_numbers
-			(hide yes)
-		)
-		(pin_names
-			(offset 0)
-			(hide yes)
-		)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(duplicate_pin_numbers_are_jumpers no)
-		(property "Reference" "#PWR"
-			(at 0 -3.81 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "+12V_AUX"
-			(at 0 3.556 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Rail +12V_AUX"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "ki_keywords" "global power"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(symbol "+12V_AUX_0_1"
-			(polyline
-				(pts
-					(xy -0.762 1.27)
-					(xy 0 2.54)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 0 2.54)
-					(xy 0.762 1.27)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 0 0)
-					(xy 0 2.54)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-		)
-		(symbol "+12V_AUX_1_1"
 			(pin power_in line
 				(at 0 0 90)
 				(length 0)

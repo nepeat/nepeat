@@ -1,19 +1,19 @@
-# melondock: Thunderbolt dock board that keeps a DPU running
+# melondock: OCuLink dock board that keeps a DPU running
 
-A 168 x 80 mm board that gives a PCIe card such as a BlueField-2 its own 12 V, 3.3 V, reset and 100 MHz clock. Unplug the laptop and only the PCIe link goes away; the card should not notice. Revision A is for cards up to 75 W **without** an 8-pin power socket. The Thunderbolt side is a bought NVMe enclosure, joined by an OCuLink cable. The card lies flat in a right-angle x16 socket, so the whole dock fits a 1U shelf.
+A 168 x 80 mm board that gives a PCIe card such as a BlueField-2 its own 12 V, 3.3 V, reset and 100 MHz clock. The computer comes in through one OCuLink port on the front. Unplug the laptop and only the PCIe link goes away; the card should not notice. The card lies flat in a right-angle x16 socket, so the whole dock fits a 1U shelf. For cards up to 75 W **without** an 8-pin power socket.
 
-**Do not order this revision or its enclosure.** The next revision puts the Thunderbolt controller on the board itself, so the bought enclosure, the adapter, the OCuLink cable and J1 go away. The controller is not chosen yet. This page describes revision A as it was designed.
+The dock contains no Thunderbolt part. A laptop needs a separate Thunderbolt to OCuLink adapter, which can be swapped for a better one later: see [What can feed the port](#what-can-feed-the-port).
 
-**Design only.** Nothing has been built, simulated or measured. The board is routed and its checks pass, which does not show that it works. The biggest open question is whether the PCIe link trains with separate clocks at each end, and comes back after a replug.
+**Design only.** Nothing has been built, simulated, measured or bought. The board is routed and its checks pass, which does not show that it works. The biggest open question is whether the PCIe link trains with separate clocks at each end, and comes back after a replug.
 
-![The board from the front, bracket end at the left](renders/board-iso.jpg)
+![The board from the front, with the OCuLink port facing you](renders/board-iso.jpg)
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  L[Laptop] -->|USB-C| T[Thunderbolt 5 NVMe enclosure]
-  T -->|M.2 to OCuLink adapter, OCuLink cable| J1
+  L[Laptop] -->|USB-C| T[Thunderbolt to OCuLink adapter]
+  T -->|OCuLink cable, stays plugged in| J1
   J1 -->|x4 data pairs only| S[x16 socket, x4 wired]
   E[J2: 12 V, EPS plug] --> H[Reverse block, hot-swap switch]
   H --> S
@@ -24,17 +24,16 @@ flowchart LR
 ```
 
 - **12 V present means card on.** No laptop, microcontroller or firmware is involved.
-- **Only data crosses from the laptop side.** Its reset signal drives a "host present" light and nothing else. Its clock ends at two unfitted links.
-- **Reset** cuts 12 V to the slot, the fans and both 3.3 V rails for about 2.7 s, discharges them, then starts again. It cannot restart the enclosure, which runs on the laptop's USB-C power.
+- **Only data crosses from the cable.** The computer's reset signal drives a "host present" light and nothing else. Its clock ends at two unfitted links.
+- **Reset** cuts 12 V to the slot, the fans and both 3.3 V rails for about 2.7 s, discharges them, then starts again. It cannot restart an adapter that runs from the laptop. Replugging the adapter does that.
 - **Fans** run at full speed until someone programs the controller. The red light comes on if any one of six stops, with no laptop attached.
-- **J3 and its fuse F2 are not fitted, so no 8-pin cards.** F1 feeds only the slot. If F1 opened, J3 would keep a card's 8-pin live with the slot dead, which NVIDIA forbids [17]. U8 would only pull the card's reset. A later revision needs an interlock that switches both off when slot 12 V is lost, the 8-pin first or together and the slot within 200 us.
-- **The plug's shape is the real protection against a wrong supply.** U1 and Q1 block reversed 12 V on the positive lead only. If a PCIe plug were forced into J2, the board's ground would sit at the supply's +12 V, and current could return through the OCuLink or network cable shields.
+- **There is no power output for 8-pin cards.** Revision A had a place for one. It needs an interlock that switches the 8-pin and the slot off together, which NVIDIA requires [17].
+- **The plug's shape is the real protection against a wrong supply.** U1 and Q1 block reversed 12 V on the positive lead only. If a PCIe plug were forced into J2, the board's ground would sit at the supply's +12 V, and current could return through the shields of the OCuLink or network cable.
 
 | Connector | Use |
 |---|---|
-| J1 | OCuLink from the enclosure's adapter |
+| J1 | OCuLink in, on the front edge. SFF-8612, four lanes, PCIe Gen3 as the target |
 | J2 | 12 V in. **EPS / CPU plug only**, not a PCIe 8-pin plug: the two have opposite polarity |
-| J3, F2 | **Do not fit on revision A.** 12 V out for a card's PCIe 8-pin socket. A BlueField-2 25G has none |
 | J7 | Reset button: power cycles everything |
 | J8 | Panel lights: 1 power, 2 host present, 3 fault, 4 ground. Resistors are on the board |
 | J9 | Temperature sensor lead: 2N3904, base and collector to pin 1, emitter to pin 2 |
@@ -42,9 +41,33 @@ flowchart LR
 | J11 | One-time fan setup: 3.3 V, SDA, SCL, ground |
 | J12 | PCIe x16 socket, lanes 0 to 3 wired. It must not carry the card: support the bracket and the tail |
 | J21 to J26 | Fans 1 to 6, 12 V, 4-pin |
-| J4, F6, D4 | Not fitted: 12 V for a different Thunderbolt board |
 
-[Schematic](schematic.pdf) · [parts](parts.csv) · [KiCad project](melondock.kicad_pro) · chassis and cooling: `chassis/`, in nepeat/nepeat#38
+[Schematic](schematic.pdf) · [parts](parts.csv) · [KiCad project](melondock.kicad_pro) · more renders: [top](renders/board-top.jpg), [power end](renders/board-tail.jpg) · chassis and cooling: `chassis/`, in nepeat/nepeat#38
+
+## Connecting and disconnecting
+
+**Leave the OCuLink cable in. Connect and disconnect at the laptop end**, on the adapter's USB-C or Thunderbolt plug.
+
+- Makers of OCuLink docks and computers say that OCuLink must not be plugged or unplugged with the power on [8].
+- J1 is rated for only 50 matings at least [25].
+- With a computer that has its own OCuLink port, shut the computer down before touching the cable. The card stays on.
+
+**J1 has protection against static**, because the port is now on the front where hands reach. D20 to D23 (TI TPD4E02B04) guard the eight pairs and D24 (TPD1E10B06) the reset wire. TI lists PCI Express 3.0 among the uses of the first part, at 0.25 pF per wire [26]. The wires run straight through the pads, so the board also works without these five parts.
+
+## What can feed the port
+
+Nobody has tried any of this with melondock. "Shown" means that someone published it working with another dock.
+
+| Source | Evidence | Limits |
+|---|---|---|
+| **40 Gb/s USB4 SSD enclosure with an ASM2464PD chip, and an M.2 to OCuLink adapter inside** | **Shown by two people**, with graphics cards in OCuLink docks, on Windows [12] [13]. A ConnectX-3 network card also ran from such an enclosure, through an M.2 to PCIe adapter [14] | 40 Gb/s. No report with a BlueField or on a Mac |
+| Thunderbolt 5 SSD enclosure (JHL9480), such as the OWC Express 1M2 80G, with the same adapter | The chip runs cards in docks with their own slot [15], with crashes reported on Linux [16]. I found no confirmed report of a card in an SSD enclosure with it | Dearest option |
+| SSI SI-4212TB5, a Thunderbolt 5 to OCuLink dongle | Maker's page only [27] | No price or shop found. macOS and Windows listed, not Linux |
+| A computer with its own OCuLink port, such as the Minisforum UM890 Pro | Maker states PCIe 4.0 x4 [28] | Not hot-pluggable [28]: shut it down before unplugging |
+
+- **Do not buy GZOSMETA's cheap Thunderbolt to OCuLink adapters** (EG01T3 and similar, about $45 [29]). The seller says they work only with GZOSMETA docks [29].
+- Macs run ConnectX-4 to ConnectX-6 cards through a Thunderbolt 3 SSD enclosure with an M.2 to PCIe adapter [30]. That is the closest report to a BlueField on a Mac, without OCuLink.
+- In every one of these reports the card may have used the enclosure's clock. Here it uses its own.
 
 ## Set points
 
@@ -53,7 +76,7 @@ Computed from the schematic values and datasheet limits by [calculations.py](cal
 | Item | Value |
 |---|---|
 | 12 V load as fitted | 6.8 A: a 75 W card, both 3.3 V converters and six fans. **Keep first tests at or below 7 A** |
-| Switch designed for | 20 A, which a later revision with J3 would need |
+| Switch designed for | 20 A, which a later revision with an 8-pin output would need |
 | Input range | off below 10.0 V, cut off above 14.4 V |
 | Current limit | 24.2 to 30.8 A, against shorts. The slot has its own 10 A fuse, F1 |
 | 12 V ramp | about 50 ms; 1.2 A into an assumed 5 mF card |
@@ -65,8 +88,8 @@ Computed from the schematic values and datasheet limits by [calculations.py](cal
 
 ### What the 12 V path is good for
 
-- **7 A in total is the limit for first tests.** Molex rates one J2 contact at 7 A with 18 AWG wire and brass terminals, 6 A with bronze [18], and says these parts are not designed for current sharing [19]. At 6.8 A even one contact carrying everything is close to its rating. A BlueField-2 at 42 W takes 3.5 A.
-- **The 24 to 31 A limit does not catch an overload.** F1 opens within 5 s at 20 A but may hold for hours a little above 10 A [20]. With J3 and F2 fitted, about 30 A could flow for a long time: 7.5 A per contact even if shared equally.
+- **7 A in total is the limit for first tests.** Molex rates one J2 contact at 7 A with 18 AWG wire and brass terminals, 6 A with bronze [18], and says these parts are not designed for current sharing [19]. At 6.8 A even one contact carrying everything is close to its rating. With a BlueField-2 at 42 W the total is 4.0 A.
+- **The 24 to 31 A limit does not catch an overload.** F1 opens within 5 s at 20 A but may hold for hours a little above 10 A [20].
 - **Before going above 7 A**, measure as in step 5 below. The extension's wire gauge is not published: read it off the wire, and use 18 AWG or thicker.
 
 ## Choices at assembly
@@ -74,7 +97,7 @@ Computed from the schematic values and datasheet limits by [calculations.py](cal
 | Choice | Fit | Effect |
 |---|---|---|
 | **Card clock: local (default)** | R22 and R23 | The card never loses its clock. The link needs both ends to accept separate clocks |
-| Card clock: host | R24 and R25 instead. **Never all four** | Ordinary shared clock, so the link is more likely to train. The card loses its clock when the laptop goes; whether it survives that is untested |
+| Card clock: from the cable | R24 and R25 instead. **Never all four** | Ordinary shared clock, so the link is more likely to train. The card loses its clock when the laptop goes; whether it survives that is untested. The clock runs under two lanes on an inner layer for 6 mm |
 | Card reset follows the host | jumper on JP1 | For ordinary cards. Leave open for a DPU |
 | One row of fans | fans 1 to 3, and solder JP2, JP3 and JP4 | Without the bridges the empty connectors light the fault light |
 
@@ -97,17 +120,18 @@ Address 0x50, 3.3 V levels. Write these once with any I2C adapter:
 
 | Item | Value |
 |---|---|
-| Board | 6 layers, 1.6 mm, ENIG, green or any colour, parts on top only |
+| Board | 6 layers, 1.6 mm, ENIG, green or any colour. Parts on top, and four small ones underneath behind J1 |
 | Stackup | JLC06161H-3313: 0.0994 mm prepreg (er 4.1) under the outer layers |
-| Pairs | 0.15 mm wide, 0.16 mm apart on the outer layers, about 89 ohm by calculation. Ask for impedance control at 85 to 90 ohm |
-| Smallest features | 0.15 mm track and space, 0.3 mm drill, 0.5 mm via |
+| Pairs | 0.15 mm wide, 0.13 mm apart on the outer layers, about 85 ohm by calculation. Ask for impedance control at 85 ohm |
+| Lanes, J1 to slot | card to computer 76.0, 80.5, 86.0 and 89.8 mm with no holes; computer to card 72.8, 76.5, 81.8 and 85.5 mm with one hole per wire. The two wires of a pair are equally long |
+| Smallest features | 0.15 mm track, 0.13 mm space inside the pairs and 0.15 mm elsewhere, 0.3 mm drill, 0.5 mm via. No filled holes |
 | **Ask the maker about** | 0.13 mm between J1's 1 mm locating holes and the pads beside them |
 
-- [Gerbers and drills](fabrication/melondock-rev-a-gerbers.zip), [parts](fabrication/parts-jlcpcb.csv) and [positions](fabrication/positions-jlcpcb.csv) in JLCPCB's column format. [export.py](export.py) rebuilds them.
+- [Gerbers and drills](fabrication/melondock-rev-c-gerbers.zip), [parts](fabrication/parts-jlcpcb.csv) and [positions](fabrication/positions-jlcpcb.csv) in JLCPCB's column format. [export.py](export.py) rebuilds them.
 - **Check every part's rotation in the order preview.** KiCad and JLCPCB define zero degrees differently for some packages, and I did not correct for that.
 - Positions are part centres, as JLCPCB asks. For connectors they are the middle of the solder pads, which is not the middle of the body on J1, J2 and J12, so check those three on the preview.
 - Q1 and Q2 are not at JLCPCB. Send them in or solder them by hand: without them the board does nothing.
-- **Do not solder J3 or F2**, although the board has pads for them.
+- By hand, solder D20 to D24 and U11 first: their pads are under the body, so they need hot air or a hot plate. D22, D23, D24 and R33 are on the underside. D20 to D24 may be left out.
 
 ## Cost
 
@@ -115,21 +139,27 @@ US prices for one dock on 2026-12-25, with the smallest quantities the shops sel
 
 | Item | USD | Source |
 |---|---:|---|
-| Board parts, 160 fitted | 76 | shopping cart at LCSC and DigiKey. At JLCPCB's price per piece they are $54.39: [parts.csv](parts.csv) |
+| Board parts, 165 fitted | 79 | revision A's shopping cart at LCSC and DigiKey, $76, plus the five static protection parts in packs of five. At JLCPCB's price per piece the parts are $55.58: [parts.csv](parts.csv) |
 | Eight spare TPS3808G01 | 12 | see the table below |
-| Bare boards, five, 168 x 80 mm | 60 to 75 | my estimate, not quoted. JLCPCB's $35 advert is for a smaller board; buyers report 60 to 65 EUR with ENIG [1] |
+| Bare boards, five, 168 x 80 mm, six layers, ENIG | 59.80 | JLCPCB's calculator [1], before shipping. It did not change the price for impedance control, so check the final quote |
 | Six Noctua NF-A4x20 PWM | 95.70 | 15.95 each [5] |
 | EPS extension, 8 in, StarTech EPS8EXT | 9.21 | [6] |
-| **Subtotal: board, fans and 12 V lead** | **about 255 to 270** | |
-| Thunderbolt enclosure, OWC Express 1M2 80G, empty | 199.99 | [2], dropped in the next revision |
-| M.2 M-key to SFF-8612 OCuLink adapter | 21.99 | [3], dropped |
-| OCuLink cable, Cablexa CAB-8611i4-8611i4, 0.5 m | 20.00 | [4], dropped |
-| **One revision A dock, soldered by hand** | **about 495 to 510** | |
-| Assembly by JLCPCB, first two boards | about 150 to 185 more | estimate from their fee list [7], not a quote |
+| **One dock without cable and adapter, soldered by hand** | **about 256** | |
+| OCuLink cable, Cablexa CAB-8611i4-8611i4, 0.5 m | 20.00 | [4] |
+| **With the cable** | **about 276** | |
+| Assembly by JLCPCB, first two boards | about 150 to 185 more | estimate for revision A from their fee list [7], not a quote. Parts on both sides cost more |
+
+The adapter is separate:
+
+| Adapter | USD | Source |
+|---|---:|---|
+| M.2 M-key to SFF-8612 OCuLink adapter | 21.99 | [3] |
+| in a USB4 enclosure with an ASM2464PD, Satechi USB4 NVMe SSD Pro | 119.99 | maker's regular price [31] |
+| or in the OWC Express 1M2 80G, empty | 199.99 | [2] |
 
 **Not included:** the 12 V supply, the card, a spool of PC FR filament, threaded inserts, screws, foam, tape, feet, the reset button, the panel lights, shipping and tax.
 
-**Where the money goes.** The enclosure is 40% and the fans a fifth. The enclosure is also the least proven part: no PCIe card has been reported working in one with its chip. What a controller on the board will cost is not known yet.
+**Where the money goes.** The fans are over a third of the dock.
 
 - One row of three fans saves about $48. The chassis model then gives 52 C idle and 72 C loaded instead of 48 and 65, so the 40 to 50 C target is missed at idle too. Six fans stay.
 - Assembly is mostly a fixed fee, so it is poor value for one or two boards.
@@ -142,30 +172,30 @@ US prices for one dock on 2026-12-25, with the smallest quantities the shops sel
 | U11 DSC1124CL1-100.0000T, $4.48 | 24 | HCSL output, 50 ppm, to 105 C | DSC1124CL1-100.0000 (same chip, tube): Newark 25 at $1.88; the 10 ppm CL5 also fits |
 | J1 Amphenol G14A421211112HR, $4.70 | 21 | same jack and pin map as the r640 riser | DigiKey 1,197 at $3.87 |
 | U10 MAX31760AEE+, $6.44 | 52 | runs a fan curve with no firmware | DigiKey 783 at $4.89, so buy it there. No second maker |
-| U4, U8 TPS3808G01DBVR, $1.84 | 423 | adjustable threshold and delay | **Buy ten with the first order.** Stock fell from 490 to 423 in one day, and DigiKey has none. Same pins, threshold and delay: TPS3808G01DBVT (C702161, 503 at $2.42) and the automotive TPS3808G01QDBVRQ1 (C130062, 3,000 at $4.14) [22] |
+| U4, U8 TPS3808G01DBVR, $1.84 | 417 | adjustable threshold and delay | **Buy ten with the first order.** Stock fell from 490 to 417 in one day, and DigiKey has none. Same pins, threshold and delay: TPS3808G01DBVT (C702161, 503 at $2.42) and the automotive TPS3808G01QDBVRQ1 (C130062, 3,000 at $4.14) [22] |
 | Q1, Q2 PSMN1R0-30YLEX, $3.14 | not carried | made for hot-swap duty: Q2 must survive starting into a short | DigiKey 3,823. A substitute needs its safe-area curve checked against calculations.py |
-| U2 LM5069MM-2, $3.83 | 10,206 | limits current and power together | the -1 fits the same pads but stays off after a fault |
+| U2 LM5069MM-2, $3.83 | 12,016 | limits current and power together | the -1 fits the same pads but stays off after a fault |
 
 ## First power-up
 
-1. **No power.** Check every rail to ground for shorts, J2's polarity, and the solder on J1 and J12. Ring out the OCuLink cable: its maker publishes no pin table. Each A contact should reach the B contact of the same number, except 1 and 21, which are not wired.
+1. **No power.** Check every rail to ground for shorts, J2's polarity, and the solder on J1 and J12. Ring out the OCuLink cable: its maker publishes no pin table. Each A contact should reach the B contact of the same number, except 1 and 21, which are not wired. Check each lane contact of J1 for shorts to its neighbours and to ground: D20 to D23 sit on them.
 2. **Bench supply at 12 V, 0.5 A limit; no card, fans or laptop.** After about 3 s expect 12 V at TP1 and TP2, 3.3 V at TP3 and TP4, then TP7 (PERST#) high. Look for 100 MHz at R22 and R23.
 3. **Reset.** Short J7 briefly. TP1 must fall below 0.1 V and return after 2 to 4 s. Hold it: everything must stay off.
 4. **Fans.** Connect six and wait 40 s for full speed. Then unplug them one at a time. The red light must come on each time. After the J11 set-up, the other five must also speed up.
 5. **Dummy load, before any card.** Set the supply's limit to 8 A. Solder the load's wires across C15, behind F1, and set it so that J2 carries 3.5 A, then 7 A, for 30 minutes each. With a clamp meter, read the current in each of the four +12 V wires at J2. Take the temperature of J2, the panel socket, F1, Q1, Q2 and RS1, and the voltage from the supply to TP1. Stop if one wire carries more than half of the total, or if either connector gets more than 15 C above the air around it.
 6. **Card alone.** Boot the DPU with no laptop. Record the uptime of the Arm side and the BMC.
-7. **Enclosure connected.** Before linking, measure its clock on the host side of R24 and R25: frequency, and whether it is spread.
+7. **Adapter connected.** Plug in the OCuLink cable with everything off. Then measure the adapter's clock on the cable side of R24 and R25: frequency, and whether it is spread.
 8. **Link, on Linux first.** Boot with `pcie_aspm.policy=performance`, which turns the link's power saving (ASPM) off [23]. `pcie_aspm=off` is not the same: it leaves the firmware's setting alone [24]. Then run `sudo lspci -vv` and read the card and the port above it:
    - `LnkSta` should show 8 GT/s and x4, and `LnkCtl` should show `ASPM Disabled` at both ends.
    - Both ends may show `SlotClk+`, because each assumes the shared clock of a normal slot. Linux then sets `CommClk+` [23], which is wrong with R22 and R23 fitted. It can make each end allow too little time to lock on again after a power-saving pause, so leave ASPM off.
    - If the link drops or its error counters rise, clear that bit at both ends and retrain: `sudo setpci -s <card> CAP_EXP+10.w=0:40`, the same for `<port>`, then `sudo setpci -s <port> CAP_EXP+10.w=20:20`. A replug may undo it.
-9. **Ten replugs.** Both uptimes must keep counting, and the card must come back each time.
+9. **Ten replugs, at the laptop end.** Both uptimes must keep counting, and the card must come back each time.
 
 If step 8 or 9 fails with a spread clock, try R24 and R25 instead of R22 and R23. If that works, repeat the replugs and watch the uptimes before trusting it.
 
 ## Limiting the link to Gen3
 
-The target is Gen3 x4. The enclosure and a BlueField-2 can both do Gen4, so they may try it across a cable and two extra connectors this board was not designed for.
+The target is Gen3 x4. Most adapters and a BlueField-2 can both do Gen4, so they may try it across a cable and connectors this board was not designed for.
 
 - **Linux host:** `pcie_set_speed.sh <card address> 3` sets the target speed on the port above the card and retrains the link [9]. I expect it to be lost at each replug.
 - **From the card:** NVIDIA's `mlxconfig` has PCIe speed settings. The names differ by card: `PCI_BUS00_SPEED` in NVIDIA's BlueField-3 example [10], `PCI_BUS0_RESTRICT` on a ConnectX-4 [11]. I found no list for a BlueField-2. Look with `mlxconfig -d <device> show_confs`, and leave the width settings alone.
@@ -173,14 +203,12 @@ The target is Gen3 x4. The enclosure and a BlueField-2 can both do Gen4, so they
 
 ## What is not proven
 
-- **The link with separate clocks.** PCIe allows it without spread spectrum. If the enclosure spreads its clock, both ends need a feature called SRIS, and I found no public statement that they have it.
+- **The link with separate clocks.** PCIe allows it without spread spectrum. If the adapter spreads its clock, both ends need a feature called SRIS, and I found no public statement that they have it.
 - **The link after a replug**, with PERST# never toggled, on macOS or Linux.
-- **Any PCIe card in a JHL9480 NVMe enclosure, such as the OWC.** I found no report of one working. Acasis says its TB501Pro does not work with M.2 to PCIe adapters [12]. The evidence with this chip comes from docks with their own slot, and it is mixed:
-  - A ConnectX-3 and three graphics cards worked in a PELADN Link S-3 on Debian 13 [13].
-  - Framework users report crashes and lost links with several Thunderbolt 5 docks on Linux [14].
-  - One user traced a repeatable fault with such a dock to power saving on an AMD laptop's own port [15].
-- **Gen3 signal quality.** The pairs are 101 to 114 mm long here, plus a cable, an adapter and three connectors. No channel simulation was done.
+- **Every adapter in the table above, with this dock.** None has been tried.
+- **Gen3 signal quality.** The pairs are 73 to 90 mm long here, against 101 to 114 mm in revision A, plus a cable, an adapter and three connectors. No channel simulation was done.
 - **Current sharing in J2.** Every contact figure here is calculated.
+- **Protection against static.** The parts are chosen from their data sheets; no discharge test was simulated or done.
 - **Heat.** Local air at J1 with the fans stopped is an estimate. J1 is rated to 85 C.
 - **Card inrush and off time.** NVIDIA publishes neither.
 
@@ -191,9 +219,9 @@ nix develop ./ai_re#pcb -c python -B ai_re/devices/melondock/review.py
 nix develop ./ai_re#pcb -c python -B ai_re/devices/melondock/calculations.py
 ```
 
-[review.py](review.py) runs ERC, DRC and schematic parity. It then compares the netlist and copper with tables of its own: both ends of all 16 data wires, slot and OCuLink pins, plug polarity, what the laptop side can reach, pair lengths, ground under the pairs, and the chassis space. All pass, and it caught seven faults planted to test it.
+[review.py](review.py) runs ERC, DRC and schematic parity. It then compares the netlist and copper with tables of its own: both ends of all 16 lane wires and their protection, slot and OCuLink pins, plug polarity, what the cable can reach, pair lengths, ground under the pairs, all eight screw holes, and the space the chassis leaves. All pass, and it caught twelve faults planted to test it.
 
-The OCuLink pins follow the endpoint column of SFF-9402 table 7-1 [16]. I compared the socket, J3, clock, inductor, transistor and shunt footprints with their makers' drawings. J2 uses KiCad's library footprint as it is. Connector bodies in the renders are simplified.
+The OCuLink pins follow the endpoint column of SFF-9402 table 7-1 [32]. I compared the socket, clock, inductor, transistor and shunt footprints with their makers' drawings. J2 uses KiCad's library footprint as it is. Connector bodies and the static protection parts in the renders are simplified.
 
 Most footprints and 3D models are copied from KiCad's libraries (https://www.kicad.org/libraries/license/, CC BY-SA 4.0 with their design exception).
 
@@ -201,24 +229,23 @@ Most footprints and 3D models are copied from KiCad's libraries (https://www.kic
 
 All checked 2026-12-25.
 
-1. https://jlcpcb.com/6-layer-pcb , https://www.instagram.com/reel/DPOGc29j5xJ/ , https://www.reddit.com/r/PCB/comments/1ptrk6b/6_layer_pcb_manufacturers/
+1. https://cart.jlcpcb.com/quote
 2. https://eshop.macsales.com/shop/owc-express-1m2-80g
 3. https://innaya.tech/products/m2-nvme-to-oculink-adapter-sff-8612
 4. https://www.minisascables.com/cab-8611i4-8611i4_oculink-sff-8611-4i-to-oculink-sff-8611-4i-cable-straight-to-straight (30 mm bend radius)
 5. https://pcpartpicker.com/product/t9s8TW/noctua-nf-a4x20-pwm-55-cfm-40mm-fan-nf-a4x20-pwm
 6. https://www.startech.com/en-us/products/eps8ext
 7. https://jlcpcb.com/help/article/pcb-assembly-price
-8. https://kittenlabs.de/blog/2024/05/17/25gbit/s-on-macos-ios/
+8. https://manuals.plus/asin/B0DHGSG9PZ.pdf (Minisforum DEG1), https://ae-pic-a1.aliexpress-media.com/kf/Se4d241ae0b07403cbaba91c2caec7956J.pdf (AOOSTAR AG03)
 9. https://www.alexforencich.com/wiki/en/pcie/set-speed
 10. https://networking-docs.nvidia.com/mftswum/4.37.0/mlxconfig-changing-device-configuration-tool
 11. https://gist.github.com/kernkraft235/1d82c148368fbbd17bdd620f9c3b821c
-12. https://www.amazon.co.uk/ACASIS-Enclosure-Cooling-Thunderbolt-Compatible/dp/B0F4K7MFM7
-13. https://interfacinglinux.com/2026/06/01/peladn-link-s-3-egpu-docking-adventures-on-linux/
-14. https://community.frame.work/t/egpu-bootloop-issues-on-fedora-44/82128?page=4
-15. https://github.com/CachyOS/linux-cachyos/issues/1057
-16. https://williamyang98.github.io/oculink_m2_adapter/pdfs/sff_9402_specification.pdf
-
-17. https://networking-docs.nvidia.com/bf3controllerhw/hardware-installation-and-pcie-bifurcation (power-down sequence), https://networking-docs.nvidia.com/bf3dpu/hardware-installation
+12. https://talkabout.jp/tech/oculink-to-usb4.html (Satechi enclosure, GeForce RTX 3050)
+13. https://www.orelikebook.com/enclosure-oculink-egpu/ (Meetiger enclosure, GeForce RTX 2060 and 3060 Ti)
+14. https://jasonrobinson.me/content/17560653
+15. https://interfacinglinux.com/2026/06/01/peladn-link-s-3-egpu-docking-adventures-on-linux/
+16. https://community.frame.work/t/egpu-bootloop-issues-on-fedora-44/82128?page=4
+17. https://networking-docs.nvidia.com/bf3controllerhw/hardware-installation-and-pcie-bifurcation (power-down sequence)
 18. https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/productspecificationpdf/555/5556/PS-5556-001-001.pdf (table 3)
 19. https://media.distrelec.com/Web/Downloads/_d/wg/3930-1040_eng_dwg.pdf (note 10)
 20. https://www.littelfuse.com/assetdocs/fuse-451-and-453-datasheet?assetguid=533cd5cc-956c-4243-867f-6ab5a62f6ba1
@@ -226,5 +253,13 @@ All checked 2026-12-25.
 22. https://www.ti.com/lit/ds/symlink/tps3808.pdf , https://www.ti.com/lit/ds/symlink/tps3808-q1.pdf
 23. https://github.com/torvalds/linux/blob/master/drivers/pci/pcie/aspm.c
 24. https://forum.endeavouros.com/t/how-to-disable-aspm-for-a-certain-pcie-device/75068 (quotes the kernel's parameter list)
+25. https://cdn.amphenol-cs.com/media/wysiwyg/files/documentation/datasheet/inputoutput/io_oculink.pdf
+26. https://www.ti.com/lit/ds/symlink/tpd4e02b04.pdf , https://www.ti.com/lit/ds/symlink/tpd1e10b06.pdf
+27. https://www.ssi.com.tw/product/thunderbolt%E2%84%A2-5/thunderbolt%E2%84%A2-5-to-oculink-dongle
+28. https://manuals.plus/asin/B0D9P494JY.pdf
+29. https://www.thanksbuyer.com/products/gzosmeta-eg01t3-oculink-hba-t3-thunderbolt-usb4-to-oculink-adapter-jhl6340-main-control-for-laptop-gpu-expansion-docks
+30. https://kittenlabs.de/blog/2024/05/17/25gbit/s-on-macos-ios/
+31. https://satechi.com/products/usb4-nvme-ssd-pro-enclosure
+32. https://williamyang98.github.io/oculink_m2_adapter/pdfs/sff_9402_specification.pdf
 
 Part prices, stock and pages are in [parts.csv](parts.csv). Datasheets behind the set points are named in calculations.py.
