@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useLayoutEffect } from 'preact/hooks';
 import { Icon } from './icons.js';
 import { useCameraSwitch } from './scanning/camera-switch.js';
 import { Camera } from './scanning/camera.js';
@@ -23,7 +23,7 @@ export function ScanPanel({ label, onCode }: ScanPanelProps) {
   const report = useDelivery(onCode);
   const [isCameraOn, setCameraOn] = useCameraSwitch();
 
-  useEffect(
+  useLayoutEffect(
     () =>
       listenForScans((codes) => {
         setCameraOn(false);
