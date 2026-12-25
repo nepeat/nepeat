@@ -7,10 +7,11 @@ import { api } from '../api.js';
 import { canOffer, PlacePicker } from '../finder.js';
 import { parsePrice } from '../format.js';
 import { useAction, useLoad } from '../hooks.js';
+import { keepPhotos, usePhotoFill, type TakenPhoto } from '../photo-fill.js';
 import { navigate } from '../router.js';
 import { Choice, Field, isPlace, Problem, Section, useTitle, Whereabouts } from '../ui.js';
 
-interface Draft {
+export interface Draft {
   offer: Offer;
   name: string;
   description: string;
@@ -72,26 +73,40 @@ interface FormProps {
   initial: Draft;
   offers: readonly Offer[];
   portable?: boolean;
+  isNew?: boolean;
+  typeIsOpen?: boolean;
   submit: string;
-  onSave: (patch: ThingPatch & { name: string }) => Promise<unknown>;
+  onSave: (patch: ThingPatch & { name: string }, photos: TakenPhoto[]) => Promise<unknown>;
 }
 
-function ThingForm({ initial, offers, portable: initiallyPortable, submit, onSave }: FormProps) {
+function ThingForm({ initial, offers, portable: initiallyPortable, isNew, typeIsOpen, submit, onSave }: FormProps) {
   const [draft, setDraft] = useState(initial);
+  const [typeChosen, setTypeChosen] = useState(!typeIsOpen);
   const [portable, setPortable] = useState(initiallyPortable ?? OFFERS[initial.offer].portable);
   const { busy, error, run } = useAction();
   const { type } = OFFERS[draft.offer];
+  const fill = usePhotoFill({
+    draft,
+    setDraft,
+    canSetType: !typeChosen,
+    canSetQuantity: Boolean(isNew) && draft.level === initial.level,
+    submit,
+  });
 
   const input = (key: keyof Draft, attributes: Record<string, unknown> = {}) => (
-    <input
-      type="text"
-      autocomplete="off"
-      {...attributes}
-      value={draft[key]}
-      onInput={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })}
-    />
+    <>
+      <input
+        type="text"
+        autocomplete="off"
+        {...attributes}
+        value={draft[key]}
+        onInput={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })}
+      />
+      {fill.note(key)}
+    </>
   );
   const chooseOffer = (offer: Offer) => {
+    setTypeChosen(true);
     setDraft({ ...draft, offer });
     setPortable(OFFERS[offer].portable);
   };
@@ -101,7 +116,7 @@ function ThingForm({ initial, offers, portable: initiallyPortable, submit, onSav
       class="form"
       onSubmit={(event) => {
         event.preventDefault();
-        void run(() => onSave(toPatch(draft, portable)));
+        void run(() => onSave(toPatch(draft, portable), fill.photos));
       }}
     >
       {offers.length > 1 && (
@@ -112,6 +127,8 @@ function ThingForm({ initial, offers, portable: initiallyPortable, submit, onSav
           onChange={chooseOffer}
         />
       )}
+      {fill.typeNote}
+      {!isPlaceOffer(draft.offer) && fill.panel}
       <Field label="Name">{input('name', { required: true, enterkeyhint: 'done' })}</Field>
 
       {isPlaceOffer(draft.offer) && (
@@ -165,6 +182,7 @@ function ThingForm({ initial, offers, portable: initiallyPortable, submit, onSav
           value={draft.description}
           onInput={(event) => setDraft({ ...draft, description: event.currentTarget.value })}
         />
+        {fill.note('description')}
       </Field>
       <Problem text={error} />
       <div class="buttons sticky">
@@ -217,9 +235,12 @@ export function NewPage({ parent, offer }: { parent: string | null; offer: strin
         key={offers.join()}
         initial={{ ...EMPTY, serialNumber, offer: wanted ?? 'asset' }}
         offers={offers}
+        isNew
+        typeIsOpen={!wanted}
         submit="Add"
-        onSave={async (patch) => {
+        onSave={async (patch, photos) => {
           const created = await api.create({ ...patch, parent: target?.code ?? null });
+          await keepPhotos(created.code, photos);
           navigate(`/${created.code}`, { replace: true });
         }}
       />
@@ -274,8 +295,9 @@ export function EditPage({ code }: { code: string }) {
         offers={isPlace(thing) ? [] : ['asset', 'consumable']}
         portable={thing.portable}
         submit="Save"
-        onSave={async (patch) => {
+        onSave={async (patch, photos) => {
           await api.update(code, patch);
+          await keepPhotos(code, photos);
           navigate(`/${code}`, { replace: true });
         }}
       />

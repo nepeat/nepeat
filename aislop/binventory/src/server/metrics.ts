@@ -3,6 +3,7 @@ import { matchedRoutes } from 'hono/route';
 import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from '@prometheus-io/client';
 import { version } from '../../package.json';
 import { GONE_STATES, ITEM_TYPES, PLACE_TYPES } from '../shared/types.js';
+import { CLAUDE_FAILURES, type ClaudeFailure } from './claude.js';
 import type { Database, FileStore } from './storage.js';
 
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PATCH', 'DELETE']);
@@ -52,6 +53,20 @@ export function createMetrics(db: Database, commit = 'unknown') {
     registers,
   });
   for (const operation of ['put', 'get', 'delete']) fileStoreErrors.inc({ operation }, 0);
+
+  const aiCalls = new Counter({
+    name: 'binventory_ai_calls_total',
+    help: 'Calls to the AI service by result, where anything but ok is a failure',
+    labelNames: ['result'],
+    registers,
+  });
+  for (const result of ['ok', ...CLAUDE_FAILURES]) aiCalls.inc({ result }, 0);
+  const aiDurations = new Histogram({
+    name: 'binventory_ai_call_duration_seconds',
+    help: 'Time until the AI service answered or failed',
+    buckets: [0.5, 1, 2.5, 5, 10, 20, 45, 60],
+    registers,
+  });
 
   new Gauge({
     name: 'binventory_database_size_bytes',
@@ -131,6 +146,10 @@ export function createMetrics(db: Database, commit = 'unknown') {
     measureRequests,
     watchFiles,
     signInFailed: (reason: SignInFailure) => signInFailures.inc({ reason }),
+    aiCalled: (result: ClaudeFailure | 'ok', seconds: number) => {
+      aiCalls.inc({ result });
+      aiDurations.observe(seconds);
+    },
   };
 }
 

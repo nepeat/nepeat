@@ -15,6 +15,7 @@ import {
   thingPatch,
 } from '../shared/inputs.js';
 import { FILE_KINDS, LISTS } from '../shared/types.js';
+import type { Claude } from './claude.js';
 import { codeParam, fail, readBody, type Actor, type AppEnv } from './context.js';
 import { recordCount } from './counts.js';
 import { addFile, deleteFile, listFiles, readFile } from './files.js';
@@ -25,6 +26,7 @@ import type { SignInSettings } from './settings.js';
 import { readSession } from './sessions.js';
 import { signInRoutes } from './sign-in.js';
 import type { Database, FileStore } from './storage.js';
+import { suggestionRoutes } from './suggestions.js';
 import {
   countLists,
   createThing,
@@ -83,6 +85,7 @@ export interface AppOptions {
   site: string;
   signIn: SignInSettings | null;
   signInFetch?: CustomFetch;
+  claude?: Claude | null;
 }
 
 export function createApp({ db, metrics, site, signIn, signInFetch, ...options }: AppOptions): Hono<AppEnv> {
@@ -130,6 +133,8 @@ export function createApp({ db, metrics, site, signIn, signInFetch, ...options }
     const { pathname, search: query } = new URL(c.req.url);
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
   });
+
+  app.route('/api/suggestions', suggestionRoutes(options.claude ?? null, metrics));
 
   const isUpload = (c: Context) => c.req.method === 'POST' && c.req.path.endsWith('/files');
   const limitJson = bodyLimit({ maxSize: MAX_JSON_BYTES });
