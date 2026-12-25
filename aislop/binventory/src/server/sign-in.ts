@@ -7,7 +7,7 @@ import { fail, readBody } from './context.js';
 import type { SignInFailure } from './metrics.js';
 import { COOKIE, endSession, hash, isRecent, readSession, startSession } from './sessions.js';
 import { isLoopback, type Provider, type SignInSettings } from './settings.js';
-import type { Database } from './storage.js';
+import { DatabaseUnavailable, type Database } from './storage.js';
 import { addLogin, recognizeLogin, type Identity } from './users.js';
 
 const ATTEMPT_COOKIE = '__Host-binventory-attempt-';
@@ -145,13 +145,13 @@ export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions):
     return { subject: claims.sub, email, verified: claims['email_verified'] === true && email !== '' };
   };
 
-  const finishAdding = (c: Context, provider: Provider, identity: Identity, sessionId: string) => {
-    const session = readSession(c, db, providers);
+  const finishAdding = async (c: Context, provider: Provider, identity: Identity, sessionId: string) => {
+    const session = await readSession(c, db, providers);
     if (session?.id !== sessionId) {
       onFailure('other_session');
       return refuseLogin(c, 403, 'You signed out or changed accounts in the meantime. Start again from your account page.');
     }
-    const result = addLogin(db, session.userId, provider.key, identity);
+    const result = await addLogin(db, session.userId, provider.key, identity);
     if (result === 'taken') {
       onFailure('login_taken');
       return refuseLogin(c, 409, 'That login already belongs to someone else.');
@@ -164,7 +164,7 @@ export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions):
     const attempt = decode(getCookie(c, cookie));
     deleteCookie(c, cookie, COOKIE);
     if (!attempt) {
-      if (readSession(c, db, providers)) return c.redirect('/');
+      if (await readSession(c, db, providers)) return c.redirect('/');
       onFailure('expired');
       return refuse(c, 400, 'This sign-in took too long or started in another browser.');
     }
@@ -180,12 +180,12 @@ export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions):
     }
     if (attempt.addToSession) return finishAdding(c, provider, identity, attempt.addToSession);
 
-    const loginId = recognizeLogin(db, provider.key, identity);
+    const loginId = await recognizeLogin(db, provider.key, identity);
     if (loginId === null) {
       onFailure('not_allowed');
       return refuse(c, 403, 'This account is not on the list of people who can use binventory.', attempt.returnTo);
     }
-    startSession(c, db, loginId);
+    await startSession(c, db, loginId);
     return c.redirect(attempt.returnTo);
   };
 
@@ -193,6 +193,7 @@ export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions):
 
   app.onError((error, c) => {
     if ('getResponse' in error) return c.json({ error: error.message }, error.getResponse().status as 401);
+    if (error instanceof DatabaseUnavailable) throw error;
     console.error('sign-in failed:', error.message, error.cause ?? '');
     onFailure('provider');
     const message = 'The sign-in service did not answer as expected. Try again.';
@@ -212,7 +213,7 @@ export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions):
   }
 
   app.post('/add-login', async (c) => {
-    const session = readSession(c, db, providers);
+    const session = await readSession(c, db, providers);
     if (!session) throw fail(401, 'You are not signed in');
     const { provider: id } = await readBody(c, z.object({ provider: z.string() }));
     const provider = providers.find((candidate) => candidate.id === id);
@@ -221,8 +222,8 @@ export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions):
     return c.json({ location: await begin(c, provider, '/account', session.id) });
   });
 
-  app.post('/sign-out', (c) => {
-    endSession(c, db);
+  app.post('/sign-out', async (c) => {
+    await endSession(c, db);
     return c.body(null, 204);
   });
 

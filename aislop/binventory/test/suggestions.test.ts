@@ -35,7 +35,7 @@ let directory: string;
 let logged: ReturnType<typeof vi.spyOn>[];
 
 beforeEach(async () => {
-  running = startApp();
+  running = await startApp();
   directory = mkdtempSync(join(tmpdir(), 'binventory-claude-'));
   claude = createTestClaude(() => reply(DRILL));
   await new Promise<void>((resolve) => {
@@ -47,7 +47,7 @@ beforeEach(async () => {
   );
 });
 afterEach(async () => {
-  running.close();
+  await running.close();
   if ('closeAllConnections' in server) server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
   rmSync(directory, { recursive: true });

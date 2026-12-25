@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FileInfo, FileKind } from '../shared/types.js';
 import { fail, type Actor } from './context.js';
-import type { Database, FileStore, StoredFile } from './storage.js';
+import type { FileStore, Queries, StoredFile } from './storage.js';
 import { getThing } from './things.js';
 
 export const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -23,21 +23,21 @@ interface Upload extends StoredFile {
 
 const keyOf = (id: string) => `files/${id}`;
 
-export const listFiles = (db: Database, code: string): FileInfo[] =>
+export const listFiles = (db: Queries, code: string): Promise<FileInfo[]> =>
   db.all<FileInfo>(
-    'SELECT id, kind, name, content_type AS contentType, size FROM files WHERE thing = ? ORDER BY created_at, rowid',
+    'SELECT id, kind, name, content_type AS "contentType", size FROM files WHERE thing = ? ORDER BY created_at, id',
     code,
   );
 
 export async function addFile({ db, now }: Actor, store: FileStore, code: string, upload: Upload): Promise<string> {
-  getThing(db, code);
+  await getThing(db, code);
   if (!CONTENT_TYPES.has(upload.contentType)) throw fail(415, 'Only photos and PDF files can be attached');
   if (!Number.isSafeInteger(upload.size)) throw fail(411, 'The size of the file is missing');
   if (upload.size === 0) throw fail(400, 'The file is empty');
   if (upload.size > MAX_FILE_BYTES) throw fail(413, 'Files can be at most 15 MB');
   const id = randomUUID();
   await store.put(keyOf(id), upload);
-  db.run(
+  await db.run(
     'INSERT INTO files (id, thing, kind, name, content_type, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     id,
     code,
@@ -50,8 +50,11 @@ export async function addFile({ db, now }: Actor, store: FileStore, code: string
   return id;
 }
 
-export async function readFile(db: Database, store: FileStore, id: string): Promise<Response> {
-  const row = db.first<{ name: string; content_type: string }>('SELECT name, content_type FROM files WHERE id = ?', id);
+export async function readFile(db: Queries, store: FileStore, id: string): Promise<Response> {
+  const row = await db.first<{ name: string; content_type: string }>(
+    'SELECT name, content_type FROM files WHERE id = ?',
+    id,
+  );
   const file = row && (await store.get(keyOf(id)));
   if (!file) throw fail(404, 'That file does not exist');
   return new Response(file.body, {
@@ -64,9 +67,9 @@ export async function readFile(db: Database, store: FileStore, id: string): Prom
   });
 }
 
-export async function deleteFile(db: Database, store: FileStore, id: string): Promise<void> {
-  const row = db.first<{ id: string }>('SELECT id FROM files WHERE id = ?', id);
+export async function deleteFile(db: Queries, store: FileStore, id: string): Promise<void> {
+  const row = await db.first<{ id: string }>('SELECT id FROM files WHERE id = ?', id);
   if (!row) throw fail(404, 'That file does not exist');
   await store.delete(keyOf(id));
-  db.run('DELETE FROM files WHERE id = ?', id);
+  await db.run('DELETE FROM files WHERE id = ?', id);
 }

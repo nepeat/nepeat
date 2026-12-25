@@ -3,12 +3,12 @@ import { startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
 
-beforeEach(() => {
-  app = startApp();
+beforeEach(async () => {
+  app = await startApp();
 });
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
-  app.close();
+  await app.close();
 });
 
 it('labels requests by route and never by code, search text or email address', async () => {
@@ -37,7 +37,8 @@ it('reports the build, the database and the inventory by state', async () => {
   expect(text).toContain('binventory_items{type="asset",state="active"} 1');
   expect(text).toContain('binventory_items{type="asset",state="unverified"} 1');
   expect(text).toContain('binventory_items{type="asset",state="lost"} 0');
-  expect(text).toContain('binventory_last_backup_timestamp_seconds 0');
+  expect(text).toContain('binventory_database_up 1');
+  expect(text.includes('binventory_last_backup_timestamp_seconds 0')).toBe(app.db.kind === 'sqlite');
   expect(text).toMatch(/process_resident_memory_bytes \d+/);
 
   await app.count(tote.code, [drill.code]);
@@ -66,9 +67,9 @@ it('does not serve metrics on the app itself', async () => {
 
 it('stays alive but stops being ready when the database cannot be used', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  const closed = startApp();
+  const closed = await startApp();
   expect((await closed.request('/readyz')).status).toBe(200);
-  closed.db.close();
+  await closed.db.close();
   expect((await closed.request('/readyz')).status).toBe(503);
   expect((await closed.request('/healthz')).status).toBe(200);
 });

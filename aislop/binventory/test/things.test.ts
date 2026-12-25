@@ -1,21 +1,19 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seed } from '../dev/seed.js';
-import { openSqlite } from '../src/server/sqlite.js';
 import { listPlaces } from '../src/server/things.js';
 import { createFirstUser } from '../src/server/users.js';
 import { offeredTypes } from '../src/shared/tree.js';
 import type { Thing } from '../src/shared/types.js';
-import { EMAIL, MAIN, names, startApp, type TestApp } from './helpers.js';
+import { createStorage, EMAIL, MAIN, names, startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
 let basement: Thing;
 let tote: Thing;
 
 beforeEach(async () => {
-  app = startApp();
+  app = await startApp();
   const house = await app.add({ type: 'location', name: 'House' });
   basement = await app.add({ type: 'location', name: 'Basement', parent: house.code });
   tote = await app.add({ type: 'bin', name: 'Hardware tote', parent: basement.code });
@@ -220,20 +218,19 @@ describe('files', () => {
 });
 
 describe('storage', () => {
-  it('undoes everything when a transaction fails', () => {
-    expect(() =>
-      app.db.transaction(() => {
-        app.db.run("UPDATE things SET name = 'changed'");
-        throw new Error('stop');
-      }),
-    ).toThrow('stop');
-    expect(names(listPlaces(app.db))).not.toContain('changed');
+  it('undoes everything when a transaction fails', async () => {
+    const failing = app.db.transaction(async (db) => {
+      await db.run("UPDATE things SET name = 'changed'");
+      throw new Error('stop');
+    });
+    await expect(failing).rejects.toThrow('stop');
+    expect(names(await listPlaces(app.db))).not.toContain('changed');
   });
 
   it('keeps its data when it is opened again', async () => {
-    const again = openSqlite(join(app.directory, 'binventory.db'), 'migrations');
-    expect(names(listPlaces(again))).toContain('Hardware tote');
-    again.close();
+    const again = app.connect();
+    expect(names(await listPlaces(again))).toContain('Hardware tote');
+    await again.close();
   });
 });
 
@@ -244,19 +241,19 @@ describe('vehicles', () => {
     expect(offeredTypes(basement)).toContain('stationary bin');
   });
 
-  it('keeps the car in the fake data flat', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'binventory-seed-'));
-    const db = openSqlite(join(directory, 'binventory.db'), 'migrations');
-    createFirstUser(db, { name: 'demo', emails: [EMAIL] }, MAIN.key);
-    seed(db);
-    const places = listPlaces(db);
+  it('keeps the car in the fake data flat', async () => {
+    const storage = await createStorage();
+    const db = storage.connect();
+    await createFirstUser(db, { name: 'demo', emails: [EMAIL] }, MAIN.key);
+    await seed(db);
+    const places = await listPlaces(db);
     const car = places.find((place) => place.name === 'Car')!;
     expect(car).toMatchObject({ type: 'location', portable: true, parent: null });
     const inside = places.filter((place) => place.path.some((node) => node.code === car.code));
     expect(inside.map(({ name, type, portable, parent }) => ({ name, type, portable, parent }))).toEqual([
       { name: 'Roadside tote', type: 'bin', portable: true, parent: car.code },
     ]);
-    db.close();
-    rmSync(directory, { recursive: true });
+    await db.close();
+    await storage.remove();
   });
 });

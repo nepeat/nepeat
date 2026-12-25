@@ -39,8 +39,10 @@ services:
   seed:
     image: node:24-alpine
     working_dir: /app
-    environment: *sign-in
-    command: ["node_modules/.bin/tsx", "dev/seed-directory.ts", "/data"]
+    environment:
+      <<: *sign-in
+      DATA_DIR: /data
+    command: ["node_modules/.bin/tsx", "dev/seed-database.ts"]
     volumes: ["..:/app:ro", "data:/data"]
     user: "1000:1000"
     depends_on:

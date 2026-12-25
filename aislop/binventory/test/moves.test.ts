@@ -12,7 +12,7 @@ let car: Thing;
 let server: Thing;
 
 beforeEach(async () => {
-  app = startApp();
+  app = await startApp();
   house = await app.add({ type: 'location', name: 'House' });
   garage = await app.add({ type: 'location', name: 'Garage', parent: house.code });
   shelf = await app.add({ type: 'bin', portable: false, name: 'Shelf', parent: garage.code, elevation: 'U20' });

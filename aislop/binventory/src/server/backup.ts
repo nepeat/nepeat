@@ -1,21 +1,26 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { openLocalFile } from './directory.js';
-import { openStorage } from './open.js';
+import { openFiles, openSqliteIn } from './open.js';
 import { readStorageSettings } from './settings.js';
 
-const settings = readStorageSettings(process.env);
-const { db, files } = openStorage(settings);
+const { database, files } = readStorageSettings(process.env);
+if ('url' in database) {
+  console.error('Nothing was backed up. This command covers only SQLite, and DATABASE_URL points to PostgreSQL.');
+  process.exit(1);
+}
+
+const db = openSqliteIn(database.directory);
 const now = new Date();
-const snapshot = join(settings.directory, 'backup.partial');
+const snapshot = join(database.directory, 'backup.partial');
 const key = `backups/${now.toISOString().replace(/[:.]/g, '-')}.db`;
 
 try {
   await db.copyTo(snapshot);
-  await files.put(key, await openLocalFile(snapshot));
-  db.run('INSERT INTO backups (at) VALUES (?)', now.getTime());
+  await openFiles(files).put(key, await openLocalFile(snapshot));
+  await db.run('INSERT INTO backups (at) VALUES (?)', now.getTime());
   console.log(key);
 } finally {
   await rm(snapshot, { force: true });
-  db.close();
+  await db.close();
 }

@@ -7,6 +7,10 @@ import { CLAUDE_FAILURES, type ClaudeFailure } from './claude.js';
 import type { Database, FileStore } from './storage.js';
 
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PATCH', 'DELETE']);
+const DATABASE_SIZE = {
+  sqlite: 'SELECT page_count * page_size AS size FROM pragma_page_count(), pragma_page_size()',
+  postgres: 'SELECT pg_database_size(current_database()) AS size',
+};
 const PLACE_STATES = ['active', 'unverified', 'lost'];
 const ITEM_STATES = [...PLACE_STATES, 'in_use', 'for_sale', ...GONE_STATES];
 
@@ -69,25 +73,35 @@ export function createMetrics(db: Database, commit = 'unknown') {
   });
 
   new Gauge({
-    name: 'binventory_database_size_bytes',
-    help: 'Size of the SQLite database',
+    name: 'binventory_database_up',
+    help: 'Whether the database answers',
     registers,
-    collect() {
-      const { size } = db.first<{ size: number }>(
-        'SELECT page_count * page_size AS size FROM pragma_page_count(), pragma_page_size()',
-      )!;
-      this.set(size);
+    async collect() {
+      this.set(await db.first('SELECT 1').then(() => 1, () => 0));
     },
   });
   new Gauge({
-    name: 'binventory_last_backup_timestamp_seconds',
-    help: 'Time of the last successful backup, or 0 before the first one',
+    name: 'binventory_database_size_bytes',
+    help: 'Size of the database',
     registers,
-    collect() {
-      const { at } = db.first<{ at: number | null }>('SELECT MAX(at) AS at FROM backups')!;
-      this.set((at ?? 0) / 1000);
+    async collect() {
+      const row = await db.first<{ size: number }>(DATABASE_SIZE[db.kind]).catch(() => undefined);
+      if (row) this.set(row.size);
+      else this.remove();
     },
   });
+  if (db.kind === 'sqlite') {
+    new Gauge({
+      name: 'binventory_last_backup_timestamp_seconds',
+      help: 'Time of the last successful backup, or 0 before the first one',
+      registers,
+      async collect() {
+        const row = await db.first<{ at: number | null }>('SELECT MAX(at) AS at FROM backups').catch(() => undefined);
+        if (row) this.set((row.at ?? 0) / 1000);
+        else this.remove();
+      },
+    });
+  }
 
   const countThings = (name: string, help: string, types: readonly string[], states: readonly string[]) =>
     new Gauge({
@@ -95,19 +109,22 @@ export function createMetrics(db: Database, commit = 'unknown') {
       help,
       labelNames: ['type', 'state'],
       registers,
-      collect() {
-        for (const type of types) for (const state of states) this.set({ type, state }, 0);
+      async collect() {
         const rows = db.all<{ type: string; state: string; total: number }>(
           `SELECT type,
                   CASE WHEN misses = 1 THEN 'unverified' WHEN misses > 1 THEN 'lost'
                        WHEN state = 'stored' THEN 'active' ELSE state END AS state,
                   COUNT(*) AS total
            FROM things
-           WHERE removed_at IS NULL AND type IN (SELECT value FROM json_each(?))
+           WHERE removed_at IS NULL AND type IN (${types.map(() => '?').join(', ')})
            GROUP BY 1, 2`,
-          JSON.stringify(types),
+          ...types,
         );
-        for (const { type, state, total } of rows) this.set({ type, state }, total);
+        const counted = await rows.catch(() => null);
+        this.reset();
+        if (!counted) return;
+        for (const type of types) for (const state of states) this.set({ type, state }, 0);
+        for (const { type, state, total } of counted) this.set({ type, state }, total);
       },
     });
   countThings('binventory_bins', 'Locations and bins by state', PLACE_TYPES, PLACE_STATES);

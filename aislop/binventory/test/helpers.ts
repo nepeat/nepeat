@@ -1,13 +1,14 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import pg from 'pg';
 import { createApp, type AppOptions } from '../src/server/app.js';
 import { openDirectory } from '../src/server/directory.js';
 import { createMetrics } from '../src/server/metrics.js';
+import { openDatabase } from '../src/server/open.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
-import type { Provider, SignInSettings } from '../src/server/settings.js';
-import { openSqlite } from '../src/server/sqlite.js';
+import { readDatabaseSettings, type Provider, type SignInSettings } from '../src/server/settings.js';
 import { createFirstUser, recognizeLogin } from '../src/server/users.js';
 import type { ThingInput } from '../src/shared/inputs.js';
 import type { CountResult, Thing, ThingDetail } from '../src/shared/types.js';
@@ -41,17 +42,45 @@ export const identityOf = (email: string, verified = true) => ({
   verified,
 });
 
-export function startApp() {
+export const SERVER = process.env['TEST_DATABASE_URL'];
+
+async function onServer(sql: string): Promise<void> {
+  const client = new pg.Client(SERVER);
+  await client.connect();
+  await client.query(sql);
+  await client.end();
+}
+
+export async function createStorage() {
   const directory = mkdtempSync(join(tmpdir(), 'binventory-'));
-  const db = openSqlite(join(directory, 'binventory.db'), 'migrations');
+  const name = `binventory_${randomUUID().replaceAll('-', '')}`;
+  const env: Record<string, string> = { DATA_DIR: directory };
+  if (SERVER) {
+    await onServer(`CREATE DATABASE ${name}`);
+    env['DATABASE_URL'] = Object.assign(new URL(SERVER), { pathname: name }).href;
+  }
+  return {
+    directory,
+    env,
+    connect: () => openDatabase(readDatabaseSettings(env)),
+    remove: async () => {
+      if (SERVER) await onServer(`DROP DATABASE ${name} WITH (FORCE)`);
+      rmSync(directory, { recursive: true });
+    },
+  };
+}
+
+export async function startApp() {
+  const { directory, env, connect, remove } = await createStorage();
+  const db = connect();
   const files = openDirectory(directory);
   const metrics = createMetrics(db, 'abc1234');
   const open = (options: Partial<AppOptions> = {}) =>
     createApp({ db, files, metrics, site: 'test/site', signIn: SETTINGS, ...options });
   const app = open();
-  createFirstUser(db, { name: 'demo', emails: [EMAIL] }, MAIN.key);
-  const loginId = recognizeLogin(db, MAIN.key, identityOf(EMAIL))!;
-  const cookie = sessionCookie(createSession(db, loginId));
+  await createFirstUser(db, { name: 'demo', emails: [EMAIL] }, MAIN.key);
+  const loginId = (await recognizeLogin(db, MAIN.key, identityOf(EMAIL)))!;
+  const cookie = sessionCookie(await createSession(db, loginId));
 
   const request = async (path: string, init: RequestInit = {}, target = app) => {
     const headers = new Headers(init.headers);
@@ -69,7 +98,9 @@ export function startApp() {
 
   return {
     db,
+    connect,
     directory,
+    env,
     loginId,
     open,
     request,
@@ -92,12 +123,12 @@ export function startApp() {
         body,
       }),
     metrics: async () => (await metrics.app.request('/metrics')).text(),
-    close: () => {
-      db.close();
-      rmSync(directory, { recursive: true });
+    close: async () => {
+      await db.close();
+      await remove();
     },
   };
 }
 
-export type TestApp = ReturnType<typeof startApp>;
+export type TestApp = Awaited<ReturnType<typeof startApp>>;
 export const names = (nodes: { name: string }[]) => nodes.map((node) => node.name);

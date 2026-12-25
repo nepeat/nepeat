@@ -5,8 +5,8 @@ import { names, startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
 
-beforeEach(() => {
-  app = startApp();
+beforeEach(async () => {
+  app = await startApp();
 });
 afterEach(() => app.close());
 
@@ -28,28 +28,28 @@ describe('part of a code', () => {
   it.each(['14', '014', '0014', 'bin14', 'BIN14', 'bin 14', 'bin-14', 'bin-01', 'BIN-0', '1', 'BIN-014'])(
     'finds BIN-014 from %s',
     async (typed) => {
-      put('BIN-014', 'Winter gear');
-      put('BIN-020', 'Camping');
+      await put('BIN-014', 'Winter gear');
+      await put('BIN-020', 'Camping');
       expect((await codes(typed))[0]).toBe('BIN-014');
     },
   );
 
   it('keeps to the kind of code when the prefix is typed', async () => {
-    put('BIN-014', 'Winter gear');
-    put('ITM-0014', 'Tent');
+    await put('BIN-014', 'Winter gear');
+    await put('ITM-0014', 'Tent');
     expect(await codes('14')).toEqual(['BIN-014', 'ITM-0014']);
     expect(await codes('itm14')).toEqual(['ITM-0014']);
     expect(await codes('bin14')).toEqual(['BIN-014']);
   });
 
   it('puts the same number first, then codes that start with it, then names, then the rest', async () => {
-    put('ITM-0001', 'Charger', { serial: 'X-9914' });
-    put('ITM-0002', '14 mm socket');
-    put('BIN-114', 'Paint');
-    put('BIN-141', 'Rope');
-    put('BIN-140', 'Tarps');
-    put('ITM-0014', 'Tent');
-    put('BIN-014', 'Winter gear');
+    await put('ITM-0001', 'Charger', { serial: 'X-9914' });
+    await put('ITM-0002', '14 mm socket');
+    await put('BIN-114', 'Paint');
+    await put('BIN-141', 'Rope');
+    await put('BIN-140', 'Tarps');
+    await put('ITM-0014', 'Tent');
+    await put('BIN-014', 'Winter gear');
     expect(await codes('14')).toEqual([
       'BIN-014',
       'ITM-0014',
@@ -62,14 +62,32 @@ describe('part of a code', () => {
   });
 
   it('still finds names, serial numbers, asset tags and barcodes', async () => {
-    put('ITM-0001', 'Drill', { serial: 'DR-555', tag: 'HOME-7', barcode: '012345678905' });
-    put('ITM-0002', 'Saw');
+    await put('ITM-0001', 'Drill', { serial: 'DR-555', tag: 'HOME-7', barcode: '012345678905' });
+    await put('ITM-0002', 'Saw');
     for (const typed of ['dril', 'dr-55', 'DR555', 'home-7', '0123456']) expect(await codes(typed)).toEqual(['ITM-0001']);
   });
 
+  it('ignores upper and lower case in accented letters too, and sorts without it', async () => {
+    await put('ITM-0001', 'zinc screws', { tag: 'Größe-1' });
+    await put('ITM-0002', 'Crème brûlée torch');
+    await put('ITM-0003', 'Éclair tray');
+    await put('ITM-0004', 'Anchor screws');
+    expect(await codes('CRÈME BRÛLÉE')).toEqual(['ITM-0002']);
+    expect(await codes('éclair')).toEqual(['ITM-0003']);
+    expect(await codes('screws')).toEqual(['ITM-0004', 'ITM-0001']);
+    expect((await app.scan('GRÖßE-1')).map((thing) => thing.code)).toEqual(['ITM-0001']);
+    expect((await app.send('POST', '/api/things', { name: 'Copy', assetTag: 'größe-1' })).status).toBe(409);
+  });
+
+  it('finds nothing for a character that cannot be stored', async () => {
+    await put('ITM-0001', 'Drill');
+    expect(await app.search('\0')).toEqual([]);
+    expect(await app.scan('\0')).toEqual([]);
+  });
+
   it('lists what is sold last, unless its number was typed', async () => {
-    put('ITM-0007', 'Lamp', { state: 'sold' });
-    put('ITM-0070', 'Lamp shade');
+    await put('ITM-0007', 'Lamp', { state: 'sold' });
+    await put('ITM-0070', 'Lamp shade');
     expect(await codes('lamp s')).toEqual(['ITM-0070']);
     expect(await codes('lam')).toEqual(['ITM-0070', 'ITM-0007']);
     expect(await codes('7')).toEqual(['ITM-0007', 'ITM-0070']);
@@ -77,7 +95,7 @@ describe('part of a code', () => {
 
   it('stops at the limit', async () => {
     for (let number = 1; number <= SEARCH_LIMIT + 5; number++) {
-      put(`BIN-${String(number).padStart(3, '0')}`, `Tote ${number}`);
+      await put(`BIN-${String(number).padStart(3, '0')}`, `Tote ${number}`);
     }
     expect(await codes('tote')).toHaveLength(SEARCH_LIMIT);
   });
@@ -102,14 +120,14 @@ describe('what goes straight through', () => {
   const decide = async (text: string, options = {}) => settle(text, await app.search(text), options)?.code ?? null;
 
   it('takes a complete code, serial number, asset tag or barcode', async () => {
-    put('BIN-014', 'Winter gear');
-    put('ITM-0001', 'Drill', { serial: 'DR-555', tag: 'HOME-7', barcode: '012345678905' });
+    await put('BIN-014', 'Winter gear');
+    await put('ITM-0001', 'Drill', { serial: 'DR-555', tag: 'HOME-7', barcode: '012345678905' });
     for (const text of ['BIN-014', 'bin014', 'https://old-host.example.com/BIN-014']) expect(await decide(text)).toBe('BIN-014');
     for (const text of ['dr-555', 'HOME-7', '012345678905']) expect(await decide(text)).toBe('ITM-0001');
   });
 
   it('never takes part of a code or a name, even with one match', async () => {
-    put('BIN-014', 'Winter gear');
+    await put('BIN-014', 'Winter gear');
     for (const text of ['14', '014', 'bin14', 'bin-01', 'BIN-14', 'winter', 'Winter gear']) {
       expect(names(await app.search(text))).toEqual(['Winter gear']);
       expect(await decide(text)).toBeNull();
@@ -117,22 +135,22 @@ describe('what goes straight through', () => {
   });
 
   it('asks when a typed asset tag is also part of a code, and trusts a scan', async () => {
-    put('BIN-014', 'Winter gear');
-    put('ITM-0003', 'Drill', { tag: '14' });
+    await put('BIN-014', 'Winter gear');
+    await put('ITM-0003', 'Drill', { tag: '14' });
     expect(await decide('14')).toBeNull();
     expect(await decide('14', { scanned: true })).toBe('ITM-0003');
   });
 
   it('asks when several things share a barcode, unless one is preferred', async () => {
-    put('ITM-0001', 'Cat food, pantry', { barcode: '012345678905' });
-    put('ITM-0002', 'Cat food, basement', { barcode: '012345678905' });
+    await put('ITM-0001', 'Cat food, pantry', { barcode: '012345678905' });
+    await put('ITM-0002', 'Cat food, basement', { barcode: '012345678905' });
     expect(await decide('012345678905', { scanned: true })).toBeNull();
     const prefer = (thing: { code: string }) => thing.code === 'ITM-0002';
     expect(await decide('012345678905', { scanned: true, prefer })).toBe('ITM-0002');
   });
 
   it('takes nothing for a code that does not exist', async () => {
-    put('BIN-014', 'Winter gear');
+    await put('BIN-014', 'Winter gear');
     expect(await decide('BIN-999')).toBeNull();
   });
 });
