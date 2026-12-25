@@ -84,6 +84,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      tested-id: ${{ steps.save.outputs.image-id }}
     steps:
       - *checkout
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -142,31 +144,33 @@ jobs:
           test "$(docker inspect --format '{{.State.ExitCode}}' first second | sort -u)" = 0
 
       - name: Save the tested image
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        run: docker save "$IMAGE" --output "$RUNNER_TEMP/image.tar"
+        id: save
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/nepeat/binventory-ci-bench-artifact'
+        run: |
+          echo "image-id=$(docker inspect --format '{{.Image}}' app)" >> "$GITHUB_OUTPUT"
+          docker save "$IMAGE" --output "$RUNNER_TEMP/image.tar"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/nepeat/binventory-ci-bench-artifact'
         with:
           name: image
           path: ${{ runner.temp }}/image.tar
           retention-days: 1
 
   publish:
-    name: Push the tested image
+    name: Verify the tested image artifact without pushing
     needs: [test, image]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/nepeat/binventory-ci-bench-artifact'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      packages: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
       - run: docker load --input image.tar
-      - run: docker push --all-tags "$IMAGE"
+      - name: Verify both loaded tags have the tested image ID
+        env:
+          TESTED_ID: ${{ needs.image.outputs.tested-id }}
+        run: |
+          test -n "$TESTED_ID"
+          test "$(docker image inspect --format '{{.Id}}' "$IMAGE:latest")" = "$TESTED_ID"
+          test "$(docker image inspect --format '{{.Id}}' "$IMAGE:sha-${GITHUB_SHA:0:7}")" = "$TESTED_ID"
