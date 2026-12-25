@@ -87,17 +87,25 @@ boot firmware in the eMMC's boot partitions. The build fails if one is present.
 SSH takes keys only, on every port; no account has a password. The card's BMC
 shares the RJ45 and asks for its own DHCP lease (`dpu-bmc`) with another MAC.
 
-**`oob_net0` loses its link about four minutes after the BMC starts**, with BMC
-firmware 23.04. The RJ45 goes through a small switch on the card that the BMC
-controls. Without a BMC restart the link does not come back, whatever the Arm
-side does: the same happens under NVIDIA's Ubuntu, and resetting only the Arm
-cores does not help. `ipmitool mc reset cold` brings it back for about three and a
-half minutes. That needs NVIDIA's `ipmb-host` driver, so it works from their
-Ubuntu, not from here. Until this is solved, manage the card over `tmfifo_net0`.
+**BMC Field Mode must be off for `oob_net0` to work.** With it on, the link drops
+about four minutes after the BMC starts and stays down until the next BMC restart,
+under NVIDIA's Ubuntu too. The RJ45 goes through a small switch on the card that the
+BMC controls. Seen with BMC firmware 23.04.
+
+1. Check from NVIDIA's Ubuntu: `bfcfg -d` shows `ENABLE_BMC_FIELD_MODE=1`, and
+   `ipmitool raw 0x32 0x68` returns `01`. The `ipmitool` command needs NVIDIA's
+   `ipmb-host` driver, so it does not work from this NixOS.
+2. In the UEFI menu: Device Manager → System Configuration → turn Field Mode off,
+   save, reset. This needs the UEFI password.
+3. From Ubuntu, `ipmitool raw 0x32 0x68` should return `00`. Restart the BMC once with
+   `ipmitool mc reset cold`. Later boots do not need it.
+
+Field Mode also keeps the BMC off the network. Once it is off, the BMC serves its
+logins (SSH, HTTPS and Redfish) on the network the RJ45 is plugged into, so change
+its factory root password and restrict who can reach it.
 
 systemd-networkd sends and receives LLDP on `oob_net0`, `p0` and `p1`. Neighbors:
-`networkctl lldp`. The ConnectX firmware has an LLDP agent of its own, so frames
-on `p0` and `p1` may not reach Linux.
+`networkctl lldp`.
 
 ## Tools
 
@@ -154,7 +162,10 @@ With the RAM image, on both the full and the trimmed kernel:
   failed units.
 - A BFB without the capsule; "DPU is ready" in the RShim log; a reboot afterwards
   starts the OS on the eMMC again.
-- `oob_net0` while the BMC leaves it up: 1 Gbps, DHCP, SSH, LLDP both ways.
+- `oob_net0`: 1 Gbps, DHCP, SSH, LLDP both ways. With Field Mode off and the trimmed
+  kernel, the link came up on two boots in a row without a BMC restart, and held for
+  the 18 minutes it was watched.
+- `p0` with a 10G SFP+ DAC, trimmed kernel: 10 Gbps, LLDP both ways. No other traffic.
 - The eMMC is detected (not written).
 - Read-only: `mlxbf-bootctl`, `mstconfig`, `devlink` and `rdma link`. `mstflint` and
   `mstlink` on the full kernel only.
@@ -162,7 +173,7 @@ With the RAM image, on both the full and the trimmed kernel:
 ## Untested
 
 - The eMMC install and its UEFI boot entry.
-- `p0` and `p1` with a cable, and so LLDP and tc offload on them.
+- `p1` with a cable, `p0` at 25 Gbps, and tc offload.
 
 Not configured: traffic on the 25 GbE ports. In DPU mode the host's ports pass no traffic
 until the card sets up switchdev and a bridge. The third ConnectX function
