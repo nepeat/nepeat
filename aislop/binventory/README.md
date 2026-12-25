@@ -243,6 +243,12 @@ the address and the code. If the address changes later, the app's
 own scanner still reads old labels, because it looks only at the code. The
 phone's normal camera app follows the old address.
 
+Every page that asks for a thing has one field for all of it: a code, a name, a
+serial number, an asset tag or a barcode. A complete code goes straight through.
+For anything less, such as `14` or `bin-01` for `BIN-014`, Enter only lists the
+matches, even when there is one. Choose with a tap, or with the arrow keys and
+Enter. The list is `ThingPicker` in `src/client/finder.tsx`.
+
 Every page takes codes from the camera, from a scanner that works as a keyboard,
 or from typing. The camera starts only after a tap, and pictures are read on the
 device. [Scanning](src/client/scanning/README.md) describes the parts, the

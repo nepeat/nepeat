@@ -47,6 +47,19 @@ export const describeType = (thing: Pick<Thing, 'type' | 'portable'>) =>
     ? `${TYPE_NAMES[thing.type]}, ${thing.portable ? 'portable' : 'stationary'}`
     : TYPE_NAMES[thing.type];
 
+export const describeThing = (thing: Thing) =>
+  [
+    thing.name,
+    thing.code,
+    describeType(thing),
+    describeStock(thing),
+    thing.state !== 'stored' && STATE_NAMES[thing.state],
+    thing.sighting !== 'seen' && thing.sighting,
+    thing.path.length > 0 && `in ${thing.path.map((node) => node.name).join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
 export function describeStock(thing: Thing): string | null {
   if (thing.type !== 'consumable') return null;
   if (thing.quantity !== null) return thing.quantity === 0 ? 'Out' : `${thing.quantity} left`;

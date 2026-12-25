@@ -1,10 +1,11 @@
 import { useState } from 'preact/hooks';
+import { holderProblem } from '../../shared/move.js';
 import { offeredTypes, OFFERS, type Offer } from '../../shared/tree.js';
 import type { ThingPatch } from '../../shared/inputs.js';
 import type { Level, Thing } from '../../shared/types.js';
 import { LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
-import { canOffer, PlacePicker } from '../finder.js';
+import { placeProblem, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
 import { useAction, useLoad } from '../hooks.js';
 import { keepPhotos, usePhotoFill, type TakenPhoto } from '../photo-fill.js';
@@ -223,8 +224,11 @@ export function NewPage({ parent, offer }: { parent: string | null; offer: strin
           <p class="path">No place chosen. A location or bin goes to the top level.</p>
         )}
         {choosing && (
-          <PlacePicker
-            onChoose={(chosen) => {
+          <ThingPicker
+            places
+            label="Code or name of the place"
+            check={holderProblem}
+            onPick={(chosen) => {
               setPlace(chosen);
               setChoosing(false);
             }}
@@ -319,7 +323,12 @@ export function EditPage({ code }: { code: string }) {
                   Move to the top level
                 </button>
               )}
-              <PlacePicker filter={(place) => canOffer(thing, place)} onChoose={(place) => moveTo(place.code)} />
+              <ThingPicker
+                places
+                label="Code or name of the place"
+                check={(place) => placeProblem(thing, place)}
+                onPick={(place) => moveTo(place.code)}
+              />
             </>
           )}
         </Section>

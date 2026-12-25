@@ -1,13 +1,13 @@
 import { useState } from 'preact/hooks';
 import { countQueue, difference, isExpectedIn, nextSighting } from '../../shared/count.js';
-import { destinationProblem, sourceProblem } from '../../shared/move.js';
+import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import type { CountResult, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
-import { Finder } from '../finder.js';
+import { ThingPicker } from '../finder.js';
 import { ago, describeType } from '../format.js';
 import { useAction, useLoad, useSaved } from '../hooks.js';
 import { Icon } from '../icons.js';
-import { ScanPanel } from '../scanner.js';
+import { navigate } from '../router.js';
 import { Badges, Notice, Path, Problem, Section, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 
 const waited = (place: Thing) => (place.lastCountedAt ? `Counted ${ago(place.lastCountedAt)}` : 'Never counted');
@@ -31,6 +31,11 @@ export function CountQueuePage() {
           </a>
         </div>
       )}
+      <ThingPicker
+        label="Code or name of another bin"
+        check={holderProblem}
+        onPick={(place) => navigate(`/count/${place.code}`)}
+      />
       {rest.length > 0 && (
         <Section title="Then">
           <ul class="rows">
@@ -69,7 +74,6 @@ const NOTHING: Progress = { startedAt: 0, seen: [], extras: [] };
 export function CountPage({ code }: { code: string }) {
   const { data, error: loadError, reload } = useLoad(() => api.detail(code), [code]);
   const [progress, saveProgress] = useSaved<Progress>(`count:${code}`, NOTHING);
-  const [scanning, setScanning] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [message, setMessage] = useState<string>();
   const [result, setResult] = useState<CountResult>();
@@ -93,21 +97,16 @@ export function CountPage({ code }: { code: string }) {
     update({ seen: seen.has(thing.code) ? progress.seen.filter((other) => other !== thing.code) : [...progress.seen, thing.code] });
   };
   const add = (thing: Thing) => {
-    const isInside = thing.parent === code;
-    const problem = isInside ? null : (sourceProblem(thing) ?? destinationProblem(thing, place));
-    if (problem) throw new Error(problem.text);
-    if (seen.has(thing.code)) return setMessage(`${thing.name} is already ticked.`);
     setMessage(`Ticked ${thing.name}.`);
-    update({ seen: [...progress.seen, thing.code], extras: isInside ? extras : [...extras, thing] });
-  };
-  const scan = (scanned: string) =>
-    run(async () => {
-      setMessage(undefined);
-      const matches = await api.scan(scanned);
-      const match = matches.find((thing) => thing.parent === code && !seen.has(thing.code)) ?? matches[0];
-      if (!match) throw new Error(`Nothing has the code ${scanned}. Add it by name below.`);
-      add(match);
+    update({
+      seen: [...progress.seen, thing.code],
+      extras: thing.parent === code ? extras : [...extras, thing],
     });
+  };
+  const problemOf = (thing: Thing) => {
+    if (seen.has(thing.code)) return { text: 'Already ticked.' };
+    return thing.parent === code ? null : (sourceProblem(thing) ?? destinationProblem(thing, place));
+  };
   const create = (name: string) =>
     run(async () => {
       const created = await api.create({ name, parent: code });
@@ -208,23 +207,20 @@ export function CountPage({ code }: { code: string }) {
       )}
       {listed.length === 0 && <p class="empty">Nothing is recorded in here.</p>}
 
-      <button type="button" class="wide" aria-pressed={scanning} onClick={() => setScanning(!scanning)}>
-        <Icon name="scan" />
-        {scanning ? 'Stop scanning' : 'Scan labels'}
-      </button>
-      {scanning && <ScanPanel label="Or type a code" onCode={scan} />}
+      <ThingPicker
+        camera
+        label="Code or name of what is here"
+        check={problemOf}
+        prefer={(thing) => thing.parent === code && !seen.has(thing.code)}
+        onPick={add}
+        additions={(text) => [{ label: `Add “${text}” as new`, run: () => create(text) }]}
+      />
       <Problem text={error} />
       {message && !error && <Notice tone="good">{message}</Notice>}
-      <Finder
-        label="Something else in here? Type its name"
-        exclude={(thing) => seen.has(thing.code)}
-        onChoose={(thing) => run(async () => add(thing))}
-        onCreate={create}
-      />
       {others.length > 0 && (
         <details>
           <summary>In use, lost or not expected ({others.length})</summary>
-          <ThingList things={others} showPath={false} onChoose={(thing) => run(async () => add(thing))} />
+          <ThingList things={others} showPath={false} onChoose={add} />
         </details>
       )}
       <div class="buttons sticky">

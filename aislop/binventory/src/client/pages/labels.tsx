@@ -1,7 +1,7 @@
 import { encodeLabel, layOut, SMALLEST_MODULE_MM } from '../../shared/label.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
-import { Finder } from '../finder.js';
+import { ThingPicker } from '../finder.js';
 import { useAction, useLoad, useSaved } from '../hooks.js';
 import { navigate } from '../router.js';
 import { Choice, Field, isPlace, Notice, Problem, Section, useTitle } from '../ui.js';
@@ -81,10 +81,10 @@ export function LabelsPage({ codes }: { codes: string | null }) {
       <style>{`@page { ${page} }`}</style>
       <div class="no-print">
         <h1>Print labels</h1>
-        <Finder
-          label="Add a bin or an item by name"
-          exclude={(thing) => wanted.includes(thing.code)}
-          onChoose={(thing) => choose([...wanted, thing.code])}
+        <ThingPicker
+          label="Code or name to label"
+          check={(thing) => (wanted.includes(thing.code) ? { text: 'Already chosen.' } : null)}
+          onPick={(thing) => choose([...wanted, thing.code])}
         />
         <div class="buttons">
           <button type="button" onClick={chooseAll}>
