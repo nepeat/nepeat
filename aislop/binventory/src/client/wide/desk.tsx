@@ -1,0 +1,120 @@
+import { useRef } from 'preact/hooks';
+import { isListOnly, listAddress, viewOf, type View } from '../../shared/addresses.js';
+import type { Overview } from '../../shared/types.js';
+import { api } from '../api.js';
+import { useLive } from '../hooks.js';
+import { Icon, type IconName } from '../icons.js';
+import { LIST_ORDER } from '../pages/home.js';
+import { LIST_TITLES } from '../pages/list.js';
+import { Problem } from '../ui.js';
+import { closeOpened, useKeys } from './keys.js';
+import { ContentsPane, HistoryPane, HomePane, ListPane, PlacePanes, QueuePane, SearchPane } from './panes.js';
+import { SearchField } from './search.js';
+import './wide.css';
+
+const NAVIGATION: readonly (readonly [string, IconName, string])[] = [
+  ['/', 'home', 'Home'],
+  ['/places', 'places', 'Places'],
+  ['/scan', 'scan', 'Scan'],
+  ['/move', 'move', 'Move'],
+  ['/stow', 'stow', 'Stow'],
+  ['/count', 'count', 'Count'],
+  ['/labels', 'labels', 'Print labels'],
+  ['/history', 'history', 'History'],
+  ['/account', 'account', 'Account'],
+];
+
+/** The columns next to the navigation. */
+export function layoutOf(view: View): string {
+  if (view.name === 'work' || view.name === 'page') return `desk desk-${view.name}`;
+  if (view.name === 'place') return view.opened ? 'desk desk-place' : 'desk desk-places';
+  return isListOnly(view) ? 'desk desk-list' : `desk desk-${view.name === 'queue' ? 'queue' : 'split'}`;
+}
+
+function currentAddress(url: URL, view: View): string {
+  if (view.name === 'list') return listAddress(view.list);
+  if (view.name === 'place') return '/places';
+  if (view.name === 'search') return '';
+  return `/${url.pathname.split('/')[1] ?? ''}`;
+}
+
+function Side({ current, overview }: { current: string; overview: Overview | undefined }) {
+  const mark = (address: string) => (address === current ? 'page' : undefined);
+  return (
+    <aside class="side">
+      <a class="wordmark" href="/">
+        binventory
+      </a>
+      <nav aria-label="Main">
+        {NAVIGATION.map(([address, icon, label]) => (
+          <a key={address} href={address} aria-current={mark(address)}>
+            <Icon name={icon} />
+            {label}
+          </a>
+        ))}
+      </nav>
+      <nav aria-label="Lists">
+        {LIST_ORDER.map((list) => (
+          <a key={list} href={listAddress(list)} aria-current={mark(listAddress(list))}>
+            <span>{LIST_TITLES[list]}</span>
+            {overview && <b>{overview.lists[list]}</b>}
+          </a>
+        ))}
+      </nav>
+    </aside>
+  );
+}
+
+function List({ url, view, overview }: { url: URL; view: View; overview: Overview | undefined }) {
+  switch (view.name) {
+    case 'home':
+      return <HomePane overview={overview} />;
+    case 'search':
+      return <SearchPane query={view.query} opened={view.opened} />;
+    case 'list':
+      if (view.list === 'history') return <HistoryPane opened={view.opened} />;
+      return <ListPane key={view.list} list={view.list} opened={view.opened} />;
+    case 'queue':
+      return <QueuePane overview={overview} opened={view.opened} />;
+    case 'place':
+      return <PlacePanes url={url} overview={overview} place={view.place} opened={view.opened} />;
+  }
+  return null;
+}
+
+/** Everything that stays around the page on a wide screen, in front of it. */
+export function Desk({ url }: { url: URL }) {
+  const view = viewOf(url);
+  const search = useRef<HTMLInputElement>(null);
+  const { data: overview, error } = useLive(api.overview, []);
+  useKeys(search);
+  const place = view.name === 'place' || view.name === 'work' ? view.place : null;
+  return (
+    <>
+      <Side current={currentAddress(url, view)} overview={overview} />
+      <header class="bar">
+        <SearchField url={url} field={search} />
+        <Problem text={error} />
+        <a class="button primary" href={place ? `/new?in=${place}` : '/new'}>
+          <Icon name="add" />
+          Add
+        </a>
+      </header>
+      <List url={url} view={view} overview={overview} />
+    </>
+  );
+}
+
+/** What stands behind the page: the results of the work done on it, or a way to close it. */
+export function DeskEnd({ url }: { url: URL }) {
+  const view = viewOf(url);
+  if (view.name === 'work') {
+    return view.place ? <ContentsPane code={view.place} opened={undefined} /> : <HistoryPane title="Recent activity" />;
+  }
+  if (!('opened' in view) || !view.opened || (view.name === 'place' && view.place === view.opened)) return null;
+  return (
+    <button type="button" class="close" onClick={closeOpened}>
+      <Icon name="close" label="Close" />
+    </button>
+  );
+}

@@ -15,6 +15,25 @@ A recorded place means "last seen here". Counting a bin compares what is
 recorded with what is really in it. Something found there is moved there.
 Something missing becomes unverified, and lost after a second miss.
 
+## On a wide screen
+
+From 1104 pixels wide, lists stay open next to the thing you opened, and the tabs
+become a side bar. Phones and upright tablets keep the narrow layout. The address
+says which list is shown, as in `/ITM-0007?list=low`, so a link, a reload and the
+back button keep it.
+
+| Key | What it does |
+| --- | --- |
+| `/` | Go to the search |
+| Up, Down, Home, End | Move through a list, and open each thing if one is already open |
+| Enter | Open the row, then go into its page. In the search, open the best match |
+| Right, Left | Look inside a bin and back out. In the tree, open and close a branch |
+| Escape | Go back to the list, then close the thing |
+
+A USB scanner works without clicking first. A page with a code field takes the
+scan. On the others it opens the thing, except on a form. The layout is in
+`src/client/wide`.
+
 ## Run it locally
 
 Node 22.16 or newer and pnpm:

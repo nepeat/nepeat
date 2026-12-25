@@ -1,0 +1,80 @@
+import { normalizeCode } from './codes.js';
+import { LISTS, type List } from './types.js';
+
+export type ListName = List | 'history';
+
+export type View =
+  | { name: 'home' }
+  | { name: 'search'; query: string; opened: string | null }
+  | { name: 'list'; list: ListName; opened: string | null }
+  | { name: 'place'; place: string | null; opened: string | null }
+  | { name: 'queue'; opened: string | null }
+  | { name: 'work'; place: string | null }
+  | { name: 'page' };
+
+const isPlaceCode = (code: string) => code.startsWith('BIN');
+const segments = (url: URL) => url.pathname.split('/').filter(Boolean);
+const listNamed = (name: string | null): ListName | undefined =>
+  name === 'history' ? name : LISTS.find((list) => list === name);
+
+/** What a wide screen shows for an address. The query says which list an opened thing came from. */
+export function viewOf(url: URL): View {
+  const [first = '', second = ''] = segments(url);
+  const query = url.searchParams.get('q')?.trim() ?? '';
+  const opened = normalizeCode(first);
+  if (opened) {
+    const list = listNamed(url.searchParams.get('list'));
+    if (query) return { name: 'search', query, opened };
+    if (list) return { name: 'list', list, opened };
+    const place = normalizeCode(url.searchParams.get('in') ?? '');
+    return { name: 'place', place: place ?? (isPlaceCode(opened) ? opened : null), opened };
+  }
+
+  const target = normalizeCode(second);
+  switch (first) {
+    case '':
+      return query ? { name: 'search', query, opened: null } : { name: 'home' };
+    case 'places':
+      return { name: 'place', place: null, opened: null };
+    case 'history':
+      return { name: 'list', list: 'history', opened: null };
+    case 'list': {
+      const list = listNamed(second);
+      return list ? { name: 'list', list, opened: null } : { name: 'page' };
+    }
+    case 'count':
+      return { name: 'queue', opened: target };
+    case 'stow':
+      return { name: 'work', place: target };
+    case 'scan':
+    case 'move':
+    case 'new':
+      return { name: 'work', place: null };
+  }
+  return { name: 'page' };
+}
+
+/** True when a wide screen shows only lists for this address, and no page of its own. */
+export const isListOnly = (view: View) => view.name === 'home' || ('opened' in view && view.opened === null);
+
+/** True where a scan cannot be meant for the page, because it has no form and no code field. */
+export const isBrowsing = (url: URL) =>
+  (isListOnly(viewOf(url)) && viewOf(url).name !== 'queue') ||
+  (normalizeCode(segments(url)[0] ?? '') !== null && segments(url).length === 1);
+
+export const listAddress = (list: ListName) => (list === 'history' ? '/history' : `/list/${list}`);
+export const searchAddress = (query: string) => (query.trim() ? `/?q=${encodeURIComponent(query.trim())}` : '/');
+
+/** Opens a place with its own contents next to it. */
+export const placeAddress = (code: string) => (isPlaceCode(code) ? `/${code}` : `/${code}?in=${code}`);
+
+const THING_PAGE = /^\/([a-z]+-\d+)(\/edit)?$/i;
+
+/** Going to the edit page of a thing and back keeps the list it was opened from. */
+export function keepList(from: URL, to: string): string {
+  const target = new URL(to, from);
+  const [, here, editing] = THING_PAGE.exec(from.pathname) ?? [];
+  const [, there, editsNext] = THING_PAGE.exec(target.pathname) ?? [];
+  const isSameThing = here !== undefined && here === there && editing !== editsNext;
+  return isSameThing && !target.search ? target.pathname + from.search : to;
+}

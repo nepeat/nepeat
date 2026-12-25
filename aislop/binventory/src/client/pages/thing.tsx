@@ -11,7 +11,7 @@ import { Badges, Choice, Field, History, isPlace, Notice, Problem, Section, Step
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
-export function ThingPage({ code }: { code: string }) {
+export function ThingPage({ code, showInside = true }: { code: string; showInside?: boolean }) {
   const { data, error: loadError, reload } = useLoad(() => api.detail(code), [code]);
   const { busy, error, run } = useAction();
   const thing = data?.thing;
@@ -24,7 +24,7 @@ export function ThingPage({ code }: { code: string }) {
       await reload();
     });
   const holds = thing.type !== 'consumable' && !isGone(thing.state);
-  const showContents = holds && (isPlace(thing) || data.contents.length > 0);
+  const showContents = showInside && holds && (isPlace(thing) || data.contents.length > 0);
 
   return (
     <main>

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
+import { keepList } from '../shared/addresses.js';
 
 const CHANGED = 'binventory:navigate';
 
-export function navigate(to: string, { replace = false } = {}) {
+export function navigate(address: string, { replace = false } = {}) {
+  const to = keepList(new URL(location.href), address);
   if (to !== location.pathname + location.search) history[replace ? 'replaceState' : 'pushState'](null, '', to);
   dispatchEvent(new Event(CHANGED));
   if (!replace) scrollTo(0, 0);

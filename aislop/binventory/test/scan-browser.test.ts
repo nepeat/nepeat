@@ -14,6 +14,7 @@ import { recognizeLogin } from '../src/server/users.js';
 import type { Thing } from '../src/shared/types.js';
 import { toBmp, writeFeed } from './camera-feed.js';
 import { EMAIL, identityOf, MAIN, startApp, type TestApp } from './helpers.js';
+import { typeLikeScanner } from './scanner.js';
 
 /** A phone held upright. The app shows only the middle of this picture. */
 const WIDTH = 720;
@@ -130,22 +131,7 @@ async function open(path: string, scenes: { placed: Placed[]; seconds: number }[
 const camerasAsked = () => page.evaluate<number>('camera.asked');
 const camerasLive = () => page.evaluate<number>('camera.live()');
 const tapCamera = () => page.getByRole('button', { name: 'Open camera' }).click();
-/** Sends keys with exact times, so that a slow test machine cannot make a scanner look like a person. */
-async function scan(text: string, gap = 5) {
-  const keyboard = await page.context().newCDPSession(page);
-  const startedAt = Date.now() - text.length * gap;
-  const sent = [...text].flatMap((character, at) => {
-    const enter = { key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13 };
-    const key = character === '\n' ? enter : { key: character, text: character };
-    const timestamp = (startedAt + at * gap) / 1000;
-    return [
-      keyboard.send('Input.dispatchKeyEvent', { type: 'keyDown', timestamp, ...key }),
-      keyboard.send('Input.dispatchKeyEvent', { type: 'keyUp', timestamp, ...key }),
-    ];
-  });
-  await Promise.all(sent);
-  await keyboard.detach();
-}
+const scan = (text: string, gap?: number) => typeLikeScanner(page, text, gap);
 const typeByHand = (text: string) => page.keyboard.type(text, { delay: 90 });
 const parentOf = async (code: string) => (await running.thing(code)).parent;
 

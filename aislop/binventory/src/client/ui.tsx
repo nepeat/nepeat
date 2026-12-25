@@ -35,6 +35,9 @@ export const Path = ({ path, links = false }: { path: PathNode[]; links?: boolea
   </ol>
 );
 
+const describeNode = ({ elevation, name, sighting }: PathNode) =>
+  [elevation, name, sighting !== 'seen' && `(${sighting})`].filter(Boolean).join(' ');
+
 const noPlace = (thing: Thing) => {
   if (['sold', 'given_away', 'thrown_out'].includes(thing.state)) return STATE_NAMES[thing.state];
   return isPlace(thing) ? 'Top level' : 'No location recorded';
@@ -43,13 +46,17 @@ const noPlace = (thing: Thing) => {
 export const Whereabouts = ({ thing, links = false }: { thing: Thing; links?: boolean }) =>
   thing.path.length > 0 ? <Path path={thing.path} links={links} /> : <p class="path">{noPlace(thing)}</p>;
 
-export function Badges({ thing, mobility = true }: { thing: Thing; mobility?: boolean }) {
+function Stock({ thing }: { thing: Thing }) {
   const stock = describeStock(thing);
   const short = thing.quantity === 0 || thing.level === 'low' || thing.level === 'out';
+  return stock && <span class={`badge ${short ? 'badge-warn' : ''}`}>{stock}</span>;
+}
+
+export function Badges({ thing, mobility = true, stock = true }: { thing: Thing; mobility?: boolean; stock?: boolean }) {
   return (
     <>
       {mobility && isPlace(thing) && <Mobility portable={thing.portable} />}
-      {stock && <span class={`badge ${short ? 'badge-warn' : ''}`}>{stock}</span>}
+      {stock && <Stock thing={thing} />}
       {thing.state !== 'stored' && <span class="badge">{STATE_NAMES[thing.state]}</span>}
       {thing.sighting !== 'seen' && (
         <span class={`badge ${thing.sighting === 'lost' ? 'badge-bad' : 'badge-warn'}`}>
@@ -60,15 +67,84 @@ export function Badges({ thing, mobility = true }: { thing: Thing; mobility?: bo
   );
 }
 
+/** Rows of one line with columns, for a mouse and a wide screen. */
+export interface DenseRows {
+  open: (thing: Thing) => string;
+  opened?: string | null;
+  lookInside?: (thing: Thing) => string;
+  date?: 'seen' | 'counted';
+  /** The one row that Tab stops at. The arrow keys reach the others. */
+  tabStop?: string | undefined;
+}
+
 interface RowProps {
   thing: Thing;
   showPath?: boolean;
   note?: string | undefined;
   problem?: Refusal | null;
   onChoose?: (thing: Thing) => void;
+  dense?: DenseRows;
 }
 
-export function ThingRow({ thing, showPath = true, note, problem, onChoose }: RowProps) {
+/** The path on one line. When it does not fit, the outer places are left out and the closest one stays. */
+function ShortPath({ thing }: { thing: Thing }) {
+  const names = thing.path.length > 0 ? thing.path.map(describeNode) : [noPlace(thing)];
+  return (
+    <span class="row-path" title={names.join(' › ')}>
+      <span class="unseen">{names.join(', ')}</span>
+      {[...names].reverse().map((name, index) => (
+        <span key={index} aria-hidden="true">
+          {name}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const When = ({ time }: { time: number | null }) =>
+  time === null ? 'Never' : <time title={new Date(time).toLocaleString()}>{ago(time)}</time>;
+
+const DenseRow = ({ thing, showPath, dense }: { thing: Thing; showPath: boolean; dense: DenseRows }) => (
+  <li>
+    <a
+      class="row"
+      href={dense.open(thing)}
+      tabIndex={dense.tabStop === thing.code ? 0 : -1}
+      aria-current={dense.opened === thing.code ? 'true' : undefined}
+    >
+      <span class="row-code">
+        <Tag code={thing.code} />
+      </span>
+      <span class="row-title" title={thing.name}>
+        <Icon name={thing.type} label={describeType(thing)} />
+        {thing.elevation && <b class="elevation">{thing.elevation}</b>}
+        {thing.name}
+      </span>
+      {showPath && <ShortPath thing={thing} />}
+      <span class="row-stock">{thing.contentCount > 0 && !dense.lookInside ? thing.contentCount : <Stock thing={thing} />}</span>
+      <span class="row-status">
+        <Badges thing={thing} mobility={false} stock={false} />
+      </span>
+      <span class="row-date">
+        <When time={dense.date === 'counted' ? thing.lastCountedAt : thing.lastSeenAt} />
+      </span>
+    </a>
+    {thing.contentCount > 0 && dense.lookInside && (
+      <a
+        class="row-inside"
+        href={dense.lookInside(thing)}
+        tabIndex={-1}
+        aria-label={`Show what is in ${thing.name}`}
+      >
+        {thing.contentCount} inside
+        <Icon name="chevron" />
+      </a>
+    )}
+  </li>
+);
+
+export function ThingRow({ thing, showPath = true, note, problem, onChoose, dense }: RowProps) {
+  if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} />;
   const body = (
     <>
       <Icon name={thing.type} label={describeType(thing)} />
@@ -117,13 +193,38 @@ export function ThingRow({ thing, showPath = true, note, problem, onChoose }: Ro
   );
 }
 
-export const ThingList = ({ things, ...row }: { things: Thing[] } & Omit<RowProps, 'thing'>) => (
-  <ul class="rows">
-    {things.map((thing) => (
-      <ThingRow key={thing.code} thing={thing} {...row} />
-    ))}
-  </ul>
+const DenseHead = ({ showPath, date }: { showPath: boolean; date: DenseRows['date'] }) => (
+  <li class="rows-head" aria-hidden="true">
+    <span class="row-code">Code</span>
+    <span class="row-title">Name</span>
+    {showPath && <span class="row-path">Where</span>}
+    <span class="row-stock">Qty</span>
+    <span class="row-status">Status</span>
+    <span class="row-date">{date === 'counted' ? 'Last counted' : 'Last seen'}</span>
+  </li>
 );
+
+export function ThingList({ things, dense, showPath = true, onChoose }: { things: Thing[] } & Omit<RowProps, 'thing'>) {
+  if (!dense) {
+    return (
+      <ul class="rows">
+        {things.map((thing) => (
+          <ThingRow key={thing.code} thing={thing} showPath={showPath} onChoose={onChoose} />
+        ))}
+      </ul>
+    );
+  }
+  const { opened, date } = dense;
+  const tabStop = things.some((thing) => thing.code === opened) ? opened : things[0]?.code;
+  return (
+    <ul class={`rows rows-dense rows-${date ?? 'seen'} ${showPath ? '' : 'rows-one-place'}`}>
+      <DenseHead showPath={showPath} date={date} />
+      {things.map((thing) => (
+        <ThingRow key={thing.code} thing={thing} showPath={showPath} dense={{ ...dense, tabStop: tabStop ?? undefined }} />
+      ))}
+    </ul>
+  );
+}
 
 export const Notice = ({ tone, children }: { tone: 'good' | 'warn' | 'bad'; children: ComponentChildren }) => (
   <div class={`notice notice-${tone}`} role={tone === 'bad' ? 'alert' : 'status'}>
@@ -193,11 +294,22 @@ export function Stepper({ value, onChange, label }: { value: number; onChange: (
   );
 }
 
-export const History = ({ events, about }: { events: HistoryEvent[]; about?: string }) => (
+interface HistoryProps {
+  events: HistoryEvent[];
+  about?: string;
+  open?: (code: string) => string;
+  opened?: string | null;
+}
+
+export const History = ({ events, about, open = (code) => `/${code}`, opened }: HistoryProps) => (
   <ol class="history">
     {events.map((event) => (
       <li key={event.id}>
-        {event.thing.code !== about && <a href={`/${event.thing.code}`}>{event.thing.name}</a>}
+        {event.thing.code !== about && (
+          <a href={open(event.thing.code)} aria-current={event.thing.code === opened ? 'true' : undefined}>
+            {event.thing.name}
+          </a>
+        )}
         <span>{describeEvent(event)}</span>
         <small title={new Date(event.at).toLocaleString()}>
           {ago(event.at)} by {event.actor}

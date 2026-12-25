@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { SAVED } from './api.js';
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -21,6 +22,17 @@ export function useLoad<T>(load: () => Promise<T>, inputs: unknown[]) {
     void reload();
   }, [reload]);
   return { data, error, reload };
+}
+
+/** Like useLoad, and loads again after anything is saved. For lists that stay open next to a page. */
+export function useLive<T>(load: () => Promise<T>, inputs: unknown[]) {
+  const loaded = useLoad(load, inputs);
+  const { reload } = loaded;
+  useEffect(() => {
+    addEventListener(SAVED, reload);
+    return () => removeEventListener(SAVED, reload);
+  }, [reload]);
+  return loaded;
 }
 
 export function useAction() {
