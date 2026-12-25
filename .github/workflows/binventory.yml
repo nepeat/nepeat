@@ -25,7 +25,7 @@ env:
 
 jobs:
   test:
-    name: Test (${{ matrix.database }})
+    name: Test (${{ matrix.database }}${{ matrix.browser && ', browser' || '' }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -34,6 +34,7 @@ jobs:
       fail-fast: false
       matrix:
         database: [SQLite + S3, PostgreSQL]
+        browser: [false, true]
     defaults:
       run:
         working-directory: aislop/binventory
@@ -49,10 +50,10 @@ jobs:
           package-manager-cache: false
       - run: npm install --global "$(node -p "require('./package.json').packageManager")"
       - run: pnpm install --frozen-lockfile
-      - if: matrix.database == 'SQLite + S3'
+      - if: matrix.database == 'SQLite + S3' && !matrix.browser
         run: pnpm run typecheck
       - name: Test with a local S3 server
-        if: matrix.database == 'SQLite + S3'
+        if: matrix.database == 'SQLite + S3' && !matrix.browser
         env:
           S3_TEST_ENDPOINT: http://127.0.0.1:17070
           S3_TEST_BUCKET: binventory
@@ -64,7 +65,10 @@ jobs:
             versity/versitygw:v1.12.0 --port :7070 posix /data
           for _ in $(seq 20); do curl --silent --output /dev/null "$S3_TEST_ENDPOINT" && break; sleep 1; done
           pnpm exec tsx dev/create-bucket.ts
-          pnpm test
+          pnpm test --exclude test/scan-browser.test.ts
+      - name: Test the browser with SQLite
+        if: matrix.database == 'SQLite + S3' && matrix.browser
+        run: pnpm test test/scan-browser.test.ts
       - name: Start PostgreSQL
         if: matrix.database == 'PostgreSQL'
         run: &start_postgres |
@@ -76,7 +80,7 @@ jobs:
         if: matrix.database == 'PostgreSQL'
         env:
           TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:17432/postgres
-        run: pnpm test
+        run: pnpm test ${{ matrix.browser && 'test/scan-browser.test.ts' || '--exclude test/scan-browser.test.ts' }}
 
   image:
     name: Build and test the image
