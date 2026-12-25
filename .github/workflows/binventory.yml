@@ -13,6 +13,11 @@ on:
   schedule:
     - cron: "17 9 * * *"
   workflow_dispatch:
+    inputs:
+      cache-key:
+        description: Benchmark cache namespace
+        required: true
+        type: string
 
 permissions: {}
 
@@ -48,6 +53,12 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm install --global "$(node -p "require('./package.json').packageManager")"
+      - id: pnpm
+        run: echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: binventory-pnpm-bench-${{ inputs.cache-key }}-${{ hashFiles('aislop/binventory/pnpm-lock.yaml', 'aislop/binventory/package.json') }}
       - run: pnpm install --frozen-lockfile
       - if: matrix.database == 'SQLite + S3'
         run: pnpm run typecheck
@@ -86,6 +97,7 @@ jobs:
       contents: read
     steps:
       - *checkout
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         with:
@@ -103,7 +115,9 @@ jobs:
           no-cache: ${{ github.event_name == 'schedule' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: COMMIT=${{ github.sha }}
+          build-args: COMMIT=${{ github.run_id }}
+          cache-from: type=gha,scope=binventory-bench-${{ inputs.cache-key }}
+          cache-to: type=gha,scope=binventory-bench-${{ inputs.cache-key }},mode=max
       - name: Start the image and check its health
         env:
           TAG: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
