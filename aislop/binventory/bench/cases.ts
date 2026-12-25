@@ -1,5 +1,14 @@
 import type { Picture } from '../src/client/scanning/types.js';
-import { CLEAR, random, render, type Conditions, type Label, type LabelFormat, type Placed, type Pose } from './scene.js';
+import {
+  CLEAR,
+  random,
+  render,
+  type Conditions,
+  type Label,
+  type LabelFormat,
+  type Placed,
+  type Pose,
+} from './scene.js';
 
 /** The camera picture of a phone held upright, and the part of it that the app shows. */
 export const PICTURE = { width: 1080, height: 1920 };
@@ -30,7 +39,8 @@ export interface Case {
   expected: string | null;
 }
 
-const digits = (count: number, next: () => number) => Array.from({ length: count }, () => Math.floor(next() * 10)).join('');
+const digits = (count: number, next: () => number) =>
+  Array.from({ length: count }, () => Math.floor(next() * 10)).join('');
 
 function withCheckDigit(body: string): string {
   const sum = [...body].reverse().reduce((total, digit, at) => total + Number(digit) * (at % 2 === 0 ? 3 : 1), 0);
@@ -62,10 +72,22 @@ const range = (values: readonly number[], make: (value: number) => Setting) => v
 
 const SETTINGS: Setting[] = [
   { group: 'front', name: 'facing' },
-  ...range([15, 30, 45, 60], (tilt) => ({ group: 'tilt', name: `tilt ${tilt} sideways`, pose: { tilt, tiltAxis: 90 } })),
+  ...range([15, 30, 45, 60], (tilt) => ({
+    group: 'tilt',
+    name: `tilt ${tilt} sideways`,
+    pose: { tilt, tiltAxis: 90 },
+  })),
   ...range([15, 30, 45, 60], (tilt) => ({ group: 'tilt', name: `tilt ${tilt} back`, pose: { tilt, tiltAxis: 0 } })),
-  ...range([15, 30, 45, 60, 75, 90, 135, 180], (rotation) => ({ group: 'rotation', name: `rotated ${rotation}`, pose: { rotation } })),
-  ...range([30, 45], (angle) => ({ group: 'both', name: `rotated ${angle}, tilt ${angle}`, pose: { rotation: angle, tilt: angle, tiltAxis: 45 } })),
+  ...range([15, 30, 45, 60, 75, 90, 135, 180], (rotation) => ({
+    group: 'rotation',
+    name: `rotated ${rotation}`,
+    pose: { rotation },
+  })),
+  ...range([30, 45], (angle) => ({
+    group: 'both',
+    name: `rotated ${angle}, tilt ${angle}`,
+    pose: { rotation: angle, tilt: angle, tiltAxis: 45 },
+  })),
   ...range([1.5, 2.5, 3.5], (blur) => ({ group: 'blur', name: `blur ${blur} px`, conditions: { blur } })),
   ...range([5, 9], (motion) => ({ group: 'blur', name: `moving ${motion} px`, conditions: { motion } })),
   { group: 'low light', name: 'dim', conditions: { white: 70, black: 18, noise: 6, blur: 0.9 } },
@@ -87,7 +109,12 @@ function poseOf(format: BenchFormat, next: () => number, { pose, scale = 1 }: Pi
   };
 }
 
-const NEIGHBOURS = [[-330, -270], [330, -270], [-330, 270], [330, 270]] as const;
+const NEIGHBOURS = [
+  [-330, -270],
+  [330, -270],
+  [-330, 270],
+  [330, 270],
+] as const;
 
 function severalCodes(seed: number, format: BenchFormat, rotation: number): Case {
   const next = random(seed);
@@ -150,7 +177,15 @@ export function buildCases(repeats: number, first = 0): Case[] {
     cases.push(stackedCodes(800_000 + repeat));
     for (let empty = 0; empty < 6; empty++) {
       const seed = 700_000 + repeat * 100 + empty;
-      cases.push({ group: 'nothing', name: 'no code', format: 'none', seed, placed: [], conditions: CLEAR, expected: null });
+      cases.push({
+        group: 'nothing',
+        name: 'no code',
+        format: 'none',
+        seed,
+        placed: [],
+        conditions: CLEAR,
+        expected: null,
+      });
     }
   }
   return cases;

@@ -4,7 +4,7 @@ const HOLD = 300;
 const LOST_AFTER = 500;
 const OUT_OF_VIEW_AFTER = 2000;
 /** These correct their own errors. Other codes must read the same in two frames. */
-const SELF_CHECKING = ['QRCode', 'DataMatrix', 'Aztec', 'AztecCode'];
+const SELF_CHECKING = ['QRCode', 'DataMatrix', 'Aztec'];
 
 function distanceToEdge([x, y]: Point, [ax, ay]: Point, [bx, by]: Point): number {
   const [dx, dy] = [bx - ax, by - ay];
@@ -65,7 +65,8 @@ export function createChooser() {
     const picked = nearestCentre(sightings, width, height);
     if (!picked) return { picked, isNew: false };
     const { code, format, outline } = picked;
-    if (candidate?.code !== code || now - candidate.at > LOST_AFTER) candidate = { code, since: now, at: now, frames: 0 };
+    if (candidate?.code !== code || now - candidate.at > LOST_AFTER)
+      candidate = { code, since: now, at: now, frames: 0 };
     candidate.at = now;
     candidate.frames++;
 

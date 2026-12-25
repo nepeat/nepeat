@@ -13,7 +13,16 @@ function hasCheckDigit(digits: string): boolean {
 
 /** Writes an 8 digit UPC-E in full, as the 12 digit UPC-A it stands for. */
 function expandUpcE(short: string): string | null {
-  const [system, a, b, c, d, e, last, check] = [...short] as [string, string, string, string, string, string, string, string];
+  const [system, a, b, c, d, e, last, check] = [...short] as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
   const body =
     last <= '2'
       ? `${a}${b}${last}0000${c}${d}${e}`

@@ -21,7 +21,12 @@ function draw(source: CanvasImageSource, area: Area, longest: number, canvas: HT
 }
 
 /** The part of the camera picture that is on the screen. The rest is cut off by the shape of the video box. */
-export function visibleArea(video: { videoWidth: number; videoHeight: number; clientWidth: number; clientHeight: number }): Area {
+export function visibleArea(video: {
+  videoWidth: number;
+  videoHeight: number;
+  clientWidth: number;
+  clientHeight: number;
+}): Area {
   const { videoWidth, videoHeight, clientWidth, clientHeight } = video;
   const scale = Math.max(clientWidth / videoWidth, clientHeight / videoHeight);
   const width = Math.min(videoWidth, Math.round(clientWidth / scale));
@@ -36,7 +41,12 @@ export function grabFrame(video: HTMLVideoElement, canvas: HTMLCanvasElement): P
 
 export async function openPhoto(photo: Blob): Promise<Picture> {
   const image = await createImageBitmap(photo);
-  const picture = draw(image, { left: 0, top: 0, width: image.width, height: image.height }, LONGEST_PHOTO_SIDE, document.createElement('canvas'));
+  const picture = draw(
+    image,
+    { left: 0, top: 0, width: image.width, height: image.height },
+    LONGEST_PHOTO_SIDE,
+    document.createElement('canvas'),
+  );
   image.close();
   return picture;
 }
