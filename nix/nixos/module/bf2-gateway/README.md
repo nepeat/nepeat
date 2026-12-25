@@ -4,17 +4,23 @@ Carries the traffic of a BlueField-2's PCIe host (a Mac here) to the card's
 SFP28 ports, falls back to the management port, and picks out the EC2 metadata
 addresses on the way. Off by default.
 
-**Status: tested in a VM only.** See "Hardware test plan".
+**Status: the module is tested in a VM only.** Its parts were set up by hand on a
+card and work there with `p0` alone. LACP did not. See "Tested on the card".
 
 ```nix
 {
   imports = [ ../../module/bf2-gateway ];
-  services.bf2Gateway.enable = true;
+  services.bf2Gateway = {
+    enable = true;
+    uplinkPorts = [ "p0" ]; # the default, p0 and p1, needs LACP to work
+  };
 
   # With the metadata service of module/imds.nix:
   services.imds.clientInterfaces = [ config.services.bf2Gateway.metadata.interface ];
 }
 ```
+
+The machine `bf2-ram-gateway` is a RAM image with both enabled.
 
 ## How it works
 
@@ -50,6 +56,12 @@ With `uplinkPorts = [ "p0" ]` there is no bond at all. Changing the list on a
 running card first takes the old ports out of the bridge. That is only tested in
 the VM; on the card, change it with a reboot.
 
+**Same network.** The switch ports of the uplink and of `oob_net0` must have the
+same untagged network. The Mac's link stays up when it moves between them, so it
+keeps its address and does not ask for a new one. On different networks it has no
+connection after a fallback. Tagged VLANs on the uplink's switch port reach the Mac
+too, so allow only those it should see.
+
 **Fallback.** The Mac moves to `oob_net0` when no uplink port can transmit, and back
 once one has worked for `returnDelay` seconds (10). A port with a link gets 3
 seconds to renegotiate LACP first. "Works" means link and LACP
@@ -77,7 +89,8 @@ can drop a packet of theirs.
 
 ## Offload
 
-What mainline Linux 7.3.9 does, from its source; none of it is measured here.
+What mainline Linux 7.3.9 does, from its source. The bridge with one uplink is
+confirmed on a card; the LACP rows and Open vSwitch are not.
 
 | | Linux bridge (used) | Open vSwitch |
 |---|---|---|
@@ -88,8 +101,7 @@ What mainline Linux 7.3.9 does, from its source; none of it is measured here.
 | if LAG is not available | the kernel refuses the bond in the bridge | forwards in software |
 | extra parts | none | a daemon and a database |
 
-The bridge is enough for one host port and one uplink. OVS is the alternative if
-the card turns out not to support a shared FDB.
+The bridge is enough for one host port and one uplink.
 
 - The metadata filters need a hardware `trap` rule, or the ConnectX would forward
   those packets before Linux sees them. If the card refuses it, the Mac's port
@@ -112,8 +124,8 @@ the card turns out not to support a shared FDB.
 | one SFP28 port | 25 Gbit/s |
 | `oob_net0` | 1 Gbit/s, forwarded by the Arm cores |
 
-So one SFP28 port is already faster than the path to the Mac. LACP adds
-redundancy, not speed.
+So one SFP28 port at 25G is already faster than the path to the Mac, and LACP adds
+redundancy, not speed. At 10G the port is the limit.
 
 ## Tests
 
@@ -130,12 +142,43 @@ on the switch look for home frames coming back out of the card and for metadata
 packets. The passthrough test ends by building a loop and a leak on purpose, to
 show that the counters catch both.
 
+## Tested on the card
+
+One Dell 0JNDCM, ConnectX firmware 24.51.2014, Linux 7.3.9, a 10G link on `p0` and
+no cable in `p1`. The bridge, filters and interfaces were set up by hand, without
+this module or the `services.imds` server.
+
+Works:
+
+- Switchdev mode on both functions and back, with the Mac's interfaces down. The
+  udev rules here name the representors `pf0hpf` and `pf1hpf`.
+- `p0` and `pf0hpf` in one bridge: the Mac gets DHCP and IPv6 from the home router.
+  The ConnectX forwards known unicast itself. 540 MB of downloads did not raise the
+  representor's software receive counter, and the Arm cores stayed idle.
+- Both `trap` rules load `in_hw`. Their hardware counters matched the pings the Mac
+  sent, and both metadata addresses answered. Nobody has captured on the home side
+  yet, so step 4 below still applies.
+- Mac to the Arm cores: about 8.5 Gbit/s on one stream with the 8192-entry receive
+  ring this module sets. One run with the default 256 entries gave 0.01 Gbit/s.
+
+Does not work:
+
+- **LACP.** The driver reports `shared_fdb:1`, but the firmware refuses
+  `CREATE_LAG` (bad parameter, syndrome `0xf460ff`), and the kernel then refuses the
+  bond in the bridge. Other bond modes, multiport eswitch, dmfs steering and legacy
+  mode failed the same way. The cause is unknown; `p1` was unplugged throughout, so
+  try again with a cable in it. Until then use `uplinkPorts = [ "p0" ]`. With both
+  ports the Mac stays on the management port.
+
+`ip link set p0 down` does not drop the physical link: `mstlink` still shows it
+active. It is no substitute for pulling the cable in a fallback test.
+
 ## Hardware test plan
 
 ### Needed
 
-- One SFP28 module or DAC for `p0` with a link to the home switch, as an untagged
-  port on the home VLAN. 25G, or 10G if the switch has no SFP28.
+- One SFP28 module or DAC for `p0` with a link to the home switch, with the same
+  untagged network as `oob_net0`. 25G, or 10G if the switch has no SFP28.
 - For LACP, a second one for `p1` in the same switch, and an LACP group (active,
   not static) of those two ports on the same VLAN.
 - `oob_net0` stays cabled as it is.
@@ -163,8 +206,8 @@ show that the counters catch both.
    network over `oob_net0`? On NVIDIA's Ubuntu the card passed nothing between the
    Mac and `pf0hpf` while `p0` had no link. If that holds here, the fallback only
    helps when `p0` still has a link, and this needs another answer.
-2. **One port**, `uplinkPorts = [ "p0" ]`: DHCP, ping, both metadata addresses from
-   macOS. Watch the switch's port counters for broadcast growth.
+2. **One port**, with the `bf2-ram-gateway` image: DHCP, ping, both metadata
+   addresses from macOS. Watch the switch's port counters for broadcast growth.
 3. **Offload.** `bridge fdb show br br-uplink` lists entries with `offload`, and
    `tc -s filter show dev pf0hpf ingress` shows the two trap rules `in_hw`. During
    iperf3 to a home machine the Arm cores stay idle and `tcpdump -i pf0hpf` shows
@@ -173,9 +216,9 @@ show that the counters catch both.
    addresses, with offload active.
 5. **Throughput** from the Mac to a home machine with a 25G or 10G port, both
    ways, 1 and 4 streams.
-6. **Fallback**: pull `p0`, then plug it back in. The card's management address
-   answers throughout.
-7. **LACP**: default `uplinkPorts`, two cables. `dmesg` says `shared_fdb:1`,
+6. **Fallback**: pull the `p0` cable, then plug it back in. The card's management
+   address answers throughout.
+7. **LACP**: default `uplinkPorts`, two cables. `dmesg` has no `CREATE_LAG` error,
    `/proc/net/bonding/bond-uplink` shows two ports, then repeat 3 to 6. Pull `p0`
    alone: this shows whether the Mac's first function survives on `p1`.
 

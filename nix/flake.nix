@@ -164,6 +164,8 @@
         # same system running from RAM, built as a BFB to push over RShim.
         bf2 = mkNixos "bf2" [ ./nixos/machine/bf2 ];
         bf2-ram = mkNixos "bf2-ram" [ ./nixos/machine/bf2/ram.nix ];
+        # bf2-ram with bf2-gateway and imds enabled.
+        bf2-ram-gateway = mkNixos "bf2-ram-gateway" [ ./nixos/machine/bf2/ram-gateway.nix ];
       };
 
     # home-manager
