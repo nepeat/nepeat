@@ -1,5 +1,6 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
+import { describeClaude, openClaude, readClaudeSettings } from './claude.js';
 import { createMetrics } from './metrics.js';
 import { openStorage } from './open.js';
 import { readFirstUser, readSignInSettings, readStorageSettings } from './settings.js';
@@ -20,12 +21,16 @@ if ('problems' in signIn) {
   else console.error('Nobody can sign in yet. Set FIRST_USER and FIRST_USER_EMAILS and restart.');
 }
 
+const claude = readClaudeSettings(process.env);
+console.log(describeClaude(claude));
+
 const app = createApp({
   db,
   files,
   metrics,
   site: 'dist/client',
   signIn: 'settings' in signIn ? signIn.settings : null,
+  claude: 'settings' in claude ? openClaude(claude.settings) : null,
 });
 
 const listen = (name: string, fetch: typeof app.fetch, port: number) =>

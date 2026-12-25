@@ -835,6 +835,48 @@ summary {
   accent-color: var(--ink);
 }
 
+.photo-fill {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.photo-fill p {
+  margin: 0.5rem 0 0;
+}
+
+.photo-fill .button {
+  width: 100%;
+}
+
+.photo-fill .button-busy {
+  opacity: 0.6;
+}
+
+.photo-fill .ticks label {
+  align-items: center;
+  padding: 0.5rem 0;
+}
+
+.photo-fill .ticks img {
+  width: 3.5rem;
+  aspect-ratio: 1;
+  border-radius: 0.3rem;
+  object-fit: cover;
+}
+
+.suggested {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--good);
+  font-weight: 600;
+}
+
+.suggested-check {
+  color: var(--warn);
+}
+
 .suggestion {
   margin-top: 1rem;
   padding: 1rem;

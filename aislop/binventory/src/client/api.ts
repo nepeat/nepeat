@@ -7,6 +7,7 @@ import type {
   ThingInput,
   ThingPatch,
 } from '../shared/inputs.js';
+import type { PhotoService, Suggestion } from '../shared/suggestions.js';
 import type {
   CountResult,
   FileKind,
@@ -72,4 +73,10 @@ export const api = {
       file.type || 'application/octet-stream',
     ),
   detach: (id: string) => call<void>('DELETE', `/api/files/${id}`),
+  photoService: () => get<PhotoService>('/api/suggestions'),
+  suggest: (photos: Blob[]) => {
+    const form = new FormData();
+    for (const photo of photos) form.append('photo', photo, 'photo.jpg');
+    return call<Suggestion>('POST', '/api/suggestions', form);
+  },
 };

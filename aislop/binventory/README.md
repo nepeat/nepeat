@@ -77,6 +77,7 @@ only to `/data`, so the root file system can be read-only.
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Bucket credentials |
 | `FILES_DIR` | Keeps files in a directory. Used only when `BUCKET_HOST` is not set. |
 | `DATA_DIR` | Directory of the SQLite database, `/data` in the image |
+| `ANTHROPIC_API_KEY` and others | Optional, see [Filling in items from a photo](#filling-in-items-from-a-photo) |
 | `PORT`, `METRICS_PORT`, `HOST` | `8080`, `9090` and `0.0.0.0` in the image |
 
 If a sign-in setting is missing, the app starts but refuses every request except
@@ -139,6 +140,72 @@ An extra provider needs a short lowercase ID in `OIDC_PROVIDERS`, such as
 URI is `<PUBLIC_URL>/auth/callback/authentik`. An address approved for one
 provider is not approved for another. Without extra providers, signing in goes
 straight to the only one.
+
+## Filling in items from a photo
+
+**Fill in from a photo** on the add and edit pages sends photos of an item, its
+label or its receipt to Claude, which suggests values for the empty fields. The
+person checks them and saves the form as usual. Nothing is saved before that, and
+nothing that was typed is replaced.
+
+The button is hidden until there is a way to sign in to Claude. The startup log
+says which one is used, or what is missing.
+
+| Variable | Value |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | An API key, for local use. If it is set, the federation settings below are ignored. |
+| `ANTHROPIC_FEDERATION_RULE_ID` | The federation rule, `fdrl_...` |
+| `ANTHROPIC_ORGANIZATION_ID` | The organization's UUID |
+| `ANTHROPIC_IDENTITY_TOKEN_FILE` | The pod's token, `/var/run/secrets/anthropic.com/token` |
+| `ANTHROPIC_SERVICE_ACCOUNT_ID` | Optional, `svac_...`. Must be the rule's service account. |
+| `ANTHROPIC_WORKSPACE_ID` | `wrkspc_...`. Optional when the rule covers one workspace. |
+| `ANTHROPIC_MODEL` | Optional, `claude-sonnet-5-6` by default |
+| `ANTHROPIC_BASE_URL` | Optional, `https://api.anthropic.com` by default. Another service must offer the Messages API with images and `output_config.format`. It receives the photos and the key or token. |
+
+The rest of the app does not depend on this. If Claude cannot be reached or
+refuses the sign-in, the page asks the person to fill in the fields by hand, and
+the next photo tries again.
+
+### Sign in from Kubernetes without a key
+
+[Workload identity federation](https://platform.claude.com/docs/en/manage-claude/wif-providers/kubernetes)
+exchanges a token of the pod's service account for a short-lived one from Claude.
+The pod needs a projected token with this audience and path:
+
+```yaml
+volumes:
+  - name: anthropic-token
+    projected:
+      sources:
+        - serviceAccountToken:
+            audience: https://api.anthropic.com
+            expirationSeconds: 600
+            path: token
+containers:
+  - name: binventory
+    volumeMounts:
+      - name: anthropic-token
+        mountPath: /var/run/secrets/anthropic.com
+        readOnly: true
+```
+
+Each token can be exchanged only once, unless the issuer's `check_jti` is off. If
+the container restarts within the same pod, photos can fail for several minutes,
+until Kubernetes writes a new token.
+
+### What is sent
+
+The phone shrinks each photo to at most 2000 pixels, and the server removes all
+metadata, such as the location, before it sends the picture. Photos and keys are
+never logged. Each person can send up to 4 photos at a time and 60 times an hour.
+Set a spending limit in the Claude Console as well.
+
+A barcode in the photo is decoded on the phone and used before the model's
+reading of a serial number. `pnpm dev` uses a fake Claude in `dev/` that always
+sees the same drill.
+
+`binventory_ai_calls_total` counts calls by result, and
+`binventory_ai_call_duration_seconds` measures them.
 
 ## Backups
 
