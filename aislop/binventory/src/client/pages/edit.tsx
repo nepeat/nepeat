@@ -2,13 +2,18 @@ import { useState } from 'preact/hooks';
 import { holderProblem } from '../../shared/move.js';
 import { offeredTypes, OFFERS, type Offer } from '../../shared/tree.js';
 import type { ThingPatch } from '../../shared/inputs.js';
-import type { Level, Thing } from '../../shared/types.js';
+import type { Level, Product, Thing } from '../../shared/types.js';
 import { LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { placeProblem, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
 import { useAction, useLoad } from '../hooks.js';
-import { keepPhotos, usePhotoFill, type TakenPhoto } from '../photo-fill.js';
+import { rememberLabel } from '../label-follow-up.js';
+import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
+import type { ConfirmedLabel } from '../../shared/label-values.js';
+import { isUnitNumberOf } from '../../shared/units.js';
+import { addLine, linesOf, removeLine } from '../lines.js';
+import { ProductFields } from '../product-fields.js';
 import { navigate } from '../router.js';
 import { Choice, Field, isPlace, Problem, Section, useTitle, Whereabouts } from '../ui.js';
 
@@ -17,7 +22,14 @@ export interface Draft {
   name: string;
   description: string;
   elevation: string;
+  /** A known type, or null when the four fields below describe a new one. */
+  product: Product | null;
+  typeName: string;
+  vendor: string;
+  model: string;
+  partNumbers: string;
   serialNumber: string;
+  identifiers: string;
   assetTag: string;
   barcode: string;
   purchaseDate: string;
@@ -31,7 +43,13 @@ const EMPTY: Omit<Draft, 'offer'> = {
   name: '',
   description: '',
   elevation: '',
+  product: null,
+  typeName: '',
+  vendor: '',
+  model: '',
+  partNumbers: '',
   serialNumber: '',
+  identifiers: '',
   assetTag: '',
   barcode: '',
   purchaseDate: '',
@@ -51,6 +69,41 @@ const OFFER_NAMES: Record<Offer, string> = {
 
 const isPlaceOffer = (offer: Offer) => isPlace(OFFERS[offer]);
 
+const DESCRIPTION: readonly ConfirmField[] = ['name', 'description', 'kind'];
+const CONFIRMED: Partial<Record<Draft['offer'], readonly ConfirmField[]>> = {
+  asset: [...DESCRIPTION, 'serialNumber', 'partNumber', 'vendor', 'model', 'identifier', 'seller', 'purchaseDate', 'price'],
+  consumable: [...DESCRIPTION, 'barcode', 'quantity'],
+};
+
+/** Puts a confirmed value into the form, or takes it out if it is still there. */
+function applyProposal(draft: Draft, { field, value, product }: Proposal, isWanted: boolean): Draft {
+  switch (field) {
+    case 'product':
+      if (!isWanted) return { ...draft, product: null };
+      return { ...draft, product: product!, name: draft.name || product!.name };
+    case 'kind':
+      return { ...draft, offer: isWanted ? 'consumable' : 'asset' };
+    case 'partNumber':
+    case 'identifier': {
+      const key = field === 'partNumber' ? 'partNumbers' : 'identifiers';
+      return { ...draft, [key]: (isWanted ? addLine : removeLine)(draft[key], value) };
+    }
+    case 'name': {
+      const next = isWanted ? value : '';
+      return { ...draft, name: isWanted || draft.name === value ? next : draft.name, typeName: isWanted || draft.typeName === value ? next : draft.typeName };
+    }
+    default:
+      return isWanted || draft[field] === value ? { ...draft, [field]: isWanted ? value : '' } : draft;
+  }
+}
+
+function toProduct({ product, typeName, vendor, model, partNumbers, name }: Draft): ThingPatch['product'] {
+  const numbers = linesOf(partNumbers);
+  if (product) return { id: product.id, partNumbers: numbers };
+  if (![typeName, vendor, model].some((text) => text.trim()) && numbers.length === 0) return null;
+  return { vendor, name: typeName.trim() || name, model, partNumbers: numbers };
+}
+
 function toPatch(draft: Draft, portable: boolean): ThingPatch & { name: string } {
   const { type } = OFFERS[draft.offer];
   const quantity = draft.quantity.trim() === '' ? null : Math.max(0, Math.round(Number(draft.quantity)) || 0);
@@ -62,6 +115,8 @@ function toPatch(draft: Draft, portable: boolean): ThingPatch & { name: string }
   return {
     ...shared,
     elevation: draft.elevation,
+    product: toProduct(draft),
+    identifiers: linesOf(draft.identifiers),
     serialNumber: draft.serialNumber,
     assetTag: draft.assetTag,
     purchaseDate: draft.purchaseDate || null,
@@ -74,40 +129,31 @@ interface FormProps {
   initial: Draft;
   offers: readonly Offer[];
   portable?: boolean;
-  isNew?: boolean;
-  typeIsOpen?: boolean;
   submit: string;
-  onSave: (patch: ThingPatch & { name: string }, photos: TakenPhoto[]) => Promise<unknown>;
+  onSave: (patch: ThingPatch & { name: string }, photos: TakenPhoto[], label: ConfirmedLabel) => Promise<unknown>;
 }
 
-function ThingForm({ initial, offers, portable: initiallyPortable, isNew, typeIsOpen, submit, onSave }: FormProps) {
+function ThingForm({ initial, offers, portable: initiallyPortable, submit, onSave }: FormProps) {
   const [draft, setDraft] = useState(initial);
-  const [typeChosen, setTypeChosen] = useState(!typeIsOpen);
   const [portable, setPortable] = useState(initiallyPortable ?? OFFERS[initial.offer].portable);
   const { busy, error, run } = useAction();
   const { type } = OFFERS[draft.offer];
-  const fill = usePhotoFill({
-    draft,
-    setDraft,
-    canSetType: !typeChosen,
-    canSetQuantity: Boolean(isNew) && draft.level === initial.level,
+  const label = useLabelPhotos({
+    fields: CONFIRMED[draft.offer] ?? [],
+    onDecide: (proposal, isWanted) => setDraft((before) => applyProposal(before, proposal, isWanted)),
     submit,
   });
 
-  const input = (key: keyof Draft, attributes: Record<string, unknown> = {}) => (
-    <>
-      <input
-        type="text"
-        autocomplete="off"
-        {...attributes}
-        value={draft[key]}
-        onInput={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })}
-      />
-      {fill.note(key)}
-    </>
+  const input = (key: Exclude<keyof Draft, 'product'>, attributes: Record<string, unknown> = {}) => (
+    <input
+      type="text"
+      autocomplete="off"
+      {...attributes}
+      value={draft[key]}
+      onInput={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })}
+    />
   );
   const chooseOffer = (offer: Offer) => {
-    setTypeChosen(true);
     setDraft({ ...draft, offer });
     setPortable(OFFERS[offer].portable);
   };
@@ -117,7 +163,7 @@ function ThingForm({ initial, offers, portable: initiallyPortable, isNew, typeIs
       class="form"
       onSubmit={(event) => {
         event.preventDefault();
-        void run(() => onSave(toPatch(draft, portable), fill.photos));
+        void run(() => onSave(toPatch(draft, portable), label.photos, label.confirmed));
       }}
     >
       {offers.length > 1 && (
@@ -128,8 +174,7 @@ function ThingForm({ initial, offers, portable: initiallyPortable, isNew, typeIs
           onChange={chooseOffer}
         />
       )}
-      {fill.typeNote}
-      {!isPlaceOffer(draft.offer) && fill.panel}
+      {!isPlaceOffer(draft.offer) && label.panel}
       <Field label="Name">{input('name', { required: true, enterkeyhint: 'done' })}</Field>
 
       {isPlaceOffer(draft.offer) && (
@@ -162,6 +207,15 @@ function ThingForm({ initial, offers, portable: initiallyPortable, isNew, typeIs
       {type === 'asset' && (
         <>
           <Field label="Serial number">{input('serialNumber', { autocapitalize: 'characters', spellcheck: false })}</Field>
+          <Field label="Other numbers of this unit" hint="One per line, such as a second serial number or a MAC address. Each of them finds it.">
+            <textarea
+              rows={Math.max(1, linesOf(draft.identifiers).length)}
+              spellcheck={false}
+              value={draft.identifiers}
+              onInput={(event) => setDraft({ ...draft, identifiers: event.currentTarget.value })}
+            />
+          </Field>
+          <ProductFields draft={draft} onChange={(change) => setDraft({ ...draft, ...change })} />
           <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
             {input('assetTag', { autocapitalize: 'characters', spellcheck: false })}
           </Field>
@@ -183,7 +237,6 @@ function ThingForm({ initial, offers, portable: initiallyPortable, isNew, typeIs
           value={draft.description}
           onInput={(event) => setDraft({ ...draft, description: event.currentTarget.value })}
         />
-        {fill.note('description')}
       </Field>
       <Problem text={error} />
       <div class="buttons sticky">
@@ -193,6 +246,16 @@ function ThingForm({ initial, offers, portable: initiallyPortable, isNew, typeIs
       </div>
     </form>
   );
+}
+
+/** Different makers can use the same short serial number, so this asks and does not refuse. */
+async function isMeantToBeAnother({ serialNumber, identifiers = [] }: ThingPatch): Promise<boolean> {
+  for (const number of [serialNumber ?? '', ...identifiers]) {
+    if (!number.trim()) continue;
+    const taken = (await api.scan(number)).find((thing) => isUnitNumberOf(number, thing));
+    if (taken) return confirm(`${taken.name} (${taken.code}) already has the number ${number}. Add another thing with it?`);
+  }
+  return true;
 }
 
 export function NewPage({ parent, offer }: { parent: string | null; offer: string | null }) {
@@ -239,11 +302,11 @@ export function NewPage({ parent, offer }: { parent: string | null; offer: strin
         key={offers.join()}
         initial={{ ...EMPTY, serialNumber, offer: wanted ?? 'asset' }}
         offers={offers}
-        isNew
-        typeIsOpen={!wanted}
         submit="Add"
-        onSave={async (patch, photos) => {
+        onSave={async (patch, photos, label) => {
+          if (!(await isMeantToBeAnother(patch))) return;
           const created = await api.create({ ...patch, parent: target?.code ?? null });
+          rememberLabel(created.code, label);
           await keepPhotos(created.code, photos);
           navigate(`/${created.code}`, { replace: true });
         }}
@@ -259,7 +322,13 @@ function toDraft(thing: Thing): Draft {
     name: thing.name,
     description: thing.description,
     elevation: thing.elevation,
+    product: thing.product,
+    typeName: '',
+    vendor: '',
+    model: '',
+    partNumbers: '',
     serialNumber: thing.serialNumber,
+    identifiers: thing.identifiers.join('\n'),
     assetTag: thing.assetTag,
     barcode: thing.barcode,
     purchaseDate: thing.purchaseDate ?? '',
@@ -299,8 +368,9 @@ export function EditPage({ code }: { code: string }) {
         offers={isPlace(thing) ? [] : ['asset', 'consumable']}
         portable={thing.portable}
         submit="Save"
-        onSave={async (patch, photos) => {
+        onSave={async (patch, photos, label) => {
           await api.update(code, patch);
+          rememberLabel(code, label);
           await keepPhotos(code, photos);
           navigate(`/${code}`, { replace: true });
         }}

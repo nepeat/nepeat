@@ -4,7 +4,7 @@ import { builtInRules, guessCode, isProductCode } from '../src/shared/label-rule
 import type { LabelCode, LabelReader } from '../src/shared/labels.js';
 
 const code = (text: string, format = 'Code128'): LabelCode => ({ text, format, box: { x: 0, y: 0, width: 1, height: 1 } });
-const rules = (...texts: string[]) => runReaders([builtInRules], texts.map((text) => code(text)));
+const rules = async (...texts: string[]) => (await runReaders([builtInRules], texts.map((text) => code(text)))).findings;
 const values = async (...texts: string[]) => (await rules(...texts)).map(({ field, value }) => [field, value]);
 const reader = (id: string, read: LabelReader['read']): LabelReader => ({ id, name: `Script ${id}`, read });
 
@@ -50,7 +50,7 @@ it('keeps both values when readers disagree, and joins them when they agree', as
   const first = reader('a', async () => [{ field: 'serialNumber', value: 'AB-1', codes: [0] }]);
   const same = reader('b', async () => [{ field: 'serialNumber', value: 'ab1', codes: [0] }]);
   const other = reader('c', async () => [{ field: 'serialNumber', value: 'CD-2', codes: [] }]);
-  const found = await runReaders([first, same, other], [code('AB-1')]);
+  const { findings: found } = await runReaders([first, same, other], [code('AB-1')]);
   expect(found.map(({ value, sources }) => [value, sources.map(({ name }) => name)])).toEqual([
     ['AB-1', ['Script a', 'Script b']],
     ['CD-2', ['Script c']],
@@ -71,7 +71,13 @@ it('goes on when a reader throws, hangs or gives nonsense', async () => {
   );
   await vi.advanceTimersByTimeAsync(5000);
   vi.useRealTimers();
-  expect((await running).map(({ value }) => value)).toEqual(['Example']);
+  const { findings, problems } = await running;
+  expect(findings.map(({ value }) => value)).toEqual(['Example']);
+  expect(problems).toEqual([
+    'Script throws: about 0ABCDE',
+    'Script hangs: It took too long',
+    'Script nonsense: It gave an answer that makes no sense',
+  ]);
   expect(logged).toHaveBeenCalledTimes(3);
   expect(JSON.stringify(logged.mock.calls)).not.toContain('0ABCDE');
 });
@@ -85,7 +91,8 @@ it('says what an unexplained code could be', () => {
     'A web link',
     'A binventory label',
   ]);
-  expect(guesses('341X0000000001')).toContain('Serial number');
+  expect(guesses('341X0000000001')).toEqual(['Probably a factory board code']);
+  expect(guesses('X-10000001')).toContain('Serial number');
   expect(['012345678905', '4006381333931', '96385074'].map(isProductCode)).toEqual([true, true, true]);
   expect(['012345678904', '123', 'ABCDEFGHIJKL', ''].map(isProductCode)).toEqual([false, false, false, false]);
 });

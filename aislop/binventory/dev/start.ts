@@ -41,15 +41,16 @@ const testClaude = createTestClaude(async () => {
     ...EMPTY_ANSWER,
     name: 'Cordless drill',
     description: 'Yellow 20 V drill with a keyless chuck.',
-    maker: 'Example Tools',
+    vendor: 'Example Tools',
     model: 'ET-771',
     serialNumber: '0012345-AB',
+    partNumbers: ['ET-771-KIT'],
     kind: 'asset',
   });
 });
 const claude = openClaude({
   baseUrl: `${publicUrl}/test-claude`,
-  model: 'claude-sonnet-5-6',
+  model: 'claude-haiku-5-5',
   signIn: { apiKey: TEST_KEY },
 });
 const app = createApp({

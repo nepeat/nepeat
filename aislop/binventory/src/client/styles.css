@@ -125,6 +125,7 @@ dl {
 }
 
 input,
+select,
 textarea {
   width: 100%;
   min-height: 3rem;
@@ -943,46 +944,91 @@ summary {
   accent-color: var(--ink);
 }
 
-.photo-fill {
+.label-photos {
   margin-top: 1rem;
   padding: 1rem;
   border-radius: var(--radius);
   background: var(--surface);
 }
 
-.photo-fill p {
+.label-photos p {
   margin: 0.5rem 0 0;
 }
 
-.photo-fill .button {
+.label-photos .button {
   width: 100%;
 }
 
-.photo-fill .button-busy {
+.label-photos .button-busy {
   opacity: 0.6;
 }
 
-.photo-fill .ticks label {
+.label-photos .ticks label {
   align-items: center;
   padding: 0.5rem 0;
 }
 
-.photo-fill .ticks img {
+.label-photos .ticks img {
   width: 3.5rem;
   aspect-ratio: 1;
   border-radius: 0.3rem;
   object-fit: cover;
 }
 
-.suggested {
-  display: block;
-  margin-top: 0.3rem;
-  color: var(--good);
+.proposals {
+  margin-top: 1rem;
+}
+
+.proposals li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.proposals li > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.proposals b,
+.guesses b {
+  overflow-wrap: anywhere;
+}
+
+.proposals button {
+  min-width: 3.25rem;
+  padding-inline: 0.6rem;
+}
+
+.proposals .decided-no b {
+  color: var(--quiet);
+  text-decoration: line-through;
+}
+
+.needs-check {
+  color: var(--warn);
   font-weight: 600;
 }
 
-.suggested-check {
-  color: var(--warn);
+.guesses li {
+  display: grid;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.product {
+  margin: 1.25rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.product legend {
+  margin-bottom: 0.3rem;
+  padding: 0;
+  font-weight: 600;
 }
 
 .suggestion {

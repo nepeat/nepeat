@@ -6,6 +6,8 @@ const GROUP = '\u001d';
 const MESSAGE = /^\[\)>\u001e?06\u001d/;
 const NVIDIA_PART = /^\d{3}-[A-Z0-9]{5}-\d{4}-[A-Z0-9]{3}$/;
 const NVIDIA_BOX = /^NV\d{4}X\d{5}$/;
+/** On the back of NVIDIA cards. Nothing shows that it is different on every card, so it never becomes a unit number. */
+const BOARD_CODE = /^\d{3}X\d{10}$/;
 /** Makers by the code that Dell gives them in a PPID. */
 const DELL_MAKERS: Record<string, string> = { '74031': 'NVIDIA' };
 
@@ -75,11 +77,14 @@ const UNIT_GUESSES: CodeGuess[] = [
   { field: 'identifier', text: 'Another number of this unit' },
 ];
 
+export const isBoardCode = (text: string) => BOARD_CODE.test(text);
+
 export function guessCode({ text }: Pick<LabelCode, 'text'>): CodeGuess[] {
   const only = (guess: string): CodeGuess[] => [{ field: null, text: guess }];
   if (text.includes('://')) return 'code' in parseScan(text) ? only('A binventory label') : only('A web link');
   if ('code' in parseScan(text)) return only('A binventory label');
   if (isProductCode(text)) return [{ field: null, text: 'Retail barcode (UPC or EAN)' }, ...UNIT_GUESSES];
+  if (isBoardCode(text)) return only('Probably a factory board code');
   if (/^[A-Z]{2}$/.test(text)) return only('A country');
   if (/^\d{1,3}$/.test(text)) return only('A quantity');
   if (/^[A-Z]\d{1,2}$/.test(text)) return only('A revision');

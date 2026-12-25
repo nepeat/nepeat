@@ -19,6 +19,7 @@ const NAVIGATION: readonly (readonly [string, IconName, string])[] = [
   ['/move', 'move', 'Move'],
   ['/stow', 'stow', 'Stow'],
   ['/count', 'count', 'Count'],
+  ['/types', 'types', 'Types'],
   ['/labels', 'labels', 'Print labels'],
   ['/scripts', 'scripts', 'Barcode scripts'],
   ['/history', 'history', 'History'],
