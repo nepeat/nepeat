@@ -5,6 +5,7 @@ import { openClaude } from '../src/server/claude.js';
 import { openDirectory } from '../src/server/directory.js';
 import { createMetrics } from '../src/server/metrics.js';
 import { openDatabase } from '../src/server/open.js';
+import { createScriptRunner } from '../src/server/script-runner.js';
 import { readDatabaseSettings, type Provider } from '../src/server/settings.js';
 import { createFirstUser } from '../src/server/users.js';
 import { createTestClaude, EMPTY_ANSWER, reply, TEST_KEY } from './claude.js';
@@ -55,6 +56,7 @@ const app = createApp({
   db,
   files: openDirectory('.data'),
   metrics: createMetrics(db),
+  runner: createScriptRunner(),
   site: 'dist/client',
   signIn: { publicUrl, providers: [provider] },
   signInFetch: async (url, options) => idp.app.request(url, options as RequestInit),

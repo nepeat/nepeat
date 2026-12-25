@@ -36,7 +36,7 @@ scan. On the others it opens the thing, except on a form. The layout is in
 
 ## Run it locally
 
-Node 22.16 or newer and pnpm:
+Node 22.18 or newer and pnpm:
 
 ```sh
 pnpm install
@@ -275,6 +275,28 @@ sees the same drill.
 
 `binventory_ai_calls_total` counts calls by result, and
 `binventory_ai_call_duration_seconds` measures them.
+
+## Barcode scripts
+
+**Barcode scripts** holds small JavaScript programs that say what the barcodes on
+a label mean. Everyone who can sign in can change them. A script gets `codes`, a
+list of all barcodes on the label with their `text` and `format`. It returns
+`null`, or an object with any of `serialNumber`, `partNumber`, `vendor`,
+`identifier`, `name` and `model`. Each is text or a list of texts.
+
+```js
+const serial = codes.find((code) => code.text.startsWith('SN:'));
+if (!serial) return null;
+return { vendor: 'Example', serialNumber: serial.text.slice(3) };
+```
+
+Scripts run on the server in QuickJS, compiled to WebAssembly, inside a worker
+thread. They have no network, files, environment or Node functions, and every run
+starts clean. A run may take 100 ms and use 8 MB. The app stops the thread after a
+second, because QuickJS does not check its own limit during a long built-in call.
+
+`scriptReaders` in `src/server/scripts.ts` returns the scripts that are switched on
+as `LabelReader`s.
 
 ## Backups
 

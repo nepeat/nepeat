@@ -7,6 +7,7 @@ import { createApp, type AppOptions } from '../src/server/app.js';
 import { openDirectory } from '../src/server/directory.js';
 import { createMetrics } from '../src/server/metrics.js';
 import { openDatabase } from '../src/server/open.js';
+import { createScriptRunner } from '../src/server/script-runner.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { readDatabaseSettings, type Provider, type SignInSettings } from '../src/server/settings.js';
 import { createFirstUser, recognizeLogin } from '../src/server/users.js';
@@ -75,8 +76,9 @@ export async function startApp() {
   const db = connect();
   const files = openDirectory(directory);
   const metrics = createMetrics(db, 'abc1234');
+  const runner = createScriptRunner();
   const open = (options: Partial<AppOptions> = {}) =>
-    createApp({ db, files, metrics, site: 'test/site', signIn: SETTINGS, ...options });
+    createApp({ db, files, metrics, runner, site: 'test/site', signIn: SETTINGS, ...options });
   const app = open();
   await createFirstUser(db, { name: 'demo', emails: [EMAIL] }, MAIN.key);
   const loginId = (await recognizeLogin(db, MAIN.key, identityOf(EMAIL)))!;
@@ -98,6 +100,7 @@ export async function startApp() {
 
   return {
     db,
+    runner,
     connect,
     directory,
     env,
@@ -124,6 +127,7 @@ export async function startApp() {
       }),
     metrics: async () => (await metrics.app.request('/metrics')).text(),
     close: async () => {
+      await runner.close();
       await db.close();
       await remove();
     },
