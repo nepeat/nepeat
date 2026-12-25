@@ -303,7 +303,7 @@ def check_pairs(board):
     expect(max(hop.values()) <= 7, f"the cable's clock runs {hop} mm on an inner layer")
 
 
-# ---------------------------------------------------------------- space left by the chassis, chassis-interface.md 1.0 and its two limits for the card
+# ---------------------------------------------------------------- space left by the chassis, chassis-interface.md 1.1
 
 HEIGHT = {"J1": 3.92, "J2": 14, "J12": 9.45, "J9": 9.8, "C14": 10.5, "C15": 10.5, **{r: 17 for r in ("J7", "J8", "J10", "J11")},
           "JP1": 8.6, **{f"J2{i}": 16 for i in range(1, 7)}}
@@ -342,7 +342,7 @@ def check_space(board, parts):
     tall_behind = {ref for ref in board.back if parts.get(ref, {}).get("footprint", "").startswith(("CP_", "L_Changjiang", "PinHeader"))}
     expect(not tall_behind, f"tall parts on the back: {sorted(tall_behind)}")
     print(f"space: outline, {len(PLACES)} fixed parts, {len(HOLES)} drilled screw holes and {len(ZONES)} height limits agree with "
-          f"chassis-interface.md 1.0 and the card's tabs; {len(board.back)} small parts on the back")
+          f"chassis-interface.md 1.1; {len(board.back)} small parts on the back")
 
 
 if __name__ == "__main__":

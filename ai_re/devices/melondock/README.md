@@ -220,7 +220,7 @@ The target is Gen3 x4. Most adapters and a BlueField-2 can both do Gen4, so they
 - **Protection against static.** The parts are chosen from their data sheets; no discharge test was simulated or done.
 - **Heat.** Local air at J1 with the fans stopped is an estimate. J1 is rated to 85 C.
 - **Card inrush and off time.** NVIDIA publishes neither.
-- **The fit of a real card.** NVIDIA's drawing shows two tabs on the card's lower edge that reach 3 mm over this board [33]. By that drawing the nearest part, C14, clears them by 3.0 mm. Nobody has measured a card.
+- **The fit of a real card.** NVIDIA's drawing shows two tabs on the card's lower edge that reach 3 mm over this board [33]. By that drawing they clear C14 by 3.0 mm and the screw heads below them by 2.6 mm. Nobody has measured a card.
 
 ## Checks
 
