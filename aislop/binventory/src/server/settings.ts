@@ -1,4 +1,4 @@
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import type { BucketSettings } from './s3.js';
 
 export interface Provider {
@@ -85,20 +85,20 @@ export function readFirstUser(env: Environment): FirstUser | null {
 }
 
 export interface StorageSettings {
-  directory: string;
-  database: string;
-  migrations: string;
+  database: { url: string } | { directory: string };
   files: { bucket: BucketSettings } | { directory: string };
 }
 
-export function readStorageSettings(env: Environment): StorageSettings {
-  const directory = resolve(env['DATA_DIR'] || '.data');
-  return {
-    directory,
-    database: join(directory, 'binventory.db'),
-    migrations: resolve('migrations'),
-    files: readFileSettings(env),
-  };
+export const readStorageSettings = (env: Environment): StorageSettings => ({
+  database: readDatabaseSettings(env),
+  files: readFileSettings(env),
+});
+
+export function readDatabaseSettings(env: Environment): StorageSettings['database'] {
+  const url = env['DATABASE_URL']?.trim();
+  if (!url) return { directory: resolve(env['DATA_DIR'] || '.data') };
+  if (!/^postgres(ql)?:\/\//.test(url)) throw new Error('DATABASE_URL must start with postgresql://');
+  return { url };
 }
 
 function readFileSettings(env: Environment): StorageSettings['files'] {

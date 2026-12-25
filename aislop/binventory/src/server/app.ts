@@ -25,7 +25,7 @@ import { scan, search } from './search.js';
 import type { SignInSettings } from './settings.js';
 import { readSession } from './sessions.js';
 import { signInRoutes } from './sign-in.js';
-import type { Database, FileStore } from './storage.js';
+import { DatabaseUnavailable, type Database, type FileStore } from './storage.js';
 import { suggestionRoutes } from './suggestions.js';
 import {
   countLists,
@@ -94,6 +94,10 @@ export function createApp({ db, metrics, site, signIn, signInFetch, ...options }
 
   app.onError((error, c) => {
     if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
+    if (error instanceof DatabaseUnavailable) {
+      console.error(error.message);
+      return c.json({ error: 'The database is not available right now. Try again in a minute.' }, 503);
+    }
     console.error(error);
     return c.json({ error: 'Something went wrong' }, 500);
   });
@@ -102,12 +106,12 @@ export function createApp({ db, metrics, site, signIn, signInFetch, ...options }
 
   app.get('/healthz', (c) => c.json({ ok: true }));
 
-  app.get('/readyz', (c) => {
+  app.get('/readyz', async (c) => {
     try {
-      db.transaction(() => db.first('SELECT code FROM things LIMIT 1'));
+      await db.transaction((db) => db.first('SELECT code FROM things LIMIT 1'));
       return c.json({ ok: true });
     } catch (error) {
-      console.error('the database cannot be used:', error);
+      console.error(error instanceof DatabaseUnavailable ? error.message : error);
       return c.json({ ok: false }, 503);
     }
   });
@@ -124,7 +128,7 @@ export function createApp({ db, metrics, site, signIn, signInFetch, ...options }
   app.route('/auth', signInRoutes({ db, settings: signIn, onFailure: metrics.signInFailed, fetch: signInFetch }));
 
   app.use(async (c, next) => {
-    const session = readSession(c, db, providers);
+    const session = await readSession(c, db, providers);
     if (session) {
       c.set('session', session);
       return next();
@@ -147,82 +151,84 @@ export function createApp({ db, metrics, site, signIn, signInFetch, ...options }
   });
 
   app.get('/api/session', (c) => c.json<Session>({ name: c.get('session').userName, publicUrl }));
-  app.get('/api/account', (c) => {
+  app.get('/api/account', async (c) => {
     const { userId, loginId } = c.get('session');
     return c.json<OwnAccount>({
-      ...describeAccount(db, userId, providers),
+      ...(await describeAccount(db, userId, providers)),
       currentLogin: loginId,
     });
   });
-  app.delete('/api/logins/:id', (c) => {
-    removeLogin(db, Number(c.req.param('id')), { userId: c.get('session').userId, providers });
+  app.delete('/api/logins/:id', async (c) => {
+    await removeLogin(db, Number(c.req.param('id')), { userId: c.get('session').userId, providers });
     return c.body(null, 204);
   });
-  app.get('/api/overview', (c) => c.json<Overview>({ places: listPlaces(db), lists: countLists(db) }));
-  app.get('/api/search', (c) => c.json(search(db, c.req.query('q') ?? '')));
-  app.get('/api/scan', (c) => c.json(scan(db, c.req.query('code') ?? '')));
+  app.get('/api/overview', async (c) =>
+    c.json<Overview>({ places: await listPlaces(db), lists: await countLists(db) }),
+  );
+  app.get('/api/search', async (c) => c.json(await search(db, c.req.query('q') ?? '')));
+  app.get('/api/scan', async (c) => c.json(await scan(db, c.req.query('code') ?? '')));
 
-  app.get('/api/history', (c) => {
+  app.get('/api/history', async (c) => {
     const before = Number(c.req.query('before'));
-    return c.json(listHistory(db, before > 0 ? { before } : {}));
+    return c.json(await listHistory(db, before > 0 ? { before } : {}));
   });
 
-  app.get('/api/things', (c) => {
+  app.get('/api/things', async (c) => {
     const list = LISTS.find((name) => name === c.req.query('list'));
     if (!list) throw fail(400, 'Unknown list');
-    return c.json(listThings(db, list));
+    return c.json(await listThings(db, list));
   });
 
   app.post('/api/things', async (c) => {
-    const code = createThing(actor(c), await readBody(c, thingInput));
-    return c.json(getThing(db, code), 201);
+    const code = await createThing(actor(c), await readBody(c, thingInput));
+    return c.json(await getThing(db, code), 201);
   });
 
-  app.get('/api/things/:code', (c) => {
+  app.get('/api/things/:code', async (c) => {
     const code = codeParam(c);
     return c.json<ThingDetail>({
       now: Date.now(),
-      thing: getThing(db, code),
-      contents: listContents(db, code),
-      files: listFiles(db, code),
-      history: listHistory(db, { thing: code, limit: 20 }),
+      thing: await getThing(db, code),
+      contents: await listContents(db, code),
+      files: await listFiles(db, code),
+      history: await listHistory(db, { thing: code, limit: 20 }),
     });
   });
 
   app.patch('/api/things/:code', async (c) => {
-    updateThing(db, codeParam(c), await readBody(c, thingPatch));
-    return c.json(getThing(db, codeParam(c)));
+    await updateThing(db, codeParam(c), await readBody(c, thingPatch));
+    return c.json(await getThing(db, codeParam(c)));
   });
 
   app.delete('/api/things/:code', async (c) => {
-    const { code } = requireEmpty(db, codeParam(c));
-    for (const file of listFiles(db, code)) await deleteFile(db, files, file.id);
-    removeThing(actor(c), code);
+    const { code } = await requireEmpty(db, codeParam(c));
+    for (const file of await listFiles(db, code)) await deleteFile(db, files, file.id);
+    await removeThing(actor(c), code);
     return c.body(null, 204);
   });
 
   app.post('/api/things/:code/move', async (c) => {
-    moveThing(actor(c), codeParam(c), await readBody(c, moveInput));
-    return c.json(getThing(db, codeParam(c)));
+    await moveThing(actor(c), codeParam(c), await readBody(c, moveInput));
+    return c.json(await getThing(db, codeParam(c)));
   });
 
   app.post('/api/things/:code/pick', async (c) => {
-    pickThing(actor(c), codeParam(c), await readBody(c, pickInput));
-    return c.json(getThing(db, codeParam(c)));
+    await pickThing(actor(c), codeParam(c), await readBody(c, pickInput));
+    return c.json(await getThing(db, codeParam(c)));
   });
 
   app.post('/api/things/:code/restock', async (c) => {
-    restockThing(actor(c), codeParam(c), await readBody(c, restockInput));
-    return c.json(getThing(db, codeParam(c)));
+    await restockThing(actor(c), codeParam(c), await readBody(c, restockInput));
+    return c.json(await getThing(db, codeParam(c)));
   });
 
   app.post('/api/things/:code/liquidate', async (c) => {
-    liquidateThing(actor(c), codeParam(c), await readBody(c, liquidateInput));
-    return c.json(getThing(db, codeParam(c)));
+    await liquidateThing(actor(c), codeParam(c), await readBody(c, liquidateInput));
+    return c.json(await getThing(db, codeParam(c)));
   });
 
   app.post('/api/things/:code/count', async (c) =>
-    c.json(recordCount(actor(c), codeParam(c), await readBody(c, countInput))),
+    c.json(await recordCount(actor(c), codeParam(c), await readBody(c, countInput))),
   );
 
   app.post('/api/things/:code/files', async (c) => {

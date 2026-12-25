@@ -1,6 +1,6 @@
 import type { EventDetail, EventType, HistoryEvent } from '../shared/types.js';
 import type { Actor } from './context.js';
-import type { Database } from './storage.js';
+import type { Queries } from './storage.js';
 
 interface NewEvent {
   type: EventType;
@@ -10,8 +10,8 @@ interface NewEvent {
   detail?: EventDetail;
 }
 
-export function recordEvent({ db, userId, now }: Actor, event: NewEvent): void {
-  db.run(
+export async function recordEvent({ db, userId, now }: Actor<Queries>, event: NewEvent): Promise<void> {
+  await db.run(
     'INSERT INTO events (at, actor, type, thing, from_place, to_place, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
     now,
     userId,
@@ -45,21 +45,23 @@ export interface HistoryFilter {
 
 const reference = (code: string | null, name: string | null) => (code === null ? null : { code, name: name ?? '' });
 
-export function listHistory(db: Database, { thing, before, limit = 50 }: HistoryFilter = {}): HistoryEvent[] {
-  const rows = db.all<EventRow>(
+export async function listHistory(
+  db: Queries,
+  { thing, before = Number.MAX_SAFE_INTEGER, limit = 50 }: HistoryFilter = {},
+): Promise<HistoryEvent[]> {
+  const rows = await db.all<EventRow>(
     `SELECT e.*, u.name AS actor_name, t.name AS thing_name, f.name AS from_name, d.name AS to_name
      FROM events e
      JOIN users u ON u.id = e.actor
      JOIN things t ON t.code = e.thing
      LEFT JOIN things f ON f.code = e.from_place
      LEFT JOIN things d ON d.code = e.to_place
-     WHERE (?1 IS NULL OR e.thing = ?1 OR e.from_place = ?1 OR e.to_place = ?1)
-       AND (?2 IS NULL OR e.id < ?2)
+     WHERE e.id < ?1 ${thing ? 'AND (e.thing = ?3 OR e.from_place = ?3 OR e.to_place = ?3)' : ''}
      ORDER BY e.id DESC
-     LIMIT ?3`,
-    thing ?? null,
-    before ?? null,
+     LIMIT ?2`,
+    before,
     limit,
+    ...(thing ? [thing] : []),
   );
   return rows.map((row) => ({
     id: row.id,

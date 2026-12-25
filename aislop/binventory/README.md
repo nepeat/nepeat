@@ -26,8 +26,8 @@ pnpm dev
 
 Open http://127.0.0.1:8791 in Chrome or Firefox and choose `demo@example.com`.
 Safari needs an HTTPS address, because it does not keep secure cookies from plain
-HTTP. The data is fake and is kept in `.data/`. A small test identity provider in
-`dev/` replaces Google.
+HTTP. The data is fake and is kept in `.data/`, in SQLite. A small test identity
+provider in `dev/` replaces Google.
 
 To run the production image with the test identity provider and a local S3
 server instead:
@@ -36,6 +36,9 @@ server instead:
 docker compose -f dev/compose.yaml up --build --detach
 docker compose -f dev/compose.yaml down --volumes
 ```
+
+Add `-f dev/compose.postgres.yaml` after the first file in both commands to use
+PostgreSQL. `DATABASE_URL` does the same for `pnpm dev`.
 
 Phone cameras need HTTPS. Set `PUBLIC_URL` and `OIDC_ISSUER` for the compose file
 to an HTTPS address that forwards `/` to port 8791 and `/test-idp` to
@@ -53,10 +56,32 @@ The tests against a real bucket are skipped unless `S3_TEST_ENDPOINT`,
 them against VersityGW. The scanning tests need Chrome, or the Chromium from
 `pnpm exec playwright-core install chromium`.
 
+The tests use SQLite, or PostgreSQL if `TEST_DATABASE_URL` names a server where
+they may create databases. The workflow runs them on both.
+
+```sh
+docker run --rm --detach --name binventory-test-database \
+  --publish 127.0.0.1:17432:5432 --env POSTGRES_PASSWORD=test postgres:18.7
+TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:17432/postgres pnpm test
+docker stop binventory-test-database
+```
+
+## Changing the database
+
+Both databases run the same SQL, written for PostgreSQL. Parameters are `?`, so a
+query cannot contain that character for anything else. The tables are defined
+twice, in `migrations/sqlite` and `migrations/postgres`. A new migration needs a
+file with the same name in both, and a test compares the resulting columns.
+
+Migrations run at startup. Never change one that has been released. During an
+update the old version still runs against the new tables, so remove or rename a
+column only in a later release than the one that stops using it.
+
 ## Run the container
 
-The image is `ghcr.io/nepeat/nepeat/binventory`. It runs as user 1000 and writes
-only to `/data`, so the root file system can be read-only.
+The image is `ghcr.io/nepeat/nepeat/binventory`. It runs as user 1000. With
+PostgreSQL and a bucket it writes nothing to disk, and with SQLite only to
+`/data`, so the root file system can be read-only.
 
 | Tag | Built |
 | --- | --- |
@@ -73,11 +98,12 @@ only to `/data`, so the root file system can be read-only.
 | `OIDC_NAME` | Optional name for that provider on the account page. Google is recognised. |
 | `FIRST_USER`, `FIRST_USER_EMAILS` | Name of the first user and the addresses approved for them, separated by commas. Read only while the database has no users. |
 | `OIDC_PROVIDERS` | Optional extra providers, see [Users and logins](#users-and-logins) |
+| `DATABASE_URL` | PostgreSQL 17 or newer, see [Database](#database). SQLite is used if it is not set. |
 | `BUCKET_HOST`, `BUCKET_PORT`, `BUCKET_NAME` | S3 bucket for photos, receipts and backups. Port 443 uses HTTPS, any other port HTTP. |
 | `BUCKET_REGION` | Optional, `us-east-1` by default |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Bucket credentials |
 | `FILES_DIR` | Keeps files in a directory. Used only when `BUCKET_HOST` is not set. |
-| `DATA_DIR` | Directory of the SQLite database, `/data` in the image |
+| `DATA_DIR` | Directory of the SQLite database, `/data` in the image. Not used with `DATABASE_URL`. |
 | `ANTHROPIC_API_KEY` and others | Optional, see [Filling in items from a photo](#filling-in-items-from-a-photo) |
 | `PORT`, `METRICS_PORT`, `HOST` | `8080`, `9090` and `0.0.0.0` in the image |
 
@@ -88,6 +114,21 @@ The bucket names match what a Rook ObjectBucketClaim puts in its ConfigMap and
 Secret, so both can be used with `envFrom`. Keep the bucket private. The app
 serves files itself, after checking the session.
 
+### Database
+
+`DATABASE_URL` looks like `postgresql://user:password@host:5432/name`. CloudNativePG
+puts it in the Secret `<cluster>-app` under the key `uri`. The user must own the
+database, or be allowed to create tables in it. The database must use UTF-8, and
+any locale works.
+
+The connection is not encrypted unless the address asks for it. To encrypt it and
+check the server, mount the CA certificate and add
+`?sslmode=verify-full&sslrootcert=<path>`.
+
+The app starts without its database and keeps trying. Until it answers, `/readyz`
+fails and requests get a 503, but `/healthz` stays good, so nothing restarts the
+container. A wrong password or an unusable address ends the process.
+
 ### Ports and probes
 
 | | |
@@ -97,10 +138,17 @@ serves files itself, after checking the session.
 | Readiness | `GET /readyz` on 8080, fails when the database cannot be used |
 | Metrics | `GET /metrics` on 9090, without sign-in. Do not publish this port. |
 
-Run one replica, and stop the old one before starting the new one, because
-SQLite allows one server per file. In Kubernetes that is the `Recreate`
-strategy, with `fsGroup: 1000` for the volume. On SIGTERM the app finishes open
-requests for up to 10 seconds and closes the database.
+With PostgreSQL, several containers can run at once, so an update can start the new
+one before stopping the old one. Changes take turns, as they do on SQLite. The
+limit on reading photos is counted per container. The app stops accepting
+connections as soon as it gets SIGTERM, so give a load balancer a few seconds
+first, for example with a `preStop` sleep in Kubernetes.
+
+With SQLite, run one replica and stop the old one before starting the new one. In
+Kubernetes that is the `Recreate` strategy, with `fsGroup: 1000` for the volume.
+
+On SIGTERM the app finishes open requests for up to 10 seconds and closes the
+database.
 
 ## Google sign-in
 
@@ -210,8 +258,11 @@ sees the same drill.
 
 ## Backups
 
-This is safe while the app is running. It puts a copy of the database in the
-bucket and prints its name:
+The commands here cover only SQLite. With `DATABASE_URL` set they do nothing and
+fail with a message. Nothing in this project backs up PostgreSQL.
+
+This is safe while the app is running. It puts a copy of the SQLite database in
+the bucket and prints its name:
 
 ```sh
 docker exec binventory node dist/server/backup.js

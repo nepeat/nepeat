@@ -1,12 +1,11 @@
-import { mkdirSync } from 'node:fs';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { createApp } from '../src/server/app.js';
 import { openClaude } from '../src/server/claude.js';
 import { openDirectory } from '../src/server/directory.js';
 import { createMetrics } from '../src/server/metrics.js';
-import type { Provider } from '../src/server/settings.js';
-import { openSqlite } from '../src/server/sqlite.js';
+import { openDatabase } from '../src/server/open.js';
+import { readDatabaseSettings, type Provider } from '../src/server/settings.js';
 import { createFirstUser } from '../src/server/users.js';
 import { createTestClaude, EMPTY_ANSWER, reply, TEST_KEY } from './claude.js';
 import { createTestIdp, DEMO_ACCOUNTS } from './idp.js';
@@ -24,10 +23,9 @@ const provider: Provider = {
   callback: '/auth/callback',
 };
 
-mkdirSync('.data', { recursive: true });
-const db = openSqlite('.data/binventory.db', 'migrations');
-createFirstUser(db, { name: 'demo', emails: ['demo@example.com'] }, provider.key);
-seed(db);
+const db = openDatabase(readDatabaseSettings(process.env));
+await createFirstUser(db, { name: 'demo', emails: ['demo@example.com'] }, provider.key);
+await seed(db);
 
 const idp = await createTestIdp({
   issuer: provider.issuer,

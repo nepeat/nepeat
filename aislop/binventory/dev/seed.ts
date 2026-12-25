@@ -7,9 +7,9 @@ import { liquidateInput, thingInput, type ThingInput } from '../src/shared/input
 
 const DAY = 24 * 60 * 60 * 1000;
 
-export function seed(db: Database): void {
-  if (db.first('SELECT 1 FROM things')) return;
-  const [userId] = listUserIds(db);
+export async function seed(db: Database): Promise<void> {
+  if (await db.first('SELECT 1 FROM things')) return;
+  const [userId] = await listUserIds(db);
   if (!userId) throw new Error('Create the first user before adding fake data');
   const daysAgo = (days: number): Actor => ({ db, userId, now: Date.now() - days * DAY });
   const add = (parent: string | null, input: ThingInput, days = 120) =>
@@ -27,26 +27,26 @@ export function seed(db: Database): void {
   const count = (place: string, seen: string[], days: number) =>
     recordCount(daysAgo(days), place, { startedAt: Date.now() - days * DAY, seen });
 
-  const house = location(null, 'House');
-  const basement = location(house, 'Basement');
-  const kitchen = location(house, 'Kitchen');
-  const garage = location(house, 'Garage');
-  const car = location(null, 'Car', { portable: true, description: 'Usually in the driveway' });
+  const house = await location(null, 'House');
+  const basement = await location(house, 'Basement');
+  const kitchen = await location(house, 'Kitchen');
+  const garage = await location(house, 'Garage');
+  const car = await location(null, 'Car', { portable: true, description: 'Usually in the driveway' });
 
-  const rack = fixed(basement, 'Storage rack');
-  const top = fixed(rack, 'Top shelf', { elevation: 'U30' });
-  const middle = fixed(rack, 'Middle shelf', { elevation: 'U20' });
-  const low = fixed(rack, 'Bottom shelf', { elevation: 'U5' });
-  const pantry = fixed(kitchen, 'Pantry shelf');
-  const bench = fixed(garage, 'Workbench drawer');
+  const rack = await fixed(basement, 'Storage rack');
+  const top = await fixed(rack, 'Top shelf', { elevation: 'U30' });
+  const middle = await fixed(rack, 'Middle shelf', { elevation: 'U20' });
+  const low = await fixed(rack, 'Bottom shelf', { elevation: 'U5' });
+  const pantry = await fixed(kitchen, 'Pantry shelf');
+  const bench = await fixed(garage, 'Workbench drawer');
 
-  const cables = tote(middle, 'Cable tote', { description: 'Blue lid. HDMI, USB and ethernet' });
-  const hardware = tote(middle, 'Hardware tote', { description: 'Screws, anchors and hooks' });
-  const winter = tote(top, 'Winter gear');
-  const pouch = tote(cables, 'Adapter pouch');
-  const roadside = tote(car, 'Roadside tote', { description: 'Red tote behind the back seat' });
+  const cables = await tote(middle, 'Cable tote', { description: 'Blue lid. HDMI, USB and ethernet' });
+  const hardware = await tote(middle, 'Hardware tote', { description: 'Screws, anchors and hooks' });
+  const winter = await tote(top, 'Winter gear');
+  const pouch = await tote(cables, 'Adapter pouch');
+  const roadside = await tote(car, 'Roadside tote', { description: 'Red tote behind the back seat' });
 
-  const server = asset(low, 'Rack server', {
+  const server = await asset(low, 'Rack server', {
     serialNumber: 'SRV-123456789',
     assetTag: 'HOME-0001',
     elevation: 'U5',
@@ -55,40 +55,40 @@ export function seed(db: Database): void {
     seller: 'Example Surplus',
     description: '2U server for backups',
   });
-  asset(server, 'Hard drive 8 TB', { serialNumber: 'ZX8-000451', purchaseDate: '2025-04-02', priceCents: 12900 });
-  asset(server, 'Hard drive 8 TB', { serialNumber: 'ZX8-000452', purchaseDate: '2025-04-02', priceCents: 12900 });
+  await asset(server, 'Hard drive 8 TB', { serialNumber: 'ZX8-000451', purchaseDate: '2025-04-02', priceCents: 12900 });
+  await asset(server, 'Hard drive 8 TB', { serialNumber: 'ZX8-000452', purchaseDate: '2025-04-02', priceCents: 12900 });
 
-  const hdmi = asset(cables, 'HDMI cable, 2 m');
-  const ethernet = asset(cables, 'Ethernet cable, 10 m');
-  asset(pouch, 'USB-C to HDMI adapter', { serialNumber: 'UCH-77120' });
-  const drill = asset(bench, 'Cordless drill', {
+  const hdmi = await asset(cables, 'HDMI cable, 2 m');
+  const ethernet = await asset(cables, 'Ethernet cable, 10 m');
+  await asset(pouch, 'USB-C to HDMI adapter', { serialNumber: 'UCH-77120' });
+  const drill = await asset(bench, 'Cordless drill', {
     serialNumber: 'DR-5550192',
     assetTag: 'HOME-0002',
     purchaseDate: '2024-11-29',
     priceCents: 8999,
     seller: 'Example Hardware',
   });
-  const multimeter = asset(bench, 'Multimeter', { serialNumber: 'MM-20931' });
-  const monitor = asset(garage, 'Old monitor', { serialNumber: 'LCD-88341', description: '24 inch, works' });
-  const lamp = asset(garage, 'Desk lamp');
-  asset(winter, 'Snow boots');
-  asset(roadside, 'Jumper cables');
-  asset(car, 'Tire inflator', { serialNumber: 'TI-4410' });
-  asset(null, 'Label maker', { description: 'Put down somewhere, no idea where' });
+  const multimeter = await asset(bench, 'Multimeter', { serialNumber: 'MM-20931' });
+  const monitor = await asset(garage, 'Old monitor', { serialNumber: 'LCD-88341', description: '24 inch, works' });
+  const lamp = await asset(garage, 'Desk lamp');
+  await asset(winter, 'Snow boots');
+  await asset(roadside, 'Jumper cables');
+  await asset(car, 'Tire inflator', { serialNumber: 'TI-4410' });
+  await asset(null, 'Label maker', { description: 'Put down somewhere, no idea where' });
 
-  supply(hardware, 'Wood screws, #8 x 1-1/4', { quantity: 140 });
-  supply(hardware, 'Drywall anchors', { level: 'low' });
-  supply(bench, 'Duct tape', { quantity: 2 });
-  supply(pantry, 'Cat food, salmon', { quantity: 18, barcode: '012345678905' });
-  supply(pantry, 'Paper towels', { level: 'out' });
-  supply(roadside, 'Road flares', { quantity: 3 });
+  await supply(hardware, 'Wood screws, #8 x 1-1/4', { quantity: 140 });
+  await supply(hardware, 'Drywall anchors', { level: 'low' });
+  await supply(bench, 'Duct tape', { quantity: 2 });
+  await supply(pantry, 'Cat food, salmon', { quantity: 18, barcode: '012345678905' });
+  await supply(pantry, 'Paper towels', { level: 'out' });
+  await supply(roadside, 'Road flares', { quantity: 3 });
 
-  count(cables, [hdmi, ethernet, pouch], 45);
-  count(cables, [hdmi, pouch], 20);
-  count(bench, [drill, multimeter], 30);
-  count(middle, [cables, hardware], 10);
-  moveThing(daysAgo(9), winter, { to: garage, moveStationary: false });
-  pickThing(daysAgo(3), drill, { inUse: true });
-  liquidateThing(daysAgo(6), monitor, liquidateInput.parse({ state: 'for_sale' }));
-  liquidateThing(daysAgo(5), lamp, liquidateInput.parse({ state: 'sold', priceCents: 1500 }));
+  await count(cables, [hdmi, ethernet, pouch], 45);
+  await count(cables, [hdmi, pouch], 20);
+  await count(bench, [drill, multimeter], 30);
+  await count(middle, [cables, hardware], 10);
+  await moveThing(daysAgo(9), winter, { to: garage, moveStationary: false });
+  await pickThing(daysAgo(3), drill, { inUse: true });
+  await liquidateThing(daysAgo(6), monitor, liquidateInput.parse({ state: 'for_sale' }));
+  await liquidateThing(daysAgo(5), lamp, liquidateInput.parse({ state: 'sold', priceCents: 1500 }));
 }
