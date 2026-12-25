@@ -4,9 +4,11 @@ metadata:
   name: binventory
 spec:
   replicas: 1
-  # SQLite allows one server per file, so the old pod has to stop first.
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: binventory
@@ -23,8 +25,6 @@ spec:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
-        fsGroup: 1000
-        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -38,6 +38,13 @@ spec:
           env:
             - name: PUBLIC_URL
               value: https://inventory.owo.me
+            - name: DATABASE_URI
+              valueFrom:
+                secretKeyRef:
+                  name: binventory-db-app
+                  key: uri
+            - name: DATABASE_URL
+              value: $(DATABASE_URI)?sslmode=verify-full&sslrootcert=/etc/binventory-db/ca.crt
             - name: ANTHROPIC_IDENTITY_TOKEN_FILE
               value: /var/run/secrets/anthropic.com/token
           envFrom:
@@ -54,6 +61,11 @@ spec:
               memory: 256Mi
             limits:
               memory: 1Gi
+          # Traefik needs a moment to stop using the old pod.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           livenessProbe:
             httpGet:
               path: /healthz
@@ -73,15 +85,20 @@ spec:
             capabilities:
               drop: [ALL]
           volumeMounts:
-            - name: data
-              mountPath: /data
+            - name: database-ca
+              mountPath: /etc/binventory-db
+              readOnly: true
             - name: anthropic-token
               mountPath: /var/run/secrets/anthropic.com
               readOnly: true
       volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: binventory-data
+        - name: database-ca
+          secret:
+            secretName: binventory-db-ca
+            # The secret also holds the CA's private key.
+            items:
+              - key: ca.crt
+                path: ca.crt
         - name: anthropic-token
           projected:
             sources:

@@ -37,6 +37,13 @@ spec:
           rules:
             dns:
               - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: binventory-db
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
     # The bucket. Ceph RGW runs in the host network, so its address is a node.
     - toEntities:
         - host

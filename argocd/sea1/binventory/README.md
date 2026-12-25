@@ -23,8 +23,7 @@ Another identity provider or AI service also needs its host in
 ## Database
 
 `database.yaml` runs PostgreSQL 18 with CloudNativePG: a primary and a replica on
-different nodes. The app does not use it yet and still keeps its data in SQLite.
-Only the app can connect. To open a prompt on the primary:
+different nodes. Only the app can connect. To open a prompt on the primary:
 
 ```sh
 kubectl -n nepeat-binventory exec -it service/binventory-db-rw -c postgres -- psql binventory
@@ -36,18 +35,26 @@ Publishing an image does not deploy it. The `binventory` workflow pushes
 `sha-<commit>` after each change on master, and its "Push the tested image" job
 prints the digest. Put both in `newTag` in `kustomization.yaml` and merge that.
 
-The app is offline while the pod is replaced. If the new build adds a file to
-`migrations/`, make a backup first:
+The new pod has to be ready before the old one stops, so the app stays online. If
+the new build adds a file to `migrations/postgres/`, make a backup first:
 
 ```sh
-kubectl -n nepeat-binventory exec deploy/binventory -- node dist/server/backup.js
+kubectl -n nepeat-binventory exec service/binventory-db-rw -c postgres -- \
+  pg_dump --format=custom binventory > binventory.dump
 ```
 
 ## Roll back
 
 Revert the change to `newTag`. An older build refuses to start on a database that
-a newer one has migrated. In that case, restore the backup as described in the
-app's README.
+a newer one has migrated. In that case, also restore the backup. This deletes
+everything that was saved after it:
+
+```sh
+kubectl -n nepeat-binventory exec service/binventory-db-rw -c postgres -- \
+  psql binventory -c 'DROP SCHEMA public CASCADE' -c 'CREATE SCHEMA public AUTHORIZATION binventory'
+kubectl -n nepeat-binventory exec -i service/binventory-db-rw -c postgres -- \
+  pg_restore --no-owner --role=binventory --dbname=binventory < binventory.dump
+```
 
 Deleting this folder removes the app but keeps the volume, the bucket and the
 database. Adding the folder again picks them up.
