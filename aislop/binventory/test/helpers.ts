@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
+import { afterAll } from 'vitest';
 import { createApp, type AppOptions } from '../src/server/app.js';
 import { openDirectory } from '../src/server/directory.js';
 import { createMetrics } from '../src/server/metrics.js';
@@ -45,34 +46,79 @@ export const identityOf = (email: string, verified = true) => ({
 
 export const SERVER = process.env['TEST_DATABASE_URL'];
 
-async function onServer(sql: string): Promise<void> {
-  const client = new pg.Client(SERVER);
+async function onServer(sql: string, url = SERVER): Promise<void> {
+  const client = new pg.Client(url);
   await client.connect();
-  await client.query(sql);
-  await client.end();
+  try {
+    await client.query(sql);
+  } finally {
+    await client.end();
+  }
+}
+
+const storageName = () => `binventory_${randomUUID().replaceAll('-', '')}`;
+const databaseUrl = (name: string) => Object.assign(new URL(SERVER!), { pathname: name }).href;
+
+function localStorage() {
+  const directory = mkdtempSync(join(tmpdir(), 'binventory-'));
+  const env: Record<string, string> = { DATA_DIR: directory };
+  return { directory, env, connect: () => openDatabase(readDatabaseSettings(env)) };
 }
 
 export async function createStorage() {
-  const directory = mkdtempSync(join(tmpdir(), 'binventory-'));
-  const name = `binventory_${randomUUID().replaceAll('-', '')}`;
-  const env: Record<string, string> = { DATA_DIR: directory };
+  const storage = localStorage();
+  const name = storageName();
   if (SERVER) {
     await onServer(`CREATE DATABASE ${name}`);
-    env['DATABASE_URL'] = Object.assign(new URL(SERVER), { pathname: name }).href;
+    storage.env['DATABASE_URL'] = databaseUrl(name);
   }
   return {
-    directory,
-    env,
-    connect: () => openDatabase(readDatabaseSettings(env)),
+    ...storage,
     remove: async () => {
       if (SERVER) await onServer(`DROP DATABASE ${name} WITH (FORCE)`);
-      rmSync(directory, { recursive: true });
+      rmSync(storage.directory, { recursive: true });
+    },
+  };
+}
+
+let fileDatabase: Promise<string> | undefined;
+
+afterAll(async () => {
+  if (fileDatabase) {
+    const name = await fileDatabase.catch(() => undefined);
+    if (name) await onServer(`DROP DATABASE ${name} WITH (FORCE)`);
+    fileDatabase = undefined;
+  }
+});
+
+async function createAppStorage() {
+  if (!SERVER) return createStorage();
+  fileDatabase ??= (async () => {
+    const name = storageName();
+    await onServer(`CREATE DATABASE ${name}`);
+    return name;
+  })();
+  const base = databaseUrl(await fileDatabase);
+  const schema = storageName();
+  await onServer(`CREATE SCHEMA ${schema}`, base);
+  const storage = localStorage();
+  const url = new URL(base);
+  url.searchParams.set('options', `-c search_path=${schema}`);
+  storage.env['DATABASE_URL'] = url.href;
+  return {
+    ...storage,
+    remove: async () => {
+      try {
+        await onServer(`DROP SCHEMA ${schema} CASCADE`, base);
+      } finally {
+        rmSync(storage.directory, { recursive: true });
+      }
     },
   };
 }
 
 export async function startApp() {
-  const { directory, env, connect, remove } = await createStorage();
+  const { directory, env, connect, remove } = await createAppStorage();
   const db = connect();
   const files = openDirectory(directory);
   const metrics = createMetrics(db, 'abc1234');
