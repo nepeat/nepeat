@@ -2,15 +2,20 @@
 
     nix develop ./ai_re#pcb -c python -B ai_re/devices/melondock/export.py
 
-Gerbers and drills go into one zip. The parts and position files use JLCPCB's column names. Refuses to
+Gerbers and drills go into one zip. The parts and position files use JLCPCB's column names. JLCPCB asks for
+the centre of each part, but KiCad gives the footprint's origin, which on connectors is pin 1 or the board
+edge. Where the two are more than 1 mm apart, the centre of the solder pads is written instead. Refuses to
 export while DRC reports anything.
 """
 import csv
 import json
+import math
 from pathlib import Path
 import subprocess
 import tempfile
 import zipfile
+
+import review
 
 ROOT = Path(__file__).resolve().parent
 BOARD = ROOT / "melondock.kicad_pcb"
@@ -22,8 +27,16 @@ def kicad(*args):
     subprocess.run(["kicad-cli", *map(str, args)], check=True, stdout=subprocess.DEVNULL)
 
 
+def centre(board, place):
+    x, y = float(place["PosX"]), float(place["PosY"])
+    x1, y1, x2, y2 = board.pads[place["Ref"]]
+    pads = (x1 + x2) / 2, -(y1 + y2) / 2
+    return pads if math.dist(pads, (x, y)) > 1 else (x, y)
+
+
 def main():
     OUT.mkdir(exist_ok=True)
+    board = review.Board()
     with tempfile.TemporaryDirectory() as temp:
         temp = Path(temp)
         kicad("pcb", "drc", "--severity-all", "--schematic-parity", "--refill-zones", "--format", "json", "-o", temp / "drc.json", BOARD)
@@ -46,7 +59,8 @@ def main():
             w = csv.writer(target, lineterminator="\n")
             w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
             for r in places:
-                w.writerow([r["Ref"], f"{float(r['PosX']):.3f}mm", f"{float(r['PosY']):.3f}mm", r["Side"].capitalize(), f"{float(r['Rot']) % 360:g}"])
+                x, y = centre(board, r)
+                w.writerow([r["Ref"], f"{x:.3f}mm", f"{y:.3f}mm", r["Side"].capitalize(), f"{float(r['Rot']) % 360:g}"])
 
     with (ROOT / "parts.csv").open() as source:
         parts = [r for r in csv.DictReader(source) if r["fitted"] == "yes"]

@@ -11593,6 +11593,18 @@
 				)
 			)
 		)
+		(property "LCSC" "C158012"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "07c76dbb-b19e-4a2e-8dcd-5c86e2bc5d5c")
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
 		(path "/90782b40-a39d-5f69-b21a-57c79513af45")
 		(attr through_hole)
 		(duplicate_pad_numbers_are_jumpers no)
@@ -29409,7 +29421,7 @@
 				)
 			)
 		)
-		(property "Note" "Output only. Both sense pins grounded: 150 W."
+		(property "Note" "Not fitted on revision A: if F1 opened, this output would stay live with a dead slot. Needs an interlock first. Both sense pins grounded: 150 W."
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -29434,7 +29446,7 @@
 			)
 		)
 		(path "/22893c3f-7c88-5c48-b5dd-a7226fee86a6")
-		(attr through_hole)
+		(attr through_hole dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.82 -1)
@@ -42811,6 +42823,18 @@
 				)
 			)
 		)
+		(property "Note" "Not fitted on revision A, with J3."
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "c1eaf6e3-28cd-4823-8368-136ad559808a")
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
 		(property "LCSC" "C99552"
 			(at 0 0 0)
 			(layer "F.Fab")
@@ -42824,7 +42848,7 @@
 			)
 		)
 		(path "/438aae2f-8a82-5047-9b7a-8c43b43a5887")
-		(attr smd)
+		(attr smd dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.6 -1.9)
@@ -45515,6 +45539,17 @@
 		(at 100.5 77.4 0)
 		(layer "F.SilkS")
 		(uuid "a62cc141-236d-4c4f-bb60-079401286e44")
+		(effects
+			(font
+				(size 0.9 0.9)
+				(thickness 0.135)
+			)
+		)
+	)
+	(gr_text "NOT FITTED IN REV A"
+		(at 160 14.2 0)
+		(layer "F.SilkS")
+		(uuid "a65139a4-f6b2-4f26-9448-7fe89222861c")
 		(effects
 			(font
 				(size 0.9 0.9)

@@ -17908,7 +17908,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "438aae2f-8a82-5047-9b7a-8c43b43a5887")
 		(property "Reference" "F2"
 			(at 113.76 225.06 0)
@@ -17987,6 +17987,17 @@
 				)
 			)
 		)
+		(property "Note" "Not fitted on revision A, with J3."
+			(at 111.76 226.06 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(property "LCSC" "C99552"
 			(at 111.76 226.06 0)
 			(hide yes)
@@ -18022,7 +18033,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "22893c3f-7c88-5c48-b5dd-a7226fee86a6")
 		(property "Reference" "J3"
 			(at 137.16 217.98 0)
@@ -18101,7 +18112,7 @@
 				)
 			)
 		)
-		(property "Note" "Output only. Both sense pins grounded: 150 W."
+		(property "Note" "Not fitted on revision A: if F1 opened, this output would stay live with a dead slot. Needs an interlock first. Both sense pins grounded: 150 W."
 			(at 144.78 223.52 0)
 			(hide yes)
 			(show_name no)
@@ -24759,6 +24770,17 @@
 			)
 		)
 		(property "Note" "2N3904: base and collector to pin 1, emitter to pin 2."
+			(at 284.48 269.24 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C158012"
 			(at 284.48 269.24 0)
 			(hide yes)
 			(show_name no)
@@ -71339,7 +71361,7 @@
 		)
 		(uuid "aa47d75e-c905-5647-b79e-a446e121c260")
 	)
-	(text "3  12 V outputs (one switch feeds slot and 8-pin together)"
+	(text "3  12 V outputs. J3 and F2 are not fitted: J3 would stay live if F1 opened"
 		(exclude_from_sim no)
 		(at 11.66 209.48 0)
 		(effects

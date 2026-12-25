@@ -103,12 +103,29 @@ def fans():
     row("PWM line current, three fans at 5 mA", "15 mA", "U14 is rated 24 mA")
 
 
+def load():
+    title("12 V load as fitted, without J3 and F2")
+    watts = {"full slot": 75, "loss in U6 at 3 A": 1.1, "always-on 3.3 V at 0.6 A, 85% efficient": 0.6 * 3.3 / 0.85, "six fans at 0.46 W": 6 * 0.46}
+    for name, w in watts.items():
+        row(name, f"{w:.1f} W")
+    amps = sum(watts.values()) / 12
+    row("Total at J2", f"{amps:.1f} A", "first-test limit 7 A")
+    check(amps <= 7, "load is above the first-test limit")
+    # Molex PS-5556-001 rev H2, table 3: 7 to 10 circuits, 18 AWG, 30 C rise. 7 A for brass terminals, 6 A for bronze.
+    row("J2, current shared equally", f"{amps / 4:.1f} A per contact", f"rise {30 * (amps / 4 / 6) ** 2:.0f} C")
+    row("J2, one contact carrying all of it", f"{amps:.1f} A", f"rise {30 * (amps / 7) ** 2:.0f} to {30 * (amps / 6) ** 2:.0f} C; Molex rates 7 A brass, 6 A bronze")
+    keep = float(VALUES["F1"].rstrip("A")) * 0.75 * 0.96
+    row("F1 can carry all day at 80 C", f"{keep:.1f} A", "Littelfuse 451: 25% off for continuous use, 4% for heat; slot needs 6.3 A")
+    row("F1 at 20 A", "opens within 5 s", "between 10 and 20 A it may hold for hours")
+    check(keep > 75 / 12, "F1 too small for the slot")
+
+
 def power():
     title("Losses and contacts")
     for amps in (6.25, 12.5, 20):
         fet = amps ** 2 * 1.11e-3 * 1.7
         row(f"{amps:g} A at 12 V", f"FET {fet:.2f} W each, shunt {amps ** 2 * value('RS1'):.2f} W", "FET at 1.11 mohm x 1.7 for heat")
-    for name, amps, contacts in (("J2 at 20 A", 20, 4), ("J3 at 12.5 A", 12.5, 3)):
+    for name, amps, contacts in (("J2 at 20 A, equal sharing", 20, 4), ("J3 at 12.5 A, not fitted", 12.5, 3)):
         per = amps / contacts
         rises = [30 * (per / rated) ** 2 for rated in (7, 6)]
         row(name, f"{per:.1f} A per contact", f"rise {rises[0]:.0f} to {rises[1]:.0f} C, so {105 - rises[1]:.0f} C air at most (30 C at rated current assumed)")
@@ -116,5 +133,5 @@ def power():
 
 if __name__ == "__main__":
     print("melondock rev A set points, computed from melondock.kicad_sch")
-    for part in (hot_swap, timers, rails, fans, power):
+    for part in (hot_swap, timers, rails, fans, load, power):
         part()

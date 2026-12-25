@@ -19,7 +19,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parent
 RISER_LINK = ROOT.parent / "r640-u2-riser" / "rev-b" / "link.csv"
 SCHEMATIC, BOARD = ROOT / "melondock.kicad_sch", ROOT / "melondock.kicad_pcb"
-DO_NOT_FIT = {"R24", "R25", "F6", "D4", "J4"}
+DO_NOT_FIT = {"R24", "R25", "F6", "D4", "J4", "J3", "F2"}
 
 
 def fail(text):
@@ -116,7 +116,7 @@ def check_netlist(parts, pins):
     check_pins(pins, "U9", "2", "HOST_PERST_N")
     check_pins(pins, "U9", "5", "+3V3_AUX")
 
-    # One switch feeds the slot, the 8-pin output and every converter.
+    # One switch feeds the slot, the 8-pin output and every converter. F1 opening would leave J3 live, so J3 and F2 stay off.
     for ref, pin_in, net_out in (("F1", "1", "+12V_SLOT"), ("F2", "1", "+12V_AUX")):
         check_pins(pins, ref, pin_in, "+12V_SW")
         check_pins(pins, ref, "2", net_out)
@@ -200,7 +200,7 @@ class Board:
             for f in every(z, "filled_polygon"):
                 points = [numbers(p[1:]) for p in every(every(f, "pts")[0], "xy")]
                 self.planes[one(f, "layer")[0], (one(z, "net") or [""])[0]].append(points)
-        self.places, self.areas = {}, {}
+        self.places, self.areas, self.pads = {}, {}, {}
         for f in every(tree, "footprint"):
             ref = next(p[2] for p in every(f, "property") if p[1] == "Reference")
             x, y, *turn = numbers(one(f, "at"))
@@ -221,6 +221,18 @@ class Board:
                     else:
                         corners += [numbers(one(g, "start")), numbers(one(g, "end"))]
             self.places[ref] = (x, y, turn[0] if turn else 0)
+            pads = []
+            for pad in every(f, "pad"):
+                if pad[2] == "np_thru_hole":
+                    continue
+                px, py, *turned = numbers(one(pad, "at"))
+                w, h = numbers(one(pad, "size"))
+                if round(((turned[0] if turned else 0) - self.places[ref][2]) / 90) % 2:
+                    w, h = h, w
+                pads += [spot((px + i * w / 2, py + j * h / 2)) for i in (-1, 1) for j in (-1, 1)]
+            if pads:
+                xs, ys = zip(*pads)
+                self.pads[ref] = (min(xs), min(ys), max(xs), max(ys))
             if corners:
                 xs, ys = zip(*map(spot, corners))
                 self.areas[ref] = (min(xs), min(ys), max(xs), max(ys))
@@ -261,14 +273,15 @@ def check_pairs(board):
         expect(share >= 95, f"{pair} runs off its ground plane")
 
 
-# ---------------------------------------------------------------- space left by the chassis, chassis-interface.md 0.5
+# ---------------------------------------------------------------- space left by the chassis, chassis-interface.md 0.6
 
 HEIGHT = {"J2": 14, "J3": 14, "J4": 14, "J1": 9.8, "J12": 9.45, "J9": 9.8, "C14": 10.5, "C15": 10.5,
           **{r: 17 for r in ("J7", "J8", "J10", "J11")}, "JP1": 8.6, **{f"J2{i}": 16 for i in range(1, 7)}}
 OTHERS = 4.0
-ZONES = [("J2 plug", (118, 23, 146, 44), 0, {"J2", "F2"}), ("12 V wires", (75, 23, 118, 44), 6, set()),
+ZONES = [("J2 plug", (118, 23, 146, 44), 0, {"J2"}), ("12 V wires", (75, 23, 118, 44), 6, set()),
          ("cable loop", (130, 45, 168, 80), 10, {"J1"}), ("grille", (0, 24, 30, 58), 8, set()),
-         ("button and lights", (0, 58, 22, 80), 11, set()), ("front corner", (0, 0, 7, 24), 20, set())]
+         ("button and lights", (0, 58, 22, 80), 11, set()), ("front corner", (0, 0, 7, 24), 20, set()),
+         ("temperature sensor", (0, 14, 13, 25), 18.5, set())]
 
 
 def check_space(board, parts):
@@ -291,7 +304,7 @@ def check_space(board, parts):
                 fail(f"{ref} ({HEIGHT.get(ref, OTHERS)} mm) is in the {name} space, limit {limit} mm")
     tallest = max(HEIGHT.values())
     expect(tallest <= 25, "something is above the 25 mm limit")
-    print(f"space: outline, four connectors, six screws and {len(ZONES)} height limits agree with chassis-interface.md 0.5; tallest {tallest} mm with its plug")
+    print(f"space: outline, four connectors, six screws and {len(ZONES)} height limits agree with chassis-interface.md 0.6; tallest {tallest} mm with its plug")
 
 
 if __name__ == "__main__":
