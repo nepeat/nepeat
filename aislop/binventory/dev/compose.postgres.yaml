@@ -8,6 +8,7 @@ services:
     environment:
       POSTGRES_USER: binventory
       POSTGRES_PASSWORD: preview-only
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
     command: ["-c", "listen_addresses=127.0.0.1", "-c", "port=17432"]
     volumes: ["database:/var/lib/postgresql"]
     healthcheck:
