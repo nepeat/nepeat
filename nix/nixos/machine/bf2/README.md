@@ -8,7 +8,7 @@ See "Tested" and "Untested" below.
 | output | what it is |
 |---|---|
 | `bf2-ram` → `system.build.bfb` | the whole system in RAM, as a BFB pushed over RShim. Does not write the eMMC. |
-| `bf2-ram-gateway` → `system.build.bfb` | `bf2-ram` with [`bf2-gateway`](../../module/bf2-gateway/README.md) on `p0` and `services.imds`. Not booted yet. |
+| `bf2-ram-gateway` → `system.build.bfb` | `bf2-ram` with [`bf2-gateway`](../../module/bf2-gateway/README.md) on `p0` and `services.imds`. Boots on the card. |
 | `bf2` → `system.build.toplevel` | the same system for the eMMC: systemd-boot, 1 GiB ESP, ext4 root (disko). |
 
 Shared config is in `common.nix`, the hardware profile in `../../module/bf2`.

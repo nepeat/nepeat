@@ -4,8 +4,9 @@ Carries the traffic of a BlueField-2's PCIe host (a Mac here) to the card's
 SFP28 ports, falls back to the management port, and picks out the EC2 metadata
 addresses on the way. Off by default.
 
-**Status: the module is tested in a VM only.** Its parts were set up by hand on a
-card and work there with `p0` alone. LACP did not. See "Tested on the card".
+**Status: works on a card with `p0` alone, metadata included.** The fallback with the
+cable pulled is tested in a VM only, and LACP does not work on that card. See
+"Tested on the card".
 
 ```nix
 {
@@ -145,21 +146,25 @@ show that the counters catch both.
 ## Tested on the card
 
 One Dell 0JNDCM, ConnectX firmware 24.51.2014, Linux 7.3.9, a 10G link on `p0` and
-no cable in `p1`. The bridge, filters and interfaces were set up by hand, without
-this module or the `services.imds` server.
+no cable in `p1`.
 
-Works:
+With the `bf2-ram-gateway` image, booted twice with the same result:
 
-- Switchdev mode on both functions and back, with the Mac's interfaces down. The
-  udev rules here name the representors `pf0hpf` and `pf1hpf`.
-- `p0` and `pf0hpf` in one bridge: the Mac gets DHCP and IPv6 from the home router.
-  The ConnectX forwards known unicast itself. 540 MB of downloads did not raise the
+- The card comes up by itself with no failed units. `pf0hpf` is on `br-uplink`, and
+  the card's management address is on `br-mgmt`.
+- The Mac gets DHCP and IPv6 from the home router and reaches the internet.
+- `services.imds` answers the Mac over IPv4 and IPv6, with IMDSv2 tokens.
+- No metadata leak. The Mac was made to send metadata packets to `oob_net0`'s MAC
+  address, across the home switch. None arrived there, while pings to a neighboring
+  address without a `trap` rule did.
+
+With the same bridge and filters set up by hand:
+
+- The ConnectX forwards known unicast itself. 540 MB of downloads did not raise the
   representor's software receive counter, and the Arm cores stayed idle.
-- Both `trap` rules load `in_hw`. Their hardware counters matched the pings the Mac
-  sent, and both metadata addresses answered. Nobody has captured on the home side
-  yet, so step 4 below still applies.
 - Mac to the Arm cores: about 8.5 Gbit/s on one stream with the 8192-entry receive
   ring this module sets. One run with the default 256 entries gave 0.01 Gbit/s.
+- Switchdev mode on both functions and back, with the Mac's interfaces down.
 
 Does not work:
 
@@ -201,6 +206,8 @@ active. It is no substitute for pulling the cable in a fallback test.
 - Enable it with a reboot (`nixos-rebuild boot`), not a live switch.
 
 ### Steps
+
+Steps 2 to 4 are done with `p0`; see above. 1 and 6 need someone at the cable.
 
 1. **Host port without a link.** With no cable in `p0`, can the Mac reach the home
    network over `oob_net0`? On NVIDIA's Ubuntu the card passed nothing between the
