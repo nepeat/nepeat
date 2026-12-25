@@ -130,7 +130,22 @@ async function open(path: string, scenes: { placed: Placed[]; seconds: number }[
 const camerasAsked = () => page.evaluate<number>('camera.asked');
 const camerasLive = () => page.evaluate<number>('camera.live()');
 const tapCamera = () => page.getByRole('button', { name: 'Open camera' }).click();
-const typeFast = (text: string) => page.keyboard.type(text);
+/** Sends keys with exact times, so that a slow test machine cannot make a scanner look like a person. */
+async function scan(text: string, gap = 5) {
+  const keyboard = await page.context().newCDPSession(page);
+  const startedAt = Date.now() - text.length * gap;
+  const sent = [...text].flatMap((character, at) => {
+    const enter = { key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13 };
+    const key = character === '\n' ? enter : { key: character, text: character };
+    const timestamp = (startedAt + at * gap) / 1000;
+    return [
+      keyboard.send('Input.dispatchKeyEvent', { type: 'keyDown', timestamp, ...key }),
+      keyboard.send('Input.dispatchKeyEvent', { type: 'keyUp', timestamp, ...key }),
+    ];
+  });
+  await Promise.all(sent);
+  await keyboard.detach();
+}
 const typeByHand = (text: string) => page.keyboard.type(text, { delay: 90 });
 const parentOf = async (code: string) => (await running.thing(code)).parent;
 
@@ -236,14 +251,14 @@ describe('scanning with the camera', () => {
 describe('scanning with a scanner that types', () => {
   it('needs no selected field and no camera', async () => {
     const { decoderRequests } = await open('/scan');
-    await typeFast(`https://bins.example.com/${bin.code}\n`);
+    await scan(`https://bins.example.com/${bin.code}\n`);
     await page.waitForURL(`${address}/${bin.code}`);
     expect([await camerasAsked(), decoderRequests()]).toEqual([0, []]);
   });
 
   it('removes the AIM code that DataWedge can put in front', async () => {
     await open('/scan');
-    await typeFast(`]Q3https://bins.example.com/${bin.code}\n`);
+    await scan(`]Q3https://bins.example.com/${bin.code}\n`);
     await page.waitForURL(`${address}/${bin.code}`);
   });
 
@@ -254,7 +269,7 @@ describe('scanning with a scanner that types', () => {
     await field.click();
     await typeByHand('cable');
     await page.keyboard.press('ArrowLeft');
-    await typeFast('HOME-0042\n');
+    await scan('HOME-0042\n');
     await expect.poll(() => parentOf(drill.code)).toBe(bin.code);
     expect(await field.inputValue()).toBe('cable');
     expect(await page.evaluate('document.activeElement.selectionStart')).toBe(4);
@@ -267,9 +282,9 @@ describe('scanning with a scanner that types', () => {
     await open(`/stow/${bin.code}`);
     const field = page.getByRole('textbox', { name: 'Type what you are putting in' });
     await field.click();
-    await typeFast('HOME-0042');
+    await scan('HOME-0042');
     await expect.poll(() => parentOf(first.code)).toBe(bin.code);
-    await page.keyboard.type('HOME-0043\n', { delay: 40 });
+    await scan('HOME-0043\n', 40);
     await expect.poll(() => parentOf(second.code)).toBe(bin.code);
     expect(await field.inputValue()).toBe('');
   });
@@ -291,7 +306,7 @@ describe('scanning with a scanner that types', () => {
   it('does not press the button that has the focus', async () => {
     await open('/scan');
     await page.getByRole('button', { name: 'Open camera' }).focus();
-    await typeFast('NOT KNOWN 1\n');
+    await scan('NOT KNOWN 1\n');
     await page.getByText('Nothing has the code NOT KNOWN 1').waitFor();
     expect(await camerasAsked()).toBe(0);
   });
@@ -307,15 +322,15 @@ describe('scanning with a scanner that types', () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       await route.continue();
     });
-    for (const { assetTag } of tools) await typeFast(`${assetTag}\n`);
-    await page.getByRole('button', { name: 'Compare (4 ticked)' }).waitFor();
+    for (const { assetTag } of tools) await scan(`${assetTag}\n`);
+    await expect.poll(() => page.locator('.sticky').innerText(), { timeout: 10_000 }).toBe('Compare (4 ticked)');
   });
 
   it('closes the camera, because the scanner is in use', async () => {
     await open(`/stow/${bin.code}`, [{ placed: [], seconds: 1 }]);
     await tapCamera();
     await expect.poll(camerasLive).toBe(1);
-    await typeFast('SN-5512\n');
+    await scan('SN-5512\n');
     await page.getByText('SN-5512 is new').waitFor();
     expect(await camerasLive()).toBe(0);
   });
