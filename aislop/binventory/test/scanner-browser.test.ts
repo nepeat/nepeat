@@ -1,0 +1,166 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Browser, Page } from 'playwright-core';
+import { build } from 'vite';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { launchChromium } from './browser-app.js';
+import { fakeCamera, openScanner, serveScanApp, visitScanner } from './scan-browser-fixture.js';
+import { typeLikeScanner } from './scanner.js';
+
+const site = mkdtempSync(join(tmpdir(), 'binventory-scanner-'));
+let browser: Browser;
+let app: Awaited<ReturnType<typeof serveScanApp>>;
+let page: Page;
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
+
+beforeAll(async () => {
+  await build({ logLevel: 'error', build: { outDir: site } });
+  browser = await launchChromium([fakeCamera]);
+});
+afterAll(async () => {
+  await browser?.close();
+  rmSync(site, { recursive: true });
+});
+beforeEach(async () => {
+  app = await serveScanApp(site);
+});
+afterEach(async () => {
+  await page?.close();
+  await app?.close();
+});
+
+async function open(path: string) {
+  const opened = await openScanner(browser, app.address, path);
+  page = opened.page;
+  return opened.decoderRequests;
+}
+
+const SCAN_WHEN_PANEL_APPEARS = `
+  new MutationObserver((_, observer) => {
+    if (location.pathname !== '/scan' || !document.querySelector('.camera-open')) return;
+    observer.disconnect();
+    for (const key of [...'EARLY-1', 'Enter']) {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    }
+  }).observe(document.body, { childList: true, subtree: true });`;
+const scan = (text: string, gap?: number) => typeLikeScanner(page, text, gap);
+const typeByHand = (text: string) => page.keyboard.type(text, { delay: 90 });
+const parentOf = async (code: string) => (await app.running.thing(code)).parent;
+
+const camerasAsked = () => page.evaluate<number>('camera.asked');
+
+describe('scanning with a scanner that types', () => {
+  it('needs no selected field and no camera', async () => {
+    const decoderRequests = await open('/scan');
+    await scan(`https://bins.example.com/${app.bin.code}\n`);
+    await page.waitForURL(`${app.address}/${app.bin.code}`);
+    expect([await camerasAsked(), decoderRequests()]).toEqual([0, []]);
+  });
+
+  it('catches a scan from the moment the panel is on the page', async () => {
+    await open('/move');
+    await page.evaluate(SCAN_WHEN_PANEL_APPEARS);
+    await page.getByRole('link', { name: 'Scan' }).click();
+    await page.getByText('Nothing matches “EARLY-1”.').waitFor({ timeout: 5000 });
+  });
+
+  it('removes the AIM code that DataWedge can put in front', async () => {
+    await open('/scan');
+    await scan(`]Q3https://bins.example.com/${app.bin.code}\n`);
+    await page.waitForURL(`${app.address}/${app.bin.code}`);
+  });
+
+  it('keeps a scan out of the field that is selected', async () => {
+    const drill = await app.running.add({ type: 'asset', name: 'Drill', assetTag: 'HOME-0042' });
+    await open(`/stow/${app.bin.code}`);
+    const field = page.getByRole('textbox', { name: 'What are you putting in?' });
+    await field.click();
+    await typeByHand('cable');
+    await page.keyboard.press('ArrowLeft');
+    await scan('HOME-0042\n');
+    await expect.poll(() => parentOf(drill.code)).toBe(app.bin.code);
+    expect(await field.inputValue()).toBe('cable');
+    expect(await page.evaluate('document.activeElement.selectionStart')).toBe(4);
+    expect((await app.running.detail(app.bin.code)).contents.map(({ name }) => name)).toEqual(['Drill']);
+  });
+
+  it('takes a scan without a closing Enter, and a slow one with it', async () => {
+    const first = await app.running.add({ type: 'asset', name: 'Drill', assetTag: 'HOME-0042' });
+    const second = await app.running.add({ type: 'asset', name: 'Saw', assetTag: 'HOME-0043' });
+    await open(`/stow/${app.bin.code}`);
+    const field = page.getByRole('textbox', { name: 'What are you putting in?' });
+    await field.click();
+    await scan('HOME-0042');
+    await expect.poll(() => parentOf(first.code)).toBe(app.bin.code);
+    await scan('HOME-0043\n', 40);
+    await expect.poll(() => parentOf(second.code)).toBe(app.bin.code);
+    expect(await field.inputValue()).toBe('');
+  });
+
+  it('leaves typing by hand alone', async () => {
+    await open(`/stow/${app.bin.code}`);
+    const field = page.getByRole('textbox', { name: 'What are you putting in?' });
+    await field.click();
+    await typeByHand('Tape measure\n');
+    await page.getByText('Nothing matches “Tape measure”.').waitFor();
+    expect(await field.inputValue()).toBe('Tape measure');
+    await page.getByRole('button', { name: 'Add “Tape measure” as new' }).click();
+    await expect
+      .poll(async () => (await app.running.detail(app.bin.code)).contents.map(({ name }) => name))
+      .toEqual(['Tape measure']);
+
+    await visitScanner(page, '/scan');
+    await page.getByRole('textbox', { name: 'Code, name or serial' }).click();
+    await typeByHand(`${app.bin.code}\n`);
+    await page.waitForURL(`${app.address}/${app.bin.code}`);
+  });
+
+  it('does not press the button that has the focus', async () => {
+    await open('/scan');
+    await page.getByRole('button', { name: 'Open camera' }).focus();
+    await scan('NOT KNOWN 1\n');
+    await page.getByText('Nothing matches “NOT KNOWN 1”.').waitFor();
+    expect(await camerasAsked()).toBe(0);
+  });
+
+  it('takes the scan and not the match that has the focus', async () => {
+    const other = await app.running.add({ type: 'bin', name: 'Other tote', parent: app.shelf.code });
+    await open('/move');
+    const field = page.getByRole('textbox', { name: 'Code or name to move' });
+    await field.click();
+    await typeByHand('tote\n');
+    await page.getByText('2 things match “tote”.').waitFor();
+    await page.keyboard.press('ArrowDown');
+    await scan(`${other.code}\n`);
+    await page.getByText('Move something else').waitFor();
+    expect(await page.locator('.moving .tag').innerText()).toBe(other.code);
+    expect(await page.getByRole('textbox', { name: 'Code or name of the new place' }).inputValue()).toBe('');
+  });
+
+  it('loses no scan while the page is still busy with the last one', async () => {
+    const tools = await Promise.all(
+      ['A', 'B', 'C', 'D'].map((name) =>
+        app.running.add({ type: 'asset', name, parent: app.bin.code, assetTag: `HOME-100${name}` }),
+      ),
+    );
+    await open(`/count/${app.bin.code}`);
+    const release = Promise.withResolvers<void>();
+    await page.route('**/api/search*', async (route) => {
+      await release.promise;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      const [first, ...rest] = tools;
+      await Promise.all([
+        page.waitForRequest('**/api/search*', { timeout: 10_000 }),
+        scan(`${first!.assetTag}\n`),
+      ]);
+      for (const { assetTag } of rest) await scan(`${assetTag}\n`);
+    } finally {
+      release.resolve();
+    }
+    await expect.poll(() => page.locator('.sticky').innerText(), { timeout: 10_000 }).toBe('Compare (4 ticked)');
+  });
+});

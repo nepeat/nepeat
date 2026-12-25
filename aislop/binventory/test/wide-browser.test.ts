@@ -65,10 +65,7 @@ afterEach(async () => {
   await running.close();
 });
 
-const open = async (path: string) => {
-  await page.goto(path);
-  await page.waitForLoadState('networkidle');
-};
+const open = (path: string) => page.goto(path);
 const address = () => {
   const { pathname, search } = new URL(page.url());
   return pathname + search;
@@ -81,8 +78,8 @@ describe('the wide layout', () => {
   it('starts above the width of an upright tablet, and keeps a form when the tablet is turned', async () => {
     await page.setViewportSize(UPRIGHT_TABLET);
     await open('/new');
-    expect([await page.locator('.tabs').count(), await page.locator('.side').count()]).toEqual([1, 0]);
     await page.getByLabel('Name').fill('Half finished');
+    expect([await page.locator('.tabs').count(), await page.locator('.side').count()]).toEqual([1, 0]);
     await page.setViewportSize({ width: UPRIGHT_TABLET.height, height: UPRIGHT_TABLET.width });
     await page.locator('.side').waitFor();
     expect(await page.locator('.tabs').count()).toBe(0);
@@ -114,12 +111,14 @@ describe('the wide layout', () => {
   it('opens the address on a label next to the place it belongs to', async () => {
     const [flour] = items as [Thing, Thing, Thing];
     await open(`/${flour.code}`);
+    await page.locator('.pane-tree [aria-current]').waitFor();
     expect([await title(), await page.locator('.pane-list .pane-title').innerText()]).toEqual(['Flour', 'Tote']);
     expect(await page.locator('.pane-tree [aria-current]').innerText()).toContain('Tote');
   });
 
   it('moves through a list with the arrow keys, and back in one step', async () => {
     await open('/list/low');
+    await row(items[0]!).waitFor();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await page.locator('main h1').waitFor();
@@ -138,6 +137,7 @@ describe('a scanner that types, on a wide screen', () => {
     const [flour] = items as [Thing, Thing, Thing];
     for (const path of ['/', '/places', '/list/low', '/history', '/?q=rice', `/${bin.code}`]) {
       await open(path);
+      await page.getByRole('searchbox').waitFor();
       await scan(flour);
       await page.waitForURL(`**/${flour.code}`);
       expect([path, await page.getByRole('searchbox').inputValue()]).toEqual([path, '']);
@@ -147,6 +147,7 @@ describe('a scanner that types, on a wide screen', () => {
   it('starts counting a bin, and then ticks what is in it', async () => {
     const [flour] = items as [Thing, Thing, Thing];
     await open('/count');
+    await page.getByRole('button', { name: 'Open camera' }).waitFor();
     await scan(bin);
     await page.waitForURL(`**/count/${bin.code}`);
     await page.getByRole('checkbox').first().waitFor();
@@ -158,14 +159,20 @@ describe('a scanner that types, on a wide screen', () => {
     await open('/new');
     await page.getByLabel('Name').fill('Draft');
     await page.locator('.form').getByText('Consumable').click();
+    const submissions: string[] = [];
+    page.on('request', (request) => {
+      const { pathname } = new URL(request.url());
+      if (/^\/api\/(scan|search)$/.test(pathname) || request.method() === 'POST') submissions.push(pathname);
+    });
     await scan(bin);
-    await page.waitForTimeout(500);
     expect(address()).toBe('/new');
     expect(await page.getByLabel('Name').inputValue()).toBe('Draft');
+    expect(submissions).toEqual([]);
   });
 
   it('leaves "/" to jump to the search when it is pressed alone', async () => {
     await open('/new');
+    await page.getByLabel('Name').waitFor();
     await page.keyboard.press('/');
     await page.keyboard.type('rice', { delay: 90 });
     await page.waitForURL('**/?q=rice');
