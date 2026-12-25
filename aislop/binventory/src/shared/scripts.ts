@@ -14,6 +14,9 @@ export interface Script {
 
 export type Trial = { findings: LabelFinding[] } | { problem: string; line?: number };
 
+/** A script that was written for a confirmed label and is not saved yet. */
+export type ScriptProposal = Pick<Script, 'name' | 'source' | 'sample'> & { findings: LabelFinding[] };
+
 export const MAX_SCRIPTS = 20;
 
 const source = z.string().max(10_000).refine((text) => text.trim() !== '', 'Write a script first');
@@ -38,6 +41,9 @@ export const readSample = (sample: string): ScriptCode[] =>
     .split(/\r?\n/)
     .filter((line) => line.trim())
     .map((line) => ({ text: line.replace(FORMAT, ''), format: FORMAT.exec(line)?.[1] ?? '' }));
+
+export const writeSample = (codes: ScriptCode[]): string =>
+  codes.map(({ text, format }) => (FORMAT.test(`${format}: `) ? `${format}: ${text}` : text)).join('\n');
 
 export const FIELD_NAMES: Record<LabelFinding['field'], string> = {
   serialNumber: 'Serial number',
