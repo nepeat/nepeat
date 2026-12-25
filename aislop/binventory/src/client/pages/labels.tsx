@@ -1,10 +1,10 @@
-import { encode } from 'uqr';
+import { encodeLabel, layOut, SMALLEST_MODULE_MM } from '../../shared/label.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { Finder } from '../finder.js';
 import { useAction, useLoad, useSaved } from '../hooks.js';
 import { navigate } from '../router.js';
-import { Choice, Field, Problem, Section, useTitle } from '../ui.js';
+import { Choice, Field, isPlace, Notice, Problem, Section, useTitle } from '../ui.js';
 
 const SIZES = [
   [62, 29],
@@ -19,25 +19,27 @@ const LARGEST = 200;
 
 const DEFAULTS = { width: 62, height: 29, paper: 'roll' as 'roll' | 'sheet' };
 
-function QrCode({ text }: { text: string }) {
-  const { data, size } = encode(text, { ecc: 'M', border: 2 });
+const encodeThing = (thing: Thing, publicUrl: string, codeSize: number) =>
+  encodeLabel(`${publicUrl}/${thing.code}`, codeSize, isPlace(thing));
+
+function QrCode({ data, size, label }: { data: boolean[][]; size: number; label: string }) {
   const path = data.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ''))).join('');
   return (
-    <svg class="qr" viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges" role="img" aria-label={text}>
+    <svg class="qr" viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges" role="img" aria-label={label}>
       <path d={path} />
     </svg>
   );
 }
 
 function Label({ thing, publicUrl, width, height }: { thing: Thing; publicUrl: string; width: number; height: number }) {
-  const tall = width < height * 1.3;
-  const unit = tall ? Math.min(width / 1.3, height / 2) : Math.min(height, width / 2);
+  const { tall, unit, codeSize } = layOut(width, height);
+  const { data, size } = encodeThing(thing, publicUrl, codeSize);
   return (
     <div
       class={`label ${tall ? 'label-tall' : ''}`}
-      style={{ width: `${width}mm`, height: `${height}mm`, '--unit': `${unit}mm` }}
+      style={{ width: `${width}mm`, height: `${height}mm`, '--unit': `${unit}mm`, '--code': `${codeSize}mm` }}
     >
-      <QrCode text={`${publicUrl}/${thing.code}`} />
+      <QrCode data={data} size={size} label={thing.code} />
       <div>
         <strong>{thing.code}</strong>
         <span>{thing.name}</span>
@@ -59,6 +61,11 @@ export function LabelsPage({ codes }: { codes: string | null }) {
   const { error: actionError, run } = useAction();
   const { width, height, paper } = settings;
   const usable = [width, height].every((side) => side >= SMALLEST && side <= LARGEST);
+  const { codeSize } = layOut(width, height);
+  const isTiny =
+    usable &&
+    session &&
+    things?.some((thing) => encodeThing(thing, session.publicUrl, codeSize).moduleSize < SMALLEST_MODULE_MM);
 
   const choose = (next: string[]) =>
     navigate(next.length > 0 ? `/labels?codes=${[...new Set(next)].join(',')}` : '/labels', { replace: true });
@@ -129,6 +136,7 @@ export function LabelsPage({ codes }: { codes: string | null }) {
           />
         </Section>
         {!usable && <Problem text={`Each side must be ${SMALLEST} to ${LARGEST} mm.`} />}
+        {isTiny && <Notice tone="warn">At this size the QR code may be too small to scan. Use a larger label.</Notice>}
         {wanted.length === 0 && <p class="empty">Choose what to label.</p>}
       </div>
 

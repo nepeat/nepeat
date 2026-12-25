@@ -141,7 +141,10 @@ backup was made stays deleted.
 ## Labels and scanning
 
 **Print labels** makes QR labels in any size through the browser's print dialog.
-A label holds the address and the code. If the address changes later, the app's
+Bins and locations use the strongest QR error correction. In tests a label still
+read with 15% of its QR code covered, but not with damage to one of its three
+corner squares. The short code is printed next to it for that case. A label holds
+the address and the code. If the address changes later, the app's
 own scanner still reads old labels, because it looks only at the code. The
 phone's normal camera app follows the old address.
 
