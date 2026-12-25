@@ -3,6 +3,7 @@ import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import './styles.css';
 import { render } from 'preact';
+import { isListOnly, viewOf } from '../shared/addresses.js';
 import { normalizeCode } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
 import { Icon, type IconName } from './icons.js';
@@ -19,11 +20,14 @@ import { ScanPage } from './pages/scan.js';
 import { StowPage, StowStartPage } from './pages/stow.js';
 import { ThingPage } from './pages/thing.js';
 import { useUrl } from './router.js';
+import { Desk, DeskEnd, layoutOf } from './wide/desk.js';
+import { useWide } from './wide/use-wide.js';
 
-function Page({ url }: { url: URL }) {
+function Page({ url, showInside }: { url: URL; showInside: boolean }) {
   const [first = '', second = ''] = url.pathname.split('/').filter(Boolean);
   const code = normalizeCode(first);
-  if (code) return second === 'edit' ? <EditPage key={code} code={code} /> : <ThingPage key={code} code={code} />;
+  if (code && second === 'edit') return <EditPage key={code} code={code} />;
+  if (code) return <ThingPage key={code} code={code} showInside={showInside} />;
 
   const target = normalizeCode(second);
   switch (first) {
@@ -72,19 +76,27 @@ const TABS: readonly (readonly [string, IconName, string])[] = [
 
 function App() {
   const url = useUrl();
+  const isWide = useWide();
+  const view = viewOf(url);
+  const isShownBeside = isWide && view.name === 'place' && view.place === view.opened;
   const isCurrent = (path: string) => (path === '/' ? url.pathname === '/' : url.pathname.startsWith(path));
   return (
-    <>
-      <Page url={url} />
-      <nav class="tabs" aria-label="Main">
-        {TABS.map(([path, icon, label]) => (
-          <a key={path} href={path} aria-current={isCurrent(path) ? 'page' : undefined}>
-            <Icon name={icon} />
-            {label}
-          </a>
-        ))}
-      </nav>
-    </>
+    <div class={isWide ? layoutOf(view) : undefined}>
+      {isWide && <Desk key="desk" url={url} />}
+      {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} />}
+      {isWide ? (
+        <DeskEnd key="end" url={url} />
+      ) : (
+        <nav key="tabs" class="tabs" aria-label="Main">
+          {TABS.map(([path, icon, label]) => (
+            <a key={path} href={path} aria-current={isCurrent(path) ? 'page' : undefined}>
+              <Icon name={icon} />
+              {label}
+            </a>
+          ))}
+        </nav>
+      )}
+    </div>
   );
 }
 

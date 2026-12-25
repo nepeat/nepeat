@@ -9,7 +9,7 @@ import { navigate } from '../router.js';
 import { Problem, ThingList, useTitle } from '../ui.js';
 import { LIST_TITLES } from './list.js';
 
-const ORDER: List[] = ['missing', 'low', 'in_use', 'unplaced', 'for_sale', 'gone'];
+export const LIST_ORDER: List[] = ['missing', 'low', 'in_use', 'unplaced', 'for_sale', 'gone'];
 
 export function HomePage({ query }: { query: string }) {
   useTitle('Find');
@@ -91,7 +91,7 @@ function Overview() {
       )}
       {data && (
         <ul class="lists">
-          {ORDER.filter((list) => data.lists[list] > 0).map((list) => (
+          {LIST_ORDER.filter((list) => data.lists[list] > 0).map((list) => (
             <li key={list}>
               <a href={`/list/${list}`}>
                 <span>{LIST_TITLES[list]}</span>

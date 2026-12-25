@@ -20,6 +20,8 @@ import type {
   ThingDetail,
 } from '../shared/types.js';
 
+export const SAVED = 'binventory:saved';
+
 async function call<T>(method: string, path: string, body?: BodyInit, contentType?: string): Promise<T> {
   let response: Response;
   try {
@@ -35,6 +37,7 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
     location.reload();
     return new Promise<never>(() => undefined);
   }
+  if (response.ok && method !== 'GET') dispatchEvent(new Event(SAVED));
   if (response.status === 204) return undefined as T;
   const json = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!response.ok || !json) throw new Error(json?.error ?? 'The server did not answer as expected.');
