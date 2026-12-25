@@ -7,6 +7,7 @@ import { ago, describeType, formatDate, formatPrice, parsePrice, STATE_NAMES, to
 import { useAction, useLoad } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { shrinkPhoto } from '../photos.js';
+import { ScriptOffer } from '../script-offer.js';
 import { Badges, Choice, Field, History, isPlace, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
@@ -45,6 +46,7 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
       <Sighting thing={thing} />
       {thing.description && <p class="description">{thing.description}</p>}
       <Problem text={error} />
+      <ScriptOffer thing={code} />
 
       <div class="buttons">
         {thing.state === 'in_use' && thing.parent && (

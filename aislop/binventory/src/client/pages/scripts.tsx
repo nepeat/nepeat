@@ -1,8 +1,9 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { FIELD_NAMES, type ScriptInput, type Trial } from '../../shared/scripts.js';
 import type { LabelField } from '../../shared/labels.js';
 import { api } from '../api.js';
 import { useAction, useLoad } from '../hooks.js';
+import { forgetLabel, proposalFor } from '../label-follow-up.js';
 import { navigate } from '../router.js';
 import type { Mistake } from '../script-check.js';
 import { Field, Notice, Problem, Section, useTitle } from '../ui.js';
@@ -56,15 +57,20 @@ export function ScriptsPage() {
   );
 }
 
-export function ScriptPage({ id }: { id: number | null }) {
+/** With a thing, shows the script that Claude wrote for its label. */
+export function ScriptPage({ id, thing }: { id: number | null; thing: string | null }) {
+  const proposal = proposalFor(thing);
   const { data, error } = useLoad(async () => {
-    const [script, { ScriptEditor }] = await Promise.all([id ? api.script(id) : EXAMPLE, import('../script-editor.js')]);
+    const [script, { ScriptEditor }] = await Promise.all([
+      id ? api.script(id) : { ...EXAMPLE, ...proposal },
+      import('../script-editor.js'),
+    ]);
     return { ...script, ScriptEditor };
   }, [id]);
   useTitle(id ? `Script ${data?.name ?? ''}` : 'New script');
   if (!data) return <main>{error && <Problem text={error} />}</main>;
   const { ScriptEditor, ...initial } = data;
-  return <Editor id={id} initial={initial} ScriptEditor={ScriptEditor} />;
+  return <Editor id={id} initial={initial} writtenFor={proposal ? thing : null} ScriptEditor={ScriptEditor} />;
 }
 
 function TrialResult({ trial }: { trial: Trial }) {
@@ -123,10 +129,11 @@ const Reference = () => (
 interface EditorProps {
   id: number | null;
   initial: Required<ScriptInput>;
+  writtenFor: string | null;
   ScriptEditor: typeof import('../script-editor.js').ScriptEditor;
 }
 
-function Editor({ id, initial, ScriptEditor }: EditorProps) {
+function Editor({ id, initial, writtenFor, ScriptEditor }: EditorProps) {
   const [{ name, source, sample, enabled }, setDraft] = useState(initial);
   const [trial, setTrial] = useState<Trial>();
   const [mistakes, setMistakes] = useState<Mistake[]>([]);
@@ -138,11 +145,17 @@ function Editor({ id, initial, ScriptEditor }: EditorProps) {
     setTrial(undefined);
   };
 
+  const test = () => run(async () => setTrial(await api.tryScript({ source, sample })));
+  useEffect(() => {
+    if (writtenFor) void test();
+  }, []);
+
   const save = () =>
     run(async () => {
       if (id) await api.updateScript(id, draft);
       else await api.createScript(draft);
-      navigate('/scripts', { replace: true });
+      if (writtenFor) forgetLabel();
+      navigate(writtenFor ? `/${writtenFor}` : '/scripts', { replace: true });
     });
   const remove = () => {
     if (!id || !confirm(`Delete the script ${initial.name}?`)) return;
@@ -155,6 +168,12 @@ function Editor({ id, initial, ScriptEditor }: EditorProps) {
   return (
     <main>
       <h1>{id ? initial.name : 'New script'}</h1>
+      {writtenFor && (
+        <Notice tone="warn">
+          <p>Claude wrote this script and it is not saved yet. Check what it finds, change what you like, then save it.</p>
+          <a href={`/${writtenFor}`}>Back without saving</a>
+        </Notice>
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -203,7 +222,7 @@ function Editor({ id, initial, ScriptEditor }: EditorProps) {
           type="button"
           class="wide"
           disabled={busy}
-          onClick={() => run(async () => setTrial(await api.tryScript({ source, sample })))}
+          onClick={test}
         >
           Try it
         </button>

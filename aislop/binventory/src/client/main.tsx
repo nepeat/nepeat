@@ -52,7 +52,7 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
     case 'labels':
       return <LabelsPage codes={url.searchParams.get('codes')} />;
     case 'scripts':
-      return second ? <ScriptPage key={second} id={Number(second) || null} /> : <ScriptsPage />;
+      return second ? <ScriptPage key={url.pathname + url.search} id={Number(second) || null} thing={url.searchParams.get('for')} /> : <ScriptsPage />;
     case 'history':
       return <HistoryPage />;
     case 'types':

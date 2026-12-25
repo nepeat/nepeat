@@ -18,6 +18,7 @@ import { ClaudeError, type Claude, type ClaudeFailure, type ClaudeReading } from
 import { fail, type AppEnv } from './context.js';
 import { stripJpeg } from './jpeg.js';
 import { joinFindings, labelReaders, runReaders } from './label-readers.js';
+import { limitCalls } from './limit-calls.js';
 import type { Metrics } from './metrics.js';
 import { findByPartNumbers } from './products.js';
 import type { ScriptRunner } from './script-runner.js';
@@ -26,7 +27,6 @@ import type { Database } from './storage.js';
 
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const LONGEST_SIDE = 2576;
-const HOUR = 60 * 60 * 1000;
 export const CALLS_PER_HOUR = 60;
 
 const ANSWERS: Record<ClaudeFailure, [ContentfulStatusCode, string]> = {
@@ -77,24 +77,6 @@ async function readPhotos(form: FormData): Promise<Buffer[]> {
   return photos;
 }
 
-function limitCalls() {
-  const recent = new Map<number, number[]>();
-  const waiting = new Set<number>();
-  return async <T>(userId: number, work: () => Promise<T>): Promise<T> => {
-    const now = Date.now();
-    const calls = (recent.get(userId) ?? []).filter((at) => at > now - HOUR);
-    if (waiting.has(userId)) throw fail(429, 'Your last photo is still being read');
-    if (calls.length >= CALLS_PER_HOUR) throw fail(429, `Photos can be read ${CALLS_PER_HOUR} times an hour. Try again later.`);
-    recent.set(userId, [...calls, now]);
-    waiting.add(userId);
-    try {
-      return await work();
-    } finally {
-      waiting.delete(userId);
-    }
-  };
-}
-
 /** Compares what Claude read with the barcodes, which are right when the two differ by a lookalike. */
 function checkClaude({ findings }: ClaudeReading, codes: LabelCode[]): SourcedFinding[] {
   const sources = [{ id: 'claude', name: 'Claude' }];
@@ -131,7 +113,11 @@ export function labelRoutes({ db, runner, claude, metrics }: LabelOptions): Hono
   const app = new Hono<AppEnv>();
   app.get('/', (c) => c.json<PhotoService>({ host: claude?.host ?? null }));
 
-  const limited = limitCalls();
+  const limited = limitCalls({
+    perHour: CALLS_PER_HOUR,
+    busy: 'Your last photo is still being read',
+    tooMany: `Photos can be read ${CALLS_PER_HOUR} times an hour. Try again later.`,
+  });
   const tooLarge = () => {
     throw fail(413, 'Those photos are too large');
   };

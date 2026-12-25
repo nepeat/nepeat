@@ -1,16 +1,17 @@
 import type { AddressInfo } from 'node:net';
 import { serve, type ServerType } from '@hono/node-server';
 import { chromium } from 'playwright-core';
+import type { AppOptions } from '../src/server/app.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { startApp } from './helpers.js';
 
 export const launchChromium = (args: string[] = []) =>
   chromium.launch({ args }).catch(() => chromium.launch({ args, channel: 'chrome' }));
 
-export async function serveBrowserApp(site: string) {
+export async function serveBrowserApp(site: string, options: Partial<AppOptions> = {}) {
   const running = await startApp();
   try {
-    const app = running.open({ site });
+    const app = running.open({ site, ...options });
     const cookie = sessionCookie(await createSession(running.db, running.loginId));
     const server = await new Promise<ServerType>((resolve) => {
       const started = serve({

@@ -1,6 +1,8 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { createScriptRunner } from '../src/server/script-runner.js';
-import { canBeScripted, writeScript, type ConfirmedValue, type Question } from '../src/server/script-writer.js';
+import type { ClaudeTask } from '../src/server/claude.js';
+import { valuesForScript, wouldHelp, writeScript, type ConfirmedValue } from '../src/server/script-writer.js';
+import type { LabelReader } from '../src/shared/labels.js';
 import { readSample } from '../src/shared/scripts.js';
 
 const runner = createScriptRunner();
@@ -22,9 +24,9 @@ return { vendor: 'Example', partNumber: read(/^P (.+)$/) ?? null, serialNumber: 
 const GOOD = program('read(/^S (EX\\d+)$/)');
 
 const write = async (sources: unknown[], codes = CODES, confirmed = CONFIRMED) => {
-  const questions: Question[] = [];
-  const ask = async (question: Question) => {
-    const source = sources[questions.push(question) - 1];
+  const questions: string[] = [];
+  const ask = async ({ content }: ClaudeTask) => {
+    const source = sources[questions.push(JSON.stringify(content)) - 1];
     return typeof source === 'string' ? { name: 'Example label', source } : source;
   };
   return { proposal: await writeScript(ask, runner, codes, confirmed), questions };
@@ -34,7 +36,6 @@ describe('a script written for a confirmed label', () => {
   it('is offered with its result and the barcodes', async () => {
     const { proposal, questions } = await write([GOOD]);
     expect(proposal).toMatchObject({ name: 'Example label', source: GOOD });
-    expect(proposal!.findings).toHaveLength(3);
     expect(readSample(proposal!.sample)).toEqual(CODES);
     expect(questions).toHaveLength(1);
   });
@@ -43,13 +44,14 @@ describe('a script written for a confirmed label', () => {
     ['returns something else', program('"EX1"'), 'for this label it returned'],
     ['contains the serial number', program('"EX7700123"'), 'belongs to this unit only'],
     ['fits only this unit', program('read(/^S (EX77\\d+)$/)'), 'for another unit'],
+    ['cannot stand another barcode', `if (codes.length !== 2) return null;\n${GOOD}`, 'for another unit'],
     ['takes every label for its own', program('read(/^S (EX\\d+)$/)', ''), 'a different kind of label'],
     ['fails', 'return nope', 'it failed: ReferenceError'],
     ['never ends', 'while (true) {}', 'longer than 100 ms'],
   ])('is tried once more when it %s', async (_, bad, reason) => {
     const { proposal, questions } = await write([bad, GOOD]);
     expect(proposal?.source).toBe(GOOD);
-    expect(questions[1]!.text).toContain(reason);
+    expect(questions[1]).toContain(reason);
     expect((await write([bad, bad, GOOD])).proposal).toBeNull();
   });
 
@@ -73,7 +75,39 @@ describe('a label that no script could read', () => {
   it('is not sent to the model', async () => {
     const printed: ConfirmedValue[] = [{ field: 'serialNumber', value: 'PRINTED-ONLY' }];
     expect(await write([GOOD], CODES, printed)).toEqual({ proposal: null, questions: [] });
-    expect(canBeScripted(CODES, [{ field: 'vendor', value: 'Example' }])).toBe(false);
-    expect(canBeScripted(CODES, [{ field: 'serialNumber', value: 'ex-7700-123' }])).toBe(true);
+    expect(valuesForScript(CODES, [{ field: 'vendor', value: 'Example' }])).toEqual([]);
+    expect(valuesForScript(CODES, [{ field: 'serialNumber', value: 'EX-7700-123' }])).toHaveLength(1);
+  });
+
+  it('never teaches a script the name of one product', () => {
+    const named: ConfirmedValue[] = [...CONFIRMED, { field: 'name', value: 'Cable' }, { field: 'model', value: 'C-1' }];
+    expect(valuesForScript(CODES, named)).toEqual(CONFIRMED);
+  });
+});
+
+describe('a number that is printed in several forms', () => {
+  it('changes in all of them, but not in the part number inside it', async () => {
+    const codes = ['XX0ABCDE1234541P0A1B', 'XX-0ABCDE-12345-41P-0A1B'].map((text) => ({ text, format: 'Code128' }));
+    const confirmed: ConfirmedValue[] = [
+      { field: 'serialNumber', value: 'XX0ABCDE1234541P0A1B' },
+      { field: 'partNumber', value: '0ABCDE' },
+    ];
+    const source = `const dashed = codes.find(({ text }) => /^XX-\\w{6}-\\w{5}-\\w{3}-\\w{4}$/.test(text));
+return dashed ? { serialNumber: dashed.text.replaceAll('-', ''), partNumber: dashed.text.slice(3, 9) } : null;`;
+    expect((await write([source], codes, confirmed)).proposal?.source).toBe(source);
+  });
+});
+
+describe('a script would help', () => {
+  const reader = (...found: ConfirmedValue[]): LabelReader => ({
+    id: 'test',
+    name: 'Test',
+    read: async () => found.map((value) => ({ ...value, codes: [] })),
+  });
+
+  it('only when the readers miss a confirmed value', async () => {
+    expect(await wouldHelp([], CODES, CONFIRMED)).toBe(true);
+    expect(await wouldHelp([reader(...CONFIRMED.slice(0, 2))], CODES, CONFIRMED)).toBe(true);
+    expect(await wouldHelp([reader(...CONFIRMED)], CODES, [...CONFIRMED, { field: 'name', value: 'Cable' }])).toBe(false);
   });
 });

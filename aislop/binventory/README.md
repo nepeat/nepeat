@@ -318,6 +318,19 @@ The editor underlines syntax errors and wrong return fields while someone types.
 The scripts that are switched on run before the built-in rules, in `labelReaders` in
 `src/server/label-readers.ts`.
 
+### Scripts written by Claude
+
+When Claude had to read a label and a script could do it next time, the page of the
+new thing offers to have Claude write one. Claude gets the barcodes and the
+confirmed values, without the photos. The script opens in the editor and is saved
+only if the person saves it.
+
+A script is offered only if it returns exactly the confirmed values, does the same
+for a made-up second unit with other numbers, and returns nothing for other kinds of
+labels. Claude gets a second try. The checks are in `src/server/script-writer.ts`.
+The name of the product is left out, because another product can have the same kind
+of label. Each person can ask for 20 scripts an hour.
+
 ## Backups
 
 The commands here cover only SQLite. With `DATABASE_URL` set they do nothing and
