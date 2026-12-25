@@ -17,7 +17,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: binventory-${{ github.event_name }}-${{ github.ref }}
+  group: binventory-bench-${{ github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
