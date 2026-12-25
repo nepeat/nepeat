@@ -166,6 +166,8 @@
         bf2-ram = mkNixos "bf2-ram" [ ./nixos/machine/bf2/ram.nix ];
         # bf2-ram with bf2-gateway and imds enabled.
         bf2-ram-gateway = mkNixos "bf2-ram-gateway" [ ./nixos/machine/bf2/ram-gateway.nix ];
+        # bf2-ram with NVIDIA DOCA; build it as ram-doca.nix says.
+        bf2-ram-doca = mkNixos "bf2-ram-doca" [ ./nixos/machine/bf2/ram-doca.nix ];
       };
 
     # home-manager
