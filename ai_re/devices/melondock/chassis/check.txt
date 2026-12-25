@@ -1,44 +1,38 @@
-board-interface.json 1.0, 2026-12-25
+board-interface.json 2.0-draft, 2026-12-25
 
 == outside size, limits from spec.md A12 and A13
-ok    case 266.0 wide, 249.0 deep; the card's bracket tab reaches 7.4 further forward
+ok    case 191.0 wide, 249.0 deep; the card's bracket tab reaches 7.4 further forward, the USB-C cable's support 38
 ok    39.5 high outside the fan strip, screw heads flush, 1.0 of feet included
 ok    41.0 high at the fans, 0.4 clear of the shelf
 
 == printing, limit 250 mm including brim
-ok    tray_card: 240.0 x 190.4 x 36.4 mm on the bed, 119 cm3
-ok    tray_card: one closed solid, walls 1.10 mm at the 1st percentile
-ok    tray_tb: 240.0 x 75.4 x 36.4 mm on the bed, 72 cm3
-ok    tray_tb: one closed solid, walls 2.00 mm at the 1st percentile
-ok    front_panel: 208.4 x 215.3 x 20.0 mm on the bed, 25 cm3
-ok    front_panel: one closed solid, walls 1.30 mm at the 1st percentile
-ok    rear_panel: 215.7 x 216.4 x 40.2 mm on the bed, 31 cm3
-ok    rear_panel: one closed solid, walls 1.38 mm at the 1st percentile
-ok    lid_card: 239.8 x 190.4 x 36.4 mm on the bed, 105 cm3
-ok    lid_card: one closed solid, walls 1.60 mm at the 1st percentile
-ok    lid_tb: 237.2 x 75.4 x 4.2 mm on the bed, 36 cm3
-ok    lid_tb: one closed solid, walls 2.00 mm at the 1st percentile
+ok    tray: 240.0 x 191.0 x 36.4 mm on the bed, 133 cm3
+ok    tray: one closed solid, walls 1.30 mm at the 1st percentile
+ok    front_panel: 38.5 x 191.0 x 20.0 mm on the bed, 16 cm3
+ok    front_panel: one closed solid, walls 1.40 mm at the 1st percentile
+ok    rear_panel: 40.6 x 191.0 x 40.2 mm on the bed, 22 cm3
+ok    rear_panel: one closed solid, walls 1.24 mm at the 1st percentile
+ok    lid: 239.8 x 191.0 x 36.4 mm on the bed, 106 cm3
+ok    lid: one closed solid, walls 1.60 mm at the 1st percentile
 ok    fan_plate: 40.0 x 123.2 x 2.4 mm on the bed, 3 cm3
 ok    fan_plate: one closed solid, walls 0.85 mm at the 1st percentile
 ok    socket_clamp: 12.0 x 30.5 x 4.0 mm on the bed, 1 cm3
 ok    socket_clamp: one closed solid, walls 0.90 mm at the 1st percentile
-ok    usb_rest: 26.0 x 34.0 x 8.4 mm on the bed, 2 cm3
-ok    usb_rest: one closed solid, walls 1.20 mm at the 1st percentile
-plastic: 394 cm3, 465 g of PC FR at full density
-ok    board from melondock-board.step: 573 bodies, outline as in board-interface.json, 2.80 below and 11.4 above
+ok    usb_support: 38.0 x 35.2 x 9.5 mm on the bed, 4 cm3
+ok    usb_support: one closed solid, walls 1.10 mm at the 1st percentile
+plastic: 285 cm3, 337 g of PC FR at full density
 
 == screws, nuts and inserts
-ok    29 inserts sit in their holes
+ok    26 inserts sit in their holes
 ok    every screw holds at least 2.9 of its insert
 ok    1.2 of plastic round at least 80% of every insert
 
 == collisions with everything in place
-ok    without the card: 114 bodies clear, screws and nuts included
-ok    fan leads and panel wires against everything else: 17 clear
+ok    without the card: 112 bodies clear, screws and nuts included
+ok    fan leads and panel wires against everything else: 14 clear
 ok    fan leads and panel wires against each other: clear
-ok    every part of the real board: clear of 98 other bodies
-ok    BF2 25G as scaled from the photo: clear; pressed by 98 of the socket's contacts
-ok    any one-slot card within the CEM limits: clear; pressed by 164 of the socket's contacts
+ok    BF2 25G as scaled from the photo: clear
+ok    any one-slot card within the CEM limits: clear
 ok    the space chassis-interface.md gives the board: nothing else is in it
 
 == the card, with only its lid off
@@ -46,33 +40,33 @@ ok    BF2 25G as scaled from the photo: slides 10 from the socket, then lifts ou
 ok    BF2 25G as scaled from the photo: the lid lowers over the seated card
 ok    any one-slot card within the CEM limits: slides 10 from the socket, then lifts out past the cables and fans
 ok    any one-slot card within the CEM limits: the lid lowers over the seated card
-ok    a card's own 8-pin plug fits when the inner fan row is left out
 
 == service
-ok    inner fans: lift out with the card's lid off
-ok    rear panel with the outer fans: comes off backwards, both lids and the 12 V socket stay
+ok    inner fans: lift out with the lid off
+ok    rear panel with the outer fans: comes off backwards, the lid and the 12 V socket stay
 ok    12 V lead: plug and latch clear the rear panel, unplugs with the case closed
 
 == assembly order
 ok    our board: lowers into its tray
-ok    Thunderbolt enclosure: lowers into its tray
-ok    front panel with button and lights: goes on from the front after both
+ok    front panel with button and lights: goes on from the front after the board
+ok    front panel: a 6.4 thick screwdriver reaches the screws of its lugs from above
 ok    12 V socket: lowers into its cradle
 ok    rear panel: goes on after the 12 V socket
-ok    Thunderbolt lid: front tongue goes into the front panel, then the back swings down
 
 == cables
-ok    round OCuLink cable, 6.5 thick: 479 mm with both plugs, tightest bend 30, limit 30
-ok    fan leads: 153 to 176 mm as drawn for the four with their own 200; fans 3 and 6 drawn with all of their 500, coil and connectors included
-ok    fan leads: tightest bend 5.2
-ok    button, light and sensor wires: up to 84 mm as drawn, 150 planned
+ok    USB-C: a plug housing of 14.0 x 8.5 x 32 and an ordinary one of 12.3 x 6.5 x 27 clear the front and the support
+ok    USB-C: the plug pulls straight out of the case
+USB-C: receptacle's face 7.4 behind the outside of the front panel; the groove holds a 4.7 thick cable 0.7 below the middle of the plug and a 6.0 thick one 0.2 above it
+ok    fan leads: 120 to 170 mm as drawn, of their own 200
+ok    fan leads: tightest bend 5.0
+ok    button, light and sensor wires: up to 90 mm as drawn, 150 planned
 ok    12 V extension: 153 to 167 mm of wire between the connectors as drawn
 
 == openings, mm2
 at the gate, x 130, foam in place: 80 of slots over the port cages, 318 between and under the heatsink's blocks, 18 of other gaps
-holes to our board, less the board's edge: 153
+holes to our board, less the board's edge: 206
 plenum in front of the fins: 3211; beside the card's tail 3533
-front: over the bracket 543, grille 734, bracket's own vents 224, sum 1502; below the enclosure 103, above it 63
+front: over the bracket 543, grille 513, bracket's own vents 224, sum 1281
 rear intake, three guards: 2303
 
 0 failures

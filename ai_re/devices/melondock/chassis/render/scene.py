@@ -223,7 +223,7 @@ for shot in args.shots.split(","):
         show(all_whole(("rack",)))
         look(-28, 27, 75, focus=[o for k, g in whole.items() if k not in AWAY for o in g])
     elif shot == "open":
-        show(all_whole((*AWAY, "lid_card", "lid_tb", "tape")))
+        show(all_whole((*AWAY, "lid", "tape")))
         look(155, 48, 75)
     elif shot == "board":
         show(set(whole["board"]))
@@ -242,9 +242,9 @@ for shot in args.shots.split(","):
             arrow([(38, y, z + 4), (20, y, z + 6), (-14, y, z + 8)], "warm", 1.5)
         arrow([(40, 14, z), (26, -8, z), (12, -32, z), (-14, -40, z)], "warm", 1.5)
     elif shot == "exploded":
-        moves = {"lid_card": (0, 20, 215), "tape": (0, 0, 225), "lid_tb": (0, -75, 150), "card": (0, 25, 118), "foam": (0, 0, 150), "front_panel": (-90, 0, 0), "usb_rest": (-125, 0, 0),
-                 "rear_panel": (150, 0, 0), "fans_outer": (95, 0, 0), "fan_plate": (20, 25, 75), "fans_inner": (48, 25, 75), "enclosure": (0, -75, 62),
-                 "board": (0, 0, 40), "wiring": (0, 0, 75), "socket_clamp": (0, 0, 110), "tray_tb": (0, -75, 0)}
+        moves = {"lid": (0, 20, 200), "tape": (0, 0, 210), "card": (0, 25, 118), "foam": (0, 0, 150), "front_panel": (-90, 0, 0), "usb_support": (-125, 0, 0),
+                 "rear_panel": (150, 0, 0), "fans_outer": (95, 0, 0), "fan_plate": (20, 25, 75), "fans_inner": (48, 25, 75),
+                 "board": (0, 0, 40), "chip_sink": (0, 0, 72), "wiring": (0, 0, 75), "socket_clamp": (0, 0, 110)}
         for k, v in moves.items():
             shift([k], v)
         show(all_whole((*AWAY, "foam", "tape", "leads")))

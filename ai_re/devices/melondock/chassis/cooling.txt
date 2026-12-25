@@ -4,37 +4,41 @@ Chip temperature, C, intake air 25 C: median (10th to 90th percentile). Two rows
 dB(A) is the maker's figure for one fan plus 7.8 for six.
 | fans | rpm | dB(A) | through the fins, CFM | BF2 25G 24 W | BF2 25G 42 W | BF2 25G 63 W | BF3 single slot 35 W | BF3 single slot 75 W |
 |---|---|---|---|---|---|---|---|---|
-| Noctua NF-A4x20 PWM | 3500 | 15 | 1.9 | 54 (49-59) | 76 (67-85) | 101 (88-115) | 109 (81-185) | 204 (144-369) |
-| Noctua NF-A4x20 PWM | 4400 | 20 | 2.6 | 49 (45-54) | 68 (61-75) | 89 (79-100) | 84 (67-132) | 152 (115-254) |
-| Noctua NF-A4x20 PWM | 5000 | 23 | 3.1 | 48 (44-51) | 65 (58-71) | 84 (74-94) | 75 (62-112) | 133 (104-211) |
-| Arctic S4028-6K | 3500 | not published | 2.2 | 51 (47-56) | 71 (64-79) | 94 (83-107) | 95 (73-155) | 175 (128-304) |
-| Arctic S4028-6K | 5000 | not published | 3.6 | 46 (43-50) | 62 (56-68) | 81 (71-90) | 69 (58-98) | 118 (95-181) |
-| Arctic S4028-6K | 6000 | not published | 4.6 | 45 (41-48) | 59 (53-65) | 77 (67-85) | 61 (53-81) | 102 (84-145) |
+| Noctua NF-A4x20 PWM | 3500 | 15 | 1.7 | 56 (51-62) | 79 (70-90) | 107 (93-122) | 118 (86-203) | 224 (156-407) |
+| Noctua NF-A4x20 PWM | 4400 | 20 | 2.3 | 51 (47-55) | 70 (63-78) | 93 (82-105) | 91 (71-144) | 166 (123-280) |
+| Noctua NF-A4x20 PWM | 5000 | 23 | 2.8 | 49 (45-53) | 67 (60-73) | 87 (77-98) | 80 (65-121) | 143 (110-232) |
+| Arctic S4028-6K | 3500 | not published | 2.0 | 53 (48-58) | 74 (66-83) | 99 (86-112) | 103 (77-170) | 191 (137-336) |
+| Arctic S4028-6K | 5000 | not published | 3.2 | 47 (43-51) | 64 (57-70) | 83 (73-93) | 72 (60-105) | 127 (100-197) |
+| Arctic S4028-6K | 6000 | not published | 4.1 | 45 (42-49) | 61 (54-67) | 78 (69-87) | 64 (54-86) | 108 (88-155) |
 
 The rest: BF2 25G, six Noctua NF-A4x20 PWM at 5000 rpm
-  as designed: 48 (44-51) at 24 W, 65 (58-71) at 42 W
-  share of samples at or below 50 C: 78% at 24 W, 0% at 42 W
+  as designed: 49 (45-53) at 24 W, 67 (60-73) at 42 W
+  share of samples at or below 50 C: 64% at 24 W, 0% at 42 W
   42 W with unlimited air, from the chip-to-base resistance alone: 38 (31-43)
-  1 of 6 fans stopped, all in one row: 49 (45-53) at 24 W, 67 (60-75) at 42 W
-  2 of 6 fans stopped, all in one row: 52 (48-57) at 24 W, 72 (65-81) at 42 W
-  3 of 6 fans stopped, all in one row: 54 (49-59) at 24 W, 75 (67-84) at 42 W
-  one row only, as with an 8-pin card: 52 (48-57) at 24 W, 72 (65-81) at 42 W
-  intake air 20 C: 43 (39-46) at 24 W, 60 (53-66) at 42 W
-  intake air 30 C: 53 (49-56) at 24 W, 70 (63-76) at 42 W
-  intake air 35 C: 58 (54-61) at 24 W, 75 (68-81) at 42 W
-  front openings half blocked: 50 (46-54) at 24 W, 68 (61-76) at 42 W
-  half as much air for the board: 47 (43-51) at 24 W, 64 (57-70) at 42 W
-  twice as much air for the board: 49 (45-53) at 24 W, 66 (59-73) at 42 W
+  1 of 6 fans stopped, all in one row: 51 (46-55) at 24 W, 70 (62-78) at 42 W
+  2 of 6 fans stopped, all in one row: 54 (49-59) at 24 W, 76 (67-85) at 42 W
+  3 of 6 fans stopped, all in one row: 56 (50-61) at 24 W, 78 (69-89) at 42 W
+  one row only: 54 (49-60) at 24 W, 76 (67-85) at 42 W
+  intake air 20 C: 44 (40-48) at 24 W, 62 (55-68) at 42 W
+  intake air 30 C: 54 (50-58) at 24 W, 72 (65-78) at 42 W
+  intake air 35 C: 59 (55-63) at 24 W, 77 (70-83) at 42 W
+  front openings half blocked: 54 (49-59) at 24 W, 75 (67-85) at 42 W
+  half as much air for the board: 48 (44-52) at 24 W, 65 (58-72) at 42 W
+  twice as much air for the board: 51 (46-55) at 24 W, 70 (62-78) at 42 W
 
 Air and heat beside the fins
-  24 W: total 6.5 CFM, fins 3.1 (2.5-3.7), board 1.05, past the enclosure 0.65, slots over the cages 0.54
-        air leaving the fins 37 (35-40), over the board 31 (31-32), enclosure's skin 53 (43-63)
-  42 W: total 6.5 CFM, fins 3.1 (2.5-3.7), board 1.05, past the enclosure 0.65, slots over the cages 0.54
-        air leaving the fins 46 (42-51), over the board 31 (31-32), enclosure's skin 53 (43-63)
+  24 W: total 6.3 CFM, fins 2.8 (2.2-3.3), board 1.32, slots over the cages 0.50; 2.5 leave by the grille
+        air leaving the fins 38 (36-42), over the board 29 (28-29), at the USB4 controller 32 (31-34), 0.7 (0.5-1.1) m/s
+        top of the USB4 controller at 2.8 W: 57 (53-61), 73 (68-78) if the board took no heat; its designer asks for 85 at most
+  42 W: total 6.3 CFM, fins 2.8 (2.2-3.3), board 1.32, slots over the cages 0.50; 2.5 leave by the grille
+        air leaving the fins 48 (44-54), over the board 29 (28-29), at the USB4 controller 36 (33-39), 0.7 (0.5-1.1) m/s
+        top of the USB4 controller at 2.8 W: 61 (56-66), 77 (71-82) if the board took no heat; its designer asks for 85 at most
 
 Fans stopped, room 21 to 30 C, temperature in C
   card at 99: lid 54 (49-60), floor 55 (50-61), gate edge at the foam 84 (80-88), air in the bay 39 (35-44); the case can shed 16 (14-19) W
+               top of the USB4 controller 77 (70-84), 105 (98-112) if the board took no heat
   card at 115: lid 60 (53-67), floor 61 (55-68), gate edge at the foam 97 (92-102), air in the bay 42 (37-47); the case can shed 20 (17-23) W
+               top of the USB4 controller 80 (73-87), 108 (100-115) if the board took no heat
   card at 99, 1 mm solid pads: top of the rests 82 (78-85) with the tail at 89 (84-92), 91 (89-93) with the tail as hot as the chip
   card at 99, 3 mm solid pads: top of the rests 74 (70-78) with the tail at 89 (84-92), 81 (78-84) with the tail as hot as the chip; lid pins 74 (69-78), bracket 85 (78-89)
   card at 115, 1 mm solid pads: top of the rests 94 (89-98) with the tail at 102 (96-106), 106 (103-107) with the tail as hot as the chip

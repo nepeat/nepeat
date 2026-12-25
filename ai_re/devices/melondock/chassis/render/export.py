@@ -20,9 +20,9 @@ import trimesh
 from build123d import Compound, Pos
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from bought import (CABLE_D, LEAD_D, bf2, board_blocks, coil_tie, enclosure, eps_lead, eps_socket, eps_wires, fan_leads, foam, oculink_path,
-                    panel_leads, panel_parts, plug_bodies, screws, sensor, tube)
-from chassis import USB, box, build, rod
+from bought import (LEAD_D, bf2, board_blocks, chip_sink, eps_lead, eps_socket, eps_wires, fan_leads, foam, panel_leads, panel_parts,
+                    plug_bodies, screws, sensor, tube, usb_plug, usb_ties)
+from chassis import box, build, rod
 from check import body
 from params import *
 
@@ -84,11 +84,6 @@ def bend(*p, n=160):
     return (1 - t) ** 3 * a + 3 * t * (1 - t) ** 2 * b + 3 * t * t * (1 - t) * c + t ** 3 * d
 
 
-def usb_plug():
-    y, z = USB
-    return box(X0 - 21, X0 + 1.5, y - 6, y + 6, z - 3.3, z + 3.3), bend([X0 - 21, y, z], [X0 - 90, y, z], [X0 - 100, y - 25, 3], [X0 - 420, y - 60, 3])
-
-
 GOLD = (178, 156, 0)                         # KiCad's colour for bare copper, too yellow for gold plating
 
 
@@ -112,7 +107,7 @@ def real_board(path):
 
 def rack():
     """A 1U shelf with plain 1U units directly above and below. Drawn from A12's numbers, no maker's model."""
-    front, y0, y1 = X0 - 6, -158 - 88.5, 108 + 88.5                     # 443 between the shelf's sides
+    front, y0, y1 = X0 - 6, (Y0 + Y1 - 443) / 2, (Y0 + Y1 + 443) / 2       # 443 between the shelf's sides
     mid, sheet = (y0 + y1) / 2, 1.2
     ear = lambda z0, z1: [box(front - 2, front, mid + s * 241.3 - (17 if s > 0 else 0), mid + s * 241.3 + (17 if s < 0 else 0), z0, z1) for s in (-1, 1)]
     holes = [box(x, x + 26, y, y + 4, -9, 9) for x in range(25, 230, 38) for y in range(int(y0) + 14, int(y1) - 12, 13)]
@@ -149,7 +144,7 @@ def main():
         scene.append(dict(name=name, material=material, group=group, cut=part is not None))
 
     for n, s in build().items():
-        put(n, s, "duct" if n in ("fan_plate", "socket_clamp", "usb_rest") else "shell", n)
+        put(n, s, "duct" if n in ("fan_plate", "socket_clamp", "usb_support") else "shell", n)
     look = dict(pcb="pcb", bracket="steel", cages="steel", rj45="steel", heatsink="nickel", dimples="nickel", heatpipes="copper",
                 inductors="inductor", chips="chip", caps="cap", battery="steel", label="label")
     for n, s in bf2(detail=True).items():
@@ -159,13 +154,13 @@ def main():
             for part, s in zip(("frame", "hub", "rotor"), fan(x, y)):
                 put(f"{row}{i}_{part}", s, "fan" if part == "frame" else "rotor", f"fans_{row}")
     for n, s in screws().items():
-        put(f"screws_{n}", s, "screw", "lid_card" if n == "lid_to_rear" else n)
+        put(f"screws_{n}", s, "screw", "lid" if n == "lid_to_rear" else n)
     tape = []
     for a, b in (ROW1, (ROW2[0], ROW2[1] + .1)):
         tape.append(box(a - .1, b, STRIP_Y[0] - .1, STRIP_Y[1] + .1, TOP, STRIP_Z[1] - .38))
         tape.append(box(a - 5, b + (5 if b < ROW2[1] else 0), STRIP_Y[0] - 3, Y1, TOP, TOP + .12))
     put("tape", Compound(tape), "tape", "tape", cut=False)
-    put("enclosure", enclosure(detail=True), "aluminium", "enclosure")
+    put("chip_sink", chip_sink(), "chip", "chip_sink")
     for n, s in panel_parts().items():
         put(n.replace(" ", ""), s, "steel" if n == "button" else "led_off" if n.endswith("3") else "led_on", "front_panel")
     put("sensor", sensor(), "plastic", "front_panel")
@@ -173,15 +168,10 @@ def main():
     put("eps_socket", eps_socket(), "plastic", "wiring")
     for i, w in enumerate(eps_wires()):
         put(f"eps_wire{i}", tube(w, 2.1, 12), "yellow" if i % 2 else "black", "wiring")
-    put("oculink", tube(oculink_path(), CABLE_D, 20), "cable", "wiring")
     for n, s in plug_bodies().items():
-        put(n.replace(" ", "_"), s, "plastic", "wiring" if n in ("J1 plug", "J2 plug", "enclosure plug") else "leads")
-    paths, pairs = fan_leads()
-    for i, w in paths.items():
+        put(n.replace(" ", "_"), s, "plastic", "wiring" if n == "J2 plug" else "leads")
+    for i, w in fan_leads().items():
         put(f"fan_lead{i}", tube(w, LEAD_D, 14), "black", "leads")
-    for i, s in pairs.items():
-        put(f"fan_pair{i}", s, "plastic", "leads")
-    put("coil_tie", coil_tie(), "plastic", "leads")
     for i, w in enumerate(panel_leads()):
         put(f"panel_wire{i}", tube(w, 1.2, 10), "black" if i in (0, 1, 5, 7) else "yellow", "leads")
     put("lead", eps_lead(), "plastic", "outside", cut=False)
@@ -189,9 +179,11 @@ def main():
         dy, up = -6.3 + 4.2 * (i % 4), i // 4
         path = bend([X1 + 12, EPS_Y + dy, EPS_Z - 2.1 + 4.2 * up], [X1 + 90, EPS_Y + dy, EPS_Z + 4.2 * up], [X1 + 100, EPS_Y + dy * .6, 1.5 + 2.4 * up], [X1 + 420, EPS_Y - 40 + dy * .55, 1.5 + 2.4 * up])
         put(f"lead_wire{i}", tube(path, 2.1, 10), "yellow" if up else "black", "outside", cut=False)
-    plug, cable = usb_plug()
-    put("usb_plug", plug, "plastic", "outside", cut=False)
-    put("usb_cable", tube(cable, 4.6, 16), "cable", "outside", cut=False)
+    for n, s in usb_plug(detail=True).items():
+        put(n.replace(" ", "_"), s, "plastic" if n.endswith("plug") else "cable", "outside", cut=False)
+    x, y, z = X0 - SHELF - 44, USB[1], USB[2] - .7
+    put("usb_cable_away", tube(bend([x, y, z], [x - 50, y, z], [x - 60, y - 20, 2.5], [x - 360, y - 60, 2.5]), 4.7, 20), "cable", "outside", cut=False)
+    put("usb_ties", usb_ties(4.7), "plastic", "outside", cut=False)
     for n, (s, m) in rack().items():
         put(f"rack_{n}", s, m, "rack", cut=False)
     if len(sys.argv) > 2:

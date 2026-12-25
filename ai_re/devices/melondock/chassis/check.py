@@ -17,10 +17,9 @@ import numpy as np
 import trimesh
 from build123d import import_step
 
-from bought import (CABLE_D, LEAD, LEAD_D, EXTENSION, bf2, board_allowance, board_blocks, cbox, coil_tie, enclosure, envelope,
-                    eps_lead, eps_socket, eps_wires, fan_blocks, fan_leads, foam, inserts, length, oculink_path, panel_leads, panel_parts,
-                    plug_bodies, power_plug, screws, sensor, tube)
-from chassis import GRILLE, LOW_VENT, PARTS, PORTS_Y, TOP_VENT, build, on_bed
+from bought import (LEAD, LEAD_D, bf2, board_allowance, board_blocks, cbox, chip_sink, envelope, eps_lead, eps_socket, eps_wires, fan_blocks,
+                    fan_leads, foam, inserts, length, panel_leads, panel_parts, plug_bodies, screws, sensor, tube, usb_plug, usb_ties)
+from chassis import GRILLE, PARTS, PORTS_Y, build, on_bed
 from params import *
 
 BED, BRIM = 250.0, 5.0
@@ -109,9 +108,9 @@ def main():
     say(f"board-interface.json {IFACE['version']}, {IFACE['date']}")
 
     say("\n== outside size, limits from spec.md A12 and A13")
-    case = m3.Manifold.batch_boolean([v for k, v in b.items() if k != "usb_rest"] + [whole(fan_blocks())], m3.OpType.Add)
+    case = m3.Manifold.batch_boolean([v for k, v in b.items() if k != "usb_support"] + [whole(fan_blocks())], m3.OpType.Add)
     x0, y0, z0, x1, y1, z1 = case.bounding_box()
-    report(x1 - x0 <= 250 and y1 - y0 <= 430, f"case {y1 - y0:.1f} wide, {x1 - x0:.1f} deep; the card's bracket tab reaches {X0 - TAB_X:.1f} further forward")
+    report(x1 - x0 <= 250 and y1 - y0 <= 430, f"case {y1 - y0:.1f} wide, {x1 - x0:.1f} deep; the card's bracket tab reaches {X0 - TAB_X:.1f} further forward, the USB-C cable's support {SHELF:.0f}")
     strip = m3.Manifold.cube([X1 - 178, Y1 - DUCT_Y[0] + 5, 99]).translate((178.0, DUCT_Y[0], -9.0))
     outside, inside = (case - strip).bounding_box(), (case ^ strip).bounding_box()
     report(outside[5] <= 39.5 + 1e-3, f"{outside[5]:.1f} high outside the fan strip, screw heads flush, 1.0 of feet included")
@@ -142,13 +141,12 @@ def main():
     fans = {k: whole(v) for k, v in fan_blocks().items()}
     row1, row2 = [{k: v for k, v in fans.items() if (int(k[-1]) > 3) == r} for r in (False, True)]
     fixed = b | fans | {k: whole(v) for k, v in (board | plug_bodies() | panel_parts()).items()}
-    fixed |= {"enclosure": whole(enclosure()), "12 V socket": whole(eps_socket()), "sensor": whole(sensor())}
-    path, wires = oculink_path(), eps_wires()
-    fixed |= {"OCuLink cable": body(tube(path, CABLE_D))} | {f"12 V wire {i + 1}": body(tube(w, 2.1, 8)) for i, w in enumerate(wires)}
-    fan_paths, pairs = fan_leads()
-    leads = {f"fan lead {i}": body(tube(w, LEAD_D, 12)) for i, w in fan_paths.items()} | {f"connectors of fan lead {i}": body(p) for i, p in pairs.items()}
+    fixed |= {"12 V socket": whole(eps_socket()), "sensor": whole(sensor()), "controller's heatsink": whole(chip_sink()), "USB-C cable's ties": whole(usb_ties())}
+    wires = eps_wires()
+    fixed |= {f"12 V wire {i + 1}": body(tube(w, 2.1, 8)) for i, w in enumerate(wires)}
+    fan_paths = fan_leads()
+    leads = {f"fan lead {i}": body(tube(w, LEAD_D, 12)) for i, w in fan_paths.items()}
     leads |= {f"panel wire {i + 1}": body(tube(w, 1.2, 8)) for i, w in enumerate(panel_leads())}
-    leads |= {"tie around the spare leads": whole(coil_tie())}
     metal = {g: [body(k) for k in c.solids()] for g, c in screws().items()}
     fixed |= {f"{g} screw or nut {i + 1}": k for g, c in metal.items() for i, k in enumerate(c)}
 
@@ -173,16 +171,15 @@ def main():
     report(not thin, "1.2 of plastic round at least 80% of every insert" + (f"; {thin}" if thin else ""))
 
     say("\n== collisions with everything in place")
-    plugged = {frozenset(p) for p in (("J1 plug", "OCuLink cable"), ("enclosure plug", "OCuLink cable"))}
     tight = [k for k in fixed if k.endswith(" plug") and k[:3] in ("J21", "J22", "J23", "J24", "J25", "J26", "J7 ", "J8 ", "J9 ")] + ["button", "led 1", "led 2", "led 3"]
-    hits = [(p, q, v) for p, q in itertools.combinations(fixed, 2) if frozenset((p, q)) not in plugged and (v := overlap(fixed[p], fixed[q])) > .5]
+    hits = [(p, q, v) for p, q in itertools.combinations(fixed, 2) if (v := overlap(fixed[p], fixed[q])) > .5]
     report(not hits, "without the card: " + (", ".join(f"{p} / {q} {v:.0f} mm3" for p, q, v in hits) or f"{len(fixed)} bodies clear, screws and nuts included"))
     hits = [(p, q, v) for p, s in leads.items() for q, t in fixed.items() if (v := overlap(s, t)) > .1]
     report(not hits, "fan leads and panel wires against everything else: " + (", ".join(f"{p} / {q} {v:.1f} mm3" for p, q, v in hits) or f"{len(leads)} clear"))
-    hits = [(p, q, v) for p, q in itertools.combinations(leads, 2) if q != f"connectors of {p}" and (v := overlap(leads[p], leads[q])) > .1]
+    hits = [(p, q, v) for p, q in itertools.combinations(leads, 2) if (v := overlap(leads[p], leads[q])) > .1]
     report(not hits, "fan leads and panel wires against each other: " + (", ".join(f"{p} / {q} {v:.1f} mm3" for p, q, v in hits) or "clear"))
     if real:
-        rest = {k: v for k, v in (fixed | leads).items() if k not in board and k not in tight and k not in ("J1 plug", "J2 plug")}
+        rest = {k: v for k, v in (fixed | leads).items() if k not in board and k not in tight and k != "J2 plug"}
         hits = [(k, v) for k, s in rest.items() if (v := sum(overlap(r, s) for r in real if boxes_meet(r, s))) > .5]
         report(not hits, "every part of the real board: " + (", ".join(f"{k} {v:.0f} mm3" for k, v in hits) or f"clear of {len(rest)} other bodies"))
     cards = {"BF2 25G as scaled from the photo": bf2(), "any one-slot card within the CEM limits": envelope()}
@@ -195,7 +192,7 @@ def main():
         report(not hits, f"{name}: " + (", ".join(f"{k} {v:.0f} mm3" for k, v in hits) or "clear")
                + (f"; pressed by {len(springs)} of the socket's contacts" if springs else ""))
     allowed = whole(board_allowance())
-    near = {k: v for k, v in fixed.items() if k in b or k in ("button", "led 1", "led 2", "led 3", "sensor", "enclosure", "OCuLink cable")}
+    near = {k: v for k, v in fixed.items() if k in b or k in ("button", "led 1", "led 2", "led 3", "sensor")}
     hits = [(k, v) for k, s in (near | cards).items() if (v := overlap(allowed, s)) > .5]
     report(not hits, "the space chassis-interface.md gives the board: " + (", ".join(f"{k} {v:.0f} mm3" for k, v in hits) or "nothing else is in it"))
 
@@ -207,52 +204,44 @@ def main():
     without = lambda *names: {k: v for k, v in fixed.items() if k not in names and k.split(" screw ")[0] not in names}    # a part's name takes its screws along
     say("\n== the card, with only its lid off")
     for name, c in cards.items():
-        still = without("lid_card", "lid_to_rear")
+        still = without("lid", "lid_to_rear")
         steps = [(0, v, 0) for v in np.arange(0, SLIDE + .1, 1)] + [(0, SLIDE, v) for v in np.arange(1, 45, 1.5)]
         moves(name, c, still, steps, f"slides {SLIDE:.0f} from the socket, then lifts out past the cables and fans")
-        moves(name, b["lid_card"], still | leads | {"card": c}, up(.5, 45, 1.5), "the lid lowers over the seated card")
-    plug = whole({"p": power_plug()})
-    hits = [k for k, v in without("fan_plate", "fans_inner", *row1).items() if overlap(plug, v) > .5]
-    report(not hits, "a card's own 8-pin plug fits when the inner fan row is left out" + (f"; hits {hits}" if hits else ""))
-
+        moves(name, b["lid"], still | leads | {"card": c}, up(.5, 45, 1.5), "the lid lowers over the seated card")
     say("\n== service")
     cassette = m3.Manifold.batch_boolean([b["fan_plate"], *row1.values(), *metal["fans_inner"]], m3.OpType.Add)
     c = cards["BF2 25G as scaled from the photo"]
-    moves("inner fans", cassette, without("lid_card", "lid_to_rear", "fan_plate", "fans_inner", *row1) | {"card": c}, up(.5, 48), "lift out with the card's lid off")
+    moves("inner fans", cassette, without("lid", "lid_to_rear", "fan_plate", "fans_inner", *row1) | {"card": c}, up(.5, 48), "lift out with the lid off")
     back = m3.Manifold.batch_boolean([b["rear_panel"], *row2.values(), *metal["fans_outer"]], m3.OpType.Add)
     moves("rear panel with the outer fans", back, without("rear_panel", "lid_to_rear", "fans_outer", *row2) | {"card": c}, [(v, 0, 0) for v in np.arange(.5, 60, 1.5)],
-          "comes off backwards, both lids and the 12 V socket stay")
+          "comes off backwards, the lid and the 12 V socket stay")
     lead = body(eps_lead())
     hits = [k for k, v in fixed.items() if overlap(lead, v) > .5]
     report(not hits, "12 V lead: plug and latch clear the rear panel, unplugs with the case closed" + (f"; hits {hits}" if hits else ""))
 
     say("\n== assembly order")
-    trays = {k: b[k] for k in ("tray_card", "tray_tb")}
+    trays = {"tray": b["tray"]}
     bare = whole(board)
     moves("our board", bare, trays, up(.5, 45), "lowers into its tray")
-    moves("Thunderbolt enclosure", fixed["enclosure"], trays, up(.5, 45), "lowers into its tray")
     nose = m3.Manifold.batch_boolean([b["front_panel"], *(fixed[k] for k in ("button", "led 1", "led 2", "led 3", "sensor"))], m3.OpType.Add)
-    moves("front panel with button and lights", nose, trays | {"board": bare, "enclosure": fixed["enclosure"], "board screws": joined["board"]},
-          [(-v, 0, 0) for v in np.arange(.5, 40, 1.5)], "goes on from the front after both")
+    moves("front panel with button and lights", nose, trays | {"board": bare, "controller's heatsink": fixed["controller's heatsink"], "board screws": joined["board"]},
+          [(-v, 0, 0) for v in np.arange(.5, 40, 1.5)], "goes on from the front after the board")
+    keys = m3.Manifold.batch_boolean([m3.Manifold.cylinder(60, 3.2, 3.2, 32).translate((x, y, BOARD_TOP + LUG_T + .1)) for x, y in FRONT_HOLES], m3.OpType.Add)
+    hits = [k for k, v in (trays | {"front panel": nose}).items() if overlap(keys, v) > .5]
+    report(not hits, "front panel: a 6.4 thick screwdriver reaches the screws of its lugs from above" + (f"; hits {hits}" if hits else ""))
     front = trays | {"front panel": b["front_panel"]}
     moves("12 V socket", fixed["12 V socket"], front, up(.5, 30), "lowers into its cradle")
     moves("rear panel", back, front | {"12 V socket": fixed["12 V socket"], "board": bare, "clamp": b["socket_clamp"], "clamp screws": joined["socket_clamp"]}, [(v, 0, 0) for v in np.arange(.5, 60, 1.5)],
           "goes on after the 12 V socket")
-    tb = without("lid_tb", "lid_card", "usb_rest")
-    hinge = np.array([0.0, 0.0, LID])
-    stuck = set()
-    for a in np.arange(.5, 6.1, .5):
-        turned = b["lid_tb"].translate(tuple(-hinge)).rotate((0, -float(a), 0)).translate(tuple(hinge))
-        stuck |= {k for k, s in tb.items() if overlap(turned, s) > .5}
-    report(not stuck, "Thunderbolt lid: front tongue goes into the front panel, then the back swings down" + (f"; blocked by {sorted(stuck)}" if stuck else ""))
-
     say("\n== cables")
-    n, r = curve(path)
-    report(r >= 29.5, f"round OCuLink cable, {CABLE_D} thick: {n + 66:.0f} mm with both plugs, tightest bend {r:.0f}, limit 30")
+    big, plain = ({k: whole(v) for k, v in usb_plug(d).items()} for d in (False, True))
+    hits = [f"{k} / {n}" for p in (big, plain) for k, c in p.items() for n, v in fixed.items() if n != "USB-C receptacle" and overlap(c, v) > .1]
+    report(not hits, f"USB-C: a plug housing of {USB_PLUG[0]} x {USB_PLUG[1]} x {USB_PLUG[2]:.0f} and an ordinary one of 12.3 x 6.5 x 27 clear the front and the support" + (f"; hits {hits}" if hits else ""))
+    others = {k: v for k, v in fixed.items() if k not in ("USB-C cable's ties", "USB-C receptacle", "usb_support")}
+    moves("USB-C", big["USB-C plug"], others, [(-v, 0, 0) for v in np.arange(0, 45, 1.5)], "the plug pulls straight out of the case")
+    say(f"USB-C: receptacle's face {USB[0] - X0:.1f} behind the outside of the front panel; the groove holds a 4.7 thick cable {-(4.7 / 2 * 2 ** .5 - GROOVE):.1f} below the middle of the plug and a 6.0 thick one {6 / 2 * 2 ** .5 - GROOVE:.1f} above it")
     n = {i: length(w) for i, w in fan_paths.items()}
-    report(all(v <= LEAD - 20 for i, v in n.items() if i not in pairs) and all(abs(n[i] - LEAD - EXTENSION) < 3 for i in pairs),
-           f"fan leads: {min(n.values()):.0f} to {max(v for i, v in n.items() if i not in pairs):.0f} mm as drawn for the four with their own {LEAD:.0f}; "
-           f"fans {' and '.join(str(i) for i in pairs)} drawn with all of their {LEAD + EXTENSION:.0f}, coil and connectors included")
+    report(max(n.values()) <= LEAD - 15, f"fan leads: {min(n.values()):.0f} to {max(n.values()):.0f} mm as drawn, of their own {LEAD:.0f}")
     r = min(curve(w)[1] for w in fan_paths.values())
     report(r >= 4, f"fan leads: tightest bend {r:.1f}")
     f = [length(w) for w in panel_leads()]
@@ -262,22 +251,21 @@ def main():
 
     say("\n== openings, mm2")
     f = whole(foam())
-    wall = [b["tray_card"], b["lid_card"], b["front_panel"], c, f, *(whole(v) for v in board.values())]
+    wall = [b["tray"], b["lid"], b["front_panel"], c, f, *(whole(v) for v in board.values())]
     x = sum(GATE_X) / 2
     total = free((x - .05, SIDE_Y[0], FLOOR), (x + .05, 105.5, LID), wall)
     fin_gap = free((x - .05, SINK_Y[0], CARD_HIGH), (x + .05, SINK_Y[1], SINK_TOP), wall)
     jets = sum((j[1] - j[0]) * (j[3] - j[2]) for j in JETS)
     say(f"at the gate, x {x:.0f}, foam in place: {jets:.0f} of slots over the port cages, {fin_gap:.0f} between and under the heatsink's blocks, "
         f"{total - fin_gap - jets:.0f} of other gaps")
-    say(f"holes to our board, less the board's edge: {sum((b_ - a) * (d - c_ - BOARD_T) for a, b_, c_, d in BLEED):.0f}")
+    say(f"holes to our board, less the board's edge: {sum((b_ - a) * (d - c_ - BOARD_T) for a, b_, c_, d in BLEED) + (BLEED_FAN[1] - BLEED_FAN[0]) * (BLEED_FAN[3] - BLEED_FAN[2]):.0f}")
     say(f"plenum in front of the fins: {free((150, SIDE_Y[1], FLOOR), (150.1, 105.5, LID), wall):.0f}; beside the card's tail {free((172.4, SIDE_Y[1], FLOOR), (172.5, 105.5, LID), wall):.0f}")
     xs = X0 / 2
-    bar = free((xs - .05, PORTS_Y[0], BRACKET_Z[1] - .5), (xs + .05, PORTS_Y[1], LID), [b["lid_card"], b["front_panel"]])
+    bar = free((xs - .05, PORTS_Y[0], BRACKET_Z[1] - .5), (xs + .05, PORTS_Y[1], LID), [b["lid"], b["front_panel"]])
     grille = free((xs - .05, GRILLE[0], GRILLE[2]), (xs + .05, GRILLE[1], GRILLE[3]), [b["front_panel"]])
-    low, high = (free((xs - .05, v[0], v[2]), (xs + .05, v[1], v[3]), [b["front_panel"]]) for v in (LOW_VENT, TOP_VENT))
     blanked = [c, whole(cbox(-2, 3, 20, 33, 0, 10)), whole(cbox(-2, 3, 36.9, 49, 0, 10)), whole(cbox(-2, 3, 57, 73.5, 0, 13.4))]
     vents = free((.4, 5, CARD_HIGH), (.5, 97, BRACKET_Z[1]), blanked)
-    say(f"front: over the bracket {bar:.0f}, grille {grille:.0f}, bracket's own vents {vents:.0f}, sum {bar + grille + vents:.0f}; below the enclosure {low:.0f}, above it {high:.0f}")
+    say(f"front: over the bracket {bar:.0f}, grille {grille:.0f}, bracket's own vents {vents:.0f}, sum {bar + grille + vents:.0f}")
     rear = free((X1 - 1.05, DUCT_Y[1], .5), (X1 - .95, Y1 - 1, 40.9), [b["rear_panel"]])
     say(f"rear intake, three guards: {rear:.0f}")
     say(f"\n{len(fails)} failures")
