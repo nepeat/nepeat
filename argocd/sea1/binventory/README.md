@@ -20,6 +20,16 @@ restarts the app within about a minute.
 Another identity provider or AI service also needs its host in
 `networkpolicy.yaml`.
 
+## Database
+
+`database.yaml` runs PostgreSQL 18 with CloudNativePG: a primary and a replica on
+different nodes. The app does not use it yet and still keeps its data in SQLite.
+Only the app can connect. To open a prompt on the primary:
+
+```sh
+kubectl -n nepeat-binventory exec -it service/binventory-db-rw -c postgres -- psql binventory
+```
+
 ## Roll out a new build
 
 Publishing an image does not deploy it. The `binventory` workflow pushes
@@ -39,5 +49,5 @@ Revert the change to `newTag`. An older build refuses to start on a database tha
 a newer one has migrated. In that case, restore the backup as described in the
 app's README.
 
-Deleting this folder removes the app but keeps the volume and the bucket. Adding
-the folder again picks them up.
+Deleting this folder removes the app but keeps the volume, the bucket and the
+database. Adding the folder again picks them up.
