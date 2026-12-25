@@ -1,11 +1,10 @@
-import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
-import { prepareZXingModule, readBarcodes, type ReaderOptions } from 'zxing-wasm/reader';
+import { nearestCentre } from './scanning/aim.js';
+import { openPhoto } from './scanning/pictures.js';
+import { readPicture } from './scanning/reader.js';
 
-prepareZXingModule({ overrides: { locateFile: () => wasmUrl } });
-
-const OPTIONS: ReaderOptions = { tryHarder: true, maxNumberOfSymbols: 1 };
-
-export async function decode(image: ImageData | Blob): Promise<string | null> {
-  const [result] = await readBarcodes(image, OPTIONS);
-  return result?.isValid ? result.text.trim() : null;
+/** Reads the code nearest the centre of a photo. The photo stays on this device. */
+export async function decode(photo: Blob): Promise<string | null> {
+  const picture = await openPhoto(photo);
+  const { width, height } = picture;
+  return nearestCentre(await readPicture(picture, true), width, height)?.code ?? null;
 }

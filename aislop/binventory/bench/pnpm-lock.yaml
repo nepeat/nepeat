@@ -1,0 +1,30 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      '@undecaf/zbar-wasm':
+        specifier: 0.11.0
+        version: 0.11.0
+      rxing-wasm:
+        specifier: 0.5.9
+        version: 0.5.9
+
+packages:
+
+  '@undecaf/zbar-wasm@0.11.0':
+    resolution: {integrity: sha512-z2UZ+Uc50+qyE+HbU+Obdk/E5ecB7xYiu0i99bHQ9VlZVH0JMmE/5mJQa16Cutvwt80C9OZl8jEVayf5s5Azow==}
+
+  rxing-wasm@0.5.9:
+    resolution: {integrity: sha512-dk48IEXyfWRneqAK+Z1M/c8lr+2MzKrbgDG+qcXEOximPXuMBHd+C+fcxfhZi/0RiAgX1LSG0aykJw+S5PHd5Q==}
+
+snapshots:
+
+  '@undecaf/zbar-wasm@0.11.0': {}
+
+  rxing-wasm@0.5.9: {}
