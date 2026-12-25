@@ -50,7 +50,8 @@ pnpm test
 
 The tests against a real bucket are skipped unless `S3_TEST_ENDPOINT`,
 `S3_TEST_BUCKET`, `S3_TEST_KEY` and `S3_TEST_SECRET` are set. The workflow runs
-them against VersityGW.
+them against VersityGW. The scanning tests need Chrome, or the Chromium from
+`pnpm exec playwright-core install chromium`.
 
 ## Run the container
 
@@ -242,9 +243,10 @@ the address and the code. If the address changes later, the app's
 own scanner still reads old labels, because it looks only at the code. The
 phone's normal camera app follows the old address.
 
-Scanning uses ZXing compiled to WebAssembly in every browser, because iOS Safari
-may not have the BarcodeDetector API. Without a camera, type the code or take a
-photo of it.
+Every page takes codes from the camera, from a scanner that works as a keyboard,
+or from typing. The camera starts only after a tap, and pictures are read on the
+device. [Scanning](src/client/scanning/README.md) describes the parts, the
+settings for a Zebra handheld and the benchmark.
 
 ## One-time steps
 

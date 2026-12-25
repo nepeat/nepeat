@@ -9,10 +9,11 @@ import { build } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
 import { CLEAR, render, type Label, type Placed, type Pose } from '../bench/scene.js';
-import { createSession, sessionCookie } from '../src/server/sign-in.js';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
+import { recognizeLogin } from '../src/server/users.js';
 import type { Thing } from '../src/shared/types.js';
 import { toBmp, writeFeed } from './camera-feed.js';
-import { EMAIL, startApp, type TestApp } from './helpers.js';
+import { EMAIL, identityOf, MAIN, startApp, type TestApp } from './helpers.js';
 
 /** A phone held upright. The app shows only the middle of this picture. */
 const WIDTH = 720;
@@ -40,8 +41,15 @@ afterAll(() => rmSync(directory, { recursive: true }));
 beforeEach(async () => {
   running = startApp();
   const app = running.open({ site });
+  const login = recognizeLogin(running.db, MAIN.key, identityOf(EMAIL))!;
+  const cookie = sessionCookie(createSession(running.db, login));
+  const fetchSignedIn = (request: Request) => {
+    const headers = new Headers(request.headers);
+    headers.set('cookie', cookie);
+    return app.fetch(new Request(request, { headers }));
+  };
   server = await new Promise<ServerType>((resolve) => {
-    const started = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 }, () => resolve(started));
+    const started = serve({ fetch: fetchSignedIn, hostname: '127.0.0.1', port: 0 }, () => resolve(started));
   });
   address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   shelf = await running.add({ type: 'location', name: 'Shelf' });
@@ -58,8 +66,22 @@ const place = (label: Label, pose: Partial<Pose> = {}): Placed => ({
   label,
   pose: { x: 0, y: 0, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 5, ...pose },
 });
-const qr = (code: string, pose: Partial<Pose> = {}) => place({ format: 'QRCode', text: `https://bins.example.com/${code}` }, pose);
+const qr = (code: string, pose: Partial<Pose> = {}) =>
+  place({ format: 'QRCode', text: `https://bins.example.com/${code}` }, pose);
 const draw = (placed: Placed[]) => render({ width: WIDTH, height: HEIGHT, seed: 11, placed, conditions: CLEAR });
+
+/** Some pages keep the panel behind a button of their own. */
+async function showPanel() {
+  const openCamera = page.getByRole('button', { name: 'Open camera' });
+  const showScanner = page.getByRole('button', { name: /^Scan (labels|items)/ });
+  await openCamera.or(showScanner).waitFor();
+  if (await showScanner.isVisible()) await showScanner.click();
+  await openCamera.waitFor();
+}
+async function visit(path: string) {
+  await page.goto(address + path);
+  await showPanel();
+}
 
 const WATCH_CAMERA = `
   const tracks = [];
@@ -86,7 +108,9 @@ const isPickedInCentre = () =>
 /** Opens the app in Chromium. Without scenes there is a camera, but the browser may not use it. */
 async function open(path: string, scenes: { placed: Placed[]; seconds: number }[] = []) {
   const feed = join(directory, 'feed.y4m');
-  const pictures = await Promise.all(scenes.map(async ({ placed, seconds }) => ({ picture: await draw(placed), seconds })));
+  const pictures = await Promise.all(
+    scenes.map(async ({ placed, seconds }) => ({ picture: await draw(placed), seconds })),
+  );
   if (scenes.length > 0) writeFeed(feed, pictures);
   const args = ['--use-fake-device-for-media-stream'];
   if (scenes.length > 0) args.push('--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${feed}`);
@@ -94,14 +118,12 @@ async function open(path: string, scenes: { placed: Placed[]; seconds: number }[
   const options: BrowserContextOptions = {
     viewport: { width: 390, height: 844 },
     ...(scenes.length === 0 && { permissions: [] }),
-    extraHTTPHeaders: { cookie: sessionCookie(createSession(running.db, EMAIL)) },
   };
   page = await (await browser.newContext(options)).newPage();
   const requests: string[] = [];
   page.on('request', (request) => requests.push(new URL(request.url()).pathname));
   await page.addInitScript({ content: WATCH_CAMERA });
-  await page.goto(address + path);
-  await page.getByRole('button', { name: 'Open camera' }).waitFor();
+  await visit(path);
   return { decoderRequests: () => requests.filter((each) => /zxing|worker/.test(each)) };
 }
 
@@ -116,8 +138,7 @@ describe('the camera stays off until it is asked for', () => {
   it('loads nothing for the camera on any page until the button is tapped', async () => {
     const { decoderRequests } = await open('/scan', [{ placed: [], seconds: 1 }]);
     for (const path of ['/scan', '/move', '/stow', `/stow/${bin.code}`, `/count/${bin.code}`]) {
-      await page.goto(address + path);
-      await page.getByRole('button', { name: 'Open camera' }).waitFor();
+      await visit(path);
       await page.waitForLoadState('networkidle');
       expect([path, await camerasAsked(), decoderRequests()]).toEqual([path, 0, []]);
     }
@@ -195,6 +216,9 @@ describe('scanning with the camera', () => {
     ]);
     await tapCamera();
     await page.waitForURL(`${address}/stow/${bin.code}`);
+    const showScanner = page.getByRole('button', { name: 'Scan items instead' });
+    await page.locator('video').or(showScanner).waitFor();
+    if (await showScanner.isVisible()) await showScanner.click();
     await page.getByText('036000291452 is new').waitFor();
     expect(await camerasLive()).toBe(1);
   });
@@ -254,9 +278,11 @@ describe('scanning with a scanner that types', () => {
     await open(`/stow/${bin.code}`);
     await page.getByRole('textbox', { name: 'Type what you are putting in' }).click();
     await typeByHand('Tape measure\n');
-    await expect.poll(async () => (await running.detail(bin.code)).contents.map(({ name }) => name)).toEqual(['Tape measure']);
+    await expect
+      .poll(async () => (await running.detail(bin.code)).contents.map(({ name }) => name))
+      .toEqual(['Tape measure']);
 
-    await page.goto(`${address}/scan`);
+    await visit('/scan');
     await page.getByRole('textbox', { name: 'Or type a code, serial or barcode' }).click();
     await typeByHand(`${bin.code}\n`);
     await page.waitForURL(`${address}/${bin.code}`);
@@ -271,7 +297,11 @@ describe('scanning with a scanner that types', () => {
   });
 
   it('loses no scan while the page is still busy with the last one', async () => {
-    const tools = await Promise.all(['A', 'B', 'C', 'D'].map((name) => running.add({ type: 'asset', name, parent: bin.code, assetTag: `HOME-100${name}` })));
+    const tools = await Promise.all(
+      ['A', 'B', 'C', 'D'].map((name) =>
+        running.add({ type: 'asset', name, parent: bin.code, assetTag: `HOME-100${name}` }),
+      ),
+    );
     await open(`/count/${bin.code}`);
     await page.route('**/api/scan*', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 200));

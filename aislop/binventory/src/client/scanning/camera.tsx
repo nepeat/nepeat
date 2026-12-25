@@ -31,7 +31,11 @@ interface View {
 const Outlines = ({ width, height, sightings, picked }: View) => (
   <svg class="outlines" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     {sightings.map((sighting, at) => (
-      <polygon key={at} class={sighting === picked ? 'picked' : ''} points={sighting.outline.map((point) => point.join()).join(' ')} />
+      <polygon
+        key={at}
+        class={sighting === picked ? 'picked' : ''}
+        points={sighting.outline.map((point) => point.join()).join(' ')}
+      />
     ))}
   </svg>
 );
@@ -93,15 +97,16 @@ export function Camera({ report, onClose }: CameraProps) {
         audio: false,
         video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
       });
-      if (isStopped || !video.current) return stop();
-      video.current.srcObject = stream;
+      const source = video.current;
+      if (isStopped || !source) return stop();
+      source.srcObject = stream;
       setTrack(stream.getVideoTracks()[0]);
-      await video.current.play();
-      await watch(video.current);
+      await source.play();
+      await watch(source);
     };
     prepareReader();
     start().catch((error: unknown) => {
-      if (isStopped) return;
+      if (isStopped || !video.current) return;
       console.error(error);
       stop();
       setProblem(describeCameraError(error));

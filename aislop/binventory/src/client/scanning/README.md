@@ -1,0 +1,145 @@
+# Scanning
+
+`ScanPanel({ label, onCode })` in `../scanner.tsx` is the only thing a page needs.
+It calls `onCode` with one code at a time. If `onCode` returns a promise, the next
+code waits for it, so quick scans are not lost.
+
+`decode(photo)` in `../decoder.ts` reads the code in a photo, or gives `null`. It
+never starts the camera.
+
+## Sources
+
+| Source | File | Works |
+| --- | --- | --- |
+| Camera | `camera.tsx` | After a tap on **Open camera**. Nothing for it loads before that. It stops when it is closed, when the tab is hidden and when the page is left, and stays on into the next step of the same flow. |
+| Hardware scanner | `keys.ts` | Whenever the panel is on the page. No field has to be selected. |
+| Typing | `CodeEntry` in `../ui.tsx` | Always |
+
+Each source hands over a list of codes through a `Report` function. A reader that
+sees many tags at once, such as RFID, can be added as one more source that
+reports a longer list.
+
+`codes.ts` gives a code the same form from every source. UPC-A, and EAN-13 with a
+leading zero, become 12 digits. UPC-E is written in full when the scanner or
+camera says that it is UPC-E. AIM codes and control characters are removed.
+
+## Camera
+
+- Only the part of the picture that is on the screen is read, at full resolution
+  up to 1280 pixels.
+- A worker reads each frame in two passes. `stripes.ts` finds the bars of linear
+  codes and straightens them, because ZXing reads those only along rows and
+  columns. ZXing then reads QR, Data Matrix and Aztec codes from the whole frame.
+- Formats: QR, Data Matrix, Aztec, UPC-A, UPC-E, EAN-13, EAN-8, Code 128 and
+  Code 39.
+- `aim.ts` picks the code under the centre, or else the nearest one. A code beside
+  the centre has to stay the nearest for 0.3 seconds. Linear codes must read the
+  same in two frames.
+
+## Hardware scanners
+
+A scanner that types is told apart from a person by its speed. It should send
+Enter after each code. Without Enter, only codes of 6 or more characters are
+recognised, and only from a fast scanner. A scan is taken out of the field that
+was selected, and its Enter presses nothing.
+
+### Zebra handhelds
+
+None of this has been tested on a real Zebra device.
+
+In DataWedge, create a profile named `binventory` with these settings:
+
+| Section | Setting | Value |
+| --- | --- | --- |
+| Profile | Associated apps | `com.android.chrome`, activity `*` |
+| Barcode input | Enabled, Hardware trigger | On |
+| Barcode input > Decoders | On | QR Code, Datamatrix, Aztec, Code 128, Code 39, UPC-A, UPC-E0, EAN-13, EAN-8 |
+| Barcode input > Decoders | Off | All others |
+| Decoder params > UPC-A | Report Check Digit | On |
+| Decoder params > UPC-A | Preamble | Preamble Sys Char |
+| Decoder params > UPC-E0 | Convert UPCE0 To UPCA | On |
+| Scan params | Code ID Type | Code ID Type Aim. None also works. |
+| Keystroke output | Enabled | On |
+| Keystroke output | Action key character | None |
+| Keystroke output | Inter character delay | 0 ms |
+| Keystroke output > Key event options | **Send Characters as Events** | **On** |
+| Keystroke output > Key event options | Send Enter as string, Send Tab as string, Send Control Characters as Events | Off |
+| Keystroke output > Key event options | Key event delay | 0 ms |
+| Keystroke output > Basic data formatting | Enabled, Send data, **Send ENTER key** | **On** |
+| Keystroke output > Basic data formatting | Prefix, Suffix | Empty |
+| Intent output, IP output | Enabled | Off |
+
+If characters go missing, raise **Key event delay** in small steps. Above about
+50 ms per character, a scan looks like typing and is not recognised. A page
+cannot start a scan this way. Use the trigger.
+
+## Benchmark
+
+The benchmark draws codes as a phone camera would see them, with perspective,
+blur, noise and dim light. The same numbers always give the same pictures.
+
+```sh
+pnpm install
+pnpm --dir bench install
+pnpm exec tsx bench/run.ts 3 200    # pictures per condition and code type, first picture number
+pnpm exec vite bench --host         # the same pictures in a browser, for example on a phone
+```
+
+These results are from 672 pictures on a virtual machine with an Intel Xeon
+(Skylake) processor, under Node 22. They are not from a phone. Work that the
+browser's canvas does in the app is not timed.
+
+|  | this module | before this module | zxing-wasm alone | zxing-wasm twice, turned 45° | rxing-wasm | zbar-wasm |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **All pictures** | 83% | 49% | 66% | 80% | 53% | 44% |
+| Wrong codes | 3 | 4 | 4 | 9 | 52 | 3 |
+| Median time | 28.0 ms | 19.9 ms | 31.2 ms | 83.5 ms | 144.7 ms | 101.8 ms |
+| 95% are faster than | 59.1 ms | 38.8 ms | 94.3 ms | 172.8 ms | 575.0 ms | 183.9 ms |
+| QRCode | 91% | 83% | 89% | 92% | 85% | 80% |
+| DataMatrix | 91% | 84% | 87% | 91% | 83% | 0% |
+| Aztec | 84% | 65% | 84% | 84% | 8% | 0% |
+| Code128 | 83% | 33% | 58% | 80% | 53% | 54% |
+| Code39 | 75% | 28% | 49% | 72% | 48% | 54% |
+| UPCA | 78% | 25% | 47% | 70% | 45% | 58% |
+| EAN13 | 78% | 26% | 49% | 72% | 46% | 59% |
+| facing | 100% | 90% | 100% | 100% | 90% | 71% |
+| tilt 45 sideways | 100% | 43% | 100% | 100% | 86% | 62% |
+| tilt 60 sideways | 76% | 24% | 57% | 57% | 33% | 33% |
+| tilt 45 back | 100% | 81% | 100% | 100% | 86% | 71% |
+| tilt 60 back | 95% | 62% | 95% | 95% | 76% | 71% |
+| rotated 30 | 100% | 43% | 43% | 100% | 24% | 43% |
+| rotated 45 | 100% | 43% | 43% | 100% | 29% | 14% |
+| rotated 60 | 100% | 38% | 43% | 100% | 29% | 33% |
+| rotated 45, tilt 45 | 100% | 43% | 43% | 100% | 19% | 14% |
+| blur 1.5 px | 100% | 38% | 76% | 76% | 57% | 67% |
+| blur 2.5 px | 14% | 0% | 14% | 24% | 10% | 0% |
+| moving 5 px | 52% | 43% | 52% | 52% | 38% | 14% |
+| dim | 100% | 76% | 43% | 48% | 24% | 0% |
+| dark | 29% | 29% | 10% | 14% | 0% | 0% |
+| 0.7 of normal size | 100% | 33% | 100% | 100% | 71% | 71% |
+| 0.5 of normal size | 76% | 10% | 76% | 76% | 52% | 67% |
+| 0.4 of normal size | 29% | 0% | 29% | 33% | 29% | 5% |
+| five codes | 100% | 38% | 100% | 100% | 95% | 71% |
+| five codes, middle one rotated 40 | 100% | 38% | 43% | 100% | 29% | 19% |
+| three stacked codes | 100% | 0% | 100% | 100% | 100% | 100% |
+
+In desktop browsers on the same machine, with 224 pictures, this module took a
+median of 24 ms per frame in Chromium 161 and 23 ms in WebKit 27.2.
+
+A normal linear code has bars 3 pixels wide in these pictures, and a normal
+QR code has dots 5 pixels wide. "Before this module" is the first scanner: the
+whole camera picture at 1280 pixels, one code, with ZXing's default settings.
+
+ZXing stays the decoder. ZBar and rxing read fewer codes and take longer here, and
+ZBar has no Data Matrix or Aztec. Finding and straightening the bars reads
+diagonal codes in a third of the time of reading each frame twice. Aztec adds
+about 1 ms per frame. iOS Safari may not have BarcodeDetector, and this machine
+has none to measure, so it is not used. The page above includes it where it exists.
+
+## Not tested on real devices
+
+- **iPhone:** the camera in Safari, time per frame, small codes held close to the
+  lens, and the light button.
+- **Zebra:** whether Chrome passes scans to a page with no field selected, whether
+  a long address arrives complete at 0 ms, and whether the AIM code arrives.
+- **Other USB and Bluetooth scanners:** their real typing speed.

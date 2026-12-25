@@ -19,9 +19,13 @@ export interface Result {
 const plain = (code: string) => code.replace(/^0(?=\d{12}$)/, '');
 
 export function createScorer(decoders: Decoder[]) {
-  const results = decoders.map(
-    ({ name }): Result => ({ name, scores: new Map(), misreads: [], times: [], emptyTimes: [] }),
-  );
+  const results = decoders.map(({ name }): Result => ({
+    name,
+    scores: new Map(),
+    misreads: [],
+    times: [],
+    emptyTimes: [],
+  }));
   const add = async (test: Case, picture: Picture) => {
     const known = test.placed.map(({ label }) => label.text);
     for (const [at, decoder] of decoders.entries()) {
@@ -32,7 +36,8 @@ export function createScorer(decoders: Decoder[]) {
       const time = performance.now() - startedAt;
       result.times.push(time);
       if (test.expected === null) result.emptyTimes.push(time);
-      for (const code of codes) if (!known.includes(code)) result.misreads.push(`${test.name}, ${test.format}: ${code}`);
+      for (const code of codes)
+        if (!known.includes(code)) result.misreads.push(`${test.name}, ${test.format}: ${code}`);
       if (test.expected === null) continue;
       for (const key of ['all', test.name, test.format]) {
         const score = result.scores.get(key) ?? { read: 0, pictures: 0 };
@@ -45,7 +50,8 @@ export function createScorer(decoders: Decoder[]) {
   return { results, add };
 }
 
-const at = (values: number[], share: number) => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) * share)] ?? 0;
+const at = (values: number[], share: number) =>
+  [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) * share)] ?? 0;
 const milliseconds = (value: number) => `${value.toFixed(1)} ms`;
 
 export function describeResults(results: Result[], cases: Case[]): string {

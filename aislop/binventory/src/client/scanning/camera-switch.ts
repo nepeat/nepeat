@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 const NEXT_STEP_WITHIN = 5000;
 
@@ -13,11 +13,12 @@ let carriedOver: { flow: string; until: number } | undefined;
  */
 export function useCameraSwitch() {
   const flow = useRef(currentFlow());
-  const [isOn, setOn] = useState(() => carriedOver?.flow === flow.current && Date.now() < carriedOver.until);
+  const [isOn, setOn] = useState(false);
   const latest = useRef(isOn);
   latest.current = isOn;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (carriedOver?.flow === flow.current && Date.now() < carriedOver.until) setOn(true);
     carriedOver = undefined;
     const turnOffWhenHidden = () => {
       if (document.visibilityState === 'hidden') setOn(false);

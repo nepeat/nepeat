@@ -116,7 +116,14 @@ export async function outlineOf({ label, pose }: Placed, width: number, height: 
   const { across, down } = axesOf(pose);
   const size = pose.pixelsPerModule / FOCAL_LENGTH;
   const middle: Vector = [pose.x / FOCAL_LENGTH, pose.y / FOCAL_LENGTH, 1];
-  return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, v]) => {
+  return (
+    [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ] as const
+  ).map(([u, v]) => {
     const a = (u * artwork.width * size) / 2;
     const b = (v * artwork.height * size) / 2;
     const point = [0, 1, 2].map((at) => middle[at]! + across[at]! * a + down[at]! * b);
@@ -169,9 +176,19 @@ function paintLabel(light: Float32Array, width: number, height: number, artwork:
   const distance = dot(middle, normal);
   const paperX = artwork.width / 2 + QUIET;
   const paperY = artwork.height / 2 + QUIET;
-  const corners = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, v]) => {
+  const corners = (
+    [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ] as const
+  ).map(([u, v]) => {
     const point = [0, 1, 2].map((at) => middle[at]! + across[at]! * u * paperX * size + down[at]! * v * paperY * size);
-    return [width / 2 + (FOCAL_LENGTH * point[0]!) / point[2]!, height / 2 + (FOCAL_LENGTH * point[1]!) / point[2]!] as const;
+    return [
+      width / 2 + (FOCAL_LENGTH * point[0]!) / point[2]!,
+      height / 2 + (FOCAL_LENGTH * point[1]!) / point[2]!,
+    ] as const;
   });
   const left = Math.max(0, Math.floor(Math.min(...corners.map(([x]) => x))) - 1);
   const right = Math.min(width - 1, Math.ceil(Math.max(...corners.map(([x]) => x))) + 1);
@@ -226,7 +243,9 @@ function smooth(light: Float32Array, width: number, height: number, kernel: Floa
 
 function gaussian(deviation: number): Float32Array {
   const radius = Math.max(1, Math.ceil(deviation * 3));
-  const kernel = Float32Array.from({ length: radius * 2 + 1 }, (_, at) => Math.exp(-((at - radius) ** 2) / (2 * deviation ** 2)));
+  const kernel = Float32Array.from({ length: radius * 2 + 1 }, (_, at) =>
+    Math.exp(-((at - radius) ** 2) / (2 * deviation ** 2)),
+  );
   const total = kernel.reduce((sum, value) => sum + value, 0);
   return kernel.map((value) => value / total);
 }
