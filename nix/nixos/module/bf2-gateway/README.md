@@ -207,7 +207,8 @@ active. It is no substitute for pulling the cable in a fallback test.
 
 ### Steps
 
-Steps 2 to 4 are done with `p0`; see above. 1 and 6 need someone at the cable.
+Steps 2 to 4 are done with `p0`, except for watching the switch's counters. Steps 1
+and 6 need someone at the cable.
 
 1. **Host port without a link.** With no cable in `p0`, can the Mac reach the home
    network over `oob_net0`? On NVIDIA's Ubuntu the card passed nothing between the
