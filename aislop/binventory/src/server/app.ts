@@ -1,0 +1,241 @@
+import { serveStatic } from '@hono/node-server/serve-static';
+import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { createMiddleware } from 'hono/factory';
+import { HTTPException } from 'hono/http-exception';
+import type { CustomFetch } from 'openid-client';
+import type { Overview, Session, ThingDetail } from '../shared/types.js';
+import {
+  countInput,
+  liquidateInput,
+  moveInput,
+  pickInput,
+  restockInput,
+  thingInput,
+  thingPatch,
+} from '../shared/inputs.js';
+import { FILE_KINDS, LISTS } from '../shared/types.js';
+import { codeParam, fail, readBody, type Actor, type AppEnv } from './context.js';
+import { recordCount } from './counts.js';
+import { addFile, deleteFile, listFiles, readFile } from './files.js';
+import { listHistory } from './history.js';
+import type { Metrics } from './metrics.js';
+import { scan, search } from './search.js';
+import type { SignInSettings } from './settings.js';
+import { readSession, signInRoutes } from './sign-in.js';
+import type { Database, FileStore } from './storage.js';
+import {
+  countLists,
+  createThing,
+  getThing,
+  liquidateThing,
+  listContents,
+  listPlaces,
+  listThings,
+  moveThing,
+  pickThing,
+  removeThing,
+  requireEmpty,
+  restockThing,
+  updateThing,
+} from './things.js';
+
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const securityHeaders = createMiddleware(async (c, next) => {
+  await next();
+  c.header('x-content-type-options', 'nosniff');
+  c.header('referrer-policy', 'same-origin');
+  c.header('permissions-policy', 'camera=(self), microphone=(), geolocation=()');
+  c.header('content-security-policy', CONTENT_SECURITY_POLICY);
+  if (!c.res.headers.has('cache-control')) c.header('cache-control', 'no-store');
+});
+
+const requireOwnRequests = createMiddleware(async (c, next) => {
+  const isRead = c.req.method === 'GET' || c.req.method === 'HEAD';
+  if (!isRead && c.req.header('x-requested-with') !== 'XMLHttpRequest') {
+    throw fail(403, 'Changes must come from the binventory app');
+  }
+  return next();
+});
+
+const isPage = (c: Context) => c.req.method === 'GET' && !/^\/(api|files|assets)(\/|$)/.test(c.req.path);
+
+const MAX_JSON_BYTES = 1024 * 1024;
+
+export interface AppOptions {
+  db: Database;
+  files: FileStore;
+  metrics: Metrics;
+  site: string;
+  signIn: SignInSettings | null;
+  signInFetch?: CustomFetch;
+}
+
+export function createApp({ db, metrics, site, signIn, signInFetch, ...options }: AppOptions): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+  const files = metrics.watchFiles(options.files);
+
+  app.onError((error, c) => {
+    if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
+    console.error(error);
+    return c.json({ error: 'Something went wrong' }, 500);
+  });
+
+  app.use(metrics.measureRequests, securityHeaders);
+
+  app.get('/healthz', (c) => c.json({ ok: true }));
+
+  app.get('/readyz', (c) => {
+    try {
+      db.transaction(() => db.first('SELECT code FROM things LIMIT 1'));
+      return c.json({ ok: true });
+    } catch (error) {
+      console.error('the database cannot be used:', error);
+      return c.json({ ok: false }, 503);
+    }
+  });
+
+  if (!signIn) {
+    app.all('*', () => {
+      throw fail(503, 'Sign-in is not configured, so binventory is closed');
+    });
+    return app;
+  }
+
+  app.use(requireOwnRequests);
+  app.route('/auth', signInRoutes({ db, settings: signIn, onFailure: metrics.signInFailed, fetch: signInFetch }));
+
+  app.use(async (c, next) => {
+    const email = readSession(c, db, signIn);
+    if (email) {
+      c.set('email', email);
+      return next();
+    }
+    if (!isPage(c)) throw fail(401, 'You are not signed in');
+    const { pathname, search: query } = new URL(c.req.url);
+    return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
+  });
+
+  const isUpload = (c: Context) => c.req.method === 'POST' && c.req.path.endsWith('/files');
+  const limitJson = bodyLimit({ maxSize: MAX_JSON_BYTES });
+  app.use('/api/*', (c, next) => (isUpload(c) ? next() : limitJson(c, next)));
+
+  const actor = (c: Context<AppEnv>): Actor => ({ db, email: c.get('email'), now: Date.now() });
+
+  app.get('/api/session', (c) => c.json<Session>({ email: c.get('email'), publicUrl: signIn.publicUrl }));
+  app.get('/api/overview', (c) => c.json<Overview>({ places: listPlaces(db), lists: countLists(db) }));
+  app.get('/api/search', (c) => c.json(search(db, c.req.query('q') ?? '')));
+  app.get('/api/scan', (c) => c.json(scan(db, c.req.query('code') ?? '')));
+
+  app.get('/api/history', (c) => {
+    const before = Number(c.req.query('before'));
+    return c.json(listHistory(db, before > 0 ? { before } : {}));
+  });
+
+  app.get('/api/things', (c) => {
+    const list = LISTS.find((name) => name === c.req.query('list'));
+    if (!list) throw fail(400, 'Unknown list');
+    return c.json(listThings(db, list));
+  });
+
+  app.post('/api/things', async (c) => {
+    const code = createThing(actor(c), await readBody(c, thingInput));
+    return c.json(getThing(db, code), 201);
+  });
+
+  app.get('/api/things/:code', (c) => {
+    const code = codeParam(c);
+    return c.json<ThingDetail>({
+      now: Date.now(),
+      thing: getThing(db, code),
+      contents: listContents(db, code),
+      files: listFiles(db, code),
+      history: listHistory(db, { thing: code, limit: 20 }),
+    });
+  });
+
+  app.patch('/api/things/:code', async (c) => {
+    updateThing(db, codeParam(c), await readBody(c, thingPatch));
+    return c.json(getThing(db, codeParam(c)));
+  });
+
+  app.delete('/api/things/:code', async (c) => {
+    const { code } = requireEmpty(db, codeParam(c));
+    for (const file of listFiles(db, code)) await deleteFile(db, files, file.id);
+    removeThing(actor(c), code);
+    return c.body(null, 204);
+  });
+
+  app.post('/api/things/:code/move', async (c) => {
+    moveThing(actor(c), codeParam(c), await readBody(c, moveInput));
+    return c.json(getThing(db, codeParam(c)));
+  });
+
+  app.post('/api/things/:code/pick', async (c) => {
+    pickThing(actor(c), codeParam(c), await readBody(c, pickInput));
+    return c.json(getThing(db, codeParam(c)));
+  });
+
+  app.post('/api/things/:code/restock', async (c) => {
+    restockThing(actor(c), codeParam(c), await readBody(c, restockInput));
+    return c.json(getThing(db, codeParam(c)));
+  });
+
+  app.post('/api/things/:code/liquidate', async (c) => {
+    liquidateThing(actor(c), codeParam(c), await readBody(c, liquidateInput));
+    return c.json(getThing(db, codeParam(c)));
+  });
+
+  app.post('/api/things/:code/count', async (c) =>
+    c.json(recordCount(actor(c), codeParam(c), await readBody(c, countInput))),
+  );
+
+  app.post('/api/things/:code/files', async (c) => {
+    const kind = FILE_KINDS.find((name) => name === c.req.query('kind'));
+    if (!kind) throw fail(400, 'Unknown file kind');
+    if (!c.req.raw.body) throw fail(400, 'The file is empty');
+    const id = await addFile(actor(c), files, codeParam(c), {
+      kind,
+      name: c.req.query('name') || kind,
+      contentType: (c.req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase(),
+      size: Number(c.req.header('content-length') ?? Number.NaN),
+      body: c.req.raw.body,
+    });
+    return c.json({ id }, 201);
+  });
+
+  app.delete('/api/files/:id', async (c) => {
+    await deleteFile(db, files, c.req.param('id'));
+    return c.body(null, 204);
+  });
+
+  app.get('/files/:id', (c) => readFile(db, files, c.req.param('id')));
+
+  app.all('/api/*', () => {
+    throw fail(404, 'Not found');
+  });
+
+  app.get(
+    '/assets/*',
+    serveStatic({
+      root: site,
+      onFound: (_, c) => c.header('cache-control', 'private, max-age=31536000, immutable'),
+    }),
+    () => {
+      throw fail(404, 'Not found');
+    },
+  );
+  app.get('*', serveStatic({ root: site }));
+  app.get('*', serveStatic({ root: site, path: 'index.html' }));
+
+  return app;
+}

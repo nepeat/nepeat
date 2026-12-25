@@ -1,0 +1,121 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { Hono } from 'hono';
+import { html } from 'hono/html';
+import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWTPayload } from 'jose';
+
+export interface IdpOptions {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+  accounts: { email: string; verified: boolean }[];
+}
+
+interface Grant {
+  challenge: string;
+  nonce: string;
+  email: string;
+  verified: boolean;
+}
+
+export async function createTestIdp({ issuer, clientId, clientSecret, redirectUri, accounts }: IdpOptions) {
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'test', alg: 'RS256', use: 'sig' };
+  const grants = new Map<string, Grant>();
+  const tampering: { claims?: JWTPayload; key?: CryptoKey } = {};
+
+  const app = new Hono().basePath(new URL(issuer).pathname.replace(/\/$/, ''));
+
+  app.get('/.well-known/openid-configuration', (c) =>
+    c.json({
+      issuer,
+      authorization_endpoint: `${issuer}/authorize`,
+      token_endpoint: `${issuer}/token`,
+      jwks_uri: `${issuer}/jwks`,
+      response_types_supported: ['code'],
+      subject_types_supported: ['public'],
+      id_token_signing_alg_values_supported: ['RS256'],
+      code_challenge_methods_supported: ['S256'],
+    }),
+  );
+
+  app.get('/jwks', (c) => c.json({ keys: [jwk] }));
+
+  app.get('/authorize', (c) => {
+    const query = c.req.query();
+    const valid =
+      query['client_id'] === clientId &&
+      query['redirect_uri'] === redirectUri &&
+      query['response_type'] === 'code' &&
+      query['code_challenge_method'] === 'S256' &&
+      query['code_challenge'] &&
+      query['state'] &&
+      query['nonce'];
+    if (!valid) return c.text('Invalid authorization request', 400);
+
+    const chosen = accounts.find(({ email }) => email === query['account']);
+    if (chosen) {
+      const code = randomUUID();
+      grants.set(code, { challenge: query['code_challenge']!, nonce: query['nonce']!, ...chosen });
+      const target = new URL(redirectUri);
+      target.searchParams.set('code', code);
+      target.searchParams.set('state', query['state']!);
+      return c.redirect(target.href);
+    }
+
+    const link = (email: string) => `?${new URLSearchParams({ ...(query as Record<string, string>), account: email })}`;
+    return c.html(
+      html`<!doctype html>
+        <html lang="en">
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width" />
+          <title>Test sign-in</title>
+          <body style="font: 1.1rem/1.5 system-ui; max-width: 28rem; margin: 15vh auto; padding: 0 1.5rem">
+            <h1 style="font-size: 1.5rem">Test sign-in</h1>
+            <p>This stands in for Google while developing. Choose an account.</p>
+            ${accounts.map(({ email }) => html`<p><a href="${link(email)}">${email}</a></p>`)}
+          </body>
+        </html>`,
+    );
+  });
+
+  app.post('/token', async (c) => {
+    const form = await c.req.parseBody();
+    const code = String(form['code']);
+    const grant = grants.get(code);
+    grants.delete(code);
+    const challenge = createHash('sha256').update(String(form['code_verifier'])).digest('base64url');
+    const valid =
+      grant &&
+      form['grant_type'] === 'authorization_code' &&
+      form['client_id'] === clientId &&
+      form['client_secret'] === clientSecret &&
+      form['redirect_uri'] === redirectUri &&
+      challenge === grant.challenge;
+    if (!valid) return c.json({ error: 'invalid_grant' }, 400);
+
+    const now = Math.floor(Date.now() / 1000);
+    const claims: JWTPayload = {
+      iss: issuer,
+      aud: clientId,
+      sub: createHash('sha256').update(grant.email).digest('hex'),
+      iat: now,
+      exp: now + 300,
+      nonce: grant.nonce,
+      email: grant.email,
+      email_verified: grant.verified,
+      ...tampering.claims,
+    };
+    const token = await new SignJWT(claims)
+      .setProtectedHeader({ alg: 'RS256', kid: 'test' })
+      .sign(tampering.key ?? privateKey);
+    return c.json({ access_token: randomUUID(), token_type: 'Bearer', expires_in: 300, id_token: token });
+  });
+
+  return { app, tampering };
+}
+
+export const DEMO_ACCOUNTS = [
+  { email: 'demo@example.com', verified: true },
+  { email: 'stranger@example.com', verified: true },
+];

@@ -1,0 +1,73 @@
+import type { EventDetail, EventType, HistoryEvent } from '../shared/types.js';
+import type { Actor } from './context.js';
+import type { Database } from './storage.js';
+
+interface NewEvent {
+  type: EventType;
+  thing: string;
+  from?: string | null;
+  to?: string | null;
+  detail?: EventDetail;
+}
+
+export function recordEvent({ db, email, now }: Actor, event: NewEvent): void {
+  db.run(
+    'INSERT INTO events (at, actor, type, thing, from_place, to_place, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    now,
+    email,
+    event.type,
+    event.thing,
+    event.from ?? null,
+    event.to ?? null,
+    JSON.stringify(event.detail ?? {}),
+  );
+}
+
+interface EventRow {
+  id: number;
+  at: number;
+  actor: string;
+  type: EventType;
+  thing: string;
+  thing_name: string;
+  from_place: string | null;
+  from_name: string | null;
+  to_place: string | null;
+  to_name: string | null;
+  detail: string;
+}
+
+export interface HistoryFilter {
+  thing?: string;
+  before?: number;
+  limit?: number;
+}
+
+const reference = (code: string | null, name: string | null) => (code === null ? null : { code, name: name ?? '' });
+
+export function listHistory(db: Database, { thing, before, limit = 50 }: HistoryFilter = {}): HistoryEvent[] {
+  const rows = db.all<EventRow>(
+    `SELECT e.*, t.name AS thing_name, f.name AS from_name, d.name AS to_name
+     FROM events e
+     JOIN things t ON t.code = e.thing
+     LEFT JOIN things f ON f.code = e.from_place
+     LEFT JOIN things d ON d.code = e.to_place
+     WHERE (?1 IS NULL OR e.thing = ?1 OR e.from_place = ?1 OR e.to_place = ?1)
+       AND (?2 IS NULL OR e.id < ?2)
+     ORDER BY e.id DESC
+     LIMIT ?3`,
+    thing ?? null,
+    before ?? null,
+    limit,
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    at: row.at,
+    actor: row.actor,
+    type: row.type,
+    thing: { code: row.thing, name: row.thing_name },
+    from: reference(row.from_place, row.from_name),
+    to: reference(row.to_place, row.to_name),
+    detail: JSON.parse(row.detail) as EventDetail,
+  }));
+}

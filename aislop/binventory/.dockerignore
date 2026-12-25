@@ -1,0 +1,9 @@
+*
+!migrations
+!src
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!vite.config.ts
+!vite.server.config.ts

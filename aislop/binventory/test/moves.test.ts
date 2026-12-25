@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { chooseThing, reportProblem, startMove, unknownCode, type MoveFlow } from '../src/shared/move.js';
+import type { Thing } from '../src/shared/types.js';
+import { names, startApp, type TestApp } from './helpers.js';
+
+let app: TestApp;
+let house: Thing;
+let garage: Thing;
+let shelf: Thing;
+let tote: Thing;
+let car: Thing;
+let server: Thing;
+
+beforeEach(async () => {
+  app = startApp();
+  house = await app.add({ type: 'location', name: 'House' });
+  garage = await app.add({ type: 'location', name: 'Garage', parent: house.code });
+  shelf = await app.add({ type: 'bin', portable: false, name: 'Shelf', parent: garage.code, elevation: 'U20' });
+  tote = await app.add({ type: 'bin', name: 'Tote', parent: shelf.code });
+  car = await app.add({ type: 'location', portable: true, name: 'Car' });
+  server = await app.add({ name: 'Server', parent: shelf.code });
+});
+afterEach(() => app.close());
+
+const pathOf = async (code: string) => names((await app.thing(code)).path);
+
+describe('portable and stationary', () => {
+  it('makes locations stationary and bins portable unless told otherwise', () => {
+    expect([house, shelf, tote, car].map((thing) => thing.portable)).toEqual([false, false, true, true]);
+  });
+
+  it('moves a portable bin with everything inside it', async () => {
+    const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: tote.code });
+    const cable = await app.add({ name: 'Cable', parent: pouch.code });
+    expect(await pathOf(cable.code)).toEqual(['House', 'Garage', 'Shelf', 'Tote', 'Pouch']);
+    expect((await app.move(tote.code, house.code)).status).toBe(200);
+    expect(await pathOf(cable.code)).toEqual(['House', 'Tote', 'Pouch']);
+  });
+
+  it('refuses a stationary bin unless it is moved on purpose', async () => {
+    const refused = await app.move(shelf.code, house.code);
+    expect(refused.status).toBe(409);
+    expect(await pathOf(shelf.code)).toEqual(['House', 'Garage']);
+    expect((await app.move(shelf.code, house.code, { moveStationary: true })).status).toBe(200);
+    expect(await pathOf(tote.code)).toEqual(['House', 'Shelf']);
+  });
+
+  it('moves a car with its contents into the garage and back to the top level', async () => {
+    const roadside = await app.add({ type: 'bin', name: 'Roadside tote', parent: car.code });
+    const flares = await app.add({ type: 'consumable', name: 'Flares', parent: roadside.code });
+    expect(await pathOf(flares.code)).toEqual(['Car', 'Roadside tote']);
+
+    expect((await app.move(car.code, garage.code)).status).toBe(200);
+    expect(await pathOf(flares.code)).toEqual(['House', 'Garage', 'Car', 'Roadside tote']);
+
+    expect((await app.move(car.code, null)).status).toBe(200);
+    expect(await pathOf(flares.code)).toEqual(['Car', 'Roadside tote']);
+  });
+
+  it('accepts a car as the destination', async () => {
+    expect((await app.move(tote.code, car.code)).status).toBe(200);
+    expect(await pathOf(tote.code)).toEqual(['Car']);
+  });
+});
+
+describe('assets that hold things', () => {
+  it('holds an asset and a portable bin, and takes them along', async () => {
+    const drive = await app.add({ name: 'Drive', parent: tote.code, serialNumber: 'ZX8-000451' });
+    expect((await app.move(drive.code, server.code)).status).toBe(200);
+    expect((await app.move(tote.code, server.code)).status).toBe(200);
+    expect(await pathOf(drive.code)).toEqual(['House', 'Garage', 'Shelf', 'Server']);
+
+    await app.move(server.code, car.code);
+    expect(await pathOf(drive.code)).toEqual(['Car', 'Server']);
+    expect(names((await app.search('000451'))[0]!.path)).toEqual(['Car', 'Server']);
+  });
+
+  it('refuses a consumable or something sold as the destination', async () => {
+    const tape = await app.add({ type: 'consumable', name: 'Tape', parent: tote.code });
+    expect((await app.move(server.code, tape.code)).status).toBe(409);
+    const lamp = await app.add({ name: 'Lamp' });
+    await app.act(lamp.code, 'liquidate', { state: 'sold' });
+    expect((await app.move(tote.code, lamp.code)).status).toBe(409);
+  });
+
+  it('refuses to sell or remove an asset while something is inside', async () => {
+    const drive = await app.add({ name: 'Drive', parent: server.code });
+    expect((await app.send('POST', `/api/things/${server.code}/liquidate`, { state: 'sold' })).status).toBe(409);
+    expect((await app.send('DELETE', `/api/things/${server.code}`)).status).toBe(409);
+    expect((await app.thing(drive.code)).parent).toBe(server.code);
+  });
+});
+
+describe('moves that are refused', () => {
+  it('refuses a move into itself or its own contents', async () => {
+    const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: tote.code });
+    const drive = await app.add({ name: 'Drive', parent: server.code });
+    for (const [source, target] of [
+      [tote, tote],
+      [tote, pouch],
+      [server, drive],
+      [car, car],
+    ] as const) {
+      expect((await app.move(source.code, target.code)).status).toBe(409);
+    }
+    expect((await app.move(house.code, pouch.code, { moveStationary: true })).status).toBe(409);
+    expect(await pathOf(pouch.code)).toEqual(['House', 'Garage', 'Shelf', 'Tote']);
+  });
+
+  it('says so and changes nothing when it is already there', async () => {
+    const before = await app.detail(tote.code);
+    const response = await app.move(tote.code, shelf.code);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: 'Tote is already in Shelf.' });
+    const after = await app.detail(tote.code);
+    expect(after.thing).toEqual(before.thing);
+    expect(after.history).toEqual(before.history);
+    expect((await app.move(car.code, null)).status).toBe(409);
+  });
+
+  it('confirms a bin that was missing when it is moved to its recorded place', async () => {
+    await app.count(shelf.code, [server.code]);
+    expect((await app.thing(tote.code)).sighting).toBe('unverified');
+    expect((await app.move(tote.code, shelf.code)).status).toBe(200);
+    expect((await app.thing(tote.code)).sighting).toBe('seen');
+  });
+
+  it('keeps items off the top level', async () => {
+    expect((await app.move(server.code, null)).status).toBe(409);
+  });
+
+  it('refuses codes that do not exist', async () => {
+    expect((await app.move('BIN-999', house.code)).status).toBe(404);
+    expect((await app.move(tote.code, 'BIN-999')).status).toBe(404);
+    expect((await app.thing(tote.code)).parent).toBe(shelf.code);
+  });
+
+  it('records where it came from and where it went', async () => {
+    await app.move(tote.code, car.code);
+    expect((await app.detail(tote.code)).history[0]).toMatchObject({
+      type: 'moved',
+      actor: 'demo@example.com',
+      from: { code: shelf.code, name: 'Shelf' },
+      to: { code: car.code, name: 'Car' },
+    });
+  });
+});
+
+describe('the Move flow', () => {
+  const scan = async (flow: MoveFlow, code: string): Promise<MoveFlow> => {
+    const [match] = await app.scan(code);
+    return match ? chooseThing(flow, match) : reportProblem(flow, unknownCode(code));
+  };
+
+  it('goes from source to destination', async () => {
+    const chosen = await scan(startMove, tote.code);
+    expect(chosen).toMatchObject({ step: 'destination', source: { code: tote.code }, problem: null });
+    const ready = await scan(chosen, 'https://old-host.example.com/' + server.code);
+    expect(ready).toMatchObject({ step: 'ready', destination: { code: server.code } });
+  });
+
+  it('stays on the source step after an unknown code', async () => {
+    const flow = await scan(startMove, 'BIN-999');
+    expect(flow).toEqual({ step: 'source', problem: { text: 'Nothing has the code BIN-999. Scan again.' } });
+    expect(await scan(flow, tote.code)).toMatchObject({ step: 'destination', problem: null });
+  });
+
+  it('keeps the source after an unknown destination', async () => {
+    const flow = await scan(await scan(startMove, tote.code), 'nonsense');
+    expect(flow).toMatchObject({ step: 'destination', source: { code: tote.code } });
+    expect(flow).toHaveProperty('problem.text', 'Nothing has the code nonsense. Scan again.');
+    expect(await scan(flow, car.code)).toMatchObject({ step: 'ready' });
+  });
+
+  it('points a stationary source to its own page', async () => {
+    expect(await scan(startMove, shelf.code)).toMatchObject({ step: 'source', problem: { open: shelf.code } });
+  });
+
+  it('keeps the source when the destination is itself or already its place', async () => {
+    const chosen = await scan(startMove, tote.code);
+    for (const code of [tote.code, shelf.code]) {
+      const flow = await scan(chosen, code);
+      expect(flow).toMatchObject({ step: 'destination', source: { code: tote.code } });
+      expect(flow).toHaveProperty('problem.text');
+    }
+  });
+
+  it('lets a car go to the top level but not a loose item', async () => {
+    await app.move(car.code, garage.code);
+    expect(chooseThing(await scan(startMove, car.code), null)).toMatchObject({ step: 'ready', destination: null });
+    expect(chooseThing(await scan(startMove, server.code), null)).toMatchObject({ step: 'destination' });
+  });
+});

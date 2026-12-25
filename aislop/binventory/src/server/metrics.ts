@@ -1,0 +1,136 @@
+import { Hono, type MiddlewareHandler } from 'hono';
+import { matchedRoutes } from 'hono/route';
+import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from '@prometheus-io/client';
+import { version } from '../../package.json';
+import { GONE_STATES, ITEM_TYPES, PLACE_TYPES } from '../shared/types.js';
+import type { Database, FileStore } from './storage.js';
+
+const METHODS = new Set(['GET', 'HEAD', 'POST', 'PATCH', 'DELETE']);
+const PLACE_STATES = ['active', 'unverified', 'lost'];
+const ITEM_STATES = [...PLACE_STATES, 'in_use', 'for_sale', ...GONE_STATES];
+
+export type SignInFailure = 'expired' | 'invalid' | 'not_allowed' | 'provider';
+
+export function createMetrics(db: Database, commit = 'unknown') {
+  const registry = new Registry();
+  const registers = [registry];
+  collectDefaultMetrics({ register: registry });
+
+  new Gauge({
+    name: 'binventory_build_info',
+    help: 'Version and commit of the running build',
+    labelNames: ['version', 'commit'],
+    registers,
+  }).set({ version, commit }, 1);
+
+  const requests = new Counter({
+    name: 'binventory_http_requests_total',
+    help: 'HTTP requests answered',
+    labelNames: ['method', 'route', 'status'],
+    registers,
+  });
+  const durations = new Histogram({
+    name: 'binventory_http_request_duration_seconds',
+    help: 'Time until the response was ready to send',
+    labelNames: ['method', 'route', 'status'],
+    buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
+    registers,
+  });
+  const signInFailures = new Counter({
+    name: 'binventory_sign_in_failures_total',
+    help: 'Sign-ins that were refused',
+    labelNames: ['reason'],
+    registers,
+  });
+  for (const reason of ['expired', 'invalid', 'not_allowed', 'provider']) signInFailures.inc({ reason }, 0);
+
+  const fileStoreErrors = new Counter({
+    name: 'binventory_file_store_errors_total',
+    help: 'Failed calls to the file store',
+    labelNames: ['operation'],
+    registers,
+  });
+  for (const operation of ['put', 'get', 'delete']) fileStoreErrors.inc({ operation }, 0);
+
+  new Gauge({
+    name: 'binventory_database_size_bytes',
+    help: 'Size of the SQLite database',
+    registers,
+    collect() {
+      const { size } = db.first<{ size: number }>(
+        'SELECT page_count * page_size AS size FROM pragma_page_count(), pragma_page_size()',
+      )!;
+      this.set(size);
+    },
+  });
+  new Gauge({
+    name: 'binventory_last_backup_timestamp_seconds',
+    help: 'Time of the last successful backup, or 0 before the first one',
+    registers,
+    collect() {
+      const { at } = db.first<{ at: number | null }>('SELECT MAX(at) AS at FROM backups')!;
+      this.set((at ?? 0) / 1000);
+    },
+  });
+
+  const countThings = (name: string, help: string, types: readonly string[], states: readonly string[]) =>
+    new Gauge({
+      name,
+      help,
+      labelNames: ['type', 'state'],
+      registers,
+      collect() {
+        for (const type of types) for (const state of states) this.set({ type, state }, 0);
+        const rows = db.all<{ type: string; state: string; total: number }>(
+          `SELECT type,
+                  CASE WHEN misses = 1 THEN 'unverified' WHEN misses > 1 THEN 'lost'
+                       WHEN state = 'stored' THEN 'active' ELSE state END AS state,
+                  COUNT(*) AS total
+           FROM things
+           WHERE removed_at IS NULL AND type IN (SELECT value FROM json_each(?))
+           GROUP BY 1, 2`,
+          JSON.stringify(types),
+        );
+        for (const { type, state, total } of rows) this.set({ type, state }, total);
+      },
+    });
+  countThings('binventory_bins', 'Locations and bins by state', PLACE_TYPES, PLACE_STATES);
+  countThings('binventory_items', 'Assets and consumables by state', ITEM_TYPES, ITEM_STATES);
+
+  const measureRequests: MiddlewareHandler = async (c, next) => {
+    const start = performance.now();
+    await next();
+    const labels = {
+      method: METHODS.has(c.req.method) ? c.req.method : 'other',
+      route: matchedRoutes(c).find((route) => route.method !== 'ALL')?.path ?? 'none',
+      status: c.res.status,
+    };
+    requests.inc(labels);
+    durations.observe(labels, (performance.now() - start) / 1000);
+  };
+
+  const watchFiles = (files: FileStore): FileStore => {
+    const watch = <T>(operation: string, call: Promise<T>) =>
+      call.catch((error: unknown) => {
+        fileStoreErrors.inc({ operation });
+        throw error;
+      });
+    return {
+      put: (key, file) => watch('put', files.put(key, file)),
+      get: (key) => watch('get', files.get(key)),
+      delete: (key) => watch('delete', files.delete(key)),
+    };
+  };
+
+  const app = new Hono();
+  app.get('/metrics', async (c) => c.body(await registry.metrics(), 200, { 'content-type': registry.contentType }));
+
+  return {
+    app,
+    measureRequests,
+    watchFiles,
+    signInFailed: (reason: SignInFailure) => signInFailures.inc({ reason }),
+  };
+}
+
+export type Metrics = ReturnType<typeof createMetrics>;

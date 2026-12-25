@@ -1,0 +1,84 @@
+name: binventory-preview
+
+x-sign-in: &sign-in
+  PUBLIC_URL: ${PUBLIC_URL:-http://127.0.0.1:8791}
+  OIDC_ISSUER: ${OIDC_ISSUER:-http://127.0.0.1:8792/test-idp}
+  OIDC_CLIENT_ID: binventory
+  OIDC_CLIENT_SECRET: preview-only
+
+x-bucket: &bucket
+  AWS_ACCESS_KEY_ID: preview-key
+  AWS_SECRET_ACCESS_KEY: preview-secret
+
+services:
+  bucket:
+    image: versity/versitygw:v1.12.0
+    network_mode: host
+    environment:
+      ROOT_ACCESS_KEY: preview-key
+      ROOT_SECRET_KEY: preview-secret
+    command: ["--port", "127.0.0.1:17070", "posix", "/data"]
+    volumes: ["bucket:/data"]
+
+  create-bucket:
+    image: node:24-alpine
+    network_mode: host
+    working_dir: /app
+    environment:
+      S3_TEST_ENDPOINT: http://127.0.0.1:17070
+      S3_TEST_BUCKET: binventory
+      S3_TEST_KEY: preview-key
+      S3_TEST_SECRET: preview-secret
+    command: ["node_modules/.bin/tsx", "dev/create-bucket.ts"]
+    volumes: ["..:/app:ro"]
+    depends_on: [bucket]
+
+  seed:
+    image: node:24-alpine
+    working_dir: /app
+    command: ["node_modules/.bin/tsx", "dev/seed-directory.ts", "/data"]
+    volumes: ["..:/app:ro", "data:/data"]
+    user: "1000:1000"
+    depends_on:
+      owner: { condition: service_completed_successfully }
+
+  owner:
+    image: node:24-alpine
+    command: ["chown", "1000:1000", "/data"]
+    volumes: ["data:/data"]
+
+  idp:
+    image: node:24-alpine
+    network_mode: host
+    working_dir: /app
+    environment:
+      <<: *sign-in
+      IDP_PORT: "8792"
+    command: ["node_modules/.bin/tsx", "dev/idp-server.ts"]
+    volumes: ["..:/app:ro"]
+
+  app:
+    image: binventory:preview
+    build:
+      context: ..
+      args: { COMMIT: "${COMMIT:-preview}" }
+    network_mode: host
+    environment:
+      <<: [*sign-in, *bucket]
+      HOST: 127.0.0.1
+      PORT: "8791"
+      METRICS_PORT: "9791"
+      ALLOWED_EMAILS: demo@example.com
+      BUCKET_HOST: 127.0.0.1
+      BUCKET_PORT: "17070"
+      BUCKET_NAME: binventory
+    volumes: ["data:/data"]
+    mem_limit: 1g
+    memswap_limit: 1g
+    depends_on:
+      create-bucket: { condition: service_completed_successfully }
+      seed: { condition: service_completed_successfully }
+
+volumes:
+  bucket:
+  data:

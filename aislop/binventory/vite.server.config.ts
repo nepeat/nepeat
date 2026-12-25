@@ -1,0 +1,19 @@
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  ssr: { noExternal: true },
+  build: {
+    ssr: true,
+    outDir: 'dist/server',
+    emptyOutDir: true,
+    copyPublicDir: false,
+    target: 'node24',
+    rollupOptions: {
+      input: {
+        main: 'src/server/main.ts',
+        backup: 'src/server/backup.ts',
+        restore: 'src/server/restore.ts',
+      },
+    },
+  },
+});
