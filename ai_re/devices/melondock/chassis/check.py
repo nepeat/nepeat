@@ -133,7 +133,8 @@ def main():
     if len(sys.argv) > 1:
         real = [body(k).translate((BOARD["x0"], 0.0, BOARD_TOP - 1.55)) for k in import_step(sys.argv[1]).solids()]
         ends = np.array([r.bounding_box() for r in real])
-        x0, y0, z0, x1, y1, z1 = *ends[:, :3].min(0), *ends[:, 3:].max(0)
+        x0, y0, _, x1, y1, _ = max(real, key=lambda r: r.volume()).bounding_box()          # the bare board
+        z0, z1 = ends[:, 2].min(), ends[:, 5].max()
         report(abs(x0 - BOARD["x0"]) < .1 and abs(x1 - BOARD["x1"]) < .1 and abs(y0 - BOARD["y0"]) < .1 and abs(y1) < .1,
                f"board from {Path(sys.argv[1]).name}: {len(real)} bodies, outline as in board-interface.json, {BOARD_TOP - BOARD_T - z0:.2f} below and {z1 - BOARD_TOP:.1f} above")
         pins = [m3.Manifold.cylinder(BOARD_T + 2, 1.5, 1.5, 32).translate((x, y, BOARD_TOP - BOARD_T - 1)) for x, y in HOLES]
@@ -224,7 +225,7 @@ def main():
 
     say("\n== assembly order")
     trays = {"tray": b["tray"]}
-    bare = whole(board)
+    bare = m3.Manifold.batch_boolean(real, m3.OpType.Add) if real else whole(board)
     moves("our board", bare, trays, up(.5, 45), "lowers into its tray")
     nose = m3.Manifold.batch_boolean([b["front_panel"], *(fixed[k] for k in ("button", "led 1", "led 2", "led 3", "sensor"))], m3.OpType.Add)
     moves("front panel with button and lights", nose, trays | {"board": bare, "board screws": joined["board"]},

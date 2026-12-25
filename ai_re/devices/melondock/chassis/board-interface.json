@@ -1,15 +1,15 @@
 {
  "schema": "melondock-board-interface",
- "version": "3.0-draft",
+ "version": "3.0",
  "date": "2026-12-25",
- "status": "Revision C, placement only. Part outlines were checked against each other and against the limits of the chassis; nothing overlaps. No routing and no 3D model of revision C yet. Connectors and holes will move only if routing fails; small parts may still move by a few mm.",
+ "status": "Final for revision C. The board is routed and passes ERC, DRC and schematic parity with nothing unconnected. Nothing has been built. No connector, hole or outline moved since 3.0-draft.",
  "changed_since_2.0": [
   "OCuLink receptacle J1 on the front edge, in place of the USB-C receptacle",
   "the Thunderbolt controller, its converters, its heatsink and the debug header are gone",
   "H8 moved from (4.2, 53.5) to (4.2, 55.0)",
   "heat_sources_W corrected: in 2.0-draft the last three names and watts were attached to the wrong positions",
   "everything else, including J2, J7 to J11, J21 to J26, C14, C15, JP1, the lights and H1 to H7, is where it was",
-  "board-model/ still shows revision A"
+  "the lights' three resistors moved 1.1 in x since 2.0-draft"
  ],
  "coordinates": {
   "origin": "corner of the board at the bracket end, on the edge that faces the card",
@@ -143,7 +143,7 @@
   "thickness_mm": 1.6,
   "layers": 6,
   "max_below_board_mm": 3.0,
-  "parts_on_the_underside": "four small parts behind J1 (static protection D22, D23, D24 and R33), x 5 to 13, y 37 to 47, 0.6 mm high at most",
+  "parts_on_the_underside": "four small parts behind J1 (static protection D22, D23, D24 and R33), x 6 to 12, y 37 to 47, 0.6 mm high at most",
   "card_plus_board_y_mm": 183.5
  },
  "mounting_holes": {
@@ -544,5 +544,9 @@
   "fan_dead_card_C": 99,
   "needs_airflow": "slow leakage over the regulators and the 12 V switch"
  },
- "models": "none for revision C yet"
+ "models": {
+  "glb": "board-model/melondock-board.glb",
+  "step": "board-model/melondock-board.step",
+  "note": "Origin and axes: see board-model/README.txt. Connector bodies are simplified boxes drawn from the makers' prints."
+ }
 }

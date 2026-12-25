@@ -2,7 +2,9 @@
 
 A printed 1U case for a BlueField DPU dock. It sits on an ordinary rack shelf and holds the card, our board and six 40 mm fans. The computer connects through one OCuLink port on the front, directly or through a separate Thunderbolt to OCuLink adapter.
 
-**Status: designed and checked in CAD, never printed.** It fits revision C of our board as planned in `board-interface.json` 3.0-draft. That board is placed but not routed, so do not print yet. Pictures follow once the board is final. The case for revision B, with a USB4 controller on the board, is on the branch `melondock-rev-b-case`.
+![Dock from the front](renders/hero.jpg)
+
+**Status: designed and checked in CAD, never printed.** It fits revision C of our board, and every part of its routed layout was checked against the case. Measure the card's heatsink before printing, see below. The case for revision B, with a USB4 controller on the board, is on the branch `melondock-rev-b-case`.
 
 | | Size | Limit |
 |---|---|---|
@@ -11,6 +13,8 @@ A printed 1U case for a BlueField DPU dock. It sits on an ordinary rack shelf an
 | Height | 39.5 mm, and 41 over the fans | 40, and 41 over the fans |
 
 In front of the case, the steel tab on the card's own bracket reaches 7.4 mm further, and the support for the OCuLink cable 41 mm. The network plugs stick out too.
+
+![On a 1U shelf with equipment above and below](renders/rack.jpg)
 
 ## Verdict on cooling
 
@@ -34,7 +38,13 @@ Method, uncertainty and the fans-stopped case: [cooling.md](cooling.md). Raw out
 
 Cold air enters at the rear through two rows of fans and reaches the card's tail. Foam closes the ways over, beside and under the heatsink, so most of the air has to pass between its fins. It leaves at the front, above and beside the ports. Two slots send some air over the port cages. Two holes send some past our board to the grille above the OCuLink port. Nothing depends on the top, the bottom or the sides.
 
+![Cut at half height, seen from above](renders/cutaway.jpg)
+
 ## Parts
+
+![Lid off](renders/open.jpg)
+
+![Exploded view](renders/exploded.jpg)
 
 | Part | Job |
 |---|---|
@@ -48,7 +58,15 @@ Cold air enters at the rear through two rows of fans and reaches the card's tail
 
 Print files: [print/stl](print/stl) and [print/step.zip](print/step.zip). Print settings, hardware list and assembly: [print-and-assembly.md](print-and-assembly.md).
 
+![Our board, with the five screws that hold only the board](renders/board.jpg)
+
+![Front](renders/ports.jpg)
+
+![Rear, with the 12 V lead plugged in](renders/rear.jpg)
+
 **OCuLink cable.** Use one with straight plugs and the latch's press tab on top.
+
+![OCuLink cable plugged in and tied down](renders/inlet.jpg)
 
 - The opening takes the largest housing the standard allows for an external cable, 17 x 7.5 x 25 mm with a 7.75 mm flex relief [1].
 - The standard puts the latch's release within the first 10 mm of the housing [1]. The grille above the port sits 3.6 mm further in than the front, so a fingertip reaches to 0.7 mm from the start of the housing.
@@ -73,7 +91,6 @@ Needs `uv`, and Blender 5.3 for the pictures (`nix run nixpkgs#blender`).
 
 ## Not settled yet
 
-- **Our board** is a placement plan. Connectors and holes may still move, and [check.txt](check.txt) was made with plain blocks instead of the real layout.
 - **Fan speed.** The fans run at full speed until a curve is written once through J11. That curve needs measurements first: how the sensor behind the front panel follows the card's own temperature is unknown.
 
 ## Measure before printing
