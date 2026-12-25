@@ -15,7 +15,6 @@ import {
   thingInput,
   thingPatch,
 } from '../shared/inputs.js';
-import { readSample, scriptInput, trialInput } from '../shared/scripts.js';
 import { FILE_KINDS, LISTS } from '../shared/types.js';
 import type { Claude } from './claude.js';
 import { codeParam, fail, readBody, type Actor, type AppEnv } from './context.js';
@@ -25,8 +24,8 @@ import { listHistory } from './history.js';
 import { labelRoutes } from './label-routes.js';
 import type { Metrics } from './metrics.js';
 import { createProduct, getProduct, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
+import { scriptRoutes } from './script-routes.js';
 import type { ScriptRunner } from './script-runner.js';
-import { createScript, getScript, listScripts, removeScript, tryScript, updateScript } from './scripts.js';
 import { scan, search } from './search.js';
 import type { SignInSettings } from './settings.js';
 import { readSession } from './sessions.js';
@@ -270,20 +269,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.body(null, 204);
   });
 
-  app.get('/api/scripts', async (c) => c.json(await listScripts(db)));
-  app.post('/api/scripts', async (c) => c.json(await createScript(db, await readBody(c, scriptInput)), 201));
-  app.post('/api/scripts/try', async (c) => {
-    const { source, sample } = await readBody(c, trialInput);
-    return c.json(await tryScript(runner, source, readSample(sample)));
-  });
-  app.get('/api/scripts/:id{[0-9]{1,9}}', async (c) => c.json(await getScript(db, Number(c.req.param('id')))));
-  app.put('/api/scripts/:id{[0-9]{1,9}}', async (c) =>
-    c.json(await updateScript(db, Number(c.req.param('id')), await readBody(c, scriptInput))),
-  );
-  app.delete('/api/scripts/:id{[0-9]{1,9}}', async (c) => {
-    await removeScript(db, Number(c.req.param('id')));
-    return c.body(null, 204);
-  });
+  app.route('/api/scripts', scriptRoutes({ db, runner, claude: options.claude ?? null, metrics }));
 
   app.get('/files/:id', (c) => readFile(db, files, c.req.param('id')));
 

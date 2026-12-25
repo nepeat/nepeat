@@ -8,7 +8,7 @@ import type {
   ThingInput,
   ThingPatch,
 } from '../shared/inputs.js';
-import type { Script, ScriptInput, Trial, TrialInput } from '../shared/scripts.js';
+import type { ConfirmedInput, Script, ScriptInput, ScriptProposal, Trial, TrialInput } from '../shared/scripts.js';
 import { MAX_CODES, type LabelMode, type LabelReading, type PhotoService } from '../shared/label-values.js';
 import type { LabelCode } from '../shared/labels.js';
 import type {
@@ -85,6 +85,8 @@ export const api = {
   createScript: (input: ScriptInput) => send<Script>('POST', '/api/scripts', input),
   updateScript: (id: number, input: ScriptInput) => send<Script>('PUT', `/api/scripts/${id}`, input),
   removeScript: (id: number) => call<void>('DELETE', `/api/scripts/${id}`),
+  wouldScriptHelp: (label: ConfirmedInput) => send<{ isUseful: boolean }>('POST', '/api/scripts/offer', label),
+  writeScript: (label: ConfirmedInput) => send<{ proposal: ScriptProposal | null }>('POST', '/api/scripts/write', label),
   tryScript: (input: TrialInput) => send<Trial>('POST', '/api/scripts/try', input),
   products: () => get<CountedProduct[]>('/api/products'),
   product: (id: number) => get<CountedProduct>(`/api/products/${id}`),

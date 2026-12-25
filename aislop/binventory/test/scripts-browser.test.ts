@@ -1,53 +1,61 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { serve, type ServerType } from '@hono/node-server';
-import { chromium, type Browser, type Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { build } from 'vite';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createSession, sessionCookie } from '../src/server/sessions.js';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { prepareZXingModule } from 'zxing-wasm/writer';
+import { CLEAR, render, type Placed } from '../bench/scene.js';
+import type { Claude } from '../src/server/claude.js';
 import type { Script } from '../src/shared/scripts.js';
-import { startApp, type TestApp } from './helpers.js';
+import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { toBmp } from './camera-feed.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'binventory-scripts-'));
-let running: TestApp;
-let server: ServerType;
-let browser: Browser;
-let page: Page;
-const problems: string[] = [];
+const SCRIPT = `const read = (pattern) => codes.map(({ text }) => pattern.exec(text)?.[0]).find(Boolean) ?? null;
+const serialNumber = read(/^EX\\d{7}$/);
+if (!serialNumber) return null;
+return { serialNumber, partNumber: read(/^EXP-\\d{3}$/), vendor: 'Example' };`;
 
-vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
+let browser: Browser;
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+let problems: string[];
+const readLabel = vi.fn<Claude['readLabel']>();
+const ask = vi.fn<Claude['ask']>();
+
+vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
+  const wasm = readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/writer/zxing_writer.wasm'));
+  prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer } });
   await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
-  running = await startApp();
-  const app = running.open({ site: directory });
-  const cookie = sessionCookie(await createSession(running.db, running.loginId));
-  const fetchSignedIn = (request: Request) => {
-    const headers = new Headers(request.headers);
-    headers.set('cookie', cookie);
-    return app.fetch(new Request(request, { headers }));
-  };
-  server = await new Promise<ServerType>((resolve) => {
-    const started = serve({ fetch: fetchSignedIn, hostname: '127.0.0.1', port: 0 }, () => resolve(started));
-  });
-  page = await browser.newPage({
-    baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    viewport: { width: 1300, height: 900 },
-  });
-  page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
-  page.on('pageerror', (error) => problems.push(error.message));
+  browser = await launchChromium();
 });
 afterAll(async () => {
-  await browser.close();
-  if ('closeAllConnections' in server) server.closeAllConnections();
-  await new Promise((resolve) => server.close(resolve));
-  await running.close();
+  await browser?.close();
   rmSync(directory, { recursive: true });
 });
 
+beforeEach(async () => {
+  readLabel.mockReset();
+  ask.mockReset();
+  problems = [];
+  app = await serveBrowserApp(directory, { claude: { host: 'claude.example.com', ask, readLabel } });
+  const context = await browser.newContext({ baseURL: app.address, viewport: { width: 1300, height: 900 } });
+  page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+  page.on('pageerror', (error) => problems.push(error.message));
+});
+afterEach(async () => {
+  await page.context().close();
+  await app.close();
+  expect(problems).toEqual([]);
+});
+
+const button = (name: string) => page.getByRole('button', { name, exact: true });
 const editor = () => page.getByRole('textbox', { name: 'Script', exact: true });
 const write = async (source: string) => {
   await editor().click();
@@ -55,15 +63,21 @@ const write = async (source: string) => {
   await page.keyboard.insertText(source);
 };
 const underlined = () => page.locator('.cm-lintRange-error');
+const found = (value: string) => page.locator('.notice dd').getByText(value, { exact: true });
 
 describe('writing a script', () => {
+  beforeEach(() => page.goto('/scripts/new'));
+
   it('colours the code and shows the example working', async () => {
-    await page.goto('/scripts/new');
+    await editor().waitFor();
     const colourOf = (text: string) =>
-      page.locator('.cm-line span', { hasText: text }).first().evaluate((span) => (globalThis as any).getComputedStyle(span).color as string);
+      page
+        .locator('.cm-line span', { hasText: text })
+        .first()
+        .evaluate((span) => (globalThis as any).getComputedStyle(span).color as string);
     expect(new Set([await colourOf('const'), await colourOf("'SN:'"), await colourOf('startsWith')]).size).toBe(3);
-    await page.getByRole('button', { name: 'Try it' }).click();
-    await page.locator('.notice dd', { hasText: '0012345' }).waitFor();
+    await button('Try it').click();
+    await found('0012345').waitFor();
   });
 
   it('underlines a mistake while typing', async () => {
@@ -77,7 +91,7 @@ describe('writing a script', () => {
 
   it('underlines the line that failed when the script ran', async () => {
     await write('const a = codes;\nreturn a.b.c;');
-    await page.getByRole('button', { name: 'Try it' }).click();
+    await button('Try it').click();
     await page.getByRole('alert').getByText(/^Line 2: TypeError/).waitFor();
     await underlined().waitFor();
     expect(await underlined().textContent()).toBe('return a.b.c;');
@@ -86,8 +100,8 @@ describe('writing a script', () => {
   });
 
   it('keeps the shortcut keys of the page out of the editor', async () => {
-    await write('');
-    await page.waitForTimeout(200);
+    await write('x');
+    await page.keyboard.press('Backspace');
     await page.keyboard.type('// x', { delay: 120 });
     expect(await editor().textContent()).toBe('// x');
   });
@@ -96,11 +110,80 @@ describe('writing a script', () => {
     const source = "return { vendor: 'Example' };";
     await write(source);
     await page.getByLabel('Name').fill('Example labels');
-    await page.getByRole('button', { name: 'Save' }).click();
+    await button('Save').click();
     await page.getByRole('link', { name: 'Example labels' }).click();
     await editor().waitFor();
     expect(await editor().textContent()).toBe(source);
-    expect(await running.get<Script[]>('/api/scripts')).toMatchObject([{ name: 'Example labels', source }]);
-    expect(problems).toEqual([]);
+    expect(await app.running.get<Script[]>('/api/scripts')).toMatchObject([{ name: 'Example labels', source }]);
+  });
+});
+
+describe('a label that Claude had to read', () => {
+  const addFromLabel = async (serial: string) => {
+    const placed = [serial, 'EXP-100'].map((text, index): Placed => ({
+      label: { text, format: 'Code128' },
+      pose: { x: 0, y: index * 300 - 150, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 3.4 },
+    }));
+    const picture = await render({ width: 1000, height: 1000, seed: 5, placed, conditions: CLEAR });
+    await page.goto('/new?as=asset');
+    await page
+      .locator('.label-photos input[type=file]')
+      .setInputFiles({ name: 'label.bmp', mimeType: 'image/bmp', buffer: toBmp(picture) });
+    await button(`Yes, Serial number ${serial}`).waitFor();
+    await page.getByRole('button', { name: /^Yes to/ }).click();
+  };
+  const save = async () => {
+    await button('Add').click();
+    await page.getByRole('heading', { name: 'Cable tester' }).waitFor();
+  };
+
+  beforeEach(async () => {
+    readLabel.mockImplementation(async ({ codes }) => ({
+      findings: [
+        { field: 'serialNumber', value: codes.find(({ text }) => text.startsWith('EX7'))!.text },
+        { field: 'partNumber', value: 'EXP-100' },
+        { field: 'vendor', value: 'Example' },
+        { field: 'name', value: 'Cable tester' },
+      ],
+      extras: [],
+      guesses: [],
+      receiptPhotos: [],
+    }));
+    ask.mockResolvedValue({ name: 'Example label', source: SCRIPT });
+    await addFromLabel('EX7700123');
+    await save();
+  });
+
+  it('can be read by a script the next time', async () => {
+    await button('Write a script').click();
+    await page.getByText('Claude wrote this script and it is not saved yet.').waitFor();
+    await found('EX7700123').waitFor();
+    expect(await app.running.get('/api/scripts')).toEqual([]);
+    expect(JSON.stringify(ask.mock.calls)).not.toContain('Cable tester');
+
+    await button('Save').click();
+    await page.getByRole('heading', { name: 'Cable tester' }).waitFor();
+    expect(await button('Write a script').count()).toBe(0);
+    expect(await app.running.get('/api/scripts')).toMatchObject([{ name: 'Example label', source: SCRIPT }]);
+
+    await addFromLabel('EX7700456');
+    await page.getByText('Your script Example label').first().waitFor();
+    expect(readLabel).toHaveBeenCalledTimes(1);
+    expect(await page.getByLabel('Serial number', { exact: true }).inputValue()).toBe('EX7700456');
+  });
+
+  it('is left alone when the person does not want a script', async () => {
+    await button('No thanks').click();
+    await button('Write a script').waitFor({ state: 'detached' });
+    expect(ask).not.toHaveBeenCalled();
+    expect(await app.running.get('/api/scripts')).toEqual([]);
+  });
+
+  it('says when Claude found no script that works', async () => {
+    ask.mockResolvedValue({ name: 'Bad', source: 'return null' });
+    await button('Write a script').click();
+    await page.getByText('Claude found no script that works for this label.').waitFor();
+    expect(ask).toHaveBeenCalledTimes(2);
+    await button('Try again').waitFor();
   });
 });

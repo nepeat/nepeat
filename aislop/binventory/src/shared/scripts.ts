@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_CODES } from './label-values.js';
 import type { LabelCode, LabelFinding } from './labels.js';
 
 export type ScriptCode = Pick<LabelCode, 'text' | 'format'>;
@@ -15,7 +16,7 @@ export interface Script {
 export type Trial = { findings: LabelFinding[] } | { problem: string; line?: number };
 
 /** A script that was written for a confirmed label and is not saved yet. */
-export type ScriptProposal = Pick<Script, 'name' | 'source' | 'sample'> & { findings: LabelFinding[] };
+export type ScriptProposal = Pick<Script, 'name' | 'source' | 'sample'>;
 
 export const MAX_SCRIPTS = 20;
 
@@ -30,8 +31,22 @@ export const scriptInput = z.object({
 });
 export const trialInput = z.object({ source, sample });
 
+/** A label with the values that a person confirmed for it. */
+export const confirmedInput = z.object({
+  codes: z.array(z.object({ text: z.string().min(1).max(4000), format: z.string().max(40) })).max(MAX_CODES),
+  values: z
+    .array(
+      z.object({
+        field: z.enum(['serialNumber', 'partNumber', 'vendor', 'identifier', 'name', 'model']),
+        value: z.string().min(1).max(200),
+      }),
+    )
+    .max(50),
+});
+
 export type ScriptInput = z.input<typeof scriptInput>;
 export type TrialInput = z.input<typeof trialInput>;
+export type ConfirmedInput = z.input<typeof confirmedInput>;
 
 const FORMAT = /^(QRCode|MicroQRCode|DataMatrix|Aztec|PDF417|Code128|Code39|Code93|Codabar|ITF|EAN13|EAN8|UPCA|UPCE): /;
 
