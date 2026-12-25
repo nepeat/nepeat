@@ -5,7 +5,7 @@ export interface ScriptJob {
   source: string;
   codes: ScriptCode[];
 }
-export type ScriptOutcome = { ok: true; value: unknown } | { ok: false; error: string };
+export type ScriptOutcome = { ok: true; value: unknown } | { ok: false; error: string; line?: number };
 
 export interface ScriptRunner {
   run(job: ScriptJob): Promise<ScriptOutcome>;

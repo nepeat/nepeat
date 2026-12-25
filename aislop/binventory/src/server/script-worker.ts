@@ -19,7 +19,7 @@ function explain(error: unknown): ScriptOutcome {
   if (message === 'out of memory') return { ok: false, error: 'It used more than 8 MB of memory' };
   const line = Number(new RegExp(`${FILE}:(\\d+)`).exec(String(stack))?.[1]) - 1;
   const text = typeof message === 'string' ? `${String(name)}: ${message}` : `It threw ${JSON.stringify(error)}`;
-  return { ok: false, error: `${text.slice(0, 300)}${line > 0 ? ` (line ${line})` : ''}` };
+  return { ok: false, error: text.slice(0, 300), ...(line > 0 && { line }) };
 }
 
 function run({ source, codes }: ScriptJob): ScriptOutcome {

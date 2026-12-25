@@ -1,9 +1,11 @@
 import { useState } from 'preact/hooks';
 import { FIELD_NAMES, type ScriptInput, type Trial } from '../../shared/scripts.js';
+import type { LabelField } from '../../shared/labels.js';
 import { api } from '../api.js';
 import { useAction, useLoad } from '../hooks.js';
 import { navigate } from '../router.js';
-import { Field, Notice, Problem, useTitle } from '../ui.js';
+import type { Mistake } from '../script-check.js';
+import { Field, Notice, Problem, Section, useTitle } from '../ui.js';
 
 const EXAMPLE = {
   name: '',
@@ -15,6 +17,15 @@ return {
 };`,
   sample: 'SN:0012345\nPN:EX-100',
   enabled: true,
+};
+
+const FIELD_NOTES: Record<LabelField, string> = {
+  serialNumber: 'The number of this one unit, from its maker.',
+  partNumber: 'Says which product it is. A label can have several.',
+  vendor: 'Who made it.',
+  identifier: 'Any other number that only this unit has, such as a MAC address.',
+  name: 'What to call the product.',
+  model: 'The name or number of the model.',
 };
 
 export function ScriptsPage() {
@@ -46,14 +57,18 @@ export function ScriptsPage() {
 }
 
 export function ScriptPage({ id }: { id: number | null }) {
-  const { data, error } = useLoad(async () => (id ? api.script(id) : EXAMPLE), [id]);
+  const { data, error } = useLoad(async () => {
+    const [script, { ScriptEditor }] = await Promise.all([id ? api.script(id) : EXAMPLE, import('../script-editor.js')]);
+    return { ...script, ScriptEditor };
+  }, [id]);
   useTitle(id ? `Script ${data?.name ?? ''}` : 'New script');
   if (!data) return <main>{error && <Problem text={error} />}</main>;
-  return <Editor id={id} initial={data} />;
+  const { ScriptEditor, ...initial } = data;
+  return <Editor id={id} initial={initial} ScriptEditor={ScriptEditor} />;
 }
 
 function TrialResult({ trial }: { trial: Trial }) {
-  if ('problem' in trial) return <Problem text={trial.problem} />;
+  if ('problem' in trial) return <Problem text={trial.line ? `Line ${trial.line}: ${trial.problem}` : trial.problem} />;
   if (trial.findings.length === 0) return <Notice tone="warn">The script found nothing in these barcodes.</Notice>;
   return (
     <Notice tone="good">
@@ -69,9 +84,52 @@ function TrialResult({ trial }: { trial: Trial }) {
   );
 }
 
-function Editor({ id, initial }: { id: number | null; initial: Required<ScriptInput> }) {
+const Reference = () => (
+  <Section title="What a script gets and returns">
+    <div class="reference">
+      <p>
+        <code>codes</code> is a list of every barcode on the label, in no fixed order.
+      </p>
+      <pre>{'codes: { text: string, format: string }[]'}</pre>
+      <p>
+        The format is <code>Code128</code>, <code>Code39</code>, <code>DataMatrix</code>, <code>QRCode</code>,{' '}
+        <code>Aztec</code>, <code>UPCA</code>, <code>UPCE</code>, <code>EAN13</code> or <code>EAN8</code>.
+      </p>
+      <p>
+        Return <code>null</code> if the script does not know this label. Otherwise return an object with any of these
+        fields:
+      </p>
+      <dl>
+        {Object.entries(FIELD_NOTES).map(([field, note]) => (
+          <div key={field}>
+            <dt>
+              <code>{field}</code>
+              <code>string | string[]</code>
+            </dt>
+            <dd>{note}</dd>
+          </div>
+        ))}
+      </dl>
+      <p>
+        <small>
+          At most 20 values of up to 200 characters. A field that is null, undefined or empty is left out. Numbers have to
+          be text, so that leading zeros stay.
+        </small>
+      </p>
+    </div>
+  </Section>
+);
+
+interface EditorProps {
+  id: number | null;
+  initial: Required<ScriptInput>;
+  ScriptEditor: typeof import('../script-editor.js').ScriptEditor;
+}
+
+function Editor({ id, initial, ScriptEditor }: EditorProps) {
   const [{ name, source, sample, enabled }, setDraft] = useState(initial);
   const [trial, setTrial] = useState<Trial>();
+  const [mistakes, setMistakes] = useState<Mistake[]>([]);
   const { busy, error, run } = useAction();
   const draft = { name, source, sample, enabled };
   const change = (part: Partial<typeof draft>) => setDraft({ ...draft, ...part });
@@ -113,33 +171,23 @@ function Editor({ id, initial }: { id: number | null; initial: Required<ScriptIn
             onInput={(event) => change({ name: event.currentTarget.value })}
           />
         </Field>
-        <Field label="Script" hint="JavaScript. It has no access to the network, files or your inventory.">
-          <textarea
-            class="code"
-            rows={12}
-            required
-            spellcheck={false}
-            autocapitalize="off"
-            autocomplete="off"
-            value={source}
-            onInput={(event) => changeCode({ source: event.currentTarget.value })}
+        <div class="field">
+          <span>Script</span>
+          <ScriptEditor
+            label="Script"
+            initial={initial.source}
+            failure={trial && 'problem' in trial ? trial : undefined}
+            onChange={(source) => changeCode({ source })}
+            onCheck={setMistakes}
           />
-        </Field>
-        <details>
-          <summary>How to write one</summary>
-          <p>
-            <b>codes</b> is a list of every barcode on the label. Each has a <b>text</b> and a <b>format</b>, such as
-            Code128. Return null if the label is not one the script knows.
-          </p>
-          <p>Otherwise return an object with any of these fields. Each is text, or a list of texts.</p>
-          <ul>
-            {Object.entries(FIELD_NAMES).map(([field, label]) => (
-              <li key={field}>
-                <b>{field}</b>: {label}
-              </li>
-            ))}
-          </ul>
-        </details>
+          {mistakes[0] ? (
+            <small class="mistake" role="status">
+              Line {mistakes[0].line}: {mistakes[0].message}
+            </small>
+          ) : (
+            <small>JavaScript. It has no access to the network, files or your inventory.</small>
+          )}
+        </div>
         <Field label="Barcodes to try it on" hint="One on each line. Start a line with “DataMatrix: ” or another format if the script looks at it.">
           <textarea
             class="code"
@@ -178,6 +226,7 @@ function Editor({ id, initial }: { id: number | null; initial: Required<ScriptIn
           </button>
         )}
       </form>
+      <Reference />
     </main>
   );
 }

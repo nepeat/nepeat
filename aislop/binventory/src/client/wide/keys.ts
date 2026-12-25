@@ -10,7 +10,8 @@ const NOT_TYPED_INTO = ['button', 'checkbox', 'file', 'radio', 'reset', 'submit'
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
 const currentRow = () => find('.pane-list .row[aria-current], .pane-list .history a[aria-current]');
 
-const isTypedInto = (target: Element) =>
+const isTypedInto = (target: HTMLElement) =>
+  target.isContentEditable ||
   target instanceof HTMLTextAreaElement ||
   target instanceof HTMLSelectElement ||
   (target instanceof HTMLInputElement && !NOT_TYPED_INTO.includes(target.type));

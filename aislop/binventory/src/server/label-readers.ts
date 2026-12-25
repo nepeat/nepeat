@@ -2,12 +2,17 @@ import { z } from 'zod';
 import { builtInRules } from '../shared/label-rules.js';
 import type { LabelCode, LabelReader, SourcedFinding } from '../shared/labels.js';
 import { plainNumber } from '../shared/units.js';
+import type { ScriptRunner } from './script-runner.js';
+import { scriptReaders } from './scripts.js';
 import type { Queries } from './storage.js';
 
 const LONGEST_READ_MS = 5000;
 
 /** Every reader for one request, in the order they run. Readers that a person wrote go before the built-in rules. */
-export const labelReaders = async (_db: Queries): Promise<LabelReader[]> => [builtInRules];
+export const labelReaders = async (db: Queries, runner: ScriptRunner): Promise<LabelReader[]> => [
+  ...(await scriptReaders(db, runner)),
+  builtInRules,
+];
 
 const findingsOf = (codes: number) =>
   z

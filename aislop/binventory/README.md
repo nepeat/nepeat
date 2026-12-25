@@ -295,8 +295,11 @@ thread. They have no network, files, environment or Node functions, and every ru
 starts clean. A run may take 100 ms and use 8 MB. The app stops the thread after a
 second, because QuickJS does not check its own limit during a long built-in call.
 
-`scriptReaders` in `src/server/scripts.ts` returns the scripts that are switched on
-as `LabelReader`s.
+The editor underlines syntax errors and wrong return fields while someone types.
+**Try it** runs the script on the server and marks the line that failed.
+
+The scripts that are switched on run before the built-in rules, in `labelReaders` in
+`src/server/label-readers.ts`.
 
 ## Backups
 

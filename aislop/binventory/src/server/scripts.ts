@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import type { LabelFinding, LabelReader } from '../shared/labels.js';
-import { MAX_SCRIPTS, readFindings, type Script, type ScriptCode, type scriptInput } from '../shared/scripts.js';
+import { MAX_SCRIPTS, readFindings, type Script, type ScriptCode, type scriptInput, type Trial } from '../shared/scripts.js';
 import { fail } from './context.js';
 import type { ScriptRunner } from './script-runner.js';
 import type { Database, Queries } from './storage.js';
@@ -62,12 +62,31 @@ export function updateScript(db: Database, id: number, { name, source, sample, e
 
 export const removeScript = (db: Queries, id: number) => db.run('DELETE FROM scripts WHERE id = ?', id);
 
-/** Rejects with a message for the author of the script. */
+/** What is wrong with a script, in words for its author. */
+export class ScriptError extends Error {
+  constructor(
+    readonly problem: string,
+    readonly line?: number,
+  ) {
+    super(line ? `${problem} (line ${line})` : problem);
+  }
+}
+
+
 export async function runScript(runner: ScriptRunner, source: string, codes: ScriptCode[]): Promise<LabelFinding[]> {
   const plain = codes.map(({ text, format }) => ({ text, format }));
   const outcome = await runner.run({ source, codes: plain });
-  if (!outcome.ok) throw new Error(outcome.error);
+  if (!outcome.ok) throw new ScriptError(outcome.error, outcome.line);
   return readFindings(outcome.value, plain);
+}
+
+export async function tryScript(runner: ScriptRunner, source: string, codes: ScriptCode[]): Promise<Trial> {
+  try {
+    return { findings: await runScript(runner, source, codes) };
+  } catch (error) {
+    if (error instanceof ScriptError) return { problem: error.problem, ...(error.line && { line: error.line }) };
+    return { problem: (error as Error).message };
+  }
 }
 
 export async function scriptReaders(db: Queries, runner: ScriptRunner): Promise<LabelReader[]> {
