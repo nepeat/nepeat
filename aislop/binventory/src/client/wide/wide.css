@@ -104,6 +104,10 @@
     max-width: 44rem;
   }
 
+  .corner {
+    bottom: 1rem;
+  }
+
   .close {
     z-index: 2;
     grid-row: 2;

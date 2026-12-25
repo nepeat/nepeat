@@ -8,6 +8,7 @@ import type {
   ThingInput,
   ThingPatch,
 } from '../shared/inputs.js';
+import type { AnswerInput, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { ConfirmedInput, Script, ScriptInput, ScriptProposal, Trial, TrialInput } from '../shared/scripts.js';
 import { MAX_CODES, type LabelMode, type LabelReading, type PhotoService } from '../shared/label-values.js';
 import type { LabelCode } from '../shared/labels.js';
@@ -41,7 +42,7 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
     location.reload();
     return new Promise<never>(() => undefined);
   }
-  if (response.ok && method !== 'GET') dispatchEvent(new Event(SAVED));
+  if (response.ok && method !== 'GET' && !path.startsWith('/api/print')) dispatchEvent(new Event(SAVED));
   if (response.status === 204) return undefined as T;
   const json = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!response.ok || !json) throw new Error(json?.error ?? 'The server did not answer as expected.');
@@ -80,6 +81,9 @@ export const api = {
       file.type || 'application/octet-stream',
     ),
   detach: (id: string) => call<void>('DELETE', `/api/files/${id}`),
+  printing: () => get<PrintOverview>('/api/print'),
+  sendLabel: (input: SendLabelInput) => send<{ id: number }>('POST', '/api/print/jobs', input),
+  answerJobs: (input: AnswerInput) => send<PrintOverview>('POST', '/api/print/answers', input),
   scripts: () => get<Script[]>('/api/scripts'),
   script: (id: number) => get<Script>(`/api/scripts/${id}`),
   createScript: (input: ScriptInput) => send<Script>('POST', '/api/scripts', input),

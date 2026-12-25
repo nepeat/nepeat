@@ -15,6 +15,7 @@ import {
   thingInput,
   thingPatch,
 } from '../shared/inputs.js';
+import { SOCKET_PATH } from '../shared/printing.js';
 import { FILE_KINDS, LISTS } from '../shared/types.js';
 import type { Claude } from './claude.js';
 import { codeParam, fail, readBody, type Actor, type AppEnv } from './context.js';
@@ -23,6 +24,7 @@ import { addFile, deleteFile, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
 import { labelRoutes } from './label-routes.js';
 import type { Metrics } from './metrics.js';
+import { printRoutes, requireOwnSocket } from './print-routes.js';
 import { createProduct, getProduct, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
 import { scriptRoutes } from './script-routes.js';
 import type { ScriptRunner } from './script-runner.js';
@@ -62,7 +64,7 @@ const securityHeaders = createMiddleware(async (c, next) => {
   await next();
   c.header('x-content-type-options', 'nosniff');
   c.header('referrer-policy', 'same-origin');
-  c.header('permissions-policy', 'camera=(self), microphone=(), geolocation=()');
+  c.header('permissions-policy', 'camera=(self), usb=(self), microphone=(), geolocation=()');
   c.header('content-security-policy', CONTENT_SECURITY_POLICY);
   if (!c.res.headers.has('cache-control')) c.header('cache-control', 'no-store');
 });
@@ -132,6 +134,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.use(requireOwnRequests);
   app.route('/auth', signInRoutes({ db, settings: signIn, onFailure: metrics.signInFailed, fetch: signInFetch }));
 
+  app.use(SOCKET_PATH, requireOwnSocket(publicUrl));
+
   app.use(async (c, next) => {
     const session = await readSession(c, db, providers);
     if (session) {
@@ -148,6 +152,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   const isUpload = (c: Context) => c.req.method === 'POST' && c.req.path.endsWith('/files');
   const limitJson = bodyLimit({ maxSize: MAX_JSON_BYTES });
   app.use('/api/*', (c, next) => (isUpload(c) ? next() : limitJson(c, next)));
+
+  app.route('/api/print', printRoutes(db));
 
   const actor = (c: Context<AppEnv>): Actor => ({
     db,

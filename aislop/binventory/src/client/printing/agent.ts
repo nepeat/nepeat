@@ -1,0 +1,216 @@
+import type { FromComputer, ToComputer } from '../../shared/printing.js';
+import { SIGNED_OUT } from '../../shared/printing.js';
+import { labelCommands, testCommands } from '../../shared/tspl.js';
+import type { PrinterLink } from './link.js';
+import { findProblem, printLabel, type Result } from './print.js';
+
+const LOOK_EVERY = 2_000;
+/** The server sends something every 20 seconds. */
+const SILENT_FOR = 50_000;
+const SLOWEST_RETRY = 15_000;
+
+export interface AgentState {
+  printer: string | null;
+  /** Why the printer cannot print right now, or null when it is ready. */
+  problem: string | null;
+  /** What is being printed. */
+  printing: string | null;
+  isOnline: boolean;
+}
+
+export interface AgentOptions {
+  computer: string;
+  name: () => string;
+  address: string;
+  openPrinter: () => Promise<PrinterLink | null>;
+  onChange: (state: AgentState) => void;
+  /** The server refused the connection, perhaps because the person has signed out. */
+  onRefused: () => void;
+}
+
+interface Work {
+  label: string;
+  commands: Uint8Array;
+  report: (result: Result) => void;
+}
+
+type ResultMessage = Extract<FromComputer, { type: 'result' }>;
+
+const keyOf = ({ job, attempt }: { job: number; attempt: number }) => `${job}/${attempt}`;
+const fromBase64 = (text: string) => Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
+
+/** Keeps the printer open and prints the jobs that the server hands to this computer, one at a time. */
+export function startAgent(options: AgentOptions) {
+  const page = crypto.randomUUID();
+  let state: AgentState = { printer: null, problem: 'Looking for the printer', printing: null, isOnline: false };
+  let printer: PrinterLink | null = null;
+  let work: Work | null = null;
+  let received: { job: number; attempt: number } | null = null;
+  /** Results the server has not confirmed. */
+  const unsaved = new Map<string, ResultMessage>();
+
+  let isWanted = false;
+  let isStopped = false;
+  let socket: WebSocket | null = null;
+  let retryIn = 500;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let wake = () => {};
+
+  const change = (part: Partial<AgentState>) => {
+    state = { ...state, ...part };
+    options.onChange(state);
+  };
+  const send = (message: FromComputer) => {
+    if (state.isOnline) socket?.send(JSON.stringify(message));
+  };
+  const sendStatus = () => send({ type: 'status', problem: state.problem });
+
+  const receive = (message: ToComputer) => {
+    if (message.type === 'ping') {
+      sendStatus();
+      wake();
+    } else if (message.type === 'saved') {
+      unsaved.delete(keyOf(message));
+    } else {
+      const { job, attempt, code, length, picture } = message;
+      const isKnown = unsaved.has(keyOf(message)) || (received && keyOf(received) === keyOf(message));
+      if (isKnown) return;
+      const report = (result: Result) => {
+        const saved: ResultMessage = { type: 'result', job, attempt, ...result };
+        received = null;
+        unsaved.set(keyOf(saved), saved);
+        send(saved);
+      };
+      if (work) return report({ outcome: 'returned', problem: 'The printer is busy' });
+      received = { job, attempt };
+      work = { label: code, commands: labelCommands(length, fromBase64(picture)), report };
+      wake();
+    }
+  };
+
+  const connect = () => {
+    if (!isWanted || socket) return;
+    clearTimeout(timer);
+    const opened = new WebSocket(options.address);
+    socket = opened;
+    let wasOpen = false;
+
+    const lose = (code?: number) => {
+      if (socket !== opened) return;
+      clearTimeout(timer);
+      socket = null;
+      opened.close();
+      change({ isOnline: false });
+      if (!isWanted) return;
+      if (!work && (!wasOpen || code === SIGNED_OUT)) options.onRefused();
+      timer = setTimeout(connect, retryIn * (0.75 + Math.random() / 2));
+      retryIn = Math.min(retryIn * 2, SLOWEST_RETRY);
+    };
+    const expectMore = () => {
+      clearTimeout(timer);
+      timer = setTimeout(lose, SILENT_FOR);
+    };
+
+    opened.onopen = () => {
+      if (socket !== opened) return;
+      wasOpen = true;
+      retryIn = 500;
+      expectMore();
+      change({ isOnline: true });
+      const holding = [...unsaved.values(), ...(received ? [received] : [])].map(({ job, attempt }) => ({ job, attempt }));
+      send({ type: 'hello', computer: options.computer, name: options.name(), page, holding, problem: state.problem });
+      for (const result of unsaved.values()) send(result);
+      if (holding.length > 0) sendStatus();
+    };
+    opened.onmessage = ({ data }) => {
+      if (socket !== opened) return;
+      expectMore();
+      receive(JSON.parse(String(data)) as ToComputer);
+    };
+    opened.onclose = ({ code }) => lose(code);
+  };
+
+  const connectNow = () => {
+    retryIn = 500;
+    connect();
+  };
+  addEventListener('online', connectNow);
+
+  const look = async () => {
+    let problem: string | null;
+    try {
+      printer ??= await options.openPrinter();
+      problem = printer ? await findProblem(printer) : 'The printer is not connected';
+    } catch (error) {
+      await printer?.close().catch(() => undefined);
+      printer = null;
+      problem = error instanceof Error ? error.message : String(error);
+    }
+    const isNew = problem !== state.problem || (printer?.name ?? null) !== state.printer;
+    if (isNew) change({ printer: printer?.name ?? null, problem });
+    return isNew;
+  };
+
+  const run = async () => {
+    let mustTell = false;
+    while (!isStopped) {
+      if (work) {
+        const { label, commands, report } = work;
+        change({ printing: label });
+        const result: Result = printer
+          ? await printLabel(printer, commands)
+          : { outcome: 'returned', problem: 'The printer is not connected' };
+        work = null;
+        change({ printing: null });
+        report(result);
+        // The server waits for this after a job came back.
+        mustTell = result.outcome !== 'printed';
+        if (!mustTell) continue;
+      }
+      if ((await look()) || mustTell) sendStatus();
+      mustTell = false;
+      if (work || isStopped) continue;
+      await new Promise<void>((resolve) => {
+        const waiting = setTimeout(resolve, LOOK_EVERY);
+        wake = () => {
+          clearTimeout(waiting);
+          resolve();
+        };
+      });
+    }
+    work?.report({ outcome: 'returned', problem: 'Printing was turned off' });
+    await printer?.close().catch(() => undefined);
+  };
+  const finished = run();
+
+  return {
+    /** Starts or stops taking the jobs that other devices send. */
+    takeJobs(wanted: boolean) {
+      isWanted = wanted;
+      if (wanted) return connectNow();
+      clearTimeout(timer);
+      const open = socket;
+      socket = null;
+      open?.close();
+      change({ isOnline: false });
+    },
+    /** Prints a short label that is not a job. */
+    test: () =>
+      new Promise<Result>((resolve) => {
+        if (work) return resolve({ outcome: 'returned', problem: 'The printer is busy' });
+        work = { label: 'a test label', commands: testCommands(), report: resolve };
+        wake();
+      }),
+    look: () => wake(),
+    /** Finishes the label that is being printed first. */
+    async stop() {
+      isStopped = true;
+      wake();
+      await finished;
+      this.takeJobs(false);
+      removeEventListener('online', connectNow);
+    },
+  };
+}
+
+export type Agent = ReturnType<typeof startAgent>;

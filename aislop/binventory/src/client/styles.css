@@ -1161,6 +1161,72 @@ summary {
   font-size: calc(var(--unit) * 0.12);
 }
 
+.label-preview {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  margin-top: 1rem;
+  border-radius: 0.3rem;
+}
+
+.job {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.job p {
+  margin: 0.2rem 0;
+}
+
+.job .buttons {
+  margin-top: 0.5rem;
+}
+
+.job-state {
+  color: var(--quiet);
+}
+
+.job-state.badge-bad {
+  color: var(--bad);
+}
+
+.job-state.badge-warn {
+  color: var(--warn);
+}
+
+.corner {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(5rem + env(safe-area-inset-bottom));
+  z-index: 3;
+  display: grid;
+  justify-items: end;
+  gap: 0.5rem;
+  max-width: min(24rem, 100vw - 2rem);
+}
+
+.corner a {
+  display: block;
+  padding: 0.5rem 0.8rem;
+  border: 2px solid;
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.corner .corner-good {
+  border-color: var(--good);
+}
+
+.corner .corner-warn {
+  border-color: var(--warn);
+}
+
+.corner .corner-bad {
+  border-color: var(--bad);
+}
+
 @media print {
   body {
     background: none;

@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { describeClaude, openClaude, readClaudeSettings } from './claude.js';
 import { createMetrics } from './metrics.js';
 import { openDatabase, openFiles } from './open.js';
+import { closeSockets, createSocketServer } from './print-routes.js';
 import { createScriptRunner } from './script-runner.js';
 import { readFirstUser, readSignInSettings, readStorageSettings } from './settings.js';
 import { DatabaseUnavailable } from './storage.js';
@@ -36,18 +37,19 @@ const app = createApp({
 });
 
 let stopping = false;
+const sockets = createSocketServer();
 
-const listen = (name: string, answer: typeof app.fetch, port: number) => {
+const listen = (name: string, answer: typeof app.fetch, port: number, websocket?: { server: typeof sockets }) => {
   const fetch: typeof answer = async (...request) => {
     const response = await answer(...request);
     if (stopping) response.headers.set('connection', 'close');
     return response;
   };
-  return serve({ fetch, hostname, port }, () => console.log(`${name} on ${hostname}:${port}`));
+  return serve({ fetch, hostname, port, ...(websocket && { websocket }) }, () => console.log(`${name} on ${hostname}:${port}`));
 };
 
 const servers = [
-  listen('binventory', app.fetch, Number(process.env['PORT'] || 8080)),
+  listen('binventory', app.fetch, Number(process.env['PORT'] || 8080), { server: sockets }),
   listen('metrics', metrics.app.fetch, Number(process.env['METRICS_PORT'] || 9090)),
 ];
 
@@ -55,6 +57,7 @@ async function stop() {
   stopping = true;
   const dropConnections = () => servers.forEach((server) => 'closeAllConnections' in server && server.closeAllConnections());
   setTimeout(dropConnections, STOP_SECONDS * 1000).unref();
+  closeSockets(sockets);
   await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
   await db.close();
   console.log('binventory stopped');
