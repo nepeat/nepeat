@@ -1,3 +1,4 @@
+# The SQLite database from before the move to PostgreSQL. Nothing uses it.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
