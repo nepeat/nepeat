@@ -99,16 +99,24 @@ BFBs for BF2 come from NVIDIA, e.g.
 (check it against the `.sha256sum` next to it). see [docs/flashing.md](docs/flashing.md).
 
 test setup, deliberately not secret: our bf.cfg sets the `ubuntu` user's
-password to **`bflabtest_42069_donotuse`** (`ubuntu_PASSWORD` takes an `openssl passwd -1` hash).
+password to **`FuckingTest!69`** (`ubuntu_PASSWORD` takes an `openssl passwd -1` hash).
 change it before the card sees a real network. without a bf.cfg the login is
 `ubuntu`/`ubuntu` and a new password is forced at first login. root stays locked
-either way: log in as `ubuntu` and use sudo.
+either way: log in as `ubuntu` and use sudo. keep the password in single quotes in
+a shell, because of the `!`.
 
 ```sh
-printf "ubuntu_PASSWORD='%s'\nWITH_NIC_FW_UPDATE=yes\n" "$(openssl passwd -1 'bflabtest_42069_donotuse')" > build/bfb/bf.cfg
+h=$(openssl passwd -1 'FuckingTest!69')
+printf "ubuntu_PASSWORD='%s'\nWITH_NIC_FW_UPDATE=yes\n" "$h" > build/bfb/bf.cfg
 ```
 
-the test card's UEFI setup password is the same one.
+the test card's UEFI setup password and its BMC's `root` password are the same one.
+the BMC wants 13 to 20 characters with an upper-case letter, a lower-case letter, a
+digit and a special character, and at most 4 pairs of neighbouring characters such
+as `no` or `67` ([NVIDIA's rules](https://docs.nvidia.com/networking/display/BF3DPU/BlueField+DPU+Administrator+Quick+Start+Guide)),
+which is why this password replaced an older one. four failed logins lock its `root`
+for 10 minutes.
+everyone can read it here, so the BMC must not be reachable from the internet.
 
 ### slow boot? turn Redfish off
 
