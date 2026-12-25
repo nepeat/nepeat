@@ -1,10 +1,13 @@
 # bf2-ram-doca -- the RAM image with NVIDIA's DOCA userspace, on the kernel's
 # own mlx5 driver. For looking at what DOCA sees on the card.
 #
-#   nix build .#nixosConfigurations.bf2-ram-doca.config.system.build.docaBfb
+# It contains DOCA, MFT and NVIDIA's boot firmware, which must not be passed on.
+# A builder may upload everything it builds to a binary cache from its
+# post-build-hook, so turn that off. Run this on the builder itself, as root;
+# with --store ssh-ng://... the option may not reach the builder.
 #
-# It contains DOCA and MFT, which must not be passed on: keep it out of binary
-# caches, also those that a builder's post-build-hook fills.
+#   nix build --option post-build-hook "" \
+#     "path:$PWD#nixosConfigurations.bf2-ram-doca.config.system.build.docaBfb"
 { config, ... }:
 
 {
