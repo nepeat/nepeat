@@ -1,15 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { serve, type ServerType } from '@hono/node-server';
-import { chromium, type Browser, type Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { build } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSession, sessionCookie } from '../src/server/sessions.js';
-import { recognizeLogin } from '../src/server/users.js';
 import type { Thing } from '../src/shared/types.js';
-import { EMAIL, identityOf, MAIN, startApp, type TestApp } from './helpers.js';
+import { launchChromium, serveBrowserApp } from './browser-app.js';
 import { typeLikeScanner } from './scanner.js';
 
 const WIDE = { width: 1440, height: 900 };
@@ -17,8 +13,7 @@ const UPRIGHT_TABLET = { width: 1032, height: 1376 };
 
 const directory = mkdtempSync(join(tmpdir(), 'binventory-wide-'));
 const site = join(directory, 'site');
-let running: TestApp;
-let server: ServerType;
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let browser: Browser;
 let page: Page;
 let bin: Thing;
@@ -28,26 +23,16 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
   await build({ logLevel: 'error', build: { outDir: site } });
-  browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
+  browser = await launchChromium();
 });
 afterAll(async () => {
-  await browser.close();
+  await browser?.close();
   rmSync(directory, { recursive: true });
 });
 
 beforeEach(async () => {
-  running = await startApp();
-  const app = running.open({ site });
-  const login = (await recognizeLogin(running.db, MAIN.key, identityOf(EMAIL)))!;
-  const cookie = sessionCookie(await createSession(running.db, login));
-  const fetchSignedIn = (request: Request) => {
-    const headers = new Headers(request.headers);
-    headers.set('cookie', cookie);
-    return app.fetch(new Request(request, { headers }));
-  };
-  server = await new Promise<ServerType>((resolve) => {
-    const started = serve({ fetch: fetchSignedIn, hostname: '127.0.0.1', port: 0 }, () => resolve(started));
-  });
+  app = await serveBrowserApp(site);
+  const { running } = app;
   const shelf = await running.add({ type: 'location', name: 'Shelf' });
   bin = await running.add({ type: 'bin', name: 'Tote', parent: shelf.code });
   items = [];
@@ -55,14 +40,13 @@ beforeEach(async () => {
     items.push(await running.add({ type: 'consumable', name, level: 'low', parent: bin.code }));
   }
   page = await browser.newPage({
-    baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    baseURL: app.address,
     viewport: WIDE,
   });
 });
 afterEach(async () => {
-  await page.close();
-  await new Promise((resolve) => server.close(resolve));
-  await running.close();
+  await page?.close();
+  await app?.close();
 });
 
 const open = (path: string) => page.goto(path);
@@ -111,7 +95,8 @@ describe('the wide layout', () => {
   it('opens the address on a label next to the place it belongs to', async () => {
     const [flour] = items as [Thing, Thing, Thing];
     await open(`/${flour.code}`);
-    await page.locator('.pane-tree [aria-current]').waitFor();
+    await page.locator('.pane-list .pane-title').filter({ hasText: 'Tote' }).waitFor();
+    await page.locator('.pane-tree [aria-current]').filter({ hasText: 'Tote' }).waitFor();
     expect([await title(), await page.locator('.pane-list .pane-title').innerText()]).toEqual(['Flour', 'Tote']);
     expect(await page.locator('.pane-tree [aria-current]').innerText()).toContain('Tote');
   });
