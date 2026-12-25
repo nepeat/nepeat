@@ -70,17 +70,9 @@ const qr = (code: string, pose: Partial<Pose> = {}) =>
   place({ format: 'QRCode', text: `https://bins.example.com/${code}` }, pose);
 const draw = (placed: Placed[]) => render({ width: WIDTH, height: HEIGHT, seed: 11, placed, conditions: CLEAR });
 
-/** Some pages keep the panel behind a button of their own. */
-async function showPanel() {
-  const openCamera = page.getByRole('button', { name: 'Open camera' });
-  const showScanner = page.getByRole('button', { name: /^Scan (labels|items)/ });
-  await openCamera.or(showScanner).waitFor();
-  if (await showScanner.isVisible()) await showScanner.click();
-  await openCamera.waitFor();
-}
 async function visit(path: string) {
   await page.goto(address + path);
-  await showPanel();
+  await page.getByRole('button', { name: 'Open camera' }).waitFor();
 }
 
 const WATCH_CAMERA = `
@@ -239,9 +231,6 @@ describe('scanning with the camera', () => {
     ]);
     await tapCamera();
     await page.waitForURL(`${address}/stow/${bin.code}`);
-    const showScanner = page.getByRole('button', { name: 'Scan items instead' });
-    await page.locator('video').or(showScanner).waitFor();
-    if (await showScanner.isVisible()) await showScanner.click();
     await page.getByText('036000291452 is new').waitFor();
     expect(await camerasLive()).toBe(1);
   });
@@ -268,7 +257,7 @@ describe('scanning with a scanner that types', () => {
     await open('/move');
     await page.evaluate(SCAN_WHEN_PANEL_APPEARS);
     await page.getByRole('link', { name: 'Scan' }).click();
-    await page.getByText('Nothing has the code EARLY-1').waitFor({ timeout: 5000 });
+    await page.getByText('Nothing matches “EARLY-1”.').waitFor({ timeout: 5000 });
   });
 
   it('removes the AIM code that DataWedge can put in front', async () => {
@@ -280,7 +269,7 @@ describe('scanning with a scanner that types', () => {
   it('keeps a scan out of the field that is selected', async () => {
     const drill = await running.add({ type: 'asset', name: 'Drill', assetTag: 'HOME-0042' });
     await open(`/stow/${bin.code}`);
-    const field = page.getByRole('textbox', { name: 'Type what you are putting in' });
+    const field = page.getByRole('textbox', { name: 'What are you putting in?' });
     await field.click();
     await typeByHand('cable');
     await page.keyboard.press('ArrowLeft');
@@ -295,7 +284,7 @@ describe('scanning with a scanner that types', () => {
     const first = await running.add({ type: 'asset', name: 'Drill', assetTag: 'HOME-0042' });
     const second = await running.add({ type: 'asset', name: 'Saw', assetTag: 'HOME-0043' });
     await open(`/stow/${bin.code}`);
-    const field = page.getByRole('textbox', { name: 'Type what you are putting in' });
+    const field = page.getByRole('textbox', { name: 'What are you putting in?' });
     await field.click();
     await scan('HOME-0042');
     await expect.poll(() => parentOf(first.code)).toBe(bin.code);
@@ -306,14 +295,18 @@ describe('scanning with a scanner that types', () => {
 
   it('leaves typing by hand alone', async () => {
     await open(`/stow/${bin.code}`);
-    await page.getByRole('textbox', { name: 'Type what you are putting in' }).click();
+    const field = page.getByRole('textbox', { name: 'What are you putting in?' });
+    await field.click();
     await typeByHand('Tape measure\n');
+    await page.getByText('Nothing matches “Tape measure”.').waitFor();
+    expect(await field.inputValue()).toBe('Tape measure');
+    await page.getByRole('button', { name: 'Add “Tape measure” as new' }).click();
     await expect
       .poll(async () => (await running.detail(bin.code)).contents.map(({ name }) => name))
       .toEqual(['Tape measure']);
 
     await visit('/scan');
-    await page.getByRole('textbox', { name: 'Or type a code, serial or barcode' }).click();
+    await page.getByRole('textbox', { name: 'Code, name or serial' }).click();
     await typeByHand(`${bin.code}\n`);
     await page.waitForURL(`${address}/${bin.code}`);
   });
@@ -322,8 +315,22 @@ describe('scanning with a scanner that types', () => {
     await open('/scan');
     await page.getByRole('button', { name: 'Open camera' }).focus();
     await scan('NOT KNOWN 1\n');
-    await page.getByText('Nothing has the code NOT KNOWN 1').waitFor();
+    await page.getByText('Nothing matches “NOT KNOWN 1”.').waitFor();
     expect(await camerasAsked()).toBe(0);
+  });
+
+  it('takes the scan and not the match that has the focus', async () => {
+    const other = await running.add({ type: 'bin', name: 'Other tote', parent: shelf.code });
+    await open('/move');
+    const field = page.getByRole('textbox', { name: 'Code or name to move' });
+    await field.click();
+    await typeByHand('tote\n');
+    await page.getByText('2 things match “tote”.').waitFor();
+    await page.keyboard.press('ArrowDown');
+    await scan(`${other.code}\n`);
+    await page.getByText('Move something else').waitFor();
+    expect(await page.locator('.moving .tag').innerText()).toBe(other.code);
+    expect(await page.getByRole('textbox', { name: 'Code or name of the new place' }).inputValue()).toBe('');
   });
 
   it('loses no scan while the page is still busy with the last one', async () => {
@@ -333,7 +340,7 @@ describe('scanning with a scanner that types', () => {
       ),
     );
     await open(`/count/${bin.code}`);
-    await page.route('**/api/scan*', async (route) => {
+    await page.route('**/api/search*', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       await route.continue();
     });

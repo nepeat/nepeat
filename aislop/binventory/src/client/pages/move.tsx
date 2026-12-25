@@ -1,21 +1,27 @@
 import { useEffect, useState } from 'preact/hooks';
-import { chooseThing, reportProblem, startMove, unknownCode, type MoveFlow } from '../../shared/move.js';
+import {
+  chooseThing,
+  destinationProblem,
+  reportProblem,
+  sourceProblem,
+  startMove,
+  unknownCode,
+  type MoveFlow,
+} from '../../shared/move.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
+import { ThingPicker } from '../finder.js';
 import { messageOf, useAction } from '../hooks.js';
-import { ScanPanel } from '../scanner.js';
-import { isPlace, Notice, Path, ThingList, ThingRow, useTitle } from '../ui.js';
+import { isPlace, Notice, Path, ThingRow, useTitle } from '../ui.js';
 
 export function MovePage({ from }: { from: string | null }) {
   useTitle('Move');
   const [flow, setFlow] = useState<MoveFlow>(startMove);
-  const [choices, setChoices] = useState<Thing[]>([]);
   const [moved, setMoved] = useState<Thing>();
   const { busy, run } = useAction();
   const problem = flow.step === 'ready' ? null : flow.problem;
 
   const choose = async (thing: Thing | null) => {
-    setChoices([]);
     const next = chooseThing(flow, thing);
     if (next.step !== 'ready') {
       if (next.step === 'destination' && flow.step === 'source') setMoved(undefined);
@@ -29,26 +35,18 @@ export function MovePage({ from }: { from: string | null }) {
     }
   };
 
-  const scan = (code: string) =>
-    run(async () => {
+  useEffect(() => {
+    if (!from) return;
+    void run(async () => {
       try {
-        const matches = await api.scan(code);
-        if (matches.length === 0) setFlow(reportProblem(flow, unknownCode(code)));
-        else if (matches.length === 1) await choose(matches[0]!);
-        else setChoices(matches);
+        const [thing] = await api.scan(from);
+        if (thing) await choose(thing);
+        else setFlow(reportProblem(flow, unknownCode(from)));
       } catch (failure) {
         setFlow(reportProblem(flow, { text: messageOf(failure) }));
       }
     });
-
-  useEffect(() => {
-    if (from) scan(from);
   }, [from]);
-
-  const restart = () => {
-    setFlow(startMove);
-    setChoices([]);
-  };
 
   return (
     <main>
@@ -68,7 +66,7 @@ export function MovePage({ from }: { from: string | null }) {
           <ul class="rows">
             <ThingRow thing={flow.source} />
           </ul>
-          <button type="button" class="link" onClick={restart}>
+          <button type="button" class="link" onClick={() => setFlow(startMove)}>
             Move something else
           </button>
         </div>
@@ -83,16 +81,12 @@ export function MovePage({ from }: { from: string | null }) {
           )}
         </Notice>
       )}
-      <ScanPanel
-        label={flow.step === 'source' ? 'Or type the code to move' : 'Or type the destination code'}
-        onCode={scan}
+      <ThingPicker
+        camera
+        label={flow.step === 'source' ? 'Code or name to move' : 'Code or name of the new place'}
+        check={(thing) => (flow.step === 'source' ? sourceProblem(thing) : destinationProblem(flow.source, thing))}
+        onPick={(thing) => run(() => choose(thing))}
       />
-      {choices.length > 0 && (
-        <>
-          <p>More than one thing has this code. Which one?</p>
-          <ThingList things={choices} onChoose={(thing) => run(() => choose(thing))} />
-        </>
-      )}
       {flow.step === 'destination' && isPlace(flow.source) && flow.source.parent !== null && (
         <button type="button" class="wide" disabled={busy} onClick={() => run(() => choose(null))}>
           Move to the top level

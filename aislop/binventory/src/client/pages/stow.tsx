@@ -1,44 +1,37 @@
 import { useState } from 'preact/hooks';
-import { destinationProblem, sourceProblem } from '../../shared/move.js';
+import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
-import { Finder, PlacePicker } from '../finder.js';
+import { ThingPicker } from '../finder.js';
 import { useAction, useLoad } from '../hooks.js';
-import { Icon } from '../icons.js';
 import { navigate } from '../router.js';
-import { ScanPanel } from '../scanner.js';
 import { Choice, Field, isPlace, Notice, Problem, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 
 export function StowStartPage() {
   useTitle('Stow');
-  const { error, run } = useAction();
-  const start = (code: string) =>
-    run(async () => {
-      const [match] = await api.scan(code);
-      if (!match) throw new Error(`Nothing has the code ${code}. Scan again.`);
-      if (match.type === 'consumable') throw new Error(`${match.name} is a consumable and cannot hold anything.`);
-      navigate(`/stow/${match.code}`);
-    });
   return (
     <main>
       <h1>Stow into which bin?</h1>
-      <ScanPanel label="Or type the bin code" onCode={start} />
-      <Problem text={error} />
-      <PlacePicker onChoose={(place) => navigate(`/stow/${place.code}`)} />
+      <ThingPicker
+        camera
+        places
+        label="Code or name of the bin"
+        check={holderProblem}
+        onPick={(place) => navigate(`/stow/${place.code}`)}
+      />
     </main>
   );
 }
 
 type NewType = 'asset' | 'consumable';
+const CODE_NAMES: Record<NewType, string> = { asset: 'serial number', consumable: 'barcode' };
 
 export function StowPage({ code }: { code: string }) {
   const { data, error: loadError } = useLoad(() => api.detail(code), [code]);
   const [stowed, setStowed] = useState<Thing[]>([]);
   const [type, setType] = useState<NewType>('asset');
-  const [scanning, setScanning] = useState(false);
   const [unknown, setUnknown] = useState<string>();
   const [asking, setAsking] = useState<Thing>();
-  const [choices, setChoices] = useState<Thing[]>([]);
   const { error, run } = useAction();
   const place = data?.thing;
   useTitle(place ? `Stow into ${place.name}` : 'Stow');
@@ -47,14 +40,8 @@ export function StowPage({ code }: { code: string }) {
     setStowed((list) => [thing, ...list.filter((other) => other.code !== thing.code)]);
     setUnknown(undefined);
     setAsking(undefined);
-    setChoices([]);
   };
-  const put = async (thing: Thing) => {
-    if (!place) return;
-    const problem = sourceProblem(thing) ?? destinationProblem(thing, place);
-    if (problem) throw new Error(problem.text);
-    finish(await api.move(thing.code, { to: code }));
-  };
+  const put = async (thing: Thing) => finish(await api.move(thing.code, { to: code }));
   const create = (name: string, scanned?: string) =>
     run(async () =>
       finish(
@@ -66,20 +53,22 @@ export function StowPage({ code }: { code: string }) {
         }),
       ),
     );
-  const scan = (scanned: string) =>
+
+  if (!place) return <main>{loadError && <Problem text={loadError} />}</main>;
+
+  const problemOf = (thing: Thing) => sourceProblem(thing) ?? destinationProblem(thing, place);
+  const askName = (scanned: string) => {
+    setAsking(undefined);
+    setUnknown(scanned);
+  };
+  const isOtherPlace = (thing: Thing) => isPlace(thing) && thing.code !== code;
+  const pick = (thing: Thing, how: 'code' | 'list') =>
     run(async () => {
       setUnknown(undefined);
       setAsking(undefined);
-      setChoices([]);
-      const matches = await api.scan(scanned);
-      const [match] = matches;
-      if (!match) return setUnknown(scanned);
-      if (matches.length > 1) return setChoices(matches);
-      if (match.code !== code && isPlace(match)) return setAsking(match);
-      await put(match);
+      if (isOtherPlace(thing) && (how === 'code' || problemOf(thing))) return setAsking(thing);
+      await put(thing);
     });
-
-  if (!place) return <main>{loadError && <Problem text={loadError} />}</main>;
   return (
     <main>
       <p class="eyebrow">Stowing into</p>
@@ -101,36 +90,32 @@ export function StowPage({ code }: { code: string }) {
         ]}
         onChange={setType}
       />
-      <Finder
-        label="Type what you are putting in"
-        exclude={(thing) => sourceProblem(thing) !== null || destinationProblem(thing, place) !== null}
-        onChoose={(thing) => run(() => put(thing))}
-        onCreate={(name) => create(name)}
+      <ThingPicker
+        camera
+        label="What are you putting in?"
+        check={(thing) => (isOtherPlace(thing) ? null : problemOf(thing))}
+        onPick={pick}
+        onUnknownScan={askName}
+        additions={(text, hasMatches) => [
+          { label: `Add “${text}” as new`, run: () => create(text) },
+          ...(hasMatches
+            ? []
+            : [{ label: `Add something with the ${CODE_NAMES[type]} ${text}`, run: () => askName(text) }]),
+        ]}
       />
-      <button type="button" class="wide" aria-pressed={scanning} onClick={() => setScanning(!scanning)}>
-        <Icon name="scan" />
-        {scanning ? 'Stop scanning' : 'Scan items instead'}
-      </button>
-      {scanning && <ScanPanel label="Or type a code" onCode={scan} />}
       <Problem text={error} />
 
       {unknown && <NameUnknown key={unknown} code={unknown} type={type} onSave={(name) => create(name, unknown)} />}
-      {choices.length > 0 && (
-        <>
-          <p>More than one thing has this code. Which one?</p>
-          <ThingList things={choices} onChoose={(thing) => run(() => put(thing))} />
-        </>
-      )}
       {asking && (
         <Notice tone="warn">
           <p>
-            You scanned <b>{asking.name}</b>.
+            You chose <b>{asking.name}</b>.
           </p>
           <div class="buttons">
             <a class="button" href={`/stow/${asking.code}`}>
               Stow into it
             </a>
-            {asking.portable && (
+            {!problemOf(asking) && (
               <button type="button" onClick={() => run(() => put(asking))}>
                 Put it in {place.name}
               </button>
@@ -166,7 +151,7 @@ function NameUnknown({ code, type, onSave }: NameUnknownProps) {
       }}
     >
       <p>
-        <b>{code}</b> is new. It will be saved as the {type === 'asset' ? 'serial number' : 'barcode'}.
+        <b>{code}</b> is new. It will be saved as the {CODE_NAMES[type]}.
       </p>
       <Field label="What is it?">
         <input

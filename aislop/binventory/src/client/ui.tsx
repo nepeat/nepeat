@@ -1,7 +1,8 @@
-import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { createContext, type ComponentChildren, type RefObject } from 'preact';
+import { useContext, useEffect, useState } from 'preact/hooks';
+import type { Problem as Refusal } from '../shared/move.js';
 import type { HistoryEvent, PathNode, Thing } from '../shared/types.js';
-import { ago, describeEvent, describeStock, describeType, STATE_NAMES } from './format.js';
+import { ago, describeEvent, describeStock, describeThing, describeType, STATE_NAMES } from './format.js';
 import { Icon } from './icons.js';
 
 export const Tag = ({ code }: { code: string }) => (
@@ -62,10 +63,12 @@ export function Badges({ thing, mobility = true }: { thing: Thing; mobility?: bo
 interface RowProps {
   thing: Thing;
   showPath?: boolean;
+  note?: string | undefined;
+  problem?: Refusal | null;
   onChoose?: (thing: Thing) => void;
 }
 
-export function ThingRow({ thing, showPath = true, onChoose }: RowProps) {
+export function ThingRow({ thing, showPath = true, note, problem, onChoose }: RowProps) {
   const body = (
     <>
       <Icon name={thing.type} label={describeType(thing)} />
@@ -77,18 +80,34 @@ export function ThingRow({ thing, showPath = true, onChoose }: RowProps) {
         {showPath && <Whereabouts thing={thing} />}
         <span class="row-meta">
           <Tag code={thing.code} />
-          <Badges thing={thing} />
+          {onChoose && <small>{describeType(thing)}</small>}
+          <Badges thing={thing} mobility={!onChoose} />
+          {note && <small>{note}</small>}
         </span>
+        {problem && <span class="row-problem">{problem.text}</span>}
       </span>
-      <Icon name="chevron" />
+      {!problem && <Icon name="chevron" />}
     </>
   );
   return (
     <li>
       {onChoose ? (
-        <button type="button" class="row" onClick={() => onChoose(thing)}>
-          {body}
-        </button>
+        <>
+          <button
+            type="button"
+            class="row"
+            aria-label={[describeThing(thing), note, problem && `Unavailable: ${problem.text}`].filter(Boolean).join('. ')}
+            aria-disabled={problem ? 'true' : undefined}
+            onClick={() => problem || onChoose(thing)}
+          >
+            {body}
+          </button>
+          {problem?.open && (
+            <a class="row-open" href={`/${problem.open}/edit`}>
+              Open {problem.open}
+            </a>
+          )}
+        </>
       ) : (
         <a class="row" href={`/${thing.code}`}>
           {body}
@@ -188,30 +207,42 @@ export const History = ({ events, about }: { events: HistoryEvent[]; about?: str
   </ol>
 );
 
+interface Entry {
+  field: RefObject<HTMLInputElement | null>;
+  text: string;
+  onText: (text: string) => void;
+  onEnter: (text: string) => void;
+}
+
+export const PickerEntry = createContext<Entry | null>(null);
+
 export function CodeEntry({ label, onCode }: { label: string; onCode: (code: string) => void }) {
-  const [text, setText] = useState('');
+  const picker = useContext(PickerEntry);
+  const [own, setOwn] = useState('');
+  const text = picker ? picker.text : own;
   return (
     <form
       class="entry"
       onSubmit={(event) => {
         event.preventDefault();
         if (!text.trim()) return;
+        if (picker) return picker.onEnter(text.trim());
         onCode(text.trim());
-        setText('');
+        setOwn('');
       }}
     >
       <input
+        ref={picker?.field}
         type="text"
         aria-label={label}
         placeholder={label}
         value={text}
         autocomplete="off"
-        autocapitalize="characters"
         spellcheck={false}
-        enterkeyhint="go"
-        onInput={(event) => setText(event.currentTarget.value)}
+        enterkeyhint="search"
+        onInput={(event) => (picker?.onText ?? setOwn)(event.currentTarget.value)}
       />
-      <button type="submit">Enter</button>
+      <button type="submit">Find</button>
     </form>
   );
 }
