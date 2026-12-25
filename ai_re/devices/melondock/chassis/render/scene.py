@@ -15,7 +15,7 @@ from mathutils import Matrix, Vector
 ap = argparse.ArgumentParser()
 ap.add_argument("mesh", type=Path)
 ap.add_argument("out", type=Path)
-ap.add_argument("--shots", default="hero,ports,cutaway,exploded,open,board")
+ap.add_argument("--shots", default="hero,ports,rear,open,cutaway,exploded,rack")
 ap.add_argument("--samples", type=int, default=192)
 ap.add_argument("--width", type=int, default=1920)
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
@@ -37,12 +37,15 @@ scene.render.image_settings.color_mode = "RGBA"
 
 #            base colour              metallic rough
 LOOK = {
-    "shell": ((0.80, 0.80, 0.77), 0, 0.55), "duct": ((0.035, 0.037, 0.04), 0, 0.5),
-    "steel": ((0.62, 0.62, 0.63), 1, 0.32), "nickel": ((0.66, 0.60, 0.50), 1, 0.36), "copper": ((0.80, 0.40, 0.22), 1, 0.3),
+    "shell": ((0.47, 0.48, 0.475), 0, 0.55), "duct": ((0.035, 0.037, 0.04), 0, 0.5),
+    "steel": ((0.40, 0.40, 0.41), 1, 0.30), "nickel": ((0.66, 0.60, 0.50), 1, 0.36), "copper": ((0.80, 0.40, 0.22), 1, 0.3),
     "aluminium": ((0.80, 0.81, 0.82), 1, 0.38), "pcb": ((0.012, 0.03, 0.022), 0, 0.35), "board": ((0.01, 0.10, 0.055), 0, 0.38),
     "chip": ((0.02, 0.02, 0.022), 0, 0.4), "inductor": ((0.17, 0.17, 0.18), 0.4, 0.5), "cap": ((0.45, 0.33, 0.22), 0, 0.5),
-    "plastic": ((0.03, 0.03, 0.032), 0, 0.45), "label": ((0.85, 0.85, 0.83), 0, 0.6), "fan": ((0.02, 0.02, 0.022), 0, 0.42),
-    "rotor": ((0.10, 0.10, 0.11), 0, 0.36), "led_off": ((0.45, 0.12, 0.10), 0, 0.3),
+    "plastic": ((0.03, 0.03, 0.032), 0, 0.45), "label": ((0.85, 0.85, 0.83), 0, 0.6), "fan": ((0.56, 0.44, 0.33), 0, 0.42),
+    "rotor": ((0.16, 0.065, 0.04), 0, 0.36), "led_off": ((0.45, 0.12, 0.10), 0, 0.3), "screw": ((0.05, 0.05, 0.052), 0.8, 0.35), "foam": ((0.055, 0.06, 0.07), 0, 0.95),
+    "tape": ((0.02, 0.02, 0.022), 0, 0.3), "yellow": ((0.75, 0.50, 0.03), 0, 0.45), "black": ((0.02, 0.02, 0.02), 0, 0.45),
+    "cable": ((0.03, 0.05, 0.09), 0, 0.5), "rack": ((0.035, 0.036, 0.04), 0.6, 0.45), "gear": ((0.07, 0.075, 0.085), 0.5, 0.42),
+    "gear2": ((0.02, 0.02, 0.023), 0.2, 0.5),
 }
 
 
@@ -120,7 +123,7 @@ for s in info["bodies"]:
 everything = {o for d in (whole, cut) for g in d.values() for o in g}
 
 
-def light(name, at, size, power, colour=(1, 1, 1), aim=(1.1, -.4, .5)):
+def light(name, at, size, power, colour=(1, 1, 1), aim=(1.2, -.25, .2)):
     d = bpy.data.lights.new(name, "AREA")
     d.shape, d.size, d.energy, d.color = "DISK", size, power, colour
     o = bpy.data.objects.new(name, d)
@@ -129,17 +132,17 @@ def light(name, at, size, power, colour=(1, 1, 1), aim=(1.1, -.4, .5)):
     o.rotation_euler = (Vector(aim) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
 
 
-light("key", (-3.5, -4.5, 5.5), 3.0, 420, (1, .97, .93))
-light("fill", (-5.5, 3.0, 2.5), 4.0, 150, (.88, .94, 1))
-light("rim", (5.5, 4.0, 4.5), 2.5, 330)
-light("top", (1.1, -.4, 6.5), 3.5, 170)
+light("key", (-3.5, 3.6, 5.0), 3.0, 330, (1, .97, .93))
+light("fill", (-5.0, -4.0, 2.5), 4.0, 170, (.88, .94, 1))
+light("rim", (5.5, -3.0, 4.5), 2.5, 260)
+light("top", (1.2, -.3, 6.0), 3.5, 150)
 world = bpy.data.worlds.new("w")
 scene.world = world
 world.use_nodes = True
 world.node_tree.nodes["Background"].inputs[0].default_value = (.80, .84, .88, 1)
 world.node_tree.nodes["Background"].inputs[1].default_value = .55
 
-FLOOR = -(9.6 + 4 + 36 + 3) * MM
+FLOOR = 0.0
 bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, FLOOR))
 ground = bpy.context.object            # only its shadow is kept; finish.py adds the backdrop
 ground.is_shadow_catcher = True
@@ -210,44 +213,51 @@ def all_whole(skip=()):
 
 
 args.out.mkdir(parents=True, exist_ok=True)
+AWAY = ("rack", "outside")
 for shot in args.shots.split(","):
-    ground.location.z = FLOOR
+    ground.hide_render, ground.location.z = False, FLOOR
     if shot == "hero":
-        show(all_whole())
-        look(-126, 20, 75)
+        show(all_whole(AWAY))
+        look(148, 27, 75)
     elif shot == "ports":
-        show(all_whole())
-        look(-168, 12, 85, aspect=0.8)
+        show(all_whole(AWAY))
+        look(188, 14, 85, aspect=0.42)
+    elif shot == "rear":
+        show(all_whole(("rack",)))
+        look(-28, 27, 75, focus=[o for k, g in whole.items() if k not in AWAY for o in g])
     elif shot == "open":
-        show(all_whole(("hood",)))
-        look(118, 30, 75)
+        show(all_whole((*AWAY, "lid_card", "lid_tb", "tape")))
+        look(155, 48, 75)
     elif shot == "board":
         show(set(whole["board"]))
-        ground.location.z = -5 * MM
-        look(-112, 42, 80)
+        ground.location.z = 3 * MM
+        look(150, 42, 80)
     elif shot == "cutaway":
-        show({o for g in cut.values() for o in g})
-        look(-103, 56, 75, room=1.16)
-        z = info["cut_z"] - 14
-        for x in (112, 148, 184):
-            arrow([(x, -196, z), (x, -160, z), (x, -128, z)], "cool")
-        arrow([(140, -49, z), (152, -36, z), (155, -22, z), (150, -10, z), (138, -8, z)], "cool")
-        arrow([(186, -49, z), (185, -30, z), (177, -13, z), (161, -7.5, z), (143, -7, z)], "cool")
-        arrow([(27, -53, 38), (27, -40, 38), (27, -22, 38)], "cool", 1.2)
-        arrow([(52, -8, z), (40, -14, z), (22, -26, z + 6), (6, -30, z + 14), (-34, -30, z + 20)], "warm")
-        arrow([(50, -9, z), (44, -20, z + 8), (46, -28, z + 30), (46, -30, z + 56)], "warm")
+        show({o for k, g in cut.items() if k not in AWAY for o in g})
+        look(180, 62, 80, aspect=0.86, room=1.14)
+        z = info["cut_z"] + 1.5
+        for y in (4.5, 44.7, 84.9):
+            arrow([(284, y, z), (262, y, z), (250, y, z)], "cool", 1.5)
+        for y in (24, 58, 92):
+            arrow([(176, y, z), (160, y, z), (146, y, z)], "cool", 1.5)
+        arrow([(162, 10, z), (158, -2, z), (140, -24, z), (112, -50, z)], "cool", 1.1)
+        for y in (30, 62, 88):
+            arrow([(38, y, z + 4), (20, y, z + 6), (-14, y, z + 8)], "warm", 1.5)
+        arrow([(40, 14, z), (26, -8, z), (12, -32, z), (-14, -40, z)], "warm", 1.5)
     elif shot == "exploded":
-        moves = {"hood": (0, 40, 345), "bracket_clamp": (-75, 0, 95), "card": (0, 40, 165), "duct_lid_1slot": (0, 40, 230),
-                 "tail_duct": (60, 20, 45), "partition": (0, -95, 45), "fan1": (0, -140, 45), "fan_spacer": (0, -175, 45), "fan2": (0, -215, 45),
-                 "port_panel": (-110, 0, 0), "slot_blank": (-70, 0, 0), "tail_panel": (150, 0, 0), "base": (0, 0, -40),
-                 "enclosure": (0, 0, -75), "bay": (0, 0, -135), "port_plate": (-45, 0, -135)}
+        moves = {"lid_card": (0, 20, 215), "tape": (0, 0, 225), "lid_tb": (0, -75, 150), "card": (0, 25, 118), "foam": (0, 0, 150), "front_panel": (-90, 0, 0), "usb_rest": (-125, 0, 0),
+                 "rear_panel": (150, 0, 0), "fans_outer": (95, 0, 0), "fan_plate": (20, 25, 75), "fans_inner": (48, 25, 75), "enclosure": (0, -75, 62),
+                 "board": (0, 0, 40), "wiring": (0, 0, 75), "socket_clamp": (0, 0, 110), "tray_tb": (0, -75, 0)}
         for k, v in moves.items():
             shift([k], v)
-        ground.location.z = FLOOR - 135 * MM
-        show(all_whole())
-        look(-128, 24, 90, aspect=0.95)
+        show(all_whole((*AWAY, "foam", "tape")))
+        look(140, 34, 90, aspect=0.8, room=1.06)
         render(shot)
         for k, v in moves.items():
             shift([k], [-a for a in v])
         continue
+    elif shot == "rack":
+        show(all_whole())
+        ground.hide_render = True
+        look(162, 11, 60, aspect=0.5, focus=[o for k, g in whole.items() if k not in AWAY for o in g], room=1.5)
     render(shot)

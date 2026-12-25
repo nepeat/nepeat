@@ -1,374 +1,354 @@
 {
  "schema": "melondock-board-interface",
- "version": "0.4-draft",
+ "version": "0.5-draft",
  "date": "2026-12-25",
- "status": "Follows chassis-interface.md 0.2. Schematic and layout in progress. Connector positions are the ones being laid out; bodies and heights marked estimate will be replaced from drawings in 1.0.",
+ "status": "Flat 1U version (spec.md A12, redesign-1u.md). Socket data is from the maker's drawings. Outline, connector places and board area are requests, not decisions: placement and routing wait for the ruling on chassis-interface.md 0.3. Replaces 0.4, which described the upright board.",
  "coordinates": {
-  "origin": "top-left board corner seen from above",
-  "x": "right, toward card tail",
-  "y": "down, toward the card's component and heatsink side",
-  "z": "up from board top surface",
+  "origin": "corner of the board at the bracket end, on the edge that faces the card",
+  "x": "from the bracket end towards the card tail",
+  "y": "away from the card",
+  "z": "up from the board top surface",
   "units": "mm",
-  "to_chassis": "X_chassis = x + 4.95; Y_chassis = 25 - y; Z_chassis = z"
+  "seen_from_above": "with the card at the top of the picture, x runs right and y runs down",
+  "to_chassis": "to be set with chassis-interface.md 0.3"
+ },
+ "which_way_round": {
+  "card": "component and heatsink side faces up",
+  "board": "parts side faces up. Standing at the tail and looking towards the network ports, the board is to the left of the card.",
+  "why": "The upper contact row of the socket is B, the lower is A (Samtec print). Side B of a card is its component side. Pin 1 is at the bracket end.",
+  "if_the_card_must_lie_heatsink_down": "The whole board has to be turned over, with its parts facing down. Turning only the card would swap rows A and B, and the key would not fit.",
+  "sources": [
+   "https://suddendocs.samtec.com/prints/pcie-xxx-02-x-d-ra-mkt.pdf",
+   "https://en.wikipedia.org/wiki/PCI-Express"
+  ]
+ },
+ "socket": {
+  "ref": "J12",
+  "part": "Samtec PCIE-164-02-F-D-RA",
+  "rating": "PCIe 3.0, -55 to 125 C",
+  "basis": "maker's print rev D and footprint rev D",
+  "sources": [
+   "https://suddendocs.samtec.com/prints/pcie-xxx-02-x-d-ra-mkt.pdf",
+   "https://suddendocs.samtec.com/prints/pcie-xxx-02-x-d-ra-footprint.pdf",
+   "https://suddendocs.samtec.com/catalog_english/pcie.pdf"
+  ],
+  "mating_face": "flush with the board edge at y = 0, facing -y",
+  "body_x_mm": [
+   40.5,
+   129.5
+  ],
+  "body_y_mm": [
+   0,
+   18.85
+  ],
+  "keepout_y_mm": [
+   0,
+   19.6
+  ],
+  "body_height_mm": 9.45,
+  "card_centre_plane_z_mm": 5.8,
+  "card_faces_z_mm": [
+   5.015,
+   6.585
+  ],
+  "card_faces_basis": "1.57 mm card",
+  "insertion_depth_mm": 7.65,
+  "insertion_basis": "mouth to slot bottom, reference dimension",
+  "slide_out_before_lifting_mm": "at least 8, so 10 allowed",
+  "posts_below_board_mm": 2.8,
+  "solder_tails_below_board_mm": 0.7,
+  "pin_A1_xy_mm": [
+   43.5,
+   14.05
+  ],
+  "key_centre_x_mm": 55.0,
+  "key_basis": "midway between pins 11 and 12",
+  "hole_rows_y_mm": {
+   "A even": 12.05,
+   "A odd": 14.05,
+   "B odd": 16.55,
+   "B even": 18.55
+  },
+  "hole_drill_mm": 0.7,
+  "post_holes_xy_mm": [
+   [
+    55.15,
+    7.55
+   ],
+   [
+    128.3,
+    7.55
+   ]
+  ],
+  "post_hole_drill_mm": 2.35,
+  "pin_order_check": "Turned half a turn, the drawn hole pattern is the same as the upright socket's: same row order, same 2.0 / 2.5 / 2.0 mm row spacing, pins counting the same way, post holes at the same distance from pin 1. Nothing is mirrored and the schematic nets do not change. Only the row-to-edge distances differ.",
+  "stock": [
+   {
+    "part": "Samtec PCIE-164-02-F-D-RA",
+    "usd": 13.12,
+    "digikey": 785,
+    "date": "2026-12-25",
+    "url": "https://www.digikey.com/en/products/detail/samtec-inc/PCIE-164-02-F-D-RA/6561618"
+   },
+   {
+    "part": "TE 1761465-4",
+    "role": "second source",
+    "usd": 29.76,
+    "in_stock": 107,
+    "match": "maker lists a 5.8 mm slot height and 9.4 mm body",
+    "not_checked": "hole pattern: the drawing could not be opened",
+    "limit": "DigiKey lists -40 to 85 C, too low for the fans-dead case beside a 99 C card",
+    "date": "2026-12-25",
+    "url": "https://www.te.com/en/product-1761465-4.html"
+   },
+   {
+    "part": "WingTAT 8406-C164C15R-A (LCSC C51953276)",
+    "role": "cheaper, not checked",
+    "usd": 5.37,
+    "in_stock": 50,
+    "limit": "-40 to 85 C",
+    "not_checked": "drawing",
+    "date": "2026-12-25",
+    "url": "https://www.lcsc.com/product-detail/C51953276.html"
+   }
+  ],
+  "load": "The socket must not carry the card. Support the card at the bracket and the tail."
+ },
+ "card_reference": {
+  "pcb_x_mm": [
+   -2.15,
+   165.5
+  ],
+  "pcb_y_mm": [
+   -103.5,
+   7.65
+  ],
+  "basis": "167.65 x 111.15 card, key 57.15 from the bracket end, fully inserted"
  },
  "board": {
-  "outline_mm": [
+  "requested_outline_mm": [
    168,
-   115
+   80
   ],
   "thickness_mm": 1.6,
   "layers": 6,
-  "max_solder_tail_below_mm": 3
+  "max_below_board_mm": 3.0,
+  "area_basis": "A rough block plan (every part group as a box, six screws, a corridor for the PCIe pairs) fits 168 x 80 with no overlaps and 80% of the area used. The same plan does not fit 168 x 75. Not placed or routed yet.",
+  "card_plus_board_y_mm": 183.5,
+  "if_space_is_short": "Dropping the unfitted 12 V branch (J4, F6, D4) frees about 400 mm2, which is about 2.5 mm of width."
  },
- "mounting_holes": [
-  {
-   "ref": "H1",
-   "x_mm": 5,
-   "y_mm": 5,
-   "drill_mm": 3.2,
-   "screw": "M3",
-   "keepout_diameter_mm": 7
-  },
-  {
-   "ref": "H2",
-   "x_mm": 163,
-   "y_mm": 31,
-   "drill_mm": 3.2,
-   "screw": "M3",
-   "keepout_diameter_mm": 7
-  },
-  {
-   "ref": "H3",
-   "x_mm": 5,
-   "y_mm": 110,
-   "drill_mm": 3.2,
-   "screw": "M3",
-   "keepout_diameter_mm": 7
-  },
-  {
-   "ref": "H4",
-   "x_mm": 163,
-   "y_mm": 110,
-   "drill_mm": 3.2,
-   "screw": "M3",
-   "keepout_diameter_mm": 7
-  },
-  {
-   "ref": "H5",
-   "x_mm": 31,
-   "y_mm": 25,
-   "drill_mm": 3.2,
-   "screw": "M3",
-   "keepout_diameter_mm": 7
-  },
-  {
-   "ref": "H6",
-   "x_mm": 138,
-   "y_mm": 25,
-   "drill_mm": 3.2,
-   "screw": "M3",
-   "keepout_diameter_mm": 7
-  }
- ],
- "slot": {
-  "ref": "J_SLOT",
-  "part": "Samtec PCIE-164-02-F-D-TH",
-  "contact_A1_xy_mm": [
-   42,
-   25
-  ],
-  "key_center_x_mm": 53.65,
-  "card_plane_y_mm": 25,
-  "body_x_range_mm": [
-   40,
-   129
-  ],
-  "body_width_mm": 8.8,
-  "body_height_mm": 11.25,
-  "body_height_basis": "estimate",
-  "card_pcb_lower_edge_z_mm": 11.3,
-  "card_pcb_lower_edge_basis": "estimate, +/-1.5"
- },
- "card_reference": {
-  "io_edge_x_mm": -3.5,
-  "io_edge_basis": "key centre minus 57.15 mm",
-  "tail_x_mm": 164.15,
-  "length_mm": 167.65,
-  "height_mm": 111.15,
-  "component_side": "+y",
-  "two_slot_envelope_y_mm": [
-   21,
-   64
-  ],
-  "note": "Matches the chassis thread's slot key at X_chassis 58.6. Bracket and tongue clearance are the chassis thread's."
+ "mounting_holes": {
+  "count": 6,
+  "drill_mm": 3.2,
+  "screw": "M3",
+  "keepout_diameter_mm": 7,
+  "wanted": "four corners plus one near each end of the socket",
+  "suggested_xy_mm": [
+   [
+    4.2,
+    4.2
+   ],
+   [
+    35.5,
+    4.2
+   ],
+   [
+    134.5,
+    4.2
+   ],
+   [
+    163.8,
+    4.2
+   ],
+   [
+    4.2,
+    75.8
+   ],
+   [
+    163.8,
+    75.8
+   ]
+  ]
  },
  "connectors": [
   {
-   "ref": "J1",
-   "what": "OCuLink x4 to the Thunderbolt enclosure, Amphenol G14A421211112HR",
-   "edge": "none, 16 mm in from the right edge",
-   "x_mm": 152,
-   "y_mm": 58,
-   "body_xy_mm": [
-    12,
-    15
-   ],
-   "height_mm": 6,
-   "max_local_air_C": 85,
-   "size_basis": "estimate",
-   "cable_exit": "+x",
-   "cable_clearance_mm": 69,
-   "position_basis": "x is the mating edge, y is the body centre",
-   "proposal": "Moved in as chassis-interface.md 0.2 asks. Mating face at x 152 (X_chassis 156.95), facing +x, centre y 58 (Y_chassis -33). The strip x 152-168, y 46-70 has no parts."
-  },
-  {
    "ref": "J2",
    "what": "12 V input, EPS12V 8-pin",
-   "edge": "right",
-   "x_mm": 168,
-   "y_mm": 90,
-   "body_xy_mm": [
-    20,
-    23
-   ],
-   "height_mm": 14,
-   "max_local_air_C": 84,
-   "size_basis": "estimate",
-   "cable_exit": "+x",
-   "cable_clearance_mm": 45,
-   "wire": "16 AWG",
-   "position_basis": "x is the mating edge, y is the body centre"
+   "wanted": "bracket end (x = 0), y centre about 18, facing -x",
+   "depth_width_mm": [
+    22.3,
+    19.1
+   ]
   },
   {
    "ref": "J3",
-   "what": "12 V output to card, PCIe 8-pin",
-   "edge": "right",
-   "x_mm": 168,
-   "y_mm": 11,
-   "body_xy_mm": [
-    23,
-    20
-   ],
-   "height_mm": 14,
-   "max_local_air_C": 90,
-   "size_basis": "estimate",
-   "cable_exit": "+x",
-   "cable_clearance_mm": 45,
-   "position_basis": "x is the mating edge, y is the body centre"
+   "what": "12 V output to the card, PCIe 8-pin",
+   "wanted": "tail end (x = 168), y centre about 18, facing +x",
+   "depth_width_mm": [
+    20.6,
+    19.1
+   ]
   },
   {
-   "ref": "J4",
-   "what": "12 V output for a 12 V Thunderbolt board, 4-pin; NOT FITTED by default",
-   "edge": "none",
-   "x_mm": 110,
-   "y_mm": 8,
-   "body_xy_mm": [
-    11,
-    14
-   ],
-   "height_mm": 14,
-   "size_basis": "estimate",
-   "cable_exit": "+z",
-   "cable_clearance_mm": 35,
-   "position_basis": "body centre"
+   "ref": "J1",
+   "what": "OCuLink from the Thunderbolt enclosure",
+   "wanted": "far edge (y = 80), x centre about 69, facing +y. PCIe pairs become about 50 mm instead of 90 to 111.",
+   "also_possible": "tail end, facing +x, with pairs of about 110 mm (estimate). Tell me which one the chassis needs.",
+   "plug": "The plug can reach 0.4 mm below our board top (2.19 mm axis height less 2.60), so it needs a board edge or a notch. Allow up to 9.8 mm above the board and 17 mm of width.",
+   "plug_source": "ai_re/devices/r640-u2-riser/rev-b/README.md, from SFF-8611",
+   "straight_length_before_first_bend_mm": 48,
+   "straight_length_basis": "same README: 25 housing, 7.75 relief, 15 straight",
+   "max_local_air_C": 85
   },
   {
-   "ref": "J5",
-   "what": "Fan 1, 4-pin PWM",
-   "edge": "bottom",
-   "x_mm": 145,
-   "y_mm": 108,
-   "body_xy_mm": [
-    11,
-    7
-   ],
-   "height_mm": 12,
-   "size_basis": "estimate",
-   "cable_exit": "+z",
-   "position_basis": "body centre"
+   "ref": "J5, J6",
+   "what": "fans, 4-pin PWM",
+   "wanted": "near the tail end",
+   "note": "Two separate speed signals is the limit of the fan controller. More fans have to share a signal, and a shared signal cannot show which fan stopped."
   },
   {
-   "ref": "J6",
-   "what": "Fan 2, 4-pin PWM",
-   "edge": "bottom",
-   "x_mm": 130,
-   "y_mm": 108,
-   "body_xy_mm": [
-    11,
-    7
-   ],
-   "height_mm": 12,
-   "size_basis": "estimate",
-   "cable_exit": "+z",
-   "position_basis": "body centre"
-  },
-  {
-   "ref": "J7",
-   "what": "Panel reset switch, 2-pin, power cycles everything",
-   "edge": "bottom",
-   "x_mm": 13,
-   "y_mm": 108,
-   "body_xy_mm": [
-    6,
-    3
-   ],
-   "height_mm": 9,
-   "cable_exit": "+z",
-   "size_basis": "estimate",
-   "position_basis": "body centre"
-  },
-  {
-   "ref": "J8",
-   "what": "Panel lights: power, host present, fan fault, ground",
-   "edge": "bottom",
-   "x_mm": 24,
-   "y_mm": 108,
-   "body_xy_mm": [
-    11,
-    3
-   ],
-   "height_mm": 9,
-   "cable_exit": "+z",
-   "size_basis": "estimate",
-   "position_basis": "body centre",
-   "pins": "1 power, 2 host present, 3 fan fault, 4 ground; each output has its own series resistor on our board, so wire a bare LED from the pin to ground"
+   "ref": "J7, J8",
+   "what": "reset button, panel lights",
+   "wanted": "anywhere on the board, 150 mm leads to the front"
   },
   {
    "ref": "J9",
-   "what": "Temperature sensor lead, 2-pin; sensor in the air leaving the heatsink, or on it",
-   "edge": "left",
-   "x_mm": 8,
-   "y_mm": 60,
-   "body_xy_mm": [
-    6,
-    6
-   ],
-   "height_mm": 8,
-   "cable_exit": "+z",
-   "size_basis": "estimate",
-   "position_basis": "body centre"
+   "what": "temperature sensor lead",
+   "wanted": "anywhere; the sensor sits in the air leaving the fins"
   },
   {
    "ref": "J10",
-   "what": "Card-reset header, pulses PERST# only; may stay internal",
-   "edge": "bottom",
-   "x_mm": 38,
-   "y_mm": 108,
-   "body_xy_mm": [
-    6,
-    3
-   ],
-   "height_mm": 9,
-   "cable_exit": "+z",
-   "size_basis": "estimate",
-   "position_basis": "body centre"
+   "what": "card-reset header",
+   "wanted": "internal"
   }
  ],
- "keepouts": [
-  {
-   "name": "solder side of card",
-   "x_mm": [
-    0,
-    168
-   ],
-   "y_mm": [
-    0,
-    19
-   ],
-   "max_component_height_mm": 60
-  },
-  {
-   "name": "under card and heatsink",
-   "x_mm": [
-    0,
-    168
-   ],
-   "y_mm": [
-    30,
-    42
-   ],
-   "max_component_height_mm": 9
-  },
-  {
-   "name": "under shroud",
-   "x_mm": [
-    0,
-    168
-   ],
-   "y_mm": [
-    42,
-    78
-   ],
-   "max_component_height_mm": 9
-  },
-  {
-   "name": "under fans",
-   "x_mm": [
-    0,
-    168
-   ],
-   "y_mm": [
-    78,
-    115
-   ],
-   "max_component_height_mm": 16
-  },
-  {
-   "name": "J1 plug and cable strip, no parts",
-   "x_mm": [
-    152,
-    168
-   ],
-   "y_mm": [
-    46,
-    70
-   ],
-   "max_component_height_mm": 0
-  }
- ],
+ "heights_above_board": {
+  "note": "Bare parts, then with the plug fitted. No part needs to be changed for the 40 mm limit if about 25 mm is free above the board.",
+  "over_10_mm": [
+   {
+    "ref": "J2",
+    "part": "Molex 39-30-1080",
+    "bare_mm": 11.4,
+    "basis": "9.6 body and 0.4 feet from the Molex drawing, 1.4 latch ramp scaled from it",
+    "with_plug_mm": 14,
+    "plug_basis": "estimate",
+    "lower": "none; already the flat version",
+    "url": "https://media.distrelec.com/Web/Downloads/_d/wg/3930-1040_eng_dwg.pdf"
+   },
+   {
+    "ref": "J3",
+    "part": "Molex 45586-0005",
+    "bare_mm": 11.4,
+    "basis": "same, from its own drawing",
+    "with_plug_mm": 14,
+    "plug_basis": "estimate",
+    "lower": "none; already the flat version",
+    "url": "https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/salesdrawingpdf/455/45586/455860005_sd.pdf"
+   },
+   {
+    "ref": "J4 (not fitted)",
+    "part": "Molex 39-28-1043, upright",
+    "bare_mm": 13,
+    "with_plug_mm": 35,
+    "basis": "estimate",
+    "lower": "Molex 39-30-1040, right angle: 11.4 bare. I will change to it.",
+    "url": "https://media.distrelec.com/Web/Downloads/_d/wg/3930-1040_eng_dwg.pdf"
+   },
+   {
+    "ref": "C14, C15",
+    "part": "Panasonic EEHZC1E331P",
+    "bare_mm": 10.5,
+    "basis": "10.2 body, 10.5 allowed",
+    "lower": "several smaller cans; not worth it unless the limit is under 11",
+    "url": "https://industrial.panasonic.com/ww/products/pt/hybrid-aluminum/models/eehzc1e331p"
+   },
+   {
+    "ref": "J5, J6",
+    "part": "Molex 47053-1000",
+    "bare_mm": 11.4,
+    "with_plug_mm": 16,
+    "basis": "estimate; add room for the wire to bend",
+    "lower": "right-angle 4-pin fan header; no part chosen"
+   },
+   {
+    "ref": "J7, J8, J10, J11",
+    "part": "2.54 mm pin header",
+    "bare_mm": 8.6,
+    "with_plug_mm": 17,
+    "basis": "bare height from the KiCad model; plug is an estimate, add room for the wire to bend",
+    "lower": "right-angle headers at about the same price, under 6 mm with the plug"
+   }
+  ],
+  "just_under_10_mm": [
+   {
+    "ref": "J12 socket",
+    "mm": 9.45
+   },
+   {
+    "ref": "J1 with plug",
+    "mm": 9.8
+   },
+   {
+    "ref": "J9 with plug",
+    "mm": 9.8,
+    "url": "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf"
+   }
+  ],
+  "everything_else_max_mm": 4
+ },
+ "oculink_cable": {
+  "warning": "Flat OCuLink cable bends only across its thin side. It does not bend sideways in the plane of the board, so a 45 mm radius drawn flat on the floor does not work for it. A sideways turn needs a fold or a twist. This is my reading of the Amphenol sheet, which gives bend radii of 1.4 to 2.1 mm for the \"good way bend\" and none for the other direction.",
+  "warning_source": "https://studylib.net/doc/27813163/oculink-ca-tech-datasheet",
+  "request": "Point J1 straight at the adapter in the enclosure if you can, so the cable only bends up and down.",
+  "candidates": [
+   {
+    "part": "Cablexa CAB-8611i4-8611i4, 0.5 m",
+    "usd": 20.0,
+    "bend_radius_mm": 30,
+    "pinout": "not published",
+    "max_C": 85,
+    "cable_shape": "not stated",
+    "role": "first choice: the only one found with a stated bend radius. Check the wiring with a meter before power.",
+    "url": "https://www.minisascables.com/cab-8611i4-8611i4_oculink-sff-8611-4i-to-oculink-sff-8611-4i-cable-straight-to-straight"
+   },
+   {
+    "part": "Delock 85211, 0.5 m",
+    "eur": 60.85,
+    "bend_radius_mm": null,
+    "pinout": "states SFF-9402 rev 1.1",
+    "role": "second choice",
+    "url": "https://www.delock.com/produkt/85211/merkmale.html",
+    "price_url": "https://www.reichelt.de/de/de/shop/produkt/kabel_oculink_pcie_sff-8611_sff-8611_0_5_m-403721"
+   },
+   {
+    "part": "Molex 2021431001, 0.5 m",
+    "usd": 76.2,
+    "bend_radius_mm": null,
+    "pinout": "published pin table",
+    "cable_shape": "flat twin-axial",
+    "role": "best documented, but obsolete: 77 left at DigiKey",
+    "url": "https://www.digikey.com/en/products/detail/molex/2021431001/7556871"
+   }
+  ],
+  "checked": "2026-12-25"
+ },
  "heat_sources_W": [
   {
-   "name": "12 V switch FETs and shunt at 20 A",
-   "x_mm": 140,
-   "y_mm": 72,
+   "name": "12 V switch transistors and shunt at 20 A",
    "watts": 2.3
   },
   {
    "name": "slot 3.3 V regulator at 3 A",
-   "x_mm": 115,
-   "y_mm": 75,
    "watts": 1.1
   },
   {
    "name": "always-on 3.3 V regulator",
-   "x_mm": 95,
-   "y_mm": 75,
    "watts": 0.3
   }
  ],
  "thermal_limits": {
-  "normal_card_C": [
-   40,
-   50
-  ],
-  "fan_dead_card_C": 99,
   "board_local_air_max_C": 85,
-  "hot_zone": "within 25 mm of slot or heatsink",
-  "needs_airflow": "shroud leakage over x 85-168, y 42-115"
- },
- "mounting_note": "H2 sits below the 8-pin output instead of in the top-right corner. H5 and H6 are at the slot ends, under the card.",
- "thunderbolt_enclosure": {
-  "status": "spec.md A9: bought Thunderbolt 5 NVMe enclosure, powered by the laptop",
-  "bay_mm": [
-   133,
-   72,
-   24
-  ],
-  "bay_basis": "OWC Express 1M2 80G, 133 x 72 x 24 as listed; the alternative UGREEN D705 is 118 x 46 x 23",
-  "add_for_adapter_and_cable": "The enclosure lid is off or cut open: an M.2 to OCuLink adapter replaces the SSD. Allow 25 mm beyond one short end for the plug and its first bend. Measure on a sample.",
-  "cable": "OCuLink SFF-8611 4i, 250 to 500 mm, from the adapter to J1; keep bends at 45 mm radius or more",
-  "usb_c": "on the enclosure, not on our board; the port faces the network-port side; add strain relief",
-  "placement": "any place that keeps the cable within length. Keep it out of the card's exhaust and out of the fan-dead hot air: it makes its own heat (not measured).",
-  "alternatives_not_recommended": "Acasis TB501Pro and ORICO X50PRO: their listings warn against M.2 to PCIe adapters"
+  "fan_dead_card_C": 99,
+  "needs_airflow": "slow leakage over the regulators and the 12 V switch"
  }
 }

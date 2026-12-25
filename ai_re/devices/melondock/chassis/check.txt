@@ -1,57 +1,66 @@
-board-interface.json 0.4-draft, Follows chassis-interface.md 0.2. Schematic and layout in pr
+board-interface.json 0.5-draft, 2026-12-25
+
+== outside size, limits from spec.md A12 and A13
+ok    case 266.0 wide, 249.0 deep; the card's bracket tab reaches 7.4 further forward
+ok    39.5 high outside the fan strip, screw heads flush, 1.0 of feet included
+ok    41.0 high at the fans, 0.4 clear of the shelf
 
 == printing, limit 250 mm including brim
-ok    base: 226.0 x 144.2 x 14.1 mm, 142 cm3, 1 needed
-ok    base: one closed solid, walls 1.99 mm at the 1st percentile
-ok    port_panel: 156.7 x 144.2 x 17.0 mm, 74 cm3, 1 needed
-ok    port_panel: one closed solid, walls 2.00 mm at the 1st percentile
-ok    tail_panel: 156.7 x 144.2 x 4.0 mm, 74 cm3, 1 needed
-ok    tail_panel: one closed solid, walls 2.00 mm at the 1st percentile
-ok    hood: 159.4 x 149.6 x 234.0 mm, 213 cm3, 1 needed
-ok    hood: one closed solid, walls 1.80 mm at the 1st percentile
-ok    partition: 211.7 x 146.5 x 18.4 mm, 104 cm3, 1 needed
-ok    partition: one closed solid, walls 2.38 mm at the 1st percentile
-ok    fan_spacer: 120.0 x 120.0 x 10.0 mm, 38 cm3, 1 needed
-ok    fan_spacer: one closed solid, walls 2.16 mm at the 1st percentile
-ok    tail_duct: 122.2 x 46.2 x 107.0 mm, 39 cm3, 1 needed
-ok    tail_duct: one closed solid, walls 2.40 mm at the 1st percentile
-ok    duct_lid_1slot: 87.5 x 43.3 x 105.0 mm, 18 cm3, 1 needed
-ok    duct_lid_1slot: one closed solid, walls 2.40 mm at the 1st percentile
-ok    duct_lid_2slot: 87.5 x 43.3 x 105.0 mm, 12 cm3, 0 needed
-ok    duct_lid_2slot: one closed solid, walls 2.40 mm at the 1st percentile
-ok    bracket_clamp: 17.0 x 60.0 x 33.2 mm, 9 cm3, 1 needed
-ok    bracket_clamp: one closed solid, walls 2.00 mm at the 1st percentile
-ok    slot_blank: 114.5 x 18.4 x 13.6 mm, 3 cm3, 1 needed
-ok    slot_blank: one closed solid, walls 0.86 mm at the 1st percentile
-ok    bay: 234.0 x 149.6 x 39.0 mm, 167 cm3, 1 needed
-ok    bay: one closed solid, walls 1.67 mm at the 1st percentile
-ok    port_plate: 33.6 x 100.0 x 27.0 mm, 9 cm3, 1 needed
-ok    port_plate: one closed solid, walls 2.00 mm at the 1st percentile
-ok    module_stop: 18.0 x 13.0 x 16.0 mm, 1 cm3, 4 needed
-ok    module_stop: one closed solid, walls 3.00 mm at the 1st percentile
-plastic for the default build: 895 cm3, 1056 g of PC FR at full density
+ok    tray_card: 240.0 x 190.4 x 36.4 mm on the bed, 119 cm3
+ok    tray_card: one closed solid, walls 1.20 mm at the 1st percentile
+ok    tray_tb: 240.0 x 75.4 x 36.4 mm on the bed, 72 cm3
+ok    tray_tb: one closed solid, walls 2.00 mm at the 1st percentile
+ok    front_panel: 208.4 x 215.3 x 13.5 mm on the bed, 25 cm3
+ok    front_panel: one closed solid, walls 1.30 mm at the 1st percentile
+ok    rear_panel: 215.7 x 216.4 x 40.2 mm on the bed, 31 cm3
+ok    rear_panel: one closed solid, walls 1.39 mm at the 1st percentile
+ok    lid_card: 239.8 x 190.4 x 36.4 mm on the bed, 105 cm3
+ok    lid_card: one closed solid, walls 1.60 mm at the 1st percentile
+ok    lid_tb: 237.2 x 75.4 x 4.2 mm on the bed, 36 cm3
+ok    lid_tb: one closed solid, walls 2.00 mm at the 1st percentile
+ok    fan_plate: 40.0 x 123.2 x 2.4 mm on the bed, 3 cm3
+ok    fan_plate: one closed solid, walls 1.01 mm at the 1st percentile
+ok    socket_clamp: 12.0 x 30.5 x 4.0 mm on the bed, 1 cm3
+ok    socket_clamp: one closed solid, walls 0.90 mm at the 1st percentile
+ok    usb_rest: 26.0 x 34.0 x 8.4 mm on the bed, 2 cm3
+ok    usb_rest: one closed solid, walls 1.20 mm at the 1st percentile
+plastic: 395 cm3, 466 g of PC FR at full density
 
 == collisions with everything in place
-ok    fixed parts: 33 bodies clear
+ok    without the card: 44 bodies clear
 ok    BF2 25G as scaled from the photo: clear
-ok    BF2 25G as scaled from the photo: lifts straight out with hood, clamp and lid off
-ok    BF2 25G as scaled from the photo: duct lid lowers over the seated card
-ok    any one-slot card: clear
-ok    any one-slot card: lifts straight out with hood, clamp and lid off
-ok    any one-slot card: duct lid lowers over the seated card
-ok    any two-slot card with an 8-pin plug: clear
-ok    any two-slot card with an 8-pin plug: lifts straight out with hood, clamp and lid off
-ok    any two-slot card with an 8-pin plug: duct lid lowers over the seated card
-ok    hood: lowers over the finished inside
-ok    partition with tail duct: lowers in after the board and panels
+ok    any one-slot card within the CEM limits: clear
+ok    the space chassis-interface.md gives the board: nothing else is in it
 
-== duct, BF2 25G, mm2, before foam
-over and under the heatsink at the gate: 703
-around the card's tail edge: 528
-through the partition: 6803; at the heatsink's tail face: 3926
+== the card, with only its lid off
+ok    BF2 25G as scaled from the photo: slides 10 from the socket, then lifts out past the cables and fans
+ok    BF2 25G as scaled from the photo: the lid lowers over the seated card
+ok    any one-slot card within the CEM limits: slides 10 from the socket, then lifts out past the cables and fans
+ok    any one-slot card within the CEM limits: the lid lowers over the seated card
+ok    a card's own 8-pin plug fits when the inner fan row is left out
 
-== open area, mm2
-exhaust: top 5121, solder side 10226, tail 3461, beside the ports 520; total 19327
-fan intake 6097 of 11310; floor 5549; port jet 154; board bleed 249
+== service
+ok    inner fans: lift out with the card's lid off
+ok    rear panel with the outer fans: comes off backwards, both lids and the 12 V socket stay
+ok    12 V lead: plug and latch clear the rear panel, unplugs with the case closed
+
+== assembly order
+ok    our board: lowers into its tray
+ok    Thunderbolt enclosure: lowers into its tray
+ok    front panel with button and lights: goes on from the front after both
+ok    12 V socket: lowers into its cradle
+ok    rear panel: goes on after the 12 V socket
+ok    Thunderbolt lid: front tongue goes into the front panel, then the back swings down
+
+== cables
+ok    round OCuLink cable, 6.5 thick: 479 mm with both plugs, tightest bend 30, limit 30
+ok    12 V extension: 155 to 169 mm of wire between the connectors as drawn
+
+== openings, mm2
+at the gate, x 130, foam in place: 80 of slots over the port cages, 318 between and under the heatsink's blocks, 18 of other gaps
+holes to our board, less the board's edge: 153
+plenum in front of the fins: 3211; beside the card's tail 3533
+front: over the bracket 543, grille 734, bracket's own vents 224, sum 1502; below the enclosure 103, above it 63
+rear intake, three guards: 2303
 
 0 failures

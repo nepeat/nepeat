@@ -1,10 +1,10 @@
-"""Fan, duct, noise and fans-stopped estimates for the melondock chassis.
+"""Air flow, chip temperature, noise and fans-stopped estimates for the 1U melondock.
 
 Run: uv run cooling.py          (writes cooling.txt)
 
-Fin pitch, fin height and heatsink resistance are not published, so they are sampled over
-the ranges in draw(). Only samples that reproduce nepeat's reading are kept: about 44 C on
-an idling BlueField-2 (about 24 W) in front of a free-standing 120 x 38 mm fan.
+Fin pitch, fin height and heatsink resistance are not published, so they are sampled over the ranges
+in draw(). Only samples that reproduce nepeat's reading are kept: about 44 C on an idling BlueField-2
+(about 24 W) in front of a free-standing 120 x 38 mm fan.
 """
 # /// script
 # requires-python = ">=3.12"
@@ -16,31 +16,27 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).parent
-CFM = 0.000471947
-MMH2O = 9.80665
+CFM, MMH2O = 0.000471947, 9.80665
 RHO, MU, K_AIR, CP, PR = 1.16, 1.87e-5, 0.0263, 1007.0, 0.71
 FANS = json.loads((HERE / "fans.json").read_text())
 
-# Free areas from check.py, mm2.
-INTAKE, EXHAUST = 6100.0, 5100.0
-BLEED = 250.0 + 154.0          # slot over the power parts, jet over the port cages
-DUCT = 2800.0                  # smallest passage between the fans and the fins
+# Free areas from check.py, mm2. DUCT is taken smaller than the 3200 drawn: half of the first fan
+# blows at the slanted wall beside the board.
+AREA = dict(intake=2300.0, front=1500.0, jets=80.0, bleed=150.0, low=165.0, duct=2100.0)
+BOARD_W = 3.7                                 # switch, 3.3 V regulators at full load, board-interface.json
 
 # L along the air, W across it, H total height; None is sampled.
 CARDS = {
     # Outline scaled from a photo of a 0JNDCM, +/- 5 mm. Two finned blocks, 5 mm apart.
     "BF2 25G": dict(L=89.0, W=93.0, H=None, pitch=(2.6, 3.3)),
     "BF3 single slot": dict(L=139.6, W=92.7, H=10.2, pitch=(1.5, 3.3)),
-    "BF3 dual slot": dict(L=139.6, W=92.7, H=29.3, pitch=(1.5, 3.3)),
 }
-LOADS = [("BF2 25G", 24, "idle"), ("BF2 25G", 42, "busiest measured"), ("BF2 25G", 63, "NVIDIA maximum, second hand"),
-         ("BF3 single slot", 35, "loaded, measured"), ("BF3 single slot", 75, "slot limit"),
-         ("BF3 dual slot", 150, "card limit")]
+LOADS = [("BF2 25G", 24), ("BF2 25G", 42), ("BF2 25G", 63), ("BF3 single slot", 35), ("BF3 single slot", 75)]
 lines = []
 
 
 def say(text=""):
-    print(text)
+    print(text, flush=True)
     lines.append(text)
 
 
@@ -52,7 +48,7 @@ def draw(n, rng):
         share=u(0.70, 1.0, n),       # share of the card's heat leaving through the fins
         wet=u(0.95, 1.25, n),        # roof, dimples and entry effects against a plain channel
         leak=u(150, 400, n),         # gaps after foam: between the two blocks and under the base plate, mm2
-        loss=u(1.5, 3.5, n),         # turns between fan and fins, velocity heads
+        spare=u(1.5, 3.5, n),        # kept so that the samples stay the same as in the first version
         room=u(21, 28, n),           # room temperature during the 44 C reading
         v_free=u(1.5, 6.0, n),       # air speed between the fins during that reading, m/s
         idle=u(22, 26, n),
@@ -97,52 +93,11 @@ def solve_v(dp, dh, L):
 
 
 def orifice(area_mm2, dp):
-    return area_mm2 * 1e-6 * np.sqrt(2 * dp / (2.5 * RHO))
+    return area_mm2 * 1e-6 * np.sqrt(2 * np.maximum(dp, 0) / (2.5 * RHO))
 
 
-def system(p, card, dp):
-    """Fan flow and pressure when the plenum sits dp above the exhaust side."""
-    b, h, n, L = sink(p, card)
-    v = solve_v(dp, 2 * b * h / (b + h), L)
-    q_fin = v * n * b * h
-    q_card = q_fin + orifice(p["leak"], dp)
-    total = dp + p["loss"] * RHO / 2 * (q_card / (DUCT * 1e-6)) ** 2
-    q = q_card + orifice(BLEED, total)
-    total = total + 2.5 * RHO / 2 * (q / (EXHAUST * 1e-6)) ** 2 + 3.0 * RHO / 2 * (q / (INTAKE * 1e-6)) ** 2
-    return q, total, v, q_fin
-
-
-def fan_dp(fan, q, rpm):
-    """Pressure from the nearest measured curve, moved to rpm by the fan laws."""
-    c = min(fan["curves"], key=lambda c: abs(c["rpm"] - rpm))
-    r = rpm / c["rpm"]
-    return np.interp(q / CFM / r, c["cfm"], c["mmh2o"], right=0) * r * r * MMH2O
-
-
-def noise(fan, rpm, count=1):
-    a = np.array(fan["noise"])
-    return float(np.interp(rpm, a[:, 0], a[:, 1])) + 10 * np.log10(count)
-
-
-def operate(p, card, fan, rpm, fans=1, dead=0):
-    grid = np.geomspace(0.05, 200, 70)
-    out = [system(p, card, np.full_like(p["fin"], d)) for d in grid]
-    Q, DP, V, F = (np.array([o[i] for o in out]) for i in range(4))
-    face = np.pi / 4 * (fan["size"] * 1e-3) ** 2
-    DP = DP + dead * 10 * RHO / 2 * (Q / face) ** 2       # a stopped rotor, about ten velocity heads
-    slack = (fans - dead) * fan_dp(fan, Q, rpm) - DP
-    i = np.maximum(np.argmax(slack < 0, axis=0), 1)
-    j = np.arange(Q.shape[1])
-    w = slack[i - 1, j] / (slack[i - 1, j] - slack[i, j])
-    return tuple(A[i - 1, j] * (1 - w) + A[i, j] * w for A in (Q, DP, V, F))
-
-
-def chip(p, name, watts, room=25.0, **kw):
-    card = CARDS[name]
-    q, dp, v, q_fin = operate(p, card, **kw)
-    t = room + watts * p["share"] * resistance(p, card, v)
-    exit_air = room + watts * p["share"] / (RHO * CP * q_fin)
-    return dict(t=t, q=q / CFM, dp=dp / MMH2O, fin=q_fin / CFM, v=v, exit=exit_air)
+def head(k, q, area_mm2):
+    return k * RHO / 2 * (q / (area_mm2 * 1e-6)) ** 2
 
 
 def calibrated(n=80000, seed=7):
@@ -150,95 +105,156 @@ def calibrated(n=80000, seed=7):
     t = p["room"] + p["idle"] * p["share"] * resistance(p, CARDS["BF2 25G"], p["v_free"])
     keep = np.abs(t - 44) < 1.5
     say(f"{keep.mean():.0%} of {n} samples reproduce 44 C at idle; 1500 used")
-    return {k: v[keep][:1500] for k, v in p.items()}
+    p = {k: v[keep][:1500] for k, v in p.items()}
+    rng = np.random.default_rng(11)
+    p["fit"] = rng.uniform(0.75, 1.0, 1500)      # installed fan pressure against the published curve
+    p["turns"] = rng.uniform(0.3, 2.0, 1500)     # between fans and fins, velocity heads
+    return p
 
 
-def band(x):
+def bank(fan, rpm, rows=2, across=3, stopped=0):
+    """Pressure of the fan bank against flow. Stopped fans sit in one row and let air back through."""
+    r = rpm / fan["rpm"]
+    q, dp = np.array(fan["cfm"]) * r * CFM, np.array(fan["mmh2o"]) * r * r * MMH2O
+    bore = np.pi / 4 * (fan["bore_mm"] * 1e-3) ** 2
+    grid = np.linspace(-dp[0], dp[0], 801)
+    one = np.interp(grid, dp[::-1] + np.linspace(1e-9, 0, len(dp)), q[::-1])
+    one = one + bore * np.sqrt(2 * np.clip(-grid, 0, None) / (RHO * 4))
+    back = bore * np.sign(grid) * np.sqrt(2 * np.abs(grid) / (RHO * 10))
+    qs, total = np.linspace(0, 60 * CFM, 1500), 0
+    for i in range(rows):
+        k = stopped if i == rows - 1 else 0
+        row = (across - k) * one - k * back
+        total = total + np.interp(qs, row[::-1], grid[::-1], right=-1e3)
+    return lambda x: np.interp(x, qs, total)
+
+
+def noise(fan, rpm, count):
+    return None if fan["dba"] is None else fan["dba"] + fan["dba_per_decade_of_speed"] * np.log10(rpm / fan["rpm"]) + 10 * np.log10(count)
+
+
+def system(p, card, dp, a):
+    """Flows and the pressure the fans must give, for a pressure dp across the fins."""
+    b, h, n, L = sink(p, card)
+    v = solve_v(dp, 2 * b * h / (b + h), L)
+    fins = v * n * b * h
+    past = fins + orifice(p["leak"] + a["jets"], dp)
+    plenum = dp + head(p["turns"], past, a["duct"])
+    bleed = orifice(a["bleed"], plenum)
+    q = past + bleed
+    front = head(2.5, q, a["front"] + a["low"])          # the board's space and the front share one pressure
+    return dict(q=q, need=plenum + front + head(2.0, q, a["intake"]), v=v, fins=fins, bleed=bleed, low=orifice(a["low"], front), dp=dp)
+
+
+def run(p, name, watts, fan, room=25.0, **area):
+    card, a = CARDS[name], AREA | area
+    out = [system(p, card, np.full_like(p["fin"], d), a) for d in np.geomspace(0.02, 200, 90)]
+    F = {k: np.array([o[k] for o in out]) for k in out[0]}
+    slack = p["fit"] * fan(F["q"]) - F["need"]
+    i = np.maximum(np.argmax(slack < 0, axis=0), 1)
+    j = np.arange(slack.shape[1])
+    w = slack[i - 1, j] / (slack[i - 1, j] - slack[i, j])
+    r = {k: A[i - 1, j] * (1 - w) + A[i, j] * w for k, A in F.items()}
+    r["t"] = room + watts * p["share"] * resistance(p, card, r["v"])
+    r["exit"] = room + watts * p["share"] / (RHO * CP * r["fins"])
+    return r
+
+
+def band(x, digits=0):
     lo, mid, hi = np.percentile(x, [10, 50, 90])
-    return f"{mid:.0f} ({lo:.0f}-{hi:.0f})"
+    return f"{mid:.{digits}f} ({lo:.{digits}f}-{hi:.{digits}f})"
 
 
-def quietest(fan, budget, count):
-    """Highest speed at which count fans stay within a noise budget, dB(A); None if they never do."""
-    speeds = np.arange(600, max(r for r, _ in fan["noise"]) + 1, 10)
-    fit = [r for r in speeds if noise(fan, r, count) <= budget]
-    return int(max(fit)) if fit else None
-
-
-def fans_stopped(hot, seed=3, n=20000):
-    """Temperatures of air and plastic with the fans stopped and the heatsink held at a given temperature."""
+def side(r, room=25.0, seed=9):
+    """Air over the board, and the Thunderbolt enclosure's skin. Its heat is a guess: 3 to 8 W with no SSD inside."""
     u = np.random.default_rng(seed).uniform
-    room, watts = u(21, 30, n), u(20, 30, n) * (hot - 25) / 74
-    area, height, lost = u(3000, 6000, n) * 1e-6, u(0.07, 0.13, n), u(0.5, 1.2, n)
-    lo, hi = np.zeros(n), np.full(n, 90.0)
-    for _ in range(40):                       # air rise that carries the heat out of the vents and walls
-        d = (lo + hi) / 2
-        flow = area * np.sqrt(2 * 9.81 * height * d / (room + 273) / 5)
-        big = RHO * CP * flow * d + lost * d > watts
-        hi, lo = np.where(big, d, hi), np.where(big, lo, d)
-    air = room + d
-    gap, h_far, view = u(2.0, 4.0, n) * 1e-3, u(6, 12, n), u(3, 7, n)
-    near = 0.045 / gap + view                 # foam or still air between the heatsink and the gate
-    gate = (near * hot + h_far * air) / (near + h_far)
-    h_in, h_out = u(5, 9, n), u(7, 12, n)
-    shell = (h_in * air + h_out * room) / (h_in + h_out)
-    return air, gate, shell
+    n = len(r["t"])
+    flow = np.minimum(r["bleed"], r["low"]) * u(.5, 1, n)         # some of it leaves by the grille instead
+    air = room + BOARD_W / (RHO * CP * r["bleed"])
+    watts, ua = u(3, 8, n), u(.06, .23, n)
+    stream = RHO * CP * flow
+    shell = u(.08, .16, n)                                       # through still air and the printed walls to the room
+    take = stream * (1 - np.exp(-ua / stream))
+    return air, (watts + take * air + shell * room) / (take + shell)
+
+
+def fans_dead(hot=None, watts=None, n=20000, seed=5):
+    """Card flat in the closed case, no air movement but its own. Lid and floor beside the card, air around it, heat lost."""
+    u = np.random.default_rng(seed).uniform
+    room = u(21, 30, n)
+    up, down = room + u(0, 15, n), room + u(0, 10, n)            # equipment above, shelf below
+    a = 0.1677 * 0.1112
+    h_sl, h_sf = u(4, 8, n), u(5, 9, n)                          # still air plus radiation across 8.8 and 7 mm
+    h_lo, h_fo = u(6, 13, n), u(6, 13, n)                        # lid and floor to what lies above and below
+    s_air, shell, vent, h_in = u(.05, .15, n), u(.35, .6, n), u(.03, .25, n), u(3, 6, n)
+    out = shell + vent
+
+    def solve(S):
+        A = room + 20.0
+        for _ in range(60):
+            L = (h_sl * S + h_lo * up + h_in * A) / (h_sl + h_lo + h_in)
+            F = (h_sf * S + h_fo * down + h_in * A) / (h_sf + h_fo + h_in)
+            A = (s_air * S + out * room + a * h_in * (L + F)) / (s_air + out + 2 * a * h_in)
+        return L, F, A, a * h_sl * (S - L) + a * h_sf * (S - F) + s_air * (S - A)
+    if watts is None:
+        L, F, A, w = solve(np.full(n, float(hot)))
+        # Edge of the gate above 2.3 mm of silicone foam on the roof, and of a rest under 1 mm of solid pad.
+        near, far = u(.05, .1, n) / 2.3e-3 + u(3, 6, n), u(8, 16, n)
+        return L, F, A, w, (near * hot + far * A) / (near + far)
+    lo, hi = np.full(n, 30.0), np.full(n, 500.0)
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        big = solve(mid)[3] > watts
+        hi, lo = np.where(big, mid, hi), np.where(big, lo, mid)
+    return mid
 
 
 def main():
     p = calibrated()
-    a12, a14, p12 = FANS
-    say("\nChip temperature, C, in a 25 C room: median (10th to 90th percentile). Two fans in series.")
-    say("dB(A) is Cybenetics' single-fan reading plus 3 dB for two.")
-    say("| fans | rpm | dB(A) | plenum, mmH2O | through the fins, CFM | " + " | ".join(f"{c} {w} W" for c, w, _ in LOADS) + " |")
-    say("|---" * (5 + len(LOADS)) + "|")
-    for f in FANS:
-        for rpm in ([900, 1200, 1500] if f["size"] == 140 else [1000, 1300, 1800] + ([2400, 3000] if f is p12 else [])):
-            r = [chip(p, c, w, fan=f, rpm=rpm, fans=2) for c, w, _ in LOADS]
-            say(f"| {f['name']} | {rpm} | {noise(f, rpm, 2):.0f} | {np.median(r[0]['dp']):.1f} | {np.median(r[0]['fin']):.1f} | "
-                + " | ".join(band(x["t"]) for x in r) + " |")
+    nf, s4 = FANS
+    say(f"\nChip temperature, C, intake air 25 C: median (10th to 90th percentile). Two rows of three fans.")
+    say("dB(A) is the maker's figure for one fan plus 7.8 for six.")
+    say("| fans | rpm | dB(A) | through the fins, CFM | " + " | ".join(f"{c} {w} W" for c, w in LOADS) + " |")
+    say("|---" * (4 + len(LOADS)) + "|")
+    for f, speeds in ((nf, (3500, 4400, 5000)), (s4, (3500, 5000, 6000))):
+        for rpm in speeds:
+            r = [run(p, c, w, bank(f, rpm)) for c, w in LOADS]
+            db = noise(f, rpm, 6)
+            say(f"| {f['name']} | {rpm} | {'not published' if db is None else f'{db:.0f}'} | {np.median(r[0]['fins']) / CFM:.1f} | " + " | ".join(band(x["t"]) for x in r) + " |")
 
-    say("\nOne fan or two at the same noise, BF2 25G at 42 W")
-    say("| dB(A) | " + " | ".join(f"{n} x {f['name'].replace(' PWM', '')}" for n, f in ((1, a14), (1, p12), (2, a12), (2, p12))) + " | 2 x P12 Pro, one stopped |")
-    say("|---" * 6 + "|")
-    for budget in (20, 25, 30, 35, 40):
-        cells = []
-        for n, f in ((1, a14), (1, p12), (2, a12), (2, p12)):
-            rpm = quietest(f, budget, n)
-            cells.append("too loud" if rpm is None else f"{band(chip(p, 'BF2 25G', 42, fan=f, rpm=rpm, fans=n)['t'])} at {rpm} rpm")
-        rpm = quietest(p12, budget, 2)
-        cells.append(band(chip(p, "BF2 25G", 42, fan=p12, rpm=rpm, fans=2, dead=1)["t"]))
-        say(f"| {budget} | " + " | ".join(cells) + " |")
+    say(f"\nThe rest: BF2 25G, six {nf['name']} at 5000 rpm")
 
-    say("\nHow close 40-50 C is, BF2 25G, 25 C room, two " + p12["name"])
-    for w in (24, 42):
-        for rpm in (1300, 1800, 3000):
-            t = chip(p, "BF2 25G", w, fan=p12, rpm=rpm, fans=2)["t"]
-            say(f"  {w} W, {rpm} rpm, {noise(p12, rpm, 2):.0f} dB(A): {band(t)}; {np.mean(t <= 50):.0%} of samples at or below 50 C")
+    def both(label, fan=bank(nf, 5000), **kw):
+        r = [run(p, "BF2 25G", w, fan, **kw) for w in (24, 42)]
+        say(f"  {label}: {band(r[0]['t'])} at 24 W, {band(r[1]['t'])} at 42 W")
+        return r
+
+    r = both("as designed")
+    say(f"  share of samples at or below 50 C: {np.mean(r[0]['t'] <= 50):.0%} at 24 W, {np.mean(r[1]['t'] <= 50):.0%} at 42 W")
     say(f"  42 W with unlimited air, from the chip-to-base resistance alone: {band(25 + 42 * p['share'] * p['r_js'])}")
+    for k in (1, 2, 3):
+        both(f"{k} of 6 fans stopped, all in one row", bank(nf, 5000, stopped=k))
+    both("one row only, as with an 8-pin card", bank(nf, 5000, rows=1))
+    for t in (20.0, 30.0, 35.0):
+        both(f"intake air {t:.0f} C", room=t)
+    both("front openings half blocked", front=750.0)
+    both("half as much air for the board", bleed=75.0)
+    both("twice as much air for the board", bleed=300.0)
 
-    say("\nFans beside the card or at its tail, BF2 25G 42 W, two P12 Pro at 1300 rpm")
-    straight = p | {"loss": p["loss"] - 1.5}
-    for name, q in (("beside, one more turn", p), ("at the tail", straight)):
-        say(f"  {name}: {np.median(chip(q, 'BF2 25G', 42, fan=p12, rpm=1300, fans=2)['t']):.1f}")
-
-    say("\nPort cages, 25 C room, two " + p12["name"])
-    for rpm in (1300, 1800):
-        for w in (24, 42):
-            r = chip(p, "BF2 25G", w, fan=p12, rpm=rpm, fans=2)
-            dp = np.median(r["dp"]) * MMH2O
-            say(f"  {rpm} rpm, {w} W: air leaving the fins {band(r['exit'])} C; jet of room air "
-                f"{orifice(154, dp) / CFM:.1f} CFM at {np.sqrt(2 * dp / RHO):.1f} m/s across {np.median(r['v']):.1f} m/s")
-
-    say("\nWhat moves the 42 W result most, two fans at 1300 rpm (correlation with chip temperature)")
-    r = chip(p, "BF2 25G", 42, fan=p12, rpm=1300, fans=2)["t"]
-    order = sorted(((np.corrcoef(p[k], r)[0, 1], k) for k in p), key=lambda x: -abs(x[0]))
-    say("  " + ", ".join(f"{k} {c:+.2f}" for c, k in order[:5]))
+    say("\nAir and heat beside the fins")
+    for w, x in zip((24, 42), r):
+        air, skin = side(x)
+        say(f"  {w} W: total {np.median(x['q']) / CFM:.1f} CFM, fins {band(x['fins'] / CFM, 1)}, board {np.median(x['bleed']) / CFM:.2f}, past the enclosure {np.median(x['low']) / CFM:.2f}, "
+            f"slots over the cages {np.median(orifice(AREA['jets'], x['dp'])) / CFM:.2f}")
+        say(f"        air leaving the fins {band(x['exit'])}, over the board {band(air)}, enclosure's skin {band(skin)}")
 
     say("\nFans stopped, room 21 to 30 C, temperature in C")
     for hot in (99, 115):
-        air, gate, shell = fans_stopped(hot)
-        say(f"  heatsink at {hot}: air on the card side {band(air)}; duct gate beside the heatsink {band(gate)}; hood wall {band(shell)}")
+        L, F, A, w, g = fans_dead(hot)
+        say(f"  card at {hot}: lid {band(L)}, floor {band(F)}, gate edge at the foam {band(g)}, air in the bay {band(A)}; the case can shed {band(w)} W")
+    for w in (24, 42):
+        t = fans_dead(watts=w)
+        say(f"  {w} W and no shutdown: {band(t)}; stays below 99 in {np.mean(t < 99):.0%}, below 115 in {np.mean(t < 115):.0%}")
     (HERE / "cooling.txt").write_text("\n".join(lines) + "\n")
 
 

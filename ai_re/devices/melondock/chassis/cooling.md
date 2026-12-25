@@ -1,6 +1,6 @@
 # Cooling estimate
 
-Source: `cooling.py`. Full output: [cooling.txt](cooling.txt). All chip temperatures are for a 25 C room; add or subtract any difference one for one.
+Source: `cooling.py`. Full output: [cooling.txt](cooling.txt). All chip temperatures are for 25 C air at the intake. Add or subtract any difference one for one.
 
 ## What is known
 
@@ -12,7 +12,7 @@ Source: `cooling.py`. Full output: [cooling.txt](cooling.txt). All chip temperat
 | NVIDIA's maximum for a similar card | 63 W | quoted second hand [3] |
 | Warning, firmware shutdown, hardware shutdown | 105, 115 and 130 C | NVIDIA [4] |
 | Air direction | heatsink to ports; the reverse is prohibited | NVIDIA [5] |
-| Fan pressure, flow and noise at each speed | `fans.json` | Cybenetics tests [6][7][8] |
+| Fan pressure and flow | `fans.json` | makers' charts [6][7] |
 
 NVIDIA publishes no fin count, pressure drop or heatsink resistance for this card.
 
@@ -20,69 +20,70 @@ NVIDIA publishes no fin count, pressure drop or heatsink resistance for this car
 
 1. Fin spacing, fin height, chip-to-heatsink resistance, leakage and the air speed during the 44 C reading are drawn at random from plausible ranges.
 2. Only combinations that reproduce the 44 C reading are kept: 22% of 80,000. The first 1,500 are used.
-3. For each one, the measured fan curve is matched to the duct, the leaks and the grilles to find the flow through the fins, then the chip temperature.
+3. For each one, the fan curve is reduced by 0 to 25% for being built in, then matched to the duct, the leaks and the openings measured by `check.py`. That gives the flow through the fins, then the chip temperature.
 
-So the result is tied to one real reading. An outside check: someone else's printed case with one 80 mm Noctua behind a BlueField-2 runs at about 65 C [2], which agrees with the quiet, loaded figure here.
+So the result is tied to one real reading. It is not a flow simulation.
 
-## Fan choice
+## Fans
 
-Loaded card, 42 W, at equal total noise. The first four columns have every fan running.
+| Six fans, two rows of three | Speed, rpm | Noise, dB(A) | Idle, 24 W | Loaded, 42 W |
+|---|---|---|---|---|
+| **Noctua NF-A4x20 PWM** | 5000 | 23 | 48 C (44-51) | 65 C (58-71) |
+| Same | 4400 | 20 | 49 C (45-54) | 68 C (61-75) |
+| Same | 3500 | 15 | 54 C (49-59) | 76 C (67-85) |
+| Arctic S4028-6K | 5000 | not published | 46 C (43-50) | 62 C (56-68) |
+| Arctic S4028-6K | 6000 | not published | 45 C (41-48) | 59 C (53-65) |
 
-| Noise, dB(A) | one NF-A14x25 G2 | one P12 Pro | two NF-A12x25 G2 | **two P12 Pro** | two P12 Pro, one stopped |
-|---|---|---|---|---|---|
-| 20 | 76 C | 67 C | 66 C | **63 C** | 72 C |
-| 25 | 68 C | 63 C | 62 C | **59 C** | 66 C |
-| 30 | 64 C | 60 C | 59 C | **57 C** | 62 C |
-| 35 | 63 C | 57 C | 57 C | **55 C** | 59 C |
+- The Arctics are 28 mm thick. They need a newly printed tray and card lid (`FAN_T` in `params.py`), and I have not checked that version.
+- Two flat 76 mm blowers gave the same temperatures but need a case about 350 mm wide, and a stopped blower is far worse. Flat 120 mm fans did badly: air reaches them only through gaps of about 5 mm.
+- The noise figures are the makers', for a fan in free air. These fans work against a load, where fans are often louder.
 
-- The fins need only about 3 to 8 CFM, but they need pressure. That favours small, fast, stacked fans over one large one.
-- The P12 Pro can also go much faster than the Noctuas, which is useful for a hotter card.
-- The noise figures are for fans in free air. Here they work close to their maximum pressure, where fans are often louder and rougher. Expect more than the table says.
+| Stopped fans, all in one row | Idle | Loaded |
+|---|---|---|
+| one | 49 C | 67 C |
+| two | 52 C | 72 C |
+| three | 54 C | 75 C |
+| no inner row at all, as with an 8-pin card | 52 C | 72 C |
 
 ## Reaching 40-50 C
 
-| | Share of samples at or below 50 C |
-|---|---|
-| Idle, 1300 rpm, 19 dB(A) | 83% |
-| Idle, 1800 rpm, 28 dB(A) | 99% |
-| Loaded, 1800 rpm, 28 dB(A) | 4% |
-| Loaded, 3000 rpm, 43 dB(A) | 26% |
+At idle 78% of the samples are at or below 50 C. Under load none are. With unlimited air the loaded chip would still sit at about 38 C (31-43), so a better heatsink, fresh thermal paste or cooler intake air would do more than louder fans.
 
-More noise does not buy the goal under load. With unlimited air the loaded chip would still sit at about 38 C (31-43), so about half of the 25 C between room and goal is gone before the air does its part. A better heatsink or thermal paste, or a cooler room, would do more.
-
-## Fans beside the card or at its tail
-
-Beside the card costs one more bend: 63.8 C against 63.5 C, far inside the error. Fans at the tail would add about 60 mm of length, which no longer prints in one piece on either printer, and would sit where the board's cables leave.
-
-## Port cages
-
-The cages sit in the air leaving the fins, as in any server.
-
-| Speed, load | Air leaving the fins | Jet of room air onto the cages |
+| Air at the rear | Idle | Loaded |
 |---|---|---|
-| 1300 rpm, 24 W | 36 C (34-39) | 1.2 CFM at 5.6 m/s |
-| 1300 rpm, 42 W | 45 C (40-50) | 1.2 CFM at 5.6 m/s |
-| 1800 rpm, 42 W | 37 C (35-41) | 1.6 CFM at 7.8 m/s |
+| 20 C | 43 C | 60 C |
+| 30 C | 53 C | 70 C |
+| 35 C | 58 C | 75 C |
 
-The jet is about twice as fast as the air it crosses, so it should reach the cages. That is a calculation, not a flow simulation.
+## The other warm parts
+
+About 6.5 CFM enters. About 3.1 passes the fins, 0.5 goes through the slots over the port cages, 1.1 goes to our board, and the rest leaks around the heatsink.
+
+| Part | Estimate | Limit |
+|---|---|---|
+| Port cages | air of 37 C idle, 46 C loaded, mixed with fresh air | check the data sheet of the modules used |
+| Our board | air of about 31 C with its regulators at full load | 85 C around J1 |
+| Tail regulators | in the full stream before the fins | |
+| Thunderbolt enclosure | skin 53 C (43-63) | none published |
+
+The enclosure's own heat is a guess, 3 to 8 W: no maker states it without an SSD. OWC allows SSDs of up to 11 W inside it [8], so it is built for more than this.
 
 ## Fans stopped
 
-Asked for: 99 C at the card, held for as long as nobody notices. Also checked at 115 C, where the card's firmware shuts it down.
+| Card held at | Lid above it | Floor below it | Edge of the gate at the heatsink | Air around the card |
+|---|---|---|---|---|
+| 99 C | 54 C (49-60) | 55 C (50-61) | 84 C (80-88) | 39 C (35-44) |
+| 115 C | 60 C (53-67) | 61 C (55-68) | 97 C (92-102) | 42 C (37-47) |
 
-| Heatsink held at | Air beside the card | Duct gate on the heatsink | Hood wall |
-|---|---|---|---|
-| 99 C | 41 C (37-46) | 81 C (77-86) | 32 C (28-36) |
-| 115 C | 44 C (39-49) | 93 C (88-98) | 33 C (29-37) |
-
-- PC FR deflects under load at 108 to 113 C [9], so the hottest printed part keeps a margin of 10 C or more even in the second case. The parts near the card carry almost no load.
-- The heatsink's roof faces open space with a grille above it, so warm air can rise out.
-- **A loaded card may not hold at 99 C.** Idle alone reached 94 C with no airflow. Under load it could go on to its own shutdown at 115 C.
-- The OCuLink jack (rated 85 C) and the Thunderbolt enclosure sit below the heatsink, away from the rising air. I estimate 50 to 65 C at the jack. Nobody has measured it.
+- **The card will not hold at 99 C.** Flat in a closed case it can shed about 16 W at that temperature, and it draws 24 W idle. It should climb until its firmware shuts it down at 115 C.
+- **The printed parts hold on paper.** PC FR deflects at 108 to 113 C under 0.45 to 1.8 MPa [9]. The hottest printed edge I modelled is at 97 C, up to 102 C, and carries only soft foam.
+- **Parts that carry the card** are the bracket sill and three rests under its tail. Those see about 0.02 MPa, some twenty times less than the lighter of the two tests. A silicone pad keeps them off the board. Creep should not matter at that load, but it has not been tested.
+- J1 and the Thunderbolt enclosure sit outside the card's bay. I expect them below 65 C, not modelled separately.
+- These figures are not tied to any reading.
 
 ## Biggest unknowns
 
-In order of effect on the loaded result: air speed during the 44 C reading, chip-to-heatsink resistance, room temperature during that reading, share of heat leaving through the fins, fin height. One temperature log with a ducted fan and a known room temperature would narrow the range more than any further calculation.
+Air speed during the 44 C reading, chip-to-heatsink resistance, room temperature during that reading, share of heat leaving through the fins, and fin height. One temperature log with a ducted fan and a known room temperature would narrow the range more than any further calculation.
 
 ## Sources, checked 2026-12-25
 
@@ -91,7 +92,7 @@ In order of effect on the loaded result: air speed during the 44 C reading, chip
 3. https://www.craigulmer.com/data/2023/231004_glinda_standup.pdf
 4. https://networking-docs.nvidia.com/bluefield2hw/monitoring
 5. https://networking-docs.nvidia.com/bluefield2hw/hardware-installation
-6. https://www.cybenetics.com/evaluations/fans/195/ (NF-A12x25 G2)
-7. https://www.cybenetics.com/evaluations/fans/140/ (NF-A14x25 G2)
-8. https://www.cybenetics.com/evaluations/fans/175/ (P12 Pro)
+6. https://cdn.noctua.at/media/8d1b5d38/Noctua%20NF-A4x20%205V%20Specification.pdf and https://www.noctua.at/en/products/nf-a4x20-pwm/specifications
+7. https://www.arctic.de/media/9a/9e/09/1797251005/Spec_Sheet_S4028-6K_EN.pdf
+8. https://www.owc.com/solutions/express-1m2-80g
 9. https://wiki.bambulab.com/filament-acc/abs-asa-pc/4adf3c9827a0475d8777e9b8cfd11fbe.pdf
