@@ -17,34 +17,42 @@ on:
 permissions: {}
 
 concurrency:
-  group: binventory-${{ github.event_name }}-${{ github.ref }}
+  group: binventory-bench-${{ github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IMAGE: ghcr.io/nepeat/nepeat/binventory
 
 jobs:
-  check:
-    name: Test, build and start the image
+  test:
+    name: Test (${{ matrix.suite }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [SQLite + S3, Browser]
     defaults:
       run:
         working-directory: aislop/binventory
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: aislop/binventory
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
       - run: npm install --global "$(node -p "require('./package.json').packageManager")"
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run typecheck
+      - if: matrix.suite == 'SQLite + S3'
+        run: pnpm run typecheck
       - name: Test with a local S3 server
+        if: matrix.suite == 'SQLite + S3'
         env:
           S3_TEST_ENDPOINT: http://127.0.0.1:17070
           S3_TEST_BUCKET: binventory
@@ -56,9 +64,19 @@ jobs:
             versity/versitygw:v1.12.0 --port :7070 posix /data
           for _ in $(seq 20); do curl --silent --output /dev/null "$S3_TEST_ENDPOINT" && break; sleep 1; done
           pnpm exec tsx dev/create-bucket.ts
-          pnpm test
+          pnpm test --exclude test/scan-browser.test.ts
+      - name: Test in Chrome
+        if: matrix.suite == 'Browser'
+        run: pnpm test test/scan-browser.test.ts
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+  image:
+    name: Build and test the image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - *checkout
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         with:
@@ -90,7 +108,6 @@ jobs:
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/overview)" = 503
           docker stop app
           test "$(docker inspect --format '{{.State.ExitCode}}' app)" = 0
-
       - name: Save the tested image
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         run: docker save "$IMAGE" --output "$RUNNER_TEMP/image.tar"
@@ -103,7 +120,7 @@ jobs:
 
   publish:
     name: Push the tested image
-    needs: check
+    needs: [test, image]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
