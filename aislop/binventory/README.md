@@ -248,8 +248,6 @@ photo of it.
 
 ## One-time steps
 
-1. After the first push to master, open the package's settings on GitHub and make
-   `nepeat/binventory` public. New packages start private.
-2. Create the Google client described above.
-3. Add the Kubernetes manifests for sea1 under `argocd/sea1` in this repository.
+1. Create the Google client described above.
+2. Add the Kubernetes manifests for sea1 under `argocd/sea1` in this repository.
    They are not part of this directory.
