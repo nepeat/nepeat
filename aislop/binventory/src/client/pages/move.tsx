@@ -55,7 +55,7 @@ export function MovePage({ from }: { from: string | null }) {
       <h1>Move</h1>
       <ol class="steps">
         <li aria-current={flow.step === 'source' ? 'step' : undefined}>What is moving?</li>
-        <li aria-current={flow.step !== 'source' ? 'step' : undefined}>Where is it going?</li>
+        <li aria-current={flow.step !== 'source' ? 'step' : undefined}>Where to?</li>
       </ol>
       {moved && flow.step === 'source' && (
         <Notice tone="good">

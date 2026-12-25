@@ -9,7 +9,8 @@ import { isLoopback, type SignInSettings } from './settings.js';
 import type { Database } from './storage.js';
 
 const SESSION_COOKIE = '__Host-binventory';
-const ATTEMPT_COOKIE = '__Host-binventory-attempt';
+const ATTEMPT_COOKIE = '__Host-binventory-attempt-';
+const MOST_ATTEMPTS = 5;
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const ATTEMPT_SECONDS = 10 * 60;
 const COOKIE = { path: '/', secure: true, httpOnly: true, sameSite: 'Lax' } as const;
@@ -23,6 +24,7 @@ const attemptSchema = z.object({
 type Attempt = z.infer<typeof attemptSchema>;
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+const attemptCookie = (state: string) => ATTEMPT_COOKIE + hash(state).slice(0, 12);
 const encode = (attempt: Attempt) => Buffer.from(JSON.stringify(attempt)).toString('base64url');
 
 function decode(cookie: string | undefined): Attempt | null {
@@ -65,7 +67,7 @@ export function readSession(c: Context, db: Database, settings: SignInSettings):
   return session && settings.allowedEmails.has(session.email) ? session.email : null;
 }
 
-const refusal = (c: Context, status: 400 | 403 | 502, message: string) =>
+const refusal = (c: Context, status: 400 | 403 | 502, message: string, returnTo = '/') =>
   c.html(
     html`<!doctype html>
       <html lang="en">
@@ -75,7 +77,7 @@ const refusal = (c: Context, status: 400 | 403 | 502, message: string) =>
         <body style="font: 1.1rem/1.5 system-ui; max-width: 28rem; margin: 20vh auto; padding: 0 1.5rem">
           <h1 style="font-size: 1.5rem">You are not signed in</h1>
           <p>${message}</p>
-          <p><a href="/auth/sign-in">Sign in</a></p>
+          <p><a href="/auth/sign-in?to=${encodeURIComponent(returnTo)}">Sign in</a></p>
         </body>
       </html>`,
     status,
@@ -113,6 +115,11 @@ export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions):
     return refusal(c, 502, 'The sign-in service did not answer as expected. Try again.');
   });
 
+  const forgetOldAttempts = (c: Context) => {
+    const attempts = Object.keys(getCookie(c)).filter((name) => name.startsWith(ATTEMPT_COOKIE));
+    if (attempts.length >= MOST_ATTEMPTS) for (const name of attempts) deleteCookie(c, name, COOKIE);
+  };
+
   app.get('/sign-in', async (c) => {
     const attempt: Attempt = {
       state: oidc.randomState(),
@@ -129,14 +136,17 @@ export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions):
       code_challenge_method: 'S256',
       prompt: 'select_account',
     });
-    setCookie(c, ATTEMPT_COOKIE, encode(attempt), { ...COOKIE, maxAge: ATTEMPT_SECONDS });
+    forgetOldAttempts(c);
+    setCookie(c, attemptCookie(attempt.state), encode(attempt), { ...COOKIE, maxAge: ATTEMPT_SECONDS });
     return c.redirect(target.href);
   });
 
   app.get('/callback', async (c) => {
-    const attempt = decode(getCookie(c, ATTEMPT_COOKIE));
-    deleteCookie(c, ATTEMPT_COOKIE, COOKIE);
+    const cookie = attemptCookie(c.req.query('state') ?? '');
+    const attempt = decode(getCookie(c, cookie));
+    deleteCookie(c, cookie, COOKIE);
     if (!attempt) {
+      if (readSession(c, db, settings)) return c.redirect('/');
       onFailure('expired');
       return refusal(c, 400, 'This sign-in took too long or started in another browser.');
     }
@@ -157,13 +167,18 @@ export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions):
     } catch (error) {
       console.warn('sign-in refused:', error instanceof Error ? error.message : error);
       onFailure('invalid');
-      return refusal(c, 403, 'The sign-in could not be verified.');
+      return refusal(c, 403, 'The sign-in could not be verified.', attempt.returnTo);
     }
 
     const email = typeof claims?.['email'] === 'string' ? claims['email'].toLowerCase() : '';
     if (claims?.['email_verified'] !== true || !settings.allowedEmails.has(email)) {
       onFailure('not_allowed');
-      return refusal(c, 403, 'This account is not on the list of people who can use binventory.');
+      return refusal(
+        c,
+        403,
+        'This account is not on the list of people who can use binventory.',
+        attempt.returnTo,
+      );
     }
     setCookie(c, SESSION_COOKIE, createSession(db, email), { ...COOKIE, maxAge: SESSION_SECONDS });
     return c.redirect(attempt.returnTo);

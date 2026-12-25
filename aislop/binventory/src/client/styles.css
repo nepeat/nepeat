@@ -842,13 +842,13 @@ summary {
   background: var(--surface);
 }
 
-.changes li {
+.changes > li {
   padding: 0.65rem 0;
   border-bottom: 1px solid var(--line);
 }
 
 .changes b,
-.changes span {
+.changes > li > span {
   display: block;
 }
 
