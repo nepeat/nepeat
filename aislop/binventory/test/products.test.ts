@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { findByPartNumbers } from '../src/server/products.js';
+import { settle } from '../src/shared/match.js';
+import type { CountedProduct } from '../src/shared/types.js';
+import { startApp, type TestApp } from './helpers.js';
+
+let app: TestApp;
+beforeEach(async () => {
+  app = await startApp();
+});
+afterEach(() => app.close());
+
+const CARD = { vendor: 'Example', name: 'Network card', model: 'NC-2', partNumbers: ['0ABCDE', '900-9X999-0001-ST0'] };
+const SERIAL = 'XX0ABCDE1234541P0A1B';
+const products = () => app.get<CountedProduct[]>('/api/products');
+const codes = (things: { code: string }[]) => things.map(({ code }) => code);
+
+it('adds the vendor, the type and the asset in one go, and shares the type', async () => {
+  const first = await app.add({ name: 'Card', product: CARD, serialNumber: SERIAL });
+  expect(first.product).toMatchObject(CARD);
+  const second = await app.add({ name: 'Card', product: { ...CARD, vendor: 'EXAMPLE', partNumbers: ['0abcde', 'X-1'] } });
+  expect(second.product!.id).toBe(first.product!.id);
+  await app.add({ name: 'Card', product: { id: first.product!.id, partNumbers: ['X-2'] } });
+  expect(await app.get('/api/vendors')).toEqual(['Example']);
+  expect(await products()).toMatchObject([{ things: 3, partNumbers: ['0ABCDE', '900-9X999-0001-ST0', 'X-1', 'X-2'] }]);
+  expect(codes(await findByPartNumbers(app.db, ['900 9x999 0001 st0']).then((found) => found.map(({ id }) => ({ code: String(id) }))))).toEqual([
+    String(first.product!.id),
+  ]);
+});
+
+it('adds nothing when the asset cannot be saved', async () => {
+  const response = await app.send('POST', '/api/things', { name: 'Card', product: CARD, parent: 'BIN-404' });
+  expect(response.status).toBe(404);
+  await app.add({ name: 'Drill', assetTag: 'A-1' });
+  expect((await app.send('POST', '/api/things', { name: 'Card', product: CARD, assetTag: 'A-1' })).status).toBe(409);
+  expect(await products()).toEqual([]);
+  expect(await app.get('/api/vendors')).toEqual([]);
+});
+
+it('finds a unit by every form of its numbers, and never by a part number', async () => {
+  const dashed = 'XX-0ABCDE-12345-41P-0A1B';
+  const card = await app.add({
+    name: 'Card',
+    product: CARD,
+    serialNumber: `${dashed}-A04`,
+    identifiers: ['NV9901X00001', '02-AB-00-CD-00-EF', SERIAL, 'nv9901x00001'],
+  });
+  await app.add({ name: 'Other card', product: CARD });
+  expect(card.serialNumber).toBe(SERIAL);
+  expect(card.identifiers).toEqual(['02-AB-00-CD-00-EF', 'NV9901X00001']);
+  for (const text of [SERIAL, dashed, `${dashed}-A04`, `${SERIAL}A04`, SERIAL.toLowerCase(), 'NV9901X00001', '02:ab:00:cd:00:ef', '02AB00CD00EF']) {
+    expect([text, codes(await app.scan(text))]).toEqual([text, [card.code]]);
+    const found = await app.search(text);
+    expect([text, settle(text, found, { scanned: true })?.code]).toEqual([text, card.code]);
+  }
+  for (const text of ['0ABCDE', '900-9X999-0001-ST0', 'XX', '01', 'A04']) {
+    expect([text, await app.scan(text)]).toEqual([text, []]);
+    expect(settle(text, await app.search(text), { scanned: true })).toBeNull();
+  }
+  expect(await app.search('0ABCDE')).toHaveLength(2);
+  expect(await app.search('example nc-2')).toHaveLength(2);
+});
+
+it('keeps the type and the numbers unless an edit changes them', async () => {
+  const { code } = await app.add({ name: 'Card', product: CARD, serialNumber: 'S-1', identifiers: ['M-1'] });
+  await app.send('PATCH', `/api/things/${code}`, { name: 'Renamed' });
+  expect(await app.thing(code)).toMatchObject({ name: 'Renamed', product: CARD, identifiers: ['M-1'], serialNumber: 'S-1' });
+  await app.send('PATCH', `/api/things/${code}`, { product: null, identifiers: [] });
+  expect(await app.thing(code)).toMatchObject({ product: null, identifiers: [] });
+});
+
+it('edits a type, and deletes it only when nothing uses it', async () => {
+  const { code, product } = await app.add({ name: 'Card', product: CARD });
+  const path = `/api/products/${product!.id}`;
+  expect((await app.send('DELETE', path)).status).toBe(409);
+  await app.send('PUT', path, { vendor: 'New name', name: 'Card', partNumbers: ['X-9'] });
+  expect((await app.thing(code)).product).toMatchObject({ vendor: 'New name', model: '', partNumbers: ['X-9'] });
+  await app.send('DELETE', `/api/things/${code}`);
+  expect((await app.send('DELETE', path)).status).toBe(204);
+  expect(await products()).toEqual([]);
+  expect((await app.request(path)).status).toBe(404);
+});

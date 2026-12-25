@@ -4,8 +4,10 @@ import { compareThings, pathTo } from '../shared/tree.js';
 import type { liquidateInput, moveInput, pickInput, restockInput, thingInput, thingPatch } from '../shared/inputs.js';
 import type { Level, List, State, Thing, ThingType } from '../shared/types.js';
 import { isGone, isPlaceType, sightingOf } from '../shared/types.js';
+import { cleanUnitNumber, plainNumber, unitKey } from '../shared/units.js';
 import { change, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
+import { chooseProduct, PART_NUMBERS, splitLines } from './products.js';
 import type { Database, Queries, SqlValue } from './storage.js';
 
 interface ThingRow {
@@ -33,15 +35,25 @@ interface ThingRow {
   created_at: number;
   content_count: number;
   countable_count: number;
+  product: number | null;
+  product_name: string;
+  product_model: string;
+  product_vendor: string;
+  part_numbers: string | null;
+  identifiers: string | null;
 }
 
 const SELECT_THINGS = `
-  SELECT t.*,
+  SELECT t.*, p.name AS product_name, p.model AS product_model, COALESCE(v.name, '') AS product_vendor,
+    ${PART_NUMBERS} AS part_numbers,
+    (SELECT string_agg(i.value, '\n' ORDER BY i.value) FROM identifiers i WHERE i.thing = t.code) AS identifiers,
     (SELECT COUNT(*) FROM things c WHERE c.parent = t.code) AS content_count,
     (SELECT COUNT(*) FROM things c
       WHERE c.parent = t.code AND c.portable = 1 AND c.type <> 'location'
         AND c.state IN ('stored', 'for_sale') AND c.misses < 2) AS countable_count
   FROM things t
+  LEFT JOIN products p ON p.id = t.product
+  LEFT JOIN vendors v ON v.id = p.vendor
   WHERE t.removed_at IS NULL`;
 
 const toThing = (row: ThingRow): Thing => ({
@@ -59,7 +71,15 @@ const toThing = (row: ThingRow): Thing => ({
   lastCountedAt: row.last_counted_at,
   contentCount: row.content_count,
   countableCount: row.countable_count,
+  product: row.product === null ? null : {
+    id: row.product,
+    vendor: row.product_vendor,
+    name: row.product_name,
+    model: row.product_model,
+    partNumbers: splitLines(row.part_numbers),
+  },
   serialNumber: row.serial_number,
+  identifiers: splitLines(row.identifiers),
   assetTag: row.asset_tag,
   barcode: row.barcode,
   purchaseDate: row.purchase_date,
@@ -152,6 +172,20 @@ async function nextCode(db: Queries, type: ThingType): Promise<string> {
   return prefix + String(counted!.used + 1).padStart(digits, '0');
 }
 
+async function saveIdentifiers(db: Queries, code: string, serialNumber: string, values: string[]): Promise<void> {
+  await db.run('DELETE FROM identifiers WHERE thing = ?', code);
+  for (const value of values.map(cleanUnitNumber)) {
+    const plain = plainNumber(value);
+    if (!plain || plain === unitKey(serialNumber)) continue;
+    await db.run(
+      'INSERT INTO identifiers (thing, value, plain) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
+      code,
+      value,
+      plain,
+    );
+  }
+}
+
 export function createThing(actor: Actor, input: z.output<typeof thingInput>): Promise<string> {
   return change(actor, async (actor) => {
     const { db, now } = actor;
@@ -166,10 +200,12 @@ export function createThing(actor: Actor, input: z.output<typeof thingInput>): P
     const stock = stockFor(type, input.quantity ?? null, input.level ?? null);
     const code = await nextCode(db, type);
     await requireFreeTag(db, input.assetTag ?? '', code);
+    const product = input.product ? await chooseProduct(db, input.product, now) : null;
+    const serialNumber = cleanUnitNumber(input.serialNumber ?? '');
     await db.run(
       `INSERT INTO things (code, type, name, description, parent, portable, elevation, serial_number, asset_tag,
-                           barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)`,
+                           barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at, product)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17)`,
       code,
       type,
       input.name,
@@ -177,7 +213,7 @@ export function createThing(actor: Actor, input: z.output<typeof thingInput>): P
       input.parent,
       Number(portable),
       input.elevation ?? '',
-      input.serialNumber ?? '',
+      serialNumber,
       input.assetTag ?? '',
       input.barcode ?? '',
       input.purchaseDate ?? null,
@@ -186,7 +222,9 @@ export function createThing(actor: Actor, input: z.output<typeof thingInput>): P
       stock.quantity,
       stock.level,
       now,
+      product,
     );
+    await saveIdentifiers(db, code, serialNumber, input.identifiers ?? []);
     await recordEvent(actor, { type: 'added', thing: code, to: input.parent });
     return code;
   });
@@ -195,7 +233,8 @@ export function createThing(actor: Actor, input: z.output<typeof thingInput>): P
 export function updateThing(db: Database, code: string, patch: z.output<typeof thingPatch>): Promise<void> {
   return db.transaction(async (db) => {
     const current = await getThing(db, code);
-    const next = { ...current, ...patch };
+    const { product: choice, ...rest } = patch;
+    const next = { ...current, ...rest, serialNumber: cleanUnitNumber(patch.serialNumber ?? current.serialNumber) };
     if (isPlaceType(next.type) !== isPlaceType(current.type)) {
       throw fail(409, 'A location or bin cannot become an item, or the other way around');
     }
@@ -206,11 +245,13 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
     const switchedToLevel = Boolean(patch.level) && patch.quantity === undefined;
     const stock = stockFor(next.type, switchedToLevel ? null : next.quantity, next.level);
     await requireFreeTag(db, next.assetTag, code);
+    const product = choice ? await chooseProduct(db, choice, Date.now()) : choice === null ? null : (current.product?.id ?? null);
     await db.run(
-      `UPDATE things SET type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
+      `UPDATE things SET product = ?, type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
                          asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, seller = ?,
                          quantity = ?, level = ?
        WHERE code = ?`,
+      product,
       next.type,
       next.name,
       next.description,
@@ -226,6 +267,7 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
       stock.level,
       code,
     );
+    await saveIdentifiers(db, code, next.serialNumber, next.identifiers);
   });
 }
 

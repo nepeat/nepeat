@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,7 +37,9 @@ describe.skipIf(!SERVER)('PostgreSQL', () => {
   it('is prepared once when several servers start together', async () => {
     const servers = Array.from({ length: 6 }, () => open());
     expect(await Promise.all(servers.map(hasUsers))).toEqual(servers.map(() => false));
-    expect(await servers[0]!.all('SELECT name FROM migrations')).toEqual([{ name: '0001_init.sql' }]);
+    expect(await servers[0]!.all('SELECT name FROM migrations ORDER BY name')).toEqual(
+      readdirSync(MIGRATIONS).sort().map((name) => ({ name })),
+    );
   });
 
   it('has the same tables and columns as SQLite', async () => {
@@ -64,7 +66,8 @@ describe.skipIf(!SERVER)('PostgreSQL', () => {
     await expect(open(url, directory).run('SELECT 1')).rejects.toThrow('division by zero');
     write('0002_second.sql', 'CREATE TABLE second (id BIGINT);');
     await open(url, directory).run('INSERT INTO second VALUES (1)');
-    await expect(open().run('SELECT 1')).rejects.toThrow('newer version');
+    rmSync(join(directory, '0002_second.sql'));
+    await expect(open(url, directory).run('SELECT 1')).rejects.toThrow('newer version');
     rmSync(directory, { recursive: true });
   });
 

@@ -10,6 +10,7 @@ import {
   liquidateInput,
   moveInput,
   pickInput,
+  productInput,
   restockInput,
   thingInput,
   thingPatch,
@@ -21,6 +22,7 @@ import { recordCount } from './counts.js';
 import { addFile, deleteFile, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
 import type { Metrics } from './metrics.js';
+import { createProduct, getProduct, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
 import { scan, search } from './search.js';
 import type { SignInSettings } from './settings.js';
 import { readSession } from './sessions.js';
@@ -171,6 +173,20 @@ export function createApp({ db, metrics, site, signIn, signInFetch, ...options }
   app.get('/api/history', async (c) => {
     const before = Number(c.req.query('before'));
     return c.json(await listHistory(db, before > 0 ? { before } : {}));
+  });
+
+  app.get('/api/vendors', async (c) => c.json(await listVendors(db)));
+  app.get('/api/products', async (c) => c.json(await listProducts(db)));
+  app.post('/api/products', async (c) =>
+    c.json(await createProduct(db, await readBody(c, productInput), Date.now()), 201),
+  );
+  app.get('/api/products/:id', async (c) => c.json(await getProduct(db, Number(c.req.param('id')))));
+  app.put('/api/products/:id', async (c) =>
+    c.json(await updateProduct(db, Number(c.req.param('id')), await readBody(c, productInput), Date.now())),
+  );
+  app.delete('/api/products/:id', async (c) => {
+    await removeProduct(db, Number(c.req.param('id')));
+    return c.body(null, 204);
   });
 
   app.get('/api/things', async (c) => {

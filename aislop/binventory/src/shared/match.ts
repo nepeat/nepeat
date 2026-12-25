@@ -1,5 +1,6 @@
 import { completeCode, isPartOfCode, parsePartialCode } from './codes.js';
 import type { Thing } from './types.js';
+import { isUnitNumberOf } from './units.js';
 
 export const SEARCH_LIMIT = 60;
 
@@ -8,8 +9,10 @@ export function namedInFull(text: string, things: readonly Thing[]): Thing[] {
   const byCode = things.filter((thing) => thing.code === code);
   if (byCode.length > 0) return byCode;
   const wanted = text.trim().toLowerCase();
-  return things.filter((thing) =>
-    [thing.serialNumber, thing.assetTag, thing.barcode].some((value) => value !== '' && value.toLowerCase() === wanted),
+  return things.filter(
+    (thing) =>
+      isUnitNumberOf(text, thing) ||
+      [thing.assetTag, thing.barcode].some((value) => value !== '' && value.toLowerCase() === wanted),
   );
 }
 
