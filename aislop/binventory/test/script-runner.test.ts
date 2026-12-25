@@ -47,14 +47,14 @@ describe('a script', () => {
   });
 
   it.each([
-    ['const a = 1;\nreturn a.b.c', /^TypeError: .* \(line 2\)$/],
-    ['return (', /^SyntaxError: /],
-    ['throw new Error("no such label")', /^Error: no such label \(line 1\)$/],
+    ['const a = 1;\nreturn a.b.c', /^TypeError: /, 2],
+    ['const a = 1;\nconst b = = 2;', /^SyntaxError: /, 2],
+    ['throw new Error("no such label")', /^Error: no such label$/, 1],
     ['throw { a: 1 }', /^It threw \{"a":1\}$/],
     ['const loop = {}; loop.loop = loop; return loop', /^TypeError: circular/],
     ['return "x".repeat(30000)', /^It returned too much$/],
-  ])('that fails says why: %s', async (source, error) => {
-    expect(await run(source)).toEqual({ ok: false, error: expect.stringMatching(error) });
+  ])('that fails says why: %s', async (source, error, line?: number) => {
+    expect(await run(source)).toEqual({ ok: false, error: expect.stringMatching(error), ...(line && { line }) });
   });
 });
 
@@ -74,7 +74,7 @@ describe('a script that never ends', () => {
     const start = performance.now();
     const stopped = run(source);
     const next = run('return 1');
-    expect(await stopped).toEqual({ ok: false, error: expect.stringMatching(error) });
+    expect(await stopped).toMatchObject({ ok: false, error: expect.stringMatching(error) });
     expect(await next).toEqual({ ok: true, value: 1 });
     expect(performance.now() - start).toBeLessThan(4000);
   });

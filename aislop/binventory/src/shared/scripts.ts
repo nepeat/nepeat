@@ -12,7 +12,7 @@ export interface Script {
   enabled: boolean;
 }
 
-export type Trial = { findings: LabelFinding[] } | { problem: string };
+export type Trial = { findings: LabelFinding[] } | { problem: string; line?: number };
 
 export const MAX_SCRIPTS = 20;
 

@@ -10,6 +10,10 @@
   --good: light-dark(#1f6b45, #7fd4a8);
   --warn: light-dark(#8a5200, #f5bd5c);
   --bad: light-dark(#b3261e, #ff9d94);
+  --code-keyword: light-dark(#8a2bb8, #d9a3f5);
+  --code-text: light-dark(#1f6b45, #7fd4a8);
+  --code-value: light-dark(#9a4a00, #f5bd5c);
+  --code-name: light-dark(#0b5cad, #8cc4ff);
   --condensed: 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif;
   --radius: 0.6rem;
 }
@@ -132,10 +136,52 @@ textarea {
   font: inherit;
 }
 
+code,
+pre,
 .code {
   font-family: ui-monospace, monospace;
   font-size: 1rem;
+}
+
+.code {
   white-space: pre;
+}
+
+.field > div + small {
+  display: block;
+  margin-top: 0.4rem;
+}
+
+.mistake {
+  color: var(--bad);
+}
+
+.reference pre {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.8rem;
+  white-space: pre-wrap;
+  border-radius: var(--radius);
+  background: var(--fill);
+}
+
+.reference dl > div {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.reference dt {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.reference dt code:last-child {
+  color: var(--quiet);
+}
+
+.reference dd {
+  margin: 0;
 }
 
 input::placeholder {

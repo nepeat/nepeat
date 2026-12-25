@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { labelReaders } from '../src/server/label-readers.js';
 import { scriptReaders } from '../src/server/scripts.js';
 import { MAX_SCRIPTS, readFindings, type Script, type Trial } from '../src/shared/scripts.js';
 import { startApp, type TestApp } from './helpers.js';
@@ -67,7 +68,7 @@ describe('trying a script', () => {
   });
 
   it('shows what is wrong with it', async () => {
-    expect(await attempt('return nope')).toEqual({ problem: expect.stringContaining('nope') });
+    expect(await attempt('return nope')).toEqual({ problem: expect.stringContaining('nope'), line: 1 });
     expect(await attempt('return { serial: "1" }')).toEqual({ problem: expect.stringContaining('“serial” is not a field') });
     expect(await attempt('while (true) {}')).toEqual({ problem: 'It took longer than 100 ms' });
   });
@@ -77,6 +78,7 @@ describe('the readers for a label', () => {
   it('are the scripts that are switched on', async () => {
     const { id } = await created({ name: 'Example' });
     await create({ name: 'Off', enabled: false });
+    expect((await labelReaders(app.db, app.runner)).map((reader) => reader.id)).toEqual([`script-${id}`, 'rules']);
     const readers = await scriptReaders(app.db, app.runner);
     expect(readers.map(({ id, name }) => ({ id, name }))).toEqual([{ id: `script-${id}`, name: 'Your script Example' }]);
     expect(await readers[0]!.read(LABEL)).toEqual(FOUND);
