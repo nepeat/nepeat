@@ -2,7 +2,8 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { createMetrics } from './metrics.js';
 import { openStorage } from './open.js';
-import { readSignInSettings, readStorageSettings } from './settings.js';
+import { readFirstUser, readSignInSettings, readStorageSettings } from './settings.js';
+import { createFirstUser, hasUsers } from './users.js';
 
 const STOP_SECONDS = 10;
 
@@ -13,6 +14,10 @@ const metrics = createMetrics(db, process.env['COMMIT'] || undefined);
 const signIn = readSignInSettings(process.env);
 if ('problems' in signIn) {
   console.error(`Every request will be refused until sign-in is configured: ${signIn.problems.join(', ')}`);
+} else if (!hasUsers(db)) {
+  const firstUser = readFirstUser(process.env);
+  if (firstUser) createFirstUser(db, firstUser, signIn.settings.providers[0]!.key);
+  else console.error('Nobody can sign in yet. Set FIRST_USER and FIRST_USER_EMAILS and restart.');
 }
 
 const app = createApp({

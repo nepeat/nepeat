@@ -6,6 +6,7 @@ import { render } from 'preact';
 import { normalizeCode } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
 import { Icon, type IconName } from './icons.js';
+import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
 import { EditPage, NewPage } from './pages/edit.js';
 import { HistoryPage } from './pages/history.js';
@@ -40,6 +41,8 @@ function Page({ url }: { url: URL }) {
       return target ? <CountPage key={target} code={target} /> : <CountQueuePage />;
     case 'new':
       return <NewPage key={url.search} parent={url.searchParams.get('in')} offer={url.searchParams.get('as')} />;
+    case 'account':
+      return <AccountPage outcome={url.searchParams.get('login')} />;
     case 'labels':
       return <LabelsPage codes={url.searchParams.get('codes')} />;
     case 'history':

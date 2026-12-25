@@ -13,6 +13,7 @@ import type {
   HistoryEvent,
   List,
   Overview,
+  OwnAccount,
   Session,
   Thing,
   ThingDetail,
@@ -46,6 +47,9 @@ const send = <T>(method: string, path: string, body: unknown) =>
 export const api = {
   session: () => get<Session>('/api/session'),
   signOut: () => call<void>('POST', '/auth/sign-out'),
+  account: () => get<OwnAccount>('/api/account'),
+  addLogin: (provider: string) => send<{ location: string }>('POST', '/auth/add-login', { provider }),
+  removeLogin: (id: number) => call<void>('DELETE', `/api/logins/${id}`),
   overview: () => get<Overview>('/api/overview'),
   search: (query: string) => get<Thing[]>(`/api/search?q=${encodeURIComponent(query)}`),
   scan: (code: string) => get<Thing[]>(`/api/scan?code=${encodeURIComponent(code)}`),

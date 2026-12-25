@@ -1,24 +1,45 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { SignInSettings } from '../src/server/settings.js';
 import { createApp, type AppOptions } from '../src/server/app.js';
 import { openDirectory } from '../src/server/directory.js';
 import { createMetrics } from '../src/server/metrics.js';
-import { createSession, sessionCookie } from '../src/server/sign-in.js';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
+import type { Provider, SignInSettings } from '../src/server/settings.js';
 import { openSqlite } from '../src/server/sqlite.js';
+import { createFirstUser, recognizeLogin } from '../src/server/users.js';
 import type { ThingInput } from '../src/shared/inputs.js';
 import type { CountResult, Thing, ThingDetail } from '../src/shared/types.js';
 
 export const EMAIL = 'demo@example.com';
 
-export const SETTINGS: SignInSettings = {
-  publicUrl: 'https://binventory.example.com',
+export const MAIN: Provider = {
+  id: 'main',
+  name: 'Main',
   issuer: 'https://idp.example.com',
+  key: 'https://idp.example.com',
   clientId: 'binventory',
   clientSecret: 'test-secret',
-  allowedEmails: new Set([EMAIL]),
+  callback: '/auth/callback',
 };
+export const OTHER: Provider = {
+  id: 'other',
+  name: 'Other',
+  issuer: 'https://other.example.com/realm/',
+  key: 'https://other.example.com/realm',
+  clientId: 'binventory-other',
+  clientSecret: 'other-secret',
+  callback: '/auth/callback/other',
+};
+
+export const SETTINGS: SignInSettings = { publicUrl: 'https://binventory.example.com', providers: [MAIN] };
+
+export const identityOf = (email: string, verified = true) => ({
+  subject: createHash('sha256').update(email).digest('hex'),
+  email,
+  verified,
+});
 
 export function startApp() {
   const directory = mkdtempSync(join(tmpdir(), 'binventory-'));
@@ -28,7 +49,9 @@ export function startApp() {
   const open = (options: Partial<AppOptions> = {}) =>
     createApp({ db, files, metrics, site: 'test/site', signIn: SETTINGS, ...options });
   const app = open();
-  const cookie = sessionCookie(createSession(db, EMAIL));
+  createFirstUser(db, { name: 'demo', emails: [EMAIL] }, MAIN.key);
+  const loginId = recognizeLogin(db, MAIN.key, identityOf(EMAIL))!;
+  const cookie = sessionCookie(createSession(db, loginId));
 
   const request = async (path: string, init: RequestInit = {}, target = app) => {
     const headers = new Headers(init.headers);
@@ -47,6 +70,7 @@ export function startApp() {
   return {
     db,
     directory,
+    loginId,
     open,
     request,
     send,

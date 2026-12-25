@@ -842,6 +842,24 @@ summary {
   background: var(--surface);
 }
 
+.logins li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.logins div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.logins small {
+  display: block;
+}
+
 .changes > li {
   padding: 0.65rem 0;
   border-bottom: 1px solid var(--line);

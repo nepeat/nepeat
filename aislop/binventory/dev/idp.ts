@@ -24,14 +24,15 @@ export async function createTestIdp({ issuer, clientId, clientSecret, redirectUr
   const grants = new Map<string, Grant>();
   const tampering: { claims?: JWTPayload; key?: CryptoKey } = {};
 
-  const app = new Hono().basePath(new URL(issuer).pathname.replace(/\/$/, ''));
+  const address = issuer.replace(/\/$/, '');
+  const app = new Hono().basePath(new URL(address).pathname.replace(/\/$/, ''));
 
   app.get('/.well-known/openid-configuration', (c) =>
     c.json({
       issuer,
-      authorization_endpoint: `${issuer}/authorize`,
-      token_endpoint: `${issuer}/token`,
-      jwks_uri: `${issuer}/jwks`,
+      authorization_endpoint: `${address}/authorize`,
+      token_endpoint: `${address}/token`,
+      jwks_uri: `${address}/jwks`,
       response_types_supported: ['code'],
       subject_types_supported: ['public'],
       id_token_signing_alg_values_supported: ['RS256'],
@@ -117,5 +118,6 @@ export async function createTestIdp({ issuer, clientId, clientSecret, redirectUr
 
 export const DEMO_ACCOUNTS = [
   { email: 'demo@example.com', verified: true },
+  { email: 'demo.second@example.com', verified: true },
   { email: 'stranger@example.com', verified: true },
 ];

@@ -9,7 +9,8 @@ const METHODS = new Set(['GET', 'HEAD', 'POST', 'PATCH', 'DELETE']);
 const PLACE_STATES = ['active', 'unverified', 'lost'];
 const ITEM_STATES = [...PLACE_STATES, 'in_use', 'for_sale', ...GONE_STATES];
 
-export type SignInFailure = 'expired' | 'invalid' | 'not_allowed' | 'provider';
+const SIGN_IN_FAILURES = ['expired', 'invalid', 'login_taken', 'not_allowed', 'other_session', 'provider'] as const;
+export type SignInFailure = (typeof SIGN_IN_FAILURES)[number];
 
 export function createMetrics(db: Database, commit = 'unknown') {
   const registry = new Registry();
@@ -42,7 +43,7 @@ export function createMetrics(db: Database, commit = 'unknown') {
     labelNames: ['reason'],
     registers,
   });
-  for (const reason of ['expired', 'invalid', 'not_allowed', 'provider']) signInFailures.inc({ reason }, 0);
+  for (const reason of SIGN_IN_FAILURES) signInFailures.inc({ reason }, 0);
 
   const fileStoreErrors = new Counter({
     name: 'binventory_file_store_errors_total',

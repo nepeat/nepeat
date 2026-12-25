@@ -181,7 +181,7 @@ export const History = ({ events, about }: { events: HistoryEvent[]; about?: str
         {event.thing.code !== about && <a href={`/${event.thing.code}`}>{event.thing.name}</a>}
         <span>{describeEvent(event)}</span>
         <small title={new Date(event.at).toLocaleString()}>
-          {ago(event.at)} by {event.actor.split('@')[0]}
+          {ago(event.at)} by {event.actor}
         </small>
       </li>
     ))}

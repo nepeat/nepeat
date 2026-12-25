@@ -103,8 +103,17 @@ export interface HistoryEvent {
   detail: EventDetail;
 }
 
+export interface Account {
+  name: string;
+  logins: { id: number; provider: string; email: string; createdAt: number; lastUsedAt: number }[];
+  approved: { provider: string; email: string }[];
+  providers: { id: string; name: string }[];
+}
+
+export type OwnAccount = Account & { currentLogin: number };
+
 export interface Session {
-  email: string;
+  name: string;
   publicUrl: string;
 }
 

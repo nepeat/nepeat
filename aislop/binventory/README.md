@@ -69,7 +69,9 @@ only to `/data`, so the root file system can be read-only.
 | `PUBLIC_URL` | The address people open, such as `https://binventory.example.com`. Also printed in labels. |
 | `OIDC_ISSUER` | `https://accounts.google.com`, or another OpenID Connect issuer |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | From the identity provider |
-| `ALLOWED_EMAILS` | Email addresses that may sign in, separated by commas |
+| `OIDC_NAME` | Optional name for that provider on the account page. Google is recognised. |
+| `FIRST_USER`, `FIRST_USER_EMAILS` | Name of the first user and the addresses approved for them, separated by commas. Read only while the database has no users. |
+| `OIDC_PROVIDERS` | Optional extra providers, see [Users and logins](#users-and-logins) |
 | `BUCKET_HOST`, `BUCKET_PORT`, `BUCKET_NAME` | S3 bucket for photos, receipts and backups. Port 443 uses HTTPS, any other port HTTP. |
 | `BUCKET_REGION` | Optional, `us-east-1` by default |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Bucket credentials |
@@ -106,12 +108,37 @@ requests for up to 10 seconds and closes the database.
 2. Under **Clients**, create a client of type **Web application** with the
    redirect URI `<PUBLIC_URL>/auth/callback`.
 3. Put the client ID and secret in `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, set
-   `OIDC_ISSUER` to `https://accounts.google.com`, and list the accounts in
-   `ALLOWED_EMAILS`.
+   `OIDC_ISSUER` to `https://accounts.google.com`, and set `FIRST_USER` and
+   `FIRST_USER_EMAILS`.
 
-Only verified addresses on that list can sign in. Removing one and restarting
-the app also ends that person's sessions. Any other provider works if it sends
-`email` and `email_verified` in the ID token.
+## Users and logins
+
+Users are stored in the database. A user has one or more logins, and a login is a
+provider plus the permanent ID that provider gives the account.
+
+An approved address becomes a login the first time someone signs in with it and
+the provider says it is verified. After that only the provider and the ID count,
+so changing or reusing the address does not matter.
+
+To add another account, open **Account**, choose **Add a login** and sign in with
+it. If the session is older than ten minutes, the app asks for a new sign-in
+first. Google may show only its account list for that and not ask for a password.
+Removing a login signs it out everywhere. The last login cannot be removed.
+
+After a lockout, use the command in the container:
+
+```sh
+docker exec binventory node dist/server/users.js list
+docker exec binventory node dist/server/users.js approve <user> <email> [provider]
+docker exec binventory node dist/server/users.js remove-login <number>
+```
+
+An extra provider needs a short lowercase ID in `OIDC_PROVIDERS`, such as
+`authentik`, and its own `OIDC_AUTHENTIK_ISSUER`, `OIDC_AUTHENTIK_CLIENT_ID`,
+`OIDC_AUTHENTIK_CLIENT_SECRET` and optional `OIDC_AUTHENTIK_NAME`. Its redirect
+URI is `<PUBLIC_URL>/auth/callback/authentik`. An address approved for one
+provider is not approved for another. Without extra providers, signing in goes
+straight to the only one.
 
 ## Backups
 
