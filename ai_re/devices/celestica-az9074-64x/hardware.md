@@ -133,7 +133,7 @@ flowchart LR
 
 One slot with facing rows of contact fingers, a screw and large washer on each side, and metal springs on the outside faces. This looks like the [Open Rack v3 server connector](https://www.opencompute.org/documents/ocp-open-rack-v3-it-gear-input-connector-rev01-6-220929-pdf/), which also uses two 20 mm washers and is rated 100 A. In the photo, the washers are about half as wide as the screw spacing. If they are 20 mm, the screws are about 40 mm apart, as in that specification.
 
-This is a visual match from one photo. No maker's mark is visible, and the black block beside the clip is not explained. AWS's wider 52 V system is being researched separately and has no chapter yet.
+This is a visual match from one photo. No maker's mark is visible, and the black block beside the clip is not explained. What is public about AWS's wider 52 V system, and how it differs from the 12 V one, is in [AWS rack power](../aws-wmw-busbar/aws-rack-power.md).
 
 ## Firmware
 

@@ -1,0 +1,80 @@
+id,group,feature,value,unit,u95_local,u95_scale,source,confidence,note
+S1,slot,left slot opening between plastic faces,4.467,mm,0.12,0.022,scan,medium,"median position of the two slot faces, seen in narrow strips at the slot ends, z 5 to 21; only 1 to 11 % of each slot face was captured"
+S2,slot,right slot opening between plastic faces,4.531,mm,0.17,0.023,scan,medium,"median position of the two slot faces, seen in narrow strips at the slot ends, z 5 to 21; only 1 to 11 % of each slot face was captured"
+S3,slot,centre-to-centre spacing of the two slots,17.029,mm,0.11,0.085,scan,high,midpoints of the slot faces; this is the positive-to-negative spacing if each slot is one pole
+S4,slot,width of the centre cage between the slots,12.530,mm,0.15,0.063,scan,high,distance between the two inner slot faces; this must fit between the two rack bars
+S5,slot,"left slot depth, side-wall tip to plastic floor",22.734,mm,0.13,0.114,scan,medium,"tip from the mesh; floor from the median of raw depth points; the mesh has no floor; it comes from 1,900 to 2,700 raw points, sd 0.2 mm"
+S6,slot,"right slot depth, side-wall tip to plastic floor",22.738,mm,0.13,0.114,scan,medium,"tip from the mesh; floor from the median of raw depth points; the mesh has no floor; it comes from 1,900 to 2,700 raw points, sd 0.2 mm"
+S7,slot,depth below the wall tip where the lead-in bevels end,2.179,mm,0.13,0.011,scan,high,"intersection of bevel and slot face planes, mean of four"
+S8,slot,"slot mouth width 0.7 mm below the tips, mean of both slots",7.285,mm,0.13,0.036,scan,high,"distance between bevel planes at z = 24.6; left 7.28, right 7.29"
+S9,slot,"lead-in bevel, left wall, angle to the mating axis",42.23,deg,1.20,0.000,scan,high,fitted plane against the mating axis
+S10,slot,"lead-in bevel, left cage column, angle to the mating axis",45.07,deg,0.77,0.000,scan,high,fitted plane against the mating axis
+S11,slot,"lead-in bevel, right cage column, angle to the mating axis",43.58,deg,0.78,0.000,scan,high,fitted plane against the mating axis
+S12,slot,"lead-in bevel, right wall, angle to the mating axis",44.06,deg,0.93,0.000,scan,high,fitted plane against the mating axis
+C1,contact,fingers per row,7,count,0,0,scan,high,"counted in all four rows; 4 rows, 28 fingers"
+C2,contact,finger pitch along the slot,3.073,mm,0.06,0.015,scan,high,"line through the six gaps between fingers, best-seen row; other rows: 3.06, 3.00 and 2.94, seen less well"
+C3,contact,length of a finger row (contact width along the bar),20.720,mm,0.12,0.104,scan,high,outer side faces of the first and last fingers
+C4,contact,width of one finger,2.283,mm,0.23,0.011,scan,medium,row length minus six pitches
+C5,contact,"gap between facing fingers at rest, left slot",2.131,mm,0.16,0.011,scan,medium,bright finger edges in photos flattened onto the plane of the end fingers; end fingers only; nothing inserted; 23 photos
+C6,contact,"gap between facing fingers at rest, right slot",2.106,mm,0.16,0.011,scan,medium,as C5; end fingers only; nothing inserted; 23 photos
+C7,contact,"rear contact point, depth below the side-wall tip",11.704,mm,0.58,0.059,scan,medium,parabola through gap against depth; renamed after the freeze: the front point (C11) touches first
+C8,contact,travel from the rear contact point to the plastic floor,11.032,mm,0.62,0.055,scan,medium,height of the rear contact point above the slot floor; upper limit for wipe at the rear point
+C11,contact,"front contact point, depth below the side-wall tip",5.426,mm,0.45,0.027,scan,medium,"height at which the entry bevel of the fingers ends, all rows; added after the freeze; the bar touches here first"
+C12,contact,"gap between facing fingers at the front contact point, mean of both slots",2.136,mm,0.45,0.011,scan,low,"edges of the +y end fingers; added after the freeze; left 2.03, right 2.24"
+C9,contact,apparent thickness of the finger metal,0.728,mm,0.30,0.004,scan,low,width of the bright edge at half height; blur makes it look thicker; treat as an upper limit
+C10,contact,"spacing of the two contact gaps, centre to centre",17.115,mm,0.13,0.086,scan,medium,midpoints of the finger gaps; independent check of S3
+G1,guide,"overall height along the bars, over the two guide plates",26.598,mm,0.20,0.133,scan,high,"distance between two fitted planes at x=0, z=22"
+G2,guide,"guide plate thickness, -y plate",3.222,mm,0.07,0.016,scan,high,"distance between two fitted planes at x=0, z=29.4"
+G3,guide,"guide plate thickness, +y plate",3.245,mm,0.20,0.016,scan,high,"distance between two fitted planes at x=0, z=29.4"
+G4,guide,clear gap between the two guide plates,20.258,mm,0.07,0.101,scan,high,"distance between two fitted planes at x=0, z=29.4"
+G5,guide,guide plate width across the slots,10.858,mm,0.07,0.054,scan,high,"distance between two fitted planes at y=-11.75, z=24.8"
+G6,guide,nose tip beyond the side-wall tips,8.657,mm,0.09,0.043,scan,high,flat of the nose tip minus tip of the side walls; the guide engages this much before the slots do
+G7,guide,"nose slope, -y plate, left, angle to the mating axis",26.20,deg,0.64,0.000,scan,high,fitted plane against the mating axis
+G8,guide,"nose slope, -y plate, right, angle to the mating axis",26.04,deg,0.67,0.000,scan,high,fitted plane against the mating axis
+G9,guide,"nose slope, +y plate, left, angle to the mating axis",25.91,deg,0.77,0.000,scan,high,fitted plane against the mating axis
+G10,guide,"nose slope, +y plate, right, angle to the mating axis",26.05,deg,0.95,0.000,scan,high,fitted plane against the mating axis
+G11,guide,window between the two cage columns,5.906,mm,0.07,0.030,scan,medium,"distance between two fitted planes at y=0, z=23.5; opens into the unlit inside; nothing was captured behind it"
+W1,body,overall width at the base of the side walls,31.398,mm,0.06,0.157,scan,high,"distance between two fitted planes at y=0, z=1.7"
+W2,body,overall width near the tips,27.858,mm,0.09,0.139,scan,high,"distance between two fitted planes at y=0, z=23.6"
+W3,body,"side wall length along the bars, left",24.665,mm,0.08,0.123,scan,high,"distance between two fitted planes at x=-13, z=14"
+W4,body,"side wall length along the bars, right",24.544,mm,0.06,0.123,scan,high,"distance between two fitted planes at x=13.2, z=14"
+W5,body,left side wall thickness halfway up (z = 14),4.083,mm,0.12,0.020,scan,medium,outer face plane to slot face; the wall tapers
+W6,body,right side wall thickness halfway up (z = 14),3.960,mm,0.09,0.020,scan,medium,outer face plane to slot face; the wall tapers
+W7,body,"taper of the left side wall, outer face",5.09,deg,0.60,0.000,scan,high,fitted plane against the mating axis
+W8,body,"taper of the right side wall, outer face",5.11,deg,0.60,0.000,scan,high,fitted plane against the mating axis
+W9,body,side-wall tip above the rear panel,25.450,mm,0.30,0.127,scan,medium,"tip height above the panel plane at the connector centre; the connector floats and is tilted, so this changes with its position"
+W10,body,nose tip above the rear panel,34.107,mm,0.30,0.171,scan,medium,as W9; as W9
+W11,body,connector flange behind the front of the rear panel,1.434,mm,0.20,0.007,scan,medium,flange planes left and right of the walls
+K1,key,"rib on the +y side, slope against the mating axis",35.38,deg,0.81,0.000,scan,high,"fitted plane against the mating axis; the rib exists on one side only, so the part cannot be fitted upside down"
+K2,key,top of the rib above the slot mid-height,20.530,mm,0.15,0.103,scan,medium,"outermost surface of the flat top, z = 0.5 to 1; changed after the freeze: the first version ran the slope past the flat top"
+K3,key,rib thickness,2.830,mm,0.17,0.014,scan,medium,0.5 and 99.5 percentiles of x at y = 14.5 to 16; added after the freeze
+M1,mount,spacing of the two mounting screws,60.064,mm,0.13,0.300,scan,high,centres of the screw heads; the screws and washers move with the connector
+M2,mount,offset of the screw line from the slot mid-height,-0.020,mm,0.13,0.000,scan,high,mean y of the two screws; zero means the screws sit on the centre line
+M3,mount,washer outside diameter,19.303,mm,0.13,0.097,scan,medium,circle through a section of the washer edge
+M4,mount,screw head diameter,5.345,mm,0.17,0.027,scan,medium,"circles through sections 1.8 and 2.0 mm above the panel, both screws; domed head; the shank and thread are hidden"
+M5,mount,width of the opening in the rear panel,37.830,mm,0.18,0.189,scan,medium,"straight left and right edges, 0.3 mm below the panel face"
+M8,mount,height of the notch above the panel opening,8.070,mm,0.25,0.040,scan,medium,"notch top minus top edge of the opening, 0.15 mm below the panel face; added after the freeze"
+M9,mount,width of the notch,7.600,mm,0.63,0.038,scan,low,"notch sides, 0.15 mm below the panel face; added after the freeze; one side is hidden behind the rib"
+M6,mount,chassis height over both covers at the rear,43.652,mm,0.12,0.218,scan,high,"distance between the two cover planes, 2 mm behind the panel"
+M7,mount,"rotation of the connector in its opening, as scanned",3.89,deg,0.22,0.000,scan,high,angle between the panel and the connector about the mating axis; shows that the mount floats; not a design value
+Y1,symmetry,offset of the guide cage from the middle of the side walls,0.017,mm,0.12,0.000,scan,high,midpoints; zero means symmetric
+Y2,symmetry,offset of the slot pair from the middle of the side walls,0.032,mm,0.11,0.000,scan,high,midpoints
+P1,check,"grille hole pitch, along the panel",6.499,mm,0.01,0.032,scan,high,lattice through 48 hole rims; use for the scale check
+P2,check,"grille hole pitch, across the panel",6.503,mm,0.01,0.033,scan,high,as P1
+N1,body,nose tip in front of the flange face,35.541,mm,0.20,0.178,scan,medium,"nose tips minus flange planes, both in the connector frame, so panel tilt cancels; the flange is only seen at the bottom of a narrow gap"
+N2,body,side-wall tip in front of the flange face,26.884,mm,0.20,0.134,scan,medium,as N1
+N3,body,slot floor in front of the flange face,4.148,mm,0.25,0.021,scan,medium,N2 minus the mean of S5 and S6
+N4,body,guide plate width near the base,11.740,mm,0.15,0.059,scan,medium,"twice the half width at y = -12.9 and 12.7, 2 above the panel; the plates taper from here to G5"
+N5,body,"step between cage column and guide plate, from the slot mid-height",12.250,mm,0.15,0.061,scan,medium,where the cage narrows from S4 to the guide plate width
+N6,body,flange edge from the slot mid-height,11.400,mm,0.30,0.057,scan,low,"lower edge seen beside the left wall, upper edge beside the right wall"
+N7,key,height above the panel where the rib slope meets the flat top,1.360,mm,0.30,0.007,scan,medium,rib slope plane cut at K2
+N8,guide,radius on the corners of the nose tip,1.300,mm,0.40,0.007,scan,low,matched to the profile at y = -11.8
+N9,mount,washer top above the panel,1.273,mm,0.15,0.006,scan,medium,"planes on both washers, 1.28 and 1.27"
+N10,mount,top of the screw head above the panel,3.290,mm,0.20,0.016,scan,medium,98th percentile height over both heads
+N11,mount,"raised pads around the screws, above the panel",0.609,mm,0.15,0.003,scan,medium,"left 0.56, right 0.66; the washers rest on them or stand above them"
+N12,mount,raised pad height along the bars,19.801,mm,0.20,0.099,scan,medium,"upper edge of the left pad to lower edge of the right pad, at half its height"
+N13,mount,raised pad width,16.600,mm,1.00,0.083,scan,low,edges are rounded and partly hidden by the washers
+N14,mount,top edge of the panel opening above the middle of the raised pads,15.660,mm,0.20,0.078,scan,medium,0.15 below the panel face
+N15,mount,bottom of the panel opening below the middle of the raised pads,15.500,mm,0.40,0.077,scan,low,"ends at the edge of the lower cover, not at a panel edge"
+N16,guide,width of the nose tip if its corners were sharp,2.955,mm,0.20,0.015,scan,medium,"nose slopes cut at the height of the tip; the real corners are rounded, see N8"
+N17,body,"width over the side walls at their tips, if the corners were sharp",27.550,mm,0.10,0.138,scan,medium,tapered outer faces cut at the height of the tips
