@@ -25,15 +25,11 @@ env:
 
 jobs:
   test:
-    name: Test (${{ matrix.suite }})
+    name: Test (SQLite + S3)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [SQLite + S3, Browser]
     defaults:
       run:
         working-directory: aislop/binventory
@@ -49,10 +45,8 @@ jobs:
           package-manager-cache: false
       - run: npm install --global "$(node -p "require('./package.json').packageManager")"
       - run: pnpm install --frozen-lockfile
-      - if: matrix.suite == 'SQLite + S3'
-        run: pnpm run typecheck
+      - run: pnpm run typecheck
       - name: Test with a local S3 server
-        if: matrix.suite == 'SQLite + S3'
         env:
           S3_TEST_ENDPOINT: http://127.0.0.1:17070
           S3_TEST_BUCKET: binventory
@@ -64,10 +58,7 @@ jobs:
             versity/versitygw:v1.12.0 --port :7070 posix /data
           for _ in $(seq 20); do curl --silent --output /dev/null "$S3_TEST_ENDPOINT" && break; sleep 1; done
           pnpm exec tsx dev/create-bucket.ts
-          pnpm test --exclude test/scan-browser.test.ts
-      - name: Test in Chrome
-        if: matrix.suite == 'Browser'
-        run: pnpm test test/scan-browser.test.ts
+          pnpm test
 
   image:
     name: Build and test the image
