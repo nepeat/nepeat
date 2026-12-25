@@ -1,0 +1,374 @@
+{
+ "schema": "melondock-board-interface",
+ "version": "0.4-draft",
+ "date": "2026-12-25",
+ "status": "Follows chassis-interface.md 0.2. Schematic and layout in progress. Connector positions are the ones being laid out; bodies and heights marked estimate will be replaced from drawings in 1.0.",
+ "coordinates": {
+  "origin": "top-left board corner seen from above",
+  "x": "right, toward card tail",
+  "y": "down, toward the card's component and heatsink side",
+  "z": "up from board top surface",
+  "units": "mm",
+  "to_chassis": "X_chassis = x + 4.95; Y_chassis = 25 - y; Z_chassis = z"
+ },
+ "board": {
+  "outline_mm": [
+   168,
+   115
+  ],
+  "thickness_mm": 1.6,
+  "layers": 6,
+  "max_solder_tail_below_mm": 3
+ },
+ "mounting_holes": [
+  {
+   "ref": "H1",
+   "x_mm": 5,
+   "y_mm": 5,
+   "drill_mm": 3.2,
+   "screw": "M3",
+   "keepout_diameter_mm": 7
+  },
+  {
+   "ref": "H2",
+   "x_mm": 163,
+   "y_mm": 31,
+   "drill_mm": 3.2,
+   "screw": "M3",
+   "keepout_diameter_mm": 7
+  },
+  {
+   "ref": "H3",
+   "x_mm": 5,
+   "y_mm": 110,
+   "drill_mm": 3.2,
+   "screw": "M3",
+   "keepout_diameter_mm": 7
+  },
+  {
+   "ref": "H4",
+   "x_mm": 163,
+   "y_mm": 110,
+   "drill_mm": 3.2,
+   "screw": "M3",
+   "keepout_diameter_mm": 7
+  },
+  {
+   "ref": "H5",
+   "x_mm": 31,
+   "y_mm": 25,
+   "drill_mm": 3.2,
+   "screw": "M3",
+   "keepout_diameter_mm": 7
+  },
+  {
+   "ref": "H6",
+   "x_mm": 138,
+   "y_mm": 25,
+   "drill_mm": 3.2,
+   "screw": "M3",
+   "keepout_diameter_mm": 7
+  }
+ ],
+ "slot": {
+  "ref": "J_SLOT",
+  "part": "Samtec PCIE-164-02-F-D-TH",
+  "contact_A1_xy_mm": [
+   42,
+   25
+  ],
+  "key_center_x_mm": 53.65,
+  "card_plane_y_mm": 25,
+  "body_x_range_mm": [
+   40,
+   129
+  ],
+  "body_width_mm": 8.8,
+  "body_height_mm": 11.25,
+  "body_height_basis": "estimate",
+  "card_pcb_lower_edge_z_mm": 11.3,
+  "card_pcb_lower_edge_basis": "estimate, +/-1.5"
+ },
+ "card_reference": {
+  "io_edge_x_mm": -3.5,
+  "io_edge_basis": "key centre minus 57.15 mm",
+  "tail_x_mm": 164.15,
+  "length_mm": 167.65,
+  "height_mm": 111.15,
+  "component_side": "+y",
+  "two_slot_envelope_y_mm": [
+   21,
+   64
+  ],
+  "note": "Matches the chassis thread's slot key at X_chassis 58.6. Bracket and tongue clearance are the chassis thread's."
+ },
+ "connectors": [
+  {
+   "ref": "J1",
+   "what": "OCuLink x4 to the Thunderbolt enclosure, Amphenol G14A421211112HR",
+   "edge": "none, 16 mm in from the right edge",
+   "x_mm": 152,
+   "y_mm": 58,
+   "body_xy_mm": [
+    12,
+    15
+   ],
+   "height_mm": 6,
+   "max_local_air_C": 85,
+   "size_basis": "estimate",
+   "cable_exit": "+x",
+   "cable_clearance_mm": 69,
+   "position_basis": "x is the mating edge, y is the body centre",
+   "proposal": "Moved in as chassis-interface.md 0.2 asks. Mating face at x 152 (X_chassis 156.95), facing +x, centre y 58 (Y_chassis -33). The strip x 152-168, y 46-70 has no parts."
+  },
+  {
+   "ref": "J2",
+   "what": "12 V input, EPS12V 8-pin",
+   "edge": "right",
+   "x_mm": 168,
+   "y_mm": 90,
+   "body_xy_mm": [
+    20,
+    23
+   ],
+   "height_mm": 14,
+   "max_local_air_C": 84,
+   "size_basis": "estimate",
+   "cable_exit": "+x",
+   "cable_clearance_mm": 45,
+   "wire": "16 AWG",
+   "position_basis": "x is the mating edge, y is the body centre"
+  },
+  {
+   "ref": "J3",
+   "what": "12 V output to card, PCIe 8-pin",
+   "edge": "right",
+   "x_mm": 168,
+   "y_mm": 11,
+   "body_xy_mm": [
+    23,
+    20
+   ],
+   "height_mm": 14,
+   "max_local_air_C": 90,
+   "size_basis": "estimate",
+   "cable_exit": "+x",
+   "cable_clearance_mm": 45,
+   "position_basis": "x is the mating edge, y is the body centre"
+  },
+  {
+   "ref": "J4",
+   "what": "12 V output for a 12 V Thunderbolt board, 4-pin; NOT FITTED by default",
+   "edge": "none",
+   "x_mm": 110,
+   "y_mm": 8,
+   "body_xy_mm": [
+    11,
+    14
+   ],
+   "height_mm": 14,
+   "size_basis": "estimate",
+   "cable_exit": "+z",
+   "cable_clearance_mm": 35,
+   "position_basis": "body centre"
+  },
+  {
+   "ref": "J5",
+   "what": "Fan 1, 4-pin PWM",
+   "edge": "bottom",
+   "x_mm": 145,
+   "y_mm": 108,
+   "body_xy_mm": [
+    11,
+    7
+   ],
+   "height_mm": 12,
+   "size_basis": "estimate",
+   "cable_exit": "+z",
+   "position_basis": "body centre"
+  },
+  {
+   "ref": "J6",
+   "what": "Fan 2, 4-pin PWM",
+   "edge": "bottom",
+   "x_mm": 130,
+   "y_mm": 108,
+   "body_xy_mm": [
+    11,
+    7
+   ],
+   "height_mm": 12,
+   "size_basis": "estimate",
+   "cable_exit": "+z",
+   "position_basis": "body centre"
+  },
+  {
+   "ref": "J7",
+   "what": "Panel reset switch, 2-pin, power cycles everything",
+   "edge": "bottom",
+   "x_mm": 13,
+   "y_mm": 108,
+   "body_xy_mm": [
+    6,
+    3
+   ],
+   "height_mm": 9,
+   "cable_exit": "+z",
+   "size_basis": "estimate",
+   "position_basis": "body centre"
+  },
+  {
+   "ref": "J8",
+   "what": "Panel lights: power, host present, fan fault, ground",
+   "edge": "bottom",
+   "x_mm": 24,
+   "y_mm": 108,
+   "body_xy_mm": [
+    11,
+    3
+   ],
+   "height_mm": 9,
+   "cable_exit": "+z",
+   "size_basis": "estimate",
+   "position_basis": "body centre",
+   "pins": "1 power, 2 host present, 3 fan fault, 4 ground; each output has its own series resistor on our board, so wire a bare LED from the pin to ground"
+  },
+  {
+   "ref": "J9",
+   "what": "Temperature sensor lead, 2-pin; sensor in the air leaving the heatsink, or on it",
+   "edge": "left",
+   "x_mm": 8,
+   "y_mm": 60,
+   "body_xy_mm": [
+    6,
+    6
+   ],
+   "height_mm": 8,
+   "cable_exit": "+z",
+   "size_basis": "estimate",
+   "position_basis": "body centre"
+  },
+  {
+   "ref": "J10",
+   "what": "Card-reset header, pulses PERST# only; may stay internal",
+   "edge": "bottom",
+   "x_mm": 38,
+   "y_mm": 108,
+   "body_xy_mm": [
+    6,
+    3
+   ],
+   "height_mm": 9,
+   "cable_exit": "+z",
+   "size_basis": "estimate",
+   "position_basis": "body centre"
+  }
+ ],
+ "keepouts": [
+  {
+   "name": "solder side of card",
+   "x_mm": [
+    0,
+    168
+   ],
+   "y_mm": [
+    0,
+    19
+   ],
+   "max_component_height_mm": 60
+  },
+  {
+   "name": "under card and heatsink",
+   "x_mm": [
+    0,
+    168
+   ],
+   "y_mm": [
+    30,
+    42
+   ],
+   "max_component_height_mm": 9
+  },
+  {
+   "name": "under shroud",
+   "x_mm": [
+    0,
+    168
+   ],
+   "y_mm": [
+    42,
+    78
+   ],
+   "max_component_height_mm": 9
+  },
+  {
+   "name": "under fans",
+   "x_mm": [
+    0,
+    168
+   ],
+   "y_mm": [
+    78,
+    115
+   ],
+   "max_component_height_mm": 16
+  },
+  {
+   "name": "J1 plug and cable strip, no parts",
+   "x_mm": [
+    152,
+    168
+   ],
+   "y_mm": [
+    46,
+    70
+   ],
+   "max_component_height_mm": 0
+  }
+ ],
+ "heat_sources_W": [
+  {
+   "name": "12 V switch FETs and shunt at 20 A",
+   "x_mm": 140,
+   "y_mm": 72,
+   "watts": 2.3
+  },
+  {
+   "name": "slot 3.3 V regulator at 3 A",
+   "x_mm": 115,
+   "y_mm": 75,
+   "watts": 1.1
+  },
+  {
+   "name": "always-on 3.3 V regulator",
+   "x_mm": 95,
+   "y_mm": 75,
+   "watts": 0.3
+  }
+ ],
+ "thermal_limits": {
+  "normal_card_C": [
+   40,
+   50
+  ],
+  "fan_dead_card_C": 99,
+  "board_local_air_max_C": 85,
+  "hot_zone": "within 25 mm of slot or heatsink",
+  "needs_airflow": "shroud leakage over x 85-168, y 42-115"
+ },
+ "mounting_note": "H2 sits below the 8-pin output instead of in the top-right corner. H5 and H6 are at the slot ends, under the card.",
+ "thunderbolt_enclosure": {
+  "status": "spec.md A9: bought Thunderbolt 5 NVMe enclosure, powered by the laptop",
+  "bay_mm": [
+   133,
+   72,
+   24
+  ],
+  "bay_basis": "OWC Express 1M2 80G, 133 x 72 x 24 as listed; the alternative UGREEN D705 is 118 x 46 x 23",
+  "add_for_adapter_and_cable": "The enclosure lid is off or cut open: an M.2 to OCuLink adapter replaces the SSD. Allow 25 mm beyond one short end for the plug and its first bend. Measure on a sample.",
+  "cable": "OCuLink SFF-8611 4i, 250 to 500 mm, from the adapter to J1; keep bends at 45 mm radius or more",
+  "usb_c": "on the enclosure, not on our board; the port faces the network-port side; add strain relief",
+  "placement": "any place that keeps the cable within length. Keep it out of the card's exhaust and out of the fan-dead hot air: it makes its own heat (not measured).",
+  "alternatives_not_recommended": "Acasis TB501Pro and ORICO X50PRO: their listings warn against M.2 to PCIe adapters"
+ }
+}

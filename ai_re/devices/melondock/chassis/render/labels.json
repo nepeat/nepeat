@@ -1,0 +1,11 @@
+{
+ "cutaway": [
+  ["Room air in", [0.70, 0.93], [0.665, 0.84]],
+  ["Two fans, one behind the other", [0.87, 0.70], [0.665, 0.49]],
+  ["Sealed duct to the card's tail", [0.80, 0.09], [0.665, 0.24]],
+  ["Closed heatsink: air crosses\nit from tail to ports", [0.40, 0.09], [0.43, 0.265]],
+  ["Warm air out", [0.08, 0.33], [0.135, 0.405]],
+  ["Small jet of room air\nonto the port cages", [0.085, 0.60], [0.268, 0.402]],
+  ["Thunderbolt enclosure\nin the bay below", [0.40, 0.94], [0.47, 0.845]]
+ ]
+}
