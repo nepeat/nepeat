@@ -1,0 +1,158 @@
+# binventory
+
+A home inventory for one household. Everything has a place, and a place can be
+inside another place: house, basement, rack, shelf U20, plastic tote.
+
+- **Locations and bins** are either stationary (a room, a rack, a shelf) or
+  portable (a tote, a car). Moving one moves everything inside it.
+- **Assets** have a serial number, asset tag, purchase details, photos and
+  receipts, and can hold other things, such as a drive in a server.
+- **Consumables** have a quantity, or just plenty, low or out.
+- Everything gets a permanent code, `BIN-014` or `ITM-0007`, that never says
+  where it is. A printed label stays right after a move.
+
+A recorded place means "last seen here". Counting a bin compares what is
+recorded with what is really in it. Something found there is moved there.
+Something missing becomes unverified, and lost after a second miss.
+
+## Run it locally
+
+Node 22.16 or newer and pnpm:
+
+```sh
+pnpm install
+pnpm dev
+```
+
+Open http://127.0.0.1:8791 in Chrome or Firefox and choose `demo@example.com`.
+Safari needs an HTTPS address, because it does not keep secure cookies from plain
+HTTP. The data is fake and is kept in `.data/`. A small test identity provider in
+`dev/` replaces Google.
+
+To run the production image with the test identity provider and a local S3
+server instead:
+
+```sh
+docker compose -f dev/compose.yaml up --build --detach
+docker compose -f dev/compose.yaml down --volumes
+```
+
+Phone cameras need HTTPS. Set `PUBLIC_URL` and `OIDC_ISSUER` for the compose file
+to an HTTPS address that forwards `/` to port 8791 and `/test-idp` to
+`127.0.0.1:8792/test-idp`.
+
+## Tests
+
+```sh
+pnpm typecheck
+pnpm test
+```
+
+The tests against a real bucket are skipped unless `S3_TEST_ENDPOINT`,
+`S3_TEST_BUCKET`, `S3_TEST_KEY` and `S3_TEST_SECRET` are set. The workflow runs
+them against VersityGW.
+
+## Run the container
+
+The image is `ghcr.io/nepeat/nepeat/binventory`. It runs as user 1000 and writes
+only to `/data`, so the root file system can be read-only.
+
+| Tag | Built |
+| --- | --- |
+| `latest`, `sha-<commit>` | after each change on master |
+| `nightly`, `nightly-<date>` | every night, with fresh base images |
+
+### Settings
+
+| Variable | Value |
+| --- | --- |
+| `PUBLIC_URL` | The address people open, such as `https://binventory.example.com`. Also printed in labels. |
+| `OIDC_ISSUER` | `https://accounts.google.com`, or another OpenID Connect issuer |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | From the identity provider |
+| `ALLOWED_EMAILS` | Email addresses that may sign in, separated by commas |
+| `BUCKET_HOST`, `BUCKET_PORT`, `BUCKET_NAME` | S3 bucket for photos, receipts and backups. Port 443 uses HTTPS, any other port HTTP. |
+| `BUCKET_REGION` | Optional, `us-east-1` by default |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Bucket credentials |
+| `FILES_DIR` | Keeps files in a directory. Used only when `BUCKET_HOST` is not set. |
+| `DATA_DIR` | Directory of the SQLite database, `/data` in the image |
+| `PORT`, `METRICS_PORT`, `HOST` | `8080`, `9090` and `0.0.0.0` in the image |
+
+If a sign-in setting is missing, the app starts but refuses every request except
+the health checks. If the file storage is not configured, it does not start.
+
+The bucket names match what a Rook ObjectBucketClaim puts in its ConfigMap and
+Secret, so both can be used with `envFrom`. Keep the bucket private. The app
+serves files itself, after checking the session.
+
+### Ports and probes
+
+| | |
+| --- | --- |
+| App | port 8080 |
+| Liveness | `GET /healthz` on 8080 |
+| Readiness | `GET /readyz` on 8080, fails when the database cannot be used |
+| Metrics | `GET /metrics` on 9090, without sign-in. Do not publish this port. |
+
+Run one replica, and stop the old one before starting the new one, because
+SQLite allows one server per file. In Kubernetes that is the `Recreate`
+strategy, with `fsGroup: 1000` for the volume. On SIGTERM the app finishes open
+requests for up to 10 seconds and closes the database.
+
+## Google sign-in
+
+1. In the Google Cloud console, open **Google Auth Platform** and set up the
+   consent screen with the audience **External**. Leave it in testing and add each
+   person as a test user, or publish it. The app asks only for the email address.
+2. Under **Clients**, create a client of type **Web application** with the
+   redirect URI `<PUBLIC_URL>/auth/callback`.
+3. Put the client ID and secret in `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, set
+   `OIDC_ISSUER` to `https://accounts.google.com`, and list the accounts in
+   `ALLOWED_EMAILS`.
+
+Only verified addresses on that list can sign in. Removing one and restarting
+the app also ends that person's sessions. Any other provider works if it sends
+`email` and `email_verified` in the ID token.
+
+## Backups
+
+This is safe while the app is running. It puts a copy of the database in the
+bucket and prints its name:
+
+```sh
+docker exec binventory node dist/server/backup.js
+```
+
+Nothing runs it on a schedule. `binventory_last_backup_timestamp_seconds` shows
+when it last worked. Photos and receipts are already in the bucket under
+`files/`, are never changed after upload, and need the bucket's own copy, for
+example with `rclone sync`. Copy the database first, then the files.
+
+To restore, stop the app, move the old database files out of `/data`, and run
+the image once with the same settings and volume:
+
+```sh
+docker run --rm --env-file binventory.env --volume binventory:/data \
+  ghcr.io/nepeat/nepeat/binventory dist/server/restore.js backups/<name>.db
+```
+
+It refuses to replace an existing database. A photo that was deleted after the
+backup was made stays deleted.
+
+## Labels and scanning
+
+**Print labels** makes QR labels in any size through the browser's print dialog.
+A label holds the address and the code. If the address changes later, the app's
+own scanner still reads old labels, because it looks only at the code. The
+phone's normal camera app follows the old address.
+
+Scanning uses ZXing compiled to WebAssembly in every browser, because iOS Safari
+may not have the BarcodeDetector API. Without a camera, type the code or take a
+photo of it.
+
+## One-time steps
+
+1. After the first push to master, open the package's settings on GitHub and make
+   `nepeat/binventory` public. New packages start private.
+2. Create the Google client described above.
+3. Add the Kubernetes manifests for sea1 under `argocd/sea1` in this repository.
+   They are not part of this directory.

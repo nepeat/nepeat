@@ -5,6 +5,7 @@ import { readSignInSettings } from '../src/server/settings.js';
 import { createSession, sessionCookie } from '../src/server/sign-in.js';
 import { EMAIL, SETTINGS, startApp, type TestApp } from './helpers.js';
 
+const PAGE = { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
 const PATHS = ['/', '/index.html', '/BIN-001', '/assets/app.js', '/api/session', '/api/overview', '/files/abc'];
 
 let running: TestApp;
@@ -35,9 +36,9 @@ async function startWithIdp() {
   });
 
   const cookies = new Map<string, string>();
-  const visit = async (path: string) => {
+  const visit = async (path: string, headers: Record<string, string> = PAGE) => {
     const response = await app.request(path, {
-      headers: { cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') },
+      headers: { ...headers, cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') },
     });
     for (const header of response.headers.getSetCookie()) {
       const [, name, value] = /^([^=]+)=([^;]*)/.exec(header)!;
@@ -59,7 +60,7 @@ async function startWithIdp() {
 describe('without a session', () => {
   it.each(PATHS)('does not serve %s', async (path) => {
     const app = running.open();
-    const response = await app.request(path);
+    const response = await app.request(path, { headers: PAGE });
     expect([302, 401]).toContain(response.status);
     expect(await response.text()).not.toContain('test page');
   });
@@ -192,15 +193,57 @@ describe('OpenID Connect', () => {
   it('refuses a changed state, a replayed callback and a callback from another browser', async () => {
     const { visit, begin, approve, cookies } = await startWithIdp();
     const changed = (await approve(await begin())).replace(/state=[^&]+/, 'state=other');
-    expect((await visit(changed)).status).toBe(403);
+    expect((await visit(changed)).status).toBe(400);
 
     const callback = await approve(await begin());
     expect((await visit(callback)).status).toBe(302);
+    cookies.delete('__Host-binventory');
     expect((await visit(callback)).status).toBe(400);
 
     const stolen = await approve(await begin());
     cookies.clear();
     expect((await visit(stolen)).status).toBe(400);
+  });
+
+  it('is not disturbed by requests the browser makes on its own', async () => {
+    const { visit, begin, approve, cookies } = await startWithIdp();
+    const authorize = await begin();
+    const before = [...cookies];
+    const icon = await visit('/favicon.ico', { accept: 'image/avif,image/webp,*/*;q=0.8' });
+    expect(icon.status).toBe(401);
+    expect([...cookies]).toEqual(before);
+    expect((await visit(await approve(authorize))).status).toBe(302);
+  });
+
+  it('can be under way in two tabs at once', async () => {
+    const { visit, begin, approve } = await startWithIdp();
+    const first = await begin('/auth/sign-in?to=/BIN-001');
+    const second = await begin('/auth/sign-in?to=/BIN-002');
+    expect((await visit(await approve(first))).headers.get('location')).toBe('/BIN-001');
+    expect((await visit(await approve(second))).headers.get('location')).toBe('/BIN-002');
+  });
+
+  it('forgets unfinished attempts instead of collecting cookies', async () => {
+    const { visit, begin, approve, cookies } = await startWithIdp();
+    for (let count = 0; count < 12; count++) await begin();
+    expect(cookies.size).toBeLessThanOrEqual(5);
+    expect((await visit(await approve(await begin()))).status).toBe(302);
+  });
+
+  it('opens the app when a finished callback is loaded again', async () => {
+    const { visit, begin, approve } = await startWithIdp();
+    const callback = await approve(await begin());
+    await visit(callback);
+    expect((await visit(callback)).headers.get('location')).toBe('/');
+  });
+
+  it('starts again for the same page after a refusal', async () => {
+    const { idp, visit, begin, approve } = await startWithIdp();
+    idp.tampering.claims = { nonce: 'other' };
+    const refused = await visit(await approve(await begin('/auth/sign-in?to=/BIN-014')));
+    const link = /href="([^"]+)"/.exec(await refused.text())![1]!;
+    idp.tampering.claims = {};
+    expect((await visit(await approve(await begin(link)))).headers.get('location')).toBe('/BIN-014');
   });
 
   it.each(['https://evil.example.com/', '//evil.example.com', '/\\evil.example.com', 'javascript:alert(1)'])(

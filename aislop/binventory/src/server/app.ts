@@ -67,7 +67,10 @@ const requireOwnRequests = createMiddleware(async (c, next) => {
   return next();
 });
 
-const isPage = (c: Context) => c.req.method === 'GET' && !/^\/(api|files|assets)(\/|$)/.test(c.req.path);
+const isPage = (c: Context) =>
+  c.req.method === 'GET' &&
+  c.req.header('accept')?.includes('text/html') === true &&
+  !/^\/(api|files|assets)(\/|$)/.test(c.req.path);
 
 const MAX_JSON_BYTES = 1024 * 1024;
 
@@ -235,6 +238,10 @@ export function createApp({ db, metrics, site, signIn, signInFetch, ...options }
     },
   );
   app.get('*', serveStatic({ root: site }));
+  app.get('*', (c, next) => {
+    if (!isPage(c)) throw fail(404, 'Not found');
+    return next();
+  });
   app.get('*', serveStatic({ root: site, path: 'index.html' }));
 
   return app;
