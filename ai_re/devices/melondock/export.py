@@ -48,7 +48,7 @@ def main():
         plots.mkdir()
         kicad("pcb", "export", "gerbers", "--check-zones", "--subtract-soldermask", "-l", LAYERS, "-o", plots, BOARD)
         kicad("pcb", "export", "drill", "--excellon-separate-th", "-o", f"{plots}/", BOARD)
-        with zipfile.ZipFile(OUT / "melondock-rev-a-gerbers.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        with zipfile.ZipFile(OUT / "melondock-rev-b-gerbers.zip", "w", zipfile.ZIP_DEFLATED) as z:
             for f in sorted(plots.iterdir()):
                 z.write(f, f.name)
 
