@@ -23,6 +23,7 @@ concurrency:
 env:
   IMAGE: ghcr.io/nepeat/nepeat/binventory
   POSTGRES_IMAGE: postgres:18.7
+  S3_IMAGE: versity/versitygw:v1.12.0
 
 jobs:
   test:
@@ -39,11 +40,12 @@ jobs:
       run:
         working-directory: aislop/binventory
     steps:
-      - name: Prefetch PostgreSQL
-        if: matrix.database == 'PostgreSQL'
+      - name: Prefetch test service
         working-directory: .
-        run: &prefetch_postgres |
-          docker pull "$POSTGRES_IMAGE" </dev/null >"$RUNNER_TEMP/postgres-pull.log" 2>&1 &
+        env:
+          SERVICE_IMAGE: ${{ matrix.database == 'PostgreSQL' && env.POSTGRES_IMAGE || env.S3_IMAGE }}
+        run: &prefetch_service |
+          docker pull "$SERVICE_IMAGE" </dev/null >"$RUNNER_TEMP/service-pull.log" 2>&1 &
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,7 +69,7 @@ jobs:
         run: |
           docker run --detach --publish 127.0.0.1:17070:7070 --tmpfs /data \
             --env ROOT_ACCESS_KEY=test-key --env ROOT_SECRET_KEY=test-secret \
-            versity/versitygw:v1.12.0 --port :7070 posix /data
+            "$S3_IMAGE" --port :7070 posix /data
           for _ in $(seq 20); do curl --silent --output /dev/null "$S3_TEST_ENDPOINT" && break; sleep 1; done
           pnpm exec tsx dev/create-bucket.ts
           pnpm test
@@ -92,7 +94,9 @@ jobs:
       contents: read
     steps:
       - name: Prefetch PostgreSQL
-        run: *prefetch_postgres
+        env:
+          SERVICE_IMAGE: ${{ env.POSTGRES_IMAGE }}
+        run: *prefetch_service
       - *checkout
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta

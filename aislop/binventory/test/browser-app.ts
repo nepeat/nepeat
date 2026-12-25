@@ -27,7 +27,10 @@ export async function serveBrowserApp(site: string) {
       running,
       address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       close: async () => {
-        await new Promise((resolve) => server.close(resolve));
+        await new Promise((resolve) => {
+          server.close(resolve);
+          if ('closeAllConnections' in server) server.closeAllConnections();
+        });
         await running.close();
       },
     };
