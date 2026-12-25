@@ -6,7 +6,10 @@ The folder `<app>` becomes an Application called `nepeat-<app>`, deployed to the
 
 ## Adding an app
 
-1. In megarepo, register the namespace `nepeat-<app>` in `argocd/apps/infra/namespace/sea1/`. If the app reads Vault, also add its `vso-auth` ServiceAccount in `argocd/apps/infra/vault/sea1/vso-auth-serviceaccounts.yaml`. Merge this first: ArgoCD gives up on a failed deploy after a few minutes and only tries again on the next commit here.
+1. In megarepo, prepare what the app may not create itself. Merge this first: ArgoCD gives up on a failed deploy after a few minutes and only tries again on the next commit here.
+   - Register the namespace `nepeat-<app>` in `argocd/apps/infra/namespace/sea1/`.
+   - If the app reads Vault, add a ServiceAccount and a `VaultAuth` in `argocd/apps/infra/vault/sea1/`, with a Vault role that reads only the app's own path. Copy `nepeat-binventory.yaml` there. Do not add a `vso-auth` ServiceAccount: it can read the secrets of every app.
+   - If the app is public, allow Traefik to reach its pods in `argocd/apps/infra/traefik/sea1/proxy-networkpolicy.yaml`.
 2. Here, add a folder with a `kustomization.yaml` that lists the app's manifests:
 
    ```
@@ -24,7 +27,7 @@ Leave `namespace` out of the manifests, or set it to `nepeat-<app>`.
 
 The project only allows the kinds listed in `nepeat.yaml`, in namespaces that start with `nepeat-`. If a manifest uses anything else, the whole app fails to sync and the error names the kind. To allow another kind, add it there.
 
-This repository is public, so do not commit secrets. Put them in Vault and add a `VaultStaticSecret`.
+This repository is public, so do not commit secrets. Put them in Vault and add a `VaultStaticSecret` that names the app's `VaultAuth` in `vaultAuthRef`.
 
 ## Removing an app
 

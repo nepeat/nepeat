@@ -1,0 +1,10 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: binventory
+spec:
+  selector:
+    matchLabels:
+      app: binventory
+  podMetricsEndpoints:
+    - port: metrics
