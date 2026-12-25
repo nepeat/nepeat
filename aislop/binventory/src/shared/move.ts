@@ -11,6 +11,11 @@ export function sourceProblem(source: Thing): Problem | null {
   return { text: `${source.name} is stationary. Open its page to move it on purpose.`, open: source.code };
 }
 
+export function holderProblem(holder: Thing): Problem | null {
+  if (holder.type === 'consumable') return { text: `${holder.name} is a consumable and cannot hold anything.` };
+  return isGone(holder.state) ? { text: `${holder.name} is gone, so nothing can go in it.` } : null;
+}
+
 export function destinationProblem(source: Thing, destination: Thing | null): Problem | null {
   if (destination === null) {
     if (!isPlaceType(source.type)) return { text: 'Only locations and bins can sit at the top level.' };
@@ -20,10 +25,8 @@ export function destinationProblem(source: Thing, destination: Thing | null): Pr
   if (destination.path.some((place) => place.code === source.code)) {
     return { text: `${destination.name} is inside ${source.name}, so ${source.name} cannot go in it.` };
   }
-  if (destination.type === 'consumable') {
-    return { text: `${destination.name} is a consumable and cannot hold anything.` };
-  }
-  if (isGone(destination.state)) return { text: `${destination.name} is gone, so nothing can go in it.` };
+  const problem = holderProblem(destination);
+  if (problem) return problem;
   if (source.parent === destination.code && isAtRest(source)) {
     return { text: `${source.name} is already in ${destination.name}.` };
   }

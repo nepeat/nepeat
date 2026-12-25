@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { completeCode } from '../src/shared/codes.js';
+import { SEARCH_LIMIT, settle } from '../src/shared/match.js';
+import { names, startApp, type TestApp } from './helpers.js';
+
+let app: TestApp;
+
+beforeEach(() => {
+  app = startApp();
+});
+afterEach(() => app.close());
+
+const put = (code: string, name: string, { serial = '', tag = '', barcode = '', state = 'stored' } = {}) =>
+  app.db.run(
+    `INSERT INTO things (code, type, name, portable, serial_number, asset_tag, barcode, state, last_seen_at, created_at)
+     VALUES (?, ?, ?, 1, ?, ?, ?, ?, 1, 1)`,
+    code,
+    code.startsWith('BIN') ? 'bin' : 'asset',
+    name,
+    serial,
+    tag,
+    barcode,
+    state,
+  );
+const codes = async (query: string) => (await app.search(query)).map((thing) => thing.code);
+
+describe('part of a code', () => {
+  it.each(['14', '014', '0014', 'bin14', 'BIN14', 'bin 14', 'bin-14', 'bin-01', 'BIN-0', '1', 'BIN-014'])(
+    'finds BIN-014 from %s',
+    async (typed) => {
+      put('BIN-014', 'Winter gear');
+      put('BIN-020', 'Camping');
+      expect((await codes(typed))[0]).toBe('BIN-014');
+    },
+  );
+
+  it('keeps to the kind of code when the prefix is typed', async () => {
+    put('BIN-014', 'Winter gear');
+    put('ITM-0014', 'Tent');
+    expect(await codes('14')).toEqual(['BIN-014', 'ITM-0014']);
+    expect(await codes('itm14')).toEqual(['ITM-0014']);
+    expect(await codes('bin14')).toEqual(['BIN-014']);
+  });
+
+  it('puts the same number first, then codes that start with it, then names, then the rest', async () => {
+    put('ITM-0001', 'Charger', { serial: 'X-9914' });
+    put('ITM-0002', '14 mm socket');
+    put('BIN-114', 'Paint');
+    put('BIN-141', 'Rope');
+    put('BIN-140', 'Tarps');
+    put('ITM-0014', 'Tent');
+    put('BIN-014', 'Winter gear');
+    expect(await codes('14')).toEqual([
+      'BIN-014',
+      'ITM-0014',
+      'BIN-140',
+      'BIN-141',
+      'ITM-0002',
+      'BIN-114',
+      'ITM-0001',
+    ]);
+  });
+
+  it('still finds names, serial numbers, asset tags and barcodes', async () => {
+    put('ITM-0001', 'Drill', { serial: 'DR-555', tag: 'HOME-7', barcode: '012345678905' });
+    put('ITM-0002', 'Saw');
+    for (const typed of ['dril', 'dr-55', 'DR555', 'home-7', '0123456']) expect(await codes(typed)).toEqual(['ITM-0001']);
+  });
+
+  it('lists what is sold last, unless its number was typed', async () => {
+    put('ITM-0007', 'Lamp', { state: 'sold' });
+    put('ITM-0070', 'Lamp shade');
+    expect(await codes('lamp s')).toEqual(['ITM-0070']);
+    expect(await codes('lam')).toEqual(['ITM-0070', 'ITM-0007']);
+    expect(await codes('7')).toEqual(['ITM-0007', 'ITM-0070']);
+  });
+
+  it('stops at the limit', async () => {
+    for (let number = 1; number <= SEARCH_LIMIT + 5; number++) {
+      put(`BIN-${String(number).padStart(3, '0')}`, `Tote ${number}`);
+    }
+    expect(await codes('tote')).toHaveLength(SEARCH_LIMIT);
+  });
+});
+
+describe('a complete code', () => {
+  it.each([
+    ['BIN-014', 'BIN-014'],
+    [' bin014 ', 'BIN-014'],
+    ['https://old-host.example.com/BIN-014', 'BIN-014'],
+    ['itm-0007', 'ITM-0007'],
+    ['BIN-1234', 'BIN-1234'],
+    ['14', null],
+    ['bin14', null],
+    ['bin-01', null],
+    ['ITM-014', null],
+    ['BIN-0014', null],
+  ])('%s is %s', (typed, code) => expect(completeCode(typed)).toBe(code));
+});
+
+describe('what goes straight through', () => {
+  const decide = async (text: string, options = {}) => settle(text, await app.search(text), options)?.code ?? null;
+
+  it('takes a complete code, serial number, asset tag or barcode', async () => {
+    put('BIN-014', 'Winter gear');
+    put('ITM-0001', 'Drill', { serial: 'DR-555', tag: 'HOME-7', barcode: '012345678905' });
+    for (const text of ['BIN-014', 'bin014', 'https://old-host.example.com/BIN-014']) expect(await decide(text)).toBe('BIN-014');
+    for (const text of ['dr-555', 'HOME-7', '012345678905']) expect(await decide(text)).toBe('ITM-0001');
+  });
+
+  it('never takes part of a code or a name, even with one match', async () => {
+    put('BIN-014', 'Winter gear');
+    for (const text of ['14', '014', 'bin14', 'bin-01', 'BIN-14', 'winter', 'Winter gear']) {
+      expect(names(await app.search(text))).toEqual(['Winter gear']);
+      expect(await decide(text)).toBeNull();
+    }
+  });
+
+  it('asks when a typed asset tag is also part of a code, and trusts a scan', async () => {
+    put('BIN-014', 'Winter gear');
+    put('ITM-0003', 'Drill', { tag: '14' });
+    expect(await decide('14')).toBeNull();
+    expect(await decide('14', { scanned: true })).toBe('ITM-0003');
+  });
+
+  it('asks when several things share a barcode, unless one is preferred', async () => {
+    put('ITM-0001', 'Cat food, pantry', { barcode: '012345678905' });
+    put('ITM-0002', 'Cat food, basement', { barcode: '012345678905' });
+    expect(await decide('012345678905', { scanned: true })).toBeNull();
+    const prefer = (thing: { code: string }) => thing.code === 'ITM-0002';
+    expect(await decide('012345678905', { scanned: true, prefer })).toBe('ITM-0002');
+  });
+
+  it('takes nothing for a code that does not exist', async () => {
+    put('BIN-014', 'Winter gear');
+    expect(await decide('BIN-999')).toBeNull();
+  });
+});

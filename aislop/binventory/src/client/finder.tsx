@@ -1,10 +1,16 @@
-import { useEffect, useState } from 'preact/hooks';
-import { destinationProblem } from '../shared/move.js';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { completeCode } from '../shared/codes.js';
+import { namedInFull, SEARCH_LIMIT, settle } from '../shared/match.js';
+import { destinationProblem, type Problem as Refusal } from '../shared/move.js';
 import { offeredTypes, OFFERS, type Offer } from '../shared/tree.js';
 import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
-import { useLoad } from './hooks.js';
-import { Problem, ThingList } from './ui.js';
+import { useAction, useLoad } from './hooks.js';
+import { Icon } from './icons.js';
+import { ScanPanel } from './scanner.js';
+import { CodeEntry, PickerEntry, Problem, ThingRow } from './ui.js';
+
+const SHOWN = 8;
 
 export function useSearch(query: string) {
   const [settled, setSettled] = useState(query);
@@ -20,49 +26,207 @@ export function useSearch(query: string) {
   return { results: data?.query === query.trim() ? data.things : undefined, error };
 }
 
-interface FinderProps {
-  label: string;
-  exclude?: (thing: Thing) => boolean;
-  onChoose: (thing: Thing) => void;
-  onCreate?: (name: string) => void;
+interface Matches {
+  text: string;
+  matches: Thing[];
+  available: number;
+  shown: number;
+  isAsked: boolean;
 }
 
-export function Finder({ label, exclude, onChoose, onCreate }: FinderProps) {
+function describeMatches({ text, matches, available, shown, isAsked }: Matches): string {
+  const total = matches.length;
+  if (total === 0) return `Nothing matches “${text}”.`;
+  const count = `${total >= SEARCH_LIMIT ? 'At least ' : ''}${total}`;
+  const closest = total > shown ? ` Showing the closest ${shown}.` : '';
+  if (!isAsked) return `${count} ${total === 1 ? 'match' : 'matches'}.${closest}`;
+  if (available === 0) return `Nothing that matches “${text}” can be chosen here.${closest}`;
+  if (total === 1) return `Only one thing matches “${text}”. Choose it if it is the right one.`;
+  const named = namedInFull(text, matches).length;
+  return named > 1
+    ? `${named} things have the code “${text}”. Choose one.${closest}`
+    : `${count} things match “${text}”. Choose one.${closest}`;
+}
+
+function describeIdentifier(thing: Thing, text: string): string | undefined {
+  const wanted = text.toLowerCase();
+  const identifiers = [
+    ['Serial', thing.serialNumber],
+    ['Asset tag', thing.assetTag],
+    ['Barcode', thing.barcode],
+  ] as const;
+  return identifiers
+    .find(([, value]) => `${value} ${value.replaceAll('-', '')}`.toLowerCase().includes(wanted))
+    ?.join(' ');
+}
+
+function isWithin(place: Thing, text: string): boolean {
+  const names = [place, ...place.path].map((node) => `${node.name} ${node.elevation}`);
+  const all = names.join(' ').toLowerCase();
+  return text.toLowerCase().split(/\s+/).every((word) => all.includes(word));
+}
+
+const isTouch = () => matchMedia('(pointer: coarse)').matches;
+
+export interface Addition {
+  label: string;
+  run: () => unknown;
+}
+
+interface PickerProps {
+  label: string;
+  camera?: boolean;
+  places?: boolean;
+  check?: (thing: Thing) => Refusal | null;
+  prefer?: (thing: Thing) => boolean;
+  onPick: (thing: Thing, how: 'code' | 'list') => unknown;
+  onUnknownScan?: (code: string) => unknown;
+  additions?: (text: string, hasMatches: boolean) => Addition[];
+}
+
+export function ThingPicker({
+  label,
+  camera = false,
+  places = false,
+  check,
+  prefer,
+  onPick,
+  onUnknownScan,
+  additions,
+}: PickerProps) {
   const [text, setText] = useState('');
-  const { results, error } = useSearch(text);
-  const name = text.trim();
-  const matches = results?.filter((thing) => !exclude?.(thing)).slice(0, 6) ?? [];
-  const finish = (work: () => void) => {
-    setText('');
-    work();
+  const [answer, setAnswer] = useState<{ text: string; things: Thing[] }>();
+  const [showAll, setShowAll] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const latest = useRef<Thing[]>([]);
+  const { results, error: searchError } = useSearch(text);
+  const { data: known, error: placesError } = useLoad(
+    async () => (places ? (await api.overview()).places : []),
+    [places],
+  );
+  const { error, run } = useAction();
+
+  const wanted = text.trim();
+  const isAsked = answer?.text === wanted;
+  const found = isAsked ? answer.things : results;
+  const problemOf = (thing: Thing) => check?.(thing) ?? null;
+  if (!wanted) latest.current = [];
+  else if (found) {
+    const codes = new Set(found.map((thing) => thing.code));
+    latest.current = [...found, ...(known ?? []).filter((place) => !codes.has(place.code) && isWithin(place, wanted))];
+  }
+  const matches = latest.current;
+  const shown = showAll ? matches : matches.slice(0, SHOWN);
+  const browsed = wanted ? [] : (known ?? []).filter((place) => place.type !== 'asset' && !problemOf(place));
+  const added = wanted && found ? (additions?.(wanted, matches.length > 0) ?? []) : [];
+
+  const change = (next: string) => {
+    setText(next);
+    setAnswer(undefined);
+    setShowAll(false);
+  };
+  const refocus = () => {
+    if (isTouch()) return root.current?.focus({ preventScroll: true });
+    field.current?.focus();
+    field.current?.select();
+  };
+  const clear = () => {
+    change('');
+    refocus();
+  };
+  const choose = (work: () => unknown) =>
+    run(async () => {
+      clear();
+      await work();
+    });
+  const lookUp = (typed: string, scanned: boolean) =>
+    run(async () => {
+      const things = await api.search(typed);
+      const thing = settle(typed, things, { scanned, prefer });
+      const isLatest = scanned || field.current?.value.trim() === typed;
+      if (thing && !problemOf(thing)) {
+        if (isLatest) clear();
+        return onPick(thing, 'code');
+      }
+      if (scanned && things.length === 0 && onUnknownScan) {
+        clear();
+        return onUnknownScan(typed);
+      }
+      if (!isLatest) return;
+      change(typed);
+      setAnswer({ text: typed, things });
+      refocus();
+    });
+  const scan = (code: string) => lookUp(completeCode(code) ?? code.trim(), true);
+
+  useEffect(() => {
+    if (answer) root.current?.querySelector('.matches')?.scrollIntoView({ block: 'nearest' });
+  }, [answer]);
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step) {
+      const rows = [...root.current!.querySelectorAll<HTMLElement>('.matches .row')];
+      const next = rows.indexOf(document.activeElement as HTMLElement) + step;
+      event.preventDefault();
+      if (next < 0) field.current?.focus();
+      else rows[next]?.focus();
+    } else if (event.key.length === 1 && event.key !== ' ' && event.target !== field.current) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      field.current?.focus();
+      field.current?.select();
+    }
   };
 
   return (
-    <form
-      class="finder"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (name && onCreate) finish(() => onCreate(name));
-      }}
-    >
-      <input
-        type="text"
-        aria-label={label}
-        placeholder={label}
-        value={text}
-        autocomplete="off"
-        enterkeyhint={onCreate ? 'done' : 'search'}
-        onInput={(event) => setText(event.currentTarget.value)}
-      />
-      <Problem text={error} />
-      {name && onCreate && (
-        <button type="submit" class="wide">
-          Add “{name}” as new
-        </button>
-      )}
-      {name && matches.length > 0 && <ThingList things={matches} onChoose={(thing) => finish(() => onChoose(thing))} />}
-      {name && results && matches.length === 0 && !onCreate && <p class="empty">Nothing matches “{name}”.</p>}
-    </form>
+    <div class="picker" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
+      <PickerEntry.Provider value={{ field, text, onText: change, onEnter: (typed) => lookUp(typed, false) }}>
+        {camera ? <ScanPanel label={label} onCode={scan} /> : <CodeEntry label={label} onCode={scan} />}
+      </PickerEntry.Provider>
+      <Problem text={error ?? searchError ?? placesError} />
+      <div class="matches">
+        <p role="status" class={isAsked ? 'asked' : undefined}>
+          {wanted &&
+            (found || matches.length > 0) &&
+            describeMatches({
+              text: wanted,
+              matches,
+              available: matches.filter((thing) => !problemOf(thing)).length,
+              shown: shown.length,
+              isAsked,
+            })}
+        </p>
+        {shown.length + browsed.length + added.length > 0 && (
+          <ul class="rows" aria-label={wanted ? 'Matches' : 'Places'}>
+            {[...shown, ...browsed].map((thing) => (
+              <ThingRow
+                key={thing.code}
+                thing={thing}
+                note={wanted ? describeIdentifier(thing, wanted) : undefined}
+                problem={problemOf(thing)}
+                onChoose={() => choose(() => onPick(thing, 'list'))}
+              />
+            ))}
+            {matches.length > shown.length && (
+              <li>
+                <button type="button" class="row" onClick={() => setShowAll(true)}>
+                  Show {matches.length - shown.length} more
+                </button>
+              </li>
+            )}
+            {added.map((addition) => (
+              <li key={addition.label}>
+                <button type="button" class="row" onClick={() => choose(addition.run)}>
+                  <Icon name="add" />
+                  {addition.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -71,38 +235,9 @@ const offerOf = (thing: Pick<Thing, 'type' | 'portable'>) =>
     (offer) => OFFERS[offer].type === thing.type && OFFERS[offer].portable === thing.portable,
   );
 
-export function canOffer(thing: Thing, place: Thing): boolean {
+export function placeProblem(thing: Thing, place: Thing): Refusal | null {
+  const problem = destinationProblem(thing, place);
+  if (problem) return problem;
   const offer = offerOf(thing);
-  return destinationProblem(thing, place) === null && (!offer || offeredTypes(place).includes(offer));
-}
-
-interface PlacePickerProps {
-  filter?: (place: Thing) => boolean;
-  onChoose: (place: Thing) => void;
-}
-
-export function PlacePicker({ filter, onChoose }: PlacePickerProps) {
-  const [text, setText] = useState('');
-  const { data, error } = useLoad(api.overview, []);
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  const places = data?.places.filter((place) => {
-    if (place.type === 'asset' && words.length === 0) return false;
-    const names = [place, ...place.path].map((node) => `${node.code} ${node.name} ${node.elevation}`);
-    return words.every((word) => names.join(' ').toLowerCase().includes(word)) && (filter?.(place) ?? true);
-  });
-  return (
-    <div class="finder">
-      <input
-        type="text"
-        aria-label="Filter places"
-        placeholder="Type to filter places"
-        value={text}
-        autocomplete="off"
-        onInput={(event) => setText(event.currentTarget.value)}
-      />
-      <Problem text={error} />
-      {places && places.length > 0 && <ThingList things={places} onChoose={onChoose} />}
-      {places?.length === 0 && <p class="empty">No place matches.</p>}
-    </div>
-  );
+  return !offer || offeredTypes(place).includes(offer) ? null : { text: `${place.name} cannot hold a ${offer}.` };
 }

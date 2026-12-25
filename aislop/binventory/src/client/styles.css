@@ -621,8 +621,63 @@ ol.path {
   color: var(--ground);
 }
 
-.finder {
+.picker {
   margin-top: 0.75rem;
+}
+
+.picker:focus {
+  outline: none;
+}
+
+.picker > .scan-panel {
+  margin-top: 0;
+}
+
+.picker > .entry input {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.picker > .entry button {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.matches {
+  scroll-margin: 5rem 0 6rem;
+}
+
+.matches > p {
+  margin: 0.6rem 0 0;
+  color: var(--quiet);
+}
+
+.matches > p:empty {
+  margin: 0;
+}
+
+.matches > .asked {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.row:focus-visible {
+  outline-offset: -3px;
+}
+
+.row[aria-disabled] {
+  color: var(--quiet);
+  cursor: default;
+}
+
+.row-problem {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.row-open {
+  display: block;
+  padding: 0 0.9rem 0.8rem 3.05rem;
 }
 
 .field {
