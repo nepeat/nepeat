@@ -88,7 +88,7 @@ def check_inlet(parts, pins, on_net):
     # Every other contact is ground, open, or one of four slow signals.
     check_pins(pins, "J1", "A2 A5 A8 A11 A14 A17 A20 B2 B5 B8 B11 B14 B17 B20 SH", "GND")
     check_open(pins, "J1", "A1 A9 A10 A21 B1 B9 B10 B21")
-    for pin, net, allowed in (("A12", "HOST_PERST_N", {"D24", "U9", "R32", "TP11"}), ("A13", "HOST_CPRSNT_N", {"R33"}),
+    for pin, net, allowed in (("A12", "HOST_PERST_N", {"D24", "R65", "R32", "TP11"}), ("A13", "HOST_CPRSNT_N", {"R33"}),
                               ("B12", "HOST_CLK_P", {"R24"}), ("B13", "HOST_CLK_N", {"R25"})):
         check_pins(pins, "J1", pin, net)
         reached = {ref for ref, _ in on_net[net]} - {"J1"}
@@ -125,13 +125,13 @@ def check_netlist(parts, pins):
 
     follow = {ref for ref, _ in on_net["FOLLOW"]}
     expect(follow == {"JP1", "D5"}, "host reset may reach the card only through JP1")
-    check_pins(pins, "U9", "2", "HOST_PERST_N")
+    expect(on_net["HOST_PERST_IN"] == {("R65", "2"), ("U9", "2")}, "U9 must see the cable's reset only through R65")
     check_pins(pins, "U9", "5", "+3V3_AUX")
 
     # One switch feeds the slot and every converter.
     check_pins(pins, "F1", "1", "+12V_SW")
     check_pins(pins, "F1", "2", "+12V_SLOT")
-    check_pins(pins, "Q1", "1 2 3", "+12V_IN")
+    check_pins(pins, "Q1", "1 2 3", "+12V_FUSED")
     check_pins(pins, "Q1", "5", "+12V_PROT")
     check_pins(pins, "RS1", "1", "+12V_PROT")
     check_pins(pins, "RS1", "2", "HS_SENSE")
@@ -141,9 +141,18 @@ def check_netlist(parts, pins):
     check_pins(pins, "U2", "1", "HS_SENSE")
     for ref in ("U6", "U7"):
         check_pins(pins, ref, "2", "+12V_SW")
-    before = {ref for net in ("+12V_IN", "+12V_PROT") for ref, _ in on_net[net]}
-    expect(before == {"J2", "D1", "C1", "Q1", "U1", "C3", "C4", "C5", "RS1", "U2", "R1", "R3", "U3", "C8", "R9"},
+    expect({ref for ref, _ in on_net["+12V_IN"]} == {"J2", "F7"}, "something draws from the 12 V input ahead of the fuse F7")
+    check_pins(pins, "F7", "2", "+12V_FUSED")
+    before = {ref for net in ("+12V_FUSED", "+12V_PROT") for ref, _ in on_net[net]}
+    expect(before == {"F7", "D1", "C1", "Q1", "U1", "C3", "C4", "C5", "RS1", "U2", "R1", "R3", "U3", "C8", "R9"},
            f"unexpected load ahead of the switch: {sorted(before)}")
+
+    # While the switch is off, one transistor per rail pulls the slot's 12 V and both 3.3 V rails down.
+    for switch, resistor, rail, middle in (("Q3", "R14", "DISCH_A", "DISCH_K"), ("Q6", "R63", "+3V3_SLOT", "DISCH3_S"), ("Q7", "R64", "+3V3_AUX", "DISCH3_A")):
+        for ref, pin, net in ((switch, "1", "PWR_OFF"), (switch, "2", "GND"), (switch, "3", middle), (resistor, "1", rail), (resistor, "2", middle)):
+            check_pins(pins, ref, pin, net)
+    check_pins(pins, "F3", "1", "+12V_SW")
+    check_pins(pins, "F3", "2", "DISCH_A")
 
     # Six fans, a speed signal each, two speed outputs.
     for i in range(6):
@@ -294,7 +303,7 @@ def check_pairs(board):
     expect(max(hop.values()) <= 7, f"the cable's clock runs {hop} mm on an inner layer")
 
 
-# ---------------------------------------------------------------- space left by the chassis, chassis-interface.md 0.9
+# ---------------------------------------------------------------- space left by the chassis, chassis-interface.md 1.0 and its two limits for the card
 
 HEIGHT = {"J1": 3.92, "J2": 14, "J12": 9.45, "J9": 9.8, "C14": 10.5, "C15": 10.5, **{r: 17 for r in ("J7", "J8", "J10", "J11")},
           "JP1": 8.6, **{f"J2{i}": 16 for i in range(1, 7)}}
@@ -302,9 +311,10 @@ OTHERS = 4.0          # the converter inductors; everything else is lower
 ZONES = [("J2 plug", (118, 23, 146, 44), 0, {"J2"}), ("12 V wires", (75, 23, 118, 44), 6, set()),
          ("inlet, air and a finger on the latch", (0, 33, 12, 51), 4, set()), ("button and lights", (0, 56, 20, 80), 8, set()),
          ("button pocket", (0, 56, 1, 76), 6.5, set()), ("card bracket", (0, 0, 7, 24), 20, set()),
+         ("card, first tab", (0, 0, 15.5, 5.2), 2.8, set()), ("card, second tab", (29, 0, 40.5, 5.2), 2.8, {"J12"}),      # J12's body starts at 40.5
          ("temperature sensor", (0, 14, 16, 25), 18.5, set()), ("parts on the board in general", (0, 0, 168, 80), 25, set()),
          *((f"front lug at {y}", (0, y - 4.5, 8.9, y + 4.5), 0, set()) for y in (28.5, 55, 75.8))]
-PLACES = {"J1": (0, 42, 90), "J2": (159.9, 39.8, 90), "J12": (43.5, 14.05, 0), "C14": (15.2, 5.9, None), "C15": (15.2, 17.2, None),
+PLACES = {"J1": (0, 42, 90), "J2": (159.9, 39.8, 90), "J12": (43.5, 14.05, 0), "C14": (15.7, 11.2, None), "C15": (15.7, 22.5, None),
           **{f"J2{i + 1}": ((147.2, 158.5)[i // 3], (68.4, 61.2, 54.0)[i % 3], None) for i in range(6)}}
 HOLES = ((4.2, 4.2), (35.5, 4.2), (152, 46.4), (89.5, 76), (4.2, 75.8), (163.8, 75.8), (4.2, 28.5), (4.2, 55))
 
@@ -332,7 +342,7 @@ def check_space(board, parts):
     tall_behind = {ref for ref in board.back if parts.get(ref, {}).get("footprint", "").startswith(("CP_", "L_Changjiang", "PinHeader"))}
     expect(not tall_behind, f"tall parts on the back: {sorted(tall_behind)}")
     print(f"space: outline, {len(PLACES)} fixed parts, {len(HOLES)} drilled screw holes and {len(ZONES)} height limits agree with "
-          f"chassis-interface.md 0.9; {len(board.back)} small parts on the back")
+          f"chassis-interface.md 1.0 and the card's tabs; {len(board.back)} small parts on the back")
 
 
 if __name__ == "__main__":

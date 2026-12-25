@@ -4,6 +4,7 @@
 
 Formulas and limits come from the datasheets named below. Nothing here is a simulation or a measurement.
 """
+import math
 import re
 import subprocess
 import tempfile
@@ -69,6 +70,14 @@ def hot_swap():
     row("Current into an assumed 5 mF card", " / ".join(f"{i:.1f}" for i in inrush) + " A", "card capacitance is not published")
     row("Power limit at 12 V across Q2", " / ".join(f"{i:.1f}" for i in limits) + " A", "must stay above the line before")
     check(limits[0] > 1.3 * inrush[2], "power limit could trip during a normal start")
+    # The switch holds its own loss constant, so it lets more current through as the rail rises.
+    def allowed(volts):
+        across = vds - volts
+        return ((value("R5") / (1.3e5 * rs) - 1.18e-3 * across / rs) / across * rs - 6e-3) / rs
+    full = 75 / 12 + inrush[2] + 6 * 0.46 / 12          # a whole 75 W card, charging current and fans
+    start = next(v / 10 for v in range(120) if allowed(v / 10) > full)
+    row("Least current allowed at 0, 3 and 6 V", " / ".join(f"{allowed(v):.1f}" for v in (0, 3, 6)) + " A", "worst case while the rail rises; both 3.3 V converters are still off")
+    row("A 75 W card may draw full current from", f"{start:.1f} V", "below that, a card drawing more for 6 ms would trip the switch, which then retries")
     row("Fault timer", " / ".join(f"{t * 1e3:.0f}" for t in timer) + " ms", "then off, and a retry at 0.5% duty")
     row("Q2 starting into a short, typical", f"{limits[1]:.1f} A for {timer[1] * 1e3:.0f} ms", "PSMN1R0-30YLE curve at 125 C: about 18 A for 10 ms")
     row("Q2 starting into a short, worst case", f"{limits[2]:.1f} A for {timer[2] * 1e3:.0f} ms", "same curve: about 13 A for 100 ms")
@@ -83,7 +92,20 @@ def timers():
     row("PERST# delay after all rails are good", f"{value('C42') * 1e12 / 175 + 0.5:.0f} ms", "PCIe asks for 100 ms or more")
     check(value("C42") * 1e12 / 175 > 200, "PERST# delay too short")
     tau = value("R14") * 5e-3
-    row("Card rail discharge, 5 time constants", f"{5 * tau * 1e3:.0f} ms", f"{144 / value('R14'):.1f} W peak in R14, 0.36 J")
+    row("12 V rail discharge, 5 time constants", f"{5 * tau * 1e3:.0f} ms", f"with an assumed 5 mF card; {144 / value('R14'):.1f} W peak in R14, 0.36 J")
+    for name, bleed, caps in (("Slot 3.3 V", "R63", ("C18", "C24", "C25", "C26", "C27")), ("3.3 V aux", "R64", ("C28", "C34", "C35", "C36", "C37", "C40"))):
+        own = sum(map(value, caps))
+        row(f"{name} discharge, no card", f"{5 * value(bleed) * own * 1e3:.0f} ms", f"5 time constants; {3.3 ** 2 / value(bleed):.1f} W in {bleed} if it ever stays on, rated 2 W")
+        check(5 * value(bleed) * (own + 5e-3) < 1.8, f"{name} is not down before the shortest off time ends")
+    # TI: a converter's output must not stay above its input. Its body diode conducts from about 0.5 V.
+    # Start at 7 V: a card's own converters may pull 12 V down that far before they stop.
+    rail = 0.8 * (value("C14") + value("C15"))
+    def reverse(extra):
+        a, b = value("R14") * rail, value("R63") * (110e-6 + extra)
+        return max(3.3 * math.exp(-t * a / 50 / b) - 7 * math.exp(-t / 50) for t in range(1000))
+    most = next(c for c in range(0, 5000, 10) if reverse(c * 1e-6) > 0.5) - 10
+    row("3.3 V capacitance a card may have", f"{most} uF", "before 3.3 V could flow back through U6 or U7; more if the card also has 12 V capacitance")
+    check(most > 300, "3.3 V may stay above 12 V after a reset")
 
 
 def rails():
@@ -121,6 +143,30 @@ def load():
     row("F1 can carry all day at 80 C", f"{keep:.1f} A", "Littelfuse 451: 25% off for continuous use, 4% for heat; slot needs 6.3 A")
     row("F1 at 20 A", "opens within 5 s", "between 10 and 20 A it may hold for hours")
     check(keep > 75 / 12, "F1 too small for the slot")
+    main = float(VALUES["F7"].rstrip("A"))
+    keep = main * 0.75 * 0.96
+    row("F7 can carry all day at 80 C", f"{keep:.1f} A", "Littelfuse 451, as F1")
+    check(keep > 1.3 * amps, "F7 too small for the board")
+    melt, pulse = 97.82, 30.8 ** 2 * 20e-3
+    row("F7, energy to melt it", f"{melt:.0f} A2s", f"the switch lets at most {pulse:.0f} A2s through before it opens, {100 * pulse / melt:.0f}%; F1 melts at 26 A2s")
+    check(pulse < 0.22 * melt, "repeated starts into a short could wear out F7")
+    row("F7 with a shorted part behind it", f"{melt / 100 ** 2 * 1e3:.0f} ms at 100 A", "it can break 400 A at 32 V; at 30 A it may take up to 20 s")
+    row("F7 loss at 7 A", f"{49 * 3.7e-3:.2f} W", "3.7 mohm cold")
+
+
+def lights():
+    title("Status lights (Everlight 19-217 data sheets: BHC-ZL1M2RY, GHC-YR1S2)")
+    curve = ((1, 2.0), (2, 5.5), (3, 10.5), (5, 22.0), (10, 48.0), (20, 100.0))          # read from the printed curve, percent at mA
+    def share(ma):
+        i = max(0, min(len(curve) - 2, sum(ma > c[0] for c in curve) - 1))
+        (a, p), (b, q) = curve[i], curve[i + 1]
+        return p * (ma / a) ** (math.log(q / p) / math.log(b / a))
+    # name, resistor, supply, forward voltage at no current (typical, worst), dimmest and brightest mcd, share at the current they are given for
+    for name, ref, supply, volts, mcd, at in (("D7, blue", "R51", 3.25, (2.76, 2.97), (11.5, 28.5), 5), ("D6, green", "R50", 3.3, (2.77, 3.17), (112, 285), 20)):
+        typical, worst = (1e3 * (supply - v) / (value(ref) + 26) for v in volts)
+        bright = [m * share(typical) / share(at) for m in mcd]
+        row(name, f"{typical:.1f} mA, {bright[0]:.0f} to {bright[1]:.0f} mcd", f"typical voltage; {mcd[0] * share(worst) / share(at):.1f} mcd for the worst one")
+        check(mcd[0] * share(worst) / share(at) > 1.5, f"{name} may be too dim to see")
 
 
 def power():
@@ -136,5 +182,5 @@ def power():
 
 if __name__ == "__main__":
     print("melondock rev C set points, computed from melondock.kicad_sch")
-    for part in (hot_swap, timers, rails, fans, load, power):
+    for part in (hot_swap, timers, rails, fans, load, lights, power):
         part()
