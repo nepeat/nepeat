@@ -62,7 +62,7 @@ About 6.3 CFM enters. About 3.0 passes the fins, 0.5 goes through the slots over
 | Part | Estimate | Limit |
 |---|---|---|
 | Port cages | air of 38 C idle, 47 C loaded, mixed with fresh air | check the data sheet of the modules used |
-| Our board, 1.7 W with 7 A at 12 V | air of about 28 C | 85 C around the parts |
+| Our board, 1.9 W with 7 A at 12 V | air of about 28 C | 85 C around the parts |
 | Tail regulators | in the full stream before the fins | |
 
 Our board gets about 150 mm2 of holes, as in revision A. Revision B had 200 for its USB4 controller. Together with the larger grille, that makes the card 1 to 2 C cooler than in revision B.
@@ -71,11 +71,11 @@ Our board gets about 150 mm2 of holes, as in revision A. Revision B had 200 for 
 
 | Card held at | Lid above it | Floor below it | Edge of the gate at the heatsink | Air around the card |
 |---|---|---|---|---|
-| 99 C | 54 C (49-60) | 55 C (50-61) | 84 C (80-88) | 39 C (35-44) |
-| 115 C | 60 C (53-67) | 61 C (55-68) | 97 C (92-102) | 42 C (37-47) |
+| 99 C | 54 C (49-60) | 55 C (50-61) | 82 C (77-86) | 39 C (35-44) |
+| 115 C | 60 C (53-67) | 61 C (55-68) | 94 C (88-99) | 42 C (37-47) |
 
 - **The card will not hold at 99 C.** Flat in a closed case it can shed about 16 W at that temperature, and it draws 24 W idle. It should climb until its firmware shuts it down at 115 C.
-- **The printed parts hold on paper, with a margin of 6 to 16 C.** PC FR deflects at 108 to 113 C under 1.8 and 0.45 MPa [8]. Bambu measured that on annealed bars, so a normal print may give way earlier. The hottest printed edge I modelled is the gate over the heatsink, at 97 C and up to 102 C. It carries only soft foam.
+- **The printed parts hold on paper, with a margin of 9 to 19 C.** PC FR deflects at 108 to 113 C under 1.8 and 0.45 MPa [8]. Bambu measured that on annealed bars, so a normal print may give way earlier. The hottest printed edge I modelled is the gate over the heatsink, at 94 C and up to 99 C. It carries only soft foam.
 - **The rests that carry the card's tail** see about 0.02 MPa. They need their 3 mm silicone pads:
 
 | Card at 115 C | Pads 1 mm, as first drawn | Pads 3 mm, as drawn now |

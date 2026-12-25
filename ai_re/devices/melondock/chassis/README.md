@@ -12,7 +12,7 @@ A printed 1U case for a BlueField DPU dock. It sits on an ordinary rack shelf an
 | Depth | 249 mm | 250 |
 | Height | 39.5 mm, and 41 over the fans | 40, and 41 over the fans |
 
-In front of the case, the steel tab on the card's own bracket reaches 7.4 mm further, and the support for the OCuLink cable 41 mm. The network plugs stick out too.
+**With the support for the OCuLink cable the dock is 290 mm deep:** 249 mm of case and 41 mm in front of it. It does not fit completely on a 270.5 mm deep shelf; the support hangs over the front edge. The steel tab on the card's own bracket reaches 7.4 mm in front of the case, and plugs and cables at both ends come on top.
 
 ![On a 1U shelf with equipment above and below](renders/rack.jpg)
 
@@ -64,17 +64,20 @@ Print files: [print/stl](print/stl) and [print/step.zip](print/step.zip). Print 
 
 ![Rear, with the 12 V lead plugged in](renders/rear.jpg)
 
-**OCuLink cable.** Use one with straight plugs and the latch's press tab on top.
+**OCuLink cable.** Use one with straight plugs and the latch's press tab on top. Look at a drawing or a picture of the plug before buying.
 
 ![OCuLink cable plugged in and tied down](renders/inlet.jpg)
 
 - The opening takes the largest housing the standard allows for an external cable, 17 x 7.5 x 25 mm with a 7.75 mm flex relief [1].
-- The standard puts the latch's release within the first 10 mm of the housing [1]. The grille above the port sits 3.6 mm further in than the front, so a fingertip reaches to 0.7 mm from the start of the housing.
+- The press tab may rise 1.3 mm above a housing of 7.5 mm, no more, or it does not pass the opening.
+- It may sit anywhere along the housing. The grille above the port is 3.6 mm further in than the front, so a fingertip reaches to 0.7 mm from the start of the housing. SFF-8611 asks for a release within the first 10 mm only on internal cables (table 5-3). For external ones it sets no limit (table 5-5) [1].
 - Plugs with the latch on the underside exist too, for example Amphenol's "reverse active latch" [3]. The support covers that side, so they do not fit this case.
 - Two ties hold the cable down on the support, round or flat, up to 7 mm thick. A pull goes into the front panel and from there through the lugs' screws into the tray, not into the receptacle.
 - **Leave this cable in, and connect and disconnect at the computer's end.** Amphenol rates its receptacle for 50 matings at least [4]. Removing the cable means unplugging the 12 V first and cutting the two ties.
 
-**Service.** Slide the dock off the shelf first.
+**12 V input.** The rear socket takes a PC supply's **EPS plug, also sold as CPU 12 V**, and nothing else; the panel says so. A graphics card's PCIe plug looks much the same but is wired differently.
+
+**Service.** Unplug the 12 V lead and slide the dock off the shelf first. **Never seat or pull the card with 12 V connected:** the slot is live whenever the dock has power.
 
 - 12 V lead: unplugs at the rear with the case closed.
 - Card: peel the tape over the fans, seven screws, lid off, slide the card 10 mm away from the socket, lift it out.
@@ -85,7 +88,7 @@ Print files: [print/stl](print/stl) and [print/step.zip](print/step.zip). Print 
 Needs `uv`, and Blender 5.3 for the pictures (`nix run nixpkgs#blender`).
 
 - `params.py` holds the dimensions. `board-interface.json` comes from the board and moves the screw posts, the socket, the OCuLink opening and the connectors.
-- `uv run chassis.py` writes the print files. `uv run check.py` checks outside size, printed size, wall thickness, collisions, card removal, assembly order, cable lengths and openings, and writes [check.txt](check.txt). With the board's STEP file as argument it also checks every part of the real layout, and that all eight screw holes are drilled. `uv run cooling.py` redoes the estimate.
+- `uv run chassis.py` writes the print files. `uv run check.py` checks outside size, printed size, wall thickness, collisions, card removal, assembly order, cable lengths, foam and openings, and writes [check.txt](check.txt). With the board's STEP file as argument it also checks every part of the real layout, and that all eight screw holes are drilled. `uv run cooling.py` redoes the estimate.
 - Pictures: `uv run render/export.py MESH [board.glb]`, then `blender -b -P render/scene.py -- MESH RAW`, then `uv run render/finish.py RAW MESH renders`.
 - The board's STEP and GLB files are too big to keep here. They come from `kicad-cli pcb export step` and `glb`, with the origin at the board's bracket-end corner next to the card. The GLB includes copper, solder mask and lettering. Without a GLB the pictures show the board as plain blocks and say so.
 
@@ -95,12 +98,16 @@ Needs `uv`, and Blender 5.3 for the pictures (`nix run nixpkgs#blender`).
 
 ## Measure before printing
 
-These are estimates or scaled from pictures.
+These are estimates or scaled from pictures. One straight-down photo of each side of the card, with a ruler in it, would settle most of them.
 
 | What | Used | Where from |
 |---|---|---|
+| Two tabs on the card's lower edge | x 0 to 15.4 and 33 to 41.3 mm, down to 4.5 mm above the edge of the contacts | NVIDIA's drawing [5], +/- 1 mm; both show in the photo [2] |
+| Two steel ears of the bracket, under the card | 13.4 mm long, y 5.9 to 13 and 96.6 to 103.7 mm | same drawing; their thickness is my worst case |
+| USB header at the tail | x 157.8 to 165, y 65.2 to 69.9 mm; 6 mm high is a guess | same drawing and photo |
+| Bare spots for the lid's two pins and the three rests | within 3 to 5 mm of the tail edge | same drawing and photo |
 | Heatsink outline | x 43 to 132 mm from the port end | one photo of the same part number [2], +/- 5 mm |
-| Heatsink roof | 14.5 mm above the card; the foam takes about 1 mm either way | same photo |
+| Heatsink roof | 14.5 mm above the card; the foam takes 1 mm either way | same photo |
 | Bracket face to card edge | 1.4 mm | estimate |
 
 ## Only a printed, running unit can prove
@@ -120,3 +127,4 @@ These are estimates or scaled from pictures.
 2. https://lukas.im/2026/06/02/debian-13-on-bluefield-2/
 3. https://studylib.net/doc/27813163/oculink-ca-tech-datasheet
 4. https://cdn.amphenol-cs.com/media/wysiwyg/files/documentation/datasheet/inputoutput/io_oculink.pdf
+5. NVIDIA BlueField-2 Ethernet DPU user guide, page 29, for the MBF2H532C: https://docs.nvidia.com/nvidia-bluefield-2-ethernet-dpu-user-guide.pdf . x runs from the card's bracket edge, y up from the edge of the contacts

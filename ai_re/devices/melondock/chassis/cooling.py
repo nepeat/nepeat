@@ -24,7 +24,7 @@ FANS = json.loads((HERE / "fans.json").read_text())
 # blows at the slanted wall beside the board.
 AREA = dict(intake=2300.0, front=1390.0, jets=80.0, bleed=153.0, duct=2100.0)
 GRILLE = 620.0                                # the part of "front" that lies in front of our board, the gap round the OCuLink plug included
-BOARD_W = 1.7                                 # our board at 7 A with its slot regulator fully loaded, board-interface.json; 3.7 at 20 A
+BOARD_W = 1.9                                 # our board at 7 A with its slot regulator fully loaded, board-interface.json; 5.3 at 20 A
 
 # L along the air, W across it, H total height; None is sampled.
 CARDS = {
@@ -186,8 +186,8 @@ def fans_dead(hot=None, watts=None, n=20000, seed=5):
         return L, F, A, a * h_sl * (S - L) + a * h_sf * (S - F) + s_air * (S - A)
     if watts is None:
         L, F, A, w = solve(np.full(n, float(hot)))
-        # Edge of the gate above 2.3 mm of silicone foam on the roof. rest() does the parts that carry the card.
-        near, far = u(.05, .1, n) / 2.3e-3 + u(3, 6, n), u(8, 16, n)
+        # Edge of the gate above 3.0 mm of silicone foam on the roof. rests() does the parts that carry the card.
+        near, far = u(.05, .1, n) / 3.0e-3 + u(3, 6, n), u(8, 16, n)
         return L, F, A, w, (near * hot + far * A) / (near + far)
     lo, hi = np.full(n, 30.0), np.full(n, 500.0)
     for _ in range(40):
@@ -224,7 +224,7 @@ def rests(hot, pad_mm, tail=None, n=20000, seed=6):
     spread = 2 * np.pi * k * 2e-3 * floor * k1 / k0
     tall = 9.6 - pad_mm
     rest = column(t, u(.18, .30, n) / (pad_mm * 1e-3), 6.4 * 12e-6, 4.45 * 12e-6, 36.8e-3, tall * 1e-3, (A, side), F, spread, k)
-    pin = column(t, u(.05, .10, n) / 1.6e-3, 4.8 * 4.8e-6, 4.8 * 4.8e-6, 19.2e-3, 21.7e-3, (A, side), L, spread, k)
+    pin = column(t, u(.05, .10, n) / 2.4e-3, 4.8 * 4.8e-6, 3.15 * 4.8e-6, 19.2e-3, 20.9e-3, (A, side), L, spread, k)
     return t, rest, pin, at(.043)
 
 

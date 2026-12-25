@@ -1,14 +1,21 @@
 {
  "schema": "melondock-board-interface",
- "version": "3.0",
+ "version": "3.1",
  "date": "2026-12-25",
- "status": "Final for revision C. The board is routed and passes ERC, DRC and schematic parity with nothing unconnected. Nothing has been built. No connector, hole or outline moved since 3.0-draft.",
+ "status": "Final for revision C. The board is routed and passes ERC, DRC and schematic parity with nothing unconnected. Nothing has been built. No connector, hole, light or outline moved since 3.0; the capacitors C14 and C15 did.",
+ "changed_since_3.0": [
+  "C14 moved from (15.2, 5.9) to (15.7, 11.2) and C15 from (15.2, 17.2) to (15.7, 22.5), clear of the tab on the lower edge of the card",
+  "input fuse F7 added at (115.55, 40.9), 2.7 high, under the 12 V wires",
+  "D1, C4 and C5 moved up to 4 towards the front to make room for it; still under the 12 V wires and 2.6 high at most",
+  "3.3 V discharge added near the edge away from the card: R63 and R64 at (98.4, 75.8) and (102.6, 75.8), Q6 and Q7 at (107.0, 74.0) and (107.0, 77.6), 1.2 high at most",
+  "U9 and C45 moved 1.6 and 1.0 towards the tail, R65 added at (22.4, 54.0)"
+ ],
  "changed_since_2.0": [
   "OCuLink receptacle J1 on the front edge, in place of the USB-C receptacle",
   "the Thunderbolt controller, its converters, its heatsink and the debug header are gone",
   "H8 moved from (4.2, 53.5) to (4.2, 55.0)",
   "heat_sources_W corrected: in 2.0-draft the last three names and watts were attached to the wrong positions",
-  "everything else, including J2, J7 to J11, J21 to J26, C14, C15, JP1, the lights and H1 to H7, is where it was",
+  "everything else, including J2, J7 to J11, J21 to J26, JP1, the lights and H1 to H7, is where it was",
   "the lights' three resistors moved 1.1 in x since 2.0-draft"
  ],
  "coordinates": {
@@ -441,16 +448,16 @@
    "what": "C14, C15",
    "areas_mm": [
     [
-     8.51,
-     0.36,
-     21.89,
-     11.45
+     9.01,
+     5.65,
+     22.39,
+     16.74
     ],
     [
-     8.51,
-     11.65,
-     21.89,
-     22.75
+     9.01,
+     16.95,
+     22.39,
+     28.05
     ]
    ],
    "mm": 10.5
@@ -498,6 +505,25 @@
    "mm": 3.92
   }
  ],
+ "kept_low_for_the_card": {
+  "why": "the card, seated, reaches over the front edge with two tabs and the ear of its bracket",
+  "areas_mm": [
+   [
+    0,
+    0,
+    15.5,
+    5.2
+   ],
+   [
+    29,
+    0,
+    40.5,
+    5.2
+   ]
+  ],
+  "max_height_mm": 2.8,
+  "what_is_there": "only the screw heads of H1 and H2"
+ },
  "lights_on_board_xy_mm": {
   "power, green, D6": [
    8.6,
@@ -536,6 +562,14 @@
    "xy_mm": [
     98.0,
     52.3
+   ]
+  },
+  {
+   "name": "input fuse F7 at 7 A",
+   "watts": 0.2,
+   "xy_mm": [
+    115.55,
+    40.9
    ]
   }
  ],

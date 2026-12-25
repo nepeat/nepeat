@@ -28,16 +28,16 @@ The rest: BF2 25G, six Noctua NF-A4x20 PWM at 5000 rpm
 
 Air and heat beside the fins
   24 W: total 6.3 CFM, fins 3.0 (2.4-3.5), board 1.03, slots over the cages 0.52; 2.8 leave by the grille
-        air leaving the fins 38 (35-41), over the board 28 (28-28)
+        air leaving the fins 38 (35-41), over the board 28 (28-29)
   42 W: total 6.3 CFM, fins 3.0 (2.4-3.5), board 1.03, slots over the cages 0.52; 2.8 leave by the grille
-        air leaving the fins 47 (43-52), over the board 28 (28-28)
+        air leaving the fins 47 (43-52), over the board 28 (28-29)
 
 Fans stopped, room 21 to 30 C, temperature in C
-  card at 99: lid 54 (49-60), floor 55 (50-61), gate edge at the foam 84 (80-88), air in the bay 39 (35-44); the case can shed 16 (14-19) W
-  card at 115: lid 60 (53-67), floor 61 (55-68), gate edge at the foam 97 (92-102), air in the bay 42 (37-47); the case can shed 20 (17-23) W
+  card at 99: lid 54 (49-60), floor 55 (50-61), gate edge at the foam 82 (77-86), air in the bay 39 (35-44); the case can shed 16 (14-19) W
+  card at 115: lid 60 (53-67), floor 61 (55-68), gate edge at the foam 94 (88-99), air in the bay 42 (37-47); the case can shed 20 (17-23) W
   card at 99, 1 mm solid pads: top of the rests 82 (78-85) with the tail at 89 (84-92), 91 (89-93) with the tail as hot as the chip
-  card at 99, 3 mm solid pads: top of the rests 74 (70-78) with the tail at 89 (84-92), 81 (78-84) with the tail as hot as the chip; lid pins 74 (69-78), bracket 85 (78-89)
+  card at 99, 3 mm solid pads: top of the rests 74 (70-78) with the tail at 89 (84-92), 81 (78-84) with the tail as hot as the chip; lid pins 62 (57-67), bracket 85 (78-89)
   card at 115, 1 mm solid pads: top of the rests 94 (89-98) with the tail at 102 (96-106), 106 (103-107) with the tail as hot as the chip
-  card at 115, 3 mm solid pads: top of the rests 84 (80-89) with the tail at 102 (96-106), 93 (89-96) with the tail as hot as the chip; lid pins 84 (78-89), bracket 98 (90-103)
+  card at 115, 3 mm solid pads: top of the rests 84 (80-89) with the tail at 102 (96-106), 93 (89-96) with the tail as hot as the chip; lid pins 70 (64-75), bracket 98 (90-103)
   24 W and no shutdown: 131 (118-148); stays below 99 in 0%, below 115 in 5%
   42 W and no shutdown: 208 (186-237); stays below 99 in 0%, below 115 in 0%

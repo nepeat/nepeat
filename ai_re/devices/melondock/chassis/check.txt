@@ -1,4 +1,4 @@
-board-interface.json 3.0, 2026-12-25
+board-interface.json 3.1, 2026-12-25
 
 == outside size, limits from spec.md A12 and A13
 ok    case 191.0 wide, 249.0 deep; the card's bracket tab reaches 7.4 further forward, the OCuLink cable's support 41
@@ -7,12 +7,12 @@ ok    41.0 high at the fans, 0.4 clear of the shelf
 
 == printing, limit 250 mm including brim
 ok    tray: 240.0 x 191.0 x 36.4 mm on the bed, 133 cm3
-ok    tray: one closed solid, walls 1.20 mm at the 1st percentile
+ok    tray: one closed solid, walls 1.30 mm at the 1st percentile
 ok    front_panel: 38.5 x 191.0 x 20.0 mm on the bed, 16 cm3
 ok    front_panel: one closed solid, walls 1.40 mm at the 1st percentile
 ok    rear_panel: 40.6 x 191.0 x 40.2 mm on the bed, 22 cm3
-ok    rear_panel: one closed solid, walls 1.24 mm at the 1st percentile
-ok    lid: 239.8 x 191.0 x 36.4 mm on the bed, 106 cm3
+ok    rear_panel: one closed solid, walls 1.21 mm at the 1st percentile
+ok    lid: 239.8 x 191.0 x 36.4 mm on the bed, 105 cm3
 ok    lid: one closed solid, walls 1.60 mm at the 1st percentile
 ok    fan_plate: 40.0 x 123.2 x 2.4 mm on the bed, 3 cm3
 ok    fan_plate: one closed solid, walls 0.85 mm at the 1st percentile
@@ -20,8 +20,8 @@ ok    socket_clamp: 12.0 x 30.5 x 4.0 mm on the bed, 1 cm3
 ok    socket_clamp: one closed solid, walls 0.90 mm at the 1st percentile
 ok    cable_support: 41.0 x 35.2 x 10.1 mm on the bed, 6 cm3
 ok    cable_support: one closed solid, walls 1.16 mm at the 1st percentile
-plastic: 287 cm3, 339 g of PC FR at full density
-ok    board from melondock-board.step: 620 bodies, outline as in board-interface.json, 2.80 below and 11.4 above
+plastic: 286 cm3, 338 g of PC FR at full density
+ok    board from melondock-board.step: 628 bodies, outline as in board-interface.json, 2.80 below and 11.4 above
 ok    8 screw holes are drilled in the real board and take a 3.0 pin
 
 == screws, nuts and inserts
@@ -34,15 +34,16 @@ ok    without the card: 108 bodies clear, screws and nuts included
 ok    fan leads and panel wires against everything else: 14 clear
 ok    fan leads and panel wires against each other: clear
 ok    every part of the real board: clear of 88 other bodies
-ok    BF2 25G as scaled from the photo: clear; pressed by 98 of the socket's contacts
+ok    BF2 25G as scaled from NVIDIA's drawing and the photo: clear; pressed by 98 of the socket's contacts
 ok    any one-slot card within the CEM limits: clear; pressed by 164 of the socket's contacts
 ok    the space chassis-interface.md gives the board: nothing else is in it
 
 == the card, with only its lid off
-ok    BF2 25G as scaled from the photo: slides 10 from the socket, then lifts out past the cables and fans
-ok    BF2 25G as scaled from the photo: the lid lowers over the seated card
+ok    BF2 25G as scaled from NVIDIA's drawing and the photo: slides 10 from the socket, then lifts out past the cables and fans
+ok    BF2 25G as scaled from NVIDIA's drawing and the photo: the lid lowers over the seated card
 ok    any one-slot card within the CEM limits: slides 10 from the socket, then lifts out past the cables and fans
 ok    any one-slot card within the CEM limits: the lid lowers over the seated card
+ok    BF2: its two lower tabs stay 2.6 from every part and screw head on our board, seated and while it slides; the bracket's ear 0.6, at H1's screw
 
 == service
 ok    inner fans: lift out with the lid off
@@ -59,18 +60,29 @@ ok    rear panel: goes on after the 12 V socket
 == cables
 ok    OCuLink: the largest housing SFF-8611 allows, 17.0 x 7.5 x 25 with its flex relief and a round 7 mm cable clears the front, the support and J1
 ok    OCuLink: with the ties cut, the plug pulls straight out of the closed case
-ok    OCuLink: a fingertip 17 wide and 13 thick, held at 45 degrees, gets to 0.7 from the front of the housing; its latch is released in the first 10
+ok    OCuLink: a fingertip 17 wide and 13 thick, held at 45 degrees, gets to 0.7 from the front of the housing
 ok    OCuLink: a common 16.9 x 7 x 20 one with a flat 13 x 5 cable clears the front, the support and J1
 ok    OCuLink: with the ties cut, the plug pulls straight out of the closed case
-ok    OCuLink: a fingertip 17 wide and 13 thick, held at 45 degrees, gets to 0.7 from the front of the housing; its latch is released in the first 10
+ok    OCuLink: a fingertip 17 wide and 13 thick, held at 45 degrees, gets to 0.7 from the front of the housing
 OCuLink: receptacle's face 6.0 behind the outside of the front panel, middle of the plug 2.2 above our board
 ok    fan leads: 120 to 170 mm as drawn, of their own 200
 ok    fan leads: tightest bend 5.0
 ok    button, light and sensor wires: up to 90 mm as drawn, 150 planned
-ok    12 V extension: 153 to 167 mm of wire between the connectors as drawn
+ok    12 V extension: 153 to 170 mm of wire between the connectors as drawn
+
+== foam: strips of 4.8 mm BF-1000 as squeezed in the closed case
+ok    over the heatsink: gap 3.00, squeezed by 38%, 8.7 N, backed over 94% and 100% of its faces
+ok    heatsink to the lid's side wall: gap 2.85, squeezed by 41%, 1.4 N, backed over 59% and 100% of its faces
+ok    heatsink to the wall beside our board: gap 2.85, squeezed by 41%, 1.2 N, backed over 97% and 68% of its faces
+ok    under the card: gap 3.60, squeezed by 25%, 7.0 N, backed over 100% and 98% of its faces
+ok    in the wall beside our board: gap 2.57, squeezed by 46%, 3.3 N, backed over 100% and 100% of its faces
+ok    lid pin 1: gap 2.40, squeezed by 50%, 0.6 N, backed over 100% and 100% of its faces
+ok    lid pin 2: gap 2.40, squeezed by 50%, 0.6 N, backed over 100% and 100% of its faces
+ok    together they lift the lid with 13 N, and press the card down with 10 N against 7 N from below
+the heatsink's height is known to about 1 mm: its strip is then squeezed by 17% to 58%
 
 == openings, mm2
-at the gate, x 130, foam in place: 80 of slots over the port cages, 318 between and under the heatsink's blocks, 18 of other gaps
+at the gate, x 130, foam in place: 80 of slots over the port cages, 325 between and under the heatsink's blocks, 8 of other gaps
 holes to our board, less the board's edge: 153
 plenum in front of the fins: 3211; beside the card's tail 3533
 front: over the bracket 543, grille 576, round the OCuLink plug 46, bracket's own vents 224, sum 1390

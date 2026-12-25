@@ -18,12 +18,15 @@ import trimesh
 from build123d import Axis, import_step
 
 from bought import (LEAD, LEAD_D, bf2, board_allowance, board_blocks, cable_ties, cbox, envelope, eps_lead, eps_socket, eps_wires, fan_blocks,
-                    fan_leads, foam, inserts, length, oculink_plug, panel_leads, panel_parts, plug_bodies, screws, sensor, tube)
-from chassis import GRILLE, PARTS, PORTS_Y, SIDE_SLOT, build, on_bed, plan
+                    fan_leads, foam, foam_strips, inserts, length, lower_edge, oculink_plug, panel_leads, panel_parts, plug_bodies, screws, sensor, tube)
+from chassis import GRILLE, PARTS, PORTS_Y, SIDE_SLOT, box, build, on_bed, plan
 from params import *
 
 BED, BRIM = 250.0, 5.0
 fails, lines = [], []
+# Rogers BISCO BF-1000: pressure in kPa when squeezed by that share of its thickness, read from the maker's curves,
+# https://www.stockwell.com/data-sheets/cfd-curves-silicone-foams.pdf
+SQUEEZE, KPA = [0, .10, .25, .40, .55], [0, 8.8, 17.9, 24.8, 42.5]
 
 
 def say(text=""):
@@ -186,7 +189,7 @@ def main():
         rest = {k: v for k, v in (fixed | leads).items() if k not in board and k not in tight and k != "J2 plug"}
         hits = [(k, v) for k, s in rest.items() if (v := sum(overlap(r, s) for r in real if boxes_meet(r, s))) > .5]
         report(not hits, "every part of the real board: " + (", ".join(f"{k} {v:.0f} mm3" for k, v in hits) or f"clear of {len(rest)} other bodies"))
-    cards = {"BF2 25G as scaled from the photo": bf2(), "any one-slot card within the CEM limits": envelope()}
+    cards = {"BF2 25G as scaled from NVIDIA's drawing and the photo": bf2(), "any one-slot card within the CEM limits": envelope()}
     cards = {k: whole(v) for k, v in cards.items()}
     for name, c in cards.items():
         hits = [(k, v) for k, s in fixed.items() if (v := overlap(c, s)) > .5]
@@ -212,9 +215,16 @@ def main():
         steps = [(0, v, 0) for v in np.arange(0, SLIDE + .1, 1)] + [(0, SLIDE, v) for v in np.arange(1, 45, 1.5)]
         moves(name, c, still, steps, f"slides {SLIDE:.0f} from the socket, then lifts out past the cables and fans")
         moves(name, b["lid"], still | leads | {"card": c}, up(.5, 45, 1.5), "the lid lowers over the seated card")
+    if real:
+        s = IFACE["socket"]["body_x_mm"]
+        parts_near = [r for r, e in zip(real, ends) if e[3] < bx(s[0]) and e[1] > -30 and e[5] > BOARD_TOP + .1] + metal["board"]
+        near_card = m3.Manifold.batch_boolean(parts_near, m3.OpType.Add)
+        *tabs, ear = (body(k) for k in lower_edge())
+        room = [min(k.translate((0.0, float(v), 0.0)).min_gap(near_card, 20.0) for k in q for v in np.arange(0, SLIDE + .1, 1)) for q in (tabs, [ear])]
+        report(room[0] >= 2 and room[1] >= .5, f"BF2: its two lower tabs stay {room[0]:.1f} from every part and screw head on our board, seated and while it slides; the bracket's ear {room[1]:.1f}, at H1's screw")
     say("\n== service")
     cassette = m3.Manifold.batch_boolean([b["fan_plate"], *row1.values(), *metal["fans_inner"]], m3.OpType.Add)
-    c = cards["BF2 25G as scaled from the photo"]
+    c = cards["BF2 25G as scaled from NVIDIA's drawing and the photo"]
     moves("inner fans", cassette, without("lid", "lid_to_rear", "fan_plate", "fans_inner", *row1) | {"card": c}, up(.5, 48), "lift out with the lid off")
     back = m3.Manifold.batch_boolean([b["rear_panel"], *row2.values(), *metal["fans_outer"]], m3.OpType.Add)
     moves("rear panel with the outer fans", back, without("rear_panel", "lid_to_rear", "fans_outer", *row2) | {"card": c}, [(v, 0, 0) for v in np.arange(.5, 60, 1.5)],
@@ -249,7 +259,7 @@ def main():
         x, y, z, f = PORT[0] - SEAT, PORT[1], PORT[2] - PLUG_LOW + PLUG[1] + .1, FINGER[2] - .1
         tip = body(plan([(f, z), (f, z + 5), (f - 7.5, z + 14), (f - 25, z + 31.5), (f - 25, z + 13), (f - 12, z)], -8.5, 8.5).rotate(Axis.X, 90).translate((0, y, 0)))
         hits = [k for k, v in (around | leads).items() if overlap(tip, v) > .1]
-        report(not hits, f"OCuLink: a fingertip 17 wide and 13 thick, held at 45 degrees, gets to {x - f:.1f} from the front of the housing; its latch is released in the first 10" + (f"; hits {hits}" if hits else ""))
+        report(not hits, f"OCuLink: a fingertip 17 wide and 13 thick, held at 45 degrees, gets to {x - f:.1f} from the front of the housing" + (f"; hits {hits}" if hits else ""))
     say(f"OCuLink: receptacle's face {PORT[0] - X0:.1f} behind the outside of the front panel, middle of the plug {PORT[2] - BOARD_TOP:.1f} above our board")
     n = {i: length(w) for i, w in fan_paths.items()}
     report(max(n.values()) <= LEAD - 15, f"fan leads: {min(n.values()):.0f} to {max(n.values()):.0f} mm as drawn, of their own {LEAD:.0f}")
@@ -259,6 +269,27 @@ def main():
     report(max(f) <= 150, f"button, light and sensor wires: up to {max(f):.0f} mm as drawn, 150 planned")
     n = [curve(w)[0] for w in wires]
     report(True, f"12 V extension: {min(n):.0f} to {max(n):.0f} mm of wire between the connectors as drawn")
+
+    say(f"\n== foam: strips of {FOAM_T} mm BF-1000 as squeezed in the closed case")
+    solid = {k: v for k, v in fixed.items() if " screw " not in k} | {"card": c}
+    everything = m3.Manifold.batch_boolean(list(solid.values()), m3.OpType.Add)
+    push = {}
+    for name, (b_, axis, between) in foam_strips().items():
+        lo, hi = np.array(b_[::2]), np.array(b_[1::2])
+        hits = [k for k, v in solid.items() if overlap(body(box(*b_)), v) > .5]
+        gap, touch = hi[axis] - lo[axis], []
+        for at in (lo[axis] - .25, hi[axis] + .15):              # what lies 0.2 behind each face
+            p, q = lo.copy(), hi.copy()
+            p[axis], q[axis] = at, at + .1
+            touch.append(1 - free(p, q, [everything]) / np.prod(np.delete(hi - lo, axis)))
+        squeeze = 1 - gap / FOAM_T
+        newton = np.interp(squeeze, SQUEEZE, KPA) * min(touch) * np.prod(np.delete(hi - lo, axis)) / 1000
+        push[between] = push.get(between, 0) + newton
+        report(not hits and .2 <= squeeze <= .55 and min(touch) >= .5,
+               f"{name}: gap {gap:.2f}, squeezed by {squeeze:.0%}, {newton:.1f} N, backed over {touch[0]:.0%} and {touch[1]:.0%} of its faces" + (f"; runs into {hits}" if hits else ""))
+    down, up_, lift = push["card and lid"], push["tray and card"], push["card and lid"] + push["tray and lid"]
+    report(lift <= 20 and down > up_, f"together they lift the lid with {lift:.0f} N, and press the card down with {down:.0f} N against {up_:.0f} N from below")
+    say("the heatsink's height is known to about 1 mm: its strip is then squeezed by " + " to ".join(f"{1 - (GATE_Z - SINK_TOP + d) / FOAM_T:.0%}" for d in (1, -1)))
 
     say("\n== openings, mm2")
     f = whole(foam())

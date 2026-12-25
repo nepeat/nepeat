@@ -22,9 +22,34 @@ def bracket(holes=()):
     return p
 
 
+# Scaled from the top and bottom views in NVIDIA's user guide, page 29, and compared with the photo: +/- 1 mm.
+# https://docs.nvidia.com/nvidia-bluefield-2-ethernet-dpu-user-guide.pdf
+TABS = [(0, 15.4), (33.0, 41.3)]                          # on the card's lower edge, down to y 4.5
+EARS = [(5.9, 13.0, 9.5), (96.6, 103.7, 100.2)]           # the bracket's ears under the card: y from, to, and of the screw
+RJ45_PINS = [(x, y) for x in (1.45, 4.2, 6.7) for y in (57.7, 72.6)]
+UNDER_TAIL = [(163.2, 164.9, 24.3, 28.1, .6), (164.0, 166.0, 38.7, 42.9, 1.2), (160.0, 163.9, 36.4, 43.7, 2.6),
+              (161.4, 165.6, 72.2, 76.9, 1.2), (163.9, 165.0, 78.9, 80.6, .6)]        # parts on the underside: x, y and height
+USB = (157.8, 165.0, 65.2, 69.9, 6.0)                     # upright USB header with its solder pads; the height is an estimate
+
+
 def pcb():
-    p = cbox(0, CARD_LEN, 13, 111.15, -CARD_T, 0) + cbox(45.2, 95.9, 0, 13.1, -CARD_T, 0)
-    return p - cbox(56.1, 57.9, -3, 8, -3, 2)
+    p = cbox(0, CARD_LEN, 12.7, 111.15, -CARD_T, 0) + cbox(44.8, 95.9, 0, 12.8, -CARD_T, 0)
+    p += [cbox(a, b, 4.5, 12.8, -CARD_T, 0) for a, b in TABS]
+    return p - cbox(56.1, 57.9, -3, 8, -3, 2) - rod("z", (CARD_X0 + 37.2, 8.2 + CARD_DY, CARD_LOW - 1), 3.0, 9)
+
+
+def lower_edge():
+    """The two tabs and the ear that reach over the front edge of our board."""
+    return [cbox(a, b, 4.5, 12.8, -CARD_T, 0) for a, b in TABS] + [cbox(-.5, 13.4, *EARS[0][:2], BRACKET_Z[0] - CARD_HIGH, -CARD_T)]
+
+
+def underside():
+    """What hangs below the card near its edges. The ears may be as thick as the bracket is deep there, and their
+    screws reach the 2.67 the CEM allows."""
+    ears = [cbox(-.5, 13.4, a, b, -CARD_T - (CARD_LOW - BRACKET_Z[0]), -CARD_T) + rod("z", (CARD_X0 + 8.2, y + CARD_DY, CARD_LOW - BACK + .02), 3, BACK - .1)
+            for a, b, y in EARS]
+    pins = [rod("z", (CARD_X0 + x, y + CARD_DY, CARD_LOW - 1.9), 1.6, 1.9) for x, y in RJ45_PINS]
+    return Compound([s for p in (*ears, *pins, *(cbox(*q, -CARD_T - h, -CARD_T) for *q, h in UNDER_TAIL)) for s in p.solids()])
 
 
 SINK = [(43, 132, 56, 111), (62, 132, 46, 56.1), (62, 132, 13.5, 40)]      # x and y of its blocks
@@ -71,7 +96,10 @@ def bf2(detail=False):
                               (8, 86, 12, 12), (24, 100, 14, 9), (152, 63, 7, 7), (48, 28, 7, 7), (49, 38, 6, 8))])
     out["caps"] = Compound([cbox(143 + 4 * i, 145.4 + 4 * i, y, y + 4.5, .1, 2.6) for i in range(3) for y in (24, 35, 46, 57, 84)])
     out["battery"] = rod("z", (CARD_X0 + 150.2, 100.2 + CARD_DY, CARD_HIGH + .1), 12.5, 5.9)
-    out["nc-si"] = cbox(158.4, 166.6, 81.4, 96.6, .1, 6)
+    out["nc-si"] = cbox(158.4, 166.6, 81.4, 99.6, .1, 6)
+    out["usb"] = cbox(*USB[:4], .05, .6) + cbox(USB[0], USB[1], 66.5, 69.8, .1, USB[4])
+    out["tab screws"] = Compound([rod("z", (CARD_X0 + 8.2, y + CARD_DY, CARD_HIGH), 5.6, 2.2) for *_, y in EARS])
+    out["under"] = underside()
     out["label"] = cbox(133.5, 148, 93, 109.5, .05, .3)
     return out
 
@@ -146,7 +174,7 @@ def board_blocks():
 
 # What chassis-interface.md allows the board: x0, x1, y0, y1 and the height, plugs included.
 GENERAL = 25.0
-LIMITS = [(75, 118, 23, 44, 6.0), (0, 7, 0, 24, 20.0), (0, 16, 14, 25, 18.5), (0, 20, 56, 80, 8.0), (0, 1, 56, 76, 6.5), (0, 12, 33, 51, 4.0)]
+LIMITS = [(0, 15.5, 0, 5.2, 2.8), (29, 40.5, 0, 5.2, 2.8), (75, 118, 23, 44, 6.0), (0, 7, 0, 24, 20.0), (0, 16, 14, 25, 18.5), (0, 20, 56, 80, 8.0), (0, 1, 56, 76, 6.5), (0, 12, 33, 51, 4.0)]
 
 
 def board_allowance():
@@ -219,16 +247,24 @@ def arc(x, y, r, a0, a1, z0, z1, n=600):
     return np.stack([x + r * np.cos(a), y + r * np.sin(a), np.linspace(z0, z1, n)], 1)
 
 
+def foam_strips():
+    """Every strip of the 4.8 foam as it sits when squeezed: x, y and z, the axis it is squeezed along, and what it pushes
+    apart. The assembly notes give the sizes to cut."""
+    out = {"over the heatsink": ((*GATE_X, *SINK_Y, SINK_TOP, GATE_Z), 2, "card and lid"),
+           "heatsink to the lid's side wall": ((*GATE_X, CARD_Y1, LID_WALL + POCKET, RIB_Z, GATE_Z), 1, "sideways"),
+           "heatsink to the wall beside our board": ((*GATE_X, SIDE_Y[1], SINK_Y[0], CARD_HIGH, GATE_Z), 1, "sideways"),
+           "under the card": ((*GATE_X, SIDE_Y[1], CARD_Y1, RIB_Z, CARD_LOW), 2, "tray and card"),
+           "in the wall beside our board": ((GATE_X[0], 170.8, *SIDE_Y, *LOW_WALL), 2, "tray and lid")}
+    return out | {f"lid pin {i + 1}": ((PIN_X[0], TAIL, y - PIN_W / 2, y + PIN_W / 2, CARD_HIGH, CARD_HIGH + PIN_GAP), 2, "card and lid") for i, y in enumerate(PIN_Y)}
+
+
+def pads():
+    """Solid silicone on the rests under the card's tail."""
+    return [box(x, TAIL, *y, CARD_LOW - PAD, CARD_LOW) for x, *y in RESTS]
+
+
 def foam():
-    """Silicone foam and pads, as they sit when compressed. The assembly notes give the strips to cut."""
-    (g0, g1), (w0, w1), roof = GATE_X, SIDE_Y, SINK_TOP + 2.3
-    jamb = BOARD_TOP + 9.45
-    out = [box(g0, g1, SINK_Y[0], SINK_Y[1], SINK_TOP, roof), box(g0, g1, SINK_Y[1], 105.5, CARD_HIGH, roof),
-           box(g0, g1, w1, SINK_Y[0], CARD_HIGH, roof), box(g0, 134.2, w0, w1, jamb, jamb + .5),
-           box(g0, g1, .5, 105.2, CARD_LOW - 4.0, CARD_LOW), box(g0, g1, CARD_Y1, 105.2, 9, CARD_HIGH),
-           box(133.1, 171, w0, w1, CARD_LOW - .4, CARD_HIGH + .6)]
-    out += [box(164.6, TAIL, y, y + 12, CARD_LOW - PAD, CARD_LOW) for y in (12, 47, 88)]
-    return Compound(out + [box(163.6, 168.4, y - 2.4, y + 2.4, CARD_HIGH, CARD_HIGH + 1.6) for y in (18, 62)])
+    return Compound([box(*b) for b, *_ in foam_strips().values()] + pads())
 
 
 def plug_bodies():
@@ -354,18 +390,21 @@ def panel_leads():
 
 
 def eps_wires():
-    """The extension's eight wires: forward from J2, one turn up, and back to the panel."""
+    """The extension's eight wires, pin for pin: forward from J2, one turn up, and back to the panel. The turn leaves the
+    rows upside down, so the bundle also makes half a twist on its way. Odd ones carry 12 V: the upper row, at the latch."""
     out = []
-    x0, z0 = bx(J2_PLUG[0]), BOARD_TOP + 5.7
+    x0, z0, c, r = bx(J2_PLUG[0]), BOARD_TOP + 5.7, 104.0, 8.6
+    x = np.linspace(c + 4, EPS_X0, 300)
+    t = np.clip((x - TWIST[0]) / (TWIST[1] - TWIST[0]), 0, 1)
+    turn = np.pi * t * t * (3 - 2 * t)
+    pitch = np.interp(x, [c + 6, c + 24, EPS_X0 - 14, EPS_X0 - 2], [1, .58, .58, 1])         # drawn together between the connectors
+    middle = np.interp(x, [c + 8, 212.0], [z0 + 2 * r, EPS_Z])
     for i in range(4):
         for j in range(2):
-            y, dz = EPS_Y - 6.3 + 4.2 * i, -2.1 + 4.2 * j
-            r = 8.6 - dz
-            c, h = 104.0, z0 + 8.6
-            turn = arc(c, 0, r, -90, -270, 0, 0)
-            p = [np.array([[x0, y, z0 + dz]])] + [np.stack([turn[:, 0], np.full(len(turn), y), h + turn[:, 1]], 1)]
-            zt = h + 8.6 - dz
-            p += [np.array([[112.0, y, zt], [212.0, y, EPS_Z - dz], [EPS_X0, y, EPS_Z - dz]])]
+            a, b = -6.3 + 4.2 * i, -2.1 + 4.2 * j                                            # place in J2's plug
+            loop = arc(c, 0, r - b, -90, -270, 0, 0)
+            p = [np.array([[x0, EPS_Y + a, z0 + b]]), np.stack([loop[:, 0], np.full(len(loop), EPS_Y + a), z0 + r + loop[:, 1]], 1)]
+            p += [np.stack([x, EPS_Y + pitch * (a * np.cos(turn) + b * np.sin(turn)), middle + pitch * (a * np.sin(turn) - b * np.cos(turn))], 1)]
             out.append(smooth(np.vstack(p)))
     return out
 

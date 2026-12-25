@@ -3,6 +3,7 @@
 # requires-python = ">=3.12,<3.14"
 # dependencies = ["build123d==0.15.0", "trimesh==5.*", "manifold3d==3.*", "numpy==2.*"]
 # ///
+import math
 import shutil
 import zipfile
 
@@ -110,11 +111,11 @@ def tray():
     solid += [box(x - 4.5, x + 4.5, max(y - 3.6, WALL_Y - 0.1) if y > -50 else WALL_Y - 0.1, min(y + 5.4, DUCT_Y[0] + 0.1), FEET, WALL_TOP) for x, y in POSTS]
     solid += [low_block(TRAY_X1 - 8.5, TRAY_X1, WALL_Y - 0.1, REAR_Y[2] + 4.6)]
     # Bracket: a sill under its edge, a low lip behind it, and a pocket for its tongue.
-    solid += [box(0, 3.2, 0.3, 97.5, FEET, BRACKET_Z[0] - 0.15), box(1.15, 3.2, 0.3, 97.5, FEET, CARD_LOW - 0.4)]
+    solid += [box(0, 3.2, 0.3, 97.5, FEET, BRACKET_Z[0] - 0.15), *(box(1.15, 3.2, *y, FEET, CARD_LOW - 0.4) for y in LIP)]
     solid += [box(0, 3.3, -24.6, -23.0, FEET, 26), box(1.15, 3.3, -24.6, -13.2, FEET, 26)]
     # Foam seat below the heatsink's tail end, wall to the board, rests under the tail.
-    solid += [box(*GATE_X, 0.5, 105.2, FEET, CARD_LOW - 4.0), box(GATE_X[0], 171.2, *SIDE_Y, FEET, CARD_LOW - 0.4)]
-    solid += [box(164.6, 171.0, y, y + 12, FEET, CARD_LOW - PAD) for y in (12, 47, 88)]
+    solid += [box(*GATE_X, 0.5, 105.2, FEET, RIB_Z), box(GATE_X[0], 171.2, *SIDE_Y, FEET, LOW_WALL[0])]
+    solid += [box(x, 171.0, *y, FEET, CARD_LOW - PAD) for x, *y in RESTS]
     # Walls around the fans. The slanted piece passes the board's corner.
     solid += [plan([(171.0, SIDE_Y[0]), (172.5, SIDE_Y[0]), (178.0, DUCT_Y[0]), (182, DUCT_Y[0]), (182, DUCT_Y[1]), (179.6, DUCT_Y[1]),
                     (174.6, SIDE_Y[1]), (171.0, SIDE_Y[1])], FEET, WALL_TOP)]
@@ -183,6 +184,25 @@ def front_panel():
     return p - cut - slots(*GRILLE, X0 - 1, 4, w=7.0, web=1.4) - slots(*SIDE_SLOT, X0 - 1, 4, w=4.0, r=1.6)
 
 
+# Letters as strokes on a grid 2 wide and 4 high, so that the print files need no font.
+STROKES = {"E": ["22 02 00 20", "04 24", "02 04"], "P": ["00 04 24 22 02"], "S": ["00 20 22 02 04 24"], "C": ["20 00 04 24"], "U": ["04 00 20 24"],
+           "1": ["03 14 10"], "2": ["04 24 22 02 00 20"], "V": ["04 10 24"], "O": ["00 04 24 20 00"], "N": ["00 04 20 24"], "L": ["04 00 20"],
+           "Y": ["04 12 24", "12 10"]}
+
+
+def engraved(text, y, z, high=5.0, wide=2.6, pitch=4.3, line=0.9, deep=0.6):
+    """Text cut into the outside of the rear panel. y and z are its lower left corner, seen from outside."""
+    out = []
+    for i, c in enumerate(text):
+        for s in STROKES.get(c, []):
+            pts = [(y + i * pitch + int(a) * wide / 2, z + int(b) * high / 4) for a, b in s.split()]
+            out += [rod("-x", (X1 + 1, *p), line, 1 + deep) for p in pts]
+            for (a, b), (c_, d) in zip(pts, pts[1:]):
+                long = math.hypot(c_ - a, d - b)
+                out.append(Pos(X1 - deep, a, b) * Rot(math.degrees(math.atan2(d - b, c_ - a)), 0, 0) * box(0, 1 + deep, 0, long, -line / 2, line / 2))
+    return out
+
+
 def rear_panel():
     """Closes the back and carries the outer fans."""
     p = box(TRAY_X1 + 0.1, X1, Y0, DUCT_Y[1], FEET, TOP)
@@ -194,6 +214,7 @@ def rear_panel():
     cut = [box(230, 250, EPS_Y - 9.4, EPS_Y + 9.4, z0 - 0.3, z1 + 0.4), box(230, 250, EPS_Y - 5, EPS_Y + 5, z1, z1 + 5.5)]
     cut += [sunk("-x", (X1, y, SCREW_Z), 9) for y in REAR_Y]
     cut += [sunk("-y", (FLANGE_X, Y1, z), 9) for z in FLANGE_Z]
+    cut += engraved("EPS CPU", -78.0, 25.0) + engraved("12V ONLY", -80.0, 17.0)
     h = FAN_HOLES / 2
     for y in FAN_Y:
         cut += [guard(y)] + [sunk("-x", (X1, y + a * h, FAN_Z + b * h), 9) for a in (-1, 1) for b in (-1, 1)]
@@ -223,21 +244,20 @@ def fan_plate():
 def lid():
     """Lid over the card and the board. Its side wall, gate and pins hold the card and close the air path."""
     p = box(FIT, RIM_X - FIT, Y0, Y1, LID, TOP)
-    p += box(FIT, 174.8, 105.5, Y1, FLOOR + 0.1, LID + 0.1)
+    p += box(FIT, 174.8, LID_WALL, Y1, FLOOR + 0.1, LID + 0.1)
     # Front: a vented bar over the bracket, and the corner that holds the bracket's tab.
     p += box(X0, 0, PORTS_Y[0] + FIT, PORTS_Y[1] - FIT, BRACKET_Z[1] - 0.7, TOP) + box(-1, FIT + 0.1, PORTS_Y[0] + FIT, PORTS_Y[1] - FIT, LID, TOP)
     p += box(X0, FIT + 0.1, BRACKET_Y[1] + 1.1, Y1, BRACKET_Z[0], TOP)
     # Gate over the heatsink's roof, and the upper half of the wall beside it.
-    roof = SINK_TOP + 2.3
-    p += box(*GATE_X, SIDE_Y[1] - 0.1, 105.6, roof, LID + 0.1)
-    p += box(134.2, 170.8, *SIDE_Y, CARD_HIGH + 0.6, LID + 0.1) + box(GATE_X[0], 134.3, *SIDE_Y, BOARD_TOP + 9.45 + 0.5, LID + 0.1)
-    p += [box(163.6, 168.4, y - 2.4, y + 2.4, CARD_HIGH + 1.6, LID + 0.1) for y in (18, 62)]
+    p += box(*GATE_X, SIDE_Y[1] - 0.1, LID_WALL + 0.1, GATE_Z, LID + 0.1) + box(GATE_X[0], 170.8, *SIDE_Y, LOW_WALL[1], LID + 0.1)
+    p += [box(*PIN_X, y - PIN_W / 2, y + PIN_W / 2, CARD_HIGH + PIN_GAP, LID + 0.1) for y in PIN_Y]
     p += box(FLANGE_X - 4.2, FLANGE_X + 4.2, 98, 105.2, 30.2, LID + 0.1)                 # between the ends of the fan screws
     p += box(24, 218, WALL_Y + 0.2, WALL_Y + 2.2, LID - 4.5, LID + 0.1)                  # stiffens the free edge and keeps it in line with the tray's wall
     cut = [box(PLATE_X[0] - 0.15, ROW1[1] + 0.3, *STRIP_Y, 0, 60), box(ROW2[0] - 0.3, 260, STRIP_Y[0], Y1 + 1, 0, 60)]
     cut += [sunk("-z", (x, y, TOP), 9) for x, y in LUGS + POSTS]
     cut += [sunk("-y", (x, Y1, SIDE_Z), 9) for x in SIDE_X] + [rod("-y", (FLANGE_X, 105.3, FLANGE_Z[1]), INSERT, DEPTH)]
     cut += [box(GATE_X[0] - 1, GATE_X[1] + 1, *j) for j in JETS]
+    cut += [box(GATE_X[0] - 0.2, GATE_X[1] + 0.2, LID_WALL - 0.1, LID_WALL + POCKET, RIB_Z, GATE_Z)]       # holds the strip beside the heatsink
     cut += slots(PORTS_Y[0] + 2.5, PORTS_Y[1] - 2.5, BRACKET_Z[1] + 0.4, LID - 0.3, X0 - 1, 1, w=7.8, web=1.6, r=1.0)
     return p - cut - fan_screw_room()
 

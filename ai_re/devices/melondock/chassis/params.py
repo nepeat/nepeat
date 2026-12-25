@@ -61,9 +61,11 @@ BRACKET_Z = (CARD_C - 2.8, CARD_C + 15.6)
 BRACKET_Y = (-14.65, 98.35)                  # main plate; tab at the high end, tongue below the low end
 TONGUE_Y, TONGUE_Z = -22.65, (CARD_C + 1.5, CARD_C + 11.5)
 TAB_X = -11.4
-SINK_X = (44.4, 133.4)
-SINK_Y = (7.0, 102.0)
+SINK_Y = (5.85, 103.35)
 SINK_TOP = CARD_HIGH + 14.5                  # from one photo, +/- 1 or more
+RESTS = [(165.6, 5.6, 15.8), (164.6, 47.0, 59.0), (164.6, 88.0, 100.0)]        # under the card's tail, on bare card: X from, Y
+PIN_X, PIN_Y, PIN_W = (165.9, 170.7), (10.7, 53.5), 4.8                       # the lid's pins, on bare card above two of the rests
+LIP = [(16.0, 48.6), (76.3, 88.4)]           # behind the bracket's lower edge; clear of its two ears and the RJ45's pins while the card slides
 
 # Fans: two rows of three. Each row is screwed to a plate and leaves the case with it.
 FAN, FAN_T, FAN_PAD, FAN_BORE, FAN_HOLES = 40.0, 20.0, 1.0, 38.0, 32.0     # Noctua NF-A4x20; silicone pads on both faces
@@ -77,9 +79,15 @@ STRIP_Y = (FAN_Y[0] - FAN / 2 - 0.3, FAN_Y[2] + FAN / 2 + 0.3)
 STRIP_Z = (0.4, 41.0)                        # 41 is allowed over the fans only
 DUCT_Y = (-18.0, -16.0)                      # wall between the fans and the board bay
 
-# Gate at the heatsink's tail end; 'foam' fills what is left.
+# Gate at the heatsink's tail end. Strips of one silicone foam, 4.8 (3/16 in) thick, fill what is left.
 GATE_X = (128.0, 132.0)
 SIDE_Y = (0.6, 3.0)                          # wall between plenum and board
+FOAM_T = 4.8
+GATE_Z = SINK_TOP + 3.0                      # lower edge of the lid's gate
+RIB_Z = CARD_LOW - 3.6                       # top of the tray's rib under the card
+LOW_WALL = (CARD_LOW - 0.4, CARD_HIGH + 0.6)                 # gap between the tray's and the lid's half of that wall
+LID_WALL, POCKET = 105.5, 0.85               # inside of the lid's side wall, and the pocket for its strip
+PIN_GAP = 2.4
 BLEED = [(139.0, 152.0, 3.4, 10.9), (156.0, 169.0, 3.4, 10.9)]        # holes in that wall for our board, X and Z
 JETS = [(14.0, 24.0, 33.2, 37.2), (28.0, 38.0, 33.2, 37.2)]   # over the port cages, Y and Z
 
@@ -93,8 +101,8 @@ RECESS = (16.5, 1.5)                         # pocket around the reset button: d
 
 SENSOR = (12.8, -19.2, 33.0)                 # tie point under the front panel's lug, in the warm air on its way out
 
-# OCuLink plug. SFF-8611 allows a housing of 17.0 x 7.5 x 25, reaching at most 2.6 below the middle of the shell,
-# a flex relief 7.75 long behind it, and a release for the latch in the first 10 of the housing.
+# OCuLink plug. SFF-8611, table 5-5: an external cable's housing is 17.0 x 7.5 x 25 at most and reaches at most 2.6 below
+# the middle of the shell, with a flex relief 7.75 long behind it. The table sets no limit for the latch's press tab.
 PLUG, PLUG_LOW, RELIEF = (17.0, 7.5, 25.0), 2.6, 7.75
 SEAT = 1.8                                   # seated housing in front of the receptacle's face: 5.95 of snout, 4.15 deep
 PORT_HOLE = (18.6, PORT[2] - 3.2, PORT[2] + 6.2)       # opening for the housing: width, and Z
@@ -107,6 +115,7 @@ LUG_T = 2.5                                  # front panel's lugs on our board
 
 # 12 V: the free end of a short EPS extension, Molex 39-01-2081 or alike, 18.0 x 9.6 x 23.9.
 EPS_Y, EPS_Z, EPS = -33.5, 18.8, (23.9, 18.0, 9.6)
+TWIST = (142.0, 208.0)                       # X where the lead's half twist begins and ends
 
 # M3 heat-set inserts, 4.0 mm hole: the common 5.7 mm long one, and the 4 mm short one.
 M3_HOLE, INSERT, DEPTH, SHORT = 3.4, 4.0, 6.5, 5.2
