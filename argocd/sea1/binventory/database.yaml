@@ -1,0 +1,37 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: binventory-db
+  annotations:
+    # Deleting the Cluster deletes its volumes.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  imageCatalogRef:
+    apiGroup: postgresql.cnpg.io
+    kind: ClusterImageCatalog
+    name: postgresql-standard-trixie
+    major: 18
+  instances: 2
+  primaryUpdateStrategy: unsupervised
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: generalprogramming.org/no-database
+                operator: DoesNotExist
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  storage:
+    storageClass: ceph-rbd-xfs
+    size: 16Gi
+  bootstrap:
+    initdb:
+      database: binventory
+      owner: binventory
