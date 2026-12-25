@@ -1,12 +1,24 @@
 import { join, resolve } from 'node:path';
 import type { BucketSettings } from './s3.js';
 
-export interface SignInSettings {
-  publicUrl: string;
+export interface Provider {
+  id: string;
+  name: string;
   issuer: string;
+  key: string;
   clientId: string;
   clientSecret: string;
-  allowedEmails: ReadonlySet<string>;
+  callback: string;
+}
+
+export interface SignInSettings {
+  publicUrl: string;
+  providers: readonly Provider[];
+}
+
+export interface FirstUser {
+  name: string;
+  emails: string[];
 }
 
 type Environment = Record<string, string | undefined>;
@@ -18,6 +30,12 @@ function isPrivate(address: string): boolean {
   const url = new URL(address);
   return url.protocol === 'https:' || isLoopback(url);
 }
+
+const list = (text: string | undefined) =>
+  (text ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
 
 export function readSignInSettings(env: Environment): { settings: SignInSettings } | { problems: string[] } {
   const problems: string[] = [];
@@ -31,23 +49,39 @@ export function readSignInSettings(env: Environment): { settings: SignInSettings
     if (value && !isPrivate(value)) problems.push(`${name} must be an https address`);
     return value;
   };
-
-  const settings: SignInSettings = {
-    publicUrl: readUrl('PUBLIC_URL').replace(/\/+$/, ''),
-    issuer: readUrl('OIDC_ISSUER'),
-    clientId: read('OIDC_CLIENT_ID'),
-    clientSecret: read('OIDC_CLIENT_SECRET'),
-    allowedEmails: new Set(
-      read('ALLOWED_EMAILS')
-        .split(',')
-        .map((email) => email.trim().toLowerCase())
-        .filter(Boolean),
-    ),
+  const readProvider = (id: string, prefix: string, callback: string): Provider => {
+    const issuer = readUrl(`${prefix}ISSUER`);
+    const host = URL.canParse(issuer) ? new URL(issuer).host : issuer;
+    return {
+      id,
+      name: env[`${prefix}NAME`]?.trim() || (host === 'accounts.google.com' ? 'Google' : host),
+      issuer,
+      key: issuer.replace(/\/+$/, ''),
+      clientId: read(`${prefix}CLIENT_ID`),
+      clientSecret: read(`${prefix}CLIENT_SECRET`),
+      callback,
+    };
   };
-  if (settings.allowedEmails.size === 0 && env['ALLOWED_EMAILS']?.trim()) {
-    problems.push('ALLOWED_EMAILS does not name anyone');
+
+  const publicUrl = readUrl('PUBLIC_URL').replace(/\/+$/, '');
+  const providers = [readProvider('main', 'OIDC_', '/auth/callback')];
+  for (const id of list(env['OIDC_PROVIDERS'])) {
+    if (!/^[a-z][a-z0-9]*$/.test(id) || providers.some((provider) => provider.id === id)) {
+      problems.push(`OIDC_PROVIDERS cannot contain ${id}`);
+      continue;
+    }
+    providers.push(readProvider(id, `OIDC_${id.toUpperCase()}_`, `/auth/callback/${id}`));
   }
-  return problems.length > 0 ? { problems } : { settings };
+  if (new Set(providers.map((provider) => provider.key)).size < providers.length) {
+    problems.push('Two sign-in services have the same issuer');
+  }
+  return problems.length > 0 ? { problems } : { settings: { publicUrl, providers } };
+}
+
+export function readFirstUser(env: Environment): FirstUser | null {
+  const name = env['FIRST_USER']?.trim() ?? '';
+  const emails = list(env['FIRST_USER_EMAILS']).filter((email) => email.includes('@'));
+  return name && emails.length > 0 ? { name, emails } : null;
 }
 
 export interface StorageSettings {

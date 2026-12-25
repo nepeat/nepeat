@@ -1,3 +1,36 @@
+CREATE TABLE users (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE logins (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL REFERENCES users(id),
+  issuer       TEXT NOT NULL,
+  subject      TEXT NOT NULL,
+  email        TEXT NOT NULL,
+  created_at   INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL,
+  UNIQUE (issuer, subject)
+);
+CREATE INDEX idx_logins_user ON logins(user_id);
+
+CREATE TABLE approvals (
+  issuer     TEXT NOT NULL,
+  email      TEXT NOT NULL,
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (issuer, email)
+);
+
+CREATE TABLE sessions (
+  token_hash   TEXT PRIMARY KEY NOT NULL,
+  login_id     INTEGER NOT NULL REFERENCES logins(id) ON DELETE CASCADE,
+  signed_in_at INTEGER NOT NULL,
+  expires_at   INTEGER NOT NULL
+);
+
 CREATE TABLE things (
   code             TEXT PRIMARY KEY NOT NULL,
   type             TEXT NOT NULL CHECK (type IN ('location', 'bin', 'asset', 'consumable')),
@@ -47,7 +80,7 @@ CREATE INDEX idx_files_thing ON files(thing);
 CREATE TABLE events (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   at         INTEGER NOT NULL,
-  actor      TEXT NOT NULL,
+  actor      INTEGER NOT NULL REFERENCES users(id),
   type       TEXT NOT NULL,
   thing      TEXT NOT NULL REFERENCES things(code),
   from_place TEXT REFERENCES things(code),
@@ -57,12 +90,6 @@ CREATE TABLE events (
 CREATE INDEX idx_events_thing ON events(thing);
 CREATE INDEX idx_events_from ON events(from_place);
 CREATE INDEX idx_events_to ON events(to_place);
-
-CREATE TABLE sessions (
-  token_hash TEXT PRIMARY KEY NOT NULL,
-  email      TEXT NOT NULL,
-  expires_at INTEGER NOT NULL
-);
 
 CREATE TABLE backups (
   at INTEGER NOT NULL

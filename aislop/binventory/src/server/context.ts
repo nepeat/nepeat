@@ -3,13 +3,14 @@ import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { z } from 'zod';
 import { normalizeCode } from '../shared/codes.js';
+import type { ActiveSession } from './sessions.js';
 import type { Database } from './storage.js';
 
-export type AppEnv = { Variables: { email: string } };
+export type AppEnv = { Variables: { session: ActiveSession } };
 
 export interface Actor {
   db: Database;
-  email: string;
+  userId: number;
   now: number;
 }
 

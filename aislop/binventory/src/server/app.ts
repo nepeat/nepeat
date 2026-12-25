@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import type { CustomFetch } from 'openid-client';
-import type { Overview, Session, ThingDetail } from '../shared/types.js';
+import type { Overview, OwnAccount, Session, ThingDetail } from '../shared/types.js';
 import {
   countInput,
   liquidateInput,
@@ -22,7 +22,8 @@ import { listHistory } from './history.js';
 import type { Metrics } from './metrics.js';
 import { scan, search } from './search.js';
 import type { SignInSettings } from './settings.js';
-import { readSession, signInRoutes } from './sign-in.js';
+import { readSession } from './sessions.js';
+import { signInRoutes } from './sign-in.js';
 import type { Database, FileStore } from './storage.js';
 import {
   countLists,
@@ -39,6 +40,7 @@ import {
   restockThing,
   updateThing,
 } from './things.js';
+import { describeAccount, removeLogin } from './users.js';
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -114,13 +116,14 @@ export function createApp({ db, metrics, site, signIn, signInFetch, ...options }
     return app;
   }
 
+  const { providers, publicUrl } = signIn;
   app.use(requireOwnRequests);
   app.route('/auth', signInRoutes({ db, settings: signIn, onFailure: metrics.signInFailed, fetch: signInFetch }));
 
   app.use(async (c, next) => {
-    const email = readSession(c, db, signIn);
-    if (email) {
-      c.set('email', email);
+    const session = readSession(c, db, providers);
+    if (session) {
+      c.set('session', session);
       return next();
     }
     if (!isPage(c)) throw fail(401, 'You are not signed in');
@@ -132,9 +135,24 @@ export function createApp({ db, metrics, site, signIn, signInFetch, ...options }
   const limitJson = bodyLimit({ maxSize: MAX_JSON_BYTES });
   app.use('/api/*', (c, next) => (isUpload(c) ? next() : limitJson(c, next)));
 
-  const actor = (c: Context<AppEnv>): Actor => ({ db, email: c.get('email'), now: Date.now() });
+  const actor = (c: Context<AppEnv>): Actor => ({
+    db,
+    userId: c.get('session').userId,
+    now: Date.now(),
+  });
 
-  app.get('/api/session', (c) => c.json<Session>({ email: c.get('email'), publicUrl: signIn.publicUrl }));
+  app.get('/api/session', (c) => c.json<Session>({ name: c.get('session').userName, publicUrl }));
+  app.get('/api/account', (c) => {
+    const { userId, loginId } = c.get('session');
+    return c.json<OwnAccount>({
+      ...describeAccount(db, userId, providers),
+      currentLogin: loginId,
+    });
+  });
+  app.delete('/api/logins/:id', (c) => {
+    removeLogin(db, Number(c.req.param('id')), { userId: c.get('session').userId, providers });
+    return c.body(null, 204);
+  });
   app.get('/api/overview', (c) => c.json<Overview>({ places: listPlaces(db), lists: countLists(db) }));
   app.get('/api/search', (c) => c.json(search(db, c.req.query('q') ?? '')));
   app.get('/api/scan', (c) => c.json(scan(db, c.req.query('code') ?? '')));

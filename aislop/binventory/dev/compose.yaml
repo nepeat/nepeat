@@ -5,6 +5,9 @@ x-sign-in: &sign-in
   OIDC_ISSUER: ${OIDC_ISSUER:-http://127.0.0.1:8792/test-idp}
   OIDC_CLIENT_ID: binventory
   OIDC_CLIENT_SECRET: preview-only
+  OIDC_NAME: Test sign-in
+  FIRST_USER: demo
+  FIRST_USER_EMAILS: demo@example.com
 
 x-bucket: &bucket
   AWS_ACCESS_KEY_ID: preview-key
@@ -36,6 +39,7 @@ services:
   seed:
     image: node:24-alpine
     working_dir: /app
+    environment: *sign-in
     command: ["node_modules/.bin/tsx", "dev/seed-directory.ts", "/data"]
     volumes: ["..:/app:ro", "data:/data"]
     user: "1000:1000"
@@ -68,7 +72,6 @@ services:
       HOST: 127.0.0.1
       PORT: "8791"
       METRICS_PORT: "9791"
-      ALLOWED_EMAILS: demo@example.com
       BUCKET_HOST: 127.0.0.1
       BUCKET_PORT: "17070"
       BUCKET_NAME: binventory

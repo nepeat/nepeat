@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seed } from '../dev/seed.js';
 import { openSqlite } from '../src/server/sqlite.js';
 import { listPlaces } from '../src/server/things.js';
+import { createFirstUser } from '../src/server/users.js';
 import { offeredTypes } from '../src/shared/tree.js';
 import type { Thing } from '../src/shared/types.js';
-import { names, startApp, type TestApp } from './helpers.js';
+import { EMAIL, MAIN, names, startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
 let basement: Thing;
@@ -246,6 +247,7 @@ describe('vehicles', () => {
   it('keeps the car in the fake data flat', () => {
     const directory = mkdtempSync(join(tmpdir(), 'binventory-seed-'));
     const db = openSqlite(join(directory, 'binventory.db'), 'migrations');
+    createFirstUser(db, { name: 'demo', emails: [EMAIL] }, MAIN.key);
     seed(db);
     const places = listPlaces(db);
     const car = places.find((place) => place.name === 'Car')!;

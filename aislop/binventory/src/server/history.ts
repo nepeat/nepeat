@@ -10,11 +10,11 @@ interface NewEvent {
   detail?: EventDetail;
 }
 
-export function recordEvent({ db, email, now }: Actor, event: NewEvent): void {
+export function recordEvent({ db, userId, now }: Actor, event: NewEvent): void {
   db.run(
     'INSERT INTO events (at, actor, type, thing, from_place, to_place, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
     now,
-    email,
+    userId,
     event.type,
     event.thing,
     event.from ?? null,
@@ -26,7 +26,7 @@ export function recordEvent({ db, email, now }: Actor, event: NewEvent): void {
 interface EventRow {
   id: number;
   at: number;
-  actor: string;
+  actor_name: string;
   type: EventType;
   thing: string;
   thing_name: string;
@@ -47,8 +47,9 @@ const reference = (code: string | null, name: string | null) => (code === null ?
 
 export function listHistory(db: Database, { thing, before, limit = 50 }: HistoryFilter = {}): HistoryEvent[] {
   const rows = db.all<EventRow>(
-    `SELECT e.*, t.name AS thing_name, f.name AS from_name, d.name AS to_name
+    `SELECT e.*, u.name AS actor_name, t.name AS thing_name, f.name AS from_name, d.name AS to_name
      FROM events e
+     JOIN users u ON u.id = e.actor
      JOIN things t ON t.code = e.thing
      LEFT JOIN things f ON f.code = e.from_place
      LEFT JOIN things d ON d.code = e.to_place
@@ -63,7 +64,7 @@ export function listHistory(db: Database, { thing, before, limit = 50 }: History
   return rows.map((row) => ({
     id: row.id,
     at: row.at,
-    actor: row.actor,
+    actor: row.actor_name,
     type: row.type,
     thing: { code: row.thing, name: row.thing_name },
     from: reference(row.from_place, row.from_name),

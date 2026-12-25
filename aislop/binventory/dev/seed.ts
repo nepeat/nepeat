@@ -2,13 +2,16 @@ import { recordCount } from '../src/server/counts.js';
 import type { Actor } from '../src/server/context.js';
 import type { Database } from '../src/server/storage.js';
 import { createThing, liquidateThing, moveThing, pickThing } from '../src/server/things.js';
+import { listUserIds } from '../src/server/users.js';
 import { liquidateInput, thingInput, type ThingInput } from '../src/shared/inputs.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
 export function seed(db: Database): void {
   if (db.first('SELECT 1 FROM things')) return;
-  const daysAgo = (days: number): Actor => ({ db, email: 'demo@example.com', now: Date.now() - days * DAY });
+  const [userId] = listUserIds(db);
+  if (!userId) throw new Error('Create the first user before adding fake data');
+  const daysAgo = (days: number): Actor => ({ db, userId, now: Date.now() - days * DAY });
   const add = (parent: string | null, input: ThingInput, days = 120) =>
     createThing(daysAgo(days), thingInput.parse({ ...input, parent }));
   const location = (parent: string | null, name: string, more: Partial<ThingInput> = {}) =>

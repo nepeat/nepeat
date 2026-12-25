@@ -139,7 +139,7 @@ describe('moves that are refused', () => {
     await app.move(tote.code, car.code);
     expect((await app.detail(tote.code)).history[0]).toMatchObject({
       type: 'moved',
-      actor: 'demo@example.com',
+      actor: 'demo',
       from: { code: shelf.code, name: 'Shelf' },
       to: { code: car.code, name: 'Car' },
     });

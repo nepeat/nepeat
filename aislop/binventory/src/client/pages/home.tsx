@@ -60,12 +60,7 @@ export function HomePage({ query }: { query: string }) {
 
 function Overview() {
   const { data, error } = useLoad(api.overview, []);
-  const { data: session } = useLoad(api.session, []);
   const next = data && countQueue(data.places)[0];
-  const signOut = async () => {
-    await api.signOut();
-    location.assign('/');
-  };
 
   return (
     <>
@@ -109,11 +104,7 @@ function Overview() {
       <footer class="footer">
         <a href="/labels">Print labels</a>
         <a href="/history">History</a>
-        {session && (
-          <button type="button" class="link" onClick={signOut}>
-            Sign out {session.email.split('@')[0]}
-          </button>
-        )}
+        <a href="/account">Account</a>
       </footer>
     </>
   );
