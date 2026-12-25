@@ -9,7 +9,8 @@ Seen on 2026-12-25. The seller was not contacted, and no bid or offer was made.
 | Seller | MDGSALES, South Jordan, Utah |
 | Price | $39,999.99 or best offer |
 | Condition | "Open box", with the note "This item is new as shown." |
-| Returns | Not accepted |
+| Returns, eBay | "30 days returns. Buyer pays for return shipping." A copy of the page that says it does not ship to Belgium shows "Seller does not accept returns" instead, so the terms seem to depend on the buyer's country |
+| Returns, seller's site | Within 30 days and only with prior approval. An unwanted item costs shipping and a 20% restocking fee ([refund policy](https://www.mdgsales.com/return-refund-policy/)) |
 | Last changed | 2026-12-14, 14:37 PST |
 | Seller's own page | [mdgsales.com](https://www.mdgsales.com/celestica-az9074-64x-dc-42-r3216-f9011-a1-64x-800g-data-center-switch-dc-lch040x03x112026), same price, SKU LCH040X03X112026, condition "New Other" |
 
