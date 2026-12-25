@@ -155,12 +155,15 @@ jobs:
 
       - name: Save the tested image
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        run: docker save "$IMAGE" --output "$RUNNER_TEMP/image.tar"
+        run: |
+          set -o pipefail
+          docker save "$IMAGE" | zstd -T0 -3 -o "$RUNNER_TEMP/image.tar.zst"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         with:
           name: image
-          path: ${{ runner.temp }}/image.tar
+          path: ${{ runner.temp }}/image.tar.zst
+          compression-level: 0
           retention-days: 1
 
   publish:
@@ -180,5 +183,5 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - run: docker load --input image.tar
+      - run: docker load --input image.tar.zst
       - run: docker push --all-tags "$IMAGE"
