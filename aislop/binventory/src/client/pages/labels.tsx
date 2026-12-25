@@ -3,6 +3,7 @@ import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { useAction, useLoad, useSaved } from '../hooks.js';
+import { LabelPrinter } from '../printing/jobs.js';
 import { navigate } from '../router.js';
 import { Choice, Field, isPlace, Notice, Problem, Section, useTitle } from '../ui.js';
 
@@ -98,7 +99,10 @@ export function LabelsPage({ codes }: { codes: string | null }) {
         </div>
         <Problem text={error ?? actionError} />
 
-        <Section title="Label size">
+        <LabelPrinter things={things ?? []} publicUrl={session?.publicUrl} />
+
+        <Section title="Print dialog">
+          <p>For any other printer. Choose the size of your labels.</p>
           <div class="pair">
             {(['width', 'height'] as const).map((side) => (
               <Field key={side} label={side === 'width' ? 'Width in mm' : 'Height in mm'}>
@@ -147,9 +151,9 @@ export function LabelsPage({ codes }: { codes: string | null }) {
               <Label key={thing.code} thing={thing} publicUrl={session.publicUrl} width={width} height={height} />
             ))}
           </div>
-          <div class="buttons sticky no-print">
-            <button type="button" class="primary wide" onClick={() => print()}>
-              Print {things.length} {things.length === 1 ? 'label' : 'labels'}
+          <div class="buttons no-print">
+            <button type="button" class="wide" onClick={() => print()}>
+              Print {things.length} {things.length === 1 ? 'label' : 'labels'} with the print dialog
             </button>
           </div>
         </>

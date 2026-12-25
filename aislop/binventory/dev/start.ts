@@ -5,6 +5,7 @@ import { openClaude } from '../src/server/claude.js';
 import { openDirectory } from '../src/server/directory.js';
 import { createMetrics } from '../src/server/metrics.js';
 import { openDatabase } from '../src/server/open.js';
+import { createSocketServer } from '../src/server/print-routes.js';
 import { createScriptRunner } from '../src/server/script-runner.js';
 import { readDatabaseSettings, type Provider } from '../src/server/settings.js';
 import { createFirstUser } from '../src/server/users.js';
@@ -67,5 +68,6 @@ const app = createApp({
 const root = new Hono();
 root.all('/test-idp/*', (c) => idp.app.fetch(c.req.raw));
 root.route('/test-claude', testClaude.app);
-root.all('*', (c) => app.fetch(c.req.raw));
-serve({ fetch: root.fetch, hostname: '127.0.0.1', port }, () => console.log(`binventory: ${publicUrl}`));
+root.all('*', (c) => app.fetch(c.req.raw, c.env));
+const websocket = { server: createSocketServer() };
+serve({ fetch: root.fetch, hostname: '127.0.0.1', port, websocket }, () => console.log(`binventory: ${publicUrl}`));

@@ -54,6 +54,9 @@ export async function readSession(
   return session && providers.some((provider) => provider.key === session.issuer) ? session : null;
 }
 
+export const isActive = async (db: Queries, id: string): Promise<boolean> =>
+  (await db.first('SELECT login_id FROM sessions WHERE token_hash = ? AND expires_at > ?', id, Date.now())) !== undefined;
+
 export async function endSession(c: Context, db: Queries): Promise<void> {
   await db.run('DELETE FROM sessions WHERE token_hash = ?', hash(getCookie(c, SESSION_COOKIE) ?? ''));
   deleteCookie(c, SESSION_COOKIE, COOKIE);

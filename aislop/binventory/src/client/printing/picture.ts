@@ -1,0 +1,106 @@
+import { encodeLabel } from '../../shared/label.js';
+import { DOTS_PER_MM, PICTURE_WIDTH } from '../../shared/printing.js';
+import type { Thing } from '../../shared/types.js';
+import { isPlace } from '../ui.js';
+
+const LARGEST_SQUARE = 8;
+const MARGIN = 12;
+/** Kept white at both edges of the tape, because the tape may run a little to one side. */
+const EDGE = 24;
+const GAP = 8;
+const FONT = '"Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
+/** Height of a capital letter in the label font. */
+const CAPITAL = 0.7;
+const LINE = 1.08;
+
+type Pen = CanvasRenderingContext2D;
+
+const useFont = (pen: Pen, weight: number, size: number) => (pen.font = `${weight} ${size}px ${FONT}`);
+
+function cut(pen: Pen, text: string, width: number): string {
+  if (pen.measureText(text).width <= width) return text;
+  let kept = [...text];
+  while (kept.length > 0 && pen.measureText(`${kept.join('')}…`).width > width) kept = kept.slice(0, -1);
+  return `${kept.join('').trimEnd()}…`;
+}
+
+function wrap(pen: Pen, text: string, width: number, most: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  while (words.length > 0 && lines.length < most) {
+    let line = words.shift()!;
+    while (words.length > 0 && pen.measureText(`${line} ${words[0]}`).width <= width) line += ` ${words.shift()}`;
+    if (lines.length === most - 1 && words.length > 0) line += ` ${words.join(' ')}`;
+    lines.push(cut(pen, line, width));
+  }
+  return lines;
+}
+
+/** Draws the label as it is read, with the text along the tape. Every dot is black or white. */
+export async function drawLabel(canvas: HTMLCanvasElement, thing: Thing, publicUrl: string, length: number) {
+  await Promise.all([600, 700].map((weight) => document.fonts.load(`${weight} 60px ${FONT}`)));
+  const width = length * DOTS_PER_MM;
+  const height = PICTURE_WIDTH;
+  canvas.width = width;
+  canvas.height = height;
+  const pen = canvas.getContext('2d', { willReadFrequently: true })!;
+  pen.fillStyle = '#ffffff';
+  pen.fillRect(0, 0, width, height);
+  pen.fillStyle = '#000000';
+
+  const { data, size } = encodeLabel(`${publicUrl}/${thing.code}`, height / DOTS_PER_MM, isPlace(thing));
+  const square = Math.min(LARGEST_SQUARE, Math.floor(height / size));
+  const top = Math.floor((height - size * square) / 2);
+  data.forEach((row, y) =>
+    row.forEach((dark, x) => dark && pen.fillRect(MARGIN + x * square, top + y * square, square, square)),
+  );
+
+  const left = MARGIN + size * square + GAP;
+  const room = width - left - MARGIN - GAP;
+  useFont(pen, 700, 139);
+  const codeSize = Math.min(139, Math.floor((139 * room) / pen.measureText(thing.code).width));
+  const nameSize = Math.min(61, Math.round(length * 0.61));
+  const tagSize = Math.round(nameSize * 0.75);
+  const free = height - 2 * EDGE - codeSize * CAPITAL - (thing.assetTag ? tagSize * LINE : 0);
+  useFont(pen, 600, nameSize);
+  const lines = wrap(pen, thing.name, room, Math.min(4, Math.floor((free - nameSize * 0.6) / (nameSize * LINE))));
+
+  const total = height - 2 * EDGE - free + nameSize * (0.6 + lines.length * LINE);
+  let y = (height - total) / 2 + codeSize * CAPITAL;
+  useFont(pen, 700, codeSize);
+  pen.fillText(thing.code, left, y);
+  y += nameSize * 0.6;
+  useFont(pen, 600, nameSize);
+  for (const line of lines) {
+    y += nameSize * LINE;
+    pen.fillText(line, left, y - nameSize * 0.25);
+  }
+  if (thing.assetTag) {
+    useFont(pen, 600, tagSize);
+    pen.fillText(cut(pen, thing.assetTag, room), left, y + tagSize * LINE - tagSize * 0.25);
+  }
+
+  const image = pen.getImageData(0, 0, width, height);
+  for (let at = 0; at < image.data.length; at += 4) {
+    const shade = image.data[at]! < 128 ? 0 : 255;
+    image.data.set([shade, shade, shade, 255], at);
+  }
+  pen.putImageData(image, 0, 0);
+}
+
+/** Turns the drawing by 90 degrees for the printer, which prints across the tape, and packs it into bits. */
+export function readPicture(canvas: HTMLCanvasElement): string {
+  const { width, height } = canvas;
+  const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
+  const picture = new Uint8Array((width * height) / 8);
+  for (let row = 0; row < width; row++) {
+    const x = width - 1 - row;
+    for (let column = 0; column < height; column++) {
+      const isWhite = data[(column * width + x) * 4]! >= 128;
+      if (isWhite) picture[(row * height + column) >> 3]! |= 0x80 >> (column & 7);
+    }
+  }
+  let text = '';
+  for (let at = 0; at < picture.length; at += 0x3000) text += btoa(String.fromCharCode(...picture.subarray(at, at + 0x3000)));
+  return text;
+}

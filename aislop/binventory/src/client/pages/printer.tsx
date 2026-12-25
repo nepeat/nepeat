@@ -1,0 +1,124 @@
+import { useState } from 'preact/hooks';
+import { useAction } from '../hooks.js';
+import {
+  canUsePrinter,
+  connectPrinter,
+  forgetPrinter,
+  printTestLabel,
+  renameComputer,
+  takeJobs,
+  useComputer,
+} from '../printing/computer.js';
+import { Computers, Jobs, usePrinting } from '../printing/jobs.js';
+import type { Result } from '../printing/print.js';
+import { Field, Notice, Problem, Section, useTitle } from '../ui.js';
+
+const describeTest = ({ outcome, problem }: Result) =>
+  outcome === 'printed' ? 'The printer says the test label is done.' : `${problem}${problem?.endsWith('.') ? '' : '.'}`;
+
+function ThisComputer() {
+  const computer = useComputer();
+  const { settings, printer, problem, printing, isOnline, isWaitingForTab } = computer;
+  const { busy, error, run } = useAction();
+  const [test, setTest] = useState<Result>();
+  const isPrinting = printing !== null;
+
+  if (!settings.hasPrinter) {
+    return (
+      <Section title="This computer">
+        <p>Connect the label printer to this computer with a USB cable and turn it on. Then choose it in Chrome's list.</p>
+        <Problem text={error} />
+        <button type="button" class="primary wide" disabled={busy} onClick={() => run(connectPrinter)}>
+          Connect the printer
+        </button>
+      </Section>
+    );
+  }
+
+  return (
+    <Section title="This computer">
+      <Problem text={error} />
+      {isWaitingForTab ? (
+        <Notice tone="warn">
+          Another tab of this browser has the printer. This tab takes over when that one is closed.
+        </Notice>
+      ) : (
+        <Notice tone={problem || (settings.takesJobs && !isOnline) ? 'warn' : 'good'}>
+          <p>
+            <b>{printer ?? 'No printer'}</b>
+          </p>
+          <p>{isPrinting ? `Printing ${printing}` : problem ? `${problem}.` : 'The printer is ready.'}</p>
+          {settings.takesJobs && (
+            <p>{isOnline ? 'Labels sent from other devices print here.' : 'No connection to the server. Trying again.'}</p>
+          )}
+        </Notice>
+      )}
+
+      {!isWaitingForTab && (
+        <>
+          <Field label="Name of this computer">
+            <input
+              type="text"
+              maxLength={60}
+              value={settings.name}
+              disabled={settings.takesJobs}
+              onChange={(event) => renameComputer(event.currentTarget.value.trim() || settings.name)}
+            />
+          </Field>
+          <button
+            type="button"
+            class={`wide ${settings.takesJobs ? '' : 'primary'}`}
+            disabled={isPrinting}
+            onClick={() => takeJobs(!settings.takesJobs)}
+          >
+            {settings.takesJobs ? 'Stop printing for other devices' : 'Print what other devices send'}
+          </button>
+          <div class="buttons">
+            <button
+              type="button"
+              disabled={busy || isPrinting || problem !== null}
+              onClick={() => run(async () => setTest(await printTestLabel()))}
+            >
+              Print a test label (30 mm)
+            </button>
+            <button type="button" disabled={isPrinting} onClick={() => run(connectPrinter)}>
+              Choose another printer
+            </button>
+            <button type="button" disabled={isPrinting} onClick={() => run(forgetPrinter)}>
+              Disconnect
+            </button>
+          </div>
+          {test && !busy && <Notice tone={test.outcome === 'printed' ? 'good' : 'warn'}>{describeTest(test)}</Notice>}
+        </>
+      )}
+      <p>
+        <small>Keep this page open, in any tab. A sleeping computer does not print.</small>
+      </p>
+    </Section>
+  );
+}
+
+export function PrinterPage() {
+  useTitle('Label printer');
+  const { overview, error, setOverview } = usePrinting();
+  const { settings } = useComputer();
+  return (
+    <main>
+      <h1>Label printer</h1>
+      <Problem text={error} />
+      {overview && !settings.takesJobs && <Computers overview={overview} />}
+      {canUsePrinter ? (
+        <ThisComputer />
+      ) : (
+        <p class="empty">
+          This browser cannot use a USB printer. To print here, open this page in Chrome on the computer with the label
+          printer.
+        </p>
+      )}
+      <p>
+        <a href="/labels">Choose labels to print</a>
+      </p>
+      {overview && <Jobs overview={overview} onChange={setOverview} />}
+    </main>
+  );
+}

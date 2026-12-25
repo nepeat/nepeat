@@ -16,11 +16,14 @@ import { LabelsPage } from './pages/labels.js';
 import { ListPage } from './pages/list.js';
 import { MovePage } from './pages/move.js';
 import { PlacesPage } from './pages/places.js';
+import { PrinterPage } from './pages/printer.js';
 import { ScanPage } from './pages/scan.js';
 import { ScriptPage, ScriptsPage } from './pages/scripts.js';
 import { StowPage, StowStartPage } from './pages/stow.js';
 import { ThingPage } from './pages/thing.js';
 import { TypePage, TypesPage } from './pages/types.js';
+import { resumePrinting } from './printing/computer.js';
+import { PrintCorner } from './printing/jobs.js';
 import { useUrl } from './router.js';
 import { Desk, DeskEnd, layoutOf } from './wide/desk.js';
 import { useWide } from './wide/use-wide.js';
@@ -51,6 +54,8 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
       return <AccountPage outcome={url.searchParams.get('login')} />;
     case 'labels':
       return <LabelsPage codes={url.searchParams.get('codes')} />;
+    case 'printer':
+      return <PrinterPage />;
     case 'scripts':
       return second ? <ScriptPage key={url.pathname + url.search} id={Number(second) || null} thing={url.searchParams.get('for')} /> : <ScriptsPage />;
     case 'history':
@@ -103,8 +108,10 @@ function App() {
           ))}
         </nav>
       )}
+      <PrintCorner key="corner" path={url.pathname} />
     </div>
   );
 }
 
+resumePrinting();
 render(<App />, document.getElementById('app')!);

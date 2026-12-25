@@ -369,6 +369,9 @@ the address and the code. If the address changes later, the app's
 own scanner still reads old labels, because it looks only at the code. The
 phone's normal camera app follows the old address.
 
+The page can also send labels to a label printer, see
+[Printing through an open computer](#printing-through-an-open-computer).
+
 Every page that asks for a thing has one field for all of it: a code, a name, a
 serial number, an asset tag or a barcode. A complete code goes straight through.
 For anything less, such as `14` or `bin-01` for `BIN-014`, Enter only lists the
@@ -379,6 +382,49 @@ Every page takes codes from the camera, from a scanner that works as a keyboard,
 or from typing. The camera starts only after a tap, and pictures are read on the
 device. [Scanning](src/client/scanning/README.md) describes the parts, the
 settings for a Zebra handheld and the benchmark.
+
+## Printing through an open computer
+
+A computer with the site open in Chrome and a label printer connected by USB can
+print the labels that any other device sends, such as a phone. The printer must
+understand TSPL2 and have 203 dpi. The labels are for a continuous tape, 2 inches
+wide, with a ribbon and a cutter. No real printer has been tested yet.
+
+1. On that computer, open **Print labels**, then **Printer on this computer**.
+2. Choose **Connect the printer** and pick it in Chrome's list. This prints nothing.
+3. Choose **Print what other devices send**. Every page then shows the state of
+   the printer in a corner.
+
+Only one tab needs to be open, on any page. If several are, one of them prints and
+another takes over when it is closed. Chrome does not freeze a tab that uses a USB
+device, but a sleeping computer prints nothing.
+
+| State of a label | Meaning |
+| --- | --- |
+| Waiting | No computer can print it yet. After 10 minutes it needs a confirmation. |
+| Printing | One computer has it. No other gets it. |
+| Printed | The printer started and then said it was done. |
+| Failed | The printer reported a fault while printing. |
+| Unclear | The page, the computer or the printer went away in the middle. The computer takes no more labels until someone says what happened. |
+
+A label is printed a second time only when someone asks for it.
+
+| Part | What it does |
+| --- | --- |
+| `src/shared/printing.ts` | The jobs and the messages on the WebSocket |
+| `src/shared/tspl.ts` | The printer's commands and status byte |
+| `src/server/printing.ts` | The jobs in the database |
+| `src/server/print-routes.ts` | The WebSocket at `/api/print/socket` |
+| `src/client/printing/picture.ts` | Draws a label on the device that sends it |
+| `src/client/printing/agent.ts` | Takes jobs and prints them, without knowing about USB |
+| `src/client/printing/link.ts` | What a connection to a printer must offer. `usb.ts` does it with WebUSB. |
+
+Jobs are in the database, so an update loses none. Each server looks for new jobs
+every second while a computer is connected to it, so a job may arrive through one
+server and be printed through another. A proxy in front must allow WebSockets and
+pass on the `Origin` header, which has to match `PUBLIC_URL`.
+
+The tests use a simulated printer in `test/usb-printer.ts`.
 
 ## One-time steps
 

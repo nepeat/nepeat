@@ -1,0 +1,82 @@
+import { randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import { serve, type ServerType } from '@hono/node-server';
+import WebSocket from 'ws';
+import { closeSockets, createSocketServer } from '../src/server/print-routes.js';
+import type { AppOptions } from '../src/server/app.js';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
+import {
+  pictureBytes,
+  SOCKET_PATH,
+  type FromComputer,
+  type LabelLength,
+  type PrintOverview,
+  type SendLabelInput,
+  type ToComputer,
+} from '../src/shared/printing.js';
+import { SETTINGS, type TestApp } from './helpers.js';
+
+/** A running server with its own WebSockets, like one pod. With a cookie, every request counts as signed in. */
+export async function startPod(running: TestApp, options: Partial<AppOptions> = {}, cookie?: string) {
+  const sockets = createSocketServer();
+  let answer: ReturnType<TestApp['open']>['fetch'];
+  const signIn = (request: Request) => {
+    if (!cookie) return request;
+    const headers = new Headers(request.headers);
+    headers.set('cookie', cookie);
+    return new Request(request, { headers });
+  };
+  const server = await new Promise<ServerType>((resolve) => {
+    const started = serve(
+      { fetch: (request, env) => answer(signIn(request), env), hostname: '127.0.0.1', port: 0, websocket: { server: sockets } },
+      () => resolve(started),
+    );
+  });
+  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  answer = running.open({ signIn: { ...SETTINGS, publicUrl: address }, ...options }).fetch;
+  return {
+    address,
+    sockets,
+    stop: async () => {
+      closeSockets(sockets);
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
+export type Pod = Awaited<ReturnType<typeof startPod>>;
+
+export const labelFor = (thing: string, length: LabelLength = 75): SendLabelInput => ({
+  request: randomUUID(),
+  thing,
+  length,
+  picture: Buffer.alloc(pictureBytes(length), 0xff).toString('base64'),
+});
+
+export const readJobs = async (running: TestApp) => (await running.get<PrintOverview>('/api/print')).jobs;
+
+/** The computer's side of the WebSocket, without a printer. */
+export async function connectComputer(
+  running: TestApp,
+  pod: Pod,
+  { computer = randomUUID() as string, page = randomUUID() as string, problem = null as string | null, holding = [] as { job: number; attempt: number }[] } = {},
+) {
+  const cookie = sessionCookie(await createSession(running.db, running.loginId));
+  const socket = new WebSocket(pod.address.replace('http', 'ws') + SOCKET_PATH, { origin: pod.address, headers: { cookie } });
+  const received: ToComputer[] = [];
+  socket.on('message', (data) => received.push(JSON.parse(String(data)) as ToComputer));
+  const closed = new Promise<number>((resolve) => socket.on('close', resolve));
+  await new Promise((resolve, reject) => socket.once('open', resolve).once('error', reject));
+  const send = (message: FromComputer) => socket.send(JSON.stringify(message));
+  send({ type: 'hello', computer, name: 'Laptop', page, holding, problem });
+  return {
+    computer,
+    page,
+    socket,
+    closed,
+    send,
+    received,
+    jobs: () => received.filter((message) => message.type === 'job'),
+    cookie,
+  };
+}
