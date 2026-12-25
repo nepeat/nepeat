@@ -46,9 +46,9 @@ export function openPostgres(url: string, migrations: string): Database {
     types: { getTypeParser },
     keepAlive: true,
     connectionTimeoutMillis: 5 * SECOND,
-    statement_timeout: 10 * SECOND,
-    idle_in_transaction_session_timeout: 10 * SECOND,
-    query_timeout: 15 * SECOND,
+    statement_timeout: 8 * SECOND,
+    idle_in_transaction_session_timeout: 8 * SECOND,
+    query_timeout: 10 * SECOND,
   });
   pool.on('connect', (client) => {
     client.on('error', (error) => console.error('A database connection was lost:', error.message));
@@ -70,10 +70,8 @@ export function openPostgres(url: string, migrations: string): Database {
       client.release();
       return result;
     } catch (error) {
-      await db.run('ROLLBACK').then(
-        () => client.release(),
-        () => client.release(true),
-      );
+      const lost = error instanceof DatabaseUnavailable || (await db.run('ROLLBACK').then(() => false, () => true));
+      client.release(lost);
       throw error;
     }
   };

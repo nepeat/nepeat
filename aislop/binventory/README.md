@@ -127,7 +127,8 @@ check the server, mount the CA certificate and add
 
 The app starts without its database and keeps trying. Until it answers, `/readyz`
 fails and requests get a 503, but `/healthz` stays good, so nothing restarts the
-container. A wrong password or an unusable address ends the process.
+container. A connection that stops answering is given up after 10 seconds. A wrong
+password or an unusable address ends the process.
 
 ### Ports and probes
 
