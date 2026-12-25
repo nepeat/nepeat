@@ -93,6 +93,14 @@ const WATCH_CAMERA = `
     tracks.push(...stream.getTracks());
     return stream;
   };`;
+const SCAN_WHEN_PANEL_APPEARS = `
+  new MutationObserver((_, observer) => {
+    if (location.pathname !== '/scan' || !document.querySelector('.camera-open')) return;
+    observer.disconnect();
+    for (const key of [...'EARLY-1', 'Enter']) {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    }
+  }).observe(document.body, { childList: true, subtree: true });`;
 const setVisibility = (state: 'visible' | 'hidden') =>
   page.evaluate(`
     Object.defineProperty(document, 'visibilityState', { value: '${state}', configurable: true });
@@ -254,6 +262,13 @@ describe('scanning with a scanner that types', () => {
     await scan(`https://bins.example.com/${bin.code}\n`);
     await page.waitForURL(`${address}/${bin.code}`);
     expect([await camerasAsked(), decoderRequests()]).toEqual([0, []]);
+  });
+
+  it('catches a scan from the moment the panel is on the page', async () => {
+    await open('/move');
+    await page.evaluate(SCAN_WHEN_PANEL_APPEARS);
+    await page.getByRole('link', { name: 'Scan' }).click();
+    await page.getByText('Nothing has the code EARLY-1').waitFor({ timeout: 5000 });
   });
 
   it('removes the AIM code that DataWedge can put in front', async () => {
