@@ -1,0 +1,44 @@
+import { readBarcodes, type ReaderOptions, type ReadResult } from 'zxing-wasm/reader';
+import { cleanPictureCode } from './codes.js';
+import { findStripes, straighten } from './stripes.js';
+import type { Picture, Point, Sighting } from './types.js';
+
+const MATRIX: ReaderOptions = {
+  formats: ['QRCode', 'DataMatrix', 'Aztec'],
+  textMode: 'Plain',
+  tryInvert: false,
+  downscaleFactor: 2,
+};
+const LINEAR: ReaderOptions = {
+  formats: ['EANUPC', 'Code128', 'Code39'],
+  textMode: 'Plain',
+  tryRotate: false,
+  tryDownscale: false,
+};
+const MOST_STRIPES = 6;
+
+const toSighting = ({ text, format, position }: ReadResult, locate = (point: Point) => point): Sighting => ({
+  code: cleanPictureCode(text, format),
+  format,
+  outline: [position.topLeft, position.topRight, position.bottomRight, position.bottomLeft].map(({ x, y }) => locate([x, y])),
+});
+
+/** ZXing takes any object with these three fields, but its types ask for a browser's ImageData. */
+const readWith = async (picture: Picture, options: ReaderOptions) =>
+  (await readBarcodes(picture as Parameters<typeof readBarcodes>[0], options)).filter(({ isValid, text }) => isValid && text.trim());
+
+/**
+ * Finds every code in a picture. ZXing reads linear codes only along the rows
+ * and columns of a picture, so those are found and straightened first.
+ */
+export async function readCodes(picture: Picture, isThorough = false): Promise<Sighting[]> {
+  const fromCentre = ({ middle: [x, y] }: { middle: Point }) => Math.hypot(x - picture.width / 2, y - picture.height / 2);
+  const stripes = findStripes(picture).sort((a, b) => fromCentre(a) - fromCentre(b));
+  const sightings: Sighting[] = [];
+  for (const area of stripes.slice(0, MOST_STRIPES)) {
+    const strip = straighten(picture, area);
+    for (const result of await readWith(strip.picture, LINEAR)) sightings.push(toSighting(result, strip.locate));
+  }
+  for (const result of await readWith(picture, { ...MATRIX, tryInvert: isThorough })) sightings.push(toSighting(result));
+  return sightings;
+}

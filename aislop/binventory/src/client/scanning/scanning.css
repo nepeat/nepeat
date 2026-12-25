@@ -1,0 +1,41 @@
+.camera-open {
+  width: 100%;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.camera-close {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  min-width: 2.9rem;
+  padding: 0;
+  background: rgb(20 24 26 / 70%);
+  color: #ffffff;
+}
+
+.camera-problem p {
+  margin-right: 3rem;
+}
+
+.outlines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 1px #14181a);
+  pointer-events: none;
+}
+
+.outlines polygon {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.outlines .picked {
+  fill: rgb(255 210 31 / 30%);
+  stroke: var(--label);
+  stroke-width: 4px;
+}

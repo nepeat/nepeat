@@ -1,0 +1,35 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+
+const NEXT_STEP_WITHIN = 5000;
+
+/** Pages that belong to one flow share the first part of their address, such as /stow and /stow/BIN-001. */
+const currentFlow = () => location.pathname.split('/')[1]!;
+
+let carriedOver: { flow: string; until: number } | undefined;
+
+/**
+ * Keeps the camera off until it is asked for. It goes off again when the page
+ * is hidden or left, but stays on into the next step of the same flow.
+ */
+export function useCameraSwitch() {
+  const flow = useRef(currentFlow());
+  const [isOn, setOn] = useState(() => carriedOver?.flow === flow.current && Date.now() < carriedOver.until);
+  const latest = useRef(isOn);
+  latest.current = isOn;
+
+  useEffect(() => {
+    carriedOver = undefined;
+    const turnOffWhenHidden = () => {
+      if (document.visibilityState === 'hidden') setOn(false);
+    };
+    document.addEventListener('visibilitychange', turnOffWhenHidden);
+    return () => {
+      document.removeEventListener('visibilitychange', turnOffWhenHidden);
+      if (latest.current && currentFlow() === flow.current) {
+        carriedOver = { flow: flow.current, until: Date.now() + NEXT_STEP_WITHIN };
+      }
+    };
+  }, []);
+
+  return [isOn, setOn] as const;
+}
