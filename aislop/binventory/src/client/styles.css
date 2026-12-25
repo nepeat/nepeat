@@ -917,8 +917,8 @@ summary {
 
 .qr {
   flex: none;
-  width: calc(var(--unit) * 0.9);
-  height: calc(var(--unit) * 0.9);
+  width: var(--code);
+  height: var(--code);
 }
 
 .label div {

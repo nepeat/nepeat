@@ -1,0 +1,20 @@
+import { encode } from 'uqr';
+
+export const SMALLEST_MODULE_MM = 0.375;
+const QUIET_MODULES = 4;
+const CODE_SHARE = 0.9;
+
+export function layOut(width: number, height: number) {
+  const tall = width < height * 1.3;
+  const unit = tall ? Math.min(width / 1.3, height / 2) : Math.min(height, width / 2);
+  return { tall, unit, codeSize: unit * CODE_SHARE };
+}
+
+export function encodeLabel(text: string, codeSize: number, isPlace: boolean) {
+  const levels = isPlace ? (['H'] as const) : (['H', 'Q', 'M'] as const);
+  const candidates = levels.map((level) => {
+    const { data, size, version } = encode(text, { ecc: level, border: QUIET_MODULES });
+    return { level, version, data, size, moduleSize: codeSize / size };
+  });
+  return candidates.find(({ moduleSize }) => moduleSize >= SMALLEST_MODULE_MM) ?? candidates.at(-1)!;
+}
