@@ -1,0 +1,30 @@
+x-database: &database
+  DATABASE_URL: postgresql://binventory:preview-only@127.0.0.1:17432/binventory
+
+services:
+  database:
+    image: postgres:18.7
+    network_mode: host
+    environment:
+      POSTGRES_USER: binventory
+      POSTGRES_PASSWORD: preview-only
+    command: ["-c", "listen_addresses=127.0.0.1", "-c", "port=17432"]
+    volumes: ["database:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host", "127.0.0.1", "--port", "17432", "--username", "binventory"]
+      interval: 2s
+      retries: 30
+
+  seed:
+    network_mode: host
+    environment: *database
+    depends_on:
+      database: { condition: service_healthy }
+
+  app:
+    environment: *database
+    read_only: true
+    volumes: !reset []
+
+volumes:
+  database:

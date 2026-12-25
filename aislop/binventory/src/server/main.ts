@@ -1,24 +1,24 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { describeClaude, openClaude, readClaudeSettings } from './claude.js';
 import { createMetrics } from './metrics.js';
-import { openStorage } from './open.js';
+import { openDatabase, openFiles } from './open.js';
 import { readFirstUser, readSignInSettings, readStorageSettings } from './settings.js';
+import { DatabaseUnavailable } from './storage.js';
 import { createFirstUser, hasUsers } from './users.js';
 
 const STOP_SECONDS = 10;
+const RETRY_SECONDS = 2;
 
 const hostname = process.env['HOST'] || '127.0.0.1';
-const { db, files } = openStorage(readStorageSettings(process.env));
+const storage = readStorageSettings(process.env);
+const db = openDatabase(storage.database);
 const metrics = createMetrics(db, process.env['COMMIT'] || undefined);
 
 const signIn = readSignInSettings(process.env);
 if ('problems' in signIn) {
   console.error(`Every request will be refused until sign-in is configured: ${signIn.problems.join(', ')}`);
-} else if (!hasUsers(db)) {
-  const firstUser = readFirstUser(process.env);
-  if (firstUser) createFirstUser(db, firstUser, signIn.settings.providers[0]!.key);
-  else console.error('Nobody can sign in yet. Set FIRST_USER and FIRST_USER_EMAILS and restart.');
 }
 
 const claude = readClaudeSettings(process.env);
@@ -26,15 +26,23 @@ console.log(describeClaude(claude));
 
 const app = createApp({
   db,
-  files,
+  files: openFiles(storage.files),
   metrics,
   site: 'dist/client',
   signIn: 'settings' in signIn ? signIn.settings : null,
   claude: 'settings' in claude ? openClaude(claude.settings) : null,
 });
 
-const listen = (name: string, fetch: typeof app.fetch, port: number) =>
-  serve({ fetch, hostname, port }, () => console.log(`${name} on ${hostname}:${port}`));
+let stopping = false;
+
+const listen = (name: string, answer: typeof app.fetch, port: number) => {
+  const fetch: typeof answer = async (...request) => {
+    const response = await answer(...request);
+    if (stopping) response.headers.set('connection', 'close');
+    return response;
+  };
+  return serve({ fetch, hostname, port }, () => console.log(`${name} on ${hostname}:${port}`));
+};
 
 const servers = [
   listen('binventory', app.fetch, Number(process.env['PORT'] || 8080)),
@@ -42,12 +50,34 @@ const servers = [
 ];
 
 async function stop() {
+  stopping = true;
   const dropConnections = () => servers.forEach((server) => 'closeAllConnections' in server && server.closeAllConnections());
   setTimeout(dropConnections, STOP_SECONDS * 1000).unref();
   await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
-  db.close();
+  await db.close();
   console.log('binventory stopped');
   process.exit(0);
 }
 process.once('SIGINT', stop);
 process.once('SIGTERM', stop);
+
+async function prepareUsers() {
+  if ((await hasUsers(db)) || 'problems' in signIn) return;
+  const firstUser = readFirstUser(process.env);
+  if (firstUser) await createFirstUser(db, firstUser, signIn.settings.providers[0]!.key);
+  else console.error('Nobody can sign in yet. Set FIRST_USER and FIRST_USER_EMAILS and restart.');
+}
+
+async function waitForDatabase(work: () => Promise<void>) {
+  for (;;) {
+    try {
+      return await work();
+    } catch (error) {
+      if (!(error instanceof DatabaseUnavailable)) throw error;
+      console.error(`${error.message}. Trying again.`);
+      await sleep(RETRY_SECONDS * 1000);
+    }
+  }
+}
+await waitForDatabase(prepareUsers);
+console.log(`the ${db.kind} database is ready`);

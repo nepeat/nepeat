@@ -4,9 +4,9 @@ import { compareThings, pathTo } from '../shared/tree.js';
 import type { liquidateInput, moveInput, pickInput, restockInput, thingInput, thingPatch } from '../shared/inputs.js';
 import type { Level, List, State, Thing, ThingType } from '../shared/types.js';
 import { isGone, isPlaceType, sightingOf } from '../shared/types.js';
-import { fail, type Actor } from './context.js';
+import { change, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
-import type { Database, SqlValue } from './storage.js';
+import type { Database, Queries, SqlValue } from './storage.js';
 
 interface ThingRow {
   code: string;
@@ -72,8 +72,8 @@ const toThing = (row: ThingRow): Thing => ({
   createdAt: row.created_at,
 });
 
-export function listPlaces(db: Database): Thing[] {
-  const rows = db.all<ThingRow>(
+export async function listPlaces(db: Queries): Promise<Thing[]> {
+  const rows = await db.all<ThingRow>(
     `${SELECT_THINGS}
      AND (t.type IN ('location', 'bin') OR EXISTS (SELECT 1 FROM things c WHERE c.parent = t.code))`,
   );
@@ -83,23 +83,27 @@ export function listPlaces(db: Database): Thing[] {
     .sort(compareThings);
 }
 
-const BY_NAME = 't.name COLLATE NOCASE, t.rowid';
+const BY_NAME = 'lower(t.name), t.created_at, t.code';
 
-export function findThings(db: Database, where: string, values: SqlValue[] = [], order = BY_NAME): Thing[] {
-  const places = new Map(listPlaces(db).map((place) => [place.code, place]));
-  return db
-    .all<ThingRow>(`${SELECT_THINGS} AND ${where} ORDER BY ${order}`, ...values)
-    .map((row) => ({ ...toThing(row), path: pathTo(places, row.parent) }));
+export async function findThings(
+  db: Queries,
+  where: string,
+  values: SqlValue[] = [],
+  order = BY_NAME,
+): Promise<Thing[]> {
+  const places = new Map((await listPlaces(db)).map((place) => [place.code, place]));
+  const rows = await db.all<ThingRow>(`${SELECT_THINGS} AND ${where} ORDER BY ${order}`, ...values);
+  return rows.map((row) => ({ ...toThing(row), path: pathTo(places, row.parent) }));
 }
 
-export function getThing(db: Database, code: string): Thing {
-  const [thing] = findThings(db, 't.code = ?', [code]);
+export async function getThing(db: Queries, code: string): Promise<Thing> {
+  const [thing] = await findThings(db, 't.code = ?', [code]);
   if (!thing) throw fail(404, `${code} does not exist`);
   return thing;
 }
 
-export const listContents = (db: Database, code: string) =>
-  findThings(db, 't.parent = ?', [code]).sort(compareThings);
+export const listContents = async (db: Queries, code: string) =>
+  (await findThings(db, 't.parent = ?', [code])).sort(compareThings);
 
 const LIST_FILTERS: Record<List, string> = {
   low: "t.type = 'consumable' AND t.state = 'stored' AND (t.level IN ('low', 'out') OR t.quantity = 0)",
@@ -110,16 +114,17 @@ const LIST_FILTERS: Record<List, string> = {
   gone: "t.state IN ('sold', 'given_away', 'thrown_out')",
 };
 
-export const listThings = (db: Database, list: List) =>
-  findThings(db, LIST_FILTERS[list], [], 't.last_seen_at DESC, t.rowid DESC LIMIT 300');
+export const listThings = (db: Queries, list: List) =>
+  findThings(db, LIST_FILTERS[list], [], 't.last_seen_at DESC, t.created_at DESC, t.code DESC LIMIT 300');
 
-export function countLists(db: Database): Record<List, number> {
+export async function countLists(db: Queries): Promise<Record<List, number>> {
   const columns = Object.entries(LIST_FILTERS).map(
     ([list, filter]) => `COUNT(*) FILTER (WHERE ${filter}) AS ${list}`,
   );
-  return db.first<Record<List, number>>(
+  const counts = await db.first<Record<List, number>>(
     `SELECT ${columns.join(', ')} FROM things t WHERE t.removed_at IS NULL`,
-  )!;
+  );
+  return counts!;
 }
 
 function stockFor(type: ThingType, quantity: number | null, level: Level | null) {
@@ -128,27 +133,30 @@ function stockFor(type: ThingType, quantity: number | null, level: Level | null)
   return { quantity: null, level: level ?? ('plenty' as const) };
 }
 
-function requireFreeTag(db: Database, tag: string, code: string | null): void {
-  const taken = db.first<{ name: string }>(
-    `SELECT name FROM things
-     WHERE asset_tag = ?1 COLLATE NOCASE AND ?1 <> '' AND removed_at IS NULL AND code IS NOT ?2`,
-    tag,
+async function requireFreeTag(db: Queries, tag: string, code: string): Promise<void> {
+  if (!tag) return;
+  const taken = await db.first<{ name: string }>(
+    'SELECT name FROM things WHERE lower(asset_tag) = ? AND removed_at IS NULL AND code <> ?',
+    tag.toLowerCase(),
     code,
   );
   if (taken) throw fail(409, `${taken.name} already has the asset tag ${tag}`);
 }
 
-function nextCode(db: Database, type: ThingType): string {
-  const [prefix, digits] = isPlaceType(type) ? ['BIN', 3] : ['ITM', 4];
-  const { used } = db.first<{ used: number }>('SELECT COUNT(*) AS used FROM things WHERE code GLOB ?', `${prefix}-*`)!;
-  return `${prefix}-${String(used + 1).padStart(digits as number, '0')}`;
+async function nextCode(db: Queries, type: ThingType): Promise<string> {
+  const [prefix, digits] = isPlaceType(type) ? (['BIN-', 3] as const) : (['ITM-', 4] as const);
+  const counted = await db.first<{ used: number }>(
+    'SELECT COUNT(*) AS used FROM things WHERE substr(code, 1, 4) = ?',
+    prefix,
+  );
+  return prefix + String(counted!.used + 1).padStart(digits, '0');
 }
 
-export function createThing(actor: Actor, input: z.output<typeof thingInput>): string {
-  const { db, now } = actor;
-  return db.transaction(() => {
+export function createThing(actor: Actor, input: z.output<typeof thingInput>): Promise<string> {
+  return change(actor, async (actor) => {
+    const { db, now } = actor;
     if (input.parent !== null) {
-      const parent = getThing(db, input.parent);
+      const parent = await getThing(db, input.parent);
       if (parent.type === 'consumable' || isGone(parent.state)) {
         throw fail(409, `${parent.name} cannot hold anything`);
       }
@@ -156,9 +164,9 @@ export function createThing(actor: Actor, input: z.output<typeof thingInput>): s
     const type = input.type ?? 'asset';
     const portable = isPlaceType(type) ? (input.portable ?? type === 'bin') : true;
     const stock = stockFor(type, input.quantity ?? null, input.level ?? null);
-    const code = nextCode(db, type);
-    requireFreeTag(db, input.assetTag ?? '', null);
-    db.run(
+    const code = await nextCode(db, type);
+    await requireFreeTag(db, input.assetTag ?? '', code);
+    await db.run(
       `INSERT INTO things (code, type, name, description, parent, portable, elevation, serial_number, asset_tag,
                            barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)`,
@@ -179,14 +187,14 @@ export function createThing(actor: Actor, input: z.output<typeof thingInput>): s
       stock.level,
       now,
     );
-    recordEvent(actor, { type: 'added', thing: code, to: input.parent });
+    await recordEvent(actor, { type: 'added', thing: code, to: input.parent });
     return code;
   });
 }
 
-export function updateThing(db: Database, code: string, patch: z.output<typeof thingPatch>): void {
-  db.transaction(() => {
-    const current = getThing(db, code);
+export function updateThing(db: Database, code: string, patch: z.output<typeof thingPatch>): Promise<void> {
+  return db.transaction(async (db) => {
+    const current = await getThing(db, code);
     const next = { ...current, ...patch };
     if (isPlaceType(next.type) !== isPlaceType(current.type)) {
       throw fail(409, 'A location or bin cannot become an item, or the other way around');
@@ -197,8 +205,8 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
     const portable = isPlaceType(next.type) ? next.portable : true;
     const switchedToLevel = Boolean(patch.level) && patch.quantity === undefined;
     const stock = stockFor(next.type, switchedToLevel ? null : next.quantity, next.level);
-    requireFreeTag(db, next.assetTag, code);
-    db.run(
+    await requireFreeTag(db, next.assetTag, code);
+    await db.run(
       `UPDATE things SET type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
                          asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, seller = ?,
                          quantity = ?, level = ?
@@ -221,8 +229,8 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
   });
 }
 
-export function relocate(db: Database, code: string, to: string | null, now: number): void {
-  db.run(
+export async function relocate(db: Queries, code: string, to: string | null, now: number): Promise<void> {
+  await db.run(
     `UPDATE things SET parent = ?, misses = 0, last_seen_at = ?, sold_price_cents = NULL, disposed_on = NULL,
                        state = CASE state WHEN 'for_sale' THEN 'for_sale' ELSE 'stored' END
      WHERE code = ?`,
@@ -232,17 +240,17 @@ export function relocate(db: Database, code: string, to: string | null, now: num
   );
 }
 
-export function moveThing(actor: Actor, code: string, input: z.output<typeof moveInput>): void {
-  const { db, now } = actor;
-  db.transaction(() => {
-    const source = getThing(db, code);
-    const destination = input.to === null ? null : getThing(db, input.to);
+export function moveThing(actor: Actor, code: string, input: z.output<typeof moveInput>): Promise<void> {
+  return change(actor, async (actor) => {
+    const { db, now } = actor;
+    const source = await getThing(db, code);
+    const destination = input.to === null ? null : await getThing(db, input.to);
     const problem = (input.moveStationary ? null : sourceProblem(source)) ?? destinationProblem(source, destination);
     if (problem) throw fail(409, problem.text);
 
-    relocate(db, code, input.to, now);
+    await relocate(db, code, input.to, now);
     const wasAway = source.parent === null || source.state === 'in_use' || source.sighting !== 'seen';
-    recordEvent(actor, {
+    await recordEvent(actor, {
       type: !isPlaceType(source.type) && wasAway ? 'stowed' : 'moved',
       thing: code,
       from: source.parent,
@@ -251,69 +259,78 @@ export function moveThing(actor: Actor, code: string, input: z.output<typeof mov
   });
 }
 
-function requireItem(db: Database, code: string): Thing {
-  const thing = getThing(db, code);
+async function requireItem(db: Queries, code: string): Promise<Thing> {
+  const thing = await getThing(db, code);
   if (isPlaceType(thing.type)) throw fail(409, `${thing.name} is a ${thing.type}, not an item`);
   return thing;
 }
 
-function requirePresentItem(db: Database, code: string): Thing {
-  const thing = requireItem(db, code);
+async function requirePresentItem(db: Queries, code: string): Promise<Thing> {
+  const thing = await requireItem(db, code);
   if (isGone(thing.state)) throw fail(409, `${thing.name} is already gone`);
   return thing;
 }
 
 type Adjustment = { by: number } | { level: Level };
 
-function adjustStock(db: Database, thing: Thing, change: Adjustment, now: number): number | null {
+async function adjustStock(db: Queries, thing: Thing, change: Adjustment, now: number): Promise<number | null> {
   if ('level' in change) {
     if (thing.level === null) throw fail(409, `${thing.name} does not have a stock level`);
-    db.run('UPDATE things SET level = ?, misses = 0, last_seen_at = ? WHERE code = ?', change.level, now, thing.code);
+    await db.run(
+      'UPDATE things SET level = ?, misses = 0, last_seen_at = ? WHERE code = ?',
+      change.level,
+      now,
+      thing.code,
+    );
     return null;
   }
   if (thing.quantity === null) throw fail(409, `${thing.name} does not have a quantity`);
   const left = Math.max(0, thing.quantity + change.by);
-  db.run('UPDATE things SET quantity = ?, misses = 0, last_seen_at = ? WHERE code = ?', left, now, thing.code);
+  await db.run('UPDATE things SET quantity = ?, misses = 0, last_seen_at = ? WHERE code = ?', left, now, thing.code);
   return left;
 }
 
-export function pickThing(actor: Actor, code: string, input: z.output<typeof pickInput>): void {
-  const { db, now } = actor;
-  db.transaction(() => {
-    const thing = requirePresentItem(db, code);
+export function pickThing(actor: Actor, code: string, input: z.output<typeof pickInput>): Promise<void> {
+  return change(actor, async (actor) => {
+    const { db, now } = actor;
+    const thing = await requirePresentItem(db, code);
     const picked = { type: 'picked', thing: code, from: thing.parent } as const;
     if ('take' in input) {
-      const left = adjustStock(db, thing, { by: -input.take }, now)!;
-      recordEvent(actor, { ...picked, detail: { take: input.take, left } });
+      const left = (await adjustStock(db, thing, { by: -input.take }, now))!;
+      await recordEvent(actor, { ...picked, detail: { take: input.take, left } });
     } else if ('level' in input) {
-      adjustStock(db, thing, input, now);
-      recordEvent(actor, { ...picked, detail: { level: input.level } });
+      await adjustStock(db, thing, input, now);
+      await recordEvent(actor, { ...picked, detail: { level: input.level } });
     } else {
-      db.run("UPDATE things SET state = 'in_use', misses = 0, last_seen_at = ? WHERE code = ?", now, code);
-      recordEvent(actor, { ...picked, detail: { state: 'in_use' } });
+      await db.run("UPDATE things SET state = 'in_use', misses = 0, last_seen_at = ? WHERE code = ?", now, code);
+      await recordEvent(actor, { ...picked, detail: { state: 'in_use' } });
     }
   });
 }
 
-export function restockThing(actor: Actor, code: string, input: z.output<typeof restockInput>): void {
-  const { db, now } = actor;
-  db.transaction(() => {
-    const thing = requirePresentItem(db, code);
+export function restockThing(actor: Actor, code: string, input: z.output<typeof restockInput>): Promise<void> {
+  return change(actor, async (actor) => {
+    const { db, now } = actor;
+    const thing = await requirePresentItem(db, code);
     const restocked = { type: 'restocked', thing: code, to: thing.parent } as const;
     if ('add' in input) {
-      const left = adjustStock(db, thing, { by: input.add }, now)!;
-      recordEvent(actor, { ...restocked, detail: { add: input.add, left } });
+      const left = (await adjustStock(db, thing, { by: input.add }, now))!;
+      await recordEvent(actor, { ...restocked, detail: { add: input.add, left } });
     } else {
-      adjustStock(db, thing, input, now);
-      recordEvent(actor, { ...restocked, detail: { level: input.level } });
+      await adjustStock(db, thing, input, now);
+      await recordEvent(actor, { ...restocked, detail: { level: input.level } });
     }
   });
 }
 
-export function liquidateThing(actor: Actor, code: string, input: z.output<typeof liquidateInput>): void {
-  const { db, now } = actor;
-  db.transaction(() => {
-    const thing = requireItem(db, code);
+export function liquidateThing(
+  actor: Actor,
+  code: string,
+  input: z.output<typeof liquidateInput>,
+): Promise<void> {
+  return change(actor, async (actor) => {
+    const { db, now } = actor;
+    const thing = await requireItem(db, code);
     const gone = isGone(input.state);
     if (input.state === 'stored' && thing.state !== 'for_sale') {
       throw fail(409, 'Move the item to a bin to bring it back');
@@ -321,7 +338,7 @@ export function liquidateThing(actor: Actor, code: string, input: z.output<typeo
     if (gone && thing.contentCount > 0) throw fail(409, `Move everything out of ${thing.name} first`);
 
     const price = input.state === 'sold' ? input.priceCents : null;
-    db.run(
+    await db.run(
       `UPDATE things SET state = ?, sold_price_cents = ?, disposed_on = ?, parent = ?, misses = ? WHERE code = ?`,
       input.state,
       price,
@@ -330,7 +347,7 @@ export function liquidateThing(actor: Actor, code: string, input: z.output<typeo
       gone || thing.sighting === 'seen' ? 0 : thing.sighting === 'unverified' ? 1 : 2,
       code,
     );
-    recordEvent(actor, {
+    await recordEvent(actor, {
       type: 'liquidated',
       thing: code,
       from: thing.parent,
@@ -339,17 +356,17 @@ export function liquidateThing(actor: Actor, code: string, input: z.output<typeo
   });
 }
 
-export function requireEmpty(db: Database, code: string): Thing {
-  const thing = getThing(db, code);
+export async function requireEmpty(db: Queries, code: string): Promise<Thing> {
+  const thing = await getThing(db, code);
   if (thing.contentCount > 0) throw fail(409, `Move everything out of ${thing.name} first`);
   return thing;
 }
 
-export function removeThing(actor: Actor, code: string): void {
-  const { db, now } = actor;
-  db.transaction(() => {
-    const thing = requireEmpty(db, code);
-    db.run('UPDATE things SET removed_at = ?, parent = NULL WHERE code = ?', now, code);
-    recordEvent(actor, { type: 'removed', thing: code, from: thing.parent });
+export function removeThing(actor: Actor, code: string): Promise<void> {
+  return change(actor, async (actor) => {
+    const { db, now } = actor;
+    const thing = await requireEmpty(db, code);
+    await db.run('UPDATE things SET removed_at = ?, parent = NULL WHERE code = ?', now, code);
+    await recordEvent(actor, { type: 'removed', thing: code, from: thing.parent });
   });
 }

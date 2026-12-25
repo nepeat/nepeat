@@ -39,10 +39,10 @@ beforeAll(async () => {
 afterAll(() => rmSync(directory, { recursive: true }));
 
 beforeEach(async () => {
-  running = startApp();
+  running = await startApp();
   const app = running.open({ site });
-  const login = recognizeLogin(running.db, MAIN.key, identityOf(EMAIL))!;
-  const cookie = sessionCookie(createSession(running.db, login));
+  const login = (await recognizeLogin(running.db, MAIN.key, identityOf(EMAIL)))!;
+  const cookie = sessionCookie(await createSession(running.db, login));
   const fetchSignedIn = (request: Request) => {
     const headers = new Headers(request.headers);
     headers.set('cookie', cookie);
@@ -59,7 +59,7 @@ afterEach(async () => {
   await browser?.close();
   browser = undefined;
   await new Promise((resolve) => server.close(resolve));
-  running.close();
+  await running.close();
 });
 
 const place = (label: Label, pose: Partial<Pose> = {}): Placed => ({

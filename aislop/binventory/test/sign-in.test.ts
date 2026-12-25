@@ -10,13 +10,13 @@ const DAY = 24 * 60 * 60 * 1000;
 
 let running: TestApp;
 
-beforeEach(() => {
-  running = startApp();
+beforeEach(async () => {
+  running = await startApp();
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
-afterEach(() => {
-  running.close();
+afterEach(async () => {
+  await running.close();
   vi.restoreAllMocks();
 });
 
@@ -41,12 +41,12 @@ describe('without a session', () => {
     const status = async (token: string) =>
       (await running.open().request('/api/session', { headers: { cookie: sessionCookie(token) } })).status;
     expect(await status('made-up')).toBe(401);
-    expect(await status(createSession(running.db, running.loginId, Date.now() - 31 * DAY))).toBe(401);
-    expect(await status(createSession(running.db, running.loginId))).toBe(200);
+    expect(await status(await createSession(running.db, running.loginId, Date.now() - 31 * DAY))).toBe(401);
+    expect(await status(await createSession(running.db, running.loginId))).toBe(200);
   });
 
   it('refuses changes that another website could send', async () => {
-    const cookie = sessionCookie(createSession(running.db, running.loginId));
+    const cookie = sessionCookie(await createSession(running.db, running.loginId));
     for (const path of ['/api/things', '/auth/add-login', '/auth/sign-out']) {
       const response = await running.open().request(path, { method: 'POST', headers: { cookie }, body: '{}' });
       expect(response.status).toBe(403);
@@ -106,7 +106,7 @@ describe('settings', () => {
   it.each([...PATHS, '/auth/sign-in', '/auth/callback'])(
     'refuse %s even with a valid session when sign-in is not configured',
     async (path) => {
-      const cookie = sessionCookie(createSession(running.db, running.loginId));
+      const cookie = sessionCookie(await createSession(running.db, running.loginId));
       const response = await running.open({ signIn: null }).request(path, { headers: { ...PAGE, cookie } });
       expect(response.status).toBe(503);
       expect(await response.text()).not.toContain('test page');

@@ -9,7 +9,7 @@ let tote: Thing;
 let drawer: Thing;
 
 beforeEach(async () => {
-  app = startApp();
+  app = await startApp();
   shelf = await app.add({ type: 'bin', portable: false, name: 'Shelf' });
   tote = await app.add({ type: 'bin', name: 'Tote', parent: shelf.code });
   drawer = await app.add({ type: 'bin', portable: false, name: 'Drawer' });

@@ -4,15 +4,18 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { z } from 'zod';
 import { normalizeCode } from '../shared/codes.js';
 import type { ActiveSession } from './sessions.js';
-import type { Database } from './storage.js';
+import type { Database, Queries } from './storage.js';
 
 export type AppEnv = { Variables: { session: ActiveSession } };
 
-export interface Actor {
-  db: Database;
+export interface Actor<Db extends Queries = Database> {
+  db: Db;
   userId: number;
   now: number;
 }
+
+export const change = <T>(actor: Actor, work: (actor: Actor<Queries>) => Promise<T>): Promise<T> =>
+  actor.db.transaction((db) => work({ ...actor, db }));
 
 export const fail = (status: ContentfulStatusCode, message: string) => new HTTPException(status, { message });
 

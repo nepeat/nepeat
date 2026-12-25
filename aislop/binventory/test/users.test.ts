@@ -11,12 +11,12 @@ const HOUR = 60 * 60 * 1000;
 
 let running: TestApp;
 
-beforeEach(() => {
-  running = startApp();
+beforeEach(async () => {
+  running = await startApp();
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
-afterEach(() => {
-  running.close();
+afterEach(async () => {
+  await running.close();
   vi.restoreAllMocks();
 });
 
@@ -24,19 +24,19 @@ type Browser = Awaited<ReturnType<typeof openBrowser>>;
 const accountOf = async ({ visit }: Browser) => (await (await visit('/api/account')).json()) as OwnAccount;
 const emailsOf = (account: OwnAccount) => account.logins.map((login) => login.email);
 
-function addPerson(name: string, email: string): number {
-  running.db.run('INSERT INTO users (name, created_at) VALUES (?, 0)', name);
-  approveEmail(running.db, name, email, MAIN.key);
-  return recognizeLogin(running.db, MAIN.key, identityOf(email))!;
+async function addPerson(name: string, email: string): Promise<number> {
+  await running.db.run('INSERT INTO users (name, created_at) VALUES (?, 0)', name);
+  await approveEmail(running.db, name, email, MAIN.key);
+  return (await recognizeLogin(running.db, MAIN.key, identityOf(email)))!;
 }
 
 describe('the first user', () => {
-  it('comes from the settings only while there are no users', () => {
+  it('comes from the settings only while there are no users', async () => {
     const settings = readFirstUser({ FIRST_USER: 'someone', FIRST_USER_EMAILS: `${STRANGER}, ${SECOND}` });
     expect(settings).toEqual({ name: 'someone', emails: [STRANGER, SECOND] });
-    createFirstUser(running.db, settings!, MAIN.key);
-    expect(listUserIds(running.db)).toHaveLength(1);
-    expect(recognizeLogin(running.db, MAIN.key, identityOf(STRANGER))).toBeNull();
+    await createFirstUser(running.db, settings!, MAIN.key);
+    expect(await listUserIds(running.db)).toHaveLength(1);
+    expect(await recognizeLogin(running.db, MAIN.key, identityOf(STRANGER))).toBeNull();
   });
 
   it.each([
@@ -107,7 +107,7 @@ describe('adding a login', () => {
   });
 
   it('uses up an approval for the same address', async () => {
-    approveEmail(running.db, 'demo', SECOND, MAIN.key);
+    await approveEmail(running.db, 'demo', SECOND, MAIN.key);
     const browser = await openBrowser(running);
     await browser.signIn();
     await browser.add(SECOND);
@@ -115,7 +115,7 @@ describe('adding a login', () => {
   });
 
   it('refuses a login that belongs to another user and moves nobody', async () => {
-    addPerson('other', SECOND);
+    await addPerson('other', SECOND);
     const browser = await openBrowser(running);
     await browser.signIn();
     expect((await browser.add(SECOND)).status).toBe(409);
@@ -125,8 +125,8 @@ describe('adding a login', () => {
   });
 
   it('does not join users because of an address', async () => {
-    running.db.run("INSERT INTO users (name, created_at) VALUES ('other', 0)");
-    approveEmail(running.db, 'other', SECOND, MAIN.key);
+    await running.db.run("INSERT INTO users (name, created_at) VALUES ('other', 0)");
+    await approveEmail(running.db, 'other', SECOND, MAIN.key);
     const browser = await openBrowser(running);
     await browser.signIn();
     browser.tampering.claims = { sub: 'another-subject' };
@@ -144,14 +144,14 @@ describe('adding a login', () => {
   });
 
   it('is refused when it ends in a different session', async () => {
-    addPerson('other', STRANGER);
+    await addPerson('other', STRANGER);
     const browser = await openBrowser(running);
     await browser.signIn();
     const callback = await browser.approve(await browser.askToAdd(), SECOND);
     await browser.signIn(STRANGER);
     expect((await browser.visit(callback)).status).toBe(403);
     expect(emailsOf(await accountOf(browser))).toEqual([STRANGER]);
-    expect(recognizeLogin(running.db, MAIN.key, identityOf(SECOND))).toBeNull();
+    expect(await recognizeLogin(running.db, MAIN.key, identityOf(SECOND))).toBeNull();
   });
 
   it('is refused after signing out, and does not sign in either', async () => {
@@ -165,7 +165,7 @@ describe('adding a login', () => {
 
   it('asks for a fresh sign-in first when the session is old', async () => {
     const browser = await openBrowser(running);
-    const token = createSession(running.db, running.loginId, Date.now() - HOUR);
+    const token = await createSession(running.db, running.loginId, Date.now() - HOUR);
     browser.cookies.set('__Host-binventory', token);
     const fresh = await browser.askToAdd();
     expect(fresh.pathname).toBe('/auth/sign-in');
@@ -212,8 +212,8 @@ describe('removing a login', () => {
   });
 
   it('cannot reach the login of another user', async () => {
-    const theirs = addPerson('other', SECOND);
-    addPerson('third', STRANGER);
+    const theirs = await addPerson('other', SECOND);
+    await addPerson('third', STRANGER);
     const browser = await openBrowser(running);
     await browser.signIn();
     expect((await browser.call('DELETE', `/api/logins/${theirs}`)).status).toBe(404);
@@ -242,7 +242,7 @@ describe('several sign-in services', () => {
   });
 
   it('keeps equal subjects and addresses from different services apart', async () => {
-    approveEmail(running.db, 'demo', SECOND, MAIN.key);
+    await approveEmail(running.db, 'demo', SECOND, MAIN.key);
     const browser = await openBrowser(running, [MAIN, OTHER]);
     expect((await browser.signIn(EMAIL, '/auth/sign-in?with=other')).status).toBe(403);
     expect((await browser.signIn(SECOND, '/auth/sign-in?with=other')).status).toBe(403);
@@ -266,7 +266,7 @@ describe('the users command', () => {
       stdio: 'pipe',
       env: {
         ...process.env,
-        DATA_DIR: running.directory,
+        ...running.env,
         FILES_DIR: running.directory,
         PUBLIC_URL: 'https://binventory.example.com',
         OIDC_ISSUER: MAIN.issuer,
