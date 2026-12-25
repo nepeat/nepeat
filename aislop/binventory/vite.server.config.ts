@@ -13,6 +13,7 @@ export default defineConfig({
         main: 'src/server/main.ts',
         backup: 'src/server/backup.ts',
         restore: 'src/server/restore.ts',
+        'script-worker': 'src/server/script-worker.ts',
         users: 'src/server/users-command.ts',
       },
     },

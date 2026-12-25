@@ -17,6 +17,7 @@ import { ListPage } from './pages/list.js';
 import { MovePage } from './pages/move.js';
 import { PlacesPage } from './pages/places.js';
 import { ScanPage } from './pages/scan.js';
+import { ScriptPage, ScriptsPage } from './pages/scripts.js';
 import { StowPage, StowStartPage } from './pages/stow.js';
 import { ThingPage } from './pages/thing.js';
 import { useUrl } from './router.js';
@@ -49,6 +50,8 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
       return <AccountPage outcome={url.searchParams.get('login')} />;
     case 'labels':
       return <LabelsPage codes={url.searchParams.get('codes')} />;
+    case 'scripts':
+      return second ? <ScriptPage key={second} id={Number(second) || null} /> : <ScriptsPage />;
     case 'history':
       return <HistoryPage />;
     case 'list': {

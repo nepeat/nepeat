@@ -1,0 +1,76 @@
+import { z } from 'zod';
+import type { LabelCode, LabelFinding } from './labels.js';
+
+export type ScriptCode = Pick<LabelCode, 'text' | 'format'>;
+
+export interface Script {
+  id: number;
+  name: string;
+  source: string;
+  /** Barcodes to try the script on, one on each line. */
+  sample: string;
+  enabled: boolean;
+}
+
+export type Trial = { findings: LabelFinding[] } | { problem: string };
+
+export const MAX_SCRIPTS = 20;
+
+const source = z.string().max(10_000).refine((text) => text.trim() !== '', 'Write a script first');
+const sample = z.string().max(10_000);
+
+export const scriptInput = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(80),
+  source,
+  sample: sample.default(''),
+  enabled: z.boolean().default(true),
+});
+export const trialInput = z.object({ source, sample });
+
+export type ScriptInput = z.input<typeof scriptInput>;
+export type TrialInput = z.input<typeof trialInput>;
+
+const FORMAT = /^(QRCode|MicroQRCode|DataMatrix|Aztec|PDF417|Code128|Code39|Code93|Codabar|ITF|EAN13|EAN8|UPCA|UPCE): /;
+
+/** Reads one barcode from each line. A line can start with a format, as in "DataMatrix: SN:0012345". */
+export const readSample = (sample: string): ScriptCode[] =>
+  sample
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+    .map((line) => ({ text: line.replace(FORMAT, ''), format: FORMAT.exec(line)?.[1] ?? '' }));
+
+export const FIELD_NAMES: Record<LabelFinding['field'], string> = {
+  serialNumber: 'Serial number',
+  partNumber: 'Part number',
+  vendor: 'Vendor',
+  identifier: 'Other identifier',
+  name: 'Name',
+  model: 'Model',
+};
+const FIELDS = Object.keys(FIELD_NAMES).join(', ');
+const MAX_LENGTH = 200;
+const MAX_FINDINGS = 20;
+
+const isField = (key: string): key is LabelFinding['field'] => Object.hasOwn(FIELD_NAMES, key);
+
+/** Checks what a script returned. Throws an error that the author of the script can act on. */
+export function readFindings(returned: unknown, codes: ScriptCode[]): LabelFinding[] {
+  if (returned === null) return [];
+  if (typeof returned !== 'object' || Array.isArray(returned)) {
+    throw new Error(`Return null or an object with some of these fields: ${FIELDS}`);
+  }
+  const findings: LabelFinding[] = [];
+  for (const [field, content] of Object.entries(returned)) {
+    if (!isField(field)) throw new Error(`“${field.slice(0, 40)}” is not a field. Use ${FIELDS}`);
+    for (const each of Array.isArray(content) ? content : [content]) {
+      if (each === null) continue;
+      if (typeof each !== 'string') throw new Error(`${field} must be text or a list of texts`);
+      const value = each.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim();
+      if (value.length > MAX_LENGTH) throw new Error(`${field} is longer than ${MAX_LENGTH} characters`);
+      if (!value || findings.some((finding) => finding.field === field && finding.value === value)) continue;
+      findings.push({ field, value, codes: codes.flatMap(({ text }, index) => (text.includes(value) ? [index] : [])) });
+    }
+  }
+  if (findings.length > MAX_FINDINGS) throw new Error(`Return at most ${MAX_FINDINGS} values`);
+  return findings;
+}

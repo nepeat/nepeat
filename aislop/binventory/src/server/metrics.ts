@@ -6,7 +6,7 @@ import { GONE_STATES, ITEM_TYPES, PLACE_TYPES } from '../shared/types.js';
 import { CLAUDE_FAILURES, type ClaudeFailure } from './claude.js';
 import type { Database, FileStore } from './storage.js';
 
-const METHODS = new Set(['GET', 'HEAD', 'POST', 'PATCH', 'DELETE']);
+const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const DATABASE_SIZE = {
   sqlite: 'SELECT page_count * page_size AS size FROM pragma_page_count(), pragma_page_size()',
   postgres: 'SELECT pg_database_size(current_database()) AS size',

@@ -132,6 +132,12 @@ textarea {
   font: inherit;
 }
 
+.code {
+  font-family: ui-monospace, monospace;
+  font-size: 1rem;
+  white-space: pre;
+}
+
 input::placeholder {
   color: var(--quiet);
   opacity: 1;

@@ -7,6 +7,7 @@ import type {
   ThingInput,
   ThingPatch,
 } from '../shared/inputs.js';
+import type { Script, ScriptInput, Trial, TrialInput } from '../shared/scripts.js';
 import type { PhotoService, Suggestion } from '../shared/suggestions.js';
 import type {
   CountResult,
@@ -76,6 +77,12 @@ export const api = {
       file.type || 'application/octet-stream',
     ),
   detach: (id: string) => call<void>('DELETE', `/api/files/${id}`),
+  scripts: () => get<Script[]>('/api/scripts'),
+  script: (id: number) => get<Script>(`/api/scripts/${id}`),
+  createScript: (input: ScriptInput) => send<Script>('POST', '/api/scripts', input),
+  updateScript: (id: number, input: ScriptInput) => send<Script>('PUT', `/api/scripts/${id}`, input),
+  removeScript: (id: number) => call<void>('DELETE', `/api/scripts/${id}`),
+  tryScript: (input: TrialInput) => send<Trial>('POST', '/api/scripts/try', input),
   photoService: () => get<PhotoService>('/api/suggestions'),
   suggest: (photos: Blob[]) => {
     const form = new FormData();

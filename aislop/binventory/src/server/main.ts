@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { describeClaude, openClaude, readClaudeSettings } from './claude.js';
 import { createMetrics } from './metrics.js';
 import { openDatabase, openFiles } from './open.js';
+import { createScriptRunner } from './script-runner.js';
 import { readFirstUser, readSignInSettings, readStorageSettings } from './settings.js';
 import { DatabaseUnavailable } from './storage.js';
 import { createFirstUser, hasUsers } from './users.js';
@@ -28,6 +29,7 @@ const app = createApp({
   db,
   files: openFiles(storage.files),
   metrics,
+  runner: createScriptRunner(),
   site: 'dist/client',
   signIn: 'settings' in signIn ? signIn.settings : null,
   claude: 'settings' in claude ? openClaude(claude.settings) : null,
