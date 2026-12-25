@@ -22,6 +22,7 @@ import { codeParam, fail, readBody, type Actor, type AppEnv } from './context.js
 import { recordCount } from './counts.js';
 import { addFile, deleteFile, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
+import { labelRoutes } from './label-routes.js';
 import type { Metrics } from './metrics.js';
 import { createProduct, getProduct, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
 import type { ScriptRunner } from './script-runner.js';
@@ -31,7 +32,6 @@ import type { SignInSettings } from './settings.js';
 import { readSession } from './sessions.js';
 import { signInRoutes } from './sign-in.js';
 import { DatabaseUnavailable, type Database, type FileStore } from './storage.js';
-import { suggestionRoutes } from './suggestions.js';
 import {
   countLists,
   createThing,
@@ -144,7 +144,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
   });
 
-  app.route('/api/suggestions', suggestionRoutes(options.claude ?? null, metrics));
+  app.route('/api/labels', labelRoutes({ db, runner, claude: options.claude ?? null, metrics }));
 
   const isUpload = (c: Context) => c.req.method === 'POST' && c.req.path.endsWith('/files');
   const limitJson = bodyLimit({ maxSize: MAX_JSON_BYTES });

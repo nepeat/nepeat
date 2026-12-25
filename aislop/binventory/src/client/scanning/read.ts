@@ -20,6 +20,7 @@ const MOST_STRIPES = 6;
 
 const toSighting = ({ text, format, position }: ReadResult, locate = (point: Point) => point): Sighting => ({
   code: cleanPictureCode(text, format),
+  raw: text,
   format,
   outline: [position.topLeft, position.topRight, position.bottomRight, position.bottomLeft].map(({ x, y }) =>
     locate([x, y]),

@@ -9,6 +9,8 @@ export type Point = readonly [x: number, y: number];
 /** One code found in a picture. */
 export interface Sighting {
   code: string;
+  /** What the code contains, before it is cleaned. */
+  raw: string;
   format: string;
   outline: Point[];
 }

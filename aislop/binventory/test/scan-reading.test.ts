@@ -29,6 +29,7 @@ const draw = (placed: Placed[], [width, height] = [WIDTH, HEIGHT]) =>
   render({ width, height, seed: 7, placed, conditions: CLEAR });
 
 const square = (code: string, x: number, y: number, size = 100, format = 'QRCode'): Sighting => ({
+  raw: code,
   code,
   format,
   outline: [
@@ -108,6 +109,7 @@ describe('the centre rule', () => {
 
   it('measures to the edge of a code, so a long code under the centre beats a small one beside it', () => {
     const long: Sighting = {
+      raw: '',
       code: 'long',
       format: 'Code128',
       outline: [

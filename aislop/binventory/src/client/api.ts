@@ -3,13 +3,16 @@ import type {
   LiquidateInput,
   MoveInput,
   PickInput,
+  ProductInput,
   RestockInput,
   ThingInput,
   ThingPatch,
 } from '../shared/inputs.js';
 import type { Script, ScriptInput, Trial, TrialInput } from '../shared/scripts.js';
-import type { PhotoService, Suggestion } from '../shared/suggestions.js';
+import { MAX_CODES, type LabelMode, type LabelReading, type PhotoService } from '../shared/label-values.js';
+import type { LabelCode } from '../shared/labels.js';
 import type {
+  CountedProduct,
   CountResult,
   FileKind,
   HistoryEvent,
@@ -83,10 +86,18 @@ export const api = {
   updateScript: (id: number, input: ScriptInput) => send<Script>('PUT', `/api/scripts/${id}`, input),
   removeScript: (id: number) => call<void>('DELETE', `/api/scripts/${id}`),
   tryScript: (input: TrialInput) => send<Trial>('POST', '/api/scripts/try', input),
-  photoService: () => get<PhotoService>('/api/suggestions'),
-  suggest: (photos: Blob[]) => {
+  products: () => get<CountedProduct[]>('/api/products'),
+  product: (id: number) => get<CountedProduct>(`/api/products/${id}`),
+  vendors: () => get<string[]>('/api/vendors'),
+  addProduct: (input: ProductInput) => send<CountedProduct>('POST', '/api/products', input),
+  updateProduct: (id: number, input: ProductInput) => send<CountedProduct>('PUT', `/api/products/${id}`, input),
+  removeProduct: (id: number) => call<void>('DELETE', `/api/products/${id}`),
+  photoService: () => get<PhotoService>('/api/labels'),
+  /** The rules run on the codes. Photos are only for Claude, so without photos it is not asked. */
+  readLabel: (mode: LabelMode, codes: LabelCode[], photos: Blob[] = []) => {
     const form = new FormData();
+    form.append('request', JSON.stringify({ mode, codes: codes.slice(0, MAX_CODES) }));
     for (const photo of photos) form.append('photo', photo, 'photo.jpg');
-    return call<Suggestion>('POST', '/api/suggestions', form);
+    return call<LabelReading>('POST', '/api/labels', form);
   },
 };

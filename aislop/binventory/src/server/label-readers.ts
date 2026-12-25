@@ -26,19 +26,25 @@ const findingsOf = (codes: number) =>
     )
     .max(50);
 
-async function readWith(reader: LabelReader, codes: LabelCode[]): Promise<SourcedFinding[]> {
+interface Outcome {
+  findings: SourcedFinding[];
+  problems: string[];
+}
+
+async function readWith(reader: LabelReader, codes: LabelCode[]): Promise<Outcome> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('it took too long')), LONGEST_READ_MS);
+    timer = setTimeout(() => reject(new Error('It took too long')), LONGEST_READ_MS);
   });
   try {
     const found = findingsOf(codes.length).parse(await Promise.race([reader.read(codes), late]));
     const sources = [{ id: reader.id, name: reader.name }];
-    return found.map(({ note, ...finding }) => ({ ...finding, ...(note && { note }), sources }));
+    return { findings: found.map(({ note, ...finding }) => ({ ...finding, ...(note && { note }), sources })), problems: [] };
   } catch (error) {
-    // The message of a script can quote the label, so only the kind of error is kept.
+    // The message of a script can quote the label, so the person sees it but the log does not.
     console.error(`the label reader ${reader.id} failed: ${error instanceof Error ? error.name : 'unknown error'}`);
-    return [];
+    const reason = error instanceof z.ZodError ? 'It gave an answer that makes no sense' : error instanceof Error ? error.message : 'It failed';
+    return { findings: [], problems: [`${reader.name}: ${reason.slice(0, 200)}`] };
   } finally {
     clearTimeout(timer);
   }
@@ -65,7 +71,11 @@ export function joinFindings(findings: SourcedFinding[]): SourcedFinding[] {
 }
 
 /** Runs every reader. One that fails or hangs does not stop the others. */
-export async function runReaders(readers: LabelReader[], codes: LabelCode[]): Promise<SourcedFinding[]> {
-  if (codes.length === 0) return [];
-  return joinFindings((await Promise.all(readers.map((reader) => readWith(reader, codes)))).flat());
+export async function runReaders(readers: LabelReader[], codes: LabelCode[]): Promise<Outcome> {
+  if (codes.length === 0) return { findings: [], problems: [] };
+  const outcomes = await Promise.all(readers.map((reader) => readWith(reader, codes)));
+  return {
+    findings: joinFindings(outcomes.flatMap(({ findings }) => findings)),
+    problems: outcomes.flatMap(({ problems }) => problems),
+  };
 }

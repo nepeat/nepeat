@@ -4,6 +4,7 @@ import { namedInFull, SEARCH_LIMIT, settle } from '../shared/match.js';
 import { destinationProblem, type Problem as Refusal } from '../shared/move.js';
 import { offeredTypes, OFFERS, type Offer } from '../shared/tree.js';
 import type { Thing } from '../shared/types.js';
+import { isUnitNumberOf, plainNumber, unitKey } from '../shared/units.js';
 import { api } from './api.js';
 import { useAction, useLoad } from './hooks.js';
 import { Icon } from './icons.js';
@@ -53,12 +54,12 @@ function describeIdentifier(thing: Thing, text: string): string | undefined {
   const wanted = text.toLowerCase();
   const identifiers = [
     ['Serial', thing.serialNumber],
+    ...thing.identifiers.map((value) => ['Number', value] as const),
     ['Asset tag', thing.assetTag],
     ['Barcode', thing.barcode],
   ] as const;
-  return identifiers
-    .find(([, value]) => `${value} ${value.replaceAll('-', '')}`.toLowerCase().includes(wanted))
-    ?.join(' ');
+  const same = isUnitNumberOf(text, thing) && identifiers.find(([, value]) => unitKey(value) === unitKey(text));
+  return (same || identifiers.find(([, value]) => `${value} ${plainNumber(value)}`.toLowerCase().includes(wanted)))?.join(' ');
 }
 
 function isWithin(place: Thing, text: string): boolean {

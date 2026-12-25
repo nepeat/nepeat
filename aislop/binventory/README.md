@@ -210,15 +210,31 @@ URI is `<PUBLIC_URL>/auth/callback/authentik`. An address approved for one
 provider is not approved for another. Without extra providers, signing in goes
 straight to the only one.
 
-## Filling in items from a photo
+## Adding things from a photo of their labels
 
-**Fill in from a photo** on the add and edit pages sends photos of an item, its
-label or its receipt to Claude, which suggests values for the empty fields. The
-person checks them and saves the form as usual. Nothing is saved before that, and
-nothing that was typed is replaced.
+**Take a photo of the labels** on the add and edit pages reads every barcode on
+the device, and suggests the serial number, part numbers and vendor. The person
+answers Yes or No to each value. Nothing reaches the form without a Yes, and
+nothing is saved before the form is.
 
-The button is hidden until there is a way to sign in to Claude. The startup log
-says which one is used, or what is missing.
+1. **Readers** look at the text of the barcodes. `labelReaders()` in
+   `src/server/label-readers.ts` lists them in order. The built-in rules are in
+   `src/shared/label-rules.ts`. Values on which readers disagree are all shown.
+2. **Claude** gets the photos when the readers did not find a serial number, a
+   part number and a vendor, or when the type is new and has no name yet. The
+   person can also ask for it.
+
+A vendor and a type are saved together with the asset. A type is a product with a
+name, a model and part numbers, and many assets can share it. A photo with a known
+part number suggests its type. The types are listed on `/types`.
+
+An asset is found by its serial number and by its other numbers, such as a MAC
+address, with or without separators. A part number never stands for one asset. A
+Dell PPID is stored in the form that Dell devices report as their serial number:
+20 characters, without dashes and without the revision.
+
+Without a way to sign in to Claude, only the barcodes are read. The startup log
+says which way is used, or what is missing.
 
 | Variable | Value |
 | --- | --- |
@@ -228,12 +244,12 @@ says which one is used, or what is missing.
 | `ANTHROPIC_IDENTITY_TOKEN_FILE` | The pod's token, `/var/run/secrets/anthropic.com/token` |
 | `ANTHROPIC_SERVICE_ACCOUNT_ID` | Optional, `svac_...`. Must be the rule's service account. |
 | `ANTHROPIC_WORKSPACE_ID` | `wrkspc_...`. Optional when the rule covers one workspace. |
-| `ANTHROPIC_MODEL` | Optional, `claude-sonnet-5-6` by default |
+| `ANTHROPIC_MODEL` | Optional, `claude-haiku-5-5` by default |
 | `ANTHROPIC_BASE_URL` | Optional, `https://api.anthropic.com` by default. Another service must offer the Messages API with images and `output_config.format`. It receives the photos and the key or token. |
 
 The rest of the app does not depend on this. If Claude cannot be reached or
-refuses the sign-in, the page asks the person to fill in the fields by hand, and
-the next photo tries again.
+refuses the sign-in, the barcodes are still read, and the next photo tries
+again.
 
 ### Sign in from Kubernetes without a key
 
@@ -264,13 +280,14 @@ until Kubernetes writes a new token.
 
 ### What is sent
 
-The phone shrinks each photo to at most 2000 pixels, and the server removes all
+Barcodes go to the server as text. Photos go to it only when Claude is needed. The
+phone shrinks each photo to at most 2000 pixels, and the server removes all
 metadata, such as the location, before it sends the picture. Photos and keys are
 never logged. Each person can send up to 4 photos at a time and 60 times an hour.
 Set a spending limit in the Claude Console as well.
 
-A barcode in the photo is decoded on the phone and used before the model's
-reading of a serial number. `pnpm dev` uses a fake Claude in `dev/` that always
+Claude also gets the text of the barcodes. A number that it read and that no barcode
+has is marked for checking. `pnpm dev` uses a fake Claude in `dev/` that always
 sees the same drill.
 
 `binventory_ai_calls_total` counts calls by result, and

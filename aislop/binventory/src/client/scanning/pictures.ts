@@ -39,12 +39,12 @@ export function grabFrame(video: HTMLVideoElement, canvas: HTMLCanvasElement): P
   return draw(video, visibleArea(video), LONGEST_FRAME_SIDE, canvas);
 }
 
-export async function openPhoto(photo: Blob): Promise<Picture> {
+export async function openPhoto(photo: Blob, longest = LONGEST_PHOTO_SIDE): Promise<Picture> {
   const image = await createImageBitmap(photo);
   const picture = draw(
     image,
     { left: 0, top: 0, width: image.width, height: image.height },
-    LONGEST_PHOTO_SIDE,
+    longest,
     document.createElement('canvas'),
   );
   image.close();

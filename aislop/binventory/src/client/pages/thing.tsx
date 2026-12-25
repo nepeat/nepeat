@@ -158,7 +158,11 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
 
 function Facts({ thing }: { thing: Thing }) {
   const facts: [string, string | null][] = [
+    ['Vendor', thing.product && thing.product.vendor],
+    ['Type', thing.product && [thing.product.name, thing.product.model].filter(Boolean).join(', ')],
+    ['Part numbers', thing.product && thing.product.partNumbers.join(', ')],
     ['Serial number', thing.serialNumber],
+    ['Other numbers', thing.identifiers.join(', ')],
     ['Asset tag', thing.assetTag],
     ['Barcode', thing.barcode],
     ['Bought', thing.purchaseDate && formatDate(thing.purchaseDate)],

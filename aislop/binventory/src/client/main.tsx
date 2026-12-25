@@ -20,6 +20,7 @@ import { ScanPage } from './pages/scan.js';
 import { ScriptPage, ScriptsPage } from './pages/scripts.js';
 import { StowPage, StowStartPage } from './pages/stow.js';
 import { ThingPage } from './pages/thing.js';
+import { TypePage, TypesPage } from './pages/types.js';
 import { useUrl } from './router.js';
 import { Desk, DeskEnd, layoutOf } from './wide/desk.js';
 import { useWide } from './wide/use-wide.js';
@@ -54,6 +55,9 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
       return second ? <ScriptPage key={second} id={Number(second) || null} /> : <ScriptsPage />;
     case 'history':
       return <HistoryPage />;
+    case 'types':
+      if (!second) return <TypesPage />;
+      return <TypePage key={second} id={second === 'new' ? null : Number(second)} />;
     case 'list': {
       const list = LISTS.find((name) => name === second);
       if (list) return <ListPage key={list} list={list} />;
