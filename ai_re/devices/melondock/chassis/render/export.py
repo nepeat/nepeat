@@ -2,8 +2,8 @@
 
     uv run render/export.py OUT [board.glb]
 
-OUT gets one PLY per body and scene.json. With a GLB exported by kicad-cli, that board replaces the
-placeholder made from board-interface.json.
+OUT gets one PLY per body and scene.json. With a GLB exported by kicad-cli (copper, mask and lettering
+included), that board replaces the plain blocks made from board-interface.json.
 """
 # /// script
 # requires-python = ">=3.12,<3.14"
@@ -20,8 +20,8 @@ import trimesh
 from build123d import Compound, Pos
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from bought import (CABLE_D, bf2, enclosure, eps_lead, eps_socket, eps_wires, foam, oculink_path, panel_parts,
-                    placeholder_board, plug_bodies, screws, tube)
+from bought import (CABLE_D, LEAD_D, bf2, board_blocks, enclosure, eps_lead, eps_socket, eps_wires, fan_leads, foam, oculink_path,
+                    panel_leads, panel_parts, plug_bodies, screws, sensor, tube)
 from chassis import USB, box, build, rod
 from check import body
 from params import *
@@ -89,6 +89,27 @@ def usb_plug():
     return box(X0 - 21, X0 + 1.5, y - 6, y + 6, z - 3.3, z + 3.3), bend([X0 - 21, y, z], [X0 - 90, y, z], [X0 - 100, y - 25, 3], [X0 - 420, y - 60, 3])
 
 
+GOLD = (178, 156, 0)                         # KiCad's colour for bare copper, too yellow for gold plating
+
+
+def real_board(path):
+    """The exported board in chassis coordinates, one mesh per material: 50,000 bodies are too many for Blender."""
+    scene, groups = trimesh.load(path), {}
+    for n in scene.graph.nodes_geometry:
+        move, g = scene.graph[n]
+        m = scene.geometry[g]
+        look = m.visual.material
+        m = trimesh.Trimesh(trimesh.transform_points(m.vertices, move), m.faces, process=False)
+        m.merge_vertices()
+        x, y, z = m.vertices.T * 1000                              # glTF: metres, y up
+        m.vertices = np.stack([x + BOARD["x0"], -z, y + BOARD_TOP - 1.55], -1)
+        groups.setdefault((tuple(int(v) for v in look.baseColorFactor), look.metallicFactor, look.roughnessFactor), []).append(m)
+    for i, ((colour, metal, rough), parts) in enumerate(groups.items()):
+        rgb = [.75, .53, .24] if colour[:3] == GOLD else [v / 255 for v in colour[:3]]
+        alpha = colour[3] / 255 if colour[3] < 225 else 1
+        yield f"board_{i}", trimesh.util.concatenate(parts), [*rgb, metal or 0, .45 if rough is None else rough, alpha]
+
+
 def rack():
     """A 1U shelf with plain 1U units directly above and below. Drawn from A12's numbers, no maker's model."""
     front, y0, y1 = X0 - 6, -158 - 88.5, 108 + 88.5                     # 443 between the shelf's sides
@@ -147,13 +168,18 @@ def main():
     put("enclosure", enclosure(detail=True), "aluminium", "enclosure")
     for n, s in panel_parts().items():
         put(n.replace(" ", ""), s, "steel" if n == "button" else "led_off" if n.endswith("3") else "led_on", "front_panel")
+    put("sensor", sensor(), "plastic", "front_panel")
     put("foam", foam(), "foam", "foam")
     put("eps_socket", eps_socket(), "plastic", "wiring")
     for i, w in enumerate(eps_wires()):
         put(f"eps_wire{i}", tube(w, 2.1, 12), "yellow" if i % 2 else "black", "wiring")
     put("oculink", tube(oculink_path(), CABLE_D, 20), "cable", "wiring")
     for n, s in plug_bodies().items():
-        put(n.replace(" ", "_"), s, "plastic", "wiring")
+        put(n.replace(" ", "_"), s, "plastic", "wiring" if n in ("J1 plug", "J2 plug", "enclosure plug") else "leads")
+    for i, w in enumerate(fan_leads()):
+        put(f"fan_lead{i}", tube(w, LEAD_D, 14), "black", "leads")
+    for i, w in enumerate(panel_leads()):
+        put(f"panel_wire{i}", tube(w, 1.2, 10), "black" if i in (0, 1, 5, 7) else "yellow", "leads")
     put("lead", eps_lead(), "plastic", "outside", cut=False)
     for i in range(8):
         dy, up = -6.3 + 4.2 * (i % 4), i // 4
@@ -165,14 +191,13 @@ def main():
     for n, (s, m) in rack().items():
         put(f"rack_{n}", s, m, "rack", cut=False)
     if len(sys.argv) > 2:
-        board = trimesh.load(sys.argv[2])
-        scene.append(dict(name="board", material=None, group="board", glb=str(Path(sys.argv[2]).resolve())))
-        print("board from", sys.argv[2], board.extents)
+        for n, m, look in real_board(sys.argv[2]):
+            m.export(out / f"{n}.ply")
+            scene.append(dict(name=n, material=n, group="board", cut=False, below_cut=True, look=look))
     else:
-        for n, s in placeholder_board().items():
+        for n, s in board_blocks().items():
             put(f"board_{n}", s, "board" if n == "board" else "plastic", "board")
-    (out / "scene.json").write_text(json.dumps(dict(bodies=scene, cut_z=CUT_Z, board_offset=[BOARD["x0"], BOARD["y1"], BOARD_TOP],
-                                                    placeholder=len(sys.argv) < 3), indent=1))
+    (out / "scene.json").write_text(json.dumps(dict(bodies=scene, cut_z=CUT_Z, blocks=len(sys.argv) < 3), indent=1))
     print(len(scene), "bodies")
 
 

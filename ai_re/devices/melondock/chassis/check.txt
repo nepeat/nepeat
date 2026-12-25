@@ -1,4 +1,4 @@
-board-interface.json 0.5-draft, 2026-12-25
+board-interface.json 1.0, 2026-12-25
 
 == outside size, limits from spec.md A12 and A13
 ok    case 266.0 wide, 249.0 deep; the card's bracket tab reaches 7.4 further forward
@@ -7,10 +7,10 @@ ok    41.0 high at the fans, 0.4 clear of the shelf
 
 == printing, limit 250 mm including brim
 ok    tray_card: 240.0 x 190.4 x 36.4 mm on the bed, 119 cm3
-ok    tray_card: one closed solid, walls 1.20 mm at the 1st percentile
+ok    tray_card: one closed solid, walls 1.30 mm at the 1st percentile
 ok    tray_tb: 240.0 x 75.4 x 36.4 mm on the bed, 72 cm3
 ok    tray_tb: one closed solid, walls 2.00 mm at the 1st percentile
-ok    front_panel: 208.4 x 215.3 x 13.5 mm on the bed, 25 cm3
+ok    front_panel: 208.4 x 215.3 x 20.0 mm on the bed, 25 cm3
 ok    front_panel: one closed solid, walls 1.30 mm at the 1st percentile
 ok    rear_panel: 215.7 x 216.4 x 40.2 mm on the bed, 31 cm3
 ok    rear_panel: one closed solid, walls 1.39 mm at the 1st percentile
@@ -25,11 +25,14 @@ ok    socket_clamp: one closed solid, walls 0.90 mm at the 1st percentile
 ok    usb_rest: 26.0 x 34.0 x 8.4 mm on the bed, 2 cm3
 ok    usb_rest: one closed solid, walls 1.20 mm at the 1st percentile
 plastic: 395 cm3, 466 g of PC FR at full density
+ok    board from melondock-board.step: 602 bodies, outline as in board-interface.json, 2.80 below and 11.4 above
 
 == collisions with everything in place
-ok    without the card: 44 bodies clear
-ok    BF2 25G as scaled from the photo: clear
-ok    any one-slot card within the CEM limits: clear
+ok    without the card: 61 bodies clear
+ok    fan leads and panel wires as drawn: 14 clear
+ok    every part of the real board: clear of 43 other bodies
+ok    BF2 25G as scaled from the photo: clear; pressed by 98 of the socket's contacts
+ok    any one-slot card within the CEM limits: clear; pressed by 164 of the socket's contacts
 ok    the space chassis-interface.md gives the board: nothing else is in it
 
 == the card, with only its lid off
@@ -54,6 +57,8 @@ ok    Thunderbolt lid: front tongue goes into the front panel, then the back swi
 
 == cables
 ok    round OCuLink cable, 6.5 thick: 479 mm with both plugs, tightest bend 30, limit 30
+ok    fan leads: 128 to 233 mm from fan to board as drawn; 200 of their own and the 300 extension that comes with each
+ok    button, light and sensor wires: up to 89 mm as drawn, 150 planned
 ok    12 V extension: 155 to 169 mm of wire between the connectors as drawn
 
 == openings, mm2

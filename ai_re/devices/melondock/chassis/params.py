@@ -39,14 +39,13 @@ def by(y):
 
 BOARD_T = IFACE["board"]["thickness_mm"]
 BOARD_TOP = FLOOR + UNDER + BOARD_T
-_l, _w = IFACE["board"].get("outline_mm") or IFACE["board"]["requested_outline_mm"]
+_l, _w = IFACE["board"]["outline_mm"]
 BOARD = dict(x0=bx(0), x1=bx(_l), y0=by(_w), y1=0.0)
-NOTCH = (bx(156), bx(168), by(67), by(49))   # for J1's plug, open at the tail edge
-_h = IFACE["mounting_holes"]
-if isinstance(_h, dict):
-    # Version 0.5: the board thread is still moving the two holes beside J3, so only four get posts.
-    _h = [dict(x_mm=x, y_mm=y) for x, y in _h["suggested_xy_mm"] if (x, y) not in ((134.5, 4.2), (163.8, 4.2))]
-HOLES = [(bx(h["x_mm"]), by(h["y_mm"])) for h in _h]
+_n = IFACE["board"]["notch_mm"]
+NOTCH = (bx(_n["x"][0]), bx(_n["x"][1]), by(_n["y"][1]), by(_n["y"][0]))     # for J1's plug, open at the tail edge
+HOLES = [(bx(x), by(y)) for x, y in IFACE["mounting_holes"]["xy_mm"].values()]
+_r = IFACE["request_to_chassis"]["where_xy_mm"]
+REST = (bx(_r[0]), by(_r[1]))                # plain support under the corner beside J3
 
 # Card, flat, component side up. The 1.4 from bracket face to card edge is an estimate.
 CARD_X0, CARD_LEN, CARD_T = 1.4, 167.65, 1.57
@@ -82,6 +81,8 @@ GATE_X = (128.0, 132.0)
 SIDE_Y = (0.6, 3.0)                          # wall between plenum and board
 BLEED = [(139.0, 152.0, 3.4, 10.9), (156.0, 169.0, 3.4, 10.9)]        # holes in that wall for our board, X and Z
 JETS = [(14.0, 24.0, 33.2, 37.2), (28.0, 38.0, 33.2, 37.2)]   # over the port cages, Y and Z
+
+SENSOR = (12.8, -19.2, 33.0)                 # tie point under the front panel's lug, in the warm air on its way out
 
 # Thunderbolt enclosure: OWC Express 1M2 80G, port position scaled from photos.
 MODULE = dict(x0=0.7, l=133.0, w=72.0, h=24.0, yc=-119.2, z0=10.6, usb_y=-11.0, usb_z=6.0)

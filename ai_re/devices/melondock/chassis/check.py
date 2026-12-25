@@ -1,6 +1,9 @@
 """Check outside size, printed sizes, wall thickness, collisions, card removal, assembly order and openings.
 
-Run: uv run check.py          (writes check.txt)
+Run: uv run check.py [melondock-board.step]          (writes check.txt)
+
+Our board is made of plain blocks from board-interface.json. With the STEP file exported by kicad-cli, every
+part of the real layout is checked as well.
 """
 # /// script
 # requires-python = ">=3.12,<3.14"
@@ -12,9 +15,11 @@ import sys
 import manifold3d as m3
 import numpy as np
 import trimesh
+from build123d import import_step
 
-from bought import (CABLE_D, bf2, board_allowance, cbox, enclosure, envelope, eps_lead, eps_socket, eps_wires, fan_blocks, foam,
-                    oculink_path, panel_parts, placeholder_board, plug_bodies, power_plug, tube)
+from bought import (CABLE_D, LEAD_D, bf2, board_allowance, board_blocks, cbox, enclosure, envelope, eps_lead, eps_socket, eps_wires, fan_blocks,
+                    fan_leads, foam, oculink_path, panel_leads, panel_parts, plug_bodies, power_plug, screws,
+                    sensor, tube)
 from chassis import GRILLE, LOW_VENT, PARTS, PORTS_Y, TOP_VENT, build, on_bed
 from params import *
 
@@ -58,6 +63,19 @@ def whole(s):
 
 def overlap(a, b):
     return (a ^ b).volume()
+
+
+def in_slot(r):
+    """Whether a body lies inside the socket's mouth, where its contacts press on the card's edge."""
+    s = IFACE["socket"]
+    x0, y0, z0, x1, y1, z1 = r.bounding_box()
+    mid = BOARD_TOP + s["card_centre_plane_z_mm"]
+    return bx(s["body_x_mm"][0]) < x0 and x1 < bx(s["body_x_mm"][1]) and -s["insertion_depth_mm"] < y0 and y1 < 0 and mid - 1 < z0 and z1 < mid + 1
+
+
+def boxes_meet(a, b):
+    p, q = a.bounding_box(), b.bounding_box()
+    return all(p[i] < q[i + 3] and q[i] < p[i + 3] for i in range(3))
 
 
 def thickness(m, n=8000):
@@ -110,23 +128,45 @@ def main():
                f"{n}: one closed solid, walls {np.percentile(t, 1):.2f} mm at the 1st percentile")
     say(f"plastic: {total:.0f} cm3, {total * 1.18:.0f} g of PC FR at full density")
 
-    board = placeholder_board()
+    board = board_blocks()
+    if len(sys.argv) > 1:
+        real = [body(k).translate((BOARD["x0"], 0.0, BOARD_TOP - 1.55)) for k in import_step(sys.argv[1]).solids()]
+        ends = np.array([r.bounding_box() for r in real])
+        x0, y0, z0, x1, y1, z1 = *ends[:, :3].min(0), *ends[:, 3:].max(0)
+        report(abs(x0 - BOARD["x0"]) < .1 and abs(x1 - BOARD["x1"]) < .1 and abs(y0 - BOARD["y0"]) < .1 and abs(y1) < .1,
+               f"board from {Path(sys.argv[1]).name}: {len(real)} bodies, outline as in board-interface.json, {BOARD_TOP - BOARD_T - z0:.2f} below and {z1 - BOARD_TOP:.1f} above")
+    else:
+        real = []
     fans = {k: whole(v) for k, v in fan_blocks().items()}
     row1, row2 = [{k: v for k, v in fans.items() if (int(k[-1]) > 3) == r} for r in (False, True)]
     fixed = b | fans | {k: whole(v) for k, v in (board | plug_bodies() | panel_parts()).items()}
-    fixed |= {"enclosure": whole(enclosure()), "12 V socket": whole(eps_socket())}
+    fixed |= {"enclosure": whole(enclosure()), "12 V socket": whole(eps_socket()), "sensor": whole(sensor())}
     path, wires = oculink_path(), eps_wires()
     fixed |= {"OCuLink cable": body(tube(path, CABLE_D))} | {f"12 V wire {i + 1}": body(tube(w, 2.1, 8)) for i, w in enumerate(wires)}
+    leads = {f"fan lead {i + 1}": body(tube(w, LEAD_D, 10)) for i, w in enumerate(fan_leads())}
+    leads |= {f"panel wire {i + 1}": body(tube(w, 1.2, 8)) for i, w in enumerate(panel_leads())}
 
     say("\n== collisions with everything in place")
     joined = {frozenset(p) for p in (("J1 plug", "OCuLink cable"), ("enclosure plug", "OCuLink cable"))}
+    tight = [k for k in fixed if k.endswith(" plug") and k[:3] in ("J21", "J22", "J23", "J24", "J25", "J26", "J7 ", "J8 ", "J9 ")] + ["button", "led 1", "led 2", "led 3"]
     hits = [(p, q, v) for p, q in itertools.combinations(fixed, 2) if frozenset((p, q)) not in joined and (v := overlap(fixed[p], fixed[q])) > .5]
     report(not hits, "without the card: " + (", ".join(f"{p} / {q} {v:.0f} mm3" for p, q, v in hits) or f"{len(fixed)} bodies clear"))
+    hits = [(p, q, v) for p, s in leads.items() for q, t in fixed.items() if q not in tight and (v := overlap(s, t)) > .5]
+    report(not hits, "fan leads and panel wires as drawn: " + (", ".join(f"{p} / {q} {v:.0f} mm3" for p, q, v in hits) or f"{len(leads)} clear"))
+    heads = body(screws()["board"])
+    if real:
+        rest = {k: v for k, v in (fixed | leads | {"board screws": heads}).items() if k not in board and k not in tight and k not in ("J1 plug", "J2 plug")}
+        hits = [(k, v) for k, s in rest.items() if (v := sum(overlap(r, s) for r in real if boxes_meet(r, s))) > .5]
+        report(not hits, "every part of the real board: " + (", ".join(f"{k} {v:.0f} mm3" for k, v in hits) or f"clear of {len(rest)} other bodies"))
     cards = {"BF2 25G as scaled from the photo": bf2(), "any one-slot card within the CEM limits": envelope()}
     cards = {k: whole(v) for k, v in cards.items()}
     for name, c in cards.items():
         hits = [(k, v) for k, s in fixed.items() if (v := overlap(c, s)) > .5]
-        report(not hits, f"{name}: " + (", ".join(f"{k} {v:.0f} mm3" for k, v in hits) or "clear"))
+        touching = [r for r in real if boxes_meet(r, c) and overlap(r, c) > .05]
+        springs = [r for r in touching if r.volume() < 2 and in_slot(r)]
+        hits += [("the real board", v) for v in [sum(overlap(r, c) for r in touching if r not in springs)] if v > .5]
+        report(not hits, f"{name}: " + (", ".join(f"{k} {v:.0f} mm3" for k, v in hits) or "clear")
+               + (f"; pressed by {len(springs)} of the socket's contacts" if springs else ""))
     allowed = whole(board_allowance())
     near = {k: v for k, v in fixed.items() if k in b or k in ("button", "led 1", "led 2", "led 3", "enclosure", "OCuLink cable")}
     hits = [(k, v) for k, s in (near | cards).items() if (v := overlap(allowed, s)) > .5]
@@ -164,7 +204,7 @@ def main():
     bare = whole(board)
     moves("our board", bare, trays, up(.5, 45), "lowers into its tray")
     moves("Thunderbolt enclosure", fixed["enclosure"], trays, up(.5, 45), "lowers into its tray")
-    nose = m3.Manifold.batch_boolean([b["front_panel"], *(fixed[k] for k in ("button", "led 1", "led 2", "led 3"))], m3.OpType.Add)
+    nose = m3.Manifold.batch_boolean([b["front_panel"], *(fixed[k] for k in ("button", "led 1", "led 2", "led 3", "sensor"))], m3.OpType.Add)
     moves("front panel with button and lights", nose, trays | {"board": bare, "enclosure": fixed["enclosure"]},
           [(-v, 0, 0) for v in np.arange(.5, 40, 1.5)], "goes on from the front after both")
     front = trays | {"front panel": b["front_panel"]}
@@ -183,6 +223,10 @@ def main():
     n, r = curve(path)
     report(r >= 29.5, f"round OCuLink cable, {CABLE_D} thick: {n + 66:.0f} mm with both plugs, tightest bend {r:.0f}, limit 30")
     n = [curve(w)[0] for w in wires]
+    f = [curve(w)[0] for w in fan_leads()]
+    report(max(f) <= 500, f"fan leads: {min(f):.0f} to {max(f):.0f} mm from fan to board as drawn; 200 of their own and the 300 extension that comes with each")
+    f = [curve(w)[0] for w in panel_leads()]
+    report(max(f) <= 150, f"button, light and sensor wires: up to {max(f):.0f} mm as drawn, 150 planned")
     report(True, f"12 V extension: {min(n):.0f} to {max(n):.0f} mm of wire between the connectors as drawn")
 
     say("\n== openings, mm2")

@@ -59,7 +59,7 @@ REAR_Y = [-23.5, -44.0, -130.0, -150.8]                      # rear panel into t
 SIDE_X, SIDE_Z = [15.0, 150.0], 6.8                          # lid wall into the card tray
 FLANGE_X = 212.0                                             # rear panel's side flange, low into the tray, high into the lid
 FLANGE_Z = (SIDE_Z, 33.6)
-LUGS = [(4.8, -19.2), (4.8, -61.5)]                          # card lid into the front panel
+LUGS = [(4.8, SENSOR[1]), (4.8, -61.5)]                          # card lid into the front panel
 POSTS_A = [(190.0, -22.3), (212.0, -76.2)]                   # card lid into the card tray
 POSTS_B = [(212.0, -92.0), (222.0, -150.8)]                  # Thunderbolt lid into its tray
 FEET_A = [(20, 60), (20, -72), (112, 92), (112, -72), (195, -72), (212, 40), (212, -8)]
@@ -95,10 +95,11 @@ def tray_card():
     solid += [low_block(x - 5, x + 5, 97, 105.2) for x in SIDE_X]
     solid += [low_block(FLANGE_X - 5, FLANGE_X + 5, 98, 105.2)]
     solid += [rod("z", (x, y, FEET), 7.2, FLOOR + UNDER - FEET) for x, y in HOLES]
+    solid += [rod("z", (*REST, FEET), 6, FLOOR + UNDER - FEET)]
     solid += [box(x - 4.5, x + 4.5, max(y - 3.6, SEAM + 0.1), min(y + 5.4, DUCT_Y[0] + 0.1), FEET, WALL_TOP) for x, y in POSTS_A]
     # Bracket: a sill under its edge, a low lip behind it, and a pocket for its tongue.
     solid += [box(0, 3.2, 0.3, 97.5, FEET, BRACKET_Z[0] - 0.15), box(1.15, 3.2, 0.3, 97.5, FEET, CARD_LOW - 0.4)]
-    solid += [box(0, 3.3, -24.6, -23.0, FEET, 28), box(1.15, 3.3, -24.6, -13.2, FEET, 28)]
+    solid += [box(0, 3.3, -24.6, -23.0, FEET, 26), box(1.15, 3.3, -24.6, -13.2, FEET, 26)]
     # Foam seat below the heatsink's tail end, wall to the board, rests under the tail.
     solid += [box(*GATE_X, 0.5, 105.2, FEET, CARD_LOW - 4.0), box(GATE_X[0], 171.2, *SIDE_Y, FEET, CARD_LOW - 0.4)]
     solid += [box(164.6, 171.0, y, y + 12, FEET, CARD_LOW - 1.0) for y in (12, 47, 88)]
@@ -159,6 +160,8 @@ def front_panel():
     p = box(X0, 0, Y0, Y1, FEET, TOP)
     p = chamfer(p.edges().group_by(Axis.X)[0], 0.8)
     p += [box(-0.1, 9.5, y - 4, y + 4, 31.9, WALL_TOP) for _, y in LUGS]
+    x, y, z = SENSOR
+    p += box(9.4, x + 3.2, y - 4, y + 4, z, z + 2) - [box(x - 1.5, x + 1.5, y + a, y + a + 1.3, z - 1, z + 3) for a in (-4.1, 2.8)]
     cut = [box(-9, 1, *PORTS_Y, SILL, 60), box(-9, 1, BRACKET_Y[1] - 0.15, 120, BRACKET_Z[0] - 0.3, 60)]
     cut += [sunk("x", (X0, y, SCREW_Z), 9) for y in FRONT_Y]
     cut += [rod("-z", (x, y, WALL_TOP + 0.1), INSERT, 4.7) for x, y in LUGS]

@@ -15,7 +15,7 @@ from mathutils import Matrix, Vector
 ap = argparse.ArgumentParser()
 ap.add_argument("mesh", type=Path)
 ap.add_argument("out", type=Path)
-ap.add_argument("--shots", default="hero,ports,rear,open,cutaway,exploded,rack")
+ap.add_argument("--shots", default="hero,ports,rear,open,board,cutaway,exploded,rack")
 ap.add_argument("--samples", type=int, default=192)
 ap.add_argument("--width", type=int, default=1920)
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
@@ -62,8 +62,9 @@ def material(name):
         b.inputs["Emission Color"].default_value = (*c, 1)
         b.inputs["Emission Strength"].default_value = 6 if name == "led_on" else 1.1
         return m
-    c, metal, rough = LOOK[name]
+    c, metal, rough, *alpha = LOOK[name]
     b.inputs["Base Color"].default_value = (*c, 1)
+    b.inputs["Alpha"].default_value = alpha[0] if alpha else 1
     b.inputs["Metallic"].default_value = metal
     b.inputs["Roughness"].default_value = rough
     edge = n.new("ShaderNodeBevel")
@@ -85,13 +86,14 @@ def material(name):
     return m
 
 
-def load(path, mat):
+def load(path, mat, weld=True):
     before = set(bpy.data.objects)
     bpy.ops.wm.ply_import(filepath=str(path), global_scale=MM)
     o = (set(bpy.data.objects) - before).pop()
     bm = bmesh.new()
     bm.from_mesh(o.data)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    if weld:
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     for f in bm.faces:
         f.smooth = True
@@ -106,18 +108,13 @@ def load(path, mat):
 
 whole, cut = {}, {}
 for s in info["bodies"]:
-    if s.get("glb"):
-        before = set(bpy.data.objects)
-        bpy.ops.import_scene.gltf(filepath=s["glb"])
-        new = [o for o in set(bpy.data.objects) - before]
-        x, y, z = info["board_offset"]
-        move = Matrix.Translation((x * MM, y * MM, z * MM)) @ Matrix.Scale(1000 * MM, 4)
-        for o in new:
-            if o.parent is None:
-                o.matrix_world = move @ o.matrix_world
-        whole["board"] = cut["board"] = [o for o in new if o.type == "MESH"]
-        continue
-    whole.setdefault(s["group"], []).append(load(args.mesh / f"{s['name']}.ply", s["material"]))
+    if s.get("look"):
+        *c, metal, rough, alpha = s["look"]
+        LOOK[s["name"]] = (c, metal, rough, alpha)
+    o = load(args.mesh / f"{s['name']}.ply", s["material"], weld=not s.get("look"))
+    whole.setdefault(s["group"], []).append(o)
+    if s.get("below_cut"):
+        cut.setdefault(s["group"], []).append(o)
     if s["cut"]:
         cut.setdefault(s["group"], []).append(load(args.mesh / f"{s['name']}.cut.ply", s["material"]))
 everything = {o for d in (whole, cut) for g in d.values() for o in g}
@@ -250,7 +247,7 @@ for shot in args.shots.split(","):
                  "board": (0, 0, 40), "wiring": (0, 0, 75), "socket_clamp": (0, 0, 110), "tray_tb": (0, -75, 0)}
         for k, v in moves.items():
             shift([k], v)
-        show(all_whole((*AWAY, "foam", "tape")))
+        show(all_whole((*AWAY, "foam", "tape", "leads")))
         look(140, 34, 90, aspect=0.8, room=1.06)
         render(shot)
         for k, v in moves.items():

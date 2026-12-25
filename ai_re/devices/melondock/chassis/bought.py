@@ -79,7 +79,7 @@ def bf2(detail=False):
 def envelope():
     """Any full-height, half-length, one-slot card with parts up to the CEM limits. The outer 6 mm of
     the tail edge and the strip over the gate are left to the check of the card at hand."""
-    p = {"pcb": cbox(0, CARD_LEN, 11.3, 111.15, -CARD_T, 0) + cbox(45.2, 129, 0, 11.4, -CARD_T, 0)}
+    p = {"pcb": cbox(0, CARD_LEN, 11.3, 111.15, -CARD_T, 0) + cbox(45.2, 129, 0, 11.4, -CARD_T, 0) - cbox(56.1, 57.9, -3, 8, -3, 2)}
     p["front"] = cbox(1, 125.4, 16, 110.1, .02, ONE_SLOT)
     p["front, tail part"] = cbox(134, CARD_LEN - 6, 16, 110.1, .02, ONE_SLOT)
     p["back"] = cbox(5, CARD_LEN - 5, 16, 108, -CARD_T - BACK, -CARD_T - .02)
@@ -111,14 +111,7 @@ def enclosure(detail=False):
     return p
 
 
-# Connector places from chassis-interface.md 0.4: x0, x1, y0, y1, height above the board, all in board
-# coordinates. Used while board-interface.json gives no positions.
-PLACES = {
-    "J1": (144.0, 156.0, 50.5, 65.5, 6.0),
-    "J2": (146.0, 168.0, 23.9, 43.0, 11.4),
-    "J3": (130.4, 151.0, 3.0, 22.0, 11.4),
-    "fan headers": (100.0, 130.0, 57.0, 80.0, 11.4),
-}
+CON = {c["ref"]: c for c in IFACE["connectors"]}
 J1_PLUG = (156.1, 189.0, 49.5, 66.5, -.4, 9.8)
 J2_PLUG = (118.0, 145.9, 24.0, 43.0, .3, 14.0)
 CABLE_Z = BOARD_TOP + 2.2                    # axis of J1's cable
@@ -135,24 +128,34 @@ def board_blank():
     return b - [rod("z", (x, y, 0), 3.2, 20) for x, y in HOLES]
 
 
-def placeholder_board():
-    """Our board from the interface files only: outline, socket and connector bodies."""
+def header(ref, h, pitch=2.54, wide=2.54):
+    """Upright pin header with its row along x."""
+    x, y = CON[ref]["pin1_xy_mm"]
+    n = CON[ref].get("pins", 2)
+    return on_board(x - pitch / 2, x + (n - .5) * pitch, y - wide / 2, y + wide / 2, .01, h)
+
+
+def board_blocks():
+    """Our board as plain blocks from board-interface.json: outline, socket and everything over 6 mm."""
     s = IFACE["socket"]
     out = {"board": board_blank()}
     slot = on_board(*s["body_x_mm"], *s["body_y_mm"], .01, s["body_height_mm"])
     out["J12"] = slot - on_board(s["body_x_mm"][0] + 1.2, s["body_x_mm"][1] - 1.2, -1, 8.2, s["card_centre_plane_z_mm"] - 1, s["card_centre_plane_z_mm"] + 1)
-    for ref, (x0, x1, y0, y1, h) in PLACES.items():
-        if ref != "fan headers":
-            out[ref] = on_board(x0, x1, y0, y1, .01, h)
-        else:
-            out |= {f"J5{'abcdef'[3 * j + i]}": on_board(x0 + i * 11, x0 + i * 11 + 10, y0 + 2 + j * 11, y0 + 8 + j * 11, .01, h)
-                    for i in range(3) for j in range(2)}
+    out["J1"] = on_board(144, CON["J1"]["mating_face_x_mm"], 50.5, 65.5, .01, 6)
+    for ref in ("J2", "J3", *(f"J{i}" for i in range(21, 27))):
+        x0, y0, x1, y1 = CON[ref]["courtyard_mm"]
+        out[ref] = on_board(x0 + .5, x1 - .25, y0 + .25, y1 - .25, .01, CON[ref]["bare_mm"])
+    out |= {ref: header(ref, CON[ref]["bare_mm"]) for ref in ("J7", "J8", "J10", "J11")}
+    x, y = CON["J9"]["pin1_xy_mm"]
+    out["J9"] = on_board(x - 2.5, x + 5, y - 3.5, y + 2.4, .01, 7)
+    for i, (x0, y0, x1, y1) in enumerate(next(p for p in IFACE["heights_above_board"]["over_10_mm"] if p["ref"] == "C14, C15")["courtyard_mm"]):
+        out[f"C{14 + i}"] = on_board(x0 + 1.5, x1 - 1.5, y0 + .3, y1 - .3, .01, 10.5)
     return out
 
 
 # What chassis-interface.md allows the board: x0, x1, y0, y1 and the height, plugs included.
 GENERAL = 25.0
-LIMITS = [(130, 168, 45, 80, 10.0), (75, 118, 23, 44, 6.0), (0, 30, 24, 58, 8.0), (0, 22, 58, 80, 11.0), (0, 7, 0, 24, 20.0)]
+LIMITS = [(130, 168, 45, 80, 10.0), (75, 118, 23, 44, 6.0), (0, 30, 24, 58, 8.0), (0, 22, 58, 80, 11.0), (0, 7, 0, 24, 20.0), (0, 13, 14, 25, 18.5)]
 
 
 def board_allowance():
@@ -161,7 +164,7 @@ def board_allowance():
     p = on_board(0, x1, 0, y1, 0, GENERAL)
     for a, b, c, d, h in LIMITS:
         p -= on_board(a - (1 if a == 0 else 0), b + (1 if b == 168 else 0), c - (1 if c == 0 else 0), d + (1 if d == 80 else 0), h, 99)
-    p += on_board(0, x1, 0, y1, -BOARD_T - UNDER + .05, 0) - [rod("z", (x, y, 0), 8, 20) for x, y in HOLES]
+    p += on_board(0, x1, 0, y1, -BOARD_T - UNDER + .05, 0) - [rod("z", (x, y, 0), 8, 20) for x, y in (*HOLES, REST)]
     p -= on_board(118, 146, 23, 44, -9, 99)                          # J2's plug
     p -= on_board(*IFACE["socket"]["body_x_mm"], -1, IFACE["socket"]["body_y_mm"][1], 0, 99)
     return p - box(NOTCH[0], NOTCH[1] + 1, NOTCH[2], NOTCH[3], 0, 60)
@@ -258,10 +261,71 @@ def foam():
 
 
 def plug_bodies():
-    """The two OCuLink plugs and J2's plug."""
+    """Everything that is plugged in: OCuLink, J2, the six fans, button and lights."""
     x, l, y, z = ENC_PLUG
-    return {"J1 plug": on_board(*J1_PLUG[:4], *J1_PLUG[4:]), "J2 plug": on_board(*J2_PLUG),
-            "enclosure plug": box(x, x + l, y - 8.5, y + 8.5, z - 5, z + 5)}
+    out = {"J1 plug": on_board(*J1_PLUG[:4], *J1_PLUG[4:]), "J2 plug": on_board(*J2_PLUG),
+           "enclosure plug": box(x, x + l, y - 8.5, y + 8.5, z - 5, z + 5)}
+    for i in range(21, 27):
+        x, y = CON[f"J{i}"]["pin1_xy_mm"]
+        out[f"J{i} plug"] = on_board(x - 1.4, x + 9, y - 2.4, y + 2.4, 10.05, 14)
+    x, y = CON["J9"]["pin1_xy_mm"]
+    out["J9 plug"] = on_board(x - 2.5, x + 5, y - 3.5, y + 2.4, 7.05, CON["J9"]["with_plug_mm"])
+    return out | {f"{ref} plug": header(ref, 16.5) - header(ref, 8.65) for ref in ("J7", "J8")}
+
+
+def sensor():
+    """2N3904 in a TO-92 case and shrink tube, with the cable tie that holds it under its tab on the front panel."""
+    x, y, z = SENSOR
+    tie = box(x - 1.25, x + 1.25, y - 3.8, y + 3.8, z - 6.2, z + 3.1) - box(x - 2, x + 2, y - 2.9, y + 2.9, z - 5.2, z + 2.1)
+    return Compound([rod("x", (x - 3, y, z - 2.6), 5, 9), tie])
+
+
+LEAD_D = 2.6                                 # sleeved fan lead, an estimate
+
+
+def curved(points, r=5.0):
+    """Path through corner points with every corner rounded."""
+    p, out = np.asarray(points, float), []
+    for i in range(1, len(p) - 1):
+        a, b = p[i - 1] - p[i], p[i + 1] - p[i]
+        la, lb = np.linalg.norm(a), np.linalg.norm(b)
+        k = min(r, la / 2, lb / 2)
+        t = np.linspace(0, 1, 12)[:, None]
+        out.append((1 - t) ** 2 * (p[i] + a / la * k) + 2 * t * (1 - t) * p[i] + t ** 2 * (p[i] + b / lb * k))
+    return np.vstack([p[:1], *out, p[-1:]])
+
+
+def fan_leads():
+    """Six fan leads: down the space between the rows, through the notch, over the 12 V wires and the
+    OCuLink cable, and down onto J21 to J26."""
+    out = []
+    for i in range(6):
+        row, col = divmod(i, 3)
+        x, y = CON[f"J{21 + i}"]["pin1_xy_mm"]
+        x, y = bx(x) + 3.8, by(y)
+        lane, up = (col - 1) * 3.0, 30.0 + 3.0 * row              # three side by side, two layers
+        start = [ROW1[1] + .5 if row == 0 else ROW2[0] - .5, FAN_Y[col] - 15.5, 36.0 - 2.9 * row]
+        g = 212.0 + lane
+        out.append(curved([start, [g, start[1], start[2]], [g, -14, up], [g, -27, up], [196 + lane, -52 - lane, up], [146, -57 + lane, up], [x, y, up - .5 * row], [x, y, BOARD_TOP + 14.3]]))
+    return out
+
+
+def panel_leads():
+    """Two wires to the reset button, four to the lights and two to the temperature sensor."""
+    out = []
+    for ref, n in (("J7", 2), ("J8", 4)):
+        x, y = CON[ref]["pin1_xy_mm"]
+        for i in range(n):
+            a = [18.5, BUTTON[0] - 2 + 4 * i, BUTTON[1]] if ref == "J7" else [X0 + 6.7, LEDS[min(i, 2)][0] + (0 if i < 3 else 1.1), LEDS[min(i, 2)][1] + (.6 if i == 2 else -.6 if i == 3 else 0)]
+            b = [bx(x) + 2.54 * i, by(y), BOARD_TOP + 16.7]
+            mid = [a[0] + 5, a[1], a[2]] if ref == "J7" else [a[0] + 3.5, a[1], a[2]]
+            out.append(curved([a, mid, [b[0], b[1], b[2] + 3], b], 2.5))
+    x, y, z = SENSOR
+    for i in (0, 1):
+        b = [bx(CON["J9"]["pin1_xy_mm"][0]) + 2.5 * i, by(CON["J9"]["pin1_xy_mm"][1]), BOARD_TOP + 9.9]
+        a = [x + 6.1, y - .7 + 1.4 * i, z - 2.6]
+        out.append(curved([a, [b[0], a[1], a[2]], [b[0], b[1], a[2]], b], 6.0))
+    return out
 
 
 def eps_wires():

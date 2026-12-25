@@ -12,7 +12,7 @@ from matplotlib import font_manager
 from PIL import Image, ImageDraw, ImageFont
 
 raw, mesh, out = (Path(p) for p in sys.argv[1:4])
-placeholder = json.loads((mesh / "scene.json").read_text())["placeholder"]
+blocks = json.loads((mesh / "scene.json").read_text())["blocks"]
 out.mkdir(parents=True, exist_ok=True)
 FONT = font_manager.findfont("DejaVu Sans")
 # Label text, its place and the point it names, all as fractions of the picture.
@@ -37,7 +37,7 @@ for f in sorted(raw.glob("*.png")):
         d.ellipse([px * w - r, py * h - r, px * w + r, py * h + r], fill=(25, 30, 32, 255))
         d.rounded_rectangle([box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad], pad, fill=(250, 251, 250, 235))
         d.multiline_text((tx * w, ty * h), text, font=font, fill=(25, 30, 32), anchor="mm", align="center")
-    if placeholder:
-        d.text((w * .985, h * .975), "Preview: placeholder circuit board", font=font, fill=(60, 66, 68), anchor="rs")
+    if blocks:
+        d.text((w * .985, h * .975), "Preview: circuit board drawn as plain blocks", font=font, fill=(60, 66, 68), anchor="rs")
     page.convert("RGB").save(out / f"{f.stem}.jpg", quality=88, optimize=True)
     print(f.stem, w, h, (out / f"{f.stem}.jpg").stat().st_size // 1024, "KB")

@@ -2,7 +2,7 @@
 
 A printed 1U case for a BlueField DPU in a Thunderbolt dock. It sits on an ordinary rack shelf and holds the card, our board, six 40 mm fans and a bought Thunderbolt 5 NVMe enclosure.
 
-**Status: designed and checked in CAD, never printed.** The pictures use the real chassis CAD. Until the board is finished they show a placeholder built from its interface file, and say so.
+**Status: designed and checked in CAD, never printed.** The pictures use the chassis CAD and the 3D model of the routed board. The card, fans, enclosure and cables are simplified bodies.
 
 ![Dock from the front](renders/hero.jpg)
 
@@ -50,12 +50,14 @@ Cold air enters at the rear through two rows of fans and reaches the card's tail
 |---|---|
 | `tray_card` | Floor under the card and our board; seat for the card's bracket; walls around the fans; cradle for the 12 V socket |
 | `tray_tb` | Floor under the Thunderbolt enclosure and the OCuLink cable's loops |
-| `front_panel`, `rear_panel` | One piece each. They hold the two trays together. The front has the reset button and lights, the rear carries the outer fans |
+| `front_panel`, `rear_panel` | One piece each. They hold the two trays together. The front has the reset button, the lights and the tie point for the temperature sensor. The rear carries the outer fans |
 | `lid_card` | Closes the air path, and holds the card in place |
 | `lid_tb` | Lid over the enclosure |
 | `fan_plate` | Carries the inner fans and drops into two grooves |
 | `socket_clamp` | Holds the 12 V socket, so a pull on the lead goes into the case and not into our board |
 | `usb_rest` | Tongue under the USB-C plug, with slots for a cable tie |
+
+![Our board, with its six screws](renders/board.jpg)
 
 ![Front](renders/ports.jpg)
 
@@ -73,13 +75,15 @@ Print files: [print/stl](print/stl) and [print/step.zip](print/step.zip). Print 
 
 Needs `uv`, and Blender 5.3 for the pictures (`nix run nixpkgs#blender`).
 
-- `params.py` holds the dimensions. `board-interface.json` comes from the board and moves the screw posts and the socket.
-- `uv run chassis.py` writes the print files. `uv run check.py` checks outside size, printed size, wall thickness, collisions, card removal, assembly order, cable bends and openings, and writes [check.txt](check.txt). `uv run cooling.py` redoes the estimate.
+- `params.py` holds the dimensions. `board-interface.json` comes from the board and moves the screw posts, the socket and the connectors.
+- `uv run chassis.py` writes the print files. `uv run check.py` checks outside size, printed size, wall thickness, collisions, card removal, assembly order, cable bends and openings, and writes [check.txt](check.txt). With the board's STEP file as argument it also checks every part of the real layout; the saved result was made that way. `uv run cooling.py` redoes the estimate.
 - Pictures: `uv run render/export.py MESH [board.glb]`, then `blender -b -P render/scene.py -- MESH RAW`, then `uv run render/finish.py RAW MESH renders`.
+- The board's STEP and GLB files are too big to keep here. They come from `kicad-cli pcb export step` and `glb`, with the origin at the board's bracket-end corner next to the card. The GLB includes copper, solder mask and lettering. Without a GLB the pictures show the board as plain blocks and say so.
 
 ## Not settled yet
 
-- **Our board** is not finished. Connector places come from the agreed limits. Two of its six screws have no post yet, because their places are still moving.
+- **Our board** is routed but has never been built. This case fits revision A, `board-interface.json` 1.0.
+- **Fan speed.** The fans run at full speed until a curve is written once through J11. That curve needs measurements first: how the sensor behind the front panel follows the card's own temperature is unknown.
 - **OCuLink cable.** Drawn as a round 0.5 m cable in one U-turn and one full loop, tightest bend 30 mm. That is the one minimum a cable maker states [1]. A flat ribbon would have to be folded instead; not tried.
 
 ## Measure before printing

@@ -12,7 +12,7 @@ Every part fits a Creality K2 or Bambu Lab P2S: at most 250 x 250 x 250 mm with 
 | Nozzle, bed | 260-280 C; 100 C on PEI with glue (the data sheet allows 90-110 C) |
 | Layers and walls | 0.2 mm; 4 walls; 5 solid layers top and bottom, so the 2 mm floors and lids come out solid |
 | Brim | 5 mm on both trays, both lids and both panels |
-| Filament | 394 cm3, 465 g if solid. One 1 kg spool |
+| Filament | 395 cm3, 466 g if solid. One 1 kg spool |
 
 | Part | Copies | Face on the bed | Supports |
 |---|---|---|---|
@@ -43,13 +43,15 @@ Bambu's older printers lose an 18 x 28 mm corner at the front left [5]; I found 
 | Noctua NF-A4x20 PWM, the 12 V version | 6 | about $96 [7] |
 | EPS 8-pin extension, 8 in | 1 | the shortest common one, for example StarTech EPS8EXT, $9.21 [8]. Check that its wires are 18 AWG or thicker: at 20 A each carries 5 A |
 | OCuLink SFF-8611 4i cable, 0.5 m | 1 | the board's parts list names one |
-| 12 mm momentary panel button, two wires | 1 | reset, to J7 |
-| 3 mm LED: two green, one red | 3 | power, host, fan fault, to J8. No resistors: the board has them |
+| 12 mm momentary panel button, two 150 mm wires | 1 | reset, to J7 |
+| 3 mm LED: two green, one red, 150 mm wires | 3 | J8 pin 1 power, 2 host, 3 fan fault, 4 shared ground. No resistors: the board has them |
+| 2N3904 transistor, TO-92, on a two-wire 150 mm lead rated 105 C or more | 1 | temperature sensor, to J9. Base and collector joined to pin 1, emitter to pin 2. Cover the legs with shrink tube |
+| JST XH 2-pin plug with contacts [10] | 1 | the sensor's lead |
 | Silicone foam strip, 5 mm thick, 10 mm wide, soft | 1 m | duct seals. Not polyurethane: it touches the heatsink |
 | Solid silicone sheet, 1 mm and 0.5 mm | small piece | rests under the card, socket clamp |
 | Rubber feet, 6.4 mm across, 1.9 mm high, 3M SJ5382 [9] | 11 | no higher, or the case gets too tall |
 | Thin vinyl or polyester tape, 50 mm wide | 1 m | over and under the fans |
-| Cable ties, 2.5 mm | 5 | |
+| Cable ties, 2.5 mm | 7 | cables 5, sensor 1, spare fan lead 1 |
 
 ## Foam
 
@@ -73,12 +75,12 @@ Unplug everything first. The 12 V input can deliver 20 A.
 
 1. Press in the inserts. Fit the button and lights to `front_panel`. Stick on the foam and the rests' silicone.
 2. Screw three fans to `fan_plate` and three to the inside of `rear_panel`. **All six blow towards the front of the dock.** The screws go through the whole fan into a nut: tighten gently.
-3. Screw our board into `tray_card`. Lay the Thunderbolt enclosure, with its OCuLink adapter fitted, on the ribs in `tray_tb`, USB-C to the front.
-4. Slide `front_panel` on from the front and screw both trays to it.
+3. Screw our board into `tray_card`, six screws. The corner beside J3 has no screw; it lies on a plain rest that takes the push of a plug. Lay the Thunderbolt enclosure, with its OCuLink adapter fitted, on the ribs in `tray_tb`, USB-C to the front.
+4. Tie the temperature sensor under the small tab behind the front panel, next to the card's opening, with its lead pointing to the rear. Slide `front_panel` on from the front and screw both trays to it. Plug the sensor into J9.
 5. Plug the EPS extension into J2. Lead its wires forward, turn them up once, and take them back over J2 to the rear. Lay the socket end in its cradle, latch side up, flush with the outside. Add 0.5 mm silicone and `socket_clamp`. Tie the wires to the bar in front of it.
 6. Lay the outer fans' leads into the notch in the duct wall. Slide `rear_panel` on from the rear: four screws in the back, one low on the side.
 7. Plug the OCuLink cable into J1. Take it round the two posts one and a half times, the second turn on top of the first, and into the enclosure. Tie it to the two low bars.
-8. Drop in `fan_plate` with its fans. Plug in all six fans, the button and the lights. Close the notch with foam. Tape over the bottom of both fan openings.
+8. Drop in `fan_plate` with its fans. Plug the inner row into J21, J22 and J23 and the outer row into J24, J25 and J26, each row starting with the fan next to our board. The two fans farthest from the board need about 220 and 235 mm of lead, so use the 300 mm extension Noctua supplies; the other four reach with their own 200 mm. Fold the spare lead flat over the front half of our board, away from the grille, and tie it. Plug in the button and the lights. Close the notch with foam. Tape over the bottom of both fan openings.
 9. **Card:** hold it flat, 10 mm away from the socket, lower it until the bracket stands in its slot, then slide it into the socket. The bracket's tongue goes into its pocket.
 10. Thunderbolt lid: front tongues in first, then swing the back down. Two screws.
 11. Card lid: straight down. Four screws in the top, three in the side.
@@ -87,7 +89,7 @@ Unplug everything first. The 12 V input can deliver 20 A.
 
 **Taking the card out:** peel the tape, seven screws, lift the lid, slide the card 10 mm towards the open side, lift.
 
-**A card with its own 8-pin plug:** leave out `fan_plate` and its fans, and tape both of that row's openings shut. The cable from J3 goes through the notch.
+**A card with its own 8-pin plug:** leave out `fan_plate` and its fans, and tape both of that row's openings shut. The cable from J3 goes through the notch. Plug the outer fans into J21, J22 and J23, and bridge JP2, JP3 and JP4 on the board with solder. Otherwise the empty connectors light the fault light.
 
 **Cleaning:** with the card lid off, the fans and the tail end of the fins are open to a brush or compressed air. Hold the rotors still.
 
@@ -109,3 +111,4 @@ Unplug everything first. The 12 V input can deliver 20 A.
 7. https://www.amazon.com/clp/B071W93333
 8. https://www.startech.com/en-us/products/eps8ext
 9. https://multimedia.3m.com/mws/media/175691O/3m-tm-bumpon-tm-protective-products.pdf
+10. https://www.jst-mfg.com/product/pdf/eng/eXH.pdf
