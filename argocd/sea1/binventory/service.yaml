@@ -1,0 +1,12 @@
+# Port 9090 is left out on purpose: metrics have no sign-in.
+apiVersion: v1
+kind: Service
+metadata:
+  name: binventory
+spec:
+  selector:
+    app: binventory
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
