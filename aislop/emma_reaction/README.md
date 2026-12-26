@@ -342,6 +342,45 @@ curl --fail-with-body --json @/private/path/to/review/alarm.json \
 
 The response is Discord's message ID. Refire mode waits for the encode and upload.
 
+## Backfill missed events
+
+`emma-tool backfill` delivers recorded animal events that the listener missed. It reads the
+events and their footage from the recorder's archive, so it needs `PROTECT_USER` and
+`PROTECT_PASS` (or `PROTECT_COOKIE`) for an account that may view the cameras and play back
+their recordings. It stops with an error if the account cannot view one of them, because the
+recorder answers such a search with an empty list. Run it with the instance's environment:
+
+```sh
+set -a
+source /private/path/to/protect-account.env    # PROTECT_USER, PROTECT_PASS
+source ~/.config/live-emma-reaction/prod/.env  # cameras, recorder, webhook
+set +a
+export EMMA_DEPLOYMENT=prod
+export EMMA_DELIVERED=~/.local/state/live-emma-reaction/prod/delivered.jsonl
+range="--from 2026-11-26T19:10:00-08:00 --to 2026-11-27T08:00:00-08:00"
+nice emma-tool backfill $range                   # dry run: the events, and counts per day and camera
+nice emma-tool backfill $range --gap 180         # thinned out: per camera, one event in 3 hours
+nice emma-tool backfill $range --post --limit 1  # the oldest one; check it in the channel
+nice emma-tool backfill $range --post            # the rest
+```
+
+Keep the same range and `--gap` from one run to the next, so that each run picks the same events.
+
+The clips are cut and encoded like live ones, without debug clips, and posted oldest first.
+Each embed carries the time of the event and a small **backfill** note.
+
+`EMMA_DELIVERED` names the record of what the instance has posted. The systemd service sets it,
+and the listener and backfills both append to it, so an event that was delivered live or by an
+earlier backfill is not posted again. Clips posted before the listener had this record are not
+in it: choose a range that leaves them out. One backfill runs at a time per record.
+
+- Discord's rate limits are waited out.
+- An event without usable footage is reported and skipped. The next run tries it again.
+- If Discord refuses a post, the run stops. The next run continues with that event.
+- If the connection breaks during an upload, the clip may be in the channel already. The run
+  stops, and later runs skip that event. If it is not in the channel, delete its last line from
+  the record to have it posted.
+
 ## systemd user services
 
 `live-emma-reaction@prod` and `live-emma-reaction@test` run independently.
@@ -359,6 +398,10 @@ Set `EMMA_LISTEN` to the address for that instance and configure
 and **test emma reaction** at their respective listeners using a custom POST to
 `/protect` on the same two-camera animal scope. Allow the recorder through the
 host firewall on both ports.
+
+Reserve the listen address for the host in DHCP, because the alarms, the firewall rule and
+`EMMA_LISTEN` all name it. A listener whose address leaves the host keeps running but receives
+nothing. It then logs `listen address ... is gone from this host: alarms cannot arrive`.
 
 ```sh
 for instance in prod test; do

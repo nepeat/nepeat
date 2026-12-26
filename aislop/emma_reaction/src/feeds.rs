@@ -1,5 +1,5 @@
 //! One recorder per configured MAC. Legacy listeners accept alarms without a device.
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use live_emma_reaction::protect;
 use std::{
     collections::BTreeMap,
@@ -55,16 +55,14 @@ impl Feeds {
 }
 
 fn pool_dirs(list: &str, root: &Path) -> Result<BTreeMap<String, PathBuf>> {
-    let mut dirs = BTreeMap::new();
-    for entry in list.split(',') {
-        let mac = protect::checked_mac(entry).context("invalid entry in EMMA_CAMERA_MACS")?;
-        let path = root.join(&mac);
-        ensure!(
-            dirs.insert(mac, path).is_none(),
-            "duplicate MAC in EMMA_CAMERA_MACS"
-        );
-    }
-    Ok(dirs)
+    let macs = protect::parse_pool(list)?;
+    Ok(macs
+        .into_iter()
+        .map(|mac| {
+            let dir = root.join(&mac);
+            (mac, dir)
+        })
+        .collect())
 }
 
 fn record(mac: String, dir: PathBuf) {

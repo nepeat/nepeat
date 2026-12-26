@@ -4,27 +4,31 @@ mod feeds;
 use delivery_history::DeliveryHistory;
 use feeds::Feeds;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode, header::CONTENT_LENGTH},
     routing::{get, post},
 };
-use chrono::{DateTime, Utc};
-use reqwest::multipart;
+use chrono::Utc;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{
     collections::HashSet,
     env,
+    net::{IpAddr, UdpSocket},
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 use tokio::sync::Semaphore;
 
-use live_emma_reaction::clip;
+use live_emma_reaction::{
+    clip,
+    delivery::{self, Post, SendError, Settings},
+    ledger::{Ledger, State as Outcome},
+};
 
 const MAX_WEBHOOK_BYTES: usize = 8 * 1024 * 1024;
 
@@ -120,11 +124,9 @@ impl DebugModels {
 
 struct App {
     feeds: Feeds,
-    limit: u64,
+    settings: Settings,
     url: String,
     refire: bool,
-    max_post_ms: i64,
-    extend_quality: u32,
     debug_fps: Option<std::num::NonZeroU32>,
     debug: Option<String>,
     debug_models: Option<Arc<DebugModels>>,
@@ -132,15 +134,33 @@ struct App {
     slots: Arc<Semaphore>,
     encoders: Semaphore,
     sent: Arc<std::sync::Mutex<DeliveryHistory>>,
+    /// EMMA_DELIVERED: tells backfills what was posted live.
+    ledger: Option<Ledger>,
+}
+
+impl App {
+    /// Bookkeeping never costs a reaction.
+    fn note(&self, event: &Option<(String, String)>, state: Outcome, message: Option<&str>) {
+        if let (Some(ledger), Some((camera, id))) = (&self.ledger, event)
+            && let Err(e) = ledger.record(camera, id, state, message)
+        {
+            eprintln!("delivery record: {e:#}");
+        }
+    }
 }
 
 async fn deliver(app: &App, dir: &Path, event: i64, protect_test: bool) -> Result<String> {
-    let clip = clip::prepare(dir, event, app.max_post_ms).await?;
+    let clip = clip::prepare(dir, event, app.settings.max_post_ms).await?;
     let shown = clip::Shown::with_max_fps(&clip, app.debug_fps);
     let reaction = async {
-        let bytes =
-            clip::encode_reaction(&clip, app.limit, app.extend_quality, &shown, &app.encoders)
-                .await?;
+        let bytes = clip::encode_reaction(
+            &clip,
+            app.settings.limit,
+            app.settings.extend_quality,
+            &shown,
+            &app.encoders,
+        )
+        .await?;
         send(
             app,
             event,
@@ -170,8 +190,8 @@ async fn deliver(app: &App, dir: &Path, event: i64, protect_test: bool) -> Resul
         let (bytes, _) = clip::encode_debug(
             &clip,
             source,
-            app.limit,
-            app.extend_quality,
+            app.settings.limit,
+            app.settings.extend_quality,
             ms,
             plain_bytes.filter(|_| in_process),
             &app.encoders,
@@ -212,41 +232,21 @@ async fn send(
     color: u32,
     bytes: Vec<u8>,
 ) -> Result<String> {
-    let mut body = json!({"username":name,"allowed_mentions":{"parse":[]},
-        "embeds":[{"title":format!("{name}!"),"color":color,"timestamp":DateTime::from_timestamp_millis(event).context("bad event time")?.to_rfc3339(),
-        "image":{"url":"attachment://emma.webp"}}],
-        "attachments":[{"id":0,"filename":"emma.webp"}]});
-    if protect_test {
-        body["content"] = json!("**TEST · Protect Alarm Manager** — camera preview");
+    let content = if protect_test {
+        Some("**TEST · Protect Alarm Manager** — camera preview")
     } else if app.refire {
-        body["content"] = json!("**TEST · EVENT REFIRE** — replay of a recorded sighting");
-    }
-    let form = multipart::Form::new()
-        .text("payload_json", body.to_string())
-        .part(
-            "files[0]",
-            multipart::Part::bytes(bytes)
-                .file_name("emma.webp")
-                .mime_str("image/webp")?,
-        );
-    let res = app
-        .client
-        .post(&app.url)
-        .query(&[("wait", "true")])
-        .multipart(form)
-        .send()
-        .await
-        .map_err(|e| e.without_url())?;
-    ensure!(
-        res.status().is_success(),
-        "Discord returned {}",
-        res.status()
-    );
-    let message: Value = res.json().await.map_err(|e| e.without_url())?;
-    Ok(message["id"]
-        .as_str()
-        .context("Discord omitted receipt")?
-        .to_owned())
+        Some("**TEST · EVENT REFIRE** — replay of a recorded sighting")
+    } else {
+        None
+    };
+    let post = Post {
+        name,
+        color,
+        event,
+        content,
+        footer: None,
+    };
+    Ok(delivery::send(&app.client, &app.url, &post, bytes).await?)
 }
 
 async fn hook(
@@ -337,37 +337,55 @@ async fn enqueue(
         )
     });
     let Some(reservation) =
-        DeliveryHistory::reserve(&app.sent, dedupe_key, &app.slots).map_err(|_| ())?
+        DeliveryHistory::reserve(&app.sent, dedupe_key.clone(), &app.slots).map_err(|_| ())?
     else {
         return Ok(None);
     };
     eprintln!("animal webhook accepted for {camera} at {timestamp} (Protect test: {protect_test})");
     let app = Arc::clone(app);
     let dir = dir.to_owned();
+    app.note(&dedupe_key, Outcome::Posting, None);
     Ok(Some(tokio::spawn(async move {
         let result = deliver(&app, &dir, timestamp, protect_test).await;
         match &result {
             Ok(receipt) => {
                 reservation.complete();
+                app.note(&dedupe_key, Outcome::Delivered, Some(receipt));
                 eprintln!("delivered message {receipt}");
             }
-            Err(e) => eprintln!("delivery failed: {e:#}"),
+            Err(e) => {
+                if !matches!(e.downcast_ref(), Some(SendError::Unknown(_))) {
+                    app.note(&dedupe_key, Outcome::Failed, None);
+                }
+                eprintln!("delivery failed: {e:#}");
+            }
         }
         result
     })))
 }
 
+/// The socket stays open when the host loses this address (a changed DHCP lease), but alarms
+/// no longer reach it. Say so in the journal, and again when the address is back.
+async fn watch_address(ip: IpAddr) {
+    let mut present = true;
+    loop {
+        let now = UdpSocket::bind((ip, 0)).is_ok();
+        if now != present {
+            present = now;
+            if present {
+                eprintln!("listen address {ip} is back on this host");
+            } else {
+                eprintln!("listen address {ip} is gone from this host: alarms cannot arrive");
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(60)).await;
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     dotenvy::dotenv().ok();
-    let webhook_var = match env::var("EMMA_DEPLOYMENT").as_deref() {
-        Ok("prod") => "DISCORD_WEBHOOK_PROD",
-        Ok("test") => "DISCORD_WEBHOOK_TEST",
-        Err(env::VarError::NotPresent) => "DISCORD_WEBHOOK",
-        _ => anyhow::bail!("EMMA_DEPLOYMENT must be prod or test"),
-    };
-    let url = env::var(webhook_var).with_context(|| format!("missing {webhook_var}"))?;
-    ensure!(!url.trim().is_empty(), "{webhook_var} is empty");
+    let url = delivery::webhook_url()?;
     let listen = env::var("EMMA_LISTEN").unwrap_or_else(|_| "127.0.0.1:8787".into());
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     let scratch = tempfile::tempdir()?;
@@ -375,17 +393,9 @@ async fn main() -> Result<()> {
     let warmup_buffer = feeds.warmup_buffer().to_owned();
     let app = Arc::new(App {
         feeds,
-        limit: env::var("DISCORD_UPLOAD_BYTES")
-            .unwrap_or_else(|_| "10485760".into())
-            .parse()?,
+        settings: Settings::from_env()?,
         url,
         refire: env::var("EMMA_MODE").as_deref() == Ok("refire"),
-        max_post_ms: env::var("EMMA_MAX_POST_MS")
-            .unwrap_or_else(|_| "15000".into())
-            .parse()?,
-        extend_quality: env::var("EMMA_EXTEND_QUALITY")
-            .unwrap_or_else(|_| "75".into())
-            .parse()?,
         debug_fps: std::num::NonZeroU32::new(
             env::var("EMMA_DEBUG_FPS")
                 .unwrap_or_else(|_| "0".into())
@@ -408,6 +418,7 @@ async fn main() -> Result<()> {
         slots: Arc::new(Semaphore::new(8)),
         encoders: Semaphore::new(2),
         sent: Arc::default(),
+        ledger: Ledger::from_env(),
     });
     if let Some(models) = app.debug_models.clone() {
         // load now so the first clip finds them warm
@@ -421,6 +432,7 @@ async fn main() -> Result<()> {
         .layer(DefaultBodyLimit::max(MAX_WEBHOOK_BYTES))
         .with_state(app);
     eprintln!("listening on {listen}");
+    tokio::spawn(watch_address(listener.local_addr()?.ip()));
     axum::serve(listener, router)
         .with_graceful_shutdown(async {
             let mut term =
