@@ -9,6 +9,7 @@ import type { Level, Product, Thing } from '../../shared/types.js';
 import { LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
+import { useDefaultName } from '../default-name.js';
 import { Dialog } from '../dialog.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
@@ -21,7 +22,7 @@ import { addLine, linesOf, removeLine } from '../lines.js';
 import { MoveQuestion } from '../move-question.js';
 import { useLabelOption } from '../printing/label-option.js';
 import { printNewLabel } from '../printing/new-label.js';
-import { ProductFields } from '../product-fields.js';
+import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { randomName } from '../random-name.js';
 import { navigate } from '../router.js';
 import { Choice, Field, isPlace, Notice, Problem, Section, useTitle, Whereabouts } from '../ui.js';
@@ -95,7 +96,7 @@ function applyProposal(draft: Draft, { field, value, product }: Proposal, isWant
   switch (field) {
     case 'product':
       if (!isWanted) return { ...draft, product: null };
-      return { ...draft, product: product!, name: draft.name || product!.name };
+      return { ...draft, product: product! };
     case 'kind':
       return { ...draft, offer: isWanted ? 'consumable' : 'asset' };
     case 'partNumber':
@@ -112,13 +113,6 @@ function applyProposal(draft: Draft, { field, value, product }: Proposal, isWant
   }
 }
 
-function toProduct({ product, typeName, vendor, model, partNumbers, name }: Draft): ThingPatch['product'] {
-  const numbers = linesOf(partNumbers);
-  if (product) return { id: product.id, partNumbers: numbers };
-  if (![typeName, vendor, model].some((text) => text.trim()) && numbers.length === 0) return null;
-  return { vendor, name: typeName.trim() || name, model, partNumbers: numbers, another: true };
-}
-
 function toPatch(draft: Draft, portable: boolean): ThingPatch & { name: string } {
   const { type } = OFFERS[draft.offer];
   const quantity = draft.quantity.trim() === '' ? null : Math.max(0, Math.round(Number(draft.quantity)) || 0);
@@ -131,7 +125,7 @@ function toPatch(draft: Draft, portable: boolean): ThingPatch & { name: string }
     ...shared,
     elevation: draft.elevation,
     holdsThings: draft.holdsThings,
-    product: toProduct(draft),
+    product: typeToSave(draft),
     identifiers: linesOf(draft.identifiers),
     serialNumber: draft.serialNumber,
     assetTag: draft.assetTag,
@@ -143,6 +137,8 @@ function toPatch(draft: Draft, portable: boolean): ThingPatch & { name: string }
 }
 
 interface FormProps {
+  /** Missing while the thing is not saved yet. */
+  code?: string;
   initial: Draft;
   offers: readonly Offer[];
   portable?: boolean;
@@ -180,7 +176,7 @@ function RandomName({ current, onName }: { current: string; onName: (name: strin
   );
 }
 
-function ThingForm({ initial, offers, portable: initiallyPortable, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
+function ThingForm({ code: savedCode, initial, offers, portable: initiallyPortable, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial);
   const [portable, setPortable] = useKeptDraft('portable', initiallyPortable ?? OFFERS[initial.offer].portable);
   const { busy, error, run } = useAction();
@@ -190,7 +186,10 @@ function ThingForm({ initial, offers, portable: initiallyPortable, isHolding = f
     onDecide: (proposal, isWanted) => setDraft((before) => applyProposal(before, proposal, isWanted)),
     submit,
   });
-  const print = useLabelOption({ type, name: draft.name, assetTag: type === 'asset' ? draft.assetTag : '' });
+  const chosen = type === 'asset' ? typeOf(draft) : null;
+  const { code, unnamed } = useDefaultName(type, chosen, savedCode);
+  const name = draft.name.trim();
+  const print = useLabelOption({ type, code, name: name || unnamed, assetTag: type === 'asset' ? draft.assetTag : '' });
 
   const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings'>, attributes: Record<string, unknown> = {}) => (
     <input
@@ -209,6 +208,11 @@ function ThingForm({ initial, offers, portable: initiallyPortable, isHolding = f
   return (
     <form
       class="form"
+      onKeyDown={(event) => {
+        // A scanner presses Enter after the serial number, before anyone has said what this is.
+        const isInField = event.target instanceof HTMLInputElement && event.target.type !== 'file';
+        if (event.key === 'Enter' && isInField && isNew && !name && !chosen) event.preventDefault();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         void run(() => onSave(toPatch(draft, portable), label.photos, label.confirmed, isNew ? print.length : null));
@@ -224,7 +228,7 @@ function ThingForm({ initial, offers, portable: initiallyPortable, isHolding = f
       )}
       {!isPlaceOffer(draft.offer) && label.panel}
       <div class="beside">
-        <Field label="Name">{input('name', { required: true, enterkeyhint: 'done' })}</Field>
+        <Field label="Name">{input('name', { name: 'name', placeholder: unnamed, enterkeyhint: 'done' })}</Field>
         {isNew && type === 'bin' && (
           <RandomName current={draft.name} onName={(name) => setDraft((before) => ({ ...before, name }))} />
         )}
@@ -318,7 +322,7 @@ function ThingForm({ initial, offers, portable: initiallyPortable, isHolding = f
       <Problem text={error} reveal />
       <div class="buttons sticky">
         {children}
-        <button type="submit" class="primary wide" disabled={busy || !draft.name.trim()}>
+        <button type="submit" class="primary wide" disabled={busy}>
           {submit}
         </button>
       </div>
@@ -471,7 +475,7 @@ interface AddDialogProps extends Pick<AddProps, 'offer' | 'onAdded'> {
 export function AddDialog({ into, offer, onAdded, onClose }: AddDialogProps) {
   const form = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!isTouch()) form.current?.querySelector<HTMLInputElement>('input[required]')?.focus();
+    if (!isTouch()) form.current?.querySelector<HTMLInputElement>('input[name=name]')?.focus();
   }, []);
   return (
     <Dialog title="New item" focusNothing onClose={onClose}>
@@ -549,6 +553,7 @@ export function EditPage({ code }: { code: string }) {
     <main>
       <h1>Edit {thing.name}</h1>
       <ThingForm
+        code={code}
         initial={{ ...toDraft(thing), version: data.version }}
         offers={isPlace(thing) ? [] : ['asset', 'consumable']}
         portable={thing.portable}

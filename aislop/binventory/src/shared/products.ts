@@ -49,7 +49,7 @@ export function withoutVendor(name: string, vendor: string): string {
 }
 
 /** What to call a type in one line. */
-export const productName = ({ vendor, name }: Product) =>
+export const productName = ({ vendor, name }: Pick<Product, 'vendor' | 'name'>) =>
   vendor && plain(vendor) === plain(name) ? vendor : [vendor, withoutVendor(name, vendor)].filter(Boolean).join(' ');
 
 /** The model and the part numbers, each number once, and without one that the name already says. */

@@ -64,7 +64,7 @@ export const orderInput = z
 
 export const receiveInput = z.discriminatedUnion('as', [
   thingInput.extend({ as: z.literal('asset'), parent: codeInput }),
-  z.object({ as: z.literal('consumable'), name: nameInput, parent: codeInput, quantity: units }),
+  z.object({ as: z.literal('consumable'), name: nameInput.default(''), parent: codeInput, quantity: units }),
   z.object({ as: z.literal('restock'), thing: codeInput, quantity: units }),
 ]);
 export const linkInput = z.object({ thing: codeInput });

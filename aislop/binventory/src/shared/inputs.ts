@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { DEFAULT_CURRENCY, isCurrency } from './money.js';
+import { MAX_NAME } from './names.js';
 import { GONE_STATES, LEVELS, STATES, THING_TYPES } from './types.js';
 
-const name = z.string().trim().min(1, 'Name is required').max(200);
+/** The server fills in an empty one. */
+const name = z.string().trim().max(MAX_NAME);
 const text = z.string().trim().max(4000);
 const short = z.string().trim().max(200);
 const code = z.string().regex(/^(BIN|ITM)-\d+$/);
@@ -55,7 +57,7 @@ export const thingPatch = z
     level: z.enum(LEVELS).nullable(),
   })
   .partial();
-export const thingInput = thingPatch.omit({ version: true }).extend({ name, parent: code.nullable().default(null) });
+export const thingInput = thingPatch.omit({ version: true }).extend({ name: name.default(''), parent: code.nullable().default(null) });
 
 export const moveInput = z.object({
   from: code.nullable().optional(),

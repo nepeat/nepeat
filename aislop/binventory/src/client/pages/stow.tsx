@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
+import { useDefaultName } from '../default-name.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { AddedLabels } from '../printing/jobs.js';
@@ -182,12 +183,13 @@ interface NameUnknownProps {
 
 function NameUnknown({ code, type, onSave }: NameUnknownProps) {
   const [name, setName] = useState('');
+  const { unnamed } = useDefaultName(type, null);
   return (
     <form
       class="notice notice-warn"
       onSubmit={(event) => {
         event.preventDefault();
-        if (name.trim()) onSave(name.trim());
+        onSave(name.trim());
       }}
     >
       <p>
@@ -197,14 +199,13 @@ function NameUnknown({ code, type, onSave }: NameUnknownProps) {
         <input
           type="text"
           value={name}
+          placeholder={unnamed}
           autocomplete="off"
           enterkeyhint="done"
           onInput={(event) => setName(event.currentTarget.value)}
         />
       </Field>
-      <button type="submit" disabled={!name.trim()}>
-        Add it here
-      </button>
+      <button type="submit">Add it here</button>
     </form>
   );
 }

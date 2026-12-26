@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
 import { destinationProblem, placementProblem, sourceProblem } from '../shared/move.js';
+import { defaultName } from '../shared/names.js';
 import { compareThings, pathTo } from '../shared/tree.js';
 import type { liquidateInput, moveInput, pickInput, restockInput, thingInput, thingPatch, undoMoveInput } from '../shared/inputs.js';
 import type { EventDetail, EventType, Level, List, NextCodes, State, Thing, ThingType } from '../shared/types.js';
@@ -8,7 +9,7 @@ import { isGone, isPlaceType, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, plainNumber, unitKey } from '../shared/units.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
-import { chooseProduct, PART_NUMBERS, splitLines } from './products.js';
+import { chooseProduct, getProduct, PART_NUMBERS, splitLines } from './products.js';
 import type { Database, Queries, SqlValue } from './storage.js';
 
 interface ThingRow {
@@ -200,6 +201,9 @@ async function saveIdentifiers(db: Queries, code: string, serialNumber: string, 
   }
 }
 
+const nameFor = async (db: Queries, type: ThingType, code: string, product: number | null) =>
+  defaultName({ type, code, product: product === null ? null : await getProduct(db, product) });
+
 export const createThing = (actor: Actor, input: z.output<typeof thingInput>): Promise<string> =>
   changeOnce(actor, ['add', input], (actor) => addThing(actor, input));
 
@@ -207,7 +211,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   const { db, now } = actor;
   const type = input.type ?? 'asset';
   if (input.parent !== null) {
-    const problem = placementProblem({ type, name: input.name }, await getThing(db, input.parent));
+    const problem = placementProblem({ type, name: input.name || 'This' }, await getThing(db, input.parent));
     if (problem) throw fail(409, problem.text);
   }
   const portable = isPlaceType(type) ? (input.portable ?? type === 'bin') : true;
@@ -223,7 +227,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19)`,
     code,
     type,
-    input.name,
+    input.name || (await nameFor(db, type, code, product)),
     input.description ?? '',
     input.parent,
     Number(portable),
@@ -262,7 +266,12 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
     if (version !== undefined && version !== editVersion(current)) {
       throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');
     }
-    const next = { ...current, ...rest, serialNumber: cleanUnitNumber(patch.serialNumber ?? current.serialNumber) };
+    const next = {
+      ...current,
+      ...rest,
+      name: patch.name || current.name,
+      serialNumber: cleanUnitNumber(patch.serialNumber ?? current.serialNumber),
+    };
     if (isPlaceType(next.type) !== isPlaceType(current.type)) {
       throw fail(409, 'A location or bin cannot become an item, or the other way around');
     }
@@ -297,7 +306,7 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
        WHERE code = ?`,
       product,
       next.type,
-      next.name,
+      patch.name === '' ? await nameFor(db, next.type, code, product) : next.name,
       next.description,
       Number(portable),
       next.elevation,

@@ -62,9 +62,10 @@ describe('codes', () => {
 });
 
 describe('search', () => {
-  it('needs only a name to add an item', async () => {
+  it('does not even need a name to add an item', async () => {
     expect(await app.add({ name: 'Mystery box' })).toMatchObject({ type: 'asset', parent: null });
-    expect((await app.send('POST', '/api/things', { name: ' ' })).status).toBe(400);
+    expect(await app.add({ name: ' ' })).toMatchObject({ type: 'asset', parent: null, name: 'Asset ITM-0002' });
+    expect((await app.send('POST', '/api/things', { name: 'x'.repeat(201) })).status).toBe(400);
   });
 
   it.each([
