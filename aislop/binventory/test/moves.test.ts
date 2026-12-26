@@ -108,6 +108,22 @@ describe('moves that are refused', () => {
     expect(await pathOf(pouch.code)).toEqual(['House', 'Garage', 'Shelf', 'Tote']);
   });
 
+  it('keeps a location out of a bin and an asset, also when it is moved on purpose', async () => {
+    const crate = await app.add({ type: 'bin', name: 'Crate' });
+    const rack = await app.add({ name: 'Rack', holdsThings: true });
+    for (const [source, target, reason] of [
+      [garage, crate, 'Garage is a location and cannot go into a bin.'],
+      [garage, rack, 'Garage is a location and cannot go into an asset.'],
+      [car, crate, 'Car is a location and cannot go into a bin.'],
+      [car, rack, 'Car is a location and cannot go into an asset.'],
+    ] as const) {
+      const response = await app.move(source.code, target.code, { moveStationary: true });
+      expect([response.status, await response.json()]).toEqual([409, { error: reason }]);
+    }
+    expect([await pathOf(garage.code), await pathOf(car.code)]).toEqual([['House'], []]);
+    expect((await app.move(garage.code, car.code, { moveStationary: true })).status).toBe(200);
+  });
+
   it('says so and changes nothing when it is already there', async () => {
     const before = await app.detail(tote.code);
     const response = await app.move(tote.code, shelf.code);

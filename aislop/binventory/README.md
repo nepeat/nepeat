@@ -30,7 +30,8 @@ first. Everything in it moves along.
 - **Undo** stays for 20 seconds, on other pages too. It puts the place back as if it had
   not been moved, so a bin that was unverified is unverified again. It is refused once
   the place was moved or counted again.
-- The rules are those of the Move page, in `src/shared/move.ts`. Both ask before they move
+- The rules are those of the Move page, in `src/shared/move.ts`. A location, such as a room,
+  never goes into a bin or an asset. Both ask before they move
   a stationary place, which stays stationary. Without `moveStationary`, the server refuses it.
 
 `src/client/drag.ts` follows the pointer and knows nothing about places.

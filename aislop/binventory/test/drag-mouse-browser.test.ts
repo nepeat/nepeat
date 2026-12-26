@@ -85,6 +85,19 @@ describe('dragging with the mouse', () => {
 
   it('scrolls the tree near its edges', () => testEdges(mouse, kitchenPage(), DESKTOP));
 
+  it('does not take a location into a bin, and asks nothing', async () => {
+    await open('/places', DESKTOP);
+    const pointer = await mouse();
+    await lift(pointer, kitchen);
+    expect(await row(garage).getAttribute('data-drop')).toBeNull();
+    await over(pointer, tote);
+    await carried().getByText('Kitchen is a location and cannot go into a bin.').waitFor();
+    expect(await row(tote).getAttribute('data-drop')).toBe('refused');
+    await pointer.up();
+    await carried().waitFor({ state: 'detached' });
+    expect([await page.getByRole('dialog').count(), await notice().count(), await pathOf(kitchen)]).toEqual([0, 0, ['House']]);
+  });
+
   it('takes Escape for a no when it asks about a stationary place', async () => {
     await open(kitchenPage(), DESKTOP);
     const pointer = await mouse();
