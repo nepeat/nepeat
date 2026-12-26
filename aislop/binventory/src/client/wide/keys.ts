@@ -113,6 +113,7 @@ export function useKeys(search: { current: HTMLInputElement | null }) {
 
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (find('dialog[open]')) return;
       const target = event.target as HTMLElement;
       const isTyping = isTypedInto(target);
       if (event.key.length === 1) return type(event, isTyping);

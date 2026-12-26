@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Browser, BrowserContext, Page } from 'playwright-core';
+import type { Browser, BrowserContext, Locator, Page } from 'playwright-core';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
@@ -395,6 +395,73 @@ describe.concurrent('adding something', () => {
     expect(await page.getByRole('radio', { name: '75 mm, for small bins' }).isChecked()).toBe(true);
     await kind(page, 'Portable bin').click();
     expect(await printIt(page).isChecked()).toBe(false);
+  });
+});
+
+describe.concurrent('the print dialog of a thing', () => {
+  const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Print the label' });
+  const isFocused = (part: Locator) => part.evaluate((node) => node === node.ownerDocument.activeElement);
+
+  it.for([PHONE, LAPTOP])('prints over the page and leaves it as it was, at $width px', async (viewport, { onTestFinished }) => {
+    const { pod, bin, printed, openLaptop, openContext } = await setUp(onTestFinished);
+    const page = await (await openContext(viewport)).newPage();
+    await page.goto(`/${bin.code}`);
+    const print = page.getByRole('button', { name: 'Print', exact: true });
+    const dialog = dialogOf(page);
+    await print.focus();
+    await page.keyboard.press('Enter');
+    await dialog.getByRole('img', { name: `Label for ${bin.code}` }).waitFor();
+    await dialog.getByText('No computer is ready to print. The label will wait for one.').waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    expect([new URL(page.url()).pathname, await isFocused(print)]).toEqual([`/${bin.code}`, true]);
+
+    await openLaptop();
+    await page.keyboard.press('Enter');
+    await dialog.getByText('is ready to print.').waitFor();
+    await dialog.getByRole('radio', { name: '100 mm' }).focus();
+    await page.keyboard.press('ArrowRight');
+    const send = dialog.getByRole('button', { name: 'Send to the printer' });
+    await send.focus();
+    await page.keyboard.press('Enter');
+    await dialog.getByText('Label of 75 mm: Printed', { exact: true }).waitFor();
+    expect(await isFocused(send)).toBe(true);
+    expect(await readLabel(printed[0]!)).toMatchObject({ height: 600, codes: [{ text: `${pod.address}/${bin.code}` }] });
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await print.click();
+    await dialog.getByRole('img').waitFor();
+    expect(await dialog.getByText('Printed').count()).toBe(0);
+    await dialog.getByRole('link', { name: 'Print several' }).click();
+    await page.waitForURL(`**/labels?codes=${bin.code}`);
+    expect(printed).toHaveLength(1);
+  });
+
+  it('asks what to do with a label that failed, and prints only once when an answer was lost', async ({ onTestFinished }) => {
+    const { running, bin, printed, states, openLaptop, openContext } = await setUp(onTestFinished);
+    const page = await (await openContext(PHONE)).newPage();
+    await page.route('**/api/print/jobs', async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    const rice = await running.add({ type: 'consumable', name: 'Rice', parent: bin.code });
+    await page.goto(`/${rice.code}`);
+    await page.getByRole('button', { name: 'Print', exact: true }).click();
+    const dialog = dialogOf(page);
+    await dialog.getByRole('button', { name: 'Send, to print later' }).click();
+    await dialog.getByText('No connection.').waitFor();
+    await page.unroute('**/api/print/jobs');
+    await dialog.getByRole('button', { name: 'Send, to print later' }).click();
+    await dialog.getByText('Label of 100 mm: Waiting').waitFor();
+    expect(await states()).toEqual(['waiting']);
+
+    const laptop = await openLaptop({ printsFor: 20_000 });
+    await dialog.getByText('Label of 100 mm: Printing on').waitFor();
+    await setPrinter(laptop.page, { fault: NO_RIBBON });
+    await dialog.getByText('Label of 100 mm: Failed. There is no ribbon.').waitFor();
+    await setPrinter(laptop.page, { fault: 0, printsFor: 300 });
+    await dialog.getByRole('button', { name: 'Print it again' }).click();
+    await dialog.getByText('Label of 100 mm: Printed').waitFor();
+    expect(printed).toHaveLength(1);
   });
 });
 

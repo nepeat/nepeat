@@ -211,6 +211,22 @@ describe('opening, closing and turning the phone', () => {
     });
   });
 
+  it('keeps the dialog for printing a label, and shows all of it without scrolling', async () => {
+    await open(`/${items[0]!.code}`);
+    await button('Print').click();
+    const dialog = page.getByRole('dialog', { name: 'Print the label' });
+    await dialog.getByRole('img').waitFor();
+    await dialog.getByText('No computer is ready to print.').waitFor();
+    await field('75 mm, for small bins').check();
+    await fold(async () => {
+      expect(await field('75 mm, for small bins').isChecked()).toBe(true);
+      expect(await dialog.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
+      const { y, height } = await box(dialog);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y + height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    });
+  });
+
   it('keeps a count, what is typed in it, and the step it is at', async () => {
     await open(`/count/${app.bin.code}`);
     await page.getByRole('checkbox').nth(0).check();

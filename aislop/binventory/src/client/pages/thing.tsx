@@ -10,7 +10,7 @@ import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '.
 import { useAction, useLoad } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { shrinkPhoto } from '../photos.js';
-import { AddedLabel } from '../printing/jobs.js';
+import { AddedLabel, PrintDialog } from '../printing/jobs.js';
 import { ScriptOffer } from '../script-offer.js';
 import { Badges, Choice, Facts, Field, History, isPlace, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
 
@@ -19,6 +19,7 @@ type Act = (work: () => Promise<unknown>) => Promise<void>;
 export function ThingPage({ code, showInside = true }: { code: string; showInside?: boolean }) {
   const { data, error: loadError, reload } = useLoad(() => api.detail(code), [code]);
   const { busy, error, run } = useAction();
+  const [isPrinting, setPrinting] = useState(false);
   const thing = data?.thing;
   useTitle(thing?.name ?? code);
   if (!thing) return <main>{loadError && <Problem text={loadError} />}</main>;
@@ -82,9 +83,9 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
             Mark in use
           </button>
         )}
-        <a class="button" href={`/labels?codes=${code}`}>
-          Label
-        </a>
+        <button type="button" onClick={() => setPrinting(true)}>
+          Print
+        </button>
         <a class="button" href={`/${code}/edit`}>
           Edit
         </a>
@@ -121,6 +122,7 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
       <Section title="History">
         <History events={data.history} about={code} />
       </Section>
+      {isPrinting && <PrintDialog thing={thing} onClose={() => setPrinting(false)} />}
     </main>
   );
 }

@@ -843,6 +843,10 @@ ol.path {
   overscroll-behavior: contain;
 }
 
+.dialog:focus {
+  outline: none;
+}
+
 .dialog::backdrop {
   background: rgb(0 0 0 / 0.5);
 }
@@ -857,6 +861,70 @@ ol.path {
 
 html:has(.dialog[open]) {
   overflow: hidden;
+}
+
+.dialog .section-head {
+  align-items: center;
+}
+
+.print-state > .notice:first-child {
+  margin-top: 0.75rem;
+}
+
+.print-parts .choice span {
+  padding-inline: 0.7rem;
+}
+
+.print-parts .job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding: 0.6rem 0 0;
+  border-bottom: 0;
+}
+
+.print-parts .job .buttons {
+  margin-top: 0;
+}
+
+.print-parts ~ .sticky > :first-child {
+  flex: none;
+}
+
+@media screen and (max-height: 40rem) {
+  .print-parts > .label-preview {
+    max-height: 10rem;
+  }
+}
+
+@media screen and (min-width: 35rem) and (max-height: 30rem) {
+  .print-parts {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    align-items: start;
+    gap: 0 1rem;
+  }
+
+  .print-parts > .label-preview {
+    grid-area: 1 / 1;
+    max-height: 7rem;
+    margin-top: 0;
+  }
+
+  .print-parts > .print-state {
+    grid-area: 1 / 2;
+  }
+
+  .print-state > .notice:first-child {
+    margin-top: 0;
+  }
+
+  .print-parts > .choice {
+    grid-column: 1 / -1;
+    margin-top: 0.5rem;
+  }
 }
 
 .line legend {
