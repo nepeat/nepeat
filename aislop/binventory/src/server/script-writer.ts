@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { LabelFinding, LabelReader } from '../shared/labels.js';
-import { FIELD_NAMES, scriptInput, writeSample, type ScriptCode, type ScriptProposal } from '../shared/scripts.js';
+import { FIELD_NAMES, readSample, scriptInput, writeSample, type ScriptCode, type ScriptProposal } from '../shared/scripts.js';
 import { plainNumber } from '../shared/units.js';
 import type { ClaudeTask } from './claude.js';
 import { runReaders } from './label-readers.js';
@@ -64,6 +64,11 @@ const isPrinted = (codes: ScriptCode[], value: string) =>
  * would be wrong for the next one with the same label. Empty if a number is in none of the barcodes.
  */
 export function valuesForScript(codes: ScriptCode[], confirmed: ConfirmedValue[]): ConfirmedValue[] {
+  const sample = writeSample(codes);
+  if (!scriptInput.shape.sample.safeParse(sample).success) return [];
+  const replay = readSample(sample);
+  if (replay.length !== codes.length) return [];
+  if (codes.some(({ text, format }, i) => text !== replay[i]!.text || format !== replay[i]!.format)) return [];
   const isRepeated = (value: ConfirmedValue, index: number) =>
     confirmed.findIndex((each) => each.field === value.field && each.value === value.value) < index;
   const values = confirmed.filter(
@@ -96,9 +101,19 @@ function anotherUnit(codes: ScriptCode[], confirmed: ConfirmedValue[]) {
     }
     for (const pattern of units) {
       for (const { 0: found, index } of text.matchAll(pattern)) {
+        let lastLetter = -1;
+        let changedDigit = false;
         for (let at = index + PREFIX; at < index + found.length; at++) {
-          if (kept.has(at) || !/\d/.test(text[at]!)) continue;
+          if (kept.has(at)) continue;
+          if (/[a-z]/i.test(text[at]!)) lastLetter = at;
+          if (!/\d/.test(text[at]!)) continue;
           changed[at] = String((Number(text[at]) + 3) % 10);
+          changedDigit = true;
+        }
+        if (!changedDigit && lastLetter >= 0) {
+          const letter = text[lastLetter]!;
+          const other = letter.toUpperCase() === 'A' ? 'B' : 'A';
+          changed[lastLetter] = letter === letter.toLowerCase() ? other.toLowerCase() : other;
         }
       }
     }

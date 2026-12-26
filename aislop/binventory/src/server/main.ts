@@ -36,8 +36,8 @@ async function tryKeepingAssets() {
   let hours = KEEP_ASSETS_EVERY_HOURS;
   try {
     await keepAssets(metrics.watchFiles(files), SITE);
-  } catch (error) {
-    console.error('The files of this version could not be saved for its open pages. Trying again in a minute.', error);
+  } catch {
+    console.error('The files of this version could not be saved for its open pages. Trying again in a minute.');
     hours = 1 / 60;
   }
   setTimeout(tryKeepingAssets, hours * 60 * 60 * 1000).unref();

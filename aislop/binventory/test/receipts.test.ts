@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { serve } from '@hono/node-server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestClaude, EMPTY_RECEIPT, isAboutReceipt, refuse, reply, TEST_KEY } from '../dev/claude.js';
+import { createTestClaude, EMPTY_ANSWER, EMPTY_RECEIPT, isAboutReceipt, refuse, reply, TEST_KEY } from '../dev/claude.js';
 import { openClaude } from '../src/server/claude.js';
 import { RECEIPT_SCHEMA } from '../src/server/receipt-reader.js';
 import { RECEIPTS_PER_HOUR } from '../src/server/receipt-routes.js';
@@ -159,6 +159,18 @@ describe('reading a receipt', () => {
     expect(lines).toMatchObject([{ unitMinor: 1, lineMinor: 1250 }, { quantity: null, unitMinor: 435, lineMinor: 870 }]);
   });
 
+  it('keeps out amounts that exceed the order limit after conversion or multiplication', async () => {
+    const draft = await read({
+      currency: 'USD',
+      total: 10_000_000_001,
+      shipping: 10_000_000_000,
+      fees: [{ name: 'Discount', amount: -10_000_000_001 }],
+      lines: [{ ...LINE, quantity: 1_000_000, unitPrice: 10_001 }],
+    });
+    expect(draft).toMatchObject({ totalMinor: null, shippingMinor: 1_000_000_000_000, fees: [] });
+    expect(draft.lines).toMatchObject([{ quantity: 1_000_000, unitMinor: null, lineMinor: null }]);
+  });
+
   it('keeps email addresses and card numbers out of an address', async () => {
     const billingAddress = 'Sam Sample\r\n1  Invented Street\nsam@example.com\nVisa **** 1234';
     expect((await read({ billingAddress })).billingAddress).toBe('Sam Sample\n1 Invented Street');
@@ -264,5 +276,30 @@ describe('when it fails', () => {
     const app = open();
     for (let call = 0; call < RECEIPTS_PER_HOUR; call += 1) expect((await send(app)).status).toBe(200);
     expect((await send(app)).status).toBe(429);
+  });
+
+  it('limits simultaneous uploads across both readers before parsing forms, and releases slots afterwards', async () => {
+    const app = open();
+    const finish = Promise.withResolvers<void>();
+    claude.state.answer = async (request) => {
+      await finish.promise;
+      return reply(isAboutReceipt(request) ? ORDER : EMPTY_ANSWER);
+    };
+    const label = new FormData();
+    label.set('request', JSON.stringify({ mode: 'detect', codes: [] }));
+    label.set('photo', new File([JPEG], 'label.jpg'));
+    const receipt = send(app);
+    const photo = running.request('/api/labels', { method: 'POST', body: label }, app);
+    try {
+      await vi.waitFor(() => expect(claude.requests).toHaveLength(2));
+      expect((await send(app, 'not a form')).status).toBe(503);
+      const body = new URLSearchParams({ request: JSON.stringify({ mode: 'detect', codes: [] }) });
+      const headers = { 'content-length': String(body.toString().length) };
+      expect((await running.request('/api/labels', { method: 'POST', body, headers }, app)).status).toBe(200);
+    } finally {
+      finish.resolve();
+      await Promise.all([receipt, photo]);
+    }
+    expect((await send(app)).status).toBe(200);
   });
 });

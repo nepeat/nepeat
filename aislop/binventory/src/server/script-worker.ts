@@ -13,6 +13,11 @@ const FILE = 'script';
 
 const quickjs = await newQuickJSWASMModuleFromVariant(variant);
 
+function cpuMilliseconds(): number {
+  const { user, system } = process.threadCpuUsage?.() ?? process.cpuUsage();
+  return (user + system) / 1000;
+}
+
 function explain(error: unknown): ScriptOutcome {
   const { name, message, stack } = Object(error) as { name?: unknown; message?: unknown; stack?: unknown };
   if (message === 'interrupted') return { ok: false, error: `It took longer than ${RUN_MS} ms` };
@@ -26,10 +31,10 @@ function run({ source, codes }: ScriptJob): ScriptOutcome {
   const runtime = quickjs.newRuntime();
   runtime.setMemoryLimit(MEMORY_BYTES);
   runtime.setMaxStackSize(STACK_BYTES);
-  const end = performance.now() + RUN_MS;
-  runtime.setInterruptHandler(() => performance.now() > end);
   const context = runtime.newContext();
   const program = `JSON.stringify((function (codes) { 'use strict';\n${source}\n})(${JSON.stringify(codes)})) ?? 'null'`;
+  const end = cpuMilliseconds() + RUN_MS;
+  runtime.setInterruptHandler(() => cpuMilliseconds() > end);
   const result = context.evalCode(program, FILE);
   if (result.error) return explain(context.dump(result.error));
   if (context.typeof(result.value) !== 'string') return { ok: false, error: 'It did not return plain data' };

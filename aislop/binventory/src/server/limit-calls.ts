@@ -1,6 +1,20 @@
+import { createMiddleware } from 'hono/factory';
 import { fail } from './context.js';
 
 const HOUR = 60 * 60 * 1000;
+const MAX_LARGE_READS = 2;
+let largeReads = 0;
+
+export const limitReaderUploads = createMiddleware(async (c, next) => {
+  if (!c.req.header('transfer-encoding') && Number(c.req.header('content-length')) <= 64 * 1024) return next();
+  if (largeReads >= MAX_LARGE_READS) throw fail(503, 'Other photos or receipts are being read. Try again in a minute.');
+  largeReads++;
+  try {
+    await next();
+  } finally {
+    largeReads--;
+  }
+});
 
 interface Limit {
   perHour: number;

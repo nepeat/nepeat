@@ -51,7 +51,6 @@ export interface Proposal {
 }
 
 export interface TakenPhoto {
-  original: Blob;
   photo: Blob;
   preview: string;
   name: string;
@@ -59,12 +58,12 @@ export interface TakenPhoto {
   keep: boolean;
 }
 
-async function preparePhoto(file: File): Promise<TakenPhoto> {
+async function preparePhoto(file: File): Promise<Omit<TakenPhoto, 'preview'>> {
   const redrawn = await redrawPhoto(file);
   if (!redrawn) throw new Error(`This browser cannot open ${file.name}.`);
   const { photo } = redrawn;
   const name = `${file.name.replace(/\.\w+$/, '')}.jpg`;
-  return { original: file, photo, preview: URL.createObjectURL(photo), name, kind: 'photo', keep: true };
+  return { photo, name, kind: 'photo', keep: true };
 }
 
 export async function keepPhotos(code: string, photos: TakenPhoto[]): Promise<void> {
@@ -94,6 +93,8 @@ function describeOrigin({ sources, codes, note, check }: LabelReading['findings'
       : isClaude && readers.length === 0 ? 'Read by Claude, matches a barcode' : 'From a barcode';
   return [from, ...scripts, note, check && 'Check every character'].filter(Boolean).join('. ') + '.';
 }
+
+const distinct = (values: Proposal[]) => [...new Map(values.map((each) => [each.key, each])).values()];
 
 function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
   const add = (field: ConfirmField, value: string, origin: string, more: Partial<Proposal> = {}): Proposal => ({
@@ -139,6 +140,7 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
   const [codes, setCodes] = useKept<LabelCode[]>('codes', []);
   const [reading, setReading] = useKept<LabelReading | undefined>('reading', undefined);
   const [added, setAdded] = useKept<Proposal[]>('added', []);
+  const [accepted, setAccepted] = useKept<Proposal[]>('accepted', []);
   const [decisions, setDecisions] = useKept<Record<string, Decision>>('decisions', {});
   const [stage, setStage] = useState('');
   const [usedClaude, setUsedClaude] = useKept('usedClaude', false);
@@ -173,13 +175,14 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
     run(async () => {
       if (files.length > MAX_PHOTOS) throw new Error(`Choose at most ${MAX_PHOTOS} photos at a time.`);
       setStage('Reading the barcodes…');
-      const taken: TakenPhoto[] = [];
-      for (const file of files) taken.push(await preparePhoto(file));
+      const prepared: Omit<TakenPhoto, 'preview'>[] = [];
+      for (const file of files) prepared.push(await preparePhoto(file));
+      const taken = prepared.map((each) => ({ ...each, preview: URL.createObjectURL(each.photo) }));
       const all = [...photos, ...taken];
       setPhotos(all);
 
       const found = [...codes];
-      for (const code of await decodeAll(taken.map(({ original }) => original))) {
+      for (const code of await decodeAll(files)) {
         if (!found.some(({ text, format }) => text === code.text && format === code.format)) found.push(code);
       }
       setCodes(found);
@@ -192,7 +195,7 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
       if (isIncomplete && service?.host) await askClaude(all, found, known);
     });
 
-  const proposals = [...(reading ? propose(reading, codes) : []), ...added];
+  const proposals = distinct([...(reading ? propose(reading, codes) : []), ...added, ...accepted]);
   const type = proposals.find(({ key, field }) => field === 'product' && decisions[key] === 'yes')?.product;
   const isAnswered = ({ field, value }: Proposal) =>
     type !== undefined &&
@@ -214,6 +217,7 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
       else delete next[proposal.key];
       if (decision === 'yes') onDecide(proposal, true);
     }
+    setAccepted(distinct([...accepted, ...chosen]).filter(({ key }) => next[key] === 'yes'));
     setDecisions(next);
   };
   const open = shown.filter(({ key }) => !decisions[key]);

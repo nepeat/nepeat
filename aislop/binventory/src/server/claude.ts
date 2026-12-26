@@ -238,7 +238,7 @@ export interface ClaudeReading {
   product?: Product | undefined;
 }
 
-function toReading(read: z.output<typeof answer>, codes: number, { products }: Catalog): ClaudeReading {
+function toReading(read: z.output<typeof answer>, { codes, photos, catalog: { products } }: LabelQuestion): ClaudeReading {
   const finding = (field: LabelField, value: string | null, note?: string | null) =>
     value ? [{ field, value, ...(note && { note }) }] : [];
   const extra = (field: Extra['field'], value: string | number | null) => (value ? [{ field, value: String(value) }] : []);
@@ -260,9 +260,9 @@ function toReading(read: z.output<typeof answer>, codes: number, { products }: C
       ...extra('price', read.price === null ? null : read.price.toFixed(2)),
     ],
     guesses: read.codes
-      .filter(({ index }) => index <= codes)
+      .filter(({ index }) => index <= codes.length)
       .map(({ index, meanings }) => ({ code: index - 1, guesses: meanings.map((text) => ({ field: null, text })) })),
-    receiptPhotos: read.receiptPhotos,
+    receiptPhotos: [...new Set(read.receiptPhotos.filter((index) => index >= 1 && index <= photos.length))],
     product: read.knownProduct === null ? undefined : products[read.knownProduct - 1],
   };
 }
@@ -283,7 +283,7 @@ function describeLabel({ mode, codes, found, catalog }: LabelQuestion): string {
 
 function readJson({ stop_reason: stopReason, content }: Anthropic.Message): unknown {
   if (stopReason === 'refusal') throw new ClaudeError('refused', 'the answer was a refusal');
-  if (stopReason !== 'end_turn') throw new ClaudeError('unusable', `the answer stopped early: ${stopReason}`);
+  if (stopReason !== 'end_turn') throw new ClaudeError('unusable', 'the answer stopped early');
   const text = content.filter((block) => block.type === 'text').at(-1)?.text ?? '';
   try {
     return JSON.parse(text);
@@ -292,9 +292,10 @@ function readJson({ stop_reason: stopReason, content }: Anthropic.Message): unkn
   }
 }
 
-function explain(error: unknown, deadline: AbortSignal): unknown {
-  if (!(error instanceof AnthropicError)) return error;
+function explain(error: unknown, deadline: AbortSignal): ClaudeError {
+  if (error instanceof ClaudeError) return error;
   if (deadline.aborted || error instanceof APIConnectionTimeoutError) return new ClaudeError('timeout', 'no answer in time');
+  if (!(error instanceof AnthropicError)) return new ClaudeError('unusable', 'the service did not return a valid response');
   if (error instanceof APIUserAbortError) return new ClaudeError('cancelled', 'the person left the page');
   if (error instanceof APIConnectionError) return new ClaudeError('unreachable', error.message);
   if (error instanceof APIError) {
@@ -373,7 +374,7 @@ export function openClaude(settings: ClaudeSettings, answerSeconds?: number): Cl
       const json = await ask({ instructions: INSTRUCTIONS, content, schema: ANSWER_SCHEMA }, signal);
       const result = answer.safeParse(json);
       if (!result.success) throw new ClaudeError('unusable', 'the answer does not have the requested fields');
-      return toReading(result.data, question.codes.length, question.catalog);
+      return toReading(result.data, question);
     },
   };
 }

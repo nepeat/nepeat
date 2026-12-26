@@ -14,9 +14,14 @@ const OUT_OF_REACH = /^(08|53|57)|^25006$/;
 const getTypeParser = ((oid: number, format?: 'text' | 'binary') =>
   oid === pg.types.builtins.INT8 ? Number : pg.types.getTypeParser(oid, format)) as typeof pg.types.getTypeParser;
 
+function reason(error: unknown): string {
+  if (!(error instanceof Error)) return 'unknown error';
+  const { code } = error as NodeJS.ErrnoException;
+  return code && /^[A-Z0-9_]{3,48}$/.test(code) ? code : error.constructor.name;
+}
+
 function unavailable(error: unknown): DatabaseUnavailable {
-  const { message, code } = error as NodeJS.ErrnoException;
-  return new DatabaseUnavailable(`The database cannot be used: ${message || code}`, { cause: error });
+  return new DatabaseUnavailable(`The database cannot be used: ${reason(error)}`, { cause: error });
 }
 
 function explain(error: unknown): unknown {
@@ -71,7 +76,7 @@ async function hearOthers(url: string, hear: (page: string | null) => void, sign
         await client.query('SELECT 1');
       }
     } catch (error) {
-      if (!isLost && !signal.aborted) console.error('Changes made elsewhere are not heard right now:', (error as Error).message);
+      if (!isLost && !signal.aborted) console.error('Changes made elsewhere are not heard right now:', reason(error));
       isLost = true;
     }
     const ended = client.end().catch(() => undefined);
@@ -92,7 +97,7 @@ export function openPostgres(url: string, migrations: string): Database {
     query_timeout: 10 * SECOND,
   });
   pool.on('connect', (client) => {
-    client.on('error', (error) => console.error('A database connection was lost:', error.message));
+    client.on('error', (error) => console.error('A database connection was lost:', reason(error)));
   });
   pool.on('error', () => undefined);
 
@@ -150,7 +155,7 @@ export function openPostgres(url: string, migrations: string): Database {
     transaction: (work) => whenMigrated().then(() => transaction(work)),
     announce: (page) =>
       queries.run('SELECT pg_notify(?, ?)', CHANNEL, page).catch((error: unknown) => {
-        console.error('Open pages were not told about a change:', (error as Error).message);
+        console.error('Open pages were not told about a change:', reason(error));
       }),
     listen: (hear) => {
       listeners.add(hear);

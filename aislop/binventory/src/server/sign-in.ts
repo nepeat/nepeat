@@ -161,7 +161,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
     try {
       identity = await verify(c, provider, attempt);
     } catch (error) {
-      console.warn('sign-in refused:', error instanceof Error ? error.message : error);
+      console.warn('sign-in refused:', error instanceof Error ? error.constructor.name : 'unknown error');
       onFailure('invalid');
       if (attempt.addToSession) return refuseLogin(c, 403, 'The sign-in could not be verified.');
       return splash.askToSignIn(c, {
@@ -199,7 +199,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
   app.onError((error, c) => {
     if ('getResponse' in error) return c.json({ error: error.message }, error.getResponse().status as 401);
     if (error instanceof DatabaseUnavailable) throw error;
-    console.error('sign-in failed:', error.message, error.cause ?? '');
+    console.error('sign-in failed:', error.constructor.name);
     onFailure('provider');
     if (c.req.method === 'POST') {
       return c.json({ error: 'The sign-in service did not answer as expected. Try again.' }, 502);

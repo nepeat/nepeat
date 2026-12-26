@@ -468,17 +468,13 @@ export function liquidateThing(
   });
 }
 
-export async function requireEmpty(db: Queries, code: string): Promise<Thing> {
-  const thing = await getThing(db, code);
-  if (thing.contentCount > 0) throw fail(409, `Move everything out of ${thing.name} first`);
-  return thing;
-}
-
-export function removeThing(actor: Actor, code: string): Promise<void> {
+export function removeThing(actor: Actor, code: string): Promise<{ id: string }[]> {
   return change(actor, async (actor) => {
     const { db, now } = actor;
-    const thing = await requireEmpty(db, code);
+    const thing = await getThing(db, code);
+    if (thing.contentCount > 0) throw fail(409, `Move everything out of ${thing.name} first`);
     await db.run('UPDATE things SET removed_at = ?, parent = NULL WHERE code = ?', now, code);
     await recordEvent(actor, { type: 'removed', thing: code, from: thing.parent });
+    return db.all<{ id: string }>('DELETE FROM files WHERE thing = ? RETURNING id', code);
   });
 }
