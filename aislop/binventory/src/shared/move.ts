@@ -33,6 +33,10 @@ export function destinationProblem(source: Thing, destination: Thing | null): Pr
   if (destination.path.some((place) => place.code === source.code)) {
     return { text: `${destination.name} is inside ${source.name}, so ${source.name} cannot go in it.` };
   }
+  if (source.type === 'location' && destination.type !== 'location') {
+    const kind = destination.type === 'asset' ? 'an asset' : `a ${destination.type}`;
+    return { text: `${source.name} is a location and cannot go into ${kind}.` };
+  }
   const problem = holderProblem(destination);
   if (problem) return problem;
   if (source.parent === destination.code && isAtRest(source)) {

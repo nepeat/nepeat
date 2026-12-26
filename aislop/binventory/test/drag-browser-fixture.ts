@@ -151,14 +151,14 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
     await open('/places', PHONE);
     const pointer = await take();
     expect(await row(crate).count()).toBe(0);
-    await lift(pointer, car);
+    await lift(pointer, tote);
     await over(pointer, shelf);
     await row(crate).waitFor();
     await over(pointer, crate);
     await pointer.up();
-    await notice().getByText('Car moved from the top level to Crate.').waitFor();
-    expect(await shownIn(car)).toEqual(['House', 'Garage', 'Shelf', 'Crate']);
-    expect(await pathOf(car)).toEqual(['House', 'Garage', 'Shelf', 'Crate']);
+    await notice().getByText('Tote moved from Garage to Crate.').waitFor();
+    expect(await shownIn(tote)).toEqual(['House', 'Garage', 'Shelf', 'Crate']);
+    expect(await pathOf(tote)).toEqual(['House', 'Garage', 'Shelf', 'Crate']);
   });
 
   it('moves a place to the top level and back', async () => {

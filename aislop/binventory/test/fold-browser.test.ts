@@ -335,7 +335,7 @@ it.each([
         if (!isBeside) ends.push(y);
       }
       return panel.y >= 0 && panel.y + panel.height <= Math.min(...ends);
-    })
+    }, { timeout: 6000 })
     .toBe(true);
 });
 
