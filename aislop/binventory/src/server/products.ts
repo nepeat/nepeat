@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { productInput, thingPatch } from '../shared/inputs.js';
-import type { CountedProduct } from '../shared/types.js';
+import { nameFromType, namesFromType } from '../shared/names.js';
+import type { CountedProduct, Product, ProductDetail } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
 import { changeOnce, fail, fingerprint, type Actor } from './context.js';
 import type { Database, Queries, SqlValue } from './storage.js';
@@ -38,6 +39,27 @@ export async function getProduct(db: Queries, id: number, version?: string): Pro
   const current = fingerprint([product.name, product.model, product.vendor, product.partNumbers]);
   if (version !== undefined && current !== version) throw fail(409, 'This type changed. Open it again to see the latest version.');
   return { ...product, version: current };
+}
+
+const followsType = (names: string[]) =>
+  `product = ? AND type = 'asset' AND removed_at IS NULL AND name IN (${names.map(() => '?').join(', ')})`;
+
+export async function getProductDetail(db: Queries, id: number): Promise<ProductDetail> {
+  const product = await getProduct(db, id);
+  const names = namesFromType(product);
+  const named = await db.all<NonNullable<ProductDetail['named']>[number]>(
+    `SELECT name, COUNT(*) AS things FROM things WHERE ${followsType(names)} GROUP BY name ORDER BY name`,
+    id,
+    ...names,
+  );
+  return { ...product, named };
+}
+
+/** Things whose name only said what the type said go on saying that. A name that someone typed stays. */
+async function renameThings(db: Queries, before: Product, after: Product): Promise<void> {
+  if (before.vendor === after.vendor && before.name === after.name && before.model === after.model) return;
+  const names = namesFromType(before);
+  await db.run(`UPDATE things SET name = ? WHERE ${followsType(names)}`, nameFromType(after), after.id, ...names);
 }
 
 async function vendorId(db: Queries, name: string, now: number): Promise<number | null> {
@@ -95,12 +117,14 @@ export async function createProduct(actor: Actor, input: Input): Promise<Counted
 
 export const updateProduct = (db: Database, id: number, input: Input, now: number): Promise<CountedProduct> =>
   db.transaction(async (db) => {
-    await getProduct(db, id, input.version);
+    const before = await getProduct(db, id, input.version);
     const vendor = await vendorId(db, input.vendor, now);
     await db.run('UPDATE products SET vendor = ?, name = ?, model = ? WHERE id = ?', vendor, input.name, input.model, id);
     await db.run('DELETE FROM part_numbers WHERE product = ?', id);
     await addPartNumbers(db, id, input.partNumbers);
-    return getProduct(db, id);
+    const after = await getProduct(db, id);
+    await renameThings(db, before, after);
+    return after;
   });
 
 export const removeProduct = (db: Database, id: number, version?: string): Promise<void> =>

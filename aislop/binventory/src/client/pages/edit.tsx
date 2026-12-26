@@ -4,6 +4,7 @@ import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, moveQuestion } from '../../shared/move.js';
 import { offeredTypes, OFFERS, type Offer } from '../../shared/tree.js';
 import type { ThingPatch } from '../../shared/inputs.js';
+import { isDefaultName } from '../../shared/names.js';
 import type { LabelLength } from '../../shared/printing.js';
 import type { Level, Product, Thing } from '../../shared/types.js';
 import { LEVELS } from '../../shared/types.js';
@@ -32,6 +33,8 @@ export interface Draft {
   version?: string;
   offer: Offer;
   name: string;
+  /** Someone typed the name of a saved thing, so it does not follow when the thing gets another type. */
+  isNameTyped: boolean;
   /** The name that was confirmed from a photo. It is about the type of an asset, and about anything else itself. */
   readName: string;
   description: string;
@@ -57,6 +60,7 @@ export interface Draft {
 
 const EMPTY: Omit<Draft, 'offer'> = {
   name: '',
+  isNameTyped: false,
   readName: '',
   description: '',
   elevation: '',
@@ -120,12 +124,19 @@ function applyProposal(draft: Draft, { field, value, product }: Proposal, isWant
   }
 }
 
-const nameOf = ({ offer, name, readName }: Draft) => name || (offer === 'asset' ? '' : readName);
+/** Empty when the name comes from the type. */
+function nameOf(draft: Draft, saved?: Thing): string {
+  const { offer, name, readName, isNameTyped } = draft;
+  if (offer !== 'asset') return name || readName;
+  const type = typeOf(draft);
+  const isRetyped = saved && type && !('id' in type && type.id === saved.product?.id);
+  return isRetyped && !isNameTyped && isDefaultName(saved) ? '' : name;
+}
 
-function toPatch(draft: Draft, portable: boolean): ThingPatch & { name: string } {
+function toPatch(draft: Draft, portable: boolean, saved?: Thing): ThingPatch & { name: string } {
   const { type } = OFFERS[draft.offer];
   const quantity = draft.quantity.trim() === '' ? null : Math.max(0, Math.round(Number(draft.quantity)) || 0);
-  const shared = { type, name: nameOf(draft), description: draft.description, version: draft.version };
+  const shared = { type, name: nameOf(draft, saved), description: draft.description, version: draft.version };
   if (type === 'location' || type === 'bin') return { ...shared, elevation: draft.elevation, portable };
   if (type === 'consumable') {
     return { ...shared, barcode: draft.barcode, quantity, level: quantity === null ? draft.level : null };
@@ -146,8 +157,8 @@ function toPatch(draft: Draft, portable: boolean): ThingPatch & { name: string }
 }
 
 interface FormProps {
-  /** Missing while the thing is not saved yet. */
-  code?: string;
+  /** The thing that is edited. */
+  saved?: Thing;
   initial: Draft;
   offers: readonly Offer[];
   portable?: boolean;
@@ -185,7 +196,7 @@ function RandomName({ current, onName }: { current: string; onName: (name: strin
   );
 }
 
-function ThingForm({ code: savedCode, initial, offers, portable: initiallyPortable, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
+function ThingForm({ saved, initial, offers, portable: initiallyPortable, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial);
   const [portable, setPortable] = useKeptDraft('portable', initiallyPortable ?? OFFERS[initial.offer].portable);
   const { busy, error, run } = useAction();
@@ -196,11 +207,12 @@ function ThingForm({ code: savedCode, initial, offers, portable: initiallyPortab
     submit,
   });
   const chosen = type === 'asset' ? typeOf(draft) : null;
-  const { code, unnamed } = useDefaultName(type, chosen, savedCode);
-  const name = nameOf(draft).trim();
+  const { code, unnamed } = useDefaultName(type, chosen, saved?.code);
+  const shownName = nameOf(draft, saved);
+  const name = shownName.trim();
   const print = useLabelOption({ type, code, name: name || unnamed, assetTag: type === 'asset' ? draft.assetTag : '' });
 
-  const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings'>, attributes: Record<string, unknown> = {}) => (
+  const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings' | 'isNameTyped'>, attributes: Record<string, unknown> = {}) => (
     <input
       type="text"
       autocomplete="off"
@@ -224,7 +236,7 @@ function ThingForm({ code: savedCode, initial, offers, portable: initiallyPortab
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        void run(() => onSave(toPatch(draft, portable), label.photos, label.confirmed, isNew ? print.length : null));
+        void run(() => onSave(toPatch(draft, portable, saved), label.photos, label.confirmed, isNew ? print.length : null));
       }}
     >
       {offers.length > 1 && (
@@ -244,8 +256,15 @@ function ThingForm({ code: savedCode, initial, offers, portable: initiallyPortab
             autocomplete="off"
             enterkeyhint="done"
             placeholder={unnamed}
-            value={nameOf(draft)}
-            onInput={(event) => setDraft({ ...draft, name: event.currentTarget.value, ...(type !== 'asset' && { readName: '' }) })}
+            value={shownName}
+            onInput={(event) =>
+              setDraft({
+                ...draft,
+                name: event.currentTarget.value,
+                isNameTyped: saved !== undefined,
+                ...(type !== 'asset' && { readName: '' }),
+              })
+            }
           />
         </Field>
         {isNew && type === 'bin' && (
@@ -524,6 +543,7 @@ function toDraft(thing: Thing): Draft {
   return {
     offer: offer as Offer,
     name: thing.name,
+    isNameTyped: false,
     readName: '',
     description: thing.description,
     elevation: thing.elevation,
@@ -573,7 +593,7 @@ export function EditPage({ code }: { code: string }) {
     <main>
       <h1>Edit {thing.name}</h1>
       <ThingForm
-        code={code}
+        saved={thing}
         initial={{ ...toDraft(thing), version: data.version }}
         offers={isPlace(thing) ? [] : ['asset', 'consumable']}
         portable={thing.portable}

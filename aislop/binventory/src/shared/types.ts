@@ -57,6 +57,9 @@ export interface Product {
 
 export type CountedProduct = Product & { things: number; version?: string };
 
+/** With how many of its things have which name, for the names that follow the type. An older server leaves it out. */
+export type ProductDetail = CountedProduct & { named?: { name: string; things: number }[] };
+
 export interface Thing extends PathNode {
   description: string;
   parent: string | null;
