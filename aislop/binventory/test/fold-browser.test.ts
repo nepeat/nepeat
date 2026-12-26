@@ -144,8 +144,9 @@ describe('each pose', () => {
   it('opens an entry of the history with a tap anywhere on its line when it is open', async () => {
     for (const size of [OPEN, OPEN_ON_ITS_SIDE]) {
       await open('/history', size);
-      await page.locator('.history time').first().click();
-      await page.waitForURL(`**/${items.at(-1)!.code}?list=history`);
+      const { x, y } = await box(page.locator('.history time').first());
+      await page.mouse.click(x + 5, y + 5);
+      await expect.poll(() => page.url()).toBe(`${app.address}/${items.at(-1)!.code}?list=history`);
       await page.close();
     }
   });

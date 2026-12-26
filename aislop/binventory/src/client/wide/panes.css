@@ -540,14 +540,16 @@
     padding: 0;
   }
 
-  .lines .history a {
+  /* The whole line opens the thing, as in the other lists. */
+
+  .lines .history li > a {
     position: static;
     margin: 0;
     padding: 0;
     text-decoration: none;
   }
 
-  .lines .history a::after {
+  .lines .history li > a::after {
     position: absolute;
     inset: 0;
     content: '';
