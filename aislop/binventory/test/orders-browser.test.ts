@@ -322,6 +322,31 @@ it.each([390, 1400])('receives cards one after another and continues later, at %
   await text('4 of 4 arrived').waitFor();
 });
 
+it('accepts the next unit only after the previous one has finished saving', async () => {
+  const bought = await addOrder(2);
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 390);
+  const serial = field('Serial number');
+  await serial.fill('First');
+  const pause = Promise.withResolvers<void>();
+  await page.route(`**/api/orders/${bought.id}`, async (route) => {
+    await pause.promise;
+    await route.continue();
+  });
+  try {
+    await button('Receive').click();
+    await page.getByText('Updating the order…').waitFor();
+    expect(await serial.count()).toBe(0);
+    expect(await page.getByText('Received just now (1)').count()).toBe(0);
+  } finally {
+    pause.resolve();
+  }
+  await page.getByText('Received just now (1)').waitFor();
+  expect(await serial.inputValue()).toBe('');
+  await serial.fill('Next');
+  await page.getByRole('heading', { name: 'Number 2 of 2' }).waitFor();
+  expect(await serial.inputValue()).toBe('Next');
+});
+
 it('fills in the serial number from a scanner, and refuses the part number', async () => {
   const bought = await addOrder(2);
   await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 1400);
