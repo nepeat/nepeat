@@ -1,25 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { LABEL_LENGTHS, type AnswerInput, type PrintJob, type PrintOverview } from '../../shared/printing.js';
+import type { AnswerInput, PrintJob, PrintOverview } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ago } from '../format.js';
-import { messageOf, useAction, useSaved } from '../hooks.js';
-import { Choice, Notice, Problem, Section, Tag } from '../ui.js';
+import { messageOf, useAction } from '../hooks.js';
+import { Notice, Problem, Section, Tag } from '../ui.js';
 import { canUsePrinter, useComputer } from './computer.js';
-import { drawLabel, readPicture } from './picture.js';
+import { LabelDesign, readSent, saveSent, sendLabel, useLabelLength } from './label.js';
+import { forgetNewLabel, sendNewLabel, useNewLabels, type NewLabel } from './new-label.js';
 
 const LOOK_EVERY = 1_500;
-const LENGTH_NAMES = { 100: '100 mm', 75: '75 mm, for small bins', 42: '42 mm, code only' } as const;
-const SENT = 'sent-labels';
-
-const readSent = (): number[] => {
-  try {
-    return JSON.parse(localStorage.getItem(SENT) ?? '[]') as number[];
-  } catch {
-    return [];
-  }
-};
-const saveSent = (jobs: number[]) => localStorage.setItem(SENT, JSON.stringify(jobs));
 
 /** Asks the server again and again while the page can be seen. */
 function usePrinting(isNeeded: () => boolean = () => true) {
@@ -48,6 +38,8 @@ function usePrinting(isNeeded: () => boolean = () => true) {
   }, []);
   return { overview, error, load, setOverview };
 }
+
+const canPrintNow = (overview: PrintOverview | undefined) => overview?.computers.some(({ problem }) => problem === null);
 
 export function Computers({ overview }: { overview: PrintOverview }) {
   const { computers } = overview;
@@ -156,35 +148,62 @@ export function Jobs({ overview, onChange }: { overview: PrintOverview; onChange
   );
 }
 
+const isStuck = ({ state, isOld }: PrintJob) => state === 'failed' || state === 'unclear' || isOld;
+
+/** On the page of a thing that was just added: what became of its label. */
+export function AddedLabel({ code }: { code: string }) {
+  const label = useNewLabels().find(({ thing }) => thing.code === code);
+  if (!label) return null;
+  if (label.job !== undefined) return <SentLabel key={label.job} label={label} />;
+  if (!label.problem) return <Notice tone="good">Sending its label…</Notice>;
+  return (
+    <Notice tone="bad">
+      <p>
+        {code} is saved, but its label could not be sent. {label.problem}
+      </p>
+      <div class="buttons">
+        <button type="button" class="primary" onClick={() => label.isSending || void sendNewLabel(label)}>
+          {label.isSending ? 'Sending…' : 'Try again'}
+        </button>
+        <button type="button" onClick={() => forgetNewLabel(label)}>
+          Forget it
+        </button>
+      </div>
+    </Notice>
+  );
+}
+
+/** The corner takes over when the label needs someone, and when this page is left. */
+function SentLabel({ label }: { label: NewLabel }) {
+  const { overview } = usePrinting();
+  useEffect(() => () => forgetNewLabel(label), []);
+  const job = overview?.jobs.find(({ id }) => id === label.job);
+  if (!job) return <Notice tone="good">Its label was sent.</Notice>;
+  if (isStuck(job)) return null;
+  if (job.state !== 'waiting') return <Notice tone="good">Its label: {describeJob(job)}.</Notice>;
+  if (canPrintNow(overview)) return <Notice tone="good">Its label was sent to the printer.</Notice>;
+  return <Notice tone="warn">Its label waits until a computer with the label printer is ready.</Notice>;
+}
+
 /** Sends labels to the computer that has the label printer, and shows what happens to them. */
 export function LabelPrinter({ things, publicUrl }: { things: Thing[]; publicUrl: string | undefined }) {
   const { overview, error: loadError, load, setOverview } = usePrinting();
   const { busy, error, run } = useAction();
-  const [settings, save] = useSaved('label-printer', { length: 100 as number });
+  const [length, setLength] = useLabelLength();
   const [sent, setSent] = useState(0);
-  const preview = useRef<HTMLCanvasElement>(null);
   const requests = useRef(new Map<string, string>());
-  const length = LABEL_LENGTHS.find((option) => option === settings.length) ?? 100;
   const first = things[0];
-  const isReady = overview?.computers.some(({ problem }) => problem === null);
-
-  useEffect(() => {
-    if (first && publicUrl && preview.current) void drawLabel(preview.current, first, publicUrl, length);
-  }, [first?.code, publicUrl, length]);
 
   const sendAll = () =>
     run(async () => {
-      const canvas = document.createElement('canvas');
       for (const [index, thing] of things.entries()) {
         setSent(index + 1);
-        await drawLabel(canvas, thing, publicUrl!, length);
         const key = `${thing.code}/${length}`;
         // Kept until the server has answered, so that trying again after a lost answer does not make a second job.
         const request = requests.current.get(key) ?? crypto.randomUUID();
         requests.current.set(key, request);
-        const { id } = await api.sendLabel({ request, thing: thing.code, length, picture: readPicture(canvas) });
+        await sendLabel(thing, { publicUrl: publicUrl!, length, request });
         requests.current.delete(key);
-        saveSent([...readSent(), id]);
       }
       await load();
     });
@@ -196,16 +215,10 @@ export function LabelPrinter({ things, publicUrl }: { things: Thing[]; publicUrl
         {overview ? <Computers overview={overview} /> : <Problem text={loadError} />}
         {first && publicUrl && (
           <>
-            <Choice
-              label="Length"
-              value={String(length)}
-              options={LABEL_LENGTHS.map((option) => [String(option), LENGTH_NAMES[option]])}
-              onChange={(next) => save({ length: Number(next) })}
-            />
-            <canvas ref={preview} class="label-preview" role="img" aria-label={`Label for ${first.code}`} />
+            <LabelDesign label={first} publicUrl={publicUrl} length={length} onLength={setLength} />
             <div class="buttons">
               <button type="button" class="primary wide" disabled={busy} onClick={sendAll}>
-                {busy ? `Sending ${sent} of ${things.length}` : isReady ? `Send ${count} to the printer` : `Send ${count}, to print later`}
+                {busy ? `Sending ${sent} of ${things.length}` : canPrintNow(overview) ? `Send ${count} to the printer` : `Send ${count}, to print later`}
               </button>
             </div>
             <Problem text={error} />
@@ -234,7 +247,8 @@ export function PrintCorner({ path }: { path: string }) {
     if (overview && open.length < sent.length) saveSent(open);
   }, [overview]);
 
-  const stuck = jobs.find((job) => job.state === 'failed' || job.state === 'unclear' || job.isOld);
+  const stuck = jobs.find(isStuck);
+  const unsent = useNewLabels().find(({ thing, problem }) => problem && path !== `/${thing.code}`)?.thing.code;
   const isPrintingHere = computer.settings.takesJobs;
   const isWell = isPrintingHere && computer.isOnline && !computer.problem;
   return (
@@ -243,6 +257,13 @@ export function PrintCorner({ path }: { path: string }) {
         <div role="alert">
           <a class="corner-bad" href="/labels">
             {stuck.thing.code}: {describeJob(stuck)}
+          </a>
+        </div>
+      )}
+      {unsent && (
+        <div role="alert">
+          <a class="corner-bad" href={`/${unsent}`}>
+            {unsent}: Its label could not be sent.
           </a>
         </div>
       )}

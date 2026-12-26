@@ -193,7 +193,7 @@ const LineFields = ({ line, number, products, onChange, onNewType, onRemove }: L
         <input {...AMOUNT} value={line.total} onInput={(event) => onChange({ total: event.currentTarget.value })} />
       </Field>
     </div>
-    <div class="type">
+    <div class="beside">
       <Field label="Type">
         <select
           value={String(line.productId ?? '')}

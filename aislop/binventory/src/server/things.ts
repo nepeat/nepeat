@@ -3,7 +3,7 @@ import { DEFAULT_CURRENCY } from '../shared/money.js';
 import { destinationProblem, sourceProblem } from '../shared/move.js';
 import { compareThings, pathTo } from '../shared/tree.js';
 import type { liquidateInput, moveInput, pickInput, restockInput, thingInput, thingPatch } from '../shared/inputs.js';
-import type { Level, List, State, Thing, ThingType } from '../shared/types.js';
+import type { Level, List, NextCodes, State, Thing, ThingType } from '../shared/types.js';
 import { isGone, isPlaceType, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, plainNumber, unitKey } from '../shared/units.js';
 import { change, fail, type Actor } from './context.js';
@@ -176,6 +176,12 @@ async function nextCode(db: Queries, type: ThingType): Promise<string> {
   );
   return prefix + String(counted!.used + 1).padStart(digits, '0');
 }
+
+/** Reserves nothing, so someone else can still get these codes first. */
+export const nextCodes = async (db: Queries): Promise<NextCodes> => ({
+  place: await nextCode(db, 'bin'),
+  item: await nextCode(db, 'asset'),
+});
 
 async function saveIdentifiers(db: Queries, code: string, serialNumber: string, values: string[]): Promise<void> {
   await db.run('DELETE FROM identifiers WHERE thing = ?', code);

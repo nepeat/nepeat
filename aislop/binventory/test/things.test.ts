@@ -32,6 +32,15 @@ describe('codes', () => {
     expect((await app.add({ type: 'bin', name: 'New tote' })).code).toBe('BIN-004');
   });
 
+  it('says which codes come next without reserving them', async () => {
+    const next = { place: 'BIN-004', item: 'ITM-0001' };
+    expect(await app.get('/api/next-codes')).toEqual(next);
+    expect(await app.get('/api/next-codes')).toEqual(next);
+    expect((await app.add({ type: 'location', name: 'Attic' })).code).toBe(next.place);
+    expect((await app.add({ type: 'consumable', name: 'Tape' })).code).toBe(next.item);
+    expect(await app.get('/api/next-codes')).toEqual({ place: 'BIN-005', item: 'ITM-0002' });
+  });
+
   it('opens labels printed from any address', async () => {
     const drill = await app.add({ name: 'Drill' });
     for (const label of [

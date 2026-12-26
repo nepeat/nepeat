@@ -19,6 +19,7 @@ import type {
   FileKind,
   HistoryEvent,
   List,
+  NextCodes,
   Overview,
   OwnAccount,
   Session,
@@ -42,6 +43,9 @@ export async function leaveAfter(work: () => Promise<void>): Promise<void> {
   location.assign('/');
 }
 
+/** The request may still have arrived, if only its answer was lost. */
+export class NoConnection extends Error {}
+
 async function call<T>(method: string, path: string, body?: BodyInit, contentType?: string): Promise<T> {
   let response: Response;
   try {
@@ -51,7 +55,7 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
       headers: { 'x-requested-with': 'XMLHttpRequest', ...(contentType && { 'content-type': contentType }) },
     });
   } catch {
-    throw new Error('No connection. Nothing was changed.');
+    throw new NoConnection('No connection. Nothing was changed.');
   }
   if (response.status === 401) {
     if (isLeaving) location.assign('/');
@@ -84,6 +88,7 @@ export const api = {
   list: (list: List) => get<Thing[]>(`/api/things?list=${list}`),
   history: (before?: number) => get<HistoryEvent[]>(`/api/history${before ? `?before=${before}` : ''}`),
   detail: (code: string) => get<ThingDetail>(`/api/things/${code}`),
+  nextCodes: () => get<NextCodes>('/api/next-codes'),
   create: (input: ThingInput) => send<Thing>('POST', '/api/things', input),
   update: (code: string, patch: ThingPatch) => send<Thing>('PATCH', `/api/things/${code}`, patch),
   remove: (code: string) => call<void>('DELETE', `/api/things/${code}`),

@@ -47,6 +47,7 @@ import {
   listPlaces,
   listThings,
   moveThing,
+  nextCodes,
   pickThing,
   removeThing,
   requireEmpty,
@@ -223,6 +224,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     if (!list) throw fail(400, 'Unknown list');
     return c.json(await listThings(db, list));
   });
+
+  app.get('/api/next-codes', async (c) => c.json(await nextCodes(db)));
 
   app.post('/api/things', async (c) => {
     const code = await createThing(actor(c), await readBody(c, thingInput));

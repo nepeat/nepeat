@@ -10,6 +10,7 @@ import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '.
 import { useAction, useLoad } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { shrinkPhoto } from '../photos.js';
+import { AddedLabel } from '../printing/jobs.js';
 import { ScriptOffer } from '../script-offer.js';
 import { Badges, Choice, Facts, Field, History, isPlace, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
 
@@ -49,6 +50,7 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
       <Sighting thing={thing} />
       {thing.description && <p class="description">{thing.description}</p>}
       <Problem text={error} />
+      <AddedLabel code={code} />
       <ScriptOffer thing={code} />
 
       <div class="buttons">
