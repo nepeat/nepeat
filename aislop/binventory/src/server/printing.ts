@@ -223,15 +223,22 @@ export async function takeJob(db: Database, { id, computer, page }: Connection, 
   });
 }
 
-/** Also settles an unclear job, as long as nobody has decided about it. */
-export const saveResult = (db: Queries, { page }: Connection, result: Result, now = Date.now()) =>
-  db.run(
-    `UPDATE print_jobs SET state = ?, problem = ?, changed_at = ?
-     WHERE id = ? AND attempt = ? AND page = ? AND state IN ('printing', 'unclear')`,
-    result.outcome === 'returned' ? 'waiting' : result.outcome,
-    result.outcome === 'returned' ? null : result.problem,
-    now,
-    result.job,
-    result.attempt,
-    page,
-  );
+/**
+ * Also settles an unclear job, as long as nobody has decided about it. False when a newer connection has taken over. The
+ * page sends the result again through that one, so a late copy cannot undo what happened since.
+ */
+export const saveResult = (db: Database, { id, computer, page }: Connection, result: Result, now = Date.now()) =>
+  db.transaction(async (db): Promise<boolean> => {
+    if (!(await db.first('SELECT id FROM print_computers WHERE id = ? AND connection = ?', computer, id))) return false;
+    await db.run(
+      `UPDATE print_jobs SET state = ?, problem = ?, changed_at = ?
+       WHERE id = ? AND attempt = ? AND page = ? AND state IN ('printing', 'unclear')`,
+      result.outcome === 'returned' ? 'waiting' : result.outcome,
+      result.outcome === 'returned' ? null : result.problem,
+      now,
+      result.job,
+      result.attempt,
+      page,
+    );
+    return true;
+  });

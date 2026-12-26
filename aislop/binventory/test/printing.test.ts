@@ -56,8 +56,8 @@ describe('sending a label', () => {
     expect(await computers()).toEqual([{ name: 'Laptop', problem: null }]);
 
     laptop.send({ type: 'result', job: id, attempt: 1, outcome: 'printed', problem: null });
-    await soon(async () => (await only()).state).toBe('printed');
-    expect(laptop.received).toContainEqual({ type: 'saved', job: id, attempt: 1 });
+    await soon(() => laptop.received).toContainEqual({ type: 'saved', job: id, attempt: 1 });
+    expect((await only()).state).toBe('printed');
   });
 
   it('makes one job when the same request comes twice', async () => {
@@ -151,6 +151,40 @@ describe('a connection that breaks while a label is printed', () => {
     const { computer, page } = laptop;
     const again = await connectComputer(app, second, { computer, page });
     await soon(() => again.jobs().length).toBe(1);
+  });
+
+  it('ignores what still arrives through the connection before', async () => {
+    const laptop = await connectComputer(app, first);
+    const job = await sendLabel();
+    await soon(() => laptop.jobs().length).toBe(1);
+    const returned = { type: 'result', job, attempt: 1, outcome: 'returned', problem: 'The printer is busy' } as const;
+    const { computer, page } = laptop;
+    const again = await connectComputer(app, second, { computer, page, holding: [{ job, attempt: 1 }] });
+    again.send(returned);
+    again.send({ type: 'status', problem: null });
+    await soon(() => again.jobs().length).toBe(1);
+
+    laptop.send(returned);
+    expect(await laptop.closed).toBe(4002);
+    expect(laptop.received).not.toContainEqual({ type: 'saved', job, attempt: 1 });
+    expect((await only()).state).toBe('printing');
+  });
+
+  it('gives a job back that was taken while the connection closed', async () => {
+    const laptop = await connectComputer(app, first, { problem: 'There is no ribbon' });
+    await sendLabel();
+    await soon(computers).toHaveLength(1);
+    let release = () => {};
+    const busy = app.db.transaction(() => new Promise<void>((resolve) => (release = resolve)));
+    laptop.send({ type: 'status', problem: null });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    laptop.socket.terminate();
+    await laptop.closed;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await busy;
+    await soon(computers).toEqual([]);
+    expect(await only()).toMatchObject({ state: 'waiting', attempt: 1 });
   });
 
   it('makes the job unclear when the page was closed, and a person decides', async () => {
