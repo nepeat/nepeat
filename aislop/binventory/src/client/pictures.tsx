@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Dialog } from './dialog.js';
 import { Icon } from './icons.js';
 import { isPlainClick } from './router.js';
@@ -190,7 +190,7 @@ function PictureDialog({ pictures, index, onShow, onClose }: PictureDialogProps)
     zoomInOrOut({ x, y });
   };
   /** On the document, because the focus is lost when the button for the next picture goes away on the last one. */
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const arrow = ARROWS[event.key];
       if (!arrow || event.ctrlKey || event.metaKey || event.altKey) return;
