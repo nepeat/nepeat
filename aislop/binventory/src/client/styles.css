@@ -807,6 +807,46 @@ ol.path {
   border-radius: var(--radius);
 }
 
+.type {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+.type .field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.dialog {
+  width: min(34rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: 1.25rem 1.25rem 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--ground);
+  color: var(--ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+.dialog h2 {
+  margin-top: 0;
+}
+
+.dialog .sticky {
+  bottom: 0;
+}
+
+html:has(.dialog[open]) {
+  overflow: hidden;
+}
+
 .line legend {
   padding: 0 0.4rem;
   font-weight: 600;

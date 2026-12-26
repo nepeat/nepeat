@@ -154,6 +154,64 @@ it.each([390, 1400])('adds an order by hand and edits it, at %i px', async (widt
   });
 });
 
+it.each([390, 1400])('adds a type from the second line and keeps the rest of the order, at %i px', async (width) => {
+  await open('/orders/new', width);
+  await field('Seller').fill('Example Surplus');
+  await field('Order number').fill('00-1');
+  await field('Description').fill('Pack of cables');
+  await field('Each').fill('3');
+  await button('Add a line').click();
+  const second = page.getByRole('group', { name: 'Line 2' });
+  await second.getByLabel('Description').fill('Used NC-2 network card 0ABCDE, 100GBASE');
+  await second.getByLabel('Quantity').fill('2');
+  await second.getByLabel('Line total').fill('160');
+  await field('Shipping').fill('5');
+  await field('Shipping address').fill('1 Invented Street');
+
+  const opener = button('New type for line 2');
+  const dialog = page.getByRole('dialog', { name: 'New type' });
+  const isFocused = (target: typeof opener) => target.evaluate((node) => node === node.ownerDocument.activeElement);
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await dialog.waitFor();
+  expect(await dialog.evaluate((node) => node.contains(node.ownerDocument.activeElement))).toBe(true);
+  expect(await dialog.getByLabel('Product').inputValue()).toBe('Used NC-2 network card 100GBASE');
+  expect(await dialog.getByLabel('Part numbers').inputValue()).toBe('0ABCDE');
+  await noSidewaysScroll();
+  await dialog.getByLabel('Product').fill('Thrown away');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  expect(await isFocused(opener)).toBe(true);
+  expect(await second.getByRole('combobox').inputValue()).toBe('');
+  expect(await app.running.get('/api/products')).toEqual([]);
+
+  await opener.click();
+  await dialog.getByLabel('Vendor').fill('Example');
+  await dialog.getByLabel('Product').fill('Network card');
+  await dialog.getByLabel('Model').fill('NC-2');
+  await page.keyboard.press('Enter');
+  await dialog.waitFor({ state: 'detached' });
+  expect(await isFocused(opener)).toBe(true);
+  const chosen = (line: typeof second) => line.getByRole('combobox').evaluate((node) => (node as { selectedOptions?: { text: string }[] }).selectedOptions?.[0]?.text);
+  expect(await chosen(second)).toBe('Example Network card (NC-2)');
+  const first = page.getByRole('group', { name: 'Line 1' });
+  expect(await chosen(first)).toBe('Not one of my types');
+  expect(await first.getByRole('option', { name: 'Example Network card (NC-2)' }).count()).toBe(1);
+
+  await button('Save the order').click();
+  await page.getByRole('heading', { name: 'Example Surplus' }).waitFor();
+  expect(await order(1)).toMatchObject({
+    seller: 'Example Surplus',
+    orderNumber: '00-1',
+    shippingAddress: '1 Invented Street',
+    shippingMinor: 500,
+    lines: [
+      { description: 'Pack of cables', quantity: 1, unitMinor: 300, product: null },
+      { description: 'Used NC-2 network card 0ABCDE, 100GBASE', quantity: 2, unitMinor: 8000, lineMinor: 16_000, product: CARD },
+    ],
+  });
+});
+
 it.each([390, 1400])('reads a PDF, asks about every value and saves only what was confirmed, at %i px', async (width) => {
   await app.running.send('POST', '/api/products', CARD);
   await open('/orders/new', width);

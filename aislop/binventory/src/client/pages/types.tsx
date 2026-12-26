@@ -1,23 +1,9 @@
-import { useState } from 'preact/hooks';
 import type { CountedProduct } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useAction, useLoad } from '../hooks.js';
-import { useLabelPhotos, type Proposal } from '../label-photos.js';
-import { addLine, linesOf, removeLine } from '../lines.js';
-import { NewProductFields, type NewProduct } from '../product-fields.js';
 import { navigate } from '../router.js';
+import { TypeForm } from '../type-form.js';
 import { Problem, Section, useTitle } from '../ui.js';
-
-const FIELDS = ['name', 'vendor', 'model', 'partNumber'] as const;
-
-function apply(draft: NewProduct, { field, value }: Proposal, isWanted: boolean): NewProduct {
-  if (field === 'partNumber') {
-    return { ...draft, partNumbers: (isWanted ? addLine : removeLine)(draft.partNumbers, value) };
-  }
-  const key = field === 'name' ? 'typeName' : field === 'vendor' || field === 'model' ? field : null;
-  if (!key || (!isWanted && draft[key] !== value)) return draft;
-  return { ...draft, [key]: isWanted ? value : '' };
-}
 
 export function TypesPage() {
   useTitle('Types');
@@ -56,30 +42,11 @@ export function TypePage({ id }: { id: number | null }) {
   const { data, error } = useLoad(async () => (id === null ? null : api.product(id)), [id]);
   useTitle(data?.name ?? 'Add a type');
   if (data === undefined) return <main>{error && <Problem text={error} />}</main>;
-  return <TypeForm product={data} />;
+  return <EditType product={data} />;
 }
 
-function TypeForm({ product }: { product: CountedProduct | null }) {
-  const [draft, setDraft] = useState<NewProduct>({
-    typeName: product?.name ?? '',
-    vendor: product?.vendor ?? '',
-    model: product?.model ?? '',
-    partNumbers: product?.partNumbers.join('\n') ?? '',
-  });
+function EditType({ product }: { product: CountedProduct | null }) {
   const { busy, error, run } = useAction();
-  const submit = product ? 'Save' : 'Add';
-  const label = useLabelPhotos({
-    fields: FIELDS,
-    onDecide: (proposal, isWanted) => setDraft((before) => apply(before, proposal, isWanted)),
-    submit,
-  });
-  const save = () =>
-    run(async () => {
-      const { typeName: name, vendor, model, partNumbers } = draft;
-      const input = { name, vendor, model, partNumbers: linesOf(partNumbers) };
-      await (product ? api.updateProduct(product.id, input) : api.addProduct(input));
-      navigate('/types');
-    });
   const remove = () => {
     if (!product || !confirm(`Delete the type ${product.name}?`)) return;
     void run(async () => {
@@ -91,25 +58,23 @@ function TypeForm({ product }: { product: CountedProduct | null }) {
   return (
     <main>
       <h1>{product ? `Edit ${product.name}` : 'Add a type'}</h1>
-      <form
-        class="form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
+      <TypeForm
+        initial={{
+          typeName: product?.name ?? '',
+          vendor: product?.vendor ?? '',
+          model: product?.model ?? '',
+          partNumbers: product?.partNumbers.join('\n') ?? '',
         }}
-      >
-        {label.panel}
-        <NewProductFields draft={draft} onChange={(change) => setDraft({ ...draft, ...change })} />
-        <Problem text={error} />
-        <div class="buttons sticky">
-          <button type="submit" class="primary wide" disabled={busy || !draft.typeName.trim()}>
-            {submit}
-          </button>
-        </div>
-      </form>
+        submit={product ? 'Save' : 'Add'}
+        onSave={async (input) => {
+          await (product ? api.updateProduct(product.id, input) : api.addProduct(input));
+          navigate('/types');
+        }}
+      />
       {product && (
         <Section title="Delete">
           {product.things > 0 && <p>{product.things} in the inventory still have this type.</p>}
+          <Problem text={error} />
           <button type="button" class="danger" disabled={busy || product.things > 0} onClick={remove}>
             Delete {product.name}
           </button>

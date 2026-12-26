@@ -6,9 +6,10 @@ import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
 import { useAction, useLoad } from '../hooks.js';
 import { Icon } from '../icons.js';
-import { amountsOf, changeLine, emptyFee, emptyForm, emptyLine, toForm, toInput, type LineDraft, type OrderForm } from '../order-draft.js';
+import { amountsOf, changeLine, emptyFee, emptyForm, emptyLine, toForm, toInput, typeIn, type LineDraft, type OrderForm } from '../order-draft.js';
 import { ReceiptReader, type ReceiptFile } from '../receipt-reader.js';
 import { navigate } from '../router.js';
+import { NewTypeDialog } from '../type-form.js';
 import { Field, Notice, Problem, useTitle } from '../ui.js';
 
 const AMOUNT = { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: '0.00', pattern: '-?[0-9., ]*' } as const;
@@ -23,8 +24,10 @@ export function OrderFormPage({ id }: { id: number | null }) {
   return <EditOrder id={id} initial={data.form} products={data.products} />;
 }
 
-function EditOrder({ id, initial, products }: { id: number | null; initial: OrderForm; products: Product[] }) {
+function EditOrder({ id, initial, products: known }: { id: number | null; initial: OrderForm; products: Product[] }) {
   const [form, setForm] = useState(initial);
+  const [products, setProducts] = useState(known);
+  const [untyped, setUntyped] = useState<LineDraft>();
   const [receipt, setReceipt] = useState<ReceiptFile>();
   const { busy, error, run } = useAction();
   const change = (next: Partial<OrderForm>) => setForm((before) => ({ ...before, ...next }));
@@ -86,6 +89,7 @@ function EditOrder({ id, initial, products }: { id: number | null; initial: Orde
             number={index + 1}
             products={products}
             onChange={(next) => updateLine(line.key, next)}
+            onNewType={() => setUntyped(line)}
             {...(form.lines.length > 1 && { onRemove: () => change({ lines: form.lines.filter((each) => each !== line) }) })}
           />
         ))}
@@ -141,6 +145,16 @@ function EditOrder({ id, initial, products }: { id: number | null; initial: Orde
           </button>
         </div>
       </form>
+      {untyped && (
+        <NewTypeDialog
+          initial={typeIn(untyped.description, products)}
+          onAdded={(product) => {
+            setProducts((before) => [...before.filter((each) => each.id !== product.id), product]);
+            updateLine(untyped.key, { productId: product.id });
+          }}
+          onClose={() => setUntyped(undefined)}
+        />
+      )}
     </main>
   );
 }
@@ -150,10 +164,11 @@ interface LineProps {
   number: number;
   products: Product[];
   onChange: (change: Partial<LineDraft>) => void;
+  onNewType: () => void;
   onRemove?: () => void;
 }
 
-const LineFields = ({ line, number, products, onChange, onRemove }: LineProps) => (
+const LineFields = ({ line, number, products, onChange, onNewType, onRemove }: LineProps) => (
   <fieldset class="line">
     <legend>Line {number}</legend>
     <Field label="Description">
@@ -178,7 +193,7 @@ const LineFields = ({ line, number, products, onChange, onRemove }: LineProps) =
         <input {...AMOUNT} value={line.total} onInput={(event) => onChange({ total: event.currentTarget.value })} />
       </Field>
     </div>
-    {products.length > 0 && (
+    <div class="type">
       <Field label="Type">
         <select
           value={String(line.productId ?? '')}
@@ -192,7 +207,10 @@ const LineFields = ({ line, number, products, onChange, onRemove }: LineProps) =
           ))}
         </select>
       </Field>
-    )}
+      <button type="button" aria-label={`New type for line ${number}`} onClick={onNewType}>
+        New type
+      </button>
+    </div>
     {onRemove && (
       <button type="button" class="link" onClick={onRemove}>
         Remove this line
