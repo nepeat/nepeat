@@ -26,6 +26,7 @@ let
   # not llm-agents: held at the newest release dsh-TUI accepts (see flake.nix)
   dsh = inputs.llm-agents-dsh.packages.${system}.dsh;
   withProviderKeys = pkgs.callPackage ../../package/with-agent-provider-keys.nix { };
+  wikiMcp = pkgs.callPackage ../../package/wiki-mcp.nix { };
   routes = import ./routes.nix { inherit lib; };
   json = name: value: pkgs.writeText name (builtins.toJSON value);
   # one block-style item per entry: Orca appends block YAML to the global patch
@@ -150,7 +151,18 @@ let
       ]; }
   ];
   tuiPatch = patch "dsh-tui.patch.yml" (profilePatch ++ [
-    { insert = [{ id = "ov-status"; name = "${./bundles/dsh-tui-ov-status}/index.js"; }]; }
+    { insert = [
+        { id = "ov-status"; name = "${./bundles/dsh-tui-ov-status}/index.js"; }
+        # The shared wiki; see ../wiki.nix. Not in incognito.
+        { id = "mcp-wiki"; name = "@deepseek-ai/dsh-mcp-client";
+          config = {
+            serverName = "wiki";
+            transport = "stdio";
+            command = "${wikiMcp}/bin/wiki-mcp";
+            args = [ "dsh" ];
+            startupTimeoutMs = 15000;
+          }; }
+      ]; }
   ]);
   incognitoPatch = patch "dsh-tui-incognito.patch.yml" (profilePatch ++ [
     { id = "session-projection-cache"; disabled = true; }

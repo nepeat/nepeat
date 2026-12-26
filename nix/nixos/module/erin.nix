@@ -15,6 +15,7 @@
     ../../module/codex.nix
     ../../module/antigravity.nix
     ../../module/openviking.nix
+    ../../module/wiki.nix
   ];
 
   # base/home.nix configures zsh, so it has to be enabled at system level too
