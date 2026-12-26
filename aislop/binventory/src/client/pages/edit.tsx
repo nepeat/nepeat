@@ -111,7 +111,7 @@ function toProduct({ product, typeName, vendor, model, partNumbers, name }: Draf
   const numbers = linesOf(partNumbers);
   if (product) return { id: product.id, partNumbers: numbers };
   if (![typeName, vendor, model].some((text) => text.trim()) && numbers.length === 0) return null;
-  return { vendor, name: typeName.trim() || name, model, partNumbers: numbers };
+  return { vendor, name: typeName.trim() || name, model, partNumbers: numbers, another: true };
 }
 
 function toPatch(draft: Draft, portable: boolean): ThingPatch & { name: string } {

@@ -1,3 +1,4 @@
+import { productName, productNumbers } from '../../shared/products.js';
 import type { CountedProduct } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useAction, useLive, useLoad } from '../hooks.js';
@@ -20,14 +21,14 @@ export function TypesPage() {
       <Problem text={error} />
       {data && data.length > 0 && (
         <ul class="lists">
-          {data.map(({ id, vendor, name, model, partNumbers, things }) => (
-            <li key={id}>
-              <a href={`/types/${id}`}>
+          {data.map((product) => (
+            <li key={product.id}>
+              <a href={`/types/${product.id}`}>
                 <span>
-                  {[vendor, name].filter(Boolean).join(' ')}
-                  <small> {[model, ...partNumbers].filter(Boolean).join(', ')}</small>
+                  {productName(product)}
+                  <small> {productNumbers(product).join(', ')}</small>
                 </span>
-                <b>{things}</b>
+                <b>{product.things}</b>
               </a>
             </li>
           ))}
@@ -70,6 +71,7 @@ function EditType({ product }: { product: CountedProduct | null }) {
           await (product ? api.updateProduct(product.id, input) : api.addProduct(input));
           navigate('/types');
         }}
+        {...(!product && { onUse: ({ id }) => navigate(`/types/${id}`), action: 'Open' })}
       />
       {product && (
         <Section title="Delete">

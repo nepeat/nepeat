@@ -269,8 +269,8 @@ nothing is saved before the form is.
    person can also ask for it.
 
 A vendor and a type are saved together with the asset. A type is a product with a
-name, a model and part numbers, and many assets can share it. A photo with a known
-part number suggests its type. The types are listed on `/types`.
+name, a model and part numbers, and many assets can share it. The types are listed
+on `/types`. See [Finding the type that is already there](#finding-the-type-that-is-already-there).
 
 An asset is found by its serial number and by its other numbers, such as a MAC
 address, with or without separators. A part number never stands for one asset. A
@@ -323,6 +323,27 @@ Each token can be exchanged only once, unless the issuer's `check_jti` is off. I
 the container restarts within the same pod, photos can fail for several minutes,
 until Kubernetes writes a new token.
 
+### Finding the type that is already there
+
+`src/shared/products.ts` looks for types that are like what is known about a
+product. The forms use it for people, and the server for Claude.
+
+- **While someone types.** Every form for a type shows up to five known types that
+  look like the name, vendor, model or part numbers. Case, spaces, hyphens, small
+  typing mistakes, a vendor in front of the name and initials such as "AP" for
+  "Access point" make no difference. A part number or model that is the same is
+  marked. One tap uses the known type. Saving without that always adds a new one,
+  also with the same name.
+- **On a label.** A part number or model that is on the label suggests its type,
+  also when only the barcode has it and no reader knows what it means. Claude can
+  suggest a type as well. That one is marked for checking when none of its numbers
+  is on the label.
+- **New types.** Claude is asked to name them like similar ones. The server takes
+  the vendor out of the name and writes a known vendor as it is already written.
+
+A type is shown with its vendor once, also when its name starts with it, and a model
+that is a part number too is shown once. What is stored does not change.
+
 ### What is sent
 
 Barcodes go to the server as text. Photos go to it only when Claude is needed. The
@@ -331,7 +352,9 @@ metadata, such as the location, before it sends the picture. Photos and keys are
 never logged. Each person can send up to 4 photos at a time and 60 times an hour.
 Set a spending limit in the Claude Console as well.
 
-Claude also gets the text of the barcodes. A number that it read and that no barcode
+Claude also gets the text of the barcodes, up to 100 vendors and up to 40 types: those
+that are most like the barcodes, then those with the most things. It gets the vendor,
+name, model and first four part numbers of a type. A number that it read and that no barcode
 has is marked for checking. `pnpm dev` uses a fake Claude in `dev/` that always
 sees the same drill, and the same order on every receipt.
 
@@ -384,8 +407,11 @@ up to 90 seconds, because Cloudflare gives up after 100. Each person can have 30
 receipts read an hour, one at a time.
 
 A type is suggested for a line when exactly one has a part number in its text, or
-else exactly one has its model there. **New type** next to a line adds one without
-leaving the order, filled in from the description of the line.
+else exactly one has its model there. When no number decides, Claude can choose one,
+and the form says "Probably". Claude gets the vendors and types for that, as for
+labels. **New type** next to a line adds one without leaving the order, filled in from
+the description of the line and the name that Claude gave it. It also shows the types
+that are like it.
 
 Only the form and the page of an order show the addresses. Searches, lists,
 history, metrics and the log leave them out. Claude is told to leave out email

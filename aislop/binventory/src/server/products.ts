@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import type { productInput, thingPatch } from '../shared/inputs.js';
-import type { CountedProduct, Product } from '../shared/types.js';
+import type { CountedProduct } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
 import { fail } from './context.js';
 import type { Database, Queries, SqlValue } from './storage.js';
@@ -38,13 +38,6 @@ export async function getProduct(db: Queries, id: number): Promise<CountedProduc
   return product;
 }
 
-export async function findByPartNumbers(db: Queries, partNumbers: string[]): Promise<Product[]> {
-  const keys = partNumbers.map(plainNumber).filter(Boolean);
-  if (keys.length === 0) return [];
-  const marks = keys.map(() => '?').join(', ');
-  return selectProducts(db, `p.id IN (SELECT product FROM part_numbers WHERE plain IN (${marks}))`, ...keys);
-}
-
 async function vendorId(db: Queries, name: string, now: number): Promise<number | null> {
   if (!name) return null;
   const find = () => db.first<{ id: number }>('SELECT id FROM vendors WHERE lower(name) = ?', name.toLowerCase());
@@ -65,27 +58,25 @@ async function addPartNumbers(db: Queries, product: number, partNumbers: string[
   }
 }
 
-/** Uses the product that has the same vendor, name and model, or adds a new one. */
+/** Uses the product that has the same vendor, name and model, unless another one is wanted, or adds a new one. */
 async function findOrAdd(db: Queries, input: Input, now: number): Promise<number> {
   const vendor = await vendorId(db, input.vendor, now);
-  const find = () =>
-    db.first<{ id: number }>(
-      `SELECT id FROM products
-       WHERE COALESCE(vendor, 0) = ? AND lower(name) = ? AND lower(model) = ? ORDER BY id`,
-      vendor ?? 0,
-      input.name.toLowerCase(),
-      input.model.toLowerCase(),
-    );
-  const known = await find();
-  if (known) return known.id;
-  await db.run(
-    'INSERT INTO products (vendor, name, model, created_at) VALUES (?, ?, ?, ?)',
+  const known = await db.first<{ id: number }>(
+    `SELECT id FROM products
+     WHERE COALESCE(vendor, 0) = ? AND lower(name) = ? AND lower(model) = ? ORDER BY id`,
+    vendor ?? 0,
+    input.name.toLowerCase(),
+    input.model.toLowerCase(),
+  );
+  if (known && !input.another) return known.id;
+  const added = await db.first<{ id: number }>(
+    'INSERT INTO products (vendor, name, model, created_at) VALUES (?, ?, ?, ?) RETURNING id',
     vendor,
     input.name,
     input.model,
     now,
   );
-  return (await find())!.id;
+  return added!.id;
 }
 
 /** Runs inside the transaction that saves the thing, so a failure adds neither. */

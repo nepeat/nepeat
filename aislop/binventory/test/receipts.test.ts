@@ -187,6 +187,33 @@ describe('the type of a line', () => {
   });
 });
 
+describe('the types in the inventory', () => {
+  const lineOf = async ({ description = 'Something', ...about }: { description?: string; [field: string]: unknown }) => {
+    const lines = [{ ...LINE, description: 'Screws' }, { ...LINE, description }];
+    return (await read({ lines, products: [{ line: 2, knownProduct: null, vendor: null, name: null, ...about }] })).lines[1]!;
+  };
+
+  it('are sent with the vendors, and Claude can choose one when no number decides', async () => {
+    const card = await addType({ vendor: 'Example', name: 'Example network card', model: 'NC-2000', partNumbers: ['0ABCDE'] });
+    expect(await lineOf({ description: 'Dual port card', knownProduct: 1 })).toMatchObject({ productId: card.id });
+    const part = claude.requests[0]!.body.messages[0]!.content.at(-1)!;
+    expect(part).toMatchObject({ type: 'text', text: expect.stringContaining('1. Example | network card | NC-2000 | 0ABCDE') });
+    expect(await lineOf({ description: 'Dual port card', knownProduct: 7 })).toMatchObject({ productId: null });
+
+    const other = await addType({ vendor: 'Example', name: 'Card with bracket', model: 'NC-2000', partNumbers: ['0FGHIJ'] });
+    expect(await lineOf({ description: 'Card 0FGHIJ', knownProduct: 2 })).toMatchObject({ productId: other.id });
+    const guesses = [await lineOf({ description: 'NC-2000 card', knownProduct: 1 }), await lineOf({ description: 'NC-2000 card', knownProduct: 2 })];
+    expect(new Set(guesses.map(({ productId }) => productId))).toEqual(new Set([card.id, other.id]));
+  });
+
+  it('give a new type the same form', async () => {
+    await addType({ vendor: 'Sample-Net', name: 'Card' });
+    expect((await lineOf({ vendor: 'SAMPLE NET', name: 'Sample Net switch' })).newType).toEqual({ vendor: 'Sample-Net', name: 'Switch' });
+    expect((await lineOf({ vendor: null, name: 'Steel shelf' })).newType).toEqual({ vendor: '', name: 'Steel shelf' });
+    for (const line of [{ vendor: 'Sample-Net' }, { knownProduct: 1, name: 'Card' }, { line: 9, name: 'Card' }]) expect(await lineOf(line)).not.toHaveProperty('newType');
+  });
+});
+
 describe('when it fails', () => {
   it.each([
     ['an answer of another shape', () => reply({ ...ORDER, lines: 'one card' }), 502, 'unusable'],

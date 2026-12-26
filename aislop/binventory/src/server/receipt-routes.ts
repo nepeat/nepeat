@@ -7,7 +7,7 @@ import { stripJpeg } from './jpeg.js';
 import { ANSWERS as PHOTO_ANSWERS } from './label-routes.js';
 import { limitCalls } from './limit-calls.js';
 import type { Metrics } from './metrics.js';
-import { listProducts } from './products.js';
+import { listProducts, listVendors } from './products.js';
 import { readReceipt, type Receipt } from './receipt-reader.js';
 import type { Database } from './storage.js';
 
@@ -62,12 +62,12 @@ export function receiptRoutes({ db, claude, metrics }: ReceiptOptions): Hono<App
       throw fail(400, 'The file could not be read');
     });
     const receipt = await readFile(form);
-    const products = await listProducts(db);
+    const [products, vendors] = await Promise.all([listProducts(db), listVendors(db)]);
     const draft = await limited(c.get('session').userId, async () => {
       const start = performance.now();
       const done = (result: ClaudeFailure | 'ok') => metrics.aiCalled(result, (performance.now() - start) / 1000);
       try {
-        const draft = await readReceipt(claude, receipt, products, c.req.raw.signal);
+        const draft = await readReceipt(claude, receipt, { products, vendors }, c.req.raw.signal);
         done('ok');
         return draft;
       } catch (error) {

@@ -23,6 +23,8 @@ export const productInput = z.object({
   name: line.pipe(z.string().min(1, 'Name is required')),
   model: line.default(''),
   partNumbers: numbers.default([]),
+  /** Adds another one when there is one with this vendor, name and model already. The forms show that one first. */
+  another: z.boolean().default(false),
 });
 /** With an id, the part numbers are added to that product and the rest is ignored. */
 const productChoice = z.union([

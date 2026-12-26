@@ -9,6 +9,7 @@ import { ANSWER_SCHEMA, describeClaude, openClaude, readClaudeSettings, type Cla
 import { CALLS_PER_HOUR } from '../src/server/label-routes.js';
 import type { LabelReading } from '../src/shared/label-values.js';
 import type { LabelCode } from '../src/shared/labels.js';
+import type { CountedProduct } from '../src/shared/types.js';
 import { startApp, type TestApp } from './helpers.js';
 import { JPEG, SECRETS, withMetadata, withSize } from './photos.js';
 
@@ -141,7 +142,7 @@ describe('reading a photo', () => {
     expect(reading.findings.map(({ field, value, check }) => [field, value, check])).toEqual([
       ['serialNumber', '0012345-AB', true],
       ['vendor', 'DeWalt', false],
-      ['name', 'DeWalt cordless drill', false],
+      ['name', 'Cordless drill', false],
       ['model', 'DCD771', true],
     ]);
     expect(reading.extras).toEqual([{ field: 'description', value: 'Yellow 20 V drill' }]);
@@ -208,6 +209,90 @@ describe('reading a photo', () => {
       expect(valuesOf(reading, 'serialNumber')).toEqual([ppid]);
       expect(valuesOf(reading, 'identifier')).toEqual(['NV9901X00001']);
     }
+  });
+
+  describe('with types in the inventory', () => {
+    const add = async (input: object) =>
+      (await (await running.send('POST', '/api/products', input)).json()) as CountedProduct;
+    const asked = () => {
+      const part = claude.requests.at(-1)!.body.messages[0]!.content.at(-1)!;
+      return part.type === 'text' ? part.text : '';
+    };
+    const say = (answer: object) => (claude.state.answer = () => reply({ ...EMPTY_ANSWER, ...answer }));
+    const known = ({ products }: LabelReading) => products.map(({ id, number }) => [id, number]);
+
+    it('sends the vendors and the types, without the vendor in the names', async () => {
+      await add({ vendor: 'Example', name: 'Example AP', model: 'EX-655-RW', partNumbers: ['EX-655-RW', 'Q1A38A'] });
+      await add({ name: 'HDMI cable' });
+      await read([]);
+      expect(asked()).toContain('Vendors in the inventory: Example\n');
+      expect(asked()).toMatch(/^\d\. Example \| AP \| EX-655-RW \| EX-655-RW, Q1A38A$/m);
+      expect(asked()).toMatch(/^\d\. - \| HDMI cable \| - \| -$/m);
+      expect(claude.requests[0]!.body.system).toContain('knownProduct');
+    });
+
+    it('says that there are none, when there are none', async () => {
+      await read([]);
+      expect(asked()).toContain('The inventory has no products yet.');
+    });
+
+    it('sends few of many types, with those that fit the barcodes first', async () => {
+      await running.db.transaction(async (db) => {
+        for (let index = 0; index < 300; index += 1) {
+          await db.run('INSERT INTO products (name, model, created_at) VALUES (?, ?, 1)', `Rack server ${index}`, `RS-${1000 + index}`);
+        }
+      });
+      await add({ vendor: 'Example', name: 'Network card', model: 'NC-2000' });
+      await read(['NC-2001', '1PX-1']);
+      const lines = asked().match(/^\d+\. .*\|.*$/gm)!;
+      expect(lines[0]).toBe('1. Example | Network card | NC-2000 | -');
+      expect(lines).toHaveLength(40);
+      expect(asked().length).toBeLessThan(6000);
+    });
+
+    it('proposes the type that Claude takes it for, marked as only a guess', async () => {
+      const product = await add({ vendor: 'Example', name: 'AP', partNumbers: ['Q1A38A'] });
+      say({ vendor: 'Example', name: 'AP', knownProduct: 1 });
+      expect(known(await read([]))).toEqual([[product.id, null]]);
+      for (const knownProduct of [null, 0, 2, -1, 1.5, 'one']) {
+        say({ vendor: 'Example', name: 'AP', knownProduct });
+        expect([knownProduct, known(await read([]))]).toEqual([knownProduct, []]);
+      }
+    });
+
+    it('trusts a number on the label more than Claude, also a model and a barcode that no rule knows', async () => {
+      const first = await add({ vendor: 'Example', name: 'AP', model: 'EX-635-US' });
+      const second = await add({ vendor: 'Example', name: 'AP', model: 'EX-655-RW', partNumbers: ['Q1A38A'] });
+      say({ partNumbers: ['q1a38a'], knownProduct: 1 });
+      expect(known(await read([]))).toEqual([[second.id, 'Q1A38A']]);
+      say({ model: 'EX635US' });
+      expect(known(await read([]))).toEqual([[first.id, 'EX-635-US']]);
+      claude.requests.length = 0;
+      const reading = await read(['Q1A38A', 'SN-1'], { photos: [] });
+      expect(known(reading)).toEqual([[second.id, 'Q1A38A']]);
+      expect(reading.isIncomplete).toBe(true);
+      expect((await read(['Q1A38A', 'XX0ABCDE1234541P0A1B'], { photos: [] })).isIncomplete).toBe(false);
+      expect(claude.requests).toHaveLength(0);
+    });
+
+    it('finds a type that was not sent by its number', async () => {
+      const old = await add({ vendor: 'Example', name: 'Odd thing', model: 'OT-77' });
+      await running.db.transaction(async (db) => {
+        for (let index = 0; index < 50; index += 1) await db.run('INSERT INTO products (name, created_at) VALUES (?, 1)', `Shelf ${index}`);
+      });
+      say({ model: 'OT-77' });
+      expect(known(await read([]))).toEqual([[old.id, 'OT-77']]);
+      expect(asked()).not.toContain('Odd thing');
+    });
+
+    it('writes a new type like the others', async () => {
+      await add({ vendor: 'Sample-Net', name: 'Card' });
+      say({ vendor: 'SAMPLE NET', name: 'Sample Net network card 25GbE' });
+      const reading = await read([]);
+      expect([valuesOf(reading, 'vendor'), valuesOf(reading, 'name')]).toEqual([['Sample-Net'], ['Network card 25GbE']]);
+      say({ vendor: 'Apple', name: 'Apple iPhone 12' });
+      expect(valuesOf(await read([]), 'name')).toEqual(['iPhone 12']);
+    });
   });
 
   it('says what unexplained codes could be, for something new', async () => {

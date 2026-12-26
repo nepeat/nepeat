@@ -8,19 +8,22 @@ import {
   matchToCodes,
   MAX_CODES,
   MAX_PHOTOS,
+  type KnownProduct,
   type LabelReading,
   type PhotoService,
 } from '../shared/label-values.js';
 import { REQUIRED_FIELDS, type LabelCode, type LabelField, type SourcedFinding } from '../shared/labels.js';
-import type { Thing } from '../shared/types.js';
+import { findByNumbers } from '../shared/products.js';
+import type { CountedProduct, Thing } from '../shared/types.js';
 import { plainNumber, readPpid } from '../shared/units.js';
+import { chooseCatalog, likeOthers } from './catalog.js';
 import { ClaudeError, type Claude, type ClaudeFailure, type ClaudeReading } from './claude.js';
 import { fail, type AppEnv } from './context.js';
 import { stripJpeg } from './jpeg.js';
 import { joinFindings, labelReaders, runReaders } from './label-readers.js';
 import { limitCalls } from './limit-calls.js';
 import type { Metrics } from './metrics.js';
-import { findByPartNumbers } from './products.js';
+import { listProducts, listVendors } from './products.js';
 import type { ScriptRunner } from './script-runner.js';
 import { scan } from './search.js';
 import type { Database } from './storage.js';
@@ -96,6 +99,26 @@ function checkClaude({ findings }: ClaudeReading, codes: LabelCode[]): SourcedFi
   });
 }
 
+const valuesOf = (findings: { field: LabelField; value: string }[], field: LabelField) =>
+  findings.filter((finding) => finding.field === field).map(({ value }) => value);
+
+/** Makes a new vendor and name look like the ones that are there. */
+function rename(reading: ClaudeReading, found: SourcedFinding[], vendors: string[]): ClaudeReading {
+  const [vendor = ''] = [...valuesOf(reading.findings, 'vendor'), ...valuesOf(found, 'vendor')];
+  const findings = reading.findings.map((finding) => {
+    if (finding.field !== 'vendor' && finding.field !== 'name') return finding;
+    return { ...finding, value: likeOthers({ vendor, name: finding.field === 'name' ? finding.value : '' }, vendors)[finding.field] };
+  });
+  return { ...reading, findings };
+}
+
+/** A number that is on the label says more than what Claude takes the product for. */
+function findKnown(products: CountedProduct[], codes: LabelCode[], findings: SourcedFinding[], guess: ClaudeReading['product']): KnownProduct[] {
+  const numbers = [...valuesOf(findings, 'partNumber'), ...valuesOf(findings, 'model'), ...codes.map(({ text }) => text)];
+  const known = findByNumbers(numbers, products).map(({ product, number }) => ({ ...product, number }));
+  return known.length === 0 && guess ? [{ ...guess, number: null }] : known;
+}
+
 async function findExisting(db: Database, findings: SourcedFinding[]): Promise<Thing[]> {
   const numbers = findings.filter(({ field }) => field === 'serialNumber' || field === 'identifier');
   const things = await Promise.all(numbers.map(({ value }) => scan(db, value)));
@@ -128,16 +151,23 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       throw fail(400, 'The photos could not be read');
     });
     const { mode, codes } = readRequest(form);
-    const { findings: found, problems } = await runReaders(await labelReaders(db, runner), codes);
+    const [{ findings: found, problems }, products, vendors] = await Promise.all([
+      labelReaders(db, runner).then((readers) => runReaders(readers, codes)),
+      listProducts(db),
+      listVendors(db),
+    ]);
 
     const askClaude = async (claude: Claude) => {
       const photos = await readPhotos(form);
+      const [vendor] = valuesOf(found, 'vendor');
+      const texts = [...valuesOf(found, 'partNumber'), ...codes.map(({ text }) => text)];
+      const catalog = chooseCatalog({ ...(vendor && { vendor }), partNumbers: texts }, products, vendors);
       const start = performance.now();
       const done = (result: ClaudeFailure | 'ok') => metrics.aiCalled(result, (performance.now() - start) / 1000);
       try {
-        const reading = await claude.readLabel({ photos, codes, found, mode }, c.req.raw.signal);
+        const reading = await claude.readLabel({ photos, codes, found, mode, catalog }, c.req.raw.signal);
         done('ok');
-        return reading;
+        return rename(reading, found, vendors);
       } catch (error) {
         if (!(error instanceof ClaudeError)) throw error;
         done(error.reason);
@@ -150,13 +180,11 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
 
     const findings = joinFindings([...found, ...(answer ? checkClaude(answer, codes) : [])]);
     const has = (field: string) => findings.some((finding) => finding.field === field);
-    const products = await findByPartNumbers(
-      db,
-      findings.filter(({ field }) => field === 'partNumber').map(({ value }) => value),
-    );
+    const known = findKnown(products, codes, findings, answer?.product);
     const isUnexplained = (index: number) =>
       !findings.some(({ codes: from, value }) => from.includes(index) || plainNumber(value) === plainNumber(codes[index]!.text));
-    const missing = REQUIRED_FIELDS.filter((field) => !has(field) && !(field === 'vendor' && products[0]?.vendor));
+    const saysType = (field: string) => (field === 'vendor' ? known[0]?.vendor : field === 'partNumber' && known.length > 0);
+    const missing = REQUIRED_FIELDS.filter((field) => !has(field) && !saysType(field));
 
     return c.json<LabelReading>({
       findings: findings.map((finding) => ({
@@ -172,7 +200,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
               return [{ code: index, guesses: [...said, ...guessCode(code, host)] }];
             })
           : [],
-      products,
+      products: known,
       existing: await findExisting(db, findings),
       receiptPhotos: answer?.receiptPhotos ?? [],
       problems,

@@ -2,9 +2,10 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { currencyDigits, isCurrency } from '../shared/money.js';
 import { lineAmounts, type OrderDraft } from '../shared/orders.js';
-import type { Product } from '../shared/types.js';
-import { plainNumber } from '../shared/units.js';
-import { ClaudeError, line, listOf, orNull, pastDate, record, text, type Claude } from './claude.js';
+import { findByNumbers } from '../shared/products.js';
+import type { CountedProduct, Product } from '../shared/types.js';
+import { CATALOG_RULES, chooseCatalog, describeCatalog, likeOthers } from './catalog.js';
+import { ClaudeError, KNOWN_PRODUCT, line, list, listOf, orNull, pastDate, position, record, text, type Claude } from './claude.js';
 
 export interface Receipt {
   type: 'application/pdf' | 'image/jpeg';
@@ -13,7 +14,6 @@ export interface Receipt {
 
 const MAX_LINES = 200;
 const MAX_AMOUNT = 1_000_000_000_000;
-const LEAST_NUMBER = 3;
 
 const INSTRUCTIONS = `You read receipts, invoices and order confirmations for a home inventory. You get one document. Copy what it says into the form.
 
@@ -28,7 +28,9 @@ Use null or an empty list for everything the document does not show or that you 
 - Everything else that was added to or taken off the total is a fee, each one on its own. A discount, coupon or credit has an amount below zero. Leave out amounts that are zero, subtotals, and payments.
 - purchaseDate is when it was ordered or bought. paymentDate is when it was paid, only when the document gives a date for the payment itself.
 - An address goes under billing or shipping only when the document says which one it is. The address of the seller is neither. When the document says that both are the same, use it for both.
-- Never put an email address, or a number of a card, bank account or PayPal payment, into any field.`;
+- Never put an email address, or a number of a card, bank account or PayPal payment, into any field.
+
+${CATALOG_RULES}`;
 
 const FIELDS = {
   seller: orNull('string', 'Who sold it. On a marketplace such as eBay or Amazon, the shop or person that sold the items, by the name shown for them, and not the marketplace.'),
@@ -46,6 +48,15 @@ const FIELDS = {
       lineTotal: orNull('number', 'The price of all units together.'),
     }),
     'Everything that was bought, in the order of the document.',
+  ),
+  products: listOf(
+    record({
+      line: { type: 'integer', description: 'The number of the line, counted from 1.' },
+      knownProduct: KNOWN_PRODUCT,
+      vendor: orNull('string', 'The brand that makes a new product. null for a known one.'),
+      name: orNull('string', 'What to call a new product, without the vendor and part numbers. null for a known one.'),
+    }),
+    'The lines with a device, a tool or something else that is kept and tracked piece by piece. Leaves out what is used up or bought by the bag, such as screws, connectors or batteries. At most 30 lines.',
   ),
   tax: orNull('number', 'null when no tax is shown.'),
   shipping: orNull('number', 'What shipping cost. 0 when it says that shipping was free, and null when it says nothing.'),
@@ -89,31 +100,24 @@ const answer = z.object({
       }),
     )
     .max(MAX_LINES),
+  products: list(z.object({ line: z.number().int(), knownProduct: position, vendor: line(80), name: line(120) })),
   tax: price,
   shipping: price,
   fees: z.array(z.object({ name: line(200), amount: number })).max(100),
   total: price,
 });
 
-/** Finds a number in a text, also when only one of them has separators. */
-const patternOf = (number: string) => {
-  const letters = [...plainNumber(number)].map((letter) => letter.replace(/[^a-z0-9]/, '\\$&'));
-  return new RegExp(`(?<![a-z0-9])${letters.join('[\\s:-]*')}(?![a-z0-9])`, 'i');
-};
-const isNumber = (value: string) => plainNumber(value).length >= LEAST_NUMBER && /\d/.test(value);
-
-/** The only product with a part number in the text, or else the only one with its model in there. */
-function productIn(text: string, products: readonly Product[]): number | null {
-  const isIn = (value: string) => isNumber(value) && patternOf(value).test(text);
-  const byPart = products.filter(({ partNumbers }) => partNumbers.some(isIn));
-  const found = byPart.length > 0 ? byPart : products.filter(({ model }) => isIn(model));
-  return found.length === 1 ? found[0]!.id : null;
+/** The type whose number is in the text. Claude decides only when that leaves none or several. */
+function typeOf(text: string, products: readonly Product[], guess: Product | undefined): Product | undefined {
+  const found = findByNumbers([text], products).map(({ product }) => product);
+  if (found.length === 1) return found[0];
+  return found.length === 0 || found.some(({ id }) => id === guess?.id) ? guess : undefined;
 }
 
 export async function readReceipt(
   claude: Claude,
   { type, bytes }: Receipt,
-  products: readonly Product[],
+  { products, vendors }: { products: readonly CountedProduct[]; vendors: readonly string[] },
   signal: AbortSignal,
 ): Promise<OrderDraft> {
   const data = bytes.toString('base64');
@@ -121,12 +125,13 @@ export async function readReceipt(
     type === 'application/pdf'
       ? { type: 'document', source: { type: 'base64', media_type: type, data } }
       : { type: 'image', source: { type: 'base64', media_type: type, data } };
-  const content = [file, { type: 'text' as const, text: 'Fill in the form for this document.' }];
+  const catalog = chooseCatalog({}, products, vendors);
+  const content = [file, { type: 'text' as const, text: `${describeCatalog(catalog)}\n\nFill in the form for this document.` }];
   const json = await claude.ask({ about: 'receipt', instructions: INSTRUCTIONS, content, schema: RECEIPT_SCHEMA }, signal);
   const result = answer.safeParse(json);
   if (!result.success) throw new ClaudeError('unusable', 'the answer does not have the requested fields');
 
-  const { currency, lines, tax, shipping, fees, total, ...read } = result.data;
+  const { currency, lines, products: found, tax, shipping, fees, total, ...read } = result.data;
   const minor = (amount: number | null) =>
     amount === null || currency === null ? null : Math.round(amount * 10 ** currencyDigits(currency));
   return {
@@ -139,12 +144,15 @@ export async function readReceipt(
       const amountMinor = minor(amount);
       return name && amountMinor ? [{ name, amountMinor }] : [];
     }),
-    lines: lines.flatMap(({ description, quantity, unitPrice, lineTotal }) => {
+    lines: lines.flatMap(({ description, quantity, unitPrice, lineTotal }, index) => {
       if (!description) return [];
       // A price such as 0.0125 has to be multiplied before it is rounded.
       const lineMinor = minor(lineTotal ?? (unitPrice !== null && quantity ? unitPrice * quantity : null));
       const amounts = lineAmounts({ quantity, unitMinor: minor(unitPrice), lineMinor });
-      return [{ description, quantity, ...amounts, productId: productIn(description, products) }];
+      const about = found.find(({ line }) => line === index + 1);
+      const product = typeOf(description, products, catalog.products[(about?.knownProduct ?? 0) - 1]);
+      const newType = !product && about?.name ? likeOthers({ vendor: about.vendor ?? '', name: about.name }, vendors) : null;
+      return [{ description, quantity, ...amounts, productId: product?.id ?? null, ...(newType && { newType }) }];
     }),
   };
 }

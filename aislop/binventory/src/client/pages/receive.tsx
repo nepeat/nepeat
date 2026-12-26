@@ -229,7 +229,7 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps & { into: T
         parent: into.code,
         serialNumber,
         identifiers: linesOf(draft.identifiers),
-        product: product ? { id: product.id, partNumbers } : isNewType ? { vendor, name: typeName.trim() || name, model, partNumbers } : null,
+        product: product ? { id: product.id, partNumbers } : isNewType ? { vendor, name: typeName.trim() || name, model, partNumbers, another: true } : null,
       });
       await keepPhotos(code, label.photos);
       await onDone(code, serialNumber || 'No serial number');
@@ -289,7 +289,7 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps & { into: T
           onInput={(event) => change({ identifiers: event.currentTarget.value })}
         />
       </Field>
-      {!line.product && <ProductFields draft={draft} onChange={change} />}
+      {!line.product && <ProductFields draft={{ ...draft, name }} onChange={change} />}
     </div>
   );
 }

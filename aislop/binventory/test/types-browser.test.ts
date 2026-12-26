@@ -1,0 +1,184 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Browser, Locator, Page } from 'playwright-core';
+import { build } from 'vite';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import type { Order } from '../src/shared/orders.js';
+import type { CountedProduct } from '../src/shared/types.js';
+import { launchChromium, serveBrowserApp } from './browser-app.js';
+
+const directory = mkdtempSync(join(tmpdir(), 'binventory-types-'));
+const AP = { vendor: 'Example', name: 'Example AP', model: 'EX-655-RW', partNumbers: ['EX-655-RW', 'Q1A38A'] };
+let browser: Browser;
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+let known: CountedProduct;
+
+vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
+
+beforeAll(async () => {
+  await build({ logLevel: 'error', build: { outDir: directory } });
+  browser = await launchChromium();
+});
+afterAll(async () => {
+  await browser?.close();
+  rmSync(directory, { recursive: true });
+});
+const addType = async (input: object) => (await (await app.running.send('POST', '/api/products', input)).json()) as CountedProduct;
+beforeEach(async () => {
+  app = await serveBrowserApp(directory);
+  known = await addType(AP);
+  await addType({ vendor: 'Sample', name: 'Network card', model: 'NC-2', partNumbers: ['0ABCDE'] });
+});
+afterEach(async () => {
+  await page?.context().close();
+  await app.close();
+});
+
+async function open(path: string, width: number) {
+  page = await (await browser.newContext({ baseURL: app.address, viewport: { width, height: 844 } })).newPage();
+  page.setDefaultTimeout(8000);
+  await page.goto(path);
+}
+const types = () => app.running.get<CountedProduct[]>('/api/products');
+/** The label of a field can also hold a hint. */
+const field = (label: string, within: Page | Locator = page) => within.getByLabel(new RegExp(`^${label}(?![a-z])`));
+const button = (name: string | RegExp, within: Page | Locator = page) => within.getByRole('button', { name, exact: true });
+const match = (action = 'Use', within: Page | Locator = page) => button(new RegExp(`^${action} Example AP\\.`), within);
+const chosen = () =>
+  page.getByRole('combobox', { name: 'Type', exact: true }).evaluate((node) => (node as unknown as { selectedOptions: { text: string }[] }).selectedOptions[0]!.text);
+const noSidewaysScroll = async () =>
+  expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
+
+it.each([390, 1400])('finds a type while an asset is added, and uses it with one tap, at %i px', async (width) => {
+  await open('/new?as=asset', width);
+  await field('Product').fill('ap');
+  await match().waitFor();
+  await page.getByText('Is it one of these types? If not, just go on.').waitFor();
+  await field('Product').fill('');
+  await match().waitFor({ state: 'detached' });
+
+  await field('Part numbers').fill('q1a3');
+  await match().waitFor();
+  expect(await page.getByText('You already have a type').count()).toBe(0);
+  await field('Part numbers').fill('q1a38a\nX-9');
+  await page.getByText('You already have a type with the part number Q1A38A.').waitFor();
+  await page.getByText('Same part number Q1A38A').waitFor();
+  await noSidewaysScroll();
+  await field('Part numbers').fill('q1a3\nX-9');
+  await match().click();
+
+  expect(await chosen()).toBe('Example AP (EX-655-RW)');
+  expect(await field('Part numbers').inputValue()).toBe('X-9');
+  expect(await field('Name').inputValue()).toBe('Example AP');
+  await button('Add').click();
+  await page.waitForURL(/ITM-0001/);
+  expect((await app.running.thing('ITM-0001')).product).toMatchObject({ id: known.id, partNumbers: ['EX-655-RW', 'Q1A38A', 'X-9'] });
+  expect(await types()).toHaveLength(2);
+  const facts = page.locator('.facts');
+  await facts.getByText('Vendor').waitFor();
+  expect(await facts.getByText(/Example/).allTextContents()).toEqual(['Example']);
+  expect(await facts.getByText(/EX-655-RW/).allTextContents()).toEqual(['AP, EX-655-RW']);
+});
+
+it.each([390, 1400])('adds another type with the same name to an asset, at %i px', async (width) => {
+  await open('/new?as=asset', width);
+  await field('Name').fill('Example AP');
+  await match().waitFor();
+  await field('Vendor').fill('Example');
+  await field('Model').fill('EX-655-RW');
+  await page.getByText('You already have a type with the part number EX-655-RW.').waitFor();
+  await button('Add').click();
+  await page.waitForURL(/ITM-0001/);
+  const { product } = await app.running.thing('ITM-0001');
+  expect(product).toMatchObject({ vendor: 'Example', name: 'Example AP', model: 'EX-655-RW', partNumbers: [] });
+  expect(product!.id).not.toBe(known.id);
+  expect(await types()).toHaveLength(3);
+});
+
+it('finds a type for an asset that is there already, or adds one', async () => {
+  const { code } = await app.running.add({ name: 'Exmaple ap 655' });
+  await open(`/${code}/edit`, 390);
+  await match().click();
+  expect(await field('Name').inputValue()).toBe('Exmaple ap 655');
+  await button('Save').click();
+  await page.waitForURL(`**/${code}`);
+  expect((await app.running.thing(code)).product?.id).toBe(known.id);
+
+  await page.goto(`/${code}/edit`);
+  await page.getByRole('combobox', { name: 'Type', exact: true }).selectOption('');
+  await match().waitFor();
+  await field('Product').fill('AP');
+  await field('Vendor').fill('Example');
+  await button('Save').click();
+  await page.waitForURL(`**/${code}`);
+  expect((await app.running.thing(code)).product).toMatchObject({ name: 'AP', vendor: 'Example', model: '' });
+  expect(await types()).toHaveLength(3);
+});
+
+it.each([390, 1400])('opens a type that is there already, or adds one with the same name, at %i px', async (width) => {
+  await open('/types/new', width);
+  await field('Product').fill('exampel ap');
+  await match('Open').click();
+  await page.waitForURL(`**/types/${known.id}`);
+  expect(await field('Model').inputValue()).toBe('EX-655-RW');
+  expect(await page.getByText('Is it one of these').count()).toBe(0);
+
+  await page.goto('/types/new');
+  await field('Vendor').fill('Example');
+  await field('Product').fill('Example AP');
+  await field('Model').fill('ex655rw');
+  await page.getByText('You already have a type with the part number EX-655-RW.').waitFor();
+  await noSidewaysScroll();
+  await button('Add').click();
+  await page.waitForURL('**/types');
+  await page.getByRole('link', { name: 'Example AP ex655rw' }).waitFor();
+  expect(await page.getByRole('link', { name: /Example AP/ }).allTextContents()).toEqual(
+    expect.arrayContaining(['Example AP EX-655-RW, Q1A38A0', 'Example AP ex655rw0']),
+  );
+});
+
+it.each([390, 1400])('finds a type for a line of an order, or adds one, at %i px', async (width) => {
+  await open('/orders/new', width);
+  const line = page.getByRole('group', { name: 'Line 1' });
+  await field('Description', line).fill('Example wireless AP Q1A38A, used');
+  const dialog = page.getByRole('dialog', { name: 'New type' });
+  await button('New type for line 1').click();
+  await dialog.getByText('Same part number Q1A38A').waitFor();
+  await noSidewaysScroll();
+  await match('Use', dialog).click();
+  await dialog.waitFor({ state: 'detached' });
+  expect(await line.getByRole('combobox').inputValue()).toBe(String(known.id));
+  expect(await types()).toHaveLength(2);
+
+  await button('Add a line').click();
+  const second = page.getByRole('group', { name: 'Line 2' });
+  await field('Description', second).fill('Example AP');
+  await button('New type for line 2').click();
+  await match('Use', dialog).waitFor();
+  await button('Add the type', dialog).click();
+  await dialog.waitFor({ state: 'detached' });
+  await button('Save the order').click();
+  await page.waitForURL('**/orders/1');
+  const { lines } = await app.running.get<Order>('/api/orders/1');
+  expect(lines.map(({ product }) => product?.id === known.id)).toEqual([true, false]);
+  expect(lines[1]!.product).toMatchObject({ vendor: 'Example', name: 'AP' });
+  expect(await types()).toHaveLength(3);
+});
+
+it('finds a type for something that arrives', async () => {
+  const shelf = await app.running.add({ type: 'bin', name: 'Shelf' });
+  const line = { description: 'Example AP, used', quantity: 2, unitMinor: null, lineMinor: null, productId: null };
+  const order = { seller: 'example-surplus', orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null };
+  const money = { currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [] };
+  await app.running.send('POST', '/api/orders', { ...order, ...money, lines: [line] });
+  await open(`/orders/1/receive/1?in=${shelf.code}`, 390);
+  await match().click();
+  await field('Serial number').fill('A-1');
+  await button('Receive').click();
+  await page.getByRole('heading', { name: 'Number 2 of 2' }).waitFor();
+  const { lines } = await app.running.get<Order>('/api/orders/1');
+  expect(lines[0]).toMatchObject({ received: 1, product: { id: known.id } });
+  expect(await types()).toHaveLength(2);
+});

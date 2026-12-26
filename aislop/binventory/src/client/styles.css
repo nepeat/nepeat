@@ -1280,6 +1280,32 @@ summary {
   font-weight: 600;
 }
 
+.similar > p {
+  margin: 1rem 0 0;
+}
+
+.similar > p:empty {
+  margin: 0;
+}
+
+.similar .rows {
+  margin-top: 0.4rem;
+}
+
+.similar small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.similar-exact > p {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.similar-exact .rows {
+  border: 2px solid var(--warn);
+}
+
 .suggestion {
   margin-top: 1rem;
   padding: 1rem;

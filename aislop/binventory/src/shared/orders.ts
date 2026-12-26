@@ -84,7 +84,10 @@ interface Line {
 }
 
 /** What was read from a receipt. Whatever it does not show is null. */
-export type OrderDraft = OrderFields & { lines: (Line & { description: string; productId: number | null })[] };
+export type OrderDraft = OrderFields & {
+  /** `newType` is how Claude would call a product that has no type yet. */
+  lines: (Line & { description: string; productId: number | null; newType?: { vendor: string; name: string } })[];
+};
 
 /** Something that arrived for a line, or was there already and was linked to it. */
 export interface Arrival {

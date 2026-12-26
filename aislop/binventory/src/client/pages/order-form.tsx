@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
 import { checkTotal, sumOf } from '../../shared/orders.js';
+import { describeProduct } from '../../shared/products.js';
 import type { Product } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
@@ -147,8 +148,8 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
       </form>
       {untyped && (
         <NewTypeDialog
-          initial={typeIn(untyped.description, products)}
-          onAdded={(product) => {
+          initial={typeIn(untyped.description, products, untyped.newType)}
+          onChosen={(product) => {
             setProducts((before) => [...before.filter((each) => each.id !== product.id), product]);
             updateLine(untyped.key, { productId: product.id });
           }}
@@ -200,9 +201,9 @@ const LineFields = ({ line, number, products, onChange, onNewType, onRemove }: L
           onChange={(event) => onChange({ productId: Number(event.currentTarget.value) || null })}
         >
           <option value="">Not one of my types</option>
-          {products.map(({ id, vendor, name, model }) => (
-            <option key={id} value={String(id)}>
-              {[vendor, name, model && `(${model})`].filter(Boolean).join(' ')}
+          {products.map((product) => (
+            <option key={product.id} value={String(product.id)}>
+              {describeProduct(product)}
             </option>
           ))}
         </select>

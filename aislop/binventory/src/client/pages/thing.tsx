@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
 import type { ThingOrder } from '../../shared/orders.js';
+import { otherNumbers, withoutVendor } from '../../shared/products.js';
 import { offeredTypes } from '../../shared/tree.js';
-import type { FileInfo, FileKind, Level, State, Thing } from '../../shared/types.js';
+import type { FileInfo, FileKind, Level, Product, State, Thing } from '../../shared/types.js';
 import { isGone, LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
@@ -170,10 +171,14 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
   );
 }
 
+const factsOfType = (product: Product): Fact[] => [
+  ['Vendor', product.vendor],
+  ['Type', [withoutVendor(product.name, product.vendor), product.model].filter(Boolean).join(', ')],
+  ['Part numbers', otherNumbers(product).join(', ')],
+];
+
 const factsOf = (thing: Thing): Fact[] => [
-  ['Vendor', thing.product && thing.product.vendor],
-  ['Type', thing.product && [thing.product.name, thing.product.model].filter(Boolean).join(', ')],
-  ['Part numbers', thing.product && thing.product.partNumbers.join(', ')],
+  ...(thing.product ? factsOfType(thing.product) : []),
   ['Serial number', thing.serialNumber],
   ['Other numbers', thing.identifiers.join(', ')],
   ['Asset tag', thing.assetTag],

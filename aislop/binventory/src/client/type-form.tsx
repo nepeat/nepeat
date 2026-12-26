@@ -1,16 +1,16 @@
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
 import type { ProductInput } from '../shared/inputs.js';
-import type { Product } from '../shared/types.js';
+import type { CountedProduct, Product } from '../shared/types.js';
 import { api } from './api.js';
 import { Dialog } from './dialog.js';
-import { useAction, useDraft } from './hooks.js';
+import { useAction, useDraft, useLoad } from './hooks.js';
 import { useLabelPhotos, type Proposal } from './label-photos.js';
 import { addLine, linesOf, removeLine } from './lines.js';
 import { NewProductFields, type NewProduct } from './product-fields.js';
 import { Problem } from './ui.js';
 
 const FIELDS = ['name', 'vendor', 'model', 'partNumber'] as const;
+const NONE: CountedProduct[] = [];
 
 function apply(draft: NewProduct, { field, value }: Proposal, isWanted: boolean): NewProduct {
   if (field === 'partNumber') {
@@ -25,17 +25,25 @@ interface FormProps {
   initial: NewProduct;
   submit: string;
   onSave: (input: ProductInput) => Promise<unknown>;
+  /** Uses a type that is there already instead. Without it, none are shown. */
+  onUse?: (product: Product) => void;
+  /** What the button for that says. */
+  action?: string;
   /** More buttons next to the one that saves. */
   children?: ComponentChildren;
 }
 
 /** The form of a type, for its page and for a dialog on top of another form. */
-export function TypeForm({ initial, submit, onSave, children }: FormProps) {
+export function TypeForm({ initial, submit, onSave, onUse, action, children }: FormProps) {
   const [draft, setDraft] = useDraft('new type', initial);
   const { busy, error, run } = useAction();
+  const { data: products = NONE } = useLoad(async () => (onUse ? api.products() : NONE), []);
   const label = useLabelPhotos({
-    fields: FIELDS,
-    onDecide: (proposal, isWanted) => setDraft((before) => apply(before, proposal, isWanted)),
+    fields: onUse ? ['product', ...FIELDS] : FIELDS,
+    onDecide: (proposal, isWanted) => {
+      if (proposal.product && isWanted) onUse?.(proposal.product);
+      else setDraft((before) => apply(before, proposal, isWanted));
+    },
     submit,
   });
   return (
@@ -44,11 +52,17 @@ export function TypeForm({ initial, submit, onSave, children }: FormProps) {
       onSubmit={(event) => {
         event.preventDefault();
         const { typeName: name, vendor, model, partNumbers } = draft;
-        void run(() => onSave({ name, vendor, model, partNumbers: linesOf(partNumbers) }));
+        void run(() => onSave({ name, vendor, model, partNumbers: linesOf(partNumbers), another: true }));
       }}
     >
       {label.panel}
-      <NewProductFields draft={draft} onChange={(change) => setDraft({ ...draft, ...change })} />
+      <NewProductFields
+        draft={draft}
+        onChange={(change) => setDraft({ ...draft, ...change })}
+        products={products}
+        onUse={(product) => onUse?.(product)}
+        {...(action && { action })}
+      />
       <Problem text={error} />
       <div class="buttons sticky">
         {children}
@@ -62,28 +76,28 @@ export function TypeForm({ initial, submit, onSave, children }: FormProps) {
 
 interface DialogProps {
   initial: NewProduct;
-  onAdded: (product: Product) => void;
+  /** Gets the new type, or one that was there already. */
+  onChosen: (product: Product) => void;
   onClose: () => void;
 }
 
-/** Adds a type without leaving the page. */
-export function NewTypeDialog({ initial, onAdded, onClose }: DialogProps) {
+/** Adds a type without leaving the page, or takes one that is there already. */
+export function NewTypeDialog({ initial, onChosen, onClose }: DialogProps) {
   return (
     <Dialog title="New type" onClose={onClose}>
-      {(close) => (
-        <TypeForm
-          initial={initial}
-          submit="Add the type"
-          onSave={async (input) => {
-            onAdded(await api.addProduct(input));
-            close();
-          }}
-        >
-          <button type="button" onClick={close}>
-            Cancel
-          </button>
-        </TypeForm>
-      )}
+      {(close) => {
+        const choose = (product: Product) => {
+          onChosen(product);
+          close();
+        };
+        return (
+          <TypeForm initial={initial} submit="Add the type" onSave={async (input) => choose(await api.addProduct(input))} onUse={choose}>
+            <button type="button" onClick={close}>
+              Cancel
+            </button>
+          </TypeForm>
+        );
+      }}
     </Dialog>
   );
 }
