@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import type { ProductInput } from '../shared/inputs.js';
 import type { Product } from '../shared/types.js';
 import { api } from './api.js';
+import { Dialog } from './dialog.js';
 import { useAction, useDraft } from './hooks.js';
 import { useLabelPhotos, type Proposal } from './label-photos.js';
 import { addLine, linesOf, removeLine } from './lines.js';
@@ -65,28 +66,24 @@ interface DialogProps {
   onClose: () => void;
 }
 
-/** Adds a type without leaving the page. Render it outside of any other form. */
+/** Adds a type without leaving the page. */
 export function NewTypeDialog({ initial, onAdded, onClose }: DialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const title = useId();
-  useEffect(() => dialog.current?.showModal(), []);
-  // Closing it, and not only removing it, gives the focus back to the button that opened it.
-  const close = () => dialog.current?.close();
   return (
-    <dialog ref={dialog} class="dialog" aria-labelledby={title} onClose={onClose}>
-      <h2 id={title}>New type</h2>
-      <TypeForm
-        initial={initial}
-        submit="Add the type"
-        onSave={async (input) => {
-          onAdded(await api.addProduct(input));
-          close();
-        }}
-      >
-        <button type="button" onClick={close}>
-          Cancel
-        </button>
-      </TypeForm>
-    </dialog>
+    <Dialog title="New type" onClose={onClose}>
+      {(close) => (
+        <TypeForm
+          initial={initial}
+          submit="Add the type"
+          onSave={async (input) => {
+            onAdded(await api.addProduct(input));
+            close();
+          }}
+        >
+          <button type="button" onClick={close}>
+            Cancel
+          </button>
+        </TypeForm>
+      )}
+    </Dialog>
   );
 }

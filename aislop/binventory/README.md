@@ -484,6 +484,8 @@ drawn after saving, with the code it really got. If it cannot be sent, the page 
 the new thing says so and offers to try again. Each device remembers for locations,
 bins, assets and consumables separately whether the box was ticked.
 
+**Print** on the page of a thing opens the same choices in a dialog for this one label.
+
 **Random name** on that form gives a bin a name such as "Sleepy Walrus" that no
 other place has. The words are in `src/client/random-name.ts`.
 
