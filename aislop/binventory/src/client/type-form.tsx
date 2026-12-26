@@ -64,7 +64,7 @@ export function TypeForm({ initial, submit, onSave, onUse, action, children }: F
         onUse={(product) => onUse?.(product)}
         {...(action && { action })}
       />
-      <Problem text={error} />
+      <Problem text={error} reveal />
       <div class="buttons sticky">
         {children}
         <button type="submit" class="primary wide" disabled={busy || !draft.typeName.trim()}>

@@ -57,7 +57,11 @@ it('keeps a stale item edit on screen without undoing a pick on another device',
   await field('Name').fill('Draft name');
   await app.running.act(thing.code, 'pick', { take: 2 });
   await button('Save').click();
-  await page.getByText(/This changed while you were editing/).waitFor();
+  const message = page.getByText(/This changed while you were editing/);
+  await message.waitFor();
+  const box = (await message.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThan((await button('Save').boundingBox())!.y);
   expect(await field('Name').inputValue()).toBe('Draft name');
   expect(await app.running.thing(thing.code)).toMatchObject({ name: 'Tape', quantity: 3 });
 });
