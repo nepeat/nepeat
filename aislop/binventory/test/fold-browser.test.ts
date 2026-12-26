@@ -151,6 +151,31 @@ describe('each pose', () => {
   });
 });
 
+it.each([
+  ['closed', CLOSED],
+  ['closed on its side', CLOSED_ON_ITS_SIDE],
+  ['open', OPEN],
+  ['open on its side', OPEN_ON_ITS_SIDE],
+  ['closed, without the bars of the browser', { width: 466, height: 678 }],
+])('shows the camera and the code field as soon as the camera is opened, when the phone is %s', async (_, size) => {
+  await open(`/count/${app.bin.code}`, size);
+  await button('Open camera').click();
+  await page.locator('video').waitFor();
+  const below = [page.getByRole('navigation', { name: 'Main' }), button(/^Compare/)];
+  await expect
+    .poll(async () => {
+      const panel = await box(page.locator('.scan-panel'));
+      const ends = [size.height];
+      for (const part of below) {
+        const { x, y, width } = await box(part);
+        const isBeside = x >= panel.x + panel.width || x + width <= panel.x;
+        if (!isBeside) ends.push(y);
+      }
+      return panel.y >= 0 && panel.y + panel.height <= Math.min(...ends);
+    })
+    .toBe(true);
+});
+
 describe('opening, closing and turning the phone', () => {
   it('keeps a half-filled form and its photo', async () => {
     await open('/new');
