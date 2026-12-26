@@ -1,0 +1,15 @@
+# Tailnet only, the MCP endpoint included. There is deliberately no public route.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: wiki
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - wiki
+  defaultBackend:
+    service:
+      name: wiki
+      port:
+        name: http

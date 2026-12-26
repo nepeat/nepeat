@@ -1,0 +1,12 @@
+# Only what has to be known before the database is reached. DATABASE_URL replaces
+# the connection settings; everything else is set in the wiki and kept there.
+port: 3000
+bindIP: 0.0.0.0
+db:
+  schema: wiki
+  ssl: false
+logFormat: json
+dataPath: ./data
+scheduler:
+  # auto means one worker for each core of the node.
+  workers: 2

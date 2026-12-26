@@ -1,0 +1,58 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: wiki
+spec:
+  endpointSelector:
+    matchLabels:
+      app: wiki
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: tailscale-operator
+            tailscale.com/managed: "true"
+            tailscale.com/parent-resource: wiki
+            tailscale.com/parent-resource-ns: nepeat-wiki
+            tailscale.com/parent-resource-type: ingress
+        - matchLabels:
+            io.kubernetes.pod.namespace: victoriametrics
+            app.kubernetes.io/instance: vmagent
+            app.kubernetes.io/name: vmagent
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: wiki-db
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    # Pages in Git.
+    - toFQDNs:
+        - matchName: github.com
+      toPorts:
+        - ports:
+            - port: "22"
+              protocol: TCP
+    # Sign-in, and icons, which the wiki stores after their first use.
+    - toFQDNs:
+        - matchName: auth.generalprogramming.org
+        - matchName: api.iconify.design
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
