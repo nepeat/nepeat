@@ -24,7 +24,7 @@ services:
     volumes: ["bucket:/data"]
 
   create-bucket:
-    image: node:24-alpine
+    image: node:26-alpine
     network_mode: host
     working_dir: /app
     environment:
@@ -37,7 +37,7 @@ services:
     depends_on: [bucket]
 
   seed:
-    image: node:24-alpine
+    image: node:26-alpine
     working_dir: /app
     environment:
       <<: *sign-in
@@ -49,12 +49,12 @@ services:
       owner: { condition: service_completed_successfully }
 
   owner:
-    image: node:24-alpine
+    image: node:26-alpine
     command: ["chown", "1000:1000", "/data"]
     volumes: ["data:/data"]
 
   idp:
-    image: node:24-alpine
+    image: node:26-alpine
     network_mode: host
     working_dir: /app
     environment:
