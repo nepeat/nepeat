@@ -56,6 +56,14 @@ it('moves a cat farther than a box, and a box farther than a house', () => {
   expect(box).toBeGreaterThan(house! + 10);
 });
 
+it('turns cats upright when they judge somebody', () => {
+  const world = createWorld(1440, 900, CENTER, numbers(7), 'judging');
+  const cat = world.things.find(({ kind }) => kind === 'splat')!;
+  cat.angle = 2.5;
+  run(world, 8);
+  expect(Math.cos(cat.angle)).toBeGreaterThan(0.95);
+});
+
 it('calms down after the pointer has left, with everything back on the page', () => {
   const world = open();
   for (let frame = 0; frame < 600; frame++) {
