@@ -328,8 +328,11 @@ describe('the Move flow', () => {
   it('takes a stationary source, and has a question for it before it moves', async () => {
     const flow = await scan(await scan(startMove, shelf.code), house.code);
     expect(flow).toMatchObject({ step: 'ready', source: { code: shelf.code }, destination: { code: house.code } });
-    expect(moveQuestion(shelf, house)).toBe('Shelf is stationary. Move it to House?');
-    expect(moveQuestion(shelf, null)).toBe('Shelf is stationary. Move it to the top level?');
+    expect(moveQuestion(garage, car)).toBe('Garage is stationary. Move it to Car?');
+    expect(moveQuestion(garage, null)).toBe('Garage is stationary. Move it to the top level?');
+    expect(moveQuestion(shelf, house)).toBeNull();
+    expect(moveQuestion(shelf, null)).toBeNull();
+    expect(moveQuestion(car, garage)).toBeNull();
     expect(moveQuestion(tote, house)).toBeNull();
   });
 

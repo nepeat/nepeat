@@ -31,8 +31,10 @@ first. Everything in it moves along.
   not been moved, so a bin that was unverified is unverified again. It is refused once
   the place was moved or counted again.
 - The rules are those of the Move page, in `src/shared/move.ts`. A location, such as a room,
-  never goes into a bin or an asset. Both ask before they move
-  a stationary place, which stays stationary. Without `moveStationary`, the server refuses it.
+  never goes into a bin or an asset. Dragging, Move and Edit ask before moving
+  a stationary location. Bins move immediately, even stationary ones. Moving a
+  place does not change whether it is portable. Stowing and counting still cannot
+  move stationary places: the server requires `moveStationary` for those moves.
 
 `src/client/drag.ts` follows the pointer and knows nothing about places.
 `src/client/place-tree.tsx` is the tree, and `src/client/moved.tsx` saves the move and

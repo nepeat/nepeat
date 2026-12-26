@@ -197,25 +197,40 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
   it('asks before it moves a stationary place, which then moves like any other', async () => {
     await open('/places', PHONE);
     const pointer = await take();
-    const asked = question('Shelf is stationary. Move it to Kitchen?');
+    const asked = question('Garage is stationary. Move it to Kitchen?');
     const drop = async () => {
-      await lift(pointer, shelf);
-      const refused = await page.locator('[data-drop="refused"]').evaluateAll((rows) => rows.map((each) => each.getAttribute('data-place')));
-      expect(refused.sort()).toEqual([garage.code, shelf.code].sort());
+      await lift(pointer, garage);
       await over(pointer, kitchen);
       await carried().getByText('Into Kitchen').waitFor();
       await pointer.up();
       await asked.waitFor();
-      expect([address(), await pathOf(shelf), await notice().count()]).toEqual(['/places', ['House', 'Garage'], 0]);
+      expect([address(), await pathOf(garage), await notice().count()]).toEqual(['/places', ['House'], 0]);
     };
     await drop();
     await asked.getByRole('button', { name: 'Cancel' }).click();
     await asked.waitFor({ state: 'detached' });
-    expect([await shownIn(shelf), await pathOf(shelf), await notice().count()]).toEqual([['House', 'Garage'], ['House', 'Garage'], 0]);
+    expect([await shownIn(garage), await pathOf(garage), await notice().count()]).toEqual([['House'], ['House'], 0]);
 
     await drop();
     await asked.getByRole('button', { name: 'Move', exact: true }).click();
+    await notice().getByText('Garage moved from House to Kitchen.').waitFor();
+    expect([await shownIn(garage), await pathOf(shelf)]).toEqual([['House', 'Kitchen'], ['House', 'Kitchen', 'Garage']]);
+    expect((await app.running.thing(garage.code)).portable).toBe(false);
+    await undo().click();
+    await notice().getByText('Garage is back in House.').waitFor();
+    expect([await shownIn(garage), await pathOf(shelf)]).toEqual([['House'], ['House', 'Garage']]);
+  });
+
+  it('moves a stationary bin without a question and offers Undo', async () => {
+    await open('/places', PHONE);
+    const pointer = await take();
+    await lift(pointer, shelf);
+    const refused = await page.locator('[data-drop="refused"]').evaluateAll((rows) => rows.map((each) => each.getAttribute('data-place')));
+    expect(refused.sort()).toEqual([garage.code, shelf.code].sort());
+    await over(pointer, kitchen);
+    await pointer.up();
     await notice().getByText('Shelf moved from Garage to Kitchen.').waitFor();
+    expect(await page.getByRole('dialog').count()).toBe(0);
     expect([await shownIn(shelf), await pathOf(crate)]).toEqual([['House', 'Kitchen'], ['House', 'Kitchen', 'Shelf']]);
     expect((await app.running.thing(shelf.code)).portable).toBe(false);
     await undo().click();

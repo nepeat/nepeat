@@ -64,7 +64,7 @@ function relocate(thing: Thing, to: string | null, save: () => Promise<Message>,
   });
 }
 
-/** Whoever calls this for a stationary place has asked the question. */
+/** Whoever calls this for a stationary location has asked the question. */
 export function movePlace(thing: Thing, to: Thing | null) {
   const from = thing.path.at(-1);
   const save = async (): Promise<Message> => {

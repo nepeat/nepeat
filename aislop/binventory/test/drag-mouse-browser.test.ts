@@ -116,20 +116,31 @@ describe('dragging with the mouse', () => {
   });
 
   it('asks the same on the Move page, which a stationary place links to', async () => {
-    await open(`/${shelf.code}`, DESKTOP);
+    await open(`/${garage.code}`, DESKTOP);
     await page.locator('main').getByRole('link', { name: 'Move', exact: true }).click();
     await page.getByRole('button', { name: 'Move something else' }).waitFor();
     const field = page.getByRole('textbox', { name: 'Code or name of the new place' });
-    const asked = question('Shelf is stationary. Move it to Kitchen?');
+    const asked = question('Garage is stationary. Move it to Kitchen?');
     for (const answer of ['Cancel', 'Move']) {
       await field.fill(kitchen.code);
       await field.press('Enter');
       await asked.waitFor();
-      expect(await pathOf(shelf)).toEqual(['House', 'Garage']);
+      expect(await pathOf(garage)).toEqual(['House']);
       await asked.getByRole('button', { name: answer, exact: true }).click();
       await asked.waitFor({ state: 'detached' });
     }
     await page.getByText('is now here:').waitFor();
+    expect(await pathOf(garage)).toEqual(['House', 'Kitchen']);
+  });
+
+  it('moves a stationary bin directly on the Move page', async () => {
+    await open(`/${shelf.code}`, DESKTOP);
+    await page.locator('main').getByRole('link', { name: 'Move', exact: true }).click();
+    const field = page.getByRole('textbox', { name: 'Code or name of the new place' });
+    await field.fill(kitchen.code);
+    await field.press('Enter');
+    await page.getByText('is now here:').waitFor();
+    expect(await page.getByRole('dialog').count()).toBe(0);
     expect(await pathOf(shelf)).toEqual(['House', 'Kitchen']);
   });
 
@@ -139,17 +150,21 @@ describe('dragging with the mouse', () => {
       await open(`/${source.code}/edit`, DESKTOP);
       const before = await pathOf(source);
       await page.getByRole('button', { name: 'Move it' }).click();
-      await page.getByRole('button', { name: 'Move to the top level' }).click();
-      await question(`${source.name} is stationary. Move it to the top level?`).getByText('Cancel').click();
-      expect(await pathOf(source)).toEqual(before);
+      if (source.type === 'location') {
+        await page.getByRole('button', { name: 'Move to the top level' }).click();
+        await question(`${source.name} is stationary. Move it to the top level?`).getByText('Cancel').click();
+        expect(await pathOf(source)).toEqual(before);
+      }
 
       const field = page.getByLabel('Code or name of the place');
       await field.fill(target.code);
       await field.press('Enter');
-      const asked = question(`${source.name} is stationary. Move it to ${target.name}?`);
-      await asked.waitFor();
-      expect(await pathOf(source)).toEqual(before);
-      await asked.getByRole('button', { name: 'Move', exact: true }).click();
+      if (source.type === 'location') {
+        const asked = question(`${source.name} is stationary. Move it to ${target.name}?`);
+        await asked.waitFor();
+        expect(await pathOf(source)).toEqual(before);
+        await asked.getByRole('button', { name: 'Move', exact: true }).click();
+      }
       await page.waitForURL(`**/${source.code}`);
       expect(await app.running.thing(source.code)).toMatchObject({ parent: target.code, portable: false });
     }
@@ -158,16 +173,16 @@ describe('dragging with the mouse', () => {
   it('does not move a place from a different parent while the question is open', async () => {
     await open('/places', DESKTOP);
     const pointer = await mouse();
-    await lift(pointer, shelf);
+    await lift(pointer, garage);
     await over(pointer, kitchen);
     await pointer.up();
-    const asked = question('Shelf is stationary. Move it to Kitchen?');
+    const asked = question('Garage is stationary. Move it to Kitchen?');
     await asked.waitFor();
-    await app.running.move(shelf.code, car.code, { moveStationary: true });
-    await expect.poll(() => shownIn(shelf)).toEqual(['Car']);
+    await app.running.move(garage.code, car.code, { moveStationary: true });
+    await expect.poll(() => shownIn(garage)).toEqual(['Car']);
     await asked.getByRole('button', { name: 'Move', exact: true }).click();
-    await notice().getByText(/Shelf has moved since then/).waitFor();
-    expect(await pathOf(shelf)).toEqual(['Car']);
+    await notice().getByText(/Garage has moved since then/).waitFor();
+    expect(await pathOf(garage)).toEqual(['Car']);
   });
 
   it('leaves an asset that holds something to the Move page', async () => {
