@@ -1,0 +1,74 @@
+import { upgradeWebSocket } from '@hono/node-server';
+import { Hono, type MiddlewareHandler } from 'hono';
+import type { WSContext } from 'hono/ws';
+import { WebSocket } from 'ws';
+import { PAGE_HEADER, type ToPage } from '../shared/changes.js';
+import type { AppEnv } from './context.js';
+import { isActive } from './sessions.js';
+import { PING_EVERY, POLICY_VIOLATION, SERVER_ERROR, SILENT_FOR } from './sockets.js';
+import type { Database } from './storage.js';
+
+/** Many quick saves are told as a few. */
+const TELL_EVERY = 1000;
+/** These send something and save nothing that a page shows. The labels to print have their own way to stay current. */
+const SAVES_NOTHING = /^\/api\/(print|labels|receipt-reading|scripts\/(try|offer|write))(\/|$)/;
+
+export const announceChanges =
+  (db: Database): MiddlewareHandler =>
+  async (c, next) => {
+    await next();
+    const isRead = c.req.method === 'GET' || c.req.method === 'HEAD';
+    if (!isRead && c.res.ok && !SAVES_NOTHING.test(c.req.path)) void db.announce(c.req.header(PAGE_HEADER) ?? '');
+  };
+
+export function changeRoutes(db: Database) {
+  const servePage = (session: string, page: string | undefined) => {
+    let heardAt = Date.now();
+    let pinging: NodeJS.Timeout;
+    let resting: NodeJS.Timeout | undefined;
+    let isDue = false;
+    let stopListening = () => {};
+
+    const say = async (socket: WSContext, message: ToPage) => {
+      try {
+        if (!(await isActive(db, session))) return socket.close(POLICY_VIOLATION);
+        if (socket.readyState === WebSocket.OPEN) socket.send(message);
+      } catch {
+        socket.close(SERVER_ERROR);
+      }
+    };
+
+    return {
+      onOpen(_: Event, socket: WSContext) {
+        const tell = () => {
+          isDue = resting !== undefined;
+          if (isDue) return;
+          void say(socket, 'changed');
+          resting = setTimeout(() => {
+            resting = undefined;
+            if (isDue) tell();
+          }, TELL_EVERY);
+        };
+        stopListening = db.listen((savedBy) => {
+          if (savedBy === null || savedBy !== page) tell();
+        });
+        pinging = setInterval(() => {
+          if (Date.now() - heardAt > SILENT_FOR) (socket.raw as { terminate(): void }).terminate();
+          else void say(socket, 'ping');
+        }, PING_EVERY);
+      },
+      onMessage() {
+        heardAt = Date.now();
+      },
+      onClose() {
+        stopListening();
+        clearInterval(pinging);
+        clearTimeout(resting);
+      },
+    };
+  };
+
+  const app = new Hono<AppEnv>();
+  app.get('/', upgradeWebSocket((c) => servePage((c.get('session') as AppEnv['Variables']['session']).id, c.req.query('page'))));
+  return app;
+}

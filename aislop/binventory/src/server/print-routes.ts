@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { upgradeWebSocket } from '@hono/node-server';
-import { Hono, type MiddlewareHandler } from 'hono';
+import { Hono } from 'hono';
 import type { WSContext } from 'hono/ws';
-import { WebSocket, WebSocketServer } from 'ws';
+import { WebSocket } from 'ws';
 import {
   answerInput,
   fromComputer,
@@ -11,7 +11,7 @@ import {
   type FromComputer,
   type ToComputer,
 } from '../shared/printing.js';
-import { fail, readBody, type Actor, type AppEnv } from './context.js';
+import { readBody, type Actor, type AppEnv } from './context.js';
 import {
   answerJobs,
   goodbye,
@@ -24,38 +24,12 @@ import {
   type Connection,
 } from './printing.js';
 import { isActive } from './sessions.js';
+import { PING_EVERY, POLICY_VIOLATION, SERVER_ERROR, SILENT_FOR } from './sockets.js';
 import type { Database } from './storage.js';
 
-const SECOND = 1000;
 /** Jobs that arrive through another server are found this often. */
-const LOOK_EVERY = 1 * SECOND;
-/** Cloudflare closes a WebSocket after about 100 silent seconds. */
-const PING_EVERY = 20 * SECOND;
-const SILENT_FOR = 45 * SECOND;
-
-const POLICY_VIOLATION = 1008;
-const SERVER_ERROR = 1011;
-const SERVER_RESTARTS = 1012;
+const LOOK_EVERY = 1000;
 const REPLACED = 4002;
-
-export const createSocketServer = () => new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
-
-/** Lets the pages connect to another server right away. */
-export function closeSockets(sockets: WebSocketServer): void {
-  for (const socket of sockets.clients) {
-    socket.close(SERVER_RESTARTS);
-    setTimeout(() => socket.terminate(), 2 * SECOND).unref();
-  }
-}
-
-/** A browser sends the login cookie with a WebSocket from any website, so only the app's own pages may open one. */
-export const requireOwnSocket =
-  (publicUrl: string): MiddlewareHandler =>
-  async (c, next) => {
-    if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') throw fail(426, 'This address needs a WebSocket');
-    if (c.req.header('origin') !== new URL(publicUrl).origin) throw fail(403, 'Open this from the binventory app');
-    return next();
-  };
 
 export function printRoutes(db: Database) {
   const offers = new Set<() => void>();

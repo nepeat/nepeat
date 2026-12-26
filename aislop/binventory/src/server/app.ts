@@ -16,9 +16,11 @@ import {
   thingPatch,
   undoMoveInput,
 } from '../shared/inputs.js';
+import { CHANGES_PATH } from '../shared/changes.js';
 import { SOCKET_PATH } from '../shared/printing.js';
 import { FILE_KINDS, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
+import { announceChanges, changeRoutes } from './change-routes.js';
 import type { Claude } from './claude.js';
 import { codeParam, fail, readBody, readUpload, type Actor, type AppEnv } from './context.js';
 import { recordCount } from './counts.js';
@@ -29,7 +31,7 @@ import { labelRoutes } from './label-routes.js';
 import type { Metrics } from './metrics.js';
 import { orderRoutes } from './order-routes.js';
 import { listOrdersOf } from './orders.js';
-import { printRoutes, requireOwnSocket } from './print-routes.js';
+import { printRoutes } from './print-routes.js';
 import { createProduct, getProduct, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
 import { receiptRoutes } from './receipt-routes.js';
 import { scriptRoutes } from './script-routes.js';
@@ -38,6 +40,7 @@ import { scan, search } from './search.js';
 import type { SignInSettings } from './settings.js';
 import { readSession } from './sessions.js';
 import { signInRoutes } from './sign-in.js';
+import { requireOwnSocket } from './sockets.js';
 import { openSplash } from './splash.js';
 import { DatabaseUnavailable, type Database, type FileStore } from './storage.js';
 import {
@@ -147,7 +150,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.route('/splash', splash.files);
   app.route('/auth', signInRoutes({ db, settings: signIn, splash, onFailure: metrics.signInFailed, fetch: signInFetch }));
 
-  app.use(SOCKET_PATH, requireOwnSocket(publicUrl));
+  for (const path of [SOCKET_PATH, CHANGES_PATH]) app.use(path, requireOwnSocket(publicUrl));
 
   app.use(async (c, next) => {
     const session = await readSession(c, db, providers);
@@ -160,6 +163,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     if (pathname === '/') return splash.askToSignIn(c, { returnTo: pathname + query });
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
   });
+
+  app.use('/api/*', announceChanges(db));
+  app.route(CHANGES_PATH, changeRoutes(db));
 
   app.route('/api/labels', labelRoutes({ db, runner, claude: options.claude ?? null, metrics, host }));
   app.route('/api/receipt-reading', receiptRoutes({ db, claude: options.claude ?? null, metrics }));

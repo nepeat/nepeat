@@ -1,0 +1,248 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Browser, BrowserContext, Page } from 'playwright-core';
+import { build } from 'vite';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
+import type { Database } from '../src/server/storage.js';
+import type { Thing } from '../src/shared/types.js';
+import { launchChromium } from './browser-app.js';
+import { startApp, type TestApp } from './helpers.js';
+import { startPod, type Pod } from './printing.js';
+
+const PHONE = { width: 382, height: 580 };
+const OPEN_PHONE = { width: 951, height: 585 };
+const DESKTOP = { width: 1440, height: 900 };
+
+const directory = mkdtempSync(join(tmpdir(), 'binventory-live-'));
+let browser: Browser;
+let running: TestApp;
+let opened: { context: BrowserContext; pod: Pod; db: Database; cookie: string }[];
+let shelf: Thing;
+let bin: Thing;
+let flour: Thing;
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
+
+beforeAll(async () => {
+  await build({ logLevel: 'error', build: { outDir: directory } });
+  browser = await launchChromium();
+});
+afterAll(async () => {
+  await browser?.close();
+  rmSync(directory, { recursive: true });
+});
+beforeEach(async () => {
+  opened = [];
+  running = await startApp();
+  shelf = await running.add({ type: 'location', name: 'Shelf' });
+  bin = await running.add({ type: 'bin', name: 'Tote', parent: shelf.code });
+  flour = await running.add({ type: 'consumable', name: 'Flour', parent: bin.code, level: 'plenty' });
+});
+afterEach(async () => {
+  for (const { context, pod, db } of opened) {
+    await context.close();
+    await pod.stop();
+    if (db !== running.db) await db.close();
+  }
+  await running.close();
+});
+
+/** A browser with its own session. It also has its own server, because on PostgreSQL there can be several. */
+async function openBrowser(viewport: typeof PHONE, path: string, prepare = async (_: BrowserContext) => {}): Promise<Page> {
+  const db = running.db.kind === 'postgres' ? running.connect() : running.db;
+  const cookie = sessionCookie(await createSession(running.db, running.loginId));
+  const pod = await startPod(running, { site: directory, db }, cookie);
+  const context = await browser.newContext({ baseURL: pod.address, viewport });
+  opened.push({ context, pod, db, cookie });
+  await prepare(context);
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  await page.goto(path);
+  await page.waitForLoadState('networkidle');
+  return page;
+}
+const withoutChanges = async (context: BrowserContext) => {
+  await context.routeWebSocket(/api\/changes/, (socket) => void socket.close());
+};
+/** Seen without a click, a move of the pointer or the focus. */
+const shows = (page: Page, text: string, where = 'body') =>
+  expect.poll(async () => (await page.locator(where).allInnerTexts()).join().includes(text), { timeout: 3000 }).toBe(true);
+const rename = async (page: Page, { code }: Thing, name: string) => {
+  await page.goto(`/${code}/edit`);
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('heading', { name, exact: true }).waitFor();
+};
+
+describe('what is changed on the phone', () => {
+  it.each([
+    ['Places on a desktop', DESKTOP, '/places', '.pane-list'],
+    ['the tree on a desktop', DESKTOP, '/places', '.pane-tree'],
+    ['the tree next to an opened thing on a desktop', DESKTOP, () => `/${flour.code}`, '.pane-tree'],
+    ['Places on another phone', PHONE, '/places', 'main'],
+    ['the page of the bin on a desktop', DESKTOP, () => `/${bin.code}`, 'main'],
+    ['the page of the bin on an open phone', OPEN_PHONE, () => `/${bin.code}`, 'main'],
+    ['the history on a desktop', DESKTOP, '/history', '.pane-list'],
+  ])('appears by itself on %s', async (_, size, path, where) => {
+    const desktop = await openBrowser(size, typeof path === 'string' ? path : path());
+    const phone = await openBrowser(PHONE, '/');
+    await shows(desktop, 'Tote', where);
+    await rename(phone, bin, 'Blue crate');
+    await shows(desktop, 'Blue crate', where);
+  });
+
+  it('appears by itself in a list and its number', async () => {
+    const desktop = await openBrowser(DESKTOP, '/list/low');
+    const phone = await openBrowser(PHONE, `/${flour.code}`);
+    await phone.getByText('Low', { exact: true }).click();
+    await shows(desktop, 'Flour', '.pane-list');
+    await shows(desktop, '1', '.side nav a[aria-current] b');
+  });
+});
+
+describe('a page that was not reached', () => {
+  const newCrate = () => running.add({ type: 'bin', name: 'New crate', parent: shelf.code });
+
+  it('makes up for what it missed without a connection', async () => {
+    const desktop = await openBrowser(DESKTOP, '/places');
+    const [{ pod }] = opened as [(typeof opened)[0]];
+    expect(pod.sockets.clients.size).toBe(1);
+    for (const socket of pod.sockets.clients) socket.terminate();
+    await expect.poll(() => pod.sockets.clients.size, { interval: 5 }).toBe(0);
+    await newCrate();
+    await shows(desktop, 'New crate', '.pane-list');
+  });
+
+  it('goes on with the server that replaces its own', async () => {
+    const desktop = await openBrowser(DESKTOP, '/places');
+    const [mine] = opened as [(typeof opened)[0]];
+    await mine.pod.stop();
+    await newCrate();
+    mine.pod = await startPod(running, { site: directory, db: mine.db }, mine.cookie, Number(new URL(mine.pod.address).port));
+    await expect.poll(async () => (await desktop.locator('.pane-list').innerText()).includes('New crate'), { timeout: 15_000 }).toBe(true);
+    await running.add({ type: 'bin', name: 'Second crate', parent: shelf.code });
+    await shows(desktop, 'Second crate', '.pane-list');
+    expect(await desktop.getByRole('alert').count()).toBe(0);
+  });
+
+  it('notices a connection that only looks open', async () => {
+    let isSilent = false;
+    const desktop = await openBrowser(DESKTOP, '/places', async (context) => {
+      await context.clock.install();
+      await context.routeWebSocket(/api\/changes/, (socket) => {
+        const isCutOff = isSilent;
+        const server = socket.connectToServer();
+        server.onMessage((message) => {
+          if (isCutOff === isSilent) socket.send(message);
+        });
+      });
+    });
+    isSilent = true;
+    await newCrate();
+    await desktop.waitForTimeout(500);
+    expect(await desktop.locator('.pane-list').innerText()).not.toContain('New crate');
+    await desktop.clock.runFor(60_000);
+    await shows(desktop, 'New crate', '.pane-list');
+  });
+
+  it('loads nothing while it is hidden, and once it is seen again', async () => {
+    const desktop = await openBrowser(DESKTOP, '/places');
+    const [{ pod }] = opened as [(typeof opened)[0]];
+    const turn = (state: string) =>
+      desktop.evaluate(`Object.defineProperty(document, 'visibilityState', { value: '${state}', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'))`);
+    const requests: string[] = [];
+    desktop.on('request', (request) => requests.push(request.url()));
+    await turn('hidden');
+    await expect.poll(() => pod.sockets.clients.size).toBe(0);
+    await newCrate();
+    await desktop.waitForTimeout(500);
+    expect(requests).toEqual([]);
+    await turn('visible');
+    await shows(desktop, 'New crate', '.pane-list');
+    expect(pod.sockets.clients.size).toBe(1);
+  });
+});
+
+describe('a change that appears by itself', () => {
+  const settled = (page: Page) => page.waitForTimeout(700);
+
+  it('leaves a half-filled form and a running count alone', async () => {
+    const page = await openBrowser(DESKTOP, `/${flour.code}/edit`);
+    await page.getByLabel('Name', { exact: true }).fill('Half finished');
+    await running.act(flour.code, 'restock', { level: 'low' });
+    await shows(page, '1', '.side nav a[href="/list/low"] b');
+    expect(await page.getByLabel('Name', { exact: true }).inputValue()).toBe('Half finished');
+
+    const rice = await running.add({ type: 'asset', name: 'Rice', parent: bin.code });
+    await page.goto(`/count/${bin.code}`);
+    await page.getByRole('checkbox', { name: 'Flour' }).check();
+    await page.getByLabel('Code or name of what is here').fill('Su');
+    await running.move(rice.code, shelf.code);
+    await settled(page);
+    expect(await page.getByRole('checkbox', { name: 'Flour' }).isChecked()).toBe(true);
+    expect(await page.getByRole('checkbox', { name: 'Rice' }).count()).toBe(1);
+    expect(await page.getByLabel('Code or name of what is here').inputValue()).toBe('Su');
+  });
+
+  it.each([['a phone', PHONE, 'main'], ['a desktop', DESKTOP, '.pane-list']] as const)('keeps the line at the top of a long list, on %s', async (_, size, where) => {
+    for (let index = 0; index < 60; index++) await running.add({ type: 'consumable', name: `Jar ${index + 10}`, parent: bin.code, level: 'low' });
+    const page = await openBrowser(size, '/list/low');
+    const row = await page.locator(`${where} .row`, { hasText: 'Jar 50' }).elementHandle();
+    await row!.evaluate((element: { scrollIntoView(): void }) => element.scrollIntoView());
+    const { y } = (await row!.boundingBox())!;
+    await running.add({ type: 'consumable', name: 'A first jar', parent: bin.code, level: 'low' });
+    await expect.poll(() => page.locator(`${where} .row`, { hasText: 'A first jar' }).count(), { timeout: 3000 }).toBe(1);
+    await settled(page);
+    expect(Math.abs((await row!.boundingBox())!.y - y)).toBeLessThan(2);
+  });
+
+  it('is loaded a few times for many quick saves, and ends with the last', async () => {
+    const page = await openBrowser(PHONE, '/places');
+    await settled(page);
+    let loads = 0;
+    page.on('request', (request) => (loads += Number(request.url().endsWith('/api/overview'))));
+    for (let index = 1; index <= 40; index++) await running.add({ type: 'bin', name: `Crate ${index}`, parent: shelf.code });
+    await shows(page, 'Crate 40', 'main');
+    await settled(page);
+    expect(loads).toBeLessThan(6);
+  });
+});
+
+describe('going to a page', () => {
+  it('loads it again when it is pressed while it is open, or left and opened again, on a desktop', async () => {
+    const desktop = await openBrowser(DESKTOP, '/places', withoutChanges);
+    const side = (name: string) => desktop.locator('.side').getByRole('link', { name, exact: true });
+    await running.add({ type: 'bin', name: 'First crate', parent: shelf.code });
+    await side('Places').click();
+    await shows(desktop, 'First crate', '.pane-list');
+    await shows(desktop, 'First crate', '.pane-tree');
+
+    await side('History').click();
+    await shows(desktop, 'First crate', '.pane-list');
+    await running.add({ type: 'bin', name: 'Second crate', parent: shelf.code });
+    await side('Places').click();
+    await shows(desktop, 'Second crate', '.pane-list');
+
+    await side('Count').click();
+    await running.add({ type: 'bin', name: 'Third crate', parent: shelf.code });
+    await desktop.goBack();
+    await shows(desktop, 'Third crate', '.pane-list');
+  });
+
+  it('loads it again when its tab is pressed while it is open, on a phone', async () => {
+    const phone = await openBrowser(PHONE, '/places', withoutChanges);
+    await running.add({ type: 'bin', name: 'First crate', parent: shelf.code });
+    await phone.locator('.tabs').getByRole('link', { name: 'Places' }).click();
+    await shows(phone, 'First crate', 'main');
+  });
+
+  it('loads it again when the focus comes back to the window', async () => {
+    const desktop = await openBrowser(DESKTOP, '/places', withoutChanges);
+    await running.add({ type: 'bin', name: 'First crate', parent: shelf.code });
+    await desktop.evaluate("dispatchEvent(new Event('focus'))");
+    await shows(desktop, 'First crate', '.pane-list');
+  });
+});

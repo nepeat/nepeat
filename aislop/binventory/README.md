@@ -79,6 +79,25 @@ A USB scanner works without clicking first. A page with a code field takes the
 scan. On the others it opens the thing, except on a form. The layout is in
 `src/client/wide`.
 
+## Staying current
+
+Going to a page loads it, also when it is open already. What is saved on one device
+appears on the others within about a second, without a click. An open page keeps a
+WebSocket to `/api/changes`, and the server says there that something was saved, but
+not what. The page then loads again what it shows. A half-filled form and a running
+count load once and stay as they are.
+
+A page that is hidden closes its connection. Each time a page connects, it loads
+once, because it may have missed something. That covers a sleeping phone, a lost
+connection and an update of the server. A session that ended hears nothing more.
+
+| Part | What it does |
+| --- | --- |
+| `src/client/returns.ts` | Keeps the connection, and notices when someone comes back |
+| `useLive` in `src/client/hooks.ts` | Loads what a page shows, and loads it again |
+| `src/server/change-routes.ts` | The WebSocket, and which requests count as a save |
+| `announce` and `listen` in `src/server/postgres.ts` | Tell the other servers, with `NOTIFY` and `LISTEN` |
+
 ## Run it locally
 
 Node 22.18 or newer and pnpm:
@@ -197,6 +216,10 @@ fails and requests get a 503, but `/healthz` stays good, so nothing restarts the
 container. A connection that stops answering is given up after 10 seconds. A wrong
 password or an unusable address ends the process.
 
+Each server with an open page keeps one more connection, which waits for `NOTIFY`. A
+pooler in between must keep sessions, because `LISTEN` does not work with PgBouncer's
+transaction pooling.
+
 ### Ports and probes
 
 | | |
@@ -211,6 +234,10 @@ one before stopping the old one. Changes take turns, as they do on SQLite. The
 limit on reading photos is counted per container. The app stops accepting
 connections as soon as it gets SIGTERM, so give a load balancer a few seconds
 first, for example with a `preStop` sleep in Kubernetes.
+
+A proxy in front must allow WebSockets and pass on the `Origin` header, which has to
+match `PUBLIC_URL`. Without that, pages are current only when someone opens them or
+comes back to them, and a computer cannot take labels to print.
 
 With SQLite, run one replica and stop the old one before starting the new one. In
 Kubernetes that is the `Recreate` strategy, with `fsGroup: 1000` for the volume.
@@ -632,8 +659,7 @@ A label is printed a second time only when someone asks for it.
 
 Jobs are in the database, so an update loses none. Each server looks for new jobs
 every second while a computer is connected to it, so a job may arrive through one
-server and be printed through another. A proxy in front must allow WebSockets and
-pass on the `Origin` header, which has to match `PUBLIC_URL`.
+server and be printed through another.
 
 The tests use a simulated printer in `test/usb-printer.ts`.
 

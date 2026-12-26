@@ -9,6 +9,7 @@ import type {
   ThingPatch,
   UndoMoveInput,
 } from '../shared/inputs.js';
+import { PAGE_HEADER } from '../shared/changes.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
 import type { AnswerInput, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { ConfirmedInput, Script, ScriptInput, ScriptProposal, Trial, TrialInput } from '../shared/scripts.js';
@@ -29,6 +30,9 @@ import type {
 } from '../shared/types.js';
 
 export const SAVED = 'binventory:saved';
+
+/** The name of this page while it is open. */
+export const PAGE = crypto.randomUUID();
 
 let isLeaving = false;
 
@@ -53,7 +57,7 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
     response = await fetch(path, {
       method,
       body: body ?? null,
-      headers: { 'x-requested-with': 'XMLHttpRequest', ...(contentType && { 'content-type': contentType }) },
+      headers: { 'x-requested-with': 'XMLHttpRequest', [PAGE_HEADER]: PAGE, ...(contentType && { 'content-type': contentType }) },
     });
   } catch {
     throw new NoConnection('No connection. Nothing was changed.');

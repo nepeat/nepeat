@@ -48,6 +48,8 @@ afterEach(async () => {
 
 async function open(path: string, viewport: { width: number; height: number } = PHONE) {
   context = await browser.newContext({ baseURL: app.address, viewport });
+  // The server cannot tell these pages about a change. test/live-browser.test.ts is about that.
+  await context.routeWebSocket(/api\/changes/, (socket) => void socket.close());
   page = await context.newPage();
   await page.goto(path);
   await page.waitForLoadState('networkidle');

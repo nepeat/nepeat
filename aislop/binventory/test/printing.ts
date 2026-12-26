@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { serve, type ServerType } from '@hono/node-server';
 import WebSocket from 'ws';
-import { closeSockets, createSocketServer } from '../src/server/print-routes.js';
+import { closeSockets, createSocketServer } from '../src/server/sockets.js';
 import type { AppOptions } from '../src/server/app.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import {
@@ -17,7 +17,7 @@ import {
 import { SETTINGS, type TestApp } from './helpers.js';
 
 /** A running server with its own WebSockets, like one pod. With a cookie, every request counts as signed in. */
-export async function startPod(running: TestApp, options: Partial<AppOptions> = {}, cookie?: string) {
+export async function startPod(running: TestApp, options: Partial<AppOptions> = {}, cookie?: string, port = 0) {
   const sockets = createSocketServer();
   let answer: ReturnType<TestApp['open']>['fetch'];
   const signIn = (request: Request) => {
@@ -28,7 +28,7 @@ export async function startPod(running: TestApp, options: Partial<AppOptions> = 
   };
   const server = await new Promise<ServerType>((resolve) => {
     const started = serve(
-      { fetch: (request, env) => answer(signIn(request), env), hostname: '127.0.0.1', port: 0, websocket: { server: sockets } },
+      { fetch: (request, env) => answer(signIn(request), env), hostname: '127.0.0.1', port, websocket: { server: sockets } },
       () => resolve(started),
     );
   });

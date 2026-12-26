@@ -1,10 +1,77 @@
-import { SAVED } from './api.js';
+import { CHANGES_PATH } from '../shared/changes.js';
+import { PAGE, SAVED } from './api.js';
 
-/** Told to a page that may be out of date: something was saved in another tab, or the person comes back to it. */
+/** Told to a page that may be out of date: something was saved elsewhere, or the person comes back to it. */
 export const RETURNED = 'binventory:returned';
 
 const AWAY_AFTER = 30_000;
 const TOGETHER = 100;
+
+const CONNECT_WITHIN = 10_000;
+/** The server sends something every 20 seconds. */
+const SILENT_FOR = 50_000;
+const FIRST_RETRY = 500;
+const SLOWEST_RETRY = 15_000;
+
+const isSeen = () => document.visibilityState === 'visible';
+
+/**
+ * Hears from the server that something was saved on another device, while the page is seen. Whatever was missed
+ * without a connection is made up for by telling the page once after each time it connects.
+ */
+function followServer(tell: () => void) {
+  const address = `${location.origin.replace(/^http/, 'ws')}${CHANGES_PATH}?page=${PAGE}`;
+  let socket: WebSocket | undefined;
+  let retryIn = FIRST_RETRY;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const leave = () => {
+    clearTimeout(timer);
+    const left = socket;
+    socket = undefined;
+    left?.close();
+  };
+  const connect = () => {
+    leave();
+    const opened = new WebSocket(address);
+    socket = opened;
+    const lose = () => {
+      if (socket !== opened) return;
+      leave();
+      timer = setTimeout(connect, retryIn * (0.75 + Math.random() / 2));
+      retryIn = Math.min(retryIn * 2, SLOWEST_RETRY);
+    };
+    const expectMore = (within: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(lose, within);
+    };
+    expectMore(CONNECT_WITHIN);
+    opened.onopen = () => {
+      if (socket !== opened) return;
+      expectMore(SILENT_FOR);
+      tell();
+    };
+    opened.onmessage = ({ data }) => {
+      if (socket !== opened) return;
+      retryIn = FIRST_RETRY;
+      expectMore(SILENT_FOR);
+      if (data === 'changed') tell();
+      else opened.send('here');
+    };
+    opened.onclose = lose;
+  };
+
+  const follow = () => {
+    retryIn = FIRST_RETRY;
+    if (isSeen()) connect();
+    else leave();
+  };
+  document.addEventListener('visibilitychange', follow);
+  addEventListener('online', follow);
+  addEventListener('pagehide', leave);
+  addEventListener('pageshow', (event) => event.persisted && follow());
+  follow();
+}
 
 export function watchReturns() {
   const otherTabs = new BroadcastChannel('binventory:saved');
@@ -13,7 +80,7 @@ export function watchReturns() {
 
   // Several of these happen at once when a tab is opened again.
   const tell = () => {
-    if (document.visibilityState !== 'visible') return;
+    if (!isSeen()) return;
     waiting ??= setTimeout(() => {
       waiting = undefined;
       dispatchEvent(new Event(RETURNED));
@@ -34,4 +101,5 @@ export function watchReturns() {
   for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
     addEventListener(type, use, { capture: true, passive: true });
   }
+  followServer(tell);
 }

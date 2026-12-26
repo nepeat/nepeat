@@ -3,17 +3,26 @@ import { keepList } from '../shared/addresses.js';
 
 const CHANGED = 'binventory:navigate';
 
+let visit = 0;
+/** Grows with every step to a page, also to the one that is open already. The whole app is drawn again for each. */
+export const currentVisit = () => visit;
+
 export function navigate(address: string, { replace = false } = {}) {
   const to = keepList(new URL(location.href), address);
   if (to !== location.pathname + location.search) history[replace ? 'replaceState' : 'pushState'](null, '', to);
+  if (!replace) visit++;
   dispatchEvent(new Event(CHANGED));
   if (!replace) scrollTo(0, 0);
 }
 
 export function useUrl(): URL {
-  const [href, setHref] = useState(location.href);
+  const [{ href }, setPlace] = useState({ href: location.href, visit });
   useEffect(() => {
-    const update = () => setHref(location.href);
+    const update = () => setPlace({ href: location.href, visit });
+    const goBack = () => {
+      visit++;
+      update();
+    };
     const follow = (event: MouseEvent) => {
       const link = (event.target as Element).closest('a');
       const plain = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey;
@@ -22,11 +31,11 @@ export function useUrl(): URL {
       event.preventDefault();
       navigate(link.pathname + link.search);
     };
-    addEventListener('popstate', update);
+    addEventListener('popstate', goBack);
     addEventListener(CHANGED, update);
     document.addEventListener('click', follow);
     return () => {
-      removeEventListener('popstate', update);
+      removeEventListener('popstate', goBack);
       removeEventListener(CHANGED, update);
       document.removeEventListener('click', follow);
     };
