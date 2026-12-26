@@ -6,6 +6,7 @@ import { render } from 'preact';
 import { isListOnly, longAddress, viewOf } from '../shared/addresses.js';
 import { normalizeCode } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
+import { MovedNotice } from './moved.js';
 import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
 import { EditPage, NewPage } from './pages/edit.js';
@@ -112,7 +113,9 @@ function App() {
       {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} />}
       {(isWide || isPair) && <DeskEnd key="end" url={url} />}
       {!isWide && <Tabs key="tabs" url={url} />}
-      <PrintCorner key="corner" path={url.pathname} />
+      <PrintCorner key="corner" path={url.pathname}>
+        <MovedNotice />
+      </PrintCorner>
     </div>
   );
 }

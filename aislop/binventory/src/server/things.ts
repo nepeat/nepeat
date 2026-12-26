@@ -2,8 +2,8 @@ import type { z } from 'zod';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../shared/move.js';
 import { compareThings, pathTo } from '../shared/tree.js';
-import type { liquidateInput, moveInput, pickInput, restockInput, thingInput, thingPatch } from '../shared/inputs.js';
-import type { Level, List, NextCodes, State, Thing, ThingType } from '../shared/types.js';
+import type { liquidateInput, moveInput, pickInput, restockInput, thingInput, thingPatch, undoMoveInput } from '../shared/inputs.js';
+import type { EventDetail, EventType, Level, List, NextCodes, State, Thing, ThingType } from '../shared/types.js';
 import { isGone, isPlaceType, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, plainNumber, unitKey } from '../shared/units.js';
 import { change, fail, type Actor } from './context.js';
@@ -318,7 +318,38 @@ export function moveThing(actor: Actor, code: string, input: z.output<typeof mov
       thing: code,
       from: source.parent,
       to: input.to,
+      detail: isPlaceType(source.type) ? { before: { sighting: source.sighting, lastSeenAt: source.lastSeenAt } } : {},
     });
+  });
+}
+
+const MISSES = { seen: 0, unverified: 1, lost: 2 } as const;
+
+/** Puts a location or bin back as if it had not been moved. Refused once anything else has happened to it. */
+export function undoMove(actor: Actor, code: string, input: z.output<typeof undoMoveInput>): Promise<void> {
+  return change(actor, async (actor) => {
+    const { db } = actor;
+    const thing = await getThing(db, code);
+    const last = await db.first<{ at: number; type: EventType; from_place: string | null; detail: string }>(
+      'SELECT at, type, from_place, detail FROM events WHERE thing = ? ORDER BY id DESC LIMIT 1',
+      code,
+    );
+    const { before } = JSON.parse(last?.detail ?? '{}') as EventDetail;
+    if (!before || last?.type !== 'moved' || last.at !== input.movedAt) {
+      throw fail(409, `${thing.name} was moved or counted again since then.`);
+    }
+    const destination = last.from_place === null ? null : await getThing(db, last.from_place);
+    const problem = destinationProblem(thing, destination);
+    if (problem) throw fail(409, problem.text);
+
+    await db.run(
+      'UPDATE things SET parent = ?, misses = ?, last_seen_at = ? WHERE code = ?',
+      last.from_place,
+      MISSES[before.sighting],
+      before.lastSeenAt,
+      code,
+    );
+    await recordEvent(actor, { type: 'moved', thing: code, from: thing.parent, to: last.from_place });
   });
 }
 

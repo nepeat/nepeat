@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { AnswerInput, PrintJob, PrintOverview } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
@@ -321,7 +322,7 @@ function describeComputer({ printing, problem, isOnline, isWaitingForTab }: Retu
 }
 
 /** Stays in the corner of every page: the printer of this computer, and labels sent from here that need someone. */
-export function PrintCorner({ path }: { path: string }) {
+export function PrintCorner({ path, children }: { path: string; children?: ComponentChildren }) {
   const computer = useComputer();
   const { overview } = usePrinting(() => readSent().length > 0);
   const sent = readSent();
@@ -357,6 +358,7 @@ export function PrintCorner({ path }: { path: string }) {
           Label printer: {describeComputer(computer)}
         </a>
       )}
+      {children}
     </div>
   );
 }

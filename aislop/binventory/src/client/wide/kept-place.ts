@@ -2,14 +2,19 @@ import { useEffect } from 'preact/hooks';
 
 const pageOf = () => document.querySelector('main');
 /** The desktop scrolls the page itself, the other layouts scroll the window. */
-const scrollerOf = (page: Element) => (/auto|scroll/.test(getComputedStyle(page).overflowY) ? page : document.scrollingElement!);
+export const scrollerOf = (page: Element) => (/auto|scroll/.test(getComputedStyle(page).overflowY) ? page : document.scrollingElement!);
+
+/** Where the screen ends, or the tabs at the bottom of it begin. */
+export function floorOfPage(): number {
+  const tabs = document.querySelector('.tabs')?.getBoundingClientRect();
+  return tabs && tabs.width > tabs.height ? tabs.top : innerHeight;
+}
 
 /** Scrolls to this part if it is cut off, or behind the tabs or the buttons that stay at the bottom. */
 export function reveal(part: Element) {
   const { top, bottom } = part.getBoundingClientRect();
-  const tabs = document.querySelector('.tabs')?.getBoundingClientRect();
   const buttons = document.querySelector('main .sticky')?.getBoundingClientRect();
-  const floor = Math.min(innerHeight, tabs && tabs.width > tabs.height ? tabs.top : Infinity, buttons?.top ?? Infinity);
+  const floor = Math.min(floorOfPage(), buttons?.top ?? Infinity);
   if (top < 0 || bottom > floor) part.scrollIntoView({ block: 'center' });
 }
 

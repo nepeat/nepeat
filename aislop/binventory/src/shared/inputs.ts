@@ -56,6 +56,8 @@ export const thingPatch = z
 export const thingInput = thingPatch.extend({ name, parent: code.nullable().default(null) });
 
 export const moveInput = z.object({ to: code.nullable(), moveStationary: z.boolean().default(false) });
+/** Names the move by its time, which is when the place was last seen according to the answer to that move. */
+export const undoMoveInput = z.object({ movedAt: z.number().int().positive() });
 export const pickInput = z.union([
   z.object({ take: quantity.min(1) }),
   z.object({ level: z.enum(LEVELS) }),
@@ -78,6 +80,7 @@ export type ProductChoice = z.input<typeof productChoice>;
 export type ThingInput = z.input<typeof thingInput>;
 export type ThingPatch = z.input<typeof thingPatch>;
 export type MoveInput = z.input<typeof moveInput>;
+export type UndoMoveInput = z.input<typeof undoMoveInput>;
 export type PickInput = z.input<typeof pickInput>;
 export type RestockInput = z.input<typeof restockInput>;
 export type LiquidateInput = z.input<typeof liquidateInput>;
