@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { upgradeWebSocket } from '@hono/node-server';
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { WSContext } from 'hono/ws';
-import { WebSocketServer } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import {
   answerInput,
   fromComputer,
@@ -70,6 +70,7 @@ export function printRoutes(db: Database) {
     let pinging: NodeJS.Timeout;
     let last: Promise<unknown> = Promise.resolve();
 
+    const isOpen = (socket: WSContext) => socket.readyState === WebSocket.OPEN;
     const send = (socket: WSContext, message: ToComputer) => socket.send(JSON.stringify(message));
     const inTurn = (socket: WSContext, work: () => Promise<void>) => {
       last = last.then(work).catch((error: unknown) => {
@@ -84,10 +85,13 @@ export function printRoutes(db: Database) {
       isOffering = true;
       inTurn(socket, async () => {
         try {
-          const job = isReady && connection ? await takeJob(db, connection) : null;
+          if (!isReady || !connection || !isOpen(socket)) return;
+          const job = await takeJob(db, connection);
           if (!job) return;
           isReady = false;
-          send(socket, { type: 'job', ...job });
+          if (isOpen(socket)) return send(socket, { type: 'job', ...job });
+          const { job: id, attempt } = job;
+          await saveResult(db, connection, { type: 'result', job: id, attempt, outcome: 'returned', problem: null });
         } finally {
           isOffering = false;
         }
@@ -106,7 +110,7 @@ export function printRoutes(db: Database) {
         if (!(await reportStatus(db, connection, message.problem))) return socket.close(REPLACED);
         isReady = message.problem === null;
       } else {
-        await saveResult(db, connection, message);
+        if (!(await saveResult(db, connection, message))) return socket.close(REPLACED);
         send(socket, { type: 'saved', job: message.job, attempt: message.attempt });
         isReady = message.outcome === 'printed';
       }
@@ -139,7 +143,7 @@ export function printRoutes(db: Database) {
           looking = undefined;
         }
         isReady = false;
-        void last.then(() => connection && goodbye(db, connection)).catch(() => undefined);
+        last = last.then(() => connection && goodbye(db, connection)).catch(() => undefined);
       },
     };
   };
