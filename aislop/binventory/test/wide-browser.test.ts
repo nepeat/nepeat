@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 import { build } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ThingInput } from '../src/shared/inputs.js';
 import type { Thing } from '../src/shared/types.js';
 import { launchChromium, serveBrowserApp } from './browser-app.js';
 import { typeLikeScanner } from './scanner.js';
@@ -90,6 +91,36 @@ describe('the wide layout', () => {
     await page.locator('main').getByText('Plenty', { exact: true }).click();
     await expect.poll(() => row(flour).count()).toBe(0);
     expect(await title()).toBe('Flour');
+  });
+
+  it('counts every asset as one, and says what is stored', async () => {
+    const { running } = app;
+    const add = (input: ThingInput) => running.add({ parent: bin.code, ...input });
+    const server = await add({ name: 'Server', holdsThings: true });
+    await add({ name: 'Card', parent: server.code });
+    await add({ type: 'consumable', name: 'Tape', quantity: 4 });
+    await add({ type: 'bin', name: 'Pouch' });
+    const [sale, used, missing] = [await add({ name: 'Old lamp' }), await add({ name: 'Drill' }), await add({ name: 'Saw' })];
+    await running.act(sale.code, 'liquidate', { state: 'for_sale' });
+    await running.act(used.code, 'pick', { inUse: true });
+    const seen = (await running.detail(bin.code)).contents.filter(({ code }) => code !== missing.code && code !== used.code);
+    await running.count(bin.code, seen.map(({ code }) => code));
+
+    await open(`/${bin.code}`);
+    const line = (name: string) => page.locator('.rows-dense > li', { has: page.locator('.row-title', { hasText: name }) });
+    const cells = async (name: string) => [await line(name).locator('.row-stock').innerText(), await line(name).locator('.row-status').innerText()];
+    await line('Server').waitFor();
+    expect(await cells('Server')).toEqual(['1', 'Stored']);
+    expect(await line('Server').locator('.row-inside').innerText()).toBe('1 inside');
+    expect(await cells('Tape')).toEqual(['4 left', 'Stored']);
+    expect(await cells('Pouch')).toEqual(['', '']);
+    expect(await cells('Old lamp')).toEqual(['1', 'To sell']);
+    expect(await cells('Drill')).toEqual(['1', 'In use']);
+    expect(await cells('Saw')).toEqual(['1', 'Unverified']);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.rows:not(.rows-dense) .row').first().waitFor();
+    expect(await page.getByText('Stored', { exact: true }).count()).toBe(0);
   });
 
   it('opens the address on a label next to the place it belongs to', async () => {
