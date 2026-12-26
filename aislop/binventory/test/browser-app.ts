@@ -4,7 +4,8 @@ import { chromium } from 'playwright-core';
 import type { AppOptions } from '../src/server/app.js';
 import { openDirectory } from '../src/server/directory.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
-import { startApp } from './helpers.js';
+import { createSocketServer } from '../src/server/sockets.js';
+import { SETTINGS, startApp } from './helpers.js';
 
 export const launchChromium = (args: string[] = []) =>
   chromium.launch({ args }).catch(() => chromium.launch({ args, channel: 'chrome' }));
@@ -18,10 +19,12 @@ export async function serveBrowserApp(site: string, options: Partial<AppOptions>
       const started = serve({
         hostname: '127.0.0.1',
         port: 0,
-        fetch: (request) => {
+        websocket: { server: createSocketServer() },
+        fetch: (request, env) => {
           const headers = new Headers(request.headers);
           headers.set('cookie', cookie);
-          return app.fetch(new Request(request, { headers }));
+          if (headers.has('origin')) headers.set('origin', SETTINGS.publicUrl);
+          return app.fetch(new Request(request, { headers }), env);
         },
       }, () => resolve(started));
     });

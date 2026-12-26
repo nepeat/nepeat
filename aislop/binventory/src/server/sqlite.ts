@@ -41,6 +41,7 @@ export function openSqlite(path: string, migrations: string): SqliteDatabase {
     },
   };
 
+  const listeners = new Set<(page: string) => void>();
   let last: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(work: () => T | Promise<T>): Promise<T> => {
     const result = last.then(work);
@@ -65,6 +66,11 @@ export function openSqlite(path: string, migrations: string): SqliteDatabase {
           throw error;
         }
       }),
+    announce: async (page) => listeners.forEach((hear) => hear(page)),
+    listen: (hear) => {
+      listeners.add(hear);
+      return () => listeners.delete(hear);
+    },
     copyTo: async (target) => {
       await backup(sqlite, target);
     },

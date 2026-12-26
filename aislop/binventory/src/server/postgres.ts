@@ -1,9 +1,14 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
 import { pendingMigrations } from './migrations.js';
 import { DatabaseUnavailable, storable, type Database, type Queries, type SqlValue } from './storage.js';
 
 const SECOND = 1000;
 const WRITE_LOCK = 20261225;
+const CHANNEL = 'binventory_saved';
+/** Finds a connection that was lost without a word, as when the database moves to another machine. */
+const CHECK_EVERY = 20 * SECOND;
+const CONNECT_EVERY = 2 * SECOND;
 const OUT_OF_REACH = /^(08|53|57)|^25006$/;
 
 const getTypeParser = ((oid: number, format?: 'text' | 'binary') =>
@@ -41,6 +46,38 @@ function queriesOn(connection: pg.Pool | pg.PoolClient): Queries {
       await all(sql, ...values);
     },
   };
+}
+
+/** Keeps a connection for what other servers announce, until it is stopped. */
+async function hearOthers(url: string, hear: (page: string | null) => void, signal: AbortSignal): Promise<void> {
+  let isLost = false;
+  while (!signal.aborted) {
+    const client = new pg.Client({
+      connectionString: url,
+      application_name: 'binventory listener',
+      keepAlive: true,
+      connectionTimeoutMillis: 5 * SECOND,
+      query_timeout: 10 * SECOND,
+    });
+    const lost = new Promise<void>((resolve) => client.on('error', () => resolve()));
+    client.on('notification', ({ payload = '' }) => hear(payload));
+    try {
+      await client.connect();
+      await client.query(`LISTEN ${CHANNEL}`);
+      isLost = false;
+      hear(null);
+      for (;;) {
+        await Promise.race([lost, sleep(CHECK_EVERY, undefined, { signal, ref: false })]);
+        await client.query('SELECT 1');
+      }
+    } catch (error) {
+      if (!isLost && !signal.aborted) console.error('Changes made elsewhere are not heard right now:', (error as Error).message);
+      isLost = true;
+    }
+    const ended = client.end().catch(() => undefined);
+    if (signal.aborted) await ended;
+    else await sleep(CONNECT_EVERY, undefined, { signal, ref: false }).catch(() => undefined);
+  }
 }
 
 export function openPostgres(url: string, migrations: string): Database {
@@ -100,6 +137,10 @@ export function openPostgres(url: string, migrations: string): Database {
       throw error;
     }));
 
+  const listeners = new Set<(page: string | null) => void>();
+  const closing = new AbortController();
+  let hearing: Promise<void> | undefined;
+
   const queries = queriesOn(pool);
   return {
     kind: 'postgres',
@@ -107,6 +148,18 @@ export function openPostgres(url: string, migrations: string): Database {
     first: (sql, ...values) => whenMigrated().then(() => queries.first(sql, ...values)),
     run: (sql, ...values) => whenMigrated().then(() => queries.run(sql, ...values)),
     transaction: (work) => whenMigrated().then(() => transaction(work)),
-    close: () => pool.end(),
+    announce: (page) =>
+      queries.run('SELECT pg_notify(?, ?)', CHANNEL, page).catch((error: unknown) => {
+        console.error('Open pages were not told about a change:', (error as Error).message);
+      }),
+    listen: (hear) => {
+      listeners.add(hear);
+      hearing ??= hearOthers(url, (page) => listeners.forEach((each) => each(page)), closing.signal);
+      return () => listeners.delete(hear);
+    },
+    close: async () => {
+      closing.abort();
+      await Promise.all([hearing, pool.end()]);
+    },
   };
 }

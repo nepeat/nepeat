@@ -100,6 +100,34 @@ describe.skipIf(!SERVER)('PostgreSQL', () => {
     await running.close();
   });
 
+  it('hears the other servers, and says when it may have missed one', async () => {
+    const proxy = await startProxy(new URL(url));
+    const [db, other] = [open(proxy.url), open()];
+    const heard: (string | null)[] = [];
+    const stop = db.listen((page) => heard.push(page));
+    await expect.poll(() => heard).toEqual([null]);
+    await other.announce('first');
+    await expect.poll(() => heard).toEqual([null, 'first']);
+
+    await proxy.down();
+    await other.announce('missed');
+    await proxy.up();
+    await expect.poll(() => heard, { timeout: 8000 }).toEqual([null, 'first', null]);
+    await other.announce('second');
+    await expect.poll(() => heard).toEqual([null, 'first', null, 'second']);
+
+    await other.all("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'binventory listener' AND datname = current_database()");
+    await expect.poll(() => heard, { timeout: 8000 }).toEqual([null, 'first', null, 'second', null]);
+
+    stop();
+    await other.announce('third');
+    await db.first('SELECT 1');
+    expect(heard).toHaveLength(5);
+    await db.close();
+    opened = [other];
+    await proxy.down();
+  }, 20_000);
+
   it('undoes a change that loses its connection half way', async () => {
     const db = open();
     const insert = "INSERT INTO users (name, created_at) VALUES ('half', 0)";

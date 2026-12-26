@@ -5,9 +5,9 @@ import { keepAssets } from './assets.js';
 import { describeClaude, openClaude, readClaudeSettings } from './claude.js';
 import { createMetrics } from './metrics.js';
 import { openDatabase, openFiles } from './open.js';
-import { closeSockets, createSocketServer } from './print-routes.js';
 import { createScriptRunner } from './script-runner.js';
 import { readFirstUser, readSignInSettings, readStorageSettings } from './settings.js';
+import { closeSockets, createSocketServer } from './sockets.js';
 import { DatabaseUnavailable } from './storage.js';
 import { createFirstUser, hasUsers } from './users.js';
 

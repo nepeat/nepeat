@@ -9,6 +9,10 @@ export interface Queries {
 export interface Database extends Queries {
   kind: 'sqlite' | 'postgres';
   transaction<T>(work: (db: Queries) => Promise<T>): Promise<T>;
+  /** Tells every server on this database that something was saved, and by which open page. Never fails. */
+  announce(page: string): Promise<void>;
+  /** Hears what is announced, by this server too, and null when something may have been missed. Returns how to stop. */
+  listen(hear: (page: string | null) => void): () => void;
   close(): Promise<void>;
 }
 
