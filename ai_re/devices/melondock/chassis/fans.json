@@ -1,0 +1,60 @@
+[
+ {
+  "name": "Noctua NF-A4x20 PWM",
+  "rpm": 5000,
+  "bore_mm": 38,
+  "cfm": [
+   0,
+   1.354,
+   2.413,
+   3.943,
+   5.533
+  ],
+  "mmh2o": [
+   2.26,
+   1.67,
+   1.25,
+   0.83,
+   0
+  ],
+  "dba": 14.9,
+  "dba_note": "maker's figure for one fan in free air; no independent test found",
+  "dba_per_decade_of_speed": 50,
+  "curve_url": "https://cdn.noctua.at/media/8d1b5d38/Noctua%20NF-A4x20%205V%20Specification.pdf",
+  "curve_note": "read from the 5 V version's data sheet",
+  "url": "https://www.noctua.at/en/products/nf-a4x20-pwm/specifications",
+  "checked": "2026-12-25"
+ },
+ {
+  "name": "Arctic S4028-6K",
+  "rpm": 6000,
+  "bore_mm": 38,
+  "cfm": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7.1
+  ],
+  "mmh2o": [
+   4.15,
+   3.6,
+   2.93,
+   2.42,
+   1.98,
+   1.5,
+   0.92,
+   0
+  ],
+  "dba": null,
+  "dba_note": "not published",
+  "dba_per_decade_of_speed": 50,
+  "curve_url": "https://www.arctic.de/media/9a/9e/09/1797251005/Spec_Sheet_S4028-6K_EN.pdf",
+  "curve_note": "read from the maker's chart",
+  "url": "https://www.arctic.de/media/9a/9e/09/1797251005/Spec_Sheet_S4028-6K_EN.pdf",
+  "checked": "2026-12-25"
+ }
+]

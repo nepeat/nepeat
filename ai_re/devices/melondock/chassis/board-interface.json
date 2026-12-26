@@ -1,0 +1,586 @@
+{
+ "schema": "melondock-board-interface",
+ "version": "3.1",
+ "date": "2026-12-25",
+ "status": "Final for revision C. The board is routed and passes ERC, DRC and schematic parity with nothing unconnected. Nothing has been built. No connector, hole, light or outline moved since 3.0; the capacitors C14 and C15 did.",
+ "changed_since_3.0": [
+  "C14 moved from (15.2, 5.9) to (15.7, 11.2) and C15 from (15.2, 17.2) to (15.7, 22.5), clear of the tab on the lower edge of the card",
+  "input fuse F7 added at (115.55, 40.9), 2.7 high, under the 12 V wires",
+  "D1, C4 and C5 moved up to 4 towards the front to make room for it; still under the 12 V wires and 2.6 high at most",
+  "3.3 V discharge added near the edge away from the card: R63 and R64 at (98.4, 75.8) and (102.6, 75.8), Q6 and Q7 at (107.0, 74.0) and (107.0, 77.6), 1.2 high at most",
+  "U9 and C45 moved 1.6 and 1.0 towards the tail, R65 added at (22.4, 54.0)"
+ ],
+ "changed_since_2.0": [
+  "OCuLink receptacle J1 on the front edge, in place of the USB-C receptacle",
+  "the Thunderbolt controller, its converters, its heatsink and the debug header are gone",
+  "H8 moved from (4.2, 53.5) to (4.2, 55.0)",
+  "heat_sources_W corrected: in 2.0-draft the last three names and watts were attached to the wrong positions",
+  "everything else, including J2, J7 to J11, J21 to J26, JP1, the lights and H1 to H7, is where it was",
+  "the lights' three resistors moved 1.1 in x since 2.0-draft"
+ ],
+ "coordinates": {
+  "origin": "corner of the board at the bracket end, on the edge that faces the card",
+  "x": "from the bracket end towards the card tail",
+  "y": "away from the card",
+  "z": "up from the board top surface",
+  "units": "mm",
+  "seen_from_above": "with the card at the top of the picture, x runs right and y runs down",
+  "to_chassis": "X = x + 3.55, Y = -y, Z = z + 7.6 (chassis-interface.md 0.6)"
+ },
+ "which_way_round": {
+  "card": "component and heatsink side faces up",
+  "board": "parts side faces up. Standing at the tail and looking towards the network ports, the board is to the left of the card.",
+  "why": "The upper contact row of the socket is B, the lower is A (Samtec print). Side B of a card is its component side. Pin 1 is at the bracket end.",
+  "if_the_card_must_lie_heatsink_down": "The whole board has to be turned over, with its parts facing down. Turning only the card would swap rows A and B, and the key would not fit.",
+  "sources": [
+   "https://suddendocs.samtec.com/prints/pcie-xxx-02-x-d-ra-mkt.pdf",
+   "https://en.wikipedia.org/wiki/PCI-Express"
+  ]
+ },
+ "socket": {
+  "ref": "J12",
+  "part": "Samtec PCIE-164-02-F-D-RA",
+  "rating": "PCIe 3.0, -55 to 125 C",
+  "basis": "maker's print rev D and footprint rev D",
+  "sources": [
+   "https://suddendocs.samtec.com/prints/pcie-xxx-02-x-d-ra-mkt.pdf",
+   "https://suddendocs.samtec.com/prints/pcie-xxx-02-x-d-ra-footprint.pdf",
+   "https://suddendocs.samtec.com/catalog_english/pcie.pdf"
+  ],
+  "mating_face": "flush with the board edge at y = 0, facing -y",
+  "body_x_mm": [
+   40.5,
+   129.5
+  ],
+  "body_y_mm": [
+   0,
+   18.85
+  ],
+  "keepout_y_mm": [
+   0,
+   19.6
+  ],
+  "body_height_mm": 9.45,
+  "card_centre_plane_z_mm": 5.8,
+  "card_faces_z_mm": [
+   5.015,
+   6.585
+  ],
+  "card_faces_basis": "1.57 mm card",
+  "insertion_depth_mm": 7.65,
+  "insertion_basis": "mouth to slot bottom, reference dimension",
+  "slide_out_before_lifting_mm": "at least 8, so 10 allowed",
+  "posts_below_board_mm": 2.8,
+  "solder_tails_below_board_mm": 0.7,
+  "pin_A1_xy_mm": [
+   43.5,
+   14.05
+  ],
+  "key_centre_x_mm": 55.0,
+  "key_basis": "midway between pins 11 and 12",
+  "hole_rows_y_mm": {
+   "A even": 12.05,
+   "A odd": 14.05,
+   "B odd": 16.55,
+   "B even": 18.55
+  },
+  "hole_drill_mm": 0.7,
+  "post_holes_xy_mm": [
+   [
+    55.15,
+    7.55
+   ],
+   [
+    128.3,
+    7.55
+   ]
+  ],
+  "post_hole_drill_mm": 2.35,
+  "pin_order_check": "Turned half a turn, the drawn hole pattern is the same as the upright socket's: same row order, same 2.0 / 2.5 / 2.0 mm row spacing, pins counting the same way, post holes at the same distance from pin 1. Nothing is mirrored and the schematic nets do not change. Only the row-to-edge distances differ.",
+  "stock": [
+   {
+    "part": "Samtec PCIE-164-02-F-D-RA",
+    "usd": 13.12,
+    "digikey": 785,
+    "date": "2026-12-25",
+    "url": "https://www.digikey.com/en/products/detail/samtec-inc/PCIE-164-02-F-D-RA/6561618"
+   },
+   {
+    "part": "TE 1761465-4",
+    "role": "second source",
+    "usd": 29.76,
+    "in_stock": 107,
+    "match": "maker lists a 5.8 mm slot height and 9.4 mm body",
+    "not_checked": "hole pattern: the drawing could not be opened",
+    "limit": "DigiKey lists -40 to 85 C, too low for the fans-dead case beside a 99 C card",
+    "date": "2026-12-25",
+    "url": "https://www.te.com/en/product-1761465-4.html"
+   },
+   {
+    "part": "WingTAT 8406-C164C15R-A (LCSC C51953276)",
+    "role": "cheaper, not checked",
+    "usd": 5.37,
+    "in_stock": 50,
+    "limit": "-40 to 85 C",
+    "not_checked": "drawing",
+    "date": "2026-12-25",
+    "url": "https://www.lcsc.com/product-detail/C51953276.html"
+   }
+  ],
+  "load": "The socket must not carry the card. Support the card at the bracket and the tail."
+ },
+ "card_reference": {
+  "pcb_x_mm": [
+   -2.15,
+   165.5
+  ],
+  "pcb_y_mm": [
+   -103.5,
+   7.65
+  ],
+  "basis": "167.65 x 111.15 card, key 57.15 from the bracket end, fully inserted"
+ },
+ "board": {
+  "outline_mm": [
+   168,
+   80
+  ],
+  "corner_radius_mm": 1,
+  "notch_mm": null,
+  "thickness_mm": 1.6,
+  "layers": 6,
+  "max_below_board_mm": 3.0,
+  "parts_on_the_underside": "four small parts behind J1 (static protection D22, D23, D24 and R33), x 6 to 12, y 37 to 47, 0.6 mm high at most",
+  "card_plus_board_y_mm": 183.5
+ },
+ "mounting_holes": {
+  "count": 8,
+  "drill_mm": 3.2,
+  "screw": "M3",
+  "post_diameter_max_mm": 7.2,
+  "xy_mm": {
+   "H1": [
+    4.2,
+    4.2
+   ],
+   "H2": [
+    35.5,
+    4.2
+   ],
+   "H3": [
+    152.0,
+    46.4
+   ],
+   "H4": [
+    89.5,
+    76.0
+   ],
+   "H5": [
+    4.2,
+    75.8
+   ],
+   "H6": [
+    163.8,
+    75.8
+   ],
+   "H7": [
+    4.2,
+    28.5
+   ],
+   "H8": [
+    4.2,
+    55.0
+   ]
+  },
+  "front_lugs": "No part stands from the front edge to x = 8.9 within 4.5 of H5, H7 or H8."
+ },
+ "oculink": {
+  "ref": "J1",
+  "part": "Amphenol G14A421211112HR",
+  "what": "PCIe x4 inlet, SFF-8612 4X receptacle",
+  "faces": "-x",
+  "centre_y_mm": 42,
+  "board_edge_x_mm": 0,
+  "shell_front_x_mm": -1.51,
+  "shell_front_tolerance_mm": 0.11,
+  "shell_front_basis": "SFF-8612 C13: locating pegs to shell front 5.97 +/- 0.11; pegs at x = 4.46",
+  "footprint_area_mm": [
+   -1.8,
+   33.76,
+   8.35,
+   50.24
+  ],
+  "shell_height_mm": 3.92,
+  "shell_height_basis": "LCSC product page; SFF-8612 C02 says 3.90 for reference",
+  "shell_width_mm": 13.45,
+  "plug_centre_line_above_board_mm": 2.2,
+  "plug_centre_basis": "SFF-8612 C04: 2.20 minimum from the seating surface. The r640-u2-riser files use 2.19 +/- 0.08 from the Amphenol print, which I could not open again today.",
+  "plug_housing_start_x_mm": -3.31,
+  "plug_housing_start_range_mm": [
+   -3.75,
+   -2.87
+  ],
+  "plug_housing_max_mm": {
+   "length": 20,
+   "width": 17,
+   "thickness": 7.5
+  },
+  "plug_below_board_top_mm": 0.4,
+  "plug_basis": "SFF-8611 F07 nose 5.95 +/- 0.25, less SFF-8612 A01 hard stop to shell front 4.15 +/- 0.08. Straight plug; strain relief not included. The cable maker publishes no drawing.",
+  "max_local_air_C": 85,
+  "use": "Leave the cable in. Connect and disconnect at the laptop end.",
+  "sources": [
+   "https://members.snia.org/document/dl/51522",
+   "https://members.snia.org/document/dl/27937",
+   "https://www.lcsc.com/product-detail/C5156927.html"
+  ]
+ },
+ "connectors": [
+  {
+   "ref": "J2",
+   "what": "12 V input, EPS12V 8-pin",
+   "part": "Molex 39-30-1080",
+   "faces": "-x",
+   "mating_face_x_mm": 146,
+   "centre_y_mm": 33.5,
+   "courtyard_mm": [
+    145.5,
+    24.0,
+    167.75,
+    43.0
+   ],
+   "bare_mm": 11.4,
+   "with_plug_mm": 14,
+   "plug_basis": "estimate"
+  },
+  {
+   "ref": "J21",
+   "what": "fan 1",
+   "part": "Molex 47053-1000",
+   "pin1_xy_mm": [
+    147.2,
+    68.4
+   ],
+   "courtyard_mm": [
+    145.4,
+    65.16,
+    156.59,
+    72.25
+   ],
+   "faces": "up",
+   "with_plug_mm": 16,
+   "plug_basis": "estimate"
+  },
+  {
+   "ref": "J22",
+   "what": "fan 2",
+   "part": "Molex 47053-1000",
+   "pin1_xy_mm": [
+    147.2,
+    61.2
+   ],
+   "courtyard_mm": [
+    145.4,
+    57.95,
+    156.59,
+    65.05
+   ],
+   "faces": "up",
+   "with_plug_mm": 16,
+   "plug_basis": "estimate"
+  },
+  {
+   "ref": "J23",
+   "what": "fan 3",
+   "part": "Molex 47053-1000",
+   "pin1_xy_mm": [
+    147.2,
+    54.0
+   ],
+   "courtyard_mm": [
+    145.4,
+    50.76,
+    156.59,
+    57.84
+   ],
+   "faces": "up",
+   "with_plug_mm": 16,
+   "plug_basis": "estimate"
+  },
+  {
+   "ref": "J24",
+   "what": "fan 4",
+   "part": "Molex 47053-1000",
+   "pin1_xy_mm": [
+    158.5,
+    68.4
+   ],
+   "courtyard_mm": [
+    156.7,
+    65.16,
+    167.89,
+    72.25
+   ],
+   "faces": "up",
+   "with_plug_mm": 16,
+   "plug_basis": "estimate"
+  },
+  {
+   "ref": "J25",
+   "what": "fan 5",
+   "part": "Molex 47053-1000",
+   "pin1_xy_mm": [
+    158.5,
+    61.2
+   ],
+   "courtyard_mm": [
+    156.7,
+    57.95,
+    167.89,
+    65.05
+   ],
+   "faces": "up",
+   "with_plug_mm": 16,
+   "plug_basis": "estimate"
+  },
+  {
+   "ref": "J26",
+   "what": "fan 6",
+   "part": "Molex 47053-1000",
+   "pin1_xy_mm": [
+    158.5,
+    54.0
+   ],
+   "courtyard_mm": [
+    156.7,
+    50.76,
+    167.89,
+    57.84
+   ],
+   "faces": "up",
+   "with_plug_mm": 16,
+   "plug_basis": "estimate"
+  },
+  {
+   "ref": "J8",
+   "what": "panel lights: 1 power, 2 host present, 3 fault, 4 ground. Each has its own series resistor.",
+   "part": "2.54 mm pin header",
+   "pin1_xy_mm": [
+    25.4,
+    77.6
+   ],
+   "pins": 4,
+   "pins_run": "+x",
+   "faces": "up",
+   "bare_mm": 8.6,
+   "with_plug_mm": 17,
+   "plug_basis": "estimate"
+  },
+  {
+   "ref": "J7",
+   "what": "reset button: power cycles everything",
+   "part": "2.54 mm pin header",
+   "pin1_xy_mm": [
+    39.0,
+    77.6
+   ],
+   "pins": 2,
+   "pins_run": "+x",
+   "faces": "up",
+   "bare_mm": 8.6,
+   "with_plug_mm": 17,
+   "plug_basis": "estimate"
+  },
+  {
+   "ref": "J10",
+   "what": "card-reset button, internal",
+   "part": "2.54 mm pin header",
+   "pin1_xy_mm": [
+    48.0,
+    77.6
+   ],
+   "pins": 2,
+   "pins_run": "+x",
+   "faces": "up",
+   "bare_mm": 8.6,
+   "with_plug_mm": 17,
+   "plug_basis": "estimate"
+  },
+  {
+   "ref": "J11",
+   "what": "one-time fan set-up, 3.3 V I2C, internal",
+   "part": "2.54 mm pin header",
+   "pin1_xy_mm": [
+    57.0,
+    74.2
+   ],
+   "pins": 4,
+   "pins_run": "+x",
+   "faces": "up",
+   "bare_mm": 8.6,
+   "with_plug_mm": 17,
+   "plug_basis": "estimate"
+  },
+  {
+   "ref": "J9",
+   "what": "temperature sensor lead, 2N3904 on the end",
+   "part": "JST B2B-XH-A",
+   "pin1_xy_mm": [
+    46.0,
+    67.6
+   ],
+   "faces": "up",
+   "with_plug_mm": 9.8
+  }
+ ],
+ "fans": {
+  "count": 6,
+  "speed_signals": 6,
+  "control_signals": "one command, buffered once per row",
+  "without_control_signal": "full speed",
+  "one_row_only": "use fans 1 to 3 and bridge JP2, JP3 and JP4 with solder, or the empty connectors light the fault light",
+  "fault_light": "any one of the six stopping, about 0.1 s after its last pulse for fans 3 to 6; no laptop or firmware needed",
+  "suggested_grouping": "J21, J22, J23 are the row further from the tail edge; J24, J25, J26 the row at the tail edge. Tell me if another order suits the leads.",
+  "order": "fan 1 to J21 up to fan 6 to J26, counted from the board as the chassis thread asked. J21 and J24 are the connectors farthest from the card."
+ },
+ "tall_parts": [
+  {
+   "what": "C14, C15",
+   "areas_mm": [
+    [
+     9.01,
+     5.65,
+     22.39,
+     16.74
+    ],
+    [
+     9.01,
+     16.95,
+     22.39,
+     28.05
+    ]
+   ],
+   "mm": 10.5
+  },
+  {
+   "what": "JP1",
+   "areas_mm": [
+    [
+     77.59,
+     44.38,
+     83.77,
+     48.02
+    ]
+   ],
+   "mm": 8.6
+  },
+  {
+   "what": "converter inductors: slot 3.3 V, always-on 3.3 V",
+   "areas_mm": [
+    [
+     100.91,
+     57.7,
+     115.09,
+     68.3
+    ],
+    [
+     104.91,
+     44.8,
+     119.09,
+     55.39
+    ]
+   ],
+   "mm": 4.0
+  },
+  {
+   "what": "J1",
+   "areas_mm": [
+    [
+     -1.8,
+     33.76,
+     8.35,
+     50.24
+    ]
+   ],
+   "mm": 3.92
+  }
+ ],
+ "kept_low_for_the_card": {
+  "why": "the card, seated, reaches over the front edge with two tabs and the ear of its bracket",
+  "areas_mm": [
+   [
+    0,
+    0,
+    15.5,
+    5.2
+   ],
+   [
+    29,
+    0,
+    40.5,
+    5.2
+   ]
+  ],
+  "max_height_mm": 2.8,
+  "what_is_there": "only the screw heads of H1 and H2"
+ },
+ "lights_on_board_xy_mm": {
+  "power, green, D6": [
+   8.6,
+   65.4
+  ],
+  "host present, blue, D7": [
+   8.6,
+   67.4
+  ],
+  "fault, red, D8": [
+   8.6,
+   69.4
+  ]
+ },
+ "heat_sources_W": [
+  {
+   "name": "12 V switch transistors and shunt at 7 A, the first-test limit",
+   "watts": 0.28,
+   "at_20_A": 2.3,
+   "xy_mm": [
+    103,
+    33.5
+   ]
+  },
+  {
+   "name": "slot 3.3 V regulator U6 at 3 A; a BlueField-2 does not use it",
+   "watts": 1.1,
+   "xy_mm": [
+    94.0,
+    65.2
+   ]
+  },
+  {
+   "name": "always-on 3.3 V regulator U7",
+   "watts": 0.3,
+   "xy_mm": [
+    98.0,
+    52.3
+   ]
+  },
+  {
+   "name": "input fuse F7 at 7 A",
+   "watts": 0.2,
+   "xy_mm": [
+    115.55,
+    40.9
+   ]
+  }
+ ],
+ "thermal_limits": {
+  "board_local_air_max_C": 85,
+  "fan_dead_card_C": 99,
+  "needs_airflow": "slow leakage over the regulators and the 12 V switch"
+ },
+ "models": {
+  "glb": "board-model/melondock-board.glb",
+  "step": "board-model/melondock-board.step",
+  "note": "Origin and axes: see board-model/README.txt. Connector bodies are simplified boxes drawn from the makers' prints."
+ }
+}

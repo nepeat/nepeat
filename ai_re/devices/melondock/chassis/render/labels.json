@@ -1,0 +1,13 @@
+{
+ "cutaway": [
+  ["Room air in", [0.17, 0.065], [0.325, 0.065]],
+  ["Six 40 mm fans in two rows", [0.13, 0.175], [0.29, 0.175]],
+  ["12 V socket", [0.83, 0.075], [0.645, 0.115]],
+  ["Some air for our board", [0.88, 0.33], [0.665, 0.375]],
+  ["Air has to pass the fins:\nfoam closes the ways around them", [0.13, 0.47], [0.33, 0.47]],
+  ["Our board", [0.88, 0.5], [0.72, 0.52]],
+  ["Warm air out", [0.17, 0.85], [0.3, 0.755]],
+  ["Reset and lights", [0.89, 0.8], [0.745, 0.72]],
+  ["OCuLink", [0.83, 0.9], [0.69, 0.83]]
+ ]
+}
