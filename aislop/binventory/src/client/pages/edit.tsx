@@ -546,8 +546,9 @@ export function EditPage({ code }: { code: string }) {
         portable={thing.portable}
         isHolding={thing.contentCount > 0}
         submit="Save"
-        onSave={async (patch, photos, label) => {
-          await api.update(code, patch);
+        onSave={async ({ holdsThings, ...patch }, photos, label) => {
+          // Someone may have allowed it elsewhere since this form was opened.
+          await api.update(code, holdsThings === thing.holdsThings ? patch : { ...patch, holdsThings });
           rememberLabel(code, label);
           await keepPhotos(code, photos);
           navigate(`/${code}`, { replace: true });
