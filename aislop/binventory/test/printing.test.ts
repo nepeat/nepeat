@@ -174,14 +174,17 @@ describe('a connection that breaks while a label is printed', () => {
     const laptop = await connectComputer(app, first, { problem: 'There is no ribbon' });
     await sendLabel();
     await soon(computers).toHaveLength(1);
-    let release = () => {};
-    const busy = app.db.transaction(() => new Promise<void>((resolve) => (release = resolve)));
+    const [held, released] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const busy = app.db.transaction(() => {
+      held.resolve();
+      return released.promise;
+    });
+    await held.promise;
     laptop.send({ type: 'status', problem: null });
     await new Promise((resolve) => setTimeout(resolve, 300));
     laptop.socket.terminate();
-    await laptop.closed;
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    release();
+    await soon(() => first.sockets.clients.size).toBe(0);
+    released.resolve();
     await busy;
     await soon(computers).toEqual([]);
     expect(await only()).toMatchObject({ state: 'waiting', attempt: 1 });
