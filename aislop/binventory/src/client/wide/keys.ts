@@ -96,7 +96,8 @@ export function useKeys(search: { current: HTMLInputElement | null }) {
       const isNextInList = pane.querySelector('[aria-current]') !== null;
       const leftFrom = location.href;
       following = setTimeout(() => {
-        if (location.href === leftFrom) navigate(row.pathname + row.search, { replace: isNextInList });
+        if (location.href !== leftFrom || document.activeElement !== row) return;
+        navigate(row.pathname + row.search, { replace: isNextInList });
       }, FOLLOW_AFTER);
     };
 

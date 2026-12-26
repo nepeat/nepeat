@@ -1,4 +1,5 @@
 import { countQueue } from '../../shared/count.js';
+import { SEARCH_LIMIT } from '../../shared/match.js';
 import type { List, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useSearch } from '../finder.js';
@@ -12,6 +13,9 @@ import { useHistory } from './history.js';
 import { LIST_TITLES } from './list.js';
 
 export const LIST_ORDER: List[] = ['missing', 'low', 'in_use', 'unplaced', 'for_sale', 'gone'];
+
+export const searchCount = (results: Thing[]) =>
+  results.length === SEARCH_LIMIT ? `The first ${SEARCH_LIMIT} matches` : `${results.length} found`;
 
 export function HomePage({ query }: { query: string }) {
   useTitle('Find');
@@ -39,6 +43,7 @@ export function HomePage({ query }: { query: string }) {
           enterkeyhint="search"
           onInput={(event) => setQuery(event.currentTarget.value)}
         />
+        <span class="unseen" role="status">{query.trim() && results && searchCount(results)}</span>
       </form>
       <Problem text={error} />
       {query.trim() ? (

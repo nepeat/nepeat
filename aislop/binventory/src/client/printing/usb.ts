@@ -59,11 +59,15 @@ async function open(device: USBDevice, place: Place): Promise<PrinterLink> {
       else await pause(50);
     }
   };
-  listen().catch(() => undefined);
+  let listening = true;
+  listen().catch(() => {
+    listening = false;
+  });
 
   const send = async (data: Uint8Array) => {
+    if (!listening) throw new Error('The printer stopped reporting its status');
     const sent = await Promise.race([device.transferOut(place.output, new Uint8Array(data)), pause(SEND_WITHIN)]);
-    if (sent?.status !== 'ok') throw new Error('The printer did not accept the data');
+    if (sent?.status !== 'ok' || sent.bytesWritten !== data.byteLength) throw new Error('The printer did not accept the data');
   };
   return {
     name: device.productName?.trim() || 'USB printer',

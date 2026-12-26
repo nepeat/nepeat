@@ -783,14 +783,6 @@
   .panel .rows-head {
     display: none;
   }
-
-  .unseen {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 }
 
 /* Labels: settings on the left, the labels on the right. Also next to the tabs of a phone that is open on its side. */

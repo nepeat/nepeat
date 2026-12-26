@@ -118,6 +118,38 @@ describe('a job', () => {
     await soon(() => laptop.jobs().length).toBe(1);
   });
 
+  it('does not repeat an unclear job when a second confirmation of an old label arrives late', async () => {
+    const job = await sendLabel();
+    await app.db.run('UPDATE print_jobs SET asked_at = asked_at - ?', 11 * MINUTE);
+    const old = await only();
+    await answer('print', old);
+    const laptop = await connectComputer(app, first);
+    await soon(() => laptop.jobs().length).toBe(1);
+    const { attempt } = laptop.jobs()[0]!;
+    laptop.send({ type: 'result', job, attempt, outcome: 'unclear', problem: 'Lost contact' });
+    await soon(async () => (await only()).state).toBe('unclear');
+    await answer('print', old);
+    expect(await only()).toMatchObject({ state: 'unclear', attempt });
+  });
+
+  it('keeps the decision that blocks a printer visible behind a large batch', async () => {
+    const job = await sendLabel(labelFor(bin.code, 42));
+    const laptop = await connectComputer(app, first);
+    await soon(() => laptop.jobs().length).toBe(1);
+    laptop.send({ type: 'result', job, attempt: 1, outcome: 'unclear', problem: 'Lost contact' });
+    await soon(async () => (await only()).state).toBe('unclear');
+    await app.db.run(
+      `WITH RECURSIVE batch(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM batch WHERE n < 500)
+       INSERT INTO print_jobs (request, thing, length, picture, sent_by, created_at, asked_at, changed_at)
+       SELECT 'batch-' || n, thing, length, picture, sent_by, created_at, asked_at, changed_at
+       FROM batch CROSS JOIN print_jobs WHERE id = ?`,
+      job,
+    );
+    const shown = await readJobs(app);
+    expect(shown).toHaveLength(500);
+    expect(shown.at(-1)).toMatchObject({ id: job, state: 'unclear' });
+  });
+
   it('does not get old while the labels before it are printed', async () => {
     const jobs = [await sendLabel(), await sendLabel()];
     await app.db.run('UPDATE print_jobs SET asked_at = asked_at - ?', 9 * MINUTE);

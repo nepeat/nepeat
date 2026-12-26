@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { SAVED } from './api.js';
+import { NotFound, SAVED } from './api.js';
 import { RETURNED } from './returns.js';
 import { currentVisit } from './router.js';
 import { holdPlaces } from './wide/kept-place.js';
@@ -32,13 +32,20 @@ export function useLoad<T>(load: () => Promise<T>, inputs: unknown[]) {
       setData(() => loaded);
       setError(undefined);
     } catch (failure) {
-      if (isNews(mine)) setError(messageOf(failure));
+      if (!isNews(mine)) return;
+      if (failure instanceof NotFound) setData(undefined);
+      setError(messageOf(failure));
     }
   }, inputs);
-  /** Changes nothing if it fails, and keeps what is on the screen where it is. */
+  /** Keeps the view on transient failures, but not when the record was deleted. */
   const refresh = useCallback(async () => {
     const mine = start();
-    const loaded = await load().catch(() => undefined);
+    const loaded = await load().catch((failure: unknown) => {
+      if (failure instanceof NotFound && isNews(mine)) {
+        setData(undefined);
+        setError(failure.message);
+      }
+    });
     if (loaded === undefined || !isNews(mine)) return;
     release.current = holdPlaces();
     setData(() => loaded);

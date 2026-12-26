@@ -72,6 +72,14 @@ describe('scanning with a scanner that types', () => {
     await page.waitForURL(`${app.address}/${app.bin.code}`);
   });
 
+  it('keeps a leading zero in a Code 128 scan that looks like a retail number', async () => {
+    await app.running.add({ type: 'consumable', name: 'Tape', barcode: '036000291452' });
+    await open('/scan');
+    await scan(']C00036000291452\n');
+    await page.getByText('Nothing matches “0036000291452”.').waitFor();
+    expect(await page.locator('.matches .row').first().innerText()).toContain('Add it as an item');
+  });
+
   it('keeps a scan out of the field that is selected', async () => {
     const drill = await app.running.add({ type: 'asset', name: 'Drill', assetTag: 'HOME-0042' });
     await open(`/stow/${app.bin.code}`);

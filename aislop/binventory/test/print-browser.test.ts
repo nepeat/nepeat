@@ -124,6 +124,52 @@ async function readLabel(label: Buffer) {
 }
 
 describe.concurrent('a label sent from a phone', () => {
+  it('requires a choice for an incomplete or shared code in the label list', async ({ onTestFinished }) => {
+    const { running, openPhone } = await setUp(onTestFinished);
+    for (const name of ['Red spool', 'Blue spool']) await running.add({ type: 'consumable', name, barcode: 'SPOOL' });
+    const { page } = await openPhone();
+    for (const text of ['bin-1', 'SPOOL']) {
+      await page.goto(`/labels?codes=${text}`);
+      await page.getByText('A label could not be matched.').waitFor();
+      expect(await page.locator('.labels').count()).toBe(0);
+    }
+  });
+
+  it('does not offer the old selection when the new labels cannot load', async ({ onTestFinished }) => {
+    const { running, openPhone } = await setUp(onTestFinished);
+    await running.add({ type: 'bin', name: 'Crate' });
+    const { page } = await openPhone();
+    await page.getByRole('button', { name: /^Send 1 label/ }).waitFor();
+    await page.route('**/api/scan*', (route) => route.abort());
+    await page.getByRole('button', { name: 'Add every location and bin' }).click();
+    await page.getByText('No connection.').waitFor();
+    expect(await page.getByRole('button', { name: /^Send \d+ label/ }).count()).toBe(0);
+    expect(await page.locator('.labels').count()).toBe(0);
+  });
+
+  it('retries a batch after a lost reply without repeating the labels already sent', async ({ onTestFinished }) => {
+    const { bin, running, openPhone } = await setUp(onTestFinished);
+    const second = await running.add({ type: 'bin', name: 'Crate' });
+    const { page } = await openPhone();
+    await page.goto(`/labels?codes=${bin.code},${second.code}`);
+    const send = page.getByRole('button', { name: /^Send 2 labels/ });
+    await page.route('**/api/print/jobs', async (route) => {
+      if (route.request().postDataJSON().thing !== second.code) return route.continue();
+      await route.fetch();
+      await route.abort();
+    });
+    await send.click();
+    await page.getByText('No connection.').waitFor();
+    await page.unroute('**/api/print/jobs');
+    await send.click();
+    await send.waitFor();
+    const queued = async () => (await readJobs(running)).map(({ thing }) => thing.code);
+    expect(await queued()).toEqual([second.code, bin.code]);
+    await send.click();
+    await send.waitFor();
+    expect(await queued()).toEqual([second.code, bin.code, second.code, bin.code]);
+  });
+
   it('prints on the computer that has the printer', async ({ onTestFinished }) => {
     const { running, pod, bin, printed, openLaptop, openPhone } = await setUp(onTestFinished);
     const phone = await openPhone();
@@ -466,6 +512,21 @@ describe.concurrent('the print dialog of a thing', () => {
 });
 
 describe.concurrent('a computer that prints', () => {
+  it('reopens the printer after a USB read fails', async ({ onTestFinished }) => {
+    const { openLaptop } = await setUp(onTestFinished);
+    const { page } = await openLaptop({ failNextRead: true });
+    await page.getByText('The printer is ready.').waitFor({ timeout: 10_000 });
+  });
+
+  it('marks an incomplete USB transfer unclear without waiting for a print', async ({ onTestFinished }) => {
+    const { openLaptop, openPhone, printed } = await setUp(onTestFinished);
+    await openLaptop({ shortWrite: true });
+    const phone = await openPhone();
+    await phone.send();
+    await phone.job.getByText('Unclear. The connection to the printer broke').waitFor({ timeout: 6_000 });
+    expect(printed).toHaveLength(0);
+  });
+
   it('finishes the label and reports it when the connection is lost in the middle', async ({ onTestFinished }) => {
     const { pod, printed, states, openLaptop, openPhone } = await setUp(onTestFinished);
     const phone = await openPhone();

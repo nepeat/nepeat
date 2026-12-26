@@ -64,7 +64,7 @@ export function answerJobs(actor: Actor, { answer, jobs }: z.output<typeof answe
     for (const { id, attempt } of jobs) {
       await db.run(
         `UPDATE print_jobs
-         SET attempt = attempt + CASE WHEN state <> 'waiting' AND ?1 = 'waiting' THEN 1 ELSE 0 END,
+         SET attempt = attempt + CASE WHEN ?1 = 'waiting' THEN 1 ELSE 0 END,
              state = ?1, problem = NULL, asked_at = ?2, changed_at = ?2
          WHERE id = ?3 AND attempt = ?4 AND state IN (${from})`,
         to,
@@ -107,15 +107,19 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
     now - READY_WITHIN,
   );
   const rows = await db.all<JobRow>(
-    `SELECT j.id, j.attempt, j.thing, t.name AS thing_name, j.length, j.state, j.problem, u.name AS sent_by_name,
+    `WITH shown AS (
+       SELECT id FROM print_jobs
+       WHERE state IN ('waiting', 'printing', 'failed', 'unclear') OR changed_at >= ?
+       ORDER BY (state = 'unclear') DESC, id DESC LIMIT 500
+     )
+     SELECT j.id, j.attempt, j.thing, t.name AS thing_name, j.length, j.state, j.problem, u.name AS sent_by_name,
             j.created_at, j.asked_at, c.name AS computer_name
      FROM print_jobs j
+     JOIN shown ON shown.id = j.id
      JOIN things t ON t.code = j.thing
      JOIN users u ON u.id = j.sent_by
      LEFT JOIN print_computers c ON c.id = j.computer
-     WHERE j.state IN ('waiting', 'printing', 'failed', 'unclear') OR j.changed_at >= ?
-     ORDER BY j.id DESC
-     LIMIT 500`,
+     ORDER BY j.id DESC`,
     now - SHOWN_FOR,
   );
   return {

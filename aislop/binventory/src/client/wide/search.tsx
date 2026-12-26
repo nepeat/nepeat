@@ -1,10 +1,13 @@
 import type { RefObject } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isBrowsing, searchAddress } from '../../shared/addresses.js';
+import { completeCode, parsePartialCode } from '../../shared/codes.js';
+import { settle } from '../../shared/match.js';
 import { api } from '../api.js';
-import { useAction } from '../hooks.js';
+import { messageOf } from '../hooks.js';
 import { Icon } from '../icons.js';
-import { navigate } from '../router.js';
+import { currentVisit, navigate } from '../router.js';
+import { cleanCode } from '../scanning/codes.js';
 import { useDelivery } from '../scanning/delivery.js';
 import { listenForScans } from '../scanning/keys.js';
 import { claimFocus } from './keys.js';
@@ -14,17 +17,22 @@ const SEARCH_AFTER = 120;
 export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInputElement | null> }) {
   const query = url.searchParams.get('q') ?? '';
   const [text, setText] = useState(query);
-  const { error, run } = useAction();
+  const [error, setError] = useState<string>();
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const attempt = useRef(0);
   const shown = useRef('');
 
-  useEffect(() => {
+  const cancel = () => {
+    clearTimeout(waiting.current);
+    attempt.current++;
+  };
+  useLayoutEffect(() => {
     const isOwn = shown.current === url.href;
     shown.current = '';
-    if (isOwn) return;
-    clearTimeout(waiting.current);
-    setText(query);
-  }, [url.href]);
+    if (!isOwn) setText(query);
+    setError(undefined);
+    return cancel;
+  }, [url.href, currentVisit()]);
 
   const show = (wanted: string) => {
     if (!wanted.trim() && !query) return;
@@ -32,25 +40,36 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
     navigate(searchAddress(wanted), { replace: url.pathname === '/' && query !== '' });
   };
   const type = (typed: string) => {
+    cancel();
     setText(typed);
-    clearTimeout(waiting.current);
+    setError(undefined);
     waiting.current = setTimeout(() => show(typed), SEARCH_AFTER);
   };
-  const open = (typed: string, scanned = false) =>
-    run(async () => {
-      clearTimeout(waiting.current);
-      const wanted = typed.trim();
-      if (!wanted) return;
-      const exact = await api.scan(wanted);
-      if (exact.length === 1) {
+  const open = async (typed: string, scanned = false) => {
+    cancel();
+    setError(undefined);
+    const mine = attempt.current;
+    const wanted = scanned ? typed : cleanCode(typed);
+    if (!wanted) return;
+    try {
+      const partial = !completeCode(wanted, location.host) && parsePartialCode(wanted, { scanned });
+      const exact = partial ? [] : await api.scan(wanted);
+      if (mine !== attempt.current) return;
+      const matches = exact.length ? [] : await api.search(wanted, scanned);
+      if (mine !== attempt.current) return;
+      const only = partial ? settle(wanted, matches, { scanned, host: location.host }) : exact.length === 1 ? exact[0] : null;
+      if (only) {
         setText('');
-        return navigate(`/${exact[0]!.code}`);
+        return navigate(`/${only.code}`);
       }
-      const [best] = exact.length > 1 ? [] : await api.search(wanted, scanned);
+      const best = !partial && matches[0];
       setText(wanted);
-      claimFocus();
+      if (best || exact.length > 1) claimFocus();
       navigate(best ? `/${best.code}?q=${encodeURIComponent(wanted)}` : searchAddress(wanted));
-    });
+    } catch (failure) {
+      if (mine === attempt.current) setError(messageOf(failure));
+    }
+  };
 
   const report = useDelivery((code) => open(code, true));
   const isListening = isBrowsing(url);
@@ -79,7 +98,7 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return;
           event.preventDefault();
-          clearTimeout(waiting.current);
+          cancel();
           setText(query);
           event.currentTarget.blur();
         }}

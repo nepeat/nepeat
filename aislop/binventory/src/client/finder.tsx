@@ -137,8 +137,9 @@ export function ThingPicker({
   const [showAll, setShowAll] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const latest = useRef<Thing[]>([]);
-  const wanted = cleanCode(text);
+  const isPaused = useRef(paused);
+  isPaused.current = paused;
+  const wanted = answer?.scanned && answer.text === text ? text : cleanCode(text);
   const { results, error: searchError } = useSearch(wanted);
   const { data: known, error: placesError } = useLive(
     async () => (places ? (await api.overview()).places : []),
@@ -150,12 +151,11 @@ export function ThingPicker({
   // Looked up as typed text, a scanned barcode could match one of our short codes.
   const found = isAsked && answer.scanned ? answer.things : (results ?? (isAsked ? answer.things : undefined));
   const problemOf = (thing: Thing) => check?.(thing) ?? null;
-  if (!wanted) latest.current = [];
-  else if (found) {
+  const matches = [...(found ?? [])];
+  if (wanted && found && known) {
     const codes = new Set(found.map((thing) => thing.code));
-    latest.current = [...found, ...(known ?? []).filter((place) => !codes.has(place.code) && isWithin(place, wanted))];
+    matches.push(...known.filter((place) => !codes.has(place.code) && isWithin(place, wanted)));
   }
-  const matches = latest.current;
   const available = matches.filter((thing) => !problemOf(thing)).length;
   const shown = showAll ? matches : matches.slice(0, SHOWN);
   const browsed = wanted ? [] : (known ?? []).filter((place) => place.type !== 'asset' && !problemOf(place));
@@ -163,6 +163,7 @@ export function ThingPicker({
 
   const change = (next: string) => {
     setText(next);
+    setAnswer(undefined);
     setShowAll(false);
   };
   const refocus = () => {
@@ -172,7 +173,6 @@ export function ThingPicker({
   };
   const clear = () => {
     change('');
-    setAnswer(undefined);
     refocus();
   };
   const choose = (work: () => unknown) =>
@@ -189,8 +189,9 @@ export function ThingPicker({
   const lookUp = (code: string, scanned: boolean) =>
     run(async () => {
       const things = await api.search(code, scanned);
+      if (!field.current || isPaused.current) return;
       const thing = settle(code, things, { scanned, prefer, host: location.host });
-      const current = cleanCode(field.current?.value ?? '');
+      const current = cleanCode(field.current.value);
       const isDone = current === code || current === answer?.text;
       if (thing && !problemOf(thing)) {
         if (isDone) clear();
@@ -235,7 +236,7 @@ export function ThingPicker({
       <div class="matches">
         <p role="status" class={isAsked ? 'asked' : undefined}>
           {wanted &&
-            (found || matches.length > 0) &&
+            found &&
             describeMatches({
               text: wanted,
               matches,

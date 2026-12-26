@@ -2,7 +2,6 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { listAddress, placeAddress, searchAddress, type ListName } from '../../shared/addresses.js';
 import { countQueue } from '../../shared/count.js';
-import { SEARCH_LIMIT } from '../../shared/match.js';
 import { holderProblem } from '../../shared/move.js';
 import { isGone, type Overview, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -10,7 +9,7 @@ import { ThingPicker } from '../finder.js';
 import { ago } from '../format.js';
 import { useLive } from '../hooks.js';
 import { useHistory } from '../pages/history.js';
-import { LIST_ORDER } from '../pages/home.js';
+import { LIST_ORDER, searchCount } from '../pages/home.js';
 import { LIST_TITLES } from '../pages/list.js';
 import { navigate } from '../router.js';
 import { History, Path, Problem, ThingList, useTitle } from '../ui.js';
@@ -69,20 +68,18 @@ const counted = (place: Thing) => (place.lastCountedAt ? `counted ${ago(place.la
 const LOOKS_LIKE_A_CODE = /^\S*\d\S*$/;
 
 export function SearchPane({ query, opened }: { query: string; opened: string | null }) {
-  const { data, error } = useLive(async () => ({ query, things: await api.search(query) }), [query]);
-  const results = data?.things ?? [];
-  const isCurrent = data?.query === query;
-  const note = results.length === SEARCH_LIMIT ? `The first ${SEARCH_LIMIT} matches` : `${results.length} found`;
+  const { data: results, error } = useLive(() => api.search(query), [query]);
+  const note = <span role="status">{results && searchCount(results)}</span>;
   return (
-    <Pane title={`“${query}”`} name={`Search for ${query}`} address={searchAddress(query)} note={data && note} opened={opened} shows={isCurrent ? data : undefined}>
+    <Pane title={`“${query}”`} name={`Search for ${query}`} address={searchAddress(query)} note={note} opened={opened} shows={results}>
       <Problem text={error} />
-      {results.length > 0 && (
+      {results && results.length > 0 && (
         <ThingList
           things={results}
           dense={{ open: ({ code }) => `/${code}?q=${encodeURIComponent(query)}`, opened, lookInside: ({ code }) => placeAddress(code) }}
         />
       )}
-      {isCurrent && results.length === 0 && (
+      {results?.length === 0 && (
         <div class="empty">
           <p>Nothing matches “{query}”.</p>
           <div class="buttons">
@@ -209,7 +206,7 @@ export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
   return (
     <>
       {(!isPair || isPlaceOpened) && <Tree places={overview?.places ?? []} current={shown} />}
-      {shown && !(isPair && isPlaceOpened) && <ContentsPane key="contents" code={shown} opened={opened} />}
+      {shown && !(isPair && isPlaceOpened) && <ContentsPane key={shown} code={shown} opened={opened} />}
       {!shown && opened && <section class="pane pane-list" />}
       {!opened && (
         <Pane title="All places" name="Places" address="/places" note={overview && `${overview.places.length} places`} opened={null} shows={overview}>

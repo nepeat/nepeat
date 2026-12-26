@@ -1,5 +1,5 @@
 import { useRef } from 'preact/hooks';
-import { isListOnly, listAddress, viewOf, type View } from '../../shared/addresses.js';
+import { isListOnly, listAddress, placeAt, viewOf, type View } from '../../shared/addresses.js';
 import type { Overview } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useLive } from '../hooks.js';
@@ -73,7 +73,7 @@ function List({ url, view, overview }: { url: URL; view: View; overview: Overvie
     case 'home':
       return <HomePane overview={overview} />;
     case 'search':
-      return <SearchPane query={view.query} opened={view.opened} />;
+      return <SearchPane key={view.query} query={view.query} opened={view.opened} />;
     case 'list':
       if (view.list === 'history') return <HistoryPane opened={view.opened} />;
       return <ListPane key={view.list} list={view.list} opened={view.opened} />;
@@ -91,7 +91,7 @@ export function Desk({ url }: { url: URL }) {
   const search = useRef<HTMLInputElement>(null);
   const { data: overview, error } = useLive(api.overview, []);
   useKeys(search);
-  const place = view.name === 'place' || view.name === 'work' ? view.place : null;
+  const place = placeAt(url);
   return (
     <>
       <Side current={currentAddress(url, view)} overview={overview} />
@@ -125,7 +125,7 @@ export function panesOf(view: View): string {
 export function DeskEnd({ url }: { url: URL }) {
   const view = viewOf(url);
   if (view.name === 'work') {
-    return view.place ? <ContentsPane code={view.place} opened={undefined} /> : <HistoryPane title="Recent activity" />;
+    return view.place ? <ContentsPane key={view.place} code={view.place} opened={undefined} /> : <HistoryPane title="Recent activity" />;
   }
   if (!('opened' in view) || !view.opened || (view.name === 'place' && view.place === view.opened)) return null;
   return (

@@ -224,20 +224,21 @@ function useLabelSender(things: Thing[], publicUrl: string | undefined) {
   const [length, setLength] = useLabelLength();
   const [sent, setSent] = useState(0);
   const [jobs, setJobs] = useState<number[]>([]);
-  const requests = useRef(new Map<string, string>());
+  const requests = useRef(new Map<string, { request: string; sent: boolean }>());
 
   const send = () =>
     run(async () => {
+      const key = (thing: Thing) => `${thing.code}/${length}`;
       for (const [index, thing] of things.entries()) {
         setSent(index + 1);
-        const key = `${thing.code}/${length}`;
-        // Kept until the server has answered, so that trying again after a lost answer does not make a second job.
-        const request = requests.current.get(key) ?? crypto.randomUUID();
-        requests.current.set(key, request);
-        const job = await sendLabel(thing, { publicUrl: publicUrl!, length, request });
-        requests.current.delete(key);
+        const label = requests.current.get(key(thing)) ?? { request: crypto.randomUUID(), sent: false };
+        if (label.sent) continue;
+        requests.current.set(key(thing), label);
+        const job = await sendLabel(thing, { publicUrl: publicUrl!, length, request: label.request });
+        label.sent = true;
         setJobs((before) => [...before, job]);
       }
+      for (const thing of things) requests.current.delete(key(thing));
       await load();
     });
 

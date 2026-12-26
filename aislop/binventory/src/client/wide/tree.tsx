@@ -3,11 +3,13 @@ import type { Thing } from '../../shared/types.js';
 import { describeType } from '../format.js';
 import { Icon } from '../icons.js';
 import { PlaceTree } from '../place-tree.js';
+import { useWide } from './use-wide.js';
 
 const turned = new Map<string, boolean>();
 
 export function Tree({ places, current }: { places: Thing[]; current: string | null | undefined }) {
   const pane = useRef<HTMLElement>(null);
+  const wide = useWide();
   const around = places.find((place) => place.code === current);
 
   const revealed = useRef<string>(undefined);
@@ -32,7 +34,7 @@ export function Tree({ places, current }: { places: Thing[]; current: string | n
       <PlaceTree
         places={places}
         turned={turned}
-        tabStop={around?.code ?? places.find(({ path }) => path.length === 0)?.code ?? ''}
+        tabStop={wide ? (around?.code ?? places.find(({ path }) => path.length === 0)?.code ?? '') : undefined}
         link={({ name, code }) => ({ title: `${name}, ${code}`, 'aria-current': code === current ? 'true' : undefined })}
       >
         {(place) => (
