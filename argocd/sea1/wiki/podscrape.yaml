@@ -1,0 +1,11 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: wiki
+spec:
+  selector:
+    matchLabels:
+      app: wiki
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics

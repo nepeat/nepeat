@@ -1,0 +1,124 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wiki
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: wiki
+  template:
+    metadata:
+      labels:
+        app: wiki
+      annotations:
+        reloader.stakater.com/auto: "true"
+    spec:
+      serviceAccountName: wiki
+      automountServiceAccountToken: false
+      # The Service would otherwise set WIKI_PORT, which the wiki reads as the
+      # port to listen on.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: wiki
+          # Dependabot updates this line; see README.md.
+          image: ghcr.io/requarks/wiki:3.12.0@sha256:ee8f39cd41a9ab992d92ec91a2742300e960267b02141757d32fd968a7d631ee
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: CONFIG_FILE
+              value: /etc/wiki/config.yml
+            - name: DATABASE_URI
+              valueFrom:
+                secretKeyRef:
+                  name: wiki-db-app
+                  key: uri
+            - name: DATABASE_URL
+              value: $(DATABASE_URI)?sslmode=verify-full&sslrootcert=/etc/wiki-db/ca.crt
+          envFrom:
+            # Read only while the database is empty.
+            - secretRef:
+                name: wiki-secrets
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+          # The proxies need a moment to stop using the old pod.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          # Answers only after the database migrations have run.
+          startupProbe:
+            httpGet:
+              path: /_live
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /_live
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /_ready
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/wiki
+              readOnly: true
+            - name: database-ca
+              mountPath: /etc/wiki-db
+              readOnly: true
+            - name: data
+              mountPath: /wiki/data
+            - name: tmp
+              mountPath: /tmp
+            - name: home
+              mountPath: /home/node
+      volumes:
+        - name: config
+          configMap:
+            name: wiki-config
+        - name: database-ca
+          secret:
+            secretName: wiki-db-ca
+            # The secret also holds the CA's private key.
+            items:
+              - key: ca.crt
+                path: ca.crt
+        # Caches and the Git working copy. The wiki rebuilds both.
+        - name: data
+          emptyDir:
+            sizeLimit: 8Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: home
+          emptyDir:
+            sizeLimit: 1Gi
