@@ -13,13 +13,15 @@ const MARGIN = 12;
 const EDGE = 24;
 const GAP = 8;
 const FONT = '"Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
+/** The server may have a private font for the short code. Without it, the next one in the list is used. */
+const CODE_FONT = '"Label code"';
 /** Height of a capital letter in the label font. */
 const CAPITAL = 0.7;
 const LINE = 1.08;
 
 type Pen = CanvasRenderingContext2D;
 
-const useFont = (pen: Pen, weight: number, size: number) => (pen.font = `${weight} ${size}px ${FONT}`);
+const useFont = (pen: Pen, weight: number, size: number, font = FONT) => (pen.font = `${weight} ${size}px ${font}`);
 
 function cut(pen: Pen, text: string, width: number): string {
   if (pen.measureText(text).width <= width) return text;
@@ -61,10 +63,11 @@ function drawCode(pen: Pen, { width, height }: HTMLCanvasElement, code: string, 
 
   const top = EDGE + inner * square + border;
   const room = height - EDGE - top;
-  useFont(pen, 700, 100);
+  const font = `${CODE_FONT}, ${FONT}`;
+  useFont(pen, 700, 100, font);
   const measured = pen.measureText(text);
   const widest = (100 * (width - 2 * EDGE)) / measured.width;
-  useFont(pen, 700, Math.floor(Math.min((100 * room) / measured.actualBoundingBoxAscent, widest)));
+  useFont(pen, 700, Math.floor(Math.min((100 * room) / measured.actualBoundingBoxAscent, widest)), font);
   const { width: textWidth, actualBoundingBoxAscent: ascent } = pen.measureText(text);
   pen.fillText(text, (width - textWidth) / 2, top + (room + ascent) / 2);
 }
@@ -103,6 +106,7 @@ function drawCodeAndName(pen: Pen, { width, height }: HTMLCanvasElement, thing: 
 /** Draws the label as it is read, with the text along the tape. Every dot is black or white. */
 export async function drawLabel(canvas: HTMLCanvasElement, thing: Thing, publicUrl: string, length: number) {
   await Promise.all([600, 700].map((weight) => document.fonts.load(`${weight} 60px ${FONT}`)));
+  if (length === CODE_ONLY_LENGTH) await document.fonts.load(`700 60px ${CODE_FONT}`).catch(() => undefined);
   const width = length * DOTS_PER_MM;
   const height = PICTURE_WIDTH;
   canvas.width = width;

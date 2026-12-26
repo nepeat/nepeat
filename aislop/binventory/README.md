@@ -476,6 +476,17 @@ wide, with a ribbon and a cutter. No real printer has been tested yet.
 | 100 mm, 75 mm | QR code, code, name and asset tag |
 | 42 mm | QR code with the short code below it |
 
+The short code can have a font of its own that is not in this repository or the
+image, for example because its license does not allow that. It is kept with the
+photos in the bucket or `FILES_DIR`, and only signed-in people can load it. Without
+it, the label uses the same font as the others. The file must be WOFF2, with the
+bold weight:
+
+```sh
+docker exec --interactive binventory node dist/server/label-font.js < font.woff2
+docker exec binventory node dist/server/label-font.js remove
+```
+
 1. On that computer, open **Print labels**, then **Printer on this computer**.
 2. Choose **Connect the printer** and pick it in Chrome's list. This prints nothing.
 3. Choose **Print what other devices send**. Every page then shows the state of

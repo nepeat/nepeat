@@ -22,6 +22,7 @@ import { codeParam, fail, readBody, readUpload, type Actor, type AppEnv } from '
 import { recordCount } from './counts.js';
 import { addFile, deleteFile, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
+import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
 import type { Metrics } from './metrics.js';
 import { orderRoutes } from './order-routes.js';
@@ -158,6 +159,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   const limitJson = bodyLimit({ maxSize: MAX_JSON_BYTES });
   app.use('/api/*', (c, next) => (isUpload(c) ? next() : limitJson(c, next)));
 
+  app.get('/api/print/font', async () => {
+    const font = await readLabelFont(files);
+    if (!font) throw fail(404, 'There is no label font');
+    return font;
+  });
   app.route('/api/print', printRoutes(db));
   app.route('/api/orders', orderRoutes({ db, files }));
 
