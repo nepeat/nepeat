@@ -44,6 +44,10 @@ it('adds the tiers next to a version that does not know them', async () => {
   await expect(setTier('ITM-0001', 1)).rejects.toThrow();
   await setTier('BIN-004', 2);
 
+  const setLook = (code: string) => after.run("UPDATE things SET look = 'steel' WHERE code = ?", code);
+  await setLook('BIN-001');
+  for (const code of ['BIN-002', 'BIN-003', 'ITM-0001']) await expect(setLook(code)).rejects.toThrow();
+
   await Promise.all([before.close(), after.close()]);
   await storage.remove();
   rmSync(earlier, { recursive: true });
