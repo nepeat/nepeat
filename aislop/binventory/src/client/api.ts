@@ -28,6 +28,20 @@ import type {
 
 export const SAVED = 'binventory:saved';
 
+let isLeaving = false;
+
+/** Does what ends this session, then opens /. A list that is refused in the meantime must not reload this page instead. */
+export async function leaveAfter(work: () => Promise<void>): Promise<void> {
+  isLeaving = true;
+  try {
+    await work();
+  } catch (error) {
+    isLeaving = false;
+    throw error;
+  }
+  location.assign('/');
+}
+
 async function call<T>(method: string, path: string, body?: BodyInit, contentType?: string): Promise<T> {
   let response: Response;
   try {
@@ -40,7 +54,8 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
     throw new Error('No connection. Nothing was changed.');
   }
   if (response.status === 401) {
-    location.reload();
+    if (isLeaving) location.assign('/');
+    else location.reload();
     return new Promise<never>(() => undefined);
   }
   if (response.ok && method !== 'GET' && !path.startsWith('/api/print')) dispatchEvent(new Event(SAVED));

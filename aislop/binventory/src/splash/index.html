@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#e9ecec" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111516" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="../client/public/icon.svg" type="image/svg+xml" />
+    <title>inventory</title>
+    <style>
+      @font-face {
+        font-family: 'Barlow Semi Condensed';
+        font-weight: 700;
+        font-display: swap;
+        src: url('@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-700-normal.woff2') format('woff2');
+      }
+
+      :root {
+        color-scheme: light dark;
+        --ground: light-dark(#e9ecec, #111516);
+        --ink: light-dark(#14181a, #edf1f1);
+        --label: #ffd21f;
+        --on-label: #14181a;
+      }
+
+      *,
+      ::before,
+      ::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        -webkit-text-size-adjust: 100%;
+        background: var(--ground);
+        overscroll-behavior: none;
+      }
+
+      body {
+        display: grid;
+        place-items: center;
+        min-height: 100dvh;
+        margin: 0;
+        padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+          max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+        color: var(--ink);
+        font: 700 1.25rem/1.2 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+
+      canvas {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.6s;
+      }
+
+      canvas.ready {
+        opacity: 1;
+      }
+
+      main {
+        display: grid;
+        justify-items: center;
+        gap: clamp(1.25rem, 5vmin, 2.25rem);
+      }
+
+      h1 {
+        margin: 0;
+        padding: 0.03em 0.28em 0.19em;
+        border: 0.045em solid var(--on-label);
+        border-radius: 0.13em;
+        background: var(--label);
+        color: var(--on-label);
+        font-size: clamp(3.5rem, 17vmin, 7rem);
+        line-height: 1;
+        letter-spacing: -0.01em;
+      }
+
+      form {
+        display: grid;
+        gap: 0.75rem;
+      }
+
+      button {
+        min-height: 3.5rem;
+        padding: 0.6rem 1.75rem;
+        border: 0;
+        border-radius: 0.6rem;
+        background: var(--ink);
+        color: var(--ground);
+        font: inherit;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+
+      :focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas aria-hidden="true"></canvas>
+    <main>
+      <h1>inventory</h1>
+      <form action="/auth/sign-in"><!--sign-in--></form>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
