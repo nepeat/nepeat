@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { findByPartNumbers } from '../src/server/products.js';
 import { settle } from '../src/shared/match.js';
+import { findByNumbers } from '../src/shared/products.js';
 import type { CountedProduct } from '../src/shared/types.js';
 import { startApp, type TestApp } from './helpers.js';
 
@@ -23,9 +23,17 @@ it('adds the vendor, the type and the asset in one go, and shares the type', asy
   await app.add({ name: 'Card', product: { id: first.product!.id, partNumbers: ['X-2'] } });
   expect(await app.get('/api/vendors')).toEqual(['Example']);
   expect(await products()).toMatchObject([{ things: 3, partNumbers: ['0ABCDE', '900-9X999-0001-ST0', 'X-1', 'X-2'] }]);
-  expect(codes(await findByPartNumbers(app.db, ['900 9x999 0001 st0']).then((found) => found.map(({ id }) => ({ code: String(id) }))))).toEqual([
-    String(first.product!.id),
-  ]);
+  expect(findByNumbers(['900 9x999 0001 st0'], await products()).map(({ product }) => product.id)).toEqual([first.product!.id]);
+});
+
+it('adds another type with the same name when it is asked to', async () => {
+  const card = await app.add({ name: 'Card', product: CARD });
+  const another = await app.add({ name: 'Card', product: { ...CARD, partNumbers: ['X-1'], another: true } });
+  expect(another.product).toMatchObject({ name: CARD.name, model: CARD.model, partNumbers: ['X-1'] });
+  expect(another.product!.id).not.toBe(card.product!.id);
+  expect((await app.thing(card.code)).product).toEqual(card.product);
+  await app.send('POST', '/api/products', { ...CARD, another: true });
+  expect(await products()).toHaveLength(3);
 });
 
 it('adds nothing when the asset cannot be saved', async () => {

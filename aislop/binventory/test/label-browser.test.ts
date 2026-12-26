@@ -161,6 +161,34 @@ it('knows the type the next time without asking Claude, and says when the thing 
   expect(products.map(({ partNumbers }) => partNumbers)).toEqual([['0ABCDE', '900-9X999-0001-ST0']]);
 });
 
+it('asks about a type that only Claude recognises, and leaves it out of the Yes to everything', async () => {
+  const type = await running.send('POST', '/api/products', { vendor: 'NVIDIA', name: 'NVIDIA network card', model: 'OLD-7' });
+  const { id } = (await type.json()) as { id: number };
+  claude.state.answer = () => reply({ ...EMPTY_ANSWER, vendor: 'Nvidia', name: 'Nvidia Network card', knownProduct: 1 });
+  const chosen = () => page.getByRole('combobox', { name: 'Type', exact: true }).inputValue();
+  await open('/new?as=asset');
+  await takePhoto();
+  await page.getByText('OLD-7. Claude takes it for the same product, but none of its numbers is on the label.').waitFor();
+  await page.getByRole('button', { name: /^Yes to the/ }).click();
+  expect(await chosen()).toBe('');
+  expect(await field('Name').inputValue()).toBe('Network card');
+  await answer('Yes', 'Same type as NVIDIA network card').click();
+  expect(await chosen()).toBe(String(id));
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('heading', { name: 'Network card' }).waitFor();
+  expect((await things())[0]!.product).toMatchObject({ id, partNumbers: ['0ABCDE', '900-9X999-0001-ST0'] });
+});
+
+it('opens the type that a photo shows when it is there already', async () => {
+  const type = await running.send('POST', '/api/products', { vendor: 'NVIDIA', name: 'Network card', partNumbers: ['0ABCDE'] });
+  const { id } = (await type.json()) as { id: number };
+  await open('/types/new');
+  await takePhoto();
+  await answer('Yes', 'Same type as NVIDIA Network card').click();
+  await page.waitForURL(`**/types/${id}`);
+  expect(claude.requests).toHaveLength(0);
+});
+
 it('takes a value out again, and lets the person say what a barcode is', async () => {
   await open('/new?as=asset');
   await takePhoto([['X-10000001', 0, 0], ['A04', 0, 300]]);

@@ -1,5 +1,6 @@
 import { DEFAULT_CURRENCY, formatMoney, moneyText, parseMoney } from '../shared/money.js';
 import { isLineConsistent, lineAmounts, type Amounts, type Order, type OrderDraft, type OrderInput } from '../shared/orders.js';
+import { describeProduct, findByNumbers } from '../shared/products.js';
 import type { Product } from '../shared/types.js';
 import { formatDate } from './format.js';
 import type { NewProduct } from './product-fields.js';
@@ -13,6 +14,8 @@ export interface LineDraft {
   each: string;
   total: string;
   productId: number | null;
+  /** How Claude would call a new type, until the description is changed. */
+  newType?: { vendor: string; name: string };
 }
 
 export interface FeeDraft {
@@ -125,6 +128,7 @@ export function toInput(form: OrderForm): OrderInput {
 /** Changing one of the three numbers of a line works out the one that follows from it. */
 export function changeLine(form: OrderForm, line: LineDraft, change: Partial<LineDraft>): LineDraft {
   const next = { ...line, ...change };
+  if ('description' in change) delete next.newType;
   const currency = digitsOf(form);
   const quantity = quantityOf(next);
   const fromTotal = 'total' in change || ('quantity' in change && line.total !== '');
@@ -143,9 +147,11 @@ const isPartNumber = (word: string) =>
   (/^0[A-Z\d]{5}$/.test(word) || !/^(\d+[A-Z]+|(DDR|PCIE|Q?SFP|USB|CAT)\d.*)$/.test(word));
 
 /** What the description of a line already says about its type, for the person to correct. */
-export function typeIn(description: string, products: readonly Product[]): NewProduct {
+export function typeIn(description: string, products: readonly Product[], newType?: LineDraft['newType']): NewProduct {
   const words = description.split(/\s+/).map((word) => word.replace(/^[(["',]+|[)\]"',.;:]+$/g, ''));
   const partNumbers = [...new Set(words.filter(isPartNumber))];
+  const numbers = { model: '', partNumbers: partNumbers.join('\n') };
+  if (newType) return { typeName: newType.name, vendor: newType.vendor, ...numbers };
   const text = ` ${words.join(' ').toLowerCase()} `;
   const vendor =
     products
@@ -155,7 +161,7 @@ export function typeIn(description: string, products: readonly Product[]): NewPr
   const rest = words.filter((word) => word && !partNumbers.includes(word)).join(' ');
   const start = `${vendor} `.toLowerCase();
   const name = vendor && rest.toLowerCase().startsWith(start) ? rest.slice(start.length) : rest;
-  return { typeName: (name || description.trim()).slice(0, 200), vendor, model: '', partNumbers: partNumbers.join('\n') };
+  return { typeName: (name || description.trim()).slice(0, 200), vendor, ...numbers };
 }
 
 /** Something that was read from a receipt, and how to put it into the form and take it out again. */
@@ -170,7 +176,6 @@ export interface Found {
 }
 
 const isBlank = (line: LineDraft) => line.id === undefined && !line.description.trim() && !line.each && !line.total;
-const nameOf = ({ vendor, name }: Product) => [vendor, name].filter(Boolean).join(' ');
 
 export function findIn(reading: OrderDraft, products: readonly Product[]): Found[] {
   const { currency } = reading;
@@ -208,7 +213,7 @@ export function findIn(reading: OrderDraft, products: readonly Product[]): Found
         line.quantity === null && 'No quantity shown, so 1',
         unitMinor !== null && lineMinor !== null && `${show(unitMinor)} each, ${show(lineMinor)} in total`,
         check && 'These do not match each other',
-        type && `Type: ${nameOf(type)}`,
+        type && `${findByNumbers([line.description], [type]).length > 0 ? 'Type:' : 'Probably the type'} ${describeProduct(type)}`,
       ]
         .filter(Boolean)
         .join('. '),
@@ -223,6 +228,7 @@ export function findIn(reading: OrderDraft, products: readonly Product[]): Found
             each: text(unitMinor),
             total: text(lineMinor),
             productId: type?.id ?? null,
+            ...(line.newType && { newType: line.newType }),
           },
         ],
       }),

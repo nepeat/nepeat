@@ -5,9 +5,11 @@ import {
   type ConfirmedLabel,
   type Extra,
   type ExtraField,
+  type KnownProduct,
   type LabelReading,
 } from '../shared/label-values.js';
 import type { LabelCode, LabelField } from '../shared/labels.js';
+import { productName, productNumbers } from '../shared/products.js';
 import type { FileKind, Product } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
 import { api } from './api.js';
@@ -72,7 +74,14 @@ export async function keepPhotos(code: string, photos: TakenPhoto[]): Promise<vo
   if (failed > 0) alert('The item is saved, but not every photo was. You can add them again on its page.');
 }
 
-const nameOf = ({ vendor, name }: Product) => [vendor, name].filter(Boolean).join(' ');
+const describeKnown = (product: KnownProduct) =>
+  [
+    productNumbers(product).join(', '),
+    product.number && `${product.number} is on the label`,
+    product.number === null && 'Claude takes it for the same product, but none of its numbers is on the label',
+  ]
+    .filter(Boolean)
+    .join('. ') + '.';
 
 function describeOrigin({ sources, codes, note, check }: LabelReading['findings'][number]): string {
   const readers = sources.filter(({ id }) => id !== 'claude');
@@ -97,8 +106,9 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
   const retail = codes.find(({ text }) => isProductCode(text));
   return [
     ...reading.products.map((product) =>
-      add('product', nameOf(product), `Has the part number ${product.partNumbers.join(', ')}.`, {
+      add('product', productName(product), describeKnown(product), {
         key: `product ${product.id}`,
+        check: product.number === null,
         product,
       }),
     ),

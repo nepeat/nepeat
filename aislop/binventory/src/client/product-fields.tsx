@@ -1,8 +1,14 @@
-import type { Product } from '../shared/types.js';
+import { useMemo } from 'preact/hooks';
+import { describeProduct, findProducts, otherNumbers } from '../shared/products.js';
+import type { CountedProduct, Product } from '../shared/types.js';
+import { plainNumber } from '../shared/units.js';
 import { api } from './api.js';
 import { useLoad } from './hooks.js';
 import { linesOf } from './lines.js';
+import { SimilarTypes } from './similar-types.js';
 import { Field } from './ui.js';
+
+const MOST_SIMILAR = 5;
 
 export interface NewProduct {
   typeName: string;
@@ -14,12 +20,26 @@ export interface NewProduct {
 interface FieldsProps {
   draft: NewProduct;
   onChange: (change: Partial<NewProduct>) => void;
-  nameHint?: string;
 }
 
-/** The fields that describe a type. */
-export function NewProductFields({ draft, onChange, nameHint }: FieldsProps) {
+interface NewFieldsProps extends FieldsProps {
+  nameHint?: string;
+  /** What it is called when the field for the product is empty. */
+  name?: string | undefined;
+  /** The types to look through for one that is there already. */
+  products: readonly CountedProduct[];
+  onUse: (product: CountedProduct) => void;
+  action?: string;
+}
+
+/** The fields that describe a type, and the known types that look like it. */
+export function NewProductFields({ draft, onChange, nameHint, name = '', products, onUse, action = 'Use' }: NewFieldsProps) {
   const { data: vendors } = useLoad(api.vendors, []);
+  const { typeName, vendor, model, partNumbers } = draft;
+  const matches = useMemo(
+    () => findProducts({ name: typeName.trim() || name, vendor, model, partNumbers: linesOf(partNumbers) }, products, MOST_SIMILAR),
+    [typeName, name, vendor, model, partNumbers, products],
+  );
   return (
     <>
       <Field label="Vendor">
@@ -54,6 +74,7 @@ export function NewProductFields({ draft, onChange, nameHint }: FieldsProps) {
         </Field>
       </div>
       <PartNumbers draft={draft} onChange={onChange} />
+      <SimilarTypes matches={matches} onUse={onUse} action={action} />
     </>
   );
 }
@@ -69,13 +90,27 @@ const PartNumbers = ({ draft, onChange }: FieldsProps) => (
   </Field>
 );
 
-type Draft = NewProduct & { product: Product | null };
+type Draft = NewProduct & { product: Product | null; name?: string };
+
+/** Leaves out what was typed only to find the type, such as the first half of its part number. */
+const withoutStartsOf = ({ model, partNumbers }: Product, typed: string) =>
+  linesOf(typed)
+    .filter((line) => ![model, ...partNumbers].some((number) => plainNumber(number).startsWith(plainNumber(line))))
+    .join('\n');
+
+const NONE: CountedProduct[] = [];
 
 /** Chooses the type of an asset, or describes a new one. */
 export function ProductFields({ draft, onChange }: { draft: Draft; onChange: (change: Partial<Draft>) => void }) {
-  const { data: products = [] } = useLoad(api.products, []);
-  const { product } = draft;
+  const { data: products = NONE } = useLoad(api.products, []);
+  const { product, name } = draft;
   const known = product && !products.some(({ id }) => id === product.id) ? [product, ...products] : products;
+  const choose = (chosen: Product) =>
+    onChange({
+      product: chosen,
+      partNumbers: withoutStartsOf(chosen, draft.partNumbers),
+      ...(name === '' && { name: chosen.name }),
+    });
   return (
     <fieldset class="product">
       <legend>Type</legend>
@@ -85,13 +120,14 @@ export function ProductFields({ draft, onChange }: { draft: Draft; onChange: (ch
           value={String(product?.id ?? '')}
           onChange={(event) => {
             const chosen = known.find(({ id }) => String(id) === event.currentTarget.value);
-            onChange({ product: chosen ?? null });
+            if (chosen) choose(chosen);
+            else onChange({ product: null });
           }}
         >
           <option value="">New type, or none</option>
-          {known.map(({ id, vendor, name, model }) => (
-            <option key={id} value={String(id)}>
-              {[vendor, name, model && `(${model})`].filter(Boolean).join(' ')}
+          {known.map((each) => (
+            <option key={each.id} value={String(each.id)}>
+              {describeProduct(each)}
             </option>
           ))}
         </select>
@@ -100,14 +136,21 @@ export function ProductFields({ draft, onChange }: { draft: Draft; onChange: (ch
         <>
           <p>
             <small>
-              {product.partNumbers.length > 0 ? `Part numbers ${product.partNumbers.join(', ')}. ` : ''}
+              {otherNumbers(product).length > 0 ? `Part numbers ${otherNumbers(product).join(', ')}. ` : ''}
               <a href={`/types/${product.id}`}>Edit this type</a>
             </small>
           </p>
           {draft.partNumbers && <PartNumbers draft={draft} onChange={onChange} />}
         </>
       ) : (
-        <NewProductFields draft={draft} onChange={onChange} nameHint="Leave empty if it is the same as above." />
+        <NewProductFields
+          draft={draft}
+          onChange={onChange}
+          nameHint="Leave empty if it is the same as above."
+          name={name}
+          products={products}
+          onUse={choose}
+        />
       )}
     </fieldset>
   );

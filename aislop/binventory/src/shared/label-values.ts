@@ -20,12 +20,17 @@ export interface Extra {
   value: string;
 }
 
+export interface KnownProduct extends Product {
+  /** Its part number or model that is on the label, or null when only Claude takes it for the same product. */
+  number: string | null;
+}
+
 export interface LabelReading {
   findings: (SourcedFinding & { check: boolean })[];
   extras: Extra[];
   guesses: { code: number; guesses: CodeGuess[] }[];
-  /** Known types that have one of the part numbers. */
-  products: Product[];
+  /** Known types that this could be. */
+  products: KnownProduct[];
   /** Things that already have one of the unit numbers. */
   existing: Thing[];
   /** Photos that show a receipt, counted from 1. */

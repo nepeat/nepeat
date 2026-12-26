@@ -1,6 +1,7 @@
 import type { Thing } from '../../shared/types.js';
 import { formatMoney } from '../../shared/money.js';
 import { checkTotal, landedUnitMinor, type Order, type OrderLine } from '../../shared/orders.js';
+import { describeProduct } from '../../shared/products.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { formatDate } from '../format.js';
@@ -113,7 +114,7 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
       <h3>{description}</h3>
       {product && (
         <p>
-          <a href={`/types/${product.id}`}>{[product.vendor, product.name, product.model].filter(Boolean).join(' ')}</a>
+          <a href={`/types/${product.id}`}>{describeProduct(product)}</a>
         </p>
       )}
       <p>
