@@ -28,7 +28,7 @@
   # netboot system, not the chainload layout).
   system.trialBoot = {
     enable = lib.mkDefault ((config.hardware.dmc12.bootLoader or null) == "standard");
-    verify.hosts = [ "10.60.2.208" ];
+    verify.hosts = [ "10.60.2.209" ];
   };
   # eth0 (al_eth, RGMII to the uplink PHY pair: 1G copper or SFP) is the management port: ../lab-access.nix.
 }

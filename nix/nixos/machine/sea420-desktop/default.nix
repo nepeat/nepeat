@@ -91,7 +91,13 @@
 
   # Protect delivers animal alarms to the test and production Emma listeners.
   networking.firewall.extraCommands = ''
-    iptables -w -A nixos-fw -i eno1 -s 10.60.20.103/32 -d 10.60.2.208/32 -p tcp --dport 8787:8788 -j nixos-fw-accept
+    iptables -w -A nixos-fw -i eno1 -s 10.60.20.103/32 -d 10.60.2.209/32 -p tcp --dport 8787:8788 -j nixos-fw-accept
+    # They listen on every address, and Tailscale accepts tailnet traffic before nixos-fw sees it.
+    iptables -w -t raw -D PREROUTING -i tailscale0 -p tcp --dport 8787:8788 -j DROP 2>/dev/null || true
+    iptables -w -t raw -A PREROUTING -i tailscale0 -p tcp --dport 8787:8788 -j DROP
+  '';
+  networking.firewall.extraStopCommands = ''
+    iptables -w -t raw -D PREROUTING -i tailscale0 -p tcp --dport 8787:8788 -j DROP 2>/dev/null || true
   '';
 
   # punch holes for ports we might play with
