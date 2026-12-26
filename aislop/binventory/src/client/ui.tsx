@@ -6,10 +6,27 @@ import { ago, describeEvent, describeStock, describeThing, describeType, STATE_N
 import { reloadPage } from './hooks.js';
 import { Icon } from './icons.js';
 import { needsReload } from './parts.js';
+import { reveal } from './wide/kept-place.js';
 import { useWide } from './wide/use-wide.js';
 
 export const Tag = ({ code }: { code: string }) => (
   <span class={`tag ${code.startsWith('BIN') ? 'tag-bin' : 'tag-item'}`}>{code}</span>
+);
+
+/** What stands on the thing itself. It tells things with the same name apart. */
+export const Numbers = ({ thing: { serialNumber, assetTag } }: { thing: Pick<Thing, 'serialNumber' | 'assetTag'> }) => (
+  <>
+    {serialNumber && (
+      <small class="number">
+        Serial <b>{serialNumber}</b>
+      </small>
+    )}
+    {assetTag && (
+      <small class="number">
+        Asset tag <b>{assetTag}</b>
+      </small>
+    )}
+  </>
 );
 
 export const Mobility = ({ portable }: { portable: boolean }) => (
@@ -83,6 +100,7 @@ export interface DenseRows {
 interface RowProps {
   thing: Thing;
   showPath?: boolean;
+  showNumbers?: boolean;
   note?: string | undefined;
   problem?: Refusal | null;
   onChoose?: (thing: Thing) => void;
@@ -172,7 +190,7 @@ const DenseRow = ({ thing, showPath, dense }: { thing: Thing; showPath: boolean;
   </li>
 );
 
-export function ThingRow({ thing, showPath = true, note, problem, onChoose, onAllow, open, isOpened, dense }: RowProps) {
+export function ThingRow({ thing, showPath = true, showNumbers = false, note, problem, onChoose, onAllow, open, isOpened, dense }: RowProps) {
   if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} />;
   const body = (
     <>
@@ -185,6 +203,7 @@ export function ThingRow({ thing, showPath = true, note, problem, onChoose, onAl
         {showPath && <Whereabouts thing={thing} />}
         <span class="row-meta">
           <Tag code={thing.code} />
+          {showNumbers && <Numbers thing={thing} />}
           {onChoose && <small>{describeType(thing)}</small>}
           <Badges thing={thing} mobility={!onChoose} />
           {note && <small>{note}</small>}
@@ -240,7 +259,7 @@ const DenseHead = ({ showPath, date }: { showPath: boolean; date: DenseRows['dat
   </li>
 );
 
-export function ThingList({ things, dense, showPath = true, onChoose, open }: { things: Thing[] } & Omit<RowProps, 'thing' | 'isOpened'>) {
+export function ThingList({ things, dense, showPath = true, showNumbers, onChoose, open }: { things: Thing[] } & Omit<RowProps, 'thing' | 'isOpened'>) {
   const isWide = useWide();
   if (!dense || !isWide) {
     return (
@@ -250,6 +269,7 @@ export function ThingList({ things, dense, showPath = true, onChoose, open }: { 
             key={thing.code}
             thing={thing}
             showPath={showPath}
+            showNumbers={showNumbers}
             onChoose={onChoose}
             open={open ?? dense?.open}
             isOpened={dense?.opened === thing.code}
@@ -491,6 +511,7 @@ export function CodeEntry({ label, button = 'Find', onCode }: CodeEntryProps) {
         autocomplete="off"
         spellcheck={false}
         enterkeyhint="search"
+        onFocus={(event) => reveal(event.currentTarget)}
         onInput={(event) => (picker?.onText ?? setOwn)(event.currentTarget.value)}
       />
       <button type="submit">{button}</button>

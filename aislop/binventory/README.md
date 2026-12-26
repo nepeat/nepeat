@@ -22,6 +22,8 @@ inside another place: house, basement, rack, shelf U20, plastic tote.
 A recorded place means "last seen here". Counting a bin compares what is
 recorded with what is really in it. Something found there is moved there.
 Something missing becomes unverified, and lost after a second miss.
+Serial numbers and asset tags are shown in full while counting, so that things with the
+same name can be told apart.
 
 ## Moving a place by dragging it
 

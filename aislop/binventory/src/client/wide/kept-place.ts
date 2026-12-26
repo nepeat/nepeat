@@ -13,7 +13,7 @@ export function floorOfPage(): number {
 /** Scrolls to this part if it is cut off, or behind the tabs or the buttons that stay at the bottom. */
 export function reveal(part: Element) {
   const { top, bottom } = part.getBoundingClientRect();
-  const buttons = document.querySelector('main .sticky')?.getBoundingClientRect();
+  const buttons = part.closest('main')?.querySelector('.sticky')?.getBoundingClientRect();
   const floor = Math.min(floorOfPage(), buttons?.top ?? Infinity);
   if (top < 0 || bottom > floor) part.scrollIntoView({ block: 'center' });
 }

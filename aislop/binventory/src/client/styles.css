@@ -454,6 +454,15 @@ ol.path {
   margin-top: 0.3rem;
 }
 
+.number {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.number b {
+  color: var(--ink);
+}
+
 .kind {
   display: flex;
   flex-wrap: wrap;
@@ -1587,7 +1596,7 @@ summary {
   border-bottom: 1px solid var(--line);
 }
 
-.changes b,
+.changes > li > b,
 .changes > li > span {
   display: block;
 }

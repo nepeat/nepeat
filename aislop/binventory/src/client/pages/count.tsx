@@ -8,7 +8,7 @@ import { ago, describeType } from '../format.js';
 import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { navigate } from '../router.js';
-import { Badges, Notice, Path, Problem, Section, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
+import { Badges, Notice, Numbers, Path, Problem, Section, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 
 const waited = (place: Thing) => (place.lastCountedAt ? `Counted ${ago(place.lastCountedAt)}` : 'Never counted');
 
@@ -64,6 +64,14 @@ export function CountQueuePage() {
   );
 }
 
+const Marks = ({ thing }: { thing: Thing | undefined }) =>
+  thing ? (
+    <div class="row-meta">
+      <Tag code={thing.code} />
+      <Numbers thing={thing} />
+    </div>
+  ) : null;
+
 interface Progress {
   startedAt: number;
   seen: string[];
@@ -82,7 +90,7 @@ export function CountPage({ code }: { code: string }) {
   const place = data?.thing;
   useTitle(place ? `Count ${place.name}` : 'Count');
   if (!data || !place) return <main>{loadError && <Problem text={loadError} />}</main>;
-  if (result) return <Finished place={place} result={result} />;
+  if (result) return <Finished place={place} result={result} listed={data.contents} />;
   if (holderProblem(place)) {
     return (
       <main>
@@ -153,6 +161,7 @@ export function CountPage({ code }: { code: string }) {
               {found.map((thing) => (
                 <li key={thing.code}>
                   <b>{thing.name}</b>
+                  <Marks thing={thing} />
                   <span>Recorded in:</span>
                   <Whereabouts thing={thing} />
                 </li>
@@ -166,6 +175,7 @@ export function CountPage({ code }: { code: string }) {
               {missed.map((thing) => (
                 <li key={thing.code}>
                   <b>{thing.name}</b>
+                  <Marks thing={thing} />
                   <span>
                     {nextSighting(thing.sighting) === 'lost'
                       ? 'Missed twice, will be marked lost'
@@ -215,6 +225,7 @@ export function CountPage({ code }: { code: string }) {
                   {thing.parent !== code && <Whereabouts thing={thing} />}
                   <span class="row-meta">
                     <Tag code={thing.code} />
+                    <Numbers thing={thing} />
                     <Badges thing={thing} />
                   </span>
                 </span>
@@ -238,7 +249,7 @@ export function CountPage({ code }: { code: string }) {
       {others.length > 0 && (
         <details>
           <summary>In use, lost or not expected ({others.length})</summary>
-          <ThingList things={others} showPath={false} onChoose={add} />
+          <ThingList things={others} showPath={false} showNumbers onChoose={add} />
         </details>
       )}
       <div class="buttons sticky">
@@ -250,7 +261,7 @@ export function CountPage({ code }: { code: string }) {
   );
 }
 
-function Finished({ place, result }: { place: Thing; result: CountResult }) {
+function Finished({ place, result, listed }: { place: Thing; result: CountResult; listed: Thing[] }) {
   const { data } = useLive(api.overview, []);
   const next = data && countQueue(data.places).find((other) => other.code !== place.code);
   return (
@@ -261,10 +272,11 @@ function Finished({ place, result }: { place: Thing; result: CountResult }) {
       </Notice>
       {result.missed.length > 0 && (
         <ul class="changes">
-          {result.missed.map((thing) => (
-            <li key={thing.code}>
-              <a href={`/${thing.code}`}>{thing.name}</a>
-              <span>Now {thing.sighting}</span>
+          {result.missed.map(({ code, name, sighting }) => (
+            <li key={code}>
+              <a href={`/${code}`}>{name}</a>
+              <Marks thing={listed.find((thing) => thing.code === code)} />
+              <span>Now {sighting}</span>
             </li>
           ))}
         </ul>
