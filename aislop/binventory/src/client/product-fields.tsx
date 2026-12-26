@@ -1,4 +1,5 @@
 import { useMemo } from 'preact/hooks';
+import type { ProductChoice } from '../shared/inputs.js';
 import { describeProduct, findProducts, otherNumbers } from '../shared/products.js';
 import type { CountedProduct, Product } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
@@ -92,6 +93,22 @@ const PartNumbers = ({ draft, onChange }: FieldsProps) => (
 
 type Draft = NewProduct & { product: Product | null; name?: string };
 
+/** The type that the form names or describes. A new one without a name takes the best that is known about it. */
+export function typeOf({ product, typeName, vendor, model, partNumbers, name = '' }: Draft) {
+  if (product) return product;
+  const numbers = linesOf(partNumbers);
+  if (![typeName, vendor, model].some((text) => text.trim()) && numbers.length === 0) return null;
+  const named = [typeName, name, model, ...numbers, vendor].map((text) => text.trim()).find(Boolean)!;
+  return { vendor: vendor.trim(), name: named, model, partNumbers: numbers };
+}
+
+/** That type, as it is saved together with the thing. */
+export function typeToSave(draft: Draft): ProductChoice | null {
+  const type = typeOf(draft);
+  if (!type) return null;
+  return 'id' in type ? { id: type.id, partNumbers: linesOf(draft.partNumbers) } : { ...type, another: true };
+}
+
 /** Leaves out what was typed only to find the type, such as the first half of its part number. */
 const withoutStartsOf = ({ model, partNumbers }: Product, typed: string) =>
   linesOf(typed)
@@ -105,12 +122,7 @@ export function ProductFields({ draft, onChange }: { draft: Draft; onChange: (ch
   const { data: products = NONE } = useLoad(api.products, []);
   const { product, name } = draft;
   const known = product && !products.some(({ id }) => id === product.id) ? [product, ...products] : products;
-  const choose = (chosen: Product) =>
-    onChange({
-      product: chosen,
-      partNumbers: withoutStartsOf(chosen, draft.partNumbers),
-      ...(name === '' && { name: chosen.name }),
-    });
+  const choose = (chosen: Product) => onChange({ product: chosen, partNumbers: withoutStartsOf(chosen, draft.partNumbers) });
   return (
     <fieldset class="product">
       <legend>Type</legend>

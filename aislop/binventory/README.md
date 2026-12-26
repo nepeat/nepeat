@@ -9,6 +9,9 @@ inside another place: house, basement, rack, shelf U20, plastic tote.
   receipts. Nothing goes into one until **Other things can go inside** is turned on
   for it, such as for a server with cards. It stays on while something is inside.
 - **Consumables** have a quantity, or just plenty, low or out.
+- **Names** are optional. Without one, an asset is called by the vendor and name of its
+  type, and everything else by its kind and code, such as `Bin BIN-014`. That is saved like
+  any other name, so it stays when the type is renamed. Emptying a name gives it again.
 - **Orders** are optional. A purchase order or a receipt lists what was bought.
   What is on it is not in the house until it is received.
 - Everything gets a permanent code, `BIN-014` or `ITM-0007`, that never says

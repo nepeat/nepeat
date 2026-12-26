@@ -414,7 +414,7 @@ it.each([390, 1400])('receives cards one after another and continues later, at %
   const { lines } = await order(bought.id);
   expect(lines[0]!.arrivals.map(({ serialNumber }) => serialNumber)).toEqual(['A-0001', PPID, '', 'B-0009']);
   const { thing, files, orders } = await app.running.detail(lines[0]!.arrivals[1]!.code);
-  expect(thing).toMatchObject({ name: 'Network card', parent: shelf.code, product: CARD });
+  expect(thing).toMatchObject({ name: 'Example Network card', parent: shelf.code, product: CARD });
   expect(files).toHaveLength(1);
   expect(orders).toHaveLength(1);
 

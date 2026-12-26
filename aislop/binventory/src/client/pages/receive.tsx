@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { holderProblem } from '../../shared/move.js';
+import { defaultName, MAX_NAME } from '../../shared/names.js';
 import type { Order, OrderLine } from '../../shared/orders.js';
 import type { Product, Thing } from '../../shared/types.js';
 import { isUnitNumberOf, plainNumber } from '../../shared/units.js';
 import { api } from '../api.js';
+import { useDefaultName } from '../default-name.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { useAction, useDraft, useLive } from '../hooks.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal } from '../label-photos.js';
 import { addLine, linesOf, removeLine } from '../lines.js';
-import { ProductFields } from '../product-fields.js';
+import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { RETURNED } from '../returns.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
 import { Arrived, Choice, Field, Notice, PickerEntry, Problem, Section, Stepper, Tag, ThingRow, useTitle, Whereabouts } from '../ui.js';
-
-const MAX_NAME = 200;
 
 interface PageProps {
   id: number;
@@ -46,7 +46,9 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
     setFinishing(false);
   };
   const destination = into?.code === place ? into : null;
-  const shared = { order, line, into: destination, name: name ?? title.slice(0, MAX_NAME), onName: setName, onDone: finish };
+  // With a type, what it is called without a name says more than the text on the receipt.
+  const known = line.product ? '' : line.description.slice(0, MAX_NAME);
+  const shared = { order, line, into: destination, name: name ?? known, onName: setName, onDone: finish };
   return (
     <main>
       <p class="eyebrow">Receiving</p>
@@ -195,6 +197,7 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps) {
   const field = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const { busy, error, run } = useAction();
+  const { unnamed } = useDefaultName('asset', typeOf({ ...draft, name }));
   const change = (next: Partial<UnitDraft>) => setDraft((before) => ({ ...before, ...next }));
   const label = useLabelPhotos({
     fields: line.product ? UNIT_FIELDS : [...UNIT_FIELDS, ...TYPE_FIELDS],
@@ -230,7 +233,6 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps) {
   const receive = (serialNumber: string, isAnother = false) =>
     run(async () => {
       if (!into) throw new Error('Choose a place first.');
-      if (!name.trim()) throw new Error('Give it a name first.');
       const numbers = JSON.stringify([serialNumber, draft.identifiers]);
       if (!isAnother && checked.current !== numbers) {
         for (const number of [serialNumber, ...linesOf(draft.identifiers)]) {
@@ -239,16 +241,13 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps) {
         }
       }
       checked.current = numbers;
-      const { product, typeName, vendor, model } = draft;
-      const partNumbers = linesOf(draft.partNumbers);
-      const isNewType = [typeName, vendor, model].some((text) => text.trim()) || partNumbers.length > 0;
       const { code } = await api.receive(order.id, line.id, {
         as: 'asset',
         name,
         parent: into.code,
         serialNumber,
         identifiers: linesOf(draft.identifiers),
-        product: product ? { id: product.id, partNumbers } : isNewType ? { vendor, name: typeName.trim() || name, model, partNumbers, another: true } : null,
+        product: typeToSave({ ...draft, name }),
       }, requestId);
       await keepPhotos(code, label.photos);
       await onDone(code, serialNumber || 'No serial number');
@@ -298,7 +297,7 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps) {
         It has no serial number
       </button>
       <Field label="Name">
-        <input type="text" autocomplete="off" value={name} onInput={(event) => onName(event.currentTarget.value)} />
+        <input type="text" autocomplete="off" placeholder={unnamed} value={name} onInput={(event) => onName(event.currentTarget.value)} />
       </Field>
       <Field label="Other numbers of this unit" hint="One per line, such as a MAC address.">
         <textarea
@@ -320,11 +319,12 @@ function Supply({ order, line, into, name, onName, onDone }: StepProps) {
   const [requestId] = useDraft('supply request', crypto.randomUUID());
   const [target, setTarget] = useState<{ code: string; name: string } | undefined>(line.arrivals.find(({ type }) => type === 'consumable'));
   const { busy, error, run } = useAction();
+  const { unnamed } = useDefaultName('consumable', null);
   const quantity = Math.min(amount, open);
   const receive = (input: Parameters<typeof api.receive>[2], to: string) =>
     run(async () => {
       const { code } = await api.receive(order.id, line.id, input, requestId);
-      await onDone(code, `${quantity} added to ${to}`);
+      await onDone(code, `${quantity} added to ${to.trim() || defaultName({ type: 'consumable', code, product: null })}`);
     });
   return (
     <>
@@ -357,12 +357,12 @@ function Supply({ order, line, into, name, onName, onDone }: StepProps) {
           </Section>
           <Section title="Or start a new one">
             <Field label="Name">
-              <input type="text" autocomplete="off" value={name} onInput={(event) => onName(event.currentTarget.value)} />
+              <input type="text" autocomplete="off" placeholder={unnamed} value={name} onInput={(event) => onName(event.currentTarget.value)} />
             </Field>
             <button
               type="button"
               class="primary wide"
-              disabled={busy || !into || !name.trim()}
+              disabled={busy || !into}
               onClick={() => into && receive({ as: 'consumable', name, parent: into.code, quantity }, name)}
             >
               {into ? `Add ${quantity} to ${into.name}` : 'Choose a place first'}

@@ -86,9 +86,11 @@ it.each([390, 1400])('finds a type while an asset is added, and uses it with one
 
   expect(await chosen()).toBe('Example AP (EX-655-RW)');
   expect(await field('Part numbers').inputValue()).toBe('X-9');
-  expect(await field('Name').inputValue()).toBe('Example AP');
+  expect(await field('Name').inputValue()).toBe('');
+  expect(await field('Name').getAttribute('placeholder')).toBe('Example AP');
   await button('Add').click();
   await page.waitForURL(/ITM-0001/);
+  expect((await app.running.thing('ITM-0001')).name).toBe('Example AP');
   expect((await app.running.thing('ITM-0001')).product).toMatchObject({ id: known.id, partNumbers: ['EX-655-RW', 'Q1A38A', 'X-9'] });
   expect(await types()).toHaveLength(2);
   const facts = page.locator('.facts');
