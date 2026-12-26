@@ -199,8 +199,8 @@
             home.username = username;
           }
         ]
-        # The coder workspaces have no Tailscale to serve on.
-        ++ inputs.nixpkgs.lib.optional (username == "erin") ./module/orca-home.nix;
+        # The coder workspaces have no Tailscale, to serve on or to reach the wiki.
+        ++ inputs.nixpkgs.lib.optionals (username == "erin") [ ./module/orca-home.nix ./module/wiki.nix ];
       }
     );
 
@@ -248,6 +248,7 @@
           ./module/antigravity.nix
           ./module/pushover.nix
           ./module/openviking.nix
+          ./module/wiki.nix
           ./module/dsh
           inputs.nix-index-database.darwinModules.nix-index
           # `home-manager` module

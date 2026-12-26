@@ -50,6 +50,23 @@ and AppRole files are owner-readable and live outside the Nix store.
 Fireworks uses the KV v2 path `secret/infra/ai/fireworks`, field `key`.
 The existing `nixos-core` policy already permits reads under `infra/`.
 
+## The shared wiki
+
+[module/wiki.nix](module/wiki.nix) adds the [wiki](../argocd/sea1/wiki/README.md)
+as the MCP server `wiki` to Claude Code, Codex, OpenCode, OMP and Antigravity.
+DSH has it in its own module. Every agent starts `wiki-mcp <agent>`, which reads
+that agent's token from `secret/infra/wiki` with your Vault login. If an agent
+reports no token, run `bao login`.
+
+Hermes is not managed here. In `~/.hermes/config.yaml`:
+
+```yaml
+mcp_servers:
+  wiki:
+    command: wiki-mcp
+    args: [hermes]
+```
+
 ## DeepSeek Harness
 
 [module/dsh](module/dsh) is one configuration for the Mac, sea420-desktop and
