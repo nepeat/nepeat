@@ -213,7 +213,7 @@ describe('adding on the page of a place', () => {
   it.each(SIZES)('adds one thing after another and lists them, on %s', async (_, size) => {
     await open(`/${shelf.code}`, size);
     await add().click();
-    expect(await kinds().count()).toBe(5);
+    await expect.poll(() => kinds().count()).toBe(5);
     expect(await dialog().getByRole('radio', { name: 'Asset' }).isChecked()).toBe(true);
     await dialog().getByText('Stationary bin').click();
     await nameOf().fill('Top board');
