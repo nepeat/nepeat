@@ -216,7 +216,7 @@ it.each([390, 1400])('reads a PDF, asks about every value and saves only what wa
   await app.running.send('POST', '/api/products', CARD);
   await open('/orders/new', width);
   const file = { name: 'receipt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 invented') };
-  await page.locator('.label-photos input[type=file]').setInputFiles(file);
+  await page.locator('.label-photos input[type=file]:enabled').setInputFiles(file);
   await button('Yes, Seller example-surplus').waitFor();
   expect(claude.requests[0]!.body.model).toBe('claude-sonnet-5-6');
   expect(await field('Seller').inputValue()).toBe('');
@@ -264,7 +264,7 @@ it('keeps the file and the form when a receipt cannot be read', async () => {
   await open('/orders/new', 390);
   await field('Description').fill('Typed before');
   const picture = await photoOf('0ABCDE');
-  await page.locator('.label-photos input[type=file]').setInputFiles(picture);
+  await page.locator('.label-photos input[type=file]:enabled').setInputFiles(picture);
   await page.getByText('The AI service could not open this file.').waitFor();
   expect(problems.splice(0)).toEqual([expect.stringContaining('502')]);
   await button('Save the order').click();
