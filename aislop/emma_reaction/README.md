@@ -356,7 +356,7 @@ source /private/path/to/protect-account.env    # PROTECT_USER, PROTECT_PASS
 source ~/.config/live-emma-reaction/prod/.env  # cameras, recorder, webhook
 set +a
 export EMMA_DEPLOYMENT=prod
-export EMMA_DELIVERED=~/.local/state/live-emma-reaction/prod/delivered.jsonl
+export EMMA_DELIVERED=~/.local/state/live-emma-reaction-prod/delivered.jsonl
 range="--from 2026-11-26T19:10:00-08:00 --to 2026-11-27T08:00:00-08:00"
 nice emma-tool backfill $range                   # dry run: the events, and counts per day and camera
 nice emma-tool backfill $range --gap 180         # thinned out: per camera, one event in 3 hours

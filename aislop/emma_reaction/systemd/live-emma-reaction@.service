@@ -8,9 +8,9 @@ StartLimitIntervalSec=0
 WorkingDirectory=%h/.config/live-emma-reaction/%i
 ExecStart=%h/.local/share/live-emma-reaction/%i/package/bin/live-emma-reaction
 Environment=EMMA_DEPLOYMENT=%i
-StateDirectory=live-emma-reaction/%i
+StateDirectory=live-emma-reaction-%i
 StateDirectoryMode=0700
-Environment=EMMA_DELIVERED=%S/live-emma-reaction/%i/delivered.jsonl
+Environment=EMMA_DELIVERED=%S/live-emma-reaction-%i/delivered.jsonl
 RuntimeDirectory=live-emma-reaction-%i
 RuntimeDirectoryMode=0700
 Environment=TMPDIR=%t/live-emma-reaction-%i
