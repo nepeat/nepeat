@@ -1121,6 +1121,98 @@ html:has(.dialog[open]) {
   font-weight: 700;
 }
 
+/* A picture over the page, on dark in both themes. The fingers move the picture and never the page. */
+
+.viewer {
+  --ground: #111516;
+  --surface: #1b2123;
+  --ink: #edf1f1;
+  --quiet: #a0adb0;
+  --fill: #283033;
+  --warn: #f5bd5c;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
+  border-radius: 0;
+  background: rgb(13 16 17 / 0.94);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.viewer[open] {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto auto;
+}
+
+.viewer > .section-head {
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 0 0.75rem;
+}
+
+.viewer h2 {
+  overflow: hidden;
+  font-size: 1.05rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer > .section-head small {
+  flex: none;
+}
+
+.viewer > button {
+  width: 2.9rem;
+  margin: 0.4rem 0.4rem 0.4rem 0;
+  padding: 0;
+}
+
+.viewer-stage {
+  display: grid;
+  grid-area: 2 / 1 / auto / -1;
+  grid-template: 100% / 100%;
+  place-items: center;
+  overflow: hidden;
+  user-select: none;
+}
+
+.viewer-stage img {
+  grid-area: 1 / 1;
+  max-width: 100%;
+  max-height: 100%;
+  cursor: zoom-in;
+}
+
+.viewer-stage .notice {
+  margin: 0 3.75rem;
+}
+
+.viewer-zoomed img {
+  cursor: grab;
+}
+
+.viewer-zoomed:active img {
+  cursor: grabbing;
+}
+
+.viewer > .viewer-turn {
+  grid-area: 2 / 1 / auto / -1;
+  place-self: center end;
+  opacity: 0.85;
+}
+
+.viewer > .viewer-back {
+  place-self: center start;
+  margin-left: 0.4rem;
+}
+
+.viewer-back .icon {
+  rotate: 180deg;
+}
+
 summary {
   padding: 0.7rem 0;
   font-weight: 600;

@@ -12,6 +12,7 @@ import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '.
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { shrinkPhoto } from '../photos.js';
+import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
 import { ScriptOffer } from '../script-offer.js';
 import { AddDialog } from './edit.js';
@@ -251,25 +252,11 @@ function Files({ code, files, busy, act }: FilesProps) {
   };
   return (
     <Section title="Photos and receipts">
-      {files.length > 0 && (
-        <ul class="files">
-          {files.map((file) => (
-            <li key={file.id}>
-              <a href={`/files/${file.id}`} target="_blank" rel="noreferrer">
-                {file.contentType.startsWith('image/') ? (
-                  <img src={`/files/${file.id}`} alt={file.name} loading="lazy" />
-                ) : (
-                  <span class="document">PDF</span>
-                )}
-                <small>{file.kind === 'receipt' ? 'Receipt' : 'Photo'}</small>
-              </a>
-              <button type="button" class="link" disabled={busy} onClick={() => detach(file)}>
-                Delete
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <FileList
+        files={files.map((file) => ({ ...file, address: `/files/${file.id}`, caption: file.kind === 'receipt' ? 'Receipt' : 'Photo' }))}
+        busy={busy}
+        onDelete={detach}
+      />
       <div class="buttons">
         <label class="button">
           Add a photo

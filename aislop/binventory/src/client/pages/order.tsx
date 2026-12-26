@@ -7,6 +7,7 @@ import { ThingPicker } from '../finder.js';
 import { formatDate } from '../format.js';
 import { useAction, useLive } from '../hooks.js';
 import { prepareReceipt } from '../receipt-reader.js';
+import { FileList } from '../pictures.js';
 import { navigate } from '../router.js';
 import { Arrived, Facts, Notice, Problem, Section, Tag, useTitle } from '../ui.js';
 import { WrongTotal } from './order-form.js';
@@ -163,31 +164,11 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
 function Files({ order, busy, act }: { order: Order; busy: boolean; act: Act }) {
   return (
     <Section title="Files">
-      {order.files.length > 0 && (
-        <ul class="files">
-          {order.files.map(({ id, name, contentType }) => (
-            <li key={id}>
-              <a href={`/api/orders/${order.id}/files/${id}`} target="_blank" rel="noreferrer">
-                {contentType.startsWith('image/') ? (
-                  <img src={`/api/orders/${order.id}/files/${id}`} alt={name} loading="lazy" />
-                ) : (
-                  <span class="document">PDF</span>
-                )}
-                <small>{name}</small>
-              </a>
-              <button
-                type="button"
-                class="link"
-                disabled={busy}
-                aria-label={`Delete ${name}`}
-                onClick={() => confirm(`Delete ${name}?`) && void act(() => api.detachFromOrder(order.id, id))}
-              >
-                Delete
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <FileList
+        files={order.files.map((file) => ({ ...file, address: `/api/orders/${order.id}/files/${file.id}`, caption: file.name }))}
+        busy={busy}
+        onDelete={({ id, name }) => confirm(`Delete ${name}?`) && void act(() => api.detachFromOrder(order.id, id))}
+      />
       <div class="buttons">
         <label class="button">
           Add a file

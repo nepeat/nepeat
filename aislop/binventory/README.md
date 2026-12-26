@@ -44,6 +44,16 @@ first. Everything in it moves along.
 shows it before the server has answered. While something is dragged, the tree shows no
 newer data, so that nothing moves under the pointer.
 
+## Looking at a picture
+
+A picture on the page of a thing or an order opens over the page. Pinch, tap, click, turn the
+wheel or press the magnifier to zoom, and drag to move it. Arrows, a swipe and the arrow keys
+lead to the next picture. It closes with the button, Escape, Back, or a tap outside of it.
+
+A PDF opens in a new tab, and so does a picture that is clicked with Control or Command.
+`src/client/pictures.tsx` is the list of files and the viewer. The open picture has a history
+entry of its own, so Back leaves only the picture, and a reload shows it again.
+
 ## If a save loses its answer
 
 Try the same save again without starting over. Adding a thing, type or order,

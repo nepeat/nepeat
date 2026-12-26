@@ -15,6 +15,9 @@ export function navigate(address: string, { replace = false } = {}) {
   if (!replace) scrollTo(0, 0);
 }
 
+/** False for a click that asks the browser for a new tab or window. */
+export const isPlainClick = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey;
+
 export function useUrl(): URL {
   const [{ href }, setPlace] = useState({ href: location.href, visit });
   useEffect(() => {
@@ -25,8 +28,7 @@ export function useUrl(): URL {
     };
     const follow = (event: MouseEvent) => {
       const link = (event.target as Element).closest('a');
-      const plain = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey;
-      if (!link || !plain || link.target || link.origin !== location.origin) return;
+      if (!link || !isPlainClick(event) || link.target || link.origin !== location.origin) return;
       if (/^\/(files|auth|api)\//.test(link.pathname)) return;
       event.preventDefault();
       navigate(link.pathname + link.search);
