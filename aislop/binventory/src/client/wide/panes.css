@@ -3,6 +3,7 @@
  *
  * - A window that is nearly as wide as it is high, such as a closed folding phone: the bar has the colour of the page.
  * - From 40rem, unless it is short: two columns on the home page.
+ * - From 40rem, or 44rem if it is short: one line for each entry on a page that is one list.
  * - Short, or from 56rem: the tabs stand at the side.
  * - From 56rem: two panes. They meet in the middle of the screen, which is where a folding phone bends.
  */
@@ -394,35 +395,177 @@
   .panes:has(> .close) > main > :first-child {
     margin-right: 3rem;
   }
+}
 
-  /* Lists that have the screen to themselves */
+/*
+ * Pages that are one list. Every entry has one line with columns, and they stand in one column, so that they read from
+ * top to bottom. Next to an opened thing, and where a line does not fit, the entries are the ones of the closed phone.
+ */
 
-  .alone-list :is(.rows, .lists) {
+@media screen and (min-width: 40rem) and (width < 69rem) and (height > 30rem), screen and (min-width: 44rem) and (width < 69rem) {
+  .lines {
+    max-width: 56rem;
+  }
+
+  .lines :is(.row-title, .path, .history li > *) {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .lines .row-meta {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(5rem, max-content);
+    grid-auto-flow: column;
+    gap: 0.6rem;
+    margin: 0;
+    white-space: nowrap;
   }
 
-  .alone-list .home-parts .lists {
-    display: block;
+  .lines .row-meta > * {
+    justify-self: start;
   }
 
-  .alone-list .rows > li {
-    margin-top: -1px;
+  .lines .mobility {
+    min-width: 6rem;
+  }
+
+  /* Places. The columns are as wide in every branch, so they stand below each other at any depth. */
+
+  .lines .tree li {
     border-top: 1px solid var(--line);
   }
 
-  .alone-list .rows > li:nth-child(odd):not(:last-child) {
-    border-right: 1px solid var(--line);
+  .lines .tree > :first-child {
+    border-top: 0;
   }
 
-  .alone-list main > .history {
+  .lines .branch a {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 0.5rem 0 0;
+  }
+
+  .lines .branch .row-title {
+    flex: 1;
+  }
+
+  .lines .branch .row-meta {
+    flex: none;
+    grid-template-columns: minmax(5rem, max-content) 6rem 7.5rem;
+  }
+
+  .lines .branch small {
+    grid-column: 3;
+    justify-self: end;
+  }
+
+  /* Things */
+
+  .lines .rows {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 0 2rem;
+    grid-template-columns: [icon] max-content [name] minmax(0, 5fr) [where] minmax(0, 4fr) [code] fit-content(50%) [open] max-content;
   }
 
-  .alone-list .tree {
-    columns: 2;
-    column-gap: 2rem;
+  .lines .rows > li,
+  .lines .row:has(> .row-main) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .lines .rows > li > * {
+    grid-column: 1 / -1;
+  }
+
+  .lines .row {
+    row-gap: 0;
+    min-height: 2.75rem;
+    padding-block: 0.35rem;
+  }
+
+  .lines .row-main {
+    display: contents;
+  }
+
+  .lines .row .row-meta {
+    grid-column: code;
+  }
+
+  .lines .row small {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .lines .row > .icon:last-child {
+    grid-column: open;
+  }
+
+  .lines .row-problem {
+    grid-column: name / -1;
+  }
+
+  /* When the path does not fit, the outer places are left out and the closest one stays. */
+
+  .lines .row .path {
+    align-content: flex-end;
+    height: 1.45em;
+    margin: 0;
+  }
+
+  .lines .row .path li {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* History */
+
+  .lines .history {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) max-content max-content;
+  }
+
+  .lines .history li {
+    position: relative;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    gap: 1rem;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0;
+  }
+
+  .lines .history a {
+    position: static;
+    margin: 0;
+    padding: 0;
+    text-decoration: none;
+  }
+
+  .lines .history a::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+
+  .lines .history small {
+    display: grid;
+    grid-column: span 2;
+    grid-template-columns: subgrid;
+  }
+}
+
+/* Only the symbol, as in a path, so that more of the name fits. */
+
+@media screen and (min-width: 40rem) and (width < 56rem) and (height > 30rem), screen and (min-width: 44rem) and (width < 56rem) {
+  .lines .row .mobility {
+    gap: 0;
+    min-width: 0;
+    font-size: 0;
   }
 }

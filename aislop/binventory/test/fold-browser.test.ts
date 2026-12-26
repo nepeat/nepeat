@@ -111,6 +111,45 @@ describe('each pose', () => {
     }
   });
 
+  it.each([
+    ['the places', '/places', '.tree .branch', '.tag'],
+    ['the history', '/history', '.history li', 'time'],
+    ['a list', '/list/low', '.rows > li', '.tag'],
+    ['the search results', '/?q=Jar', '.rows > li', '.tag'],
+    ['what to count next', '/count', 'section .rows > li', '.tag'],
+  ])('shows %s in one column, with one line for each entry when it is open', async (_, path, entry, column) => {
+    let parent = (await app.running.add({ type: 'location', name: 'A room with a name that is much too long for one line of any phone' })).code;
+    for (const name of ['Rack', 'Drawer', 'Case', 'Pouch with a name that is much too long for one line, even at the top level']) {
+      parent = (await app.running.add({ type: 'bin', name, parent })).code;
+      await app.running.add({ type: 'consumable', name: `Jar from the ${name}`, level: 'low', parent });
+    }
+    await open(path);
+    await page.locator(entry).nth(3).waitFor();
+    const folded = page.locator('.fold[aria-expanded=false]');
+    while ((await folded.count()) > 0) await folded.first().click();
+    const boxes = (selector: string) =>
+      page.locator(selector).evaluateAll((parts) => parts.map((part) => {
+        const { left, top, bottom, height } = part.getBoundingClientRect();
+        return { left, top, bottom, height };
+      }));
+    await fold(async () => {
+      const entries = await boxes(entry);
+      expect(entries.slice(1).filter(({ top }, index) => top < entries[index]!.bottom - 1)).toEqual([]);
+      if (page.viewportSize()!.width < OPEN.width) return;
+      expect(entries.filter(({ height }) => height < 44 || height > 48)).toEqual([]);
+      expect(new Set((await boxes(`${entry} ${column}`)).map(({ left }) => Math.round(left))).size).toBe(1);
+    });
+  });
+
+  it('opens an entry of the history with a tap anywhere on its line when it is open', async () => {
+    for (const size of [OPEN, OPEN_ON_ITS_SIDE]) {
+      await open('/history', size);
+      await page.locator('.history time').first().click();
+      await page.waitForURL(`**/${items.at(-1)!.code}?list=history`);
+      await page.close();
+    }
+  });
+
   it('puts the mark of the chosen row next to its text in every list, and not on it', async () => {
     const [jar] = items as [Thing];
     const lists = [`/${jar.code}?list=history`, `/${jar.code}?list=low`, `/${app.bin.code}`, `/count/${app.bin.code}`];

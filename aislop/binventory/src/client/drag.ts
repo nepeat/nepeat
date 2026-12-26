@@ -47,14 +47,12 @@ function spotAt(tree: HTMLElement, { x, y }: Point): Spot {
   return row?.dataset['place'];
 }
 
-/** In front of a place that is further in, its line still counts. The tree can have two columns. */
-function rowBeside(tree: HTMLElement, { x, y }: Point): HTMLElement | undefined {
-  const isOnLine = (row: HTMLElement) => {
-    const { top, right, bottom } = row.getBoundingClientRect();
-    return top <= y && y < bottom && x <= right;
-  };
-  const rows = [...tree.querySelectorAll<HTMLElement>('.branch')].filter(isOnLine);
-  return rows.sort((a, b) => a.getBoundingClientRect().right - b.getBoundingClientRect().right)[0];
+/** In front of a place that is further in, its line still counts. */
+function rowBeside(tree: HTMLElement, { y }: Point): HTMLElement | undefined {
+  return [...tree.querySelectorAll<HTMLElement>('.branch')].find((row) => {
+    const { top, bottom } = row.getBoundingClientRect();
+    return top <= y && y < bottom;
+  });
 }
 
 function scrollNearEdge(tree: HTMLElement, { x, y }: Point, time: number) {

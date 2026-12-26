@@ -1234,6 +1234,10 @@ summary {
   font-weight: 600;
 }
 
+.history b {
+  font-weight: inherit;
+}
+
 .tree ul {
   margin-left: 1.35rem;
   border-left: 2px solid var(--line);

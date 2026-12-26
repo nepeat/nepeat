@@ -17,7 +17,7 @@ export function CountQueuePage() {
   const { data, error } = useLive(api.overview, []);
   const [next, ...rest] = data ? countQueue(data.places) : [];
   return (
-    <main>
+    <main class="lines">
       <h1>Count a bin</h1>
       <Problem text={error} />
       {next && (

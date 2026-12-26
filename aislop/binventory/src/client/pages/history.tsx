@@ -37,7 +37,7 @@ export function HistoryPage() {
   useTitle('History');
   const { events, more, error } = useHistory();
   return (
-    <main>
+    <main class="lines">
       <h1>History</h1>
       <Problem text={error} />
       <History events={events} open={(code) => `/${code}?list=history`} />
