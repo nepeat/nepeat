@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
+import { closeSockets } from '../src/server/sockets.js';
 import type { Database } from '../src/server/storage.js';
 import { CHANGES_PATH, PAGE_HEADER } from '../src/shared/changes.js';
 import { startApp, type TestApp } from './helpers.js';
@@ -103,6 +104,13 @@ describe('an open page', () => {
     expect(await tablet.closed).toBe(1008);
     expect(tablet.heard).toEqual([]);
   });
+});
+
+it('sends a page to another server when its own stops, also one that was just connecting', async () => {
+  const early = await openPage();
+  closeSockets(pod.sockets);
+  expect(await early.closed).toBe(1012);
+  expect(await (await openPage()).closed).toBe(1012);
 });
 
 it('is only for pages of the app, with a session', async () => {

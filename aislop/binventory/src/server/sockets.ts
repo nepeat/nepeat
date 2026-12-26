@@ -1,5 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
-import { WebSocketServer } from 'ws';
+import { WebSocketServer, type WebSocket } from 'ws';
 import { fail } from './context.js';
 
 const SECOND = 1000;
@@ -13,12 +13,14 @@ const SERVER_RESTARTS = 1012;
 
 export const createSocketServer = () => new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
-/** Lets the pages connect to another server right away. */
+/** Lets the pages connect to another server right away, also those that were still connecting to this one. */
 export function closeSockets(sockets: WebSocketServer): void {
-  for (const socket of sockets.clients) {
+  const close = (socket: WebSocket) => {
     socket.close(SERVER_RESTARTS);
     setTimeout(() => socket.terminate(), 2 * SECOND).unref();
-  }
+  };
+  sockets.clients.forEach(close);
+  sockets.on('connection', close);
 }
 
 /** A browser sends the login cookie with a WebSocket from any website, so only the app's own pages may open one. */

@@ -39,7 +39,11 @@ export async function startPod(running: TestApp, options: Partial<AppOptions> = 
     sockets,
     stop: async () => {
       closeSockets(sockets);
-      await new Promise((resolve) => server.close(resolve));
+      await new Promise((resolve) => {
+        server.close(resolve);
+        // Chrome keeps a spare connection, and the server would wait for it.
+        if ('closeAllConnections' in server) server.closeAllConnections();
+      });
     },
   };
 }
