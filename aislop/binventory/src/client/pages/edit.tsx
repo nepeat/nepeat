@@ -345,6 +345,8 @@ interface AddProps {
 }
 
 function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onAdded, children }: AddProps) {
+  const [requestId] = useKeptDraft('addRequest', crypto.randomUUID());
+  const checked = useRef<string>(undefined);
   const [place, setPlace] = useKeptDraft<Thing | undefined>('place', undefined);
   const [choosing, setChoosing] = useState(false);
   const target = isPlaceSettled ? parent : (place ?? parent);
@@ -396,8 +398,10 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
         submit="Add"
         isNew
         onSave={async (patch, photos, label, print) => {
-          if (!(await isMeantToBeAnother(patch))) return;
-          const created = await api.create({ ...patch, parent: target?.code ?? null });
+          const numbers = JSON.stringify([patch.serialNumber, patch.identifiers]);
+          if (checked.current !== numbers && !(await isMeantToBeAnother(patch))) return;
+          checked.current = numbers;
+          const created = await api.create({ ...patch, parent: target?.code ?? null }, requestId);
           if (print) void printNewLabel(created, print);
           rememberLabel(created.code, label);
           await keepPhotos(created.code, photos);

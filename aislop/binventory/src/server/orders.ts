@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import type { orderInput, Order, OrderLine, OrderSummary, receiveInput, ThingOrder } from '../shared/orders.js';
 import { lineAmounts } from '../shared/orders.js';
 import type { FileInfo } from '../shared/types.js';
-import { change, fail, type Actor } from './context.js';
+import { change, changeOnce, fail, type Actor } from './context.js';
 import { dropFile, sendFile, storeFile, type Upload } from './files.js';
 import { recordEvent } from './history.js';
 import { selectProducts } from './products.js';
@@ -139,8 +139,8 @@ const fieldsOf = (input: Input) =>
     input.totalMinor,
   ] as const;
 
-export const createOrder = ({ db, now }: Actor, input: Input): Promise<Order> =>
-  db.transaction(async (db) => {
+export async function createOrder(actor: Actor, input: Input): Promise<Order> {
+  const order = await changeOnce(actor, ['order', input], async ({ db, now }) => {
     const { id } = (await db.first<{ id: number }>(
       `INSERT INTO orders (seller, order_number, purchase_date, payment_date, billing_address, shipping_address,
                            currency, tax_minor, shipping_minor, total_minor, created_at)
@@ -149,8 +149,10 @@ export const createOrder = ({ db, now }: Actor, input: Input): Promise<Order> =>
       now,
     ))!;
     await saveParts(db, id, input);
-    return getOrder(db, id);
+    return id;
   });
+  return getOrder(actor.db, order);
+}
 
 export const updateOrder = (db: Database, id: number, input: Input): Promise<Order> =>
   db.transaction(async (db) => {
@@ -190,7 +192,7 @@ async function arrive({ db, now }: Actor<Queries>, line: OrderLine, thing: strin
 
 /** Turns expected items into real ones, and returns the code of the thing that they became or were added to. */
 export const receive = (actor: Actor, order: number, lineId: number, input: z.output<typeof receiveInput>): Promise<string> =>
-  change(actor, async (actor) => {
+  changeOnce(actor, ['receive', order, lineId, input], async (actor) => {
     const { db } = actor;
     const line = await requireLine(db, order, lineId);
     if (input.as === 'asset') {

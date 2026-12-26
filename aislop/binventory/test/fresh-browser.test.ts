@@ -78,6 +78,25 @@ const COUNTED = [true, false, true];
 /** Long enough for the page to load again, if it does. */
 const settled = () => page.waitForTimeout(400);
 
+it('resumes the same add after losing the response, even after leaving the draft', async () => {
+  await open('/new');
+  const add = page.locator('main').getByRole('button', { name: 'Add', exact: true });
+  await page.getByLabel('Name', { exact: true }).fill('Mixing bowl');
+  await page.route('**/api/things', async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  await add.click();
+  await page.getByText(/^No connection/).waitFor();
+  const [saved] = await app.running.search('Mixing bowl');
+  expect(saved).toBeDefined();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Find' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Add' }).click();
+  await add.click();
+  await page.waitForURL(`**/${saved!.code}`);
+  expect(await app.running.search('Mixing bowl')).toHaveLength(1);
+});
+
 describe.each(SIZES)('the open page of a bin, on %s', (_, size) => {
   it('shows a count that was made in another tab, without a touch', async () => {
     await open(`/${bin.code}`, size);

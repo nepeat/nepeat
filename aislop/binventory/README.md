@@ -39,6 +39,16 @@ first. Everything in it moves along.
 shows it before the server has answered. While something is dragged, the tree shows no
 newer data, so that nothing moves under the pointer.
 
+## If a save loses its answer
+
+Try the same save again without starting over. Adding a thing, type or order,
+receiving a delivery and changing stock each send an `Idempotency-Key`. The
+server records the key, a fingerprint of the request and the resulting ID or
+code in the same transaction as the change. A retry gets the same ID or code,
+even through another server. Changing the request after it went through gives a
+conflict instead. Starting a new form is a new request, even for identical items.
+Photos and printing are separate steps after a successful save.
+
 ## On a folding phone and other sizes
 
 Only the space decides, never the device. The widths are for the usual text size.

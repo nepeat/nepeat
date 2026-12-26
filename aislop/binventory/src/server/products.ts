@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import type { productInput, thingPatch } from '../shared/inputs.js';
 import type { CountedProduct } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
-import { fail } from './context.js';
+import { changeOnce, fail, type Actor } from './context.js';
 import type { Database, Queries, SqlValue } from './storage.js';
 
 type Input = z.output<typeof productInput>;
@@ -86,8 +86,10 @@ export async function chooseProduct(db: Queries, choice: Choice, now: number): P
   return id;
 }
 
-export const createProduct = (db: Database, input: Input, now: number): Promise<CountedProduct> =>
-  db.transaction(async (db) => getProduct(db, await chooseProduct(db, input, now)));
+export async function createProduct(actor: Actor, input: Input): Promise<CountedProduct> {
+  const id = await changeOnce(actor, ['product', input], ({ db, now }) => chooseProduct(db, input, now));
+  return getProduct(actor.db, id);
+}
 
 export const updateProduct = (db: Database, id: number, input: Input, now: number): Promise<CountedProduct> =>
   db.transaction(async (db) => {

@@ -9,7 +9,7 @@ import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
 import { offerOf } from '../finder.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
-import { useAction, useDraft, useLive } from '../hooks.js';
+import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { shrinkPhoto } from '../photos.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
@@ -22,6 +22,7 @@ type Act = (work: () => Promise<unknown>) => Promise<void>;
 export function ThingPage({ code, showInside = true }: { code: string; showInside?: boolean }) {
   const { data, error: loadError, reload } = useLive(() => api.detail(code), [code]);
   const { busy, error, run } = useAction();
+  const pick = useRepeatedSave('pick');
   const [isPrinting, setPrinting] = useState(false);
   const [isAdding, setAdding] = useDraft('adding', false);
   const [added, setAdded] = useState<Thing>();
@@ -88,7 +89,7 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
           Move
         </a>
         {!isGone(thing.state) && thing.type === 'asset' && thing.state !== 'in_use' && (
-          <button type="button" disabled={busy} onClick={() => act(() => api.pick(code, { inUse: true }))}>
+          <button type="button" disabled={busy} onClick={() => act(() => pick((key) => api.pick(code, { inUse: true }, key)))}>
             Mark in use
           </button>
         )}
@@ -147,12 +148,13 @@ const LEVEL_NAMES: Record<Level, string> = { plenty: 'Plenty', low: 'Low', out: 
 
 function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) {
   const [amount, setAmount] = useState(1);
+  const save = useRepeatedSave('stock');
   if (thing.quantity === null) {
     const order = (level: Level) => LEVELS.indexOf(level);
     const change = (level: Level) =>
-      act(() =>
-        order(level) < order(thing.level!) ? api.restock(thing.code, { level }) : api.pick(thing.code, { level }),
-      );
+      act(() => save((key) =>
+        order(level) < order(thing.level!) ? api.restock(thing.code, { level }, key) : api.pick(thing.code, { level }, key),
+      ));
     return (
       <Choice
         label="How much is left?"
@@ -165,10 +167,10 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
   return (
     <div class="stock">
       <Stepper label="amount" value={amount} onChange={setAmount} />
-      <button type="button" class="primary" disabled={busy || thing.quantity === 0} onClick={() => act(() => api.pick(thing.code, { take: amount }))}>
+      <button type="button" class="primary" disabled={busy || thing.quantity === 0} onClick={() => act(() => save((key) => api.pick(thing.code, { take: amount }, key)))}>
         Take {amount}
       </button>
-      <button type="button" disabled={busy} onClick={() => act(() => api.restock(thing.code, { add: amount }))}>
+      <button type="button" disabled={busy} onClick={() => act(() => save((key) => api.restock(thing.code, { add: amount }, key)))}>
         Add {amount}
       </button>
     </div>

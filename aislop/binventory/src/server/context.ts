@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { normalizeCode } from '../shared/codes.js';
 import type { ActiveSession } from './sessions.js';
 import type { Database, Queries } from './storage.js';
@@ -12,12 +13,51 @@ export interface Actor<Db extends Queries = Database> {
   db: Db;
   userId: number;
   now: number;
+  requestId?: string;
 }
 
 export const change = <T>(actor: Actor, work: (actor: Actor<Queries>) => Promise<T>): Promise<T> =>
   actor.db.transaction((db) => work({ ...actor, db }));
 
 export const fail = (status: ContentfulStatusCode, message: string) => new HTTPException(status, { message });
+
+export function actorFor(c: Context<AppEnv>, db: Database): Actor {
+  const requestId = c.req.header('idempotency-key');
+  if (requestId !== undefined && !z.uuid().safeParse(requestId).success) throw fail(400, 'Invalid request ID');
+  return { db, userId: c.get('session').userId, now: Date.now(), ...(requestId && { requestId }) };
+}
+
+export const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+export function changeOnce<T extends string | number | void>(
+  actor: Actor,
+  operation: readonly unknown[],
+  work: (actor: Actor<Queries>) => Promise<T>,
+): Promise<T> {
+  return change(actor, async (current) => {
+    const { db, userId, requestId } = current;
+    if (!requestId) return work(current);
+    const key = fingerprint(operation);
+    const saved = await db.first<{ fingerprint: string; result: string }>(
+      'SELECT fingerprint, result FROM saved_requests WHERE actor = ? AND request_id = ?',
+      userId,
+      requestId,
+    );
+    if (saved) {
+      if (saved.fingerprint !== key) throw fail(409, 'The previous version was saved. Check it before saving anything else.');
+      return JSON.parse(saved.result) as T;
+    }
+    const result = await work(current);
+    await db.run(
+      'INSERT INTO saved_requests (actor, request_id, fingerprint, result) VALUES (?, ?, ?, ?)',
+      userId,
+      requestId,
+      key,
+      JSON.stringify(result ?? null),
+    );
+    return result;
+  });
+}
 
 export function codeParam(c: Context): string {
   const code = normalizeCode(c.req.param('code') ?? '');

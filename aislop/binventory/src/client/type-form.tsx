@@ -24,7 +24,7 @@ function apply(draft: NewProduct, { field, value }: Proposal, isWanted: boolean)
 interface FormProps {
   initial: NewProduct;
   submit: string;
-  onSave: (input: ProductInput) => Promise<unknown>;
+  onSave: (input: ProductInput, requestId: string) => Promise<unknown>;
   /** Uses a type that is there already instead. Without it, none are shown. */
   onUse?: (product: Product) => void;
   /** What the button for that says. */
@@ -36,6 +36,7 @@ interface FormProps {
 /** The form of a type, for its page and for a dialog on top of another form. */
 export function TypeForm({ initial, submit, onSave, onUse, action, children }: FormProps) {
   const [draft, setDraft] = useDraft('new type', initial);
+  const [requestId] = useDraft('type request', crypto.randomUUID());
   const { busy, error, run } = useAction();
   const { data: products = NONE } = useLoad(async () => (onUse ? api.products() : NONE), []);
   const label = useLabelPhotos({
@@ -52,7 +53,7 @@ export function TypeForm({ initial, submit, onSave, onUse, action, children }: F
       onSubmit={(event) => {
         event.preventDefault();
         const { typeName: name, vendor, model, partNumbers } = draft;
-        void run(() => onSave({ name, vendor, model, partNumbers: linesOf(partNumbers), another: true }));
+        void run(() => onSave({ name, vendor, model, partNumbers: linesOf(partNumbers), another: true }, requestId));
       }}
     >
       {label.panel}
@@ -91,7 +92,7 @@ export function NewTypeDialog({ initial, onChosen, onClose }: DialogProps) {
           close();
         };
         return (
-          <TypeForm initial={initial} submit="Add the type" onSave={async (input) => choose(await api.addProduct(input))} onUse={choose}>
+          <TypeForm initial={initial} submit="Add the type" onSave={async (input, key) => choose(await api.addProduct(input, key))} onUse={choose}>
             <button type="button" onClick={close}>
               Cancel
             </button>

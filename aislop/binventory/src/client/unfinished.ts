@@ -6,7 +6,7 @@ type Values = Map<string, unknown>;
 
 const KEY = 'unfinished';
 /** What a reload can keep. A photo cannot be written down. */
-const TYPED = ['thing', 'portable', 'place'] as const;
+const TYPED = ['thing', 'portable', 'place', 'addRequest'] as const;
 
 /**
  * The form for a new thing that was left without saving. It is kept until it is saved or the page is loaded again,
