@@ -30,8 +30,7 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
   const [chosen, setChosen] = useDraft<OrderLine['arrivals'][number]['type'] | undefined>('type', undefined);
   const [name, setName] = useDraft<string | undefined>('name', undefined);
   const [done, setDone] = useState<{ code: string; note: string }[]>([]);
-  /** A new form begins after each unit that is received here, and not when another device receives one. */
-  const [round, setRound] = useState(0);
+  const [finishing, setFinishing] = useState(false);
   const line = order?.lines.find((line) => line.id === lineId);
   const title = line?.product?.name ?? line?.description ?? 'Receive';
   useTitle(`Receive ${title}`);
@@ -41,9 +40,10 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
 
   const type = chosen ?? line.arrivals[0]?.type ?? 'asset';
   const finish = async (code: string, note: string) => {
-    setDone((before) => [{ code, note }, ...before.filter((each) => each.code !== code)]);
+    setFinishing(true);
     await reload();
-    setRound((before) => before + 1);
+    setDone((before) => [{ code, note }, ...before.filter((each) => each.code !== code)]);
+    setFinishing(false);
   };
   const shared = { order, line, into: into ?? null, name: name ?? title.slice(0, MAX_NAME), onName: setName, onDone: finish };
   return (
@@ -54,7 +54,11 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
         <Arrived received={line.received} quantity={line.quantity} />
         <a href={`/orders/${id}`}>Back to the order</a>
       </p>
-      {line.received >= line.quantity ? (
+      {finishing ? (
+        <p role="status">Updating the order…</p>
+      ) : error ? (
+        <Problem text={error} />
+      ) : line.received >= line.quantity ? (
         <Notice tone="good">Everything on this line has arrived.</Notice>
       ) : (
         <>
@@ -72,9 +76,9 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
           <Where id={id} lineId={lineId} into={into ?? null} />
           <Problem text={placeError} />
           {type === 'consumable' ? (
-            <Supply key={round} {...shared} />
+            <Supply {...shared} />
           ) : (
-            into && <Unit key={round} {...shared} into={into} />
+            into && <Unit {...shared} into={into} />
           )}
         </>
       )}
