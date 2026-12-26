@@ -104,6 +104,14 @@ dl {
   outline-offset: 2px;
 }
 
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .icon {
   flex: none;
   width: 1.4rem;
@@ -455,6 +463,14 @@ ol.path {
 
 .kind small {
   flex-basis: 100%;
+}
+
+.description,
+.empty,
+.next-count,
+.lists a,
+.history li {
+  overflow-wrap: anywhere;
 }
 
 .description {

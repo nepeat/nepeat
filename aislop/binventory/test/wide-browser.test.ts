@@ -118,6 +118,22 @@ describe('the wide layout', () => {
 });
 
 describe('a scanner that types, on a wide screen', () => {
+  it('lists partial and short codes on Enter, even with a single match', async () => {
+    await open('/places');
+    const search = page.getByRole('searchbox');
+    for (const text of ['bin-2', 'b2', '002']) {
+      const before = address();
+      await search.fill(text);
+      await search.press('Enter');
+      await expect.poll(address).not.toBe(before);
+      expect(address()).toBe(`/?q=${text}`);
+      await row(bin).waitFor();
+    }
+    await search.fill(bin.code);
+    await search.press('Enter');
+    await page.waitForURL(`**/${bin.code}`);
+  });
+
   it('opens what was scanned from every list', async () => {
     const [flour] = items as [Thing, Thing, Thing];
     for (const path of ['/', '/places', '/list/low', '/history', '/?q=rice', `/${bin.code}`]) {

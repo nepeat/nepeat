@@ -29,7 +29,8 @@ export function settle(
   { scanned, prefer, host }: Circumstances = {},
 ): Thing | null {
   const named = namedInFull(text, things, host);
-  const only = (prefer && named.find(prefer)) ?? (named.length === 1 ? named[0]! : null);
+  const candidates = prefer && named.length > 1 ? named.filter(prefer) : named;
+  const only = candidates.length === 1 ? candidates[0]! : null;
   if (!only || scanned || only.code === completeCode(text, host)) return only;
   const part = parsePartialCode(text);
   return part && things.some((thing) => thing !== only && isPartOfCode(part, thing.code)) ? null : only;

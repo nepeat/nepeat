@@ -7,6 +7,8 @@ export interface SimulatedPrinter {
   isPluggedIn: boolean;
   /** Does what the real one may do while its own menu is running. */
   ignoresJobs: boolean;
+  shortWrite: boolean;
+  failNextRead: boolean;
   isSilent: boolean;
   /** How many dots it feeds at most to look for a gap. */
   feedLimit: number;
@@ -27,6 +29,8 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
     printsFor: 600,
     isPluggedIn: true,
     ignoresJobs: false,
+    shortWrite: false,
+    failNextRead: false,
     isSilent: false,
     feedLimit: 2030,
     takesFeedLimit: true,
@@ -124,6 +128,7 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
     async transferOut(_: number, data: Uint8Array) {
       if (!printer.isPluggedIn || !device.opened) throw lost();
       const text = Array.from(data, (byte) => String.fromCharCode(byte)).join('');
+      if (printer.shortWrite && text.endsWith(PRINT)) return { status: 'ok', bytesWritten: data.length - 1 };
       printer.sent.push(text);
       if (text === '\x1b!?') {
         say(String.fromCharCode(printer.fault | (isPrinting ? 0x20 : 0)));
@@ -140,6 +145,10 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
       return { status: 'ok', bytesWritten: data.length };
     },
     async transferIn() {
+      if (printer.failNextRead) {
+        printer.failNextRead = false;
+        throw lost();
+      }
       while (answers.length === 0) {
         await new Promise<void>((resolve) => (onAnswer = resolve));
         if (!device.opened || !printer.isPluggedIn) throw lost();

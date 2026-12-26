@@ -74,7 +74,6 @@ function followServer(tell: () => void) {
 }
 
 export function watchReturns() {
-  const otherTabs = new BroadcastChannel('binventory:saved');
   let waiting: ReturnType<typeof setTimeout> | undefined;
   let usedAt = Date.now();
 
@@ -83,7 +82,7 @@ export function watchReturns() {
     if (!isSeen()) return;
     waiting ??= setTimeout(() => {
       waiting = undefined;
-      dispatchEvent(new Event(RETURNED));
+      if (isSeen()) dispatchEvent(new Event(RETURNED));
     }, TOGETHER);
   };
   // A computer that shows the page all the time gets no other sign that someone is back from the shelf.
@@ -93,9 +92,13 @@ export function watchReturns() {
     if (wasAway) tell();
   };
 
-  addEventListener(SAVED, () => otherTabs.postMessage(null));
-  otherTabs.addEventListener('message', tell);
+  if (typeof BroadcastChannel !== 'undefined') {
+    const otherTabs = new BroadcastChannel(SAVED);
+    addEventListener(SAVED, () => otherTabs.postMessage(null));
+    otherTabs.addEventListener('message', tell);
+  }
   document.addEventListener('visibilitychange', tell);
+  addEventListener('online', tell);
   addEventListener('pageshow', (event) => event.persisted && tell());
   addEventListener('focus', tell);
   for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {

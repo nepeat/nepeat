@@ -50,6 +50,7 @@ export async function leaveAfter(work: () => Promise<void>): Promise<void> {
 
 /** The request may still have arrived, if only its answer was lost. */
 export class NoConnection extends Error {}
+export class NotFound extends Error {}
 
 async function call<T>(method: string, path: string, body?: BodyInit, contentType?: string): Promise<T> {
   let response: Response;
@@ -70,6 +71,7 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
   if (response.ok && method !== 'GET' && !path.startsWith('/api/print')) dispatchEvent(new Event(SAVED));
   if (response.status === 204) return undefined as T;
   const json = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (response.status === 404 && json?.error) throw new NotFound(json.error);
   if (!response.ok || !json) throw new Error(json?.error ?? 'The server did not answer as expected.');
   return json;
 }

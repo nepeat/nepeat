@@ -1,4 +1,5 @@
 import { encodeLabel, layOut, SMALLEST_MODULE_MM } from '../../shared/label.js';
+import { settle } from '../../shared/match.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
@@ -52,13 +53,15 @@ function Label({ thing, publicUrl, width, height }: { thing: Thing; publicUrl: s
 
 export function LabelsPage({ codes }: { codes: string | null }) {
   useTitle('Labels');
-  const wanted = codes ? codes.split(',') : [];
+  const wanted = codes ? [...new Set(codes.split(','))] : [];
   const [settings, save] = useSaved('labels', DEFAULTS);
   const { data: session } = useLoad(api.session, []);
-  const { data: things, error } = useLive(
-    async () => (await Promise.all(wanted.map((code) => api.scan(code)))).flatMap((matches) => matches.slice(0, 1)),
-    [codes],
-  );
+  const { data, error } = useLive(async () => {
+    const labels = await Promise.all(wanted.map(async (code) => settle(code, await api.scan(code), { host: location.host })));
+    const things = labels.filter((thing) => thing !== null);
+    return { codes, things: things.length === wanted.length ? things : null };
+  }, [codes]);
+  const things = data?.codes === codes ? data.things : undefined;
   const { error: actionError, run } = useAction();
   const { width, height, paper } = settings;
   const usable = [width, height].every((side) => side >= SMALLEST && side <= LARGEST);
@@ -98,6 +101,7 @@ export function LabelsPage({ codes }: { codes: string | null }) {
           )}
         </div>
         <Problem text={error ?? actionError} />
+        {things === null && <Problem text="A label could not be matched. Clear the selection and choose the things to print." />}
 
         <LabelPrinter things={things ?? []} publicUrl={session?.publicUrl} />
 

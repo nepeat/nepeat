@@ -38,12 +38,14 @@ export function holdPlaces(): () => void {
   const parts = [...document.querySelectorAll('.pane'), ...(page ? [page] : [])];
   const held = parts.flatMap((part) => {
     const scroller = part === page ? scrollerOf(part) : part;
-    const element = scroller.scrollTop > 0 ? topmost(part) : undefined;
-    return element ? [{ scroller, element, top: element.getBoundingClientRect().top }] : [];
+    const { scrollTop } = scroller;
+    const element = scrollTop > 0 ? topmost(part) : undefined;
+    return element ? [{ scroller, scrollTop, element, top: element.getBoundingClientRect().top }] : [];
   });
   return () => {
-    for (const { scroller, element, top } of held) {
-      if (element.isConnected) scroller.scrollTop += element.getBoundingClientRect().top - top;
+    for (const { scroller, scrollTop, element, top } of held) {
+      if (!element.isConnected || scroller.scrollTop !== scrollTop) continue;
+      scroller.scrollTop += element.getBoundingClientRect().top - top;
     }
   };
 }

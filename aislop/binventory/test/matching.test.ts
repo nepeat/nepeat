@@ -210,6 +210,12 @@ describe('what goes straight through', () => {
     expect(await decide('012345678905', { scanned: true, prefer })).toBe('ITM-0002');
   });
 
+  it('asks when two things in the same count are both preferred for one barcode', async () => {
+    await put('ITM-0001', 'Blue spool', { barcode: 'SPOOL' });
+    await put('ITM-0002', 'Red spool', { barcode: 'SPOOL' });
+    expect(await decide('SPOOL', { scanned: true, prefer: () => true })).toBeNull();
+  });
+
   it('takes nothing for a code that does not exist', async () => {
     await put('BIN-014', 'Winter gear');
     expect(await decide('BIN-999')).toBeNull();

@@ -110,6 +110,17 @@ describe('pressing Enter', () => {
     expect(field().value).toBe('BIN-0');
   });
 
+  it.each(['leaving', 'pausing'])('does not act on a late lookup after %s the picker', async (action) => {
+    let reply!: (response: Response) => void;
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (reply = resolve)));
+    type('BIN-014');
+    await pressEnter();
+    render(action === 'leaving' ? null : <ThingPicker label="Code or name to move" paused onPick={onPick} />, document.body);
+    reply(Response.json([gear]));
+    await settled();
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
   it('goes straight through with a complete code', async () => {
     found = [gear];
     type('bin-014');
@@ -189,6 +200,17 @@ describe('an asset that nothing goes into', () => {
 });
 
 describe('the list', () => {
+  it('stops offering the previous matches while looking up new text', async () => {
+    found = [gear];
+    type('14');
+    await pressEnter();
+    expect(rows()[0]!.textContent).toContain(gear.name);
+    type('tent');
+    await settled();
+    expect(rows()).toHaveLength(0);
+    expect(status()).toBe('');
+  });
+
   it('is reached with the arrow keys', async () => {
     found = [gear, tent];
     type('14');
