@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.28.0",
+  "packageManager": "pnpm@10.34.10",
   "description": "Self-hosted home inventory where everything is a bin",
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/client && tsc --noEmit -p src/splash",
