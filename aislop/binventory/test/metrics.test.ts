@@ -48,7 +48,7 @@ it('reports the build, the database and the inventory by state', async () => {
 it('counts file store errors', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const failing = async () => Promise.reject(new Error('offline'));
-  const broken = app.open({ files: { put: failing, get: failing, delete: failing } });
+  const broken = app.open({ files: { put: failing, get: failing, delete: failing, list: failing } });
   const drill = await app.add({ name: 'Drill' });
   const { id } = (await (await app.upload(drill.code, 'image/jpeg', 'fake')).json()) as { id: string };
   expect((await app.request(`/files/${id}`, {}, broken)).status).toBe(500);

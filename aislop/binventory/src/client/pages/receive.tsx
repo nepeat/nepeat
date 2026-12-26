@@ -5,7 +5,7 @@ import type { Product, Thing } from '../../shared/types.js';
 import { isUnitNumberOf, plainNumber } from '../../shared/units.js';
 import { api } from '../api.js';
 import { isTouch, ThingPicker } from '../finder.js';
-import { useAction, useLoad } from '../hooks.js';
+import { useAction, useDraft, useLoad } from '../hooks.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal } from '../label-photos.js';
 import { addLine, linesOf, removeLine } from '../lines.js';
 import { ProductFields } from '../product-fields.js';
@@ -25,8 +25,8 @@ interface PageProps {
 export function ReceivePage({ id, lineId, place }: PageProps) {
   const { data: order, error, reload } = useLoad(() => api.order(id), [id]);
   const { data: into, error: placeError } = useLoad(async () => (place ? (await api.detail(place)).thing : null), [place]);
-  const [chosen, setChosen] = useState<OrderLine['arrivals'][number]['type']>();
-  const [name, setName] = useState<string>();
+  const [chosen, setChosen] = useDraft<OrderLine['arrivals'][number]['type'] | undefined>('type', undefined);
+  const [name, setName] = useDraft<string | undefined>('name', undefined);
   const [done, setDone] = useState<{ code: string; note: string }[]>([]);
   const line = order?.lines.find((line) => line.id === lineId);
   const title = line?.product?.name ?? line?.description ?? 'Receive';
@@ -168,7 +168,7 @@ function apply(draft: UnitDraft, { field, value, product }: Proposal, isWanted: 
 
 /** One asset. The next one starts with a new copy of this. */
 function Unit({ order, line, into, name, onName, onDone }: StepProps & { into: Thing }) {
-  const [draft, setDraft] = useState<UnitDraft>({ ...EMPTY, product: line.product });
+  const [draft, setDraft] = useDraft<UnitDraft>('unit', { ...EMPTY, product: line.product });
   const [taken, setTaken] = useState<Thing>();
   const [hint, setHint] = useState<string>();
   const field = useRef<HTMLInputElement>(null);
@@ -292,7 +292,7 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps & { into: T
 /** Adds to a consumable that is here, or starts a new one. */
 function Supply({ order, line, into, name, onName, onDone }: StepProps & { into: Thing | null }) {
   const open = line.quantity - line.received;
-  const [amount, setAmount] = useState(open);
+  const [amount, setAmount] = useDraft('amount', open);
   const [target, setTarget] = useState<{ code: string; name: string } | undefined>(line.arrivals.find(({ type }) => type === 'consumable'));
   const { busy, error, run } = useAction();
   const quantity = Math.min(amount, open);

@@ -188,6 +188,13 @@ Kubernetes that is the `Recreate` strategy, with `fsGroup: 1000` for the volume.
 On SIGTERM the app finishes open requests for up to 10 seconds and closes the
 database.
 
+A page that is open during an update still loads the script editor and the barcode
+reader of its own version. For that, each version saves its files under `assets/`
+in the bucket or `FILES_DIR` when it starts and every 12 hours, and the app looks
+there for a file it does not have. They are deleted two weeks after the last save.
+If a part is still missing, the page offers a reload that keeps what is typed in its
+form, the label that was confirmed and the script that Claude wrote, but not photos.
+
 ## Google sign-in
 
 1. In the Google Cloud console, open **Google Auth Platform** and set up the

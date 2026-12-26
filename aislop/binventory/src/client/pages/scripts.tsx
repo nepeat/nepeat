@@ -4,6 +4,7 @@ import type { LabelField } from '../../shared/labels.js';
 import { api } from '../api.js';
 import { useAction, useLoad } from '../hooks.js';
 import { forgetLabel, proposalFor } from '../label-follow-up.js';
+import { loadPart } from '../parts.js';
 import { navigate } from '../router.js';
 import type { Mistake } from '../script-check.js';
 import { Field, Notice, Problem, Section, useTitle } from '../ui.js';
@@ -63,7 +64,7 @@ export function ScriptPage({ id, thing }: { id: number | null; thing: string | n
   const { data, error } = useLoad(async () => {
     const [script, { ScriptEditor }] = await Promise.all([
       id ? api.script(id) : { ...EXAMPLE, ...proposal },
-      import('../script-editor.js'),
+      loadPart(() => import('../script-editor.js')),
     ]);
     return { ...script, ScriptEditor };
   }, [id]);

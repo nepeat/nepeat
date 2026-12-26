@@ -37,8 +37,7 @@ export interface OrderForm {
   lines: LineDraft[];
 }
 
-let last = 0;
-const newKey = () => `new-${(last += 1)}`;
+const newKey = () => crypto.randomUUID();
 export const emptyLine = (): LineDraft => ({ key: newKey(), description: '', quantity: '1', each: '', total: '', productId: null });
 export const emptyFee = (): FeeDraft => ({ key: newKey(), name: '', amount: '' });
 export const emptyForm = (): OrderForm => ({

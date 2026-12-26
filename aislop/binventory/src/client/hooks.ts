@@ -56,6 +56,35 @@ export function useAction() {
   return { busy, error, run };
 }
 
+const RELOADING = 'binventory:reloading';
+
+/** Reloads the page and keeps what is typed in it. */
+export function reloadPage() {
+  dispatchEvent(new Event(RELOADING));
+  location.reload();
+}
+
+/** Like useState for something that is typed or chosen, and keeps it when the app asks for a reload. */
+export function useDraft<T>(name: string, initial: T) {
+  const key = `draft:${location.pathname}${location.search}:${name}`;
+  const [value, setValue] = useState<T>(() => {
+    const kept = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+    if (kept === null) return initial;
+    const { value } = JSON.parse(kept) as { value: T };
+    // An older version of the app may have saved it, without the fields that are new in this one.
+    return value && typeof value === 'object' ? { ...initial, ...value } : value;
+  });
+  const latest = useRef(value);
+  latest.current = value;
+  useEffect(() => {
+    const keep = () => sessionStorage.setItem(key, JSON.stringify({ value: latest.current }));
+    addEventListener(RELOADING, keep);
+    return () => removeEventListener(RELOADING, keep);
+  }, [key]);
+  return [value, setValue] as const;
+}
+
 export function useSaved<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(() => {
     try {

@@ -41,5 +41,20 @@ export function openBucket({ endpoint, bucket, region, accessKeyId, secretAccess
       const response = await send(key, { method: 'DELETE' });
       await response.body?.cancel();
     },
+    async list(folder) {
+      const found: { key: string; savedAt: number }[] = [];
+      let next: string | undefined;
+      do {
+        const query = new URLSearchParams({ 'list-type': '2', prefix: folder, ...(next && { 'continuation-token': next }) });
+        const page = await (await send(`?${query}`, { method: 'GET' })).text();
+        for (const [entry] of page.matchAll(/<Contents>.*?<\/Contents>/gs)) {
+          const [, key] = /<Key>([^<]+)<\/Key>/.exec(entry)!;
+          const [, savedAt] = /<LastModified>([^<]+)<\/LastModified>/.exec(entry)!;
+          found.push({ key: key!, savedAt: Date.parse(savedAt!) });
+        }
+        next = /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(page)?.[1];
+      } while (next);
+      return found;
+    },
   };
 }

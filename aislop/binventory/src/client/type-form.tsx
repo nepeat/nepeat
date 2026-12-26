@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { ProductInput } from '../shared/inputs.js';
 import type { Product } from '../shared/types.js';
 import { api } from './api.js';
-import { useAction } from './hooks.js';
+import { useAction, useDraft } from './hooks.js';
 import { useLabelPhotos, type Proposal } from './label-photos.js';
 import { addLine, linesOf, removeLine } from './lines.js';
 import { NewProductFields, type NewProduct } from './product-fields.js';
@@ -30,7 +30,7 @@ interface FormProps {
 
 /** The form of a type, for its page and for a dialog on top of another form. */
 export function TypeForm({ initial, submit, onSave, children }: FormProps) {
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = useDraft('new type', initial);
   const { busy, error, run } = useAction();
   const label = useLabelPhotos({
     fields: FIELDS,

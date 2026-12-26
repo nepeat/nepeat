@@ -56,7 +56,7 @@ export function createMetrics(db: Database, commit = 'unknown') {
     labelNames: ['operation'],
     registers,
   });
-  for (const operation of ['put', 'get', 'delete']) fileStoreErrors.inc({ operation }, 0);
+  for (const operation of ['put', 'get', 'delete', 'list']) fileStoreErrors.inc({ operation }, 0);
 
   const aiCalls = new Counter({
     name: 'binventory_ai_calls_total',
@@ -152,6 +152,7 @@ export function createMetrics(db: Database, commit = 'unknown') {
       put: (key, file) => watch('put', files.put(key, file)),
       get: (key) => watch('get', files.get(key)),
       delete: (key) => watch('delete', files.delete(key)),
+      list: (folder) => watch('list', files.list(folder)),
     };
   };
 

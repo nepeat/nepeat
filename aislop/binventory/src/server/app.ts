@@ -17,6 +17,7 @@ import {
 } from '../shared/inputs.js';
 import { SOCKET_PATH } from '../shared/printing.js';
 import { FILE_KINDS, LISTS } from '../shared/types.js';
+import { ASSET_CACHE, readKeptAsset } from './assets.js';
 import type { Claude } from './claude.js';
 import { codeParam, fail, readBody, readUpload, type Actor, type AppEnv } from './context.js';
 import { recordCount } from './counts.js';
@@ -304,10 +305,12 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     '/assets/*',
     serveStatic({
       root: site,
-      onFound: (_, c) => c.header('cache-control', 'private, max-age=31536000, immutable'),
+      onFound: (_, c) => c.header('cache-control', ASSET_CACHE),
     }),
-    () => {
-      throw fail(404, 'Not found');
+    async (c) => {
+      const kept = await readKeptAsset(files, c.req.path.slice('/assets/'.length));
+      if (!kept) throw fail(404, 'Not found');
+      return kept;
     },
   );
   app.get('*', serveStatic({ root: site }));

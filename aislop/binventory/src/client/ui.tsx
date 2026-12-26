@@ -3,7 +3,9 @@ import { useContext, useEffect, useState } from 'preact/hooks';
 import type { Problem as Refusal } from '../shared/move.js';
 import type { HistoryEvent, PathNode, Thing } from '../shared/types.js';
 import { ago, describeEvent, describeStock, describeThing, describeType, STATE_NAMES } from './format.js';
+import { reloadPage } from './hooks.js';
 import { Icon } from './icons.js';
+import { needsReload } from './parts.js';
 import { useWide } from './wide/use-wide.js';
 
 export const Tag = ({ code }: { code: string }) => (
@@ -244,7 +246,19 @@ export const Notice = ({ tone, children }: { tone: 'good' | 'warn' | 'bad'; chil
   </div>
 );
 
-export const Problem = ({ text }: { text: string | undefined }) => (text ? <Notice tone="bad">{text}</Notice> : null);
+export const ReloadButton = () => (
+  <button type="button" onClick={reloadPage}>
+    Reload
+  </button>
+);
+
+export const Problem = ({ text }: { text: string | undefined }) =>
+  text ? (
+    <Notice tone="bad">
+      <p>{text}</p>
+      {needsReload(text) && <ReloadButton />}
+    </Notice>
+  ) : null;
 
 export const Section = ({ title, action, children }: { title: string; action?: ComponentChildren; children: ComponentChildren }) => (
   <section>

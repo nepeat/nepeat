@@ -4,7 +4,7 @@ import { checkTotal, sumOf } from '../../shared/orders.js';
 import type { Product } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
-import { useAction, useLoad } from '../hooks.js';
+import { useAction, useDraft, useLoad } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { amountsOf, changeLine, emptyFee, emptyForm, emptyLine, toForm, toInput, typeIn, type LineDraft, type OrderForm } from '../order-draft.js';
 import { ReceiptReader, type ReceiptFile } from '../receipt-reader.js';
@@ -25,7 +25,7 @@ export function OrderFormPage({ id }: { id: number | null }) {
 }
 
 function EditOrder({ id, initial, products: known }: { id: number | null; initial: OrderForm; products: Product[] }) {
-  const [form, setForm] = useState(initial);
+  const [form, setForm] = useDraft('order', initial);
   const [products, setProducts] = useState(known);
   const [untyped, setUntyped] = useState<LineDraft>();
   const [receipt, setReceipt] = useState<ReceiptFile>();
