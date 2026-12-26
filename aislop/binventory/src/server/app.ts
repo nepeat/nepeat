@@ -32,7 +32,7 @@ import type { Metrics } from './metrics.js';
 import { orderRoutes } from './order-routes.js';
 import { listOrdersOf } from './orders.js';
 import { printRoutes } from './print-routes.js';
-import { createProduct, getProduct, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
+import { createProduct, getProductDetail, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
 import { receiptRoutes } from './receipt-routes.js';
 import { scriptRoutes } from './script-routes.js';
 import type { ScriptRunner } from './script-runner.js';
@@ -216,7 +216,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.post('/api/products', async (c) =>
     c.json(await createProduct(actor(c), await readBody(c, productInput)), 201),
   );
-  app.get('/api/products/:id', async (c) => c.json(await getProduct(db, Number(c.req.param('id')))));
+  app.get('/api/products/:id', async (c) => c.json(await getProductDetail(db, Number(c.req.param('id')))));
   app.put('/api/products/:id', async (c) =>
     c.json(await updateProduct(db, Number(c.req.param('id')), await readBody(c, productInput), Date.now())),
   );

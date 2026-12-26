@@ -174,3 +174,52 @@ it.each([390, 1400])('names what arrives with an order, at %i px', async (width)
   await page.getByText('A consumable', { exact: true }).click();
   expect(await name().inputValue()).toBe('Access point EX-655');
 });
+
+const RX = { vendor: 'Example', name: 'RX', model: 'RX-41-US' };
+
+it.each([390, 1400])('says how many things a change of the type renames, and shows the new names on open pages, at %i px', async (width) => {
+  const { running } = app;
+  const { product } = await running.add({ product: RX, parent: shelf.code });
+  await running.add({ name: 'RX', product: { id: product!.id }, parent: shelf.code });
+  await running.add({ name: 'Hallway', product: { id: product!.id }, parent: shelf.code });
+  await open(`/types/${product!.id}`, width);
+  const other = await page.context().newPage();
+  await other.goto(`/${shelf.code}`);
+  const listed = () => other.locator('.rows .row-title', { hasText: /RX|Radio|Hallway/ }).allInnerTexts();
+  await expect.poll(async () => (await listed()).sort()).toEqual(['Example RX-41', 'Hallway', 'RX']);
+
+  const note = page.getByText(/^Saving renames/);
+  await field('Part numbers').fill('X-1');
+  expect(await note.count()).toBe(0);
+  await field('Model').fill('RX-41-RW');
+  expect(await note.innerText()).toBe('Saving renames 1 thing to “Example RX-41”.');
+  await field('Model').fill('RX-41-US');
+  expect(await note.count()).toBe(0);
+  await field('Vendor').fill('EXAMPLE');
+  expect(await note.count()).toBe(0);
+  await field('Product').fill('Radio');
+  expect(await note.innerText()).toBe('Saving renames 2 things to “Example Radio”.');
+  expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
+  await button('Save').click();
+  await page.waitForURL('**/types');
+  await expect.poll(async () => (await listed()).sort()).toEqual(['Example Radio', 'Example Radio', 'Hallway']);
+});
+
+it.each([390, 1400])('shows the name that another type brings, unless someone named it, at %i px', async (width) => {
+  const { running } = app;
+  const { code } = await running.add({ product: RX });
+  await running.send('POST', '/api/products', RADIO);
+  await open(`/${code}/edit`, width);
+  const type = page.getByRole('combobox', { name: 'Type', exact: true });
+  await type.selectOption({ label: 'Example Access point EX-655' });
+  await placeholder('Example Access point EX-655');
+  expect(await name().inputValue()).toBe('');
+  await type.selectOption({ label: 'Example RX (RX-41-US)' });
+  expect(await name().inputValue()).toBe('Example RX-41');
+  await name().fill('Hallway');
+  await type.selectOption({ label: 'Example Access point EX-655' });
+  expect(await name().inputValue()).toBe('Hallway');
+  await name().fill('');
+  await button('Save').click();
+  await page.getByRole('heading', { name: 'Example Access point EX-655', level: 1 }).waitFor();
+});

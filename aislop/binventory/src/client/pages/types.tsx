@@ -1,7 +1,9 @@
+import { nameFromType } from '../../shared/names.js';
 import { productName, productNumbers } from '../../shared/products.js';
-import type { CountedProduct } from '../../shared/types.js';
+import type { ProductDetail } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
+import type { NewProduct } from '../product-fields.js';
 import { navigate } from '../router.js';
 import { TypeForm } from '../type-form.js';
 import { Problem, Section, useTitle } from '../ui.js';
@@ -46,8 +48,22 @@ export function TypePage({ id }: { id: number | null }) {
   return <EditType product={data} />;
 }
 
-function EditType({ product }: { product: CountedProduct | null }) {
+const tidy = (text: string) => text.trim().replace(/\s+/g, ' ');
+
+/** How many things will have another name once this is saved. The server decides in the same way. */
+function describeRenaming(product: ProductDetail, draft: NewProduct, vendors: readonly string[]): string | null {
+  const typed = tidy(draft.vendor);
+  const vendor = vendors.find((known) => known.toLowerCase() === typed.toLowerCase()) ?? typed;
+  const next = { vendor, name: tidy(draft.typeName), model: tidy(draft.model) };
+  if (next.vendor === product.vendor && next.name === product.name && next.model === product.model) return null;
+  const name = nameFromType(next);
+  const things = (product.named ?? []).reduce((sum, each) => sum + (each.name === name ? 0 : each.things), 0);
+  return things > 0 ? `Saving renames ${things} ${things === 1 ? 'thing' : 'things'} to “${name}”.` : null;
+}
+
+function EditType({ product }: { product: ProductDetail | null }) {
   const { busy, error, run } = useAction();
+  const { data: vendors = [] } = useLoad(api.vendors, []);
   const [version] = useDraft('type version', product?.version);
   const remove = () => {
     if (!product || !confirm(`Delete the type ${product.name}?`)) return;
@@ -72,6 +88,7 @@ function EditType({ product }: { product: CountedProduct | null }) {
           await (product ? api.updateProduct(product.id, { ...input, version }) : api.addProduct(input, key));
           navigate('/types');
         }}
+        {...(product && { note: (draft: NewProduct) => describeRenaming(product, draft, vendors) })}
         {...(!product && { onUse: ({ id }) => navigate(`/types/${id}`), action: 'Open' })}
       />
       {product && (

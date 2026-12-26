@@ -29,12 +29,14 @@ interface FormProps {
   onUse?: (product: Product) => void;
   /** What the button for that says. */
   action?: string;
+  /** What else saving does. */
+  note?: (draft: NewProduct) => string | null;
   /** More buttons next to the one that saves. */
   children?: ComponentChildren;
 }
 
 /** The form of a type, for its page and for a dialog on top of another form. */
-export function TypeForm({ initial, submit, onSave, onUse, action, children }: FormProps) {
+export function TypeForm({ initial, submit, onSave, onUse, action, note, children }: FormProps) {
   const [draft, setDraft] = useDraft('new type', initial);
   const [requestId] = useDraft('type request', crypto.randomUUID());
   const { busy, error, run } = useAction();
@@ -64,6 +66,7 @@ export function TypeForm({ initial, submit, onSave, onUse, action, children }: F
         onUse={(product) => onUse?.(product)}
         {...(action && { action })}
       />
+      {note && <p role="status">{draft.typeName.trim() && note(draft)}</p>}
       <Problem text={error} reveal />
       <div class="buttons sticky">
         {children}

@@ -1,6 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import type { ProductChoice } from '../shared/inputs.js';
-import { describeProduct, findProducts, otherNumbers } from '../shared/products.js';
+import { describeProduct, findProducts, otherNumbers, withoutRegion } from '../shared/products.js';
 import type { CountedProduct, Product } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
 import { api } from './api.js';
@@ -98,7 +98,7 @@ export function typeOf({ product, typeName, vendor, model, partNumbers, name = '
   if (product) return product;
   const numbers = linesOf(partNumbers);
   if (![typeName, vendor, model].some((text) => text.trim()) && numbers.length === 0) return null;
-  const named = [typeName, name, model, ...numbers, vendor].map((text) => text.trim()).find(Boolean)!;
+  const named = [typeName, name, withoutRegion(model), ...numbers, vendor].map((text) => text.trim()).find(Boolean)!;
   return { vendor: vendor.trim(), name: named, model, partNumbers: numbers };
 }
 

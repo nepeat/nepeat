@@ -52,6 +52,17 @@ export function withoutVendor(name: string, vendor: string): string {
 export const productName = ({ vendor, name }: Pick<Product, 'vendor' | 'name'>) =>
   vendor && plain(vendor) === plain(name) ? vendor : [vendor, withoutVendor(name, vendor)].filter(Boolean).join(' ');
 
+/** Where a model is sold is at the end of some, as in "RX-41-US", and says nothing about what it is. */
+export const withoutRegion = (model: string) => model.trim().replace(/-(US|CA|EU|UK|RW|JP|CN|KR|TW|AU|IL|EG)$/i, '');
+
+/** Like `productName`, with the model in place of a name that only repeats how it begins, such as "RX" for "RX-41". */
+export function productTitle({ vendor, name, model }: Pick<Product, 'vendor' | 'name' | 'model'>): string {
+  const short = withoutVendor(name, vendor);
+  const rest = model.toLowerCase().startsWith(short.toLowerCase()) ? model.slice(short.length) : null;
+  const isRepeated = rest !== null && !/^\p{L}/u.test(rest) && !/\d/.test(short) && plain(short) !== plain(vendor);
+  return productName({ vendor, name: isRepeated ? withoutRegion(model) : name });
+}
+
 /** The model and the part numbers, each number once, and without one that the name already says. */
 export function productNumbers({ name, model, partNumbers }: Product): string[] {
   const seen = new Set(['', plain(name), ...name.split(/\s+/).map(plain)]);

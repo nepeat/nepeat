@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { ThingInput } from '../src/shared/inputs.js';
-import { defaultName } from '../src/shared/names.js';
+import { defaultName, nameFromType } from '../src/shared/names.js';
 import type { Order, OrderInput } from '../src/shared/orders.js';
-import type { CountedProduct, Thing } from '../src/shared/types.js';
+import type { CountedProduct, ProductDetail, Thing } from '../src/shared/types.js';
 import { names, startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
@@ -33,8 +33,25 @@ it.each<[string, ThingInput, string]>([
 });
 
 it('keeps a default name within the length of any other name', () => {
-  const product = { vendor: 'V'.repeat(150), name: 'n'.repeat(150) };
+  const product = { vendor: 'V'.repeat(150), name: 'n'.repeat(150), model: '' };
   expect(defaultName({ type: 'asset', code: 'ITM-0001', product })).toHaveLength(200);
+});
+
+it.each([
+  ['Example', 'RX', 'RX-41-US', 'Example RX-41'],
+  ['Example', 'Example RX', 'RX-42-RW', 'Example RX-42'],
+  ['Sample Example Networking', 'RX', 'RX-43-US', 'Sample Example Networking RX-43'],
+  ['Example', 'rx', 'RX41', 'Example RX41'],
+  ['', 'RX', 'RX-41-X', 'RX-41-X'],
+  ['Gridcase', 'GC-100', 'GC-100-ABCD-3', 'Gridcase GC-100'],
+  ['Sample', 'Meteor-4 card 10GbE', 'MX9Z001Q', 'Sample Meteor-4 card 10GbE'],
+  ['Sample', 'Hallway wireless access point', 'QRS55-5HPx-US', 'Sample Hallway wireless access point'],
+  ['Example', 'Movie Link', '2001', 'Example Movie Link'],
+  ['Example', 'RX', 'RXIN0041', 'Example RX'],
+  ['Example', 'RX', '', 'Example RX'],
+  ['Sample', 'Sample', 'Sample-200', 'Sample'],
+])('calls an asset of %s, %s, %s: %s', (vendor, name, model, expected) => {
+  expect(nameFromType({ vendor, name, model })).toBe(expected);
 });
 
 it('uses the vendor as it is written already, and a type that is there already', async () => {
@@ -99,4 +116,67 @@ it('names what arrives with an order in the same way', async () => {
   expect(await receive(0, { as: 'asset', serialNumber: 'A-1' })).toBe('Asset ITM-0001');
   expect(await receive(0, { as: 'asset', name: '', serialNumber: 'A-2', product: RADIO })).toBe('Example Access point EX-655');
   expect(await receive(1, { as: 'consumable', name: '', quantity: 5 })).toBe('Consumable ITM-0003');
+});
+
+const RX = { vendor: 'Example', name: 'RX', model: 'RX-41-US', partNumbers: ['0ABCDE'] };
+const saveType = async (id: number, change: object) => {
+  const { vendor, name, model, partNumbers } = await app.get<ProductDetail>(`/api/products/${id}`);
+  return app.send('PUT', `/api/products/${id}`, { vendor, name, model, partNumbers, ...change });
+};
+
+it('renames what is only called like its type when the type changes, and nothing else', async () => {
+  const unnamed = await app.add({ product: RX });
+  const { id } = unnamed.product!;
+  const product = { id };
+  const older = await app.add({ name: 'Example RX', product });
+  const copied = await app.add({ name: 'RX', product });
+  const typed = [await app.add({ name: 'Hallway', product }), await app.add({ name: 'example rx-41', product }), await app.add({ name: 'RX' })];
+  const supply = await app.add({ name: 'RX', product });
+  await patch(supply.code, { type: 'consumable' });
+  const other = await app.add({ name: 'RX', product: { ...RX, vendor: 'Sample' } });
+  const rest = [...typed, supply, other];
+  const following = [unnamed, older, copied];
+  const namesOf = (things: Thing[]) => Promise.all(things.map(({ code }) => nameOf(code)));
+  const kept = await namesOf(rest);
+  expect(await namesOf(following)).toEqual(['Example RX-41', 'Example RX', 'RX']);
+  expect((await app.get<ProductDetail>(`/api/products/${id}`)).named).toEqual([
+    { name: 'Example RX', things: 1 },
+    { name: 'Example RX-41', things: 1 },
+    { name: 'RX', things: 1 },
+  ]);
+
+  await saveType(id, { partNumbers: ['X-1'] });
+  expect(await namesOf(following)).toEqual(['Example RX-41', 'Example RX', 'RX']);
+  expect((await saveType(id, { name: 'Radio', version: 'x'.repeat(64) })).status).toBe(409);
+  expect(await namesOf(following)).toEqual(['Example RX-41', 'Example RX', 'RX']);
+
+  for (const [change, name] of [
+    [{ model: 'RX-42-US' }, 'Example RX-42'],
+    [{ name: 'Ceiling radio' }, 'Example Ceiling radio'],
+    [{ vendor: 'Third' }, 'Third Ceiling radio'],
+  ] as const) {
+    await saveType(id, change);
+    expect(await namesOf(following)).toEqual([name, name, name]);
+    expect(names(await app.search(name)).slice(0, 3)).toEqual([name, name, name]);
+  }
+  expect(await namesOf(rest)).toEqual(kept);
+});
+
+it('renames an asset that gets another type, unless someone named it', async () => {
+  const { code, product } = await app.add({ product: RX });
+  const typed = await app.add({ name: 'Hallway', product: { id: product!.id } });
+  const next = { vendor: 'Sample', name: 'Switch', model: 'SW-8' };
+  await patch(code, { product: { id: product!.id, partNumbers: ['X-1'] } });
+  expect(await nameOf(code)).toBe('Example RX-41');
+  await patch(code, { product: next });
+  await patch(typed.code, { product: next });
+  expect([await nameOf(code), await nameOf(typed.code)]).toEqual(['Sample Switch', 'Hallway']);
+  await patch(code, { name: 'Sample Switch', product: RX });
+  expect(await nameOf(code)).toBe('Sample Switch');
+  await patch(code, { product: null });
+  expect(await nameOf(code)).toBe('Sample Switch');
+
+  const unknown = await app.add({ serialNumber: 'A-1' });
+  await patch(unknown.code, { product: RX });
+  expect(await nameOf(unknown.code)).toBe('Example RX-41');
 });

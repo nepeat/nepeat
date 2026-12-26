@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
 import { destinationProblem, placementProblem, sourceProblem } from '../shared/move.js';
-import { defaultName } from '../shared/names.js';
+import { defaultName, isDefaultName } from '../shared/names.js';
 import { compareThings, pathTo } from '../shared/tree.js';
 import type { liquidateInput, moveInput, pickInput, restockInput, thingInput, thingPatch, undoMoveInput } from '../shared/inputs.js';
 import type { EventDetail, EventType, Level, List, NextCodes, State, Thing, ThingType } from '../shared/types.js';
@@ -299,6 +299,8 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
     }
     await requireFreeTag(db, next.assetTag, code);
     const product = choice ? await chooseProduct(db, choice, Date.now()) : choice === null ? null : (current.product?.id ?? null);
+    const isRetyped = product !== null && product !== current.product?.id;
+    const isUnnamed = patch.name === '' || (patch.name === undefined && isRetyped && next.type === 'asset' && isDefaultName(current));
     await db.run(
       `UPDATE things SET product = ?, type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
                          asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, currency = ?, seller = ?,
@@ -306,7 +308,7 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
        WHERE code = ?`,
       product,
       next.type,
-      patch.name === '' ? await nameFor(db, next.type, code, product) : next.name,
+      isUnnamed ? await nameFor(db, next.type, code, product) : next.name,
       next.description,
       Number(portable),
       next.elevation,
