@@ -8,6 +8,32 @@ const ESCAPE = '\x1b';
 export const ASK_STATUS = `${ESCAPE}!?`;
 /** Makes the printer forget what it has not printed yet. */
 export const CANCEL_ALL = `${ESCAPE}!.`;
+/** Ends a pause, like the button on the printer. */
+export const CONTINUE = `${ESCAPE}!O`;
+/** Asks for four letters that say more than the byte for `ASK_STATUS`. */
+export const ASK_DETAILS = `${ESCAPE}!S`;
+
+/** What decides how the printer moves its tape. Nothing here identifies the printer or its network. */
+const SETTINGS = [
+  ['SYSTEM', 'INFORMATION', ['MODEL', 'VERSION', 'DPI']],
+  ['SYSTEM', 'RECORD', ['MILAGE', 'CUT COUNTER']],
+  ['CONFIG', 'SENSOR', ['SENSOR TYPE', 'CARRIAGE', 'GAP INTENSION', 'BLINE INTENSION', 'CONTINUOUS INTENSION']],
+  [
+    'CONFIG',
+    'TSPL',
+    ['LIMIT FEED', 'PAPER SIZE', 'PAPER WIDTH', 'GAP SIZE', 'BLINE SIZE', 'PRINT MODE', 'OFFSET', 'SHIFT Y', 'REPRINT', 'RIBBON', 'SPEED'],
+  ],
+] as const;
+export const SETTINGS_END = 'END = OK';
+/** Makes a printer that is ready send its settings, a line for each. It moves no tape and changes nothing. */
+export const ASK_SETTINGS = [
+  ...SETTINGS.flatMap(([app, section, keys]) =>
+    keys.map((key) => `OUT "${key} = ";GETSETTING$("${app}","${section}","${key}")\r\n`),
+  ),
+  'OUT "END = ";"OK"\r\n',
+].join('');
+
+export const PAUSED = 'The printer is paused';
 
 const PRINTING = 0x20;
 const FAULTS = [

@@ -68,10 +68,20 @@ async function open(device: USBDevice, place: Place): Promise<PrinterLink> {
   return {
     name: device.productName?.trim() || 'USB printer',
     send,
-    ask: async (question) => {
-      const answer = new Promise<Uint8Array>((resolve) => (onAnswer = resolve));
+    ask: async (question, isWhole = () => true) => {
+      let answer = new Uint8Array();
+      let hear = () => {};
+      onAnswer = (bytes) => {
+        answer = new Uint8Array([...answer, ...bytes]);
+        hear();
+      };
       await send(new TextEncoder().encode(question));
-      return Promise.race([answer, pause(ANSWER_WITHIN)]);
+      while (answer.length === 0 || !isWhole(answer)) {
+        const more = new Promise<true>((resolve) => (hear = () => resolve(true)));
+        if (!(await Promise.race([more, pause(ANSWER_WITHIN)]))) break;
+      }
+      onAnswer = undefined;
+      return answer.length > 0 ? answer : null;
     },
     close: () => device.close(),
   };

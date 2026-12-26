@@ -1,10 +1,13 @@
 import { useState } from 'preact/hooks';
+import { PAUSED } from '../../shared/tspl.js';
 import { useAction } from '../hooks.js';
 import {
   canUsePrinter,
   connectPrinter,
+  continuePrinter,
   forgetPrinter,
   printTestLabel,
+  readPrinter,
   renameComputer,
   takeJobs,
   useComputer,
@@ -15,6 +18,43 @@ import { Field, Notice, Problem, Section, useTitle } from '../ui.js';
 
 const describeTest = ({ outcome, problem }: Result) =>
   outcome === 'printed' ? 'The printer says the test label is done.' : `${problem}${problem?.endsWith('.') ? '' : '.'}`;
+
+/** Keeps every reading of this visit, so that two moments can be compared. */
+function PrinterSettings({ canRead }: { canRead: boolean }) {
+  const { busy, error, run } = useAction();
+  const [readings, setReadings] = useState<string[]>([]);
+  const [isCopied, setIsCopied] = useState(false);
+  const text = readings.join('\n\n');
+
+  const read = async () => {
+    const reading = await readPrinter();
+    if (!reading) return;
+    setIsCopied(false);
+    setReadings((before) => [...before, reading]);
+  };
+  const copy = async () => {
+    await navigator.clipboard.writeText(text);
+    setIsCopied(true);
+  };
+
+  return (
+    <Section title="Printer settings">
+      <p>Asks the printer what it has stored about its tape and sensors. This moves no tape and changes nothing.</p>
+      <Problem text={error} />
+      <div class="buttons">
+        <button type="button" disabled={busy || !canRead} onClick={() => run(read)}>
+          {readings.length > 0 ? 'Read the settings again' : 'Read the settings'}
+        </button>
+        {text && (
+          <button type="button" disabled={busy} onClick={() => run(copy)}>
+            {isCopied ? 'Copied' : 'Copy the text'}
+          </button>
+        )}
+      </div>
+      {text && <pre class="readings">{text}</pre>}
+    </Section>
+  );
+}
 
 function ThisComputer() {
   const computer = useComputer();
@@ -52,6 +92,20 @@ function ThisComputer() {
             <p>{isOnline ? 'Labels sent from other devices print here.' : 'No connection to the server. Trying again.'}</p>
           )}
         </Notice>
+      )}
+
+      {problem === PAUSED && !isPrinting && (
+        <>
+          <button type="button" class="primary wide" disabled={busy} onClick={() => run(async () => continuePrinter())}>
+            Continue
+          </button>
+          <p>
+            <small>
+              Ends the pause without the button on the printer. If a label from the printer's own keyboard was stopped, it
+              may go on.
+            </small>
+          </p>
+        </>
       )}
 
       {!isWaitingForTab && (
@@ -101,7 +155,7 @@ function ThisComputer() {
 export function PrinterPage() {
   useTitle('Label printer');
   const { overview, error, setOverview } = usePrinting();
-  const { settings } = useComputer();
+  const { settings, printer, printing, isWaitingForTab } = useComputer();
   return (
     <main>
       <h1>Label printer</h1>
@@ -115,6 +169,7 @@ export function PrinterPage() {
           printer.
         </p>
       )}
+      {settings.hasPrinter && !isWaitingForTab && <PrinterSettings canRead={printer !== null && printing === null} />}
       <p>
         <a href="/labels">Choose labels to print</a>
       </p>
