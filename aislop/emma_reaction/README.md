@@ -399,9 +399,11 @@ and **test emma reaction** at their respective listeners using a custom POST to
 `/protect` on the same two-camera animal scope. Allow the recorder through the
 host firewall on both ports.
 
-Reserve the listen address for the host in DHCP, because the alarms, the firewall rule and
-`EMMA_LISTEN` all name it. A listener whose address leaves the host keeps running but receives
-nothing. It then logs `listen address ... is gone from this host: alarms cannot arrive`.
+`EMMA_LISTEN` can name one address of the host, or `0.0.0.0` for all of them. A listener on one
+address keeps running when that address leaves the host, but receives nothing. It then logs
+`listen address ... is gone from this host: alarms cannot arrive`. On `0.0.0.0`, make sure the
+firewall lets only the recorder in, on VPN interfaces too. The alarms still name one address, so
+reserve it for the host in DHCP.
 
 ```sh
 for instance in prod test; do
