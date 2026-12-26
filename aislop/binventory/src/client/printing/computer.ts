@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { SOCKET_PATH } from '../../shared/printing.js';
+import { SHORT_FEED_LIMIT } from '../../shared/tspl.js';
 import { api } from '../api.js';
 import { startAgent, type Agent, type AgentState } from './agent.js';
 import { chooseUsbPrinter, openUsbPrinter } from './usb.js';
@@ -13,6 +14,8 @@ interface Settings {
   /** A printer was chosen in this browser. */
   hasPrinter: boolean;
   takesJobs: boolean;
+  /** The printer's own feed limit, while this computer keeps a shorter one in it. */
+  feedLimitBefore: number | null;
 }
 
 export interface ComputerState extends AgentState {
@@ -23,7 +26,7 @@ export interface ComputerState extends AgentState {
 
 function readSettings(): Settings {
   const system = /Mac/.test(navigator.userAgent) ? 'Mac' : /Windows/.test(navigator.userAgent) ? 'Windows computer' : 'Computer';
-  const initial = { name: system, hasPrinter: false, takesJobs: false };
+  const initial = { name: system, hasPrinter: false, takesJobs: false, feedLimitBefore: null };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     return { ...initial, ...saved, id: saved.id ?? crypto.randomUUID() };
@@ -69,6 +72,7 @@ function start() {
       name: () => state.settings.name,
       address: `${location.origin.replace(/^http/, 'ws')}${SOCKET_PATH}`,
       openPrinter: openUsbPrinter,
+      feedLimit: () => (state.settings.feedLimitBefore === null ? null : SHORT_FEED_LIMIT),
       onChange: change,
       onRefused: () => void api.session().catch(() => undefined),
     });
@@ -100,7 +104,7 @@ export function resumePrinting() {
 
 export async function connectPrinter() {
   if (!(await chooseUsbPrinter())) return;
-  saveSettings({ hasPrinter: true });
+  saveSettings({ hasPrinter: true, feedLimitBefore: null });
   if (agent) agent.look();
   else start();
 }
@@ -120,6 +124,25 @@ export const renameComputer = (name: string) => saveSettings({ name });
 export const printTestLabel = () => agent?.test();
 export const readPrinter = () => agent?.readPrinter();
 export const continuePrinter = () => agent?.continue();
+
+const notTaken = (now: number | null) =>
+  new Error(now === null ? 'The printer did not say whether it took the limit' : `The printer did not take the limit. It is ${now} dots`);
+
+export async function shortenFeed() {
+  const limit = await agent?.setFeedLimit(SHORT_FEED_LIMIT, (before) =>
+    saveSettings({ feedLimitBefore: state.settings.feedLimitBefore ?? before }),
+  );
+  if (!limit || limit.after === SHORT_FEED_LIMIT) return;
+  if (limit.after === limit.before) saveSettings({ feedLimitBefore: null });
+  throw notTaken(limit.after);
+}
+
+export async function restoreFeed(dots: number) {
+  const limit = await agent?.setFeedLimit(dots, () => undefined);
+  if (!limit) return;
+  if (limit.after !== dots) throw notTaken(limit.after);
+  saveSettings({ feedLimitBefore: null });
+}
 
 export function useComputer(): ComputerState {
   const [current, setCurrent] = useState(state);

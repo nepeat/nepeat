@@ -533,6 +533,12 @@ docker exec binventory node dist/server/label-font.js remove
 tape and sensors, as text to copy. It moves no tape and changes nothing. When the
 printer is paused, **Continue** ends the pause without the button on the printer.
 
+**Blank tape after loading** shows how far the printer feeds at most to look for a
+gap, normally 10 inches, and can shorten that to 30 mm. It should waste less tape
+after a roll is loaded, but that is not proved on the real printer yet. Labels with
+gaps need the old limit, so put it back for them. The computer remembers the old
+limit, and sets the short one again if the printer has forgotten it.
+
 Only one tab needs to be open, on any page. If several are, one of them prints and
 another takes over when it is closed. Chrome does not freeze a tab that uses a USB
 device, but a sleeping computer prints nothing.

@@ -8,6 +8,10 @@ export interface SimulatedPrinter {
   /** Does what the real one may do while its own menu is running. */
   ignoresJobs: boolean;
   isSilent: boolean;
+  /** How many dots it feeds at most to look for a gap. */
+  feedLimit: number;
+  takesFeedLimit: boolean;
+  tellsSettings: boolean;
   /** Everything it was sent. */
   sent: string[];
 }
@@ -24,6 +28,9 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
     isPluggedIn: true,
     ignoresJobs: false,
     isSilent: false,
+    feedLimit: 2030,
+    takesFeedLimit: true,
+    tellsSettings: true,
     sent: [],
     ...start,
   };
@@ -32,7 +39,11 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
   const CHOSEN = 'simulated-printer-chosen';
   const PRINT = '\r\nPRINT 1,1\r\n';
   const PAUSED = 0x10;
-  const SETTINGS: Record<string, string> = { MODEL: 'TX200', 'SENSOR TYPE': 'GAP', 'LIMIT FEED': '2032' };
+  const settings = (): Record<string, string> => ({
+    MODEL: 'TX200',
+    'SENSOR TYPE': 'GAP',
+    'LIMIT FEED': String(printer.feedLimit),
+  });
   let received = '';
   let isPrinting = false;
   const answers: number[] = [];
@@ -46,10 +57,13 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
 
   const work = () => {
     if (isPrinting || printer.fault) return;
-    for (let line; (line = /^OUT "(.*?)";(.*)\r\n/.exec(received)); received = received.slice(line[0].length)) {
-      const [, prompt, value] = line;
+    const LINE = /^(?:OUT "(.*?)";(.*)|LIMITFEED (\d+) dot)\r\n/;
+    for (let line; (line = LINE.exec(received)); received = received.slice(line[0].length)) {
+      const [, prompt, value, limit] = line;
+      if (limit && printer.takesFeedLimit) printer.feedLimit = Number(limit);
+      if (limit || !printer.tellsSettings) continue;
       const key = /^GETSETTING\$\(".*",".*","(.*)"\)$/.exec(value!)?.[1];
-      say(`${prompt}${key === undefined ? value!.slice(1, -1) : (SETTINGS[key] ?? '')}\r\n`);
+      say(`${prompt}${key === undefined ? value!.slice(1, -1) : (settings()[key] ?? '')}\r\n`);
     }
     const end = received.indexOf(PRINT);
     if (end < 0) return;

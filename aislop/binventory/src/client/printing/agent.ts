@@ -3,12 +3,14 @@ import { SIGNED_OUT } from '../../shared/printing.js';
 import { CONTINUE, labelCommands, testCommands } from '../../shared/tspl.js';
 import type { PrinterLink } from './link.js';
 import { findProblem, printLabel, type Result } from './print.js';
-import { readPrinter } from './settings.js';
+import { askFeedLimit, readPrinter, setFeedLimit } from './settings.js';
 
 const LOOK_EVERY = 2_000;
 /** The server sends something every 20 seconds. */
 const SILENT_FOR = 50_000;
 const SLOWEST_RETRY = 15_000;
+/** A printer that was just turned on may not answer the first time. */
+const FEED_QUESTIONS = 3;
 
 export interface AgentState {
   printer: string | null;
@@ -17,6 +19,10 @@ export interface AgentState {
   /** What is being printed. */
   printing: string | null;
   isOnline: boolean;
+  /** How many dots the printer feeds at most to look for a gap. Null when it does not tell, undefined until it was asked. */
+  feedLimit?: number | null;
+  /** The printer had another limit than `AgentOptions.feedLimit` when it was connected. */
+  hasForgottenLimit?: boolean;
 }
 
 export interface AgentOptions {
@@ -24,6 +30,8 @@ export interface AgentOptions {
   name: () => string;
   address: string;
   openPrinter: () => Promise<PrinterLink | null>;
+  /** The limit that a person chose for the printer, or null to leave it alone. */
+  feedLimit: () => number | null;
   onChange: (state: AgentState) => void;
   /** The server refused the connection, perhaps because the person has signed out. */
   onRefused: () => void;
@@ -139,6 +147,18 @@ export function startAgent(options: AgentOptions) {
   };
   addEventListener('online', connectNow);
 
+  let feedQuestions = 0;
+  /** Once for every connection, because the printer may forget its limit when it is turned off. */
+  const checkFeedLimit = async (open: PrinterLink) => {
+    let feedLimit = await askFeedLimit(open);
+    if (feedLimit === null && ++feedQuestions < FEED_QUESTIONS) return;
+    feedQuestions = 0;
+    const chosen = options.feedLimit();
+    const hasForgottenLimit = chosen !== null && feedLimit !== null && feedLimit !== chosen;
+    if (hasForgottenLimit) feedLimit = await setFeedLimit(open, chosen);
+    change({ feedLimit, hasForgottenLimit });
+  };
+
   const look = async () => {
     let problem: string | null;
     try {
@@ -150,7 +170,9 @@ export function startAgent(options: AgentOptions) {
       problem = error instanceof Error ? error.message : String(error);
     }
     const isNew = problem !== state.problem || (printer?.name ?? null) !== state.printer;
-    if (isNew) change({ printer: printer?.name ?? null, problem });
+    if (isNew) change({ printer: printer?.name ?? null, problem, ...(printer ? {} : { feedLimit: undefined }) });
+    // If this fails, the next look finds out why.
+    if (printer && problem === null && state.feedLimit === undefined) await checkFeedLimit(printer).catch(() => undefined);
     return isNew;
   };
 
@@ -220,6 +242,18 @@ export function startAgent(options: AgentOptions) {
     readPrinter: () => talkWith(readPrinter),
     /** Ends a pause of the printer. */
     continue: () => talkWith((open) => open.send(new TextEncoder().encode(CONTINUE))),
+    /** `keep` gets the old limit before anything changes. */
+    setFeedLimit: (dots: number, keep: (before: number) => void) =>
+      talkWith(async (open) => {
+        const problem = await findProblem(open);
+        if (problem) throw new Error(`${problem}. Nothing was changed`);
+        const before = await askFeedLimit(open);
+        if (before === null) throw new Error('The printer does not tell its limit. Nothing was changed');
+        keep(before);
+        const after = await setFeedLimit(open, dots);
+        change({ feedLimit: after, hasForgottenLimit: false });
+        return { before, after };
+      }),
     look: () => wake(),
     /** Finishes the label that is being printed first. */
     async stop() {

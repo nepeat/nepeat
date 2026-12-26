@@ -16,7 +16,8 @@ export interface Result {
 /** Undefined when the printer does not answer. */
 async function askStatus(link: PrinterLink) {
   const answer = await link.ask(ASK_STATUS);
-  return answer ? readStatus(answer[0]!) : undefined;
+  // Anything longer is a late answer to another question.
+  return answer?.length === 1 ? readStatus(answer[0]!) : undefined;
 }
 
 /** Why the printer cannot take a label now, or null when it can. */

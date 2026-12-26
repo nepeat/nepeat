@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { PAUSED } from '../../shared/tspl.js';
+import { PAUSED, SHORT_FEED_LIMIT, USUAL_FEED_LIMIT } from '../../shared/tspl.js';
 import { useAction } from '../hooks.js';
 import {
   canUsePrinter,
@@ -9,6 +9,8 @@ import {
   printTestLabel,
   readPrinter,
   renameComputer,
+  restoreFeed,
+  shortenFeed,
   takeJobs,
   useComputer,
 } from '../printing/computer.js';
@@ -18,6 +20,55 @@ import { Field, Notice, Problem, Section, useTitle } from '../ui.js';
 
 const describeTest = ({ outcome, problem }: Result) =>
   outcome === 'printed' ? 'The printer says the test label is done.' : `${problem}${problem?.endsWith('.') ? '' : '.'}`;
+
+const describeLimit = (dots: number) => `${dots} dots (${Math.round(dots / 8)} mm)`;
+
+function BlankTape() {
+  const { settings, problem, printing, feedLimit, hasForgottenLimit } = useComputer();
+  const { busy, error, run } = useAction();
+  if (feedLimit === undefined) return null;
+  const before = settings.feedLimitBefore ?? (feedLimit === SHORT_FEED_LIMIT ? USUAL_FEED_LIMIT : null);
+  const cannotChange = busy || problem !== null || printing !== null;
+
+  return (
+    <Section title="Blank tape after loading">
+      <p>
+        After a roll is loaded, the printer probably feeds blank tape to look for a gap. A shorter limit should waste less
+        of it, and must be put back for labels with gaps.
+      </p>
+      <Problem text={error} />
+      {feedLimit === null ? (
+        <p>This printer does not tell its limit, so it cannot be changed here.</p>
+      ) : (
+        <>
+          <p>
+            The limit is <b>{describeLimit(feedLimit)}</b>.
+            {before !== null && before !== feedLimit && ` It was ${describeLimit(before)}.`}
+            {hasForgottenLimit && feedLimit === SHORT_FEED_LIMIT && ' The printer had forgotten it, so this computer set it again.'}
+          </p>
+          <div class="buttons">
+            {feedLimit !== SHORT_FEED_LIMIT && (
+              <button type="button" disabled={cannotChange} onClick={() => run(shortenFeed)}>
+                Shorten it to {describeLimit(SHORT_FEED_LIMIT)}
+              </button>
+            )}
+            {before !== null && before !== feedLimit && (
+              <button type="button" disabled={cannotChange} onClick={() => run(() => restoreFeed(before))}>
+                Put back {describeLimit(before)}
+              </button>
+            )}
+          </div>
+          <p>
+            <small>
+              This moves no tape. If the printer forgets the short limit when it is turned off, this computer sets it again.
+              If the printer reports a fault after loading, turn it off and on, then put the old limit back.
+            </small>
+          </p>
+        </>
+      )}
+    </Section>
+  );
+}
 
 /** Keeps every reading of this visit, so that two moments can be compared. */
 function PrinterSettings({ canRead }: { canRead: boolean }) {
@@ -169,6 +220,7 @@ export function PrinterPage() {
           printer.
         </p>
       )}
+      {settings.hasPrinter && !isWaitingForTab && <BlankTape />}
       {settings.hasPrinter && !isWaitingForTab && <PrinterSettings canRead={printer !== null && printing === null} />}
       <p>
         <a href="/labels">Choose labels to print</a>
