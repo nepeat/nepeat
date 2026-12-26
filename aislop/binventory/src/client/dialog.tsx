@@ -44,6 +44,7 @@ export function Dialog({ class: look = '', title, action, focusNothing = false, 
   const isAsking = useRef(false);
   const shownAt = useRef(0);
   const beganOutside = useRef(false);
+  const isClosed = useRef(false);
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -51,7 +52,16 @@ export function Dialog({ class: look = '', title, action, focusNothing = false, 
     if (focusNothing) dialog.current?.focus();
   }, []);
 
-  const finish = () => dialog.current?.close();
+  // The browser tells this one frame later, which is too late for a scan or a key that follows at once.
+  const tellClosed = () => {
+    if (isClosed.current) return;
+    isClosed.current = true;
+    onClose();
+  };
+  const finish = () => {
+    dialog.current?.close();
+    tellClosed();
+  };
   const close = async () => {
     if (isSending || isAsking.current) return;
     if (isUnsaved) {
@@ -82,7 +92,7 @@ export function Dialog({ class: look = '', title, action, focusNothing = false, 
       class={`dialog ${look}`}
       aria-label={title}
       tabIndex={-1}
-      onClose={onClose}
+      onClose={tellClosed}
       onCancel={(event) => {
         // A file field tells this too, when no file was chosen.
         if (event.target !== dialog.current) return;
@@ -123,34 +133,29 @@ interface Asked {
 
 /** Everything but the button for yes means no. Nothing has the focus, so the Enter at the end of a scan does not answer it. */
 export function Question({ question, note, yes, no = 'Cancel', isHarmless = false, onAnswer }: Asked & { onAnswer: (isYes: boolean) => void }) {
-  const isAnswered = useRef(false);
-  // The browser tells that a dialog was closed one frame later, which is too late for a scan that follows at once.
-  const answer = (isYes: boolean) => {
-    if (isAnswered.current) return;
-    isAnswered.current = true;
-    onAnswer(isYes);
-  };
+  const isYes = useRef(false);
   return (
-    <Dialog title={question} focusNothing onClose={() => answer(false)}>
-      {(close) => {
-        const closeWith = (isYes: boolean) => () => {
-          close();
-          answer(isYes);
-        };
-        return (
-          <>
-            {note && <p>{note}</p>}
-            <div class="buttons sticky">
-              <button type="button" onClick={closeWith(false)}>
-                {no}
-              </button>
-              <button type="button" class={isHarmless ? 'primary' : 'danger'} onClick={closeWith(true)}>
-                {yes}
-              </button>
-            </div>
-          </>
-        );
-      }}
+    <Dialog title={question} focusNothing onClose={() => onAnswer(isYes.current)}>
+      {(close) => (
+        <>
+          {note && <p>{note}</p>}
+          <div class="buttons sticky">
+            <button type="button" onClick={close}>
+              {no}
+            </button>
+            <button
+              type="button"
+              class={isHarmless ? 'primary' : 'danger'}
+              onClick={() => {
+                isYes.current = true;
+                close();
+              }}
+            >
+              {yes}
+            </button>
+          </div>
+        </>
+      )}
     </Dialog>
   );
 }
@@ -159,15 +164,18 @@ export function Question({ question, note, yes, no = 'Cancel', isHarmless = fals
 export function ask(asked: Asked): Promise<boolean> {
   const holder = document.createElement('div');
   document.body.append(holder);
-  const close = () => holder.querySelector('dialog')?.close();
-  addEventListener('popstate', close);
   return new Promise((resolve) => {
-    const onAnswer = (isYes: boolean) => {
-      removeEventListener('popstate', close);
+    const answer = (isYes: boolean) => {
+      removeEventListener('popstate', refuse);
       render(null, holder);
       holder.remove();
       resolve(isYes);
     };
-    render(<Question {...asked} onAnswer={onAnswer} />, holder);
+    const refuse = () => {
+      holder.querySelector('dialog')?.close();
+      answer(false);
+    };
+    addEventListener('popstate', refuse);
+    render(<Question {...asked} onAnswer={answer} />, holder);
   });
 }
