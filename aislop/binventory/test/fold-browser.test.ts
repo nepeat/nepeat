@@ -462,6 +462,50 @@ describe('opening, closing and turning the phone', () => {
     await page.getByText('2 confirmed').waitFor();
   });
 
+  it('tells things with the same name apart by their whole serial number and asset tag, while counting and after it', async () => {
+    const shelf = await app.running.add({ type: 'bin', name: 'Radio shelf' });
+    const serials = ['EX51000004711', `EXAMPLE-${'0'.repeat(60)}-4712`];
+    const add = (more: object) => app.running.add({ name: 'Access point', parent: shelf.code, ...more });
+    const [first, second, bare] = [await add({ serialNumber: serials[0], assetTag: 'HOME-0021' }), await add({ serialNumber: serials[1] }), await add({})];
+    const numbersOf = async (list: string) =>
+      Object.fromEntries(await Promise.all([first, second, bare].map(async ({ code }) =>
+        [code, await page.locator(`${list} > li`, { hasText: code }).locator('.number').allInnerTexts()] as const)));
+    const expected = { [first.code]: [`Serial ${serials[0]}`, 'Asset tag HOME-0021'], [second.code]: [`Serial ${serials[1]}`], [bare.code]: [] };
+    await open(`/count/${shelf.code}`);
+    await page.locator('.ticks').waitFor();
+    await fold(async () => {
+      expect(await numbersOf('.ticks')).toEqual(expected);
+      const row = await box(page.locator('.ticks'));
+      for (const number of await page.locator('.ticks .number').all()) {
+        const { x, width } = await box(number);
+        expect(x + width).toBeLessThanOrEqual(row.x + row.width);
+      }
+    });
+    await button('Compare (0 ticked)').click();
+    await page.getByRole('heading', { name: 'Not seen (3)' }).waitFor();
+    await fold(async () => expect(await numbersOf('.changes')).toEqual(expected));
+    await button('Save count').click();
+    await page.getByRole('heading', { name: 'Radio shelf is counted' }).waitFor();
+    expect(await numbersOf('.changes')).toEqual(expected);
+  });
+
+  it('scrolls the code field clear of the button below it when the part that shows is tapped', async () => {
+    for (const size of [CLOSED, CLOSED_ON_ITS_SIDE, OPEN, OPEN_ON_ITS_SIDE]) {
+      await open(`/count/${app.bin.code}`, size);
+      const code = field('Code or name of what is here');
+      const compare = page.locator('main .sticky');
+      await code.waitFor();
+      const by = (await box(code)).y + 20 - (await box(compare)).y;
+      await page.evaluate(`scrollBy(0, ${by})`);
+      const { x, y } = await box(code);
+      expect(Math.abs(y + 20 - (await box(compare)).y)).toBeLessThan(1);
+      await page.mouse.click(x + 20, y + 8);
+      await expect.poll(async () => { const { y, height } = await box(code); return y + height - (await box(compare)).y; }).toBeLessThanOrEqual(0);
+      expect(await code.evaluate((each) => each === each.ownerDocument.activeElement)).toBe(true);
+      await page.close();
+    }
+  });
+
   it('keeps the queue of counts and the search in it', async () => {
     await open('/count');
     await field('Code or name of another bin').fill('To');
