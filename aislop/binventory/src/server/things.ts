@@ -6,7 +6,7 @@ import type { liquidateInput, moveInput, pickInput, restockInput, thingInput, th
 import type { EventDetail, EventType, Level, List, NextCodes, State, Thing, ThingType } from '../shared/types.js';
 import { isGone, isPlaceType, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, plainNumber, unitKey } from '../shared/units.js';
-import { change, fail, type Actor } from './context.js';
+import { change, changeOnce, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
 import { chooseProduct, PART_NUMBERS, splitLines } from './products.js';
 import type { Database, Queries, SqlValue } from './storage.js';
@@ -201,7 +201,7 @@ async function saveIdentifiers(db: Queries, code: string, serialNumber: string, 
 }
 
 export const createThing = (actor: Actor, input: z.output<typeof thingInput>): Promise<string> =>
-  change(actor, (actor) => addThing(actor, input));
+  changeOnce(actor, ['add', input], (actor) => addThing(actor, input));
 
 export async function addThing(actor: Actor<Queries>, input: z.output<typeof thingInput>): Promise<string> {
   const { db, now } = actor;
@@ -386,7 +386,7 @@ export async function adjustStock(db: Queries, thing: Thing, change: Adjustment,
 }
 
 export function pickThing(actor: Actor, code: string, input: z.output<typeof pickInput>): Promise<void> {
-  return change(actor, async (actor) => {
+  return changeOnce(actor, ['pick', code, input], async (actor) => {
     const { db, now } = actor;
     const thing = await requirePresentItem(db, code);
     const picked = { type: 'picked', thing: code, from: thing.parent } as const;
@@ -404,7 +404,7 @@ export function pickThing(actor: Actor, code: string, input: z.output<typeof pic
 }
 
 export const restockThing = (actor: Actor, code: string, input: z.output<typeof restockInput>): Promise<void> =>
-  change(actor, (actor) => addStock(actor, code, input));
+  changeOnce(actor, ['restock', code, input], (actor) => addStock(actor, code, input));
 
 export async function addStock(actor: Actor<Queries>, code: string, input: z.output<typeof restockInput>): Promise<void> {
   const { db, now } = actor;

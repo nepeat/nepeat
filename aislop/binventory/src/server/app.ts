@@ -22,7 +22,7 @@ import { FILE_KINDS, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
 import { announceChanges, changeRoutes } from './change-routes.js';
 import type { Claude } from './claude.js';
-import { codeParam, fail, readBody, readUpload, type Actor, type AppEnv } from './context.js';
+import { actorFor, codeParam, fail, readBody, readUpload, type AppEnv } from './context.js';
 import { recordCount } from './counts.js';
 import { addFile, deleteFile, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
@@ -165,12 +165,6 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.use('/api/*', announceChanges(db));
-  app.use('/api/*', (c, next) => {
-    if (c.req.header('idempotency-key') !== undefined) {
-      throw fail(503, 'Inventory is being updated. Try again in a moment.');
-    }
-    return next();
-  });
   app.route(CHANGES_PATH, changeRoutes(db));
 
   app.route('/api/labels', labelRoutes({ db, runner, claude: options.claude ?? null, metrics, host }));
@@ -188,11 +182,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.route('/api/print', printRoutes(db));
   app.route('/api/orders', orderRoutes({ db, files }));
 
-  const actor = (c: Context<AppEnv>): Actor => ({
-    db,
-    userId: c.get('session').userId,
-    now: Date.now(),
-  });
+  const actor = (c: Context<AppEnv>) => actorFor(c, db);
 
   app.get('/api/session', (c) => c.json<Session>({ name: c.get('session').userName, publicUrl }));
   app.get('/api/account', async (c) => {
@@ -222,7 +212,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.get('/api/vendors', async (c) => c.json(await listVendors(db)));
   app.get('/api/products', async (c) => c.json(await listProducts(db)));
   app.post('/api/products', async (c) =>
-    c.json(await createProduct(db, await readBody(c, productInput), Date.now()), 201),
+    c.json(await createProduct(actor(c), await readBody(c, productInput)), 201),
   );
   app.get('/api/products/:id', async (c) => c.json(await getProduct(db, Number(c.req.param('id')))));
   app.put('/api/products/:id', async (c) =>

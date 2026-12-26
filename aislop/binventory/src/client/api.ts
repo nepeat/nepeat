@@ -51,16 +51,21 @@ export async function leaveAfter(work: () => Promise<void>): Promise<void> {
 /** The request may still have arrived, if only its answer was lost. */
 export class NoConnection extends Error {}
 
-async function call<T>(method: string, path: string, body?: BodyInit, contentType?: string): Promise<T> {
+async function call<T>(method: string, path: string, body?: BodyInit, contentType?: string, requestId?: string): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
       method,
       body: body ?? null,
-      headers: { 'x-requested-with': 'XMLHttpRequest', [PAGE_HEADER]: PAGE, ...(contentType && { 'content-type': contentType }) },
+      headers: {
+        'x-requested-with': 'XMLHttpRequest',
+        [PAGE_HEADER]: PAGE,
+        ...(contentType && { 'content-type': contentType }),
+        ...(requestId && { 'idempotency-key': requestId }),
+      },
     });
   } catch {
-    throw new NoConnection('No connection. Nothing was changed.');
+    throw new NoConnection(requestId ? 'No connection. Try this save again to check whether it went through.' : 'No connection.');
   }
   if (response.status === 401) {
     if (isLeaving) location.assign('/');
@@ -75,8 +80,8 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
 }
 
 const get = <T>(path: string) => call<T>('GET', path);
-const send = <T>(method: string, path: string, body: unknown) =>
-  call<T>(method, path, JSON.stringify(body), 'application/json');
+const send = <T>(method: string, path: string, body: unknown, requestId?: string) =>
+  call<T>(method, path, JSON.stringify(body), 'application/json', requestId);
 const upload = (path: string, file: Blob) =>
   call<{ id: string }>('POST', path, file, file.type || 'application/octet-stream');
 
@@ -94,13 +99,13 @@ export const api = {
   history: (before?: number) => get<HistoryEvent[]>(`/api/history${before ? `?before=${before}` : ''}`),
   detail: (code: string) => get<ThingDetail>(`/api/things/${code}`),
   nextCodes: () => get<NextCodes>('/api/next-codes'),
-  create: (input: ThingInput) => send<Thing>('POST', '/api/things', input),
+  create: (input: ThingInput, requestId: string) => send<Thing>('POST', '/api/things', input, requestId),
   update: (code: string, patch: ThingPatch) => send<Thing>('PATCH', `/api/things/${code}`, patch),
   remove: (code: string) => call<void>('DELETE', `/api/things/${code}`),
   move: (code: string, input: MoveInput) => send<Thing>('POST', `/api/things/${code}/move`, input),
   undoMove: (code: string, input: UndoMoveInput) => send<Thing>('POST', `/api/things/${code}/move/undo`, input),
-  pick: (code: string, input: PickInput) => send<Thing>('POST', `/api/things/${code}/pick`, input),
-  restock: (code: string, input: RestockInput) => send<Thing>('POST', `/api/things/${code}/restock`, input),
+  pick: (code: string, input: PickInput, requestId: string) => send<Thing>('POST', `/api/things/${code}/pick`, input, requestId),
+  restock: (code: string, input: RestockInput, requestId: string) => send<Thing>('POST', `/api/things/${code}/restock`, input, requestId),
   liquidate: (code: string, input: LiquidateInput) => send<Thing>('POST', `/api/things/${code}/liquidate`, input),
   count: (code: string, input: CountInput) => send<CountResult>('POST', `/api/things/${code}/count`, input),
   attach: (code: string, kind: FileKind, name: string, file: Blob) =>
@@ -108,11 +113,11 @@ export const api = {
   detach: (id: string) => call<void>('DELETE', `/api/files/${id}`),
   orders: () => get<OrderSummary[]>('/api/orders'),
   order: (id: number) => get<Order>(`/api/orders/${id}`),
-  createOrder: (input: OrderInput) => send<Order>('POST', '/api/orders', input),
+  createOrder: (input: OrderInput, requestId: string) => send<Order>('POST', '/api/orders', input, requestId),
   updateOrder: (id: number, input: OrderInput) => send<Order>('PUT', `/api/orders/${id}`, input),
   removeOrder: (id: number) => call<void>('DELETE', `/api/orders/${id}`),
-  receive: (id: number, line: number, input: ReceiveInput) =>
-    send<{ code: string }>('POST', `/api/orders/${id}/lines/${line}/receive`, input),
+  receive: (id: number, line: number, input: ReceiveInput, requestId: string) =>
+    send<{ code: string }>('POST', `/api/orders/${id}/lines/${line}/receive`, input, requestId),
   link: (id: number, line: number, thing: string) => send<Order>('POST', `/api/orders/${id}/lines/${line}/things`, { thing }),
   unlink: (id: number, line: number, thing: string) => call<Order>('DELETE', `/api/orders/${id}/lines/${line}/things/${thing}`),
   attachToOrder: (id: number, name: string, file: Blob) =>
@@ -137,7 +142,7 @@ export const api = {
   products: () => get<CountedProduct[]>('/api/products'),
   product: (id: number) => get<CountedProduct>(`/api/products/${id}`),
   vendors: () => get<string[]>('/api/vendors'),
-  addProduct: (input: ProductInput) => send<CountedProduct>('POST', '/api/products', input),
+  addProduct: (input: ProductInput, requestId: string) => send<CountedProduct>('POST', '/api/products', input, requestId),
   updateProduct: (id: number, input: ProductInput) => send<CountedProduct>('PUT', `/api/products/${id}`, input),
   removeProduct: (id: number) => call<void>('DELETE', `/api/products/${id}`),
   photoService: () => get<PhotoService>('/api/labels'),

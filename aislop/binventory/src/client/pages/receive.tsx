@@ -183,6 +183,8 @@ function apply(draft: UnitDraft, { field, value, product }: Proposal, isWanted: 
 /** One asset. The next one starts with a new copy of this. */
 function Unit({ order, line, into, name, onName, onDone }: StepProps & { into: Thing }) {
   const [draft, setDraft] = useDraft<UnitDraft>('unit', { ...EMPTY, product: line.product });
+  const [requestId] = useDraft('unit request', crypto.randomUUID());
+  const checked = useRef<string>(undefined);
   const [taken, setTaken] = useState<Thing>();
   const [hint, setHint] = useState<string>();
   const field = useRef<HTMLInputElement>(null);
@@ -223,12 +225,14 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps & { into: T
   const receive = (serialNumber: string, isAnother = false) =>
     run(async () => {
       if (!name.trim()) throw new Error('Give it a name first.');
-      if (!isAnother) {
+      const numbers = JSON.stringify([serialNumber, draft.identifiers]);
+      if (!isAnother && checked.current !== numbers) {
         for (const number of [serialNumber, ...linesOf(draft.identifiers)]) {
           const same = number && (await api.scan(number)).find((thing) => isUnitNumberOf(number, thing));
           if (same) return setTaken(same);
         }
       }
+      checked.current = numbers;
       const { product, typeName, vendor, model } = draft;
       const partNumbers = linesOf(draft.partNumbers);
       const isNewType = [typeName, vendor, model].some((text) => text.trim()) || partNumbers.length > 0;
@@ -239,7 +243,7 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps & { into: T
         serialNumber,
         identifiers: linesOf(draft.identifiers),
         product: product ? { id: product.id, partNumbers } : isNewType ? { vendor, name: typeName.trim() || name, model, partNumbers, another: true } : null,
-      });
+      }, requestId);
       await keepPhotos(code, label.photos);
       await onDone(code, serialNumber || 'No serial number');
     });
@@ -307,12 +311,13 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps & { into: T
 function Supply({ order, line, into, name, onName, onDone }: StepProps & { into: Thing | null }) {
   const open = line.quantity - line.received;
   const [amount, setAmount] = useDraft('amount', open);
+  const [requestId] = useDraft('supply request', crypto.randomUUID());
   const [target, setTarget] = useState<{ code: string; name: string } | undefined>(line.arrivals.find(({ type }) => type === 'consumable'));
   const { busy, error, run } = useAction();
   const quantity = Math.min(amount, open);
   const receive = (input: Parameters<typeof api.receive>[2], to: string) =>
     run(async () => {
-      const { code } = await api.receive(order.id, line.id, input);
+      const { code } = await api.receive(order.id, line.id, input, requestId);
       await onDone(code, `${quantity} added to ${to}`);
     });
   return (

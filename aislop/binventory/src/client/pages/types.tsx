@@ -67,8 +67,8 @@ function EditType({ product }: { product: CountedProduct | null }) {
           partNumbers: product?.partNumbers.join('\n') ?? '',
         }}
         submit={product ? 'Save' : 'Add'}
-        onSave={async (input) => {
-          await (product ? api.updateProduct(product.id, input) : api.addProduct(input));
+        onSave={async (input, key) => {
+          await (product ? api.updateProduct(product.id, input) : api.addProduct(input, key));
           navigate('/types');
         }}
         {...(!product && { onUse: ({ id }) => navigate(`/types/${id}`), action: 'Open' })}

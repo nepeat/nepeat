@@ -3,7 +3,7 @@ import { destinationProblem, holderProblem, sourceProblem } from '../../shared/m
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
-import { useAction, useDraft, useLive } from '../hooks.js';
+import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { AddedLabels } from '../printing/jobs.js';
 import { navigate } from '../router.js';
 import { Choice, Field, isPlace, Notice, Problem, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
@@ -59,6 +59,7 @@ export function StowPage({ code }: { code: string }) {
   const [unknown, setUnknown] = useState<string>();
   const [asking, setAsking] = useState<Thing>();
   const { error, run } = useAction();
+  const add = useRepeatedSave('quick add');
   const place = data?.thing;
   useTitle(place ? `Stow into ${place.name}` : 'Stow');
 
@@ -71,12 +72,12 @@ export function StowPage({ code }: { code: string }) {
   const create = (name: string, scanned?: string) =>
     run(async () =>
       finish(
-        await api.create({
+        await add((key) => api.create({
           type,
           name,
           parent: code,
           ...(scanned && (type === 'asset' ? { serialNumber: scanned } : { barcode: scanned })),
-        }),
+        }, key)),
       ),
     );
 

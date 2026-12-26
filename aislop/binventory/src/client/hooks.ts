@@ -96,6 +96,15 @@ export function useAction() {
   return { busy, error, run };
 }
 
+export function useRepeatedSave(name: string) {
+  const [key, setKey] = useDraft(name, crypto.randomUUID());
+  return async <T>(save: (key: string) => Promise<T>) => {
+    const result = await save(key);
+    setKey(crypto.randomUUID());
+    return result;
+  };
+}
+
 /** Told before the app loads itself again. */
 export const RELOADING = 'binventory:reloading';
 

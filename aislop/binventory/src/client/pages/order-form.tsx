@@ -27,6 +27,7 @@ export function OrderFormPage({ id }: { id: number | null }) {
 
 function EditOrder({ id, initial, products: known }: { id: number | null; initial: OrderForm; products: Product[] }) {
   const [form, setForm] = useDraft('order', initial);
+  const [requestId] = useDraft('new order request', crypto.randomUUID());
   const [products, setProducts] = useState(known);
   const [untyped, setUntyped] = useState<LineDraft>();
   const [receipt, setReceipt] = useState<ReceiptFile>();
@@ -35,7 +36,7 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
   const save = () =>
     run(async () => {
       const input = toInput(form);
-      const saved = await (id === null ? api.createOrder(input) : api.updateOrder(id, input));
+      const saved = await (id === null ? api.createOrder(input, requestId) : api.updateOrder(id, input));
       if (receipt) {
         await api.attachToOrder(saved.id, receipt.name, receipt.file).catch(() => {
           alert('The order is saved, but the file was not. You can add it again on its page.');

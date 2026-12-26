@@ -1,0 +1,86 @@
+import { randomUUID } from 'node:crypto';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import type { Order } from '../src/shared/orders.js';
+import type { Thing } from '../src/shared/types.js';
+import { SERVER, startApp, type TestApp } from './helpers.js';
+
+let app: TestApp;
+let other: TestApp['db'];
+let save: (path: string, input: unknown, key: string) => Promise<Response>;
+
+beforeEach(async () => {
+  app = await startApp();
+  other = SERVER ? app.connect() : app.db;
+  const pods = [app.open(), app.open({ db: other })];
+  let turn = 0;
+  save = (path, input, key) =>
+    app.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'idempotency-key': key },
+      body: JSON.stringify(input),
+    }, pods[turn++ % pods.length]);
+});
+
+afterEach(async () => {
+  if (SERVER) await other.close();
+  await app.close();
+});
+
+it('gives concurrent retries one code and still allows a second identical thing', async () => {
+  const key = randomUUID();
+  const input = { name: 'Drill', product: { name: 'Tool', another: true } };
+  const add = (id: string) => save('/api/things', input, id);
+  const responses = await Promise.all([add(key), add(key), add(key)]);
+  expect(responses.map((response) => response.status)).toEqual([201, 201, 201]);
+  const things = await Promise.all(responses.map((response) => response.json() as Promise<Thing>));
+  expect(things.map(({ code }) => code)).toEqual(['ITM-0001', 'ITM-0001', 'ITM-0001']);
+  expect((await app.detail('ITM-0001')).history).toHaveLength(1);
+  expect(await app.get('/api/products')).toHaveLength(1);
+  expect((await save('/api/things', { name: 'Saw' }, key)).status).toBe(409);
+  expect(await (await add(randomUUID())).json()).toMatchObject({ code: 'ITM-0002' });
+});
+
+it('does not consume the key on a failed save or recreate a deleted thing', async () => {
+  const key = randomUUID();
+  const add = () => save('/api/things', { name: 'Tape', parent: 'BIN-001' }, key);
+  expect((await add()).status).toBe(404);
+  await app.add({ name: 'Tote', type: 'bin' });
+  expect((await add()).status).toBe(201);
+  expect((await app.send('DELETE', '/api/things/ITM-0001')).status).toBe(204);
+  expect((await add()).ok).toBe(false);
+  expect(await app.search('Tape')).toEqual([]);
+});
+
+it('applies each stock adjustment once and returns the current quantity on retry', async () => {
+  const { code } = await app.add({ type: 'consumable', name: 'Tape', quantity: 4 });
+  const pick = randomUUID();
+  const restock = randomUUID();
+  const path = `/api/things/${code}`;
+  expect((await save(`${path}/pick`, { take: 2 }, pick)).status).toBe(200);
+  expect((await save(`${path}/restock`, { add: 1 }, pick)).status).toBe(409);
+  expect((await save(`${path}/restock`, { add: 1 }, restock)).status).toBe(200);
+  expect(await (await save(`${path}/pick`, { take: 2 }, pick)).json()).toMatchObject({ quantity: 3 });
+  expect(await (await save(`${path}/restock`, { add: 1 }, restock)).json()).toMatchObject({ quantity: 3 });
+  expect((await app.detail(code)).history).toHaveLength(3);
+});
+
+it('creates and receives an order only once even when both responses go missing', async () => {
+  const into = await app.add({ name: 'Tote', type: 'bin' });
+  const input = {
+    seller: null, orderNumber: null, purchaseDate: null, paymentDate: null,
+    shippingAddress: null, billingAddress: null, currency: null, totalMinor: null,
+    taxMinor: null, shippingMinor: null, fees: [],
+    lines: [{ description: 'Tools', quantity: 3, unitMinor: null, lineMinor: null, productId: null }],
+  };
+  const key = randomUUID();
+  expect((await save('/api/orders', input, key)).status).toBe(201);
+  const order = await (await save('/api/orders', input, key)).json() as Order;
+  expect(await app.get('/api/orders')).toHaveLength(1);
+  const receipt = randomUUID();
+  const receive = () => save(`/api/orders/${order.id}/lines/${order.lines[0]!.id}/receive`,
+    { as: 'asset', name: 'Drill', parent: into.code }, receipt);
+  expect((await receive()).status).toBe(201);
+  expect(await (await receive()).json()).toEqual({ code: 'ITM-0001' });
+  expect((await app.get<Order>(`/api/orders/${order.id}`)).lines[0]!.received).toBe(1);
+  expect(await app.search('Drill')).toHaveLength(1);
+});

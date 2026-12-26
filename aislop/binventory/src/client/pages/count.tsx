@@ -5,7 +5,7 @@ import type { CountResult, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
 import { ago, describeType } from '../format.js';
-import { useAction, useLive, useLoad, useSaved } from '../hooks.js';
+import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { navigate } from '../router.js';
 import { Badges, Notice, Path, Problem, Section, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
@@ -78,6 +78,7 @@ export function CountPage({ code }: { code: string }) {
   const [message, setMessage] = useState<string>();
   const [result, setResult] = useState<CountResult>();
   const { busy, error, run } = useAction();
+  const save = useRepeatedSave('quick add');
   const place = data?.thing;
   useTitle(place ? `Count ${place.name}` : 'Count');
   if (!data || !place) return <main>{loadError && <Problem text={loadError} />}</main>;
@@ -118,7 +119,7 @@ export function CountPage({ code }: { code: string }) {
   };
   const create = (name: string) =>
     run(async () => {
-      const created = await api.create({ name, parent: code });
+      const created = await save((key) => api.create({ name, parent: code }, key));
       update({ seen: [...progress.seen, created.code] });
       setMessage(`Added ${name}.`);
       await reload();

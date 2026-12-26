@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { linkInput, orderInput, receiveInput } from '../shared/orders.js';
-import { codeParam, readBody, readUpload, type Actor, type AppEnv } from './context.js';
+import { actorFor, codeParam, readBody, readUpload, type AppEnv } from './context.js';
 import {
   addOrderFile,
   createOrder,
@@ -19,7 +19,7 @@ import type { Database, FileStore } from './storage.js';
 /** Purchase orders and receipts. Only the answers of these routes hold the addresses on them. */
 export function orderRoutes({ db, files }: { db: Database; files: FileStore }): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const actor = (c: Context<AppEnv>): Actor => ({ db, userId: c.get('session').userId, now: Date.now() });
+  const actor = (c: Context<AppEnv>) => actorFor(c, db);
   const id = (c: Context) => Number(c.req.param('id'));
   const line = (c: Context) => Number(c.req.param('line'));
 
