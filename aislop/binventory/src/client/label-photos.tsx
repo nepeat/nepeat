@@ -11,7 +11,9 @@ import type { LabelCode, LabelField } from '../shared/labels.js';
 import type { FileKind, Product } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
 import { api } from './api.js';
+import { decodeAll } from './decoder.js';
 import { useAction, useLoad } from './hooks.js';
+import { needsReload } from './parts.js';
 import { redrawPhoto } from './photos.js';
 import { Notice, Problem, Questions, ThingRow, type Decision } from './ui.js';
 
@@ -162,7 +164,6 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
       const all = [...photos, ...taken];
       setPhotos(all);
 
-      const { decodeAll } = await import('./decoder.js');
       const found = [...codes];
       for (const code of await decodeAll(taken.map(({ original }) => original))) {
         if (!found.some(({ text, format }) => text === code.text && format === code.format)) found.push(code);
@@ -244,6 +245,7 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
         </small>
       </p>
       <Problem text={error} />
+      {needsReload(error) && <p>What you typed is kept. Please take the photo again after that.</p>}
       {reading?.problems.map((problem) => (
         <Notice key={problem} tone="warn">
           {problem}

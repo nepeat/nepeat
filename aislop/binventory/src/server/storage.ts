@@ -25,4 +25,6 @@ export interface FileStore {
   put(key: string, file: StoredFile): Promise<void>;
   get(key: string): Promise<StoredFile | null>;
   delete(key: string): Promise<void>;
+  /** The files in a folder, which is the first part of their keys with its slash. */
+  list(folder: string): Promise<{ key: string; savedAt: number }[]>;
 }

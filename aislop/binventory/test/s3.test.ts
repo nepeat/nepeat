@@ -71,6 +71,21 @@ describe.skipIf(!endpoint)('a real bucket', () => {
     expect(await files.get(key)).toBeNull();
   });
 
+  it('lists one folder, also when it has more files than one answer holds', async () => {
+    const folder = `${randomUUID()}/`;
+    const keys = Array.from({ length: 1001 }, (_, index) => `${folder}${String(index).padStart(4, '0')}.js`);
+    expect(await files.list(folder)).toEqual([]);
+    const each = async (work: (key: string) => Promise<void>) => {
+      for (let at = 0; at < keys.length; at += 50) await Promise.all(keys.slice(at, at + 50).map(work));
+    };
+    await each((key) => files.put(key, text('a')));
+    const listed = await files.list(folder);
+    expect(listed.map(({ key }) => key).sort()).toEqual(keys);
+    expect(Math.abs(Date.now() - listed[0]!.savedAt)).toBeLessThan(60_000);
+    await each((key) => files.delete(key));
+    expect(await files.list(folder)).toEqual([]);
+  });
+
   it('reports a refused key and does not allow anonymous reads', async () => {
     const key = `files/${randomUUID()}`;
     await files.put(key, text('private'));

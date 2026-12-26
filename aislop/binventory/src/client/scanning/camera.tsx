@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { decode } from '../decoder.js';
 import { Icon } from '../icons.js';
+import { MissingPart, needsReload } from '../parts.js';
+import { ReloadButton } from '../ui.js';
 import { createChooser } from './aim.js';
 import { grabFrame } from './pictures.js';
 import { prepareReader, readPicture } from './reader.js';
@@ -11,6 +13,7 @@ const THOROUGH_EVERY = 4;
 const KEEP_OUTLINE_FOR = 300;
 
 function describeCameraError(error: unknown): string {
+  if (error instanceof MissingPart) return error.message;
   const name = error instanceof DOMException ? error.name : '';
   if (name === 'NotAllowedError') return 'The browser is not allowed to use the camera.';
   if (name === 'NotFoundError') return 'This device has no camera.';
@@ -116,9 +119,13 @@ export function Camera({ report, onClose }: CameraProps) {
 
   const readPhoto = async (file: File | undefined) => {
     if (!file) return;
-    const code = await decode(file).catch(() => null);
-    if (code) report([code]);
-    else setProblem('No code was found in that photo.');
+    try {
+      const code = await decode(file);
+      if (code) report([code]);
+      else setProblem('No code was found in that photo.');
+    } catch (error) {
+      setProblem(error instanceof MissingPart ? error.message : 'No code was found in that photo.');
+    }
   };
 
   const hasLight = Boolean((track?.getCapabilities?.() as { torch?: boolean } | undefined)?.torch);
@@ -140,7 +147,13 @@ export function Camera({ report, onClose }: CameraProps) {
       <button type="button" class="camera-close" onClick={onClose}>
         <Icon name="close" label="Close the camera" />
       </button>
-      {problem && (
+      {problem && needsReload(problem) && (
+        <div class="camera-problem" role="alert">
+          <p>{problem}</p>
+          <ReloadButton />
+        </div>
+      )}
+      {problem && !needsReload(problem) && (
         <div class="camera-problem" role="alert">
           <p>{problem} You can type the code, or take a photo of it.</p>
           <label class="button">

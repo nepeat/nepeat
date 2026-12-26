@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net';
 import { serve, type ServerType } from '@hono/node-server';
 import { chromium } from 'playwright-core';
 import type { AppOptions } from '../src/server/app.js';
+import { openDirectory } from '../src/server/directory.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { startApp } from './helpers.js';
 
@@ -11,7 +12,7 @@ export const launchChromium = (args: string[] = []) =>
 export async function serveBrowserApp(site: string, options: Partial<AppOptions> = {}) {
   const running = await startApp();
   try {
-    const app = running.open({ site, ...options });
+    let app = running.open({ site, ...options });
     const cookie = sessionCookie(await createSession(running.db, running.loginId));
     const server = await new Promise<ServerType>((resolve) => {
       const started = serve({
@@ -27,6 +28,11 @@ export async function serveBrowserApp(site: string, options: Partial<AppOptions>
     return {
       running,
       address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      files: openDirectory(running.directory),
+      /** Puts another build of the app in place of this one. */
+      update: (next: string) => {
+        app = running.open({ site: next, ...options });
+      },
       close: async () => {
         await new Promise((resolve) => {
           server.close(resolve);

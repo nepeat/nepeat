@@ -1,3 +1,4 @@
+import { explainMissingPart } from '../parts.js';
 import type { Picture, Sighting } from './types.js';
 import type { Answer, Request } from './worker.js';
 
@@ -12,17 +13,24 @@ let lastId = 0;
 
 function startWorker(): Worker {
   const started = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-  started.onmessage = ({ data }: MessageEvent<Answer>) => {
-    const { resolve, reject } = waiting.get(data.id)!;
-    waiting.delete(data.id);
-    if ('problem' in data) reject(new Error(data.problem));
-    else resolve(data.sightings);
-  };
-  started.onerror = () => {
-    for (const { reject } of waiting.values()) reject(new Error('The barcode reader could not be started.'));
-    waiting.clear();
+  const giveUp = async () => {
+    if (worker !== started) return;
     worker = undefined;
+    started.terminate();
+    const unanswered = [...waiting.values()];
+    waiting.clear();
+    if (unanswered.length === 0) return;
+    const problem = await explainMissingPart();
+    for (const { reject } of unanswered) reject(problem);
   };
+  started.onmessage = ({ data }: MessageEvent<Answer>) => {
+    if ('isUnusable' in data) return void giveUp();
+    const request = waiting.get(data.id);
+    waiting.delete(data.id);
+    if ('problem' in data) request?.reject(new Error(data.problem));
+    else request?.resolve(data.sightings);
+  };
+  started.onerror = giveUp;
   return started;
 }
 

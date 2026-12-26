@@ -1,5 +1,5 @@
 import { createWriteStream } from 'node:fs';
-import { mkdir, open, rename, rm } from 'node:fs/promises';
+import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -43,5 +43,14 @@ export function openDirectory(root: string): FileStore {
       }
     },
     delete: (key) => rm(join(root, key), { force: true }),
+    async list(folder) {
+      const names = await readdir(join(root, folder)).catch((error: unknown) => {
+        if (isMissing(error)) return [];
+        throw error;
+      });
+      return Promise.all(
+        names.map(async (name) => ({ key: folder + name, savedAt: (await stat(join(root, folder, name))).mtimeMs })),
+      );
+    },
   };
 }

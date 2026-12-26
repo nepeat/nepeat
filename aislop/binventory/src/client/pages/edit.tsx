@@ -10,7 +10,7 @@ import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
 import { placeProblem, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
-import { useAction, useLoad } from '../hooks.js';
+import { useAction, useDraft, useLoad } from '../hooks.js';
 import { rememberLabel } from '../label-follow-up.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
 import type { ConfirmedLabel } from '../../shared/label-values.js';
@@ -169,8 +169,8 @@ function RandomName({ current, onName }: { current: string; onName: (name: strin
 }
 
 function ThingForm({ initial, offers, portable: initiallyPortable, submit, isNew = false, onSave }: FormProps) {
-  const [draft, setDraft] = useState(initial);
-  const [portable, setPortable] = useState(initiallyPortable ?? OFFERS[initial.offer].portable);
+  const [draft, setDraft] = useDraft('thing', initial);
+  const [portable, setPortable] = useDraft('portable', initiallyPortable ?? OFFERS[initial.offer].portable);
   const { busy, error, run } = useAction();
   const { type } = OFFERS[draft.offer];
   const label = useLabelPhotos({
@@ -306,7 +306,7 @@ async function isMeantToBeAnother({ serialNumber, identifiers = [] }: ThingPatch
 export function NewPage({ parent, offer }: { parent: string | null; offer: string | null }) {
   useTitle('Add');
   const { data, error } = useLoad(async () => (parent ? (await api.detail(parent)).thing : null), [parent]);
-  const [place, setPlace] = useState<Thing>();
+  const [place, setPlace] = useDraft<Thing | undefined>('place', undefined);
   const [choosing, setChoosing] = useState(false);
   if (data === undefined) return <main>{error && <Problem text={error} />}</main>;
 

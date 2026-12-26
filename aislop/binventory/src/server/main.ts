@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
+import { keepAssets } from './assets.js';
 import { describeClaude, openClaude, readClaudeSettings } from './claude.js';
 import { createMetrics } from './metrics.js';
 import { openDatabase, openFiles } from './open.js';
@@ -12,6 +13,9 @@ import { createFirstUser, hasUsers } from './users.js';
 
 const STOP_SECONDS = 10;
 const RETRY_SECONDS = 2;
+const SITE = 'dist/client';
+const KEEP_ASSETS_EVERY_HOURS = 12;
+const KEEP_ASSETS_WAIT_SECONDS = 10;
 
 const hostname = process.env['HOST'] || '127.0.0.1';
 const storage = readStorageSettings(process.env);
@@ -26,12 +30,27 @@ if ('problems' in signIn) {
 const claude = readClaudeSettings(process.env);
 console.log(describeClaude(claude));
 
+const files = openFiles(storage.files);
+
+async function tryKeepingAssets() {
+  let hours = KEEP_ASSETS_EVERY_HOURS;
+  try {
+    await keepAssets(metrics.watchFiles(files), SITE);
+  } catch (error) {
+    console.error('The files of this version could not be saved for its open pages. Trying again in a minute.', error);
+    hours = 1 / 60;
+  }
+  setTimeout(tryKeepingAssets, hours * 60 * 60 * 1000).unref();
+}
+// Before the first request, because the old version still answers during an update and is asked for these files too.
+await Promise.race([tryKeepingAssets(), sleep(KEEP_ASSETS_WAIT_SECONDS * 1000)]);
+
 const app = createApp({
   db,
-  files: openFiles(storage.files),
+  files,
   metrics,
   runner: createScriptRunner(),
-  site: 'dist/client',
+  site: SITE,
   splash: 'dist/splash',
   signIn: 'settings' in signIn ? signIn.settings : null,
   claude: 'settings' in claude ? openClaude(claude.settings) : null,
