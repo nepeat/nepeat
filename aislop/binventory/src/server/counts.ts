@@ -1,7 +1,8 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { z } from 'zod';
-import { difference, nextSighting } from '../shared/count.js';
+import { difference, nextSighting, reviewedCount } from '../shared/count.js';
 import type { countInput } from '../shared/inputs.js';
-import { holderProblem } from '../shared/move.js';
+import { destinationProblem, holderProblem, sourceProblem } from '../shared/move.js';
 import type { CountResult } from '../shared/types.js';
 import { change, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
@@ -15,21 +16,27 @@ export function recordCount(actor: Actor, code: string, input: Count): Promise<C
     const place = await getThing(db, code);
     const problem = holderProblem(place);
     if (problem) throw fail(409, problem.text);
+    if (place.lastCountedAt !== null && place.lastCountedAt >= input.startedAt) {
+      throw fail(409, `A count of ${place.name} was already saved since this one started. Check its history before starting over.`);
+    }
     const seen = new Set(input.seen);
     const wasSeen = seen.size > 0 ? `OR t.code IN (${[...seen].map(() => '?').join(', ')})` : '';
     const things = await findThings(db, `(t.parent = ? ${wasSeen})`, [code, ...seen]);
     const unknown = seen.difference(new Set(things.map((thing) => thing.code)));
     for (const missing of unknown) throw fail(404, `${missing} does not exist`);
 
-    const around = new Set([code, ...place.path.map((node) => node.code)]);
-    const { confirmed, found, missed } = difference(things, seen, code, input.startedAt);
+    const changes = difference(things, seen, code, input.startedAt);
+    if (input.reviewed && !isDeepStrictEqual(input.reviewed, reviewedCount(changes))) {
+      throw fail(409, 'What is recorded has changed. Start over to check the count against the latest information.');
+    }
+    const { confirmed, found, missed } = changes;
 
     for (const thing of confirmed) {
-      await db.run('UPDATE things SET misses = 0, last_seen_at = ? WHERE code = ?', now, thing.code);
+      await db.run('UPDATE things SET misses = 0, last_seen_at = ? WHERE code = ?', Math.max(now, thing.lastSeenAt + 1), thing.code);
     }
     for (const thing of found) {
-      if (around.has(thing.code)) throw fail(409, `${thing.name} contains ${place.name}`);
-      if (!thing.portable) throw fail(409, `${thing.name} is stationary. Open its page to move it on purpose.`);
+      const problem = sourceProblem(thing) ?? destinationProblem(thing, place);
+      if (problem) throw fail(409, problem.text);
       await relocate(db, thing.code, code, now);
       await recordEvent(actor, { type: 'found', thing: thing.code, from: thing.parent, to: code });
     }

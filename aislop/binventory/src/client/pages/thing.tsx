@@ -65,7 +65,7 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
             type="button"
             class="primary"
             disabled={busy}
-            onClick={() => act(() => api.move(code, { to: thing.parent }))}
+            onClick={() => act(() => api.move(code, { from: thing.parent, to: thing.parent }))}
           >
             Put back in {thing.path.at(-1)?.name}
           </button>

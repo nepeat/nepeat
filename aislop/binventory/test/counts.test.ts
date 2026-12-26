@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { countQueue } from '../src/shared/count.js';
+import { countQueue, difference, reviewedCount } from '../src/shared/count.js';
 import type { Overview, Thing } from '../src/shared/types.js';
 import { names, startApp, type TestApp } from './helpers.js';
 
@@ -81,6 +81,61 @@ describe('counting a bin', () => {
     const late = await app.add({ name: 'Late arrival', parent: tote.code });
     expect((await app.count(tote.code, [], startedAt)).missed).toEqual([]);
     expect((await app.thing(late.code)).sighting).toBe('seen');
+  });
+
+  it('does not turn a repeated save of one count into a second miss', async () => {
+    const lamp = await app.add({ name: 'Lamp', parent: tote.code });
+    await app.db.run('UPDATE things SET last_seen_at = 1 WHERE code = ?', lamp.code);
+    const startedAt = Date.now();
+    const save = () => app.send('POST', `/api/things/${tote.code}/count`, { startedAt, seen: [] });
+    expect((await save()).status).toBe(200);
+    expect((await save()).status).toBe(409);
+    expect((await app.thing(lamp.code)).sighting).toBe('unverified');
+  });
+
+  it('does not move back a ticked item that changed after the comparison', async () => {
+    const lamp = await app.add({ name: 'Lamp', parent: tote.code });
+    const { parent, state, sighting, lastSeenAt } = lamp;
+    const count = { startedAt: Date.now(), seen: [lamp.code], reviewed: { [lamp.code]: { parent, state, sighting, lastSeenAt } } };
+    await app.move(lamp.code, drawer.code);
+    const response = await app.send('POST', `/api/things/${tote.code}/count`, count);
+    expect(response.status).toBe(409);
+    expect((await app.thing(lamp.code)).parent).toBe(drawer.code);
+    expect((await app.thing(tote.code)).lastCountedAt).toBeNull();
+  });
+
+  it('preserves a later sale and accepts the revised count without the sold item', async () => {
+    const lamp = await app.add({ name: 'Lamp', parent: drawer.code });
+    const drill = await app.add({ name: 'Drill', parent: tote.code });
+    const tape = await app.add({ name: 'Tape', parent: tote.code });
+    const startedAt = Date.now() + 1000;
+    const save = (seen: string[]) => app.send('POST', `/api/things/${tote.code}/count`, {
+      startedAt,
+      seen,
+      reviewed: reviewedCount(difference([tape, drill, lamp], new Set(seen), tote.code, startedAt)),
+    });
+    await app.act(lamp.code, 'liquidate', { state: 'sold', priceCents: 125 });
+    expect((await save([lamp.code, drill.code])).status).toBe(409);
+    expect((await app.thing(tape.code)).sighting).toBe('seen');
+    expect((await save([drill.code])).status).toBe(200);
+    expect(await app.thing(lamp.code)).toMatchObject({ state: 'sold', soldPriceCents: 125 });
+    expect((await app.thing(tape.code)).sighting).toBe('unverified');
+  });
+
+  it('never moves a portable location into a bin or an asset while counting', async () => {
+    const car = await app.add({ type: 'location', portable: true, name: 'Car' });
+    const box = await app.add({ name: 'Box', holdsThings: true });
+    const lamp = await app.add({ name: 'Lamp', parent: drawer.code });
+    for (const place of [tote, box]) {
+      const response = await app.send('POST', `/api/things/${place.code}/count`, {
+        startedAt: Date.now(),
+        seen: [lamp.code, car.code],
+      });
+      expect(response.status).toBe(409);
+      expect((await app.thing(place.code)).lastCountedAt).toBeNull();
+      expect((await app.thing(lamp.code)).parent).toBe(drawer.code);
+      expect((await app.thing(car.code)).parent).toBeNull();
+    }
   });
 
   it('checks bins and assets inside by their label and leaves their contents alone', async () => {

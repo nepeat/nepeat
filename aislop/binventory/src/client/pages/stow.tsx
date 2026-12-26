@@ -68,7 +68,7 @@ export function StowPage({ code }: { code: string }) {
     setUnknown(undefined);
     setAsking(undefined);
   };
-  const put = async (thing: Thing) => finish(await api.move(thing.code, { to: code }));
+  const put = async (thing: Thing) => finish(await api.move(thing.code, { from: thing.parent, to: code }));
   const create = (name: string, scanned?: string) =>
     run(async () =>
       finish(

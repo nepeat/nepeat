@@ -11,6 +11,12 @@ const isAtRest = (thing: Thing) =>
 export const moveQuestion = (source: Thing, destination: Thing | null): string | null =>
   source.portable ? null : `${source.name} is stationary. Move it to ${destination?.name ?? 'the top level'}?`;
 
+export const confirmedMove = (source: Thing, destination: Thing | null) => ({
+  from: source.parent,
+  to: destination?.code ?? null,
+  moveStationary: !source.portable,
+});
+
 /** Where nothing asks that question, as while stowing or counting. */
 export function sourceProblem(source: Thing): Problem | null {
   if (source.portable) return null;
@@ -24,6 +30,14 @@ export function holderProblem(holder: Thing): Problem | null {
   return holder.holdsThings ? null : { text: `Nothing goes into ${holder.name} unless you allow it.`, allow: holder.code };
 }
 
+export function placementProblem(source: Pick<Thing, 'type' | 'name'>, destination: Thing): Problem | null {
+  if (source.type === 'location' && destination.type !== 'location') {
+    const kind = destination.type === 'asset' ? 'an asset' : `a ${destination.type}`;
+    return { text: `${source.name} is a location and cannot go into ${kind}.` };
+  }
+  return holderProblem(destination);
+}
+
 export function destinationProblem(source: Thing, destination: Thing | null): Problem | null {
   if (destination === null) {
     if (!isPlaceType(source.type)) return { text: 'Only locations and bins can sit at the top level.' };
@@ -33,11 +47,7 @@ export function destinationProblem(source: Thing, destination: Thing | null): Pr
   if (destination.path.some((place) => place.code === source.code)) {
     return { text: `${destination.name} is inside ${source.name}, so ${source.name} cannot go in it.` };
   }
-  if (source.type === 'location' && destination.type !== 'location') {
-    const kind = destination.type === 'asset' ? 'an asset' : `a ${destination.type}`;
-    return { text: `${source.name} is a location and cannot go into ${kind}.` };
-  }
-  const problem = holderProblem(destination);
+  const problem = placementProblem(source, destination);
   if (problem) return problem;
   if (source.parent === destination.code && isAtRest(source)) {
     return { text: `${source.name} is already in ${destination.name}.` };

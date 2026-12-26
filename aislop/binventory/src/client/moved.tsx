@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { confirmedMove } from '../shared/move.js';
 import { movePlaces } from '../shared/tree.js';
 import type { PathNode, Thing } from '../shared/types.js';
 import { api } from './api.js';
@@ -67,7 +68,7 @@ function relocate(thing: Thing, to: string | null, save: () => Promise<Message>,
 export function movePlace(thing: Thing, to: Thing | null) {
   const from = thing.path.at(-1);
   const save = async (): Promise<Message> => {
-    const moved = await api.move(thing.code, { to: to?.code ?? null, moveStationary: !thing.portable });
+    const moved = await api.move(thing.code, confirmedMove(thing, to));
     return {
       tone: 'good',
       text: `${thing.name} moved from ${nameOf(from)} to ${nameOf(to)}.`,

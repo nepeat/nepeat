@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DEFAULT_CURRENCY, isCurrency } from './money.js';
-import { GONE_STATES, LEVELS, THING_TYPES } from './types.js';
+import { GONE_STATES, LEVELS, STATES, THING_TYPES } from './types.js';
 
 const name = z.string().trim().min(1, 'Name is required').max(200);
 const text = z.string().trim().max(4000);
@@ -55,7 +55,11 @@ export const thingPatch = z
   .partial();
 export const thingInput = thingPatch.extend({ name, parent: code.nullable().default(null) });
 
-export const moveInput = z.object({ to: code.nullable(), moveStationary: z.boolean().default(false) });
+export const moveInput = z.object({
+  from: code.nullable().optional(),
+  to: code.nullable(),
+  moveStationary: z.boolean().default(false),
+});
 /** Names the move by its time, which is when the place was last seen according to the answer to that move. */
 export const undoMoveInput = z.object({ movedAt: z.number().int().positive() });
 export const pickInput = z.union([
@@ -70,9 +74,16 @@ export const liquidateInput = z.object({
   currency: currency.default(DEFAULT_CURRENCY),
   on: date.nullable().default(null),
 });
+const reviewedThing = z.object({
+  parent: code.nullable(),
+  state: z.enum(STATES),
+  sighting: z.enum(['seen', 'unverified', 'lost']),
+  lastSeenAt: z.number().int(),
+});
 export const countInput = z.object({
   startedAt: z.number().int().positive(),
   seen: z.array(code).max(2000),
+  reviewed: z.record(code, reviewedThing).optional(),
 });
 
 export type ProductInput = z.input<typeof productInput>;

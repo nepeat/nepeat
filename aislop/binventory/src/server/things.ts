@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
-import { destinationProblem, holderProblem, sourceProblem } from '../shared/move.js';
+import { destinationProblem, placementProblem, sourceProblem } from '../shared/move.js';
 import { compareThings, pathTo } from '../shared/tree.js';
 import type { liquidateInput, moveInput, pickInput, restockInput, thingInput, thingPatch, undoMoveInput } from '../shared/inputs.js';
 import type { EventDetail, EventType, Level, List, NextCodes, State, Thing, ThingType } from '../shared/types.js';
@@ -205,11 +205,11 @@ export const createThing = (actor: Actor, input: z.output<typeof thingInput>): P
 
 export async function addThing(actor: Actor<Queries>, input: z.output<typeof thingInput>): Promise<string> {
   const { db, now } = actor;
+  const type = input.type ?? 'asset';
   if (input.parent !== null) {
-    const problem = holderProblem(await getThing(db, input.parent));
+    const problem = placementProblem({ type, name: input.name }, await getThing(db, input.parent));
     if (problem) throw fail(409, problem.text);
   }
-  const type = input.type ?? 'asset';
   const portable = isPlaceType(type) ? (input.portable ?? type === 'bin') : true;
   const stock = stockFor(type, input.quantity ?? null, input.level ?? null);
   const code = await nextCode(db, type);
@@ -253,6 +253,14 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
     const next = { ...current, ...rest, serialNumber: cleanUnitNumber(patch.serialNumber ?? current.serialNumber) };
     if (isPlaceType(next.type) !== isPlaceType(current.type)) {
       throw fail(409, 'A location or bin cannot become an item, or the other way around');
+    }
+    if (next.type === 'location' && current.type === 'bin' && current.parent !== null) {
+      const problem = placementProblem(next, await getThing(db, current.parent));
+      if (problem) throw fail(409, problem.text);
+    }
+    if (next.type === 'bin' && current.type === 'location') {
+      const inside = await db.first("SELECT code FROM things WHERE parent = ? AND type = 'location' LIMIT 1", code);
+      if (inside) throw fail(409, 'Move the locations out before making this a bin');
     }
     if (next.type === 'consumable' && current.contentCount > 0) {
       throw fail(409, 'Move everything out of it before making it a consumable');
@@ -303,23 +311,28 @@ export async function relocate(db: Queries, code: string, to: string | null, now
   );
 }
 
-export function moveThing(actor: Actor, code: string, input: z.output<typeof moveInput>): Promise<void> {
+export function moveThing(actor: Actor, code: string, input: z.output<typeof moveInput>): Promise<Thing> {
   return change(actor, async (actor) => {
-    const { db, now } = actor;
+    const { db } = actor;
     const source = await getThing(db, code);
+    if (input.from !== undefined && input.from !== source.parent) {
+      throw fail(409, `${source.name} has moved since then. Check where it is and try again.`);
+    }
     const destination = input.to === null ? null : await getThing(db, input.to);
     const problem = (input.moveStationary ? null : sourceProblem(source)) ?? destinationProblem(source, destination);
     if (problem) throw fail(409, problem.text);
 
+    const now = Math.max(actor.now, source.lastSeenAt + 1);
     await relocate(db, code, input.to, now);
     const wasAway = source.parent === null || source.state === 'in_use' || source.sighting !== 'seen';
-    await recordEvent(actor, {
+    await recordEvent({ ...actor, now }, {
       type: !isPlaceType(source.type) && wasAway ? 'stowed' : 'moved',
       thing: code,
       from: source.parent,
       to: input.to,
       detail: isPlaceType(source.type) ? { before: { sighting: source.sighting, lastSeenAt: source.lastSeenAt } } : {},
     });
+    return getThing(db, code);
   });
 }
 
@@ -335,13 +348,15 @@ export function undoMove(actor: Actor, code: string, input: z.output<typeof undo
       code,
     );
     const { before } = JSON.parse(last?.detail ?? '{}') as EventDetail;
-    if (!before || last?.type !== 'moved' || last.at !== input.movedAt) {
+    if (!before || last?.type !== 'moved' || last.at !== input.movedAt || thing.lastSeenAt !== last.at) {
       throw fail(409, `${thing.name} was moved or counted again since then.`);
     }
-    const destination = last.from_place === null ? null : await getThing(db, last.from_place);
-    const problem = destinationProblem(thing, destination);
-    // It was in there already, so an asset that allows nothing new takes it back.
-    if (problem && !problem.allow) throw fail(409, problem.text);
+    if (last.from_place !== thing.parent) {
+      const destination = last.from_place === null ? null : await getThing(db, last.from_place);
+      const problem = destinationProblem(thing, destination);
+      // It was in there already, so an asset that allows nothing new takes it back.
+      if (problem && !problem.allow) throw fail(409, problem.text);
+    }
 
     await db.run(
       'UPDATE things SET parent = ?, misses = ?, last_seen_at = ? WHERE code = ?',

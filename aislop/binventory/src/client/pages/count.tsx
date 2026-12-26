@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { countQueue, difference, isExpectedIn, nextSighting } from '../../shared/count.js';
+import { countQueue, difference, isExpectedIn, nextSighting, reviewedCount } from '../../shared/count.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import type { CountResult, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -96,7 +96,7 @@ export function CountPage({ code }: { code: string }) {
   const startedAt = progress.startedAt || data.now;
   const seen = new Set(progress.seen);
   const inside = new Set(data.contents.map((thing) => thing.code));
-  const extras = progress.extras.filter((thing) => !inside.has(thing.code));
+  const extras = progress.extras.filter((thing) => seen.has(thing.code) && !inside.has(thing.code));
   const everything = [...data.contents, ...extras];
   const listed = everything.filter((thing) => isExpectedIn(thing, code) || seen.has(thing.code));
   const others = data.contents.filter((thing) => !listed.includes(thing) && thing.portable);
@@ -110,7 +110,7 @@ export function CountPage({ code }: { code: string }) {
     setMessage(`Ticked ${thing.name}.`);
     update({
       seen: [...progress.seen, thing.code],
-      extras: thing.parent === code ? extras : [...extras, thing],
+      extras: inside.has(thing.code) ? extras : [...extras, thing],
     });
   };
   const problemOf = (thing: Thing) => {
@@ -124,15 +124,22 @@ export function CountPage({ code }: { code: string }) {
       setMessage(`Added ${name}.`);
       await reload();
     });
-  const submit = () =>
-    run(async () => {
-      setResult(await api.count(code, { startedAt, seen: progress.seen }));
-      localStorage.removeItem(`count:${code}`);
-      scrollTo(0, 0);
-    });
 
   if (reviewing) {
-    const { confirmed, found, missed } = difference(everything, seen, code, startedAt);
+    const changes = difference(everything, seen, code, startedAt);
+    const { confirmed, found, missed } = changes;
+    const incomplete = confirmed.length + found.length !== seen.size;
+    const submit = () =>
+      run(async () => {
+        setResult(await api.count(code, { startedAt, seen: progress.seen, reviewed: reviewedCount(changes) }));
+        localStorage.removeItem(`count:${code}`);
+        scrollTo(0, 0);
+      });
+    const restart = () => {
+      if (!confirm('Discard the ticks in this count and start over?')) return;
+      localStorage.removeItem(`count:${code}`);
+      location.reload();
+    };
     return (
       <main>
         <p class="eyebrow">Counting {place.name}</p>
@@ -169,13 +176,14 @@ export function CountPage({ code }: { code: string }) {
             </ul>
           </Section>
         )}
-        {found.length === 0 && missed.length === 0 && <Notice tone="good">Everything is where it should be.</Notice>}
-        <Problem text={error} />
+        {!incomplete && !error && found.length === 0 && missed.length === 0 && <Notice tone="good">Everything is where it should be.</Notice>}
+        <Problem text={incomplete ? 'A ticked thing is no longer listed here. Start over to check the count.' : error} />
+        {(incomplete || error) && <button type="button" disabled={busy} onClick={restart}>Start over</button>}
         <div class="buttons sticky">
-          <button type="button" onClick={() => setReviewing(false)}>
+          <button type="button" disabled={busy} onClick={() => setReviewing(false)}>
             Keep counting
           </button>
-          <button type="button" class="primary" disabled={busy} onClick={submit}>
+          <button type="button" class="primary" disabled={busy || incomplete} onClick={submit}>
             Save count
           </button>
         </div>
@@ -234,7 +242,7 @@ export function CountPage({ code }: { code: string }) {
         </details>
       )}
       <div class="buttons sticky">
-        <button type="button" class="primary wide" onClick={() => setReviewing(true)}>
+        <button type="button" class="primary wide" disabled={busy} onClick={() => setReviewing(true)}>
           Compare ({progress.seen.length} ticked)
         </button>
       </div>
