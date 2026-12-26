@@ -2,6 +2,7 @@ import { DEFAULT_CURRENCY, formatMoney, moneyText, parseMoney } from '../shared/
 import { isLineConsistent, lineAmounts, type Amounts, type Order, type OrderDraft, type OrderInput } from '../shared/orders.js';
 import type { Product } from '../shared/types.js';
 import { formatDate } from './format.js';
+import type { NewProduct } from './product-fields.js';
 
 export interface LineDraft {
   key: string;
@@ -135,6 +136,27 @@ export function changeLine(form: OrderForm, line: LineDraft, change: Partial<Lin
     lineMinor: fromTotal ? parseMoney(next.total, currency) : null,
   });
   return fromTotal ? { ...next, each: moneyText(unitMinor, currency) } : { ...next, total: moneyText(lineMinor, currency) };
+}
+
+/** Capital letters with digits, as sellers print part numbers. "100GBASE" and "DDR4-3200" say what it can do. */
+const isPartNumber = (word: string) =>
+  /^(?=.*\d)(?=.*[A-Z])[A-Z\d][A-Z\d-]{4,}[A-Z\d]$/.test(word) &&
+  (/^0[A-Z\d]{5}$/.test(word) || !/^(\d+[A-Z]+|(DDR|PCIE|Q?SFP|USB|CAT)\d.*)$/.test(word));
+
+/** What the description of a line already says about its type, for the person to correct. */
+export function typeIn(description: string, products: readonly Product[]): NewProduct {
+  const words = description.split(/\s+/).map((word) => word.replace(/^[(["',]+|[)\]"',.;:]+$/g, ''));
+  const partNumbers = [...new Set(words.filter(isPartNumber))];
+  const text = ` ${words.join(' ').toLowerCase()} `;
+  const vendor =
+    products
+      .map((product) => product.vendor)
+      .filter((name) => name && text.includes(` ${name.toLowerCase()} `))
+      .sort((a, b) => b.length - a.length)[0] ?? '';
+  const rest = words.filter((word) => word && !partNumbers.includes(word)).join(' ');
+  const start = `${vendor} `.toLowerCase();
+  const name = vendor && rest.toLowerCase().startsWith(start) ? rest.slice(start.length) : rest;
+  return { typeName: (name || description.trim()).slice(0, 200), vendor, model: '', partNumbers: partNumbers.join('\n') };
 }
 
 /** Something that was read from a receipt, and how to put it into the form and take it out again. */

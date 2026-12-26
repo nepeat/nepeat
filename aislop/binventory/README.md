@@ -342,7 +342,8 @@ up to 90 seconds, because Cloudflare gives up after 100. Each person can have 30
 receipts read an hour, one at a time.
 
 A type is suggested for a line when exactly one has a part number in its text, or
-else exactly one has its model there.
+else exactly one has its model there. **New type** next to a line adds one without
+leaving the order, filled in from the description of the line.
 
 Only the form and the page of an order show the addresses. Searches, lists,
 history, metrics and the log leave them out. Claude is told to leave out email
