@@ -174,6 +174,15 @@ describe('putting a place back after a move', () => {
     expect((await app.thing(car.code)).parent).toBeNull();
   });
 
+  it('puts a place back into an asset that allows nothing new', async () => {
+    await app.db.run('UPDATE things SET parent = ? WHERE code = ?', server.code, tote.code);
+    await app.db.run('UPDATE things SET holds_things = 0 WHERE code = ?', server.code);
+    const movedAt = await moveAt(tote.code, car.code);
+    expect((await app.move(tote.code, server.code)).status).toBe(409);
+    expect((await undo(tote.code, movedAt)).status).toBe(200);
+    expect(await pathOf(tote.code)).toEqual(['House', 'Garage', 'Shelf', 'Server']);
+  });
+
   it('is refused a second time, for another move and after a count', async () => {
     const first = await moveAt(tote.code, car.code);
     expect((await undo(tote.code, first + 1)).status).toBe(409);

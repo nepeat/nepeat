@@ -340,7 +340,8 @@ export function undoMove(actor: Actor, code: string, input: z.output<typeof undo
     }
     const destination = last.from_place === null ? null : await getThing(db, last.from_place);
     const problem = destinationProblem(thing, destination);
-    if (problem) throw fail(409, problem.text);
+    // It was in there already, so an asset that allows nothing new takes it back.
+    if (problem && !problem.allow) throw fail(409, problem.text);
 
     await db.run(
       'UPDATE things SET parent = ?, misses = ?, last_seen_at = ? WHERE code = ?',
