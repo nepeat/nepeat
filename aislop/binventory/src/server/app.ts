@@ -165,6 +165,12 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.use('/api/*', announceChanges(db));
+  app.use('/api/*', (c, next) => {
+    if (c.req.header('idempotency-key') !== undefined) {
+      throw fail(503, 'Inventory is being updated. Try again in a moment.');
+    }
+    return next();
+  });
   app.route(CHANGES_PATH, changeRoutes(db));
 
   app.route('/api/labels', labelRoutes({ db, runner, claude: options.claude ?? null, metrics, host }));
