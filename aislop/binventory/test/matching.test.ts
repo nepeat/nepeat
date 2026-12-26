@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { completeCode } from '../src/shared/codes.js';
+import { completeCode, readShortCode, shortCode } from '../src/shared/codes.js';
 import { SEARCH_LIMIT, settle } from '../src/shared/match.js';
 import { names, startApp, type TestApp } from './helpers.js';
 
@@ -114,6 +114,67 @@ describe('a complete code', () => {
     ['ITM-014', null],
     ['BIN-0014', null],
   ])('%s is %s', (typed, code) => expect(completeCode(typed)).toBe(code));
+});
+
+describe('a short code', () => {
+  const host = 'binventory.example.com';
+  const APP = `HTTPS://${host.toUpperCase()}`;
+
+  it.each([
+    ['ITM-0001', 'i1'],
+    ['BIN-001', 'b1'],
+    ['BIN-1234', 'b1234'],
+    ['ITM-123456789', 'i123456789'],
+  ])('writes %s as %s, and back', (code, short) => {
+    expect(shortCode(code)).toBe(short);
+    expect([readShortCode(short), readShortCode(short.toUpperCase())]).toEqual([code, code]);
+  });
+
+  it.each([
+    [`${APP}/I1`, 'ITM-0001'],
+    [`${APP}/B1234`, 'BIN-1234'],
+    ['https://binventory.example.com/b12/', 'BIN-012'],
+    ['https://other.example.com/B1234', null],
+    ['https://binventory.example.com/files/B1234', null],
+    ['B1234', null],
+    ['I12345', null],
+  ])('in %s is complete as %s', (scanned, code) => expect(completeCode(scanned, host)).toBe(code));
+
+  it('is found when it is scanned as an address of the app, and not when it is a bare barcode', async () => {
+    await put('BIN-1234', 'Winter gear');
+    await put('ITM-0001', 'Drill');
+    const scanned = async (text: string) => (await app.scan(text)).map((thing) => thing.code);
+    expect(await scanned(`${APP}/B1234`)).toEqual(['BIN-1234']);
+    expect(await scanned(`${APP}/I1`)).toEqual(['ITM-0001']);
+    expect(await scanned('https://other.example.com/B1234')).toEqual([]);
+    expect(await scanned('B1234')).toEqual([]);
+
+    const search = async (text: string) =>
+      (await app.get<{ code: string }[]>(`/api/search?q=${encodeURIComponent(text)}&scanned`)).map(({ code }) => code);
+    expect(await search('B1234')).toEqual([]);
+    expect(await search('I1')).toEqual([]);
+    expect(await search(`${APP}/B1234`)).toEqual(['BIN-1234']);
+  });
+
+  it('lets a serial number win over it when scanned', async () => {
+    await put('BIN-1234', 'Winter gear');
+    await put('ITM-0009', 'Drill', { serial: 'B1234' });
+    const things = await app.search('B1234');
+    expect(settle('B1234', things, { scanned: true, host })?.code).toBe('ITM-0009');
+    expect(settle('B1234', things, { host })).toBeNull();
+  });
+
+  it('lists the same number first when it is typed, and never chooses it', async () => {
+    await put('ITM-0010', 'Saw');
+    await put('ITM-0021', 'Vitamin i1');
+    await put('ITM-0001', 'Drill');
+    await put('BIN-112', 'Rope');
+    await put('BIN-012', 'Tarps');
+    await put('ITM-0012', 'Tent');
+    expect((await codes('i1'))[0]).toBe('ITM-0001');
+    expect(await codes('b12')).toEqual(['BIN-012', 'BIN-112']);
+    for (const typed of ['i1', 'I1', 'b12', 'B12']) expect(settle(typed, await app.search(typed), { host })).toBeNull();
+  });
 });
 
 describe('what goes straight through', () => {

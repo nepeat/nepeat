@@ -63,7 +63,8 @@ export const api = {
   addLogin: (provider: string) => send<{ location: string }>('POST', '/auth/add-login', { provider }),
   removeLogin: (id: number) => call<void>('DELETE', `/api/logins/${id}`),
   overview: () => get<Overview>('/api/overview'),
-  search: (query: string) => get<Thing[]>(`/api/search?q=${encodeURIComponent(query)}`),
+  search: (query: string, scanned = false) =>
+    get<Thing[]>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}`),
   scan: (code: string) => get<Thing[]>(`/api/scan?code=${encodeURIComponent(code)}`),
   list: (list: List) => get<Thing[]>(`/api/things?list=${list}`),
   history: (before?: number) => get<HistoryEvent[]>(`/api/history${before ? `?before=${before}` : ''}`),

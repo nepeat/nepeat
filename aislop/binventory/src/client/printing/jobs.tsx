@@ -9,6 +9,7 @@ import { canUsePrinter, useComputer } from './computer.js';
 import { drawLabel, readPicture } from './picture.js';
 
 const LOOK_EVERY = 1_500;
+const LENGTH_NAMES = { 100: '100 mm', 75: '75 mm, for small bins', 42: '42 mm, code only' } as const;
 const SENT = 'sent-labels';
 
 const readSent = (): number[] => {
@@ -198,7 +199,7 @@ export function LabelPrinter({ things, publicUrl }: { things: Thing[]; publicUrl
             <Choice
               label="Length"
               value={String(length)}
-              options={LABEL_LENGTHS.map((option) => [String(option), option === 75 ? '75 mm, for small bins' : `${option} mm`])}
+              options={LABEL_LENGTHS.map((option) => [String(option), LENGTH_NAMES[option]])}
               onChange={(next) => save({ length: Number(next) })}
             />
             <canvas ref={preview} class="label-preview" role="img" aria-label={`Label for ${first.code}`} />

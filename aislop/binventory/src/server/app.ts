@@ -134,6 +134,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   }
 
   const { providers, publicUrl } = signIn;
+  const { host } = new URL(publicUrl);
   app.use(requireOwnRequests);
   app.route('/auth', signInRoutes({ db, settings: signIn, onFailure: metrics.signInFailed, fetch: signInFetch }));
 
@@ -150,7 +151,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
   });
 
-  app.route('/api/labels', labelRoutes({ db, runner, claude: options.claude ?? null, metrics }));
+  app.route('/api/labels', labelRoutes({ db, runner, claude: options.claude ?? null, metrics, host }));
   app.route('/api/receipt-reading', receiptRoutes({ db, claude: options.claude ?? null, metrics }));
 
   const isUpload = (c: Context) => c.req.method === 'POST' && c.req.path.endsWith('/files');
@@ -181,8 +182,10 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.get('/api/overview', async (c) =>
     c.json<Overview>({ places: await listPlaces(db), lists: await countLists(db) }),
   );
-  app.get('/api/search', async (c) => c.json(await search(db, c.req.query('q') ?? '')));
-  app.get('/api/scan', async (c) => c.json(await scan(db, c.req.query('code') ?? '')));
+  app.get('/api/search', async (c) =>
+    c.json(await search(db, c.req.query('q') ?? '', { scanned: c.req.query('scanned') !== undefined, host })),
+  );
+  app.get('/api/scan', async (c) => c.json(await scan(db, c.req.query('code') ?? '', host)));
 
   app.get('/api/history', async (c) => {
     const before = Number(c.req.query('before'));

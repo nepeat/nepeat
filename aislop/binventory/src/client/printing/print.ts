@@ -1,6 +1,7 @@
 import type { Outcome } from '../../shared/printing.js';
 import { ASK_STATUS, CANCEL_ALL, readStatus } from '../../shared/tspl.js';
 import type { PrinterLink } from './link.js';
+import { pause } from './pause.js';
 
 const LOOK_EVERY = 250;
 const START_WITHIN = 5_000;
@@ -25,7 +26,6 @@ export async function findProblem(link: PrinterLink): Promise<string | null> {
   return status.problem ?? (status.isPrinting ? 'The printer is busy' : null);
 }
 
-const pause = (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 const unclear = (problem: string): Result => ({ outcome: 'unclear', problem });
 
 /** Sends one label and follows it until the printer says it is done. */

@@ -79,9 +79,9 @@ const UNIT_GUESSES: CodeGuess[] = [
 
 export const isBoardCode = (text: string) => BOARD_CODE.test(text);
 
-export function guessCode({ text }: Pick<LabelCode, 'text'>): CodeGuess[] {
+export function guessCode({ text }: Pick<LabelCode, 'text'>, host?: string): CodeGuess[] {
   const only = (guess: string): CodeGuess[] => [{ field: null, text: guess }];
-  if (text.includes('://')) return 'code' in parseScan(text) ? only('A binventory label') : only('A web link');
+  if (text.includes('://')) return 'code' in parseScan(text, host) ? only('A binventory label') : only('A web link');
   if ('code' in parseScan(text)) return only('A binventory label');
   if (isProductCode(text)) return [{ field: null, text: 'Retail barcode (UPC or EAN)' }, ...UNIT_GUESSES];
   if (isBoardCode(text)) return only('Probably a factory board code');

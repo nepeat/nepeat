@@ -426,6 +426,14 @@ the address and the code. If the address changes later, the app's
 own scanner still reads old labels, because it looks only at the code. The
 phone's normal camera app follows the old address.
 
+The smallest label of the [label printer](#printing-through-an-open-computer) has
+a short code: `i1` for `ITM-0001` and `b12` for `BIN-012`. Its QR code holds the
+address in capitals, such as `HTTPS://BINVENTORY.EXAMPLE.COM/I1`. Everywhere else
+the app shows the full code. A short code opens the thing only in an address at
+`PUBLIC_URL`, so these labels must be printed again if the address changes. A
+scanned barcode that is just `B1234` is never taken for one, because other makers'
+numbers look the same. Someone who types it gets the list, with that number first.
+
 The page can also send labels to a label printer, see
 [Printing through an open computer](#printing-through-an-open-computer).
 
@@ -446,6 +454,11 @@ A computer with the site open in Chrome and a label printer connected by USB can
 print the labels that any other device sends, such as a phone. The printer must
 understand TSPL2 and have 203 dpi. The labels are for a continuous tape, 2 inches
 wide, with a ribbon and a cutter. No real printer has been tested yet.
+
+| Length | What is on it |
+| --- | --- |
+| 100 mm, 75 mm | QR code, code, name and asset tag |
+| 42 mm | QR code with the short code below it |
 
 1. On that computer, open **Print labels**, then **Printer on this computer**.
 2. Choose **Connect the printer** and pick it in Chrome's list. This prints nothing.

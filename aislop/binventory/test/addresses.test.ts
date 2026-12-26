@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBrowsing, isListOnly, keepList, placeAddress, viewOf } from '../src/shared/addresses.js';
+import { isBrowsing, isListOnly, keepList, longAddress, placeAddress, viewOf } from '../src/shared/addresses.js';
 
 const at = (path: string) => new URL(path, 'https://binventory.example.com');
 const view = (path: string) => viewOf(at(path));
@@ -62,4 +62,11 @@ describe('editing a thing that was opened from a list', () => {
     expect(keepList(at('/ITM-0007?list=low'), '/move?from=ITM-0007')).toBe('/move?from=ITM-0007');
     expect(keepList(at('/ITM-0007'), '/ITM-0007/edit')).toBe('/ITM-0007/edit');
   });
+});
+
+it('writes a short code in an address in full, and leaves other addresses alone', () => {
+  const long = (path: string) => longAddress(at(path));
+  expect([long('/i1'), long('/I1'), long('/B1234/')]).toEqual(['/ITM-0001', '/ITM-0001', '/BIN-1234']);
+  expect(long('/i7/edit?list=low')).toBe('/ITM-0007/edit?list=low');
+  expect(['/', '/ITM-0001', '/bin-14', '/i', '/i1x', '/list/b1', '/?q=i1'].map(long)).toEqual(Array(7).fill(null));
 });

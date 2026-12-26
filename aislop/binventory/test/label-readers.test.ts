@@ -46,6 +46,15 @@ it('uses the letters that mark a value only when the label is known to have them
   ]);
 });
 
+it('takes a short code for one of ours only in an address of the app', async () => {
+  const host = 'binventory.example.com';
+  const guess = (text: string) => guessCode({ text }, host)[0]!.text;
+  expect(guess('HTTPS://BINVENTORY.EXAMPLE.COM/B1234')).toBe('A binventory label');
+  expect(guess('https://maker.example.com/B1234')).toBe('A web link');
+  expect(['B1234', 'I12345'].map(guess)).toEqual(['Serial number', 'Serial number']);
+  expect(await values('1PAB-100', 'SB1234')).toContainEqual(['serialNumber', 'B1234']);
+});
+
 it('keeps both values when readers disagree, and joins them when they agree', async () => {
   const first = reader('a', async () => [{ field: 'serialNumber', value: 'AB-1', codes: [0] }]);
   const same = reader('b', async () => [{ field: 'serialNumber', value: 'ab1', codes: [0] }]);

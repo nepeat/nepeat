@@ -129,6 +129,18 @@ describe('a scanner that types, on a wide screen', () => {
     }
   });
 
+  it('opens a short address of the app, and not a bare barcode that looks like one', async () => {
+    await app.running.db.run(
+      "INSERT INTO things (code, type, name, portable, last_seen_at, created_at) VALUES ('BIN-1234', 'bin', 'Crate', 1, 1, 1)",
+    );
+    await open('/places');
+    await page.getByRole('searchbox').waitFor();
+    await typeLikeScanner(page, 'B1234\n');
+    await page.waitForURL('**/?q=B1234');
+    await typeLikeScanner(page, 'HTTPS://BINVENTORY.EXAMPLE.COM/B1234\n');
+    await page.waitForURL('**/BIN-1234');
+  });
+
   it('starts counting a bin, and then ticks what is in it', async () => {
     const [flour] = items as [Thing, Thing, Thing];
     await open('/count');

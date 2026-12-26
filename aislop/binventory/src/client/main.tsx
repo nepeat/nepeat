@@ -3,7 +3,7 @@ import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import './styles.css';
 import { render } from 'preact';
-import { isListOnly, viewOf } from '../shared/addresses.js';
+import { isListOnly, longAddress, viewOf } from '../shared/addresses.js';
 import { normalizeCode } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
 import { Icon, type IconName } from './icons.js';
@@ -129,5 +129,7 @@ function App() {
   );
 }
 
+const long = longAddress(new URL(location.href));
+if (long) history.replaceState(null, '', long);
 resumePrinting();
 render(<App />, document.getElementById('app')!);

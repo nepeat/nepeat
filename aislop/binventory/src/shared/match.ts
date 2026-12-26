@@ -4,8 +4,8 @@ import { isUnitNumberOf } from './units.js';
 
 export const SEARCH_LIMIT = 60;
 
-export function namedInFull(text: string, things: readonly Thing[]): Thing[] {
-  const code = completeCode(text);
+export function namedInFull(text: string, things: readonly Thing[], host?: string): Thing[] {
+  const code = completeCode(text, host);
   const byCode = things.filter((thing) => thing.code === code);
   if (byCode.length > 0) return byCode;
   const wanted = text.trim().toLowerCase();
@@ -19,12 +19,18 @@ export function namedInFull(text: string, things: readonly Thing[]): Thing[] {
 interface Circumstances {
   scanned?: boolean;
   prefer?: ((thing: Thing) => boolean) | undefined;
+  /** Where the app is, so that it knows its own addresses. */
+  host?: string;
 }
 
-export function settle(text: string, things: readonly Thing[], { scanned, prefer }: Circumstances = {}): Thing | null {
-  const named = namedInFull(text, things);
+export function settle(
+  text: string,
+  things: readonly Thing[],
+  { scanned, prefer, host }: Circumstances = {},
+): Thing | null {
+  const named = namedInFull(text, things, host);
   const only = (prefer && named.find(prefer)) ?? (named.length === 1 ? named[0]! : null);
-  if (!only || scanned || only.code === completeCode(text)) return only;
+  if (!only || scanned || only.code === completeCode(text, host)) return only;
   const part = parsePartialCode(text);
   return part && things.some((thing) => thing !== only && isPartOfCode(part, thing.code)) ? null : only;
 }

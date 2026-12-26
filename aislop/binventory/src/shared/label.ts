@@ -1,7 +1,7 @@
 import { encode } from 'uqr';
 
 export const SMALLEST_MODULE_MM = 0.375;
-const QUIET_MODULES = 4;
+export const QUIET_MODULES = 4;
 const CODE_SHARE = 0.9;
 
 export function layOut(width: number, height: number) {

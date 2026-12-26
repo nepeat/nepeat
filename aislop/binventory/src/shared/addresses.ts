@@ -1,4 +1,4 @@
-import { normalizeCode } from './codes.js';
+import { normalizeCode, readShortCode } from './codes.js';
 import { LISTS, type List } from './types.js';
 
 export type ListName = List | 'history';
@@ -70,6 +70,13 @@ export const searchAddress = (query: string) => (query.trim() ? `/?q=${encodeURI
 
 /** Opens a place with its own contents next to it. */
 export const placeAddress = (code: string) => (isPlaceCode(code) ? `/${code}` : `/${code}?in=${code}`);
+
+/** The same address with the code in full, or null when there is no short code in it. */
+export function longAddress({ pathname, search }: URL): string | null {
+  const [first = '', ...rest] = pathname.split('/').filter(Boolean);
+  const code = readShortCode(first);
+  return code && `/${[code, ...rest].join('/')}${search}`;
+}
 
 const THING_PAGE = /^\/([a-z]+-\d+)(\/edit)?$/i;
 

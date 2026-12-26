@@ -135,6 +135,12 @@ describe('OpenID Connect', () => {
     expect(await (await visit('/api/session')).json()).toMatchObject({ name: 'demo' });
   });
 
+  it('returns to the short address of the smallest label', async () => {
+    const { visit, signIn } = await openBrowser(running);
+    const asked = await visit('/I1');
+    expect((await signIn(EMAIL, asked.headers.get('location')!)).headers.get('location')).toBe('/I1');
+  });
+
   it('keeps the session cookie away from scripts and plain http', async () => {
     const { signIn } = await openBrowser(running);
     const cookie = (await signIn()).headers.getSetCookie().find((value) => /^__Host-binventory=[^;]/.test(value))!;
