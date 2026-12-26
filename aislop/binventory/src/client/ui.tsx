@@ -112,6 +112,24 @@ function ShortPath({ thing }: { thing: Thing }) {
 const When = ({ time }: { time: number | null }) =>
   time === null ? 'Never' : <time title={new Date(time).toLocaleString()}>{ago(time)}</time>;
 
+/** An asset is always one. What is inside it is not its quantity. */
+const Quantity = ({ thing, isInsideShown }: { thing: Thing; isInsideShown: boolean }) => {
+  const inside = isInsideShown ? 0 : thing.contentCount;
+  if (thing.type !== 'asset') return inside > 0 ? <>{inside}</> : <Stock thing={thing} />;
+  return (
+    <>
+      1{inside > 0 && <small> {inside} inside</small>}
+    </>
+  );
+};
+
+const Stored = () => (
+  <span class="stored">
+    <Icon name="check" />
+    {STATE_NAMES.stored}
+  </span>
+);
+
 const DenseRow = ({ thing, showPath, dense }: { thing: Thing; showPath: boolean; dense: DenseRows }) => (
   <li>
     <a
@@ -129,8 +147,11 @@ const DenseRow = ({ thing, showPath, dense }: { thing: Thing; showPath: boolean;
         {thing.name}
       </span>
       {showPath && <ShortPath thing={thing} />}
-      <span class="row-stock">{thing.contentCount > 0 && !dense.lookInside ? thing.contentCount : <Stock thing={thing} />}</span>
+      <span class="row-stock">
+        <Quantity thing={thing} isInsideShown={dense.lookInside !== undefined} />
+      </span>
       <span class="row-status">
+        {!isPlace(thing) && thing.state === 'stored' && thing.sighting === 'seen' && <Stored />}
         <Badges thing={thing} mobility={false} stock={false} />
       </span>
       <span class="row-date">
@@ -139,7 +160,7 @@ const DenseRow = ({ thing, showPath, dense }: { thing: Thing; showPath: boolean;
     </a>
     {thing.contentCount > 0 && dense.lookInside && (
       <a
-        class="row-inside"
+        class={`row-inside ${thing.type === 'asset' ? 'row-inside-one' : ''}`}
         href={dense.lookInside(thing)}
         tabIndex={-1}
         aria-label={`Show what is in ${thing.name}`}
