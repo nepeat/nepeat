@@ -53,14 +53,12 @@ export function useLoad<T>(load: () => Promise<T>, inputs: unknown[]) {
  * For everything that shows what is saved. A form and a running count load once, so that nothing changes under the
  * person who fills them in.
  */
-export function useLive<T>(load: () => Promise<T>, inputs: unknown[]) {
+export function useLive<T>(load: () => Promise<T>, inputs: unknown[], after: readonly string[] = [SAVED, RETURNED]) {
   const { refresh, ...loaded } = useLoad(load, inputs);
   useEffect(() => {
-    addEventListener(SAVED, refresh);
-    addEventListener(RETURNED, refresh);
+    for (const event of after) addEventListener(event, refresh);
     return () => {
-      removeEventListener(SAVED, refresh);
-      removeEventListener(RETURNED, refresh);
+      for (const event of after) removeEventListener(event, refresh);
     };
   }, [refresh]);
   return loaded;
