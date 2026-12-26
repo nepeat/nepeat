@@ -46,6 +46,8 @@ import { DatabaseUnavailable, type Database, type FileStore } from './storage.js
 import {
   countLists,
   createThing,
+  deleteVersion,
+  editVersion,
   getThing,
   liquidateThing,
   listContents,
@@ -219,7 +221,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     c.json(await updateProduct(db, Number(c.req.param('id')), await readBody(c, productInput), Date.now())),
   );
   app.delete('/api/products/:id', async (c) => {
-    await removeProduct(db, Number(c.req.param('id')));
+    await removeProduct(db, Number(c.req.param('id')), c.req.query('version'));
     return c.body(null, 204);
   });
 
@@ -238,11 +240,16 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.get('/api/things/:code', async (c) => {
     const code = codeParam(c);
+    const now = Date.now();
+    const thing = await getThing(db, code);
+    const attachments = await listFiles(db, code);
     return c.json<ThingDetail>({
-      now: Date.now(),
-      thing: await getThing(db, code),
+      now,
+      thing,
+      version: editVersion(thing),
+      deleteVersion: deleteVersion(thing, attachments),
       contents: await listContents(db, code),
-      files: await listFiles(db, code),
+      files: attachments,
       history: await listHistory(db, { thing: code, limit: 20 }),
       orders: await listOrdersOf(db, code),
     });
@@ -254,7 +261,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.delete('/api/things/:code', async (c) => {
-    await dropFiles(files, await removeThing(actor(c), codeParam(c)));
+    await dropFiles(files, await removeThing(actor(c), codeParam(c), c.req.query('version')));
     return c.body(null, 204);
   });
 

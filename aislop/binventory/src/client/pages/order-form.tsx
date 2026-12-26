@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
+import { formatMoney } from '../../shared/money.js';
 import { checkTotal, sumOf } from '../../shared/orders.js';
 import { describeProduct } from '../../shared/products.js';
 import type { Product } from '../../shared/types.js';
@@ -31,6 +31,7 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
   const [products, setProducts] = useState(known);
   const [untyped, setUntyped] = useState<LineDraft>();
   const [receipt, setReceipt] = useState<ReceiptFile>();
+  const [reading, setReading] = useState(false);
   const { busy, error, run } = useAction();
   const change = (next: Partial<OrderForm>) => setForm((before) => ({ ...before, ...next }));
   const save = () =>
@@ -70,10 +71,10 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
         class="form"
         onSubmit={(event) => {
           event.preventDefault();
-          void save();
+          if (!reading) void save();
         }}
       >
-        {id === null && <ReceiptReader products={products} onChange={setForm} onFile={setReceipt} />}
+        {id === null && <ReceiptReader products={products} onChange={setForm} onFile={setReceipt} onReading={setReading} saving={busy} />}
         <div class="pair">
           <Field label="Seller">{input('seller')}</Field>
           <Field label="Order number">{input('orderNumber')}</Field>
@@ -131,7 +132,7 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
         </p>
         <div class="money">
           <Field label="Total">{amount('total')}</Field>
-          <CurrencySelect optional value={form.currency} onChange={(currency) => change({ currency })} />
+          <CurrencySelect optional value={form.currency} onChange={(currency) => change({ currency, currencyChosen: true })} />
         </div>
         <TotalCheck form={form} />
 
@@ -142,7 +143,7 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
         </Field>
         <Problem text={error} />
         <div class="buttons sticky">
-          <button type="submit" class="primary wide" disabled={busy}>
+          <button type="submit" class="primary wide" disabled={busy || reading}>
             Save the order
           </button>
         </div>
@@ -222,8 +223,12 @@ const LineFields = ({ line, number, products, onChange, onNewType, onRemove }: L
 );
 
 function TotalCheck({ form }: { form: OrderForm }) {
+  if (!form.currency) {
+    const priced = form.tax || form.shipping || form.total || form.fees.length || form.lines.some((line) => line.each || line.total);
+    return priced ? <Notice tone="warn">Choose the currency of the prices.</Notice> : null;
+  }
   const amounts = amountsOf(form);
-  const show = (minor: number) => formatMoney(minor, form.currency || DEFAULT_CURRENCY);
+  const show = (minor: number) => formatMoney(minor, form.currency);
   const sum = sumOf(amounts);
   const total = amounts.totalMinor;
   if (sum === null) return total === null ? null : <p><small>A line has no price, so the total cannot be checked.</small></p>;

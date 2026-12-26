@@ -44,8 +44,17 @@ export function createScript(db: Database, { name, source, sample, enabled }: Ne
   });
 }
 
-export function updateScript(db: Database, id: number, { name, source, sample, enabled }: NewScript): Promise<Script> {
+async function checkScript(db: Queries, id: number, before?: NewScript): Promise<void> {
+  if (!before) return;
+  const saved = await getScript(db, id);
+  if (saved.name !== before.name || saved.source !== before.source || saved.sample !== before.sample || saved.enabled !== before.enabled) {
+    throw fail(409, 'This script changed. Open it again to see the latest version.');
+  }
+}
+
+export function updateScript(db: Database, id: number, { name, source, sample, enabled }: NewScript, before?: NewScript): Promise<Script> {
   return db.transaction(async (db) => {
+    await checkScript(db, id, before);
     await requireFreeName(db, name, id);
     const row = await db.first<ScriptRow>(
       `UPDATE scripts SET name = ?, source = ?, sample = ?, enabled = ? WHERE id = ? RETURNING ${COLUMNS}`,
@@ -60,7 +69,11 @@ export function updateScript(db: Database, id: number, { name, source, sample, e
   });
 }
 
-export const removeScript = (db: Queries, id: number) => db.run('DELETE FROM scripts WHERE id = ?', id);
+export const removeScript = (db: Database, id: number, before?: NewScript) =>
+  db.transaction(async (db) => {
+    await checkScript(db, id, before);
+    await db.run('DELETE FROM scripts WHERE id = ?', id);
+  });
 
 /** What is wrong with a script, in words for its author. */
 export class ScriptError extends Error {

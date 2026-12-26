@@ -205,7 +205,7 @@ function Orders({ thing, orders, busy, act }: { thing: Thing; orders: ThingOrder
     ) : null;
   }
   const unlink = ({ id, line }: ThingOrder) => {
-    if (confirm(`Unlink ${thing.name} from its order?`)) void act(() => api.unlink(id, line, thing.code));
+    if (confirm(`Unlink ${thing.name} from its order?`)) void act(() => api.unlink(id, line, thing.code, 1));
   };
   return (
     <Section title={orders.length === 1 ? 'Order' : 'Orders'}>

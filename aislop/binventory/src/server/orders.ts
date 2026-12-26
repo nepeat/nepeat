@@ -1,13 +1,12 @@
 import type { z } from 'zod';
 import type { orderInput, Order, OrderLine, OrderSummary, receiveInput, ThingOrder } from '../shared/orders.js';
-import { lineAmounts } from '../shared/orders.js';
-import type { FileInfo } from '../shared/types.js';
-import { change, changeOnce, fail, type Actor } from './context.js';
-import { dropFile, sendFile, storeFile, type Upload } from './files.js';
+import { isLineConsistent, lineAmounts } from '../shared/orders.js';
+import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
+import { dropFile, dropFiles, sendFile, storeFile, type Upload } from './files.js';
 import { recordEvent } from './history.js';
 import { selectProducts } from './products.js';
 import type { Database, FileStore, Queries } from './storage.js';
-import { addStock, addThing, adjustStock, getThing, requirePresentItem } from './things.js';
+import { addStock, addThing, getThing, requirePresentItem } from './things.js';
 
 type Input = z.output<typeof orderInput>;
 
@@ -55,9 +54,17 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
     id,
   );
   const products = await selectProducts(db, 'p.id IN (SELECT product FROM order_lines WHERE order_id = ?)', id);
+  const fees = await db.all<Order['fees'][number]>('SELECT name, amount_minor AS "amountMinor" FROM order_fees WHERE order_id = ? ORDER BY position', id);
+  const files = await db.all<Order['files'][number]>(
+    'SELECT id, name, content_type AS "contentType", size FROM order_files WHERE order_id = ? ORDER BY created_at, id',
+    id,
+  );
+  const version = fingerprint([order, lines, fees]);
   return {
     ...order,
-    fees: await db.all('SELECT name, amount_minor AS "amountMinor" FROM order_fees WHERE order_id = ? ORDER BY position', id),
+    version,
+    deleteVersion: fingerprint([version, arrivals, files]),
+    fees,
     lines: lines.map(({ product, ...line }) => {
       const arrived = arrivals.filter((arrival) => arrival.line === line.id).map(({ line: _, ...arrival }) => arrival);
       return {
@@ -67,10 +74,7 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
         arrivals: arrived,
       };
     }),
-    files: await db.all<Omit<FileInfo, 'kind'>>(
-      'SELECT id, name, content_type AS "contentType", size FROM order_files WHERE order_id = ? ORDER BY created_at, id',
-      id,
-    ),
+    files,
   };
 }
 
@@ -89,19 +93,24 @@ export const listOrdersOf = async (db: Queries, thing: string): Promise<ThingOrd
   }));
 };
 
-async function saveParts(db: Queries, order: number, { fees, lines }: Input): Promise<void> {
+async function saveParts(db: Queries, order: number, { fees, lines }: Input, before: OrderLine[] = []): Promise<void> {
   await db.run('DELETE FROM order_fees WHERE order_id = ?', order);
   for (const [position, { name, amountMinor }] of fees.entries()) {
     await db.run('INSERT INTO order_fees (order_id, position, name, amount_minor) VALUES (?, ?, ?, ?)', order, position, name, amountMinor);
   }
 
-  const { lines: before } = await getOrder(db, order);
   for (const { id, description, received } of before) {
     if (lines.some((line) => line.id === id)) continue;
     if (received > 0) throw fail(409, `Something has arrived for “${description}”. Unlink it before you remove the line.`);
     await db.run('DELETE FROM order_lines WHERE id = ?', id);
   }
   for (const [position, { id, description, quantity, unitMinor, lineMinor, productId }] of lines.entries()) {
+    const line = before.find((line) => line.id === id);
+    if (id !== undefined && !line) throw fail(409, 'That line is not on this order any more');
+    if (line && quantity < line.received) throw fail(409, `${line.received} of “${line.description}” have already arrived`);
+    if (!isLineConsistent({ quantity, unitMinor, lineMinor })) {
+      throw fail(400, `Check the quantity, price and total on line ${position + 1}. They do not match.`);
+    }
     if (productId !== null && (await selectProducts(db, 'p.id = ?', productId)).length === 0) {
       throw fail(404, 'That type does not exist');
     }
@@ -114,9 +123,6 @@ async function saveParts(db: Queries, order: number, { fees, lines }: Input): Pr
       );
       continue;
     }
-    const line = before.find((line) => line.id === id);
-    if (!line) throw fail(409, 'That line is not on this order any more');
-    if (quantity < line.received) throw fail(409, `${line.received} of “${line.description}” have already arrived`);
     await db.run(
       'UPDATE order_lines SET position = ?, description = ?, quantity = ?, unit_minor = ?, line_minor = ?, product = ? WHERE id = ?',
       ...values,
@@ -156,7 +162,10 @@ export async function createOrder(actor: Actor, input: Input): Promise<Order> {
 
 export const updateOrder = (db: Database, id: number, input: Input): Promise<Order> =>
   db.transaction(async (db) => {
-    await getOrder(db, id);
+    const current = await getOrder(db, id);
+    if (input.version !== undefined && current.version !== input.version) {
+      throw fail(409, 'This order changed. Open the order again to see the latest version before editing it.');
+    }
     await db.run(
       `UPDATE orders SET seller = ?, order_number = ?, purchase_date = ?, payment_date = ?, billing_address = ?,
                          shipping_address = ?, currency = ?, tax_minor = ?, shipping_minor = ?, total_minor = ?
@@ -164,15 +173,19 @@ export const updateOrder = (db: Database, id: number, input: Input): Promise<Ord
       ...fieldsOf(input),
       id,
     );
-    await saveParts(db, id, input);
+    await saveParts(db, id, input, current.lines);
     return getOrder(db, id);
   });
 
 /** The things that arrived stay where they are. */
-export async function removeOrder(db: Database, store: FileStore, id: number): Promise<void> {
-  const { files } = await getOrder(db, id);
-  for (const file of files) await dropFile(store, file.id);
-  await db.run('DELETE FROM orders WHERE id = ?', id);
+export async function removeOrder(db: Database, store: FileStore, id: number, version?: string): Promise<void> {
+  const files = await db.transaction(async (db) => {
+    const current = await getOrder(db, id);
+    if (version !== undefined && current.deleteVersion !== version) throw fail(409, 'This order changed. Check it before deleting it.');
+    await db.run('DELETE FROM orders WHERE id = ?', id);
+    return current.files;
+  });
+  await dropFiles(store, files);
 }
 
 async function requireLine(db: Queries, order: number, id: number): Promise<OrderLine> {
@@ -227,32 +240,43 @@ export const linkThing = (actor: Actor, order: number, lineId: number, code: str
   });
 
 /** An asset only loses its order. What was added to a consumable is taken out again. */
-export const unlinkThing = (actor: Actor, order: number, lineId: number, code: string): Promise<void> =>
+export const unlinkThing = (actor: Actor, order: number, lineId: number, code: string, expected?: number): Promise<void> =>
   change(actor, async (actor) => {
-    const { db, now } = actor;
+    const { db } = actor;
     const arrival = (await requireLine(db, order, lineId)).arrivals.find((arrival) => arrival.code === code);
     if (!arrival) throw fail(404, 'That is not linked to this line');
+    if (expected !== undefined && expected !== arrival.quantity) {
+      throw fail(409, 'The quantity received has changed. Check the order before unlinking it.');
+    }
     await db.run('DELETE FROM arrivals WHERE line = ? AND thing = ?', lineId, code);
     if (arrival.type !== 'consumable') return;
     const thing = await getThing(db, code);
-    if (thing.quantity === null) return;
+    if (thing.quantity === null || thing.quantity === 0) return;
     const take = Math.min(thing.quantity, arrival.quantity);
-    const left = (await adjustStock(db, thing, { by: -take }, now))!;
+    const left = thing.quantity - take;
+    await db.run('UPDATE things SET quantity = ? WHERE code = ?', left, code);
     await recordEvent(actor, { type: 'picked', thing: code, from: thing.parent, detail: { take, left } });
   });
 
 export async function addOrderFile({ db, now }: Actor, store: FileStore, order: number, upload: Omit<Upload, 'kind'>): Promise<string> {
   await getOrder(db, order);
   const id = await storeFile(store, upload);
-  await db.run(
-    'INSERT INTO order_files (id, order_id, name, content_type, size, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    id,
-    order,
-    upload.name.slice(0, 200),
-    upload.contentType,
-    upload.size,
-    now,
+  const saved = await db.transaction((db) =>
+    db.first(
+      `INSERT INTO order_files (id, order_id, name, content_type, size, created_at)
+       SELECT ?, id, ?, ?, ?, ? FROM orders WHERE id = ? RETURNING id`,
+      id,
+      upload.name.slice(0, 200),
+      upload.contentType,
+      upload.size,
+      now,
+      order,
+    ),
   );
+  if (!saved) {
+    await dropFile(store, id);
+    throw fail(404, 'That order does not exist');
+  }
   return id;
 }
 

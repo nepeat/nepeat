@@ -19,6 +19,7 @@ const numbers = z
   .transform((values) => values.filter(Boolean));
 
 export const productInput = z.object({
+  version: z.string().length(64).optional(),
   vendor: line.default(''),
   name: line.pipe(z.string().min(1, 'Name is required')),
   model: line.default(''),
@@ -34,6 +35,7 @@ const productChoice = z.union([
 
 export const thingPatch = z
   .object({
+    version: z.string().length(64),
     type: z.enum(THING_TYPES),
     name,
     description: text,
@@ -53,7 +55,7 @@ export const thingPatch = z
     level: z.enum(LEVELS).nullable(),
   })
   .partial();
-export const thingInput = thingPatch.extend({ name, parent: code.nullable().default(null) });
+export const thingInput = thingPatch.omit({ version: true }).extend({ name, parent: code.nullable().default(null) });
 
 export const moveInput = z.object({
   from: code.nullable().optional(),

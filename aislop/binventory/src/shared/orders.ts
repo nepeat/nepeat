@@ -23,10 +23,12 @@ const lineInput = z
     lineMinor: amount.nullable(),
     productId: id.nullable(),
   })
-  .transform((line) => ({ ...line, ...lineAmounts(line) }));
+  .transform((line) => ({ ...line, ...lineAmounts(line) }))
+  .refine(({ lineMinor }) => lineMinor === null || lineMinor <= MAX_AMOUNT, { path: ['lineMinor'], message: 'The line total is too large' });
 
 export const orderInput = z
   .object({
+    version: z.string().length(64).optional(),
     seller: optionalText(200),
     orderNumber: optionalText(200),
     purchaseDate: z.iso.date().nullable(),
@@ -46,7 +48,14 @@ export const orderInput = z
         }),
       )
       .max(100),
-    lines: z.array(lineInput).min(1, 'Add at least one line').max(200),
+    lines: z
+      .array(lineInput)
+      .min(1, 'Add at least one line')
+      .max(200)
+      .refine((lines) => {
+        const ids = lines.flatMap(({ id }) => (id === undefined ? [] : [id]));
+        return new Set(ids).size === ids.length;
+      }, 'A line cannot appear twice'),
   })
   .refine(({ currency, ...order }) => currency !== null || amountsOf(order).every((value) => value === null), {
     path: ['currency'],
@@ -109,7 +118,7 @@ export interface OrderLine {
   arrivals: Arrival[];
 }
 
-export type Order = OrderFields & { id: number; lines: OrderLine[]; files: Omit<FileInfo, 'kind'>[] };
+export type Order = OrderFields & { id: number; version?: string; deleteVersion?: string; lines: OrderLine[]; files: Omit<FileInfo, 'kind'>[] };
 
 /** What a list of orders shows. It leaves out the addresses. */
 export type OrderSummary = Pick<OrderFields, 'seller' | 'orderNumber' | 'purchaseDate' | 'currency' | 'totalMinor'> & {
@@ -184,5 +193,8 @@ export function landedUnitMinor(order: Amounts, line: Line): number | null {
   const paid = order.totalMinor ?? sumOf(order);
   const { lineMinor } = lineAmounts(line);
   if (!subtotal || paid === null || lineMinor === null || !line.quantity) return null;
-  return Math.round((paid * (lineMinor / subtotal)) / line.quantity);
+  const cost = BigInt(paid) * BigInt(lineMinor);
+  const divisor = BigInt(subtotal) * BigInt(line.quantity);
+  const remainder = 2n * (cost % divisor);
+  return Number(cost / divisor) + (remainder >= divisor ? 1 : remainder < -divisor ? -1 : 0);
 }

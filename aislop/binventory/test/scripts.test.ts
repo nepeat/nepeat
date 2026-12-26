@@ -28,6 +28,15 @@ const attempt = async (source: string, sample = 'PN:EX-100\nSN:0012345') =>
   (await (await app.send('POST', '/api/scripts/try', { source, sample })).json()) as Trial;
 
 describe('saved scripts', () => {
+  it('does not save or delete over another edit', async () => {
+    const before = await created({ name: 'Example' });
+    const path = `/api/scripts/${before.id}`;
+    expect((await app.send('PUT', path, { ...before, enabled: false, before })).status).toBe(200);
+    expect((await app.send('PUT', path, { ...before, name: 'Draft', before })).status).toBe(409);
+    expect((await app.send('DELETE', path, { before })).status).toBe(409);
+    expect(await app.get(path)).toEqual({ ...before, enabled: false });
+  });
+
   it('can be added, changed and deleted', async () => {
     const script = await created({ name: ' Example labels ', sample: 'SN:1' });
     expect(script).toEqual({ id: script.id, name: 'Example labels', source: SOURCE, sample: 'SN:1', enabled: true });

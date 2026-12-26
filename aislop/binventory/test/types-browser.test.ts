@@ -51,6 +51,17 @@ const chosen = () =>
 const noSidewaysScroll = async () =>
   expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
 
+it('keeps a stale item edit on screen without undoing a pick on another device', async () => {
+  const thing = await app.running.add({ name: 'Tape', type: 'consumable', quantity: 5 });
+  await open(`/${thing.code}/edit`, 382);
+  await field('Name').fill('Draft name');
+  await app.running.act(thing.code, 'pick', { take: 2 });
+  await button('Save').click();
+  await page.getByText(/This changed while you were editing/).waitFor();
+  expect(await field('Name').inputValue()).toBe('Draft name');
+  expect(await app.running.thing(thing.code)).toMatchObject({ name: 'Tape', quantity: 3 });
+});
+
 it.each([390, 1400])('finds a type while an asset is added, and uses it with one tap, at %i px', async (width) => {
   await open('/new?as=asset', width);
   await field('Product').fill('ap');

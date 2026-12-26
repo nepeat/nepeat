@@ -26,8 +26,10 @@ export function today(): string {
 }
 
 export function parsePrice(text: string, currency: string): number | null {
+  if (!text.trim()) return null;
   const price = parseMoney(text, currency);
-  return price !== null && price >= 0 ? price : null;
+  if (price === null || price < 0) throw new Error('Enter a valid price, such as 12.50.');
+  return price;
 }
 
 export const STATE_NAMES: Record<State, string> = {

@@ -109,6 +109,16 @@ describe('search', () => {
 });
 
 describe('consumables', () => {
+  it('refuses an open edit form that would overwrite a later pick', async () => {
+    const { code } = await app.add({ type: 'consumable', name: 'Tape', quantity: 4 });
+    const { version } = await app.detail(code);
+    await app.act(code, 'pick', { take: 1 });
+    const edit = (version: string) => app.send('PATCH', `/api/things/${code}`, { version, name: 'Rolls', quantity: 4 });
+    expect((await edit(version)).status).toBe(409);
+    expect(await app.thing(code)).toMatchObject({ name: 'Tape', quantity: 3 });
+    expect((await edit((await app.detail(code)).version)).status).toBe(200);
+  });
+
   it('starts as plenty unless a quantity is given', async () => {
     const zipTies = await app.add({ type: 'consumable', name: 'Zip ties' });
     const batteries = await app.add({ type: 'consumable', name: 'Batteries', quantity: 8 });
@@ -141,6 +151,15 @@ describe('consumables', () => {
 });
 
 describe('stow, pick and liquidate', () => {
+  it('does not overwrite a completed sale with a stale action', async () => {
+    const { code } = await app.add({ name: 'Lamp' });
+    await app.act(code, 'liquidate', { state: 'sold', priceCents: 1200 });
+    for (const state of ['for_sale', 'sold', 'thrown_out']) {
+      expect((await app.send('POST', `/api/things/${code}/liquidate`, { state })).status).toBe(409);
+    }
+    expect(await app.thing(code)).toMatchObject({ state: 'sold', soldPriceCents: 1200 });
+  });
+
   it('sells an item for a price and takes it out of its bin', async () => {
     const { code } = await app.add({ name: 'Lamp', parent: tote.code });
     const offered = await app.act(code, 'liquidate', { state: 'for_sale' });
@@ -194,6 +213,18 @@ describe('files', () => {
     expect((await app.upload(code, 'text/html', '<script>alert(1)</script>')).status).toBe(415);
     expect((await app.upload(code, 'image/svg+xml', '<svg/>')).status).toBe(415);
     expect((await app.upload(code, 'image/jpeg', new Uint8Array(15 * 1024 * 1024 + 1))).status).toBe(413);
+    expect(stored()).toEqual([]);
+  });
+
+  it('does not remove a new attachment from an old delete confirmation', async () => {
+    const { code } = await app.add({ name: 'Lamp' });
+    const { deleteVersion } = await app.detail(code);
+    await app.upload(code, 'image/jpeg', 'fake image');
+    const remove = (version: string) => app.send('DELETE', `/api/things/${code}?version=${version}`);
+    expect((await remove(deleteVersion)).status).toBe(409);
+    expect((await app.detail(code)).files).toHaveLength(1);
+    expect(stored()).toHaveLength(1);
+    expect((await remove((await app.detail(code)).deleteVersion)).status).toBe(204);
     expect(stored()).toEqual([]);
   });
 

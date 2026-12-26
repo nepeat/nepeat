@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import type { productInput, thingPatch } from '../shared/inputs.js';
 import type { CountedProduct } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
-import { changeOnce, fail, type Actor } from './context.js';
+import { changeOnce, fail, fingerprint, type Actor } from './context.js';
 import type { Database, Queries, SqlValue } from './storage.js';
 
 type Input = z.output<typeof productInput>;
@@ -32,10 +32,12 @@ export const listProducts = (db: Queries) => selectProducts(db);
 export const listVendors = async (db: Queries) =>
   (await db.all<{ name: string }>('SELECT name FROM vendors ORDER BY lower(name)')).map(({ name }) => name);
 
-export async function getProduct(db: Queries, id: number): Promise<CountedProduct> {
+export async function getProduct(db: Queries, id: number, version?: string): Promise<CountedProduct> {
   const [product] = Number.isSafeInteger(id) ? await selectProducts(db, 'p.id = ?', id) : [];
   if (!product) throw fail(404, 'That type does not exist');
-  return product;
+  const current = fingerprint([product.name, product.model, product.vendor, product.partNumbers]);
+  if (version !== undefined && current !== version) throw fail(409, 'This type changed. Open it again to see the latest version.');
+  return { ...product, version: current };
 }
 
 async function vendorId(db: Queries, name: string, now: number): Promise<number | null> {
@@ -93,7 +95,7 @@ export async function createProduct(actor: Actor, input: Input): Promise<Counted
 
 export const updateProduct = (db: Database, id: number, input: Input, now: number): Promise<CountedProduct> =>
   db.transaction(async (db) => {
-    await getProduct(db, id);
+    await getProduct(db, id, input.version);
     const vendor = await vendorId(db, input.vendor, now);
     await db.run('UPDATE products SET vendor = ?, name = ?, model = ? WHERE id = ?', vendor, input.name, input.model, id);
     await db.run('DELETE FROM part_numbers WHERE product = ?', id);
@@ -101,9 +103,9 @@ export const updateProduct = (db: Database, id: number, input: Input, now: numbe
     return getProduct(db, id);
   });
 
-export const removeProduct = (db: Database, id: number): Promise<void> =>
+export const removeProduct = (db: Database, id: number, version?: string): Promise<void> =>
   db.transaction(async (db) => {
-    const { name } = await getProduct(db, id);
+    const { name } = await getProduct(db, id, version);
     if (await db.first('SELECT 1 FROM things WHERE product = ? AND removed_at IS NULL', id)) {
       throw fail(409, `Something is still a ${name}`);
     }

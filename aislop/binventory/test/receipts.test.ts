@@ -159,6 +159,11 @@ describe('reading a receipt', () => {
     expect(lines).toMatchObject([{ unitMinor: 1, lineMinor: 1250 }, { quantity: null, unitMinor: 435, lineMinor: 870 }]);
   });
 
+  it('rounds printed prices and their products at a half cent', async () => {
+    const draft = await read({ currency: 'USD', total: 3.015, lines: [{ ...LINE, unitPrice: 1.005, quantity: 3 }] });
+    expect(draft).toMatchObject({ totalMinor: 302, lines: [{ unitMinor: 101, lineMinor: 302 }] });
+  });
+
   it('keeps out amounts that exceed the order limit after conversion or multiplication', async () => {
     const draft = await read({
       currency: 'USD',

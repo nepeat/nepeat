@@ -24,27 +24,32 @@ interface ReaderProps {
   products: readonly Product[];
   onChange: (change: (form: OrderForm) => OrderForm) => void;
   onFile: (file: ReceiptFile) => void;
+  onReading: (reading: boolean) => void;
+  saving: boolean;
 }
 
 /** Has Claude read a receipt, and asks about everything that it found. Only a "Yes" reaches the form. */
-export function ReceiptReader({ products, onChange, onFile }: ReaderProps) {
+export function ReceiptReader({ products, onChange, onFile, onReading, saving }: ReaderProps) {
   const { data: service } = useLoad(api.photoService, []);
   const { busy, error, run } = useAction();
   const [name, setName] = useState<string>();
   const [found, setFound] = useState<Found[]>();
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
 
-  const read = (chosen: File) =>
-    run(async () => {
+  const read = (chosen: File) => {
+    onReading(true);
+    return run(async () => {
       const receipt = await prepareReceipt(chosen);
       setName(receipt.name);
       onFile(receipt);
-      if (!service?.host) return;
-      const reading = await api.readReceipt(receipt.file, receipt.name);
       for (const each of found ?? []) if (decisions[each.key] === 'yes') onChange(each.take);
       setDecisions({});
+      setFound(undefined);
+      if (!service?.host) return;
+      const reading = await api.readReceipt(receipt.file, receipt.name);
       setFound(findIn(reading, products));
-    });
+    }).finally(() => onReading(false));
+  };
   const decide = (chosen: readonly Found[], decision: Decision | null) => {
     const next = { ...decisions };
     for (const each of chosen) {
@@ -64,7 +69,7 @@ export function ReceiptReader({ products, onChange, onFile }: ReaderProps) {
         <input
           type="file"
           accept="image/*,application/pdf"
-          disabled={busy || !service}
+          disabled={busy || saving || !service}
           onChange={(event) => {
             const [file] = event.currentTarget.files ?? [];
             event.currentTarget.value = '';

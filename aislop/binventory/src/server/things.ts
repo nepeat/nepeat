@@ -6,7 +6,7 @@ import type { liquidateInput, moveInput, pickInput, restockInput, thingInput, th
 import type { EventDetail, EventType, Level, List, NextCodes, State, Thing, ThingType } from '../shared/types.js';
 import { isGone, isPlaceType, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, plainNumber, unitKey } from '../shared/units.js';
-import { change, changeOnce, fail, type Actor } from './context.js';
+import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
 import { chooseProduct, PART_NUMBERS, splitLines } from './products.js';
 import type { Database, Queries, SqlValue } from './storage.js';
@@ -246,10 +246,22 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   return code;
 }
 
+export const editVersion = (thing: Thing) => fingerprint([
+  thing.type, thing.name, thing.description, thing.portable, thing.elevation, thing.product?.id,
+  thing.serialNumber, thing.identifiers, thing.assetTag, thing.barcode, thing.purchaseDate, thing.priceCents,
+  thing.currency, thing.seller, thing.quantity, thing.level,
+]);
+
+export const deleteVersion = (thing: Thing, files: { id: string }[]) =>
+  fingerprint([thing, files.map(({ id }) => id).sort()]);
+
 export function updateThing(db: Database, code: string, patch: z.output<typeof thingPatch>): Promise<void> {
   return db.transaction(async (db) => {
     const current = await getThing(db, code);
-    const { product: choice, ...rest } = patch;
+    const { version, product: choice, ...rest } = patch;
+    if (version !== undefined && version !== editVersion(current)) {
+      throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');
+    }
     const next = { ...current, ...rest, serialNumber: cleanUnitNumber(patch.serialNumber ?? current.serialNumber) };
     if (isPlaceType(next.type) !== isPlaceType(current.type)) {
       throw fail(409, 'A location or bin cannot become an item, or the other way around');
@@ -271,6 +283,11 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
     const portable = isPlaceType(next.type) ? next.portable : true;
     const switchedToLevel = Boolean(patch.level) && patch.quantity === undefined;
     const stock = stockFor(next.type, switchedToLevel ? null : next.quantity, next.level);
+    if (next.type !== current.type || (stock.quantity === null) !== (current.quantity === null)) {
+      if (await db.first('SELECT 1 FROM arrivals WHERE thing = ? LIMIT 1', code)) {
+        throw fail(409, 'Unlink this item from its orders before changing how it is counted.');
+      }
+    }
     await requireFreeTag(db, next.assetTag, code);
     const product = choice ? await chooseProduct(db, choice, Date.now()) : choice === null ? null : (current.product?.id ?? null);
     await db.run(
@@ -441,7 +458,7 @@ export function liquidateThing(
 ): Promise<void> {
   return change(actor, async (actor) => {
     const { db, now } = actor;
-    const thing = await requireItem(db, code);
+    const thing = await requirePresentItem(db, code);
     const gone = isGone(input.state);
     if (input.state === 'stored' && thing.state !== 'for_sale') {
       throw fail(409, 'Move the item to a bin to bring it back');
@@ -468,13 +485,15 @@ export function liquidateThing(
   });
 }
 
-export function removeThing(actor: Actor, code: string): Promise<{ id: string }[]> {
+export function removeThing(actor: Actor, code: string, version?: string): Promise<{ id: string }[]> {
   return change(actor, async (actor) => {
     const { db, now } = actor;
     const thing = await getThing(db, code);
     if (thing.contentCount > 0) throw fail(409, `Move everything out of ${thing.name} first`);
+    const files = await db.all<{ id: string }>('DELETE FROM files WHERE thing = ? RETURNING id', code);
+    if (version !== undefined && version !== deleteVersion(thing, files)) throw fail(409, 'This changed. Check it before deleting it.');
     await db.run('UPDATE things SET removed_at = ?, parent = NULL WHERE code = ?', now, code);
     await recordEvent(actor, { type: 'removed', thing: code, from: thing.parent });
-    return db.all<{ id: string }>('DELETE FROM files WHERE thing = ? RETURNING id', code);
+    return files;
   });
 }

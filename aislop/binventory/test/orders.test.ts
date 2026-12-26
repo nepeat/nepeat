@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { openDirectory } from '../src/server/directory.js';
+import { addOrderFile, removeOrder } from '../src/server/orders.js';
+import { parseMoney } from '../src/shared/money.js';
 import { checkTotal, landedUnitMinor, lineAmounts, sumOf, type Order, type OrderInput, type OrderSummary } from '../src/shared/orders.js';
 import type { CountedProduct, Overview, Thing } from '../src/shared/types.js';
 import { startApp, type TestApp } from './helpers.js';
@@ -140,6 +143,17 @@ it('adds consumables to the quantity, and takes them out again', async () => {
   expect((await receive(bought, { as: 'restock', thing: shelf.code, quantity: 1 })).status).toBe(409);
 });
 
+it('corrects the quantity without counting an unlink as a sighting', async () => {
+  const bought = await create();
+  const { code } = await app.add({ type: 'consumable', name: 'Clips', quantity: 4, parent: shelf.code });
+  await read(await receive(bought, { as: 'restock', thing: code, quantity: 3 }));
+  await app.count(shelf.code, []);
+  const before = await app.thing(code);
+  expect(before.sighting).toBe('unverified');
+  await read(await app.send('DELETE', `${pathOf(bought)}/things/${code}`));
+  expect(await app.thing(code)).toMatchObject({ quantity: 4, sighting: 'unverified', lastSeenAt: before.lastSeenAt });
+});
+
 it('edits an order, but not against what has arrived', async () => {
   const cable = { description: 'Cable', quantity: 2, unitMinor: 300, lineMinor: 600, productId: null };
   const bought = await create({ fees: [{ name: 'Handling', amountMinor: 250 }], lines: [ORDER.lines[0]!, cable] });
@@ -161,6 +175,79 @@ it('edits an order, but not against what has arrived', async () => {
   const next = await read<Order>(await save({ paymentDate: '2025-05-07', fees: [discount], lines: [{ ...cable, description: 'New' }, cards!] }));
   expect(next).toMatchObject({ paymentDate: '2025-05-07', fees: [discount], lines: [{ description: 'New' }, { id: cards!.id, received: 2 }] });
   expect(next.lines).toHaveLength(2);
+});
+
+it('refuses a stale edit instead of dropping the lines and fees another device added', async () => {
+  const bought = await create();
+  await receiveUnit(bought, serial(1));
+  const lines = [{ ...ORDER.lines[0]!, id: bought.lines[0]!.id }];
+  const save = (changes: Partial<OrderInput>) =>
+    app.send('PUT', `/api/orders/${bought.id}`, { ...ORDER, version: bought.version, lines, ...changes });
+  const fees = [{ name: 'Packing', amountMinor: 200 }];
+  const saved = await read<Order>(await save({ fees, lines: [...lines, { ...ORDER.lines[0]!, description: 'Cable' }] }));
+  expect(saved.version).not.toEqual(bought.version);
+  expect((await save({ seller: 'Changed' })).status).toBe(409);
+  expect(await order(bought.id)).toEqual(saved);
+});
+
+it('rejects duplicate line IDs, inconsistent prices and totals outside the range of a price', async () => {
+  const bought = await create();
+  const line = { ...ORDER.lines[0]!, id: bought.lines[0]!.id };
+  const save = (lines: OrderInput['lines']) => app.send('PUT', `/api/orders/${bought.id}`, { ...ORDER, lines });
+  expect((await save([line, { ...line, description: 'Cable' }])).status).toBe(400);
+  expect((await save([{ ...line, quantity: 1_000_000, lineMinor: null, unitMinor: 1_000_000_000_000 }])).status).toBe(400);
+  expect((await save([{ ...line, quantity: 3, lineMinor: 1000, unitMinor: 500 }])).status).toBe(400);
+  expect(await order(bought.id)).toEqual(bought);
+  expect((await save([{ ...line, quantity: 3, lineMinor: 1000, unitMinor: 333 }])).status).toBe(200);
+});
+
+const receipt = () => {
+  const file = new Blob(['%PDF-1.7 invented']);
+  return { name: 'receipt.pdf', contentType: 'application/pdf', size: file.size, body: file.stream() };
+};
+
+it('drops a file whose order disappeared during the upload', async () => {
+  const { id } = await create();
+  const store = openDirectory(app.directory);
+  const put = store.put;
+  store.put = async (key, file) => {
+    await put(key, file);
+    await removeOrder(app.db, store, id);
+  };
+  await expect(addOrderFile({ db: app.db, now: Date.now(), userId: 1 }, store, id, receipt())).rejects.toMatchObject({ status: 404 });
+  expect(await store.list('files/')).toEqual([]);
+});
+
+it('keeps both files if one was uploaded after the order was opened for deletion', async () => {
+  const { id } = await create();
+  const store = openDirectory(app.directory);
+  const upload = () => addOrderFile({ db: app.db, now: Date.now(), userId: 1 }, store, id, receipt());
+  await upload();
+  const before = await order(id);
+  await upload();
+  expect((await app.send('DELETE', `/api/orders/${id}?version=${before.deleteVersion}`)).status).toBe(409);
+  const { files } = await order(id);
+  expect(files).toHaveLength(2);
+  expect((await store.list('files/')).map(({ key }) => key).sort()).toEqual(files.map(({ id }) => `files/${id}`).sort());
+});
+
+it('never subtracts an arrival that was not shown when unlinking', async () => {
+  const bought = await create();
+  const { code } = await app.add({ type: 'consumable', name: 'Clips', quantity: 4 });
+  const stock = () => receive(bought, { as: 'restock', thing: code, quantity: 3 });
+  await read(await stock());
+  const before = await order(bought.id);
+  await read(await stock());
+  const unlink = (quantity: number) => app.send('DELETE', `${pathOf(bought)}/things/${code}?quantity=${quantity}`);
+  expect((await unlink(3)).status).toBe(409);
+  expect((await app.send('DELETE', `/api/orders/${bought.id}?version=${before.deleteVersion}`)).status).toBe(409);
+  expect((await app.thing(code)).quantity).toBe(10);
+  expect((await order(bought.id)).lines[0]!.received).toBe(6);
+  expect((await app.send('PATCH', `/api/things/${code}`, { level: 'out' })).status).toBe(409);
+  expect((await app.send('PATCH', `/api/things/${code}`, { type: 'asset' })).status).toBe(409);
+  expect((await unlink(6)).status).toBe(200);
+  expect((await app.thing(code)).quantity).toBe(4);
+  expect((await app.send('PATCH', `/api/things/${code}`, { level: 'out' })).status).toBe(200);
 });
 
 it('deletes an order with its files and keeps what arrived', async () => {
@@ -262,4 +349,21 @@ it('works out the cost per item, alone and with everything else shared out', () 
   expect(checkTotal({ ...amounts, totalMinor: 128_000 })?.result).toBe('tax included');
   expect(checkTotal({ ...amounts, totalMinor: 141_000 })).toEqual({ sum: 140_000, total: 141_000, result: 'wrong' });
   expect(sumOf({ ...amounts, lines: [line, { quantity: 1, unitMinor: null, lineMinor: null }] })).toBeNull();
+});
+
+it('keeps decimal and grouping separators distinct and rounds half a minor unit consistently', () => {
+  expect(parseMoney('12,50', 'EUR')).toBe(1250);
+  expect(parseMoney('1.234,50', 'EUR')).toBe(123450);
+  expect(parseMoney('1,234.50', 'USD')).toBe(123450);
+  expect(parseMoney('1,234', 'JPY')).toBe(1234);
+  expect(parseMoney('1,234', 'KWD')).toBe(1234);
+  expect(parseMoney('1.005', 'USD')).toBe(101);
+  expect(parseMoney('-1.005', 'USD')).toBe(-101);
+  expect(parseMoney('1.2.3', 'USD')).toBeNull();
+  const line = { quantity: 1, unitMinor: 29, lineMinor: 29 };
+  const other = { quantity: 1, unitMinor: 71, lineMinor: 71 };
+  expect(landedUnitMinor({ lines: [line, other], taxMinor: null, shippingMinor: null, fees: [], totalMinor: 50 }, line)).toBe(15);
+  const large = { quantity: 1, unitMinor: null, lineMinor: 499_999_999_990 };
+  const order = { lines: [large, large], taxMinor: 1, shippingMinor: null, fees: [], totalMinor: null };
+  expect(landedUnitMinor(order, large)).toBe(499_999_999_991);
 });

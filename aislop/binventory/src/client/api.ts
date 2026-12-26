@@ -82,6 +82,8 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
 }
 
 const get = <T>(path: string) => call<T>('GET', path);
+const remove = (path: string, version?: string) =>
+  call<void>('DELETE', version ? `${path}?version=${encodeURIComponent(version)}` : path);
 const send = <T>(method: string, path: string, body: unknown, requestId?: string) =>
   call<T>(method, path, JSON.stringify(body), 'application/json', requestId);
 const upload = (path: string, file: Blob) =>
@@ -103,7 +105,7 @@ export const api = {
   nextCodes: () => get<NextCodes>('/api/next-codes'),
   create: (input: ThingInput, requestId: string) => send<Thing>('POST', '/api/things', input, requestId),
   update: (code: string, patch: ThingPatch) => send<Thing>('PATCH', `/api/things/${code}`, patch),
-  remove: (code: string) => call<void>('DELETE', `/api/things/${code}`),
+  remove: (code: string, version?: string) => remove(`/api/things/${code}`, version),
   move: (code: string, input: MoveInput) => send<Thing>('POST', `/api/things/${code}/move`, input),
   undoMove: (code: string, input: UndoMoveInput) => send<Thing>('POST', `/api/things/${code}/move/undo`, input),
   pick: (code: string, input: PickInput, requestId: string) => send<Thing>('POST', `/api/things/${code}/pick`, input, requestId),
@@ -117,11 +119,12 @@ export const api = {
   order: (id: number) => get<Order>(`/api/orders/${id}`),
   createOrder: (input: OrderInput, requestId: string) => send<Order>('POST', '/api/orders', input, requestId),
   updateOrder: (id: number, input: OrderInput) => send<Order>('PUT', `/api/orders/${id}`, input),
-  removeOrder: (id: number) => call<void>('DELETE', `/api/orders/${id}`),
+  removeOrder: (id: number, version?: string) => remove(`/api/orders/${id}`, version),
   receive: (id: number, line: number, input: ReceiveInput, requestId: string) =>
     send<{ code: string }>('POST', `/api/orders/${id}/lines/${line}/receive`, input, requestId),
   link: (id: number, line: number, thing: string) => send<Order>('POST', `/api/orders/${id}/lines/${line}/things`, { thing }),
-  unlink: (id: number, line: number, thing: string) => call<Order>('DELETE', `/api/orders/${id}/lines/${line}/things/${thing}`),
+  unlink: (id: number, line: number, thing: string, quantity: number) =>
+    call<Order>('DELETE', `/api/orders/${id}/lines/${line}/things/${thing}?quantity=${quantity}`),
   attachToOrder: (id: number, name: string, file: Blob) =>
     upload(`/api/orders/${id}/files?name=${encodeURIComponent(name)}`, file),
   detachFromOrder: (id: number, file: string) => call<void>('DELETE', `/api/orders/${id}/files/${file}`),
@@ -136,8 +139,8 @@ export const api = {
   scripts: () => get<Script[]>('/api/scripts'),
   script: (id: number) => get<Script>(`/api/scripts/${id}`),
   createScript: (input: ScriptInput) => send<Script>('POST', '/api/scripts', input),
-  updateScript: (id: number, input: ScriptInput) => send<Script>('PUT', `/api/scripts/${id}`, input),
-  removeScript: (id: number) => call<void>('DELETE', `/api/scripts/${id}`),
+  updateScript: (id: number, input: ScriptInput, before: ScriptInput) => send<Script>('PUT', `/api/scripts/${id}`, { ...input, before }),
+  removeScript: (id: number, before: ScriptInput) => send<void>('DELETE', `/api/scripts/${id}`, { before }),
   wouldScriptHelp: (label: ConfirmedInput) => send<{ isUseful: boolean }>('POST', '/api/scripts/offer', label),
   writeScript: (label: ConfirmedInput) => send<{ proposal: ScriptProposal | null }>('POST', '/api/scripts/write', label),
   tryScript: (input: TrialInput) => send<Trial>('POST', '/api/scripts/try', input),
@@ -146,7 +149,7 @@ export const api = {
   vendors: () => get<string[]>('/api/vendors'),
   addProduct: (input: ProductInput, requestId: string) => send<CountedProduct>('POST', '/api/products', input, requestId),
   updateProduct: (id: number, input: ProductInput) => send<CountedProduct>('PUT', `/api/products/${id}`, input),
-  removeProduct: (id: number) => call<void>('DELETE', `/api/products/${id}`),
+  removeProduct: (id: number, version?: string) => remove(`/api/products/${id}`, version),
   photoService: () => get<PhotoService>('/api/labels'),
   /** The rules run on the codes. Photos are only for Claude, so without photos it is not asked. */
   readLabel: (mode: LabelMode, codes: LabelCode[], photos: Blob[] = []) => {
