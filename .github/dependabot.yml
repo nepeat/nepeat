@@ -1,8 +1,0 @@
-version: 2
-updates:
-  # Wiki.js gets security fixes every few days. A merge there deploys, so read
-  # "Update" in argocd/sea1/wiki/README.md first.
-  - package-ecosystem: docker
-    directory: /argocd/sea1/wiki
-    schedule:
-      interval: daily
