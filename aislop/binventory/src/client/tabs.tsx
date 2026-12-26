@@ -48,14 +48,18 @@ export function Tabs({ url }: { url: URL }) {
   const more = isLong ? [STOW, ...OTHERS] : [STOW, COUNT, ...OTHERS];
   const mark = (entry: Entry) => (isOpen(entry, url) ? 'page' : undefined);
 
+  const close = () => {
+    setMenuOpen(false);
+    button.current?.focus();
+  };
+
   useEffect(() => setMenuOpen(false), [url.href]);
   useLayoutEffect(() => {
     if (!isMenuOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
-      setMenuOpen(false);
-      button.current?.focus();
+      close();
     };
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
@@ -94,7 +98,7 @@ export function Tabs({ url }: { url: URL }) {
         </button>
         {isMenuOpen && (
           <>
-            <div class="more-outside" onClick={() => setMenuOpen(false)} />
+            <div class="more-outside" onClick={close} />
             <ul id="more-pages" class="more-pages" onClick={() => setMenuOpen(false)}>
               {more.map((entry) => {
                 const [address, icon, label] = entry;

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { Dialog } from './dialog.js';
+import { Dialog, DOUBLE_TAP } from './dialog.js';
 import { Icon } from './icons.js';
 import { isPlainClick } from './router.js';
 import { Notice } from './ui.js';
@@ -93,7 +93,6 @@ const ARROWS: Record<string, readonly [x: number, y: number]> = {
 const ARROW_STEP = 80;
 const TAP_MOVES = 8;
 const SWIPE = 50;
-const DOUBLE_TAP = 350;
 
 const between = (least: number, value: number, most: number) => Math.min(most, Math.max(least, value));
 
@@ -183,8 +182,9 @@ function PictureDialog({ pictures, index, onShow, onClose }: PictureDialogProps)
   const tap = (event: MouseEvent, close: () => void) => {
     if (!gesture.isTap) return;
     const { x, y } = pointAt(event);
-    const box = image.current?.getBoundingClientRect();
-    if (!box || x < box.left || x > box.right || y < box.top || y > box.bottom) return close();
+    const { left, right, top, bottom } = stage.current!.firstElementChild!.getBoundingClientRect();
+    const isOutside = (at: Point) => at.x < left || at.x > right || at.y < top || at.y > bottom;
+    if (isOutside(gesture.from) && isOutside({ x, y })) return close();
     if (event.timeStamp - lastZoom.current < DOUBLE_TAP) return;
     lastZoom.current = event.timeStamp;
     zoomInOrOut({ x, y });

@@ -7,6 +7,7 @@ import type { FileInfo, FileKind, Level, Product, State, Thing } from '../../sha
 import { isGone, LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
+import { ask } from '../dialog.js';
 import { offerOf } from '../finder.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
@@ -205,8 +206,8 @@ function Orders({ thing, orders, busy, act }: { thing: Thing; orders: ThingOrder
       </p>
     ) : null;
   }
-  const unlink = ({ id, line }: ThingOrder) => {
-    if (confirm(`Unlink ${thing.name} from its order?`)) void act(() => api.unlink(id, line, thing.code, 1));
+  const unlink = async ({ id, line }: ThingOrder) => {
+    if (await ask({ question: `Unlink ${thing.name} from its order?`, yes: 'Unlink' })) void act(() => api.unlink(id, line, thing.code, 1));
   };
   return (
     <Section title={orders.length === 1 ? 'Order' : 'Orders'}>
@@ -247,8 +248,8 @@ function Files({ code, files, busy, act }: FilesProps) {
     });
     input.value = '';
   };
-  const detach = (file: FileInfo) => {
-    if (confirm(`Delete ${file.name}?`)) void act(() => api.detach(file.id));
+  const detach = async (file: FileInfo) => {
+    if (await ask({ question: `Delete ${file.name}?`, yes: 'Delete' })) void act(() => api.detach(file.id));
   };
   return (
     <Section title="Photos and receipts">

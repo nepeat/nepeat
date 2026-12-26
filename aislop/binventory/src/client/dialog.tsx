@@ -1,5 +1,25 @@
-import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useRef } from 'preact/hooks';
+import { createContext, render, type ComponentChildren } from 'preact';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { holdBack } from './router.js';
+
+/** The second tap of a double tap comes within this time. */
+export const DOUBLE_TAP = 350;
+
+interface Content {
+  /** Closing the dialog would throw away something that was typed, chosen or photographed. */
+  isUnsaved: boolean;
+  /** Closing the dialog would hide whether it worked. */
+  isSending: boolean;
+}
+
+const Around = createContext<((content: Content | undefined) => void) | undefined>(undefined);
+
+/** For everything in a dialog that is filled in or sends something. On a page it does nothing. */
+export function useContent({ isUnsaved, isSending }: Content) {
+  const tell = useContext(Around);
+  useLayoutEffect(() => tell?.({ isUnsaved, isSending }), [tell, isUnsaved, isSending]);
+  useLayoutEffect(() => () => tell?.(undefined), [tell]);
+}
 
 interface DialogProps {
   class?: string;
@@ -9,25 +29,145 @@ interface DialogProps {
   /** Without it, the focus goes to the first thing that can take it. */
   focusNothing?: boolean;
   onClose: () => void;
-  /** Closing it, and not only removing it, gives the focus back to the button that opened it. */
-  children: (close: () => void) => ComponentChildren;
+  /**
+   * `close` is for the button that closes it, and the same as Escape or a tap outside. It asks before something is
+   * lost. `finish` is for when the work is done. Both give the focus back to the button that opened it.
+   */
+  children: (close: () => void, finish: () => void, isSending: boolean) => ComponentChildren;
 }
 
 /** Stands over the page, which stays as it is. Render it outside of any form. */
 export function Dialog({ class: look = '', title, action, focusNothing = false, onClose, children }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const id = useId();
+  const [content, setContent] = useState<Content>();
+  const { isUnsaved = false, isSending = false } = content ?? {};
+  const isAsking = useRef(false);
+  const shownAt = useRef(0);
+  const beganOutside = useRef(false);
+
   useEffect(() => {
     dialog.current?.showModal();
+    shownAt.current = performance.now();
     if (focusNothing) dialog.current?.focus();
   }, []);
+
+  const finish = () => dialog.current?.close();
+  const close = async () => {
+    if (isSending || isAsking.current) return;
+    if (isUnsaved) {
+      isAsking.current = true;
+      const isYes = await ask({ question: 'Discard what you filled in?', note: 'It is not saved yet.', yes: 'Discard', no: 'Keep it' });
+      isAsking.current = false;
+      if (!isYes) return;
+    }
+    finish();
+  };
+
+  const onBack = useRef<() => boolean>(() => false);
+  onBack.current = () => {
+    void close();
+    return isUnsaved || isSending;
+  };
+  const isHoldingBack = content !== undefined;
+  useEffect(() => (isHoldingBack ? holdBack(() => onBack.current()) : undefined), [isHoldingBack]);
+
+  const isOutside = ({ target, clientX: x, clientY: y }: MouseEvent) => {
+    if (target !== dialog.current) return false;
+    const { left, right, top, bottom } = dialog.current!.getBoundingClientRect();
+    return x < left || x > right || y < top || y > bottom;
+  };
   return (
-    <dialog ref={dialog} class={`dialog ${look}`} aria-labelledby={id} tabIndex={-1} onClose={onClose}>
+    <dialog
+      ref={dialog}
+      class={`dialog ${look}`}
+      aria-label={title}
+      tabIndex={-1}
+      onClose={onClose}
+      onCancel={(event) => {
+        // A file field tells this too, when no file was chosen.
+        if (event.target !== dialog.current) return;
+        event.preventDefault();
+        void close();
+      }}
+      onKeyDown={(event) => {
+        // Without this, Chrome closes it after a few in a row, whatever `onCancel` says.
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        event.preventDefault();
+        if (!event.repeat) void close();
+      }}
+      onPointerDown={(event) => {
+        // The second tap of a double tap on the button that opened it is not meant for the dialog.
+        beganOutside.current = isOutside(event) && event.timeStamp - shownAt.current > DOUBLE_TAP;
+      }}
+      onClick={(event) => {
+        if (beganOutside.current && isOutside(event)) void close();
+      }}
+    >
       <header class="section-head">
-        <h2 id={id}>{title}</h2>
+        <h2>{title}</h2>
         {action}
       </header>
-      {children(() => dialog.current?.close())}
+      <Around.Provider value={setContent}>{children(close, finish, isSending)}</Around.Provider>
     </dialog>
   );
+}
+
+interface Asked {
+  question: string;
+  note?: string | undefined;
+  /** What the button for it says. */
+  yes: string;
+  no?: string;
+  isHarmless?: boolean;
+}
+
+/** Everything but the button for yes means no. Nothing has the focus, so the Enter at the end of a scan does not answer it. */
+export function Question({ question, note, yes, no = 'Cancel', isHarmless = false, onAnswer }: Asked & { onAnswer: (isYes: boolean) => void }) {
+  const isAnswered = useRef(false);
+  // The browser tells that a dialog was closed one frame later, which is too late for a scan that follows at once.
+  const answer = (isYes: boolean) => {
+    if (isAnswered.current) return;
+    isAnswered.current = true;
+    onAnswer(isYes);
+  };
+  return (
+    <Dialog title={question} focusNothing onClose={() => answer(false)}>
+      {(close) => {
+        const closeWith = (isYes: boolean) => () => {
+          close();
+          answer(isYes);
+        };
+        return (
+          <>
+            {note && <p>{note}</p>}
+            <div class="buttons sticky">
+              <button type="button" onClick={closeWith(false)}>
+                {no}
+              </button>
+              <button type="button" class={isHarmless ? 'primary' : 'danger'} onClick={closeWith(true)}>
+                {yes}
+              </button>
+            </div>
+          </>
+        );
+      }}
+    </Dialog>
+  );
+}
+
+/** Asks on top of whatever is open. Going back to another page means no. */
+export function ask(asked: Asked): Promise<boolean> {
+  const holder = document.createElement('div');
+  document.body.append(holder);
+  const close = () => holder.querySelector('dialog')?.close();
+  addEventListener('popstate', close);
+  return new Promise((resolve) => {
+    const onAnswer = (isYes: boolean) => {
+      removeEventListener('popstate', close);
+      render(null, holder);
+      holder.remove();
+      resolve(isYes);
+    };
+    render(<Question {...asked} onAnswer={onAnswer} />, holder);
+  });
 }

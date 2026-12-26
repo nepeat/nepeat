@@ -89,6 +89,10 @@ button keeps what is typed in it, but not its photos.
 Lists and the tree of places always stand in one column, so that they read from top to
 bottom. Where a line has no room for a whole name, its end is cut off.
 
+A tap or click outside closes every dialog, question and menu, like its own Close or Cancel: it
+asks before typed text or a photo is lost, means no to a question, and waits while something is
+being sent. `src/client/dialog.tsx` does this for every dialog, and there is no `confirm()`.
+
 Up to 1104 pixels every size uses the same pages, so opening, closing or turning a
 phone keeps the open page with everything typed, chosen and scrolled to, and an
 open camera. `test/fold-browser.test.ts` checks that. The rules are in

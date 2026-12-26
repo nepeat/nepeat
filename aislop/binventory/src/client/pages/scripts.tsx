@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { FIELD_NAMES, type ScriptInput, type Trial } from '../../shared/scripts.js';
 import type { LabelField } from '../../shared/labels.js';
 import { api } from '../api.js';
+import { ask } from '../dialog.js';
 import { useAction, useLive, useLoad } from '../hooks.js';
 import { forgetLabel, proposalFor } from '../label-follow-up.js';
 import { loadPart } from '../parts.js';
@@ -165,8 +166,8 @@ function Editor({ id, initial, writtenFor, ScriptEditor }: EditorProps) {
       if (writtenFor) forgetLabel();
       navigate(writtenFor ? `/${writtenFor}` : '/scripts', { replace: true });
     });
-  const remove = () => {
-    if (!id || !confirm(`Delete the script ${initial.name}?`)) return;
+  const remove = async () => {
+    if (!id || !(await ask({ question: `Delete the script ${initial.name}?`, yes: 'Delete' }))) return;
     void run(async () => {
       await api.removeScript(id, initial);
       navigate('/scripts', { replace: true });

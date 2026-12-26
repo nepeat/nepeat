@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import type { ProductInput } from '../shared/inputs.js';
 import type { CountedProduct, Product } from '../shared/types.js';
 import { api } from './api.js';
-import { Dialog } from './dialog.js';
+import { Dialog, useContent } from './dialog.js';
 import { useAction, useDraft, useLoad } from './hooks.js';
 import { useLabelPhotos, type Proposal } from './label-photos.js';
 import { addLine, linesOf, removeLine } from './lines.js';
@@ -49,6 +49,8 @@ export function TypeForm({ initial, submit, onSave, onUse, action, note, childre
     },
     submit,
   });
+  const isChanged = (Object.keys(initial) as (keyof NewProduct)[]).some((key) => draft[key] !== initial[key]);
+  useContent({ isUnsaved: label.hasPhotos || isChanged, isSending: busy });
   return (
     <form
       class="form"
@@ -89,14 +91,14 @@ interface DialogProps {
 export function NewTypeDialog({ initial, onChosen, onClose }: DialogProps) {
   return (
     <Dialog title="New type" onClose={onClose}>
-      {(close) => {
+      {(close, finish, isSending) => {
         const choose = (product: Product) => {
           onChosen(product);
-          close();
+          finish();
         };
         return (
           <TypeForm initial={initial} submit="Add the type" onSave={async (input, key) => choose(await api.addProduct(input, key))} onUse={choose}>
-            <button type="button" onClick={close}>
+            <button type="button" disabled={isSending} onClick={close}>
               Cancel
             </button>
           </TypeForm>

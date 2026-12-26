@@ -3,6 +3,7 @@ import { countQueue, difference, isExpectedIn, nextSighting, reviewedCount } fro
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import type { CountResult, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
+import { ask } from '../dialog.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
 import { ago, describeType } from '../format.js';
 import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks.js';
@@ -143,8 +144,8 @@ export function CountPage({ code }: { code: string }) {
         localStorage.removeItem(`count:${code}`);
         scrollTo(0, 0);
       });
-    const restart = () => {
-      if (!confirm('Discard the ticks in this count and start over?')) return;
+    const restart = async () => {
+      if (!(await ask({ question: 'Discard the ticks in this count and start over?', yes: 'Start over' }))) return;
       localStorage.removeItem(`count:${code}`);
       location.reload();
     };

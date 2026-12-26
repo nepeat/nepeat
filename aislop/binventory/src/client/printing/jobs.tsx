@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { AnswerInput, PrintJob, PrintOverview } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
-import { Dialog } from '../dialog.js';
+import { Dialog, useContent } from '../dialog.js';
 import { ago } from '../format.js';
 import { messageOf, useAction, useLoad } from '../hooks.js';
 import { Notice, Problem, Section, Tag } from '../ui.js';
@@ -272,11 +272,19 @@ export function LabelPrinter({ things, publicUrl }: { things: Thing[]; publicUrl
 }
 
 /** Prints the label of one thing without leaving its page. */
-export function PrintDialog({ thing, onClose }: { thing: Thing; onClose: () => void }) {
+export const PrintDialog = ({ thing, onClose }: { thing: Thing; onClose: () => void }) => (
+  <Dialog title="Print the label" action={<a href={`/labels?codes=${thing.code}`}>Print several</a>} focusNothing onClose={onClose}>
+    {(close) => <OneLabel thing={thing} close={close} />}
+  </Dialog>
+);
+
+function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
   const { data: session, error: sessionError } = useLoad(api.session, []);
   const publicUrl = session?.publicUrl;
   const { overview, setOverview, loadError, design, send, busy, jobs: sent, error } = useLabelSender([thing], publicUrl);
   const { busy: isAnswering, error: answerError, answer } = useAnswer(setOverview);
+  const isSending = busy || isAnswering;
+  useContent({ isUnsaved: false, isSending });
   const top = useRef<HTMLDivElement>(null);
   const jobs = (overview?.jobs ?? []).filter(
     ({ id, thing: { code }, state }) => code === thing.code && (sent.includes(id) || (state !== 'printed' && state !== 'cancelled')),
@@ -285,34 +293,30 @@ export function PrintDialog({ thing, onClose }: { thing: Thing; onClose: () => v
     if (sent.length > 0) top.current?.closest('dialog')?.scrollTo(0, 0);
   }, [sent.length]);
   return (
-    <Dialog title="Print the label" action={<a href={`/labels?codes=${thing.code}`}>Print several</a>} focusNothing onClose={onClose}>
-      {(close) => (
-        <>
-          <div class="print-parts" ref={top}>
-            <div class="print-state">
-              {overview ? <Computers overview={overview} waits="The label will wait for one." /> : <Problem text={loadError} />}
-              <div role="status">
-                <ul class="jobs">
-                  {jobs.map((job) => (
-                    <Job key={job.id} job={job} busy={isAnswering} answer={answer} isAlone />
-                  ))}
-                </ul>
-              </div>
-            </div>
-            {design}
+    <>
+      <div class="print-parts" ref={top}>
+        <div class="print-state">
+          {overview ? <Computers overview={overview} waits="The label will wait for one." /> : <Problem text={loadError} />}
+          <div role="status">
+            <ul class="jobs">
+              {jobs.map((job) => (
+                <Job key={job.id} job={job} busy={isAnswering} answer={answer} isAlone />
+              ))}
+            </ul>
           </div>
-          <Problem text={sessionError ?? error ?? answerError} />
-          <div class="buttons sticky">
-            <button type="button" onClick={close}>
-              Close
-            </button>
-            <button type="button" class="primary" disabled={!publicUrl} onClick={send}>
-              {busy ? 'Sending…' : canPrintNow(overview) ? 'Send to the printer' : 'Send, to print later'}
-            </button>
-          </div>
-        </>
-      )}
-    </Dialog>
+        </div>
+        {design}
+      </div>
+      <Problem text={sessionError ?? error ?? answerError} />
+      <div class="buttons sticky">
+        <button type="button" disabled={isSending} onClick={close}>
+          Close
+        </button>
+        <button type="button" class="primary" disabled={!publicUrl} onClick={send}>
+          {busy ? 'Sending…' : canPrintNow(overview) ? 'Send to the printer' : 'Send, to print later'}
+        </button>
+      </div>
+    </>
   );
 }
 

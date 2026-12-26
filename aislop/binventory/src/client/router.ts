@@ -9,10 +9,42 @@ export const currentVisit = () => visit;
 
 export function navigate(address: string, { replace = false } = {}) {
   const to = keepList(new URL(location.href), address);
-  if (to !== location.pathname + location.search) history[replace ? 'replaceState' : 'pushState'](null, '', to);
+  if (to !== location.pathname + location.search) history[replace || isOnTop() ? 'replaceState' : 'pushState'](null, '', to);
   if (!replace) visit++;
   dispatchEvent(new Event(CHANGED));
   if (!replace) scrollTo(0, 0);
+}
+
+const isOnTop = () => (history.state as { isOnTop?: true } | null)?.isOnTop === true;
+const putOnTop = () => history.pushState({ isOnTop: true }, '');
+let leaving: Promise<unknown> = Promise.resolve();
+
+/**
+ * Gives something that stands on top of the page an entry of its own, so that Back does not leave the page.
+ * `onBack` says whether it stays open. Call what this returns when it is gone.
+ */
+export function holdBack(onBack: () => boolean): () => void {
+  const { href } = location;
+  let isHeld = false;
+  let isGone = false;
+  const follow = () => {
+    if (!isOnTop() && location.href === href && onBack()) putOnTop();
+  };
+  // The entry of the one before may still be on its way out.
+  void leaving.then(() => {
+    if (isGone) return;
+    isHeld = true;
+    // It is there already after a reload.
+    if (!isOnTop()) putOnTop();
+    addEventListener('popstate', follow);
+  });
+  return () => {
+    isGone = true;
+    removeEventListener('popstate', follow);
+    if (!isHeld || !isOnTop()) return;
+    leaving = new Promise((resolve) => addEventListener('popstate', resolve, { once: true }));
+    history.back();
+  };
 }
 
 /** False for a click that asks the browser for a new tab or window. */
