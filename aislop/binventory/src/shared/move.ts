@@ -7,9 +7,11 @@ export type Problem = { text: string; open?: string; allow?: string };
 const isAtRest = (thing: Thing) =>
   (thing.state === 'stored' || thing.state === 'for_sale') && thing.sighting === 'seen';
 
-/** Asked before a stationary place moves. A portable one just moves. */
+/** Only a stationary location needs confirmation. */
 export const moveQuestion = (source: Thing, destination: Thing | null): string | null =>
-  source.portable ? null : `${source.name} is stationary. Move it to ${destination?.name ?? 'the top level'}?`;
+  source.type === 'location' && !source.portable
+    ? `${source.name} is stationary. Move it to ${destination?.name ?? 'the top level'}?`
+    : null;
 
 export const confirmedMove = (source: Thing, destination: Thing | null) => ({
   from: source.parent,
