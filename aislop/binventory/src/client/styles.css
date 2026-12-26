@@ -851,6 +851,7 @@ ol.path {
 
 .dialog h2 {
   margin-top: 0;
+  overflow-wrap: anywhere;
 }
 
 .dialog .sticky {

@@ -63,10 +63,11 @@ function relocate(thing: Thing, to: string | null, save: () => Promise<Message>,
   });
 }
 
+/** Whoever calls this for a stationary place has asked the question. */
 export function movePlace(thing: Thing, to: Thing | null) {
   const from = thing.path.at(-1);
   const save = async (): Promise<Message> => {
-    const moved = await api.move(thing.code, { to: to?.code ?? null });
+    const moved = await api.move(thing.code, { to: to?.code ?? null, moveStationary: !thing.portable });
     return {
       tone: 'good',
       text: `${thing.name} moved from ${nameOf(from)} to ${nameOf(to)}.`,

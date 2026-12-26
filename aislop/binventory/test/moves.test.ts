@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { chooseThing, reportProblem, startMove, unknownCode, type MoveFlow } from '../src/shared/move.js';
+import { chooseThing, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../src/shared/move.js';
 import { movePlaces } from '../src/shared/tree.js';
 import type { Thing } from '../src/shared/types.js';
 import { names, startApp, type TestApp } from './helpers.js';
@@ -168,6 +168,14 @@ describe('putting a place back after a move', () => {
     ]);
   });
 
+  it('puts a stationary place back, which stays stationary', async () => {
+    const before = await app.thing(shelf.code);
+    const moved = (await (await app.move(shelf.code, null, { moveStationary: true })).json()) as Thing;
+    expect(moved).toMatchObject({ parent: null, portable: false });
+    expect((await undo(shelf.code, moved.lastSeenAt)).status).toBe(200);
+    expect(await app.thing(shelf.code)).toEqual(before);
+  });
+
   it('puts a place back at the top level', async () => {
     const movedAt = await moveAt(car.code, garage.code);
     expect((await undo(car.code, movedAt)).status).toBe(200);
@@ -253,8 +261,12 @@ describe('the Move flow', () => {
     expect(await scan(flow, car.code)).toMatchObject({ step: 'ready' });
   });
 
-  it('points a stationary source to its own page', async () => {
-    expect(await scan(startMove, shelf.code)).toMatchObject({ step: 'source', problem: { open: shelf.code } });
+  it('takes a stationary source, and has a question for it before it moves', async () => {
+    const flow = await scan(await scan(startMove, shelf.code), house.code);
+    expect(flow).toMatchObject({ step: 'ready', source: { code: shelf.code }, destination: { code: house.code } });
+    expect(moveQuestion(shelf, house)).toBe('Shelf is stationary. Move it to House?');
+    expect(moveQuestion(shelf, null)).toBe('Shelf is stationary. Move it to the top level?');
+    expect(moveQuestion(tote, house)).toBeNull();
   });
 
   it('keeps the source when the destination is itself or already its place', async () => {

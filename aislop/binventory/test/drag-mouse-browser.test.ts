@@ -14,8 +14,10 @@ import {
   open,
   OPEN_PHONE,
   over,
+  overTopLevel,
   page,
   pathOf,
+  question,
   row,
   shelf,
   shownIn,
@@ -83,17 +85,38 @@ describe('dragging with the mouse', () => {
 
   it('scrolls the tree near its edges', () => testEdges(mouse, kitchenPage(), DESKTOP));
 
-  it('says why a stationary place stays where it is, and where to move it', async () => {
-    await open('/places', DESKTOP);
+  it('takes Escape for a no when it asks about a stationary place', async () => {
+    await open(kitchenPage(), DESKTOP);
     const pointer = await mouse();
-    await pointer.down(...(await middle(shelf)));
-    await notice().getByText('Shelf is stationary. Open its page to move it on purpose.').waitFor();
-    expect([await carried().count(), await undo().count()]).toEqual([0, 0]);
+    await lift(pointer, garage);
+    await overTopLevel(pointer);
     await pointer.up();
-    expect(address()).toBe('/places');
-    await notice().getByRole('link', { name: `Open ${shelf.code}` }).click();
-    await page.waitForURL(`**/${shelf.code}/edit`);
-    expect(await notice().count()).toBe(0);
+    const asked = question('Garage is stationary. Move it to the top level?');
+    await asked.waitFor();
+    // As from a scanner that types. Nothing has the focus, so this is no answer.
+    await page.keyboard.press('Enter');
+    expect(await asked.count()).toBe(1);
+    await page.keyboard.press('Escape');
+    await asked.waitFor({ state: 'detached' });
+    expect([await notice().count(), await pathOf(garage), address()]).toEqual([0, ['House'], kitchenPage()]);
+  });
+
+  it('asks the same on the Move page, which a stationary place links to', async () => {
+    await open(`/${shelf.code}`, DESKTOP);
+    await page.locator('main').getByRole('link', { name: 'Move', exact: true }).click();
+    await page.getByRole('button', { name: 'Move something else' }).waitFor();
+    const field = page.getByRole('textbox', { name: 'Code or name of the new place' });
+    const asked = question('Shelf is stationary. Move it to Kitchen?');
+    for (const answer of ['Cancel', 'Move']) {
+      await field.fill(kitchen.code);
+      await field.press('Enter');
+      await asked.waitFor();
+      expect(await pathOf(shelf)).toEqual(['House', 'Garage']);
+      await asked.getByRole('button', { name: answer, exact: true }).click();
+      await asked.waitFor({ state: 'detached' });
+    }
+    await page.getByText('is now here:').waitFor();
+    expect(await pathOf(shelf)).toEqual(['House', 'Kitchen']);
   });
 
   it('leaves an asset that holds something to the Move page', async () => {

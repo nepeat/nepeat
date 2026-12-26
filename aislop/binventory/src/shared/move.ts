@@ -7,6 +7,11 @@ export type Problem = { text: string; open?: string; allow?: string };
 const isAtRest = (thing: Thing) =>
   (thing.state === 'stored' || thing.state === 'for_sale') && thing.sighting === 'seen';
 
+/** Asked before a stationary place moves. A portable one just moves. */
+export const moveQuestion = (source: Thing, destination: Thing | null): string | null =>
+  source.portable ? null : `${source.name} is stationary. Move it to ${destination?.name ?? 'the top level'}?`;
+
+/** Where nothing asks that question, as while stowing or counting. */
 export function sourceProblem(source: Thing): Problem | null {
   if (source.portable) return null;
   return { text: `${source.name} is stationary. Open its page to move it on purpose.`, open: source.code };
@@ -39,6 +44,7 @@ export function destinationProblem(source: Thing, destination: Thing | null): Pr
 export type MoveFlow =
   | { step: 'source'; problem: Problem | null }
   | { step: 'destination'; source: Thing; problem: Problem | null }
+  /** Goes on once the `moveQuestion` is answered, if there is one. */
   | { step: 'ready'; source: Thing; destination: Thing | null };
 
 export const startMove: MoveFlow = { step: 'source', problem: null };
@@ -53,9 +59,7 @@ export function reportProblem(flow: MoveFlow, problem: Problem): MoveFlow {
 export function chooseThing(flow: MoveFlow, thing: Thing | null): MoveFlow {
   if (flow.step === 'ready') return flow;
   if (flow.step === 'source') {
-    if (thing === null) return flow;
-    const problem = sourceProblem(thing);
-    return problem ? { step: 'source', problem } : { step: 'destination', source: thing, problem: null };
+    return thing === null ? flow : { step: 'destination', source: thing, problem: null };
   }
   const problem = destinationProblem(flow.source, thing);
   return problem ? { ...flow, problem } : { step: 'ready', source: flow.source, destination: thing };
