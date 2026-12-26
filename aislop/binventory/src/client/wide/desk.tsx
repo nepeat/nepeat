@@ -108,6 +108,19 @@ export function Desk({ url }: { url: URL }) {
   );
 }
 
+/** Next to the page where two panes fit: the list or tree that the opened thing belongs to. */
+export function Beside({ url }: { url: URL }) {
+  const { data: overview } = useLive(api.overview, []);
+  return <List url={url} view={viewOf(url)} overview={overview} />;
+}
+
+/** The page has one half of the screen when something stands next to it, or all of it. */
+export function panesOf(view: View): string {
+  if (view.name === 'work') return 'panes panes-work';
+  if (isListOnly(view)) return 'alone-list';
+  return view.name === 'page' ? 'alone-page' : 'panes';
+}
+
 /** What stands behind the page: the results of the work done on it, or a way to close it. */
 export function DeskEnd({ url }: { url: URL }) {
   const view = viewOf(url);

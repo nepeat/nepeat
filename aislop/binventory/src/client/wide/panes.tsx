@@ -16,6 +16,7 @@ import { navigate } from '../router.js';
 import { History, Path, Problem, ThingList, useTitle } from '../ui.js';
 import { takeFocus } from './keys.js';
 import { Tree } from './tree.js';
+import { useLayout } from './use-wide.js';
 
 function PageTitle({ title }: { title: string }) {
   useTitle(title);
@@ -195,6 +196,8 @@ export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
   const item = place === null ? opened : null;
   const { data: found } = useLive(async () => (item ? (await api.detail(item)).thing : null), [item]);
   const shown = place ?? (found?.code === item ? found?.parent : null);
+  const isPair = useLayout() === 'pair';
+  const isPlaceOpened = shown !== null && shown === opened;
 
   useEffect(() => {
     if (found && found.code === item && found.parent === null) {
@@ -204,8 +207,8 @@ export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
 
   return (
     <>
-      <Tree places={overview?.places ?? []} current={shown} />
-      {shown && <ContentsPane key="contents" code={shown} opened={opened} />}
+      {(!isPair || isPlaceOpened) && <Tree places={overview?.places ?? []} current={shown} />}
+      {shown && !(isPair && isPlaceOpened) && <ContentsPane key="contents" code={shown} opened={opened} />}
       {!shown && opened && <section class="pane pane-list" />}
       {!opened && (
         <Pane title="All places" name="Places" address="/places" note={overview && `${overview.places.length} places`} opened={null} shows={overview}>

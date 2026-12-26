@@ -92,7 +92,11 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
 
       {showContents && (
         <Section title="Inside" action={<small>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>}>
-          {data.contents.length > 0 ? <ThingList things={data.contents} showPath={false} /> : <p class="empty">Nothing in here yet.</p>}
+          {data.contents.length > 0 ? (
+            <ThingList things={data.contents} showPath={false} open={(inside) => `/${inside.code}?in=${code}`} />
+          ) : (
+            <p class="empty">Nothing in here yet.</p>
+          )}
         </Section>
       )}
       {holds && isPlace(thing) && (

@@ -19,7 +19,7 @@ export function ListPage({ list }: { list: List }) {
     <main>
       <h1>{LIST_TITLES[list]}</h1>
       <Problem text={error} />
-      {data && data.length > 0 && <ThingList things={data} />}
+      {data && data.length > 0 && <ThingList things={data} open={({ code }) => `/${code}?list=${list}`} />}
       {data?.length === 0 && <p class="empty">Nothing here right now.</p>}
     </main>
   );

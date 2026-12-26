@@ -4,6 +4,7 @@ import type { Problem as Refusal } from '../shared/move.js';
 import type { HistoryEvent, PathNode, Thing } from '../shared/types.js';
 import { ago, describeEvent, describeStock, describeThing, describeType, STATE_NAMES } from './format.js';
 import { Icon } from './icons.js';
+import { useWide } from './wide/use-wide.js';
 
 export const Tag = ({ code }: { code: string }) => (
   <span class={`tag ${code.startsWith('BIN') ? 'tag-bin' : 'tag-item'}`}>{code}</span>
@@ -67,7 +68,7 @@ export function Badges({ thing, mobility = true, stock = true }: { thing: Thing;
   );
 }
 
-/** Rows of one line with columns, for a mouse and a wide screen. */
+/** Rows of one line with columns on a wide screen. Where that does not fit, they are the rows of the phone. */
 export interface DenseRows {
   open: (thing: Thing) => string;
   opened?: string | null;
@@ -83,6 +84,9 @@ interface RowProps {
   note?: string | undefined;
   problem?: Refusal | null;
   onChoose?: (thing: Thing) => void;
+  /** The address of the thing, with the list it is opened from. */
+  open?: ((thing: Thing) => string) | undefined;
+  isOpened?: boolean;
   dense?: DenseRows;
 }
 
@@ -143,7 +147,7 @@ const DenseRow = ({ thing, showPath, dense }: { thing: Thing; showPath: boolean;
   </li>
 );
 
-export function ThingRow({ thing, showPath = true, note, problem, onChoose, dense }: RowProps) {
+export function ThingRow({ thing, showPath = true, note, problem, onChoose, open, isOpened, dense }: RowProps) {
   if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} />;
   const body = (
     <>
@@ -185,7 +189,7 @@ export function ThingRow({ thing, showPath = true, note, problem, onChoose, dens
           )}
         </>
       ) : (
-        <a class="row" href={`/${thing.code}`}>
+        <a class="row" href={open ? open(thing) : `/${thing.code}`} aria-current={isOpened ? 'true' : undefined}>
           {body}
         </a>
       )}
@@ -204,12 +208,20 @@ const DenseHead = ({ showPath, date }: { showPath: boolean; date: DenseRows['dat
   </li>
 );
 
-export function ThingList({ things, dense, showPath = true, onChoose }: { things: Thing[] } & Omit<RowProps, 'thing'>) {
-  if (!dense) {
+export function ThingList({ things, dense, showPath = true, onChoose, open }: { things: Thing[] } & Omit<RowProps, 'thing' | 'isOpened'>) {
+  const isWide = useWide();
+  if (!dense || !isWide) {
     return (
       <ul class="rows">
         {things.map((thing) => (
-          <ThingRow key={thing.code} thing={thing} showPath={showPath} onChoose={onChoose} />
+          <ThingRow
+            key={thing.code}
+            thing={thing}
+            showPath={showPath}
+            onChoose={onChoose}
+            open={open ?? dense?.open}
+            isOpened={dense?.opened === thing.code}
+          />
         ))}
       </ul>
     );
