@@ -9,6 +9,7 @@ import { useAction, useDraft, useLive } from '../hooks.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal } from '../label-photos.js';
 import { addLine, linesOf, removeLine } from '../lines.js';
 import { ProductFields } from '../product-fields.js';
+import { RETURNED } from '../returns.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
 import { Arrived, Choice, Field, Notice, PickerEntry, Problem, Section, Stepper, Tag, ThingRow, useTitle, Whereabouts } from '../ui.js';
@@ -23,7 +24,8 @@ interface PageProps {
 
 /** Turns what is expected into things in the house. It can be left at any time and continued later. */
 export function ReceivePage({ id, lineId, place }: PageProps) {
-  const { data: order, error, reload } = useLive(() => api.order(id), [id]);
+  // What is received here loads the order again itself, together with an empty form for the next unit.
+  const { data: order, error, reload } = useLive(() => api.order(id), [id], [RETURNED]);
   const { data: into, error: placeError } = useLive(async () => (place ? (await api.detail(place)).thing : null), [place]);
   const [chosen, setChosen] = useDraft<OrderLine['arrivals'][number]['type'] | undefined>('type', undefined);
   const [name, setName] = useDraft<string | undefined>('name', undefined);
