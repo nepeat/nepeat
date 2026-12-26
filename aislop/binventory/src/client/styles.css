@@ -541,6 +541,10 @@ ol.path {
   gap: 1rem;
 }
 
+.section-head > button {
+  flex: none;
+}
+
 .notice {
   margin-top: 1rem;
   padding: 0.8rem 0.9rem;
@@ -824,6 +828,11 @@ ol.path {
 .beside .field {
   flex: 1 1 12rem;
   min-width: 0;
+}
+
+.beside > .choice {
+  flex: 1;
+  min-width: min-content;
 }
 
 .beside > .notice {

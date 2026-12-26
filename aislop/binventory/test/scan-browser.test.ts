@@ -178,6 +178,78 @@ describe('scanning with the camera', () => {
     expect(await camerasLive()).toBe(1);
   });
 
+  it('pauses while something new is added on the page for stowing, and then goes on with the same session', async () => {
+    const drill = await app.running.add({ type: 'asset', name: 'Drill', assetTag: 'HOME-0042' });
+    await open(`/stow/${app.bin.code}`, [{ placed: [], seconds: 1 }]);
+    await typeLikeScanner(page, 'HOME-0042\n');
+    await page.getByText('Stowed just now (1)').waitFor();
+    await page.getByRole('textbox', { name: 'What are you putting in?' }).fill('left behind');
+    await tapCamera();
+    await expect.poll(camerasLive).toBe(1);
+
+    const add = page.getByRole('button', { name: 'New item' });
+    const dialog = page.getByRole('dialog', { name: 'New item' });
+    await page.getByText('Consumables').click();
+    await add.click();
+    await expect.poll(camerasLive).toBe(0);
+    await dialog.getByText('Tote').waitFor();
+    expect(await dialog.getByRole('button', { name: 'Change' }).count()).toBe(0);
+    expect(await dialog.getByRole('radio', { name: 'Consumable' }).isChecked()).toBe(true);
+    await setVisibility('hidden');
+    await setVisibility('visible');
+    await dialog.getByRole('textbox', { name: 'Description' }).focus();
+    await typeLikeScanner(page, 'SN-5512');
+    expect(await dialog.getByRole('textbox', { name: 'Description' }).inputValue()).toBe('SN-5512');
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Zip ties');
+    await dialog.getByRole('checkbox', { name: 'Print its label' }).check();
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+
+    await page.getByText('Stowed just now (2)').waitFor();
+    await dialog.waitFor({ state: 'detached' });
+    await page.getByText('The label of ITM-0002 waits until a computer').waitFor();
+    await expect.poll(camerasLive).toBe(1);
+    expect(await page.getByRole('textbox', { name: 'What are you putting in?' }).inputValue()).toBe('left behind');
+    expect(await page.getByText('SN-5512 is new').count()).toBe(0);
+    expect(new URL(page.url()).pathname).toBe(`/stow/${app.bin.code}`);
+    const { contents } = await app.running.detail(app.bin.code);
+    expect(contents.map(({ name, type }) => [name, type])).toEqual([['Drill', 'asset'], ['Zip ties', 'consumable']]);
+
+    await add.click();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(camerasLive).toBe(1);
+    expect(await page.getByText('Stowed just now (2)').count()).toBe(1);
+    expect((await app.running.thing(drill.code)).parent).toBe(app.bin.code);
+  });
+
+  it('adds something new before a bin is chosen, and still asks for the bin', async () => {
+    await open('/stow', [{ placed: [], seconds: 1 }]);
+    await page.getByRole('button', { name: 'New item' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New item' });
+    await dialog.getByText('No place chosen.').waitFor();
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Lamp');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByText('Added just now (1)').waitFor();
+    expect((await app.running.thing('ITM-0001')).parent).toBe(null);
+    await page.getByRole('button', { name: /Tote/ }).click();
+    await page.waitForURL(`${app.address}/stow/${app.bin.code}`);
+  });
+
+  it('keeps the session and what is being added when the app asks for a reload', async () => {
+    await app.running.add({ type: 'asset', name: 'Drill', assetTag: 'HOME-0042' });
+    await open(`/stow/${app.bin.code}`, [{ placed: [], seconds: 1 }]);
+    await typeLikeScanner(page, 'HOME-0042\n');
+    await page.getByText('Stowed just now (1)').waitFor();
+    await page.getByRole('button', { name: 'New item' }).click();
+    const name = page.getByRole('dialog', { name: 'New item' }).getByRole('textbox', { name: 'Name', exact: true });
+    await name.fill('Half finished');
+    await page.evaluate("dispatchEvent(new Event('binventory:reloading'))");
+    await page.reload();
+    await expect.poll(() => name.inputValue()).toBe('Half finished');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByText('Stowed just now (1)').waitFor();
+    await page.locator('.rows').getByText('Drill').waitFor();
+  });
+
   it('offers a photo when the camera may not be used', async () => {
     await open('/scan');
     await tapCamera();

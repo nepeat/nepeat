@@ -227,6 +227,20 @@ describe('opening, closing and turning the phone', () => {
     });
   });
 
+  it('keeps what is being added on the page for stowing', async () => {
+    await open(`/stow/${app.bin.code}`);
+    await button('New item').click();
+    const dialog = page.getByRole('dialog', { name: 'New item' });
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Half finished');
+    await fold(async () => {
+      expect(await dialog.getByRole('textbox', { name: 'Name', exact: true }).inputValue()).toBe('Half finished');
+      const [frame, add] = [await box(dialog), await box(dialog.getByRole('button', { name: 'Add', exact: true }))];
+      const { width, height } = page.viewportSize()!;
+      expect([frame.x >= 0, frame.x + frame.width <= width, frame.y >= 0]).toEqual([true, true, true]);
+      expect(add.y + add.height).toBeLessThanOrEqual(height);
+    });
+  });
+
   it('keeps a count, what is typed in it, and the step it is at', async () => {
     await open(`/count/${app.bin.code}`);
     await page.getByRole('checkbox').nth(0).check();

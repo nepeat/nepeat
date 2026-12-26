@@ -73,7 +73,7 @@ export function useDraft<T>(name: string, initial: T) {
     if (kept === null) return initial;
     const { value } = JSON.parse(kept) as { value: T };
     // An older version of the app may have saved it, without the fields that are new in this one.
-    return value && typeof value === 'object' ? { ...initial, ...value } : value;
+    return value && typeof value === 'object' && !Array.isArray(value) ? { ...initial, ...value } : value;
   });
   const latest = useRef(value);
   latest.current = value;

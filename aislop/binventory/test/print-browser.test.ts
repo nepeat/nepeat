@@ -321,9 +321,9 @@ describe.concurrent('adding something', () => {
     await running.add({ type: 'bin', name: 'From someone else' });
     await save(page);
     await page.waitForURL('**/BIN-003');
-    await page.getByText('Its label waits until a computer with the label printer is ready.').waitFor();
+    await page.getByText('The label of BIN-003 waits until a computer with the label printer is ready.').waitFor();
     await openLaptop();
-    await page.getByText('Its label: Printed.').waitFor();
+    await page.getByText('The label of BIN-003: Printed.').waitFor();
     expect((await readLabel(printed[0]!)).codes).toMatchObject([{ text: `${pod.address}/BIN-003` }]);
 
     await page.goto('/labels?codes=BIN-003');
@@ -360,7 +360,7 @@ describe.concurrent('adding something', () => {
     await page.getByText('BIN-002: Its label could not be sent.').click();
     await notice.waitFor();
     await again.click();
-    await page.getByText('Its label waits until a computer').waitFor();
+    await page.getByText('The label of BIN-002 waits until a computer').waitFor();
     expect(await app.states()).toEqual(['waiting']);
     expect(await placeNames(app)).toEqual(['Tarps', app.bin.name]);
     await page.getByRole('link', { name: 'Places' }).click();

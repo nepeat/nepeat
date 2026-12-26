@@ -3,22 +3,47 @@ import { destinationProblem, holderProblem, sourceProblem } from '../../shared/m
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
-import { useAction, useLoad } from '../hooks.js';
+import { useAction, useDraft, useLoad } from '../hooks.js';
+import { AddedLabels } from '../printing/jobs.js';
 import { navigate } from '../router.js';
 import { Choice, Field, isPlace, Notice, Problem, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
+import { AddDialog } from './edit.js';
 
 export function StowStartPage() {
   useTitle('Stow');
+  const [added, setAdded] = useDraft<Thing[]>('added', []);
+  const [isAdding, setAdding] = useDraft('adding', false);
   return (
     <main>
-      <h1>Stow into which bin?</h1>
+      <header class="section-head">
+        <h1>Stow into which bin?</h1>
+        <button type="button" onClick={() => setAdding(true)}>
+          New item
+        </button>
+      </header>
+      <AddedLabels />
+      {added.length > 0 && (
+        <>
+          <h2>Added just now ({added.length})</h2>
+          <ThingList things={added} />
+        </>
+      )}
       <ThingPicker
         camera
         places
+        paused={isAdding}
         label="Code or name of the bin"
         check={holderProblem}
         onPick={(place) => navigate(`/stow/${place.code}`)}
       />
+      {isAdding && (
+        <AddDialog
+          into={null}
+          offer="asset"
+          onAdded={(thing) => setAdded((before) => [thing, ...before])}
+          onClose={() => setAdding(false)}
+        />
+      )}
     </main>
   );
 }
@@ -28,8 +53,9 @@ const CODE_NAMES: Record<NewType, string> = { asset: 'serial number', consumable
 
 export function StowPage({ code }: { code: string }) {
   const { data, error: loadError } = useLoad(() => api.detail(code), [code]);
-  const [stowed, setStowed] = useState<Thing[]>([]);
-  const [type, setType] = useState<NewType>('asset');
+  const [stowed, setStowed] = useDraft<Thing[]>('stowed', []);
+  const [type, setType] = useDraft<NewType>('new items', 'asset');
+  const [isAdding, setAdding] = useDraft('adding', false);
   const [unknown, setUnknown] = useState<string>();
   const [asking, setAsking] = useState<Thing>();
   const { error, run } = useAction();
@@ -81,17 +107,23 @@ export function StowPage({ code }: { code: string }) {
       </p>
       <Whereabouts thing={place} />
 
-      <Choice
-        label="New items are"
-        value={type}
-        options={[
-          ['asset', 'Assets'],
-          ['consumable', 'Consumables'],
-        ]}
-        onChange={setType}
-      />
+      <div class="beside">
+        <Choice
+          label="New items are"
+          value={type}
+          options={[
+            ['asset', 'Assets'],
+            ['consumable', 'Consumables'],
+          ]}
+          onChange={setType}
+        />
+        <button type="button" onClick={() => setAdding(true)}>
+          New item
+        </button>
+      </div>
       <ThingPicker
         camera
+        paused={isAdding}
         label="What are you putting in?"
         check={(thing) => (isOtherPlace(thing) ? null : problemOf(thing))}
         onPick={pick}
@@ -104,6 +136,7 @@ export function StowPage({ code }: { code: string }) {
         ]}
       />
       <Problem text={error} />
+      <AddedLabels />
 
       {unknown && <NameUnknown key={unknown} code={unknown} type={type} onSave={(name) => create(name, unknown)} />}
       {asking && (
@@ -130,6 +163,7 @@ export function StowPage({ code }: { code: string }) {
           <ThingList things={stowed} showPath={false} />
         </>
       )}
+      {isAdding && <AddDialog into={place} offer={type} onAdded={finish} onClose={() => setAdding(false)} />}
     </main>
   );
 }
