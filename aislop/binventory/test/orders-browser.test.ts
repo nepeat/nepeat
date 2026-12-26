@@ -27,8 +27,8 @@ const RECEIPT = {
   shippingAddress: 'Sam Sample\n1 Invented Street',
   currency: 'EUR',
   lines: [
-    { description: 'Example NC-2 card 0ABCDE', numbers: [], quantity: 15, unitPrice: null, lineTotal: 1200 },
-    { description: 'Bracket', numbers: [], quantity: null, unitPrice: null, lineTotal: 3 },
+    { description: 'Example NC-2 card 0ABCDE', quantity: 15, unitPrice: null, lineTotal: 1200 },
+    { description: 'Bracket', quantity: null, unitPrice: null, lineTotal: 3 },
   ],
   tax: 120,
   shipping: 90,

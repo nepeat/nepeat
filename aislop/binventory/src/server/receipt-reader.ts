@@ -40,8 +40,7 @@ const FIELDS = {
   currency: orNull('string', 'The ISO 4217 code of the prices, such as USD. When a sign such as $ stands for several currencies, the country of the seller or buyer decides. null when that is not clear.'),
   lines: listOf(
     record({
-      description: text('What was bought, as printed, with its part numbers and model. At most 500 characters.'),
-      numbers: listOf({ type: 'string' }, 'Part, model and article numbers that are printed for this line, also those outside the description.'),
+      description: text('What was bought, as printed. Starts with the part number or model when that is in a column of its own. At most 500 characters.'),
       quantity: orNull('integer', 'How many units, only if it is printed. 1 for something sold by weight or length.'),
       unitPrice: orNull('number', 'The price of one unit.'),
       lineTotal: orNull('number', 'The price of all units together.'),
@@ -84,7 +83,6 @@ const answer = z.object({
     .array(
       z.object({
         description: z.string().transform((text) => line(500).parse(text.slice(0, 500))),
-        numbers: z.array(z.string()).catch([]),
         quantity: z.number().int().min(1).max(1_000_000).nullable().catch(null),
         unitPrice: price,
         lineTotal: price,
@@ -141,12 +139,12 @@ export async function readReceipt(
       const amountMinor = minor(amount);
       return name && amountMinor ? [{ name, amountMinor }] : [];
     }),
-    lines: lines.flatMap(({ description, numbers, quantity, unitPrice, lineTotal }) => {
+    lines: lines.flatMap(({ description, quantity, unitPrice, lineTotal }) => {
       if (!description) return [];
       // A price such as 0.0125 has to be multiplied before it is rounded.
       const lineMinor = minor(lineTotal ?? (unitPrice !== null && quantity ? unitPrice * quantity : null));
       const amounts = lineAmounts({ quantity, unitMinor: minor(unitPrice), lineMinor });
-      return [{ description, quantity, ...amounts, productId: productIn([description, ...numbers].join('\n'), products) }];
+      return [{ description, quantity, ...amounts, productId: productIn(description, products) }];
     }),
   };
 }

@@ -11,7 +11,7 @@ import { startApp, type TestApp } from './helpers.js';
 import { JPEG, SECRETS, withMetadata, withSize } from './photos.js';
 
 const PDF = new Uint8Array(Buffer.from('%PDF-1.7 an invented receipt'));
-const LINE = { description: 'Something', numbers: [], quantity: null, unitPrice: null, lineTotal: null };
+const LINE = { description: 'Something', quantity: null, unitPrice: null, lineTotal: null };
 const ORDER = {
   ...EMPTY_RECEIPT,
   seller: 'example-surplus',
@@ -166,15 +166,14 @@ describe('reading a receipt', () => {
 });
 
 describe('the type of a line', () => {
-  const typeOf = async (description: string, numbers: string[] = []) =>
-    (await read({ lines: [{ ...LINE, description, numbers }] })).lines[0]!.productId;
+  const typeOf = async (description: string) => (await read({ lines: [{ ...LINE, description }] })).lines[0]!.productId;
 
   it('is the one whose part number or model is in the text', async () => {
     const card = await addType({ vendor: 'Example', name: 'Card', model: 'NC-2000', partNumbers: ['0ABCDE', 'NC2000-X'] });
     await addType({ name: 'Cable', model: 'Pro', partNumbers: ['C1'] });
     expect(await typeOf('Used card 0abcde, tested')).toBe(card.id);
     expect(await typeOf('Used NC 2000 card')).toBe(card.id);
-    expect(await typeOf('Used card', ['NC-2000X'])).toBe(card.id);
+    expect(await typeOf('NC-2000X, used card')).toBe(card.id);
     expect(await typeOf('Used card 10ABCDE or NC-20001')).toBeNull();
     expect(await typeOf('Pro cable C1')).toBeNull();
   });

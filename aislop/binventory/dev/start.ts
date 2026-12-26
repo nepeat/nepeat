@@ -48,8 +48,8 @@ const testClaude = createTestClaude(async (request) => {
       shippingAddress: 'Sam Sample\n1 Invented Street\nSampletown',
       currency: 'EUR',
       lines: [
-        { description: 'Example NC-2 network card 0ABCDE', numbers: ['0ABCDE'], quantity: 4, unitPrice: null, lineTotal: 320 },
-        { description: 'Mounting screws, bag of 50', numbers: [], quantity: 2, unitPrice: 3.5, lineTotal: 7 },
+        { description: 'Example NC-2 network card 0ABCDE', quantity: 4, unitPrice: null, lineTotal: 320 },
+        { description: 'Mounting screws, bag of 50', quantity: 2, unitPrice: 3.5, lineTotal: 7 },
       ],
       tax: 32.7,
       shipping: 15,
