@@ -56,7 +56,7 @@ in {
         # The EQAM inserts its own packets on top of our MPEG-TS.
         ts_rate = 36000000;
         self_check = true;
-        interface = [ { name = "gige1"; address = "10.60.2.208"; carriers = [ 2 3 4 5 ]; } ];
+        interface = [ { name = "gige1"; address = "10.60.2.209"; carriers = [ 2 3 4 5 ]; } ];
       };
       video.device = "cuda";
       statmux.enabled = true;

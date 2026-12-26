@@ -349,12 +349,12 @@ Each has its own package symlink, private configuration, recorder buffers and
 listener. Put a mode-0600 `.env` in each instance's configuration directory.
 Both need their camera pool, Protect integration key and `EMMA_MODE=live`.
 
-| instance | listen address on this host | Discord variable | clips |
-| --- | --- | --- | --- |
-| prod | `10.60.2.208:8788` | `DISCORD_WEBHOOK_PROD` | plain |
-| test | `10.60.2.208:8787` | `DISCORD_WEBHOOK_TEST` | plain and debug |
+| instance | `EMMA_LISTEN` | alarm webhook | Discord variable | clips |
+| --- | --- | --- | --- | --- |
+| prod | `0.0.0.0:8788` | `http://10.60.2.209:8788/protect` | `DISCORD_WEBHOOK_PROD` | plain |
+| test | `0.0.0.0:8787` | `http://10.60.2.209:8787/protect` | `DISCORD_WEBHOOK_TEST` | plain and debug |
 
-Set `EMMA_LISTEN` to the address for that instance and configure
+Set `EMMA_LISTEN` for that instance and configure
 `EMMA_DEBUG_MODELS` only in test. In Protect Alarm Manager, point **live emma reaction**
 and **test emma reaction** at their respective listeners using a custom POST to
 `/protect` on the same two-camera animal scope. Allow the recorder through the

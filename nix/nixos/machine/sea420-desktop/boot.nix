@@ -67,7 +67,7 @@ in
           enable = true;
           networks."10-eno1" = {
             matchConfig.Name = "eno1";
-            address = [ "10.60.2.208/24" ];
+            address = [ "10.60.2.209/24" ];
             routes = [ { Gateway = "10.60.2.1"; } ];
             networkConfig = {
               IPv6AcceptRA = false;

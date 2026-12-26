@@ -13,7 +13,7 @@ usage: eqam_channels.py [--apply] [--host 10.158.117.10] [--user Admin --passwor
 """
 import argparse, html.parser, http.cookiejar, re, sys, urllib.parse, urllib.request
 
-SENDER = "10.60.2.208"
+SENDER = "10.60.2.209"
 # slot: (channel, short name, port)
 PLAN = {
     5:  (900, "TESTCAT", 5900),

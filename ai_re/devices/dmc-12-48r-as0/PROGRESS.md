@@ -178,6 +178,12 @@ Phase 1
 
 ## Log (newest first)
 
+### 2026-12-26: trial boots check the desktop at 10.60.2.209
+
+- sea420-desktop moved from 10.60.2.208, so `system.trialBoot.verify.hosts` follows. Not deployed here yet.
+  Until it is, a trial finds no answer at the old address and reverts.
+- The `10.60.2.208` defaults in this directory's scripts are unchanged: pass `--server`, or edit `ws=`/`SERVER`.
+
 ### 2026-12-20: live .2 trial on the Debian unit
 
 - Installed only the versioned image and headers after pinning .1. The
