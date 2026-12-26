@@ -68,6 +68,8 @@ export function listenForScans(report: Report): () => void {
   };
 
   const onKey = (event: KeyboardEvent) => {
+    // The page behind a dialog must not take a scan that is meant for the dialog.
+    if (document.querySelector('dialog[open]')) return finish();
     const { key, target, timeStamp: now } = event;
     if (MODIFIERS.includes(key)) return;
     if (burst && now - burst.lastAt > LONGEST_GAP) finish();

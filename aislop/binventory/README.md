@@ -512,9 +512,10 @@ bins, assets and consumables separately whether the box was ticked.
 
 **Print** on the page of a thing opens the same choices in a dialog for this one label.
 
-**New item** on the pages for stowing opens that form over the page. After saving, the
-new thing is listed as stowed there, and the session goes on. The camera and a scanner
-pause while the form is open, so that they do not stow what is in front of them.
+**New item** on the pages for stowing and on the page of a location or bin opens that form
+over the page. After saving, the new thing is listed there, and the next one can be added.
+The camera and a scanner pause while the form is open, so that they do not stow or open
+what is in front of them.
 
 **Random name** on that form gives a bin a name such as "Sleepy Walrus" that no
 other place has. The words are in `src/client/random-name.ts`.

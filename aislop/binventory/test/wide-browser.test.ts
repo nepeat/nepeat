@@ -167,6 +167,23 @@ describe('a scanner that types, on a wide screen', () => {
     expect(submissions).toEqual([]);
   });
 
+  it('neither saves nor leaves a form in a dialog', async () => {
+    await open(`/${bin.code}`);
+    await page.getByRole('button', { name: 'New item' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New item' });
+    const serial = dialog.getByRole('textbox', { name: 'Serial number', exact: true });
+    await serial.focus();
+    await scan(items[0]!);
+    expect(await serial.inputValue()).toContain(items[0]!.code);
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Draft');
+    await dialog.getByText('Consumable').click();
+    await scan(items[1]!);
+    await page.keyboard.press('/');
+    await page.waitForTimeout(500);
+    expect([address(), await dialog.getByRole('textbox', { name: 'Name', exact: true }).inputValue()]).toEqual([`/${bin.code}`, 'Draft']);
+    expect((await app.running.detail(bin.code)).contents).toHaveLength(3);
+  });
+
   it('leaves "/" to jump to the search when it is pressed alone', async () => {
     await open('/new');
     await page.getByLabel('Name').waitFor();

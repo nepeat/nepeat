@@ -113,10 +113,10 @@ export function useKeys(search: { current: HTMLInputElement | null }) {
 
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (find('dialog[open]')) return;
       const target = event.target as HTMLElement;
       const isTyping = isTypedInto(target);
-      if (event.key.length === 1) return type(event, isTyping);
+      const isBehind = find('dialog[open]') !== null;
+      if (event.key.length === 1) return type(event, isTyping || isBehind);
       if (target === search.current && event.key === 'ArrowDown') {
         const row = neighbour(null, event.key);
         if (!row) return;
@@ -124,6 +124,10 @@ export function useKeys(search: { current: HTMLInputElement | null }) {
         return focusRow(row);
       }
       if (isTyping) return;
+      if (isBehind) {
+        if (event.key === 'Enter' && event.timeStamp - lastTyped < SCANNER_GAP) event.preventDefault();
+        return;
+      }
 
       const row = target.closest<HTMLElement>(ROWS);
       switch (event.key) {

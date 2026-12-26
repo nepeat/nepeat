@@ -2,17 +2,18 @@ import { useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
 import type { ThingOrder } from '../../shared/orders.js';
 import { otherNumbers, withoutVendor } from '../../shared/products.js';
-import { offeredTypes } from '../../shared/tree.js';
 import type { FileInfo, FileKind, Level, Product, State, Thing } from '../../shared/types.js';
 import { isGone, LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
+import { offerOf } from '../finder.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
-import { useAction, useLive } from '../hooks.js';
+import { useAction, useDraft, useLive } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { shrinkPhoto } from '../photos.js';
-import { AddedLabel, PrintDialog } from '../printing/jobs.js';
+import { AddedLabels, PrintDialog } from '../printing/jobs.js';
 import { ScriptOffer } from '../script-offer.js';
+import { AddDialog } from './edit.js';
 import { Badges, Choice, Facts, Field, History, isPlace, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
@@ -21,6 +22,8 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
   const { data, error: loadError, reload } = useLive(() => api.detail(code), [code]);
   const { busy, error, run } = useAction();
   const [isPrinting, setPrinting] = useState(false);
+  const [isAdding, setAdding] = useDraft('adding', false);
+  const [added, setAdded] = useState<Thing>();
   const thing = data?.thing;
   useTitle(thing?.name ?? code);
   if (!thing) return <main>{loadError && <Problem text={loadError} />}</main>;
@@ -52,7 +55,6 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
       <Sighting thing={thing} />
       {thing.description && <p class="description">{thing.description}</p>}
       <Problem text={error} />
-      <AddedLabel code={code} />
       <ScriptOffer thing={code} />
 
       <div class="buttons">
@@ -70,6 +72,11 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
           <a class={`button ${isPlace(thing) ? 'primary' : ''}`} href={`/stow/${code}`}>
             {isPlace(thing) ? 'Stow here' : 'Put something in it'}
           </a>
+        )}
+        {holds && isPlace(thing) && (
+          <button type="button" onClick={() => setAdding(true)}>
+            New item
+          </button>
         )}
         {holds && data.contents.length > 0 && (
           <a class="button" href={`/count/${code}`}>
@@ -91,6 +98,12 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
           Edit
         </a>
       </div>
+      {added && (
+        <Notice tone="good">
+          <a href={`/${added.code}`}>{added.name}</a> <Tag code={added.code} /> is in here now.
+        </Notice>
+      )}
+      <AddedLabels on={code} />
 
       {thing.type === 'consumable' && !isGone(thing.state) && <Stock thing={thing} busy={busy} act={act} />}
 
@@ -103,19 +116,6 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
           )}
         </Section>
       )}
-      {holds && isPlace(thing) && (
-        <details class="add-inside">
-          <summary>Add something new in here</summary>
-          <div class="buttons">
-            {offeredTypes(thing).map((offer) => (
-              <a key={offer} class="button" href={`/new?in=${code}&as=${encodeURIComponent(offer)}`}>
-                {offer[0]!.toUpperCase() + offer.slice(1)}
-              </a>
-            ))}
-          </div>
-        </details>
-      )}
-
       {!isPlace(thing) && <Facts facts={factsOf(thing)} />}
       {!isPlace(thing) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
       {!isPlace(thing) && <Files code={code} files={data.files} busy={busy} act={act} />}
@@ -124,6 +124,9 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
         <History events={data.history} about={code} />
       </Section>
       {isPrinting && <PrintDialog thing={thing} onClose={() => setPrinting(false)} />}
+      {isAdding && (
+        <AddDialog into={thing} offer={(added && offerOf(added)) ?? 'asset'} onAdded={setAdded} onClose={() => setAdding(false)} />
+      )}
     </main>
   );
 }
