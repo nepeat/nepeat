@@ -11,20 +11,32 @@ interface MoveQuestionProps {
 
 /** Nothing has the focus, so the Enter at the end of a scan does not answer it. */
 export function MoveQuestion({ thing, to, onAnswer }: MoveQuestionProps) {
-  const isYes = useRef(false);
+  const isAnswered = useRef(false);
+  // The browser tells that a dialog was closed one frame later, which is too late for a scan that follows at once.
+  const answer = (isYes: boolean) => {
+    if (isAnswered.current) return;
+    isAnswered.current = true;
+    onAnswer(isYes);
+  };
   return (
-    <Dialog title={moveQuestion(thing, to) ?? ''} focusNothing onClose={() => onAnswer(isYes.current)}>
+    <Dialog title={moveQuestion(thing, to) ?? ''} focusNothing onClose={() => answer(false)}>
       {(close) => (
         <div class="buttons sticky">
-          <button type="button" onClick={close}>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              answer(false);
+            }}
+          >
             Cancel
           </button>
           <button
             type="button"
             class="primary"
             onClick={() => {
-              isYes.current = true;
               close();
+              answer(true);
             }}
           >
             Move
