@@ -116,12 +116,13 @@ struct Bench {
 impl Bench {
     async fn new() -> Result<Bench> {
         let dir = tempfile::tempdir()?;
+        // Four seconds longer than requested, from a keyframe that far ahead of the window.
         let video = dir.path().join("export.mp4");
         let status = Command::new("ffmpeg")
             .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"])
             .arg("testsrc2=size=320x180:rate=8")
             .args([
-                "-t", "11", "-c:v", "libx264", "-g", "8", "-pix_fmt", "yuv420p",
+                "-t", "15", "-c:v", "libx264", "-g", "8", "-pix_fmt", "yuv420p",
             ])
             .arg(&video)
             .status()

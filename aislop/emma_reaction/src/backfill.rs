@@ -12,6 +12,10 @@ use reqwest::Client;
 use std::{collections::BTreeMap, time::Duration};
 use tokio::sync::Semaphore;
 
+/// An export starts on a keyframe, and a camera may send one only every five seconds: accept
+/// footage from this much earlier than `history::finish` does.
+const LATE_KEYFRAME_MS: i64 = 2_000;
+
 pub struct Options {
     /// Events that started in `from..to`. Times and days print in `from`'s UTC offset.
     pub from: DateTime<FixedOffset>,
@@ -185,7 +189,8 @@ async fn make(
     let tmp = tempfile::tempdir()?;
     let window = history::window_until(s.start, settings.max_post_ms);
     history::export(client, session, &camera.id, window, tmp.path()).await?;
-    history::finish(tmp.path(), &s.id, s.start, window, &camera.mac).await?;
+    let dated = (window.0 - LATE_KEYFRAME_MS, window.1);
+    history::finish(tmp.path(), &s.id, s.start, dated, &camera.mac).await?;
     let clip = clip::prepare(tmp.path(), s.start, settings.max_post_ms).await?;
     let shown = clip::Shown::new(&clip);
     clip::encode_reaction(
