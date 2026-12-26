@@ -32,6 +32,8 @@ export interface Draft {
   version?: string;
   offer: Offer;
   name: string;
+  /** The name that was confirmed from a photo. It is about the type of an asset, and about anything else itself. */
+  readName: string;
   description: string;
   elevation: string;
   holdsThings: boolean;
@@ -55,6 +57,7 @@ export interface Draft {
 
 const EMPTY: Omit<Draft, 'offer'> = {
   name: '',
+  readName: '',
   description: '',
   elevation: '',
   holdsThings: false,
@@ -106,17 +109,23 @@ function applyProposal(draft: Draft, { field, value, product }: Proposal, isWant
     }
     case 'name': {
       const next = isWanted ? value : '';
-      return { ...draft, name: isWanted || draft.name === value ? next : draft.name, typeName: isWanted || draft.typeName === value ? next : draft.typeName };
+      return {
+        ...draft,
+        readName: isWanted || draft.readName === value ? next : draft.readName,
+        typeName: isWanted || draft.typeName === value ? next : draft.typeName,
+      };
     }
     default:
       return isWanted || draft[field] === value ? { ...draft, [field]: isWanted ? value : '' } : draft;
   }
 }
 
+const nameOf = ({ offer, name, readName }: Draft) => name || (offer === 'asset' ? '' : readName);
+
 function toPatch(draft: Draft, portable: boolean): ThingPatch & { name: string } {
   const { type } = OFFERS[draft.offer];
   const quantity = draft.quantity.trim() === '' ? null : Math.max(0, Math.round(Number(draft.quantity)) || 0);
-  const shared = { type, name: draft.name, description: draft.description, version: draft.version };
+  const shared = { type, name: nameOf(draft), description: draft.description, version: draft.version };
   if (type === 'location' || type === 'bin') return { ...shared, elevation: draft.elevation, portable };
   if (type === 'consumable') {
     return { ...shared, barcode: draft.barcode, quantity, level: quantity === null ? draft.level : null };
@@ -188,7 +197,7 @@ function ThingForm({ code: savedCode, initial, offers, portable: initiallyPortab
   });
   const chosen = type === 'asset' ? typeOf(draft) : null;
   const { code, unnamed } = useDefaultName(type, chosen, savedCode);
-  const name = draft.name.trim();
+  const name = nameOf(draft).trim();
   const print = useLabelOption({ type, code, name: name || unnamed, assetTag: type === 'asset' ? draft.assetTag : '' });
 
   const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings'>, attributes: Record<string, unknown> = {}) => (
@@ -228,7 +237,17 @@ function ThingForm({ code: savedCode, initial, offers, portable: initiallyPortab
       )}
       {!isPlaceOffer(draft.offer) && label.panel}
       <div class="beside">
-        <Field label="Name">{input('name', { name: 'name', placeholder: unnamed, enterkeyhint: 'done' })}</Field>
+        <Field label="Name">
+          <input
+            type="text"
+            name="name"
+            autocomplete="off"
+            enterkeyhint="done"
+            placeholder={unnamed}
+            value={nameOf(draft)}
+            onInput={(event) => setDraft({ ...draft, name: event.currentTarget.value, ...(type !== 'asset' && { readName: '' }) })}
+          />
+        </Field>
         {isNew && type === 'bin' && (
           <RandomName current={draft.name} onName={(name) => setDraft((before) => ({ ...before, name }))} />
         )}
@@ -505,6 +524,7 @@ function toDraft(thing: Thing): Draft {
   return {
     offer: offer as Offer,
     name: thing.name,
+    readName: '',
     description: thing.description,
     elevation: thing.elevation,
     holdsThings: thing.holdsThings,

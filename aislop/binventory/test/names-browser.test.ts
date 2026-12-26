@@ -140,7 +140,7 @@ it.each([390, 1400])('names what arrives with an order, at %i px', async (width)
   const { lines } = (await (await app.running.send('POST', '/api/orders', {
     seller: 'example-surplus', orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null,
     currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [],
-    lines: [{ ...line, quantity: 1, productId: id }, { ...line, quantity: 1 }, { ...line, quantity: 5 }],
+    lines: [{ ...line, quantity: 1, productId: id }, { ...line, quantity: 1 }, { ...line, quantity: 5 }, { ...line, quantity: 1, productId: id }],
   } satisfies OrderInput)).json()) as Order;
   const receive = (index: number) => page.goto(`/orders/1/receive/${lines[index]!.id}?in=${shelf.code}`);
 
@@ -169,4 +169,8 @@ it.each([390, 1400])('names what arrives with an order, at %i px', async (width)
   await button('Add 5 to Shelf').click();
   await page.getByText('5 added to Consumable ITM-0003').waitFor();
   expect(await thing('ITM-0003')).toMatchObject({ name: 'Consumable ITM-0003', quantity: 5 });
+
+  await receive(3);
+  await page.getByText('A consumable', { exact: true }).click();
+  expect(await name().inputValue()).toBe('Access point EX-655');
 });
