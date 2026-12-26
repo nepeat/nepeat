@@ -177,7 +177,7 @@ export function CountPage({ code }: { code: string }) {
           </Section>
         )}
         {!incomplete && !error && found.length === 0 && missed.length === 0 && <Notice tone="good">Everything is where it should be.</Notice>}
-        <Problem text={incomplete ? 'A ticked thing is no longer listed here. Start over to check the count.' : error} />
+        <Problem reveal text={incomplete ? 'A ticked thing is no longer listed here. Start over to check the count.' : error} />
         {(incomplete || error) && <button type="button" disabled={busy} onClick={restart}>Start over</button>}
         <div class="buttons sticky">
           <button type="button" disabled={busy} onClick={() => setReviewing(false)}>

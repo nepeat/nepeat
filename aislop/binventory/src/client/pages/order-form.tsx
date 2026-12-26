@@ -141,7 +141,7 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
         <Field label="Billing address" hint="Addresses are shown only here and on the page of the order.">
           {address('billingAddress')}
         </Field>
-        <Problem text={error} />
+        <Problem text={error} reveal />
         <div class="buttons sticky">
           <button type="submit" class="primary wide" disabled={busy || reading}>
             Save the order

@@ -1,5 +1,5 @@
 import { createContext, type ComponentChildren, type RefObject } from 'preact';
-import { useContext, useEffect, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Problem as Refusal } from '../shared/move.js';
 import type { HistoryEvent, PathNode, Thing } from '../shared/types.js';
 import { ago, describeEvent, describeStock, describeThing, describeType, STATE_NAMES } from './format.js';
@@ -261,13 +261,18 @@ export const ReloadButton = () => (
   </button>
 );
 
-export const Problem = ({ text }: { text: string | undefined }) =>
-  text ? (
+export function Problem({ text, reveal = false }: { text: string | undefined; reveal?: boolean }) {
+  const message = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (reveal && text) message.current?.scrollIntoView({ block: 'center' });
+  }, [reveal, text]);
+  return text ? (
     <Notice tone="bad">
-      <p>{text}</p>
+      <p ref={message}>{text}</p>
       {needsReload(text) && <ReloadButton />}
     </Notice>
   ) : null;
+}
 
 export const Section = ({ title, action, children }: { title: string; action?: ComponentChildren; children: ComponentChildren }) => (
   <section>

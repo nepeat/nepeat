@@ -315,7 +315,7 @@ function ThingForm({ initial, offers, portable: initiallyPortable, isHolding = f
         />
       </Field>
       {isNew && print.panel}
-      <Problem text={error} />
+      <Problem text={error} reveal />
       <div class="buttons sticky">
         {children}
         <button type="submit" class="primary wide" disabled={busy || !draft.name.trim()}>

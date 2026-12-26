@@ -243,7 +243,7 @@ function Editor({ id, initial, writtenFor, ScriptEditor }: EditorProps) {
             </label>
           </li>
         </ul>
-        <Problem text={error} />
+        <Problem text={error} reveal />
         <button type="submit" class="primary wide" disabled={busy}>
           Save
         </button>
