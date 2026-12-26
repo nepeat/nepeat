@@ -445,7 +445,7 @@ export const History = ({ events, about, open = (code) => `/${code}`, opened }: 
         )}
         <span>{describeEvent(event)}</span>
         <small title={new Date(event.at).toLocaleString()}>
-          {ago(event.at)} by {event.actor}
+          <time>{ago(event.at)}</time> <b>by {event.actor}</b>
         </small>
       </li>
     ))}

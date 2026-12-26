@@ -24,7 +24,7 @@ export function HomePage({ query }: { query: string }) {
     navigate(text ? `/?q=${encodeURIComponent(text)}` : '/', { replace: true });
 
   return (
-    <main class="home">
+    <main class={query.trim() ? 'home lines' : 'home'}>
       <h1 class="wordmark">binventory</h1>
       <form
         role="search"

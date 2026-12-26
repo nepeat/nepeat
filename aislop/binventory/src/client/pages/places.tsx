@@ -11,7 +11,7 @@ export function PlacesPage() {
   const { data, error } = useLive(api.overview, []);
   const turned = useRef(new Map<string, boolean>());
   return (
-    <main>
+    <main class="lines">
       <h1>Places</h1>
       <Problem text={error} />
       <PlaceTree places={data?.places ?? []} turned={turned.current}>

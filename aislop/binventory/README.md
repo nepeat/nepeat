@@ -74,7 +74,7 @@ Only the space decides, never the device. The widths are for the usual text size
 | --- | --- |
 | Phone held upright | One page, with the tabs at the bottom |
 | 560 pixels wide and at most 480 high, such as a phone on its side | One page, with the tabs at the side. An open camera stays next to the rest |
-| 640 wide and higher than 480, such as an open folding phone held upright | One page. The home page also shows recent activity and what to count next |
+| 640 wide and higher than 480, such as an open folding phone held upright | One page. The home page also shows recent activity and what to count next. Places, History, search results and the other lists have one line for each entry |
 | 896 wide, such as an open folding phone on its side | The same pages, with the list or tree next to the opened thing. The two meet in the middle, where the phone bends |
 | 1104 wide | The desktop layout below |
 
@@ -83,6 +83,9 @@ The last tab, **More**, opens a menu with every page that has no tab of its own.
 place that is open. A form for something new that was left without saving is still
 filled in on the next visit, until the page is loaded again. The app's own **Reload**
 button keeps what is typed in it, but not its photos.
+
+Lists and the tree of places always stand in one column, so that they read from top to
+bottom. Where a line has no room for a whole name, its end is cut off.
 
 Up to 1104 pixels every size uses the same pages, so opening, closing or turning a
 phone keeps the open page with everything typed, chosen and scrolled to, and an

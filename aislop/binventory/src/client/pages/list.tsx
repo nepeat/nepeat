@@ -16,7 +16,7 @@ export function ListPage({ list }: { list: List }) {
   useTitle(LIST_TITLES[list]);
   const { data, error } = useLive(() => api.list(list), [list]);
   return (
-    <main>
+    <main class="lines">
       <h1>{LIST_TITLES[list]}</h1>
       <Problem text={error} />
       {data && data.length > 0 && <ThingList things={data} open={({ code }) => `/${code}?list=${list}`} />}
