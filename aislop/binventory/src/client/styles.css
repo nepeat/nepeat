@@ -1317,6 +1317,12 @@ summary {
   font-size: calc(var(--unit) * 0.12);
 }
 
+@font-face {
+  font-family: 'Label code';
+  font-weight: 700;
+  src: url('/api/print/font') format('woff2');
+}
+
 .label-preview {
   display: block;
   max-width: 100%;

@@ -15,6 +15,7 @@ export default defineConfig({
         restore: 'src/server/restore.ts',
         'script-worker': 'src/server/script-worker.ts',
         users: 'src/server/users-command.ts',
+        'label-font': 'src/server/label-font-command.ts',
       },
     },
   },

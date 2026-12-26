@@ -6,6 +6,8 @@ import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
+import { openDirectory } from '../src/server/directory.js';
+import { saveLabelFont } from '../src/server/label-font.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { PICTURE_WIDTH } from '../src/shared/printing.js';
 import { launchChromium } from './browser-app.js';
@@ -195,6 +197,25 @@ describe.concurrent('a label sent from a phone', () => {
     await page.getByText('things match “i1”. Choose one.').waitFor();
     expect(await page.locator('.matches .row').first().innerText()).toContain('ITM-0001');
     expect(new URL(page.url()).pathname).toBe('/scan');
+  });
+
+  it('can write the short code in a private font', async ({ onTestFinished }) => {
+    const { running, bin, printed, openLaptop, openPhone } = await setUp(onTestFinished);
+    await openLaptop();
+    const { page, send } = await openPhone();
+    await page.getByText('42 mm, code only').click();
+    await send();
+    await untilPrinted(printed, 1);
+
+    const other = '@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-700-italic.woff2';
+    const font = readFileSync(createRequire(import.meta.url).resolve(other));
+    await saveLabelFont(openDirectory(running.directory), new Uint8Array(font));
+    await page.reload();
+    await page.getByRole('img', { name: `Label for ${bin.code}` }).waitFor();
+    await send();
+    await untilPrinted(printed, 2);
+    expect(printed[1]!.equals(printed[0]!)).toBe(false);
+    expect(await readLabel(printed[1]!)).toEqual(await readLabel(printed[0]!));
   });
 
   it('waits until a computer is there, and asks first when that took long', async ({ onTestFinished }) => {
