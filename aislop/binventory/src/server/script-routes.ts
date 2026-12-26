@@ -67,7 +67,7 @@ export function scriptRoutes({ db, runner, claude, metrics }: ScriptOptions): Ho
     return c.json(await updateScript(db, Number(c.req.param('id')), input, input.before));
   });
   app.delete('/:id{[0-9]{1,9}}', async (c) => {
-    const before = c.req.raw.body ? (await readBody(c, edit.pick({ before: true }))).before : undefined;
+    const before = c.req.header('content-type') ? (await readBody(c, edit.pick({ before: true }))).before : undefined;
     await removeScript(db, Number(c.req.param('id')), before);
     return c.body(null, 204);
   });

@@ -65,6 +65,17 @@ const write = async (source: string) => {
 const underlined = () => page.locator('.cm-lintRange-error');
 const found = (value: string) => page.locator('.notice dd').getByText(value, { exact: true });
 
+it('accepts a bodyless delete from a page opened before the update', async () => {
+  const script = await app.running.send('POST', '/api/scripts', { name: 'Example', source: 'return null' });
+  const { id } = (await script.json()) as Script;
+  const response = await fetch(`${app.address}/api/scripts/${id}`, {
+    method: 'DELETE',
+    headers: { 'x-requested-with': 'XMLHttpRequest' },
+  });
+  expect(response.status).toBe(204);
+  expect(await app.running.get('/api/scripts')).toEqual([]);
+});
+
 describe('writing a script', () => {
   beforeEach(() => page.goto('/scripts/new'));
 
