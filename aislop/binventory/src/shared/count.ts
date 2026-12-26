@@ -7,6 +7,13 @@ export interface Difference {
   missed: Thing[];
 }
 
+export const reviewedCount = ({ confirmed, found, missed }: Difference) =>
+  Object.fromEntries(
+    [...confirmed, ...found, ...missed].map(({ code, parent, state, sighting, lastSeenAt }) => [
+      code, { parent, state, sighting, lastSeenAt },
+    ] as const),
+  );
+
 const isRecordedIn = (thing: Thing, place: string) =>
   thing.parent === place && thing.sighting !== 'lost' && (thing.state === 'stored' || thing.state === 'for_sale');
 

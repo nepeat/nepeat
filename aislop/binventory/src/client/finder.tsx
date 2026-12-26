@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { completeCode } from '../shared/codes.js';
 import { namedInFull, SEARCH_LIMIT, settle } from '../shared/match.js';
-import { destinationProblem, holderProblem, type Problem as Refusal } from '../shared/move.js';
-import { offeredTypes, OFFERS, type Offer } from '../shared/tree.js';
+import { holderProblem, type Problem as Refusal } from '../shared/move.js';
+import { OFFERS, type Offer } from '../shared/tree.js';
 import type { Thing } from '../shared/types.js';
 import { isUnitNumberOf, plainNumber, unitKey } from '../shared/units.js';
 import { api } from './api.js';
@@ -284,10 +284,3 @@ export const offerOf = (thing: Pick<Thing, 'type' | 'portable'>) =>
   (Object.keys(OFFERS) as Offer[]).find(
     (offer) => OFFERS[offer].type === thing.type && OFFERS[offer].portable === thing.portable,
   );
-
-export function placeProblem(thing: Thing, place: Thing): Refusal | null {
-  const problem = destinationProblem(thing, place);
-  if (problem && !problem.allow) return problem;
-  const offer = offerOf(thing);
-  return !offer || offeredTypes(place).includes(offer) ? problem : { text: `${place.name} cannot hold a ${offer}.` };
-}

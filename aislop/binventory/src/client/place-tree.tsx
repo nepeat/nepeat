@@ -213,6 +213,10 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
         const to = spot === null ? null : find(shown.current, spot)!;
         if (destinationProblem(source, to)) return;
         const thing = find(newest.current, source.code) ?? source;
+        if (thing.parent !== source.parent) {
+          tell({ tone: 'bad', text: `${thing.name} moved during the drag. Check where it is and try again.` });
+          return;
+        }
         if (moveQuestion(thing, to)) setAsked({ thing, to });
         else movePlace(thing, to);
       },
@@ -238,7 +242,7 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
           {...asked}
           onAnswer={(isYes) => {
             setAsked(undefined);
-            if (isYes) movePlace(find(newest.current, asked.thing.code) ?? asked.thing, asked.to);
+            if (isYes) movePlace(asked.thing, asked.to);
           }}
         />
       )}

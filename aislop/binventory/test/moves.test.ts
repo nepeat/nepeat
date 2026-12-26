@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseThing, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../src/shared/move.js';
 import { movePlaces } from '../src/shared/tree.js';
 import type { Thing } from '../src/shared/types.js';
@@ -93,6 +93,28 @@ describe('assets that hold things', () => {
 });
 
 describe('moves that are refused', () => {
+  it('keeps a location out of a bin or asset when adding or changing a type', async () => {
+    const changeType = (thing: Thing, type: string) => app.send('PATCH', `/api/things/${thing.code}`, { type });
+    for (const parent of [tote, server]) {
+      const response = await app.send('POST', '/api/things', { type: 'location', name: 'Room', parent: parent.code });
+      expect(response.status).toBe(409);
+      const bin = await app.add({ type: 'bin', name: 'Crate', parent: parent.code });
+      expect((await changeType(bin, 'location')).status).toBe(409);
+      expect((await app.thing(bin.code)).type).toBe('bin');
+    }
+    expect((await changeType(house, 'bin')).status).toBe(409);
+    expect((await changeType(garage, 'bin')).status).toBe(200);
+    expect((await changeType(garage, 'location')).status).toBe(200);
+  });
+
+  it('does not move a place from a different parent than the one shown', async () => {
+    await app.move(tote.code, car.code);
+    expect((await app.move(tote.code, garage.code, { from: shelf.code })).status).toBe(409);
+    expect(await pathOf(tote.code)).toEqual(['Car']);
+    expect((await app.move(tote.code, null, { from: car.code })).status).toBe(200);
+    expect((await app.move(tote.code, house.code, { from: null })).status).toBe(200);
+  });
+
   it('refuses a move into itself or its own contents', async () => {
     const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: tote.code });
     const drive = await app.add({ name: 'Drive', parent: server.code });
@@ -196,6 +218,32 @@ describe('putting a place back after a move', () => {
     const movedAt = await moveAt(car.code, garage.code);
     expect((await undo(car.code, movedAt)).status).toBe(200);
     expect((await app.thing(car.code)).parent).toBeNull();
+  });
+
+  it('undoes a sighting in the same place, but never over a later confirmation', async () => {
+    await app.count(shelf.code, [server.code]);
+    const before = await app.thing(tote.code);
+    const confirmed = await moveAt(tote.code, shelf.code);
+    expect((await undo(tote.code, confirmed)).status).toBe(200);
+    expect(await app.thing(tote.code)).toEqual(before);
+
+    const moved = await moveAt(tote.code, car.code);
+    await app.count(car.code, [tote.code]);
+    expect((await undo(tote.code, moved)).status).toBe(409);
+    expect(await pathOf(tote.code)).toEqual(['Car']);
+  });
+
+  it('distinguishes moves and confirmations made in the same millisecond', async () => {
+    const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      const first = await moveAt(tote.code, car.code);
+      const second = await moveAt(tote.code, garage.code);
+      expect((await undo(tote.code, first)).status).toBe(409);
+      await app.count(garage.code, [tote.code]);
+      expect((await undo(tote.code, second)).status).toBe(409);
+    } finally {
+      time.mockRestore();
+    }
   });
 
   it('puts a place back into an asset that allows nothing new', async () => {

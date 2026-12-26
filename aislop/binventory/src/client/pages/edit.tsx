@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
-import { holderProblem } from '../../shared/move.js';
+import { confirmedMove, destinationProblem, holderProblem, moveQuestion } from '../../shared/move.js';
 import { offeredTypes, OFFERS, type Offer } from '../../shared/tree.js';
 import type { ThingPatch } from '../../shared/inputs.js';
 import type { LabelLength } from '../../shared/printing.js';
@@ -10,7 +10,7 @@ import { LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
 import { Dialog } from '../dialog.js';
-import { HolderNotice, isTouch, placeProblem, ThingPicker } from '../finder.js';
+import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
 import { useAction, useLoad } from '../hooks.js';
 import { rememberLabel } from '../label-follow-up.js';
@@ -18,6 +18,7 @@ import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type Take
 import type { ConfirmedLabel } from '../../shared/label-values.js';
 import { isUnitNumberOf } from '../../shared/units.js';
 import { addLine, linesOf, removeLine } from '../lines.js';
+import { MoveQuestion } from '../move-question.js';
 import { useLabelOption } from '../printing/label-option.js';
 import { printNewLabel } from '../printing/new-label.js';
 import { ProductFields } from '../product-fields.js';
@@ -523,16 +524,18 @@ function toDraft(thing: Thing): Draft {
 export function EditPage({ code }: { code: string }) {
   const { data, error } = useLoad(() => api.detail(code), [code]);
   const [choosing, setChoosing] = useState(false);
+  const [asked, setAsked] = useState<Thing | null>();
   const { busy, error: actionError, run } = useAction();
   const thing = data?.thing;
   useTitle(`Edit ${thing?.name ?? code}`);
   if (!thing) return <main>{error && <Problem text={error} />}</main>;
 
-  const moveTo = (to: string | null) =>
+  const moveTo = (to: Thing | null) =>
     run(async () => {
-      await api.move(code, { to, moveStationary: true });
+      await api.move(code, confirmedMove(thing, to));
       navigate(`/${code}`);
     });
+  const choose = (to: Thing | null) => moveQuestion(thing, to) ? setAsked(to) : moveTo(to);
   const remove = () => {
     if (!confirm(`Delete ${thing.name}? Its photos and receipts are deleted too.`)) return;
     void run(async () => {
@@ -572,16 +575,26 @@ export function EditPage({ code }: { code: string }) {
           {choosing && (
             <>
               {thing.parent !== null && (
-                <button type="button" class="wide" disabled={busy} onClick={() => moveTo(null)}>
+                <button type="button" class="wide" disabled={busy} onClick={() => choose(null)}>
                   Move to the top level
                 </button>
               )}
               <ThingPicker
                 places
                 label="Code or name of the place"
-                check={(place) => placeProblem(thing, place)}
-                onPick={(place) => moveTo(place.code)}
+                check={(place) => destinationProblem(thing, place)}
+                onPick={choose}
               />
+              {asked !== undefined && (
+                <MoveQuestion
+                  thing={thing}
+                  to={asked}
+                  onAnswer={(isYes) => {
+                    setAsked(undefined);
+                    if (isYes) void moveTo(asked);
+                  }}
+                />
+              )}
             </>
           )}
         </Section>

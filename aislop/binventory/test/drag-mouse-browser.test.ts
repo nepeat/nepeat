@@ -17,6 +17,7 @@ import {
   overTopLevel,
   page,
   pathOf,
+  pouch,
   question,
   row,
   shelf,
@@ -132,6 +133,43 @@ describe('dragging with the mouse', () => {
     expect(await pathOf(shelf)).toEqual(['House', 'Kitchen']);
   });
 
+  it('uses the same destinations and question when moving a stationary place from Edit', async () => {
+    const box = await app.running.add({ name: 'Toolbox', holdsThings: true });
+    for (const [source, target] of [[kitchen, car], [shelf, car], [shelf, box]] as const) {
+      await open(`/${source.code}/edit`, DESKTOP);
+      const before = await pathOf(source);
+      await page.getByRole('button', { name: 'Move it' }).click();
+      await page.getByRole('button', { name: 'Move to the top level' }).click();
+      await question(`${source.name} is stationary. Move it to the top level?`).getByText('Cancel').click();
+      expect(await pathOf(source)).toEqual(before);
+
+      const field = page.getByLabel('Code or name of the place');
+      await field.fill(target.code);
+      await field.press('Enter');
+      const asked = question(`${source.name} is stationary. Move it to ${target.name}?`);
+      await asked.waitFor();
+      expect(await pathOf(source)).toEqual(before);
+      await asked.getByRole('button', { name: 'Move', exact: true }).click();
+      await page.waitForURL(`**/${source.code}`);
+      expect(await app.running.thing(source.code)).toMatchObject({ parent: target.code, portable: false });
+    }
+  });
+
+  it('does not move a place from a different parent while the question is open', async () => {
+    await open('/places', DESKTOP);
+    const pointer = await mouse();
+    await lift(pointer, shelf);
+    await over(pointer, kitchen);
+    await pointer.up();
+    const asked = question('Shelf is stationary. Move it to Kitchen?');
+    await asked.waitFor();
+    await app.running.move(shelf.code, car.code, { moveStationary: true });
+    await expect.poll(() => shownIn(shelf)).toEqual(['Car']);
+    await asked.getByRole('button', { name: 'Move', exact: true }).click();
+    await notice().getByText(/Shelf has moved since then/).waitFor();
+    expect(await pathOf(shelf)).toEqual(['Car']);
+  });
+
   it('leaves an asset that holds something to the Move page', async () => {
     const server = await app.running.add({ name: 'Server', parent: garage.code });
     await app.running.db.run('UPDATE things SET parent = ? WHERE code = ?', server.code, tote.code);
@@ -187,4 +225,32 @@ describe('dragging with the mouse', () => {
     await notice().getByText('Tote was not put back. Tote was moved or counted again since then.').waitFor();
     expect(await pathOf(tote)).toEqual(['Car']);
   });
+});
+
+it('keeps a move made after a count was reviewed, and lets the person start over', async () => {
+  await open(`/${tote.code}`, DESKTOP);
+  await page.locator('main').getByRole('link', { name: 'Count' }).click();
+  await page.getByRole('checkbox', { name: /Pouch/ }).check();
+  await page.getByRole('button', { name: 'Compare (1 ticked)' }).click();
+  await app.running.move(pouch.code, car.code);
+  await page.getByRole('button', { name: 'Save count' }).click();
+  await page.getByText(/What is recorded has changed/).waitFor();
+  expect(await pathOf(pouch)).toEqual(['Car']);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Start over' }).click();
+  await page.getByRole('button', { name: 'Compare (0 ticked)' }).waitFor();
+});
+
+it('treats a Move link reached via Back as a source, not as a destination', async () => {
+  await open(kitchenPage(), DESKTOP);
+  await page.locator('main').getByRole('link', { name: 'Move', exact: true }).click();
+  await page.locator('.moving').getByText('Kitchen').waitFor();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Move' }).click();
+  const field = page.getByRole('textbox', { name: 'Code or name to move' });
+  await field.fill(tote.code);
+  await field.press('Enter');
+  await page.locator('.moving').getByText('Tote').waitFor();
+  await page.goBack();
+  await page.locator('.moving').getByText('Kitchen').waitFor();
+  expect(await pathOf(tote)).toEqual(['House', 'Garage']);
 });

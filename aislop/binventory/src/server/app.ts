@@ -260,10 +260,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.body(null, 204);
   });
 
-  app.post('/api/things/:code/move', async (c) => {
-    await moveThing(actor(c), codeParam(c), await readBody(c, moveInput));
-    return c.json(await getThing(db, codeParam(c)));
-  });
+  app.post('/api/things/:code/move', async (c) =>
+    c.json(await moveThing(actor(c), codeParam(c), await readBody(c, moveInput))),
+  );
 
   app.post('/api/things/:code/move/undo', async (c) => {
     await undoMove(actor(c), codeParam(c), await readBody(c, undoMoveInput));

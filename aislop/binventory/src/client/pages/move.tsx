@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { chooseThing, destinationProblem, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../../shared/move.js';
+import { settle } from '../../shared/match.js';
+import { chooseThing, confirmedMove, destinationProblem, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../../shared/move.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
@@ -8,6 +9,10 @@ import { MoveQuestion } from '../move-question.js';
 import { isPlace, Notice, Path, ThingRow, useTitle } from '../ui.js';
 
 export function MovePage({ from }: { from: string | null }) {
+  return <Move key={from ?? ''} from={from} />;
+}
+
+function Move({ from }: { from: string | null }) {
   useTitle('Move');
   const [flow, setFlow] = useState<MoveFlow>(startMove);
   const [moved, setMoved] = useState<Thing>();
@@ -17,7 +22,7 @@ export function MovePage({ from }: { from: string | null }) {
   const save = async (ready: MoveFlow & { step: 'ready' }) => {
     const { source, destination } = ready;
     try {
-      setMoved(await api.move(source.code, { to: destination?.code ?? null, moveStationary: !source.portable }));
+      setMoved(await api.move(source.code, confirmedMove(source, destination)));
       setFlow(startMove);
     } catch (failure) {
       setFlow(reportProblem(ready, { text: messageOf(failure) }));
@@ -36,9 +41,10 @@ export function MovePage({ from }: { from: string | null }) {
     if (!from) return;
     void run(async () => {
       try {
-        const [thing] = await api.scan(from);
-        if (thing) await choose(thing);
-        else setFlow(reportProblem(flow, unknownCode(from)));
+        const matches = await api.scan(from);
+        const thing = settle(from, matches, { host: location.host });
+        if (thing) setFlow(chooseThing(startMove, thing));
+        else setFlow(reportProblem(startMove, matches.length ? { text: 'Choose what to move by its full code.' } : unknownCode(from)));
       } catch (failure) {
         setFlow(reportProblem(flow, { text: messageOf(failure) }));
       }
