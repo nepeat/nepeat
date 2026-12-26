@@ -1,17 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
-import {
-  chooseThing,
-  destinationProblem,
-  reportProblem,
-  sourceProblem,
-  startMove,
-  unknownCode,
-  type MoveFlow,
-} from '../../shared/move.js';
+import { chooseThing, destinationProblem, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../../shared/move.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { messageOf, useAction } from '../hooks.js';
+import { MoveQuestion } from '../move-question.js';
 import { isPlace, Notice, Path, ThingRow, useTitle } from '../ui.js';
 
 export function MovePage({ from }: { from: string | null }) {
@@ -21,18 +14,22 @@ export function MovePage({ from }: { from: string | null }) {
   const { busy, run } = useAction();
   const problem = flow.step === 'ready' ? null : flow.problem;
 
-  const choose = async (thing: Thing | null) => {
-    const next = chooseThing(flow, thing);
-    if (next.step !== 'ready') {
-      if (next.step === 'destination' && flow.step === 'source') setMoved(undefined);
-      return setFlow(next);
-    }
+  const save = async (ready: MoveFlow & { step: 'ready' }) => {
+    const { source, destination } = ready;
     try {
-      setMoved(await api.move(next.source.code, { to: next.destination?.code ?? null }));
+      setMoved(await api.move(source.code, { to: destination?.code ?? null, moveStationary: !source.portable }));
       setFlow(startMove);
     } catch (failure) {
-      setFlow(reportProblem(next, { text: messageOf(failure) }));
+      setFlow(reportProblem(ready, { text: messageOf(failure) }));
     }
+  };
+  const choose = async (thing: Thing | null) => {
+    // The question is still open, and a scan is no answer to it.
+    if (flow.step === 'ready') return;
+    const next = chooseThing(flow, thing);
+    if (next.step === 'ready' && !moveQuestion(next.source, next.destination)) return save(next);
+    if (next.step === 'destination' && flow.step === 'source') setMoved(undefined);
+    setFlow(next);
   };
 
   useEffect(() => {
@@ -71,20 +68,21 @@ export function MovePage({ from }: { from: string | null }) {
           </button>
         </div>
       )}
-      {problem && (
-        <Notice tone="bad">
-          {problem.text}
-          {problem.open && (
-            <p>
-              <a href={`/${problem.open}/edit`}>Open {problem.open}</a>
-            </p>
-          )}
-        </Notice>
+      {problem && <Notice tone="bad">{problem.text}</Notice>}
+      {flow.step === 'ready' && (
+        <MoveQuestion
+          thing={flow.source}
+          to={flow.destination}
+          onAnswer={(isYes) =>
+            isYes ? run(() => save(flow)) : setFlow({ step: 'destination', source: flow.source, problem: null })
+          }
+        />
       )}
       <ThingPicker
         camera
+        paused={flow.step === 'ready'}
         label={flow.step === 'source' ? 'Code or name to move' : 'Code or name of the new place'}
-        check={(thing) => (flow.step === 'source' ? sourceProblem(thing) : destinationProblem(flow.source, thing))}
+        check={(thing) => (flow.step === 'source' ? null : destinationProblem(flow.source, thing))}
         onPick={(thing) => run(() => choose(thing))}
       />
       {flow.step === 'destination' && isPlace(flow.source) && flow.source.parent !== null && (

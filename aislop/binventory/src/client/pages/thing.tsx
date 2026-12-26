@@ -84,7 +84,7 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
             Count
           </a>
         )}
-        <a class="button" href={thing.portable ? `/move?from=${code}` : `/${code}/edit`}>
+        <a class="button" href={`/move?from=${code}`}>
           Move
         </a>
         {!isGone(thing.state) && thing.type === 'asset' && thing.state !== 'in_use' && (

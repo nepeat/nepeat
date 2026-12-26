@@ -6,7 +6,7 @@ import {
   context,
   house,
   kitchen,
-  middle,
+  lift,
   notice,
   open,
   OPEN_PHONE_ON_ITS_SIDE,
@@ -54,14 +54,14 @@ describe('dragging with a finger', () => {
 
   it('scrolls the page near its edges', () => testEdges(finger, '/places', PHONE));
 
-  it('says why a stationary place stays where it is, and does not open it', async () => {
+  it('does not open a place that is only held for a while', async () => {
     await open('/places', PHONE);
     const pointer = await finger();
-    await pointer.down(...(await middle(shelf)));
-    await notice().getByText('Shelf is stationary. Open its page to move it on purpose.').waitFor();
+    await lift(pointer, shelf);
     await pointer.up();
+    await carried().waitFor({ state: 'detached' });
     await page.waitForTimeout(100);
-    expect([address(), await carried().count()]).toEqual(['/places', 0]);
+    expect([address(), await notice().count(), await page.getByRole('dialog').count()]).toEqual(['/places', 0, 0]);
   });
 
   it('opens a place with a tap', async () => {

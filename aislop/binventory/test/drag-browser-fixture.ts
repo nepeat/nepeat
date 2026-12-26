@@ -71,6 +71,7 @@ export const row = ({ code }: Thing) => page.locator(`.branch[data-place="${code
 export const carried = () => page.locator('.carried');
 export const notice = () => page.locator('.moved');
 export const undo = () => notice().getByRole('button', { name: 'Undo' });
+export const question = (text: string) => page.getByRole('dialog', { name: text });
 export const address = () => new URL(page.url()).pathname;
 /** The names of the places around it, as they are saved. */
 export const pathOf = async ({ code }: Thing) => names((await app.running.thing(code)).path);
@@ -191,6 +192,35 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
       await carried().waitFor({ state: 'detached' });
     }
     expect([await notice().count(), await pathOf(tote), address()]).toEqual([0, ['House', 'Garage'], '/places']);
+  });
+
+  it('asks before it moves a stationary place, which then moves like any other', async () => {
+    await open('/places', PHONE);
+    const pointer = await take();
+    const asked = question('Shelf is stationary. Move it to Kitchen?');
+    const drop = async () => {
+      await lift(pointer, shelf);
+      const refused = await page.locator('[data-drop="refused"]').evaluateAll((rows) => rows.map((each) => each.getAttribute('data-place')));
+      expect(refused.sort()).toEqual([garage.code, shelf.code].sort());
+      await over(pointer, kitchen);
+      await carried().getByText('Into Kitchen').waitFor();
+      await pointer.up();
+      await asked.waitFor();
+      expect([address(), await pathOf(shelf), await notice().count()]).toEqual(['/places', ['House', 'Garage'], 0]);
+    };
+    await drop();
+    await asked.getByRole('button', { name: 'Cancel' }).click();
+    await asked.waitFor({ state: 'detached' });
+    expect([await shownIn(shelf), await pathOf(shelf), await notice().count()]).toEqual([['House', 'Garage'], ['House', 'Garage'], 0]);
+
+    await drop();
+    await asked.getByRole('button', { name: 'Move', exact: true }).click();
+    await notice().getByText('Shelf moved from Garage to Kitchen.').waitFor();
+    expect([await shownIn(shelf), await pathOf(crate)]).toEqual([['House', 'Kitchen'], ['House', 'Kitchen', 'Shelf']]);
+    expect((await app.running.thing(shelf.code)).portable).toBe(false);
+    await undo().click();
+    await notice().getByText('Shelf is back in Garage.').waitFor();
+    expect([await shownIn(shelf), await pathOf(crate)]).toEqual([['House', 'Garage'], ['House', 'Garage', 'Shelf']]);
   });
 
   it('goes on while newer data arrives, and shows it afterwards', async () => {

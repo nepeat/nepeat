@@ -1,10 +1,11 @@
 import { render, type AnchorHTMLAttributes, type ComponentChildren } from 'preact';
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { placeAddress } from '../shared/addresses.js';
-import { destinationProblem, sourceProblem } from '../shared/move.js';
+import { destinationProblem, moveQuestion } from '../shared/move.js';
 import type { Thing } from '../shared/types.js';
 import { watchDrags, type Point, type Spot } from './drag.js';
 import { Icon } from './icons.js';
+import { MoveQuestion } from './move-question.js';
 import { movePlace, tell, useMovedPlaces } from './moved.js';
 import { isPlace } from './ui.js';
 
@@ -23,19 +24,13 @@ interface Drag {
 
 const find = (places: Thing[], code: string) => places.find((place) => place.code === code);
 
-/** Says why this place stays where it is, as the Move page does. */
-function refuse(place: Thing): boolean {
-  if (!isPlace(place)) {
-    tell({
-      text: `${place.name} is an asset. Only locations and bins can be dragged.`,
-      tone: 'bad',
-      link: { address: `/move?from=${place.code}`, label: 'Move it' },
-    });
-    return true;
-  }
-  const problem = sourceProblem(place);
-  if (problem) tell({ text: problem.text, tone: 'bad', link: { address: `/${place.code}/edit`, label: `Open ${place.code}` } });
-  return problem !== null;
+/** An asset that holds something is in the tree too, but an item can have a state that Undo would not bring back. */
+function refuse(asset: Thing) {
+  tell({
+    text: `${asset.name} is an asset. Only locations and bins can be dragged.`,
+    tone: 'bad',
+    link: { address: `/move?from=${asset.code}`, label: 'Move it' },
+  });
 }
 
 /** What follows the pointer. It stands outside of the page, so that no pane covers it or cuts it off. */
@@ -140,6 +135,7 @@ interface PlaceTreeProps {
 
 export function PlaceTree({ places: listed, turned, tabStop, link, children: line }: PlaceTreeProps) {
   const [, redraw] = useState(0);
+  const [asked, setAsked] = useState<{ thing: Thing; to: Thing | null }>();
   const { places: current, latest } = useMovedPlaces(listed);
   const tree = useRef<HTMLUListElement>(null);
   const drag = useRef<Drag>(undefined);
@@ -186,7 +182,11 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
     return watchDrags(tree.current!, {
       onLift: (code, isTouch) => {
         const source = find(shown.current, code);
-        if (!source || refuse(source)) return false;
+        if (!source) return false;
+        if (!isPlace(source)) {
+          refuse(source);
+          return false;
+        }
         const next: Drag = { source, spot: code, opened: new Set(), carried: carry(source, isTouch) };
         say(next);
         change(next);
@@ -210,8 +210,11 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
         carried.remove();
         change(undefined);
         if (spot === undefined) return;
-        const target = spot === null ? null : find(shown.current, spot)!;
-        if (!destinationProblem(source, target)) movePlace(find(newest.current, source.code) ?? source, target);
+        const to = spot === null ? null : find(shown.current, spot)!;
+        if (destinationProblem(source, to)) return;
+        const thing = find(newest.current, source.code) ?? source;
+        if (moveQuestion(thing, to)) setAsked({ thing, to });
+        else movePlace(thing, to);
       },
     });
   }, []);
@@ -229,6 +232,15 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
         <div class="top-level" data-drop={markOf(null)}>
           <span>Top level</span>
         </div>
+      )}
+      {asked && (
+        <MoveQuestion
+          {...asked}
+          onAnswer={(isYes) => {
+            setAsked(undefined);
+            if (isYes) movePlace(find(newest.current, asked.thing.code) ?? asked.thing, asked.to);
+          }}
+        />
       )}
       <p id={hint} hidden>
         Drag a place onto another one to move it, or open it and choose Move.
