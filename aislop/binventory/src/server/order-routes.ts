@@ -28,7 +28,7 @@ export function orderRoutes({ db, files }: { db: Database; files: FileStore }): 
   app.get('/:id', async (c) => c.json(await getOrder(db, id(c))));
   app.put('/:id', async (c) => c.json(await updateOrder(db, id(c), await readBody(c, orderInput))));
   app.delete('/:id', async (c) => {
-    await removeOrder(db, files, id(c));
+    await removeOrder(db, files, id(c), c.req.query('version'));
     return c.body(null, 204);
   });
 
@@ -40,7 +40,8 @@ export function orderRoutes({ db, files }: { db: Database; files: FileStore }): 
     return c.json(await getOrder(db, id(c)), 201);
   });
   app.delete('/:id/lines/:line/things/:code', async (c) => {
-    await unlinkThing(actor(c), id(c), line(c), codeParam(c));
+    const quantity = c.req.query('quantity');
+    await unlinkThing(actor(c), id(c), line(c), codeParam(c), quantity === undefined ? undefined : Number(quantity));
     return c.json(await getOrder(db, id(c)));
   });
 

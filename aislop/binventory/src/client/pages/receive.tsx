@@ -45,7 +45,8 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
     setDone((before) => [{ code, note }, ...before.filter((each) => each.code !== code)]);
     setFinishing(false);
   };
-  const shared = { order, line, into: into ?? null, name: name ?? title.slice(0, MAX_NAME), onName: setName, onDone: finish };
+  const destination = into?.code === place ? into : null;
+  const shared = { order, line, into: destination, name: name ?? title.slice(0, MAX_NAME), onName: setName, onDone: finish };
   return (
     <main>
       <p class="eyebrow">Receiving</p>
@@ -57,7 +58,10 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
       {finishing ? (
         <p role="status">Updating the order…</p>
       ) : error ? (
-        <Problem text={error} />
+        <>
+          <Problem text={error} />
+          <button type="button" onClick={() => void reload()}>Refresh the order</button>
+        </>
       ) : line.received >= line.quantity ? (
         <Notice tone="good">Everything on this line has arrived.</Notice>
       ) : (
@@ -73,12 +77,12 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
               onChange={setChosen}
             />
           )}
-          <Where id={id} lineId={lineId} into={into ?? null} />
+          <Where id={id} lineId={lineId} into={destination} />
           <Problem text={placeError} />
           {type === 'consumable' ? (
             <Supply {...shared} />
           ) : (
-            into && <Unit {...shared} into={into} />
+            into && <Unit {...shared} />
           )}
         </>
       )}
@@ -142,6 +146,7 @@ function Where({ id, lineId, into }: { id: number; lineId: number; into: Thing |
 interface StepProps {
   order: Order;
   line: OrderLine;
+  into: Thing | null;
   name: string;
   onName: (name: string) => void;
   onDone: (code: string, note: string) => Promise<void>;
@@ -181,7 +186,7 @@ function apply(draft: UnitDraft, { field, value, product }: Proposal, isWanted: 
 }
 
 /** One asset. The next one starts with a new copy of this. */
-function Unit({ order, line, into, name, onName, onDone }: StepProps & { into: Thing }) {
+function Unit({ order, line, into, name, onName, onDone }: StepProps) {
   const [draft, setDraft] = useDraft<UnitDraft>('unit', { ...EMPTY, product: line.product });
   const [requestId] = useDraft('unit request', crypto.randomUUID());
   const checked = useRef<string>(undefined);
@@ -224,6 +229,7 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps & { into: T
     });
   const receive = (serialNumber: string, isAnother = false) =>
     run(async () => {
+      if (!into) throw new Error('Choose a place first.');
       if (!name.trim()) throw new Error('Give it a name first.');
       const numbers = JSON.stringify([serialNumber, draft.identifiers]);
       if (!isAnother && checked.current !== numbers) {
@@ -308,7 +314,7 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps & { into: T
 }
 
 /** Adds to a consumable that is here, or starts a new one. */
-function Supply({ order, line, into, name, onName, onDone }: StepProps & { into: Thing | null }) {
+function Supply({ order, line, into, name, onName, onDone }: StepProps) {
   const open = line.quantity - line.received;
   const [amount, setAmount] = useDraft('amount', open);
   const [requestId] = useDraft('supply request', crypto.randomUUID());

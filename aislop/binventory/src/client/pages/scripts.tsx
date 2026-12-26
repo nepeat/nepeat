@@ -160,7 +160,7 @@ function Editor({ id, initial, writtenFor, ScriptEditor }: EditorProps) {
 
   const save = () =>
     run(async () => {
-      if (id) await api.updateScript(id, draft);
+      if (id) await api.updateScript(id, draft, initial);
       else await api.createScript(draft);
       if (writtenFor) forgetLabel();
       navigate(writtenFor ? `/${writtenFor}` : '/scripts', { replace: true });
@@ -168,7 +168,7 @@ function Editor({ id, initial, writtenFor, ScriptEditor }: EditorProps) {
   const remove = () => {
     if (!id || !confirm(`Delete the script ${initial.name}?`)) return;
     void run(async () => {
-      await api.removeScript(id);
+      await api.removeScript(id, initial);
       navigate('/scripts', { replace: true });
     });
   };

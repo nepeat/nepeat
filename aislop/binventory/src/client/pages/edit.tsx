@@ -28,6 +28,7 @@ import { Choice, Field, isPlace, Notice, Problem, Section, useTitle, Whereabouts
 import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
 
 export interface Draft {
+  version?: string;
   offer: Offer;
   name: string;
   description: string;
@@ -121,7 +122,7 @@ function toProduct({ product, typeName, vendor, model, partNumbers, name }: Draf
 function toPatch(draft: Draft, portable: boolean): ThingPatch & { name: string } {
   const { type } = OFFERS[draft.offer];
   const quantity = draft.quantity.trim() === '' ? null : Math.max(0, Math.round(Number(draft.quantity)) || 0);
-  const shared = { type, name: draft.name, description: draft.description };
+  const shared = { type, name: draft.name, description: draft.description, version: draft.version };
   if (type === 'location' || type === 'bin') return { ...shared, elevation: draft.elevation, portable };
   if (type === 'consumable') {
     return { ...shared, barcode: draft.barcode, quantity, level: quantity === null ? draft.level : null };
@@ -539,7 +540,7 @@ export function EditPage({ code }: { code: string }) {
   const remove = () => {
     if (!confirm(`Delete ${thing.name}? Its photos and receipts are deleted too.`)) return;
     void run(async () => {
-      await api.remove(code);
+      await api.remove(code, data.deleteVersion);
       navigate(thing.parent ? `/${thing.parent}` : '/', { replace: true });
     });
   };
@@ -548,7 +549,7 @@ export function EditPage({ code }: { code: string }) {
     <main>
       <h1>Edit {thing.name}</h1>
       <ThingForm
-        initial={toDraft(thing)}
+        initial={{ ...toDraft(thing), version: data.version }}
         offers={isPlace(thing) ? [] : ['asset', 'consumable']}
         portable={thing.portable}
         isHolding={thing.contentCount > 0}

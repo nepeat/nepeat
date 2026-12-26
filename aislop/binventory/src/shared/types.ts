@@ -55,7 +55,7 @@ export interface Product {
   partNumbers: string[];
 }
 
-export type CountedProduct = Product & { things: number };
+export type CountedProduct = Product & { things: number; version?: string };
 
 export interface Thing extends PathNode {
   description: string;
@@ -155,6 +155,8 @@ export interface Overview {
 
 export interface ThingDetail {
   now: number;
+  version: string;
+  deleteVersion: string;
   thing: Thing;
   contents: Thing[];
   files: FileInfo[];

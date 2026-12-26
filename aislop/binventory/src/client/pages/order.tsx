@@ -31,7 +31,7 @@ export function OrderPage({ id, link }: { id: number; link: string | null }) {
   const remove = () => {
     if (!confirm('Delete this order and its files? What has arrived stays in the inventory.')) return;
     void run(async () => {
-      await api.removeOrder(id);
+      await api.removeOrder(id, order.deleteVersion);
       navigate('/orders', { replace: true });
     });
   };
@@ -107,7 +107,7 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
   };
   const unlink = ({ code, name, type, quantity: added }: OrderLine['arrivals'][number]) => {
     const question = type === 'consumable' ? `Take the ${added} that arrived out of ${name} again?` : `Unlink ${name} (${code}) from this order?`;
-    if (confirm(question)) void act(() => api.unlink(order.id, id, code));
+    if (confirm(question)) void act(() => api.unlink(order.id, id, code, added));
   };
   return (
     <li>

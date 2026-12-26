@@ -77,6 +77,15 @@ it('keeps the type and the numbers unless an edit changes them', async () => {
   expect(await app.thing(code)).toMatchObject({ product: null, identifiers: [] });
 });
 
+it('does not replace part numbers added through a different form', async () => {
+  const first = await app.add({ name: 'Card', product: CARD });
+  const path = `/api/products/${first.product!.id}`;
+  const before = await app.get<CountedProduct>(path);
+  await app.add({ name: 'Card', product: { id: before.id, partNumbers: ['Extra'] } });
+  expect((await app.send('PUT', path, { ...before, name: 'Draft' })).status).toBe(409);
+  expect((await app.get<CountedProduct>(path)).partNumbers).toContain('Extra');
+});
+
 it('edits a type, and deletes it only when nothing uses it', async () => {
   const { code, product } = await app.add({ name: 'Card', product: CARD });
   const path = `/api/products/${product!.id}`;

@@ -1,6 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import { currencyDigits, isCurrency } from '../shared/money.js';
+import { isCurrency, receiptMinor } from '../shared/money.js';
 import { lineAmounts, type OrderDraft } from '../shared/orders.js';
 import { findByNumbers } from '../shared/products.js';
 import type { CountedProduct, Product } from '../shared/types.js';
@@ -132,10 +132,10 @@ export async function readReceipt(
   if (!result.success) throw new ClaudeError('unusable', 'the answer does not have the requested fields');
 
   const { currency, lines, products: found, tax, shipping, fees, total, ...read } = result.data;
-  const minor = (amount: number | null) => {
+  const minor = (amount: number | null, quantity = 1) => {
     if (amount === null || currency === null) return null;
-    const value = Math.round(amount * 10 ** currencyDigits(currency));
-    return Math.abs(value) <= MAX_AMOUNT ? value : null;
+    const value = receiptMinor(amount, currency, quantity);
+    return value !== null && Math.abs(value) <= MAX_AMOUNT ? value : null;
   };
   return {
     ...read,
@@ -150,7 +150,7 @@ export async function readReceipt(
     lines: lines.flatMap(({ description, quantity, unitPrice, lineTotal }, index) => {
       if (!description) return [];
       // A price such as 0.0125 has to be multiplied before it is rounded.
-      const lineMinor = minor(lineTotal ?? (unitPrice !== null && quantity ? unitPrice * quantity : null));
+      const lineMinor = lineTotal === null && quantity ? minor(unitPrice, quantity) : minor(lineTotal);
       const unitMinor = quantity && lineMinor === null ? null : minor(unitPrice);
       const amounts = lineAmounts({ quantity, unitMinor, lineMinor });
       const about = found.find(({ line }) => line === index + 1);

@@ -154,6 +154,34 @@ it.each([390, 1400])('adds an order by hand and edits it, at %i px', async (widt
   });
 });
 
+it('keeps a stale draft on screen without overwriting the saved order', async () => {
+  const bought = await addOrder(2);
+  await open(`/orders/${bought.id}/edit`, 382);
+  await field('Seller').fill('Draft seller');
+  const lines = bought.lines.map(({ id, quantity, description, unitMinor, lineMinor, product }) => ({
+    id, quantity, description, unitMinor, lineMinor, productId: product?.id,
+  }));
+  const updated = await app.running.send('PUT', `/api/orders/${bought.id}`, { ...bought, lines, seller: 'Other seller' });
+  expect(updated.status).toBe(200);
+  await button('Save the order').click();
+  await page.getByText('This order changed.', { exact: false }).waitFor();
+  expect(problems.splice(0)).toEqual([expect.stringContaining('409')]);
+  expect(await field('Seller').inputValue()).toBe('Draft seller');
+  expect((await order(bought.id)).seller).toBe('Other seller');
+});
+
+it('does not silently save malformed prices as zero or empty', async () => {
+  await open('/orders/new', 594);
+  await field('Description').fill('Cable');
+  await field('Each').fill('1.2.3');
+  await button('Save the order').click();
+  await page.getByText('Enter a valid amount', { exact: false }).waitFor();
+  expect(await app.running.get('/api/orders')).toEqual([]);
+  await field('Each').fill('1,25');
+  await button('Save the order').click();
+  await text('1 × $1.25 = $1.25').waitFor();
+});
+
 it.each([390, 1400])('adds a type from the second line and keeps the rest of the order, at %i px', async (width) => {
   await open('/orders/new', width);
   await field('Seller').fill('Example Surplus');
@@ -270,6 +298,83 @@ it('keeps the file and the form when a receipt cannot be read', async () => {
   await button('Save the order').click();
   await page.getByRole('link', { name: 'label.jpg' }).waitFor();
   expect(await order(1)).toMatchObject({ seller: null, lines: [{ description: 'Typed before' }], files: [{ contentType: 'image/jpeg' }] });
+});
+
+it('respects a declined currency and clears old suggestions if a replacement receipt fails', async () => {
+  await open('/orders/new', 669);
+  const input = page.locator('.label-photos input[type=file]:enabled');
+  const file = { name: 'first.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 invented') };
+  const pending = Promise.withResolvers<Response>();
+  claude.state.answer = () => pending.promise;
+  try {
+    await input.setInputFiles(file);
+    await page.getByText('Reading the receipt…').waitFor();
+    expect(await button('Save the order').isDisabled()).toBe(true);
+  } finally {
+    pending.resolve(reply(RECEIPT));
+  }
+  await button('No, Currency EUR').click();
+  await button(/^Yes to all/).click();
+  expect(await field('Currency').inputValue()).toBe('');
+  await text('Choose the currency of the prices.').waitFor();
+  expect(await field('Seller').inputValue()).toBe('example-surplus');
+  await field('Seller').fill('Manually corrected');
+  await field('Amount').fill('5.00');
+  claude.state.answer = () => refuse(400, 'invalid_request_error');
+  await input.setInputFiles({ ...file, name: 'second.pdf' });
+  await page.getByText('The AI service could not open this file.').waitFor();
+  expect(problems.splice(0)).toEqual([expect.stringContaining('502')]);
+  expect(await button('Yes, Seller example-surplus').count()).toBe(0);
+  expect(await field('Seller').inputValue()).toBe('Manually corrected');
+  expect(await field('Amount').inputValue()).toBe('5.00');
+  expect(await field('Description').inputValue()).toBe('');
+  expect(await field('Total').inputValue()).toBe('');
+  await noSidewaysScroll();
+});
+
+it('refreshes a failed read after receiving without offering to receive the same unit again', async () => {
+  const bought = await addOrder(1);
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 382);
+  await button('It has no serial number').waitFor();
+  const path = `**/api/orders/${bought.id}`;
+  await page.route(path, (route) => route.fulfill({ contentType: 'application/json', body: '{' }));
+  await button('It has no serial number').click();
+  await button('Refresh the order').waitFor();
+  await text('The server did not answer as expected.').waitFor();
+  await page.unroute(path);
+  expect(await button('It has no serial number').count()).toBe(0);
+  await button('Refresh the order').click();
+  await text('Everything on this line has arrived.').waitFor();
+  expect((await order(bought.id)).lines[0]!.received).toBe(1);
+});
+
+it('does not receive into the previous place while loading the new one', async () => {
+  const bought = await addOrder(2);
+  const other = await app.running.add({ type: 'bin', name: 'Other place' });
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 951);
+  await field('Serial number').fill('Example number');
+  const path = `**/api/things/${other.code}`;
+  const pending = Promise.withResolvers<void>();
+  await page.route(path, async (route) => {
+    await pending.promise;
+    await route.continue();
+  });
+  await button('Change').click();
+  try {
+    const loading = page.waitForRequest(path);
+    await page.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Other place/ }).click();
+    await loading;
+    await button('Receive').click();
+    await text('Choose a place first.').waitFor();
+  } finally {
+    pending.resolve();
+  }
+  await button('Change').waitFor();
+  expect(await field('Serial number').inputValue()).toBe('Example number');
+  expect((await order(bought.id)).lines[0]!.received).toBe(0);
+  await button('Receive').click();
+  await page.getByRole('heading', { name: 'Number 2 of 2' }).waitFor();
+  expect((await app.running.thing(other.code)).contentCount).toBe(1);
 });
 
 it.each([390, 1400])('receives cards one after another and continues later, at %i px', async (width) => {

@@ -1,7 +1,7 @@
 import { productName, productNumbers } from '../../shared/products.js';
 import type { CountedProduct } from '../../shared/types.js';
 import { api } from '../api.js';
-import { useAction, useLive, useLoad } from '../hooks.js';
+import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
 import { navigate } from '../router.js';
 import { TypeForm } from '../type-form.js';
 import { Problem, Section, useTitle } from '../ui.js';
@@ -48,10 +48,11 @@ export function TypePage({ id }: { id: number | null }) {
 
 function EditType({ product }: { product: CountedProduct | null }) {
   const { busy, error, run } = useAction();
+  const [version] = useDraft('type version', product?.version);
   const remove = () => {
     if (!product || !confirm(`Delete the type ${product.name}?`)) return;
     void run(async () => {
-      await api.removeProduct(product.id);
+      await api.removeProduct(product.id, version);
       navigate('/types', { replace: true });
     });
   };
@@ -68,7 +69,7 @@ function EditType({ product }: { product: CountedProduct | null }) {
         }}
         submit={product ? 'Save' : 'Add'}
         onSave={async (input, key) => {
-          await (product ? api.updateProduct(product.id, input) : api.addProduct(input, key));
+          await (product ? api.updateProduct(product.id, { ...input, version }) : api.addProduct(input, key));
           navigate('/types');
         }}
         {...(!product && { onUse: ({ id }) => navigate(`/types/${id}`), action: 'Open' })}
