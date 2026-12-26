@@ -1,0 +1,396 @@
+/*
+ * How the phone's pages use more room, up to the width where the desktop begins. Only the space decides.
+ *
+ * - A window that is nearly as wide as it is high, such as a closed folding phone: the bar has the colour of the page.
+ * - From 40rem, unless it is short: two columns on the home page.
+ * - Short, or from 56rem: the tabs stand at the side.
+ * - From 56rem: two panes. They meet in the middle of the screen, which is where a folding phone bends.
+ */
+
+:root {
+  --inset-left: env(safe-area-inset-left, 0px);
+  --inset-right: env(safe-area-inset-right, 0px);
+  --inset-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Safari fills the space next to the page with the colour of the page, and a bar in another colour would end there. */
+
+@media screen and (min-width: 380px) and (max-width: 35rem) and (min-aspect-ratio: 3/5) {
+  .tabs {
+    border-top-color: transparent;
+    background: var(--ground);
+  }
+
+  .tabs::before {
+    position: absolute;
+    inset: -1px 1rem auto;
+    height: 1px;
+    background: var(--line);
+    content: '';
+  }
+}
+
+@media screen and (width < 69rem) {
+  main {
+    padding-right: max(1rem, var(--inset-right));
+    padding-left: max(1rem, var(--inset-left));
+  }
+
+  .tabs {
+    padding-right: var(--inset-right);
+    padding-left: var(--inset-left);
+  }
+
+  .corner {
+    right: max(1rem, var(--inset-right));
+  }
+}
+
+/* Links in a text can be tapped on 44 pixels. The margin takes back what the padding adds, so nothing moves. */
+
+@media screen and (min-width: 35rem) and (width < 69rem) {
+  :is(main p, main h1, .title-line, .section-head, .history li) > a:not(.button) {
+    position: relative;
+    margin-block: -0.75rem;
+    padding-block: 0.75rem;
+  }
+
+  .path a {
+    position: relative;
+    margin-block: -0.35rem;
+    padding-block: 0.7rem;
+  }
+}
+
+/* The home page */
+
+@media screen and (min-width: 40rem) and (width < 69rem) and (height > 30rem), screen and (min-width: 56rem) and (width < 69rem) {
+  .home {
+    max-width: 56rem;
+  }
+
+  .home-parts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 1.5rem;
+    align-items: start;
+  }
+
+  .home-parts > section {
+    margin-top: 1rem;
+  }
+
+  .home .section-head {
+    align-items: center;
+  }
+
+  .home .lists small {
+    display: block;
+  }
+
+  .home .lists .icon {
+    align-self: center;
+    width: 1rem;
+    color: var(--quiet);
+  }
+}
+
+/* The tabs at the side */
+
+@media screen and (width < 69rem) and (min-width: 56rem), screen and (width < 69rem) and (min-width: 35rem) and (max-height: 30rem) {
+  :root {
+    --rail: calc(4.5rem + var(--inset-left));
+  }
+
+  #app > div {
+    padding-left: var(--rail);
+  }
+
+  main {
+    padding-bottom: calc(1.5rem + var(--inset-bottom));
+    padding-left: 1rem;
+  }
+
+  .tabs {
+    inset: 0 auto 0 0;
+    flex-direction: column;
+    justify-content: flex-start;
+    width: var(--rail);
+    padding: env(safe-area-inset-top) 0 var(--inset-bottom) var(--inset-left);
+    border-top: 0;
+    border-right: 1px solid var(--line);
+    background: var(--ground);
+  }
+
+  .tabs a {
+    flex: 0 1 5.25rem;
+    justify-content: center;
+    max-width: none;
+    padding: 0.2rem 4px 0.2rem 0;
+    border-top: 0;
+    border-left: 4px solid transparent;
+  }
+
+  .sticky {
+    bottom: 0;
+    padding-bottom: calc(0.6rem + var(--inset-bottom));
+  }
+
+  .corner {
+    bottom: calc(1rem + var(--inset-bottom));
+  }
+
+  .matches {
+    scroll-margin-bottom: 1rem;
+  }
+}
+
+/* Little height */
+
+@media screen and (width < 69rem) and (min-width: 35rem) and (max-height: 30rem) {
+  main {
+    padding-top: max(0.6rem, env(safe-area-inset-top));
+  }
+
+  h1 {
+    margin: 0.2rem 0;
+    font-size: 1.6rem;
+  }
+
+  .home {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0 1rem;
+    align-items: center;
+  }
+
+  .home > :not(h1, form) {
+    grid-column: 1 / -1;
+  }
+
+  .home .wordmark {
+    font-size: 1.4rem;
+  }
+
+  .search {
+    min-height: 3rem;
+  }
+
+  .actions {
+    margin-top: 0.75rem;
+  }
+
+  .action {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .footer {
+    margin-top: 0.5rem;
+  }
+
+  .camera video {
+    height: min(100svh - 6rem, 18rem);
+    aspect-ratio: auto;
+  }
+}
+
+/* An open camera stays on the left, and what it is for and what it found stand next to it. */
+
+@media screen and (width < 56rem) and (min-width: 35rem) and (max-height: 30rem) {
+  :is(main, .unit):has(> :is(.picker, .scan-panel) .camera) {
+    display: grid;
+    grid-template-rows: repeat(12, max-content) 1fr;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 0 1rem;
+  }
+
+  :is(main, .unit):has(> :is(.picker, .scan-panel) .camera) > * {
+    grid-column: 2;
+    justify-self: stretch;
+    min-width: 0;
+  }
+
+  .unit:has(> .scan-panel .camera) > .link {
+    justify-self: start;
+  }
+
+  :is(main, .unit) > :is(.picker, .scan-panel):has(.camera) {
+    position: sticky;
+    top: 0.6rem;
+    grid-row: 1 / 14;
+    grid-column: 1;
+    align-self: start;
+    margin-top: 0;
+  }
+}
+
+/* Two panes */
+
+@media screen and (min-width: 56rem) and (width < 69rem) {
+  .home {
+    max-width: none;
+  }
+
+  .alone-list > main {
+    max-width: none;
+  }
+
+  .alone-page > main {
+    max-width: 44rem;
+  }
+
+  .alone-page > .labels-page {
+    grid-template-columns: calc(50vw - var(--rail) - 2rem) minmax(0, 1fr);
+  }
+
+  .panes {
+    display: grid;
+    grid-template-columns: calc(50vw - var(--rail)) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .panes > * {
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .panes > main {
+    grid-column: 2;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+  }
+
+  .panes-work > main {
+    grid-column: 1;
+  }
+
+  .panes > .pane {
+    position: sticky;
+    top: 0;
+    grid-column: 1;
+    height: 100dvh;
+    margin: 0;
+    padding: max(1rem, env(safe-area-inset-top)) 1rem calc(1rem + var(--inset-bottom));
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .panes-work > .pane {
+    grid-column: 2;
+    padding-right: max(1rem, var(--inset-right));
+    border-right: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .pane-title {
+    margin: 0;
+    font-size: 1.4rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .pane-title a {
+    display: inline-block;
+    margin-block: -0.3rem;
+    padding-block: 0.6rem;
+    text-decoration: none;
+  }
+
+  .pane-tree .pane-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .panes .row[aria-current],
+  .panes .tree a[aria-current],
+  .panes .history li:has([aria-current]) {
+    background: var(--fill);
+    box-shadow: inset 4px 0 var(--label);
+  }
+
+  .pane-tree .branch a {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.75rem;
+    border-radius: 0.3rem;
+  }
+
+  .pane-tree .branch a > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pane-tree .branch .icon {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+
+  .pane-tree .branch .elevation {
+    margin: 0;
+  }
+
+  .pane-tree .branch small {
+    margin-left: auto;
+  }
+
+  .pane-tree .tree ul {
+    margin-left: 1rem;
+  }
+
+  .close {
+    z-index: 1;
+    grid-column: 2;
+    justify-self: end;
+    min-width: 2.75rem;
+    margin: 0.75rem max(0.75rem, var(--inset-right)) 0 0;
+    padding: 0;
+    background: none;
+    color: var(--quiet);
+  }
+
+  .panes:has(> .close) > main > :first-child {
+    margin-right: 3rem;
+  }
+
+  /* Lists that have the screen to themselves */
+
+  .alone-list :is(.rows, .lists) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .alone-list .home-parts .lists {
+    display: block;
+  }
+
+  .alone-list .rows > li {
+    margin-top: -1px;
+    border-top: 1px solid var(--line);
+  }
+
+  .alone-list .rows > li:nth-child(odd):not(:last-child) {
+    border-right: 1px solid var(--line);
+  }
+
+  .alone-list main > .history {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 2rem;
+  }
+
+  .alone-list .tree {
+    columns: 2;
+    column-gap: 2rem;
+  }
+}

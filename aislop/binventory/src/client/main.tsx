@@ -29,8 +29,10 @@ import { TypePage, TypesPage } from './pages/types.js';
 import { resumePrinting } from './printing/computer.js';
 import { PrintCorner } from './printing/jobs.js';
 import { useUrl } from './router.js';
-import { Desk, DeskEnd, layoutOf } from './wide/desk.js';
-import { useWide } from './wide/use-wide.js';
+import { useKeptPlace } from './wide/kept-place.js';
+import { Beside, Desk, DeskEnd, layoutOf, panesOf } from './wide/desk.js';
+import { useLayout } from './wide/use-wide.js';
+import './wide/panes.css';
 
 function Page({ url, showInside }: { url: URL; showInside: boolean }) {
   const [first = '', second = '', third = '', fourth = ''] = url.pathname.split('/').filter(Boolean);
@@ -104,17 +106,20 @@ const TABS: readonly (readonly [string, IconName, string])[] = [
 
 function App() {
   const url = useUrl();
-  const isWide = useWide();
+  const layout = useLayout();
+  const isWide = layout === 'wide';
+  const isPair = layout === 'pair';
   const view = viewOf(url);
+  useKeptPlace();
   const isShownBeside = isWide && view.name === 'place' && view.place === view.opened;
   const isCurrent = (path: string) => (path === '/' ? url.pathname === '/' : url.pathname.startsWith(path));
   return (
-    <div class={isWide ? layoutOf(view) : undefined}>
+    <div class={isWide ? layoutOf(view) : isPair ? panesOf(view) : undefined}>
       {isWide && <Desk key="desk" url={url} />}
+      {isPair && 'opened' in view && view.opened && <Beside key="beside" url={url} />}
       {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} />}
-      {isWide ? (
-        <DeskEnd key="end" url={url} />
-      ) : (
+      {(isWide || isPair) && <DeskEnd key="end" url={url} />}
+      {!isWide && (
         <nav key="tabs" class="tabs" aria-label="Main">
           {TABS.map(([path, icon, label]) => (
             <a key={path} href={path} aria-current={isCurrent(path) ? 'page' : undefined}>

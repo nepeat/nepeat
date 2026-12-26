@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { placeAddress } from '../../shared/addresses.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { describeContents, describeType } from '../format.js';
@@ -27,7 +28,7 @@ function Branch({ place, places, depth }: { place: Thing; places: Thing[]; depth
         ) : (
           <span class="fold" />
         )}
-        <a href={`/${place.code}`}>
+        <a href={placeAddress(place.code)}>
           <span class="row-title">
             <Icon name={place.type} label={describeType(place)} />
             {place.elevation && <b class="elevation">{place.elevation}</b>}

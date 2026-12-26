@@ -17,12 +17,28 @@ A recorded place means "last seen here". Counting a bin compares what is
 recorded with what is really in it. Something found there is moved there.
 Something missing becomes unverified, and lost after a second miss.
 
+## On a folding phone and other sizes
+
+Only the space decides, never the device. The widths are for the usual text size.
+
+| Window | What it looks like |
+| --- | --- |
+| Phone held upright | One page, with the tabs at the bottom |
+| 560 pixels wide and at most 480 high, such as a phone on its side | One page, with the tabs at the side. An open camera stays next to the rest |
+| 640 wide and higher than 480, such as an open folding phone held upright | One page. The home page also shows recent activity and what to count next |
+| 896 wide, such as an open folding phone on its side | The same pages, with the list or tree next to the opened thing. The two meet in the middle, where the phone bends |
+| 1104 wide | The desktop layout below |
+
+Up to 1104 pixels every size uses the same pages, so opening, closing or turning a
+phone keeps the open page with everything typed, chosen and scrolled to, and an
+open camera. `test/fold-browser.test.ts` checks that. The rules are in
+`src/client/wide/panes.css`.
+
 ## On a wide screen
 
 From 1104 pixels wide, lists stay open next to the thing you opened, and the tabs
-become a side bar. Phones and upright tablets keep the narrow layout. The address
-says which list is shown, as in `/ITM-0007?list=low`, so a link, a reload and the
-back button keep it.
+become a side bar. The address says which list is shown, as in
+`/ITM-0007?list=low`, so a link, a reload and the back button keep it.
 
 | Key | What it does |
 | --- | --- |

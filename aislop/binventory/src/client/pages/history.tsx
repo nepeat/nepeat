@@ -39,7 +39,7 @@ export function HistoryPage() {
     <main>
       <h1>History</h1>
       <Problem text={error} />
-      <History events={events} />
+      <History events={events} open={(code) => `/${code}?list=history`} />
       {more}
     </main>
   );

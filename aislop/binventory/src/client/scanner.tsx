@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from './icons.js';
 import { useCameraSwitch } from './scanning/camera-switch.js';
 import { Camera } from './scanning/camera.js';
@@ -7,6 +7,9 @@ import { useDelivery } from './scanning/delivery.js';
 import { listenForScans } from './scanning/keys.js';
 import './scanning/scanning.css';
 import { CodeEntry } from './ui.js';
+import { reveal } from './wide/kept-place.js';
+
+const SHORT = matchMedia('(max-height: 39rem)');
 
 interface ScanPanelProps {
   label: string;
@@ -24,6 +27,7 @@ interface ScanPanelProps {
 export function ScanPanel({ label, button, onCode }: ScanPanelProps) {
   const report = useDelivery(onCode);
   const [isCameraOn, setCameraOn] = useCameraSwitch();
+  const panel = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(
     () =>
@@ -34,8 +38,12 @@ export function ScanPanel({ label, button, onCode }: ScanPanelProps) {
     [report],
   );
 
+  useEffect(() => {
+    if (isCameraOn && SHORT.matches) reveal(panel.current!);
+  }, [isCameraOn]);
+
   return (
-    <div class="scan-panel">
+    <div class="scan-panel" ref={panel}>
       {isCameraOn ? (
         <Camera report={report} onClose={() => setCameraOn(false)} />
       ) : (

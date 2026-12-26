@@ -1,4 +1,4 @@
-/* Everything here is for wide screens. Phones, upright tablets and paper use only styles.css. */
+/* Everything here is for wide screens, except the labels page. What the layouts between a phone and this one use is in panes.css. */
 
 @media print {
   .side,
@@ -791,9 +791,11 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
+}
 
-  /* Labels: settings on the left, the labels on the right */
+/* Labels: settings on the left, the labels on the right. Also next to the tabs of a phone that is open on its side. */
 
+@media screen and (min-width: 56rem) {
   .labels-page {
     display: grid;
     grid-template-rows: max-content 1fr;
@@ -802,7 +804,8 @@
     gap: 0 2rem;
   }
 
-  .desk-page > .labels-page {
+  .desk-page > .labels-page,
+  .alone-page > .labels-page {
     max-width: none;
   }
 

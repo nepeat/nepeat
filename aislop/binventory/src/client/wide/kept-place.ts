@@ -1,0 +1,81 @@
+import { useEffect } from 'preact/hooks';
+
+const pageOf = () => document.querySelector('main');
+/** The desktop scrolls the page itself, the other layouts scroll the window. */
+const scrollerOf = (page: Element) => (/auto|scroll/.test(getComputedStyle(page).overflowY) ? page : document.scrollingElement!);
+
+/** Scrolls to this part if it is cut off, or behind the tabs or the buttons that stay at the bottom. */
+export function reveal(part: Element) {
+  const { top, bottom } = part.getBoundingClientRect();
+  const tabs = document.querySelector('.tabs')?.getBoundingClientRect();
+  const buttons = document.querySelector('main .sticky')?.getBoundingClientRect();
+  const floor = Math.min(innerHeight, tabs && tabs.width > tabs.height ? tabs.top : Infinity, buttons?.top ?? Infinity);
+  if (top < 0 || bottom > floor) part.scrollIntoView({ block: 'center' });
+}
+
+/** The first thing that begins on the screen. Looks inside what begins above it. */
+function topmost(inside: Element): Element | undefined {
+  for (const each of inside.children) {
+    const { top, bottom, height } = each.getBoundingClientRect();
+    if (height === 0 || bottom <= 0) continue;
+    const found = top >= 0 ? each : topmost(each);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * Keeps the same thing at the top when the width changes, as when a phone is opened, closed or turned. Every
+ * line above it gets another height then, so the same scroll position would show something else.
+ */
+export function useKeptPlace() {
+  useEffect(() => {
+    let width = innerWidth;
+    let kept: { element: Element; top: number } | undefined;
+    let isDue = false;
+    let restoredTo: number | undefined;
+
+    const note = () => {
+      if (isDue) return;
+      isDue = true;
+      requestAnimationFrame(() => {
+        isDue = false;
+        const page = pageOf();
+        if (!page || innerWidth !== width) return;
+        const { scrollTop } = scrollerOf(page);
+        // Only a person who scrolls chooses another place. Otherwise it would move a little with every fold.
+        if (scrollTop === restoredTo) return;
+        restoredTo = undefined;
+        const element = scrollTop > 0 ? topmost(page) : undefined;
+        kept = element && { element, top: element.getBoundingClientRect().top };
+      });
+    };
+    const restore = () => {
+      const page = pageOf();
+      if (!page) return;
+      if (kept?.element.isConnected) {
+        scrollerOf(page).scrollTop += kept.element.getBoundingClientRect().top - Math.min(kept.top, innerHeight / 2);
+      }
+      const inUse = page.querySelector('.scan-panel:has(.camera)') ?? document.activeElement;
+      if (inUse && inUse !== page && page.contains(inUse) && !inUse.closest('.sticky')) reveal(inUse);
+      restoredTo = scrollerOf(page).scrollTop;
+    };
+    const resize = () => {
+      if (innerWidth === width) return;
+      // The layout for the new width is drawn between the first frame and the second.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          restore();
+          width = innerWidth;
+        }),
+      );
+    };
+
+    document.addEventListener('scroll', note, { capture: true, passive: true });
+    addEventListener('resize', resize);
+    return () => {
+      document.removeEventListener('scroll', note, { capture: true });
+      removeEventListener('resize', resize);
+    };
+  }, []);
+}

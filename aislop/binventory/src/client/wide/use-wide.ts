@@ -1,21 +1,33 @@
 import { useEffect, useState } from 'preact/hooks';
 
+/** One page with tabs, the same page with a list next to it, or the desktop with its own lists. */
+export type Layout = 'phone' | 'pair' | 'wide';
+
+const PAIR = matchMedia('screen and (min-width: 56rem)');
 const WIDE = matchMedia('screen and (min-width: 69rem)');
+/** On a short screen the tabs, and at times the phone's own controls, take a part of the width. */
+const ROOMY = matchMedia('screen and (min-width: 40rem) and (height > 30rem), screen and (min-width: 56rem)');
 const PRINT = matchMedia('print');
 
-export function useWide(): boolean {
-  const [wide, setWide] = useState(WIDE.matches);
+function useScreen<T>(look: () => T): T {
+  const [seen, setSeen] = useState(look);
   useEffect(() => {
     const update = () => {
-      if (!PRINT.matches) setWide(WIDE.matches);
+      if (!PRINT.matches) setSeen(look);
     };
     update();
-    WIDE.addEventListener('change', update);
-    PRINT.addEventListener('change', update);
+    const all = [PAIR, WIDE, ROOMY, PRINT];
+    for (const each of all) each.addEventListener('change', update);
     return () => {
-      WIDE.removeEventListener('change', update);
-      PRINT.removeEventListener('change', update);
+      for (const each of all) each.removeEventListener('change', update);
     };
   }, []);
-  return wide;
+  return seen;
 }
+
+const layout = (): Layout => (WIDE.matches ? 'wide' : PAIR.matches ? 'pair' : 'phone');
+
+export const useLayout = () => useScreen(layout);
+export const useWide = () => useLayout() === 'wide';
+/** True when two columns fit on one page. */
+export const useRoomy = () => useScreen(() => ROOMY.matches);
