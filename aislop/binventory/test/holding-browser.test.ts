@@ -85,6 +85,16 @@ describe.each([
     await main().getByText('Something is inside, so this stays on. Move everything out to turn it off.').waitFor();
   });
 
+  it('stays allowed when a form is saved that was opened before that', async () => {
+    await open(`/${server.code}/edit`);
+    await main().getByLabel('Name', { exact: true }).fill('Old server');
+    await app.running.send('PATCH', `/api/things/${server.code}`, { holdsThings: true });
+    await app.running.move(card.code, server.code);
+    await button('Save').click();
+    await main().getByRole('heading', { name: 'Old server' }).waitFor();
+    expect(await app.running.thing(server.code)).toMatchObject({ name: 'Old server', holdsThings: true, contentCount: 1 });
+  });
+
   it('is allowed on the spot while moving, and the move goes on', async () => {
     await open(`/move?from=${card.code}`);
     await enter('Code or name of the new place', server.code);
