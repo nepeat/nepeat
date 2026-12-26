@@ -522,18 +522,6 @@ ol.path {
   text-decoration: none;
 }
 
-.footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 1.5rem;
-  margin-top: 1.5rem;
-}
-
-.footer a {
-  padding: 0.7rem 0;
-}
-
 .section-head {
   display: flex;
   align-items: baseline;
@@ -1359,7 +1347,8 @@ summary {
   background: var(--surface);
 }
 
-.tabs a {
+.tabs > a,
+.more > button {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1372,9 +1361,80 @@ summary {
   text-decoration: none;
 }
 
-.tabs a[aria-current] {
+.more {
+  position: relative;
+  flex: 1;
+  max-width: 8rem;
+}
+
+.more > button {
+  gap: 0;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+}
+
+.tabs > a[aria-current],
+.more > button[aria-current] {
   border-color: var(--label);
+}
+
+.tabs > a[aria-current],
+.more > button:is([aria-current], [aria-expanded='true']) {
   color: var(--ink);
+}
+
+/* Every page without a tab, next to the button that opens it. A tap outside only closes it. */
+
+.tabs:has(.more-pages) {
+  z-index: 4;
+}
+
+.more-outside {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+}
+
+.more-pages {
+  position: absolute;
+  right: 0.5rem;
+  bottom: calc(100% + 0.5rem);
+  display: grid;
+  max-height: calc(100dvh - 6rem - env(safe-area-inset-bottom));
+  padding: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.35);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.more-pages a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.25rem 0 0.9rem;
+  border-radius: 0.35rem;
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.more-pages a[aria-current] {
+  background: var(--fill);
+  box-shadow: inset 4px 0 var(--label);
+}
+
+.more-pages a:focus-visible {
+  outline-offset: -3px;
 }
 
 .labels {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { isProductCode } from '../shared/label-rules.js';
 import {
   MAX_PHOTOS,
@@ -18,6 +18,7 @@ import { useAction, useLoad } from './hooks.js';
 import { needsReload } from './parts.js';
 import { redrawPhoto } from './photos.js';
 import { Notice, Problem, Questions, ThingRow, type Decision } from './ui.js';
+import { Kept, useKept } from './unfinished.js';
 
 export type ConfirmField = LabelField | ExtraField | 'barcode' | 'product';
 
@@ -134,17 +135,20 @@ interface LabelPhotosOptions {
 export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosOptions) {
   const { data: service } = useLoad(api.photoService, []);
   const { busy, error, run } = useAction();
-  const [photos, setPhotos] = useState<TakenPhoto[]>([]);
-  const [codes, setCodes] = useState<LabelCode[]>([]);
-  const [reading, setReading] = useState<LabelReading>();
-  const [added, setAdded] = useState<Proposal[]>([]);
-  const [decisions, setDecisions] = useState<Record<string, Decision>>({});
+  const [photos, setPhotos] = useKept<TakenPhoto[]>('photos', []);
+  const [codes, setCodes] = useKept<LabelCode[]>('codes', []);
+  const [reading, setReading] = useKept<LabelReading | undefined>('reading', undefined);
+  const [added, setAdded] = useKept<Proposal[]>('added', []);
+  const [decisions, setDecisions] = useKept<Record<string, Decision>>('decisions', {});
   const [stage, setStage] = useState('');
-  const [usedClaude, setUsedClaude] = useState(false);
+  const [usedClaude, setUsedClaude] = useKept('usedClaude', false);
+  const isKept = useContext(Kept) !== null;
 
   const previews = useRef<string[]>([]);
   previews.current = photos.map(({ preview }) => preview);
-  useEffect(() => () => previews.current.forEach((preview) => URL.revokeObjectURL(preview)), []);
+  useEffect(() => () => {
+    if (!isKept) previews.current.forEach((preview) => URL.revokeObjectURL(preview));
+  }, []);
 
   const update = ({ preview }: TakenPhoto, change: Partial<TakenPhoto>) =>
     setPhotos((before) => before.map((each) => (each.preview === preview ? { ...each, ...change } : each)));

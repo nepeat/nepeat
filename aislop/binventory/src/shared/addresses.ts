@@ -57,6 +57,13 @@ export function viewOf(url: URL): View {
   return { name: 'page' };
 }
 
+/** The place that is open, or that the open thing was found in. Something new starts there. */
+export function placeAt(url: URL): string | null {
+  const view = viewOf(url);
+  if ('opened' in view && view.opened && isPlaceCode(view.opened)) return view.opened;
+  return view.name === 'place' || view.name === 'work' ? view.place : null;
+}
+
 /** True when a wide screen shows only lists for this address, and no page of its own. */
 export const isListOnly = (view: View) => view.name === 'home' || ('opened' in view && view.opened === null);
 

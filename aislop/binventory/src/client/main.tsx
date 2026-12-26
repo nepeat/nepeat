@@ -6,7 +6,6 @@ import { render } from 'preact';
 import { isListOnly, longAddress, viewOf } from '../shared/addresses.js';
 import { normalizeCode } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
-import { Icon, type IconName } from './icons.js';
 import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
 import { EditPage, NewPage } from './pages/edit.js';
@@ -30,6 +29,7 @@ import { resumePrinting } from './printing/computer.js';
 import { PrintCorner } from './printing/jobs.js';
 import { watchReturns } from './returns.js';
 import { useUrl } from './router.js';
+import { Tabs } from './tabs.js';
 import { useKeptPlace } from './wide/kept-place.js';
 import { Beside, Desk, DeskEnd, layoutOf, panesOf } from './wide/desk.js';
 import { useLayout } from './wide/use-wide.js';
@@ -97,14 +97,6 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
   );
 }
 
-const TABS: readonly (readonly [string, IconName, string])[] = [
-  ['/', 'find', 'Find'],
-  ['/places', 'places', 'Places'],
-  ['/scan', 'scan', 'Scan'],
-  ['/move', 'move', 'Move'],
-  ['/count', 'count', 'Count'],
-];
-
 function App() {
   const url = useUrl();
   const layout = useLayout();
@@ -113,23 +105,13 @@ function App() {
   const view = viewOf(url);
   useKeptPlace();
   const isShownBeside = isWide && view.name === 'place' && view.place === view.opened;
-  const isCurrent = (path: string) => (path === '/' ? url.pathname === '/' : url.pathname.startsWith(path));
   return (
     <div class={isWide ? layoutOf(view) : isPair ? panesOf(view) : undefined}>
       {isWide && <Desk key="desk" url={url} />}
       {isPair && 'opened' in view && view.opened && <Beside key="beside" url={url} />}
       {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} />}
       {(isWide || isPair) && <DeskEnd key="end" url={url} />}
-      {!isWide && (
-        <nav key="tabs" class="tabs" aria-label="Main">
-          {TABS.map(([path, icon, label]) => (
-            <a key={path} href={path} aria-current={isCurrent(path) ? 'page' : undefined}>
-              <Icon name={icon} />
-              {label}
-            </a>
-          ))}
-        </nav>
-      )}
+      {!isWide && <Tabs key="tabs" url={url} />}
       <PrintCorner key="corner" path={url.pathname} />
     </div>
   );

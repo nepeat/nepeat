@@ -174,6 +174,19 @@ it('asks for a reload when the barcode reader is gone, and keeps what is typed',
   expect(await page.getByLabel('Name', { exact: true }).inputValue()).toBe('');
 });
 
+it('keeps a form that was left half-filled when another page asks for a reload', async () => {
+  app.update(after);
+  await go(`/new?in=${shelf.code}`);
+  await page.getByLabel('Name', { exact: true }).fill('My tester');
+  await page.locator('.tabs').getByRole('link', { name: 'Scan', exact: true }).click();
+  await button('Open camera').click();
+  await page.locator('.camera-problem').getByText(OUTDATED, { exact: true }).waitFor();
+  await reload();
+  await page.locator('.tabs').getByRole('link', { name: 'Add', exact: true }).click();
+  await page.getByText('You filled this in before').waitFor();
+  expect(await page.getByLabel('Name', { exact: true }).inputValue()).toBe('My tester');
+});
+
 it.each(['worker', 'zxing_reader'])('asks for a reload when the camera cannot load its %s', async (part) => {
   await page.route(`**/assets/${part}-*`, (route) => route.fulfill({ status: 404 }));
   app.update(after);

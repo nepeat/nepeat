@@ -29,6 +29,12 @@ Only the space decides, never the device. The widths are for the usual text size
 | 896 wide, such as an open folding phone on its side | The same pages, with the list or tree next to the opened thing. The two meet in the middle, where the phone bends |
 | 1104 wide | The desktop layout below |
 
+The last tab, **More**, opens a menu with every page that has no tab of its own.
+**Count** is a tab where seven fit, and in the menu elsewhere. **Add** starts in the
+place that is open. A form for something new that was left without saving is still
+filled in on the next visit, until the page is loaded again. The app's own **Reload**
+button keeps what is typed in it, but not its photos.
+
 Up to 1104 pixels every size uses the same pages, so opening, closing or turning a
 phone keeps the open page with everything typed, chosen and scrolled to, and an
 open camera. `test/fold-browser.test.ts` checks that. The rules are in
