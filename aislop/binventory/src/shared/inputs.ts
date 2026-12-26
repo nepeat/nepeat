@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_CURRENCY, isCurrency } from './money.js';
 import { GONE_STATES, LEVELS, THING_TYPES } from './types.js';
 
 const name = z.string().trim().min(1, 'Name is required').max(200);
@@ -8,6 +9,8 @@ const code = z.string().regex(/^(BIN|ITM)-\d+$/);
 const cents = z.number().int().min(0).max(1_000_000_000);
 const quantity = z.number().int().min(0).max(1_000_000);
 const date = z.iso.date();
+const currency = z.string().trim().toUpperCase().refine(isCurrency, 'That currency is not known');
+export { code as codeInput, currency as currencyInput, name as nameInput, quantity as quantityInput };
 
 const line = short.transform((text) => text.replace(/\s+/g, ' '));
 const numbers = z
@@ -41,6 +44,7 @@ export const thingPatch = z
     barcode: short,
     purchaseDate: date.nullable(),
     priceCents: cents.nullable(),
+    currency,
     seller: short,
     quantity: quantity.nullable(),
     level: z.enum(LEVELS).nullable(),
@@ -58,6 +62,7 @@ export const restockInput = z.union([z.object({ add: quantity.min(1) }), z.objec
 export const liquidateInput = z.object({
   state: z.enum(['for_sale', ...GONE_STATES, 'stored']),
   priceCents: cents.nullable().default(null),
+  currency: currency.default(DEFAULT_CURRENCY),
   on: date.nullable().default(null),
 });
 export const countInput = z.object({

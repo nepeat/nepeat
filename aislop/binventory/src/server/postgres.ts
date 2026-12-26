@@ -14,8 +14,12 @@ function unavailable(error: unknown): DatabaseUnavailable {
   return new DatabaseUnavailable(`The database cannot be used: ${message || code}`, { cause: error });
 }
 
-const explain = (error: unknown) =>
-  error instanceof pg.DatabaseError && !OUT_OF_REACH.test(error.code ?? '') ? error : unavailable(error);
+function explain(error: unknown): unknown {
+  if (!(error instanceof pg.DatabaseError) || OUT_OF_REACH.test(error.code ?? '')) return unavailable(error);
+  // It quotes the whole row, which can hold an address, and errors are logged.
+  delete error.detail;
+  return error;
+}
 
 function numberParameters(sql: string): string {
   let last = 0;

@@ -1,3 +1,5 @@
+import type { ThingOrder } from './orders.js';
+
 export const PLACE_TYPES = ['location', 'bin'] as const;
 export const ITEM_TYPES = ['asset', 'consumable'] as const;
 export const THING_TYPES = [...PLACE_TYPES, ...ITEM_TYPES] as const;
@@ -71,11 +73,14 @@ export interface Thing extends PathNode {
   assetTag: string;
   barcode: string;
   purchaseDate: string | null;
+  /** In the smallest unit of the currency, such as cents. */
   priceCents: number | null;
+  currency: string;
   seller: string;
   quantity: number | null;
   level: Level | null;
   soldPriceCents: number | null;
+  soldCurrency: string;
   disposedOn: string | null;
   createdAt: number;
 }
@@ -95,6 +100,8 @@ export interface EventDetail {
   level?: Level;
   state?: State;
   priceCents?: number;
+  /** Missing on events from before there was a choice, which are all in US dollars. */
+  currency?: string;
   sighting?: Sighting;
   confirmed?: number;
   found?: number;
@@ -142,6 +149,7 @@ export interface ThingDetail {
   contents: Thing[];
   files: FileInfo[];
   history: HistoryEvent[];
+  orders: ThingOrder[];
 }
 
 export interface CountResult {

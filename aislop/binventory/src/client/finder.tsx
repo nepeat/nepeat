@@ -68,7 +68,7 @@ function isWithin(place: Thing, text: string): boolean {
   return text.toLowerCase().split(/\s+/).every((word) => all.includes(word));
 }
 
-const isTouch = () => matchMedia('(pointer: coarse)').matches;
+export const isTouch = () => matchMedia('(pointer: coarse)').matches;
 
 export interface Addition {
   label: string;

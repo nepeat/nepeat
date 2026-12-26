@@ -9,7 +9,7 @@ import { createSocketServer } from '../src/server/print-routes.js';
 import { createScriptRunner } from '../src/server/script-runner.js';
 import { readDatabaseSettings, type Provider } from '../src/server/settings.js';
 import { createFirstUser } from '../src/server/users.js';
-import { createTestClaude, EMPTY_ANSWER, reply, TEST_KEY } from './claude.js';
+import { createTestClaude, EMPTY_ANSWER, EMPTY_RECEIPT, isAboutReceipt, reply, TEST_KEY } from './claude.js';
 import { createTestIdp, DEMO_ACCOUNTS } from './idp.js';
 import { seed } from './seed.js';
 
@@ -36,8 +36,27 @@ const idp = await createTestIdp({
   redirectUri: publicUrl + provider.callback,
   accounts: DEMO_ACCOUNTS,
 });
-const testClaude = createTestClaude(async () => {
+const testClaude = createTestClaude(async (request) => {
   await new Promise((resolve) => setTimeout(resolve, 1500));
+  if (isAboutReceipt(request)) {
+    return reply({
+      ...EMPTY_RECEIPT,
+      seller: 'example-surplus',
+      orderNumber: '00-24680-13579',
+      purchaseDate: '2025-06-02',
+      paymentDate: '2025-06-03',
+      shippingAddress: 'Sam Sample\n1 Invented Street\nSampletown',
+      currency: 'EUR',
+      lines: [
+        { description: 'Example NC-2 network card 0ABCDE', numbers: ['0ABCDE'], quantity: 4, unitPrice: null, lineTotal: 320 },
+        { description: 'Mounting screws, bag of 50', numbers: [], quantity: 2, unitPrice: 3.5, lineTotal: 7 },
+      ],
+      tax: 32.7,
+      shipping: 15,
+      fees: [{ name: 'Handling', amount: 4.5 }, { name: 'Coupon', amount: -10 }],
+      total: 369.2,
+    });
+  }
   return reply({
     ...EMPTY_ANSWER,
     name: 'Cordless drill',
@@ -52,6 +71,7 @@ const testClaude = createTestClaude(async () => {
 const claude = openClaude({
   baseUrl: `${publicUrl}/test-claude`,
   model: 'claude-haiku-5-5',
+  receiptModel: 'claude-sonnet-5-6',
   signIn: { apiKey: TEST_KEY },
 });
 const app = createApp({

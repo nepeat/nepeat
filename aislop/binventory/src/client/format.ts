@@ -1,10 +1,9 @@
+import { DEFAULT_CURRENCY, formatMoney, parseMoney } from '../shared/money.js';
 import type { HistoryEvent, State, Thing } from '../shared/types.js';
 
-const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 const calendar = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
 
-export const formatPrice = (cents: number) => money.format(cents / 100);
 export const formatDate = (date: string) => calendar.format(new Date(`${date}T00:00`));
 
 const UNITS = [
@@ -26,9 +25,9 @@ export function today(): string {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
-export function parsePrice(text: string): number | null {
-  const value = Number(text.replace(/[$,\s]/g, ''));
-  return text.trim() && Number.isFinite(value) && value >= 0 ? Math.round(value * 100) : null;
+export function parsePrice(text: string, currency: string): number | null {
+  const price = parseMoney(text, currency);
+  return price !== null && price >= 0 ? price : null;
 }
 
 export const STATE_NAMES: Record<State, string> = {
@@ -94,7 +93,7 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
     case 'liquidated':
       if (detail.state === 'stored') return 'Kept after all';
       if (detail.state === 'for_sale') return 'Put up for sale';
-      if (detail.priceCents !== undefined) return `Sold for ${formatPrice(detail.priceCents)}`;
+      if (detail.priceCents !== undefined) return `Sold for ${formatMoney(detail.priceCents, detail.currency ?? DEFAULT_CURRENCY)}`;
       return STATE_NAMES[detail.state ?? 'sold'];
     case 'removed':
       return 'Deleted';

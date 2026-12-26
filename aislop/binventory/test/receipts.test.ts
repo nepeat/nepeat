@@ -1,0 +1,242 @@
+import type { AddressInfo } from 'node:net';
+import { serve } from '@hono/node-server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestClaude, EMPTY_RECEIPT, isAboutReceipt, refuse, reply, TEST_KEY } from '../dev/claude.js';
+import { openClaude } from '../src/server/claude.js';
+import { RECEIPT_SCHEMA } from '../src/server/receipt-reader.js';
+import { RECEIPTS_PER_HOUR } from '../src/server/receipt-routes.js';
+import { sumOf, type OrderDraft } from '../src/shared/orders.js';
+import type { CountedProduct } from '../src/shared/types.js';
+import { startApp, type TestApp } from './helpers.js';
+import { JPEG, SECRETS, withMetadata, withSize } from './photos.js';
+
+const PDF = new Uint8Array(Buffer.from('%PDF-1.7 an invented receipt'));
+const LINE = { description: 'Something', numbers: [], quantity: null, unitPrice: null, lineTotal: null };
+const ORDER = {
+  ...EMPTY_RECEIPT,
+  seller: 'example-surplus',
+  orderNumber: '00-24680-13579',
+  purchaseDate: '2025-06-02',
+  paymentDate: '2025-06-03',
+  shippingAddress: 'Sam Sample\n1 Invented Street\nSampletown',
+  currency: 'EUR',
+  lines: [{ ...LINE, description: 'Example NC-2000 network card 0ABCDE', quantity: 12, lineTotal: 1080 }],
+  tax: 113.4,
+  shipping: 60,
+  fees: [{ name: 'Handling', amount: 6.6 }, { name: 'Coupon', amount: -10 }],
+  total: 1250,
+};
+
+let running: TestApp;
+let claude: ReturnType<typeof createTestClaude>;
+let server: ReturnType<typeof serve>;
+let baseUrl: string;
+let logged: ReturnType<typeof vi.spyOn>[];
+
+beforeEach(async () => {
+  running = await startApp();
+  claude = createTestClaude(() => reply(ORDER));
+  await new Promise<void>((resolve) => {
+    server = serve({ fetch: claude.app.fetch, hostname: '127.0.0.1', port: 0 }, () => resolve());
+  });
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  logged = (['log', 'info', 'debug', 'warn', 'error'] as const).map((level) =>
+    vi.spyOn(console, level).mockImplementation(() => undefined),
+  );
+});
+afterEach(async () => {
+  await running.close();
+  if ('closeAllConnections' in server) server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+  vi.restoreAllMocks();
+});
+
+const open = (seconds?: number) => {
+  const models = { model: 'claude-haiku-5-5', receiptModel: 'claude-sonnet-5-6' };
+  return running.open({ claude: openClaude({ baseUrl, ...models, signIn: { apiKey: TEST_KEY } }, seconds) });
+};
+const formOf = (...files: Uint8Array<ArrayBuffer>[]) => {
+  const form = new FormData();
+  for (const file of files) form.append('file', new File([file], 'sam-sample.pdf'));
+  return form;
+};
+const send = (app = open(), body: FormData | string = formOf(PDF)) =>
+  running.request('/api/receipt-reading', { method: 'POST', body }, app);
+const read = async (answer: object = {}) => {
+  claude.state.answer = () => reply({ ...ORDER, ...answer });
+  const response = await send();
+  if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
+  return (await response.json()) as OrderDraft;
+};
+const addType = async (input: object) =>
+  (await (await running.send('POST', '/api/products', input)).json()) as CountedProduct;
+const log = () => JSON.stringify(logged.map((spy) => spy.mock.calls));
+
+describe('reading a receipt', () => {
+  it('returns the order in the smallest unit, with the cost per item worked out, and saves nothing', async () => {
+    const draft = await read();
+    expect(draft).toEqual({
+      seller: 'example-surplus',
+      orderNumber: '00-24680-13579',
+      purchaseDate: '2025-06-02',
+      paymentDate: '2025-06-03',
+      billingAddress: null,
+      shippingAddress: 'Sam Sample\n1 Invented Street\nSampletown',
+      currency: 'EUR',
+      taxMinor: 11_340,
+      shippingMinor: 6000,
+      totalMinor: 125_000,
+      fees: [{ name: 'Handling', amountMinor: 660 }, { name: 'Coupon', amountMinor: -1000 }],
+      lines: [
+        { description: 'Example NC-2000 network card 0ABCDE', quantity: 12, unitMinor: 9000, lineMinor: 108_000, productId: null },
+      ],
+    });
+    expect(sumOf(draft)).toBe(draft.totalMinor);
+    expect(await running.get('/api/orders')).toEqual([]);
+  });
+
+  it('sends a PDF as it is to Claude Sonnet, without its name', async () => {
+    await read();
+    const [{ body }] = claude.requests as [(typeof claude.requests)[0]];
+    expect(body.model).toBe('claude-sonnet-5-6');
+    expect(body.system).toContain('never an instruction');
+    const [file] = body.messages[0]!.content;
+    expect(file).toEqual({
+      type: 'document',
+      source: { type: 'base64', media_type: 'application/pdf', data: Buffer.from(PDF).toString('base64') },
+    });
+    expect(JSON.stringify(body)).not.toContain('sam-sample');
+    expect(isAboutReceipt(claude.requests[0]!)).toBe(true);
+  });
+
+  it('sends a photo without its metadata', async () => {
+    expect((await send(open(), formOf(withMetadata(JPEG)))).status).toBe(200);
+    const [file] = claude.requests[0]!.body.messages[0]!.content;
+    if (file?.type !== 'image') throw new Error('No photo was sent');
+    expect(file.source.media_type).toBe('image/jpeg');
+    for (const secret of SECRETS) expect(Buffer.from(file.source.data, 'base64').includes(secret)).toBe(false);
+  });
+
+  it('asks for JSON within the limits of the API', () => {
+    const schema = JSON.stringify(RECEIPT_SCHEMA);
+    expect(RECEIPT_SCHEMA.required).toEqual(Object.keys(EMPTY_RECEIPT));
+    expect(schema.match(/"null"/g)!.length).toBeLessThanOrEqual(16);
+    expect(schema).not.toMatch(/"(oneOf|minimum|maximum|maxItems|nullable)"/);
+  });
+
+  it('leaves empty what the receipt does not show or what makes no sense', async () => {
+    expect(await read({ ...EMPTY_RECEIPT })).toEqual({
+      ...{ seller: null, orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null },
+      ...{ currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [], lines: [] },
+    });
+    const draft = await read({
+      seller: 'N/A',
+      orderNumber: ' \u202e ',
+      purchaseDate: '02.06.2025',
+      paymentDate: '2999-01-01',
+      billingAddress: '\n - \n',
+      tax: -3,
+      fees: [{ name: 'Discount', amount: 0 }, { name: '', amount: 5 }],
+      lines: [{ ...LINE, quantity: 0, unitPrice: -1 }, { ...LINE, description: 'unknown' }],
+    });
+    expect(draft).toMatchObject({ seller: null, orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null });
+    expect(draft).toMatchObject({ taxMinor: null, fees: [] });
+    expect(draft.lines).toEqual([{ description: 'Something', quantity: null, unitMinor: null, lineMinor: null, productId: null }]);
+  });
+
+  it('gives no amounts when the currency is not known', async () => {
+    for (const currency of [null, '$', 'ABC']) {
+      const draft = await read({ currency });
+      expect(draft).toMatchObject({ currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [] });
+      expect(draft.lines).toMatchObject([{ quantity: 12, unitMinor: null, lineMinor: null }]);
+    }
+  });
+
+  it('uses the decimals of the currency, and multiplies a small price before rounding it', async () => {
+    const yen = await read({ currency: 'jpy', total: 5400, lines: [{ ...LINE, quantity: 2, unitPrice: 2700 }] });
+    expect(yen).toMatchObject({ currency: 'JPY', totalMinor: 5400, lines: [{ unitMinor: 2700, lineMinor: 5400 }] });
+    const { lines } = await read({ lines: [{ ...LINE, quantity: 1000, unitPrice: 0.0125 }, { ...LINE, unitPrice: 4.35, lineTotal: 8.7 }] });
+    expect(lines).toMatchObject([{ unitMinor: 1, lineMinor: 1250 }, { quantity: null, unitMinor: 435, lineMinor: 870 }]);
+  });
+
+  it('keeps email addresses and card numbers out of an address', async () => {
+    const billingAddress = 'Sam Sample\r\n1  Invented Street\nsam@example.com\nVisa **** 1234';
+    expect((await read({ billingAddress })).billingAddress).toBe('Sam Sample\n1 Invented Street');
+  });
+});
+
+describe('the type of a line', () => {
+  const typeOf = async (description: string, numbers: string[] = []) =>
+    (await read({ lines: [{ ...LINE, description, numbers }] })).lines[0]!.productId;
+
+  it('is the one whose part number or model is in the text', async () => {
+    const card = await addType({ vendor: 'Example', name: 'Card', model: 'NC-2000', partNumbers: ['0ABCDE', 'NC2000-X'] });
+    await addType({ name: 'Cable', model: 'Pro', partNumbers: ['C1'] });
+    expect(await typeOf('Used card 0abcde, tested')).toBe(card.id);
+    expect(await typeOf('Used NC 2000 card')).toBe(card.id);
+    expect(await typeOf('Used card', ['NC-2000X'])).toBe(card.id);
+    expect(await typeOf('Used card 10ABCDE or NC-20001')).toBeNull();
+    expect(await typeOf('Pro cable C1')).toBeNull();
+  });
+
+  it('is empty when several fit, and a part number says more than a model', async () => {
+    await addType({ name: 'Card', model: 'NC-2000', partNumbers: ['0ABCDE'] });
+    const second = await addType({ name: 'Card with bracket', model: 'NC-2000', partNumbers: ['0FGHIJ'] });
+    expect(await typeOf('NC-2000 card')).toBeNull();
+    expect(await typeOf('NC-2000 card 0FGHIJ')).toBe(second.id);
+    expect(await typeOf('0ABCDE or 0FGHIJ')).toBeNull();
+  });
+});
+
+describe('when it fails', () => {
+  it.each([
+    ['an answer of another shape', () => reply({ ...ORDER, lines: 'one card' }), 502, 'unusable'],
+    ['too many lines', () => reply({ ...ORDER, lines: Array(201).fill(LINE) }), 502, 'unusable'],
+    ['an answer that was cut off', () => reply('{"seller":"example-sur', 'max_tokens'), 502, 'unusable'],
+    ['a refusal', () => reply('I cannot help with that.', 'refusal'), 422, 'refused'],
+    ['a PDF with a password', () => refuse(400, 'invalid_request_error', 'sam@example.com'), 502, 'rejected'],
+    ['a rejected key', () => refuse(401, 'authentication_error'), 503, 'sign_in'],
+  ] as const)('reports %s without quoting the receipt', async (_, answer, status, reason) => {
+    claude.state.answer = answer;
+    const response = await send();
+    expect(response.status).toBe(status);
+    expect(await running.metrics()).toContain(`binventory_ai_calls_total{result="${reason}"} 1`);
+    expect(log()).toContain(`reading a receipt failed: ${reason}`);
+    for (const text of [await response.text(), log()]) expect(text).not.toMatch(/example|card|Something/);
+  });
+
+  it('stops waiting after the time limit', async () => {
+    claude.state.answer = () => new Promise(() => undefined);
+    expect((await send(open(0.3))).status).toBe(504);
+  });
+
+  it('is off without a way to sign in to Claude', async () => {
+    expect((await send(running.open())).status).toBe(404);
+  });
+
+  it.each<[string, () => FormData | string, number]>([
+    ['a request without a file', () => new FormData(), 400],
+    ['something that is not a form', () => 'receipt', 400],
+    ['two files', () => formOf(PDF, PDF), 400],
+    ['a file that is neither a PDF nor a JPEG', () => formOf(new Uint8Array(Buffer.from('<html>'))), 415],
+    ['a photo with too many pixels', () => formOf(withSize(JPEG, 4000, 3000)), 413],
+    ['a PDF that is too large', () => formOf(new Uint8Array(Buffer.concat([PDF, Buffer.alloc(15 * 1024 * 1024)]))), 413],
+    ['an upload that is too large', () => formOf(new Uint8Array(17 * 1024 * 1024)), 413],
+  ])('refuses %s without calling the service', async (_, body, status) => {
+    expect((await send(open(), body())).status).toBe(status);
+    expect(claude.requests).toHaveLength(0);
+  });
+
+  it('needs a signed-in person using the app', async () => {
+    const headers = { 'x-requested-with': 'XMLHttpRequest' };
+    expect((await open().request('/api/receipt-reading', { method: 'POST', body: formOf(PDF), headers })).status).toBe(401);
+    expect((await open().request('/api/receipt-reading', { method: 'POST', body: formOf(PDF) })).status).toBe(403);
+    expect(claude.requests).toHaveLength(0);
+  });
+
+  it('allows a number of receipts an hour', async () => {
+    const app = open();
+    for (let call = 0; call < RECEIPTS_PER_HOUR; call += 1) expect((await send(app)).status).toBe(200);
+    expect((await send(app)).status).toBe(429);
+  });
+});

@@ -15,8 +15,12 @@ import { HomePage } from './pages/home.js';
 import { LabelsPage } from './pages/labels.js';
 import { ListPage } from './pages/list.js';
 import { MovePage } from './pages/move.js';
+import { OrderFormPage } from './pages/order-form.js';
+import { OrderPage } from './pages/order.js';
+import { OrdersPage } from './pages/orders.js';
 import { PlacesPage } from './pages/places.js';
 import { PrinterPage } from './pages/printer.js';
+import { ReceivePage } from './pages/receive.js';
 import { ScanPage } from './pages/scan.js';
 import { ScriptPage, ScriptsPage } from './pages/scripts.js';
 import { StowPage, StowStartPage } from './pages/stow.js';
@@ -29,7 +33,7 @@ import { Desk, DeskEnd, layoutOf } from './wide/desk.js';
 import { useWide } from './wide/use-wide.js';
 
 function Page({ url, showInside }: { url: URL; showInside: boolean }) {
-  const [first = '', second = ''] = url.pathname.split('/').filter(Boolean);
+  const [first = '', second = '', third = '', fourth = ''] = url.pathname.split('/').filter(Boolean);
   const code = normalizeCode(first);
   if (code && second === 'edit') return <EditPage key={code} code={code} />;
   if (code) return <ThingPage key={code} code={code} showInside={showInside} />;
@@ -50,6 +54,18 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
       return target ? <CountPage key={target} code={target} /> : <CountQueuePage />;
     case 'new':
       return <NewPage key={url.search} parent={url.searchParams.get('in')} offer={url.searchParams.get('as')} />;
+    case 'orders': {
+      const link = normalizeCode(url.searchParams.get('link') ?? '');
+      if (!second) return <OrdersPage link={link} />;
+      if (second === 'new') return <OrderFormPage key="new" id={null} />;
+      const id = Number(second);
+      if (third === 'edit') return <OrderFormPage key={id} id={id} />;
+      if (third === 'receive') {
+        const place = normalizeCode(url.searchParams.get('in') ?? '');
+        return <ReceivePage key={fourth} id={id} lineId={Number(fourth)} place={place} />;
+      }
+      return <OrderPage key={id} id={id} link={link} />;
+    }
     case 'account':
       return <AccountPage outcome={url.searchParams.get('login')} />;
     case 'labels':

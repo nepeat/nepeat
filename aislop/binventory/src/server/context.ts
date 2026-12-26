@@ -25,6 +25,17 @@ export function codeParam(c: Context): string {
   return code;
 }
 
+/** The body is the file itself, and the address says its name. */
+export function readUpload(c: Context, fallback: string) {
+  if (!c.req.raw.body) throw fail(400, 'The file is empty');
+  return {
+    name: c.req.query('name') || fallback,
+    contentType: (c.req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase(),
+    size: Number(c.req.header('content-length') ?? Number.NaN),
+    body: c.req.raw.body,
+  };
+}
+
 export async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {
   const json = await c.req.json().catch(() => {
     throw fail(400, 'The request body is not JSON');

@@ -19,7 +19,7 @@ const listNamed = (name: string | null): ListName | undefined =>
 
 /** What a wide screen shows for an address. The query says which list an opened thing came from. */
 export function viewOf(url: URL): View {
-  const [first = '', second = ''] = segments(url);
+  const [first = '', second = '', third = ''] = segments(url);
   const query = url.searchParams.get('q')?.trim() ?? '';
   const opened = normalizeCode(first);
   if (opened) {
@@ -46,6 +46,9 @@ export function viewOf(url: URL): View {
       return { name: 'queue', opened: target };
     case 'stow':
       return { name: 'work', place: target };
+    case 'orders':
+      if (third !== 'receive') return { name: 'page' };
+      return { name: 'work', place: normalizeCode(url.searchParams.get('in') ?? '') };
     case 'scan':
     case 'move':
     case 'new':

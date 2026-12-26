@@ -21,6 +21,7 @@ const PATHS = {
   close: 'M6 6l12 12M18 6 6 18',
   stow: 'M12 3v11M7 9.500l5 5 5-5M4 15v5h16v-5',
   add: 'M12 5v14M5 12h14',
+  orders: 'M5 3h14v18l-2.500-1.500L14 21l-2-1.500L10 21l-2.500-1.500L5 21zM8.500 8h7M8.500 12h7',
 } as const;
 
 export type IconName = keyof typeof PATHS;

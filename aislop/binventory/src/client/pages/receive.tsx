@@ -1,0 +1,351 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { holderProblem } from '../../shared/move.js';
+import type { Order, OrderLine } from '../../shared/orders.js';
+import type { Product, Thing } from '../../shared/types.js';
+import { isUnitNumberOf, plainNumber } from '../../shared/units.js';
+import { api } from '../api.js';
+import { isTouch, ThingPicker } from '../finder.js';
+import { useAction, useLoad } from '../hooks.js';
+import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal } from '../label-photos.js';
+import { addLine, linesOf, removeLine } from '../lines.js';
+import { ProductFields } from '../product-fields.js';
+import { navigate } from '../router.js';
+import { ScanPanel } from '../scanner.js';
+import { Arrived, Choice, Field, Notice, PickerEntry, Problem, Section, Stepper, Tag, ThingRow, useTitle, Whereabouts } from '../ui.js';
+
+const MAX_NAME = 200;
+
+interface PageProps {
+  id: number;
+  lineId: number;
+  place: string | null;
+}
+
+/** Turns what is expected into things in the house. It can be left at any time and continued later. */
+export function ReceivePage({ id, lineId, place }: PageProps) {
+  const { data: order, error, reload } = useLoad(() => api.order(id), [id]);
+  const { data: into, error: placeError } = useLoad(async () => (place ? (await api.detail(place)).thing : null), [place]);
+  const [chosen, setChosen] = useState<OrderLine['arrivals'][number]['type']>();
+  const [name, setName] = useState<string>();
+  const [done, setDone] = useState<{ code: string; note: string }[]>([]);
+  const line = order?.lines.find((line) => line.id === lineId);
+  const title = line?.product?.name ?? line?.description ?? 'Receive';
+  useTitle(`Receive ${title}`);
+  if (!order || !line) {
+    return <main>{(error || order) && <Problem text={error ?? 'That line is not on this order.'} />}</main>;
+  }
+
+  const type = chosen ?? line.arrivals[0]?.type ?? 'asset';
+  const finish = async (code: string, note: string) => {
+    setDone((before) => [{ code, note }, ...before.filter((each) => each.code !== code)]);
+    await reload();
+  };
+  const shared = { order, line, into: into ?? null, name: name ?? title.slice(0, MAX_NAME), onName: setName, onDone: finish };
+  return (
+    <main>
+      <p class="eyebrow">Receiving</p>
+      <h1>{title}</h1>
+      <p class="title-line">
+        <Arrived received={line.received} quantity={line.quantity} />
+        <a href={`/orders/${id}`}>Back to the order</a>
+      </p>
+      {line.received >= line.quantity ? (
+        <Notice tone="good">Everything on this line has arrived.</Notice>
+      ) : (
+        <>
+          {line.arrivals.length === 0 && (
+            <Choice
+              label="What are they?"
+              value={type}
+              options={[
+                ['asset', 'Assets, one by one'],
+                ['consumable', 'A consumable'],
+              ]}
+              onChange={setChosen}
+            />
+          )}
+          <Where id={id} lineId={lineId} into={into ?? null} />
+          <Problem text={placeError} />
+          {type === 'consumable' ? (
+            <Supply key={line.received} {...shared} />
+          ) : (
+            into && <Unit key={line.received} {...shared} into={into} />
+          )}
+        </>
+      )}
+      {done.length > 0 && (
+        <Section
+          title={`Received just now (${done.length})`}
+          action={<a href={`/labels?codes=${done.map(({ code }) => code).join(',')}`}>Print labels</a>}
+        >
+          <ul class="arrivals">
+            {done.map(({ code, note }) => (
+              <li key={code}>
+                <a href={`/${code}`}>
+                  <Tag code={code} /> {note}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </main>
+  );
+}
+
+/** The place is part of the address, so a reload keeps it. */
+function Where({ id, lineId, into }: { id: number; lineId: number; into: Thing | null }) {
+  const [choosing, setChoosing] = useState(false);
+  const isAsking = choosing || !into;
+  return (
+    <Section
+      title="Where do they go?"
+      action={
+        into && (
+          <button type="button" class="link" onClick={() => setChoosing(!choosing)}>
+            {choosing ? 'Cancel' : 'Change'}
+          </button>
+        )
+      }
+    >
+      {into && !choosing && <Whereabouts thing={{ ...into, path: [...into.path, into] }} />}
+      {isAsking && (
+        <ThingPicker
+          camera
+          places
+          label="Code or name of the place"
+          check={holderProblem}
+          onPick={(place) => {
+            setChoosing(false);
+            navigate(`/orders/${id}/receive/${lineId}?in=${place.code}`, { replace: true });
+          }}
+        />
+      )}
+    </Section>
+  );
+}
+
+interface StepProps {
+  order: Order;
+  line: OrderLine;
+  name: string;
+  onName: (name: string) => void;
+  onDone: (code: string, note: string) => Promise<void>;
+}
+
+interface UnitDraft {
+  product: Product | null;
+  typeName: string;
+  vendor: string;
+  model: string;
+  partNumbers: string;
+  identifiers: string;
+  serialNumber: string;
+}
+
+const EMPTY: UnitDraft = { product: null, typeName: '', vendor: '', model: '', partNumbers: '', identifiers: '', serialNumber: '' };
+const UNIT_FIELDS: readonly ConfirmField[] = ['serialNumber', 'identifier'];
+const TYPE_FIELDS: readonly ConfirmField[] = ['product', 'name', 'vendor', 'model', 'partNumber'];
+
+function apply(draft: UnitDraft, { field, value, product }: Proposal, isWanted: boolean): UnitDraft {
+  switch (field) {
+    case 'product':
+      return { ...draft, product: isWanted ? product! : null };
+    case 'identifier':
+      return { ...draft, identifiers: (isWanted ? addLine : removeLine)(draft.identifiers, value) };
+    case 'partNumber':
+      return { ...draft, partNumbers: (isWanted ? addLine : removeLine)(draft.partNumbers, value) };
+    case 'name':
+    case 'serialNumber':
+    case 'vendor':
+    case 'model': {
+      const key = field === 'name' ? 'typeName' : field;
+      return isWanted || draft[key] === value ? { ...draft, [key]: isWanted ? value : '' } : draft;
+    }
+  }
+  return draft;
+}
+
+/** One asset. The next one starts with a new copy of this. */
+function Unit({ order, line, into, name, onName, onDone }: StepProps & { into: Thing }) {
+  const [draft, setDraft] = useState<UnitDraft>({ ...EMPTY, product: line.product });
+  const [taken, setTaken] = useState<Thing>();
+  const [hint, setHint] = useState<string>();
+  const field = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const { busy, error, run } = useAction();
+  const change = (next: Partial<UnitDraft>) => setDraft((before) => ({ ...before, ...next }));
+  const label = useLabelPhotos({
+    fields: line.product ? UNIT_FIELDS : [...UNIT_FIELDS, ...TYPE_FIELDS],
+    onDecide: (proposal, isWanted) => setDraft((before) => apply(before, proposal, isWanted)),
+    submit: 'Receive',
+    ...(line.product && { needs: ['serialNumber'] as const }),
+  });
+
+  useEffect(() => {
+    if (!isTouch()) field.current?.focus();
+  }, []);
+
+  /** The same readers as for a photo say what the barcode is. */
+  const scanned = async (code: string) => {
+    setTaken(undefined);
+    const box = { x: 0, y: 0, width: 0, height: 0 };
+    const { findings } = await api.readLabel('detect', [{ text: code, format: '', box }]).catch(() => ({ findings: [] }));
+    const serial = findings.find((finding) => finding.field === 'serialNumber')?.value;
+    const isPart = [...(line.product?.partNumbers ?? []), ...findings.flatMap((each) => (each.field === 'partNumber' ? [each.value] : []))].some(
+      (value) => plainNumber(value) === plainNumber(code),
+    );
+    if (!serial && isPart) return setHint(`${code} is the part number, which every unit shares. Scan the serial number.`);
+    setHint(undefined);
+    change({ serialNumber: serial ?? code });
+    root.current?.querySelector<HTMLElement>('.entry button')?.focus();
+  };
+
+  const link = (thing: Thing) =>
+    run(async () => {
+      await api.link(order.id, line.id, thing.code);
+      await onDone(thing.code, `${thing.name}, was already here`);
+    });
+  const receive = (serialNumber: string, isAnother = false) =>
+    run(async () => {
+      if (!name.trim()) throw new Error('Give it a name first.');
+      if (!isAnother) {
+        for (const number of [serialNumber, ...linesOf(draft.identifiers)]) {
+          const same = number && (await api.scan(number)).find((thing) => isUnitNumberOf(number, thing));
+          if (same) return setTaken(same);
+        }
+      }
+      const { product, typeName, vendor, model } = draft;
+      const partNumbers = linesOf(draft.partNumbers);
+      const isNewType = [typeName, vendor, model].some((text) => text.trim()) || partNumbers.length > 0;
+      const { code } = await api.receive(order.id, line.id, {
+        as: 'asset',
+        name,
+        parent: into.code,
+        serialNumber,
+        identifiers: linesOf(draft.identifiers),
+        product: product ? { id: product.id, partNumbers } : isNewType ? { vendor, name: typeName.trim() || name, model, partNumbers } : null,
+      });
+      await keepPhotos(code, label.photos);
+      await onDone(code, serialNumber || 'No serial number');
+    });
+
+  const isHere = taken && line.arrivals.some(({ code }) => code === taken.code);
+  return (
+    <div class="unit" ref={root}>
+      <h2>
+        Number {line.received + 1} of {line.quantity}
+      </h2>
+      {label.panel}
+      <PickerEntry.Provider
+        value={{
+          field,
+          text: draft.serialNumber,
+          onText: (serialNumber) => {
+            change({ serialNumber });
+            setTaken(undefined);
+          },
+          onEnter: (serialNumber) => void receive(serialNumber),
+        }}
+      >
+        <ScanPanel label="Serial number" button="Receive" onCode={scanned} />
+      </PickerEntry.Provider>
+      {hint && <Notice tone="warn">{hint}</Notice>}
+      <Problem text={error} />
+      {taken && (
+        <Notice tone="warn">
+          <p>{isHere ? 'You have already received this one.' : 'This number is already in binventory. Is it the same thing?'}</p>
+          <ul class="rows">
+            <ThingRow thing={taken} />
+          </ul>
+          <div class="buttons">
+            {!isHere && (
+              <button type="button" class="primary" disabled={busy} onClick={() => link(taken)}>
+                Yes, link it
+              </button>
+            )}
+            <button type="button" disabled={busy} onClick={() => receive(draft.serialNumber, true)}>
+              No, it is another one
+            </button>
+          </div>
+        </Notice>
+      )}
+      <button type="button" class="link" disabled={busy || draft.serialNumber !== ''} onClick={() => receive('')}>
+        It has no serial number
+      </button>
+      <Field label="Name">
+        <input type="text" autocomplete="off" value={name} onInput={(event) => onName(event.currentTarget.value)} />
+      </Field>
+      <Field label="Other numbers of this unit" hint="One per line, such as a MAC address.">
+        <textarea
+          rows={Math.max(1, linesOf(draft.identifiers).length)}
+          spellcheck={false}
+          value={draft.identifiers}
+          onInput={(event) => change({ identifiers: event.currentTarget.value })}
+        />
+      </Field>
+      {!line.product && <ProductFields draft={draft} onChange={change} />}
+    </div>
+  );
+}
+
+/** Adds to a consumable that is here, or starts a new one. */
+function Supply({ order, line, into, name, onName, onDone }: StepProps & { into: Thing | null }) {
+  const open = line.quantity - line.received;
+  const [amount, setAmount] = useState(open);
+  const [target, setTarget] = useState<{ code: string; name: string } | undefined>(line.arrivals.find(({ type }) => type === 'consumable'));
+  const { busy, error, run } = useAction();
+  const quantity = Math.min(amount, open);
+  const receive = (input: Parameters<typeof api.receive>[2], to: string) =>
+    run(async () => {
+      const { code } = await api.receive(order.id, line.id, input);
+      await onDone(code, `${quantity} added to ${to}`);
+    });
+  return (
+    <>
+      <Section title="How many arrived?">
+        <Stepper label="amount" value={quantity} onChange={setAmount} />
+      </Section>
+      {target ? (
+        <div class="buttons">
+          <button
+            type="button"
+            class="primary"
+            disabled={busy}
+            onClick={() => receive({ as: 'restock', thing: target.code, quantity }, target.name)}
+          >
+            Add {quantity} to {target.name}
+          </button>
+          <button type="button" onClick={() => setTarget(undefined)}>
+            Add to something else
+          </button>
+        </div>
+      ) : (
+        <>
+          <Section title="Add to one you have">
+            <ThingPicker
+              camera
+              label="Name, code or barcode"
+              check={(thing) => (thing.type === 'consumable' ? null : { text: 'Only a consumable has a quantity.' })}
+              onPick={setTarget}
+            />
+          </Section>
+          <Section title="Or start a new one">
+            <Field label="Name">
+              <input type="text" autocomplete="off" value={name} onInput={(event) => onName(event.currentTarget.value)} />
+            </Field>
+            <button
+              type="button"
+              class="primary wide"
+              disabled={busy || !into || !name.trim()}
+              onClick={() => into && receive({ as: 'consumable', name, parent: into.code, quantity }, name)}
+            >
+              {into ? `Add ${quantity} to ${into.name}` : 'Choose a place first'}
+            </button>
+          </Section>
+        </>
+      )}
+      <Problem text={error} />
+    </>
+  );
+}

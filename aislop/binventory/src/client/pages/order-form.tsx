@@ -1,0 +1,227 @@
+import { useState } from 'preact/hooks';
+import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
+import { checkTotal, sumOf } from '../../shared/orders.js';
+import type { Product } from '../../shared/types.js';
+import { api } from '../api.js';
+import { CurrencySelect } from '../currency.js';
+import { useAction, useLoad } from '../hooks.js';
+import { Icon } from '../icons.js';
+import { amountsOf, changeLine, emptyFee, emptyForm, emptyLine, toForm, toInput, type LineDraft, type OrderForm } from '../order-draft.js';
+import { ReceiptReader, type ReceiptFile } from '../receipt-reader.js';
+import { navigate } from '../router.js';
+import { Field, Notice, Problem, useTitle } from '../ui.js';
+
+const AMOUNT = { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: '0.00', pattern: '-?[0-9., ]*' } as const;
+
+export function OrderFormPage({ id }: { id: number | null }) {
+  const { data, error } = useLoad(
+    async () => ({ products: await api.products(), form: id === null ? emptyForm() : toForm(await api.order(id)) }),
+    [id],
+  );
+  useTitle(id === null ? 'Add an order' : 'Edit the order');
+  if (!data) return <main>{error && <Problem text={error} />}</main>;
+  return <EditOrder id={id} initial={data.form} products={data.products} />;
+}
+
+function EditOrder({ id, initial, products }: { id: number | null; initial: OrderForm; products: Product[] }) {
+  const [form, setForm] = useState(initial);
+  const [receipt, setReceipt] = useState<ReceiptFile>();
+  const { busy, error, run } = useAction();
+  const change = (next: Partial<OrderForm>) => setForm((before) => ({ ...before, ...next }));
+  const save = () =>
+    run(async () => {
+      const input = toInput(form);
+      const saved = await (id === null ? api.createOrder(input) : api.updateOrder(id, input));
+      if (receipt) {
+        await api.attachToOrder(saved.id, receipt.name, receipt.file).catch(() => {
+          alert('The order is saved, but the file was not. You can add it again on its page.');
+        });
+      }
+      navigate(`/orders/${saved.id}`, { replace: true });
+    });
+
+  const input = (key: 'seller' | 'orderNumber') => (
+    <input type="text" autocomplete="off" value={form[key]} onInput={(event) => change({ [key]: event.currentTarget.value })} />
+  );
+  const date = (key: 'purchaseDate' | 'paymentDate') => (
+    <input type="date" value={form[key]} onInput={(event) => change({ [key]: event.currentTarget.value })} />
+  );
+  const address = (key: 'billingAddress' | 'shippingAddress') => (
+    <textarea rows={3} value={form[key]} onInput={(event) => change({ [key]: event.currentTarget.value })} />
+  );
+  const amount = (key: 'tax' | 'shipping' | 'total') => (
+    <input {...AMOUNT} value={form[key]} onInput={(event) => change({ [key]: event.currentTarget.value })} />
+  );
+  const updateLine = (key: string, next: Partial<LineDraft>) =>
+    setForm((before) => ({ ...before, lines: before.lines.map((line) => (line.key === key ? changeLine(before, line, next) : line)) }));
+  const updateFee = (key: string, next: { name?: string; amount?: string }) =>
+    setForm((before) => ({ ...before, fees: before.fees.map((fee) => (fee.key === key ? { ...fee, ...next } : fee)) }));
+
+  return (
+    <main>
+      <h1>{id === null ? 'Add an order' : 'Edit the order'}</h1>
+      {id === null && <p>A purchase order or a receipt. What is on it counts as yours only after you receive it.</p>}
+      <form
+        class="form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        {id === null && <ReceiptReader products={products} onChange={setForm} onFile={setReceipt} />}
+        <div class="pair">
+          <Field label="Seller">{input('seller')}</Field>
+          <Field label="Order number">{input('orderNumber')}</Field>
+        </div>
+        <div class="pair">
+          <Field label="Bought on">{date('purchaseDate')}</Field>
+          <Field label="Paid on">{date('paymentDate')}</Field>
+        </div>
+
+        <h2>Lines</h2>
+        {form.lines.map((line, index) => (
+          <LineFields
+            key={line.key}
+            line={line}
+            number={index + 1}
+            products={products}
+            onChange={(next) => updateLine(line.key, next)}
+            {...(form.lines.length > 1 && { onRemove: () => change({ lines: form.lines.filter((each) => each !== line) }) })}
+          />
+        ))}
+        <button type="button" onClick={() => change({ lines: [...form.lines, emptyLine()] })}>
+          Add a line
+        </button>
+
+        <h2>Costs</h2>
+        <div class="pair">
+          <Field label="Tax">{amount('tax')}</Field>
+          <Field label="Shipping">{amount('shipping')}</Field>
+        </div>
+        {form.fees.map((fee) => (
+          <div key={fee.key} class="fee">
+            <Field label="Other fee">
+              <input
+                type="text"
+                autocomplete="off"
+                required
+                value={fee.name}
+                onInput={(event) => updateFee(fee.key, { name: event.currentTarget.value })}
+              />
+            </Field>
+            <Field label="Amount">
+              <input {...AMOUNT} required value={fee.amount} onInput={(event) => updateFee(fee.key, { amount: event.currentTarget.value })} />
+            </Field>
+            <button type="button" onClick={() => change({ fees: form.fees.filter((each) => each !== fee) })}>
+              <Icon name="close" label={`Remove ${fee.name || 'this fee'}`} />
+            </button>
+          </div>
+        ))}
+        <p>
+          <button type="button" class="link" onClick={() => change({ fees: [...form.fees, emptyFee()] })}>
+            Add another fee or a discount
+          </button>
+          {form.fees.length > 0 && <small> A discount is below zero, such as -5.00.</small>}
+        </p>
+        <div class="money">
+          <Field label="Total">{amount('total')}</Field>
+          <CurrencySelect optional value={form.currency} onChange={(currency) => change({ currency })} />
+        </div>
+        <TotalCheck form={form} />
+
+        <h2>Addresses</h2>
+        <Field label="Shipping address">{address('shippingAddress')}</Field>
+        <Field label="Billing address" hint="Addresses are shown only here and on the page of the order.">
+          {address('billingAddress')}
+        </Field>
+        <Problem text={error} />
+        <div class="buttons sticky">
+          <button type="submit" class="primary wide" disabled={busy}>
+            Save the order
+          </button>
+        </div>
+      </form>
+    </main>
+  );
+}
+
+interface LineProps {
+  line: LineDraft;
+  number: number;
+  products: Product[];
+  onChange: (change: Partial<LineDraft>) => void;
+  onRemove?: () => void;
+}
+
+const LineFields = ({ line, number, products, onChange, onRemove }: LineProps) => (
+  <fieldset class="line">
+    <legend>Line {number}</legend>
+    <Field label="Description">
+      <textarea rows={2} required value={line.description} onInput={(event) => onChange({ description: event.currentTarget.value })} />
+    </Field>
+    <div class="triple">
+      <Field label="Quantity">
+        <input
+          type="text"
+          inputMode="numeric"
+          pattern="[1-9][0-9]*"
+          title="A whole number"
+          required
+          value={line.quantity}
+          onInput={(event) => onChange({ quantity: event.currentTarget.value })}
+        />
+      </Field>
+      <Field label="Each">
+        <input {...AMOUNT} value={line.each} onInput={(event) => onChange({ each: event.currentTarget.value })} />
+      </Field>
+      <Field label="Line total">
+        <input {...AMOUNT} value={line.total} onInput={(event) => onChange({ total: event.currentTarget.value })} />
+      </Field>
+    </div>
+    {products.length > 0 && (
+      <Field label="Type">
+        <select
+          value={String(line.productId ?? '')}
+          onChange={(event) => onChange({ productId: Number(event.currentTarget.value) || null })}
+        >
+          <option value="">Not one of my types</option>
+          {products.map(({ id, vendor, name, model }) => (
+            <option key={id} value={String(id)}>
+              {[vendor, name, model && `(${model})`].filter(Boolean).join(' ')}
+            </option>
+          ))}
+        </select>
+      </Field>
+    )}
+    {onRemove && (
+      <button type="button" class="link" onClick={onRemove}>
+        Remove this line
+      </button>
+    )}
+  </fieldset>
+);
+
+function TotalCheck({ form }: { form: OrderForm }) {
+  const amounts = amountsOf(form);
+  const show = (minor: number) => formatMoney(minor, form.currency || DEFAULT_CURRENCY);
+  const sum = sumOf(amounts);
+  const total = amounts.totalMinor;
+  if (sum === null) return total === null ? null : <p><small>A line has no price, so the total cannot be checked.</small></p>;
+  if (total === null) return <p><small>Everything together is {show(sum)}.</small></p>;
+  const check = checkTotal(amounts);
+  if (check?.result === 'wrong') return <WrongTotal {...check} show={show} />;
+  return (
+    <Notice tone="good">
+      {check?.result === 'right'
+        ? 'Lines, tax, shipping and other fees add up to the total.'
+        : 'The prices include the tax. Lines, shipping and other fees add up to the total.'}
+    </Notice>
+  );
+}
+
+export const WrongTotal = ({ sum, total, show }: { sum: number; total: number; show: (minor: number) => string }) => (
+  <Notice tone="warn">
+    Lines, tax, shipping and other fees add up to {show(sum)}, but the total is {show(total)}. That is {show(Math.abs(total - sum))}{' '}
+    {total > sum ? 'more' : 'less'}.
+  </Notice>
+);

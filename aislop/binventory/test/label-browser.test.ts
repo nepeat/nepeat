@@ -57,7 +57,7 @@ beforeEach(async () => {
   const baseUrl = await listen(claude.app.fetch);
   const app = running.open({
     site,
-    claude: openClaude({ baseUrl, model: 'claude-haiku-5-5', signIn: { apiKey: TEST_KEY } }),
+    claude: openClaude({ baseUrl, model: 'claude-haiku-5-5', receiptModel: 'claude-sonnet-5-6', signIn: { apiKey: TEST_KEY } }),
   });
   const cookie = sessionCookie(await createSession(running.db, running.loginId));
   address = await listen((request) => {

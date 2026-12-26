@@ -15,13 +15,25 @@ const CONTENT_TYPES = new Set([
   'application/pdf',
 ]);
 
-interface Upload extends StoredFile {
+export interface Upload extends StoredFile {
   kind: FileKind;
   name: string;
   contentType: string;
 }
 
 const keyOf = (id: string) => `files/${id}`;
+
+export async function storeFile(store: FileStore, upload: Omit<Upload, 'kind'>): Promise<string> {
+  if (!CONTENT_TYPES.has(upload.contentType)) throw fail(415, 'Only photos and PDF files can be attached');
+  if (!Number.isSafeInteger(upload.size)) throw fail(411, 'The size of the file is missing');
+  if (upload.size === 0) throw fail(400, 'The file is empty');
+  if (upload.size > MAX_FILE_BYTES) throw fail(413, 'Files can be at most 15 MB');
+  const id = randomUUID();
+  await store.put(keyOf(id), upload);
+  return id;
+}
+
+export const dropFile = (store: FileStore, id: string) => store.delete(keyOf(id));
 
 export const listFiles = (db: Queries, code: string): Promise<FileInfo[]> =>
   db.all<FileInfo>(
@@ -31,12 +43,7 @@ export const listFiles = (db: Queries, code: string): Promise<FileInfo[]> =>
 
 export async function addFile({ db, now }: Actor, store: FileStore, code: string, upload: Upload): Promise<string> {
   await getThing(db, code);
-  if (!CONTENT_TYPES.has(upload.contentType)) throw fail(415, 'Only photos and PDF files can be attached');
-  if (!Number.isSafeInteger(upload.size)) throw fail(411, 'The size of the file is missing');
-  if (upload.size === 0) throw fail(400, 'The file is empty');
-  if (upload.size > MAX_FILE_BYTES) throw fail(413, 'Files can be at most 15 MB');
-  const id = randomUUID();
-  await store.put(keyOf(id), upload);
+  const id = await storeFile(store, upload);
   await db.run(
     'INSERT INTO files (id, thing, kind, name, content_type, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     id,
@@ -51,10 +58,16 @@ export async function addFile({ db, now }: Actor, store: FileStore, code: string
 }
 
 export async function readFile(db: Queries, store: FileStore, id: string): Promise<Response> {
-  const row = await db.first<{ name: string; content_type: string }>(
-    'SELECT name, content_type FROM files WHERE id = ?',
-    id,
-  );
+  const row = await db.first<StoredName>('SELECT name, content_type FROM files WHERE id = ?', id);
+  return sendFile(store, id, row);
+}
+
+interface StoredName {
+  name: string;
+  content_type: string;
+}
+
+export async function sendFile(store: FileStore, id: string, row: StoredName | undefined): Promise<Response> {
   const file = row && (await store.get(keyOf(id)));
   if (!file) throw fail(404, 'That file does not exist');
   return new Response(file.body, {
@@ -70,6 +83,6 @@ export async function readFile(db: Queries, store: FileStore, id: string): Promi
 export async function deleteFile(db: Queries, store: FileStore, id: string): Promise<void> {
   const row = await db.first<{ id: string }>('SELECT id FROM files WHERE id = ?', id);
   if (!row) throw fail(404, 'That file does not exist');
-  await store.delete(keyOf(id));
+  await dropFile(store, id);
   await db.run('DELETE FROM files WHERE id = ?', id);
 }

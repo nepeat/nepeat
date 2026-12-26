@@ -1,9 +1,9 @@
 const LONGEST_SIDE = 2000;
 
-export async function redrawPhoto(file: File): Promise<{ photo: Blob; shrunk: boolean } | null> {
+export async function redrawPhoto(file: File, longestSide = LONGEST_SIDE): Promise<{ photo: Blob; shrunk: boolean } | null> {
   const image = await createImageBitmap(file).catch(() => null);
   if (!image) return null;
-  const scale = Math.min(1, LONGEST_SIDE / Math.max(image.width, image.height));
+  const scale = Math.min(1, longestSide / Math.max(image.width, image.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(image.width * scale);
   canvas.height = Math.round(image.height * scale);

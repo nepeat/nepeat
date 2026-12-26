@@ -8,6 +8,8 @@ inside another place: house, basement, rack, shelf U20, plastic tote.
 - **Assets** have a serial number, asset tag, purchase details, photos and
   receipts, and can hold other things, such as a drive in a server.
 - **Consumables** have a quantity, or just plenty, low or out.
+- **Orders** are optional. A purchase order or a receipt lists what was bought.
+  What is on it is not in the house until it is received.
 - Everything gets a permanent code, `BIN-014` or `ITM-0007`, that never says
   where it is. A printed label stays right after a move.
 
@@ -244,7 +246,8 @@ says which way is used, or what is missing.
 | `ANTHROPIC_IDENTITY_TOKEN_FILE` | The pod's token, `/var/run/secrets/anthropic.com/token` |
 | `ANTHROPIC_SERVICE_ACCOUNT_ID` | Optional, `svac_...`. Must be the rule's service account. |
 | `ANTHROPIC_WORKSPACE_ID` | `wrkspc_...`. Optional when the rule covers one workspace. |
-| `ANTHROPIC_MODEL` | Optional, `claude-haiku-5-5` by default |
+| `ANTHROPIC_MODEL` | For photos of labels. Optional, `claude-haiku-5-5` by default |
+| `ANTHROPIC_RECEIPT_MODEL` | For [receipts](#orders-and-receipts). Optional, `claude-sonnet-5-6` by default |
 | `ANTHROPIC_BASE_URL` | Optional, `https://api.anthropic.com` by default. Another service must offer the Messages API with images and `output_config.format`. It receives the photos and the key or token. |
 
 The rest of the app does not depend on this. If Claude cannot be reached or
@@ -288,10 +291,63 @@ Set a spending limit in the Claude Console as well.
 
 Claude also gets the text of the barcodes. A number that it read and that no barcode
 has is marked for checking. `pnpm dev` uses a fake Claude in `dev/` that always
-sees the same drill.
+sees the same drill, and the same order on every receipt.
 
 `binventory_ai_calls_total` counts calls by result, and
 `binventory_ai_call_duration_seconds` measures them.
+
+## Orders and receipts
+
+**Orders** (`/orders`) holds purchase orders and receipts. An order has a seller,
+an order number, dates, addresses, a currency, tax, shipping, other fees, a total,
+its files, and lines. A line says how many of something were bought and what each
+one cost. Nothing needs an order, and a thing without one works as before.
+
+- **Taking one in.** Type it in, or choose a PDF or a photo. Claude reads it, and
+  the person answers Yes or No to each value. What the receipt does not show
+  stays empty. A price is often printed for the whole line, so the cost per item
+  is worked out from it. The form says when the lines, tax, shipping and other
+  fees do not add up to the total. A discount is a fee below zero.
+- **Receiving.** What is on an order is expected, not in the house, so it does not
+  show up in searches, lists, counts or metrics. **Receive** on a line asks for a
+  place once, then goes through the units one after another. Each gets its serial
+  number from a photo of its label, a scan or typing. The page can be left at any
+  time and continued later. A consumable gets the amount added to its quantity.
+- **Linking.** An asset that is already here can be linked to a line, on the page
+  of the order or of the asset, and then counts as received. Unlinking an asset
+  only takes the order away. Unlinking a consumable also takes out what was added.
+  Something that is deleted no longer counts as received. Something sold does.
+
+An asset shows the seller, date and cost per item of its order. They are not copied
+to the asset, so a correction on the order reaches every unit. The order also shows
+the cost per item with its share of tax, shipping and other fees, divided by the
+value of the lines.
+
+Every price keeps its currency, and nothing is converted. Amounts are stored as
+whole numbers of the smallest unit, such as cents. Prices from before there was a
+choice are in US dollars.
+
+### What happens with a receipt
+
+The whole file goes to Claude, with the addresses on it, because they are stored
+with the order. The metadata of a photo is removed first. Receipts use their own
+model, `ANTHROPIC_RECEIPT_MODEL`, which is `claude-sonnet-5-6` by default. The rest
+of the settings are the same as for [photos of labels](#adding-things-from-a-photo-of-their-labels).
+Reading saves nothing. The file and the values are stored when the person saves the
+order.
+
+A PDF can be up to 15 MB. The browser shrinks a photo to at most 2576 pixels, more
+than for a label, because the print on a long receipt is small. A reading may take
+up to 90 seconds, because Cloudflare gives up after 100. Each person can have 30
+receipts read an hour, one at a time.
+
+A type is suggested for a line when exactly one has a part number in its text, or
+else exactly one has its model there.
+
+Only the form and the page of an order show the addresses. Searches, lists,
+history, metrics and the log leave them out. Claude is told to leave out email
+addresses and the numbers of cards and accounts, and the server also removes them
+from the addresses. The stored file still shows whatever is printed on it.
 
 ## Barcode scripts
 
