@@ -164,12 +164,29 @@ export function Jobs({ overview, onChange }: { overview: PrintOverview; onChange
   );
 }
 
-/** On the page of a thing that was just added: what became of its label. */
+/** What became of the label of one thing that was just added, for its page. */
 export function AddedLabel({ code }: { code: string }) {
   const label = useNewLabels().find(({ thing }) => thing.code === code);
-  if (!label) return null;
+  return label ? <NewLabelNotice label={label} /> : null;
+}
+
+/** The same where things are added one after another: the last label, and every one that could not be sent. */
+export function AddedLabels() {
+  const labels = useNewLabels();
+  const shown = labels.filter(({ problem }, index) => problem || index === labels.length - 1);
+  return (
+    <>
+      {shown.map((label) => (
+        <NewLabelNotice key={label.request} label={label} />
+      ))}
+    </>
+  );
+}
+
+function NewLabelNotice({ label }: { label: NewLabel }) {
+  const { code } = label.thing;
   if (label.job !== undefined) return <SentLabel key={label.job} label={label} />;
-  if (!label.problem) return <Notice tone="good">Sending its label…</Notice>;
+  if (!label.problem) return <Notice tone="good">Sending the label of {code}…</Notice>;
   return (
     <Notice tone="bad">
       <p>
@@ -191,12 +208,13 @@ export function AddedLabel({ code }: { code: string }) {
 function SentLabel({ label }: { label: NewLabel }) {
   const { overview } = usePrinting();
   useEffect(() => () => forgetNewLabel(label), []);
+  const { code } = label.thing;
   const job = overview?.jobs.find(({ id }) => id === label.job);
-  if (!job) return <Notice tone="good">Its label was sent.</Notice>;
+  if (!job) return <Notice tone="good">The label of {code} was sent.</Notice>;
   if (isStuck(job)) return null;
-  if (job.state !== 'waiting') return <Notice tone="good">Its label: {describeJob(job)}.</Notice>;
-  if (canPrintNow(overview)) return <Notice tone="good">Its label was sent to the printer.</Notice>;
-  return <Notice tone="warn">Its label waits until a computer with the label printer is ready.</Notice>;
+  if (job.state !== 'waiting') return <Notice tone="good">The label of {code}: {describeJob(job)}.</Notice>;
+  if (canPrintNow(overview)) return <Notice tone="good">The label of {code} was sent to the printer.</Notice>;
+  return <Notice tone="warn">The label of {code} waits until a computer with the label printer is ready.</Notice>;
 }
 
 /** Draws and sends labels, for the Print labels page and for the dialog of one thing. */
@@ -315,7 +333,8 @@ export function PrintCorner({ path }: { path: string }) {
   }, [overview]);
 
   const stuck = jobs.find(isStuck);
-  const unsent = useNewLabels().find(({ thing, problem }) => problem && path !== `/${thing.code}`)?.thing.code;
+  const isShownOnPage = (code: string) => path === `/${code}` || path.startsWith('/stow');
+  const unsent = useNewLabels().find(({ thing, problem }) => problem && !isShownOnPage(thing.code))?.thing.code;
   const isPrintingHere = computer.settings.takesJobs;
   const isWell = isPrintingHere && computer.isOnline && !computer.problem;
   return (

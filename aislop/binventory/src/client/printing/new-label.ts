@@ -19,8 +19,10 @@ export interface NewLabel {
 const CHANGED = 'binventory:new-labels';
 let labels: readonly NewLabel[] = [];
 
+/** Keeps the order in which the things were added. */
 function replace(label: NewLabel, next: readonly NewLabel[]) {
-  labels = [...labels.filter(({ request }) => request !== label.request), ...next];
+  const isKnown = labels.some(({ request }) => request === label.request);
+  labels = isKnown ? labels.flatMap((each) => (each.request === label.request ? next : [each])) : [...labels, ...next];
   dispatchEvent(new Event(CHANGED));
 }
 

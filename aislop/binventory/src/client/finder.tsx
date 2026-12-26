@@ -79,6 +79,8 @@ interface PickerProps {
   label: string;
   camera?: boolean;
   places?: boolean;
+  /** Takes nothing from the camera or a scanner while something else is in front. */
+  paused?: boolean;
   check?: (thing: Thing) => Refusal | null;
   prefer?: (thing: Thing) => boolean;
   onPick: (thing: Thing, how: 'code' | 'list') => unknown;
@@ -90,6 +92,7 @@ export function ThingPicker({
   label,
   camera = false,
   places = false,
+  paused = false,
   check,
   prefer,
   onPick,
@@ -186,7 +189,7 @@ export function ThingPicker({
   return (
     <div class="picker" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       <PickerEntry.Provider value={{ field, text, onText: change, onEnter: (typed) => lookUp(cleanCode(typed), false) }}>
-        {camera ? <ScanPanel label={label} onCode={scan} /> : <CodeEntry label={label} onCode={scan} />}
+        {camera ? <ScanPanel label={label} paused={paused} onCode={scan} /> : <CodeEntry label={label} onCode={scan} />}
       </PickerEntry.Provider>
       <Problem text={error ?? searchError ?? placesError} />
       <div class="matches">

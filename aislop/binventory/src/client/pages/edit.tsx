@@ -1,4 +1,5 @@
-import { useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { holderProblem } from '../../shared/move.js';
 import { offeredTypes, OFFERS, type Offer } from '../../shared/tree.js';
@@ -8,7 +9,8 @@ import type { Level, Product, Thing } from '../../shared/types.js';
 import { LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
-import { placeProblem, ThingPicker } from '../finder.js';
+import { Dialog } from '../dialog.js';
+import { isTouch, placeProblem, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
 import { useAction, useDraft, useLoad } from '../hooks.js';
 import { rememberLabel } from '../label-follow-up.js';
@@ -148,6 +150,8 @@ interface FormProps {
     label: ConfirmedLabel,
     print: LabelLength | null,
   ) => Promise<unknown>;
+  /** More buttons next to the one that saves. */
+  children?: ComponentChildren;
 }
 
 function RandomName({ current, onName }: { current: string; onName: (name: string) => void }) {
@@ -168,7 +172,7 @@ function RandomName({ current, onName }: { current: string; onName: (name: strin
   );
 }
 
-function ThingForm({ initial, offers, portable: initiallyPortable, submit, isNew = false, onSave }: FormProps) {
+function ThingForm({ initial, offers, portable: initiallyPortable, submit, isNew = false, onSave, children }: FormProps) {
   const [draft, setDraft] = useDraft('thing', initial);
   const [portable, setPortable] = useDraft('portable', initiallyPortable ?? OFFERS[initial.offer].portable);
   const { busy, error, run } = useAction();
@@ -285,6 +289,7 @@ function ThingForm({ initial, offers, portable: initiallyPortable, submit, isNew
       {isNew && print.panel}
       <Problem text={error} />
       <div class="buttons sticky">
+        {children}
         <button type="submit" class="primary wide" disabled={busy || !draft.name.trim()}>
           {submit}
         </button>
@@ -303,27 +308,33 @@ async function isMeantToBeAnother({ serialNumber, identifiers = [] }: ThingPatch
   return true;
 }
 
-export function NewPage({ parent, offer }: { parent: string | null; offer: string | null }) {
-  useTitle('Add');
-  const { data, error } = useLoad(async () => (parent ? (await api.detail(parent)).thing : null), [parent]);
+interface AddProps {
+  parent: Thing | null;
+  /** The page behind the form is about this place, so there is nothing to choose. */
+  isPlaceSettled?: boolean;
+  offer: string | null;
+  serialNumber?: string;
+  onAdded: (thing: Thing) => void;
+  children?: ComponentChildren;
+}
+
+function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onAdded, children }: AddProps) {
   const [place, setPlace] = useDraft<Thing | undefined>('place', undefined);
   const [choosing, setChoosing] = useState(false);
-  if (data === undefined) return <main>{error && <Problem text={error} />}</main>;
-
-  const target = place ?? data;
+  const target = isPlaceSettled ? parent : (place ?? parent);
   const offers = offeredTypes(target);
   const wanted = offers.find((name) => name === offer);
-  const serialNumber = new URLSearchParams(location.search).get('serial') ?? '';
 
   return (
-    <main>
-      <h1>Add something</h1>
+    <>
       <Section
         title="Where"
         action={
-          <button type="button" class="link" onClick={() => setChoosing(!choosing)}>
-            {choosing ? 'Cancel' : 'Change'}
-          </button>
+          !isPlaceSettled && (
+            <button type="button" class="link" onClick={() => setChoosing(!choosing)}>
+              {choosing ? 'Cancel' : 'Change'}
+            </button>
+          )
         }
       >
         {target ? (
@@ -355,10 +366,64 @@ export function NewPage({ parent, offer }: { parent: string | null; offer: strin
           if (print) void printNewLabel(created, print);
           rememberLabel(created.code, label);
           await keepPhotos(created.code, photos);
-          navigate(`/${created.code}`, { replace: true });
+          onAdded(created);
         }}
+      >
+        {children}
+      </ThingForm>
+    </>
+  );
+}
+
+export function NewPage({ parent, offer }: { parent: string | null; offer: string | null }) {
+  useTitle('Add');
+  const { data, error } = useLoad(async () => (parent ? (await api.detail(parent)).thing : null), [parent]);
+  if (data === undefined) return <main>{error && <Problem text={error} />}</main>;
+  return (
+    <main>
+      <h1>Add something</h1>
+      <AddForm
+        parent={data}
+        offer={offer}
+        serialNumber={new URLSearchParams(location.search).get('serial') ?? ''}
+        onAdded={({ code }) => navigate(`/${code}`, { replace: true })}
       />
     </main>
+  );
+}
+
+interface AddDialogProps extends Pick<AddProps, 'offer' | 'onAdded'> {
+  /** Where the new thing goes, or null to leave that to the person. */
+  into: Thing | null;
+  onClose: () => void;
+}
+
+/** Adds a thing without leaving the page. */
+export function AddDialog({ into, offer, onAdded, onClose }: AddDialogProps) {
+  const form = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isTouch()) form.current?.querySelector<HTMLInputElement>('input[required]')?.focus();
+  }, []);
+  return (
+    <Dialog title="New item" focusNothing onClose={onClose}>
+      {(close) => (
+        <div ref={form}>
+          <AddForm
+            parent={into}
+            isPlaceSettled={into !== null}
+            offer={offer}
+            onAdded={(thing) => {
+              onAdded(thing);
+              close();
+            }}
+          >
+            <button type="button" onClick={close}>
+              Cancel
+            </button>
+          </AddForm>
+        </div>
+      )}
+    </Dialog>
   );
 }
 
