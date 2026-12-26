@@ -124,7 +124,7 @@ export async function startApp() {
   const metrics = createMetrics(db, 'abc1234');
   const runner = createScriptRunner();
   const open = (options: Partial<AppOptions> = {}) =>
-    createApp({ db, files, metrics, runner, site: 'test/site', signIn: SETTINGS, ...options });
+    createApp({ db, files, metrics, runner, site: 'test/site', splash: 'src/splash', signIn: SETTINGS, ...options });
   const app = open();
   await createFirstUser(db, { name: 'demo', emails: [EMAIL] }, MAIN.key);
   const loginId = (await recognizeLogin(db, MAIN.key, identityOf(EMAIL)))!;

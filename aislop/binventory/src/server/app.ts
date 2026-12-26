@@ -36,6 +36,7 @@ import { scan, search } from './search.js';
 import type { SignInSettings } from './settings.js';
 import { readSession } from './sessions.js';
 import { signInRoutes } from './sign-in.js';
+import { openSplash } from './splash.js';
 import { DatabaseUnavailable, type Database, type FileStore } from './storage.js';
 import {
   countLists,
@@ -94,6 +95,7 @@ export interface AppOptions {
   metrics: Metrics;
   runner: ScriptRunner;
   site: string;
+  splash: string;
   signIn: SignInSettings | null;
   signInFetch?: CustomFetch;
   claude?: Claude | null;
@@ -141,6 +143,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.use(SOCKET_PATH, requireOwnSocket(publicUrl));
 
+  const splash = openSplash(options.splash, providers);
+  app.route('/splash', splash.files);
+
   app.use(async (c, next) => {
     const session = await readSession(c, db, providers);
     if (session) {
@@ -149,6 +154,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     }
     if (!isPage(c)) throw fail(401, 'You are not signed in');
     const { pathname, search: query } = new URL(c.req.url);
+    if (pathname === '/') return splash.show(c, pathname + query);
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
   });
 

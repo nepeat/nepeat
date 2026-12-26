@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 describe('without a session', () => {
-  it.each(PATHS)('does not serve %s', async (path) => {
+  it.each(PATHS.filter((path) => path !== '/'))('does not serve %s', async (path) => {
     const response = await running.open().request(path, { headers: PAGE });
     expect([302, 401]).toContain(response.status);
     expect(await response.text()).not.toContain('test page');

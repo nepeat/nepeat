@@ -199,6 +199,25 @@ database.
    `OIDC_ISSUER` to `https://accounts.google.com`, and set `FIRST_USER` and
    `FIRST_USER_EMAILS`.
 
+## The page before signing in
+
+Without a session, `/` shows the title and one button for each sign-in service. Any
+other address, such as one from a label, goes straight to the sign-in and then back
+to what was asked for. Signing out ends on `/`.
+
+The page is in `src/splash` and has a build of its own, because the files of the app
+need a session. Its files are the only public ones, under `/splash/`, so nothing
+private may go there. The button is plain HTML and works without the script.
+
+| Part | What it does |
+| --- | --- |
+| `motion.ts` | Where the things are, how they drift, and how the pointer pushes them. A house is heavier than a cat. |
+| `drawing.ts` | Draws them on a canvas, in a light and a dark palette |
+| `main.ts` | Follows the pointer and draws the frames |
+
+Two of the cats are drawn after a real one, Emma, and are shown once each. The
+picture stands still for people who ask for less motion, and pauses in a hidden tab.
+
 ## Users and logins
 
 Users are stored in the database. A user has one or more logins, and a login is a

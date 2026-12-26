@@ -80,6 +80,7 @@ const app = createApp({
   metrics: createMetrics(db),
   runner: createScriptRunner(),
   site: 'dist/client',
+  splash: 'dist/splash',
   signIn: { publicUrl, providers: [provider] },
   signInFetch: async (url, options) => idp.app.request(url, options as RequestInit),
   claude,

@@ -32,6 +32,7 @@ const app = createApp({
   metrics,
   runner: createScriptRunner(),
   site: 'dist/client',
+  splash: 'dist/splash',
   signIn: 'settings' in signIn ? signIn.settings : null,
   claude: 'settings' in claude ? openClaude(claude.settings) : null,
 });

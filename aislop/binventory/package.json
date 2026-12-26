@@ -6,12 +6,12 @@
   "packageManager": "pnpm@10.28.0",
   "description": "Self-hosted home inventory where everything is a bin",
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc --noEmit -p src/client",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/client && tsc --noEmit -p src/splash",
     "lint": "pnpm run typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build": "vite build && vite build --config vite.server.config.ts",
-    "dev": "vite build && tsx dev/start.ts"
+    "build": "vite build && vite build --config vite.splash.config.ts && vite build --config vite.server.config.ts",
+    "dev": "vite build && vite build --config vite.splash.config.ts && tsx dev/start.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",

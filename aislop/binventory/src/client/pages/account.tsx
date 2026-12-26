@@ -1,5 +1,5 @@
 import type { OwnAccount } from '../../shared/types.js';
-import { api } from '../api.js';
+import { api, leaveAfter } from '../api.js';
 import { ago } from '../format.js';
 import { useAction, useLoad } from '../hooks.js';
 import { Notice, Problem, Section, useTitle } from '../ui.js';
@@ -23,16 +23,12 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
     const consequence = isCurrent ? 'You will be signed out here.' : 'It will be signed out everywhere.';
     if (!confirm(`Remove ${login.email} from your account? ${consequence}`)) return;
     void run(async () => {
+      if (isCurrent) return leaveAfter(() => api.removeLogin(login.id));
       await api.removeLogin(login.id);
-      if (isCurrent) location.assign('/');
-      else await reload();
+      await reload();
     });
   };
-  const signOut = () =>
-    run(async () => {
-      await api.signOut();
-      location.assign('/');
-    });
+  const signOut = () => run(() => leaveAfter(api.signOut));
 
   return (
     <main>
