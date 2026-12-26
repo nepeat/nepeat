@@ -8,6 +8,7 @@ import type {
   ThingInput,
   ThingPatch,
 } from '../shared/inputs.js';
+import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
 import type { AnswerInput, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { ConfirmedInput, Script, ScriptInput, ScriptProposal, Trial, TrialInput } from '../shared/scripts.js';
 import { MAX_CODES, type LabelMode, type LabelReading, type PhotoService } from '../shared/label-values.js';
@@ -52,6 +53,8 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
 const get = <T>(path: string) => call<T>('GET', path);
 const send = <T>(method: string, path: string, body: unknown) =>
   call<T>(method, path, JSON.stringify(body), 'application/json');
+const upload = (path: string, file: Blob) =>
+  call<{ id: string }>('POST', path, file, file.type || 'application/octet-stream');
 
 export const api = {
   session: () => get<Session>('/api/session'),
@@ -74,13 +77,25 @@ export const api = {
   liquidate: (code: string, input: LiquidateInput) => send<Thing>('POST', `/api/things/${code}/liquidate`, input),
   count: (code: string, input: CountInput) => send<CountResult>('POST', `/api/things/${code}/count`, input),
   attach: (code: string, kind: FileKind, name: string, file: Blob) =>
-    call<{ id: string }>(
-      'POST',
-      `/api/things/${code}/files?kind=${kind}&name=${encodeURIComponent(name)}`,
-      file,
-      file.type || 'application/octet-stream',
-    ),
+    upload(`/api/things/${code}/files?kind=${kind}&name=${encodeURIComponent(name)}`, file),
   detach: (id: string) => call<void>('DELETE', `/api/files/${id}`),
+  orders: () => get<OrderSummary[]>('/api/orders'),
+  order: (id: number) => get<Order>(`/api/orders/${id}`),
+  createOrder: (input: OrderInput) => send<Order>('POST', '/api/orders', input),
+  updateOrder: (id: number, input: OrderInput) => send<Order>('PUT', `/api/orders/${id}`, input),
+  removeOrder: (id: number) => call<void>('DELETE', `/api/orders/${id}`),
+  receive: (id: number, line: number, input: ReceiveInput) =>
+    send<{ code: string }>('POST', `/api/orders/${id}/lines/${line}/receive`, input),
+  link: (id: number, line: number, thing: string) => send<Order>('POST', `/api/orders/${id}/lines/${line}/things`, { thing }),
+  unlink: (id: number, line: number, thing: string) => call<Order>('DELETE', `/api/orders/${id}/lines/${line}/things/${thing}`),
+  attachToOrder: (id: number, name: string, file: Blob) =>
+    upload(`/api/orders/${id}/files?name=${encodeURIComponent(name)}`, file),
+  detachFromOrder: (id: number, file: string) => call<void>('DELETE', `/api/orders/${id}/files/${file}`),
+  readReceipt: (file: Blob, name: string) => {
+    const form = new FormData();
+    form.append('file', file, name);
+    return call<OrderDraft>('POST', '/api/receipt-reading', form);
+  },
   printing: () => get<PrintOverview>('/api/print'),
   sendLabel: (input: SendLabelInput) => send<{ id: number }>('POST', '/api/print/jobs', input),
   answerJobs: (input: AnswerInput) => send<PrintOverview>('POST', '/api/print/answers', input),

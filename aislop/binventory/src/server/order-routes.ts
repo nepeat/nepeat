@@ -1,0 +1,54 @@
+import { Hono, type Context } from 'hono';
+import { linkInput, orderInput, receiveInput } from '../shared/orders.js';
+import { codeParam, readBody, readUpload, type Actor, type AppEnv } from './context.js';
+import {
+  addOrderFile,
+  createOrder,
+  deleteOrderFile,
+  getOrder,
+  linkThing,
+  listOrders,
+  readOrderFile,
+  receive,
+  removeOrder,
+  unlinkThing,
+  updateOrder,
+} from './orders.js';
+import type { Database, FileStore } from './storage.js';
+
+/** Purchase orders and receipts. Only the answers of these routes hold the addresses on them. */
+export function orderRoutes({ db, files }: { db: Database; files: FileStore }): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+  const actor = (c: Context<AppEnv>): Actor => ({ db, userId: c.get('session').userId, now: Date.now() });
+  const id = (c: Context) => Number(c.req.param('id'));
+  const line = (c: Context) => Number(c.req.param('line'));
+
+  app.get('/', async (c) => c.json(await listOrders(db)));
+  app.post('/', async (c) => c.json(await createOrder(actor(c), await readBody(c, orderInput)), 201));
+  app.get('/:id', async (c) => c.json(await getOrder(db, id(c))));
+  app.put('/:id', async (c) => c.json(await updateOrder(db, id(c), await readBody(c, orderInput))));
+  app.delete('/:id', async (c) => {
+    await removeOrder(db, files, id(c));
+    return c.body(null, 204);
+  });
+
+  app.post('/:id/lines/:line/receive', async (c) =>
+    c.json({ code: await receive(actor(c), id(c), line(c), await readBody(c, receiveInput)) }, 201),
+  );
+  app.post('/:id/lines/:line/things', async (c) => {
+    await linkThing(actor(c), id(c), line(c), (await readBody(c, linkInput)).thing);
+    return c.json(await getOrder(db, id(c)), 201);
+  });
+  app.delete('/:id/lines/:line/things/:code', async (c) => {
+    await unlinkThing(actor(c), id(c), line(c), codeParam(c));
+    return c.json(await getOrder(db, id(c)));
+  });
+
+  app.post('/:id/files', async (c) => c.json({ id: await addOrderFile(actor(c), files, id(c), readUpload(c, 'receipt')) }, 201));
+  app.get('/:id/files/:file', (c) => readOrderFile(db, files, id(c), c.req.param('file')));
+  app.delete('/:id/files/:file', async (c) => {
+    await deleteOrderFile(db, files, id(c), c.req.param('file'));
+    return c.body(null, 204);
+  });
+  return app;
+}

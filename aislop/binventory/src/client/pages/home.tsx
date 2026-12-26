@@ -104,6 +104,7 @@ function Overview() {
       <footer class="footer">
         <a href="/labels">Print labels</a>
         <a href="/scripts">Barcode scripts</a>
+        <a href="/orders">Orders</a>
         <a href="/types">Types</a>
         <a href="/history">History</a>
         <a href="/account">Account</a>

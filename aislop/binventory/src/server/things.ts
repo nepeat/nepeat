@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { DEFAULT_CURRENCY } from '../shared/money.js';
 import { destinationProblem, sourceProblem } from '../shared/move.js';
 import { compareThings, pathTo } from '../shared/tree.js';
 import type { liquidateInput, moveInput, pickInput, restockInput, thingInput, thingPatch } from '../shared/inputs.js';
@@ -27,10 +28,12 @@ interface ThingRow {
   barcode: string;
   purchase_date: string | null;
   price_cents: number | null;
+  currency: string;
   seller: string;
   quantity: number | null;
   level: Level | null;
   sold_price_cents: number | null;
+  sold_currency: string;
   disposed_on: string | null;
   created_at: number;
   content_count: number;
@@ -84,10 +87,12 @@ const toThing = (row: ThingRow): Thing => ({
   barcode: row.barcode,
   purchaseDate: row.purchase_date,
   priceCents: row.price_cents,
+  currency: row.currency,
   seller: row.seller,
   quantity: row.quantity,
   level: row.level,
   soldPriceCents: row.sold_price_cents,
+  soldCurrency: row.sold_currency,
   disposedOn: row.disposed_on,
   createdAt: row.created_at,
 });
@@ -186,48 +191,50 @@ async function saveIdentifiers(db: Queries, code: string, serialNumber: string, 
   }
 }
 
-export function createThing(actor: Actor, input: z.output<typeof thingInput>): Promise<string> {
-  return change(actor, async (actor) => {
-    const { db, now } = actor;
-    if (input.parent !== null) {
-      const parent = await getThing(db, input.parent);
-      if (parent.type === 'consumable' || isGone(parent.state)) {
-        throw fail(409, `${parent.name} cannot hold anything`);
-      }
+export const createThing = (actor: Actor, input: z.output<typeof thingInput>): Promise<string> =>
+  change(actor, (actor) => addThing(actor, input));
+
+export async function addThing(actor: Actor<Queries>, input: z.output<typeof thingInput>): Promise<string> {
+  const { db, now } = actor;
+  if (input.parent !== null) {
+    const parent = await getThing(db, input.parent);
+    if (parent.type === 'consumable' || isGone(parent.state)) {
+      throw fail(409, `${parent.name} cannot hold anything`);
     }
-    const type = input.type ?? 'asset';
-    const portable = isPlaceType(type) ? (input.portable ?? type === 'bin') : true;
-    const stock = stockFor(type, input.quantity ?? null, input.level ?? null);
-    const code = await nextCode(db, type);
-    await requireFreeTag(db, input.assetTag ?? '', code);
-    const product = input.product ? await chooseProduct(db, input.product, now) : null;
-    const serialNumber = cleanUnitNumber(input.serialNumber ?? '');
-    await db.run(
-      `INSERT INTO things (code, type, name, description, parent, portable, elevation, serial_number, asset_tag,
-                           barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at, product)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17)`,
-      code,
-      type,
-      input.name,
-      input.description ?? '',
-      input.parent,
-      Number(portable),
-      input.elevation ?? '',
-      serialNumber,
-      input.assetTag ?? '',
-      input.barcode ?? '',
-      input.purchaseDate ?? null,
-      input.priceCents ?? null,
-      input.seller ?? '',
-      stock.quantity,
-      stock.level,
-      now,
-      product,
-    );
-    await saveIdentifiers(db, code, serialNumber, input.identifiers ?? []);
-    await recordEvent(actor, { type: 'added', thing: code, to: input.parent });
-    return code;
-  });
+  }
+  const type = input.type ?? 'asset';
+  const portable = isPlaceType(type) ? (input.portable ?? type === 'bin') : true;
+  const stock = stockFor(type, input.quantity ?? null, input.level ?? null);
+  const code = await nextCode(db, type);
+  await requireFreeTag(db, input.assetTag ?? '', code);
+  const product = input.product ? await chooseProduct(db, input.product, now) : null;
+  const serialNumber = cleanUnitNumber(input.serialNumber ?? '');
+  await db.run(
+    `INSERT INTO things (code, type, name, description, parent, portable, elevation, serial_number, asset_tag,
+                         barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at, product, currency)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18)`,
+    code,
+    type,
+    input.name,
+    input.description ?? '',
+    input.parent,
+    Number(portable),
+    input.elevation ?? '',
+    serialNumber,
+    input.assetTag ?? '',
+    input.barcode ?? '',
+    input.purchaseDate ?? null,
+    input.priceCents ?? null,
+    input.seller ?? '',
+    stock.quantity,
+    stock.level,
+    now,
+    product,
+    input.currency ?? DEFAULT_CURRENCY,
+  );
+  await saveIdentifiers(db, code, serialNumber, input.identifiers ?? []);
+  await recordEvent(actor, { type: 'added', thing: code, to: input.parent });
+  return code;
 }
 
 export function updateThing(db: Database, code: string, patch: z.output<typeof thingPatch>): Promise<void> {
@@ -248,7 +255,7 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
     const product = choice ? await chooseProduct(db, choice, Date.now()) : choice === null ? null : (current.product?.id ?? null);
     await db.run(
       `UPDATE things SET product = ?, type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
-                         asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, seller = ?,
+                         asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, currency = ?, seller = ?,
                          quantity = ?, level = ?
        WHERE code = ?`,
       product,
@@ -262,6 +269,7 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
       next.barcode,
       next.purchaseDate,
       next.priceCents,
+      next.currency,
       next.seller,
       stock.quantity,
       stock.level,
@@ -307,7 +315,7 @@ async function requireItem(db: Queries, code: string): Promise<Thing> {
   return thing;
 }
 
-async function requirePresentItem(db: Queries, code: string): Promise<Thing> {
+export async function requirePresentItem(db: Queries, code: string): Promise<Thing> {
   const thing = await requireItem(db, code);
   if (isGone(thing.state)) throw fail(409, `${thing.name} is already gone`);
   return thing;
@@ -315,7 +323,7 @@ async function requirePresentItem(db: Queries, code: string): Promise<Thing> {
 
 type Adjustment = { by: number } | { level: Level };
 
-async function adjustStock(db: Queries, thing: Thing, change: Adjustment, now: number): Promise<number | null> {
+export async function adjustStock(db: Queries, thing: Thing, change: Adjustment, now: number): Promise<number | null> {
   if ('level' in change) {
     if (thing.level === null) throw fail(409, `${thing.name} does not have a stock level`);
     await db.run(
@@ -350,19 +358,20 @@ export function pickThing(actor: Actor, code: string, input: z.output<typeof pic
   });
 }
 
-export function restockThing(actor: Actor, code: string, input: z.output<typeof restockInput>): Promise<void> {
-  return change(actor, async (actor) => {
-    const { db, now } = actor;
-    const thing = await requirePresentItem(db, code);
-    const restocked = { type: 'restocked', thing: code, to: thing.parent } as const;
-    if ('add' in input) {
-      const left = (await adjustStock(db, thing, { by: input.add }, now))!;
-      await recordEvent(actor, { ...restocked, detail: { add: input.add, left } });
-    } else {
-      await adjustStock(db, thing, input, now);
-      await recordEvent(actor, { ...restocked, detail: { level: input.level } });
-    }
-  });
+export const restockThing = (actor: Actor, code: string, input: z.output<typeof restockInput>): Promise<void> =>
+  change(actor, (actor) => addStock(actor, code, input));
+
+export async function addStock(actor: Actor<Queries>, code: string, input: z.output<typeof restockInput>): Promise<void> {
+  const { db, now } = actor;
+  const thing = await requirePresentItem(db, code);
+  const restocked = { type: 'restocked', thing: code, to: thing.parent } as const;
+  if ('add' in input) {
+    const left = (await adjustStock(db, thing, { by: input.add }, now))!;
+    await recordEvent(actor, { ...restocked, detail: { add: input.add, left } });
+  } else {
+    await adjustStock(db, thing, input, now);
+    await recordEvent(actor, { ...restocked, detail: { level: input.level } });
+  }
 }
 
 export function liquidateThing(
@@ -381,9 +390,10 @@ export function liquidateThing(
 
     const price = input.state === 'sold' ? input.priceCents : null;
     await db.run(
-      `UPDATE things SET state = ?, sold_price_cents = ?, disposed_on = ?, parent = ?, misses = ? WHERE code = ?`,
+      `UPDATE things SET state = ?, sold_price_cents = ?, sold_currency = ?, disposed_on = ?, parent = ?, misses = ? WHERE code = ?`,
       input.state,
       price,
+      input.currency,
       gone ? (input.on ?? new Date(now).toISOString().slice(0, 10)) : null,
       gone ? null : thing.parent,
       gone || thing.sighting === 'seen' ? 0 : thing.sighting === 'unverified' ? 1 : 2,
@@ -393,7 +403,7 @@ export function liquidateThing(
       type: 'liquidated',
       thing: code,
       from: thing.parent,
-      detail: { state: input.state, ...(price !== null && { priceCents: price }) },
+      detail: { state: input.state, ...(price !== null && { priceCents: price, currency: input.currency }) },
     });
   });
 }

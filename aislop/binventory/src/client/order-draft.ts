@@ -1,0 +1,236 @@
+import { DEFAULT_CURRENCY, formatMoney, moneyText, parseMoney } from '../shared/money.js';
+import { isLineConsistent, lineAmounts, type Amounts, type Order, type OrderDraft, type OrderInput } from '../shared/orders.js';
+import type { Product } from '../shared/types.js';
+import { formatDate } from './format.js';
+
+export interface LineDraft {
+  key: string;
+  /** Set when the line is already saved. */
+  id?: number;
+  description: string;
+  quantity: string;
+  each: string;
+  total: string;
+  productId: number | null;
+}
+
+export interface FeeDraft {
+  key: string;
+  name: string;
+  amount: string;
+}
+
+/** The form of an order. Everything in it is text, as it was typed. */
+export interface OrderForm {
+  seller: string;
+  orderNumber: string;
+  purchaseDate: string;
+  paymentDate: string;
+  billingAddress: string;
+  shippingAddress: string;
+  currency: string;
+  tax: string;
+  shipping: string;
+  total: string;
+  fees: FeeDraft[];
+  lines: LineDraft[];
+}
+
+let last = 0;
+const newKey = () => `new-${(last += 1)}`;
+export const emptyLine = (): LineDraft => ({ key: newKey(), description: '', quantity: '1', each: '', total: '', productId: null });
+export const emptyFee = (): FeeDraft => ({ key: newKey(), name: '', amount: '' });
+export const emptyForm = (): OrderForm => ({
+  seller: '',
+  orderNumber: '',
+  purchaseDate: '',
+  paymentDate: '',
+  billingAddress: '',
+  shippingAddress: '',
+  currency: DEFAULT_CURRENCY,
+  tax: '',
+  shipping: '',
+  total: '',
+  fees: [],
+  lines: [emptyLine()],
+});
+
+const digitsOf = (form: OrderForm) => form.currency || DEFAULT_CURRENCY;
+
+export function toForm(order: Order): OrderForm {
+  const currency = order.currency ?? '';
+  const text = (minor: number | null) => moneyText(minor, currency || DEFAULT_CURRENCY);
+  return {
+    seller: order.seller ?? '',
+    orderNumber: order.orderNumber ?? '',
+    purchaseDate: order.purchaseDate ?? '',
+    paymentDate: order.paymentDate ?? '',
+    billingAddress: order.billingAddress ?? '',
+    shippingAddress: order.shippingAddress ?? '',
+    currency,
+    tax: text(order.taxMinor),
+    shipping: text(order.shippingMinor),
+    total: text(order.totalMinor),
+    fees: order.fees.map(({ name, amountMinor }) => ({ key: newKey(), name, amount: text(amountMinor) })),
+    lines: order.lines.map(({ id, description, quantity, unitMinor, lineMinor, product }) => ({
+      key: newKey(),
+      id,
+      description,
+      quantity: String(quantity),
+      each: text(unitMinor),
+      total: text(lineMinor),
+      productId: product?.id ?? null,
+    })),
+  };
+}
+
+const quantityOf = ({ quantity }: LineDraft) => Math.round(Number(quantity)) || null;
+
+/** The prices in the form, to check them against each other. */
+export function amountsOf(form: OrderForm): Amounts {
+  const minor = (text: string) => parseMoney(text, digitsOf(form));
+  return {
+    taxMinor: minor(form.tax),
+    shippingMinor: minor(form.shipping),
+    totalMinor: minor(form.total),
+    fees: form.fees.map(({ amount }) => ({ amountMinor: minor(amount) ?? 0 })),
+    lines: form.lines.map((line) => ({ quantity: quantityOf(line), unitMinor: minor(line.each), lineMinor: minor(line.total) })),
+  };
+}
+
+export function toInput(form: OrderForm): OrderInput {
+  const { taxMinor, shippingMinor, totalMinor, fees, lines } = amountsOf(form);
+  return {
+    seller: form.seller,
+    orderNumber: form.orderNumber,
+    purchaseDate: form.purchaseDate || null,
+    paymentDate: form.paymentDate || null,
+    billingAddress: form.billingAddress,
+    shippingAddress: form.shippingAddress,
+    currency: form.currency || null,
+    taxMinor,
+    shippingMinor,
+    totalMinor,
+    fees: form.fees.map(({ name }, index) => ({ name, amountMinor: fees[index]!.amountMinor })),
+    lines: form.lines.map(({ id, description, productId }, index) => ({
+      ...(id !== undefined && { id }),
+      ...lines[index]!,
+      description,
+      quantity: lines[index]!.quantity ?? 0,
+      productId,
+    })),
+  };
+}
+
+/** Changing one of the three numbers of a line works out the one that follows from it. */
+export function changeLine(form: OrderForm, line: LineDraft, change: Partial<LineDraft>): LineDraft {
+  const next = { ...line, ...change };
+  const currency = digitsOf(form);
+  const quantity = quantityOf(next);
+  const fromTotal = 'total' in change || ('quantity' in change && line.total !== '');
+  if (!('total' in change || 'each' in change || 'quantity' in change) || !quantity) return next;
+  const { unitMinor, lineMinor } = lineAmounts({
+    quantity,
+    unitMinor: fromTotal ? null : parseMoney(next.each, currency),
+    lineMinor: fromTotal ? parseMoney(next.total, currency) : null,
+  });
+  return fromTotal ? { ...next, each: moneyText(unitMinor, currency) } : { ...next, total: moneyText(lineMinor, currency) };
+}
+
+/** Something that was read from a receipt, and how to put it into the form and take it out again. */
+export interface Found {
+  key: string;
+  label: string;
+  value: string;
+  note?: string;
+  check?: boolean;
+  put: (form: OrderForm) => OrderForm;
+  take: (form: OrderForm) => OrderForm;
+}
+
+const isBlank = (line: LineDraft) => line.id === undefined && !line.description.trim() && !line.each && !line.total;
+const nameOf = ({ vendor, name }: Product) => [vendor, name].filter(Boolean).join(' ');
+
+export function findIn(reading: OrderDraft, products: readonly Product[]): Found[] {
+  const { currency } = reading;
+  const text = (minor: number | null) => moneyText(minor, currency ?? DEFAULT_CURRENCY);
+  const show = (minor: number) => formatMoney(minor, currency ?? DEFAULT_CURRENCY);
+  type Key = { [Name in keyof OrderForm]: OrderForm[Name] extends string ? Name : never }[keyof OrderForm];
+  const field = (key: Key, label: string, value: string | null, shown = value): Found[] =>
+    value === null
+      ? []
+      : [
+          {
+            key,
+            label,
+            value: shown!,
+            put: (form) => ({ ...form, [key]: value }),
+            take: (form) => (form[key] === value ? { ...form, [key]: '' } : form),
+          },
+        ];
+  // A price means nothing without its currency, so the two go into the form together.
+  const priced = (found: Found): Found => ({ ...found, put: (form) => ({ ...found.put(form), currency: currency ?? form.currency }) });
+  const amount = (key: Key, label: string, minor: number | null) =>
+    minor === null ? [] : field(key, label, text(minor), show(minor)).map(priced);
+
+  const lines = reading.lines.map((line, index): Found => {
+    const { unitMinor, lineMinor } = lineAmounts({ ...line, quantity: line.quantity ?? 1 });
+    const type = products.find(({ id }) => id === line.productId);
+    const key = `line-${index}`;
+    const check = !isLineConsistent(line);
+    return priced({
+      key,
+      label: `Line ${index + 1}`,
+      value: `${line.quantity ?? 1} × ${line.description}`,
+      check,
+      note: [
+        line.quantity === null && 'No quantity shown, so 1',
+        unitMinor !== null && lineMinor !== null && `${show(unitMinor)} each, ${show(lineMinor)} in total`,
+        check && 'These do not match each other',
+        type && `Type: ${nameOf(type)}`,
+      ]
+        .filter(Boolean)
+        .join('. '),
+      put: (form) => ({
+        ...form,
+        lines: [
+          ...form.lines.filter((each) => each.key !== key && !isBlank(each)),
+          {
+            key,
+            description: line.description,
+            quantity: String(line.quantity ?? 1),
+            each: text(unitMinor),
+            total: text(lineMinor),
+            productId: type?.id ?? null,
+          },
+        ],
+      }),
+      take: (form) => ({ ...form, lines: form.lines.filter((each) => each.key !== key) }),
+    });
+  });
+  const fees = reading.fees.map(({ name, amountMinor }, index): Found => {
+    const key = `fee-${index}`;
+    return priced({
+      key,
+      label: name,
+      value: show(amountMinor),
+      put: (form) => ({ ...form, fees: [...form.fees.filter((fee) => fee.key !== key), { key, name, amount: text(amountMinor) }] }),
+      take: (form) => ({ ...form, fees: form.fees.filter((fee) => fee.key !== key) }),
+    });
+  });
+
+  return [
+    ...field('seller', 'Seller', reading.seller),
+    ...field('orderNumber', 'Order number', reading.orderNumber),
+    ...field('purchaseDate', 'Bought on', reading.purchaseDate, reading.purchaseDate && formatDate(reading.purchaseDate)),
+    ...field('paymentDate', 'Paid on', reading.paymentDate, reading.paymentDate && formatDate(reading.paymentDate)),
+    ...field('billingAddress', 'Billing address', reading.billingAddress),
+    ...field('shippingAddress', 'Shipping address', reading.shippingAddress),
+    ...field('currency', 'Currency', currency),
+    ...lines,
+    ...amount('tax', 'Tax', reading.taxMinor),
+    ...amount('shipping', 'Shipping', reading.shippingMinor),
+    ...fees,
+    ...amount('total', 'Total', reading.totalMinor),
+  ];
+}

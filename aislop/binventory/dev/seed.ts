@@ -1,9 +1,11 @@
 import { recordCount } from '../src/server/counts.js';
 import type { Actor } from '../src/server/context.js';
 import type { Database } from '../src/server/storage.js';
+import { createOrder, receive } from '../src/server/orders.js';
 import { createThing, liquidateThing, moveThing, pickThing } from '../src/server/things.js';
 import { listUserIds } from '../src/server/users.js';
 import { liquidateInput, thingInput, type ThingInput } from '../src/shared/inputs.js';
+import { orderInput, receiveInput } from '../src/shared/orders.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -91,4 +93,27 @@ export async function seed(db: Database): Promise<void> {
   await pickThing(daysAgo(3), drill, { inUse: true });
   await liquidateThing(daysAgo(6), monitor, liquidateInput.parse({ state: 'for_sale' }));
   await liquidateThing(daysAgo(5), lamp, liquidateInput.parse({ state: 'sold', priceCents: 1500 }));
+
+  const order = await createOrder(
+    daysAgo(12),
+    orderInput.parse({
+      seller: 'example-surplus',
+      orderNumber: '00-12345-67890',
+      purchaseDate: '2025-05-06',
+      paymentDate: null,
+      billingAddress: null,
+      shippingAddress: 'Sam Sample\n1 Invented Street\nSampletown',
+      currency: 'EUR',
+      taxMinor: 12_000,
+      shippingMinor: 9000,
+      totalMinor: 141_000,
+      fees: [],
+      lines: [{ description: 'Example NC-2 network card', quantity: 15, unitMinor: null, lineMinor: 120_000, productId: null }],
+    }),
+  );
+  const product = { vendor: 'Example', name: 'Network card', model: 'NC-2', partNumbers: ['0ABCDE'] };
+  for (const serialNumber of ['NC2-0001', 'NC2-0002', 'NC2-0003']) {
+    const unit = receiveInput.parse({ as: 'asset', name: 'Network card', parent: low, serialNumber, product });
+    await receive(daysAgo(4), order.id, order.lines[0]!.id, unit);
+  }
 }

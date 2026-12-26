@@ -1,10 +1,12 @@
 import { useState } from 'preact/hooks';
+import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { holderProblem } from '../../shared/move.js';
 import { offeredTypes, OFFERS, type Offer } from '../../shared/tree.js';
 import type { ThingPatch } from '../../shared/inputs.js';
 import type { Level, Product, Thing } from '../../shared/types.js';
 import { LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
+import { CurrencySelect } from '../currency.js';
 import { placeProblem, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
 import { useAction, useLoad } from '../hooks.js';
@@ -34,6 +36,7 @@ export interface Draft {
   barcode: string;
   purchaseDate: string;
   price: string;
+  currency: string;
   seller: string;
   quantity: string;
   level: Level;
@@ -54,6 +57,7 @@ const EMPTY: Omit<Draft, 'offer'> = {
   barcode: '',
   purchaseDate: '',
   price: '',
+  currency: DEFAULT_CURRENCY,
   seller: '',
   quantity: '',
   level: 'plenty',
@@ -71,7 +75,7 @@ const isPlaceOffer = (offer: Offer) => isPlace(OFFERS[offer]);
 
 const DESCRIPTION: readonly ConfirmField[] = ['name', 'description', 'kind'];
 const CONFIRMED: Partial<Record<Draft['offer'], readonly ConfirmField[]>> = {
-  asset: [...DESCRIPTION, 'serialNumber', 'partNumber', 'vendor', 'model', 'identifier', 'seller', 'purchaseDate', 'price'],
+  asset: [...DESCRIPTION, 'product', 'serialNumber', 'partNumber', 'vendor', 'model', 'identifier', 'seller', 'purchaseDate', 'price'],
   consumable: [...DESCRIPTION, 'barcode', 'quantity'],
 };
 
@@ -120,7 +124,8 @@ function toPatch(draft: Draft, portable: boolean): ThingPatch & { name: string }
     serialNumber: draft.serialNumber,
     assetTag: draft.assetTag,
     purchaseDate: draft.purchaseDate || null,
-    priceCents: parsePrice(draft.price),
+    priceCents: parsePrice(draft.price, draft.currency),
+    currency: draft.currency,
     seller: draft.seller,
   };
 }
@@ -221,7 +226,10 @@ function ThingForm({ initial, offers, portable: initiallyPortable, submit, onSav
           </Field>
           <div class="pair">
             <Field label="Bought on">{input('purchaseDate', { type: 'date' })}</Field>
-            <Field label="Price">{input('price', { inputMode: 'decimal', placeholder: '0.00' })}</Field>
+            <div class="money">
+              <Field label="Price">{input('price', { inputMode: 'decimal', placeholder: '0.00' })}</Field>
+              <CurrencySelect value={draft.currency} onChange={(currency) => setDraft({ ...draft, currency })} />
+            </div>
           </div>
           <Field label="Seller">{input('seller')}</Field>
         </>
@@ -332,7 +340,8 @@ function toDraft(thing: Thing): Draft {
     assetTag: thing.assetTag,
     barcode: thing.barcode,
     purchaseDate: thing.purchaseDate ?? '',
-    price: thing.priceCents === null ? '' : (thing.priceCents / 100).toFixed(2),
+    price: moneyText(thing.priceCents, thing.currency),
+    currency: thing.currency,
     seller: thing.seller,
     quantity: thing.quantity === null ? '' : String(thing.quantity),
     level: thing.level ?? 'plenty',

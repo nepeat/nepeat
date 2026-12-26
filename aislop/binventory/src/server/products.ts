@@ -15,7 +15,7 @@ export const PART_NUMBERS = `(SELECT string_agg(n.value, '\n' ORDER BY n.value) 
 
 type ProductRow = Omit<CountedProduct, 'partNumbers'> & { part_numbers: string | null };
 
-async function selectProducts(db: Queries, where = '1 = 1', ...values: SqlValue[]): Promise<CountedProduct[]> {
+export async function selectProducts(db: Queries, where = '1 = 1', ...values: SqlValue[]): Promise<CountedProduct[]> {
   const rows = await db.all<ProductRow>(
     `SELECT p.id, p.name, p.model, COALESCE(v.name, '') AS vendor, ${PART_NUMBERS} AS part_numbers,
             (SELECT COUNT(*) FROM things t WHERE t.product = p.id AND t.removed_at IS NULL) AS things

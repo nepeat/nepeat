@@ -10,6 +10,8 @@ import { CodeEntry } from './ui.js';
 
 interface ScanPanelProps {
   label: string;
+  /** What the button next to the field says. */
+  button?: string;
   /** May return a promise. The next code then waits until it settles. */
   onCode: (code: string) => unknown;
 }
@@ -19,7 +21,7 @@ interface ScanPanelProps {
  * typing. The scanner works whenever the panel is on the page. The camera and
  * the barcode reader load only after a tap.
  */
-export function ScanPanel({ label, onCode }: ScanPanelProps) {
+export function ScanPanel({ label, button, onCode }: ScanPanelProps) {
   const report = useDelivery(onCode);
   const [isCameraOn, setCameraOn] = useCameraSwitch();
 
@@ -42,7 +44,7 @@ export function ScanPanel({ label, onCode }: ScanPanelProps) {
           Open camera
         </button>
       )}
-      <CodeEntry label={label} onCode={(text) => report([cleanCode(text)])} />
+      <CodeEntry label={label} {...(button && { button })} onCode={(text) => report([cleanCode(text)])} />
     </div>
   );
 }

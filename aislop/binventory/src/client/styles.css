@@ -757,6 +757,118 @@ ol.path {
   min-width: 0;
 }
 
+.form > h2,
+.unit > h2 {
+  margin-top: 1.75rem;
+}
+
+.triple {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.triple .field {
+  min-width: 0;
+}
+
+.money {
+  display: flex;
+  gap: 0.4rem;
+  align-items: end;
+}
+
+.money .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.money select {
+  flex: none;
+  width: 5.25rem;
+}
+
+.fee {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr auto;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+.fee .field {
+  min-width: 0;
+}
+
+.line {
+  min-width: 0;
+  margin: 1rem 0;
+  padding: 0 1rem 1rem;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.line legend {
+  padding: 0 0.4rem;
+  font-weight: 600;
+}
+
+.arrived {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--quiet);
+  font-size: 0.925rem;
+  white-space: nowrap;
+}
+
+.arrived progress {
+  width: 6rem;
+  height: 0.5rem;
+  accent-color: var(--good);
+}
+
+.address {
+  white-space: pre-line;
+}
+
+.landed {
+  display: block;
+}
+
+.order-lines > li {
+  margin-top: 0.75rem;
+  padding: 0.9rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.order-lines h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.orders small {
+  display: block;
+}
+
+.arrivals li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.arrivals a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.arrivals small {
+  display: block;
+}
+
 .choice {
   margin: 1rem 0 0;
   padding: 0;
@@ -996,6 +1108,10 @@ summary {
 .proposals b,
 .guesses b {
   overflow-wrap: anywhere;
+}
+
+.proposals b {
+  white-space: pre-line;
 }
 
 .proposals button {

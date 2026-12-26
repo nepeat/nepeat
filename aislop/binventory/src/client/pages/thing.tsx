@@ -1,14 +1,17 @@
 import { useState } from 'preact/hooks';
+import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
+import type { ThingOrder } from '../../shared/orders.js';
 import { offeredTypes } from '../../shared/tree.js';
 import type { FileInfo, FileKind, Level, State, Thing } from '../../shared/types.js';
 import { isGone, LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
-import { ago, describeType, formatDate, formatPrice, parsePrice, STATE_NAMES, today } from '../format.js';
+import { CurrencySelect } from '../currency.js';
+import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
 import { useAction, useLoad } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { shrinkPhoto } from '../photos.js';
 import { ScriptOffer } from '../script-offer.js';
-import { Badges, Choice, Field, History, isPlace, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
+import { Badges, Choice, Facts, Field, History, isPlace, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
@@ -105,7 +108,8 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
         </details>
       )}
 
-      {!isPlace(thing) && <Facts thing={thing} />}
+      {!isPlace(thing) && <Facts facts={factsOf(thing)} />}
+      {!isPlace(thing) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
       {!isPlace(thing) && <Files code={code} files={data.files} busy={busy} act={act} />}
       {!isPlace(thing) && <Liquidate thing={thing} busy={busy} act={act} />}
       <Section title="History">
@@ -158,32 +162,52 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
   );
 }
 
-function Facts({ thing }: { thing: Thing }) {
-  const facts: [string, string | null][] = [
-    ['Vendor', thing.product && thing.product.vendor],
-    ['Type', thing.product && [thing.product.name, thing.product.model].filter(Boolean).join(', ')],
-    ['Part numbers', thing.product && thing.product.partNumbers.join(', ')],
-    ['Serial number', thing.serialNumber],
-    ['Other numbers', thing.identifiers.join(', ')],
-    ['Asset tag', thing.assetTag],
-    ['Barcode', thing.barcode],
-    ['Bought', thing.purchaseDate && formatDate(thing.purchaseDate)],
-    ['Price', thing.priceCents === null ? null : formatPrice(thing.priceCents)],
-    ['Seller', thing.seller],
-    ['Sold for', thing.soldPriceCents === null ? null : formatPrice(thing.soldPriceCents)],
-    [STATE_NAMES[thing.state], thing.disposedOn && formatDate(thing.disposedOn)],
-  ];
-  const known = facts.filter(([, value]) => value);
-  if (known.length === 0) return null;
+const factsOf = (thing: Thing): Fact[] => [
+  ['Vendor', thing.product && thing.product.vendor],
+  ['Type', thing.product && [thing.product.name, thing.product.model].filter(Boolean).join(', ')],
+  ['Part numbers', thing.product && thing.product.partNumbers.join(', ')],
+  ['Serial number', thing.serialNumber],
+  ['Other numbers', thing.identifiers.join(', ')],
+  ['Asset tag', thing.assetTag],
+  ['Barcode', thing.barcode],
+  ['Bought', thing.purchaseDate && formatDate(thing.purchaseDate)],
+  ['Price', thing.priceCents === null ? null : formatMoney(thing.priceCents, thing.currency)],
+  ['Seller', thing.seller],
+  ['Sold for', thing.soldPriceCents === null ? null : formatMoney(thing.soldPriceCents, thing.soldCurrency)],
+  [STATE_NAMES[thing.state], thing.disposedOn && formatDate(thing.disposedOn)],
+];
+
+function Orders({ thing, orders, busy, act }: { thing: Thing; orders: ThingOrder[]; busy: boolean; act: Act }) {
+  if (orders.length === 0) {
+    return thing.type === 'asset' ? (
+      <p>
+        <a href={`/orders?link=${thing.code}`}>Link to an order</a>
+      </p>
+    ) : null;
+  }
+  const unlink = ({ id, line }: ThingOrder) => {
+    if (confirm(`Unlink ${thing.name} from its order?`)) void act(() => api.unlink(id, line, thing.code));
+  };
   return (
-    <dl class="facts">
-      {known.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
+    <Section title={orders.length === 1 ? 'Order' : 'Orders'}>
+      {orders.map((order) => (
+        <div key={order.line}>
+          <Facts
+            facts={[
+              ['Order', <a href={`/orders/${order.id}`}>{order.orderNumber ?? 'Without a number'}</a>],
+              ['Seller', order.seller],
+              ['Bought', order.purchaseDate && formatDate(order.purchaseDate)],
+              ['Price', order.unitMinor !== null && order.currency && formatMoney(order.unitMinor, order.currency)],
+            ]}
+          />
+          {thing.type === 'asset' && (
+            <button type="button" class="link" disabled={busy} onClick={() => unlink(order)}>
+              Unlink from the order
+            </button>
+          )}
         </div>
       ))}
-    </dl>
+    </Section>
   );
 }
 
@@ -243,9 +267,12 @@ function Files({ code, files, busy, act }: FilesProps) {
 
 function Liquidate({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) {
   const [price, setPrice] = useState('');
+  const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [date, setDate] = useState(today());
   const finish = (state: Exclude<State, 'in_use'>) =>
-    act(() => api.liquidate(thing.code, { state, priceCents: state === 'sold' ? parsePrice(price) : null, on: date }));
+    act(() =>
+      api.liquidate(thing.code, { state, priceCents: state === 'sold' ? parsePrice(price, currency) : null, currency, on: date }),
+    );
 
   if (isGone(thing.state)) {
     return (
@@ -269,15 +296,18 @@ function Liquidate({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act
         )}
       </div>
       <div class="pair">
-        <Field label="Sold for">
-          <input
-            type="text"
-            inputMode="decimal"
-            placeholder="0.00"
-            value={price}
-            onInput={(event) => setPrice(event.currentTarget.value)}
-          />
-        </Field>
+        <div class="money">
+          <Field label="Sold for">
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="0.00"
+              value={price}
+              onInput={(event) => setPrice(event.currentTarget.value)}
+            />
+          </Field>
+          <CurrencySelect value={currency} onChange={setCurrency} />
+        </div>
         <Field label="Date">
           <input type="date" value={date} onInput={(event) => setDate(event.currentTarget.value || today())} />
         </Field>

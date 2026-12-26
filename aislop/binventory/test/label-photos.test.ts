@@ -99,10 +99,16 @@ describe('the settings', () => {
   const read = (env: Record<string, string>) => readClaudeSettings(env);
   const tokenFile = { ANTHROPIC_IDENTITY_TOKEN_FILE: '/var/run/secrets/anthropic.com/token' };
 
-  it('default to Claude Haiku on the Claude API', () => {
-    expect(read({ ANTHROPIC_API_KEY: 'k' })).toEqual({
-      settings: { baseUrl: 'https://api.anthropic.com', model: 'claude-haiku-5-5', signIn: { apiKey: 'k' } },
-    });
+  it('default to Claude Haiku on the Claude API, and to Claude Sonnet for receipts', () => {
+    const settings = {
+      baseUrl: 'https://api.anthropic.com',
+      model: 'claude-haiku-5-5',
+      receiptModel: 'claude-sonnet-5-6',
+      signIn: { apiKey: 'k' },
+    };
+    expect(read({ ANTHROPIC_API_KEY: 'k' })).toEqual({ settings });
+    const models = { ANTHROPIC_MODEL: 'model-a', ANTHROPIC_RECEIPT_MODEL: 'model-b' };
+    expect(read({ ANTHROPIC_API_KEY: 'k', ...models })).toEqual({ settings: { ...settings, model: 'model-a', receiptModel: 'model-b' } });
   });
 
   it('need the key or the complete federation settings', () => {
@@ -117,7 +123,9 @@ describe('the settings', () => {
 
   it('prefer the key over federation, and say which is in use without showing it', () => {
     const both = describeClaude(read({ ...FEDERATION, ...tokenFile, ANTHROPIC_API_KEY: 'sk-secret' }));
-    expect(both).toBe('Filling in items from a photo uses claude-haiku-5-5 on api.anthropic.com, signed in with ANTHROPIC_API_KEY');
+    expect(both).toBe(
+      'Filling in items from a photo uses claude-haiku-5-5, and reading receipts claude-sonnet-5-6, on api.anthropic.com, signed in with ANTHROPIC_API_KEY',
+    );
     expect(describeClaude(read({ ...FEDERATION, ...tokenFile }))).toMatch(/signed in with workload identity federation$/);
     expect(describeClaude(read({}))).toBe('Filling in items from a photo is off: ANTHROPIC_API_KEY is missing');
     const withPassword = read({ ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: 'https://user:hunter2@claude.example.com' });

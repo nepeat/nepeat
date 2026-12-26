@@ -9,7 +9,10 @@ export interface ClaudeRequest {
     model: string;
     max_tokens: number;
     system: string;
-    messages: { role: string; content: ({ type: 'text'; text: string } | { type: 'image'; source: { data: string } })[] }[];
+    messages: {
+      role: string;
+      content: ({ type: 'text'; text: string } | { type: 'image' | 'document'; source: { media_type: string; data: string } })[];
+    }[];
     output_config: { format: { type: string; schema: Record<string, unknown> } };
   };
 }
@@ -30,6 +33,24 @@ export const EMPTY_ANSWER = {
   price: null,
   receiptPhotos: [],
 };
+
+export const EMPTY_RECEIPT = {
+  seller: null,
+  orderNumber: null,
+  purchaseDate: null,
+  paymentDate: null,
+  billingAddress: null,
+  shippingAddress: null,
+  currency: null,
+  lines: [],
+  tax: null,
+  shipping: null,
+  fees: [],
+  total: null,
+};
+
+export const isAboutReceipt = ({ body }: ClaudeRequest) =>
+  Object.keys(EMPTY_RECEIPT).every((field) => field in (body.output_config.format.schema['properties'] as object));
 
 export const reply = (answer: unknown, stopReason = 'end_turn') =>
   Response.json({

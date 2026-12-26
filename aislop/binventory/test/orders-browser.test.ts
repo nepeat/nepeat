@@ -1,0 +1,316 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { serve, type ServerType } from '@hono/node-server';
+import type { Browser, Page } from 'playwright-core';
+import { build } from 'vite';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { prepareZXingModule } from 'zxing-wasm/writer';
+import { CLEAR, render, type Placed } from '../bench/scene.js';
+import { createTestClaude, EMPTY_RECEIPT, refuse, reply, TEST_KEY } from '../dev/claude.js';
+import { openClaude } from '../src/server/claude.js';
+import type { Order, OrderInput } from '../src/shared/orders.js';
+import type { Thing } from '../src/shared/types.js';
+import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { toBmp } from './camera-feed.js';
+
+const directory = mkdtempSync(join(tmpdir(), 'binventory-orders-'));
+const CARD = { vendor: 'Example', name: 'Network card', model: 'NC-2', partNumbers: ['0ABCDE'] };
+const PPID = 'XX0ABCDE7403141P0A1B';
+const RECEIPT = {
+  ...EMPTY_RECEIPT,
+  seller: 'example-surplus',
+  orderNumber: '00-12345-67890',
+  purchaseDate: '2025-05-06',
+  shippingAddress: 'Sam Sample\n1 Invented Street',
+  currency: 'EUR',
+  lines: [
+    { description: 'Example NC-2 card 0ABCDE', quantity: 15, unitPrice: null, lineTotal: 1200 },
+    { description: 'Bracket', quantity: null, unitPrice: null, lineTotal: 3 },
+  ],
+  tax: 120,
+  shipping: 90,
+  fees: [{ name: 'Handling', amount: 4.5 }],
+  total: 1420,
+};
+let browser: Browser;
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+let shelf: Thing;
+let problems: string[];
+let claude: ReturnType<typeof createTestClaude>;
+let closeClaude: () => Promise<void>;
+
+vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
+
+beforeAll(async () => {
+  const wasm = readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/writer/zxing_writer.wasm'));
+  prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer } });
+  await build({ logLevel: 'error', build: { outDir: directory } });
+  browser = await launchChromium();
+});
+afterAll(async () => {
+  await browser?.close();
+  rmSync(directory, { recursive: true });
+});
+beforeEach(async () => {
+  problems = [];
+  claude = createTestClaude(() => reply(RECEIPT));
+  const api = await new Promise<ServerType>((resolve) => {
+    const server = serve({ fetch: claude.app.fetch, hostname: '127.0.0.1', port: 0 }, () => resolve(server));
+  });
+  closeClaude = () => new Promise((resolve) => api.close(() => resolve()));
+  const baseUrl = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
+  app = await serveBrowserApp(directory, {
+    claude: openClaude({ baseUrl, model: 'claude-haiku-5-5', receiptModel: 'claude-sonnet-5-6', signIn: { apiKey: TEST_KEY } }),
+  });
+  shelf = await app.running.add({ type: 'bin', name: 'Shelf' });
+});
+afterEach(async () => {
+  await page?.context().close();
+  await app.close();
+  await closeClaude();
+  expect(problems).toEqual([]);
+});
+
+async function open(path: string, width: number) {
+  const context = await browser.newContext({ baseURL: app.address, viewport: { width, height: 844 } });
+  page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.goto(path);
+}
+const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
+const field = (label: string) => page.getByLabel(label, { exact: true });
+const text = (value: string) => page.getByText(value, { exact: true });
+const order = (id: number) => app.running.get<Order>(`/api/orders/${id}`);
+const noSidewaysScroll = async () =>
+  expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
+
+async function addOrder(quantity: number, more: Partial<OrderInput['lines'][number]> = {}) {
+  const product = await app.running.send('POST', '/api/products', CARD).then((response) => response.json() as Promise<{ id: number }>);
+  const response = await app.running.send('POST', '/api/orders', {
+    seller: 'example-surplus',
+    orderNumber: '00-12345-67890',
+    purchaseDate: '2025-05-06',
+    paymentDate: null,
+    billingAddress: null,
+    shippingAddress: 'Sam Sample\n1 Invented Street',
+    currency: 'EUR',
+    taxMinor: 1000,
+    shippingMinor: 500,
+    totalMinor: 1500 + 8000 * quantity,
+    fees: [],
+    lines: [{ description: 'Example NC-2 card 0ABCDE', quantity, unitMinor: 8000, lineMinor: null, productId: product.id, ...more }],
+  } satisfies OrderInput);
+  return (await response.json()) as Order;
+}
+
+async function photoOf(...codes: string[]) {
+  const placed = codes.map((text, index): Placed => ({
+    label: { text, format: 'Code128' },
+    pose: { x: 0, y: index * 300 - 150, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 3.4 },
+  }));
+  const picture = await render({ width: 1500, height: 1000, seed: 5, placed, conditions: CLEAR });
+  return { name: 'label.bmp', mimeType: 'image/bmp', buffer: toBmp(picture) };
+}
+
+it.each([390, 1400])('adds an order by hand and edits it, at %i px', async (width) => {
+  await open('/orders', width);
+  await page.getByRole('link', { name: 'Add an order' }).click();
+  await field('Seller').fill('Example Surplus');
+  await field('Description').fill('Pack of cables');
+  await field('Quantity').fill('4');
+  await field('Line total').fill('10.00');
+  expect(await field('Each').inputValue()).toBe('2.50');
+  await field('Each').fill('3');
+  expect(await field('Line total').inputValue()).toBe('12.00');
+  await button('Add another fee or a discount').click();
+  await field('Other fee').fill('Coupon');
+  await field('Amount').fill('-2.00');
+  await field('Total').fill('11');
+  await page.getByText('add up to $10.00, but the total is $11.00. That is $1.00 more.').waitFor();
+  await field('Shipping').fill('1');
+  await page.getByText('add up to the total.').waitFor();
+  await noSidewaysScroll();
+  await button('Save the order').click();
+
+  await page.getByRole('heading', { name: 'Example Surplus' }).waitFor();
+  await text('0 of 4 arrived').waitFor();
+  await text('$2.75 each with its share of tax, shipping and other fees').waitFor();
+  await noSidewaysScroll();
+  await page.getByRole('link', { name: 'Edit', exact: true }).click();
+  await field('Paid on').fill('2025-05-07');
+  await button('Save the order').click();
+  await text('May 7, 2025').waitFor();
+  expect(await order(1)).toMatchObject({
+    paymentDate: '2025-05-07',
+    fees: [{ name: 'Coupon', amountMinor: -200 }],
+    lines: [{ quantity: 4, unitMinor: 300, lineMinor: 1200 }],
+  });
+});
+
+it.each([390, 1400])('reads a PDF, asks about every value and saves only what was confirmed, at %i px', async (width) => {
+  await app.running.send('POST', '/api/products', CARD);
+  await open('/orders/new', width);
+  const file = { name: 'receipt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 invented') };
+  await page.locator('.label-photos input[type=file]').setInputFiles(file);
+  await button('Yes, Seller example-surplus').waitFor();
+  expect(claude.requests[0]!.body.model).toBe('claude-sonnet-5-6');
+  expect(await field('Seller').inputValue()).toBe('');
+  expect(await page.getByText(/Paid on|Billing address/).count()).toBe(2);
+  await page.getByText('€80.00 each, €1,200.00 in total. Type: Example Network card').waitFor();
+  await page.getByText('No quantity shown, so 1.').waitFor();
+
+  await button('No, Shipping address Sam Sample 1 Invented Street').click();
+  await button(/^Yes to all/).click();
+  expect(await field('Each').first().inputValue()).toBe('80.00');
+  expect(await field('Currency').inputValue()).toBe('EUR');
+  await page.getByText('add up to €1,417.50, but the total is €1,420.00. That is €2.50 more.').waitFor();
+  await noSidewaysScroll();
+  await button('No, Handling €4.50').click();
+  await page.getByText('add up to €1,413.00').waitFor();
+  await button('Yes, Handling €4.50').click();
+  await field('Amount').fill('7.00');
+  await page.getByText('add up to the total.').waitFor();
+  await button('Save the order').click();
+
+  await page.getByRole('heading', { name: 'example-surplus' }).waitFor();
+  await page.getByRole('link', { name: 'receipt.pdf' }).waitFor();
+  expect(await order(1)).toMatchObject({
+    seller: 'example-surplus',
+    orderNumber: '00-12345-67890',
+    purchaseDate: '2025-05-06',
+    paymentDate: null,
+    billingAddress: null,
+    shippingAddress: null,
+    currency: 'EUR',
+    taxMinor: 12_000,
+    shippingMinor: 9000,
+    totalMinor: 142_000,
+    fees: [{ name: 'Handling', amountMinor: 700 }],
+    lines: [
+      { quantity: 15, unitMinor: 8000, lineMinor: 120_000, product: CARD },
+      { description: 'Bracket', quantity: 1, unitMinor: 300, product: null },
+    ],
+    files: [{ name: 'receipt.pdf', contentType: 'application/pdf' }],
+  });
+});
+
+it('keeps the file and the form when a receipt cannot be read', async () => {
+  claude.state.answer = () => refuse(400, 'invalid_request_error');
+  await open('/orders/new', 390);
+  await field('Description').fill('Typed before');
+  const picture = await photoOf('0ABCDE');
+  await page.locator('.label-photos input[type=file]').setInputFiles(picture);
+  await page.getByText('The AI service could not open this file.').waitFor();
+  expect(problems.splice(0)).toEqual([expect.stringContaining('502')]);
+  await button('Save the order').click();
+  await page.getByRole('link', { name: 'label.jpg' }).waitFor();
+  expect(await order(1)).toMatchObject({ seller: null, lines: [{ description: 'Typed before' }], files: [{ contentType: 'image/jpeg' }] });
+});
+
+it.each([390, 1400])('receives cards one after another and continues later, at %i px', async (width) => {
+  const bought = await addOrder(4);
+  await open(`/orders/${bought.id}`, width);
+  await page.getByRole('link', { name: 'Receive' }).click();
+  await page.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Shelf/ }).click();
+
+  await page.getByRole('heading', { name: 'Number 1 of 4' }).waitFor();
+  await field('Serial number').fill('A-0001');
+  await button('Receive').click();
+  await page.getByRole('heading', { name: 'Number 2 of 4' }).waitFor();
+  await page.locator('.label-photos input[type=file]').setInputFiles(await photoOf('0ABCDE', PPID));
+  await button(`Yes, Serial number ${PPID}`).click();
+  expect(await page.getByText('Same type as').count()).toBe(0);
+  await noSidewaysScroll();
+  await button('Receive').click();
+  await page.getByRole('heading', { name: 'Number 3 of 4' }).waitFor();
+  expect(await field('Serial number').inputValue()).toBe('');
+
+  await field('Serial number').fill('A-0001');
+  await button('Receive').click();
+  await page.getByText('You have already received this one.').waitFor();
+  expect((await order(bought.id)).lines[0]!.received).toBe(2);
+
+  await page.reload();
+  await page.getByRole('heading', { name: 'Number 3 of 4' }).waitFor();
+  await button('It has no serial number').click();
+  await page.getByRole('heading', { name: 'Number 4 of 4' }).waitFor();
+  const owned = await app.running.add({ name: 'Old card', serialNumber: 'B-0009' });
+  await field('Serial number').fill('B-0009');
+  await button('Receive').click();
+  await page.getByText('Is it the same thing?').waitFor();
+  await button('Yes, link it').click();
+  await page.getByText('Everything on this line has arrived.').waitFor();
+
+  const { lines } = await order(bought.id);
+  expect(lines[0]!.arrivals.map(({ serialNumber }) => serialNumber)).toEqual(['A-0001', PPID, '', 'B-0009']);
+  const { thing, files, orders } = await app.running.detail(lines[0]!.arrivals[1]!.code);
+  expect(thing).toMatchObject({ name: 'Network card', parent: shelf.code, product: CARD });
+  expect(files).toHaveLength(1);
+  expect(orders).toHaveLength(1);
+
+  await page.goto(`/${owned.code}`);
+  await text('€80.00').waitFor();
+  await button('Unlink from the order').click();
+  await page.getByRole('link', { name: 'Link to an order' }).click();
+  await page.getByRole('link', { name: /NC-2 card/ }).click();
+  await button(`Link ${owned.code} here`).click();
+  await text('4 of 4 arrived').waitFor();
+});
+
+it('fills in the serial number from a scanner, and refuses the part number', async () => {
+  const bought = await addOrder(2);
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 1400);
+  await page.getByRole('heading', { name: 'Number 1 of 2' }).waitFor();
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  const scan = async (code: string) => {
+    await page.keyboard.type(code, { delay: 2 });
+    await page.keyboard.press('Enter');
+  };
+  await scan('0ABCDE');
+  await page.getByText('0ABCDE is the part number').waitFor();
+  expect(await field('Serial number').inputValue()).toBe('');
+  await scan(PPID);
+  await expect.poll(() => field('Serial number').inputValue()).toBe(PPID);
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading', { name: 'Number 2 of 2' }).waitFor();
+});
+
+it('describes the type once, with the first unit', async () => {
+  const bought = await addOrder(2, { productId: null });
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 390);
+  await field('Name').fill('Tiny card');
+  await page.getByLabel(/^Product/).fill('Tiny card');
+  await field('Vendor').fill('Other maker');
+  await field('Serial number').fill('T-1');
+  await button('Receive').click();
+  await page.getByRole('heading', { name: 'Number 2 of 2' }).waitFor();
+  expect(await page.getByLabel(/^Product/).count()).toBe(0);
+  expect(await field('Name').inputValue()).toBe('Tiny card');
+  await field('Serial number').fill('T-2');
+  await button('Receive').click();
+  await page.getByText('Everything on this line has arrived.').waitFor();
+  const [second] = await app.running.scan('T-2');
+  expect(second).toMatchObject({ name: 'Tiny card', product: { vendor: 'Other maker', name: 'Tiny card' } });
+});
+
+it.each([390, 1400])('adds a consumable, and more of it later, at %i px', async (width) => {
+  const bought = await addOrder(20, { description: 'Batteries', productId: null });
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, width);
+  await text('A consumable').click();
+  await field('amount').fill('8');
+  await button('Add 8 to Shelf').click();
+  await text('8 of 20 arrived').waitFor();
+  await noSidewaysScroll();
+  await button('Add 12 to Batteries').click();
+  await page.getByText('Everything on this line has arrived.').waitFor();
+  const [batteries] = await app.running.search('batteries');
+  expect(batteries).toMatchObject({ type: 'consumable', quantity: 20, parent: shelf.code });
+});

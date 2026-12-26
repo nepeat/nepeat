@@ -252,6 +252,78 @@ export const Field = ({ label, hint, children }: { label: string; hint?: string;
   </label>
 );
 
+export type Fact = readonly [label: string, value: ComponentChildren];
+
+/** Leaves out the facts that are not known. */
+export function Facts({ facts }: { facts: readonly Fact[] }) {
+  const known = facts.filter(([, value]) => value);
+  if (known.length === 0) return null;
+  return (
+    <dl class="facts">
+      {known.map(([label, value], index) => (
+        <div key={index}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export type Decision = 'yes' | 'no';
+
+interface Question {
+  key: string;
+  label: string;
+  value: string;
+  note?: string | undefined;
+  check?: boolean | undefined;
+}
+
+interface QuestionsProps<T extends Question> {
+  questions: readonly T[];
+  decisions: Record<string, Decision>;
+  /** Null takes the last answer back. */
+  onDecide: (question: T, decision: Decision | null) => void;
+}
+
+/** What was found, with a Yes and a No for each value. */
+export const Questions = <T extends Question>({ questions, decisions, onDecide }: QuestionsProps<T>) => (
+  <ul class="proposals" aria-label="Is this right?">
+    {questions.map((question) => {
+      const { key, label, value, note, check } = question;
+      const decision = decisions[key];
+      return (
+        <li key={key} class={decision ? `decided-${decision}` : undefined}>
+          <span>
+            <small>{label}</small>
+            <b>{value}</b>
+            {note && <small class={check ? 'needs-check' : undefined}>{note}</small>}
+          </span>
+          {(['yes', 'no'] as const).map((wanted) => (
+            <button
+              key={wanted}
+              type="button"
+              aria-pressed={decision === wanted}
+              aria-label={`${wanted === 'yes' ? 'Yes' : 'No'}, ${label} ${value}`}
+              onClick={() => onDecide(question, decision === wanted ? null : wanted)}
+            >
+              {wanted === 'yes' ? 'Yes' : 'No'}
+            </button>
+          ))}
+        </li>
+      );
+    })}
+  </ul>
+);
+
+export const Arrived = ({ received, quantity }: { received: number; quantity: number }) => (
+  <span class="arrived">
+    <progress max={quantity} value={received} aria-hidden="true" />
+    {received} of {quantity} arrived
+  </span>
+);
+
 interface ChoiceProps<T extends string> {
   label: string;
   value: T;
@@ -328,7 +400,13 @@ interface Entry {
 
 export const PickerEntry = createContext<Entry | null>(null);
 
-export function CodeEntry({ label, onCode }: { label: string; onCode: (code: string) => void }) {
+interface CodeEntryProps {
+  label: string;
+  button?: string;
+  onCode: (code: string) => void;
+}
+
+export function CodeEntry({ label, button = 'Find', onCode }: CodeEntryProps) {
   const picker = useContext(PickerEntry);
   const [own, setOwn] = useState('');
   const text = picker ? picker.text : own;
@@ -354,7 +432,7 @@ export function CodeEntry({ label, onCode }: { label: string; onCode: (code: str
         enterkeyhint="search"
         onInput={(event) => (picker?.onText ?? setOwn)(event.currentTarget.value)}
       />
-      <button type="submit">Find</button>
+      <button type="submit">{button}</button>
     </form>
   );
 }

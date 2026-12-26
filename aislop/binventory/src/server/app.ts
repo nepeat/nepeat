@@ -18,14 +18,17 @@ import {
 import { SOCKET_PATH } from '../shared/printing.js';
 import { FILE_KINDS, LISTS } from '../shared/types.js';
 import type { Claude } from './claude.js';
-import { codeParam, fail, readBody, type Actor, type AppEnv } from './context.js';
+import { codeParam, fail, readBody, readUpload, type Actor, type AppEnv } from './context.js';
 import { recordCount } from './counts.js';
 import { addFile, deleteFile, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
 import { labelRoutes } from './label-routes.js';
 import type { Metrics } from './metrics.js';
+import { orderRoutes } from './order-routes.js';
+import { listOrdersOf } from './orders.js';
 import { printRoutes, requireOwnSocket } from './print-routes.js';
 import { createProduct, getProduct, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
+import { receiptRoutes } from './receipt-routes.js';
 import { scriptRoutes } from './script-routes.js';
 import type { ScriptRunner } from './script-runner.js';
 import { scan, search } from './search.js';
@@ -148,12 +151,14 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.route('/api/labels', labelRoutes({ db, runner, claude: options.claude ?? null, metrics }));
+  app.route('/api/receipt-reading', receiptRoutes({ db, claude: options.claude ?? null, metrics }));
 
   const isUpload = (c: Context) => c.req.method === 'POST' && c.req.path.endsWith('/files');
   const limitJson = bodyLimit({ maxSize: MAX_JSON_BYTES });
   app.use('/api/*', (c, next) => (isUpload(c) ? next() : limitJson(c, next)));
 
   app.route('/api/print', printRoutes(db));
+  app.route('/api/orders', orderRoutes({ db, files }));
 
   const actor = (c: Context<AppEnv>): Actor => ({
     db,
@@ -217,6 +222,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       contents: await listContents(db, code),
       files: await listFiles(db, code),
       history: await listHistory(db, { thing: code, limit: 20 }),
+      orders: await listOrdersOf(db, code),
     });
   });
 
@@ -259,14 +265,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.post('/api/things/:code/files', async (c) => {
     const kind = FILE_KINDS.find((name) => name === c.req.query('kind'));
     if (!kind) throw fail(400, 'Unknown file kind');
-    if (!c.req.raw.body) throw fail(400, 'The file is empty');
-    const id = await addFile(actor(c), files, codeParam(c), {
-      kind,
-      name: c.req.query('name') || kind,
-      contentType: (c.req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase(),
-      size: Number(c.req.header('content-length') ?? Number.NaN),
-      body: c.req.raw.body,
-    });
+    const id = await addFile(actor(c), files, codeParam(c), { kind, ...readUpload(c, kind) });
     return c.json({ id }, 201);
   });
 

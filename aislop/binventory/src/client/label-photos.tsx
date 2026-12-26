@@ -13,7 +13,7 @@ import { plainNumber } from '../shared/units.js';
 import { api } from './api.js';
 import { useAction, useLoad } from './hooks.js';
 import { redrawPhoto } from './photos.js';
-import { Notice, Problem, ThingRow } from './ui.js';
+import { Notice, Problem, Questions, ThingRow, type Decision } from './ui.js';
 
 export type ConfirmField = LabelField | ExtraField | 'barcode' | 'product';
 
@@ -108,18 +108,18 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
   ].sort((a, b) => ORDER.indexOf(a.field) - ORDER.indexOf(b.field));
 }
 
-type Decision = 'yes' | 'no';
-
 interface LabelPhotosOptions {
   /** The fields that the form has at the moment. */
   fields: readonly ConfirmField[];
   /** Puts a confirmed value into the form, or takes it out again. */
   onDecide: (proposal: Proposal, isWanted: boolean) => void;
   submit: string;
+  /** Claude is asked only when one of these is missing. Without them, when anything important is. */
+  needs?: readonly LabelField[];
 }
 
 /** The button for photos of a label, and the questions about what they say. Only a "Yes" reaches the form. */
-export function useLabelPhotos({ fields, onDecide, submit }: LabelPhotosOptions) {
+export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosOptions) {
   const { data: service } = useLoad(api.photoService, []);
   const { busy, error, run } = useAction();
   const [photos, setPhotos] = useState<TakenPhoto[]>([]);
@@ -171,7 +171,10 @@ export function useLabelPhotos({ fields, onDecide, submit }: LabelPhotosOptions)
       const detected = await api.readLabel('detect', found);
       const known = detected.products.length > 0 ? detected : await api.readLabel('ideas', found);
       setReading(known);
-      if (known.isIncomplete && service?.host) await askClaude(all, found, known);
+      const isIncomplete = needs
+        ? !needs.every((field) => known.findings.some((finding) => finding.field === field))
+        : known.isIncomplete;
+      if (isIncomplete && service?.host) await askClaude(all, found, known);
     });
 
   const proposals = [...(reading ? propose(reading, codes) : []), ...added];
@@ -181,7 +184,7 @@ export function useLabelPhotos({ fields, onDecide, submit }: LabelPhotosOptions)
     (field === 'vendor' ||
       field === 'model' ||
       (field === 'partNumber' && type.partNumbers.some((each) => plainNumber(each) === plainNumber(value))));
-  const shown = proposals.filter((each) => (each.field === 'product' ? fields.includes('serialNumber') : fields.includes(each.field)) && !isAnswered(each));
+  const shown = proposals.filter((each) => fields.includes(each.field) && !isAnswered(each));
   const rivalsOf = ({ field, key }: Proposal) =>
     HAS_MANY.includes(field) ? [] : shown.filter((each) => each.field === field && each.key !== key);
 
@@ -263,32 +266,11 @@ export function useLabelPhotos({ fields, onDecide, submit }: LabelPhotosOptions)
       )}
       {reading && shown.length === 0 && !busy && !error && <Notice tone="warn">Nothing was found in that photo.</Notice>}
       {shown.length > 0 && (
-        <ul class="proposals" aria-label="Is this right?">
-          {shown.map((each) => {
-            const decision = decisions[each.key];
-            const answer = (wanted: Decision) => () => decide([each], decision === wanted ? null : wanted);
-            return (
-              <li key={each.key} class={decision ? `decided-${decision}` : undefined}>
-                <span>
-                  <small>{FIELD_NAMES[each.field]}</small>
-                  <b>{each.value}</b>
-                  <small class={each.check ? 'needs-check' : undefined}>{each.origin}</small>
-                </span>
-                {(['yes', 'no'] as const).map((wanted) => (
-                  <button
-                    key={wanted}
-                    type="button"
-                    aria-pressed={decision === wanted}
-                    aria-label={`${wanted === 'yes' ? 'Yes' : 'No'}, ${FIELD_NAMES[each.field]} ${each.value}`}
-                    onClick={answer(wanted)}
-                  >
-                    {wanted === 'yes' ? 'Yes' : 'No'}
-                  </button>
-                ))}
-              </li>
-            );
-          })}
-        </ul>
+        <Questions
+          questions={shown.map((each) => ({ ...each, label: FIELD_NAMES[each.field], note: each.origin }))}
+          decisions={decisions}
+          onDecide={(question, decision) => decide([question], decision)}
+        />
       )}
       {!busy && sure.length > 1 && (
         <button type="button" class="wide" onClick={() => decide(sure, 'yes')}>

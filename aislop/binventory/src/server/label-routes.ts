@@ -29,7 +29,7 @@ const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const LONGEST_SIDE = 2576;
 export const CALLS_PER_HOUR = 60;
 
-const ANSWERS: Record<ClaudeFailure, [ContentfulStatusCode, string]> = {
+export const ANSWERS: Record<ClaudeFailure, [ContentfulStatusCode, string]> = {
   busy: [503, 'The AI service is busy. Try again in a minute.'],
   cancelled: [408, 'The request was cancelled.'],
   refused: [422, 'The AI service would not describe this photo.'],
