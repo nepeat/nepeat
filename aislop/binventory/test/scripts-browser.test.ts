@@ -80,6 +80,19 @@ describe('writing a script', () => {
     await found('0012345').waitFor();
   });
 
+  it('drops a late result when the sample has been edited during a trial', async () => {
+    const finish = Promise.withResolvers<void>();
+    await page.route('**/api/scripts/try', async (route) => {
+      await finish.promise;
+      await route.fulfill({ json: { findings: [{ field: 'vendor', value: 'Previous result', codes: [] }] } });
+    });
+    await button('Try it').click();
+    await page.locator('textarea.code').fill('Different sample');
+    finish.resolve();
+    await page.getByRole('button', { name: 'Try it', disabled: false }).waitFor();
+    expect(await found('Previous result').count()).toBe(0);
+  });
+
   it('underlines a mistake while typing', async () => {
     await write('const a = 1;\nconst b = = 2;');
     await page.getByText('Line 2: Unexpected token').waitFor();

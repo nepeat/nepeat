@@ -224,8 +224,9 @@ check the server, mount the CA certificate and add
 
 The app starts without its database and keeps trying. Until it answers, `/readyz`
 fails and requests get a 503, but `/healthz` stays good, so nothing restarts the
-container. A connection that stops answering is given up after 10 seconds. A wrong
-password or an unusable address ends the process.
+container. A connection that stops answering is given up after 10 seconds.
+Connection errors, including a wrong password, are retried. Invalid settings
+such as a non-PostgreSQL `DATABASE_URL` stop startup.
 
 Each server with an open page keeps one more connection, which waits for `NOTIFY`. A
 pooler in between must keep sessions, because `LISTEN` does not work with PgBouncer's
@@ -506,7 +507,7 @@ return { vendor: 'Example', serialNumber: serial.text.slice(3) };
 
 Scripts run on the server in QuickJS, compiled to WebAssembly, inside a worker
 thread. They have no network, files, environment or Node functions, and every run
-starts clean. A run may take 100 ms and use 8 MB. The app stops the thread after a
+starts clean. A run may take 100 ms of CPU time and use 8 MB. The app stops the thread after a
 second, because QuickJS does not check its own limit during a long built-in call.
 
 The editor underlines syntax errors and wrong return fields while someone types.

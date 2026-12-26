@@ -48,7 +48,7 @@ export function printRoutes(db: Database) {
     const send = (socket: WSContext, message: ToComputer) => socket.send(JSON.stringify(message));
     const inTurn = (socket: WSContext, work: () => Promise<void>) => {
       last = last.then(work).catch((error: unknown) => {
-        console.error('A printing computer was disconnected:', error instanceof Error ? error.message : error);
+        console.error('A printing computer was disconnected:', error instanceof Error ? error.constructor.name : 'unknown error');
         isReady = false;
         socket.close(SERVER_ERROR);
       });

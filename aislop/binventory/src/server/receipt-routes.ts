@@ -5,7 +5,7 @@ import { ClaudeError, type Claude, type ClaudeFailure } from './claude.js';
 import { fail, type AppEnv } from './context.js';
 import { stripJpeg } from './jpeg.js';
 import { ANSWERS as PHOTO_ANSWERS } from './label-routes.js';
-import { limitCalls } from './limit-calls.js';
+import { limitCalls, limitReaderUploads } from './limit-calls.js';
 import type { Metrics } from './metrics.js';
 import { listProducts, listVendors } from './products.js';
 import { readReceipt, type Receipt } from './receipt-reader.js';
@@ -56,7 +56,7 @@ export function receiptRoutes({ db, claude, metrics }: ReceiptOptions): Hono<App
   const tooLarge = () => {
     throw fail(413, 'That file is too large');
   };
-  app.post('/', bodyLimit({ maxSize: MAX_PDF_BYTES + 1024 * 1024, onError: tooLarge }), async (c) => {
+  app.post('/', limitReaderUploads, bodyLimit({ maxSize: MAX_PDF_BYTES + 1024 * 1024, onError: tooLarge }), async (c) => {
     if (!claude) throw fail(404, 'Claude is not set up');
     const form = await c.req.formData().catch(() => {
       throw fail(400, 'The file could not be read');

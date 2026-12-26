@@ -199,6 +199,19 @@ it('takes a value out again, and lets the person say what a barcode is', async (
   expect(await field('Serial number').inputValue()).toBe('');
 });
 
+it('keeps the exact confirmed value available to undo when a second reading differs', async () => {
+  await open('/new?as=asset');
+  await takePhoto();
+  await answer('Yes', 'Model NC-2').click();
+  claude.state.answer = () => reply({ ...EMPTY_ANSWER, model: 'NC2', name: 'New reading' });
+  await page.getByRole('button', { name: 'Ask Claude again' }).click();
+  await answer('Yes', 'Name New reading').waitFor();
+  expect(await field('Model').inputValue()).toBe('NC-2');
+  expect(await answer('Yes', 'Model NC-2').count()).toBe(1);
+  await answer('No', 'Model NC-2').click();
+  expect(await field('Model').inputValue()).toBe('');
+});
+
 it('adds a type on its own', async () => {
   await open('/types/new');
   await takePhoto();

@@ -26,7 +26,7 @@ const keyOf = (id: string) => `files/${id}`;
 export async function storeFile(store: FileStore, upload: Omit<Upload, 'kind'>): Promise<string> {
   if (!CONTENT_TYPES.has(upload.contentType)) throw fail(415, 'Only photos and PDF files can be attached');
   if (!Number.isSafeInteger(upload.size)) throw fail(411, 'The size of the file is missing');
-  if (upload.size === 0) throw fail(400, 'The file is empty');
+  if (upload.size <= 0) throw fail(400, 'The file is empty');
   if (upload.size > MAX_FILE_BYTES) throw fail(413, 'Files can be at most 15 MB');
   const id = randomUUID();
   await store.put(keyOf(id), upload);
@@ -34,6 +34,12 @@ export async function storeFile(store: FileStore, upload: Omit<Upload, 'kind'>):
 }
 
 export const dropFile = (store: FileStore, id: string) => store.delete(keyOf(id));
+
+export async function dropFiles(store: FileStore, files: readonly { id: string }[]): Promise<void> {
+  for (const { id } of files) {
+    await dropFile(store, id).catch(() => console.error('A deleted attachment could not be removed from storage'));
+  }
+}
 
 export const listFiles = (db: Queries, code: string): Promise<FileInfo[]> =>
   db.all<FileInfo>(
@@ -44,16 +50,23 @@ export const listFiles = (db: Queries, code: string): Promise<FileInfo[]> =>
 export async function addFile({ db, now }: Actor, store: FileStore, code: string, upload: Upload): Promise<string> {
   await getThing(db, code);
   const id = await storeFile(store, upload);
-  await db.run(
-    'INSERT INTO files (id, thing, kind, name, content_type, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    id,
-    code,
-    upload.kind,
-    upload.name.slice(0, 200),
-    upload.contentType,
-    upload.size,
-    now,
+  const added = await db.transaction((db) =>
+    db.first(
+      `INSERT INTO files (id, thing, kind, name, content_type, size, created_at)
+       SELECT ?, code, ?, ?, ?, ?, ? FROM things WHERE code = ? AND removed_at IS NULL RETURNING id`,
+      id,
+      upload.kind,
+      upload.name.slice(0, 200),
+      upload.contentType,
+      upload.size,
+      now,
+      code,
+    ),
   );
+  if (!added) {
+    await dropFile(store, id);
+    throw fail(404, `${code} does not exist`);
+  }
   return id;
 }
 
@@ -75,7 +88,7 @@ export async function sendFile(store: FileStore, id: string, row: StoredName | u
       'content-type': row.content_type,
       'content-length': String(file.size),
       'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(row.name)}`,
-      'cache-control': 'private, max-age=86400',
+      'cache-control': 'private, no-store',
     },
   });
 }

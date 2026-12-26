@@ -66,6 +66,15 @@ return found && { serialNumber: found[1], identifier: found[2] };`;
     expect((await write([source], codes, confirmed)).proposal?.source).toBe(source);
   });
 
+  it('also tries a second unit when its number consists of letters', async () => {
+    const codes = [{ text: 'XYABCDE', format: 'Code128' }];
+    const confirmed: ConfirmedValue[] = [{ field: 'serialNumber', value: 'XYABCDE' }];
+    const narrow = `const match = codes.find(({ text }) => /^XY[A-Z]{4}E$/.test(text));
+return match ? { serialNumber: match.text } : null;`;
+    const general = narrow.replace('{4}E', '{5}');
+    expect((await write([narrow, general], codes, confirmed)).proposal?.source).toBe(general);
+  });
+
   it('is not offered when the answer has another shape', async () => {
     expect((await write(['', { source: GOOD }])).proposal).toBeNull();
   });
@@ -82,6 +91,13 @@ describe('a label that no script could read', () => {
   it('never teaches a script the name of one product', () => {
     const named: ConfirmedValue[] = [...CONFIRMED, { field: 'name', value: 'Cable' }, { field: 'model', value: 'C-1' }];
     expect(valuesForScript(CODES, named)).toEqual(CONFIRMED);
+  });
+
+  it('does not propose a script with a sample the editor cannot save or replay', async () => {
+    const large = Array.from({ length: 3 }, () => ({ text: 'x'.repeat(4000), format: 'QRCode' }));
+    for (const extra of [large, [{ text: 'one\ntwo', format: 'QRCode' }]]) {
+      expect(await write([GOOD], [...CODES, ...extra])).toEqual({ proposal: null, questions: [] });
+    }
   });
 });
 

@@ -132,8 +132,11 @@ export async function readReceipt(
   if (!result.success) throw new ClaudeError('unusable', 'the answer does not have the requested fields');
 
   const { currency, lines, products: found, tax, shipping, fees, total, ...read } = result.data;
-  const minor = (amount: number | null) =>
-    amount === null || currency === null ? null : Math.round(amount * 10 ** currencyDigits(currency));
+  const minor = (amount: number | null) => {
+    if (amount === null || currency === null) return null;
+    const value = Math.round(amount * 10 ** currencyDigits(currency));
+    return Math.abs(value) <= MAX_AMOUNT ? value : null;
+  };
   return {
     ...read,
     currency,
@@ -148,7 +151,8 @@ export async function readReceipt(
       if (!description) return [];
       // A price such as 0.0125 has to be multiplied before it is rounded.
       const lineMinor = minor(lineTotal ?? (unitPrice !== null && quantity ? unitPrice * quantity : null));
-      const amounts = lineAmounts({ quantity, unitMinor: minor(unitPrice), lineMinor });
+      const unitMinor = quantity && lineMinor === null ? null : minor(unitPrice);
+      const amounts = lineAmounts({ quantity, unitMinor, lineMinor });
       const about = found.find(({ line }) => line === index + 1);
       const product = typeOf(description, products, catalog.products[(about?.knownProduct ?? 0) - 1]);
       const newType = !product && about?.name ? likeOthers({ vendor: about.vendor ?? '', name: about.name }, vendors) : null;

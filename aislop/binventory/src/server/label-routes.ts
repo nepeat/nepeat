@@ -21,7 +21,7 @@ import { ClaudeError, type Claude, type ClaudeFailure, type ClaudeReading } from
 import { fail, type AppEnv } from './context.js';
 import { stripJpeg } from './jpeg.js';
 import { joinFindings, labelReaders, runReaders } from './label-readers.js';
-import { limitCalls } from './limit-calls.js';
+import { limitCalls, limitReaderUploads } from './limit-calls.js';
 import type { Metrics } from './metrics.js';
 import { listProducts, listVendors } from './products.js';
 import type { ScriptRunner } from './script-runner.js';
@@ -146,7 +146,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
     throw fail(413, 'Those photos are too large');
   };
   /** Runs the rules, and also Claude when the request has photos. */
-  app.post('/', bodyLimit({ maxSize: MAX_PHOTOS * MAX_PHOTO_BYTES + 1024 * 1024, onError: tooLarge }), async (c) => {
+  app.post('/', limitReaderUploads, bodyLimit({ maxSize: MAX_PHOTOS * MAX_PHOTO_BYTES + 1024 * 1024, onError: tooLarge }), async (c) => {
     const form = await c.req.formData().catch(() => {
       throw fail(400, 'The photos could not be read');
     });

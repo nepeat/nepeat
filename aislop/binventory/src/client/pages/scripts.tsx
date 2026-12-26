@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { FIELD_NAMES, type ScriptInput, type Trial } from '../../shared/scripts.js';
 import type { LabelField } from '../../shared/labels.js';
 import { api } from '../api.js';
@@ -137,16 +137,23 @@ interface EditorProps {
 function Editor({ id, initial, writtenFor, ScriptEditor }: EditorProps) {
   const [{ name, source, sample, enabled }, setDraft] = useState(initial);
   const [trial, setTrial] = useState<Trial>();
+  const revision = useRef(0);
   const [mistakes, setMistakes] = useState<Mistake[]>([]);
   const { busy, error, run } = useAction();
   const draft = { name, source, sample, enabled };
   const change = (part: Partial<typeof draft>) => setDraft({ ...draft, ...part });
   const changeCode = (part: Partial<typeof draft>) => {
+    revision.current++;
     change(part);
     setTrial(undefined);
   };
 
-  const test = () => run(async () => setTrial(await api.tryScript({ source, sample })));
+  const test = () =>
+    run(async () => {
+      const started = revision.current;
+      const result = await api.tryScript({ source, sample });
+      if (started === revision.current) setTrial(result);
+    });
   useEffect(() => {
     if (writtenFor) void test();
   }, []);

@@ -24,7 +24,7 @@ import { announceChanges, changeRoutes } from './change-routes.js';
 import type { Claude } from './claude.js';
 import { actorFor, codeParam, fail, readBody, readUpload, type AppEnv } from './context.js';
 import { recordCount } from './counts.js';
-import { addFile, deleteFile, listFiles, readFile } from './files.js';
+import { addFile, deleteFile, dropFiles, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
 import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
@@ -55,7 +55,6 @@ import {
   nextCodes,
   pickThing,
   removeThing,
-  requireEmpty,
   restockThing,
   undoMove,
   updateThing,
@@ -118,7 +117,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       console.error(error.message);
       return c.json({ error: 'The database is not available right now. Try again in a minute.' }, 503);
     }
-    console.error(error);
+    console.error('Request failed:', error.constructor.name);
     return c.json({ error: 'Something went wrong' }, 500);
   });
 
@@ -131,7 +130,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       await db.transaction((db) => db.first('SELECT code FROM things LIMIT 1'));
       return c.json({ ok: true });
     } catch (error) {
-      console.error(error instanceof DatabaseUnavailable ? error.message : error);
+      console.error('Readiness check failed:', error instanceof Error ? error.constructor.name : 'unknown error');
       return c.json({ ok: false }, 503);
     }
   });
@@ -148,6 +147,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.use(requireOwnRequests);
   const splash = openSplash(options.splash, providers);
   app.route('/splash', splash.files);
+  app.use('/auth/*', bodyLimit({ maxSize: 4096 }));
   app.route('/auth', signInRoutes({ db, settings: signIn, splash, onFailure: metrics.signInFailed, fetch: signInFetch }));
 
   for (const path of [SOCKET_PATH, CHANGES_PATH]) app.use(path, requireOwnSocket(publicUrl));
@@ -254,9 +254,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.delete('/api/things/:code', async (c) => {
-    const { code } = await requireEmpty(db, codeParam(c));
-    for (const file of await listFiles(db, code)) await deleteFile(db, files, file.id);
-    await removeThing(actor(c), code);
+    await dropFiles(files, await removeThing(actor(c), codeParam(c)));
     return c.body(null, 204);
   });
 

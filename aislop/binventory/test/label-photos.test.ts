@@ -341,7 +341,7 @@ describe('reading a photo', () => {
   it('reads a receipt', async () => {
     claude.state.answer = () =>
       reply({ ...EMPTY_ANSWER, seller: 'Example Hardware', purchaseDate: '2025-03-14', price: 89.99, receiptPhotos: [2] });
-    expect(await read([])).toMatchObject({
+    expect(await read([], { photos: [JPEG, JPEG] })).toMatchObject({
       extras: [
         { field: 'seller', value: 'Example Hardware' },
         { field: 'purchaseDate', value: '2025-03-14' },
@@ -349,6 +349,11 @@ describe('reading a photo', () => {
       ],
       receiptPhotos: [2],
     });
+  });
+
+  it('only marks receipts among the photos sent in this request', async () => {
+    claude.state.answer = () => reply({ ...EMPTY_ANSWER, receiptPhotos: [-1, 0, 1, 1, 2] });
+    expect((await read([])).receiptPhotos).toEqual([1]);
   });
 
   it('leaves a field empty when its value is not usable', async () => {
@@ -447,6 +452,13 @@ describe('when the AI service fails', () => {
     expect((await suggest(open(undefined, 0.3))).status).toBe(504);
     expect(performance.now() - start).toBeLessThan(2000);
     expect(await running.metrics()).toContain('binventory_ai_calls_total{result="timeout"} 1');
+  });
+
+  it('reports an unreadable service response without logging its contents', async () => {
+    claude.state.answer = () => new Response('Example unreadable response', { headers: { 'content-type': 'application/json' } });
+    expect((await suggest(open())).status).toBe(502);
+    expect(log()).toContain('reading a photo failed: unusable');
+    expect(logged.flatMap((spy) => spy.mock.calls.flat().map(String)).join()).not.toContain('Example');
   });
 
   it('reports a service that is not there', async () => {
