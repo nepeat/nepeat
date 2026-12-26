@@ -33,7 +33,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: wiki
-          # Dependabot updates this line; see README.md.
+          # Renovate updates this line; see README.md.
           image: ghcr.io/requarks/wiki:3.12.0@sha256:ee8f39cd41a9ab992d92ec91a2742300e960267b02141757d32fd968a7d631ee
           ports:
             - name: http

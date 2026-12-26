@@ -41,7 +41,7 @@ its token from Vault each time it starts; see `nix/module/wiki.nix`.
 
 ## Update
 
-Dependabot opens a pull request for each release. Wiki.js is young and gets
+Renovate opens a pull request for each release. Wiki.js is young and gets
 security fixes every few days. An older version cannot run on a database that a
 newer one has migrated, so before a merge:
 
