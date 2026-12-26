@@ -95,16 +95,19 @@ it('removes stale actions when a remote deletion is confirmed, but not on a tran
   await page.goto(`/${bin.code}`);
   const edit = page.getByRole('link', { name: 'Edit' });
   await edit.waitFor();
-  const refresh = async (status: number) => {
-    await page.route(path, (route) => route.fulfill({ status, json: { error: status === 404 ? 'Removed' : 'Offline' } }), { times: 1 });
+  let status = 503;
+  await page.route(path, (route) => route.fulfill({ status, json: { error: status === 404 ? 'Removed' : 'Offline' } }));
+  const refresh = async () => {
     const reply = page.waitForResponse((response) => response.status() === status);
     await page.evaluate(`dispatchEvent(new Event('binventory:returned'))`);
     await reply;
   };
-  await refresh(503);
+  await refresh();
   expect(await edit.isVisible()).toBe(true);
-  await refresh(404);
+  status = 404;
+  await refresh();
   await page.getByRole('alert').getByText('Removed').waitFor();
+  await refresh();
   expect(await edit.count()).toBe(0);
 });
 
