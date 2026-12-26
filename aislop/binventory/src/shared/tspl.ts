@@ -25,13 +25,20 @@ const SETTINGS = [
   ],
 ] as const;
 export const SETTINGS_END = 'END = OK';
+const askFor = (app: string, section: string, key: string) =>
+  `OUT "${key} = ";GETSETTING$("${app}","${section}","${key}")\r\n`;
+const ASK_END = 'OUT "END = ";"OK"\r\n';
 /** Makes a printer that is ready send its settings, a line for each. It moves no tape and changes nothing. */
-export const ASK_SETTINGS = [
-  ...SETTINGS.flatMap(([app, section, keys]) =>
-    keys.map((key) => `OUT "${key} = ";GETSETTING$("${app}","${section}","${key}")\r\n`),
-  ),
-  'OUT "END = ";"OK"\r\n',
-].join('');
+export const ASK_SETTINGS =
+  SETTINGS.flatMap(([app, section, keys]) => keys.map((key) => askFor(app, section, key))).join('') + ASK_END;
+
+/** Asks how many dots the printer feeds at most to look for a gap. */
+export const ASK_FEED_LIMIT = askFor('CONFIG', 'TSPL', 'LIMIT FEED') + ASK_END;
+export const readFeedLimit = (answer: string) => Number(/^LIMIT FEED = (\d+)\r?$/m.exec(answer)?.[1]) || null;
+export const feedLimitCommand = (dots: number) => `LIMITFEED ${dots} dot\r\n`;
+/** 10 inches, what the printer has when nobody changed it. */
+export const USUAL_FEED_LIMIT = 2030;
+export const SHORT_FEED_LIMIT = 240;
 
 export const PAUSED = 'The printer is paused';
 

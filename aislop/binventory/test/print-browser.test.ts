@@ -499,13 +499,88 @@ describe.concurrent('a computer that prints', () => {
     await text.waitFor();
     const lines = (await text.innerText()).split('\n');
     expect(lines.slice(1, 4)).toEqual(['STATUS = 00', 'DETAILS = @@@@', 'MODEL = TX200']);
-    expect(lines).toEqual(expect.arrayContaining(['SENSOR TYPE = GAP', 'LIMIT FEED = 2032', 'GAP SIZE = ']));
+    expect(lines).toEqual(expect.arrayContaining(['SENSOR TYPE = GAP', 'LIMIT FEED = 2030', 'GAP SIZE = ']));
     expect(lines.at(-1)).toBe('END = OK');
     const commands = (await sent()).join('').replaceAll('\x1b!?', '').replaceAll('\x1b!S', '').trimEnd().split('\r\n');
     expect(commands.length).toBeGreaterThan(10);
     for (const command of commands) expect(command).toMatch(/^OUT "[A-Z ]+ = ";(GETSETTING\$\("[A-Z]+","[A-Z]+","[A-Z ]+"\)|"OK")$/);
     await page.getByText('The printer is ready.').waitFor();
     expect(printed).toHaveLength(0);
+  });
+
+  it('shortens the feed limit and puts it back, without moving tape', async ({ onTestFinished }) => {
+    const { printed, openLaptop } = await setUp(onTestFinished);
+    const { page } = await openLaptop();
+    const changes = async () => {
+      const sent = await page.evaluate(() => (globalThis as unknown as { printer: SimulatedPrinter }).printer.sent);
+      return sent.filter((text) => text.startsWith('LIMITFEED'));
+    };
+    await page.getByText('The limit is 2030 dots (254 mm).').waitFor();
+    await settle();
+    expect(await changes()).toEqual([]);
+    expect(await page.getByRole('button', { name: 'Put back' }).count()).toBe(0);
+
+    await page.getByRole('button', { name: 'Shorten it to 240 dots (30 mm)' }).click();
+    await page.getByText('The limit is 240 dots (30 mm). It was 2030 dots (254 mm).', { exact: true }).waitFor();
+    expect(await changes()).toEqual(['LIMITFEED 240 dot\r\n']);
+    await page.getByRole('button', { name: 'Put back 2030 dots (254 mm)' }).click();
+    await page.getByText('The limit is 2030 dots (254 mm).').waitFor();
+    expect(await changes()).toEqual(['LIMITFEED 240 dot\r\n', 'LIMITFEED 2030 dot\r\n']);
+
+    await setPrinter(page, { isPluggedIn: false });
+    await page.getByText('The printer is not connected.').waitFor();
+    await setPrinter(page, { isPluggedIn: true });
+    await page.getByText('The limit is 2030 dots (254 mm).').waitFor();
+    await settle();
+    expect(await changes()).toHaveLength(2);
+    expect(printed).toHaveLength(0);
+  });
+
+  it('sets a short feed limit again when the printer has forgotten it', async ({ onTestFinished }) => {
+    const { printed, openLaptop, openPhone } = await setUp(onTestFinished);
+    const phone = await openPhone();
+    const { page } = await openLaptop({ feedLimit: 1500 });
+    await page.getByRole('button', { name: 'Shorten it to 240 dots' }).click();
+    await page.getByText('It was 1500 dots (188 mm).').waitFor();
+    await setPrinter(page, { isPluggedIn: false });
+    await page.getByText('The printer is not connected.').waitFor();
+    await setPrinter(page, { isPluggedIn: true, feedLimit: 1500 });
+    await page.getByText('The printer had forgotten it, so this computer set it again.').waitFor();
+    await page.getByText('The limit is 240 dots (30 mm).').waitFor();
+
+    await page.reload();
+    await page.getByText('The printer had forgotten it, so this computer set it again.').waitFor();
+    await phone.send();
+    await untilPrinted(printed, 1);
+    await page.getByText('The printer is ready.').waitFor();
+    await page.getByRole('button', { name: 'Put back 1500 dots (188 mm)' }).click();
+    await page.getByText('The limit is 1500 dots (188 mm).').waitFor();
+    expect(await page.getByRole('button', { name: 'Put back' }).count()).toBe(0);
+  });
+
+  it('leaves the feed limit alone when the printer does not tell it or does not take it', async ({ onTestFinished }) => {
+    const { openContext } = await setUp(onTestFinished);
+    const open = async (printer: Partial<SimulatedPrinter>) => {
+      const page = await (await openContext(LAPTOP, printer)).newPage();
+      await page.goto('/printer');
+      await page.getByRole('button', { name: 'Connect the printer' }).click();
+      return page;
+    };
+    const silent = await open({ tellsSettings: false });
+    await silent.getByText('This printer does not tell its limit, so it cannot be changed here.').waitFor();
+    expect(await silent.getByRole('button', { name: 'Shorten it' }).count()).toBe(0);
+    await silent.getByText('The printer is ready.').waitFor();
+
+    const stubborn = await open({ takesFeedLimit: false });
+    const shorten = stubborn.getByRole('button', { name: 'Shorten it' });
+    await shorten.waitFor();
+    await setPrinter(stubborn, { fault: NO_RIBBON });
+    await stubborn.getByText('There is no ribbon.').waitFor();
+    expect(await shorten.isDisabled()).toBe(true);
+    await setPrinter(stubborn, { fault: 0 });
+    await shorten.click();
+    await stubborn.getByText('The printer did not take the limit. It is 2030 dots').waitFor();
+    expect(await stubborn.getByRole('button', { name: 'Put back' }).count()).toBe(0);
   });
 
   it('ends a pause of the printer, and does not ask a paused one for its settings', async ({ onTestFinished }) => {
