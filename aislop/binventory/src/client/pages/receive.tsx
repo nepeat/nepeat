@@ -46,9 +46,7 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
     setFinishing(false);
   };
   const destination = into?.code === place ? into : null;
-  // With a type, what it is called without a name says more than the text on the receipt.
-  const known = line.product ? '' : line.description.slice(0, MAX_NAME);
-  const shared = { order, line, into: destination, name: name ?? known, onName: setName, onDone: finish };
+  const shared = { order, line, into: destination, typed: name, suggested: title.slice(0, MAX_NAME), onName: setName, onDone: finish };
   return (
     <main>
       <p class="eyebrow">Receiving</p>
@@ -149,7 +147,9 @@ interface StepProps {
   order: Order;
   line: OrderLine;
   into: Thing | null;
-  name: string;
+  /** The name, once someone has changed it. */
+  typed: string | undefined;
+  suggested: string;
   onName: (name: string) => void;
   onDone: (code: string, note: string) => Promise<void>;
 }
@@ -188,8 +188,10 @@ function apply(draft: UnitDraft, { field, value, product }: Proposal, isWanted: 
 }
 
 /** One asset. The next one starts with a new copy of this. */
-function Unit({ order, line, into, name, onName, onDone }: StepProps) {
+function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps) {
   const [draft, setDraft] = useDraft<UnitDraft>('unit', { ...EMPTY, product: line.product });
+  // Once the type has a name, that says more than the text on the receipt.
+  const name = typed ?? (draft.product || draft.typeName.trim() ? '' : suggested);
   const [requestId] = useDraft('unit request', crypto.randomUUID());
   const checked = useRef<string>(undefined);
   const [taken, setTaken] = useState<Thing>();
@@ -313,7 +315,8 @@ function Unit({ order, line, into, name, onName, onDone }: StepProps) {
 }
 
 /** Adds to a consumable that is here, or starts a new one. */
-function Supply({ order, line, into, name, onName, onDone }: StepProps) {
+function Supply({ order, line, into, typed, suggested, onName, onDone }: StepProps) {
+  const name = typed ?? suggested;
   const open = line.quantity - line.received;
   const [amount, setAmount] = useDraft('amount', open);
   const [requestId] = useDraft('supply request', crypto.randomUUID());

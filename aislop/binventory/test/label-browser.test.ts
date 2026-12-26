@@ -102,6 +102,7 @@ const takePhoto = async (codes = BOX) => page.locator('.label-photos input[type=
 const answer = (word: 'Yes' | 'No', about: string) => page.getByRole('button', { name: `${word}, ${about}`, exact: true });
 const field = (label: string) => page.getByLabel(label, { exact: true });
 const things = () => running.search('network');
+const placeholder = () => field('Name').getAttribute('placeholder');
 
 it.each([390, 1400])('adds the vendor, the type and the asset from one photo, at %i px', async (width) => {
   await open(`/new?in=${house.code}&as=asset`, width);
@@ -123,6 +124,7 @@ it.each([390, 1400])('adds the vendor, the type and the asset from one photo, at
 
   const [card] = await things();
   expect(card).toMatchObject({
+    name: 'NVIDIA Network card',
     parent: house.code,
     serialNumber: PPID,
     identifiers: [],
@@ -171,12 +173,86 @@ it('asks about a type that only Claude recognises, and leaves it out of the Yes 
   await page.getByText('OLD-7. Claude takes it for the same product, but none of its numbers is on the label.').waitFor();
   await page.getByRole('button', { name: /^Yes to the/ }).click();
   expect(await chosen()).toBe('');
-  expect(await field('Name').inputValue()).toBe('Network card');
+  expect([await field('Name').inputValue(), await placeholder()]).toEqual(['', 'NVIDIA Network card']);
   await answer('Yes', 'Same type as NVIDIA network card').click();
   expect(await chosen()).toBe(String(id));
+  expect(await answer('Yes', 'Name Network card').count()).toBe(0);
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByRole('heading', { name: 'Network card' }).waitFor();
   expect((await things())[0]!.product).toMatchObject({ id, partNumbers: ['0ABCDE', '900-9X999-0001-ST0'] });
+});
+
+it.each([390, 1400])('gives a confirmed name to the type of an asset, and leaves a typed name alone, at %i px', async (width) => {
+  await open('/new?as=asset', width);
+  await takePhoto();
+  const product = page.getByLabel(/^Product/);
+  const names = async () => [await field('Name').inputValue(), await product.inputValue()];
+  await answer('Yes', 'Name Network card').click();
+  await answer('Yes', 'Vendor NVIDIA').click();
+  expect(await names()).toEqual(['', 'Network card']);
+  await expect.poll(placeholder).toBe('NVIDIA Network card');
+
+  await field('Name').fill('Network card');
+  await answer('No', 'Name Network card').click();
+  expect(await names()).toEqual(['Network card', '']);
+  await answer('Yes', 'Name Network card').click();
+  await field('Name').fill('Spare');
+  await product.fill('Card');
+  await answer('No', 'Name Network card').click();
+  expect(await names()).toEqual(['Spare', 'Card']);
+});
+
+it('gives a confirmed name to a consumable itself, whichever is confirmed first', async () => {
+  claude.state.answer = () => reply({ ...EMPTY_ANSWER, name: 'Zip ties', kind: 'consumable' });
+  await open('/new?as=asset');
+  await takePhoto();
+  const name = () => field('Name').inputValue();
+  await answer('Yes', 'Name Zip ties').click();
+  expect(await name()).toBe('');
+  await answer('Yes', 'Kind consumable').click();
+  expect(await name()).toBe('Zip ties');
+  await answer('No', 'Name Zip ties').click();
+  expect(await name()).toBe('');
+  await answer('Yes', 'Name Zip ties').click();
+  expect(await name()).toBe('Zip ties');
+  await answer('No', 'Kind consumable').click();
+  expect([await name(), await page.getByLabel(/^Product/).inputValue()]).toEqual(['', 'Zip ties']);
+
+  await answer('Yes', 'Kind consumable').click();
+  await field('Name').fill('Zip ties, black');
+  await answer('No', 'Name Zip ties').click();
+  await answer('Yes', 'Name Zip ties').click();
+  expect(await name()).toBe('Zip ties, black');
+  await field('Name').fill('');
+  expect(await name()).toBe('');
+  await answer('No', 'Name Zip ties').click();
+  await answer('Yes', 'Name Zip ties').click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.waitForURL(/ITM-0001/);
+  expect(await running.thing('ITM-0001')).toMatchObject({ type: 'consumable', name: 'Zip ties', product: null });
+});
+
+it('gives a confirmed name to the type of what arrives with an order', async () => {
+  const line = { description: 'Example NC-2 card, used', quantity: 2, unitMinor: null, lineMinor: null, productId: null };
+  const facts = { seller: null, orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null };
+  const money = { currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [] };
+  await running.send('POST', '/api/orders', { ...facts, ...money, lines: [line] });
+  await open(`/orders/1/receive/1?in=${house.code}`);
+  await takePhoto();
+  const name = () => field('Name').inputValue();
+  await answer('Yes', 'Vendor NVIDIA').click();
+  expect(await name()).toBe(line.description);
+  await answer('Yes', 'Name Network card').click();
+  expect([await name(), await placeholder()]).toEqual(['', 'NVIDIA Network card']);
+  await answer('No', 'Name Network card').click();
+  expect(await name()).toBe(line.description);
+  await field('Name').fill('From the order');
+  await answer('Yes', 'Name Network card').click();
+  expect(await name()).toBe('From the order');
+  await field('Name').fill('');
+  await page.getByRole('button', { name: 'It has no serial number' }).click();
+  await page.getByRole('heading', { name: 'Number 2 of 2' }).waitFor();
+  expect(await running.thing('ITM-0001')).toMatchObject({ name: 'NVIDIA Network card', product: { vendor: 'NVIDIA', name: 'Network card' } });
 });
 
 it('opens the type that a photo shows when it is there already', async () => {

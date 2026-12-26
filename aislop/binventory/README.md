@@ -356,6 +356,9 @@ nothing is saved before the form is.
    part number and a vendor, or when the type is new and has no name yet. The
    person can also ask for it.
 
+For an asset, a confirmed name becomes the name of its type, and the asset's own name
+stays as it was. Anything else has no type, so there it is the name itself.
+
 A vendor and a type are saved together with the asset. A type is a product with a
 name, a model and part numbers, and many assets can share it. The types are listed
 on `/types`. See [Finding the type that is already there](#finding-the-type-that-is-already-there).

@@ -201,6 +201,7 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
     type !== undefined &&
     (field === 'vendor' ||
       field === 'model' ||
+      (field === 'name' && fields.includes('product')) ||
       (field === 'partNumber' && type.partNumbers.some((each) => plainNumber(each) === plainNumber(value))));
   const shown = proposals.filter((each) => fields.includes(each.field) && !isAnswered(each));
   const rivalsOf = ({ field, key }: Proposal) =>
