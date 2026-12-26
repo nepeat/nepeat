@@ -9,7 +9,8 @@ import './scanning/scanning.css';
 import { CodeEntry } from './ui.js';
 import { reveal } from './wide/kept-place.js';
 
-const SHORT = matchMedia('(max-height: 39rem)');
+/** Where an open camera can push the code field off the screen: short windows, and those wider than a usual phone. */
+const TIGHT = matchMedia('(width < 69rem) and (max-height: 39rem), (28rem <= width < 69rem)');
 
 interface ScanPanelProps {
   label: string;
@@ -39,7 +40,7 @@ export function ScanPanel({ label, button, onCode }: ScanPanelProps) {
   );
 
   useEffect(() => {
-    if (isCameraOn && SHORT.matches) reveal(panel.current!);
+    if (isCameraOn && TIGHT.matches) reveal(panel.current!);
   }, [isCameraOn]);
 
   return (
