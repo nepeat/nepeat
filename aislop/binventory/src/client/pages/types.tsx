@@ -1,13 +1,13 @@
 import type { CountedProduct } from '../../shared/types.js';
 import { api } from '../api.js';
-import { useAction, useLoad } from '../hooks.js';
+import { useAction, useLive, useLoad } from '../hooks.js';
 import { navigate } from '../router.js';
 import { TypeForm } from '../type-form.js';
 import { Problem, Section, useTitle } from '../ui.js';
 
 export function TypesPage() {
   useTitle('Types');
-  const { data, error } = useLoad(api.products, []);
+  const { data, error } = useLive(api.products, []);
   return (
     <main>
       <h1>Types</h1>

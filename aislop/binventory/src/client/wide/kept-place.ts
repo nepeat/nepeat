@@ -25,6 +25,25 @@ function topmost(inside: Element): Element | undefined {
 }
 
 /**
+ * Call this just before new data is drawn, and what it returns just after. Every list stays where it is, also when
+ * rows are added above. Some browsers do that themselves, and then there is nothing left to correct.
+ */
+export function holdPlaces(): () => void {
+  const page = pageOf();
+  const parts = [...document.querySelectorAll('.pane'), ...(page ? [page] : [])];
+  const held = parts.flatMap((part) => {
+    const scroller = part === page ? scrollerOf(part) : part;
+    const element = scroller.scrollTop > 0 ? topmost(part) : undefined;
+    return element ? [{ scroller, element, top: element.getBoundingClientRect().top }] : [];
+  });
+  return () => {
+    for (const { scroller, element, top } of held) {
+      if (element.isConnected) scroller.scrollTop += element.getBoundingClientRect().top - top;
+    }
+  };
+}
+
+/**
  * Keeps the same thing at the top when the width changes, as when a phone is opened, closed or turned. Every
  * line above it gets another height then, so the same scroll position would show something else.
  */

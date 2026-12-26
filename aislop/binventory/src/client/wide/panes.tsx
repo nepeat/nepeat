@@ -42,10 +42,11 @@ function Pane({ title, name, address, note, above, opened, isMain = !opened, sho
   useEffect(() => {
     pane.current?.scrollTo(0, 0);
   }, [address]);
+  const isThere = shows !== undefined;
   useEffect(() => {
     pane.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
-    if (shows !== undefined) takeFocus(pane.current);
-  }, [opened, shows]);
+    if (isThere) takeFocus(pane.current);
+  }, [opened, isThere]);
   const Title = isMain ? 'h1' : 'h2';
   return (
     <section class="pane pane-list" aria-label={name} role={isMain ? 'main' : undefined} ref={pane}>

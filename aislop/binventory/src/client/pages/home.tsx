@@ -3,7 +3,7 @@ import type { List, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useSearch } from '../finder.js';
 import { ago } from '../format.js';
-import { useLoad } from '../hooks.js';
+import { useLive } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { navigate } from '../router.js';
 import { History, Problem, Section, ThingList, useTitle } from '../ui.js';
@@ -65,7 +65,7 @@ const EVENTS_SHOWN = 8;
 
 function Overview() {
   const isRoomy = useRoomy();
-  const { data, error } = useLoad(api.overview, []);
+  const { data, error } = useLive(api.overview, []);
   const queue = data ? countQueue(data.places) : [];
   const [next] = queue;
 

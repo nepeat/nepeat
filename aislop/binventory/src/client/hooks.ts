@@ -1,37 +1,68 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { SAVED } from './api.js';
+import { RETURNED } from './returns.js';
+import { holdPlaces } from './wide/kept-place.js';
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function useLoad<T>(load: () => Promise<T>, inputs: unknown[]) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string>();
-  const latest = useRef(0);
+  const started = useRef(0);
+  const shown = useRef(0);
+  const release = useRef<() => void>(undefined);
+  /** An answer counts only if nothing that was asked later is shown already. */
+  const isNews = (mine: number) => {
+    if (mine <= shown.current) return false;
+    shown.current = mine;
+    return true;
+  };
   const reload = useCallback(async () => {
-    const mine = ++latest.current;
+    const mine = ++started.current;
     try {
       const loaded = await load();
-      if (mine !== latest.current) return;
+      if (!isNews(mine)) return;
       setData(() => loaded);
       setError(undefined);
     } catch (failure) {
-      if (mine === latest.current) setError(messageOf(failure));
+      if (isNews(mine)) setError(messageOf(failure));
     }
   }, inputs);
+  /** Changes nothing if it fails, and keeps what is on the screen where it is. */
+  const refresh = useCallback(async () => {
+    const mine = ++started.current;
+    const loaded = await load().catch(() => undefined);
+    if (loaded === undefined || !isNews(mine)) return;
+    release.current = holdPlaces();
+    setData(() => loaded);
+    setError(undefined);
+  }, inputs);
+  useLayoutEffect(() => {
+    release.current?.();
+    release.current = undefined;
+  }, [data]);
   useEffect(() => {
+    shown.current = started.current;
     void reload();
   }, [reload]);
-  return { data, error, reload };
+  return { data, error, reload, refresh };
 }
 
-/** Like useLoad, and loads again after anything is saved. For lists that stay open next to a page. */
+/**
+ * Like useLoad, and loads again after anything is saved, here or in another tab, and when the person comes back.
+ * For everything that shows what is saved. A form and a running count load once, so that nothing changes under the
+ * person who fills them in.
+ */
 export function useLive<T>(load: () => Promise<T>, inputs: unknown[]) {
-  const loaded = useLoad(load, inputs);
-  const { reload } = loaded;
+  const { refresh, ...loaded } = useLoad(load, inputs);
   useEffect(() => {
-    addEventListener(SAVED, reload);
-    return () => removeEventListener(SAVED, reload);
-  }, [reload]);
+    addEventListener(SAVED, refresh);
+    addEventListener(RETURNED, refresh);
+    return () => {
+      removeEventListener(SAVED, refresh);
+      removeEventListener(RETURNED, refresh);
+    };
+  }, [refresh]);
   return loaded;
 }
 
