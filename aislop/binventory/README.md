@@ -120,6 +120,9 @@ Migrations run at startup. Never change one that has been released. During an
 update the old version still runs against the new tables, so remove or rename a
 column only in a later release than the one that stops using it.
 
+A version does not start on a database with a migration that it does not know. To
+be able to go back, release the migration first, and what uses it one version later.
+
 ## Run the container
 
 The image is `ghcr.io/nepeat/nepeat/binventory`. It runs as user 1000. With
