@@ -1,8 +1,9 @@
 import type { FromComputer, ToComputer } from '../../shared/printing.js';
 import { SIGNED_OUT } from '../../shared/printing.js';
-import { labelCommands, testCommands } from '../../shared/tspl.js';
+import { CONTINUE, labelCommands, testCommands } from '../../shared/tspl.js';
 import type { PrinterLink } from './link.js';
 import { findProblem, printLabel, type Result } from './print.js';
+import { readPrinter } from './settings.js';
 
 const LOOK_EVERY = 2_000;
 /** The server sends something every 20 seconds. */
@@ -45,6 +46,8 @@ export function startAgent(options: AgentOptions) {
   let state: AgentState = { printer: null, problem: 'Looking for the printer', printing: null, isOnline: false };
   let printer: PrinterLink | null = null;
   let work: Work | null = null;
+  /** Something else to say to the printer, between two labels. */
+  let talk: (() => Promise<void>) | null = null;
   let received: { job: number; attempt: number } | null = null;
   /** Results the server has not confirmed. */
   const unsaved = new Map<string, ResultMessage>();
@@ -151,9 +154,21 @@ export function startAgent(options: AgentOptions) {
     return isNew;
   };
 
+  const talkWith = <T>(say: (printer: PrinterLink) => Promise<T>) =>
+    new Promise<T>((resolve, reject) => {
+      if (talk || work || isStopped) return reject(new Error('The printer is busy'));
+      talk = async () => {
+        if (printer) await say(printer).then(resolve, reject);
+        else reject(new Error('The printer is not connected'));
+      };
+      wake();
+    });
+
   const run = async () => {
     let mustTell = false;
     while (!isStopped) {
+      await talk?.();
+      talk = null;
       if (work) {
         const { label, commands, report } = work;
         change({ printing: label });
@@ -169,7 +184,7 @@ export function startAgent(options: AgentOptions) {
       }
       if ((await look()) || mustTell) sendStatus();
       mustTell = false;
-      if (work || isStopped) continue;
+      if (work || talk || isStopped) continue;
       await new Promise<void>((resolve) => {
         const waiting = setTimeout(resolve, LOOK_EVERY);
         wake = () => {
@@ -178,6 +193,7 @@ export function startAgent(options: AgentOptions) {
         };
       });
     }
+    await talk?.();
     work?.report({ outcome: 'returned', problem: 'Printing was turned off' });
     await printer?.close().catch(() => undefined);
   };
@@ -201,6 +217,9 @@ export function startAgent(options: AgentOptions) {
         work = { label: 'a test label', commands: testCommands(), report: resolve };
         wake();
       }),
+    readPrinter: () => talkWith(readPrinter),
+    /** Ends a pause of the printer. */
+    continue: () => talkWith((open) => open.send(new TextEncoder().encode(CONTINUE))),
     look: () => wake(),
     /** Finishes the label that is being printed first. */
     async stop() {

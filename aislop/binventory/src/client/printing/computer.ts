@@ -118,6 +118,8 @@ export function takeJobs(takesJobs: boolean) {
 
 export const renameComputer = (name: string) => saveSettings({ name });
 export const printTestLabel = () => agent?.test();
+export const readPrinter = () => agent?.readPrinter();
+export const continuePrinter = () => agent?.continue();
 
 export function useComputer(): ComputerState {
   const [current, setCurrent] = useState(state);

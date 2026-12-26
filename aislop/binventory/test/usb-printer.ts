@@ -8,6 +8,8 @@ export interface SimulatedPrinter {
   /** Does what the real one may do while its own menu is running. */
   ignoresJobs: boolean;
   isSilent: boolean;
+  /** Everything it was sent. */
+  sent: string[];
 }
 
 /**
@@ -22,20 +24,33 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
     isPluggedIn: true,
     ignoresJobs: false,
     isSilent: false,
+    sent: [],
     ...start,
   };
   Object.assign(globalThis, { printer });
 
   const CHOSEN = 'simulated-printer-chosen';
   const PRINT = '\r\nPRINT 1,1\r\n';
+  const PAUSED = 0x10;
+  const SETTINGS: Record<string, string> = { MODEL: 'TX200', 'SENSOR TYPE': 'GAP', 'LIMIT FEED': '2032' };
   let received = '';
   let isPrinting = false;
-  let answers: number[] = [];
+  const answers: number[] = [];
   let onAnswer: (() => void) | undefined;
   const lost = () => new DOMException('The device was disconnected.', 'NetworkError');
 
+  const say = (text: string) => {
+    if (!printer.isSilent) answers.push(...Array.from(text, (character) => character.charCodeAt(0)));
+    onAnswer?.();
+  };
+
   const work = () => {
     if (isPrinting || printer.fault) return;
+    for (let line; (line = /^OUT "(.*?)";(.*)\r\n/.exec(received)); received = received.slice(line[0].length)) {
+      const [, prompt, value] = line;
+      const key = /^GETSETTING\$\(".*",".*","(.*)"\)$/.exec(value!)?.[1];
+      say(`${prompt}${key === undefined ? value!.slice(1, -1) : (SETTINGS[key] ?? '')}\r\n`);
+    }
     const end = received.indexOf(PRINT);
     if (end < 0) return;
     const label = received.slice(0, end + PRINT.length);
@@ -95,9 +110,13 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
     async transferOut(_: number, data: Uint8Array) {
       if (!printer.isPluggedIn || !device.opened) throw lost();
       const text = Array.from(data, (byte) => String.fromCharCode(byte)).join('');
+      printer.sent.push(text);
       if (text === '\x1b!?') {
-        if (!printer.isSilent) answers.push(printer.fault | (isPrinting ? 0x20 : 0));
-        onAnswer?.();
+        say(String.fromCharCode(printer.fault | (isPrinting ? 0x20 : 0)));
+      } else if (text === '\x1b!S') {
+        say(`\x02${printer.fault === PAUSED ? '`' : '@'}@@@\x03\r\n`);
+      } else if (text === '\x1b!O') {
+        printer.fault &= ~PAUSED;
       } else if (text === '\x1b!.') {
         received = '';
       } else {
@@ -111,8 +130,7 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
         await new Promise<void>((resolve) => (onAnswer = resolve));
         if (!device.opened || !printer.isPluggedIn) throw lost();
       }
-      const data = new DataView(new Uint8Array(answers).buffer);
-      answers = [];
+      const data = new DataView(new Uint8Array(answers.splice(0, 64)).buffer);
       return { status: 'ok', data };
     },
   };

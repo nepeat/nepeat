@@ -488,7 +488,8 @@ settings for a Zebra handheld and the benchmark.
 A computer with the site open in Chrome and a label printer connected by USB can
 print the labels that any other device sends, such as a phone. The printer must
 understand TSPL2 and have 203 dpi. The labels are for a continuous tape, 2 inches
-wide, with a ribbon and a cutter. No real printer has been tested yet.
+wide, with a ribbon and a cutter. It has printed on a Cobra VnM4 SignMaker, which
+is probably a rebadged TSC TX200.
 
 | Length | What is on it |
 | --- | --- |
@@ -510,6 +511,10 @@ docker exec binventory node dist/server/label-font.js remove
 2. Choose **Connect the printer** and pick it in Chrome's list. This prints nothing.
 3. Choose **Print what other devices send**. Every page then shows the state of
    the printer in a corner.
+
+**Read the settings** on that page shows what the printer has stored about its
+tape and sensors, as text to copy. It moves no tape and changes nothing. When the
+printer is paused, **Continue** ends the pause without the button on the printer.
 
 Only one tab needs to be open, on any page. If several are, one of them prints and
 another takes over when it is closed. Chrome does not freeze a tab that uses a USB

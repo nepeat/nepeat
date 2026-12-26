@@ -19,6 +19,7 @@ import { simulatePrinter, type SimulatedPrinter } from './usb-printer.js';
 const PHONE = { width: 390, height: 844 };
 const LAPTOP = { width: 1440, height: 900 };
 const NO_RIBBON = 0x08;
+const PAUSED = 0x10;
 
 const directory = mkdtempSync(join(tmpdir(), 'binventory-print-'));
 const site = join(directory, 'site');
@@ -358,5 +359,42 @@ describe.concurrent('a computer that prints', () => {
     await page.getByRole('button', { name: 'Print a test label' }).click();
     await page.getByText('The printer says the test label is done.').waitFor();
     expect(printed.map((label) => label.toString('latin1'))).toEqual([expect.stringContaining('PRINTER TEST')]);
+  });
+
+  it('shows the settings of the printer, and asks with commands that move no tape', async ({ onTestFinished }) => {
+    const { printed, openLaptop } = await setUp(onTestFinished);
+    const { page } = await openLaptop();
+    const sent = () => page.evaluate(() => (globalThis as unknown as { printer: SimulatedPrinter }).printer.sent);
+    await page.getByRole('button', { name: 'Read the settings' }).click();
+    const text = page.locator('.readings');
+    await text.waitFor();
+    const lines = (await text.innerText()).split('\n');
+    expect(lines.slice(1, 4)).toEqual(['STATUS = 00', 'DETAILS = @@@@', 'MODEL = TX200']);
+    expect(lines).toEqual(expect.arrayContaining(['SENSOR TYPE = GAP', 'LIMIT FEED = 2032', 'GAP SIZE = ']));
+    expect(lines.at(-1)).toBe('END = OK');
+    const commands = (await sent()).join('').replaceAll('\x1b!?', '').replaceAll('\x1b!S', '').trimEnd().split('\r\n');
+    expect(commands.length).toBeGreaterThan(10);
+    for (const command of commands) expect(command).toMatch(/^OUT "[A-Z ]+ = ";(GETSETTING\$\("[A-Z]+","[A-Z]+","[A-Z ]+"\)|"OK")$/);
+    await page.getByText('The printer is ready.').waitFor();
+    expect(printed).toHaveLength(0);
+  });
+
+  it('ends a pause of the printer, and does not ask a paused one for its settings', async ({ onTestFinished }) => {
+    const { printed, openLaptop, openPhone } = await setUp(onTestFinished);
+    const phone = await openPhone();
+    const { page } = await openLaptop({ fault: PAUSED });
+    await page.getByText('The printer is paused.', { exact: true }).waitFor();
+    await phone.send();
+    await page.getByRole('button', { name: 'Read the settings' }).click();
+    await page.getByText('The printer tells its settings only when it is ready.').waitFor();
+    expect(await page.locator('.readings').innerText()).toContain('STATUS = 10\nDETAILS = `@@@');
+    expect(printed).toHaveLength(0);
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await untilPrinted(printed, 1);
+    await page.getByRole('button', { name: 'Read the settings again' }).click();
+    await page.getByText('SENSOR TYPE = GAP').waitFor();
+    expect(await page.locator('.readings').innerText()).toContain('STATUS = 10');
+    expect(await page.getByRole('button', { name: 'Continue' }).count()).toBe(0);
   });
 });
