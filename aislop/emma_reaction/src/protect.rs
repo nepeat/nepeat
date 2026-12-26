@@ -37,6 +37,26 @@ pub fn checked_mac(raw: &str) -> Result<String> {
     Ok(mac)
 }
 
+/// The cameras in an EMMA_CAMERA_MACS list, normalised, in its order.
+pub fn parse_pool(list: &str) -> Result<Vec<String>> {
+    let mut macs = vec![];
+    for entry in list.split(',') {
+        let mac = checked_mac(entry).context("invalid entry in EMMA_CAMERA_MACS")?;
+        ensure!(!macs.contains(&mac), "duplicate MAC in EMMA_CAMERA_MACS");
+        macs.push(mac);
+    }
+    Ok(macs)
+}
+
+/// The instance's cameras: EMMA_CAMERA_MACS, else the one in EMMA_CAMERA_MAC.
+pub fn macs() -> Result<Vec<String>> {
+    match env::var("EMMA_CAMERA_MACS") {
+        Ok(list) => parse_pool(&list),
+        Err(env::VarError::NotPresent) => Ok(vec![mac()?]),
+        Err(e) => Err(e).context("invalid text in EMMA_CAMERA_MACS"),
+    }
+}
+
 /// Whether `mac` is the `wanted` one, whatever separators and case either uses.
 pub fn target(mac: &str, wanted: &str) -> bool {
     normalise_mac(mac) == normalise_mac(wanted)
@@ -58,9 +78,19 @@ pub fn builder() -> ClientBuilder {
         .danger_accept_invalid_certs(insecure())
 }
 
+/// `https://PROTECT_IP`, or PROTECT_IP itself when it names a scheme (the loopback tests).
+fn origin() -> Result<String> {
+    let ip = var("PROTECT_IP")?;
+    Ok(if ip.contains("://") {
+        ip
+    } else {
+        format!("https://{ip}")
+    })
+}
+
 /// `https://PROTECT_IP/proxy/protect`
 pub fn base() -> Result<String> {
-    Ok(format!("https://{}/proxy/protect", var("PROTECT_IP")?))
+    Ok(format!("{}/proxy/protect", origin()?))
 }
 
 #[derive(Deserialize)]
@@ -145,7 +175,7 @@ impl Session {
     /// retried: the console locks accounts out after repeated failures.
     pub async fn login(client: &Client, user: &str, pass: &str) -> Result<Session> {
         let res = client
-            .post(format!("https://{}/api/auth/login", var("PROTECT_IP")?))
+            .post(format!("{}/api/auth/login", origin()?))
             .timeout(Duration::from_secs(30))
             .json(&json!({"username": user, "password": pass, "rememberMe": false}))
             .send()
@@ -159,6 +189,17 @@ impl Session {
                 .iter()
                 .filter_map(|v| v.to_str().ok()),
         )?)
+    }
+
+    /// The IDs of the cameras this account may view. Protect answers searches about any other
+    /// camera with an empty list instead of an error.
+    pub async fn cameras(&self, client: &Client) -> Result<Vec<String>> {
+        #[derive(Deserialize)]
+        struct Bootstrap {
+            cameras: Vec<Camera>,
+        }
+        let all: Bootstrap = self.get(client, "api/bootstrap", &[]).await?.json().await?;
+        Ok(all.cameras.into_iter().map(|c| c.id).collect())
     }
 
     /// GET `base()/path` with the session cookie; non-success statuses are errors.

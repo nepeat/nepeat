@@ -3,6 +3,7 @@
 use crate::{
     clip::{POST_ROLL_MS, PRE_ROLL_MS},
     playlist,
+    protect::Session,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -14,10 +15,12 @@ use std::{
     os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::Path,
 };
-use tokio::process::Command;
+use tokio::{io::AsyncWriteExt, process::Command};
 
 /// How far back the listing looks.
 pub const LOOKBACK_MS: i64 = 7 * 86_400_000;
+/// Events per request.
+const PAGE: usize = 100;
 /// Event IDs are used in a URL path.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
@@ -54,15 +57,86 @@ impl Event {
 
 /// The query for the listing: animal smart detections on the camera, newest first.
 pub fn list_query(camera: &str, now_ms: i64) -> Vec<(&'static str, String)> {
+    range_query(camera, now_ms - LOOKBACK_MS, now_ms)
+}
+
+fn range_query(camera: &str, from: i64, to: i64) -> Vec<(&'static str, String)> {
     vec![
         ("cameras", camera.to_owned()),
         ("types", "smartDetectZone".into()),
-        ("start", (now_ms - LOOKBACK_MS).to_string()),
-        ("end", now_ms.to_string()),
+        ("start", from.to_string()),
+        ("end", to.to_string()),
         ("smartDetectTypes", "animal".into()),
-        ("limit", "100".into()),
+        ("limit", PAGE.to_string()),
         ("orderDirection", "DESC".into()),
     ]
+}
+
+/// Animal detections on the camera that started in `from..to` (ms), with their starts, each
+/// once. Asks for page after page, newest first.
+pub async fn between(
+    client: &reqwest::Client,
+    session: &Session,
+    camera: &str,
+    from: i64,
+    to: i64,
+) -> Result<Vec<(i64, Event)>> {
+    let mut seen = HashSet::new();
+    let mut found = vec![];
+    let mut end = to;
+    loop {
+        let page: Vec<Event> = session
+            .get(client, "api/events", &range_query(camera, from, end))
+            .await?
+            .json()
+            .await?;
+        let full = page.len() >= PAGE;
+        let known = seen.len();
+        for event in page {
+            let start = event.start()?;
+            end = end.min(start + 1);
+            if seen.insert(event.id.clone())
+                && event.is_animal_on(camera)
+                && (from..to).contains(&start)
+            {
+                found.push((start, event));
+            }
+        }
+        if !full {
+            return Ok(found);
+        }
+        ensure!(seen.len() > known, "Protect repeats a page of events");
+    }
+}
+
+/// Download the camera's recording of `window` as `review.mp4` in `out`.
+pub async fn export(
+    client: &reqwest::Client,
+    session: &Session,
+    camera: &str,
+    window: (i64, i64),
+    out: &Path,
+) -> Result<()> {
+    let query = [
+        ("camera", camera.to_owned()),
+        ("channel", "0".into()),
+        ("start", window.0.to_string()),
+        ("end", window.1.to_string()),
+    ];
+    let mut res = session.get(client, "api/video/export", &query).await?;
+    let path = out.join("review.mp4");
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .await
+        .with_context(|| format!("cannot create {}", path.display()))?;
+    while let Some(chunk) = res.chunk().await.context("export download failed")? {
+        file.write_all(&chunk).await?;
+    }
+    file.flush().await?;
+    Ok(())
 }
 
 /// Animal detections on the camera, in order, each once (this recorder lists some twice).
@@ -78,7 +152,15 @@ pub fn candidates(events: Vec<Event>, camera: &str) -> Vec<Event> {
 /// The span to export around an event. The export begins on the keyframe at or before the
 /// requested start (one-second GOP here), so ask for more and date it from its end.
 pub fn window(start: i64) -> (i64, i64) {
-    (start - PRE_ROLL_MS - 2000, start + POST_ROLL_MS + 2000)
+    window_until(start, POST_ROLL_MS)
+}
+
+/// The same with footage for a clip that runs up to `max_post_ms` after the event.
+pub fn window_until(start: i64, max_post_ms: i64) -> (i64, i64) {
+    (
+        start - PRE_ROLL_MS - 2000,
+        start + max_post_ms.max(POST_ROLL_MS) + 2000,
+    )
 }
 
 /// Wall-clock time of the export's first frame, dated from the end of the window. An export
