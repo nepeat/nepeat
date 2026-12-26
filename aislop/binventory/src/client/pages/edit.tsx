@@ -1,8 +1,9 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { holderProblem } from '../../shared/move.js';
 import { offeredTypes, OFFERS, type Offer } from '../../shared/tree.js';
 import type { ThingPatch } from '../../shared/inputs.js';
+import type { LabelLength } from '../../shared/printing.js';
 import type { Level, Product, Thing } from '../../shared/types.js';
 import { LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -15,7 +16,10 @@ import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type Take
 import type { ConfirmedLabel } from '../../shared/label-values.js';
 import { isUnitNumberOf } from '../../shared/units.js';
 import { addLine, linesOf, removeLine } from '../lines.js';
+import { useLabelOption } from '../printing/label-option.js';
+import { printNewLabel } from '../printing/new-label.js';
 import { ProductFields } from '../product-fields.js';
+import { randomName } from '../random-name.js';
 import { navigate } from '../router.js';
 import { Choice, Field, isPlace, Problem, Section, useTitle, Whereabouts } from '../ui.js';
 
@@ -135,10 +139,36 @@ interface FormProps {
   offers: readonly Offer[];
   portable?: boolean;
   submit: string;
-  onSave: (patch: ThingPatch & { name: string }, photos: TakenPhoto[], label: ConfirmedLabel) => Promise<unknown>;
+  /** Offers a random name for a bin, and to print the label. */
+  isNew?: boolean;
+  /** `print` is the length of the label to print, or null for none. */
+  onSave: (
+    patch: ThingPatch & { name: string },
+    photos: TakenPhoto[],
+    label: ConfirmedLabel,
+    print: LabelLength | null,
+  ) => Promise<unknown>;
 }
 
-function ThingForm({ initial, offers, portable: initiallyPortable, submit, onSave }: FormProps) {
+function RandomName({ current, onName }: { current: string; onName: (name: string) => void }) {
+  const taken = useRef<string[] | null>(null);
+  const { error, run } = useAction();
+  const choose = () =>
+    run(async () => {
+      taken.current ??= (await api.overview()).places.map(({ name }) => name);
+      onName(randomName([...taken.current, current]));
+    });
+  return (
+    <>
+      <button type="button" onClick={choose}>
+        Random name
+      </button>
+      <Problem text={error} />
+    </>
+  );
+}
+
+function ThingForm({ initial, offers, portable: initiallyPortable, submit, isNew = false, onSave }: FormProps) {
   const [draft, setDraft] = useState(initial);
   const [portable, setPortable] = useState(initiallyPortable ?? OFFERS[initial.offer].portable);
   const { busy, error, run } = useAction();
@@ -148,6 +178,7 @@ function ThingForm({ initial, offers, portable: initiallyPortable, submit, onSav
     onDecide: (proposal, isWanted) => setDraft((before) => applyProposal(before, proposal, isWanted)),
     submit,
   });
+  const print = useLabelOption({ type, name: draft.name, assetTag: type === 'asset' ? draft.assetTag : '' });
 
   const input = (key: Exclude<keyof Draft, 'product'>, attributes: Record<string, unknown> = {}) => (
     <input
@@ -168,7 +199,7 @@ function ThingForm({ initial, offers, portable: initiallyPortable, submit, onSav
       class="form"
       onSubmit={(event) => {
         event.preventDefault();
-        void run(() => onSave(toPatch(draft, portable), label.photos, label.confirmed));
+        void run(() => onSave(toPatch(draft, portable), label.photos, label.confirmed, isNew ? print.length : null));
       }}
     >
       {offers.length > 1 && (
@@ -180,7 +211,12 @@ function ThingForm({ initial, offers, portable: initiallyPortable, submit, onSav
         />
       )}
       {!isPlaceOffer(draft.offer) && label.panel}
-      <Field label="Name">{input('name', { required: true, enterkeyhint: 'done' })}</Field>
+      <div class="beside">
+        <Field label="Name">{input('name', { required: true, enterkeyhint: 'done' })}</Field>
+        {isNew && type === 'bin' && (
+          <RandomName current={draft.name} onName={(name) => setDraft((before) => ({ ...before, name }))} />
+        )}
+      </div>
 
       {isPlaceOffer(draft.offer) && (
         <Choice
@@ -246,6 +282,7 @@ function ThingForm({ initial, offers, portable: initiallyPortable, submit, onSav
           onInput={(event) => setDraft({ ...draft, description: event.currentTarget.value })}
         />
       </Field>
+      {isNew && print.panel}
       <Problem text={error} />
       <div class="buttons sticky">
         <button type="submit" class="primary wide" disabled={busy || !draft.name.trim()}>
@@ -311,9 +348,11 @@ export function NewPage({ parent, offer }: { parent: string | null; offer: strin
         initial={{ ...EMPTY, serialNumber, offer: wanted ?? 'asset' }}
         offers={offers}
         submit="Add"
-        onSave={async (patch, photos, label) => {
+        isNew
+        onSave={async (patch, photos, label, print) => {
           if (!(await isMeantToBeAnother(patch))) return;
           const created = await api.create({ ...patch, parent: target?.code ?? null });
+          if (print) void printNewLabel(created, print);
           rememberLabel(created.code, label);
           await keepPhotos(created.code, photos);
           navigate(`/${created.code}`, { replace: true });

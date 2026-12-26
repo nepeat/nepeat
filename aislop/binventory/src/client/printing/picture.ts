@@ -21,6 +21,9 @@ const LINE = 1.08;
 
 type Pen = CanvasRenderingContext2D;
 
+/** What the printer page and the form know about a label, also before the thing exists. */
+export type LabelContent = Pick<Thing, 'code' | 'type' | 'name' | 'assetTag'>;
+
 const useFont = (pen: Pen, weight: number, size: number, font = FONT) => (pen.font = `${weight} ${size}px ${font}`);
 
 function cut(pen: Pen, text: string, width: number): string {
@@ -72,7 +75,7 @@ function drawCode(pen: Pen, { width, height }: HTMLCanvasElement, code: string, 
   pen.fillText(text, (width - textWidth) / 2, top + (room + ascent) / 2);
 }
 
-function drawCodeAndName(pen: Pen, { width, height }: HTMLCanvasElement, thing: Thing, publicUrl: string) {
+function drawCodeAndName(pen: Pen, { width, height }: HTMLCanvasElement, thing: LabelContent, publicUrl: string) {
   const { data, size } = encodeLabel(`${publicUrl}/${thing.code}`, height / DOTS_PER_MM, isPlace(thing));
   const square = Math.min(LARGEST_SQUARE, Math.floor(height / size));
   drawSquares(pen, data, MARGIN, Math.floor((height - size * square) / 2), square);
@@ -103,10 +106,14 @@ function drawCodeAndName(pen: Pen, { width, height }: HTMLCanvasElement, thing: 
   }
 }
 
-/** Draws the label as it is read, with the text along the tape. Every dot is black or white. */
-export async function drawLabel(canvas: HTMLCanvasElement, thing: Thing, publicUrl: string, length: number) {
+/** Has to finish before a label of this length is drawn. */
+export async function loadFonts(length: number) {
   await Promise.all([600, 700].map((weight) => document.fonts.load(`${weight} 60px ${FONT}`)));
   if (length === CODE_ONLY_LENGTH) await document.fonts.load(`700 60px ${CODE_FONT}`).catch(() => undefined);
+}
+
+/** Draws the label as it is read, with the text along the tape. Every dot is black or white. */
+export function drawLabel(canvas: HTMLCanvasElement, thing: LabelContent, publicUrl: string, length: number) {
   const width = length * DOTS_PER_MM;
   const height = PICTURE_WIDTH;
   canvas.width = width;
@@ -119,10 +126,8 @@ export async function drawLabel(canvas: HTMLCanvasElement, thing: Thing, publicU
   else drawCodeAndName(pen, canvas, thing, publicUrl);
 
   const image = pen.getImageData(0, 0, width, height);
-  for (let at = 0; at < image.data.length; at += 4) {
-    const shade = image.data[at]! < 128 ? 0 : 255;
-    image.data.set([shade, shade, shade, 255], at);
-  }
+  const { data } = image;
+  for (let at = 0; at < data.length; at += 4) data[at] = data[at + 1] = data[at + 2] = data[at]! < 128 ? 0 : 255;
   pen.putImageData(image, 0, 0);
 }
 

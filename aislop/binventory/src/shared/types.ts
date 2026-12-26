@@ -85,6 +85,12 @@ export interface Thing extends PathNode {
   createdAt: number;
 }
 
+/** What the next place and the next item will most likely get. Saving decides. */
+export interface NextCodes {
+  place: string;
+  item: string;
+}
+
 export interface FileInfo {
   id: string;
   kind: FileKind;

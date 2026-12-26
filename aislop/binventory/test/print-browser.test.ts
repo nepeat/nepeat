@@ -10,6 +10,7 @@ import { openDirectory } from '../src/server/directory.js';
 import { saveLabelFont } from '../src/server/label-font.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { PICTURE_WIDTH } from '../src/shared/printing.js';
+import type { Overview } from '../src/shared/types.js';
 import { launchChromium } from './browser-app.js';
 import { startApp } from './helpers.js';
 import { readJobs, startPod } from './printing.js';
@@ -266,6 +267,134 @@ describe.concurrent('a label sent from a phone', () => {
     await phone.job.getByRole('button', { name: 'Print it again' }).click();
     await phone.job.getByText('Printed', { exact: true }).waitFor();
     expect(printed).toHaveLength(1);
+  });
+});
+
+describe.concurrent('adding something', () => {
+  const nameOf = (page: Page) => page.getByRole('textbox', { name: 'Name', exact: true });
+  const kind = (page: Page, name: string) => page.locator('.form').getByText(name, { exact: true });
+  const printIt = (page: Page) => page.getByRole('checkbox', { name: 'Print its label' });
+  const save = (page: Page) => page.getByRole('button', { name: 'Add', exact: true }).click();
+  const placeNames = async ({ running }: Awaited<ReturnType<typeof setUp>>) =>
+    (await running.get<Overview>('/api/overview')).places.map(({ name }) => name);
+  const until = (check: () => Promise<void>) => vi.waitFor(check, { timeout: 10_000 });
+  const drawing = (page: Page) => page.locator('canvas').evaluate((canvas) => (canvas as unknown as { toDataURL(): string }).toDataURL());
+
+  it.for([PHONE, LAPTOP])('offers random names for a bin that no place has, at $width px', async (viewport, { onTestFinished }) => {
+    const app = await setUp(onTestFinished);
+    await app.running.add({ type: 'location', name: 'brave alpaca' });
+    await app.running.add({ type: 'bin', name: 'Brave Bison' });
+    const context = await app.openContext(viewport);
+    await context.addInitScript('Math.random = () => 0');
+    const page = await context.newPage();
+    await page.goto('/new?as=portable+bin');
+    const button = page.getByRole('button', { name: 'Random name' });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await until(async () => expect(await nameOf(page).inputValue()).toBe('Brave Badger'));
+    await page.keyboard.press('Enter');
+    await until(async () => expect(await nameOf(page).inputValue()).toBe('Brave Camel'));
+    expect(await printIt(page).isChecked()).toBe(false);
+    await nameOf(page).press('End');
+    await page.keyboard.type(' 2');
+    await save(page);
+    await page.getByRole('heading', { name: 'Brave Camel 2', level: 1 }).waitFor();
+    expect(await placeNames(app)).toContain('Brave Camel 2');
+    expect(await app.states()).toEqual([]);
+
+    await page.goto('/new?as=stationary+bin');
+    await button.waitFor();
+    for (const other of ['Location', 'Asset', 'Consumable']) {
+      await kind(page, other).click();
+      expect(await button.count()).toBe(0);
+    }
+  });
+
+  it('prints the label with the code it got, also when someone else got the expected one', async ({ onTestFinished }) => {
+    const { running, pod, printed, openLaptop, openContext } = await setUp(onTestFinished);
+    const page = await (await openContext(PHONE)).newPage();
+    await page.goto('/new?as=portable+bin');
+    await nameOf(page).fill('Tarps');
+    await printIt(page).press('Space');
+    await page.getByRole('img', { name: 'Label for BIN-002' }).waitFor();
+    await page.getByText('BIN-002 is a guess. The final code is set on saving.').waitFor();
+    await running.add({ type: 'bin', name: 'From someone else' });
+    await save(page);
+    await page.waitForURL('**/BIN-003');
+    await page.getByText('Its label waits until a computer with the label printer is ready.').waitFor();
+    await openLaptop();
+    await page.getByText('Its label: Printed.').waitFor();
+    expect((await readLabel(printed[0]!)).codes).toMatchObject([{ text: `${pod.address}/BIN-003` }]);
+
+    await page.goto('/labels?codes=BIN-003');
+    await page.getByRole('button', { name: 'Send 1 label to the printer' }).click();
+    await untilPrinted(printed, 2);
+    expect(printed[1]!.equals(printed[0]!)).toBe(true);
+  });
+
+  it('says that the thing is saved when its label cannot be sent, and never adds or prints it twice', async ({ onTestFinished }) => {
+    const app = await setUp(onTestFinished);
+    const page = await (await app.openContext(PHONE)).newPage();
+    let isAnswerLost = false;
+    await page.route('**/api/print/jobs', async (route) => {
+      if (isAnswerLost) await route.fetch();
+      await route.abort();
+    });
+    await page.goto('/new?as=portable+bin');
+    await nameOf(page).fill('Tarps');
+    await printIt(page).check();
+    await save(page);
+    const notice = page.getByText('BIN-002 is saved, but its label could not be sent. There is no connection.');
+    await notice.waitFor();
+    expect(await app.states()).toEqual([]);
+
+    isAnswerLost = true;
+    const again = page.getByRole('button', { name: 'Try again' });
+    await again.focus();
+    await page.keyboard.press('Enter');
+    await until(async () => expect(await app.states()).toEqual(['waiting']));
+    await again.waitFor();
+    await page.unroute('**/api/print/jobs');
+
+    await page.getByRole('link', { name: 'Places' }).click();
+    await page.getByText('BIN-002: Its label could not be sent.').click();
+    await notice.waitFor();
+    await again.click();
+    await page.getByText('Its label waits until a computer').waitFor();
+    expect(await app.states()).toEqual(['waiting']);
+    expect(await placeNames(app)).toEqual(['Tarps', app.bin.name]);
+    await page.getByRole('link', { name: 'Places' }).click();
+    await page.getByRole('heading', { name: 'Places' }).waitFor();
+    expect(await page.getByText('Its label could not be sent.').count()).toBe(0);
+  });
+
+  it('shows the label as it is typed, and remembers for each kind of thing whether to print it', async ({ onTestFinished }) => {
+    const { openContext } = await setUp(onTestFinished);
+    const page = await (await openContext(PHONE)).newPage();
+    await page.goto('/new?as=asset');
+    await printIt(page).check();
+    await page.getByRole('img', { name: 'Label for ITM-0001' }).waitFor();
+    const seen = new Set<string>();
+    const steps = [
+      () => nameOf(page).fill('Lamp'),
+      () => page.getByRole('textbox', { name: 'Asset tag' }).fill('HOME-7'),
+      () => page.getByText('75 mm, for small bins').click(),
+      () => kind(page, 'Consumable').click().then(() => printIt(page).check()),
+    ];
+    for (const step of steps) {
+      await settle(300);
+      seen.add(await drawing(page));
+      await step();
+      await until(async () => expect(seen).not.toContain(await drawing(page)));
+    }
+
+    await kind(page, 'Location').click();
+    expect([await printIt(page).isChecked(), await page.locator('canvas').count()]).toEqual([false, 0]);
+    await page.goto('/new?as=asset');
+    await page.getByRole('img', { name: 'Label for ITM-0001' }).waitFor();
+    expect(await page.getByRole('radio', { name: '75 mm, for small bins' }).isChecked()).toBe(true);
+    await kind(page, 'Portable bin').click();
+    expect(await printIt(page).isChecked()).toBe(false);
   });
 });
 

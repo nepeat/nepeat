@@ -195,6 +195,22 @@ describe('opening, closing and turning the phone', () => {
     });
   });
 
+  it('keeps the choice to print a label, and shows all of the label', async () => {
+    await open('/new?as=portable+bin');
+    await field('Name').fill('Half finished');
+    await field('Print its label').check();
+    const label = page.getByRole('img', { name: /^Label for/ });
+    await label.waitFor();
+    await fold(async () => {
+      expect(await field('Print its label').isChecked()).toBe(true);
+      await label.evaluate((picture) => picture.scrollIntoView({ block: 'center' }));
+      const [picture, add] = [await box(label), await box(button('Add'))];
+      expect(picture.y).toBeGreaterThanOrEqual(0);
+      expect(picture.y + picture.height).toBeLessThanOrEqual(add.y);
+      expect(picture.width / picture.height).toBeCloseTo(2, 1);
+    });
+  });
+
   it('keeps a count, what is typed in it, and the step it is at', async () => {
     await open(`/count/${app.bin.code}`);
     await page.getByRole('checkbox').nth(0).check();

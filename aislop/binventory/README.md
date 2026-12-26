@@ -470,7 +470,15 @@ scanned barcode that is just `B1234` is never taken for one, because other maker
 numbers look the same. Someone who types it gets the list, with that number first.
 
 The page can also send labels to a label printer, see
-[Printing through an open computer](#printing-through-an-open-computer).
+[Printing through an open computer](#printing-through-an-open-computer). So can the
+form for adding something, with **Print its label**. It shows the label while the
+name is typed, with the code the thing will most likely get. The printed label is
+drawn after saving, with the code it really got. If it cannot be sent, the page of
+the new thing says so and offers to try again. Each device remembers for locations,
+bins, assets and consumables separately whether the box was ticked.
+
+**Random name** on that form gives a bin a name such as "Sleepy Walrus" that no
+other place has. The words are in `src/client/random-name.ts`.
 
 Every page that asks for a thing has one field for all of it: a code, a name, a
 serial number, an asset tag or a barcode. A complete code goes straight through.
@@ -537,6 +545,8 @@ A label is printed a second time only when someone asks for it.
 | `src/server/printing.ts` | The jobs in the database |
 | `src/server/print-routes.ts` | The WebSocket at `/api/print/socket` |
 | `src/client/printing/picture.ts` | Draws a label on the device that sends it |
+| `src/client/printing/label.tsx` | The choice of the length, the preview, and sending one label |
+| `src/client/printing/new-label.ts` | The labels of things that were just added, until they are sent |
 | `src/client/printing/agent.ts` | Takes jobs and prints them, without knowing about USB |
 | `src/client/printing/link.ts` | What a connection to a printer must offer. `usb.ts` does it with WebUSB. |
 

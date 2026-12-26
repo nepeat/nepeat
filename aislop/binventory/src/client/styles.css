@@ -814,16 +814,21 @@ ol.path {
   border-radius: var(--radius);
 }
 
-.type {
+.beside {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: end;
 }
 
-.type .field {
+.beside .field {
   flex: 1 1 12rem;
   min-width: 0;
+}
+
+.beside > .notice {
+  flex: 1 0 100%;
+  margin-top: 0;
 }
 
 .dialog {
@@ -1120,6 +1125,10 @@ summary {
 
 .label-photos .button-busy {
   opacity: 0.6;
+}
+
+.form > .ticks label {
+  align-items: center;
 }
 
 .label-photos .ticks label {
