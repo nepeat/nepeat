@@ -86,6 +86,8 @@ interface RowProps {
   note?: string | undefined;
   problem?: Refusal | null;
   onChoose?: (thing: Thing) => void;
+  /** Turns on that things can go into this asset, and chooses it. */
+  onAllow?: (thing: Thing) => void;
   /** The address of the thing, with the list it is opened from. */
   open?: ((thing: Thing) => string) | undefined;
   isOpened?: boolean;
@@ -149,7 +151,7 @@ const DenseRow = ({ thing, showPath, dense }: { thing: Thing; showPath: boolean;
   </li>
 );
 
-export function ThingRow({ thing, showPath = true, note, problem, onChoose, open, isOpened, dense }: RowProps) {
+export function ThingRow({ thing, showPath = true, note, problem, onChoose, onAllow, open, isOpened, dense }: RowProps) {
   if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} />;
   const body = (
     <>
@@ -188,6 +190,13 @@ export function ThingRow({ thing, showPath = true, note, problem, onChoose, open
             <a class="row-open" href={`/${problem.open}/edit`}>
               Open {problem.open}
             </a>
+          )}
+          {onAllow && problem?.allow === thing.code && (
+            <div class="row-allow">
+              <button type="button" aria-label={`Allow it for ${thing.name}`} onClick={() => onAllow(thing)}>
+                Allow it
+              </button>
+            </div>
           )}
         </>
       ) : (

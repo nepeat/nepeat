@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
-import { ThingPicker } from '../finder.js';
+import { HolderNotice, ThingPicker } from '../finder.js';
 import { useAction, useDraft, useLive } from '../hooks.js';
 import { AddedLabels } from '../printing/jobs.js';
 import { navigate } from '../router.js';
@@ -106,35 +106,40 @@ export function StowPage({ code }: { code: string }) {
         <a href="/stow">Change bin</a>
       </p>
       <Whereabouts thing={place} />
+      <HolderNotice holder={place} />
 
-      <div class="beside">
-        <Choice
-          label="New items are"
-          value={type}
-          options={[
-            ['asset', 'Assets'],
-            ['consumable', 'Consumables'],
-          ]}
-          onChange={setType}
-        />
-        <button type="button" onClick={() => setAdding(true)}>
-          New item
-        </button>
-      </div>
-      <ThingPicker
-        camera
-        paused={isAdding}
-        label="What are you putting in?"
-        check={(thing) => (isOtherPlace(thing) ? null : problemOf(thing))}
-        onPick={pick}
-        onUnknownScan={askName}
-        additions={(text, hasMatches) => [
-          { label: `Add “${text}” as new`, run: () => create(text) },
-          ...(hasMatches
-            ? []
-            : [{ label: `Add something with the ${CODE_NAMES[type]} ${text}`, run: () => askName(text) }]),
-        ]}
-      />
+      {!holderProblem(place) && (
+        <>
+          <div class="beside">
+            <Choice
+              label="New items are"
+              value={type}
+              options={[
+                ['asset', 'Assets'],
+                ['consumable', 'Consumables'],
+              ]}
+              onChange={setType}
+            />
+            <button type="button" onClick={() => setAdding(true)}>
+              New item
+            </button>
+          </div>
+          <ThingPicker
+            camera
+            paused={isAdding}
+            label="What are you putting in?"
+            check={(thing) => (isOtherPlace(thing) ? null : problemOf(thing))}
+            onPick={pick}
+            onUnknownScan={askName}
+            additions={(text, hasMatches) => [
+              { label: `Add “${text}” as new`, run: () => create(text) },
+              ...(hasMatches
+                ? []
+                : [{ label: `Add something with the ${CODE_NAMES[type]} ${text}`, run: () => askName(text) }]),
+            ]}
+          />
+        </>
+      )}
       <Problem text={error} />
       <AddedLabels />
 

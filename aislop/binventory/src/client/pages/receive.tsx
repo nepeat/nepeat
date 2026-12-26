@@ -4,7 +4,7 @@ import type { Order, OrderLine } from '../../shared/orders.js';
 import type { Product, Thing } from '../../shared/types.js';
 import { isUnitNumberOf, plainNumber } from '../../shared/units.js';
 import { api } from '../api.js';
-import { isTouch, ThingPicker } from '../finder.js';
+import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { useAction, useDraft, useLive } from '../hooks.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal } from '../label-photos.js';
 import { addLine, linesOf, removeLine } from '../lines.js';
@@ -113,7 +113,12 @@ function Where({ id, lineId, into }: { id: number; lineId: number; into: Thing |
         )
       }
     >
-      {into && !choosing && <Whereabouts thing={{ ...into, path: [...into.path, into] }} />}
+      {into && !choosing && (
+        <>
+          <Whereabouts thing={{ ...into, path: [...into.path, into] }} />
+          <HolderNotice holder={into} />
+        </>
+      )}
       {isAsking && (
         <ThingPicker
           camera

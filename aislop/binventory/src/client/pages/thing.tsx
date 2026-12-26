@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
+import { holderProblem } from '../../shared/move.js';
 import type { ThingOrder } from '../../shared/orders.js';
 import { otherNumbers, withoutVendor } from '../../shared/products.js';
 import type { FileInfo, FileKind, Level, Product, State, Thing } from '../../shared/types.js';
@@ -33,7 +34,7 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
       await work();
       await reload();
     });
-  const holds = thing.type !== 'consumable' && !isGone(thing.state);
+  const holds = !holderProblem(thing);
   const showContents = showInside && holds && (isPlace(thing) || data.contents.length > 0);
 
   return (

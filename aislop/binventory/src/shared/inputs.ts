@@ -39,6 +39,7 @@ export const thingPatch = z
     description: text,
     portable: z.boolean(),
     elevation: short,
+    holdsThings: z.boolean(),
     product: productChoice.nullable(),
     serialNumber: short,
     identifiers: numbers,

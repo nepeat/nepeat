@@ -85,7 +85,7 @@ describe('counting a bin', () => {
 
   it('checks bins and assets inside by their label and leaves their contents alone', async () => {
     const cable = await app.add({ name: 'Cable', parent: tote.code });
-    const server = await app.add({ name: 'Server', parent: shelf.code });
+    const server = await app.add({ name: 'Server', parent: shelf.code, holdsThings: true });
     const drive = await app.add({ name: 'Drive', parent: server.code });
     const before = [await app.thing(cable.code), await app.thing(drive.code)];
 
@@ -98,7 +98,7 @@ describe('counting a bin', () => {
   });
 
   it('counts what is inside an asset', async () => {
-    const server = await app.add({ name: 'Server', parent: shelf.code });
+    const server = await app.add({ name: 'Server', parent: shelf.code, holdsThings: true });
     const drive = await app.add({ name: 'Drive', parent: server.code });
     const spare = await app.add({ name: 'Spare drive', parent: tote.code });
     const result = await app.count(server.code, [spare.code]);
@@ -172,7 +172,7 @@ describe('choosing the next bin to count', () => {
   it('suggests only places that hold something that can go missing', async () => {
     const room = await app.add({ type: 'location', name: 'Room' });
     await app.move(shelf.code, room.code, { moveStationary: true });
-    const server = await app.add({ name: 'Server', parent: shelf.code });
+    const server = await app.add({ name: 'Server', parent: shelf.code, holdsThings: true });
     await app.add({ name: 'Drive', parent: server.code });
     const { places } = await app.get<Overview>('/api/overview');
     expect(names(countQueue(places))).toEqual(['Shelf']);

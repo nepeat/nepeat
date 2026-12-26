@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
-import { destinationProblem, sourceProblem } from '../shared/move.js';
+import { destinationProblem, holderProblem, sourceProblem } from '../shared/move.js';
 import { compareThings, pathTo } from '../shared/tree.js';
 import type { liquidateInput, moveInput, pickInput, restockInput, thingInput, thingPatch } from '../shared/inputs.js';
 import type { Level, List, NextCodes, State, Thing, ThingType } from '../shared/types.js';
@@ -38,6 +38,7 @@ interface ThingRow {
   created_at: number;
   content_count: number;
   countable_count: number;
+  holds_things: number;
   product: number | null;
   product_name: string;
   product_model: string;
@@ -74,6 +75,8 @@ const toThing = (row: ThingRow): Thing => ({
   lastCountedAt: row.last_counted_at,
   contentCount: row.content_count,
   countableCount: row.countable_count,
+  // The version before this setting can still put something into an asset that has it off.
+  holdsThings: isPlaceType(row.type) || (row.type === 'asset' && (row.holds_things === 1 || row.content_count > 0)),
   product: row.product === null ? null : {
     id: row.product,
     vendor: row.product_vendor,
@@ -203,10 +206,8 @@ export const createThing = (actor: Actor, input: z.output<typeof thingInput>): P
 export async function addThing(actor: Actor<Queries>, input: z.output<typeof thingInput>): Promise<string> {
   const { db, now } = actor;
   if (input.parent !== null) {
-    const parent = await getThing(db, input.parent);
-    if (parent.type === 'consumable' || isGone(parent.state)) {
-      throw fail(409, `${parent.name} cannot hold anything`);
-    }
+    const problem = holderProblem(await getThing(db, input.parent));
+    if (problem) throw fail(409, problem.text);
   }
   const type = input.type ?? 'asset';
   const portable = isPlaceType(type) ? (input.portable ?? type === 'bin') : true;
@@ -217,8 +218,9 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   const serialNumber = cleanUnitNumber(input.serialNumber ?? '');
   await db.run(
     `INSERT INTO things (code, type, name, description, parent, portable, elevation, serial_number, asset_tag,
-                         barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at, product, currency)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18)`,
+                         barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at, product, currency,
+                         holds_things)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19)`,
     code,
     type,
     input.name,
@@ -237,6 +239,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
     now,
     product,
     input.currency ?? DEFAULT_CURRENCY,
+    Number(type === 'asset' && (input.holdsThings ?? false)),
   );
   await saveIdentifiers(db, code, serialNumber, input.identifiers ?? []);
   await recordEvent(actor, { type: 'added', thing: code, to: input.parent });
@@ -254,6 +257,9 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
     if (next.type === 'consumable' && current.contentCount > 0) {
       throw fail(409, 'Move everything out of it before making it a consumable');
     }
+    if (patch.holdsThings === false && current.type === 'asset' && current.contentCount > 0) {
+      throw fail(409, `Something is inside ${current.name}. Move everything out before you turn off that things can go in it.`);
+    }
     const portable = isPlaceType(next.type) ? next.portable : true;
     const switchedToLevel = Boolean(patch.level) && patch.quantity === undefined;
     const stock = stockFor(next.type, switchedToLevel ? null : next.quantity, next.level);
@@ -262,7 +268,7 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
     await db.run(
       `UPDATE things SET product = ?, type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
                          asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, currency = ?, seller = ?,
-                         quantity = ?, level = ?
+                         quantity = ?, level = ?, holds_things = ?
        WHERE code = ?`,
       product,
       next.type,
@@ -279,6 +285,7 @@ export function updateThing(db: Database, code: string, patch: z.output<typeof t
       next.seller,
       stock.quantity,
       stock.level,
+      Number(next.type === 'asset' && next.holdsThings),
       code,
     );
     await saveIdentifiers(db, code, next.serialNumber, next.identifiers);

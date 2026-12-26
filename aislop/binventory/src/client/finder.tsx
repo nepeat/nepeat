@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { completeCode } from '../shared/codes.js';
 import { namedInFull, SEARCH_LIMIT, settle } from '../shared/match.js';
-import { destinationProblem, type Problem as Refusal } from '../shared/move.js';
+import { destinationProblem, holderProblem, type Problem as Refusal } from '../shared/move.js';
 import { offeredTypes, OFFERS, type Offer } from '../shared/tree.js';
 import type { Thing } from '../shared/types.js';
 import { isUnitNumberOf, plainNumber, unitKey } from '../shared/units.js';
@@ -10,7 +10,7 @@ import { useAction, useLive } from './hooks.js';
 import { Icon } from './icons.js';
 import { ScanPanel } from './scanner.js';
 import { cleanCode } from './scanning/codes.js';
-import { CodeEntry, PickerEntry, Problem, ThingRow } from './ui.js';
+import { CodeEntry, Notice, PickerEntry, Problem, ThingRow } from './ui.js';
 
 const SHOWN = 8;
 
@@ -33,15 +33,17 @@ interface Matches {
   matches: Thing[];
   available: number;
   shown: number;
+  /** None can be chosen yet, but one tap would change that. */
+  isUpToThem: boolean;
   isAsked: boolean;
 }
 
-function describeMatches({ text, matches, available, shown, isAsked }: Matches): string {
+function describeMatches({ text, matches, available, shown, isUpToThem, isAsked }: Matches): string {
   const total = matches.length;
   if (total === 0) return `Nothing matches “${text}”.`;
   const count = `${total >= SEARCH_LIMIT ? 'At least ' : ''}${total}`;
   const closest = total > shown ? ` Showing the closest ${shown}.` : '';
-  if (!isAsked) return `${count} ${total === 1 ? 'match' : 'matches'}.${closest}`;
+  if (!isAsked || isUpToThem) return `${count} ${total === 1 ? 'match' : 'matches'}.${closest}`;
   if (available === 0) return `Nothing that matches “${text}” can be chosen here.${closest}`;
   if (total === 1) return `Only one thing matches “${text}”. Choose it if it is the right one.`;
   const named = namedInFull(text, matches, location.host).length;
@@ -73,6 +75,37 @@ export const isTouch = () => matchMedia('(pointer: coarse)').matches;
 export interface Addition {
   label: string;
   run: () => unknown;
+}
+
+const allowThingsIn = (asset: Thing) => api.update(asset.code, { holdsThings: true });
+
+interface HolderProps {
+  holder: Thing;
+  /** For a page that does not load again by itself. */
+  onAllowed?: (holder: Thing) => unknown;
+}
+
+/** Says why nothing can go in here, and allows it on the spot where that is only a setting. */
+export function HolderNotice({ holder, onAllowed }: HolderProps) {
+  const { busy, error, run } = useAction();
+  const problem = holderProblem(holder);
+  if (!problem) return null;
+  const allow = () =>
+    run(async () => {
+      const allowed = await allowThingsIn(holder);
+      await onAllowed?.(allowed);
+    });
+  return (
+    <Notice tone="warn">
+      <p>{problem.text}</p>
+      {problem.allow && (
+        <button type="button" disabled={busy} onClick={allow}>
+          Allow it
+        </button>
+      )}
+      <Problem text={error} />
+    </Notice>
+  );
 }
 
 interface PickerProps {
@@ -123,6 +156,7 @@ export function ThingPicker({
     latest.current = [...found, ...(known ?? []).filter((place) => !codes.has(place.code) && isWithin(place, wanted))];
   }
   const matches = latest.current;
+  const available = matches.filter((thing) => !problemOf(thing)).length;
   const shown = showAll ? matches : matches.slice(0, SHOWN);
   const browsed = wanted ? [] : (known ?? []).filter((place) => place.type !== 'asset' && !problemOf(place));
   const added = wanted && found ? (additions?.(wanted, matches.length > 0) ?? []) : [];
@@ -145,6 +179,12 @@ export function ThingPicker({
     run(async () => {
       clear();
       await work();
+    });
+  const allow = (asset: Thing) =>
+    run(async () => {
+      const allowed = await allowThingsIn(asset);
+      clear();
+      await onPick(allowed, 'list');
     });
   const lookUp = (code: string, scanned: boolean) =>
     run(async () => {
@@ -199,8 +239,9 @@ export function ThingPicker({
             describeMatches({
               text: wanted,
               matches,
-              available: matches.filter((thing) => !problemOf(thing)).length,
+              available,
               shown: shown.length,
+              isUpToThem: available === 0 && matches.some((thing) => problemOf(thing)?.allow),
               isAsked,
             })}
         </p>
@@ -213,6 +254,7 @@ export function ThingPicker({
                 note={wanted ? describeIdentifier(thing, wanted) : undefined}
                 problem={problemOf(thing)}
                 onChoose={() => choose(() => onPick(thing, 'list'))}
+                onAllow={allow}
               />
             ))}
             {matches.length > shown.length && (
@@ -245,7 +287,7 @@ export const offerOf = (thing: Pick<Thing, 'type' | 'portable'>) =>
 
 export function placeProblem(thing: Thing, place: Thing): Refusal | null {
   const problem = destinationProblem(thing, place);
-  if (problem) return problem;
+  if (problem && !problem.allow) return problem;
   const offer = offerOf(thing);
-  return !offer || offeredTypes(place).includes(offer) ? null : { text: `${place.name} cannot hold a ${offer}.` };
+  return !offer || offeredTypes(place).includes(offer) ? problem : { text: `${place.name} cannot hold a ${offer}.` };
 }

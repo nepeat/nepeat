@@ -3,7 +3,7 @@ import { countQueue, difference, isExpectedIn, nextSighting } from '../../shared
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import type { CountResult, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
-import { ThingPicker } from '../finder.js';
+import { HolderNotice, ThingPicker } from '../finder.js';
 import { ago, describeType } from '../format.js';
 import { useAction, useLive, useLoad, useSaved } from '../hooks.js';
 import { Icon } from '../icons.js';
@@ -82,6 +82,15 @@ export function CountPage({ code }: { code: string }) {
   useTitle(place ? `Count ${place.name}` : 'Count');
   if (!data || !place) return <main>{loadError && <Problem text={loadError} />}</main>;
   if (result) return <Finished place={place} result={result} />;
+  if (holderProblem(place)) {
+    return (
+      <main>
+        <p class="eyebrow">Counting</p>
+        <h1>{place.name}</h1>
+        <HolderNotice holder={place} onAllowed={reload} />
+      </main>
+    );
+  }
 
   const startedAt = progress.startedAt || data.now;
   const seen = new Set(progress.seen);

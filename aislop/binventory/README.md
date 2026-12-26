@@ -6,7 +6,8 @@ inside another place: house, basement, rack, shelf U20, plastic tote.
 - **Locations and bins** are either stationary (a room, a rack, a shelf) or
   portable (a tote, a car). Moving one moves everything inside it.
 - **Assets** have a serial number, asset tag, purchase details, photos and
-  receipts, and can hold other things, such as a drive in a server.
+  receipts. Nothing goes into one until **Other things can go inside** is turned on
+  for it, such as for a server with cards. It stays on while something is inside.
 - **Consumables** have a quantity, or just plenty, low or out.
 - **Orders** are optional. A purchase order or a receipt lists what was bought.
   What is on it is not in the house until it is received.

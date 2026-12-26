@@ -10,7 +10,7 @@ import { LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
 import { Dialog } from '../dialog.js';
-import { isTouch, placeProblem, ThingPicker } from '../finder.js';
+import { HolderNotice, isTouch, placeProblem, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
 import { useAction, useLoad } from '../hooks.js';
 import { rememberLabel } from '../label-follow-up.js';
@@ -31,6 +31,7 @@ export interface Draft {
   name: string;
   description: string;
   elevation: string;
+  holdsThings: boolean;
   /** A known type, or null when the four fields below describe a new one. */
   product: Product | null;
   typeName: string;
@@ -53,6 +54,7 @@ const EMPTY: Omit<Draft, 'offer'> = {
   name: '',
   description: '',
   elevation: '',
+  holdsThings: false,
   product: null,
   typeName: '',
   vendor: '',
@@ -126,6 +128,7 @@ function toPatch(draft: Draft, portable: boolean): ThingPatch & { name: string }
   return {
     ...shared,
     elevation: draft.elevation,
+    holdsThings: draft.holdsThings,
     product: toProduct(draft),
     identifiers: linesOf(draft.identifiers),
     serialNumber: draft.serialNumber,
@@ -141,6 +144,8 @@ interface FormProps {
   initial: Draft;
   offers: readonly Offer[];
   portable?: boolean;
+  /** Something is inside, so it cannot stop holding things. */
+  isHolding?: boolean;
   submit: string;
   /** Offers a random name for a bin, and to print the label. */
   isNew?: boolean;
@@ -173,7 +178,7 @@ function RandomName({ current, onName }: { current: string; onName: (name: strin
   );
 }
 
-function ThingForm({ initial, offers, portable: initiallyPortable, submit, isNew = false, onSave, children }: FormProps) {
+function ThingForm({ initial, offers, portable: initiallyPortable, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial);
   const [portable, setPortable] = useKeptDraft('portable', initiallyPortable ?? OFFERS[initial.offer].portable);
   const { busy, error, run } = useAction();
@@ -185,7 +190,7 @@ function ThingForm({ initial, offers, portable: initiallyPortable, submit, isNew
   });
   const print = useLabelOption({ type, name: draft.name, assetTag: type === 'asset' ? draft.assetTag : '' });
 
-  const input = (key: Exclude<keyof Draft, 'product'>, attributes: Record<string, unknown> = {}) => (
+  const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings'>, attributes: Record<string, unknown> = {}) => (
     <input
       type="text"
       autocomplete="off"
@@ -280,6 +285,26 @@ function ThingForm({ initial, offers, portable: initiallyPortable, submit, isNew
           {input('elevation')}
         </Field>
       )}
+      {type === 'asset' && (
+        <div class="ticks">
+          <label>
+            <input
+              type="checkbox"
+              checked={draft.holdsThings}
+              disabled={isHolding && draft.holdsThings}
+              onChange={() => setDraft({ ...draft, holdsThings: !draft.holdsThings })}
+            />
+            <span>
+              Other things can go inside
+              <small>
+                {isHolding
+                  ? 'Something is inside, so this stays on. Move everything out to turn it off.'
+                  : 'For a server with cards or a toolbox.'}
+              </small>
+            </span>
+          </label>
+        </div>
+      )}
       <Field label="Description">
         <textarea
           rows={3}
@@ -345,7 +370,10 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
         }
       >
         {target ? (
-          <Whereabouts thing={{ ...target, path: [...target.path, target] }} />
+          <>
+            <Whereabouts thing={{ ...target, path: [...target.path, target] }} />
+            {!choosing && <HolderNotice holder={target} onAllowed={setPlace} />}
+          </>
         ) : (
           <p class="path">No place chosen. A location or bin goes to the top level.</p>
         )}
@@ -469,6 +497,7 @@ function toDraft(thing: Thing): Draft {
     name: thing.name,
     description: thing.description,
     elevation: thing.elevation,
+    holdsThings: thing.holdsThings,
     product: thing.product,
     typeName: '',
     vendor: '',
@@ -515,6 +544,7 @@ export function EditPage({ code }: { code: string }) {
         initial={toDraft(thing)}
         offers={isPlace(thing) ? [] : ['asset', 'consumable']}
         portable={thing.portable}
+        isHolding={thing.contentCount > 0}
         submit="Save"
         onSave={async (patch, photos, label) => {
           await api.update(code, patch);

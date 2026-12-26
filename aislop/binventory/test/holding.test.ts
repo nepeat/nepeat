@@ -1,11 +1,14 @@
 import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openPostgres } from '../src/server/postgres.js';
 import { openSqlite } from '../src/server/sqlite.js';
 import type { Queries } from '../src/server/storage.js';
-import { createStorage, SERVER } from './helpers.js';
+import { chooseThing, startMove } from '../src/shared/move.js';
+import type { Order } from '../src/shared/orders.js';
+import type { Thing } from '../src/shared/types.js';
+import { createStorage, names, SERVER, startApp, type TestApp } from './helpers.js';
 
 const MIGRATIONS = `migrations/${SERVER ? 'postgres' : 'sqlite'}`;
 
@@ -45,4 +48,115 @@ it('lets the assets that already hold something keep doing so, and no others', a
   await Promise.all([before.close(), after.close()]);
   await storage.remove();
   rmSync(earlier, { recursive: true });
+});
+
+describe('an asset', () => {
+  let app: TestApp;
+  let shelf: Thing;
+  let server: Thing;
+  let card: Thing;
+  let line: string;
+
+  beforeEach(async () => {
+    app = await startApp();
+    shelf = await app.add({ type: 'bin', name: 'Shelf' });
+    server = await app.add({ name: 'Server', parent: shelf.code });
+    card = await app.add({ name: 'Card', parent: shelf.code });
+    const response = await app.send('POST', '/api/orders', {
+      seller: null,
+      orderNumber: null,
+      purchaseDate: null,
+      paymentDate: null,
+      billingAddress: null,
+      shippingAddress: null,
+      currency: null,
+      taxMinor: null,
+      shippingMinor: null,
+      totalMinor: null,
+      fees: [],
+      lines: [{ description: 'Cards', quantity: 9, unitMinor: null, lineMinor: null, productId: null }],
+    });
+    const order = (await response.json()) as Order;
+    line = `/api/orders/${order.id}/lines/${order.lines[0]!.id}`;
+  });
+  afterEach(() => app.close());
+
+  const set = (holdsThings: boolean) => app.send('PATCH', `/api/things/${server.code}`, { holdsThings });
+  const inside = async () => names((await app.detail(server.code)).contents);
+  const errorOf = async (response: Response) => ((await response.json()) as { error: string }).error;
+
+  /** Every request that can put something into the server. */
+  const WAYS: Record<string, () => Promise<Response>> = {
+    adding: () => app.send('POST', '/api/things', { name: 'New card', parent: server.code }),
+    moving: () => app.move(card.code, server.code),
+    counting: () => app.send('POST', `/api/things/${server.code}/count`, { startedAt: Date.now(), seen: [card.code] }),
+    'receiving an asset': () => app.send('POST', `${line}/receive`, { as: 'asset', name: 'Ordered card', parent: server.code }),
+    'receiving a consumable': () =>
+      app.send('POST', `${line}/receive`, { as: 'consumable', name: 'Screws', parent: server.code, quantity: 2 }),
+  };
+
+  it('holds nothing unless that is turned on, unlike a place, and a consumable never does', async () => {
+    expect(server.holdsThings).toBe(false);
+    expect(shelf.holdsThings).toBe(true);
+    expect((await app.add({ type: 'location', name: 'House' })).holdsThings).toBe(true);
+    expect((await app.add({ name: 'Toolbox', holdsThings: true })).holdsThings).toBe(true);
+    expect((await app.add({ type: 'consumable', name: 'Tape', holdsThings: true })).holdsThings).toBe(false);
+  });
+
+  it.each(Object.keys(WAYS))('refuses %s, saves nothing, and takes it once that is allowed', async (way) => {
+    const refused = await WAYS[way]!();
+    expect(refused.status).toBe(409);
+    expect(await errorOf(refused)).toBe('Nothing goes into Server unless you allow it.');
+    expect(await inside()).toEqual([]);
+    expect((await app.thing(card.code)).parent).toBe(shelf.code);
+    expect((await app.get<Order>(line.split('/lines/')[0]!)).lines[0]!.received).toBe(0);
+
+    expect((await set(true)).status).toBe(200);
+    expect((await WAYS[way]!()).ok).toBe(true);
+    expect(await inside()).toHaveLength(1);
+  });
+
+  it('stays allowed while something is inside, and can be closed after that', async () => {
+    await set(true);
+    await app.move(card.code, server.code);
+    const refused = await set(false);
+    expect(refused.status).toBe(409);
+    expect(await errorOf(refused)).toBe(
+      'Something is inside Server. Move everything out before you turn off that things can go in it.',
+    );
+    expect(await app.thing(server.code)).toMatchObject({ holdsThings: true, contentCount: 1 });
+
+    await app.move(card.code, shelf.code);
+    expect((await app.thing(server.code)).holdsThings).toBe(true);
+    expect((await set(false)).status).toBe(200);
+    expect((await app.move(card.code, server.code)).status).toBe(409);
+  });
+
+  it('keeps the setting when something else about it is changed', async () => {
+    await set(true);
+    await app.send('PATCH', `/api/things/${server.code}`, { name: 'Rack server' });
+    expect(await app.thing(server.code)).toMatchObject({ name: 'Rack server', holdsThings: true });
+  });
+
+  it('counts as allowed when the version before the setting put something in', async () => {
+    await insert(app.db, 'ITM-0900', 'asset', server.code);
+    expect((await app.thing(server.code)).holdsThings).toBe(true);
+    expect((await app.move(card.code, server.code)).status).toBe(200);
+    expect((await set(false)).status).toBe(409);
+  });
+
+  it('is found by searching and scanning either way', async () => {
+    for (const holdsThings of [false, true]) {
+      await set(holdsThings);
+      expect(names(await app.search('server'))).toEqual(['Server']);
+      expect(names(await app.scan(server.code))).toEqual(['Server']);
+    }
+  });
+
+  it('is offered as a destination in the Move flow only once it is allowed', async () => {
+    const chosen = chooseThing(startMove, card);
+    expect(chooseThing(chosen, server)).toMatchObject({ step: 'destination', source: { code: card.code }, problem: { allow: server.code } });
+    await set(true);
+    expect(chooseThing(chosen, await app.thing(server.code))).toMatchObject({ step: 'ready' });
+  });
 });
