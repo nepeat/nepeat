@@ -1,9 +1,13 @@
-import { encodeLabel } from '../../shared/label.js';
-import { DOTS_PER_MM, PICTURE_WIDTH } from '../../shared/printing.js';
+import { shortCode } from '../../shared/codes.js';
+import { encodeLabel, QUIET_MODULES } from '../../shared/label.js';
+import { CODE_ONLY_LENGTH, DOTS_PER_MM, PICTURE_WIDTH } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { isPlace } from '../ui.js';
 
 const LARGEST_SQUARE = 8;
+const LARGEST_ALONE = 9;
+/** Height that is always left for the short code, in dots. */
+const SMALLEST_CODE = 55;
 const MARGIN = 12;
 /** Kept white at both edges of the tape, because the tape may run a little to one side. */
 const EDGE = 24;
@@ -36,30 +40,45 @@ function wrap(pen: Pen, text: string, width: number, most: number): string[] {
   return lines;
 }
 
-/** Draws the label as it is read, with the text along the tape. Every dot is black or white. */
-export async function drawLabel(canvas: HTMLCanvasElement, thing: Thing, publicUrl: string, length: number) {
-  await Promise.all([600, 700].map((weight) => document.fonts.load(`${weight} 60px ${FONT}`)));
-  const width = length * DOTS_PER_MM;
-  const height = PICTURE_WIDTH;
-  canvas.width = width;
-  canvas.height = height;
-  const pen = canvas.getContext('2d', { willReadFrequently: true })!;
-  pen.fillStyle = '#ffffff';
-  pen.fillRect(0, 0, width, height);
-  pen.fillStyle = '#000000';
+function drawSquares(pen: Pen, data: boolean[][], left: number, top: number, square: number) {
+  data.forEach((row, y) =>
+    row.forEach((dark, x) => dark && pen.fillRect(left + x * square, top + y * square, square, square)),
+  );
+}
 
+/** The QR code with the short code below it. The address is in capitals, which take less room in a QR code. */
+function drawCode(pen: Pen, { width, height }: HTMLCanvasElement, code: string, publicUrl: string) {
+  const text = shortCode(code);
+  const { data, size } = encodeLabel(`${publicUrl}/${text}`.toUpperCase(), height / DOTS_PER_MM, true);
+  const inner = size - 2 * QUIET_MODULES;
+  const square = Math.min(
+    LARGEST_ALONE,
+    Math.floor(width / size),
+    Math.floor((height - 2 * EDGE - SMALLEST_CODE) / (inner + QUIET_MODULES)),
+  );
+  const border = QUIET_MODULES * square;
+  drawSquares(pen, data, Math.floor((width - size * square) / 2), EDGE - border, square);
+
+  const top = EDGE + inner * square + border;
+  const room = height - EDGE - top;
+  useFont(pen, 700, 100);
+  const measured = pen.measureText(text);
+  const widest = (100 * (width - 2 * EDGE)) / measured.width;
+  useFont(pen, 700, Math.floor(Math.min((100 * room) / measured.actualBoundingBoxAscent, widest)));
+  const { width: textWidth, actualBoundingBoxAscent: ascent } = pen.measureText(text);
+  pen.fillText(text, (width - textWidth) / 2, top + (room + ascent) / 2);
+}
+
+function drawCodeAndName(pen: Pen, { width, height }: HTMLCanvasElement, thing: Thing, publicUrl: string) {
   const { data, size } = encodeLabel(`${publicUrl}/${thing.code}`, height / DOTS_PER_MM, isPlace(thing));
   const square = Math.min(LARGEST_SQUARE, Math.floor(height / size));
-  const top = Math.floor((height - size * square) / 2);
-  data.forEach((row, y) =>
-    row.forEach((dark, x) => dark && pen.fillRect(MARGIN + x * square, top + y * square, square, square)),
-  );
+  drawSquares(pen, data, MARGIN, Math.floor((height - size * square) / 2), square);
 
   const left = MARGIN + size * square + GAP;
   const room = width - left - MARGIN - GAP;
   useFont(pen, 700, 139);
   const codeSize = Math.min(139, Math.floor((139 * room) / pen.measureText(thing.code).width));
-  const nameSize = Math.min(61, Math.round(length * 0.61));
+  const nameSize = Math.min(61, Math.round((width / DOTS_PER_MM) * 0.61));
   const tagSize = Math.round(nameSize * 0.75);
   const free = height - 2 * EDGE - codeSize * CAPITAL - (thing.assetTag ? tagSize * LINE : 0);
   useFont(pen, 600, nameSize);
@@ -79,6 +98,21 @@ export async function drawLabel(canvas: HTMLCanvasElement, thing: Thing, publicU
     useFont(pen, 600, tagSize);
     pen.fillText(cut(pen, thing.assetTag, room), left, y + tagSize * LINE - tagSize * 0.25);
   }
+}
+
+/** Draws the label as it is read, with the text along the tape. Every dot is black or white. */
+export async function drawLabel(canvas: HTMLCanvasElement, thing: Thing, publicUrl: string, length: number) {
+  await Promise.all([600, 700].map((weight) => document.fonts.load(`${weight} 60px ${FONT}`)));
+  const width = length * DOTS_PER_MM;
+  const height = PICTURE_WIDTH;
+  canvas.width = width;
+  canvas.height = height;
+  const pen = canvas.getContext('2d', { willReadFrequently: true })!;
+  pen.fillStyle = '#ffffff';
+  pen.fillRect(0, 0, width, height);
+  pen.fillStyle = '#000000';
+  if (length === CODE_ONLY_LENGTH) drawCode(pen, canvas, thing.code, publicUrl);
+  else drawCodeAndName(pen, canvas, thing, publicUrl);
 
   const image = pen.getImageData(0, 0, width, height);
   for (let at = 0; at < image.data.length; at += 4) {

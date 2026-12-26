@@ -107,9 +107,10 @@ interface LabelOptions {
   runner: ScriptRunner;
   claude: Claude | null;
   metrics: Metrics;
+  host: string;
 }
 
-export function labelRoutes({ db, runner, claude, metrics }: LabelOptions): Hono<AppEnv> {
+export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   app.get('/', (c) => c.json<PhotoService>({ host: claude?.host ?? null }));
 
@@ -168,7 +169,7 @@ export function labelRoutes({ db, runner, claude, metrics }: LabelOptions): Hono
           ? codes.flatMap((code, index) => {
               if (!isUnexplained(index)) return [];
               const said = answer?.guesses.find((guess) => guess.code === index)?.guesses ?? [];
-              return [{ code: index, guesses: [...said, ...guessCode(code)] }];
+              return [{ code: index, guesses: [...said, ...guessCode(code, host)] }];
             })
           : [],
       products,

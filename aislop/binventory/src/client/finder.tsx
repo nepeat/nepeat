@@ -44,7 +44,7 @@ function describeMatches({ text, matches, available, shown, isAsked }: Matches):
   if (!isAsked) return `${count} ${total === 1 ? 'match' : 'matches'}.${closest}`;
   if (available === 0) return `Nothing that matches “${text}” can be chosen here.${closest}`;
   if (total === 1) return `Only one thing matches “${text}”. Choose it if it is the right one.`;
-  const named = namedInFull(text, matches).length;
+  const named = namedInFull(text, matches, location.host).length;
   return named > 1
     ? `${named} things have the code “${text}”. Choose one.${closest}`
     : `${count} things match “${text}”. Choose one.${closest}`;
@@ -97,7 +97,7 @@ export function ThingPicker({
   additions,
 }: PickerProps) {
   const [text, setText] = useState('');
-  const [answer, setAnswer] = useState<{ text: string; things: Thing[] }>();
+  const [answer, setAnswer] = useState<{ text: string; things: Thing[]; scanned: boolean }>();
   const [showAll, setShowAll] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -111,7 +111,8 @@ export function ThingPicker({
   const { error, run } = useAction();
 
   const isAsked = answer?.text === wanted;
-  const found = results ?? (isAsked ? answer.things : undefined);
+  // Looked up as typed text, a scanned barcode could match one of our short codes.
+  const found = isAsked && answer.scanned ? answer.things : (results ?? (isAsked ? answer.things : undefined));
   const problemOf = (thing: Thing) => check?.(thing) ?? null;
   if (!wanted) latest.current = [];
   else if (found) {
@@ -144,8 +145,8 @@ export function ThingPicker({
     });
   const lookUp = (code: string, scanned: boolean) =>
     run(async () => {
-      const things = await api.search(code);
-      const thing = settle(code, things, { scanned, prefer });
+      const things = await api.search(code, scanned);
+      const thing = settle(code, things, { scanned, prefer, host: location.host });
       const current = cleanCode(field.current?.value ?? '');
       const isDone = current === code || current === answer?.text;
       if (thing && !problemOf(thing)) {
@@ -158,10 +159,10 @@ export function ThingPicker({
       }
       if (scanned) change(code);
       else if (current !== code) return;
-      setAnswer({ text: code, things });
+      setAnswer({ text: code, things, scanned });
       refocus();
     });
-  const scan = (code: string) => lookUp(completeCode(code) ?? code, true);
+  const scan = (code: string) => lookUp(completeCode(code, location.host) ?? code, true);
 
   useEffect(() => {
     if (answer) root.current?.querySelector('.matches')?.scrollIntoView({ block: 'nearest' });

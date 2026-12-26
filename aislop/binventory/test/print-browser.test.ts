@@ -11,6 +11,7 @@ import { PICTURE_WIDTH } from '../src/shared/printing.js';
 import { launchChromium } from './browser-app.js';
 import { startApp } from './helpers.js';
 import { readJobs, startPod } from './printing.js';
+import { typeLikeScanner } from './scanner.js';
 import { simulatePrinter, type SimulatedPrinter } from './usb-printer.js';
 
 const PHONE = { width: 390, height: 844 };
@@ -99,25 +100,28 @@ const untilPrinted = (printed: Buffer[], count: number) =>
   vi.waitFor(() => expect(printed).toHaveLength(count), { timeout: 15_000 });
 const settle = (milliseconds = 2_000) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-/** Reads the QR code from the bytes that reached the printer. */
+/** Reads the QR code from the bytes that reached the printer. `edge` is how much stays white around everything. */
 async function readLabel(label: Buffer) {
   const [, rowBytes, rows] = /BITMAP 3,0,(\d+),(\d+),0,/.exec(label.toString('latin1'))!;
   expect(Number(rowBytes) * 8).toBe(PICTURE_WIDTH);
   const start = label.indexOf(',0,', label.indexOf('BITMAP 3,0,') + 11) + 3;
   const height = Number(rows);
   const data = new Uint8ClampedArray(PICTURE_WIDTH * height * 4).fill(255);
+  let edge = PICTURE_WIDTH;
   for (let dot = 0; dot < PICTURE_WIDTH * height; dot++) {
-    const isWhite = label[start + (dot >> 3)]! & (0x80 >> (dot & 7));
-    data.fill(isWhite ? 255 : 0, dot * 4, dot * 4 + 3);
+    if (label[start + (dot >> 3)]! & (0x80 >> (dot & 7))) continue;
+    data.fill(0, dot * 4, dot * 4 + 3);
+    const [x, y] = [dot % PICTURE_WIDTH, Math.floor(dot / PICTURE_WIDTH)];
+    edge = Math.min(edge, x, y, PICTURE_WIDTH - 1 - x, height - 1 - y);
   }
   const picture = { data, width: PICTURE_WIDTH, height } as Parameters<typeof readBarcodes>[0];
   const codes = await readBarcodes(picture, { formats: ['QRCode'] });
-  return { height, codes: codes.map(({ text, ecLevel }) => ({ text, ecLevel })) };
+  return { height, edge, codes: codes.map(({ text, ecLevel, version }) => ({ text, ecLevel, version })) };
 }
 
 describe.concurrent('a label sent from a phone', () => {
   it('prints on the computer that has the printer', async ({ onTestFinished }) => {
-    const { pod, bin, printed, openLaptop, openPhone } = await setUp(onTestFinished);
+    const { running, pod, bin, printed, openLaptop, openPhone } = await setUp(onTestFinished);
     const phone = await openPhone();
     await phone.status.getByText('No computer is ready to print.').waitFor();
     const laptop = await openLaptop({ printsFor: 2_500 });
@@ -127,7 +131,7 @@ describe.concurrent('a label sent from a phone', () => {
     await phone.job.getByText('Printed', { exact: true }).waitFor();
 
     expect(printed).toHaveLength(1);
-    expect(await readLabel(printed[0]!)).toEqual({
+    expect(await readLabel(printed[0]!)).toMatchObject({
       height: 800,
       codes: [{ text: `${pod.address}/${bin.code}`, ecLevel: 'H' }],
     });
@@ -137,6 +141,60 @@ describe.concurrent('a label sent from a phone', () => {
     await phone.send();
     await untilPrinted(printed, 2);
     expect((await readLabel(printed[1]!)).height).toBe(600);
+
+    await running.send('PATCH', `/api/things/${bin.code}`, { name: 'Tarps' });
+    await phone.page.reload();
+    await phone.page.getByRole('img', { name: `Label for ${bin.code}` }).waitFor();
+    await phone.send();
+    await untilPrinted(printed, 3);
+    expect(printed[2]!.equals(printed[1]!)).toBe(false);
+  });
+
+  it('can have only a QR code and a short code, which open the thing', async ({ onTestFinished }) => {
+    const { running, pod, printed, openLaptop, openPhone } = await setUp(onTestFinished);
+    for (const [code, name] of [['ITM-0001', 'Drill'], ['BIN-1234', 'Tote'], ['ITM-123456789', 'Lamp']] as const) {
+      await running.db.run(
+        'INSERT INTO things (code, type, name, portable, last_seen_at, created_at) VALUES (?, ?, ?, 1, 1, 1)',
+        code,
+        code.startsWith('BIN') ? 'bin' : 'asset',
+        name,
+      );
+    }
+    await openLaptop();
+    const { page, send } = await openPhone();
+    await page.getByText('42 mm, code only').click();
+    const labels = [['ITM-0001', 'I1'], ['BIN-1234', 'B1234'], ['ITM-123456789', 'I123456789']] as const;
+    for (const [index, [code, short]] of labels.entries()) {
+      await page.goto(`/labels?codes=${code}`);
+      await page.getByRole('img', { name: `Label for ${code}` }).waitFor();
+      await send();
+      await untilPrinted(printed, index + 1);
+      const text = `${pod.address}/${short}`.toUpperCase();
+      expect(await readLabel(printed[index]!)).toEqual({
+        height: 336,
+        edge: 24,
+        codes: [{ text, ecLevel: 'H', version: '3' }],
+      });
+
+      await page.goto(text);
+      await page.waitForURL(`${pod.address}/${code}`);
+      await page.locator('main h1').waitFor();
+      await page.goto('/scan');
+      await page.getByPlaceholder('Code, name or serial').waitFor();
+      await typeLikeScanner(page, `${text}\n`);
+      await page.waitForURL(`${pod.address}/${code}`);
+    }
+
+    await page.goto('/scan');
+    await page.getByPlaceholder('Code, name or serial').waitFor();
+    await typeLikeScanner(page, 'B1234\n');
+    await page.getByText('Nothing matches “B1234”.').waitFor();
+    await page.getByText('Add it as an item').waitFor();
+    await page.getByPlaceholder('Code, name or serial').fill('i1');
+    await page.keyboard.press('Enter');
+    await page.getByText('things match “i1”. Choose one.').waitFor();
+    expect(await page.locator('.matches .row').first().innerText()).toContain('ITM-0001');
+    expect(new URL(page.url()).pathname).toBe('/scan');
   });
 
   it('waits until a computer is there, and asks first when that took long', async ({ onTestFinished }) => {
@@ -194,6 +252,7 @@ describe.concurrent('a computer that prints', () => {
     const { pod, printed, states, openLaptop, openPhone } = await setUp(onTestFinished);
     const phone = await openPhone();
     const laptop = await openLaptop({ printsFor: 4_000 });
+    await laptop.context.route('**/assets/ticker-*', (route) => route.abort());
     await phone.send();
     await phone.job.getByText('Printing on').waitFor();
     await laptop.context.setOffline(true);

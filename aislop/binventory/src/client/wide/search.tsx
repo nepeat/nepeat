@@ -36,7 +36,7 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
     clearTimeout(waiting.current);
     waiting.current = setTimeout(() => show(typed), SEARCH_AFTER);
   };
-  const open = (typed: string) =>
+  const open = (typed: string, scanned = false) =>
     run(async () => {
       clearTimeout(waiting.current);
       const wanted = typed.trim();
@@ -46,13 +46,13 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
         setText('');
         return navigate(`/${exact[0]!.code}`);
       }
-      const [best] = exact.length > 1 ? [] : await api.search(wanted);
+      const [best] = exact.length > 1 ? [] : await api.search(wanted, scanned);
       setText(wanted);
       claimFocus();
       navigate(best ? `/${best.code}?q=${encodeURIComponent(wanted)}` : searchAddress(wanted));
     });
 
-  const report = useDelivery(open);
+  const report = useDelivery((code) => open(code, true));
   const isListening = isBrowsing(url);
   useLayoutEffect(() => (isListening ? listenForScans(report) : undefined), [isListening, report]);
 

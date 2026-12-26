@@ -17,8 +17,8 @@ const PLAIN_SERIAL = "replace(replace(replace(lower(t.serial_number), '-', ''), 
 const isUnit = (key: string) =>
   `(${key} <> '' AND (${PLAIN_SERIAL} = ${key} OR EXISTS (SELECT 1 FROM identifiers i WHERE i.thing = t.code AND i.plain = ${key})))`;
 
-export async function scan(db: Queries, raw: string): Promise<Thing[]> {
-  const parsed = parseScan(raw);
+export async function scan(db: Queries, raw: string, host?: string): Promise<Thing[]> {
+  const parsed = parseScan(raw, host);
   if ('code' in parsed) return findThings(db, 't.code = ?', [parsed.code]);
   if (!parsed.text) return [];
   return findThings(
@@ -31,12 +31,17 @@ export async function scan(db: Queries, raw: string): Promise<Thing[]> {
 
 const NUMBER = 'substr(t.code, 5)';
 
-export async function search(db: Queries, query: string): Promise<Thing[]> {
-  const text = completeCode(query) ?? query;
+interface Circumstances {
+  scanned?: boolean;
+  host?: string;
+}
+
+export async function search(db: Queries, query: string, { scanned, host }: Circumstances = {}): Promise<Thing[]> {
+  const text = completeCode(query, host) ?? query;
   const phrase = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
   if (!phrase) return [];
   const words = phrase.split(' ').slice(0, 10);
-  const part = parsePartialCode(phrase);
+  const part = parsePartialCode(phrase, { scanned });
 
   const whole = `?${words.length + 1}`;
   const prefix = `?${words.length + 2}`;
