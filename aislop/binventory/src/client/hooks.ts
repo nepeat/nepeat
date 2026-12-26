@@ -85,13 +85,18 @@ export function useAction() {
   return { busy, error, run };
 }
 
-const RELOADING = 'binventory:reloading';
+/** Told before the app loads itself again. */
+export const RELOADING = 'binventory:reloading';
 
 /** Reloads the page and keeps what is typed in it. */
 export function reloadPage() {
   dispatchEvent(new Event(RELOADING));
   location.reload();
 }
+
+/** An older version of the app may have kept the value, without the fields that are new in this one. */
+export const fillIn = <T>(initial: T, kept: T): T =>
+  kept && typeof kept === 'object' && !Array.isArray(kept) ? { ...initial, ...kept } : kept;
 
 /** Like useState for something that is typed or chosen, and keeps it when the app asks for a reload. */
 export function useDraft<T>(name: string, initial: T) {
@@ -100,9 +105,7 @@ export function useDraft<T>(name: string, initial: T) {
     const kept = sessionStorage.getItem(key);
     sessionStorage.removeItem(key);
     if (kept === null) return initial;
-    const { value } = JSON.parse(kept) as { value: T };
-    // An older version of the app may have saved it, without the fields that are new in this one.
-    return value && typeof value === 'object' && !Array.isArray(value) ? { ...initial, ...value } : value;
+    return fillIn(initial, (JSON.parse(kept) as { value: T }).value);
   });
   const latest = useRef(value);
   latest.current = value;

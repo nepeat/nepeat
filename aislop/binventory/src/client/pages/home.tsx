@@ -70,75 +70,65 @@ function Overview() {
   const [next] = queue;
 
   return (
-    <>
-      <div class="home-parts">
-        <div>
-          <div class="actions">
-            <a class="action action-main" href="/move">
-              <Icon name="move" />
-              Move
-            </a>
-            <a class="action" href="/stow">
-              <Icon name="stow" />
-              Stow
-            </a>
-            <a class="action" href="/new">
-              <Icon name="add" />
-              Add
-            </a>
-          </div>
-          <Problem text={error} />
-          {next && !isRoomy && (
-            <a class="next-count" href={`/count/${next.code}`}>
-              <Icon name="count" />
-              <span>
-                <b>Count {next.name} next</b>
-                <small>{counted(next)}</small>
-              </span>
-              <Icon name="chevron" />
-            </a>
-          )}
-          {next && isRoomy && (
-            <Section title="Count next" action={<a href="/count">All {queue.length}</a>}>
-              <ul class="lists">
-                {queue.slice(0, COUNTS_SHOWN).map((place) => (
-                  <li key={place.code}>
-                    <a href={`/count/${place.code}`}>
-                      <span>
-                        <b>{place.name}</b>
-                        <small>{counted(place)}</small>
-                      </span>
-                      <Icon name="chevron" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          )}
-          {data && (
+    <div class="home-parts">
+      <div>
+        <div class="actions">
+          <a class="action action-main" href="/move">
+            <Icon name="move" />
+            Move
+          </a>
+          <a class="action" href="/stow">
+            <Icon name="stow" />
+            Stow
+          </a>
+          <a class="action" href="/new">
+            <Icon name="add" />
+            Add
+          </a>
+        </div>
+        <Problem text={error} />
+        {next && !isRoomy && (
+          <a class="next-count" href={`/count/${next.code}`}>
+            <Icon name="count" />
+            <span>
+              <b>Count {next.name} next</b>
+              <small>{counted(next)}</small>
+            </span>
+            <Icon name="chevron" />
+          </a>
+        )}
+        {next && isRoomy && (
+          <Section title="Count next" action={<a href="/count">All {queue.length}</a>}>
             <ul class="lists">
-              {LIST_ORDER.filter((list) => data.lists[list] > 0).map((list) => (
-                <li key={list}>
-                  <a href={`/list/${list}`}>
-                    <span>{LIST_TITLES[list]}</span>
-                    <b>{data.lists[list]}</b>
+              {queue.slice(0, COUNTS_SHOWN).map((place) => (
+                <li key={place.code}>
+                  <a href={`/count/${place.code}`}>
+                    <span>
+                      <b>{place.name}</b>
+                      <small>{counted(place)}</small>
+                    </span>
+                    <Icon name="chevron" />
                   </a>
                 </li>
               ))}
             </ul>
-          )}
-        </div>
-        {isRoomy && <RecentActivity />}
+          </Section>
+        )}
+        {data && (
+          <ul class="lists">
+            {LIST_ORDER.filter((list) => data.lists[list] > 0).map((list) => (
+              <li key={list}>
+                <a href={`/list/${list}`}>
+                  <span>{LIST_TITLES[list]}</span>
+                  <b>{data.lists[list]}</b>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      <footer class="footer">
-        <a href="/labels">Print labels</a>
-        <a href="/scripts">Barcode scripts</a>
-        <a href="/orders">Orders</a>
-        <a href="/types">Types</a>
-        <a href="/history">History</a>
-        <a href="/account">Account</a>
-      </footer>
-    </>
+      {isRoomy && <RecentActivity />}
+    </div>
   );
 }
 

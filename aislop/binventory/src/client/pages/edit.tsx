@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { holderProblem } from '../../shared/move.js';
 import { offeredTypes, OFFERS, type Offer } from '../../shared/tree.js';
@@ -12,7 +12,7 @@ import { CurrencySelect } from '../currency.js';
 import { Dialog } from '../dialog.js';
 import { isTouch, placeProblem, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
-import { useAction, useDraft, useLoad } from '../hooks.js';
+import { useAction, useLoad } from '../hooks.js';
 import { rememberLabel } from '../label-follow-up.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
 import type { ConfirmedLabel } from '../../shared/label-values.js';
@@ -23,7 +23,8 @@ import { printNewLabel } from '../printing/new-label.js';
 import { ProductFields } from '../product-fields.js';
 import { randomName } from '../random-name.js';
 import { navigate } from '../router.js';
-import { Choice, Field, isPlace, Problem, Section, useTitle, Whereabouts } from '../ui.js';
+import { Choice, Field, isPlace, Notice, Problem, Section, useTitle, Whereabouts } from '../ui.js';
+import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
 
 export interface Draft {
   offer: Offer;
@@ -173,8 +174,8 @@ function RandomName({ current, onName }: { current: string; onName: (name: strin
 }
 
 function ThingForm({ initial, offers, portable: initiallyPortable, submit, isNew = false, onSave, children }: FormProps) {
-  const [draft, setDraft] = useDraft('thing', initial);
-  const [portable, setPortable] = useDraft('portable', initiallyPortable ?? OFFERS[initial.offer].portable);
+  const [draft, setDraft] = useKeptDraft('thing', initial);
+  const [portable, setPortable] = useKeptDraft('portable', initiallyPortable ?? OFFERS[initial.offer].portable);
   const { busy, error, run } = useAction();
   const { type } = OFFERS[draft.offer];
   const label = useLabelPhotos({
@@ -319,11 +320,17 @@ interface AddProps {
 }
 
 function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onAdded, children }: AddProps) {
-  const [place, setPlace] = useDraft<Thing | undefined>('place', undefined);
+  const [place, setPlace] = useKeptDraft<Thing | undefined>('place', undefined);
   const [choosing, setChoosing] = useState(false);
   const target = isPlaceSettled ? parent : (place ?? parent);
   const offers = offeredTypes(target);
-  const wanted = offers.find((name) => name === offer);
+  const wanted = offers.find((name) => name === offer) ?? 'asset';
+  const values = useContext(Kept);
+  const draft = values?.get('thing') as Draft | undefined;
+  if (draft && !offers.includes(draft.offer)) {
+    values!.set('thing', { ...draft, offer: wanted });
+    values!.set('portable', OFFERS[wanted].portable);
+  }
 
   return (
     <>
@@ -356,7 +363,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
       </Section>
       <ThingForm
         key={offers.join()}
-        initial={{ ...EMPTY, serialNumber, offer: wanted ?? 'asset' }}
+        initial={{ ...EMPTY, serialNumber, offer: wanted }}
         offers={offers}
         submit="Add"
         isNew
@@ -375,19 +382,47 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
   );
 }
 
+const isFilledIn = (values: ReadonlyMap<string, unknown>) => {
+  const draft = values.get('thing') as Draft | undefined;
+  const photos = (values.get('photos') ?? []) as TakenPhoto[];
+  return photos.length > 0 || (draft !== undefined && Object.entries(EMPTY).some(([key, empty]) => draft[key as keyof Draft] !== empty));
+};
+
+/** Pressing another tab by mistake loses nothing. The next visit goes on with what was filled in. */
 export function NewPage({ parent, offer }: { parent: string | null; offer: string | null }) {
   useTitle('Add');
   const { data, error } = useLoad(async () => (parent ? (await api.detail(parent)).thing : null), [parent]);
+  const [{ values, isContinued }, setUnfinished] = useState(() => openUnfinished(location.search, isFilledIn));
+  const [round, setRound] = useState(0);
+  const startOver = () => {
+    forgetUnfinished();
+    setUnfinished(openUnfinished(location.search, isFilledIn));
+    setRound(round + 1);
+  };
   if (data === undefined) return <main>{error && <Problem text={error} />}</main>;
   return (
     <main>
       <h1>Add something</h1>
-      <AddForm
-        parent={data}
-        offer={offer}
-        serialNumber={new URLSearchParams(location.search).get('serial') ?? ''}
-        onAdded={({ code }) => navigate(`/${code}`, { replace: true })}
-      />
+      {isContinued && (
+        <Notice tone="good">
+          <p>You filled this in before and did not save it.</p>
+          <button type="button" class="link" onClick={startOver}>
+            Start over
+          </button>
+        </Notice>
+      )}
+      <Kept.Provider value={values}>
+        <AddForm
+          key={round}
+          parent={data}
+          offer={offer}
+          serialNumber={new URLSearchParams(location.search).get('serial') ?? ''}
+          onAdded={({ code }) => {
+            forgetUnfinished();
+            navigate(`/${code}`, { replace: true });
+          }}
+        />
+      </Kept.Provider>
     </main>
   );
 }

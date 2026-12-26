@@ -1,0 +1,116 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { placeAt } from '../shared/addresses.js';
+import { Icon, type IconName } from './icons.js';
+import { canUsePrinter } from './printing/computer.js';
+import { useLongBar } from './wide/use-wide.js';
+
+type Entry = readonly [address: string, icon: IconName, label: string];
+
+const NEW = '/new';
+const COUNT: Entry = ['/count', 'count', 'Count'];
+const TABS: readonly Entry[] = [
+  ['/', 'find', 'Find'],
+  ['/places', 'places', 'Places'],
+  ['/scan', 'scan', 'Scan'],
+  [NEW, 'add', 'Add'],
+  ['/move', 'move', 'Move'],
+];
+const STOW: Entry = ['/stow', 'stow', 'Stow'];
+const OTHERS: readonly Entry[] = [
+  ['/orders', 'orders', 'Orders'],
+  ['/types', 'types', 'Types'],
+  ['/labels', 'labels', 'Print labels'],
+  ...(canUsePrinter ? ([['/printer', 'printer', 'Label printer']] as const) : []),
+  ['/scripts', 'scripts', 'Barcode scripts'],
+  ['/history', 'history', 'History'],
+  ['/account', 'account', 'Account'],
+];
+
+const isOpen = ([address]: Entry, { pathname }: URL) => pathname === address || (address !== '/' && pathname.startsWith(`${address}/`));
+
+/** The form starts in the place that is open. Where it is open already, it stays as it is. */
+function newAddress(url: URL): string {
+  if (url.pathname === NEW) return NEW + url.search;
+  const place = placeAt(url);
+  return place ? `${NEW}?in=${place}` : NEW;
+}
+
+/**
+ * The pages of the phone: at the bottom of an upright screen, and at the side where there is little height or
+ * much width. Every page without a tab of its own is in a menu at the end.
+ */
+export function Tabs({ url }: { url: URL }) {
+  const [isMenuOpen, setMenuOpen] = useState(false);
+  const nav = useRef<HTMLElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const isLong = useLongBar();
+  const tabs = isLong ? [...TABS, COUNT] : TABS;
+  const more = isLong ? [STOW, ...OTHERS] : [STOW, COUNT, ...OTHERS];
+  const mark = (entry: Entry) => (isOpen(entry, url) ? 'page' : undefined);
+
+  useEffect(() => setMenuOpen(false), [url.href]);
+  useLayoutEffect(() => {
+    if (!isMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setMenuOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [isMenuOpen]);
+
+  return (
+    <nav
+      class="tabs"
+      aria-label="Main"
+      ref={nav}
+      onFocusOut={(event) => {
+        const next = event.relatedTarget as Node | null;
+        if (next && !nav.current?.contains(next)) setMenuOpen(false);
+      }}
+    >
+      {tabs.map((entry) => {
+        const [address, icon, label] = entry;
+        return (
+          <a key={address} href={address === NEW ? newAddress(url) : address} aria-current={mark(entry)}>
+            <Icon name={icon} />
+            {label}
+          </a>
+        );
+      })}
+      <div class="more">
+        <button
+          type="button"
+          ref={button}
+          aria-expanded={isMenuOpen}
+          aria-controls="more-pages"
+          aria-current={more.some(mark) ? 'true' : undefined}
+          onClick={() => setMenuOpen(!isMenuOpen)}
+        >
+          <Icon name="more" />
+          More
+        </button>
+        {isMenuOpen && (
+          <>
+            <div class="more-outside" onClick={() => setMenuOpen(false)} />
+            <ul id="more-pages" class="more-pages" onClick={() => setMenuOpen(false)}>
+              {more.map((entry) => {
+                const [address, icon, label] = entry;
+                return (
+                  <li key={address}>
+                    <a href={address} aria-current={mark(entry)}>
+                      <Icon name={icon} />
+                      {label}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </div>
+    </nav>
+  );
+}

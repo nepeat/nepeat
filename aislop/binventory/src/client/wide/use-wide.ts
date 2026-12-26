@@ -7,6 +7,10 @@ const PAIR = matchMedia('screen and (min-width: 56rem)');
 const WIDE = matchMedia('screen and (min-width: 69rem)');
 /** On a short screen the tabs, and at times the phone's own controls, take a part of the width. */
 const ROOMY = matchMedia('screen and (min-width: 40rem) and (height > 30rem), screen and (min-width: 56rem)');
+/** The tabs stand at the side, and seven of them fit there. */
+const LONG_BAR = matchMedia(
+  'screen and (56rem <= width < 69rem) and (height >= 22.75rem), screen and (35rem <= width < 69rem) and (22.75rem <= height <= 30rem)',
+);
 const PRINT = matchMedia('print');
 
 function useScreen<T>(look: () => T): T {
@@ -16,7 +20,7 @@ function useScreen<T>(look: () => T): T {
       if (!PRINT.matches) setSeen(look);
     };
     update();
-    const all = [PAIR, WIDE, ROOMY, PRINT];
+    const all = [PAIR, WIDE, ROOMY, LONG_BAR, PRINT];
     for (const each of all) each.addEventListener('change', update);
     return () => {
       for (const each of all) each.removeEventListener('change', update);
@@ -31,3 +35,4 @@ export const useLayout = () => useScreen(layout);
 export const useWide = () => useLayout() === 'wide';
 /** True when two columns fit on one page. */
 export const useRoomy = () => useScreen(() => ROOMY.matches);
+export const useLongBar = () => useScreen(() => LONG_BAR.matches);

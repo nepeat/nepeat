@@ -92,7 +92,10 @@ describe('each pose', () => {
       await page.setViewportSize(size);
       expect(await shape()).toMatchObject({ x: 0, bottom: size.height, isUpright: true });
       expect((await shape()).width).toBeLessThan(80);
-      for (const tab of await tabs.getByRole('link').all()) expect((await box(tab)).height).toBeGreaterThanOrEqual(44);
+      for (const tab of await tabs.locator('a, button').all()) {
+        const { y, height } = await box(tab);
+        expect([height >= 44, y + height <= size.height]).toEqual([true, true]);
+      }
     }
   });
 
@@ -108,11 +111,28 @@ describe('each pose', () => {
     }
   });
 
+  it('puts the mark of the chosen row next to its text in every list, and not on it', async () => {
+    const [jar] = items as [Thing];
+    const lists = [`/${jar.code}?list=history`, `/${jar.code}?list=low`, `/${app.bin.code}`, `/count/${app.bin.code}`];
+    for (const path of lists) {
+      await open(path, OPEN_ON_ITS_SIDE);
+      await page.locator('.pane [aria-current]').first().waitFor();
+      const space = await page.evaluate<number>(`(() => {
+        const chosen = document.querySelector('.pane [aria-current]').closest('li');
+        const marked = [chosen, ...chosen.querySelectorAll('*')].find((each) => getComputedStyle(each).boxShadow.includes('inset'));
+        const parts = [...marked.querySelectorAll('.icon, a, b, span, small')].map((part) => part.getBoundingClientRect().left);
+        return Math.min(...parts) - marked.getBoundingClientRect().left;
+      })()`);
+      expect([path, space >= 8]).toEqual([path, true]);
+      await page.close();
+    }
+  });
+
   it('covers nothing on the home page of an installed app, where the controls of the phone are on one side', async () => {
     await open('/', { width: 678, height: 466 });
     for (const side of ['left', 'right']) {
       await page.evaluate(`document.documentElement.style = '--inset-${side}: 84px'`);
-      await page.getByRole('link', { name: 'Add', exact: true }).click({ trial: true });
+      await page.locator('.action').last().click({ trial: true });
       const [add, tabs] = [await box(page.locator('.action').last()), await box(page.getByRole('navigation', { name: 'Main' }))];
       const [from, to] = side === 'left' ? [84 + 72, 678] : [72, 678 - 84];
       expect([tabs.width, add.x > from, add.x + add.width <= to]).toEqual([from, true, true]);
@@ -148,6 +168,149 @@ describe('each pose', () => {
     await page.getByRole('heading', { name: items[0]!.name, exact: true }).waitFor();
     await page.getByRole('region', { name: 'Tote' }).getByText(items[1]!.code).waitFor();
     expect(await tree.count()).toBe(0);
+  });
+});
+
+describe('adding something from the tabs', () => {
+  const tab = (name: string) => page.locator('.tabs').getByRole('link', { name, exact: true });
+  const isContinued = () => page.getByText('You filled this in before').count();
+
+  it('starts in the place that is open, which can be changed', async () => {
+    await open(`/${app.bin.code}`);
+    await page.getByRole('heading', { name: app.bin.name, exact: true }).waitFor();
+    await tab('Add').click();
+    await page.waitForURL(`**/new?in=${app.bin.code}`);
+    await page.locator('main .path').getByText(app.bin.name).waitFor();
+    await button('Change').click();
+    await page.getByRole('list', { name: 'Places' }).getByText(app.shelf.code).click();
+    await field('Name').fill('Bulb');
+    await button('Add').click();
+    await page.getByRole('heading', { name: 'Bulb' }).waitFor();
+    const [bulb] = await app.running.search('Bulb');
+    expect(bulb!.parent).toBe(app.shelf.code);
+  });
+
+  it('keeps what was filled in when another tab is pressed, with the photo, until it is saved', async () => {
+    await open('/new');
+    await field('Name').fill('Half finished');
+    const picture = await render({ width: 600, height: 400, seed: 3, placed: [], conditions: CLEAR });
+    const photo = { name: 'box.bmp', mimeType: 'image/bmp', buffer: toBmp(picture) };
+    await page.locator('.label-photos input[type=file]').setInputFiles(photo);
+    await field('Keep this photo').check();
+    await tab('Add').click();
+    expect([await field('Name').inputValue(), await isContinued()]).toEqual(['Half finished', 0]);
+
+    for (const [other, add] of [['Places', () => tab('Add').click()], ['Scan', () => page.goBack()]] as const) {
+      await tab(other).click();
+      await page.getByRole('heading', { name: other }).waitFor();
+      await add();
+      await field('Keep this photo').waitFor();
+      expect([await field('Name').inputValue(), await field('Keep this photo').isChecked(), await isContinued()]).toEqual(['Half finished', true, 1]);
+    }
+    const preview = page.locator('.label-photos .ticks img');
+    expect(await preview.evaluate((image: { naturalWidth: number }) => image.naturalWidth)).toBeGreaterThan(0);
+
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('heading', { name: 'Half finished' }).waitFor();
+    await tab('Add').click();
+    await field('Name').waitFor();
+    expect([await field('Name').inputValue(), await isContinued()]).toEqual(['', 0]);
+  });
+
+  it('goes on in another place, with a kind that fits there, and can start over', async () => {
+    await open('/new?as=location');
+    await field('Name').fill('Attic');
+    await tab('Places').click();
+    await page.locator('.tree').getByText(app.bin.code).click();
+    await page.getByRole('heading', { name: app.bin.name, exact: true }).waitFor();
+    await tab('Add').click();
+    await field('Name').waitFor();
+    expect([await field('Name').inputValue(), await page.getByRole('radio', { name: 'Asset' }).isChecked()]).toEqual(['Attic', true]);
+    await page.locator('main .path').getByText(app.bin.name).waitFor();
+    await button('Start over').click();
+    await expect.poll(() => field('Name').inputValue()).toBe('');
+    expect(await isContinued()).toBe(0);
+  });
+
+  it('keeps nothing when nothing was filled in', async () => {
+    await open('/new');
+    await field('Name').waitFor();
+    await tab('Places').click();
+    await tab('Add').click();
+    await field('Name').waitFor();
+    expect(await isContinued()).toBe(0);
+  });
+});
+
+describe('the menu with the other pages', () => {
+  const more = () => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' });
+  const menu = () => page.locator('.more-pages');
+  const isMarked = async () => (await more().getAttribute('aria-current')) === 'true';
+
+  it.each([
+    ['closed', CLOSED, false],
+    ['closed on its side', CLOSED_ON_ITS_SIDE, true],
+    ['open', OPEN, false],
+    ['open on its side', OPEN_ON_ITS_SIDE, true],
+    ['on its side with even less height', { width: 844, height: 340 }, false],
+  ])('shows every page without a tab, and all of them on the screen, when the phone is %s', async (_, size, hasCount) => {
+    await open('/scan', size);
+    await more().click();
+    const pages = await menu().getByRole('link').all();
+    const others = ['Orders', 'Types', 'Print labels', 'Label printer', 'Barcode scripts', 'History', 'Account'];
+    expect(await page.locator('.tabs > a, .more > button').allInnerTexts()).toEqual(
+      ['Find', 'Places', 'Scan', 'Add', 'Move', ...(hasCount ? ['Count'] : []), 'More'],
+    );
+    expect(await menu().getByRole('link').allInnerTexts()).toEqual(['Stow', ...(hasCount ? [] : ['Count']), ...others]);
+    for (const each of pages) {
+      const { x, y, width, height } = await box(each);
+      expect([x >= 0, y >= 0, x + width <= size.width, y + height <= size.height, height >= 44]).toEqual(Array(5).fill(true));
+    }
+    expect(await isMarked()).toBe(false);
+    await menu().getByRole('link', { name: 'Orders' }).click();
+    await page.waitForURL('**/orders');
+    await menu().waitFor({ state: 'detached' });
+    expect(await isMarked()).toBe(true);
+  });
+
+  it('closes with a tap outside, which does nothing else, and when the page that is open is chosen', async () => {
+    await open('/list/low');
+    await page.locator('.row').first().waitFor();
+    await more().click();
+    await page.mouse.click(60, 120);
+    await menu().waitFor({ state: 'detached' });
+    expect(new URL(page.url()).pathname).toBe('/list/low');
+    await page.goto('/history');
+    await more().click();
+    await menu().getByRole('link', { name: 'History' }).click();
+    await menu().waitFor({ state: 'detached' });
+    expect(await isMarked()).toBe(true);
+  });
+
+  it('works with the keyboard', async () => {
+    await open('/scan');
+    await more().focus();
+    await page.keyboard.press('Enter');
+    await menu().waitFor();
+    await page.keyboard.press('Escape');
+    await menu().waitFor({ state: 'detached' });
+    expect(await page.evaluate('document.activeElement.textContent')).toBe('More');
+    await page.keyboard.press('Space');
+    for (const _ of ['Stow', 'Count', 'Orders']) await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await page.waitForURL('**/orders');
+  });
+
+  it('stays open and on the screen when the phone is folded, and so does the page behind it', async () => {
+    await open('/new');
+    await field('Name').fill('Half finished');
+    await more().click();
+    await fold(async () => {
+      const { x, y, width, height } = await box(menu());
+      const { width: right, height: bottom } = page.viewportSize()!;
+      expect([x >= 0, y >= 0, x + width <= right, y + height <= bottom]).toEqual([true, true, true, true]);
+      expect(await field('Name').inputValue()).toBe('Half finished');
+    });
   });
 });
 

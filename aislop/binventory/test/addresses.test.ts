@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBrowsing, isListOnly, keepList, longAddress, placeAddress, viewOf } from '../src/shared/addresses.js';
+import { isBrowsing, isListOnly, keepList, longAddress, placeAddress, placeAt, viewOf } from '../src/shared/addresses.js';
 
 const at = (path: string) => new URL(path, 'https://binventory.example.com');
 const view = (path: string) => viewOf(at(path));
@@ -37,6 +37,16 @@ describe('what a wide screen shows for an address', () => {
     expect(view(placeAddress('ITM-0001'))).toEqual({ name: 'place', place: 'ITM-0001', opened: 'ITM-0001' });
     expect(placeAddress('BIN-014')).toBe('/BIN-014');
   });
+});
+
+it('starts something new in the place that is open', () => {
+  const place = (path: string) => placeAt(at(path));
+  for (const path of ['/BIN-014', '/BIN-014?list=low', '/BIN-014?in=BIN-002', '/BIN-014/edit', '/count/BIN-014', '/stow/BIN-014', '/ITM-0007?in=BIN-014']) {
+    expect([path, place(path)]).toEqual([path, 'BIN-014']);
+  }
+  for (const path of ['/', '/places', '/ITM-0007', '/ITM-0007?list=low', '/count', '/stow', '/orders/1', '/new?in=BIN-014']) {
+    expect([path, place(path)]).toEqual([path, null]);
+  }
 });
 
 describe('a scan', () => {
