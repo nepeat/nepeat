@@ -7,6 +7,7 @@ import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
 import { useAction, useDraft, useLoad } from '../hooks.js';
 import { Icon } from '../icons.js';
+import { tell } from '../moved.js';
 import { amountsOf, changeLine, emptyFee, emptyForm, emptyLine, toForm, toInput, typeIn, type LineDraft, type OrderForm } from '../order-draft.js';
 import { ReceiptReader, type ReceiptFile } from '../receipt-reader.js';
 import { navigate } from '../router.js';
@@ -40,7 +41,7 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
       const saved = await (id === null ? api.createOrder(input, requestId) : api.updateOrder(id, input));
       if (receipt) {
         await api.attachToOrder(saved.id, receipt.name, receipt.file).catch(() => {
-          alert('The order is saved, but the file was not. You can add it again on its page.');
+          tell({ text: 'The order is saved, but the file was not. You can add it again on its page.', tone: 'bad', stays: true });
         });
       }
       navigate(`/orders/${saved.id}`, { replace: true });

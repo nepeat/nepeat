@@ -2,6 +2,7 @@ import { nameFromType } from '../../shared/names.js';
 import { productName, productNumbers } from '../../shared/products.js';
 import type { ProductDetail } from '../../shared/types.js';
 import { api } from '../api.js';
+import { ask } from '../dialog.js';
 import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
 import type { NewProduct } from '../product-fields.js';
 import { navigate } from '../router.js';
@@ -65,8 +66,8 @@ function EditType({ product }: { product: ProductDetail | null }) {
   const { busy, error, run } = useAction();
   const { data: vendors = [] } = useLoad(api.vendors, []);
   const [version] = useDraft('type version', product?.version);
-  const remove = () => {
-    if (!product || !confirm(`Delete the type ${product.name}?`)) return;
+  const remove = async () => {
+    if (!product || !(await ask({ question: `Delete the type ${product.name}?`, yes: 'Delete' }))) return;
     void run(async () => {
       await api.removeProduct(product.id, version);
       navigate('/types', { replace: true });

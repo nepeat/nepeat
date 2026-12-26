@@ -251,8 +251,8 @@ it('keeps a move made after a count was reviewed, and lets the person start over
   await page.getByRole('button', { name: 'Save count' }).click();
   await page.getByText(/What is recorded has changed/).waitFor();
   expect(await pathOf(pouch)).toEqual(['Car']);
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Start over' }).click();
+  await question('Discard the ticks in this count and start over?').getByRole('button', { name: 'Start over' }).click();
   await page.getByRole('button', { name: 'Compare (0 ticked)' }).waitFor();
 });
 

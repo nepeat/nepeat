@@ -1,5 +1,6 @@
 import type { OwnAccount } from '../../shared/types.js';
 import { api, leaveAfter } from '../api.js';
+import { ask } from '../dialog.js';
 import { ago } from '../format.js';
 import { useAction, useLive } from '../hooks.js';
 import { Notice, Problem, Section, useTitle } from '../ui.js';
@@ -18,10 +19,10 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
   if (!account) return <main>{error && <Problem text={error} />}</main>;
 
   const add = (provider: string) => run(async () => location.assign((await api.addLogin(provider)).location));
-  const remove = (login: OwnAccount['logins'][number]) => {
+  const remove = async (login: OwnAccount['logins'][number]) => {
     const isCurrent = login.id === account.currentLogin;
-    const consequence = isCurrent ? 'You will be signed out here.' : 'It will be signed out everywhere.';
-    if (!confirm(`Remove ${login.email} from your account? ${consequence}`)) return;
+    const note = isCurrent ? 'You will be signed out here.' : 'It will be signed out everywhere.';
+    if (!(await ask({ question: `Remove ${login.email} from your account?`, note, yes: 'Remove' }))) return;
     void run(async () => {
       if (isCurrent) return leaveAfter(() => api.removeLogin(login.id));
       await api.removeLogin(login.id);

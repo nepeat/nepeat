@@ -15,6 +15,7 @@ import { plainNumber } from '../shared/units.js';
 import { api } from './api.js';
 import { decodeAll } from './decoder.js';
 import { useAction, useLoad } from './hooks.js';
+import { tell } from './moved.js';
 import { needsReload } from './parts.js';
 import { redrawPhoto } from './photos.js';
 import { Notice, Problem, Questions, ThingRow, type Decision } from './ui.js';
@@ -71,7 +72,7 @@ export async function keepPhotos(code: string, photos: TakenPhoto[]): Promise<vo
   for (const { photo, name, kind, keep } of photos) {
     if (keep) await api.attach(code, kind, name, photo).catch(() => (failed += 1));
   }
-  if (failed > 0) alert('The item is saved, but not every photo was. You can add them again on its page.');
+  if (failed > 0) tell({ text: 'The item is saved, but not every photo was. You can add them again on its page.', tone: 'bad', stays: true });
 }
 
 const describeKnown = (product: KnownProduct) =>
@@ -351,7 +352,7 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
     </div>
   );
 
-  return { panel, photos, confirmed };
+  return { panel, photos, hasPhotos: photos.length > 0 || busy, confirmed };
 }
 
 const NUMBERS_AND_NAMES: readonly LabelField[] = ['serialNumber', 'partNumber', 'vendor', 'identifier', 'name', 'model'];

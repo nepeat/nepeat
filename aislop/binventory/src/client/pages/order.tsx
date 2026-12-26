@@ -3,6 +3,7 @@ import { formatMoney } from '../../shared/money.js';
 import { checkTotal, landedUnitMinor, type Order, type OrderLine } from '../../shared/orders.js';
 import { describeProduct } from '../../shared/products.js';
 import { api } from '../api.js';
+import { ask } from '../dialog.js';
 import { ThingPicker } from '../finder.js';
 import { formatDate } from '../format.js';
 import { useAction, useLive } from '../hooks.js';
@@ -29,8 +30,9 @@ export function OrderPage({ id, link }: { id: number; link: string | null }) {
     });
   const show = (minor: number | null) => (minor === null || !order.currency ? null : formatMoney(minor, order.currency));
   const check = checkTotal(order);
-  const remove = () => {
-    if (!confirm('Delete this order and its files? What has arrived stays in the inventory.')) return;
+  const remove = async () => {
+    const note = 'What has arrived stays in the inventory.';
+    if (!(await ask({ question: 'Delete this order and its files?', note, yes: 'Delete' }))) return;
     void run(async () => {
       await api.removeOrder(id, order.deleteVersion);
       navigate('/orders', { replace: true });
@@ -106,9 +108,9 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
     if (thing.type !== 'asset') return { text: 'Only an asset can be linked.' };
     return arrivals.some(({ code }) => code === thing.code) ? { text: 'It is already linked to this line.' } : null;
   };
-  const unlink = ({ code, name, type, quantity: added }: OrderLine['arrivals'][number]) => {
+  const unlink = async ({ code, name, type, quantity: added }: OrderLine['arrivals'][number]) => {
     const question = type === 'consumable' ? `Take the ${added} that arrived out of ${name} again?` : `Unlink ${name} (${code}) from this order?`;
-    if (confirm(question)) void act(() => api.unlink(order.id, id, code, added));
+    if (await ask({ question, yes: type === 'consumable' ? 'Take out' : 'Unlink' })) void act(() => api.unlink(order.id, id, code, added));
   };
   return (
     <li>
@@ -167,7 +169,9 @@ function Files({ order, busy, act }: { order: Order; busy: boolean; act: Act }) 
       <FileList
         files={order.files.map((file) => ({ ...file, address: `/api/orders/${order.id}/files/${file.id}`, caption: file.name }))}
         busy={busy}
-        onDelete={({ id, name }) => confirm(`Delete ${name}?`) && void act(() => api.detachFromOrder(order.id, id))}
+        onDelete={async ({ id, name }) => {
+          if (await ask({ question: `Delete ${name}?`, yes: 'Delete' })) void act(() => api.detachFromOrder(order.id, id));
+        }}
       />
       <div class="buttons">
         <label class="button">

@@ -11,7 +11,7 @@ import { LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
 import { useDefaultName } from '../default-name.js';
-import { Dialog } from '../dialog.js';
+import { ask, Dialog, useContent } from '../dialog.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
 import { useAction, useLoad } from '../hooks.js';
@@ -81,6 +81,8 @@ const EMPTY: Omit<Draft, 'offer'> = {
   quantity: '',
   level: 'plenty',
 };
+
+const isFilledIn = (draft: Draft) => Object.entries(EMPTY).some(([key, empty]) => draft[key as keyof Draft] !== empty);
 
 const OFFER_NAMES: Record<Offer, string> = {
   location: 'Location',
@@ -206,6 +208,7 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable, isHold
     onDecide: (proposal, isWanted) => setDraft((before) => applyProposal(before, proposal, isWanted)),
     submit,
   });
+  useContent({ isUnsaved: label.hasPhotos || isFilledIn(draft), isSending: busy });
   const chosen = type === 'asset' ? typeOf(draft) : null;
   const { code, unnamed } = useDefaultName(type, chosen, saved?.code);
   const shownName = nameOf(draft, saved);
@@ -373,7 +376,9 @@ async function isMeantToBeAnother({ serialNumber, identifiers = [] }: ThingPatch
   for (const number of [serialNumber ?? '', ...identifiers]) {
     if (!number.trim()) continue;
     const taken = (await api.scan(number)).find((thing) => isUnitNumberOf(number, thing));
-    if (taken) return confirm(`${taken.name} (${taken.code}) already has the number ${number}. Add another thing with it?`);
+    if (!taken) continue;
+    const note = `${taken.name} (${taken.code}) already has the number ${number}.`;
+    return ask({ question: 'Add another thing with the same number?', note, yes: 'Add another', isHarmless: true });
   }
   return true;
 }
@@ -458,21 +463,21 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
   );
 }
 
-const isFilledIn = (values: ReadonlyMap<string, unknown>) => {
+const isWorthKeeping = (values: ReadonlyMap<string, unknown>) => {
   const draft = values.get('thing') as Draft | undefined;
   const photos = (values.get('photos') ?? []) as TakenPhoto[];
-  return photos.length > 0 || (draft !== undefined && Object.entries(EMPTY).some(([key, empty]) => draft[key as keyof Draft] !== empty));
+  return photos.length > 0 || (draft !== undefined && isFilledIn(draft));
 };
 
 /** Pressing another tab by mistake loses nothing. The next visit goes on with what was filled in. */
 export function NewPage({ parent, offer }: { parent: string | null; offer: string | null }) {
   useTitle('Add');
   const { data, error } = useLoad(async () => (parent ? (await api.detail(parent)).thing : null), [parent]);
-  const [{ values, isContinued }, setUnfinished] = useState(() => openUnfinished(location.search, isFilledIn));
+  const [{ values, isContinued }, setUnfinished] = useState(() => openUnfinished(location.search, isWorthKeeping));
   const [round, setRound] = useState(0);
   const startOver = () => {
     forgetUnfinished();
-    setUnfinished(openUnfinished(location.search, isFilledIn));
+    setUnfinished(openUnfinished(location.search, isWorthKeeping));
     setRound(round + 1);
   };
   if (data === undefined) return <main>{error && <Problem text={error} />}</main>;
@@ -517,7 +522,7 @@ export function AddDialog({ into, offer, onAdded, onClose }: AddDialogProps) {
   }, []);
   return (
     <Dialog title="New item" focusNothing onClose={onClose}>
-      {(close) => (
+      {(close, finish, isSending) => (
         <div ref={form}>
           <AddForm
             parent={into}
@@ -525,10 +530,10 @@ export function AddDialog({ into, offer, onAdded, onClose }: AddDialogProps) {
             offer={offer}
             onAdded={(thing) => {
               onAdded(thing);
-              close();
+              finish();
             }}
           >
-            <button type="button" onClick={close}>
+            <button type="button" disabled={isSending} onClick={close}>
               Cancel
             </button>
           </AddForm>
@@ -581,8 +586,8 @@ export function EditPage({ code }: { code: string }) {
       navigate(`/${code}`);
     });
   const choose = (to: Thing | null) => moveQuestion(thing, to) ? setAsked(to) : moveTo(to);
-  const remove = () => {
-    if (!confirm(`Delete ${thing.name}? Its photos and receipts are deleted too.`)) return;
+  const remove = async () => {
+    if (!(await ask({ question: `Delete ${thing.name}?`, note: 'Its photos and receipts are deleted too.', yes: 'Delete' }))) return;
     void run(async () => {
       await api.remove(code, data.deleteVersion);
       navigate(thing.parent ? `/${thing.parent}` : '/', { replace: true });

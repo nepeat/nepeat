@@ -147,17 +147,16 @@ it('knows the type the next time without asking Claude, and says when the thing 
   await answer('Yes', `Serial number ${PPID}`).click();
   expect(claude.requests).toHaveLength(0);
 
-  const add = async (reply: 'accept' | 'dismiss') => {
-    const asked = page.waitForEvent('dialog');
-    const clicked = page.getByRole('button', { name: 'Add', exact: true }).click();
-    const dialog = await asked;
-    expect(dialog.message()).toContain(first.code);
-    await dialog[reply]();
-    await clicked;
+  const add = async (reply: 'Cancel' | 'Add another') => {
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    const question = page.getByRole('dialog', { name: 'Add another thing with the same number?' });
+    await question.getByText(first.code).waitFor();
+    await question.getByRole('button', { name: reply }).click();
+    await question.waitFor({ state: 'detached' });
   };
-  await add('dismiss');
+  await add('Cancel');
   expect(await things()).toHaveLength(1);
-  await add('accept');
+  await add('Add another');
   await expect.poll(async () => (await things()).length).toBe(2);
   const products = await running.get<{ partNumbers: string[] }[]>('/api/products');
   expect(products.map(({ partNumbers }) => partNumbers)).toEqual([['0ABCDE', '900-9X999-0001-ST0']]);

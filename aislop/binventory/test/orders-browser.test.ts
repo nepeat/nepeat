@@ -81,7 +81,6 @@ async function open(path: string, width: number) {
   page.setDefaultTimeout(8000);
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
   page.on('pageerror', (error) => problems.push(error.message));
-  page.on('dialog', (dialog) => void dialog.accept());
   await page.goto(path);
 }
 const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
@@ -208,6 +207,7 @@ it.each([390, 1400])('adds a type from the second line and keeps the rest of the
   await noSidewaysScroll();
   await dialog.getByLabel('Product').fill('Thrown away');
   await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Discard what you filled in?' }).getByRole('button', { name: 'Discard' }).click();
   await dialog.waitFor({ state: 'detached' });
   expect(await isFocused(opener)).toBe(true);
   expect(await second.getByRole('combobox').inputValue()).toBe('');
@@ -421,6 +421,7 @@ it.each([390, 1400])('receives cards one after another and continues later, at %
   await page.goto(`/${owned.code}`);
   await text('€80.00').waitFor();
   await button('Unlink from the order').click();
+  await page.getByRole('dialog', { name: 'Unlink ' }).getByRole('button', { name: 'Unlink' }).click();
   await page.getByRole('link', { name: 'Link to an order' }).click();
   await page.getByRole('link', { name: /NC-2 card/ }).click();
   await button(`Link ${owned.code} here`).click();
