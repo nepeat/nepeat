@@ -79,7 +79,7 @@ interface PickerProps {
   label: string;
   camera?: boolean;
   places?: boolean;
-  /** Takes nothing from the camera or a scanner while something else is in front. */
+  /** Turns the camera off for as long as something else is in front. */
   paused?: boolean;
   check?: (thing: Thing) => Refusal | null;
   prefer?: (thing: Thing) => boolean;
@@ -237,7 +237,8 @@ export function ThingPicker({
   );
 }
 
-const offerOf = (thing: Pick<Thing, 'type' | 'portable'>) =>
+/** What the form for adding calls this kind of thing. */
+export const offerOf = (thing: Pick<Thing, 'type' | 'portable'>) =>
   (Object.keys(OFFERS) as Offer[]).find(
     (offer) => OFFERS[offer].type === thing.type && OFFERS[offer].portable === thing.portable,
   );

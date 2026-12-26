@@ -202,3 +202,55 @@ describe('coming back to a page', () => {
     expect(Math.abs((await row!.boundingBox())!.y - y)).toBeLessThan(2);
   });
 });
+
+describe('adding on the page of a place', () => {
+  const dialog = () => page.getByRole('dialog', { name: 'New item' });
+  const add = () => page.getByRole('button', { name: 'New item' });
+  const nameOf = () => dialog().getByRole('textbox', { name: 'Name', exact: true });
+  const save = () => dialog().getByRole('button', { name: 'Add', exact: true }).click();
+  const kinds = () => dialog().getByRole('group', { name: 'What is it?' }).getByRole('radio');
+
+  it.each(SIZES)('adds one thing after another and lists them, on %s', async (_, size) => {
+    await open(`/${shelf.code}`, size);
+    await add().click();
+    expect(await kinds().count()).toBe(5);
+    expect(await dialog().getByRole('radio', { name: 'Asset' }).isChecked()).toBe(true);
+    await dialog().getByText('Stationary bin').click();
+    await nameOf().fill('Top board');
+    await save();
+    await dialog().waitFor({ state: 'detached' });
+    await page.getByRole('status').getByText('BIN-003').waitFor();
+    await page.locator('.row', { hasText: 'BIN-003' }).first().waitFor();
+
+    expect(await page.evaluate('document.activeElement.textContent')).toBe('New item');
+    await page.keyboard.press('Enter');
+    await dialog().waitFor();
+    expect(await dialog().getByRole('radio', { name: 'Stationary bin' }).isChecked()).toBe(true);
+    await nameOf().fill('Bottom board');
+    await save();
+    await page.getByRole('status').getByText('BIN-004').waitFor();
+    await page.locator('.row', { hasText: 'BIN-004' }).first().waitFor();
+    expect(new URL(page.url()).pathname).toBe(`/${shelf.code}`);
+    const { contents } = await app.running.detail(shelf.code);
+    expect(contents.map(({ name, portable }) => [name, portable])).toEqual([['Bottom board', false], ['Top board', false], ['Tote', true]]);
+
+    await page.goto(`/${items[0]!.code}`);
+    await page.getByRole('button', { name: 'Print', exact: true }).waitFor();
+    expect(await add().count()).toBe(0);
+  });
+
+  it('offers to try a label again there', async () => {
+    await open(`/${bin.code}`);
+    await page.route('**/api/print/jobs', (route) => route.abort());
+    await add().click();
+    await nameOf().fill('Salt');
+    await dialog().getByRole('checkbox', { name: 'Print its label' }).check();
+    await save();
+    await page.getByText('ITM-0004 is saved, but its label could not be sent.').waitFor();
+    expect(await page.locator('.corner').getByText('ITM-0004').count()).toBe(0);
+    await page.unroute('**/api/print/jobs');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await page.getByText('The label of ITM-0004 waits until a computer').waitFor();
+    expect(new URL(page.url()).pathname).toBe(`/${bin.code}`);
+  });
+});

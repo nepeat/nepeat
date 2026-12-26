@@ -16,7 +16,7 @@ interface ScanPanelProps {
   label: string;
   /** What the button next to the field says. */
   button?: string;
-  /** Turns the camera off for as long as something else is in front, and takes no scans. */
+  /** Turns the camera off for as long as something else is in front. */
   paused?: boolean;
   /** May return a promise. The next code then waits until it settles. */
   onCode: (code: string) => unknown;
@@ -34,13 +34,11 @@ export function ScanPanel({ label, button, paused = false, onCode }: ScanPanelPr
 
   useLayoutEffect(
     () =>
-      paused
-        ? undefined
-        : listenForScans((codes) => {
-            setCameraOn(false);
-            report(codes);
-          }),
-    [report, paused],
+      listenForScans((codes) => {
+        setCameraOn(false);
+        report(codes);
+      }),
+    [report],
   );
 
   useEffect(() => {

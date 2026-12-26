@@ -164,15 +164,14 @@ export function Jobs({ overview, onChange }: { overview: PrintOverview; onChange
   );
 }
 
-/** What became of the label of one thing that was just added, for its page. */
-export function AddedLabel({ code }: { code: string }) {
-  const label = useNewLabels().find(({ thing }) => thing.code === code);
-  return label ? <NewLabelNotice label={label} /> : null;
-}
+const isAbout = ({ thing }: NewLabel, code: string) => thing.code === code || thing.parent === code;
 
-/** The same where things are added one after another: the last label, and every one that could not be sent. */
-export function AddedLabels() {
-  const labels = useNewLabels();
+/**
+ * What became of the labels of things that were just added: the last one, and every one that could not be sent. The
+ * page of a thing shows those of the thing and of what was put in it.
+ */
+export function AddedLabels({ on }: { on?: string }) {
+  const labels = useNewLabels().filter((label) => !on || isAbout(label, on));
   const shown = labels.filter(({ problem }, index) => problem || index === labels.length - 1);
   return (
     <>
@@ -333,8 +332,8 @@ export function PrintCorner({ path }: { path: string }) {
   }, [overview]);
 
   const stuck = jobs.find(isStuck);
-  const isShownOnPage = (code: string) => path === `/${code}` || path.startsWith('/stow');
-  const unsent = useNewLabels().find(({ thing, problem }) => problem && !isShownOnPage(thing.code))?.thing.code;
+  const isShownOnPage = (label: NewLabel) => isAbout(label, path.slice(1)) || path.startsWith('/stow');
+  const unsent = useNewLabels().find((label) => label.problem && !isShownOnPage(label))?.thing.code;
   const isPrintingHere = computer.settings.takesJobs;
   const isWell = isPrintingHere && computer.isOnline && !computer.problem;
   return (
