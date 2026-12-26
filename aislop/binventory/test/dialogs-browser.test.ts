@@ -265,6 +265,24 @@ describe('leaving the form for something new', () => {
     expect(await name().inputValue()).toBe('Half finished');
   });
 
+  it('hears a key that follows at once after the question was answered', async () => {
+    await open(`/${tote.code}`, OPEN);
+    await button('New item').click();
+    await name().fill('Half finished');
+    await page.keyboard.press('Escape');
+    await question().waitFor();
+    // Faster than any person, but a slow device also needs a while to tell that a dialog was closed.
+    await page.evaluate(`(async () => {
+      const press = () => [...document.querySelectorAll('dialog[open]')].at(-1)
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      press();
+      for (let turn = 0; turn < 10; turn++) await null;
+      press();
+    })()`);
+    await question().waitFor({ timeout: 3000 });
+    expect(await name().inputValue()).toBe('Half finished');
+  });
+
   it('asks about a photo, and not when none was chosen', async () => {
     await open(`/${tote.code}`, OPEN);
     await button('New item').click();
