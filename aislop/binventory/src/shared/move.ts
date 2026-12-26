@@ -1,7 +1,8 @@
 import type { Thing } from './types.js';
 import { isGone, isPlaceType } from './types.js';
 
-export type Problem = { text: string; open?: string };
+/** `allow` is the code of an asset that nothing goes into until someone turns that on. */
+export type Problem = { text: string; open?: string; allow?: string };
 
 const isAtRest = (thing: Thing) =>
   (thing.state === 'stored' || thing.state === 'for_sale') && thing.sighting === 'seen';
@@ -12,8 +13,10 @@ export function sourceProblem(source: Thing): Problem | null {
 }
 
 export function holderProblem(holder: Thing): Problem | null {
+  if (isPlaceType(holder.type)) return null;
   if (holder.type === 'consumable') return { text: `${holder.name} is a consumable and cannot hold anything.` };
-  return isGone(holder.state) ? { text: `${holder.name} is gone, so nothing can go in it.` } : null;
+  if (isGone(holder.state)) return { text: `${holder.name} is gone, so nothing can go in it.` };
+  return holder.holdsThings ? null : { text: `Nothing goes into ${holder.name} unless you allow it.`, allow: holder.code };
 }
 
 export function destinationProblem(source: Thing, destination: Thing | null): Problem | null {

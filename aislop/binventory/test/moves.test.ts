@@ -18,7 +18,7 @@ beforeEach(async () => {
   shelf = await app.add({ type: 'bin', portable: false, name: 'Shelf', parent: garage.code, elevation: 'U20' });
   tote = await app.add({ type: 'bin', name: 'Tote', parent: shelf.code });
   car = await app.add({ type: 'location', portable: true, name: 'Car' });
-  server = await app.add({ name: 'Server', parent: shelf.code });
+  server = await app.add({ name: 'Server', parent: shelf.code, holdsThings: true });
 });
 afterEach(() => app.close());
 

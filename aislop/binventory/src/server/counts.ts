@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import { difference, nextSighting } from '../shared/count.js';
 import type { countInput } from '../shared/inputs.js';
+import { holderProblem } from '../shared/move.js';
 import type { CountResult } from '../shared/types.js';
 import { change, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
@@ -12,7 +13,8 @@ export function recordCount(actor: Actor, code: string, input: Count): Promise<C
   return change(actor, async (actor) => {
     const { db, now } = actor;
     const place = await getThing(db, code);
-    if (place.type === 'consumable') throw fail(409, `${place.name} cannot hold anything`);
+    const problem = holderProblem(place);
+    if (problem) throw fail(409, problem.text);
     const seen = new Set(input.seen);
     const wasSeen = seen.size > 0 ? `OR t.code IN (${[...seen].map(() => '?').join(', ')})` : '';
     const things = await findThings(db, `(t.parent = ? ${wasSeen})`, [code, ...seen]);

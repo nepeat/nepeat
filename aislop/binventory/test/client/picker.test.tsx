@@ -2,7 +2,7 @@
 import { render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThingPicker } from '../../src/client/finder.js';
-import { sourceProblem } from '../../src/shared/move.js';
+import { holderProblem, sourceProblem } from '../../src/shared/move.js';
 import type { Thing } from '../../src/shared/types.js';
 
 const thing = (code: string, name: string, more: Partial<Thing> = {}): Thing => ({
@@ -20,6 +20,7 @@ const thing = (code: string, name: string, more: Partial<Thing> = {}): Thing => 
   lastCountedAt: null,
   contentCount: 0,
   countableCount: 0,
+  holdsThings: code.startsWith('BIN'),
   product: null,
   serialNumber: '',
   identifiers: [],
@@ -136,6 +137,54 @@ describe('pressing Enter', () => {
     expect(field().value).toBe('BIN-999');
     expect(onPick).not.toHaveBeenCalled();
     expect(onAdd).not.toHaveBeenCalled();
+  });
+});
+
+describe('an asset that nothing goes into', () => {
+  const server = thing('ITM-0007', 'Server');
+  const asked: [string, unknown][] = [];
+
+  beforeEach(() => {
+    asked.length = 0;
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      if (init.method !== 'PATCH') return Response.json([server]);
+      asked.push([path, JSON.parse(init.body as string)]);
+      return Response.json({ ...server, holdsThings: true });
+    });
+    render(null, document.body);
+    render(<ThingPicker label="Code or name to move" check={holderProblem} onPick={onPick} />, document.body);
+  });
+
+  it('is not chosen by its code, and one tap allows and chooses it', async () => {
+    type('ITM-0007');
+    await pressEnter();
+    expect(onPick).not.toHaveBeenCalled();
+    const [row] = rows();
+    expect(row!.getAttribute('aria-disabled')).toBe('true');
+    expect(row!.textContent).toContain('Nothing goes into Server unless you allow it.');
+    expect(status()).toBe('1 match.');
+    row!.click();
+    await settled();
+    expect(asked).toEqual([]);
+
+    document.querySelector<HTMLButtonElement>('button[aria-label="Allow it for Server"]')!.click();
+    await settled();
+    expect(asked).toEqual([['/api/things/ITM-0007', { holdsThings: true }]]);
+    expect(onPick).toHaveBeenCalledExactlyOnceWith({ ...server, holdsThings: true }, 'list');
+  });
+
+  it('stays in the list when allowing it fails', async () => {
+    type('ITM-0007');
+    await pressEnter();
+    vi.stubGlobal('fetch', async (_: string, init: RequestInit) =>
+      init.method === 'PATCH' ? Response.json({ error: 'Not now' }, { status: 503 }) : Response.json([server]),
+    );
+    document.querySelector<HTMLButtonElement>('button[aria-label="Allow it for Server"]')!.click();
+    await settled();
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('Not now');
+    expect(field().value).toBe('ITM-0007');
+    expect(rows()).toHaveLength(1);
+    expect(onPick).not.toHaveBeenCalled();
   });
 });
 

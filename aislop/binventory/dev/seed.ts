@@ -56,6 +56,7 @@ export async function seed(db: Database): Promise<void> {
     priceCents: 41900,
     seller: 'Example Surplus',
     description: '2U server for backups',
+    holdsThings: true,
   });
   await asset(server, 'Hard drive 8 TB', { serialNumber: 'ZX8-000451', purchaseDate: '2025-04-02', priceCents: 12900 });
   await asset(server, 'Hard drive 8 TB', { serialNumber: 'ZX8-000452', purchaseDate: '2025-04-02', priceCents: 12900 });

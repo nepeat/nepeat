@@ -66,6 +66,8 @@ export interface Thing extends PathNode {
   lastCountedAt: number | null;
   contentCount: number;
   countableCount: number;
+  /** Always true for a location or bin and never for a consumable. For an asset, someone has to turn it on. */
+  holdsThings: boolean;
   product: Product | null;
   serialNumber: string;
   /** Other numbers that belong to this unit only, such as a MAC address. */

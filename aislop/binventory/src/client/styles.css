@@ -728,7 +728,8 @@ ol.path {
   font-weight: 600;
 }
 
-.row-open {
+.row-open,
+.row-allow {
   display: block;
   padding: 0 0.9rem 0.8rem 3.05rem;
 }
@@ -1194,6 +1195,10 @@ summary {
 
 .form > .ticks label {
   align-items: center;
+}
+
+.form > .ticks small {
+  display: block;
 }
 
 .label-photos .ticks label {
