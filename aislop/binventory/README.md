@@ -232,6 +232,10 @@ private may go there. The button is plain HTML and works without the script.
 | `drawing.ts` | Draws them on a canvas, in a light and a dark palette |
 | `main.ts` | Follows the pointer and draws the frames |
 
+The pages for a sign-in that did not work look the same, with the reason above the
+button. The cats show it too: `data-temper` on the reason makes them stare at the
+visitor or sleep. All of these pages come from `src/server/splash.ts`.
+
 Two of the cats are drawn after a real one, Emma, and are shown once each. The
 picture stands still for people who ask for less motion, and pauses in a hidden tab.
 

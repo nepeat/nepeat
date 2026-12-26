@@ -18,7 +18,9 @@
       :root {
         color-scheme: light dark;
         --ground: light-dark(#e9ecec, #111516);
+        --surface: light-dark(#ffffff, #1b2123);
         --ink: light-dark(#14181a, #edf1f1);
+        --quiet: light-dark(#536064, #a0adb0);
         --label: #ffd21f;
         --on-label: #14181a;
       }
@@ -67,6 +69,7 @@
 
       main {
         display: grid;
+        max-width: 100%;
         justify-items: center;
         gap: clamp(1.25rem, 5vmin, 2.25rem);
       }
@@ -83,12 +86,43 @@
         letter-spacing: -0.01em;
       }
 
+      section {
+        max-width: 26rem;
+        padding: 0.9rem 1.25rem 1rem;
+        border: 0.2rem solid var(--ink);
+        border-radius: 0.6rem;
+        background: var(--surface);
+        text-align: center;
+        text-wrap: balance;
+        -webkit-user-select: text;
+        user-select: text;
+      }
+
+      h2,
+      p {
+        margin: 0;
+      }
+
+      h2 {
+        font-size: 1.65rem;
+        line-height: 1.1;
+      }
+
+      p {
+        margin-top: 0.4rem;
+        color: var(--quiet);
+        font: 1.05rem/1.4 system-ui, sans-serif;
+      }
+
       form {
         display: grid;
         gap: 0.75rem;
       }
 
-      button {
+      button,
+      .button {
+        display: grid;
+        place-items: center;
         min-height: 3.5rem;
         padding: 0.6rem 1.75rem;
         border: 0;
@@ -96,6 +130,7 @@
         background: var(--ink);
         color: var(--ground);
         font: inherit;
+        text-decoration: none;
         cursor: pointer;
         touch-action: manipulation;
       }
@@ -110,7 +145,7 @@
     <canvas aria-hidden="true"></canvas>
     <main>
       <h1>inventory</h1>
-      <form action="/auth/sign-in"><!--sign-in--></form>
+      <!--content-->
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

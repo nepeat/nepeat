@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
-import { openBrowser, PAGE, SECOND } from './browser.js';
+import { openBrowser, PAGE, SECOND, STRANGER } from './browser.js';
 import { EMAIL, MAIN, OTHER, SETTINGS, startApp, type TestApp } from './helpers.js';
 
 let running: TestApp;
@@ -8,7 +8,10 @@ let running: TestApp;
 beforeEach(async () => {
   running = await startApp();
 });
-afterEach(() => running.close());
+afterEach(async () => {
+  await running.close();
+  vi.restoreAllMocks();
+});
 
 const buttons = (page: string) => [...page.matchAll(/<button name="with" value="([^"]+)">([^<]+)<\/button>/g)].map(([, id, text]) => [id, text]);
 const visit = (path: string, headers: Record<string, string> = PAGE) => running.open().request(path, { headers });
@@ -86,4 +89,101 @@ it('goes from the button to the app, and back to the button after signing out', 
   expect(await (await browser.visit('/')).text()).toContain('binventory test page');
   await browser.call('POST', '/auth/sign-out');
   expect(buttons(await (await browser.visit('/')).text())).toHaveLength(1);
+});
+
+describe('a sign-in that did not work', () => {
+  const describePage = async (response: Response) => {
+    const page = await response.text();
+    expect(page).toContain('<title>inventory</title>');
+    expect(page).toContain('<h1>inventory</h1>');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    return {
+      status: response.status,
+      reason: /<h2>([^<]+)<\/h2>/.exec(page)?.[1],
+      detail: /<\/h2><p>([^<]+)<\/p>/.exec(page)?.[1],
+      temper: /data-temper="([^"]*)"/.exec(page)?.[1],
+      returnTo: /name="to" value="([^"]+)"/.exec(page)?.[1],
+      buttons: buttons(page),
+      links: [...page.matchAll(/<a [^>]*href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, text]) => [href, text]),
+    };
+  };
+  const failures = async () =>
+    [...(await running.metrics()).matchAll(/sign_in_failures_total\{reason="(\w+)"\} [1-9]/g)].map(([, reason]) => reason);
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  it('asks for another account when this one is not on the list', async () => {
+    const { signIn } = await openBrowser(running, [{ ...MAIN, name: 'Google' }]);
+    expect(await describePage(await signIn(STRANGER, '/auth/sign-in?to=/BIN-014'))).toEqual({
+      status: 403,
+      reason: 'This Google account is not on the list',
+      detail: 'Only people on it can use inventory. The cats checked twice.',
+      temper: 'judging',
+      returnTo: '/BIN-014',
+      buttons: [['main', 'Pick another Google account']],
+      links: [],
+    });
+    expect(await failures()).toEqual(['not_allowed']);
+  });
+
+  it('offers the other services too when there are several', async () => {
+    const { signIn } = await openBrowser(running, [MAIN, OTHER]);
+    expect((await describePage(await signIn(STRANGER, '/auth/sign-in?with=main'))).buttons).toEqual([
+      ['main', 'Pick another Main account'],
+      ['other', 'Login with Other'],
+    ]);
+  });
+
+  it('says that it took too long', async () => {
+    expect(await describePage(await visit('/auth/callback'))).toMatchObject({
+      status: 400,
+      reason: 'That sign-in took too long',
+      temper: 'sleepy',
+      returnTo: '/',
+      buttons: [['main', 'Login with Main']],
+    });
+    expect(await failures()).toEqual(['expired']);
+  });
+
+  it('says that it could not be verified', async () => {
+    const { tampering, signIn } = await openBrowser(running);
+    tampering.claims = { nonce: 'other' };
+    expect(await describePage(await signIn(EMAIL, '/auth/sign-in?to=/BIN-014'))).toMatchObject({
+      status: 403,
+      reason: 'That sign-in could not be verified',
+      temper: 'judging',
+      returnTo: '/BIN-014',
+      buttons: [['main', 'Login with Main']],
+    });
+    expect(await failures()).toEqual(['invalid']);
+  });
+
+  it('says that the service did not answer', async () => {
+    const app = running.open({ signInFetch: () => Promise.reject(new Error('offline')) });
+    expect(await describePage(await app.request('/auth/sign-in', { headers: PAGE }))).toMatchObject({
+      status: 502,
+      reason: 'Main did not answer as expected',
+      temper: '',
+      buttons: [['main', 'Login with Main']],
+    });
+    expect(await failures()).toEqual(['provider']);
+  });
+
+  it('leads back to the account when a login was not added', async () => {
+    const browser = await openBrowser(running);
+    await browser.signIn();
+    const asked = await browser.askToAdd();
+    await browser.call('POST', '/auth/sign-out');
+    expect(await describePage(await browser.visit(await browser.approve(asked, SECOND)))).toMatchObject({
+      status: 403,
+      reason: 'The login was not added',
+      detail: 'You signed out or changed accounts in the meantime. Start again from your account page.',
+      buttons: [],
+      links: [['/account', 'Back to your account']],
+    });
+    expect(await failures()).toEqual(['other_session']);
+  });
 });

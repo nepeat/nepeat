@@ -1,4 +1,4 @@
-import { FRONT, type Field, type Thing } from './motion.js';
+import { FRONT, type Temper, type Thing, type World } from './motion.js';
 
 type Context = CanvasRenderingContext2D;
 type Part = { path: Path2D; width?: number };
@@ -12,6 +12,8 @@ const FACE_STRIPES = shape('M0-14.5V-8.5M-5.5-14V-10M5.5-14V-10M-20 2.5H-15.5M20
 const FACE_PATCH = shape('M-21 2L-20.5-20Q-20-25-15.5-22L-7-14.5Q-1-15-2-9C-3-2-9 4-20.5 6z');
 const WHISKERS = shape('M13.5 6.5L26 4M13.5 9L25 11.5M-13.5 6.5L-26 4M-13.5 9L-25 11.5');
 const NOSE = shape('M-2.5 4.5H2.5L0 7.5z');
+const FROWN = shape('M-4.5 12Q0 8.5 4.5 12');
+const LETTER_Z = shape('M0 0H5L0 6H5');
 const MOUTH = shape('M-5 9.5Q-2.5 12.5 0 9Q2.5 12.5 5 9.5');
 
 const LOAF = shape('M-38 22C-42-6-22-20 6-20C30-20 42-4 40 20Q40 30 30 30H-28Q-37 30-38 22z');
@@ -83,7 +85,7 @@ const WINDOW_CAT = shape('M5.5 26V19L7 15.5L9.5 18H12.5L15 15.5L16.5 19V26z');
 const ATTIC = shape('M5-13A5 5 0 1 1-5-13A5 5 0 1 1 5-13z');
 
 const LIGHT = {
-  ground: '#e9ecec', ink: '#14181a', pink: '#f2a09a', tongue: '#d4655f', shine: '#ffffff',
+  ground: '#e9ecec', ink: '#14181a', snore: '#536064', pink: '#f2a09a', tongue: '#d4655f', shine: '#ffffff',
   card: '#cf9f66', cardTop: '#e2ba86', cardSide: '#ab7d4b', tape: '#f3dcb3', print: '#7d5730', hollow: '#7a5734',
   tote: '#39454a', toteRib: '#5a6a70', lid: '#ffd21f', lidRib: '#c79d00', paper: '#ffffff',
   walls: '#ffffff', roof: '#d8564c', otherRoof: '#3f8f66', door: '#8a5a34', glass: '#ffe682', chimney: '#a8605a',
@@ -101,7 +103,7 @@ export type Palette = Record<Color, string>;
 
 const DARK: Palette = {
   ...LIGHT,
-  ground: '#111516', ink: '#050708', shine: '#ffffff',
+  ground: '#111516', ink: '#050708', snore: '#a0adb0', shine: '#ffffff',
   card: '#b98b56', cardTop: '#cda371', cardSide: '#8f6638', tape: '#dcc398', hollow: '#4f371f', print: '#6a4826',
   tote: '#3d4a50', toteRib: '#5f7077', lid: '#f0c41a', paper: '#e3e8e8',
   walls: '#c5cfd0', roof: '#c54b42', otherRoof: '#377f5a', door: '#6b4426', glass: '#ffd84a', chimney: '#8d4f49',
@@ -234,6 +236,7 @@ function plume(curve: Curve, width: number): Part {
 }
 
 interface Mood {
+  temper: Temper;
   time: number;
   alarm: number;
   open: number;
@@ -241,7 +244,7 @@ interface Mood {
   lookY: number;
 }
 
-function moodOf(thing: Thing, field: Field, time: number): Mood {
+function moodOf(thing: Thing, { field, time, temper }: World): Mood {
   const own = time + thing.phase;
   const alarm = Math.min(1, thing.lift * 1.7);
   const blink = own % (3 + (thing.phase % 2.5));
@@ -250,13 +253,15 @@ function moodOf(thing: Thing, field: Field, time: number): Mood {
   const dx = field.x - thing.x;
   const dy = field.y - thing.y;
   const distance = Math.max(1, Math.hypot(dx, dy));
-  const glance = 0.35 * Math.sin(own * 0.4);
+  const isAsleep = temper === 'sleepy' || (thing.kind === 'donut' && temper !== 'judging');
+  const glance = temper === 'judging' ? 0 : 0.35 * Math.sin(own * 0.4);
   const across = (dx / distance) * field.strength + glance * (1 - field.strength);
   const down = (dy / distance) * field.strength;
   return {
+    temper,
     time: own,
     alarm,
-    open: thing.kind === 'donut' ? asleep : Math.max(awake, alarm),
+    open: isAsleep ? asleep : Math.max(awake, alarm),
     lookX: across * Math.cos(-thing.angle) - down * Math.sin(-thing.angle),
     lookY: across * Math.sin(-thing.angle) + down * Math.cos(-thing.angle),
   };
@@ -267,6 +272,31 @@ function oval(ctx: Context, x: number, y: number, across: number, down: number, 
   ctx.beginPath();
   ctx.ellipse(x, y, across, down, 0, 0, Math.PI * 2);
   ctx.fill();
+}
+
+/** Covers the upper part of an eye, a little lower at the nose. */
+function drawLid(ctx: Context, fur: string, line: string, side: number): void {
+  const [outer, inner] = [side * 16.5, side * 2.6];
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.moveTo(outer, -2.6);
+  ctx.lineTo(inner, 0);
+  ctx.quadraticCurveTo(side * 3.5, -8, side * 9.5, -8);
+  ctx.quadraticCurveTo(outer, -8, outer, -2.6);
+  ctx.fill();
+  lines(ctx, { path: new Path2D(`M${outer}-2.6L${inner} 0`) }, line, 2);
+}
+
+function drawSnore(ctx: Context, color: string, time: number): void {
+  for (const offset of [0, 0.5]) {
+    const rise = (time * 0.35 + offset) % 1;
+    ctx.save();
+    ctx.globalAlpha = Math.sin(rise * Math.PI);
+    ctx.translate(18 + rise * 12, -24 - rise * 22);
+    ctx.scale(0.8 + rise * 0.7, 0.8 + rise * 0.7);
+    lines(ctx, LETTER_Z, color, 2);
+    ctx.restore();
+  }
 }
 
 function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: number, y: number, tilt = 0): void {
@@ -305,11 +335,13 @@ function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: numb
     const eye = { x: side * 9.5 + mood.lookX * 1.9, y: mood.lookY * 1.7 * mood.open };
     oval(ctx, eye.x, eye.y, (coat.pattern === 'emma' ? 3.2 : 2.5) + mood.alarm * 1.2, Math.min(height, 3.9 + mood.alarm * 0.6), colors.ink);
     oval(ctx, eye.x + 1, eye.y - 1.6, 1, Math.min(1, height / 3), colors.shine);
+    if (mood.temper === 'judging' && mood.alarm < 0.25) drawLid(ctx, colors[coat.pattern === 'emma' ? coat.mark : coat.fur], line, side);
   }
+  if (mood.temper === 'sleepy' && mood.open < 0.2) drawSnore(ctx, colors.snore, mood.time);
   if (mood.alarm > 0.25) {
     oval(ctx, 0, 11.5, 2.4 + mood.alarm * 0.8, 1 + mood.alarm * 2.6, colors.ink);
     oval(ctx, 0, 12.5, 1.5 + mood.alarm * 0.4, mood.alarm * 1.5, colors.tongue);
-  } else lines(ctx, MOUTH, line, 1.7);
+  } else lines(ctx, mood.temper === 'judging' ? FROWN : MOUTH, line, 1.7);
   flat(ctx, NOSE, colors.tongue);
   ctx.restore();
 }
@@ -417,7 +449,8 @@ const drawPeeker: Draw = (ctx, colors, coat, mood) => {
 };
 
 /** Like a real cat of that name, she has a lot to say. */
-const yelling = (mood: Mood): Mood => ({ ...mood, alarm: Math.max(mood.alarm, mood.time % 9 < 0.8 ? 0.45 : 0) });
+const yelling = (mood: Mood): Mood =>
+  mood.temper || mood.time % 9 > 0.8 ? mood : { ...mood, alarm: Math.max(mood.alarm, 0.45) };
 
 const drawEmma: Draw = (ctx, colors, _coat, mood) => {
   outline(ctx, [plume(tailCurve(25, 35, -0.45, 68, swish(mood) * 0.6 - 0.75), 17 + mood.alarm * 8)], colors.smoke, colors.ink);
@@ -484,12 +517,12 @@ const DRAWINGS: Record<Thing['kind'], Draw> = {
   house: drawHouse,
 };
 
-export function drawThing(ctx: Context, thing: Thing, colors: Palette, field: Field, time: number): void {
+export function drawThing(ctx: Context, thing: Thing, colors: Palette, world: World): void {
   const scale = (thing.size / 100) * (1 + thing.lift * 0.16);
   ctx.save();
   ctx.translate(thing.x, thing.y);
   ctx.rotate(thing.angle);
   ctx.scale(scale, scale);
-  DRAWINGS[thing.kind](ctx, colors, COATS[thing.look % COATS.length]!, moodOf(thing, field, time), thing.look);
+  DRAWINGS[thing.kind](ctx, colors, COATS[thing.look % COATS.length]!, moodOf(thing, world), thing.look);
   ctx.restore();
 }

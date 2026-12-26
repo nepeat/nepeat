@@ -1,12 +1,12 @@
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import { html } from 'hono/html';
 import * as oidc from 'openid-client';
 import { z } from 'zod';
 import { fail, readBody } from './context.js';
 import type { SignInFailure } from './metrics.js';
 import { COOKIE, endSession, hash, isRecent, readSession, startSession } from './sessions.js';
 import { isLoopback, type Provider, type SignInSettings } from './settings.js';
+import type { Notice, Splash } from './splash.js';
 import { DatabaseUnavailable, type Database } from './storage.js';
 import { addLogin, recognizeLogin, type Identity } from './users.js';
 
@@ -42,46 +42,26 @@ function localPath(path: string | undefined): string {
   return url.origin === origin ? url.pathname + url.search : '/';
 }
 
-const signInPath = (returnTo: string, provider?: Provider) =>
-  `/auth/sign-in?${new URLSearchParams({ to: returnTo, ...(provider && { with: provider.id }) })}`;
-
-interface Notice {
-  title: string;
-  message?: string;
-  links: { href: string; text: string }[];
-}
-
-const page = ({ title, message, links }: Notice) =>
-  html`<!doctype html>
-    <html lang="en">
-      <meta charset="utf-8" />
-      <meta name="viewport" content="width=device-width" />
-      <title>binventory</title>
-      <body style="font: 1.1rem/1.5 system-ui; max-width: 28rem; margin: 20vh auto; padding: 0 1.5rem">
-        <h1 style="font-size: 1.5rem">${title}</h1>
-        ${message && html`<p>${message}</p>`} ${links.map(({ href, text }) => html`<p><a href="${href}">${text}</a></p>`)}
-      </body>
-    </html>`;
-
-const refuse = (c: Context, status: 400 | 403 | 409 | 502, message: string, returnTo = '/') =>
-  c.html(page({ title: 'You are not signed in', message, links: [{ href: signInPath(returnTo), text: 'Sign in' }] }), status);
-
-const refuseLogin = (c: Context, status: 400 | 403 | 409, message: string) =>
-  c.html(
-    page({ title: 'The login was not added', message, links: [{ href: '/account', text: 'Back to your account' }] }),
-    status,
-  );
+const signInPath = (returnTo: string) => `/auth/sign-in?${new URLSearchParams({ to: returnTo })}`;
 
 interface SignInOptions {
   db: Database;
   settings: SignInSettings;
+  splash: Splash;
   onFailure(reason: SignInFailure): void;
   fetch?: oidc.CustomFetch | undefined;
 }
 
-export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions): Hono {
+export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInOptions): Hono {
   const { providers } = settings;
   const configurations = new Map<string, Promise<oidc.Configuration>>();
+
+  const refuseLogin = (c: Context, status: Notice['status'], detail: string) =>
+    splash.sendBack(
+      c,
+      { status, reason: 'The login was not added', detail, temper: 'judging' },
+      { href: '/account', text: 'Back to your account' },
+    );
 
   const configure = (provider: Provider) => {
     const existing = configurations.get(provider.id);
@@ -166,7 +146,15 @@ export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions):
     if (!attempt) {
       if (await readSession(c, db, providers)) return c.redirect('/');
       onFailure('expired');
-      return refuse(c, 400, 'This sign-in took too long or started in another browser.');
+      return splash.askToSignIn(c, {
+        returnTo: '/',
+        notice: {
+          status: 400,
+          reason: 'That sign-in took too long',
+          detail: 'Or it started in another browser. The cats fell asleep waiting, so please start again.',
+          temper: 'sleepy',
+        },
+      });
     }
 
     let identity: Identity;
@@ -175,15 +163,32 @@ export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions):
     } catch (error) {
       console.warn('sign-in refused:', error instanceof Error ? error.message : error);
       onFailure('invalid');
-      const message = 'The sign-in could not be verified.';
-      return attempt.addToSession ? refuseLogin(c, 403, message) : refuse(c, 403, message, attempt.returnTo);
+      if (attempt.addToSession) return refuseLogin(c, 403, 'The sign-in could not be verified.');
+      return splash.askToSignIn(c, {
+        returnTo: attempt.returnTo,
+        notice: {
+          status: 403,
+          reason: 'That sign-in could not be verified',
+          detail: 'The cats sniffed it and were not convinced. Please try again.',
+          temper: 'judging',
+        },
+      });
     }
     if (attempt.addToSession) return finishAdding(c, provider, identity, attempt.addToSession);
 
     const loginId = await recognizeLogin(db, provider.key, identity);
     if (loginId === null) {
       onFailure('not_allowed');
-      return refuse(c, 403, 'This account is not on the list of people who can use binventory.', attempt.returnTo);
+      return splash.askToSignIn(c, {
+        returnTo: attempt.returnTo,
+        refusedBy: provider,
+        notice: {
+          status: 403,
+          reason: `This ${provider.name} account is not on the list`,
+          detail: 'Only people on it can use inventory. The cats checked twice.',
+          temper: 'judging',
+        },
+      });
     }
     await startSession(c, db, loginId);
     return c.redirect(attempt.returnTo);
@@ -196,16 +201,24 @@ export function signInRoutes({ db, settings, onFailure, fetch }: SignInOptions):
     if (error instanceof DatabaseUnavailable) throw error;
     console.error('sign-in failed:', error.message, error.cause ?? '');
     onFailure('provider');
-    const message = 'The sign-in service did not answer as expected. Try again.';
-    return c.req.method === 'POST' ? c.json({ error: message }, 502) : refuse(c, 502, message);
+    if (c.req.method === 'POST') {
+      return c.json({ error: 'The sign-in service did not answer as expected. Try again.' }, 502);
+    }
+    return splash.askToSignIn(c, {
+      returnTo: '/',
+      notice: {
+        status: 502,
+        reason: `${providers.length === 1 ? providers[0]!.name : 'The sign-in service'} did not answer as expected`,
+        detail: 'Please try again in a moment. The cats say they did not touch the cable.',
+      },
+    });
   });
 
   app.get('/sign-in', async (c) => {
     const returnTo = localPath(c.req.query('to'));
     const chosen = providers.length === 1 ? providers[0] : providers.find(({ id }) => id === c.req.query('with'));
     if (chosen) return c.redirect(await begin(c, chosen, returnTo));
-    const links = providers.map((provider) => ({ href: signInPath(returnTo, provider), text: `Sign in with ${provider.name}` }));
-    return c.html(page({ title: 'Sign in to binventory', links }));
+    return splash.askToSignIn(c, { returnTo });
   });
 
   for (const provider of providers) {

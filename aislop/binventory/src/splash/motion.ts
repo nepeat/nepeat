@@ -30,7 +30,11 @@ export interface Field {
   strength: number;
 }
 
+/** Judging cats sit up and stare at the visitor. Sleepy ones sleep until something lifts them. */
+export type Temper = 'judging' | 'sleepy' | undefined;
+
 export interface World {
+  temper: Temper;
   width: number;
   height: number;
   time: number;
@@ -120,8 +124,15 @@ function createThing(world: World, index: number, random: Random): Thing {
   };
 }
 
-export function createWorld(width: number, height: number, center: World['center'], random: Random = Math.random): World {
+export function createWorld(
+  width: number,
+  height: number,
+  center: World['center'],
+  random: Random = Math.random,
+  temper?: Temper,
+): World {
   const world: World = {
+    temper,
     width,
     height,
     center,
@@ -183,7 +194,7 @@ function moveOne(world: World, thing: Thing, seconds: number): void {
   thing.spin += thing.tumble * pull * 26 * agility * seconds;
 
   if (isCat(thing.kind)) {
-    const righting = clamp(thing.lift * 2.2, 0, 1) * (1 - pull);
+    const righting = (world.temper === 'judging' ? 1 : clamp(thing.lift * 2.2, 0, 1)) * (1 - pull);
     thing.spin -= (Math.sin(thing.angle) * 11 + thing.spin * 2.4) * righting * seconds;
   }
 

@@ -226,8 +226,8 @@ describe('several sign-in services', () => {
     const choice = await browser.visit('/auth/sign-in?to=/BIN-014');
     expect(choice.status).toBe(200);
     const text = await choice.text();
-    expect(text).toContain('Sign in with Main');
-    expect(text).toContain('Sign in with Other');
+    expect(text).toContain('Login with Main');
+    expect(text).toContain('Login with Other');
     const landed = await browser.signIn(EMAIL, '/auth/sign-in?to=/BIN-014&with=main');
     expect(landed.headers.get('location')).toBe('/BIN-014');
   });

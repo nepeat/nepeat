@@ -216,8 +216,9 @@ describe('OpenID Connect', () => {
   it('starts again for the same page after a refusal', async () => {
     const { signIn } = await openBrowser(running);
     const refused = await signIn(STRANGER, '/auth/sign-in?to=/BIN-014');
-    const link = /href="([^"]+)"/.exec(await refused.text())![1]!;
-    expect((await signIn(EMAIL, link)).headers.get('location')).toBe('/BIN-014');
+    const returnTo = /name="to" value="([^"]+)"/.exec(await refused.text())![1]!;
+    const again = `/auth/sign-in?${new URLSearchParams({ to: returnTo, with: 'main' })}`;
+    expect((await signIn(EMAIL, again)).headers.get('location')).toBe('/BIN-014');
   });
 
   it.each(['https://evil.example.com/', '//evil.example.com', '/\\evil.example.com', 'javascript:alert(1)'])(

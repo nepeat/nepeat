@@ -43,13 +43,13 @@ afterEach(async () => {
   expect(problems).toEqual([]);
 });
 
-async function open(options: BrowserContextOptions = {}, prepare?: (page: Page) => Promise<unknown>) {
+async function open(options: BrowserContextOptions = {}, prepare?: (page: Page) => Promise<unknown>, path = '/') {
   await app.running.db.run('DELETE FROM sessions');
   page = await (await browser.newContext({ baseURL: app.address, viewport: SIZES[1]!, ...options })).newPage();
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
   await prepare?.(page);
-  await page.goto('/');
+  await page.goto(path);
 }
 const button = () => page.getByRole('button', { name: 'Login with Main' });
 const pause = (milliseconds: number) => page.evaluate(`new Promise((done) => setTimeout(done, ${milliseconds}))`);
@@ -174,6 +174,41 @@ describe('the things in the background', () => {
     expect(await isMoving()).toBe(false);
     await hide(false);
     expect(await isMoving()).toBe(true);
+  });
+});
+
+describe('after a sign-in that did not work', () => {
+  /** The browser reports the status of the page as an error. */
+  const forgetStatus = () => {
+    problems = problems.filter((problem) => !problem.includes('status of 400'));
+  };
+
+  it('shows the reason and the button in full at every size, in front of the things', async () => {
+    await open({}, undefined, '/auth/callback');
+    forgetStatus();
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await pause(100);
+      const [reason, below] = [(await page.locator('section').boundingBox())!, (await button().boundingBox())!];
+      expect(reason.x).toBeGreaterThanOrEqual(0);
+      expect(reason.x + reason.width).toBeLessThanOrEqual(size.width);
+      expect((await page.getByRole('heading', { name: 'inventory' }).boundingBox())!.y).toBeGreaterThanOrEqual(0);
+      expect(below.y).toBeGreaterThan(reason.y + reason.height);
+      expect(below.y + below.height).toBeLessThanOrEqual(size.height);
+      await page.getByRole('heading', { name: 'That sign-in took too long' }).click({ trial: true });
+      await button().click({ trial: true });
+    }
+    expect(await isMoving()).toBe(true);
+  });
+
+  it('works by keyboard without JavaScript', async () => {
+    const asked: string[] = [];
+    await open({ javaScriptEnabled: false }, catchSignIn(asked), '/auth/callback');
+    forgetStatus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await page.waitForURL('**/auth/sign-in*');
+    expect(asked).toEqual(['/auth/sign-in?to=%2F&with=main']);
   });
 });
 

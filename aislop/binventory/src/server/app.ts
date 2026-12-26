@@ -141,12 +141,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   const { providers, publicUrl } = signIn;
   const { host } = new URL(publicUrl);
   app.use(requireOwnRequests);
-  app.route('/auth', signInRoutes({ db, settings: signIn, onFailure: metrics.signInFailed, fetch: signInFetch }));
-
-  app.use(SOCKET_PATH, requireOwnSocket(publicUrl));
-
   const splash = openSplash(options.splash, providers);
   app.route('/splash', splash.files);
+  app.route('/auth', signInRoutes({ db, settings: signIn, splash, onFailure: metrics.signInFailed, fetch: signInFetch }));
+
+  app.use(SOCKET_PATH, requireOwnSocket(publicUrl));
 
   app.use(async (c, next) => {
     const session = await readSession(c, db, providers);
@@ -156,7 +155,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     }
     if (!isPage(c)) throw fail(401, 'You are not signed in');
     const { pathname, search: query } = new URL(c.req.url);
-    if (pathname === '/') return splash.show(c, pathname + query);
+    if (pathname === '/') return splash.askToSignIn(c, { returnTo: pathname + query });
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
   });
 

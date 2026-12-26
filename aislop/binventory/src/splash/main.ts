@@ -1,5 +1,5 @@
 import { createPalettes, drawThing } from './drawing.js';
-import { advance, createWorld, isCalm, resizeWorld } from './motion.js';
+import { advance, createWorld, isCalm, resizeWorld, type Temper } from './motion.js';
 
 const MOST_PIXELS = 7_000_000;
 const CALM_FRAME = 30;
@@ -14,7 +14,8 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 const centerOf = () => ({ width: main.offsetWidth, height: main.offsetHeight });
 const pointer = { x: 0, y: 0, isNear: false };
-const world = createWorld(innerWidth, innerHeight, centerOf());
+const temper = document.querySelector<HTMLElement>('[data-temper]')?.dataset['temper'] as Temper;
+const world = createWorld(innerWidth, innerHeight, centerOf(), Math.random, temper);
 let palettes = createPalettes(dark.matches);
 let scale = 1;
 let frame = 0;
@@ -24,7 +25,7 @@ function draw() {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, world.width, world.height);
   ctx.lineCap = ctx.lineJoin = 'round';
-  for (const thing of world.things) drawThing(ctx, thing, palettes[thing.depth]!, world.field, world.time);
+  for (const thing of world.things) drawThing(ctx, thing, palettes[thing.depth]!, world);
 }
 
 function followPointer(seconds: number) {
