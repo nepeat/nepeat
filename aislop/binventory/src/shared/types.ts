@@ -114,6 +114,8 @@ export interface EventDetail {
   confirmed?: number;
   found?: number;
   missed?: number;
+  /** What was known about a location or bin before it was moved, for putting it back. */
+  before?: { sighting: Sighting; lastSeenAt: number };
 }
 
 export interface Reference {

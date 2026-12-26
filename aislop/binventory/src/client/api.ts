@@ -7,6 +7,7 @@ import type {
   RestockInput,
   ThingInput,
   ThingPatch,
+  UndoMoveInput,
 } from '../shared/inputs.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
 import type { AnswerInput, PrintOverview, SendLabelInput } from '../shared/printing.js';
@@ -93,6 +94,7 @@ export const api = {
   update: (code: string, patch: ThingPatch) => send<Thing>('PATCH', `/api/things/${code}`, patch),
   remove: (code: string) => call<void>('DELETE', `/api/things/${code}`),
   move: (code: string, input: MoveInput) => send<Thing>('POST', `/api/things/${code}/move`, input),
+  undoMove: (code: string, input: UndoMoveInput) => send<Thing>('POST', `/api/things/${code}/move/undo`, input),
   pick: (code: string, input: PickInput) => send<Thing>('POST', `/api/things/${code}/pick`, input),
   restock: (code: string, input: RestockInput) => send<Thing>('POST', `/api/things/${code}/restock`, input),
   liquidate: (code: string, input: LiquidateInput) => send<Thing>('POST', `/api/things/${code}/liquidate`, input),

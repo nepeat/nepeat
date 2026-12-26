@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chooseThing, reportProblem, startMove, unknownCode, type MoveFlow } from '../src/shared/move.js';
+import { movePlaces } from '../src/shared/tree.js';
 import type { Thing } from '../src/shared/types.js';
 import { names, startApp, type TestApp } from './helpers.js';
 
@@ -143,6 +144,77 @@ describe('moves that are refused', () => {
       from: { code: shelf.code, name: 'Shelf' },
       to: { code: car.code, name: 'Car' },
     });
+  });
+});
+
+describe('putting a place back after a move', () => {
+  const undo = (code: string, movedAt: number) => app.send('POST', `/api/things/${code}/move/undo`, { movedAt });
+  const moveAt = async (code: string, to: string | null) => ((await (await app.move(code, to)).json()) as Thing).lastSeenAt;
+
+  it('puts it back with everything in it, as unverified as it was, and tells the history', async () => {
+    const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: tote.code });
+    await app.count(shelf.code, [server.code]);
+    const before = await app.thing(tote.code);
+    expect(before.sighting).toBe('unverified');
+
+    const movedAt = await moveAt(tote.code, null);
+    expect(await app.thing(tote.code)).toMatchObject({ parent: null, sighting: 'seen' });
+    expect((await undo(tote.code, movedAt)).status).toBe(200);
+    expect(await app.thing(tote.code)).toEqual(before);
+    expect(await pathOf(pouch.code)).toEqual(['House', 'Garage', 'Shelf', 'Tote']);
+    expect((await app.detail(tote.code)).history.slice(0, 2)).toMatchObject([
+      { type: 'moved', from: null, to: { name: 'Shelf' } },
+      { type: 'moved', from: { name: 'Shelf' }, to: null },
+    ]);
+  });
+
+  it('puts a place back at the top level', async () => {
+    const movedAt = await moveAt(car.code, garage.code);
+    expect((await undo(car.code, movedAt)).status).toBe(200);
+    expect((await app.thing(car.code)).parent).toBeNull();
+  });
+
+  it('is refused a second time, for another move and after a count', async () => {
+    const first = await moveAt(tote.code, car.code);
+    expect((await undo(tote.code, first + 1)).status).toBe(409);
+    expect((await undo(tote.code, first)).status).toBe(200);
+    expect((await undo(tote.code, first)).status).toBe(409);
+
+    const second = await moveAt(tote.code, car.code);
+    await app.count(car.code, []);
+    const refused = await undo(tote.code, second);
+    expect(await refused.json()).toEqual({ error: 'Tote was moved or counted again since then.' });
+    expect(await pathOf(tote.code)).toEqual(['Car']);
+  });
+
+  it('is refused when its old place is gone, or inside of it by now', async () => {
+    const crate = await app.add({ type: 'bin', name: 'Crate', parent: garage.code });
+    const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: crate.code });
+    const movedAt = await moveAt(pouch.code, car.code);
+    await app.move(crate.code, pouch.code);
+    expect((await undo(pouch.code, movedAt)).status).toBe(409);
+    await app.move(crate.code, garage.code);
+    await app.request(`/api/things/${crate.code}`, { method: 'DELETE' });
+    expect((await undo(pouch.code, movedAt)).status).toBe(404);
+    expect(await pathOf(pouch.code)).toEqual(['Car']);
+  });
+
+  it('is only for locations and bins', async () => {
+    const movedAt = await moveAt(server.code, car.code);
+    expect((await undo(server.code, movedAt)).status).toBe(409);
+  });
+});
+
+describe('a list of places after a move that is not saved yet', () => {
+  it('is the list that the server gives after it', async () => {
+    await app.add({ type: 'bin', name: 'Pouch', parent: tote.code });
+    const places = async () => (await app.get<{ places: Thing[] }>('/api/overview')).places;
+    for (const [thing, to] of [[tote, car.code], [car, garage.code], [tote, null]] as const) {
+      const expected = movePlaces(await places(), new Map([[thing.code, to]]));
+      await app.move(thing.code, to);
+      const shown = (list: Thing[]) => list.map(({ code, path, contentCount }) => [code, names(path), contentCount]);
+      expect(shown(expected)).toEqual(shown(await places()));
+    }
   });
 });
 

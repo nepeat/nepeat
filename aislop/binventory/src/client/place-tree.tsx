@@ -1,0 +1,259 @@
+import { render, type AnchorHTMLAttributes, type ComponentChildren } from 'preact';
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
+import { placeAddress } from '../shared/addresses.js';
+import { destinationProblem, sourceProblem } from '../shared/move.js';
+import type { Thing } from '../shared/types.js';
+import { watchDrags, type Point, type Spot } from './drag.js';
+import { Icon } from './icons.js';
+import { movePlace, tell, useMovedPlaces } from './moved.js';
+import { isPlace } from './ui.js';
+
+const DEEPEST_OPEN = 2;
+const FROM_EDGE = 8;
+const ABOVE_FINGER = 24;
+const BELOW_MOUSE = 14;
+
+interface Drag {
+  source: Thing;
+  spot: Spot;
+  /** Folded places that the pointer rested on. They close again if nothing is dropped in them. */
+  opened: ReadonlySet<string>;
+  carried: ReturnType<typeof carry>;
+}
+
+const find = (places: Thing[], code: string) => places.find((place) => place.code === code);
+
+/** Says why this place stays where it is, as the Move page does. */
+function refuse(place: Thing): boolean {
+  if (!isPlace(place)) {
+    tell({
+      text: `${place.name} is an asset. Only locations and bins can be dragged.`,
+      tone: 'bad',
+      link: { address: `/move?from=${place.code}`, label: 'Move it' },
+    });
+    return true;
+  }
+  const problem = sourceProblem(place);
+  if (problem) tell({ text: problem.text, tone: 'bad', link: { address: `/${place.code}/edit`, label: `Open ${place.code}` } });
+  return problem !== null;
+}
+
+/** What follows the pointer. It stands outside of the page, so that no pane covers it or cuts it off. */
+function carry({ type, name }: Thing, isTouch: boolean) {
+  const holder = document.createElement('div');
+  holder.className = 'carried';
+  holder.ariaHidden = 'true';
+  document.body.append(holder);
+  return {
+    say: (hint: string, isRefused: boolean) =>
+      render(
+        <div class={isRefused ? 'refused' : undefined}>
+          <b>
+            <Icon name={type} />
+            {name}
+          </b>
+          <small>{hint}</small>
+        </div>,
+        holder,
+      ),
+    moveTo: ({ x, y }: Point) => {
+      const { offsetWidth: width, offsetHeight: height } = holder;
+      const left = isTouch ? x - width / 2 : x + BELOW_MOUSE;
+      const top = isTouch ? y - height - ABOVE_FINGER : y + BELOW_MOUSE;
+      const within = (value: number, size: number, room: number) => Math.max(FROM_EDGE, Math.min(value, room - size - FROM_EDGE));
+      holder.style.translate = `${within(left, width, innerWidth)}px ${within(top, height, innerHeight)}px`;
+    },
+    remove: () => {
+      render(null, holder);
+      holder.remove();
+    },
+  };
+}
+
+interface BranchProps {
+  place: Thing;
+  depth: number;
+  inside: ReadonlyMap<string | null, Thing[]>;
+  isOpen: (code: string, depth: number) => boolean;
+  onTurn: (code: string, open: boolean) => void;
+  markOf: (place: Thing) => 'here' | 'refused' | undefined;
+  lifted: string | undefined;
+  landed: string | undefined;
+  tabStop: string | undefined;
+  link: PlaceTreeProps['link'];
+  line: PlaceTreeProps['children'];
+}
+
+function Branch({ place, depth, ...tree }: BranchProps) {
+  const { code, name } = place;
+  const children = tree.inside.get(code) ?? [];
+  const open = tree.isOpen(code, depth);
+  const isKeyed = tree.tabStop !== undefined;
+  return (
+    <li>
+      <div
+        class="branch"
+        data-place={code}
+        data-drop={tree.markOf(place)}
+        data-lifted={code === tree.lifted || undefined}
+        data-landed={code === tree.landed || undefined}
+      >
+        {children.length > 0 ? (
+          <button
+            type="button"
+            class="fold"
+            tabIndex={isKeyed ? -1 : undefined}
+            aria-expanded={open}
+            aria-label={`Show what is in ${name}`}
+            onClick={() => tree.onTurn(code, !open)}
+          >
+            <Icon name="chevron" />
+          </button>
+        ) : (
+          <span class="fold" />
+        )}
+        <a href={placeAddress(code)} tabIndex={isKeyed ? (code === tree.tabStop ? 0 : -1) : undefined} {...tree.link?.(place)}>
+          {tree.line(place)}
+        </a>
+      </div>
+      {open && children.length > 0 && (
+        <ul>
+          {children.map((child) => (
+            <Branch key={child.code} place={child} depth={depth + 1} {...tree} />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+interface PlaceTreeProps {
+  places: Thing[];
+  /** The places that were folded or unfolded, and are not as the depth says. */
+  turned: Map<string, boolean>;
+  /** With it, Tab stops only there, and the arrow keys reach the other places. */
+  tabStop?: string | undefined;
+  link?: (place: Thing) => Pick<AnchorHTMLAttributes, 'title' | 'aria-current'>;
+  /** What the line of a place says. */
+  children: (place: Thing) => ComponentChildren;
+}
+
+export function PlaceTree({ places: listed, turned, tabStop, link, children: line }: PlaceTreeProps) {
+  const [, redraw] = useState(0);
+  const { places: current, latest } = useMovedPlaces(listed);
+  const tree = useRef<HTMLUListElement>(null);
+  const drag = useRef<Drag>(undefined);
+  const hint = useId();
+
+  // Nothing may move under the pointer, so a newer list has to wait until the drag is over.
+  const shown = useRef(current);
+  if (!drag.current) shown.current = current;
+  const newest = useRef(current);
+  newest.current = current;
+  const places = shown.current;
+  const inside = useMemo(() => {
+    const groups = new Map<string | null, Thing[]>();
+    for (const place of places) {
+      const parent = place.path.at(-1)?.code ?? null;
+      groups.set(parent, [...(groups.get(parent) ?? []), place]);
+    }
+    return groups;
+  }, [places]);
+
+  const before = useRef(latest);
+  const followed = useRef(latest);
+  if (latest !== followed.current) {
+    followed.current = latest;
+    for (const { code } of (latest && find(places, latest.code)?.path) ?? []) turned.set(code, true);
+  }
+  const landed = latest === before.current ? undefined : latest?.code;
+  useEffect(() => {
+    if (landed) tree.current?.querySelector(`[data-place="${landed}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [latest]);
+
+  useEffect(() => {
+    const change = (next: Drag | undefined) => {
+      drag.current = next;
+      redraw((count) => count + 1);
+    };
+    const say = ({ source, spot, carried }: Drag) => {
+      const isAway = spot === undefined || spot === source.code;
+      const target = spot ? find(shown.current, spot)! : null;
+      const problem = isAway ? null : destinationProblem(source, target);
+      const into = target ? `Into ${target.name}` : 'To the top level';
+      carried.say(isAway ? 'Let go to leave it where it is' : (problem?.text ?? into), isAway || problem !== null);
+    };
+    return watchDrags(tree.current!, {
+      onLift: (code, isTouch) => {
+        const source = find(shown.current, code);
+        if (!source || refuse(source)) return false;
+        const next: Drag = { source, spot: code, opened: new Set(), carried: carry(source, isTouch) };
+        say(next);
+        change(next);
+        return true;
+      },
+      onMove: (point, spot) => {
+        const { carried, ...now } = drag.current!;
+        if (spot !== now.spot) {
+          const next = { ...now, carried, spot };
+          say(next);
+          change(next);
+        }
+        carried.moveTo(point);
+      },
+      onRest: (code) => {
+        const { opened, ...now } = drag.current!;
+        if (code !== now.source.code) change({ ...now, opened: new Set(opened).add(code) });
+      },
+      onDrop: (spot) => {
+        const { source, carried } = drag.current!;
+        carried.remove();
+        change(undefined);
+        if (spot === undefined) return;
+        const target = spot === null ? null : find(shown.current, spot)!;
+        if (!destinationProblem(source, target)) movePlace(find(newest.current, source.code) ?? source, target);
+      },
+    });
+  }, []);
+
+  const { source, spot, opened } = drag.current ?? {};
+  const markOf = (place: Thing | null) => {
+    if (!source) return undefined;
+    if (destinationProblem(source, place)) return 'refused';
+    return spot === (place?.code ?? null) ? 'here' : undefined;
+  };
+
+  return (
+    <>
+      {source && (
+        <div class="top-level" data-drop={markOf(null)}>
+          <span>Top level</span>
+        </div>
+      )}
+      <p id={hint} hidden>
+        Drag a place onto another one to move it, or open it and choose Move.
+      </p>
+      <ul class="tree" aria-describedby={hint} ref={tree}>
+        {inside.get(null)?.map((place) => (
+          <Branch
+            key={place.code}
+            place={place}
+            depth={0}
+            inside={inside}
+            isOpen={(code, depth) => opened?.has(code) || (turned.get(code) ?? depth < DEEPEST_OPEN)}
+            onTurn={(code, open) => {
+              turned.set(code, open);
+              redraw((count) => count + 1);
+            }}
+            markOf={markOf}
+            lifted={source?.code}
+            landed={landed}
+            tabStop={tabStop}
+            link={link}
+            line={line}
+          />
+        ))}
+      </ul>
+    </>
+  );
+}

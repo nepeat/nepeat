@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import {
+  address,
+  app,
+  car,
+  carried,
+  crate,
+  DESKTOP,
+  garage,
+  kitchen,
+  lift,
+  middle,
+  notice,
+  open,
+  OPEN_PHONE,
+  over,
+  page,
+  pathOf,
+  row,
+  shelf,
+  shownIn,
+  testDragging,
+  testEdges,
+  tote,
+  undo,
+  type Pointer,
+} from './drag-browser-fixture.js';
+
+const mouse = async (): Promise<Pointer> => ({
+  down: async (x, y) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 8, y, { steps: 2 });
+  },
+  move: (x, y) => page.mouse.move(x, y, { steps: 6 }),
+  up: () => page.mouse.up(),
+});
+const kitchenPage = () => `/${kitchen.code}`;
+
+describe('dragging with the mouse', () => {
+  testDragging(mouse, [
+    ['an open phone', () => '/places', OPEN_PHONE],
+    ['a desktop', () => '/places', DESKTOP],
+    ['a desktop with an open place', kitchenPage, DESKTOP],
+  ]);
+
+  it('stops at Escape, which closes nothing, and outside of the tree', async () => {
+    await open(kitchenPage(), DESKTOP);
+    const pointer = await mouse();
+    await lift(pointer, tote);
+    await over(pointer, kitchen);
+    await page.keyboard.press('Escape');
+    await carried().waitFor({ state: 'detached' });
+    await pointer.up();
+
+    await lift(pointer, tote);
+    await pointer.move(1300, 500);
+    await carried().getByText('Let go to leave it where it is').waitFor();
+    await pointer.up();
+    await carried().waitFor({ state: 'detached' });
+    expect([await notice().count(), await pathOf(tote), address()]).toEqual([0, ['House', 'Garage'], kitchenPage()]);
+    await row(garage).getByRole('link').click();
+    await page.waitForURL(`**/${garage.code}`);
+  });
+
+  it('folds a place again if nothing was dropped in it, and shows what is in one that was dropped on', async () => {
+    await open('/places', DESKTOP);
+    const pointer = await mouse();
+    await lift(pointer, tote);
+    await over(pointer, shelf);
+    await row(crate).waitFor();
+    await over(pointer, kitchen);
+    await pointer.up();
+    await notice().getByText('Tote moved from Garage to Kitchen.').waitFor();
+    expect(await row(crate).count()).toBe(0);
+
+    await lift(pointer, tote);
+    await over(pointer, shelf);
+    await pointer.up();
+    await notice().getByText('Tote moved from Kitchen to Shelf.').waitFor();
+    expect(await shownIn(tote)).toEqual(['House', 'Garage', 'Shelf']);
+  });
+
+  it('scrolls the tree near its edges', () => testEdges(mouse, kitchenPage(), DESKTOP));
+
+  it('says why a stationary place stays where it is, and where to move it', async () => {
+    await open('/places', DESKTOP);
+    const pointer = await mouse();
+    await pointer.down(...(await middle(shelf)));
+    await notice().getByText('Shelf is stationary. Open its page to move it on purpose.').waitFor();
+    expect([await carried().count(), await undo().count()]).toEqual([0, 0]);
+    await pointer.up();
+    expect(address()).toBe('/places');
+    await notice().getByRole('link', { name: `Open ${shelf.code}` }).click();
+    await page.waitForURL(`**/${shelf.code}/edit`);
+    expect(await notice().count()).toBe(0);
+  });
+
+  it('leaves an asset that holds something to the Move page', async () => {
+    const server = await app.running.add({ name: 'Server', parent: garage.code });
+    await app.running.db.run('UPDATE things SET parent = ? WHERE code = ?', server.code, tote.code);
+    await open('/places', DESKTOP);
+    const pointer = await mouse();
+    await pointer.down(...(await middle(server)));
+    await notice().getByText('Server is an asset. Only locations and bins can be dragged.').waitFor();
+    await pointer.up();
+    await notice().getByRole('link', { name: 'Move it' }).click();
+    await page.getByRole('button', { name: 'Move something else' }).waitFor();
+  });
+
+  it('goes back and says why when the server refuses', async () => {
+    await open('/places', DESKTOP);
+    const pointer = await mouse();
+    await lift(pointer, tote);
+    await over(pointer, kitchen);
+    await app.running.request(`/api/things/${kitchen.code}`, { method: 'DELETE' });
+    await pointer.up();
+    await notice().getByText(`Tote was not moved. ${kitchen.code} does not exist`).waitFor();
+    await expect.poll(() => row(kitchen).count()).toBe(0);
+    expect(await shownIn(tote)).toEqual(['House', 'Garage']);
+  });
+
+  it('shows the move before the server has answered, and goes back without a connection', async () => {
+    await open('/places', DESKTOP);
+    let fail = () => {};
+    await page.route('**/move', async (route) => {
+      await new Promise<void>((resolve) => (fail = resolve));
+      await route.abort();
+    });
+    const pointer = await mouse();
+    await lift(pointer, tote);
+    await over(pointer, kitchen);
+    await pointer.up();
+    await expect.poll(() => shownIn(tote)).toEqual(['House', 'Kitchen']);
+    expect([await notice().count(), await pathOf(tote)]).toEqual([0, ['House', 'Garage']]);
+    fail();
+    await notice().getByText('Tote was not moved. No connection.').waitFor();
+    expect(await shownIn(tote)).toEqual(['House', 'Garage']);
+  });
+
+  it('keeps Undo on the next page, and refuses it when the place was moved again', async () => {
+    await open('/places', DESKTOP);
+    const pointer = await mouse();
+    await lift(pointer, tote);
+    await over(pointer, kitchen);
+    await pointer.up();
+    await notice().getByText('Tote moved from Garage to Kitchen.').waitFor();
+    await page.getByRole('link', { name: 'History' }).click();
+    await app.running.move(tote.code, car.code);
+    await undo().click();
+    await notice().getByText('Tote was not put back. Tote was moved or counted again since then.').waitFor();
+    expect(await pathOf(tote)).toEqual(['Car']);
+  });
+});

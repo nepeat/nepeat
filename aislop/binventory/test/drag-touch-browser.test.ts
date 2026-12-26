@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import {
+  address,
+  app,
+  carried,
+  context,
+  house,
+  kitchen,
+  middle,
+  notice,
+  open,
+  OPEN_PHONE_ON_ITS_SIDE,
+  page,
+  PHONE,
+  PHONE_ON_ITS_SIDE,
+  row,
+  shelf,
+  testDragging,
+  testEdges,
+  tote,
+  type Pointer,
+} from './drag-browser-fixture.js';
+
+/** The browser takes these for a finger, so it also scrolls and opens the menu of a held link. */
+async function finger(): Promise<Pointer> {
+  const session = await context.newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number }[]) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints });
+  let from = { x: 0, y: 0 };
+  return {
+    down: (x, y) => {
+      from = { x, y };
+      return send('touchStart', [from]);
+    },
+    move: async (x, y) => {
+      const steps = 6;
+      for (let step = 1; step <= steps; step++) {
+        await send('touchMove', [{ x: from.x + ((x - from.x) * step) / steps, y: from.y + ((y - from.y) * step) / steps }]);
+        await page.waitForTimeout(16);
+      }
+      from = { x, y };
+    },
+    up: () => send('touchEnd', []),
+  };
+}
+
+describe('dragging with a finger', () => {
+  testDragging(finger, [
+    ['a phone', () => '/places', PHONE],
+    ['a phone on its side', () => '/places', PHONE_ON_ITS_SIDE],
+    ['an open phone on its side', () => '/places', OPEN_PHONE_ON_ITS_SIDE],
+    ['the tree next to the page of an open phone', () => `/${kitchen.code}`, OPEN_PHONE_ON_ITS_SIDE],
+  ]);
+
+  it('scrolls the page near its edges', () => testEdges(finger, '/places', PHONE));
+
+  it('says why a stationary place stays where it is, and does not open it', async () => {
+    await open('/places', PHONE);
+    const pointer = await finger();
+    await pointer.down(...(await middle(shelf)));
+    await notice().getByText('Shelf is stationary. Open its page to move it on purpose.').waitFor();
+    await pointer.up();
+    await page.waitForTimeout(100);
+    expect([address(), await carried().count()]).toEqual(['/places', 0]);
+  });
+
+  it('opens a place with a tap', async () => {
+    await open('/places', PHONE);
+    await row(tote).getByRole('link').tap();
+    await page.waitForURL(`**/${tote.code}`);
+  });
+
+  it('scrolls without picking anything up', async () => {
+    for (let number = 1; number <= 20; number++) await app.running.add({ type: 'bin', name: `Box ${number}`, parent: house.code });
+    await open('/places', PHONE);
+    const pointer = await finger();
+    await pointer.down(180, 400);
+    await pointer.move(180, 150);
+    expect(await page.evaluate<number>('scrollY')).toBeGreaterThan(150);
+    await page.waitForTimeout(500);
+    expect(await carried().count()).toBe(0);
+    await pointer.up();
+    expect([await notice().count(), address()]).toEqual([0, '/places']);
+  });
+});

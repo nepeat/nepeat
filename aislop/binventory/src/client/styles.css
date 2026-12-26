@@ -1142,6 +1142,151 @@ summary {
   text-decoration: none;
 }
 
+/* A held link opens no menu and marks no text, because holding it picks the place up. */
+
+.branch a {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.branch,
+.top-level {
+  border-radius: 0.35rem;
+}
+
+.branch[data-drop='refused'],
+.top-level[data-drop='refused'] {
+  opacity: 0.4;
+}
+
+.branch[data-lifted] {
+  outline: 2px dashed var(--quiet);
+  outline-offset: -2px;
+}
+
+.branch[data-drop='here'],
+.top-level[data-drop='here'] {
+  background: var(--label);
+  color: #14181a;
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.tree .branch[data-drop='here'] :is(a, small, .fold, .icon, .mobility) {
+  background: none;
+  color: inherit;
+}
+
+/* Clear of the bar at the top, and of the tabs and the message at the bottom. */
+
+.branch[data-landed] {
+  animation: landed 2s ease-out;
+  scroll-margin: 3rem 0 13rem;
+}
+
+@keyframes landed {
+  from,
+  40% {
+    background: color-mix(in srgb, var(--label) 55%, transparent);
+  }
+}
+
+/* Takes the place of the title above the tree while something is dragged, and stays in reach when the tree is scrolled. */
+
+:is(main, .pane):has(> .top-level) > :is(h1, .pane-head) {
+  visibility: hidden;
+}
+
+.top-level {
+  position: sticky;
+  top: calc(2.75rem + env(safe-area-inset-top));
+  z-index: 2;
+  height: 0;
+}
+
+.top-level span {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  place-items: center;
+  height: 2.75rem;
+  border: 2px dashed var(--quiet);
+  border-radius: 0.35rem;
+  background: var(--surface);
+  font-family: var(--condensed);
+  font-weight: 600;
+}
+
+.top-level[data-drop='here'] span {
+  border: 2px solid var(--ink);
+  background: var(--label);
+}
+
+.carried {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  max-width: min(18rem, 100vw - 1rem);
+  pointer-events: none;
+}
+
+.carried > div {
+  padding: 0.5rem 0.8rem;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.35);
+  animation: lifted 0.16s ease-out;
+}
+
+.carried > .refused {
+  border-color: var(--quiet);
+}
+
+.carried b,
+.carried small {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.carried .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: 0.4rem;
+  vertical-align: -0.2rem;
+}
+
+@keyframes lifted {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .branch[data-landed],
+  .carried > div {
+    animation: none;
+  }
+}
+
+:root:has(.carried) {
+  cursor: grabbing;
+}
+
+:root:has(.carried) * {
+  cursor: inherit;
+}
+
+:root:has(.carried) .corner {
+  visibility: hidden;
+}
+
 .fold {
   flex: none;
   width: 2.75rem;
@@ -1559,6 +1704,28 @@ summary {
   background: var(--surface);
   font-weight: 600;
   text-decoration: none;
+}
+
+.moved .notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.35);
+}
+
+.moved p {
+  flex: 1 1 10rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.moved .dismiss {
+  min-width: 2.75rem;
+  padding: 0;
+  background: none;
+  color: var(--quiet);
 }
 
 .corner .corner-good {

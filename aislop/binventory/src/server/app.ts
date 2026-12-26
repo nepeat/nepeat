@@ -14,6 +14,7 @@ import {
   restockInput,
   thingInput,
   thingPatch,
+  undoMoveInput,
 } from '../shared/inputs.js';
 import { SOCKET_PATH } from '../shared/printing.js';
 import { FILE_KINDS, LISTS } from '../shared/types.js';
@@ -53,6 +54,7 @@ import {
   removeThing,
   requireEmpty,
   restockThing,
+  undoMove,
   updateThing,
 } from './things.js';
 import { describeAccount, removeLogin } from './users.js';
@@ -258,6 +260,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.post('/api/things/:code/move', async (c) => {
     await moveThing(actor(c), codeParam(c), await readBody(c, moveInput));
+    return c.json(await getThing(db, codeParam(c)));
+  });
+
+  app.post('/api/things/:code/move/undo', async (c) => {
+    await undoMove(actor(c), codeParam(c), await readBody(c, undoMoveInput));
     return c.json(await getThing(db, codeParam(c)));
   });
 

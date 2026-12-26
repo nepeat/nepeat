@@ -18,6 +18,26 @@ A recorded place means "last seen here". Counting a bin compares what is
 recorded with what is really in it. Something found there is moved there.
 Something missing becomes unverified, and lost after a second miss.
 
+## Moving a place by dragging it
+
+In the tree, on the Places page and next to the page, a portable location or bin can
+be dragged onto another place or onto **Top level**. With a finger, hold it still for
+a moment first. Everything in it moves along.
+
+- Places that it cannot go into are faded, and the reason follows the pointer.
+- A folded place opens when the pointer rests on it, and the tree scrolls near its edges.
+- Escape, or letting go outside of the tree, leaves it where it is.
+- **Undo** stays for 20 seconds, on other pages too. It puts the place back as if it had
+  not been moved, so a bin that was unverified is unverified again. It is refused once
+  the place was moved or counted again.
+- The rules are those of the Move page, in `src/shared/move.ts`. A stationary place is
+  moved on its own page.
+
+`src/client/drag.ts` follows the pointer and knows nothing about places.
+`src/client/place-tree.tsx` is the tree, and `src/client/moved.tsx` saves the move and
+shows it before the server has answered. While something is dragged, the tree shows no
+newer data, so that nothing moves under the pointer.
+
 ## On a folding phone and other sizes
 
 Only the space decides, never the device. The widths are for the usual text size.
