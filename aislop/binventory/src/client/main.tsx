@@ -28,6 +28,7 @@ import { ThingPage } from './pages/thing.js';
 import { TypePage, TypesPage } from './pages/types.js';
 import { resumePrinting } from './printing/computer.js';
 import { PrintCorner } from './printing/jobs.js';
+import { watchReturns } from './returns.js';
 import { useUrl } from './router.js';
 import { useKeptPlace } from './wide/kept-place.js';
 import { Beside, Desk, DeskEnd, layoutOf, panesOf } from './wide/desk.js';
@@ -137,4 +138,5 @@ function App() {
 const long = longAddress(new URL(location.href));
 if (long) history.replaceState(null, '', long);
 resumePrinting();
+watchReturns();
 render(<App />, document.getElementById('app')!);

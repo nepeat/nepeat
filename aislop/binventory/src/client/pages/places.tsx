@@ -3,7 +3,7 @@ import { placeAddress } from '../../shared/addresses.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { describeContents, describeType } from '../format.js';
-import { useLoad } from '../hooks.js';
+import { useLive } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { isPlace, Mobility, Problem, Tag, useTitle } from '../ui.js';
 
@@ -54,7 +54,7 @@ function Branch({ place, places, depth }: { place: Thing; places: Thing[]; depth
 
 export function PlacesPage() {
   useTitle('Places');
-  const { data, error } = useLoad(api.overview, []);
+  const { data, error } = useLive(api.overview, []);
   const roots = data?.places.filter((place) => place.path.length === 0) ?? [];
   return (
     <main>

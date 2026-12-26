@@ -7,7 +7,7 @@ import { isGone, LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
-import { useAction, useLoad } from '../hooks.js';
+import { useAction, useLive } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { shrinkPhoto } from '../photos.js';
 import { AddedLabel, PrintDialog } from '../printing/jobs.js';
@@ -17,7 +17,7 @@ import { Badges, Choice, Facts, Field, History, isPlace, Notice, Problem, Sectio
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
 export function ThingPage({ code, showInside = true }: { code: string; showInside?: boolean }) {
-  const { data, error: loadError, reload } = useLoad(() => api.detail(code), [code]);
+  const { data, error: loadError, reload } = useLive(() => api.detail(code), [code]);
   const { busy, error, run } = useAction();
   const [isPrinting, setPrinting] = useState(false);
   const thing = data?.thing;

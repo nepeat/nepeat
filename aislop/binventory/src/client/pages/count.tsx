@@ -5,7 +5,7 @@ import type { CountResult, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { ago, describeType } from '../format.js';
-import { useAction, useLoad, useSaved } from '../hooks.js';
+import { useAction, useLive, useLoad, useSaved } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { navigate } from '../router.js';
 import { Badges, Notice, Path, Problem, Section, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
@@ -14,7 +14,7 @@ const waited = (place: Thing) => (place.lastCountedAt ? `Counted ${ago(place.las
 
 export function CountQueuePage() {
   useTitle('Count');
-  const { data, error } = useLoad(api.overview, []);
+  const { data, error } = useLive(api.overview, []);
   const [next, ...rest] = data ? countQueue(data.places) : [];
   return (
     <main>
@@ -233,7 +233,7 @@ export function CountPage({ code }: { code: string }) {
 }
 
 function Finished({ place, result }: { place: Thing; result: CountResult }) {
-  const { data } = useLoad(api.overview, []);
+  const { data } = useLive(api.overview, []);
   const next = data && countQueue(data.places).find((other) => other.code !== place.code);
   return (
     <main>

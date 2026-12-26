@@ -5,7 +5,7 @@ import type { Product, Thing } from '../../shared/types.js';
 import { isUnitNumberOf, plainNumber } from '../../shared/units.js';
 import { api } from '../api.js';
 import { isTouch, ThingPicker } from '../finder.js';
-import { useAction, useDraft, useLoad } from '../hooks.js';
+import { useAction, useDraft, useLive } from '../hooks.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal } from '../label-photos.js';
 import { addLine, linesOf, removeLine } from '../lines.js';
 import { ProductFields } from '../product-fields.js';
@@ -23,11 +23,13 @@ interface PageProps {
 
 /** Turns what is expected into things in the house. It can be left at any time and continued later. */
 export function ReceivePage({ id, lineId, place }: PageProps) {
-  const { data: order, error, reload } = useLoad(() => api.order(id), [id]);
-  const { data: into, error: placeError } = useLoad(async () => (place ? (await api.detail(place)).thing : null), [place]);
+  const { data: order, error, reload } = useLive(() => api.order(id), [id]);
+  const { data: into, error: placeError } = useLive(async () => (place ? (await api.detail(place)).thing : null), [place]);
   const [chosen, setChosen] = useDraft<OrderLine['arrivals'][number]['type'] | undefined>('type', undefined);
   const [name, setName] = useDraft<string | undefined>('name', undefined);
   const [done, setDone] = useState<{ code: string; note: string }[]>([]);
+  /** A new form begins after each unit that is received here, and not when another device receives one. */
+  const [round, setRound] = useState(0);
   const line = order?.lines.find((line) => line.id === lineId);
   const title = line?.product?.name ?? line?.description ?? 'Receive';
   useTitle(`Receive ${title}`);
@@ -39,6 +41,7 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
   const finish = async (code: string, note: string) => {
     setDone((before) => [{ code, note }, ...before.filter((each) => each.code !== code)]);
     await reload();
+    setRound((before) => before + 1);
   };
   const shared = { order, line, into: into ?? null, name: name ?? title.slice(0, MAX_NAME), onName: setName, onDone: finish };
   return (
@@ -67,9 +70,9 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
           <Where id={id} lineId={lineId} into={into ?? null} />
           <Problem text={placeError} />
           {type === 'consumable' ? (
-            <Supply key={line.received} {...shared} />
+            <Supply key={round} {...shared} />
           ) : (
-            into && <Unit key={line.received} {...shared} into={into} />
+            into && <Unit key={round} {...shared} into={into} />
           )}
         </>
       )}

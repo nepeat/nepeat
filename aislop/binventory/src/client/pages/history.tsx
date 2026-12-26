@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useRef } from 'preact/hooks';
 import type { HistoryEvent } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useAction, useLive } from '../hooks.js';
@@ -6,30 +6,31 @@ import { History, Problem, useTitle } from '../ui.js';
 
 const PAGE_SIZE = 50;
 
+/** Loading it again brings back as many pages as are open. */
 export function useHistory() {
-  const { data, error } = useLive(() => api.history(), []);
-  const [older, setOlder] = useState<HistoryEvent[]>([]);
-  const [finished, setFinished] = useState(false);
-  const { busy, error: olderError, run } = useAction();
-  const events = [...(data ?? []), ...older];
-  useEffect(() => {
-    setOlder([]);
-    setFinished(false);
-  }, [data]);
-
+  const pages = useRef(1);
+  const { data, error, reload } = useLive(async () => {
+    const events: HistoryEvent[] = [];
+    for (let page = 1; page <= pages.current; page++) {
+      const next = await api.history(events.at(-1)?.id);
+      events.push(...next);
+      if (next.length < PAGE_SIZE) return { events, hasMore: false };
+    }
+    return { events, hasMore: true };
+  }, []);
+  const { busy, run } = useAction();
   const loadOlder = () =>
     run(async () => {
-      const more = await api.history(events.at(-1)?.id);
-      setOlder([...older, ...more]);
-      setFinished(more.length < PAGE_SIZE);
+      pages.current++;
+      await reload();
     });
 
-  const more = data?.length === PAGE_SIZE && !finished && (
+  const more = data?.hasMore && (
     <button type="button" class="wide" disabled={busy} onClick={loadOlder}>
       Show older
     </button>
   );
-  return { events, more, error: error ?? olderError };
+  return { events: data?.events ?? [], more, error };
 }
 
 export function HistoryPage() {

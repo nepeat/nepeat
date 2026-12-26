@@ -4,7 +4,7 @@ import { checkTotal, landedUnitMinor, type Order, type OrderLine } from '../../s
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { formatDate } from '../format.js';
-import { useAction, useLoad } from '../hooks.js';
+import { useAction, useLive } from '../hooks.js';
 import { prepareReceipt } from '../receipt-reader.js';
 import { navigate } from '../router.js';
 import { Arrived, Facts, Notice, Problem, Section, Tag, useTitle } from '../ui.js';
@@ -14,7 +14,7 @@ type Act = (work: () => Promise<unknown>) => Promise<void>;
 
 /** With a thing, asks which line it belongs to. */
 export function OrderPage({ id, link }: { id: number; link: string | null }) {
-  const { data: order, error: loadError, reload } = useLoad(() => api.order(id), [id]);
+  const { data: order, error: loadError, reload } = useLive(() => api.order(id), [id]);
   const { busy, error, run } = useAction();
   const title = order?.seller ?? 'Order';
   useTitle(title);

@@ -1,0 +1,204 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Browser, BrowserContext, Page } from 'playwright-core';
+import { build } from 'vite';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Order, OrderInput } from '../src/shared/orders.js';
+import type { Thing } from '../src/shared/types.js';
+import { launchChromium, serveBrowserApp } from './browser-app.js';
+
+const SIZES = [
+  ['a closed phone', { width: 382, height: 580 }],
+  ['an open phone on its side', { width: 951, height: 585 }],
+  ['a desktop', { width: 1440, height: 900 }],
+] as const;
+const [, PHONE] = SIZES[0];
+
+const directory = mkdtempSync(join(tmpdir(), 'binventory-fresh-'));
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let browser: Browser;
+let context: BrowserContext;
+let page: Page;
+let shelf: Thing;
+let bin: Thing;
+let items: Thing[];
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
+
+beforeAll(async () => {
+  await build({ logLevel: 'error', build: { outDir: directory } });
+  browser = await launchChromium();
+});
+afterAll(async () => {
+  await browser?.close();
+  rmSync(directory, { recursive: true });
+});
+beforeEach(async () => {
+  app = await serveBrowserApp(directory);
+  shelf = await app.running.add({ type: 'location', name: 'Shelf' });
+  bin = await app.running.add({ type: 'bin', name: 'Tote', parent: shelf.code });
+  items = [];
+  for (const name of ['Flour', 'Rice', 'Sugar']) items.push(await app.running.add({ type: 'asset', name, parent: bin.code }));
+});
+afterEach(async () => {
+  await context?.close();
+  await app?.close();
+});
+
+async function open(path: string, viewport: { width: number; height: number } = PHONE) {
+  context = await browser.newContext({ baseURL: app.address, viewport });
+  page = await context.newPage();
+  await page.goto(path);
+  await page.waitForLoadState('networkidle');
+}
+
+/** Counts the bin and leaves out its last thing. */
+async function count(on: Page) {
+  for (const { name } of items.slice(0, 2)) await on.getByRole('checkbox', { name }).check();
+  await on.getByRole('button', { name: 'Compare (2 ticked)' }).click();
+  await on.getByRole('button', { name: 'Save count' }).click();
+  await on.getByText('2 confirmed, 0 moved here, 1 not seen.').waitFor();
+}
+const countElsewhere = () => app.running.count(bin.code, items.slice(0, 2).map(({ code }) => code));
+
+/** What happens when the person looks at another app and comes back. */
+const comeBack = () =>
+  page.evaluate(`for (const state of ['hidden', 'visible']) {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }`);
+const showsCount = async () => {
+  const text = await page.locator('body').innerText();
+  return [text.includes('Counted: 2 confirmed, 0 found, 1 missing'), /never counted/i.test(await page.locator('main').innerText()), text.includes('Unverified')];
+};
+const COUNTED = [true, false, true];
+/** Long enough for the page to load again, if it does. */
+const settled = () => page.waitForTimeout(400);
+
+describe.each(SIZES)('the open page of a bin, on %s', (_, size) => {
+  it('shows a count that was made in another tab, without a touch', async () => {
+    await open(`/${bin.code}`, size);
+    expect(await showsCount()).not.toEqual(COUNTED);
+    const other = await context.newPage();
+    await other.goto(`/count/${bin.code}`);
+    await count(other);
+    await expect.poll(showsCount).toEqual(COUNTED);
+  });
+
+  it('shows a count that was made on another device, as soon as the person comes back', async () => {
+    await open(`/${bin.code}`, size);
+    await countElsewhere();
+    await comeBack();
+    await expect.poll(showsCount).toEqual(COUNTED);
+  });
+
+  it('shows the count after the button at the end of it, and after going back', async () => {
+    await open(`/${bin.code}`, size);
+    await page.locator('main').getByRole('link', { name: 'Count', exact: true }).click();
+    await count(page);
+    await page.getByRole('link', { name: 'Open Tote' }).click();
+    await expect.poll(showsCount).toEqual(COUNTED);
+    await page.goBack();
+    await page.goBack();
+    await expect.poll(showsCount).toEqual(COUNTED);
+  });
+});
+
+describe('coming back to a page', () => {
+  it('shows what was moved, in the lists too', async () => {
+    const garage = await app.running.add({ type: 'location', name: 'Garage' });
+    await open(`/${items[0]!.code}`, SIZES[2][1]);
+    await app.running.move(items[0]!.code, garage.code);
+    await comeBack();
+    await page.locator('main .path').getByText('Garage').waitFor();
+
+    await page.goto('/places');
+    await page.waitForLoadState('networkidle');
+    await app.running.add({ type: 'bin', name: 'New crate', parent: garage.code });
+    await comeBack();
+    await page.locator('.pane-list').getByText('New crate').waitFor();
+  });
+
+  it('notices on a screen that was on all the time, once someone uses it again', async () => {
+    await open(`/${bin.code}`, SIZES[2][1]);
+    await countElsewhere();
+    await page.mouse.move(300, 300);
+    await settled();
+    expect(await showsCount()).not.toEqual(COUNTED);
+    await page.clock.setFixedTime(Date.now() + 60_000);
+    await page.mouse.move(400, 300);
+    await expect.poll(showsCount).toEqual(COUNTED);
+  });
+
+  it('keeps what is on the screen when there is no connection', async () => {
+    await open(`/${bin.code}`);
+    await context.setOffline(true);
+    await comeBack();
+    await settled();
+    expect(await page.getByRole('heading', { name: 'Tote' }).isVisible()).toBe(true);
+    expect(await page.getByRole('alert').count()).toBe(0);
+  });
+
+  it('leaves a half-filled form and a running count alone', async () => {
+    await open(`/${items[0]!.code}/edit`);
+    await page.getByLabel('Name', { exact: true }).fill('Half finished');
+    await app.running.act(items[0]!.code, 'pick', { inUse: true });
+    await comeBack();
+    await settled();
+    expect(await page.getByLabel('Name', { exact: true }).inputValue()).toBe('Half finished');
+
+    await page.goto(`/count/${bin.code}`);
+    await page.getByRole('checkbox', { name: 'Rice' }).check();
+    await page.getByLabel('Code or name of what is here').fill('Su');
+    await app.running.move(items[1]!.code, shelf.code);
+    await comeBack();
+    await settled();
+    expect(await page.getByRole('checkbox', { name: 'Rice' }).isChecked()).toBe(true);
+    expect(await page.getByLabel('Code or name of what is here').inputValue()).toBe('Su');
+  });
+
+  it('counts on with a unit that another device received, and keeps the number that is being typed', async () => {
+    const order = (await app.running
+      .send('POST', '/api/orders', {
+        seller: 'example-surplus',
+        orderNumber: null,
+        purchaseDate: null,
+        paymentDate: null,
+        billingAddress: null,
+        shippingAddress: null,
+        currency: 'EUR',
+        taxMinor: null,
+        shippingMinor: null,
+        totalMinor: null,
+        fees: [],
+        lines: [{ description: 'Example card', quantity: 3, unitMinor: 100, lineMinor: null, productId: null }],
+      } satisfies OrderInput)
+      .then((response) => response.json())) as Order;
+    const line = `/api/orders/${order.id}/lines/${order.lines[0]!.id}/receive`;
+    await open(`/orders/${order.id}/receive/${order.lines[0]!.id}?in=${bin.code}`);
+    await page.getByLabel('Serial number', { exact: true }).fill('SN-2 half');
+    const received = await app.running.send('POST', line, { as: 'asset', name: 'Example card', parent: bin.code, serialNumber: 'SN-1', identifiers: [], product: null });
+    expect(received.ok).toBe(true);
+    await comeBack();
+    await page.getByText('Number 2 of 3').waitFor();
+    expect(await page.getByLabel('Serial number', { exact: true }).inputValue()).toBe('SN-2 half');
+  });
+
+  it('keeps the older history that is open, and the line at the top', async () => {
+    for (let index = 0; index < 60; index++) await app.running.move(items[2]!.code, index % 2 ? bin.code : shelf.code);
+    await open('/history');
+    await page.getByRole('button', { name: 'Show older' }).click();
+    const rows = page.locator('.history li');
+    await expect.poll(() => rows.count()).toBeGreaterThan(55);
+    const before = await rows.count();
+    const row = await rows.nth(52).elementHandle();
+    await page.evaluate(`scrollBy(0, document.querySelectorAll('.history li')[52].getBoundingClientRect().top - 20)`);
+    const { y } = (await row!.boundingBox())!;
+    await app.running.move(items[0]!.code, shelf.code);
+    await comeBack();
+    await expect.poll(() => rows.count()).toBe(before + 1);
+    await settled();
+    expect(Math.abs((await row!.boundingBox())!.y - y)).toBeLessThan(2);
+  });
+});

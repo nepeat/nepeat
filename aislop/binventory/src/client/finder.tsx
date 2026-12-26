@@ -6,7 +6,7 @@ import { offeredTypes, OFFERS, type Offer } from '../shared/tree.js';
 import type { Thing } from '../shared/types.js';
 import { isUnitNumberOf, plainNumber, unitKey } from '../shared/units.js';
 import { api } from './api.js';
-import { useAction, useLoad } from './hooks.js';
+import { useAction, useLive } from './hooks.js';
 import { Icon } from './icons.js';
 import { ScanPanel } from './scanner.js';
 import { cleanCode } from './scanning/codes.js';
@@ -21,7 +21,7 @@ export function useSearch(query: string) {
     return () => clearTimeout(timer);
   }, [query]);
   const wanted = settled.trim();
-  const { data, error } = useLoad(
+  const { data, error } = useLive(
     async () => ({ query: wanted, things: wanted ? await api.search(wanted) : [] }),
     [wanted],
   );
@@ -107,7 +107,7 @@ export function ThingPicker({
   const latest = useRef<Thing[]>([]);
   const wanted = cleanCode(text);
   const { results, error: searchError } = useSearch(wanted);
-  const { data: known, error: placesError } = useLoad(
+  const { data: known, error: placesError } = useLive(
     async () => (places ? (await api.overview()).places : []),
     [places],
   );

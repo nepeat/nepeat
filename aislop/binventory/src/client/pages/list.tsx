@@ -1,6 +1,6 @@
 import type { List } from '../../shared/types.js';
 import { api } from '../api.js';
-import { useLoad } from '../hooks.js';
+import { useLive } from '../hooks.js';
 import { Problem, ThingList, useTitle } from '../ui.js';
 
 export const LIST_TITLES: Record<List, string> = {
@@ -14,7 +14,7 @@ export const LIST_TITLES: Record<List, string> = {
 
 export function ListPage({ list }: { list: List }) {
   useTitle(LIST_TITLES[list]);
-  const { data, error } = useLoad(() => api.list(list), [list]);
+  const { data, error } = useLive(() => api.list(list), [list]);
   return (
     <main>
       <h1>{LIST_TITLES[list]}</h1>

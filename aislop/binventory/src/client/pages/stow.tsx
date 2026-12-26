@@ -3,7 +3,7 @@ import { destinationProblem, holderProblem, sourceProblem } from '../../shared/m
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
-import { useAction, useDraft, useLoad } from '../hooks.js';
+import { useAction, useDraft, useLive } from '../hooks.js';
 import { AddedLabels } from '../printing/jobs.js';
 import { navigate } from '../router.js';
 import { Choice, Field, isPlace, Notice, Problem, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
@@ -52,7 +52,7 @@ type NewType = 'asset' | 'consumable';
 const CODE_NAMES: Record<NewType, string> = { asset: 'serial number', consumable: 'barcode' };
 
 export function StowPage({ code }: { code: string }) {
-  const { data, error: loadError } = useLoad(() => api.detail(code), [code]);
+  const { data, error: loadError } = useLive(() => api.detail(code), [code]);
   const [stowed, setStowed] = useDraft<Thing[]>('stowed', []);
   const [type, setType] = useDraft<NewType>('new items', 'asset');
   const [isAdding, setAdding] = useDraft('adding', false);

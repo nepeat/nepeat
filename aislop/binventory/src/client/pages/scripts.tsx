@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { FIELD_NAMES, type ScriptInput, type Trial } from '../../shared/scripts.js';
 import type { LabelField } from '../../shared/labels.js';
 import { api } from '../api.js';
-import { useAction, useLoad } from '../hooks.js';
+import { useAction, useLive, useLoad } from '../hooks.js';
 import { forgetLabel, proposalFor } from '../label-follow-up.js';
 import { loadPart } from '../parts.js';
 import { navigate } from '../router.js';
@@ -32,7 +32,7 @@ const FIELD_NOTES: Record<LabelField, string> = {
 
 export function ScriptsPage() {
   useTitle('Barcode scripts');
-  const { data: scripts, error } = useLoad(api.scripts, []);
+  const { data: scripts, error } = useLive(api.scripts, []);
   return (
     <main>
       <h1>Barcode scripts</h1>

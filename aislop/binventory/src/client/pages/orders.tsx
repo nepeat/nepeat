@@ -1,13 +1,13 @@
 import { formatMoney } from '../../shared/money.js';
 import { api } from '../api.js';
 import { formatDate } from '../format.js';
-import { useLoad } from '../hooks.js';
+import { useLive } from '../hooks.js';
 import { Arrived, Notice, Problem, useTitle } from '../ui.js';
 
 /** With a thing, chooses the order that it came from. */
 export function OrdersPage({ link }: { link: string | null }) {
   useTitle('Orders');
-  const { data: orders, error } = useLoad(api.orders, []);
+  const { data: orders, error } = useLive(api.orders, []);
   return (
     <main>
       <h1>Orders</h1>
