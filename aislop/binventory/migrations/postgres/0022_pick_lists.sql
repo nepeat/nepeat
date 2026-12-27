@@ -9,7 +9,7 @@ CREATE TABLE pick_lists (
 
 CREATE TABLE pick_entries (
   list_id    BIGINT NOT NULL REFERENCES pick_lists(id),
-  thing_id   TEXT NOT NULL REFERENCES things(id),
+  thing_id   TEXT COLLATE pg_c_utf8 NOT NULL REFERENCES things(id),
   requested  BIGINT NOT NULL CHECK (requested > 0),
   gathered   BIGINT NOT NULL DEFAULT 0 CHECK (gathered BETWEEN 0 AND requested),
   marked_by  BIGINT REFERENCES users(id),
