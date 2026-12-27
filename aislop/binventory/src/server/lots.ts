@@ -7,7 +7,8 @@ import { recordEvent } from './history.js';
 import type { Queries } from './storage.js';
 import { requirePresentItem } from './things.js';
 
-const ACTIVE = "stock_lots IS NOT NULL AND removed_at IS NULL AND state NOT IN ('sold', 'given_away', 'thrown_out')";
+const ACTIVE = `stock_lots IS NOT NULL AND removed_at IS NULL AND state NOT IN ('sold', 'given_away', 'thrown_out')
+  AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = things.id)`;
 const changed = () => fail(409, 'This lot changed. Check the latest count and place before trying again.');
 
 function byDate(a: Lot, b: Lot) {

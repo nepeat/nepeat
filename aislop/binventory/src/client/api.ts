@@ -33,6 +33,7 @@ import type { PrinterInput, PrinterTarget } from '../shared/printers.js';
 import type { ConfirmedInput, Script, ScriptInput, ScriptProposal, Trial, TrialInput } from '../shared/scripts.js';
 import { MAX_CODES, type ConfirmedLabel, type LabelMode, type LabelReading, type PhotoService } from '../shared/label-values.js';
 import type { LabelCode } from '../shared/labels.js';
+import type { LoanReturn, LoanTerms } from '../shared/loans.js';
 import type {
   CountedProduct,
   CountResult,
@@ -171,6 +172,12 @@ export const api = {
     if (activity !== 'all') params.set('activity', activity);
     return get<HistoryEvent[]>(`/api/history${params.size ? `?${params}` : ''}`);
   },
+  loans: () => get<Thing[]>('/api/loans'),
+  borrowers: () => get<string[]>('/api/loans/borrowers'),
+  lend: (id: string, input: LoanTerms & { version: string }, key: string) =>
+    send<{ id: number }>('POST', `/api/loans/${id}`, input, key),
+  returnLoan: (id: string, input: LoanReturn, key: string) => send<void>('POST', `/api/loans/${id}/return`, input, key),
+  undoLoan: (id: string, input: { loan: number }, key: string) => send<void>('POST', `/api/loans/${id}/undo`, input, key),
   disposals: (before?: number) => get<HistoryEvent[]>(`/api/history?disposals=1${before ? `&before=${before}` : ''}`),
   dates: () => get<{ things: Thing[]; racks: RackView[] }>('/api/dates'),
   discard: (input: Disposal, requestId: string) => send<number[]>('POST', '/api/disposals', input, requestId),

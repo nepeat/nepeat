@@ -15,7 +15,7 @@ export const reviewedCount = ({ confirmed, found, missed }: Difference) =>
   );
 
 const isRecordedIn = (thing: Thing, place: string) =>
-  thing.parent === place && thing.sighting !== 'lost' && (thing.state === 'stored' || thing.state === 'for_sale');
+  !thing.loan && thing.parent === place && thing.sighting !== 'lost' && (thing.state === 'stored' || thing.state === 'for_sale');
 
 export const isExpectedIn = (thing: Thing, place: string) =>
   isRecordedIn(thing, place) && thing.portable && thing.type !== 'location';
@@ -36,10 +36,10 @@ export function difference(
   return result;
 }
 
-type Countable = Pick<Thing, 'type' | 'countableCount' | 'lastCountedAt' | 'createdAt'>;
+type Countable = Pick<Thing, 'type' | 'countableCount' | 'lastCountedAt' | 'createdAt' | 'loan'>;
 
 export function countQueue<T extends Countable>(places: readonly T[]): T[] {
   return places
-    .filter((place) => isPlaceType(place.type) && place.countableCount > 0)
+    .filter((place) => !place.loan && isPlaceType(place.type) && place.countableCount > 0)
     .sort((a, b) => (a.lastCountedAt ?? 0) - (b.lastCountedAt ?? 0) || a.createdAt - b.createdAt);
 }

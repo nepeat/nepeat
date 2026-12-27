@@ -1,3 +1,4 @@
+import { loanProblem } from './loans.js';
 import { fullName, nameOfPlace, tagged } from './names.js';
 import type { Reference, Thing } from './types.js';
 import { isBin, isGone, isPlaceType, isShelf, isTier } from './types.js';
@@ -25,6 +26,7 @@ export const confirmedMove = (source: Thing, destination: Thing | null) => ({
 });
 
 export function partProblem(source: Thing): Problem | null {
+  if (source.loan) return loanProblem(source);
   if (source.slot) {
     const bin = source.path.at(-1)!;
     return { text: `${tagged(source)} is a slot in ${tagged(bin)}. Move the bin instead.`, open: bin.code };
@@ -37,7 +39,7 @@ export function partProblem(source: Thing): Problem | null {
 
 export const movedSince = (source: Thing) => `${tagged(source)} has moved since then. Check where it is and try again.`;
 
-export const canMoveTogether = (item: Thing) => (!isPlaceType(item.type) || isBin(item)) && !isGone(item.state) && item.portable;
+export const canMoveTogether = (item: Thing) => !item.loan && (!isPlaceType(item.type) || isBin(item)) && !isGone(item.state) && item.portable;
 
 export function nestedSelection(items: Thing[]) {
   const selected = new Set(items.map(({ id }) => id));
@@ -57,6 +59,7 @@ export function sourceProblem(source: Thing): Problem | null {
 }
 
 export function holderProblem(holder: Thing): Problem | null {
+  if (holder.loan) return loanProblem(holder);
   if (isShelf(holder)) return { text: `Choose a level of ${tagged(holder)}.`, tiers: holder.code };
   if (isPlaceType(holder.type)) return null;
   if (holder.type === 'consumable') return { text: `${tagged(holder)} is a consumable and cannot hold anything.` };
@@ -112,6 +115,7 @@ export function chooseThing(flow: MoveFlow, thing: Thing | null): MoveFlow {
   if (flow.step === 'ready') return flow;
   if (flow.step === 'source') {
     if (thing === null) return flow;
+    if (thing.loan) return { ...flow, problem: loanProblem(thing) };
     if (thing.slot) {
       return { step: 'source', problem: { text: `${tagged(thing)} is a slot. Move the whole bin?`, moveBin: thing.path.at(-1)! } };
     }

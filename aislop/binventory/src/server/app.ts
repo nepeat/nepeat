@@ -45,6 +45,8 @@ import { factoryLogin, loginRevision } from './factory-login.js';
 import { addFile, listFiles, MAX_FILE_BYTES, readFile } from './files.js';
 import { getHint, saveHint, searchHints } from './hints.js';
 import { listHistory } from './history.js';
+import { loanRoutes } from './loan-routes.js';
+import { lendingDetails, loanCount } from './loans.js';
 import { householdRoutes, isAdmin } from './invites.js';
 import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
@@ -247,6 +249,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.route('/api/print', printRoutes(db));
   app.route('/api/orders', orderRoutes({ db, files, host }));
   app.route('/api/picks', pickRoutes(db));
+  app.route('/api/loans', loanRoutes(db));
 
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
 
@@ -275,7 +278,10 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.get('/api/overview', async (c) => {
     const day = localDay(c);
     const dates = await dateCounts(db, day);
-    return c.json<Overview>({ places: await listPlaces(db), lists: await countLists(db, dates.past), dates, ...await returnAttention(db, day) });
+    return c.json<Overview>({
+      places: await listPlaces(db), lists: await countLists(db, dates.past), dates,
+      ...await returnAttention(db, day), loans: await loanCount(db),
+    });
   });
   app.get('/api/search', async (c) =>
     c.json(await search(db, c.req.query('q') ?? '', {
@@ -374,6 +380,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       attributes,
       ...await manualLinks(db, thing),
       ...(isBin(thing) && await splitDetails(db, thing, contents)),
+      ...await lendingDetails(db, thing),
       version: editVersion(thing, contents, attributes, login),
       deleteVersion: await deleteVersion(db, thing, attachments, attributes, login),
       hasFactoryLogin: Boolean(login),
