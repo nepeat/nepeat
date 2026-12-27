@@ -13,13 +13,16 @@ const TELL_EVERY = 1000;
 /** These send something and save nothing that a page shows. The labels to print have their own way to stay current. */
 const SAVES_NOTHING = /^\/api\/(print|labels|receipt-reading|scripts\/(try|offer|write))(\/|$)/;
 
+/** This saves one change after the other, so something can be saved before one that is refused. */
+const SAVES_IN_PARTS = /^\/api\/things\/[^/]+\/stock$/;
+
 export const announceChanges =
   (db: Database): MiddlewareHandler =>
   async (c, next) => {
     await next();
     const isRead = c.req.method === 'GET' || c.req.method === 'HEAD';
     // Before the answer, because a server that stops waits only for open requests.
-    if (!isRead && c.res.ok && !SAVES_NOTHING.test(c.req.path)) await db.announce(c.req.header(PAGE_HEADER) ?? '');
+    if (!isRead && (c.res.ok || SAVES_IN_PARTS.test(c.req.path)) && !SAVES_NOTHING.test(c.req.path)) await db.announce(c.req.header(PAGE_HEADER) ?? '');
   };
 
 export function changeRoutes(db: Database) {

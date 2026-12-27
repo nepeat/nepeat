@@ -777,8 +777,9 @@ The scripts that are switched on run before the built-in rules, in `labelReaders
 
 When Claude had to read a label and a script could do it next time, the page of the
 new thing offers to have Claude write one. Claude gets the barcodes and the
-confirmed values, without the photos. The script opens in the editor and is saved
-only if the person saves it.
+confirmed values, without the photos. A Code 39 barcode with none of these values in it is left out, also
+from the example that is saved with the script, because it can be the password of a login sticker.
+The script opens in the editor and is saved only if the person saves it.
 
 A script is offered only if it returns exactly the confirmed values, does the same
 for a made-up second unit with other numbers, and returns nothing for other kinds of

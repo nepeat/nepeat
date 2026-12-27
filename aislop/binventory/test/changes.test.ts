@@ -74,6 +74,16 @@ describe('an open page', () => {
     expect(desktop.heard).toEqual(['changed']);
   });
 
+  it('hears about the taps that were saved before one that was refused', async () => {
+    const wire = await running.add({ type: 'consumable', name: 'Wire', quantity: 1 });
+    await running.send('PATCH', `/api/things/${wire.id}`, { quantity: Number.MAX_SAFE_INTEGER });
+    const [desktop, phone] = await Promise.all([openPage(), openPage()]);
+    const taps = [-1, 2].map((by) => ({ by, key: randomUUID() }));
+    expect((await phone.send(`/api/things/${wire.id}/stock`, { body: JSON.stringify(taps) })).status).toBe(409);
+    expect((await running.thing(wire.id)).quantity).toBe(Number.MAX_SAFE_INTEGER - 1);
+    await expect.poll(() => desktop.heard).toEqual(['changed']);
+  });
+
   it('hears about many quick saves a few times, and always after the last', async () => {
     const [desktop, phone] = await Promise.all([openPage(), openPage()]);
     for (let index = 0; index < 20; index++) await phone.add(`Crate ${index}`);

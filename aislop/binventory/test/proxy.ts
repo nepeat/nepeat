@@ -22,5 +22,9 @@ export async function startProxy(target: URL) {
       server.close(() => resolve());
       for (const socket of sockets) socket.destroy();
     });
-  return { url: Object.assign(new URL(target), { host: `127.0.0.1:${port}` }).href, up: () => listen(port), down };
+  /** Loses the open connections without a word, as when the machine at the other end goes away. New ones still work. */
+  const silence = () => {
+    for (const socket of sockets) socket.unpipe().pause();
+  };
+  return { url: Object.assign(new URL(target), { host: `127.0.0.1:${port}` }).href, up: () => listen(port), down, silence };
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { readFactoryLabel } from '../shared/label-rules.js';
+import { isCode39, readFactoryLabel } from '../shared/label-rules.js';
 import { isUnitField } from '../shared/label-values.js';
 import type { LabelFinding, LabelReader } from '../shared/labels.js';
 import { FIELD_NAMES, readSample, scriptInput, writeSample, type ScriptCode, type ScriptProposal } from '../shared/scripts.js';
@@ -85,6 +85,13 @@ export function valuesForScript(codes: ScriptCode[], confirmed: ConfirmedValue[]
   return canBeFound && values.some(isOfOneUnit) ? values : [];
 }
 
+/**
+ * What may leave this server. A login sticker has its password in Code 39 and is not always recognized, so such a
+ * barcode is left out unless a confirmed number is in it.
+ */
+const withoutUnexplained = (codes: ScriptCode[], values: ConfirmedValue[]) =>
+  codes.filter((code) => !isCode39(code.format) || values.some(({ field, value }) => field !== 'vendor' && isPrinted([code], value)));
+
 /** Finds a number in a text, also when only one of them has separators. */
 const patternOf = (value: string) =>
   new RegExp([...plainNumber(value)].map((letter) => letter.replace(/[^a-z0-9]/, '\\$&')).join('[\\s:-]*'), 'gi');
@@ -169,11 +176,12 @@ export async function wouldHelp(readers: LabelReader[], codes: ScriptCode[], con
 export async function writeScript(
   ask: Ask,
   runner: ScriptRunner,
-  codes: ScriptCode[],
+  label: ScriptCode[],
   confirmed: ConfirmedValue[],
 ): Promise<ScriptProposal | null> {
-  const values = valuesForScript(codes, confirmed);
+  const values = valuesForScript(label, confirmed);
   if (values.length === 0) return null;
+  const codes = withoutUnexplained(label, values);
   const task = `Barcodes:\n${JSON.stringify(codes, null, 1)}\n\nConfirmed values:\n${JSON.stringify(values, null, 1)}`;
 
   let text = task;
