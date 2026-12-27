@@ -3,7 +3,7 @@ import { readFactoryLabel } from '../shared/label-rules.js';
 import type { LabelReader } from '../shared/labels.js';
 import { MAX_SCRIPTS, readFindings, type Script, type ScriptCode, type scriptInput, type Trial } from '../shared/scripts.js';
 import { fail } from './context.js';
-import type { ScriptRunner } from './script-runner.js';
+import { ScriptQueueFull, type ScriptRunner } from './script-runner.js';
 import type { Database, Queries } from './storage.js';
 
 type ScriptRow = Omit<Script, 'enabled'> & { enabled: number };
@@ -99,6 +99,7 @@ export async function tryScript(runner: ScriptRunner, source: string, codes: Scr
   try {
     return { findings: await runScript(runner, source, codes) };
   } catch (error) {
+    if (error instanceof ScriptQueueFull) throw fail(503, error.message);
     if (error instanceof ScriptError) return { problem: error.problem, ...(error.line && { line: error.line }) };
     return { problem: (error as Error).message };
   }

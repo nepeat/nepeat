@@ -5,7 +5,7 @@ import { fail, readBody, type AppEnv } from './context.js';
 import { labelReaders } from './label-readers.js';
 import { limitCalls } from './limit-calls.js';
 import type { Metrics } from './metrics.js';
-import type { ScriptRunner } from './script-runner.js';
+import { MAX_TRIALS, type ScriptRunner } from './script-runner.js';
 import { wouldHelp, writeScript, type Ask } from './script-writer.js';
 import { createScript, getScript, listScripts, removeScript, tryScript, updateScript } from './scripts.js';
 import type { Database } from './storage.js';
@@ -23,9 +23,18 @@ export function scriptRoutes({ db, runner, claude, metrics }: ScriptOptions): Ho
   const app = new Hono<AppEnv>();
   app.get('/', async (c) => c.json(await listScripts(db)));
   app.post('/', async (c) => c.json(await createScript(db, await readBody(c, scriptInput)), 201));
+  const trials = new Set<number>();
   app.post('/try', async (c) => {
     const { source, sample } = await readBody(c, trialInput);
-    return c.json(await tryScript(runner, source, readSample(sample)));
+    const { userId } = c.get('session');
+    if (trials.has(userId)) throw fail(429, 'You’re already trying a script. Wait for it to finish, then try again.');
+    if (trials.size >= MAX_TRIALS) throw fail(503, 'Other people are trying scripts. Try again in a moment.');
+    trials.add(userId);
+    try {
+      return c.json(await tryScript(runner, source, readSample(sample)));
+    } finally {
+      trials.delete(userId);
+    }
   });
 
   /** Says whether a script would save asking Claude about the next label like this one. */

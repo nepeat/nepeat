@@ -95,6 +95,21 @@ describe('writing a script', () => {
     expect(await found('Previous result').count()).toBe(0);
   });
 
+  it('replaces the previous result when a trial has to wait and lets the person try again', async () => {
+    await button('Try it').click();
+    await found('0012345').waitFor();
+    const error = 'You’re already trying a script. Wait for it to finish, then try again.';
+    await page.route('**/api/scripts/try', (route) => route.fulfill({ status: 429, json: { error } }), { times: 1 });
+    await button('Try it').click();
+    await page.getByRole('alert').getByText(error).waitFor();
+    expect(problems.splice(0)).toEqual([expect.stringContaining('429')]);
+    expect(await found('0012345').count()).toBe(0);
+    await page.locator('textarea.code').fill('SN:0054321');
+    await page.getByRole('alert').waitFor({ state: 'detached' });
+    await button('Try it').click();
+    await found('0054321').waitFor();
+  });
+
   it('underlines a mistake while typing', async () => {
     await write('const a = 1;\nconst b = = 2;');
     await page.getByText('Line 2: Unexpected token').waitFor();
