@@ -81,6 +81,43 @@ it('keeps a corrected spelling of the only thing of its kind', async () => {
   expect((await app.running.thing(book.code)).oneOffKind).toBe('Book');
 });
 
+it('adds a title once when the answer to it was lost', async () => {
+  let isLost = false;
+  await page.route('**/api/things', async (route) => {
+    if (route.request().method() !== 'POST' || isLost) return route.continue();
+    isLost = true;
+    await route.fetch();
+    await route.abort();
+  });
+  await page.goto('/new?as=one-off');
+  await kind().fill('Paper');
+  await name().fill('Field notes');
+  await name().press('Enter');
+  await page.getByText('Try this save again').waitFor();
+  expect(await name().inputValue()).toBe('Field notes');
+  await name().press('Enter');
+  await page.locator('.added-one-off', { hasText: 'Field notes' }).waitFor();
+  await name().fill('Field notes');
+  await name().press('Enter');
+  await expect.poll(() => app.running.search('field notes')).toHaveLength(2);
+});
+
+it('says why nothing can be added yet, also when the details are folded', async () => {
+  await page.goto('/new?as=one-off');
+  await kind().fill('Paper');
+  await name().fill('Field notes');
+  const details = page.locator('.optional-details summary');
+  await details.click();
+  const hint = page.locator('.optional-details .ticks', { hasText: 'Other things can go inside' }).locator('small');
+  expect(await hint.evaluate((text) => text.ownerDocument.defaultView!.getComputedStyle(text).display)).toBe('block');
+  await page.getByRole('button', { name: 'New attribute', exact: true }).click();
+  await details.click();
+  expect(await page.getByRole('button', { name: 'Finish the new attribute first' }).isDisabled()).toBe(true);
+  await details.click();
+  await page.locator('.new-attribute').getByRole('button', { name: 'Cancel' }).click();
+  expect(await page.getByRole('button', { name: 'Add', exact: true }).isEnabled()).toBe(true);
+});
+
 it('edits an untyped asset both ways without asking for or losing its numbers', async () => {
   const asset = await app.running.add({ name: 'Assembly', serialNumber: 'DEMO-22', assetTag: 'LAB-2', identifiers: ['DEMO-ID'] });
   await page.goto(`/${asset.code}/edit`);
