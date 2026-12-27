@@ -21,7 +21,7 @@ for (;;) {
     if (!poll) {
       const api = await connect(appUrl, process.env.BINV_KEY_FILE, async (notice) => {
         void showPairing(appUrl, notice, pairingPrinters(), openPrinter, () => !!poll)
-          .then((shown) => shown || console.error('No USB printer was ready for the pairing label. Look for the code in this log.'))
+          .then((shown) => shown || console.error('No USB printer was ready for the pairing label. The code is in this log once binventory answers.'))
           .catch(() => console.error('The pairing label could not be confirmed. Check the printer.'));
       });
       poll = worker(api, openPrinter, manager);
