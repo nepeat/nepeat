@@ -82,3 +82,51 @@ it('changes only the kind if it no longer fits in the chosen place', async () =>
   expect(await page.getByRole('radio', { name: 'Asset' }).isChecked()).toBe(true);
   expect(await name.inputValue()).toBe('Dock');
 });
+
+it('adds the next unit of a new type in the same place, without copying unit details or a duplicate override', async () => {
+  const box = await app.running.add({ type: 'bin', name: 'Cable kit' });
+  await page.goto(`/new?in=${box.code}`);
+  const serial = page.getByLabel('Serial number', { exact: true });
+  const next = button('Add & next');
+  const name = page.getByLabel('Name', { exact: true });
+  await serial.fill('DEMO-01');
+  expect(await next.count()).toBe(0);
+  await name.fill('Library');
+  await page.getByLabel('Product', { exact: false }).first().fill('Network card');
+  await page.getByLabel(/^Asset tag/).fill('HOME-01');
+  await page.getByLabel(/^Other things can go inside/).check();
+  await next.click();
+  await page.getByRole('status').filter({ hasText: 'DEMO-01' }).waitFor();
+  expect(await serial.evaluate((input) => input.matches(':focus'))).toBe(true);
+  expect(await serial.inputValue()).toBe('');
+  expect(await name.inputValue()).toBe('');
+  expect(await page.getByLabel(/^Asset tag/).inputValue()).toBe('');
+  expect(await page.getByLabel(/^Other things can go inside/).isChecked()).toBe(false);
+  const first = await app.running.newest();
+  expect(await page.getByRole('combobox', { name: 'Type', exact: true }).inputValue()).toBe(String(first.product!.id));
+  await serial.fill('DEMO-01');
+  await next.click();
+  await page.getByRole('dialog', { name: /same number/ }).getByRole('button', { name: 'Cancel' }).click();
+  await serial.fill('DEMO-02');
+  await tab('Find').click();
+  await tab('Add').click();
+  expect(await serial.inputValue()).toBe('DEMO-02');
+  await serial.press('Enter');
+  await page.waitForURL(/\/itm-/);
+  expect(await app.running.newest()).toMatchObject({
+    product: first.product, parent: box.id, serialNumber: 'DEMO-02', assetTag: '', name: 'Network card',
+  });
+  expect((await app.running.detail(box.id)).contents).toHaveLength(2);
+});
+
+it('lets Done close an untouched next-unit form without discarding anything', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Lab kit' });
+  const first = await app.running.add({ product: { name: 'Cable', model: 'M1', vendor: '', partNumbers: [] } });
+  await page.goto(`/${bin.code}`);
+  await button('New item').click();
+  await page.getByRole('combobox', { name: 'Type', exact: true }).selectOption(String(first.product!.id));
+  await button('Add & next').press('Enter');
+  await button('Done').click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  expect((await app.running.detail(bin.id)).contents).toHaveLength(1);
+});

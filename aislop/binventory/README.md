@@ -34,6 +34,10 @@ so that things with the same name can be told apart. A search also shows the oth
 number it found, such as a MAC address. On a wide screen, only the columns with
 numbers in them appear. On a narrow one, the numbers wrap instead of being cut off.
 
+For several assets of the same type, choose or describe the type on **Add** or **New item**.
+**Add & next** saves this one and keeps just the place and type. Scan or type the next
+serial number. Use **Add** for the last one.
+
 ## One-offs
 
 For a manual, a paper or a book, choose **One-off** under **What is it?** Give it a
