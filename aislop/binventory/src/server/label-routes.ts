@@ -16,7 +16,7 @@ import {
 import { REQUIRED_FIELDS, type LabelCode, type LabelField, type SourcedFinding } from '../shared/labels.js';
 import { findByNumbers } from '../shared/products.js';
 import type { CountedProduct, Thing } from '../shared/types.js';
-import { cleanUnitNumber, plainNumber, readPpid, readUbiquiti } from '../shared/units.js';
+import { isSameUnitNumber, plainNumber, readMessage, readPpid, readSerialIn, readUbiquiti, unitKey } from '../shared/units.js';
 import { chooseCatalog, likeOthers } from './catalog.js';
 import { ClaudeError, type Claude, type ClaudeFailure, type ClaudeReading } from './claude.js';
 import { fail, type AppEnv } from './context.js';
@@ -81,19 +81,25 @@ async function readPhotos(form: FormData): Promise<Buffer[]> {
   return photos;
 }
 
+/** They stand for a maker and are the same on all of its devices, with or without the mark in front. */
+const companyPrefixes = (text: string) => (readMessage(text) ?? []).filter((field) => field.startsWith('3V')).flatMap((field) => [field, field.slice(2)]);
+
 /** Compares what Claude read with the barcodes, which are right when the two differ by a lookalike. */
 function checkClaude({ findings }: ClaudeReading, codes: LabelCode[]): SourcedFinding[] {
   const sources = [{ id: 'claude', name: 'Claude' }];
   // Dell devices report the PPID as their serial number, whatever else a label calls "SN".
   const hasPpid = [...findings.map(({ value }) => value), ...codes.map(({ text }) => text)].some(readPpid);
-  const tags = codes.map(({ text }) => readUbiquiti(text)).filter((tag) => tag !== null);
-  const isTagged = (value: string) => tags.some((tag) => tag.serialNumber === plainNumber(cleanUnitNumber(value)).toUpperCase());
-  const isSetupCode = (value: string) => tags.some(({ setupCode }) => setupCode && plainNumber(setupCode) === plainNumber(value));
+  const serials = codes.map(({ text }) => readSerialIn(text)).filter((serial) => serial !== null);
+  const isSerial = (value: string) => serials.some((serial) => plainNumber(serial) === unitKey(value));
+  /** Setup codes, company prefixes, and a serial number in another form say nothing about the unit that is not known yet. */
+  const isNothing = (value: string) =>
+    codes.some(({ text }) => [readUbiquiti(text)?.setupCode, ...companyPrefixes(text)].some((each) => each && plainNumber(each) === plainNumber(value))) ||
+    (!isSerial(value) && serials.some((serial) => isSameUnitNumber(value, serial)));
   const fieldOf = (field: LabelField, value: string): LabelField => {
-    if (readPpid(value) || isTagged(value)) return 'serialNumber';
+    if (readPpid(value) || isSerial(value)) return 'serialNumber';
     return field === 'serialNumber' && hasPpid ? 'identifier' : field;
   };
-  const usable = findings.filter(({ value }) => !isBoardCode(value) && !isSetupCode(value));
+  const usable = findings.filter(({ value }) => !isBoardCode(value) && !isNothing(value));
   return usable.map(({ field: read, value, note }) => {
     const field = fieldOf(read, value);
     if (!isNumberField(field)) return { field, value, codes: [], sources, ...(note && { note }) };

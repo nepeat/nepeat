@@ -1,4 +1,6 @@
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/g;
+/** All but the separators, without which the values in a message run into each other. */
+const NOT_SEPARATORS = /[\u0000-\u001c\u001f\u007f]/g;
 const AIM_PREFIX = /^\][A-Za-z][0-9A-Za-z]/;
 
 /** UPC-A, UPC-E and EAN-13 are one numbering system. Other codes keep every digit. */
@@ -40,7 +42,7 @@ function expandUpcE(short: string): string | null {
  * characters, and 12 digits for every product number that fits in 12.
  */
 export function cleanCode(raw: string, family: Family = 'unknown'): string {
-  const text = raw.replace(CONTROL_CHARACTERS, '').trim();
+  const text = raw.replace(raw.startsWith('[)>') ? NOT_SEPARATORS : CONTROL_CHARACTERS, '').trim();
   if (family === 'other') return text;
   if (family === 'retail' && /^[01]\d{7}$/.test(text)) return expandUpcE(text) ?? text;
   return /^0\d{12}$/.test(text) && hasCheckDigit(text) ? text.slice(1) : text;

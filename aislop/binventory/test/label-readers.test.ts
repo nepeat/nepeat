@@ -72,6 +72,86 @@ it('does not take other numbers for a tag of Ubiquiti', async () => {
   expect(others.map(cleanUnitNumber)).toEqual(others);
 });
 
+it('reads the service tag of a Dell server from an address at Dell', async () => {
+  const addresses = [
+    'https://qrl.dell.com/7BC1D23',
+    'HTTPS://QRL.DELL.COM/7bc1d23/',
+    'https://www.dell.com/support/home/en-us/product-support/servicetag/7BC1D23/overview',
+    'http://www.dell.com/support/product-details/en-us/servicetag/7BC1D23?lwp=rt',
+  ];
+  for (const address of addresses) {
+    expect([address, await values(address)]).toEqual([address, [['serialNumber', '7BC1D23'], ['vendor', 'Dell']]]);
+  }
+  const found = await rules('https://qrl.dell.com/7BC1D23', '7BC1D23');
+  expect(found.map(({ field, note }) => [field, note])).toEqual([
+    ['serialNumber', 'Service tag, from the address'],
+    ['vendor', 'The address is at Dell'],
+  ]);
+});
+
+it('reads the message on a Lenovo server, with spaces or separators between its values', async () => {
+  const fields = ['31P1234AC1', 'SJ0AB12C', '3V0889488', '1P1234XYZ'];
+  const server = [
+    ['partNumber', '1234AC1'],
+    ['model', '1234AC1'],
+    ['serialNumber', 'J0AB12C'],
+    ['partNumber', '1234XYZ'],
+  ];
+  for (const message of [`[)> 06 ${fields.join(' ')}`, `[)>06 ${fields.join(' ')}`, `[)>\u001e06\u001d${fields.join('\u001d')}\u001e\u0004`]) {
+    expect([message, await values(message)]).toEqual([message, [...server, ['vendor', 'Lenovo']]]);
+    expect(cleanUnitNumber(message)).toBe('J0AB12C');
+  }
+  // The prefix of IBM is on servers of Lenovo too. Without a known one, nothing says what 31P stands for.
+  expect(await values('[)> 06 31P1234AC1 SJ0AB12C 3V0000435 1P1234XYZ')).toEqual(server);
+  expect(await values('[)> 06 31P1234AC1 SJ0AB12C 3V0123456')).toEqual([['partNumber', '1234AC1'], ['serialNumber', 'J0AB12C']]);
+});
+
+it('reads the barcodes of IBM and Lenovo that have two numbers in one', async () => {
+  expect(await values('1S1234AC1J0AB12C')).toEqual([
+    ['serialNumber', 'J0AB12C'],
+    ['partNumber', '1234AC1'],
+    ['model', '1234AC1'],
+  ]);
+  expect(await values('1S12AB345678PB123456')).toEqual([
+    ['serialNumber', 'PB123456'],
+    ['partNumber', '12AB345678'],
+    ['model', '12AB345678'],
+    ['vendor', 'Lenovo'],
+  ]);
+  expect(await values('11S01AB234YL1009234123')).toEqual([
+    ['serialNumber', 'YL1009234123'],
+    ['partNumber', '01AB234'],
+  ]);
+  expect(await values('SPB123456', '1S12AB345678PB123456', '31P12AB345678')).toEqual([
+    ['serialNumber', 'PB123456'],
+    ['partNumber', '12AB345678'],
+    ['model', '12AB345678'],
+    ['vendor', 'Lenovo'],
+  ]);
+});
+
+it('does not take other codes for the tag of a server', async () => {
+  const others = [
+    'https://qrl.dell.com/Product',
+    'https://qrl.dell.com/Product/View/126',
+    'https://qrl.dell.com/7BC1D234',
+    'https://www.dell.com/QR/Server/PER620',
+    'https://qrl.dell.com.example.com/7BC1D23',
+    'https://notdell.com/support/servicetag/7BC1D23',
+    'https://example.com/?from=https://qrl.dell.com/7BC1D23',
+    '1S1234AC1J0AB12',
+    '1S1234AC1J0AB12CD',
+    '1SAB34AC1J0AB12C',
+    'S1S1234AC1J0AB12C',
+    '11S01AB234AL1009234123',
+    '11S01AB234YL100923412',
+    '[)> 06 SJ0AB12C SJ0AB12D',
+    '[)> 05 SJ0AB12C',
+  ];
+  expect(others.map(cleanUnitNumber)).toEqual(others);
+  expect(await values(...others.slice(0, -2))).toEqual([]);
+});
+
 it('recognises a MAC address, and does not mistake a retail number for one', async () => {
   expect(await values('02AB00CD00EF', '036000291452')).toEqual([['identifier', '02AB00CD00EF']]);
 });

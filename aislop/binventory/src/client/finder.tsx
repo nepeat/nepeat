@@ -4,7 +4,7 @@ import { tagged } from '../shared/names.js';
 import { namedInFull, SEARCH_LIMIT, settle } from '../shared/match.js';
 import { holderProblem, type Problem as Refusal } from '../shared/move.js';
 import { isTier, type Thing } from '../shared/types.js';
-import { isUnitNumberOf, plainNumber, unitKey } from '../shared/units.js';
+import { isSameUnitNumber, isUnitNumberOf, plainNumber } from '../shared/units.js';
 import { api } from './api.js';
 import { useAction, useLive } from './hooks.js';
 import { Icon } from './icons.js';
@@ -61,7 +61,7 @@ function describeIdentifier(thing: Thing, text: string): string | undefined {
     ['Barcode', thing.barcode],
     ['Old code', thing.oldCode ?? ''],
   ] as const;
-  const same = isUnitNumberOf(text, thing) && identifiers.find(([, value]) => unitKey(value) === unitKey(text));
+  const same = isUnitNumberOf(text, thing) && identifiers.find(([, value]) => isSameUnitNumber(text, value));
   return (same || identifiers.find(([, value]) => `${value} ${plainNumber(value)}`.toLowerCase().includes(wanted)))?.join(' ');
 }
 

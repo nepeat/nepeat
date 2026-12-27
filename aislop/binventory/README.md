@@ -489,6 +489,24 @@ as a number. In a photo, a MAC address alone is also the serial number when it i
 one of Ubiquiti's blocks. The blocks are listed in `units.ts` and come from
 [IEEE](https://standards-oui.ieee.org/oui/oui.txt), so a new one has to be added there.
 
+A tag on a server stands for its serial number in the same way. The functions are in
+`units.ts` too:
+
+| Maker | Text | What it gives |
+| --- | --- | --- |
+| Dell | `https://qrl.dell.com/7BC1D23`, or another address at `dell.com` with `/servicetag/` and seven characters. The app never opens it. | Service tag, vendor |
+| Lenovo and IBM, machine | `1S1234AC1J0AB12C` (7 and 7 characters) or `1S12AB345678PB123456` (10 and 8) | Serial number, type and model; the vendor Lenovo for the longer one |
+| Lenovo and IBM, part | `11S01AB234YL1009234123` (7 and 12 characters) | Serial number, part number |
+| Any, as in ISO/IEC 15434 | `[)> 06 31P1234AC1 SJ0AB12C 3V0889488 1P1234XYZ`, with separators or with spaces | Serial number (`S`) and part numbers (`P`, `1P`, `31P`) |
+
+In such a message, `3V` is the company prefix of the maker and never a number of the
+unit. It names Lenovo when it is `0889488`. `000435` belongs to IBM but is also on
+servers that Lenovo sold, so then the vendor stays open. With either one, `31P` is the
+model as well.
+
+A Dell express service code finds the server too, because it is the service tag as a
+number. It is only looked up: a number of 10 or 11 digits is stored as it is.
+
 Without a way to sign in to Claude, only the barcodes are read. The startup log
 says which way is used, or what is missing.
 
