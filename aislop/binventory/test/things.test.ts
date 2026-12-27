@@ -271,6 +271,19 @@ describe('consumables', () => {
     ]);
   });
 
+  it('gives every change of stock a later time, so that a list knows which answer is newer', async () => {
+    const { code, lastSeenAt } = await app.add({ type: 'consumable', name: 'Batteries', quantity: 8 });
+    vi.spyOn(Date, 'now').mockReturnValue(lastSeenAt);
+    try {
+      const taken = await app.act(code, 'pick', { take: 1 });
+      const added = await app.act(code, 'restock', { add: 1 });
+      expect(taken.lastSeenAt).toBeGreaterThan(lastSeenAt);
+      expect(added.lastSeenAt).toBeGreaterThan(taken.lastSeenAt);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it('can switch between a quantity and a level', async () => {
     const { code } = await app.add({ type: 'consumable', name: 'Duct tape' });
     await app.send('PATCH', `/api/things/${code}`, { quantity: 4 });
