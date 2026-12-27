@@ -1,4 +1,4 @@
-import '@fontsource/barlow-semi-condensed/latin-500.css';
+import '@fontsource/barlow-semi-condensed/latin-400.css';
 import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import './styles.css';
@@ -6,6 +6,7 @@ import { render } from 'preact';
 import { isListOnly, markedAt, viewOf } from '../shared/addresses.js';
 import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
+import { joinCopiedTags } from './copied.js';
 import { MovedNotice } from './moved.js';
 import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
@@ -122,4 +123,5 @@ function App() {
 
 resumePrinting();
 watchReturns();
+joinCopiedTags();
 render(<App />, document.getElementById('app')!);

@@ -4,6 +4,7 @@
   --surface: light-dark(#ffffff, #1b2123);
   --ink: light-dark(#14181a, #edf1f1);
   --quiet: light-dark(#536064, #a0adb0);
+  --faint: light-dark(#586569, #8b989b);
   --line: light-dark(#cdd4d5, #333c3f);
   --fill: light-dark(#dde2e2, #283033);
   --label: #ffd21f;
@@ -104,7 +105,8 @@ dl {
   outline-offset: 2px;
 }
 
-.unseen {
+.unseen,
+.pane-tree .name-tag {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -320,35 +322,57 @@ button:disabled {
   background: #ffffff;
 }
 
-/* The start of the ID behind a name. It fades whatever color the name has, and where that is faded already, it is only smaller. */
+/* The start of the ID behind a name, set apart by a hair of space that is not copied. It looks the same behind every name. */
 .name-tag {
-  color: color-mix(in srgb, currentColor 70%, transparent);
-  font-size: 0.75em;
-  font-weight: 500;
+  margin-left: 0.15em;
+  color: var(--faint);
+  font-size: max(0.7em, 0.65rem);
+  font-weight: 400;
   white-space: nowrap;
 }
 
-:is(small, .path, .row-path, .danger) .name-tag {
+/* On a color of its own, it fades the color of the name instead. On red, that would be too hard to read. */
+:is(.primary, .box, .branch[data-drop='here']) .name-tag {
+  color: color-mix(in srgb, currentColor 70%, transparent);
+}
+
+.danger .name-tag {
   color: inherit;
 }
 
-/*
- * A line that gets cut off sets --one-line to flex. The tag then goes first and as a whole, because it moves to a second
- * line that nobody sees. Anywhere else, name and tag run on as text does.
- */
+/* The tree beside a page is narrow, so it shows names only. Their tags are heard, and stand in the title of each. */
+.pane-tree .named {
+  position: relative;
+}
+
+/* The line under a link is for the name only. The link hides its own, and the words draw it if there is one. */
+a:has(.name-tag) {
+  text-decoration-color: transparent !important;
+}
+
+a > .named,
+a > .named > .words {
+  text-decoration: inherit;
+}
+
+a > .named > .words {
+  text-decoration-color: currentcolor;
+}
+
+/* A line that gets cut off sets --one-line to flex. Then the words are cut and the tag stays, so every line has one. */
 .named-last {
   display: var(--one-line, inline);
-  flex-wrap: wrap;
   align-items: baseline;
   min-width: 0;
-  height: 1lh;
-  overflow: hidden;
 }
 
 .named-last > .words {
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.named-last > .name-tag {
+  flex: none;
 }
 
 .elevation {

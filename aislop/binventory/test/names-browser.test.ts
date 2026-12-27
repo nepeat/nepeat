@@ -409,3 +409,51 @@ it.each([390, 1400])('says a name and its tag once to those who listen, at %i px
     expect(heard.filter((text) => /(#[a-z\d]{6}).*\1/s.test(text) || text.includes('\u2060'))).toEqual([]);
   }
 });
+
+it.each([390, 1400])('shows the tag of every name in a list, and draws no line under it, at %i px', async (width) => {
+  const { running } = app;
+  const attic = await running.add({ type: 'location', name: 'Attic' });
+  const long = await running.add({ type: 'bin', name: `Christmas lights ${'and more lights '.repeat(9)}`.trim(), parent: attic.id });
+  await open('/', width);
+  const cutOff = (list: string) =>
+    page.locator(`${list} .name-tag`).evaluateAll((tags) =>
+      tags.filter((tag) => {
+        const { left, right, bottom } = tag.getBoundingClientRect();
+        const line = tag.closest('li')!.getBoundingClientRect();
+        return left < line.left || right > line.right || bottom > line.bottom;
+      }).map((tag) => tag.textContent),
+    );
+  for (const [path, list] of [['/history', '.history'], [`/${attic.code}`, '.rows'], ['/?q=i', '.rows']] as const) {
+    await page.goto(path);
+    await page.locator(list).getByText(tagOf(long)).first().waitFor();
+    expect([path, await cutOff(list)]).toEqual([path, []]);
+  }
+
+  await page.goto('/history');
+  await page.locator('.history a').first().hover();
+  const drawn = (part: string) =>
+    page.evaluate<string[]>(`(({ textDecorationLine, textDecorationColor }) => [textDecorationLine, textDecorationColor])(getComputedStyle(document.querySelector('.history a:has(.name-tag)${part}')))`);
+  expect(await drawn('')).toEqual(['underline', 'rgba(0, 0, 0, 0)']);
+  expect(await drawn(' .words')).toEqual(['underline', 'rgb(20, 24, 26)']);
+  expect((await drawn(' .name-tag'))[0]).toBe('none');
+});
+
+it.each([390, 1400])('copies a name with its tag as it reads, at %i px', async (width) => {
+  await open('/history', width);
+  await page.locator('.history a').getByText(tagOf(shelf)).waitFor();
+  await page.evaluate("getSelection().selectAllChildren(document.querySelector('.history a'))");
+  await page.keyboard.press('ControlOrMeta+c');
+  await page.goto('/');
+  const search = page.getByRole('searchbox').first();
+  await search.focus();
+  await page.keyboard.press('ControlOrMeta+v');
+  expect(await search.inputValue()).toBe(shown(shelf));
+});
+
+it('keeps the tags out of the tree beside a page, but says them', async () => {
+  const attic = await app.running.add({ type: 'location', name: 'Attic' });
+  await open(`/${attic.code}`, 1400);
+  const place = page.locator('.pane-tree').getByRole('link', { name: tagOf(attic) });
+  await place.waitFor();
+  expect((await place.locator('.name-tag').boundingBox())!.width).toBeLessThanOrEqual(1);
+});

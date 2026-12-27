@@ -37,7 +37,8 @@ refers to a thing.
 People see its first six characters, and no two things share those, also not after one was deleted:
 
 - **As a tag** behind every name, small and faded: `Sleepy Walrus#k7f3qx`. It is not a part of the name.
-  `Name` and `Names` in `src/client/ui.tsx` draw it everywhere. Where a line has no room, the tag goes before the name does.
+  `Name` and `Names` in `src/client/ui.tsx` draw it everywhere. Where a line has no room, the name is cut and the tag stays.
+  Only the tree beside a page shows names without tags, because it is narrow.
 - **As a code** on labels, in addresses, on the page of a thing and while counting: `loc-k7f3qx` for a location, a
   shelf or a level, `bin-k7f3qx` for a bin, `itm-k7f3qx` for an asset or a consumable. The prefix is only for people.
   It is made from the kind and not stored, so it changes when the kind does.
@@ -149,7 +150,7 @@ filled in on the next visit, until the page is loaded again. The app's own **Rel
 button keeps what is typed in it, but not its photos.
 
 Lists and the tree of places always stand in one column, so that they read from top to
-bottom. Where a line has no room for a whole name, first its tag is left out and then its end is cut off.
+bottom. Where a line has no room for a whole name, its end is cut off and its tag stays.
 
 A tap or click outside closes every dialog, question and menu, like its own Close or Cancel: it
 asks before typed text or a photo is lost, means no to a question, and waits while something is
