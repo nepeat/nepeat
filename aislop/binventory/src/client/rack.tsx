@@ -3,7 +3,7 @@ import { isPlaceType, isShelf, isTier, type Look, type OnLevel, type PathNode, t
 import { isSame } from '../shared/codes.js';
 import { fullName, plainText, tagged } from '../shared/names.js';
 import { describeCount } from './format.js';
-import { Icon, iconOf } from './icons.js';
+import { Icon } from './icons.js';
 import { SplitSketch } from './slots.js';
 import { Name, Names, Section } from './ui.js';
 import './rack.css';
@@ -172,10 +172,17 @@ function Things({ level, layout: { columns, more, shelf }, size, marked, opening
         return (
           <Item key={first!.id} class="rack-column">
             {column.map((thing) => (
-              <Box key={thing.id} class={boxClass(thing, marked)} {...opened(thing)}>
+              <Box
+                key={thing.id}
+                class={boxClass(thing, marked)}
+                data-bin-color={thing.binColor}
+                aria-current={isSame(thing.id, marked) ? 'location' : undefined}
+                {...opened(thing)}
+              >
                 {size.isNamed && (
-                  <span class="box-name" title={plainText(tagged(thing))}>
+                  <span class="box-name" title={[plainText(tagged(thing)), thing.binColor].filter(Boolean).join(', ')}>
                     <Name of={thing} />
+                    {thing.binColor && <span class="unseen">, {thing.binColor} bin</span>}
                   </span>
                 )}
                 {thing.split && (
@@ -187,6 +194,11 @@ function Things({ level, layout: { columns, more, shelf }, size, marked, opening
                       </span>
                     )}
                   </>
+                )}
+                {isSame(thing.id, marked) && (
+                  <svg class="box-pointer" aria-hidden="true" viewBox="0 0 20 16">
+                    <path d="M1 1h18L10 15z" stroke="#111516" stroke-width="2" stroke-linejoin="round" />
+                  </svg>
                 )}
               </Box>
             ))}
@@ -343,6 +355,7 @@ export function Reach({ thing, rack }: { thing: Thing; rack: RackView }) {
         <small>
           <Name of={shelves.at(-1)!} />
         </small>
+        {box.binColor && <small>{box.binColor} bin</small>}
         {shelves.length > 1 && (
           <small>
             <Names text={`on ${fullName({ ...around[floor + 1]!, path: [rack.shelf] })}`} />

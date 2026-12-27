@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { isSame } from '../shared/codes.js';
 import { plainText, tagged } from '../shared/names.js';
 import { slotsOf, type Split } from '../shared/slots.js';
-import type { Thing } from '../shared/types.js';
+import type { BinColor, Thing } from '../shared/types.js';
 import { describeCount } from './format.js';
 import { Choice, Name, ThingList, type DenseRows } from './ui.js';
 import './slots.css';
@@ -29,6 +29,7 @@ const DIVIDERS = [1, 2, 3, 4, 5, 6];
 
 interface SplitPickerProps {
   value: Split | null;
+  color?: BinColor | null | undefined;
   onChange: (next: Split | null) => void;
 }
 
@@ -83,9 +84,9 @@ function SlotSizes({ value, onChange }: { value: Split; onChange: (next: Split) 
   );
 }
 
-export function SplitPicker({ value, onChange }: SplitPickerProps) {
+export function SplitPicker({ value, color, onChange }: SplitPickerProps) {
   return (
-    <div class="split-picker">
+    <div class="split-picker" data-bin-color={color}>
       <Choice
         label="How is it split?"
         value={value?.axis ?? 'none'}
@@ -115,6 +116,7 @@ export function BinDrawing({ bin, contents, inside, marked, dense }: BinDrawingP
     <>
       <div
         class={`bin-plan bin-${bin.split.axis} ${bin.portable ? 'bin-tote' : ''}`}
+        data-bin-color={bin.binColor}
         style={deep ? { gridTemplateRows: tracks } : { gridTemplateColumns: tracks }}
         role="group"
         aria-label={`${bin.name} from above, front at the bottom`}
@@ -140,7 +142,7 @@ export function BinDrawing({ bin, contents, inside, marked, dense }: BinDrawingP
                 <Name of={slot} />
               </b>
               {first ? (
-                <span class="slot-stock">
+                <span class="slot-stock" data-bin-color={first.binColor}>
                   <Name of={first} />
                   {things.length > 1 && <b>+{things.length - 1}</b>}
                 </span>

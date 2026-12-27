@@ -1,4 +1,6 @@
-import { isShelf, isTier, type Thing } from '../shared/types.js';
+import { isShelf, isTier, type BinColor, type Thing } from '../shared/types.js';
+import { describeType } from './format.js';
+import './bin-colors.css';
 
 const PATHS = {
   find: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5 21 21',
@@ -36,12 +38,17 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-export const iconOf = (thing: Pick<Thing, 'type' | 'tier' | 'oneOffKind'>): IconName =>
-  thing.oneOffKind ? 'oneOff' : isShelf(thing) ? 'shelf' : isTier(thing) ? 'level' : thing.type;
+type ForIcon = Pick<Thing, 'type' | 'tier' | 'portable' | 'oneOffKind' | 'slot' | 'binColor'>;
 
-export const Icon = ({ name, label }: { name: IconName; label?: string }) => (
-  <svg class="icon" viewBox="0 0 24 24" role={label ? 'img' : undefined} aria-hidden={label ? undefined : 'true'}>
+export function ThingIcon({ thing, decorative }: { thing: ForIcon; decorative?: boolean }) {
+  const name = thing.oneOffKind ? 'oneOff' : isShelf(thing) ? 'shelf' : isTier(thing) ? 'level' : thing.type;
+  return <Icon name={name} binColor={thing.binColor} label={decorative ? undefined : describeType(thing)} />;
+}
+
+export const Icon = ({ name, label, binColor }: { name: IconName; label?: string | undefined; binColor?: BinColor | undefined }) => (
+  <svg class="icon" viewBox="0 0 24 24" data-bin-color={binColor} role={label ? 'img' : undefined} aria-hidden={label ? undefined : 'true'}>
     {label && <title>{label}</title>}
     <path d={PATHS[name]} />
+    {binColor === 'clear' && <path d="m7 18 7-7m-2 7 5-5" stroke="#708e9d" stroke-width="1.5" />}
   </svg>
 );

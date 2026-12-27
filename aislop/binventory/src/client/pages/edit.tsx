@@ -9,8 +9,9 @@ import type { Split } from '../../shared/slots.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
 import { isFactoryField } from '../../shared/labels.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../../shared/names.js';
-import type { Level, Look, Product, Thing } from '../../shared/types.js';
-import { isPart, isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
+import type { BinColor, Level, Look, Product, Thing } from '../../shared/types.js';
+import { BIN_COLORS, isBin, isPart, isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
+import { Icon } from '../icons.js';
 import { SplitPicker } from '../slots.js';
 import { api } from '../api.js';
 import { hasAttributeDraft, useAttributes } from '../attributes.js';
@@ -68,6 +69,7 @@ export interface Draft {
   look: Look;
   /** How many levels a shelf has. */
   tiers: number;
+  binColor: BinColor | null;
   split: Split | null;
   /** How many shelves like this one are added at once. */
   shelves: number;
@@ -99,6 +101,7 @@ const EMPTY: Omit<Draft, 'offer'> = {
   level: 'plenty',
   look: 'steel',
   tiers: 4,
+  binColor: null,
   split: null,
   shelves: 1,
 };
@@ -208,7 +211,11 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
   };
   if (draft.offer === 'shelf') return { ...shared, portable, look: draft.look, tiers: draft.tiers, shelves: draft.shelves };
   if (type === 'location' || type === 'bin') {
-    return { ...shared, elevation: draft.elevation, portable, ...(!saved && type === 'bin' && draft.split && { split: draft.split }) };
+    return {
+      ...shared, elevation: draft.elevation, portable,
+      ...(type === 'bin' && (!saved || isBin(saved)) && draft.binColor !== (saved?.binColor ?? null) && { binColor: draft.binColor }),
+      ...(!saved && type === 'bin' && draft.split && { split: draft.split }),
+    };
   }
   if (type === 'consumable') {
     return { ...shared, barcode: draft.barcode, quantity, level: quantity === null ? draft.level : null };
@@ -370,6 +377,26 @@ function KindField({ value, saved, onChange }: { value: string; saved: string | 
   );
 }
 
+function BinColors({ value, onChange }: { value: BinColor | null; onChange: (color: BinColor | null) => void }) {
+  const group = useId();
+  return (
+    <fieldset class="bin-colors">
+      <legend>Bin color</legend>
+      <div>
+        {[null, ...BIN_COLORS].map((color) => (
+          <label key={color ?? 'none'}>
+            <input class="unseen" type="radio" name={group} checked={color === value} onChange={() => onChange(color)} />
+            <span data-bin-color={color}>
+              {color === value && <Icon name="check" />}
+              {color ? color[0]!.toUpperCase() + color.slice(1) : 'None'}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial, (kept) => readDraft(initial, kept));
   if (isNew && !offers.includes(draft.offer)) setDraft({ ...draft, offer: initial.offer });
@@ -410,7 +437,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
     draft.offer === 'bin' && Boolean(draft.split),
   );
 
-  const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings' | 'serialUnknown' | 'isNameTyped' | 'tiers' | 'shelves' | 'split'>, attributes: Record<string, unknown> = {}) => (
+  const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings' | 'serialUnknown' | 'isNameTyped' | 'tiers' | 'shelves' | 'split' | 'binColor'>, attributes: Record<string, unknown> = {}) => (
     <input
       type="text"
       autocomplete="off"
@@ -481,12 +508,15 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       )}
 
       {isRack && <ShelfFields draft={draft} names={names} isNew={isNew} portable={portable} onChange={(change) => setDraft({ ...draft, ...change })} />}
+      {!isNew && mobility}
+      {draft.offer === 'bin' && !fixed && (
+        <BinColors value={draft.binColor} onChange={(binColor) => setDraft({ ...draft, binColor })} />
+      )}
       {isNew && draft.offer === 'bin' && (draft.split ? (
-        <SplitPicker value={draft.split} onChange={(split) => setDraft({ ...draft, split })} />
+        <SplitPicker value={draft.split} color={draft.binColor} onChange={(split) => setDraft({ ...draft, split })} />
       ) : (
         <button type="button" class="wide" onClick={() => setDraft({ ...draft, split: { axis: 'across', cuts: [3] } })}>Split bin</button>
       ))}
-      {!isNew && mobility}
       {type === 'consumable' && (
         <>
           <Field label="Quantity" hint="Leave empty to track plenty, low or out instead.">
@@ -835,6 +865,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
     level: thing.level ?? 'plenty',
     look: thing.look ?? 'steel',
     tiers: Math.max(1, contents.filter(isTier).length),
+    binColor: thing.binColor ?? null,
     split: null,
     shelves: 1,
   };

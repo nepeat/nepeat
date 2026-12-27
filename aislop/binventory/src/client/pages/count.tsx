@@ -7,9 +7,9 @@ import type { CountResult, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ask, DOUBLE_TAP } from '../dialog.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
-import { ago, describeType } from '../format.js';
+import { ago } from '../format.js';
 import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks.js';
-import { Icon, iconOf } from '../icons.js';
+import { Icon, ThingIcon } from '../icons.js';
 import { navigate } from '../router.js';
 import { Badges, Name, Names, Notice, Numbers, Path, PendingPage, Problem, Section, SlotLinks, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 import { scrollerOf } from '../wide/kept-place.js';
@@ -48,7 +48,7 @@ export function CountQueuePage() {
             {rest.map((place) => (
               <li key={place.id}>
                 <a class="row" href={`/count/${place.code}`}>
-                  <Icon name={iconOf(place)} label={describeType(place)} />
+                  <ThingIcon thing={place} />
                   <span class="row-main">
                     <span class="row-title">
                       <Name of={place} />
@@ -257,7 +257,7 @@ export function CountPage({ code }: { code: string }) {
                 <input type="checkbox" checked={seen.has(thing.id)} onChange={(event) => toggle(thing, event.currentTarget.checked)} />
                 <span class="row-main">
                   <span class="row-title">
-                    <Icon name={iconOf(thing)} label={describeType(thing)} />
+                    <ThingIcon thing={thing} />
                     {thing.name}
                   </span>
                   {thing.parent !== place.id && <Whereabouts thing={thing} />}

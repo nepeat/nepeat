@@ -88,12 +88,12 @@ export function numbersForSearch(query: string) {
 
 const TYPE_NAMES = { location: 'Location', bin: 'Bin', asset: 'Asset', consumable: 'Consumable' } as const;
 
-export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'slot'>): string {
+export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'slot' | 'binColor'>): string {
   if (thing.oneOffKind) return thing.oneOffKind;
-  if (thing.slot) return `Slot of a bin · ${thing.slot}`;
+  if (thing.slot) return `Slot of a bin · ${thing.slot}` + (thing.binColor ? ` · ${thing.binColor}` : '');
   if (isTier(thing)) return 'Level of a shelf';
   const name = isShelf(thing) ? 'Shelf' : TYPE_NAMES[thing.type];
-  return isPlaceType(thing.type) ? `${name}, ${thing.portable ? 'portable' : 'stationary'}` : name;
+  return isPlaceType(thing.type) ? [name, thing.portable ? 'portable' : 'stationary', thing.binColor].filter(Boolean).join(', ') : name;
 }
 
 export const describeThing = (thing: Thing) =>
@@ -128,8 +128,13 @@ export const describeContents = (count: number) => describeCount(count) + (count
 export function describeEvent({ type, from, to, detail }: HistoryEvent): string {
   const place = to && tagged(to);
   switch (type) {
-    case 'added':
-      return to ? `Added to ${place}` : 'Added';
+    case 'added': {
+      const added = detail.binColor ? `Added ${detail.binColor} bin` : 'Added';
+      return to ? `${added} to ${place}` : added;
+    }
+    case 'bin_color':
+      if (!detail.binColor) return `Cleared bin color (was ${detail.previousBinColor})`;
+      return detail.previousBinColor ? `Changed bin color from ${detail.previousBinColor} to ${detail.binColor}` : `Set bin color to ${detail.binColor}`;
     case 'attribute': {
       const { name, type, value } = detail.attribute!;
       if (value === null) return `Cleared ${name}`;

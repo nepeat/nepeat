@@ -44,6 +44,13 @@
   height: auto;
 }
 
+.split-picker[data-bin-color] .split-sketch {
+  fill: var(--plastic);
+  stroke: var(--plastic-ink);
+  border-radius: 0.25rem;
+  outline: 1px solid currentColor;
+}
+
 .bin-plan {
   --rim: light-dark(#a8b3b5, #5b6a70);
   --floor: light-dark(#dcdfe0, #2b3235);
@@ -84,6 +91,13 @@
   --depth: light-dark(#647f8b, #16282e);
 }
 
+.bin-plan[data-bin-color] {
+  --rim: var(--plastic);
+  --depth: color-mix(in srgb, var(--plastic) 65%, var(--plastic-ink));
+  --floor: color-mix(in srgb, var(--plastic) 24%, var(--surface));
+  background-image: var(--sheen);
+}
+
 .bin-slot {
   container-type: inline-size;
   display: grid;
@@ -104,6 +118,11 @@
 .bin-slot[aria-current] {
   background: color-mix(in srgb, var(--label) 16%, var(--floor));
   box-shadow: inset 0 0 0 3px var(--label);
+}
+
+.bin-plan[data-bin-color] .bin-slot[aria-current] {
+  background: var(--floor);
+  box-shadow: inset 0 0 0 2px #111516, inset 0 0 0 5px var(--label), inset 0 0 0 6px #111516;
 }
 
 .bin-slot:focus-visible {
@@ -161,6 +180,15 @@
   font-size: 0.9rem;
 }
 
+.slot-stock[data-bin-color] .named {
+  border-color: var(--plastic-ink);
+  background: var(--sheen) var(--plastic);
+  color: var(--plastic-ink);
+}
+
+.slot-stock[data-bin-color] .name-tag {
+  color: inherit;
+}
 .slot-empty {
   opacity: 0.8;
 }

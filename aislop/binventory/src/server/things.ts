@@ -6,7 +6,7 @@ import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
 import { destinationProblem, movedSince, placementProblem, sourceProblem } from '../shared/move.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../shared/names.js';
-import { canSplit, splitPlan, type Split } from '../shared/slots.js';
+import { splitPlan, type Split } from '../shared/slots.js';
 import { compareThings, pathTo } from '../shared/tree.js';
 import type {
   liquidateInput,
@@ -20,6 +20,7 @@ import type {
   undoMoveInput,
 } from '../shared/inputs.js';
 import type {
+  BinColor,
   EventDetail,
   EventType,
   Level,
@@ -31,7 +32,7 @@ import type {
   Thing,
   ThingType,
 } from '../shared/types.js';
-import { isGone, isPart, isPlaceType, isShelf, isTier, LOOKS, sightingOf } from '../shared/types.js';
+import { isBin, isGone, isPart, isPlaceType, isShelf, isTier, LOOKS, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, readSerial, serialToStore, unitKey } from '../shared/units.js';
 import { saveAttributes, thingAttributes } from './attributes.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
@@ -72,6 +73,7 @@ interface ThingRow {
   countable_count: number;
   holds_things: number;
   tier: number | null;
+  color: BinColor | null;
   split: string | null;
   slot: string | null;
   look: string | null;
@@ -86,6 +88,7 @@ interface ThingRow {
 
 const SELECT_THINGS = `
   SELECT t.*, p.name AS product_name, p.model AS product_model, COALESCE(v.name, '') AS product_vendor,
+    CASE WHEN t.slot IS NULL THEN t.bin_color ELSE (SELECT b.bin_color FROM things b WHERE b.id = t.parent_id) END AS color,
     ${PART_NUMBERS} AS part_numbers,
     (SELECT string_agg(i.value, '\n' ORDER BY i.value) FROM identifiers i WHERE i.thing_id = t.id) AS identifiers,
     (SELECT COUNT(*) FROM things c WHERE c.parent_id = t.id AND (c.tier IS NULL OR c.tier = 0) AND c.slot IS NULL)
@@ -113,6 +116,7 @@ const toThing = (row: ThingRow): Thing => ({
   portable: row.portable === 1,
   elevation: row.elevation,
   tier: row.tier,
+  ...(row.color && { binColor: row.color }),
   ...(row.slot && { slot: row.slot }),
   ...(row.split && { split: JSON.parse(row.split) as Split }),
   // A look that this version does not know can come from a later one.
@@ -311,6 +315,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   const { db, now } = actor;
   const type = input.type ?? 'asset';
   if (input.split && type !== 'bin') throw fail(409, 'Only a bin can be split.');
+  if (input.binColor && type !== 'bin') throw fail(409, 'Only a bin can have a color.');
   if (input.parent !== null) {
     const problem = placementProblem({ type, name: input.name || 'This' }, await getThing(db, input.parent));
     if (problem) throw fail(409, problem.text);
@@ -324,8 +329,8 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   await db.run(
     `INSERT INTO things (id, type, name, description, parent_id, portable, elevation, serial_number, asset_tag,
                          barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at, product, currency,
-                         holds_things, one_off_kind)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20)`,
+                         holds_things, one_off_kind, bin_color)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20, ?21)`,
     id,
     type,
     input.name || (await nameFor(db, type, product)),
@@ -346,10 +351,11 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
     input.currency ?? DEFAULT_CURRENCY,
     Number(type === 'asset' && (input.holdsThings ?? false)),
     await kindToSave(db, input.oneOffKind, input.name, type, product, id),
+    input.binColor ?? null,
   );
   await saveIdentifiers(db, id, serialNumber, input.identifiers ?? []);
   if (input.factoryLogin) await saveFactoryLogin(db, id, type, input.factoryLogin);
-  await recordEvent(actor, { type: 'added', thing: id, to: input.parent });
+  await recordEvent(actor, { type: 'added', thing: id, to: input.parent, ...(input.binColor && { detail: { binColor: input.binColor } }) });
   if (input.attributes) await saveAttributes(actor, { id, type }, input.attributes);
   if (input.split) await applySplit(actor, id, [], [], input.split);
   return id;
@@ -410,8 +416,8 @@ export async function listShelves(db: Queries, ids: string[], tiers: number): Pr
   });
 }
 
-const standing = ({ id, code, type, name, elevation, portable, sighting, tier, state, contentCount, split }: Thing): Standing => ({
-  id, code, type, name, elevation, portable, sighting, tier, state, contentCount, ...(split && { split }),
+const standing = ({ id, code, type, name, elevation, portable, sighting, tier, state, contentCount, split, binColor }: Thing): Standing => ({
+  id, code, type, name, elevation, portable, sighting, tier, state, contentCount, ...(split && { split }), ...(binColor && { binColor }),
 });
 
 /** SQL for shelves with their tiers and what is on them, down through every shelf that stands on one of those. */
@@ -514,7 +520,7 @@ async function applySplit(actor: Actor<Queries>, bin: string, contents: Thing[],
 export function splitBin(actor: Actor, id: string, input: z.output<typeof splitInput>) {
   return changeOnce(actor, ['split', id, input], async (actor) => {
     const bin = await getThing(actor.db, id);
-    if (!canSplit(bin)) throw fail(409, 'Only a bin can be split.');
+    if (!isBin(bin)) throw fail(409, 'Only a bin can be split.');
     const contents = await listContents(actor.db, id);
     const { slotContents, splitVersion } = await splitDetails(actor.db, bin, contents);
     if (input.version !== splitVersion) throw fail(409, 'This bin changed. Close the split and open it again to see what is inside.');
@@ -527,6 +533,7 @@ export const editVersion = (thing: Thing, contents: Thing[], attributes: Attribu
   serialToStore(thing), thing.identifiers, thing.assetTag, thing.barcode, thing.purchaseDate, thing.priceCents,
   thing.currency, thing.seller, thing.quantity, thing.level,
   ...(isShelf(thing) ? [thing.look, contents.filter(isTier).length] : []),
+  ...(thing.binColor && !thing.slot ? [thing.binColor] : []),
   ...(thing.oneOffKind ? [thing.oneOffKind] : []),
   ...attributes,
   ...(login ? [login] : []),
@@ -543,7 +550,7 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
   return change(actor, async (actor) => {
     const { db } = actor;
     const current = await getThing(db, id);
-    const { version, product: choice, tiers, factoryLogin, attributes, ...rest } = patch;
+    const { version, product: choice, tiers, factoryLogin, attributes, binColor, ...rest } = patch;
     const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
     if (version !== undefined && version !== editVersion(current, await listContents(db, id), await thingAttributes(db, current), login)) {
       throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');
@@ -561,6 +568,9 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
       throw fail(409, 'A shelf and its levels cannot become anything else');
     }
     if (next.type !== current.type && (current.slot || current.split)) throw fail(409, 'A split bin and its slots cannot become anything else.');
+    if (binColor !== undefined && !isBin(next)) throw fail(409, 'Only a bin can have its own color.');
+    const previousBinColor = isBin(current) ? current.binColor : undefined;
+    const color = isBin(next) && binColor === undefined ? previousBinColor ?? null : binColor ?? null;
     if ((tiers !== undefined || patch.look !== undefined) && !isShelf(current)) throw fail(409, `${tagged(current)} is not a shelf`);
     if (next.type === 'location' && current.type === 'bin' && current.parent !== null) {
       const problem = placementProblem(next, await getThing(db, current.parent));
@@ -594,7 +604,7 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
     await db.run(
       `UPDATE things SET product = ?, type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
                          asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, currency = ?, seller = ?,
-                         quantity = ?, level = ?, holds_things = ?, look = ?, one_off_kind = ?
+                         quantity = ?, level = ?, holds_things = ?, look = ?, one_off_kind = ?, bin_color = ?
        WHERE id = ?`,
       product,
       next.type,
@@ -614,8 +624,12 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
       Number(next.type === 'asset' && next.holdsThings),
       next.look,
       await kindToSave(db, next.oneOffKind, patch.name ?? current.name, next.type, product, id),
+      color,
       id,
     );
+    if (color !== (previousBinColor ?? null)) {
+      await recordEvent(actor, { type: 'bin_color', thing: id, detail: { binColor: color, ...(previousBinColor && { previousBinColor }) } });
+    }
     await saveIdentifiers(db, id, next.serialNumber, next.identifiers);
     if (factoryLogin !== undefined) await saveFactoryLogin(db, id, next.type, factoryLogin);
     if (attributes) await saveAttributes(actor, next, attributes);

@@ -3,8 +3,7 @@ import { useState } from 'preact/hooks';
 import { nameWithShelf } from '../../shared/names.js';
 import { placesOf, type Labelled, type Nest } from '../../shared/tree.js';
 import { isTier } from '../../shared/types.js';
-import { describeType } from '../format.js';
-import { Icon, iconOf } from '../icons.js';
+import { Icon, ThingIcon } from '../icons.js';
 import { Name } from '../ui.js';
 
 /** What someone ticked or unticked, by ID. Everything else is as it is at first. */
@@ -84,7 +83,7 @@ function Branch({ nest: { place, inside }, isTop = false, ...branch }: BranchPro
             checked={isTicked(ticks, place)}
             onChange={() => onChange(turn(ticks, [place], !isTicked(ticks, place)))}
           />
-          <Icon name={iconOf(place)} label={describeType(place)} />
+          <ThingIcon thing={place} />
           {place.elevation && <b class="elevation">{place.elevation}</b>}
           {place.code ? <Name of={{ name, code: place.code }} /> : <span>{name}</span>}
         </label>

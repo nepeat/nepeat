@@ -531,6 +531,48 @@
   --box-edge: var(--label);
 }
 
+.rack .box[data-bin-color] {
+  --box: var(--sheen) var(--plastic);
+  --box-edge: color-mix(in srgb, var(--plastic) 65%, var(--plastic-ink));
+  color: var(--plastic-ink);
+}
+
+.box[data-bin-color] .name-tag {
+  color: inherit;
+}
+
+.box-away[data-bin-color] {
+  opacity: 1;
+  outline: 2px dashed var(--plastic-ink);
+  outline-offset: -4px;
+}
+
+.box[data-bin-color]:hover {
+  filter: none;
+}
+
+.box-pointer {
+  display: none;
+}
+
+.rack:has([data-bin-color]) .box-pointer {
+  position: absolute;
+  display: block;
+  top: 0;
+  left: 50%;
+  width: min(85%, 1.25rem);
+  translate: -50% -65%;
+  z-index: 1;
+  fill: var(--label);
+  filter: drop-shadow(0 0 1px white);
+}
+
+.rack-small .box-marked[data-bin-color] {
+  outline: 2px solid var(--label);
+  outline-offset: 0;
+  background: var(--box);
+}
+
 .rack-small .rack-more {
   height: auto;
   padding: 0 0.2em;

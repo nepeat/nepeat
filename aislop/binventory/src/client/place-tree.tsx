@@ -6,7 +6,7 @@ import { fullName, tagged } from '../shared/names.js';
 import { compareThings } from '../shared/tree.js';
 import { isTier, type Thing } from '../shared/types.js';
 import { watchDrags, type Point, type Spot } from './drag.js';
-import { Icon, iconOf } from './icons.js';
+import { Icon, ThingIcon } from './icons.js';
 import { MoveQuestion } from './move-question.js';
 import { movePlace, tell, useMovedPlaces } from './moved.js';
 import { isPlace, Name, Names } from './ui.js';
@@ -46,7 +46,7 @@ function carry(thing: Thing, isTouch: boolean) {
       render(
         <div class={isRefused ? 'refused' : undefined}>
           <b>
-            <Icon name={iconOf(thing)} />
+            <ThingIcon thing={thing} decorative />
             <Name of={thing} />
           </b>
           <small>

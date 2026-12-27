@@ -7,6 +7,8 @@ export const ITEM_TYPES = ['asset', 'consumable'] as const;
 export const THING_TYPES = [...PLACE_TYPES, ...ITEM_TYPES] as const;
 /** How a shelf is drawn. */
 export const LOOKS = ['steel', 'wire'] as const;
+export const BIN_COLORS = ['yellow', 'blue', 'red', 'green', 'black', 'stone', 'clear', 'orange', 'white', 'gray', 'purple'] as const;
+export type BinColor = (typeof BIN_COLORS)[number];
 export const LEVELS = ['plenty', 'low', 'out'] as const;
 export const GONE_STATES = ['sold', 'given_away', 'thrown_out'] as const;
 export const STATES = ['stored', 'in_use', 'for_sale', ...GONE_STATES] as const;
@@ -15,6 +17,7 @@ export const LISTS = ['low', 'missing', 'to_scan', 'for_sale', 'in_use', 'unplac
 export const EVENT_TYPES = [
   'added',
   'attribute',
+  'bin_color',
   'stowed',
   'restocked',
   'picked',
@@ -40,6 +43,7 @@ export const isPlaceType = (type: ThingType) => type === 'location' || type === 
 export const isShelf = ({ tier }: Pick<PathNode, 'tier'>) => tier === 0;
 export const isTier = ({ tier }: Pick<PathNode, 'tier'>) => (tier ?? 0) > 0;
 export const isPart = (thing: Pick<PathNode, 'tier' | 'slot'>) => isTier(thing) || Boolean(thing.slot);
+export const isBin = ({ type, tier, slot }: Pick<PathNode, 'type' | 'tier' | 'slot'>) => type === 'bin' && tier === null && !slot;
 export const isGone = (state: State) => (GONE_STATES as readonly State[]).includes(state);
 
 export function sightingOf(misses: number): Sighting {
@@ -59,6 +63,7 @@ export interface PathNode {
   sighting: Sighting;
   /** 0 for a shelf, 1 and up for its tiers, counted from the lowest, and null for everything else. */
   tier: number | null;
+  binColor?: BinColor;
   slot?: string;
   split?: Split;
 }
@@ -125,6 +130,8 @@ export interface FileInfo {
 
 export interface EventDetail {
   attribute?: AttributeEdit & Pick<AttributeValue, 'name' | 'type'>;
+  binColor?: BinColor | null;
+  previousBinColor?: BinColor;
   add?: number;
   take?: number;
   left?: number;
