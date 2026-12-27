@@ -1,0 +1,47 @@
+.manual-list {
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.manual-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  padding: 0.4rem 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.manual-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.manual-list .notice {
+  grid-column: 1 / -1;
+}
+
+.manual-paper {
+  display: block;
+  padding: 0.35rem 0;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.manual-paper .path {
+  margin: 0;
+}
+
+.manual-list a:not(.manual-paper) {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.manual-list .manual-paper + a {
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+.manual-matches:empty {
+  display: none;
+}

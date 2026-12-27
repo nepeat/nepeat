@@ -20,6 +20,7 @@ import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '.
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { ThingIcon } from '../icons.js';
 import { LotStock } from '../lot-stock.js';
+import { ManualReminder, ThingManuals } from '../manuals.js';
 import { shrinkPhoto } from '../photos.js';
 import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
@@ -166,6 +167,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       )}
       <AddedLabels on={thing.id} />
       {isPlace(thing) && data.hint !== undefined && <PlaceHint thing={thing} hint={data.hint} />}
+      <ThingManuals data={data} />
 
       {canAdjust && thing.lots && <LotStock thing={thing} busy={busy} />}
 
@@ -189,7 +191,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {data.hasFactoryLogin && <FactoryLoginPanel key={data.version} id={thing.id} />}
       {!isPlace(thing) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
       {!isPlace(thing) && <Files id={thing.id} files={data.files} busy={busy} act={act} />}
-      {!isPlace(thing) && <Liquidate thing={thing} busy={busy} act={act} />}
+      {!isPlace(thing) && <Liquidate thing={thing} data={data} busy={busy} act={act} />}
       <Section title="History">
         <History events={data.history} about={thing.id} />
       </Section>
@@ -342,7 +344,7 @@ function Files({ id, files, busy, act }: FilesProps) {
   );
 }
 
-function Liquidate({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) {
+function Liquidate({ thing, data, busy, act }: { thing: Thing; data: ThingDetail; busy: boolean; act: Act }) {
   const [price, setPrice] = useState('');
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [date, setDate] = useState(today());
@@ -361,6 +363,7 @@ function Liquidate({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act
   return (
     <details class="liquidate" open={thing.state === 'for_sale'}>
       <summary>Sell or get rid of it</summary>
+      <ManualReminder links={data} />
       <div class="buttons">
         {thing.state === 'for_sale' ? (
           <button type="button" disabled={busy} onClick={() => finish('stored')}>

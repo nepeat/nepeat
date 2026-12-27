@@ -228,7 +228,14 @@ export interface RackView {
   levels: { level: Standing; things: OnLevel[] }[];
 }
 
-export interface ThingDetail {
+export interface ManualLinks {
+  manuals?: Thing[];
+  typeManuals?: Thing[];
+  forThings?: Thing[];
+  forTypes?: Product[];
+}
+
+export interface ThingDetail extends ManualLinks {
   now: number;
   version: string;
   deleteVersion: string;

@@ -1,0 +1,201 @@
+import { useRef, useState } from 'preact/hooks';
+import { describeProduct, findProducts } from '../shared/products.js';
+import { isGone, type ManualLinks, type Product, type Thing, type ThingDetail } from '../shared/types.js';
+import { api } from './api.js';
+import { Dialog, useContent } from './dialog.js';
+import { useSearch } from './finder.js';
+import { numbersForSearch } from './format.js';
+import { useAction, useLive } from './hooks.js';
+import { ScanPanel } from './scanner.js';
+import { Badges, Choice, Name, Notice, PickerEntry, Problem, Section, ThingRow, Whereabouts } from './ui.js';
+import './manuals.css';
+
+type Owner = { thing: Thing } | { product: Product };
+type Start = Owner | { manual: Thing };
+type Refresh = { refresh?: () => Promise<void> };
+
+const target = (owner: Owner) => 'thing' in owner ? { thing: owner.thing.id } : { product: owner.product.id };
+
+function LinkPicker({ start, close, finish, refresh }: Refresh & { start: Start; close: () => void; finish: () => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState('');
+  const [scan, setScan] = useState('');
+  const [scope, setScope] = useState('one');
+  const { busy, error, run } = useAction();
+  useContent({ isSending: busy, isUnsaved: false });
+  const fromManual = 'manual' in start;
+  const product = 'thing' in start && start.thing.product;
+  const { results, error: searchError } = useSearch(text, !!scan, !fromManual);
+  const { data, error: typesError } = useLive(async () => fromManual ? api.products() : [], [fromManual]);
+  const self = fromManual ? start.manual.id : 'thing' in start ? start.thing.id : null;
+  const things = results?.filter((item) => item.id !== self && (fromManual || item.oneOffKind));
+  const types = new Map<number, Product>();
+  if (fromManual && text.trim()) {
+    for (const { product } of findProducts({ name: text }, data ?? [])) types.set(product.id, product);
+    for (const item of things ?? []) if (item.product) types.set(item.product.id, item.product);
+  }
+  const link = (manual: Thing, owner: Owner) => run(async () => {
+    await api.setManual(manual.id, target(owner), true, crypto.randomUUID());
+    await refresh?.();
+    finish();
+  });
+  const choose = (thing: Thing) => fromManual
+    ? link(start.manual, { thing })
+    : link(thing, product && scope === 'all' ? { product } : start);
+  const change = (value: string) => {
+    setText(value);
+    setScan('');
+  };
+  const numbers = numbersForSearch(text);
+  return (
+    <>
+      {product && (
+        <Choice label="Which copies?" value={scope} onChange={setScope}
+          options={[['one', 'Just this one'], ['all', `Every ${describeProduct(product)}`]]} />
+      )}
+      <PickerEntry.Provider value={{ field, text, onText: change, onEnter: change }}>
+        <ScanPanel inDialog paused={busy} closeCameraAfter={scan} label={fromManual ? 'Thing or type' : 'Name or code of a one-off'}
+          onCode={(code) => { setScan(code); setText(code); }} />
+      </PickerEntry.Provider>
+      <Problem text={error ?? searchError ?? typesError} />
+      {things && text.trim() && !types.size && !things.length && (
+        <p role="status">{fromManual ? 'No matching things or types.' : 'No matching one-offs.'}</p>
+      )}
+      <ul class="rows manual-matches">
+        {[...types.values()].map((type) => (
+          <li key={type.id}>
+            <button type="button" class="row" disabled={busy} onClick={() => fromManual && link(start.manual, { product: type })}>
+              <span class="row-main"><b>Every {describeProduct(type)}</b> <small>Type</small></span>
+            </button>
+          </li>
+        ))}
+        {things?.map((thing) => (
+          <ThingRow key={thing.id} thing={thing} numbers={numbers(thing)} onChoose={choose} />
+        ))}
+      </ul>
+      <div class="buttons sticky">
+        <button type="button" onClick={close} disabled={busy}>Cancel</button>
+      </div>
+    </>
+  );
+}
+
+function LinkButton({ start, ...rest }: Refresh & { start: Start }) {
+  const [open, setOpen] = useState(false);
+  const title = 'manual' in start ? 'Link to a thing or type' : 'Link a manual';
+  return (
+    <>
+      <button type="button" class="link" onClick={() => setOpen(true)}>{title}</button>
+      {open && (
+        <Dialog title={title} onClose={() => setOpen(false)}>
+          {(close, finish) => <LinkPicker start={start} close={close} finish={finish} {...rest} />}
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function Unlink({ manual, owner, refresh }: Refresh & { manual: Thing; owner: Owner }) {
+  const { busy, error, run } = useAction();
+  const name = 'thing' in owner ? owner.thing.name : `every ${describeProduct(owner.product)}`;
+  return (
+    <>
+      <button type="button" class="link" disabled={busy} aria-label={`Unlink ${manual.name} from ${name}`}
+        onClick={() => run(async () => {
+          await api.setManual(manual.id, target(owner), false, crypto.randomUUID());
+          await refresh?.();
+        })}>
+        Unlink
+      </button>
+      <Problem text={error} />
+    </>
+  );
+}
+
+function Paper({ item }: { item: Thing }) {
+  return (
+    <a class="manual-paper" href={`/${item.code}`}>
+      <b><Name of={item} /></b>
+      {!isGone(item.state) && <Badges thing={item} mobility={false} />}
+      <Whereabouts thing={item} />
+    </a>
+  );
+}
+
+const papers = ({ manuals = [], typeManuals = [] }: ManualLinks) =>
+  [...new Set([...manuals, ...typeManuals].map((m) => m.id))].map((id) => ({
+    item: [...manuals, ...typeManuals].find((m) => m.id === id)!,
+    direct: manuals.some((m) => m.id === id),
+    shared: typeManuals.some((m) => m.id === id),
+  }));
+
+function Manuals({ owner, links, ...rest }: Refresh & { owner: Owner; links: ManualLinks }) {
+  const product = 'thing' in owner && owner.thing.product;
+  return (
+    <Section title="Manuals" action={<LinkButton start={owner} {...rest} />}>
+      <ul class="manual-list">
+        {papers(links).map(({ item, direct, shared }) => (
+          <li key={item.id}>
+            <div>
+              <Paper item={item} />
+              {shared && product && <a href={`/types/${product.id}`}>For every {describeProduct(product)}</a>}
+            </div>
+            {direct && <Unlink manual={item} owner={owner} {...rest} />}
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+export function ThingManuals({ data, ...rest }: Refresh & { data: ThingDetail }) {
+  const { thing, manuals, typeManuals, forThings, forTypes } = data;
+  const hasManuals = manuals?.length || typeManuals?.length;
+  const belongs = forThings?.length || forTypes?.length;
+  return (
+    <>
+      {rest.refresh && (
+        <div class="buttons">
+          {thing.oneOffKind && !belongs && <LinkButton start={{ manual: thing }} {...rest} />}
+          {!hasManuals && <LinkButton start={{ thing }} {...rest} />}
+        </div>
+      )}
+      {!!belongs && (
+        <Section title="Belongs to" action={<LinkButton start={{ manual: thing }} {...rest} />}>
+          <ul class="manual-list">
+            {forTypes?.map((product) => (
+              <li key={product.id}>
+                <a href={`/types/${product.id}`}>Every {describeProduct(product)}</a>
+                <Unlink manual={thing} owner={{ product }} {...rest} />
+              </li>
+            ))}
+            {forThings?.map((owner) => (
+              <li key={owner.id}>
+                <Paper item={owner} />
+                <Unlink manual={thing} owner={{ thing: owner }} {...rest} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {!!hasManuals && <Manuals owner={{ thing }} links={data} {...rest} />}
+    </>
+  );
+}
+
+export function TypeManuals({ product }: { product: Product }) {
+  const { data, error } = useLive(() => api.productManuals(product.id), [product.id]);
+  if (error) return <Problem text={error} />;
+  return data?.length ? <Manuals owner={{ product }} links={{ manuals: data }} /> : <LinkButton start={{ product }} />;
+}
+
+export function ManualReminder({ links }: { links: ManualLinks }) {
+  const here = papers(links).filter(({ item }) => !isGone(item.state));
+  if (!here.length) return null;
+  return (
+    <Notice tone="warn">
+      <b>Manuals still in the inventory</b>
+      {here.map(({ item }) => <Paper item={item} key={item.id} />)}
+    </Notice>
+  );
+}

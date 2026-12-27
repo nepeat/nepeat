@@ -51,6 +51,7 @@ import { labelRoutes } from './label-routes.js';
 import { limitAttachments } from './limit-calls.js';
 import { lookupRoutes } from './lookup-routes.js';
 import { changeLot, dateCounts, discard, restore } from './lots.js';
+import { manualLink, manualLinks, productManuals, setManual } from './manuals.js';
 import type { Metrics } from './metrics.js';
 import { orderRoutes } from './order-routes.js';
 import { pickRoutes } from './pick-routes.js';
@@ -277,7 +278,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.json<Overview>({ places: await listPlaces(db), lists: await countLists(db, dates.past), dates, ...await returnAttention(db, day) });
   });
   app.get('/api/search', async (c) =>
-    c.json(await search(db, c.req.query('q') ?? '', { scanned: c.req.query('scanned') !== undefined, host })),
+    c.json(await search(db, c.req.query('q') ?? '', {
+      scanned: c.req.query('scanned') !== undefined, oneOffs: c.req.query('oneOffs') !== undefined, host,
+    })),
   );
   app.get('/api/scan', async (c) => c.json(await scan(db, c.req.query('code') ?? '', host)));
   app.get('/api/hints', async (c) => c.json(await searchHints(db, c.req.query('q') ?? '')));
@@ -317,6 +320,15 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.get('/api/vendors', async (c) => c.json(await listVendors(db)));
   app.get('/api/kinds', async (c) => c.json(await listKinds(db)));
+  app.on(['PUT', 'DELETE'], '/api/manuals', async (c) => {
+    await setManual(actor(c), await readBody(c, manualLink), c.req.method === 'PUT');
+    return c.body(null, 204);
+  });
+  app.get('/api/products/:id/manuals', async (c) => {
+    const product = z.coerce.number().int().positive().safeParse(c.req.param('id'));
+    if (!product.success) throw fail(400, 'Invalid type');
+    return c.json(await productManuals(db, product.data));
+  });
   app.get('/api/products', async (c) => c.json(await listProducts(db)));
   app.post('/api/products', async (c) =>
     c.json(await createProduct(actor(c), await readBody(c, productInput)), 201),
@@ -360,6 +372,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       thing,
       hint: isPlaceType(thing.type) ? await getHint(db, id) : null,
       attributes,
+      ...await manualLinks(db, thing),
       ...(isBin(thing) && await splitDetails(db, thing, contents)),
       version: editVersion(thing, contents, attributes, login),
       deleteVersion: await deleteVersion(db, thing, attachments, attributes, login),
