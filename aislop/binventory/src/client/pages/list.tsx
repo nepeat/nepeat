@@ -1,6 +1,7 @@
 import type { List } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useLive } from '../hooks.js';
+import { SelectItems } from '../item-actions.js';
 import { Problem, ThingList, useTitle } from '../ui.js';
 import { DatesPage } from './dates.js';
 
@@ -24,7 +25,10 @@ function ThingsPage({ list }: { list: Exclude<List, 'dates'> }) {
   const { data, error } = useLive(() => api.list(list), [list]);
   return (
     <main class="lines">
-      <h1>{LIST_TITLES[list]}</h1>
+      <header class="section-head">
+        <h1>{LIST_TITLES[list]}</h1>
+        <SelectItems things={data} />
+      </header>
       {list === 'to_scan' && <p>One-offs without a digital copy. Open one and tap Scanned when it is done.</p>}
       <Problem text={error} />
       {data && data.length > 0 && <ThingList things={data} open={({ code }) => `/${code}?list=${list}`} />}

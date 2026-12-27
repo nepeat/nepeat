@@ -1,0 +1,157 @@
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { placeAddress } from '../shared/addresses.js';
+import { canMoveTogether, destinationProblem, nestedSelection } from '../shared/move.js';
+import { fullName, nameOfPlace } from '../shared/names.js';
+import type { Thing } from '../shared/types.js';
+import { api } from './api.js';
+import { Dialog, useContent } from './dialog.js';
+import { ThingPicker } from './finder.js';
+import { describeStock } from './format.js';
+import { useAction } from './hooks.js';
+import { tell } from './moved.js';
+import { Name, Names, Path, Problem } from './ui.js';
+import './item-actions.css';
+
+export function SelectItems({ things }: { things: Thing[] | undefined }) {
+  const [choices, setChoices] = useState<Thing[]>();
+  const [moving, setMoving] = useState(false);
+  const available = things?.filter(canMoveTogether);
+  const dismiss = () => {
+    setChoices(undefined);
+    setMoving(false);
+  };
+  return (
+    <>
+      {available && available.length > 1 && (
+        <button type="button" class="select-items" onClick={() => setChoices(available)}>Select items</button>
+      )}
+      {choices && (
+        <Dialog title={moving ? 'Move selected items' : 'Select items'} class="item-actions" onClose={dismiss}>
+          {(close, finish) => <ItemActions choices={choices} moving={moving} setMoving={setMoving} close={close} finish={finish} />}
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function ItemLine({ item }: { item: Thing }) {
+  const where = nameOfPlace(item.path);
+  const numbers = [item.serialNumber, item.assetTag, describeStock(item), item.contentCount ? `${item.contentCount} inside` : ''].filter(Boolean);
+  return (
+    <span class="item-line">
+      <b><Name of={item} /></b>
+      {numbers.length > 0 && <span>{numbers.join(' · ')}</span>}
+      {where && <small><Names text={where} /></small>}
+    </span>
+  );
+}
+
+interface ActionsProps {
+  choices: Thing[];
+  moving: boolean;
+  setMoving: (moving: boolean) => void;
+  close: () => void;
+  finish: () => void;
+}
+
+function ItemActions({ choices, moving, setMoving, close, finish }: ActionsProps) {
+  const [ticked, setTicked] = useState(new Set<string>());
+  const saving = useAction();
+  const selected = choices.filter(({ id }) => ticked.has(id));
+  const problem = selected.length > 300 ? 'Choose up to 300 items at once.' : nestedSelection(selected);
+  useContent({ isUnsaved: false, isSending: saving.busy });
+  if (moving) return <MoveSelection items={selected} back={() => setMoving(false)} finish={finish} saving={saving} />;
+  const all = selected.length === choices.length;
+  const toggle = (id: string) => {
+    const next = new Set(ticked);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setTicked(next);
+  };
+  return (
+    <>
+      <button type="button" class="link" onClick={() => setTicked(new Set(all ? [] : choices.map(({ id }) => id)))}>
+        {all ? 'Clear selection' : `Select all ${choices.length}`}
+      </button>
+      <ul class="ticks">
+        {choices.map((item) => (
+          <li key={item.id}>
+            <label>
+              <input type="checkbox" checked={ticked.has(item.id)} onChange={() => toggle(item.id)} />
+              <ItemLine item={item} />
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div class="sticky">
+        <Problem text={problem ?? undefined} />
+        <div class="buttons">
+          <button type="button" onClick={close}>Cancel</button>
+          <button type="button" class="primary" disabled={!selected.length || !!problem} onClick={() => setMoving(true)}>
+            Move ({selected.length})
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+const reviewed = ({ id, path }: Thing) => ({ id, path: path.map((node) => node.id) });
+
+interface MoveProps {
+  items: Thing[];
+  back: () => void;
+  finish: () => void;
+  saving: ReturnType<typeof useAction>;
+}
+
+function MoveSelection({ items, back, finish, saving }: MoveProps) {
+  const [to, setTo] = useState<Thing>();
+  const [key] = useState(() => crypto.randomUUID());
+  const { busy, error, run } = saving;
+  const step = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = step.current!;
+    const dialog = root.closest('dialog')!;
+    dialog.scrollTop = 0;
+    (root.querySelector('input') ?? dialog).focus({ preventScroll: true });
+  }, [to]);
+  const check = (place: Thing) => {
+    for (const item of items) {
+      const problem = destinationProblem(item, place);
+      if (problem) return problem.tiers ? problem : { text: problem.text };
+    }
+    return null;
+  };
+  const count = `${items.length} ${items.length === 1 ? 'item' : 'items'}`;
+  const move = (destination: Thing) => run(async () => {
+    await api.moveItems({
+      items: items.map((item) => ({ ...reviewed(item), state: item.state, sighting: item.sighting, lastSeenAt: item.lastSeenAt })),
+      to: reviewed(destination),
+    }, key);
+    tell({ tone: 'good', text: `Moved ${count} to ${fullName(destination)}.`, link: { address: placeAddress(destination.code), label: 'Open' } });
+    finish();
+  });
+  return (
+    <div ref={step}>
+      {to ? (
+        <>
+          <h3>Move {count} to <Name of={to} />?</h3>
+          {to.path.length > 0 && <Path path={to.path} />}
+          <ul class="ticks">
+            {items.map((item) => <li key={item.id}><ItemLine item={item} /></li>)}
+          </ul>
+        </>
+      ) : (
+        <ThingPicker places label={`Where to move ${count}`} check={check} onPick={setTo} />
+      )}
+      <div class="sticky">
+        <Problem text={error} />
+        <div class="buttons">
+          <button type="button" disabled={busy} onClick={() => to ? setTo(undefined) : back()}>Back</button>
+          {to && <button type="button" class="primary" disabled={busy} onClick={() => move(to)}>Move {count}</button>}
+        </div>
+      </div>
+    </div>
+  );
+}

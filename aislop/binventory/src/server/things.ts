@@ -5,13 +5,14 @@ import { codeOf, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
 import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { lotStatus, today } from '../shared/lots.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
-import { destinationProblem, movedSince, placementProblem, sourceProblem } from '../shared/move.js';
+import { canMoveTogether, destinationProblem, movedSince, nestedSelection, placementProblem, sourceProblem } from '../shared/move.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../shared/names.js';
 import { splitPlan, type Split } from '../shared/slots.js';
 import { compareThings, pathTo } from '../shared/tree.js';
 import type {
   liquidateInput,
   moveInput,
+  MoveItemsInput,
   pickInput,
   restockInput,
   shelvesInput,
@@ -695,6 +696,47 @@ export async function relocate(db: Queries, id: string, to: string | null, now: 
   );
 }
 
+async function moveTo(actor: Actor<Queries>, source: Thing, to: string | null) {
+  const now = Math.max(actor.now, source.lastSeenAt + 1);
+  await relocate(actor.db, source.id, to, now);
+  const wasAway = source.parent === null || source.state === 'in_use' || source.sighting !== 'seen';
+  await recordEvent({ ...actor, now }, {
+    type: !isPlaceType(source.type) && wasAway ? 'stowed' : 'moved',
+    thing: source.id,
+    from: source.parent,
+    to,
+    detail: isPlaceType(source.type) ? { before: { sighting: source.sighting, lastSeenAt: source.lastSeenAt } } : {},
+  });
+}
+
+export function moveItems(actor: Actor, input: MoveItemsInput) {
+  return changeOnce(actor, ['move-items', input], async (current) => {
+    const { items, to } = input;
+    const ids = [to.id, ...items.map(({ id }) => id)];
+    const found = await findThings(current.db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids);
+    const byId = new Map(found.map((thing) => [thing.id, thing]));
+    const checked = ({ id, path }: MoveItemsInput['to']) => {
+      const thing = byId.get(id);
+      if (!thing) throw fail(409, 'Something was removed. Check the list and try again.');
+      if (thing.path.length !== path.length || thing.path.some((node, i) => node.id !== path[i])) throw fail(409, movedSince(thing));
+      return thing;
+    };
+    const destination = checked(to);
+    const sources = items.map((before) => {
+      const item = checked(before);
+      if (!canMoveTogether(item) || item.lastSeenAt !== before.lastSeenAt || item.state !== before.state || item.sighting !== before.sighting) {
+        throw fail(409, `${tagged(item)} has changed. Check the list and try again.`);
+      }
+      const problem = destinationProblem(item, destination);
+      if (problem) throw fail(409, problem.text);
+      return item;
+    });
+    const nested = nestedSelection(sources);
+    if (nested) throw fail(409, nested);
+    for (const source of sources) await moveTo(current, source, to.id);
+  });
+}
+
 export function moveThing(actor: Actor, id: string, input: z.output<typeof moveInput>): Promise<Thing> {
   return change(actor, async (actor) => {
     const { db } = actor;
@@ -709,16 +751,7 @@ export function moveThing(actor: Actor, id: string, input: z.output<typeof moveI
     const problem = (input.moveStationary ? null : sourceProblem(source)) ?? destinationProblem(source, destination);
     if (problem) throw fail(409, problem.text);
 
-    const now = Math.max(actor.now, source.lastSeenAt + 1);
-    await relocate(db, id, input.to, now);
-    const wasAway = source.parent === null || source.state === 'in_use' || source.sighting !== 'seen';
-    await recordEvent({ ...actor, now }, {
-      type: !isPlaceType(source.type) && wasAway ? 'stowed' : 'moved',
-      thing: id,
-      from: source.parent,
-      to: input.to,
-      detail: isPlaceType(source.type) ? { before: { sighting: source.sighting, lastSeenAt: source.lastSeenAt } } : {},
-    });
+    await moveTo(actor, source, input.to);
     return getThing(db, id);
   });
 }

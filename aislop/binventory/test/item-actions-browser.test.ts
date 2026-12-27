@@ -1,0 +1,68 @@
+import { afterEach, beforeEach, expect, inject, it } from 'vitest';
+import type { Page } from 'playwright-core';
+import type { Thing } from '../src/shared/types.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
+import { tagOf } from './helpers.js';
+
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+let box: Thing;
+let units: Thing[];
+
+beforeEach(async () => {
+  app = await serveBrowserApp(inject('site'));
+  box = await app.running.add({ type: 'bin', name: 'Toolkit' });
+  units = [];
+  for (const tag of ['Demo-1', 'Demo-2', 'Demo-3']) {
+    units.push(await app.running.add({ name: 'Radio', serialNumber: tag, assetTag: `Lab-${tag}` }));
+  }
+  page = await (await openChromium()).newPage({ baseURL: app.address });
+});
+afterEach(async () => {
+  await page.close();
+  await app.close();
+});
+
+const button = (name: string) => page.getByRole('button', { name, exact: true });
+const dialog = () => page.getByRole('dialog');
+
+it('chooses units by label in desktop search and waits for a decision after a partial code', async () => {
+  await page.goto('/?q=Radio');
+  await button('Select items').click();
+  await dialog().getByRole('checkbox', { name: /Lab-Demo-1/ }).press('Space');
+  await dialog().getByText(/Lab-Demo-3/).click();
+  await button('Move (2)').click();
+  const input = dialog().getByLabel('Where to move 2 items');
+  await input.fill(tagOf(box).slice(0, -1));
+  await input.press('Enter');
+  await dialog().getByText(/Only one thing matches/).waitFor();
+  expect((await app.running.detail(box.id)).contents).toHaveLength(0);
+  await dialog().getByRole('button', { name: /Toolkit/ }).click();
+  await button('Move 2 items').waitFor();
+  expect((await app.running.detail(box.id)).contents).toHaveLength(0);
+  await button('Move 2 items').click();
+  await page.locator('.moved').getByText(/Moved 2 items/).waitFor();
+  expect((await app.running.detail(box.id)).contents.map(({ assetTag }) => assetTag).sort()).toEqual(['Lab-Demo-1', 'Lab-Demo-3']);
+  await page.locator('.moved').getByText('Open').click();
+  await button('Select items').click();
+  expect(await dialog().getByRole('checkbox').count()).toBe(2);
+});
+
+it('keeps a phone selection across Back and refuses it if a second person moved something', async () => {
+  await page.setViewportSize({ width: 382, height: 580 });
+  const other = await app.running.add({ type: 'location', name: 'Hall' });
+  await page.goto('/list/unplaced');
+  await button('Select items').click();
+  await button('Select all 3').click();
+  await button('Move (3)').click();
+  await dialog().getByText('Back', { exact: true }).click();
+  expect(await dialog().locator('input:checked').count()).toBe(3);
+  await button('Move (3)').click();
+  await dialog().getByRole('button', { name: /Toolkit/ }).click();
+  await app.running.move(units[2]!.id, other.id);
+  await button('Move 3 items').click();
+  await dialog().getByRole('alert').getByText(/has moved/).waitFor();
+  expect((await app.running.detail(box.id)).contents).toHaveLength(0);
+  await page.keyboard.press('Escape');
+  await dialog().waitFor({ state: 'detached' });
+});

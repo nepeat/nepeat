@@ -1,6 +1,6 @@
 import { fullName, nameOfPlace, tagged } from './names.js';
 import type { Reference, Thing } from './types.js';
-import { isGone, isPlaceType, isShelf, isTier } from './types.js';
+import { isBin, isGone, isPlaceType, isShelf, isTier } from './types.js';
 
 /**
  * `allow` is the code of an asset that nothing goes into until someone turns that on, and `tiers` the code of a
@@ -36,6 +36,17 @@ export function partProblem(source: Thing): Problem | null {
 }
 
 export const movedSince = (source: Thing) => `${tagged(source)} has moved since then. Check where it is and try again.`;
+
+export const canMoveTogether = (item: Thing) => (!isPlaceType(item.type) || isBin(item)) && !isGone(item.state) && item.portable;
+
+export function nestedSelection(items: Thing[]) {
+  const selected = new Set(items.map(({ id }) => id));
+  for (const item of items) {
+    const parent = item.path.find(({ id }) => selected.has(id));
+    if (parent) return `${tagged(item)} is inside ${tagged(parent)}. Choose just one of them.`;
+  }
+  return null;
+}
 
 /** Where nothing asks that question, as while stowing or counting. */
 export function sourceProblem(source: Thing): Problem | null {

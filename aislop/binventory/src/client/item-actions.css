@@ -1,0 +1,51 @@
+.select-items {
+  flex: none;
+  margin-left: auto;
+}
+
+.item-actions {
+  width: min(46rem, calc(100vw - 1.5rem - var(--inset-left) - var(--inset-right)));
+}
+
+.item-actions .buttons {
+  margin: 0;
+}
+
+.item-actions .buttons button {
+  flex: 1;
+}
+
+.item-actions .ticks label,
+.item-actions .ticks li > .item-line {
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.75rem;
+}
+
+.item-actions .ticks label:has(:checked) {
+  background: var(--fill);
+  box-shadow: inset 4px 0 var(--label);
+}
+
+.item-actions .item-line {
+  display: flex;
+  align-items: baseline;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.65rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.item-line > b {
+  font-family: var(--condensed);
+}
+
+.item-line > span {
+  font-family: var(--condensed);
+  font-variant-numeric: tabular-nums;
+}
+
+.item-line small {
+  margin-left: auto;
+}
