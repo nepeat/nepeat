@@ -609,7 +609,7 @@ describe.concurrent('the page for several labels', () => {
     expect([await total(), await queue()]).toEqual([later('1 label', '4 cm'), [tote.code]]);
   });
 
-  it.for([CLOSED, OPEN_ON_ITS_SIDE, LAPTOP])('keeps the order of its parts and the way to send in reach, at $width px', async (viewport, { onTestFinished }) => {
+  it.for([CLOSED, OPEN_ON_ITS_SIDE, LAPTOP])('keeps the order of its parts and the way to send in reach, at $width px', async (viewport, { expect, onTestFinished }) => {
     const { basement, running, openPage } = await setUpBasement(onTestFinished);
     await running.send('POST', '/api/print/jobs', labelFor(basement.id));
     const { page, button } = await openPage(viewport);
@@ -675,7 +675,7 @@ describe.concurrent('the page for several labels', () => {
     expect(await queue()).toEqual([bin.code]);
   });
 
-  it('adds one thing after the other, and all places, and opens old addresses', async ({ onTestFinished }) => {
+  it('adds one thing after the other, and all places, and opens old addresses', async ({ expect, onTestFinished }) => {
     const { running, bin, basement, shelves, levels, tote, codes, openPage } = await setUpBasement(onTestFinished);
     const drill = await running.add({ name: 'Drill' });
     const { page, button, box, leaveOut, queue } = await openPage(CLOSED, `/labels?codes=${bin.code},${levels[0]!.code}&paper=sheet&width=62&height=29`);
@@ -703,7 +703,7 @@ describe.concurrent('the page for several labels', () => {
     for (const text of ['Print dialog', 'Paper', 'Width in mm']) expect(await page.getByText(text).count()).toBe(0);
   });
 
-  it('is opened by a place only when there is a place inside', async ({ onTestFinished }) => {
+  it('is opened by a place only when there is a place inside', async ({ expect, onTestFinished }) => {
     const { bin, basement, shelves, levels, tote, codes, openContext } = await setUpBasement(onTestFinished);
     const page = await (await openContext(CLOSED)).newPage();
     const { queue, box } = partsOf(page);
