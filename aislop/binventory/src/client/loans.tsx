@@ -127,7 +127,7 @@ function GoesAlong({ detail }: { detail: ThingDetail }) {
   if (!inside.length) return isPlace(detail.thing) ? <p>This bin is empty.</p> : null;
   return (
     <div class="loan-contents">
-      <b>Everything inside goes too</b>
+      <b>{detail.thing.loan ? 'Check what came back' : 'Everything inside goes too'}</b>
       <ul>
         {inside.map((thing) => (
           <li key={thing.id}>
@@ -203,11 +203,12 @@ function LendForm({ detail, cancel, finish }: FormProps & { detail: ThingDetail 
 }
 
 interface LoanProps {
-  thing: Thing;
+  detail: ThingDetail;
   loan: Loan;
 }
 
-export function LoanPanel({ thing, loan }: LoanProps) {
+export function LoanPanel({ detail, loan }: LoanProps) {
+  const { thing } = detail;
   const [returning, setReturning] = useState<LoanProps>();
   const { busy, error, run } = useAction();
   const undo = useRepeatedSave('undo loan');
@@ -228,7 +229,7 @@ export function LoanPanel({ thing, loan }: LoanProps) {
       <div class="buttons">
         {root ? (
           <>
-            <button type="button" class="primary" disabled={busy} onClick={() => setReturning({ thing, loan })}>It is back</button>
+            <button type="button" class="primary" disabled={busy} onClick={() => setReturning({ detail, loan })}>It is back</button>
             {loan.remaining === loan.quantity && (
               <button type="button" class="link" disabled={busy} onClick={() => run(() => undo((key) => api.undoLoan(thing.id, { loan: loan.id }, key)))}>
                 Undo loan
@@ -249,7 +250,8 @@ export function LoanPanel({ thing, loan }: LoanProps) {
   );
 }
 
-function ReturnForm({ thing, loan, cancel, finish }: LoanProps & FormProps) {
+function ReturnForm({ detail, loan, cancel, finish }: LoanProps & FormProps) {
+  const { thing } = detail;
   const { remaining, home } = loan;
   const [place, setPlace] = useState<Reference | null>(home);
   const [choosing, setChoosing] = useState(false);
@@ -274,6 +276,7 @@ function ReturnForm({ thing, loan, cancel, finish }: LoanProps & FormProps) {
     <div class="form loan-form">
       <div inert={locked}>
         {loan.note && <p>Went along: {loan.note}</p>}
+        <GoesAlong detail={detail} />
         {remaining !== undefined && (
           <>
             <p>{remaining} with {loan.borrower}{loan.lot && <small>{lotLabel(loan.lot)}</small>}</p>

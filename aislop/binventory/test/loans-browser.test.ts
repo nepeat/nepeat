@@ -109,6 +109,7 @@ it('previews what goes with a bin, keeps it visible, and returns it from a child
   expect(await button('It is back').count()).toBe(0);
   await main().getByRole('link', { name: /Return Tool kit/ }).click();
   await button('It is back').click();
+  expect(await dialog().innerText()).toContain('5 × Drill bits');
   await changePlace(holder);
   await button('Put back').click();
   await button('New item').waitFor();
