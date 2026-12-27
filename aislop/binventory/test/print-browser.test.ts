@@ -333,6 +333,13 @@ describe.concurrent('a label sent from a phone', () => {
     const queued = async () => (await readJobs(running)).map(({ thing }) => thing.code);
     expect(await queued()).toEqual([second.code, bin.code]);
     await send.click();
+    const repeat = page.getByRole('dialog', { name: 'Send another copy?' });
+    await repeat.getByText(/Just sent 2 labels/).waitFor();
+    await page.keyboard.press('Escape');
+    await repeat.waitFor({ state: 'detached' });
+    expect(await queued()).toEqual([second.code, bin.code]);
+    await send.click();
+    await repeat.getByRole('button', { name: 'Send again' }).click();
     await send.waitFor();
     expect(await queued()).toEqual([second.code, bin.code, second.code, bin.code]);
   });
@@ -671,6 +678,27 @@ describe.concurrent('adding something', () => {
 describe.concurrent('the print dialog of a thing', () => {
   const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Print the label' });
   const isFocused = (part: Locator) => part.evaluate((node) => node === node.ownerDocument.activeElement);
+
+  it('checks before sending the same label twice but not after changing the length', async ({ onTestFinished }) => {
+    const { bin, openContext, states } = await setUp(onTestFinished);
+    const page = await (await openContext(CLOSED)).newPage();
+    await page.goto(`/${bin.code}`);
+    await page.getByRole('button', { name: 'Print', exact: true }).click();
+    const dialog = dialogOf(page);
+    const send = dialog.getByRole('button', { name: 'Send, to print later' });
+    await send.click();
+    await dialog.getByText(/100 mm: Waiting/).waitFor();
+    await send.press('Enter');
+    const again = page.getByRole('dialog', { name: 'Send another copy?' });
+    await again.getByText(/Just sent 1 label/).waitFor();
+    await page.keyboard.press('Enter');
+    await again.getByRole('button', { name: 'Cancel' }).click();
+    expect(await states()).toEqual(['waiting']);
+    await dialog.getByRole('radio', { name: /^75 mm/ }).check();
+    await send.click();
+    await dialog.getByText(/75 mm: Waiting/).waitFor();
+    expect(await states()).toEqual(['waiting', 'waiting']);
+  });
 
   it('keeps the submitted length selected while a send is in flight', async ({ onTestFinished }) => {
     const { bin, openContext } = await setUp(onTestFinished);
@@ -1245,6 +1273,7 @@ describe.concurrent('a computer that prints', () => {
     await laptop.page.close();
     await second.getByText('Labels sent from other devices print here.').waitFor();
     await phone.send();
+    await phone.page.getByRole('button', { name: 'Send again' }).click();
     await untilPrinted(printed, 2);
   });
 
