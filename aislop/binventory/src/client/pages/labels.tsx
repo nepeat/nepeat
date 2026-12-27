@@ -1,4 +1,3 @@
-import { useRef } from 'preact/hooks';
 import { isNamedBy, isSame } from '../../shared/codes.js';
 import { isPlaceCode } from '../../shared/addresses.js';
 import { settle } from '../../shared/match.js';
@@ -8,9 +7,8 @@ import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { countLabels, describeTape } from '../format.js';
 import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
-import { Icon } from '../icons.js';
 import { isTicked, LabelChoice, turn, type Ticks } from '../printing/choice.js';
-import { canPrintNow, Computers, describeJobs, extraJobs, Jobs, needsSomeone, useLabelSender } from '../printing/jobs.js';
+import { canPrintNow, Computers, Jobs, useLabelSender, useSentLabels } from '../printing/jobs.js';
 import { LengthChoice } from '../printing/label.js';
 import { PrinterPicker } from '../printing/picker.js';
 import { Queue, useRemoval } from '../printing/queue.js';
@@ -101,10 +99,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
     navigate('/labels', { replace: true });
   };
 
-  const sentLabels = useRef<HTMLDivElement>(null);
-  const jobs = [...(overview?.jobs ?? []), ...extraJobs(overview)];
-  const printed = jobs.filter(({ id, state }) => state === 'printed' && ids.includes(id)).length;
-  const news = describeJobs(jobs) ?? (ids.length > 0 && !busy ? `${printed} of ${ids.length} printed` : undefined);
+  const sentLabels = useSentLabels(overview, busy ? [] : ids);
   const count = countLabels(things.length);
   return (
     <main class="labels-page">
@@ -174,23 +169,8 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
             <p class="empty">{listed.length > 0 ? 'Nothing is chosen.' : 'Choose what to label.'}</p>
           )}
         </Section>
-        <div class="send-bar sticky" hidden={things.length === 0 && !removal.message && !news && !sendError}>
-          <div role="status">
-            {(!busy && removal.message) ||
-              (news && (
-                <button
-                  type="button"
-                  class={`link ${needsSomeone(jobs) ? 'badge-bad' : ''}`}
-                  onClick={() => {
-                    sentLabels.current?.focus({ preventScroll: true });
-                    sentLabels.current?.scrollIntoView();
-                  }}
-                >
-                  Sent: {news}
-                  <Icon name="chevron" />
-                </button>
-              ))}
-          </div>
+        <div class="send-bar sticky" hidden={things.length === 0 && !removal.message && !sentLabels.link && !sendError}>
+          <div role="status">{(!busy && removal.message) || sentLabels.link}</div>
           <Problem text={sendError} />
           {printer && overview && overview.printers.length > 1 && things.length > 0 && (
             <small class="send-target">Printer: {printer.name}</small>
@@ -220,7 +200,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
             </div>
           )}
         </div>
-        <div class="labels-sent" ref={sentLabels} tabIndex={-1}>
+        <div class="labels-sent" ref={sentLabels.section} tabIndex={-1}>
           {overview && <Jobs overview={overview} onChange={setOverview} onCancelAll={stop} />}
         </div>
       </div>

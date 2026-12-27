@@ -534,6 +534,24 @@ describe.concurrent('a label sent from a phone', () => {
     expect(printed).toHaveLength(1);
   });
 
+  it('goes straight to a failed label from the printer page, including with the keyboard', async ({ onTestFinished }) => {
+    const { running, bin, openContext } = await setUp(onTestFinished);
+    await running.send('POST', '/api/print/jobs', labelFor(bin.id));
+    await running.db.run("UPDATE print_jobs SET state = 'failed', problem = 'Tape'");
+    const page = await (await openContext(CLOSED)).newPage();
+    await page.goto('/printer');
+    const link = page.getByRole('button', { name: 'Sent: 1 failed' });
+    await link.press('Enter');
+    const failed = page.getByText('Failed. Tape');
+    const box = (await failed.boundingBox())!;
+    expect(box.y).toBeGreaterThan(0);
+    expect(box.y + box.height).toBeLessThan((await page.locator('.tabs').boundingBox())!.y);
+    await page.keyboard.press('Tab');
+    expect(await page.locator('button:focus').innerText()).toBe('Print it again');
+    await page.getByRole('button', { name: 'Forget it' }).click();
+    await link.waitFor({ state: 'detached' });
+  });
+
   it('shows a fault of the printer, and prints when it is fixed', async ({ onTestFinished }) => {
     const { printed, states, openLaptop, openPhone } = await setUp(onTestFinished);
     const phone = await openPhone();

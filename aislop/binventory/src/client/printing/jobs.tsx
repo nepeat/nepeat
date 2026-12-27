@@ -9,6 +9,7 @@ import { api } from '../api.js';
 import { ask, Dialog, useContent } from '../dialog.js';
 import { ago, countLabels } from '../format.js';
 import { messageOf, useAction, useLoad } from '../hooks.js';
+import { Icon } from '../icons.js';
 import { Name, Names, Notice, Problem, Section } from '../ui.js';
 import { useComputer } from './computer.js';
 import { LabelDesign, readSent, saveSent, sendLabel } from './label.js';
@@ -92,7 +93,7 @@ function* batches<T>(items: T[]) {
 
 type JobSummary = Pick<PrintJob, 'state' | 'isOld'>;
 const isStuck = ({ state, isOld }: JobSummary) => state === 'failed' || state === 'unclear' || isOld;
-export const extraJobs = (overview?: PrintOverview) =>
+const extraJobs = (overview?: PrintOverview) =>
   (overview?.moreWaiting ?? []).map((job) => ({ ...job, state: 'waiting' as const }));
 
 interface JobProps {
@@ -173,7 +174,7 @@ function useAnswer(onChange: (next: PrintOverview) => void) {
 }
 
 /** In one line, what is still going on with labels that were sent, or undefined when nothing is. */
-export function describeJobs(jobs: readonly JobSummary[]): string | undefined {
+function describeJobs(jobs: readonly JobSummary[]): string | undefined {
   const parts: [string, (job: JobSummary) => boolean][] = [
     ['failed', ({ state }) => state === 'failed'],
     ['unclear', ({ state }) => state === 'unclear'],
@@ -185,7 +186,26 @@ export function describeJobs(jobs: readonly JobSummary[]): string | undefined {
   return known.length > 0 ? known.map((part) => part.join(' ')).join(', ') : undefined;
 }
 
-export const needsSomeone = (jobs: readonly JobSummary[]) => jobs.some(isStuck);
+export function useSentLabels(overview?: PrintOverview, sent: number[] = []) {
+  const section = useRef<HTMLDivElement>(null);
+  const jobs = [...(overview?.jobs ?? []), ...extraJobs(overview)];
+  const printed = jobs.filter(({ id, state }) => state === 'printed' && sent.includes(id)).length;
+  const news = describeJobs(jobs) ?? (sent.length > 0 ? `${printed} of ${sent.length} printed` : undefined);
+  const link = news && (
+    <button
+      type="button"
+      class={`link sent-link ${jobs.some(isStuck) ? 'badge-bad' : ''}`}
+      onClick={() => {
+        section.current?.focus({ preventScroll: true });
+        section.current?.scrollIntoView();
+      }}
+    >
+      Sent: {news}
+      <Icon name="chevron" />
+    </button>
+  );
+  return { section, link };
+}
 
 interface JobsProps {
   overview: PrintOverview;
@@ -478,7 +498,7 @@ export function PrintCorner({ path, children }: { path: string; children?: Compo
   const isWell = isPrintingHere && computer.isOnline && !computer.problem;
   return (
     <div class="corner">
-      {stuck && path !== '/labels' && (
+      {stuck && path !== '/labels' && path !== '/printer' && (
         <div role="alert">
           <a class="corner-bad" href="/labels">
             {target && target.connection !== 'browser' && `${target.name} · `}
