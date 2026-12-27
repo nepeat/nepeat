@@ -324,6 +324,7 @@ and camera details before saving it. It keeps the orientation and colors without
 recompressing the picture. This applies to new JPEG, PNG, WebP, GIF and HEIC or HEIF
 uploads, including ones sent directly to the API. It does not change earlier files.
 The file name and anything visible in the picture stay. A PDF stays as it is.
+A see-through picture gets a white background if the browser has to make it smaller.
 The first bytes of each file must match its type.
 
 A picture on the page of a thing or an order opens over the page. Pinch, tap, click, turn the

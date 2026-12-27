@@ -18,6 +18,9 @@ function draw(source: CanvasImageSource, area: Area, longest: number, canvas: HT
   canvas.width = Math.round(area.width * scale);
   canvas.height = Math.round(area.height * scale);
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  // What is see-through would count as black.
+  context.fillStyle = 'white';
+  context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(source, area.left, area.top, area.width, area.height, 0, 0, canvas.width, canvas.height);
   const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
   return { data, width, height };
