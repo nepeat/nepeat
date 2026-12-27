@@ -88,6 +88,7 @@ import {
   updateThing,
 } from './things.js';
 import { describeAccount, removeLogin } from './users.js';
+import { zebraRoutes } from './zebra-routes.js';
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -191,7 +192,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.use('/auth/*', bodyLimit({ maxSize: 4096 }));
   app.route('/auth', signInRoutes({ db, settings: signIn, splash, onFailure: metrics.signInFailed, fetch: signInFetch }));
   app.use('/api/daemon/*', bodyLimit({ maxSize: 16 * 1024 }));
-  app.route('/api/daemon', daemonRoutes(db, publicUrl));
+  const zebra = zebraRoutes(db);
+  app.route('/api/daemon', daemonRoutes(db, publicUrl).route('/zebra', zebra.daemon));
 
   for (const path of [SOCKET_PATH, CHANGES_PATH]) app.use(path, requireOwnSocket(publicUrl));
 
@@ -223,6 +225,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     if (!font) throw fail(404, 'There is no label font');
     return font;
   });
+  app.route('/api/print/zebra', zebra.admin);
   app.route('/api/print', printRoutes(db));
   app.route('/api/orders', orderRoutes({ db, files, host }));
 

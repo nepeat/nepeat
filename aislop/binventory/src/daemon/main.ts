@@ -1,12 +1,14 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import { connect } from './api.js';
-import { openPrinter, pairingPrinters } from './link.js';
+import { isAllowedAddress, openPrinter, pairingPrinters } from './link.js';
 import { printPairing, worker } from './worker.js';
+import { ZebraManager } from './zebra-manager.js';
 
 const appUrl = process.env.BINV_APP_URL;
 if (!appUrl) throw new Error('Set BINV_APP_URL');
 
 let poll: ReturnType<typeof worker> | undefined;
+const zebras = new ZebraManager(isAllowedAddress);
 let retry = 3000;
 for (;;) {
   try {
@@ -18,7 +20,9 @@ for (;;) {
       });
       poll = worker(api, openPrinter);
     }
-    const printed = await poll();
+    const printed = await poll((api, printers, open) => zebras.poll(api, printers, open).catch(() => {
+      console.error('Zebra setup is unavailable. Printing will continue.');
+    }));
     if (retry > 3000) console.info('Reconnected to binventory.');
     retry = 3000;
     if (!printed) await pause(3000);

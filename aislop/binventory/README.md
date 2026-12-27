@@ -1238,8 +1238,8 @@ browser, user password or inventory access.
    the 203 dpi ZD411 use a 384 × 203 dot image. The 300 dpi ZD411 uses 600 × 300.
 4. For a Zebra, enter its serial number or let the station learn it on the
    first successful contact. Verify that first address before sending anything.
-   After moving a unit from its Ethernet cradle to Wi-Fi, **Edit** its address
-   instead of adding another printer. Jobs belong to the printer, not its IP.
+   After moving a unit from its Ethernet cradle to Wi-Fi, check the new
+   address on the same printer instead of adding another printer. Jobs belong to the printer, not its IP.
    The station checks the serial on the same connection before taking a job.
 
 Pairing uses an Ed25519 key kept on the station, a one-use server challenge
@@ -1260,6 +1260,14 @@ The server marks an abandoned claim unclear after two minutes.
 
 The tests run against a simulated USB SignMaker and a loopback Zebra
 (`test/zebra-printer.ts`, port 9100 by default; tests request a free port).
+
+### Setting up a mobile Zebra
+
+With a print host connected, an admin can use **Label printer → Mobile Zebras**
+to read a ZQ610 in an Ethernet cradle, set its name, labels, IPBarcode button
+and Wi-Fi profile, and check that it reappears on Wi-Fi. See [Mobile Zebra
+setup](zebra.md) for the host file, security limits, recovery steps and what
+still needs a hardware test.
 
 ## Printing through an open computer
 

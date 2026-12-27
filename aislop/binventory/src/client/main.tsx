@@ -23,6 +23,7 @@ import { OrderPage } from './pages/order.js';
 import { OrdersPage } from './pages/orders.js';
 import { PlacesPage } from './pages/places.js';
 import { PrinterPage } from './pages/printer.js';
+import { ZebraPage } from './printing/zebras.js';
 import { ReceivePage } from './pages/receive.js';
 import { FlowPage } from './pages/flow.js';
 import { ScanPage } from './pages/scan.js';
@@ -81,7 +82,7 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
     case 'labels':
       return <LabelsPage codes={url.searchParams.get('codes')} around={url.searchParams.get('in')} />;
     case 'printer':
-      return <PrinterPage />;
+      return second === 'zebra' ? <ZebraPage /> : <PrinterPage />;
     case 'scripts':
       return second ? <ScriptPage key={url.pathname + url.search} id={Number(second) || null} thing={url.searchParams.get('for')} /> : <ScriptsPage />;
     case 'history':

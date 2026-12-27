@@ -244,7 +244,10 @@ export function Printers({ overview, reload }: Page) {
   return (
     <>
       <Section title="Printers" action={isAdmin && daemons.some((d) => !d.revoked) &&
-        <button type="button" onClick={() => setEditing('new')}>Add printer</button>}>
+        <>
+          <a href="/printer/zebra">Mobile Zebras</a>
+          <button type="button" onClick={() => setEditing('new')}>Add printer</button>
+        </>}>
         {printers.map((p) => (
           <div class="printer-row" key={p.id}>
             <div>

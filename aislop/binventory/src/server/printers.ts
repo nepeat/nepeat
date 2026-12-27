@@ -69,16 +69,18 @@ async function checkAddress(db: Queries, id: number, address: string | null, ser
 }
 
 export async function setPrinterAddress(db: Database, daemonId: number, id: number, serial: string, address: string) {
+  return db.transaction((tx) => updatePrinterAddress(tx, daemonId, id, serial, address));
+}
+
+export async function updatePrinterAddress(tx: Queries, daemonId: number, id: number, serial: string, address: string) {
   if (printerAddress(address) !== address || !ZEBRA_SERIAL.test(serial)) throw fail(400, 'Check the printer address and serial number.');
-  return db.transaction(async (tx) => {
-    await checkAddress(tx, id, address, serial);
-    const saved = await tx.first(
-      `UPDATE printers SET address = ?, last_seen_at = NULL
-       WHERE daemon_id = ? AND id = ? AND connection = 'network' AND serial_number = ? RETURNING id`,
-      address, daemonId, id, serial,
-    );
-    if (!saved) throw fail(409, 'The printer has changed. Check it again.');
-  });
+  await checkAddress(tx, id, address, serial);
+  const saved = await tx.first(
+    `UPDATE printers SET address = ?, last_seen_at = NULL, problem = NULL
+     WHERE daemon_id = ? AND id = ? AND connection = 'network' AND serial_number = ? RETURNING id`,
+    address, daemonId, id, serial,
+  );
+  if (!saved) throw fail(409, 'The printer has changed. Check it again.');
 }
 
 async function savePrinter(db: Queries, input: z.output<typeof printerInput>) {
