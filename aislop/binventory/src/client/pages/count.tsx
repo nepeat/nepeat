@@ -1,16 +1,18 @@
-import { useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { countQueue, difference, isExpectedIn, nextSighting, reviewedCount } from '../../shared/count.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import { fullName, nameWithShelf, tagged } from '../../shared/names.js';
 import type { CountResult, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
-import { ask } from '../dialog.js';
+import { ask, DOUBLE_TAP } from '../dialog.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
 import { ago, describeType } from '../format.js';
 import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks.js';
 import { Icon, iconOf } from '../icons.js';
 import { navigate } from '../router.js';
 import { Badges, Name, Names, Notice, Numbers, Path, Problem, Section, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
+import { scrollerOf } from '../wide/kept-place.js';
 
 const waited = (place: Thing) => (place.lastCountedAt ? `Counted ${ago(place.lastCountedAt)}` : 'Never counted');
 
@@ -84,6 +86,29 @@ interface Progress {
 }
 const NOTHING: Progress = { startedAt: 0, seen: [], extras: [] };
 
+function StepTitle({ children }: { children: ComponentChildren }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const heading = title.current!;
+    scrollerOf(heading.closest('main')!).scrollTop = 0;
+    heading.focus({ preventScroll: true });
+  }, []);
+  return <h1 tabIndex={-1} ref={title}>{children}</h1>;
+}
+
+function SaveCount({ disabled, submit }: { disabled: boolean; submit: () => void }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), DOUBLE_TAP);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <button type="button" class="primary" disabled={!ready || disabled} onClick={submit}>
+      Save count
+    </button>
+  );
+}
+
 export function CountPage({ code }: { code: string }) {
   const { data, error: loadError, reload } = useLoad(() => api.detail(code), [code]);
   const [progress, saveProgress] = useSaved<Progress>(`count:${code}`, NOTHING);
@@ -148,7 +173,6 @@ export function CountPage({ code }: { code: string }) {
       run(async () => {
         setResult(await api.count(place.id, { startedAt, seen: progress.seen, reviewed: reviewedCount(changes) }));
         localStorage.removeItem(`count:${code}`);
-        scrollTo(0, 0);
       });
     const restart = async () => {
       if (!(await ask({ question: 'Discard the ticks in this count and start over?', yes: 'Start over' }))) return;
@@ -160,7 +184,7 @@ export function CountPage({ code }: { code: string }) {
         <p class="eyebrow">
           Counting <Names text={fullName(place)} />
         </p>
-        <h1>Check the difference</h1>
+        <StepTitle>Check the difference</StepTitle>
         <p>
           <b>{confirmed.length}</b> confirmed here.
         </p>
@@ -202,9 +226,7 @@ export function CountPage({ code }: { code: string }) {
           <button type="button" disabled={busy} onClick={() => setReviewing(false)}>
             Keep counting
           </button>
-          <button type="button" class="primary" disabled={busy || incomplete} onClick={submit}>
-            Save count
-          </button>
+          <SaveCount disabled={busy || incomplete} submit={submit} />
         </div>
       </main>
     );
@@ -278,9 +300,9 @@ function Finished({ place, result, listed }: { place: Thing; result: CountResult
   const next = data && countQueue(data.places).find((other) => other.id !== place.id);
   return (
     <main>
-      <h1>
+      <StepTitle>
         <Names text={`${fullName(place)} is counted`} />
-      </h1>
+      </StepTitle>
       <Notice tone="good">
         {result.confirmed} confirmed, {result.found.length} moved here, {result.missed.length} not seen.
       </Notice>
