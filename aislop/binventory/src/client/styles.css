@@ -938,6 +938,11 @@ ol.path {
   flex: none;
 }
 
+.type-filter {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
 .section-head {
   display: flex;
   align-items: baseline;

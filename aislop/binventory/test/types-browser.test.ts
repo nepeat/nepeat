@@ -41,6 +41,21 @@ const chosen = () =>
 const noSidewaysScroll = async () =>
   expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
 
+it('narrows Types by vendor, partial model and part number without opening an edit', async () => {
+  await open('/types', 382);
+  const filter = page.getByLabel('Filter types');
+  const rows = page.locator('main .lists a');
+  await filter.fill('example ex655');
+  expect(await rows.allTextContents()).toEqual([expect.stringContaining('Example AP')]);
+  await filter.fill('0a-bc');
+  expect(await rows.allTextContents()).toEqual([expect.stringContaining('Network card')]);
+  await filter.fill('Nothing like this');
+  await page.getByText('No matching types.').waitFor();
+  await filter.press('Escape');
+  await rows.nth(1).waitFor();
+  await noSidewaysScroll();
+});
+
 it('keeps a stale item edit on screen without undoing a pick on another device', async () => {
   const thing = await app.running.add({ name: 'Tape', type: 'consumable', quantity: 5 });
   await open(`/${thing.code}/edit`, 382);
