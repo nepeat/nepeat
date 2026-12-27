@@ -660,6 +660,7 @@ interface Entry {
   text: string;
   onText: (text: string) => void;
   onEnter: (text: string) => void;
+  onClear?: (() => void) | undefined;
 }
 
 export const PickerEntry = createContext<Entry | null>(null);
@@ -697,6 +698,11 @@ export function CodeEntry({ label, button = 'Find', onCode }: CodeEntryProps) {
         onFocus={(event) => reveal(event.currentTarget)}
         onInput={(event) => (picker?.onText ?? setOwn)(event.currentTarget.value)}
       />
+      {text && picker?.onClear && (
+        <button type="button" class="entry-clear" onClick={picker.onClear} aria-label="Clear search">
+          <Icon name="close" />
+        </button>
+      )}
       <button type="submit">{button}</button>
     </form>
   );

@@ -115,6 +115,7 @@ export function HolderNotice({ holder, onAllowed, onLevel }: HolderProps) {
 interface PickerProps {
   label: string;
   canTake?: boolean;
+  clearable?: boolean;
   camera?: boolean;
   shortcut?: CameraShortcut;
   places?: boolean;
@@ -136,6 +137,7 @@ interface PickerProps {
 export function ThingPicker({
   label,
   canTake = false,
+  clearable = false,
   camera = false,
   shortcut,
   places = false,
@@ -156,6 +158,7 @@ export function ThingPicker({
   const [showAll, setShowAll] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const cleared = useRef(0);
   const isPaused = useRef(paused);
   isPaused.current = paused;
   const wanted = answer?.scanned && answer.text === text ? text : cleanCode(text);
@@ -202,6 +205,11 @@ export function ThingPicker({
     change('');
     refocus();
   };
+  const startOver = () => {
+    cleared.current++;
+    change('');
+    field.current?.focus();
+  };
   const choose = (work: () => unknown) =>
     run(async () => {
       clear();
@@ -209,7 +217,9 @@ export function ThingPicker({
     });
   const showLevels = (shelf: Thing) =>
     run(async () => {
+      const before = cleared.current;
       const things = await levelsOf(shelf);
+      if (before !== cleared.current) return;
       change(shelf.code);
       setAnswer({ text: shelf.code, things, scanned: true, shelf });
     });
@@ -222,12 +232,14 @@ export function ThingPicker({
   const lookUp = (code: string, scanned: boolean, raw = code) =>
     run(async () => {
       setAlreadyThere(undefined);
+      const before = cleared.current;
       const things = await api.search(code, scanned);
-      if (!field.current || isPaused.current) return;
+      if (!field.current || isPaused.current || before !== cleared.current) return;
       const thing = settle(raw, things, { scanned, prefer, host: location.host });
       const current = cleanCode(field.current.value);
       const problem = thing && problemOf(thing);
       const levels = thing && problem?.tiers ? await levelsOf(thing) : undefined;
+      if (before !== cleared.current) return;
       const isDone = current === code || current === answer?.text;
       if (problem?.alreadyThere) {
         if (!scanned && !isDone) return;
@@ -256,6 +268,10 @@ export function ThingPicker({
   }, [answer, alreadyThere]);
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (clearable && text && event.key === 'Escape' && !event.isComposing) {
+      event.preventDefault();
+      return startOver();
+    }
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (step) {
       const rows = [...root.current!.querySelectorAll<HTMLElement>('.matches .row')];
@@ -272,7 +288,7 @@ export function ThingPicker({
 
   return (
     <div class="picker" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
-      <PickerEntry.Provider value={{ field, text, onText: change, onEnter: (typed) => lookUp(cleanCode(typed), false) }}>
+      <PickerEntry.Provider value={{ field, text, onText: change, onEnter: (typed) => lookUp(cleanCode(typed), false), onClear: clearable ? startOver : undefined }}>
         {camera ? (
           <ScanPanel label={label} shortcut={shortcut} paused={paused} closeCameraAfter={closeCameraAfter} onCode={scan} />
         ) : (

@@ -158,6 +158,7 @@ function Move({ from }: { from: string | null }) {
         <ThingPicker
           key={picker}
           camera
+          clearable
           paused={Boolean(bin) || flow.step === 'ready'}
           closeCameraAfter={moved}
           chooseAnother="Choose another place"

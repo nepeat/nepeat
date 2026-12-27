@@ -283,6 +283,7 @@ export function CountPage({ code }: { code: string }) {
       {listed.length === 0 && <p class="empty">{place.split ? 'Nothing is loose in this bin.' : 'Nothing is recorded in here.'}</p>}
 
       <ThingPicker
+        clearable
         camera
         shortcut={openCamera}
         label="Code or name of what is here"
