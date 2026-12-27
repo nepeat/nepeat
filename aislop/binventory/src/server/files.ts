@@ -68,7 +68,13 @@ export async function addFile({ db, now }: Actor, store: FileStore, thing: strin
 }
 
 export async function readFile(db: Queries, store: FileStore, id: string): Promise<Response> {
-  const row = await db.first<StoredName>('SELECT name, content_type FROM files WHERE id = ?', id);
+  const row = await db.first<StoredName>(
+    `SELECT name, content_type FROM files WHERE id = ?1
+     UNION ALL
+     SELECT 'photo', content_type FROM place_hints h JOIN things t ON t.id = h.thing_id
+     WHERE h.photo_id = ?1 AND t.removed_at IS NULL`,
+    id,
+  );
   return sendFile(store, id, row);
 }
 

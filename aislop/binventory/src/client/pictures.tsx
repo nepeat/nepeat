@@ -14,8 +14,8 @@ interface ShownFile {
 
 interface FileListProps<T extends ShownFile> {
   files: readonly T[];
-  busy: boolean;
-  onDelete: (file: T) => void;
+  busy?: boolean;
+  onDelete?: (file: T) => void;
 }
 
 const isPicture = ({ contentType }: ShownFile) => contentType.startsWith('image/');
@@ -58,9 +58,11 @@ export function FileList<T extends ShownFile>({ files, busy, onDelete }: FileLis
               {isPicture(file) ? <img src={file.address} alt={file.name} loading="lazy" /> : <span class="document">PDF</span>}
               <small>{file.caption}</small>
             </a>
-            <button type="button" class="link" disabled={busy} aria-label={`Delete ${file.name}`} onClick={() => onDelete(file)}>
-              Delete
-            </button>
+            {onDelete && (
+              <button type="button" class="link" disabled={busy} aria-label={`Delete ${file.name}`} onClick={() => onDelete(file)}>
+                Delete
+              </button>
+            )}
           </li>
         ))}
       </ul>

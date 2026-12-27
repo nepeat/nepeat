@@ -3,9 +3,13 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 const NEXT_STEP_WITHIN = 5000;
 
 /** Pages that belong to one flow share the first part of their address, such as /stow and /stow/bin-k7f3qx. */
-const currentFlow = () => location.pathname.split('/')[1]!;
+const currentFlow = () => location.pathname === '/scan/hints' ? 'hints' : location.pathname.split('/')[1]!;
 
 let carriedOver: { flow: string; until: number } | undefined;
+
+export function requestHintCamera() {
+  carriedOver = { flow: 'hints', until: Date.now() + NEXT_STEP_WITHIN };
+}
 
 /**
  * Keeps the camera off until it is asked for. It goes off again when the page

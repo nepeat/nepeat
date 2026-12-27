@@ -486,8 +486,19 @@ async function drawRacks(db: Queries, shown: string[]): Promise<RackView[]> {
   return parts.filter(({ id }) => shown.includes(id)).sort(compareThings).map(rackOf);
 }
 
+async function removeHints(db: Queries, places: { id: string }[]) {
+  if (!places.length) return [];
+  const rows = await db.all<{ photo_id: string | null }>(
+    `DELETE FROM place_hints WHERE thing_id IN (${places.map(() => '?').join(', ')}) RETURNING photo_id`,
+    ...places.map(({ id }) => id),
+  );
+  const files = rows.flatMap(({ photo_id }) => photo_id ? [{ id: photo_id }] : []);
+  await queueRemovals(db, files);
+  return files;
+}
+
 /** Tiers come and go at the top, so those that stay keep their number and their ID. */
-async function setTiers(actor: Actor<Queries>, shelf: Thing, wanted: number): Promise<void> {
+async function setTiers(actor: Actor<Queries>, shelf: Thing, wanted: number) {
   const { db, now } = actor;
   const tiers = (await listContents(db, shelf.id)).filter(isTier);
   const leaving = tiers.filter(({ tier }) => tier! > wanted);
@@ -501,6 +512,7 @@ async function setTiers(actor: Actor<Queries>, shelf: Thing, wanted: number): Pr
     const id = (await bringBackPart(actor, shelf.id, tier)) ?? (await addTier(actor, shelf.id, tier));
     await recordEvent(actor, { type: 'added', thing: id, to: shelf.id, detail: { tier } });
   }
+  return removeHints(db, leaving);
 }
 
 async function bringBackPart({ db, now }: Actor<Queries>, owner: string, position: number | string): Promise<string | undefined> {
@@ -555,17 +567,20 @@ async function applySplit(
   }
   if (into) for (const thing of loose) await rehome(thing, places.get(into)!);
   await db.run('UPDATE things SET split = ? WHERE id = ?', split ? JSON.stringify(split) : null, bin.id);
+  return removeHints(db, leaving);
 }
 
-export function splitBin(actor: Actor, id: string, input: z.output<typeof splitInput>) {
-  return changeOnce(actor, ['split', id, input], async (actor) => {
+export async function splitBin(actor: Actor, id: string, input: z.output<typeof splitInput>) {
+  let removed: { id: string }[] = [];
+  await changeOnce(actor, ['split', id, input], async (actor) => {
     const bin = await getThing(actor.db, id);
     if (!isBin(bin)) throw fail(409, 'Only a bin can be split.');
     const contents = await listContents(actor.db, id);
     const { slotContents, splitVersion } = await splitDetails(actor.db, bin, contents);
     if (input.version !== splitVersion) throw fail(409, 'This bin changed. Close the split and open it again to see what is inside.');
-    await applySplit(actor, bin, contents, slotContents, input.split, input.into);
+    removed = await applySplit(actor, bin, contents, slotContents, input.split, input.into);
   });
+  return removed;
 }
 
 export const editVersion = (thing: Thing, contents: Thing[], attributes: AttributeValue[], login?: string) => fingerprint([
@@ -587,8 +602,9 @@ export async function deleteVersion(db: Queries, thing: Thing, files: { id: stri
   return fingerprint([thing, files.map(({ id }) => id).sort(), ...attributes, ...(login ? [login] : []), ...dependents]);
 }
 
-export function updateThing(actor: Actor, id: string, patch: z.output<typeof thingPatch>): Promise<void> {
-  return changeOnce(actor, ['edit', id, patch], async (actor) => {
+export async function updateThing(actor: Actor, id: string, patch: z.output<typeof thingPatch>) {
+  let removed: { id: string }[] = [];
+  await changeOnce(actor, ['edit', id, patch], async (actor) => {
     const { db } = actor;
     const current = await getThing(db, id);
     const { version, product: choice, tiers, factoryLogin, attributes, binColor, lots, food, ...rest } = patch;
@@ -681,8 +697,9 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
     await saveIdentifiers(db, id, next.serialNumber, next.identifiers);
     if (factoryLogin !== undefined) await saveFactoryLogin(db, id, next.type, factoryLogin);
     if (attributes) await saveAttributes(actor, next, attributes);
-    if (tiers !== undefined) await setTiers(actor, current, tiers);
+    if (tiers !== undefined) removed = await setTiers(actor, current, tiers);
   });
+  return removed;
 }
 
 export async function relocate(db: Queries, id: string, to: string | null, now: number): Promise<void> {
@@ -892,11 +909,12 @@ export function liquidateThing(
 }
 
 export async function markRemoved(actor: Actor<Queries>, thing: Thing) {
-  await actor.db.run(
-    'UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND (tier > 0 OR slot IS NOT NULL))',
+  const removed = await actor.db.all<{ id: string }>(
+    'UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND (tier > 0 OR slot IS NOT NULL)) RETURNING id',
     actor.now, thing.id,
   );
   await recordEvent(actor, { type: 'removed', thing: thing.id, from: thing.parent });
+  return isPlaceType(thing.type) ? removeHints(actor.db, removed) : [];
 }
 
 export function removeThing(actor: Actor, id: string, version?: string): Promise<{ id: string }[]> {
@@ -916,7 +934,6 @@ export function removeThing(actor: Actor, id: string, version?: string): Promise
     await queueRemovals(db, files);
     if (login) await saveFactoryLogin(db, id, thing.type, null);
     await db.run('DELETE FROM thing_attributes WHERE thing_id = ?', id);
-    await markRemoved(actor, thing);
-    return files;
+    return files.concat(await markRemoved(actor, thing));
   });
 }

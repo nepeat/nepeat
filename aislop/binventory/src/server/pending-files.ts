@@ -69,6 +69,7 @@ async function resume(db: Database, store: FileStore, { id, operation, started_a
   const claimed = await db.transaction((tx) => tx.first(
     `UPDATE pending_files SET operation = 'remove' WHERE id = ?1 AND operation = ?2 AND started_at = ?3
      AND NOT EXISTS (SELECT 1 FROM files WHERE id = ?1)
+     AND NOT EXISTS (SELECT 1 FROM place_hints WHERE photo_id = ?1)
      AND NOT EXISTS (SELECT 1 FROM order_files WHERE id = ?1) RETURNING id`,
     id, operation, started_at,
   ));

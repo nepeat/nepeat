@@ -321,6 +321,40 @@ first. Everything in it moves along.
 shows it before the server has answered. While something is dragged, the tree shows no
 newer data, so that nothing moves under the pointer.
 
+## One photo before the lid goes on
+
+On **Scan**, choose **Scan to leave a photo or note**, then scan a place. Or open
+a bin, slot, shelf, level or location and tap **Photo or note**. Photograph the
+top layer, type or dictate a few words, or do both. **Saw it empty** records
+an observation, not a count. **Save & scan next** opens the scanner again;
+**Save** just finishes this place.
+
+**Find** first lists the real things. Below them it shows hints whose words
+match, with the current path to the place. Tap the picture to zoom. A hint
+never adds, moves or confirms anything and never changes stock, dates, lists
+or History. **Add an item here** opens the ordinary form with the words filled
+in; only submitting that form adds anything. Photos are not sent for recognition.
+
+There is one hint per place, shared with the household. It shows who looked
+and when. Moving the whole place keeps the hint; moving things in or out
+marks it as changed, even if that happened while the photo waited to upload.
+Editing just the words keeps the original photographer and date. Taking a new
+photo starts a new observation. Replaced and removed photos are not kept.
+
+Drafts and photos stay in this browser's IndexedDB for the signed-in account.
+The **Unfinished hint** or **hints to send** link opens `/hints`. Only saved
+hints are sent, automatically on reconnect or when the app opens again.
+A changed hint from another device stops that save for review. Scanning a
+new place and reopening the app still need a connection, and clearing site
+data removes local drafts and unsent changes.
+
+`GET /api/hints?q=...` is separate from inventory search. The place's detail
+returns `hint` or `null`. `POST /api/things/:thing/hint` takes an `Idempotency-Key`
+and a multipart form with `input` (JSON `HintInput` from `src/shared/hints.ts`)
+and optionally `photo`. The base revision protects a newer observation. Photos
+use the same resizing, metadata removal, file store and interrupted-file cleanup
+as attachments, but are not inventory attachments.
+
 ## Looking at a picture
 
 When a photo is attached to a thing or an order, the server removes the place, time

@@ -11,6 +11,7 @@ import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
 import { UpdateDialog } from './app-controls.js';
 import { joinCopiedTags } from './copied.js';
+import { HintOutbox, HintPage, HintScanner, HintStatus } from './hint-pass.js';
 import { MovedNotice } from './moved.js';
 import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
@@ -44,7 +45,7 @@ import { Beside, Desk, DeskEnd, layoutOf, panesOf } from './wide/desk.js';
 import { useLayout } from './wide/use-wide.js';
 import './wide/panes.css';
 
-function Page({ url, showInside }: { url: URL; showInside: boolean }) {
+function Page({ url, showInside, offline }: { url: URL; showInside: boolean; offline: boolean }) {
   const [first = '', second = '', third = '', fourth = ''] = url.pathname.split('/').filter(Boolean);
   const code = readAddressed(first);
   if (code && second === 'edit') return <EditPage key={code} code={code} />;
@@ -57,7 +58,11 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
     case 'places':
       return <PlacesPage />;
     case 'scan':
-      return <ScanPage />;
+      return second === 'hints' ? <HintScanner /> : <ScanPage />;
+    case 'hint':
+      return target ? <HintPage key={target} code={target} offline={offline} /> : <HintOutbox />;
+    case 'hints':
+      return <HintOutbox />;
     case 'move':
       return <MovePage from={url.searchParams.get('from')} />;
     case 'stow':
@@ -127,17 +132,19 @@ function App() {
     <div class={isWide ? layoutOf(view) : isPair ? panesOf(view) : undefined}>
       {isWide && <Desk key="desk" url={url} update={update} />}
       {isPair && 'opened' in view && view.opened && <Beside key="beside" url={url} />}
-      {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} />}
+      {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} offline={connection === 'offline'} />}
       {(isWide || isPair) && <DeskEnd key="end" url={url} />}
       {!isWide && <Tabs key="tabs" url={url} update={update} />}
       {connection !== 'online' && (
         <div class="connection-note" role="status">
-          {connection === 'offline' ? 'Offline · Stay here. Save when back online.' : 'Live updates paused · Reconnecting…'}
+          {connection !== 'offline' ? 'Live updates paused · Reconnecting…'
+            : url.pathname.startsWith('/hint') ? 'Offline · Hints save on this device.' : 'Offline · Stay here. Save when back online.'}
         </div>
       )}
       {version === 'asking' && <UpdateDialog onClose={() => setVersion('available')} />}
       <PrintCorner key="corner" path={url.pathname}>
         <MovedNotice />
+        <HintStatus path={url.pathname} />
       </PrintCorner>
     </div>
   );
