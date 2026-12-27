@@ -12,7 +12,7 @@ let carriedOver: { flow: string; until: number } | undefined;
  * is hidden or left, but stays on into the next step of the same flow. While it
  * is paused it does not run, so hiding the page does not switch it off either.
  */
-export function useCameraSwitch(paused = false) {
+export function useCameraSwitch(paused = false, carry = true) {
   const flow = useRef(currentFlow());
   const [isOn, setOn] = useState(false);
   const latest = useRef(isOn);
@@ -21,7 +21,7 @@ export function useCameraSwitch(paused = false) {
   isPaused.current = paused;
 
   useLayoutEffect(() => {
-    if (carriedOver?.flow === flow.current && Date.now() < carriedOver.until) setOn(true);
+    if (carry && carriedOver?.flow === flow.current && Date.now() < carriedOver.until) setOn(true);
     carriedOver = undefined;
     const turnOffWhenHidden = () => {
       if (document.visibilityState === 'hidden' && !isPaused.current) setOn(false);
@@ -29,7 +29,7 @@ export function useCameraSwitch(paused = false) {
     document.addEventListener('visibilitychange', turnOffWhenHidden);
     return () => {
       document.removeEventListener('visibilitychange', turnOffWhenHidden);
-      if (latest.current && currentFlow() === flow.current) {
+      if (carry && latest.current && currentFlow() === flow.current) {
         carriedOver = { flow: flow.current, until: Date.now() + NEXT_STEP_WITHIN };
       }
     };

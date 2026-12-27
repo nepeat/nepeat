@@ -1,5 +1,6 @@
 import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
+import { STICKER_CODE } from '../shared/printers.js';
 import type { Thing } from '../shared/types.js';
 import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
 import type { Database, Queries } from './storage.js';
@@ -48,6 +49,7 @@ export async function scanNumber(db: Queries, raw: string): Promise<Thing[]> {
  * A maker can use the same characters, so whatever has them as its own number is found as well, and a person chooses.
  */
 export async function scan(db: Queries, raw: string, host?: string): Promise<Thing[]> {
+  if (STICKER_CODE.test(raw.trim())) return [];
   const parsed = parseScan(raw, host);
   if ('code' in parsed && !isPrintedCode(raw)) {
     const [where, value] = named(parsed.code);
@@ -68,6 +70,7 @@ interface Circumstances {
 }
 
 export async function search(db: Database, query: string, { scanned, host }: Circumstances = {}): Promise<Thing[]> {
+  if (scanned && STICKER_CODE.test(query.trim())) return [];
   const text = completeCode(query, host) ?? query;
   const typed = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim();
   const phrase = typed.toLowerCase();

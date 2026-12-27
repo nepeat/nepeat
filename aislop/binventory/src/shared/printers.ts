@@ -19,6 +19,8 @@ export interface PrintDaemon {
   name: string;
   online: boolean;
   revoked: boolean;
+  method: 'paired' | 'key';
+  lastSeenAt: number | null;
 }
 
 export interface PrinterInput {
@@ -34,6 +36,7 @@ export interface PrinterInput {
 
 export const BROWSER_PRINTER = 1;
 export const PRINTER_PORT = 9100;
+export const ZEBRA_SERIAL = /^[A-Z0-9][A-Z0-9._-]{2,63}$/;
 export const STICKER_CODE = /^prn-[1-9]\d{0,14}$/i;
 export const printerCode = (printer: PrinterTarget) => printer.address ?? `prn-${printer.id}`;
 
