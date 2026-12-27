@@ -1338,6 +1338,10 @@ A label is printed a second time only when someone asks for it.
 Each label is a job of its own. The labels of a batch are sent and printed one after the other.
 **Stop** sends no more of them and cancels those that wait, and **Cancel all**
 does that once they are sent. If sending breaks off, sending again adds only those that are missing.
+When 500 labels are waiting across all printers, the next new label waits on your device.
+Print or cancel some under **Sent labels**, then send again from the same page to finish
+the batch. Waiting jobs never expire. You can still change a printer or decide what to
+do about an unclear label.
 
 | Part | What it does |
 | --- | --- |

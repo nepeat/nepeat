@@ -44,6 +44,23 @@ const soon = <T>(read: () => T) => expect.poll(read, { timeout: 5_000 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 1500));
 
 describe('sending a label', () => {
+  it('admits just one last label and accepts the same request again when full', async () => {
+    const request = labelFor(bin.id, 42);
+    const id = await sendLabel(request);
+    await queue500More(app, id);
+    await app.db.run("UPDATE print_jobs SET state = 'cancelled' WHERE request IN ('batch-1', 'batch-2')");
+    await app.db.run('UPDATE print_jobs SET asked_at = 1');
+    const send = () => app.send('POST', '/api/print/jobs', labelFor(bin.id));
+    const results = await Promise.all([send(), send()]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await results.find((r) => r.status === 409)!.json()).toMatchObject({ error: expect.stringContaining('Print or cancel') });
+    expect(await sendLabel(request)).toBe(id);
+    expect(await app.db.first("SELECT count(*) AS n FROM print_jobs WHERE state = 'waiting'")).toEqual({ n: 500 });
+    expect(await app.db.first('SELECT state, asked_at FROM print_jobs WHERE id = ?', id)).toEqual({ state: 'waiting', asked_at: 1 });
+    expect((await app.send('POST', '/api/print/answers', { answer: 'cancel', jobs: [{ id, attempt: 1 }] })).ok).toBe(true);
+    expect((await send()).status).toBe(201);
+  });
+
   it('does not put Pole on a code-only or paired label', async () => {
     const consumable = await app.add({ type: 'consumable', name: 'Fuses', parent: bin.id });
     for (const label of [labelFor(bin.id, 42), { ...labelFor(bin.id), consumable: consumable.id }]) {
