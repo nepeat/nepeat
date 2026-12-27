@@ -71,9 +71,9 @@ describe.each([
     await app.running.send('PATCH', `/api/things/${server.code}`, { holdsThings: true });
     await app.running.move(card.code, server.id);
     await open(`/${server.code}/edit`);
+    await main().getByText('Something is inside, so this stays on. Move everything out to turn it off.').waitFor();
     expect(await box().isChecked()).toBe(true);
     expect(await box().isDisabled()).toBe(true);
-    await main().getByText('Something is inside, so this stays on. Move everything out to turn it off.').waitFor();
   });
 
   it('stays allowed when a form is saved that was opened before that', async () => {
