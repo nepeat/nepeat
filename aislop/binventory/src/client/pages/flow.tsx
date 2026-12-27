@@ -11,6 +11,7 @@ import { ThingPicker } from '../finder.js';
 import { groupFlowUnits } from '../flow-photos.js';
 import { useLive, useLoad } from '../hooks.js';
 import { Icon, ThingIcon } from '../icons.js';
+import { NameField } from '../name-field.js';
 import { LengthChoice, useLabelLength } from '../printing/label.js';
 import { PrinterPicker, usePrinter } from '../printing/picker.js';
 import { chooseBin, found, key, reference, scan, startFlow, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
@@ -177,9 +178,7 @@ function Destination({ flow, update, adding, onPick, onCancel }: Props & {
       {flow.bin && <p>Current bin: <Name of={flow.bin} /> {!adding && <button type="button" class="link" onClick={onCancel}>Cancel</button>}</p>}
       {!adding && (creating ? (
         <>
-          <Field label="Bin name">
-            <input type="text" value={name} maxLength={MAX_NAME} onInput={(event) => setName(event.currentTarget.value)} />
-          </Field>
+          <NameField label="Bin name" value={name} maxLength={MAX_NAME} unnamed="Bin" onChange={setName} />
           <BinColors value={color} onChange={setColor} />
           <p>{inside ? <>In <Name of={inside} /></> : 'On its own'} · <button type="button" class="link" onClick={() => setChoosing(!choosing)}>
             {choosing ? 'Cancel' : 'Choose a place'}
@@ -189,7 +188,7 @@ function Destination({ flow, update, adding, onPick, onCancel }: Props & {
             setChoosing(false);
           }} />}
           <div class="buttons">
-            <button type="button" onClick={() => setCreating(false)}>Choose an existing bin</button>
+            <button type="button" onClick={() => setCreating(false)}>Existing bin</button>
             <button type="button" class="primary" disabled={choosing} onClick={() => {
               void update((flow) => {
                 if (!flow.jobs.some((job) => job.kind === 'bin')) flow.jobs.push({ kind: 'bin', name, parent: inside?.id ?? null, binColor: color, key: key() });

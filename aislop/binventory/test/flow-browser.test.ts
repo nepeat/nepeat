@@ -192,6 +192,24 @@ it('does not take the name of a bin for a serial number', async () => {
   expect((await app.running.scan('NEXT-1'))[0]?.parent).toBe(other.id);
 });
 
+it('rolls an editable bin name during a delivery without creating anything until confirmed', async () => {
+  await start();
+  await button('Change bin').click();
+  await button('New bin').click();
+  const die = button('Roll a random name');
+  await die.press('Enter');
+  const first = await field('Bin name').inputValue();
+  expect(first).toMatch(/^\S+ \S+$/);
+  await die.click();
+  const next = await field('Bin name').inputValue();
+  expect(next).not.toBe(first);
+  expect((await app.running.newest()).id).toBe(other.id);
+  await field('Bin name').fill(`${next} II`);
+  await button('Create and use bin').click();
+  await page.locator('.flow-bin').getByText(`${next} II`).waitFor();
+  expect(await app.running.newest()).toMatchObject({ type: 'bin', portable: true, name: `${next} II` });
+});
+
 it('creates a bin in place, receives consumables by quantity and checks the remainder before saving', async () => {
   await start(15);
   await button('Change bin').click();
