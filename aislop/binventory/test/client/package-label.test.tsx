@@ -89,6 +89,20 @@ it('asks which date the print means, warns before replacing a value, and restore
   expect(values.get('packageDate')).toBe('use_by:2027-01');
 });
 
+it('offers the year first when two digits in front can be one', () => {
+  const read = (printed: string) => readPrintedDate(printed, 'best_by').map(({ value }) => value.slice('best_by:'.length));
+  vi.useFakeTimers({ now: new Date('2026-12-27T12:00:00Z') });
+  try {
+    expect(read('26.11.08')).toEqual(['2008-11-26', '2026-11-08']);
+    expect(read('28/02/29')).toEqual(['2029-02-28', '2028-02-29']);
+    expect(read('27/08/26')).toEqual(['2026-08-27', '2027-08-26']);
+    expect(read('11/08/26')).toEqual(['2026-11-08', '2026-08-11']);
+    expect(read('08.11.2026')).toEqual(['2026-08-11', '2026-11-08']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('does not suggest a GS1 date that happens to pass the EAN checksum as a product barcode', async () => {
   const code = { ...label, text: '17261104' };
   vi.mocked(reader.readPicture).mockResolvedValue([{

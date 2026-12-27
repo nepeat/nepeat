@@ -2,17 +2,14 @@ import { z } from 'zod';
 import { isProductCode } from './label-rules.js';
 import type { Extra } from './label-values.js';
 import type { LabelCode } from './labels.js';
-import type { DateKind } from './lots.js';
+import { fullYear, type DateKind } from './lots.js';
 
 const MONTHS = 'january february march april may june july august september october november december'.split(' ');
 const calendarDate = z.iso.date();
 
 function packageDate(year: string, month: string, day?: string): string | null {
   if (!/^(?:\d{2}|\d{4})$/.test(year)) return null;
-  if (year.length === 2) {
-    const latest = new Date().getFullYear() + 50;
-    year = String(latest - (latest - Number(year)) % 100);
-  }
+  if (year.length === 2) year = String(fullYear(Number(year)));
   if (!/^\d{1,2}$/.test(month)) {
     const name = month.toLowerCase().replace(/^sept$/, 'sep');
     month = String(1 + MONTHS.findIndex((full) => full === name || full.slice(0, 3) === name));
@@ -27,7 +24,11 @@ function printedDates(printed: string): string[] {
   if (!first || !second || more !== undefined) return [];
   const choices = [];
   if (/^\d{4}$/.test(first)) choices.push(packageDate(first, second, third));
-  else if (third !== undefined) choices.push(packageDate(third, first, second), packageDate(third, second, first));
+  else if (third !== undefined) {
+    choices.push(packageDate(third, first, second), packageDate(third, second, first));
+    // 26.11.08 can begin with the year. For 11/08/26 that would be a package from 2011.
+    if (/^\d\d$/.test(first) && fullYear(Number(first)) >= new Date().getFullYear() - 5) choices.push(packageDate(first, second, third));
+  }
   else if (/^\d{4}$/.test(second)) choices.push(packageDate(second, first));
   return [...new Set(choices.filter((date) => date !== null))];
 }
