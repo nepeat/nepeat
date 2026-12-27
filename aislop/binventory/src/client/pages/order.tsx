@@ -166,7 +166,7 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
             <li key={arrival.id}>
               <a href={`/${arrival.code}`}>
                 <Name of={arrival} />
-                <small>{arrival.type === 'consumable' ? `${arrival.quantity} added` : describeSerial(arrival)}</small>
+                <small>{arrival.type === 'consumable' ? `${arrival.quantity} added` : arrival.oneOffKind ?? describeSerial(arrival)}</small>
               </a>
               <button type="button" class="link" disabled={busy} aria-label={`Unlink ${arrival.name}`} onClick={() => unlink(arrival)}>
                 Unlink

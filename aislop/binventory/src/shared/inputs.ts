@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isWholeId } from './codes.js';
+import { MAX_KIND } from './kinds.js';
 import { DEFAULT_CURRENCY, isCurrency } from './money.js';
 import { MAX_NAME } from './names.js';
 import { GONE_STATES, LEVELS, LOOKS, STATES, THING_TYPES } from './types.js';
@@ -64,6 +65,7 @@ export const thingPatch = z
     elevation: short,
     holdsThings: z.boolean(),
     product: productChoice.nullable(),
+    oneOffKind: line.pipe(z.string().max(MAX_KIND).regex(/^[^\s\0]+(?: [^\s\0]+)?$/, 'Use one or two words for the kind')).nullable(),
     serialNumber: short,
     identifiers: numbers,
     assetTag: short,

@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { knownKind, MAX_KIND, STARTER_KINDS } from '../../shared/kinds.js';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, moveQuestion } from '../../shared/move.js';
 import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
@@ -32,6 +33,7 @@ import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinis
 export interface Draft {
   version?: string;
   offer: Offer;
+  oneOffKind: string;
   name: string;
   /** Someone typed the name of a saved thing, so it does not follow when the thing gets another type. */
   isNameTyped: boolean;
@@ -66,6 +68,7 @@ export interface Draft {
 }
 
 const EMPTY: Omit<Draft, 'offer'> = {
+  oneOffKind: '',
   name: '',
   isNameTyped: false,
   readName: '',
@@ -98,13 +101,14 @@ const readDraft = (initial: Draft, kept: Draft): Draft => ({
   offer: readOpening(kept.offer)?.offer ?? initial.offer,
 });
 
-const isFilledIn = (draft: Draft) => Object.entries(EMPTY).some(([key, empty]) => draft[key as keyof Draft] !== empty);
+const isFilledIn = (draft: Draft) => Object.entries(EMPTY).some(([key, empty]) => key !== 'oneOffKind' && draft[key as keyof Draft] !== empty);
 
 const OFFER_NAMES: Record<Offer, string> = {
   location: 'Location',
   shelf: 'Shelf',
   bin: 'Bin',
   asset: 'Asset',
+  'one-off': 'One-off',
   consumable: 'Consumable',
 };
 
@@ -114,6 +118,7 @@ const isPlaceOffer = (offer: Offer) => isPlace(OFFERS[offer]);
 
 const DESCRIPTION: readonly ConfirmField[] = ['name', 'description', 'kind'];
 const CONFIRMED: Partial<Record<Draft['offer'], readonly ConfirmField[]>> = {
+  'one-off': ['name', 'description', 'assetTag', 'seller', 'purchaseDate', 'price'],
   asset: [...DESCRIPTION, 'product', 'serialNumber', 'assetTag', 'partNumber', 'vendor', 'model', 'identifier', 'seller', 'purchaseDate', 'price'],
   consumable: [...DESCRIPTION, 'barcode', 'quantity'],
 };
@@ -133,6 +138,7 @@ function contentOf(draft: Draft, field: ConfirmField): string | null {
     case 'serialNumber':
       return draft.serialUnknown ? '' : draft.serialNumber;
     case 'name':
+      if (draft.offer === 'one-off') return draft.name;
       if (!isAsset) return draft.readName;
       return draft.product ? null : draft.typeName;
     case 'vendor':
@@ -158,6 +164,9 @@ function applyProposal(draft: Draft, { field, value, product, before = '', previ
       return { ...draft, [key]: decideLine(draft[key], value, before, isWanted) };
     }
     case 'name':
+      if (draft.offer === 'one-off') {
+        return isWanted || draft.name === value ? { ...draft, name: isWanted ? value : before, readName: '' } : draft;
+      }
       if (isWanted) return { ...draft, readName: value, typeName: value };
       return {
         ...draft,
@@ -185,7 +194,11 @@ function nameOf(draft: Draft, saved?: Thing): string {
 function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
   const { type } = OFFERS[draft.offer];
   const quantity = draft.quantity.trim() === '' ? null : Math.max(0, Math.round(Number(draft.quantity)) || 0);
-  const shared = { type, name: nameOf(draft, saved), description: draft.description, version: draft.version };
+  const oneOff = draft.offer === 'one-off';
+  const shared = {
+    type, name: nameOf(draft, saved), description: draft.description, version: draft.version,
+    ...(oneOff ? { oneOffKind: draft.oneOffKind } : saved?.oneOffKind && { oneOffKind: null }),
+  };
   if (draft.offer === 'shelf') return { ...shared, portable, look: draft.look, tiers: draft.tiers, shelves: draft.shelves };
   if (type === 'location' || type === 'bin') return { ...shared, elevation: draft.elevation, portable };
   if (type === 'consumable') {
@@ -195,9 +208,7 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
     ...shared,
     elevation: draft.elevation,
     holdsThings: draft.holdsThings,
-    product: typeToSave(draft),
-    identifiers: linesOf(draft.identifiers),
-    serialNumber: serialToStore(draft),
+    ...(!oneOff && { product: typeToSave(draft), identifiers: linesOf(draft.identifiers), serialNumber: serialToStore(draft) }),
     assetTag: draft.assetTag,
     purchaseDate: draft.purchaseDate || null,
     priceCents: parsePrice(draft.price, draft.currency),
@@ -318,6 +329,29 @@ interface ShelfFieldsProps {
   onChange: (change: Partial<Draft>) => void;
 }
 
+function KindField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const list = useId();
+  const { data: kinds = STARTER_KINDS } = useLoad(api.kinds, []);
+  return (
+    <Field label="Kind">
+      <input
+        type="text"
+        list={list}
+        required
+        maxLength={MAX_KIND}
+        placeholder="Manual, Paper, Book…"
+        autocomplete="off"
+        value={value}
+        onInput={(event) => onChange(event.currentTarget.value)}
+        onBlur={() => onChange(knownKind(value, kinds) ?? value.trim())}
+      />
+      <datalist id={list}>
+        {kinds.map((kind) => <option key={kind} value={kind} />)}
+      </datalist>
+    </Field>
+  );
+}
+
 function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial, (kept) => readDraft(initial, kept));
   if (isNew && !offers.includes(draft.offer)) setDraft({ ...draft, offer: initial.offer });
@@ -325,9 +359,11 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
   const portable = isPortable ?? OFFERS[draft.offer].portable;
   const { busy, error, run } = useAction();
   const { type } = OFFERS[draft.offer];
+  const oneOff = draft.offer === 'one-off';
   const login = useFactoryFields(hasFactoryLogin ? saved?.id : undefined);
   const label = useLabelPhotos({
-    login: type === 'asset' ? login : undefined,
+    login: draft.offer === 'asset' ? login : undefined,
+    ...(oneOff && { needs: ['name'] as const, photoPrompt: 'Add a photo' }),
     product: draft.product,
     unknownSerial: draft.serialUnknown ? draft.serialNumber : undefined,
     fields: CONFIRMED[draft.offer] ?? [],
@@ -336,7 +372,7 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
     submit,
   });
   useContent({ isUnsaved: login.changed || label.hasPhotos || isFilledIn(draft), isSending: busy });
-  const chosen = type === 'asset' ? typeOf(draft) : null;
+  const chosen = draft.offer === 'asset' ? typeOf(draft) : null;
   const isRack = draft.offer === 'shelf';
   const isLevel = saved !== undefined && isTier(saved);
   const tier = saved?.tier ?? (isRack ? 0 : null);
@@ -385,7 +421,7 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
       onSubmit={(event) => {
         event.preventDefault();
         const patch = { ...toPatch(draft, portable, saved), ...(type === 'asset' && login.patch) };
-        void run(() => onSave(patch, label.photos, label.confirmed, isNew ? print.print : undefined));
+        void run(() => onSave(patch, label.photos, label.confirmed, isNew && !oneOff ? print.print : undefined));
       }}
     >
       {offers.length > 1 && (
@@ -397,19 +433,21 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
         />
       )}
       {isNew && mobility}
-      {!isPlaceOffer(draft.offer) && label.panel}
+      {!isPlaceOffer(draft.offer) && !oneOff && label.panel}
       <NameField
         value={shownName}
-        unnamed={unnamed}
+        unnamed={oneOff ? 'Title or name' : unnamed}
+        required={oneOff}
         onChange={(name) =>
           setDraft((before) => ({
             ...before,
             name,
             isNameTyped: saved !== undefined,
-            ...(OFFERS[before.offer].type !== 'asset' && { readName: '' }),
+            ...(before.offer !== 'asset' && { readName: '' }),
           }))
         }
       />
+      {oneOff && <KindField value={draft.oneOffKind} onChange={(oneOffKind) => setDraft((before) => ({ ...before, oneOffKind }))} />}
 
       {isRack && <ShelfFields draft={draft} names={names} isNew={isNew} portable={portable} onChange={(change) => setDraft({ ...draft, ...change })} />}
       {!isNew && mobility}
@@ -429,7 +467,7 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
           <Field label="Barcode">{input('barcode')}</Field>
         </>
       )}
-      {type === 'asset' && (
+      {draft.offer === 'asset' && (
         <>
           <SerialField
             draft={draft}
@@ -445,55 +483,62 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
             />
           </Field>
           <ProductFields draft={draft} onChange={(change) => setDraft({ ...draft, ...change })} />
-          {login.editor(
-            <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
-              {input('assetTag', { autocapitalize: 'characters', spellcheck: false })}
-            </Field>,
-            label.sticker,
-          )}
-          <div class="pair">
-            <Field label="Bought on">{input('purchaseDate', { type: 'date' })}</Field>
-            <div class="money">
-              <Field label="Price">{input('price', { inputMode: 'decimal', placeholder: '0.00' })}</Field>
-              <CurrencySelect value={draft.currency} onChange={(currency) => setDraft({ ...draft, currency })} />
-            </div>
-          </div>
-          <Field label="Seller">{input('seller')}</Field>
         </>
       )}
-      {type !== 'consumable' && type !== 'location' && !isRack && !isLevel && (
-        <Field label="Rack position" hint="Such as U20, for a shelf or something mounted in a rack.">
-          {input('elevation')}
+      <OptionalDetails collapsed={oneOff}>
+        {oneOff && label.panel}
+        {type === 'asset' && (
+          <>
+            {login.editor(
+              <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
+                {input('assetTag', { autocapitalize: 'characters', spellcheck: false })}
+              </Field>,
+              label.sticker,
+            )}
+            <div class="pair">
+              <Field label="Bought on">{input('purchaseDate', { type: 'date' })}</Field>
+              <div class="money">
+                <Field label="Price">{input('price', { inputMode: 'decimal', placeholder: '0.00' })}</Field>
+                <CurrencySelect value={draft.currency} onChange={(currency) => setDraft({ ...draft, currency })} />
+              </div>
+            </div>
+            <Field label="Seller">{input('seller')}</Field>
+          </>
+        )}
+        {type !== 'consumable' && type !== 'location' && !isRack && !isLevel && (
+          <Field label="Rack position" hint="Such as U20, for a shelf or something mounted in a rack.">
+            {input('elevation')}
+          </Field>
+        )}
+        {type === 'asset' && (
+          <div class="ticks">
+            <label>
+              <input
+                type="checkbox"
+                checked={draft.holdsThings}
+                disabled={isHolding && draft.holdsThings}
+                onChange={() => setDraft({ ...draft, holdsThings: !draft.holdsThings })}
+              />
+              <span>
+                Other things can go inside
+                <small>
+                  {isHolding
+                    ? 'Something is inside, so this stays on. Move everything out to turn it off.'
+                    : 'For a server with cards or a toolbox.'}
+                </small>
+              </span>
+            </label>
+          </div>
+        )}
+        <Field label="Description">
+          <textarea
+            rows={3}
+            value={draft.description}
+            onInput={(event) => setDraft({ ...draft, description: event.currentTarget.value })}
+          />
         </Field>
-      )}
-      {type === 'asset' && (
-        <div class="ticks">
-          <label>
-            <input
-              type="checkbox"
-              checked={draft.holdsThings}
-              disabled={isHolding && draft.holdsThings}
-              onChange={() => setDraft({ ...draft, holdsThings: !draft.holdsThings })}
-            />
-            <span>
-              Other things can go inside
-              <small>
-                {isHolding
-                  ? 'Something is inside, so this stays on. Move everything out to turn it off.'
-                  : 'For a server with cards or a toolbox.'}
-              </small>
-            </span>
-          </label>
-        </div>
-      )}
-      <Field label="Description">
-        <textarea
-          rows={3}
-          value={draft.description}
-          onInput={(event) => setDraft({ ...draft, description: event.currentTarget.value })}
-        />
-      </Field>
-      {isNew && print.panel}
+      </OptionalDetails>
+      {isNew && !oneOff && print.panel}
       <Problem text={error} reveal />
       <div class="buttons sticky">
         {children}
@@ -502,6 +547,16 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
         </button>
       </div>
     </form>
+  );
+}
+
+function OptionalDetails({ collapsed, children }: { collapsed: boolean; children: ComponentChildren }) {
+  if (!collapsed) return <>{children}</>;
+  return (
+    <details class="optional-details">
+      <summary>Photo, description and more</summary>
+      {children}
+    </details>
   );
 }
 
@@ -525,11 +580,18 @@ interface AddProps {
   serialNumber?: string;
   /** Several shelves can be added at once. Their levels are not in the list. */
   onAdded: (things: Thing[]) => void;
+  onRepeat: (thing: Thing) => void;
   children?: ComponentChildren;
 }
 
-function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onAdded, children }: AddProps) {
+function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onAdded, onRepeat, children }: AddProps) {
+  const values = useContext(Kept);
   const [pending, setPending] = useKeptDraft<string | null>('addRequest', null);
+  const [last, setLast] = useState<Thing>();
+  const form = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (last) form.current?.querySelector<HTMLInputElement>('input[name=name]')?.focus();
+  }, [last]);
   const checked = useRef<string>(undefined);
   const [place, setPlace] = useKeptDraft<Thing | undefined>('where', undefined);
   const [choosing, setChoosing] = useState(false);
@@ -542,7 +604,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
   const portable = opening?.offer === wanted && opening.portable !== OFFERS[wanted].portable ? opening.portable : null;
 
   return (
-    <>
+    <div ref={form}>
       <Section
         title="Where"
         action={
@@ -574,7 +636,8 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
         )}
       </Section>
       <ThingForm
-        initial={{ ...EMPTY, serialNumber, offer: wanted }}
+        key={last?.id}
+        initial={last ? { ...EMPTY, offer: 'one-off', oneOffKind: last.oneOffKind! } : { ...EMPTY, serialNumber, offer: wanted }}
         offers={offers}
         portable={portable}
         submit="Add"
@@ -598,12 +661,23 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
           print?.([created]);
           rememberLabel(created.id, label);
           await keepPhotos(created.id, photos);
+          if (created.oneOffKind) {
+            if (values) {
+              for (const photo of photos) URL.revokeObjectURL(photo.preview);
+              values.clear();
+            }
+            setPending(null);
+            setLast(created);
+            onRepeat(created);
+            return;
+          }
           onAdded([created]);
         }}
       >
         {children}
       </ThingForm>
-    </>
+      {last && <p role="status" class="added-one-off">Added <a href={`/${last.code}`}><Name of={last} /></a></p>}
+    </div>
   );
 }
 
@@ -642,6 +716,7 @@ export function NewPage({ parent, offer }: { parent: string | null; offer: strin
           parent={data}
           offer={offer}
           serialNumber={new URLSearchParams(location.search).get('serial') ?? ''}
+          onRepeat={() => setUnfinished({ values, isContinued: false })}
           onAdded={([first, ...more]) => {
             forgetUnfinished();
             const parent = first!.path.at(-1);
@@ -662,6 +737,7 @@ interface AddDialogProps extends Pick<AddProps, 'offer' | 'onAdded'> {
 /** Adds a thing without leaving the page. */
 export function AddDialog({ into, offer, onAdded, onClose }: AddDialogProps) {
   const form = useRef<HTMLDivElement>(null);
+  const [repeating, setRepeating] = useState(false);
   useEffect(() => {
     if (!isTouch()) form.current?.querySelector<HTMLInputElement>('input[name=name]')?.focus();
   }, []);
@@ -673,13 +749,17 @@ export function AddDialog({ into, offer, onAdded, onClose }: AddDialogProps) {
             parent={into}
             isPlaceSettled={into !== null}
             offer={offer}
+            onRepeat={(thing) => {
+              setRepeating(true);
+              onAdded([thing]);
+            }}
             onAdded={(things) => {
               onAdded(things);
               finish();
             }}
           >
             <button type="button" disabled={isSending} onClick={close}>
-              Cancel
+              {repeating ? 'Done' : 'Cancel'}
             </button>
           </AddForm>
         </div>
@@ -689,9 +769,10 @@ export function AddDialog({ into, offer, onAdded, onClose }: AddDialogProps) {
 }
 
 function toDraft(thing: Thing, contents: Thing[]): Draft {
-  const offer: Offer = isShelf(thing) ? 'shelf' : thing.type;
+  const offer: Offer = isShelf(thing) ? 'shelf' : thing.oneOffKind ? 'one-off' : thing.type;
   return {
     offer,
+    oneOffKind: thing.oneOffKind ?? '',
     name: thing.name,
     isNameTyped: false,
     readName: '',
@@ -754,7 +835,7 @@ export function EditPage({ code }: { code: string }) {
         saved={thing}
         hasFactoryLogin={data.hasFactoryLogin}
         initial={{ ...toDraft(thing, data.contents), version: data.version }}
-        offers={isPlace(thing) ? [] : ['asset', 'consumable']}
+        offers={isPlace(thing) ? [] : thing.type === 'asset' && !thing.product ? ['asset', 'one-off', 'consumable'] : ['asset', 'consumable']}
         portable={thing.portable}
         isHolding={thing.contentCount > 0}
         submit="Save"

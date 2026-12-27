@@ -17,6 +17,7 @@ const PATHS = {
   shelf: 'M4.500 3v18M19.500 3v18M4.500 6h15M4.500 12h15M4.500 18h15',
   level: 'M3 13v8M21 13v8M3 17h18M6 17V8h6.500v9M15 17v-5h3.500v5',
   asset: 'M4 5h16v11H4zM9 20h6M12 16v4',
+  oneOff: 'M5 3h9l5 5v13H5zM14 3v5h5M8 12h8M8 16h5',
   consumable: 'M12 3c4.400 0 8 1.300 8 3s-3.600 3-8 3-8-1.300-8-3 3.600-3 8-3zM4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6',
   portable: 'M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 8h18v11H3z',
   stationary: 'M12 3v10M8 3h8M6 13h12M12 13v8',
@@ -34,7 +35,8 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-export const iconOf = (thing: Pick<Thing, 'type' | 'tier'>): IconName => (isShelf(thing) ? 'shelf' : isTier(thing) ? 'level' : thing.type);
+export const iconOf = (thing: Pick<Thing, 'type' | 'tier' | 'oneOffKind'>): IconName =>
+  thing.oneOffKind ? 'oneOff' : isShelf(thing) ? 'shelf' : isTier(thing) ? 'level' : thing.type;
 
 export const Icon = ({ name, label }: { name: IconName; label?: string }) => (
   <svg class="icon" viewBox="0 0 24 24" role={label ? 'img' : undefined} aria-hidden={label ? undefined : 'true'}>

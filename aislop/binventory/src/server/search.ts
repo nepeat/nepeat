@@ -13,6 +13,7 @@ const SERIAL = `CASE lower(t.serial_number) WHEN '${UNKNOWN_NUMBER.toLowerCase()
 const HAYSTACK = `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || t.description || ' ' || t.elevation
   || ' ' || ${SERIAL} || ' ' || replace(${SERIAL}, '-', '')
   || ' ' || t.asset_tag || ' ' || t.barcode || ' ' || t.seller
+  || ' ' || COALESCE(t.one_off_kind, '')
   || ' ' || COALESCE((SELECT f.hostname FROM factory_logins f WHERE f.thing_id = t.id AND t.type = 'asset'), '')
   || ' ' || COALESCE(v.name, '') || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(p.model, '')
   || ' ' || COALESCE((SELECT string_agg(n.value || ' ' || n.plain, ' ') FROM part_numbers n WHERE n.product = p.id), '')
@@ -98,6 +99,7 @@ export async function search(db: Queries, query: string, { scanned, host }: Circ
     [...words, phrase, part?.prefix ?? '', part?.digits ?? '', ...unitKeys(typed), part?.id ?? '', name],
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id
-     LIMIT ${SEARCH_LIMIT}`,
+     LIMIT CASE WHEN EXISTS (SELECT 1 FROM things WHERE removed_at IS NULL AND lower(one_off_kind) = ${whole})
+                THEN (SELECT count(*) FROM things) ELSE ${SEARCH_LIMIT} END`,
   );
 }

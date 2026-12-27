@@ -508,6 +508,20 @@ ol.path {
   overflow-wrap: anywhere;
 }
 
+.row-kind {
+  display: inline-block;
+  max-width: min(32vw, 10rem);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.row-title .row-kind {
+  flex: none;
+  margin-left: 0.5rem;
+  max-width: 35%;
+}
+
 .row-title .icon {
   width: 1.15rem;
   height: 1.15rem;
@@ -1009,6 +1023,21 @@ ol.path {
 .field {
   display: block;
   margin-top: 1rem;
+}
+
+.optional-details {
+  margin-top: 0.75rem;
+}
+
+.optional-details > summary {
+  padding: 0.7rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.added-one-off {
+  color: var(--quiet);
+  overflow-wrap: anywhere;
 }
 
 .field > span,

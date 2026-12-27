@@ -58,6 +58,7 @@ import {
   getThing,
   liquidateThing,
   listContents,
+  listKinds,
   listPlaces,
   listRacks,
   listShelves,
@@ -221,6 +222,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.get('/api/vendors', async (c) => c.json(await listVendors(db)));
+  app.get('/api/kinds', async (c) => c.json(await listKinds(db)));
   app.get('/api/products', async (c) => c.json(await listProducts(db)));
   app.post('/api/products', async (c) =>
     c.json(await createProduct(actor(c), await readBody(c, productInput)), 201),

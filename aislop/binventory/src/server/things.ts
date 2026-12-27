@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import type { z } from 'zod';
 import { codeOf, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
+import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
 import { destinationProblem, placementProblem, sourceProblem } from '../shared/move.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../shared/names.js';
@@ -69,6 +70,7 @@ interface ThingRow {
   tier: number | null;
   look: string | null;
   product: number | null;
+  one_off_kind: string | null;
   product_name: string;
   product_model: string;
   product_vendor: string;
@@ -113,6 +115,7 @@ const toThing = (row: ThingRow): Thing => ({
   countableCount: row.countable_count,
   // The version before this setting can still put something into an asset that has it off.
   holdsThings: isPlaceType(row.type) || (row.type === 'asset' && (row.holds_things === 1 || row.content_count > 0)),
+  ...(row.type === 'asset' && row.product === null && row.one_off_kind && { oneOffKind: row.one_off_kind }),
   product: row.product === null ? null : {
     id: row.product,
     vendor: row.product_vendor,
@@ -255,6 +258,21 @@ async function newId(db: Queries): Promise<string> {
 export const listNames = async (db: Queries): Promise<string[]> =>
   (await db.all<{ name: string }>('SELECT DISTINCT name FROM things WHERE removed_at IS NULL ORDER BY name')).map(({ name }) => name);
 
+export async function listKinds(db: Queries): Promise<string[]> {
+  const rows = await db.all<{ kind: string }>(
+    `SELECT DISTINCT one_off_kind AS kind FROM things
+     WHERE type = 'asset' AND product IS NULL AND one_off_kind IS NOT NULL AND removed_at IS NULL ORDER BY kind`,
+  );
+  return [...new Set([...STARTER_KINDS, ...rows.map(({ kind }) => kind)])];
+}
+
+async function kindToSave(db: Queries, kind: string | null | undefined, name: string, type: ThingType, product: number | null) {
+  if (!kind) return null;
+  if (type !== 'asset' || product !== null) throw fail(409, 'Only an asset without a type can be a one-off.');
+  if (!name) throw fail(400, 'Give the one-off a name.');
+  return knownKind(kind, await listKinds(db)) ?? kind;
+}
+
 async function saveIdentifiers(db: Queries, id: string, serialNumber: string, values: string[]): Promise<void> {
   await db.run('DELETE FROM identifiers WHERE thing_id = ?', id);
   for (const value of values.map(cleanUnitNumber)) {
@@ -291,8 +309,8 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   await db.run(
     `INSERT INTO things (id, type, name, description, parent_id, portable, elevation, serial_number, asset_tag,
                          barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at, product, currency,
-                         holds_things)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19)`,
+                         holds_things, one_off_kind)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20)`,
     id,
     type,
     input.name || (await nameFor(db, type, product)),
@@ -312,6 +330,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
     product,
     input.currency ?? DEFAULT_CURRENCY,
     Number(type === 'asset' && (input.holdsThings ?? false)),
+    await kindToSave(db, input.oneOffKind, input.name, type, product),
   );
   await saveIdentifiers(db, id, serialNumber, input.identifiers ?? []);
   if (input.factoryLogin) await saveFactoryLogin(db, id, type, input.factoryLogin);
@@ -447,6 +466,7 @@ export const editVersion = (thing: Thing, contents: Thing[], login?: string) => 
   serialToStore(thing), thing.identifiers, thing.assetTag, thing.barcode, thing.purchaseDate, thing.priceCents,
   thing.currency, thing.seller, thing.quantity, thing.level,
   ...(isShelf(thing) ? [thing.look, contents.filter(isTier).length] : []),
+  ...(thing.oneOffKind ? [thing.oneOffKind] : []),
   ...(login ? [login] : []),
 ]);
 
@@ -511,7 +531,7 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
     await db.run(
       `UPDATE things SET product = ?, type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
                          asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, currency = ?, seller = ?,
-                         quantity = ?, level = ?, holds_things = ?, look = ?
+                         quantity = ?, level = ?, holds_things = ?, look = ?, one_off_kind = ?
        WHERE id = ?`,
       product,
       next.type,
@@ -530,6 +550,7 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
       stock.level,
       Number(next.type === 'asset' && next.holdsThings),
       next.look,
+      await kindToSave(db, next.oneOffKind, patch.name ?? current.name, next.type, product),
       id,
     );
     await saveIdentifiers(db, id, next.serialNumber, next.identifiers);

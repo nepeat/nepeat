@@ -205,6 +205,7 @@ const DenseRow = ({ thing, showPath, dense, beside, numbers }: DenseRowProps) =>
         <Icon name={iconOf(thing)} label={describeType(thing)} />
         {thing.elevation && <b class="elevation">{thing.elevation}</b>}
         <Name of={thing} />
+        {thing.oneOffKind && <small class="row-kind">{thing.oneOffKind}</small>}
       </span>
       {numbers.length > 0 && <span class="row-numbers"><Labels numbers={numbers} /></span>}
       {showPath && <ShortPath thing={thing} />}
@@ -260,7 +261,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
         <span class="row-meta">
           {showNumbers && <Numbers thing={thing} />}
           {numbers.length > 0 && <Labels numbers={numbers} />}
-          {showKind && <small>{describeType(thing)}</small>}
+          {thing.oneOffKind ? <small class="row-kind">{thing.oneOffKind}</small> : showKind && <small>{describeType(thing)}</small>}
           <Badges thing={thing} mobility={!onChoose} />
           {isTier(thing) && <small>{describeCount(thing.contentCount)}</small>}
           {note && <small>{note}</small>}

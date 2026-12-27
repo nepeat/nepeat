@@ -75,6 +75,7 @@ export const OFFERS = {
   shelf: { type: 'bin', portable: false },
   bin: { type: 'bin', portable: true },
   asset: { type: 'asset', portable: true },
+  'one-off': { type: 'asset', portable: true },
   consumable: { type: 'consumable', portable: true },
 } as const;
 export type Offer = keyof typeof OFFERS;
@@ -89,15 +90,16 @@ const OPENINGS: ReadonlyMap<string, { offer: Offer; portable: boolean }> = new M
 export const readOpening = (name: string | null) => OPENINGS.get(name ?? '');
 
 /** The name of what the form opens with, to add another thing like this one. */
-export const openingOf = (thing: Pick<Thing, 'type' | 'portable' | 'tier'>) =>
-  isShelf(thing)
-    ? 'shelf'
-    : [...OPENINGS].find(
-        ([name, { offer, portable }]) => name !== 'shelf' && OFFERS[offer].type === thing.type && portable === thing.portable,
-      )?.[0];
+export const openingOf = (thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind'>) => {
+  if (thing.oneOffKind) return 'one-off';
+  if (isShelf(thing)) return 'shelf';
+  return [...OPENINGS].find(
+    ([name, { offer, portable }]) => name !== 'shelf' && OFFERS[offer].type === thing.type && portable === thing.portable,
+  )?.[0];
+};
 
 export function offeredTypes(parent: Pick<PathNode, 'type' | 'portable'> | null): Offer[] {
   if (parent === null || (parent.type === 'location' && !parent.portable)) return Object.keys(OFFERS) as Offer[];
-  if (parent.type === 'bin') return ['shelf', 'bin', 'asset', 'consumable'];
-  return ['bin', 'asset', 'consumable'];
+  if (parent.type === 'bin') return ['shelf', 'bin', 'asset', 'one-off', 'consumable'];
+  return ['bin', 'asset', 'one-off', 'consumable'];
 }

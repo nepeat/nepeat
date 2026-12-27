@@ -147,6 +147,7 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
 }
 
 interface LabelPhotosOptions {
+  photoPrompt?: string;
   login?: ReturnType<typeof useFactoryFields> | undefined;
   product?: Product | null;
   unknownSerial?: string | undefined;
@@ -385,7 +386,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
   const panel = (
     <div class="label-photos" ref={panelRef}>
       <label class={`button ${busy ? 'button-busy' : ''}`}>
-        {busy ? stage : photos.length > 0 ? 'Add another photo' : 'Take a photo of the labels'}
+        {busy ? stage : photos.length > 0 ? 'Add another photo' : options.photoPrompt ?? 'Take a photo of the labels'}
         <input
           type="file"
           accept="image/*"

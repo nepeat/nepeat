@@ -52,9 +52,9 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
     id,
   );
   const rows = await db.all<Omit<Arrival, 'code' | 'serialUnknown'> & { line: number }>(
-    `SELECT a.line, t.id, t.name, t.type, t.serial_number AS "serialNumber", CAST(SUM(a.quantity) AS BIGINT) AS quantity
+    `SELECT a.line, t.id, t.name, t.type, t.one_off_kind AS "oneOffKind", t.serial_number AS "serialNumber", CAST(SUM(a.quantity) AS BIGINT) AS quantity
      ${ARRIVED} WHERE a.line IN (SELECT id FROM order_lines WHERE order_id = ?)
-     GROUP BY a.line, t.id, t.name, t.type, t.serial_number ORDER BY MIN(a.id)`,
+     GROUP BY a.line, t.id, t.name, t.type, t.one_off_kind, t.serial_number ORDER BY MIN(a.id)`,
     id,
   );
   const arrivals = rows.map((row) => ({ ...row, ...readSerial(row.serialNumber), code: codeOf(row) }));
