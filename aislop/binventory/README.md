@@ -723,7 +723,7 @@ the link in it works too. Going back from Google shows the invitation again. The
 claims it, not a preview, a login already recognised or an abandoned sign-in.
 The primary provider supplies the verified email; the part before `@`, with a
 number if needed, is the name in History. The signed, ten-minute sign-in cookie
-binds the invitation to one OpenID Connect attempt.
+binds the invitation number and code hash to one OpenID Connect attempt.
 
 Users without an incoming invitation are admins: the existing users at upgrade
 or the first user on a fresh installation. Removing an invited user deletes
@@ -738,8 +738,9 @@ does not limit ordinary sign-in. Each server remembers at most 16,384 hashed
 addresses (IPv6 by /64), forgetting the oldest at capacity or all on restart.
 Unknown codes are reduced to nine ASCII letters or digits and grouped without
 regard to case. The admin list shows the first spelling, total and over-limit
-counts, newest activity first in pages of 25. A new code replaces the last
-inserted one at a million rows, except for a reserved easter egg. No addresses
+counts, newest activity first in pages of 25. Each address can add up to 100
+new codes in the hour. Repeats still count after that. At a million rows a
+new code replaces the one seen longest ago, except for a reserved row. No addresses
 are stored with them. Counting is best effort: a bounded queue of 4,096 entries
 is written in batches of up to 128, off the response path. A failed write,
 restart or full queue can lose counts, not grant access.

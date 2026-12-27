@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { codeIn } from '../shared/invite-code.js';
 import { fail, readBody, requireSameAccount } from './context.js';
 import { inviteAttempts } from './invite-attempts.js';
+import { codeHash } from './invites.js';
 import type { SignInFailure } from './metrics.js';
 import { COOKIE, endSession, hash, isRecent, readSession, startSession } from './sessions.js';
 import { isLoopback, type Provider, type SignInSettings } from './settings.js';
@@ -17,14 +18,14 @@ const ATTEMPT_COOKIE = '__Host-binventory-attempt-';
 const ATTEMPT_SECONDS = 10 * 60;
 const MOST_ATTEMPTS = 5;
 
-const attemptSchema = z.object({
+const attemptSchema = z.strictObject({
   provider: z.string(),
   state: z.string(),
   nonce: z.string(),
   verifier: z.string(),
   returnTo: z.string().transform(localPath),
   addToSession: z.string().nullable(),
-  inviteId: z.number().optional(),
+  invite: z.object({ id: z.number(), codeHash: z.string() }).optional(),
   expiresAt: z.number(),
 });
 type Attempt = z.infer<typeof attemptSchema>;
@@ -93,7 +94,9 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
     if (attempts.length >= MOST_ATTEMPTS) for (const name of attempts) deleteCookie(c, name, COOKIE);
   };
 
-  const begin = async (c: Context, provider: Provider, returnTo: string, addToSession: string | null = null, inviteId?: number) => {
+  const begin = async (
+    c: Context, provider: Provider, returnTo: string, addToSession: string | null = null, invite?: Attempt['invite'],
+  ) => {
     const attempt: Attempt = {
       provider: provider.id,
       state: oidc.randomState(),
@@ -101,7 +104,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
       verifier: oidc.randomPKCECodeVerifier(),
       returnTo,
       addToSession,
-      inviteId,
+      invite,
       expiresAt: Date.now() + ATTEMPT_SECONDS * 1000,
     };
     const target = oidc.buildAuthorizationUrl(await configure(provider), {
@@ -187,7 +190,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
     if (attempt.addToSession) return finishAdding(c, provider, identity, attempt.addToSession);
 
     const loginId = await db.transaction(async (tx) => {
-      const result = await loginFor(tx, provider.key, identity, attempt.inviteId);
+      const result = await loginFor(tx, provider.key, identity, attempt.invite);
       if (typeof result === 'number') await startSession(c, tx, result);
       return result;
     });
@@ -205,7 +208,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
         },
       });
     }
-    if (attempt.inviteId) await db.announce('');
+    if (attempt.invite) await db.announce('');
     return c.redirect(attempt.returnTo);
   };
 
@@ -252,7 +255,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
     const { invite, error } = await checkInvite(address ?? 'local', code);
     if (!invite) return splash.refuseInvite(c, error ?? 'That code didn’t work');
     if (body?.['join'] !== '1') return splash.offerInvite(c, invite.inviter, code);
-    return c.redirect(await begin(c, providers[0]!, '/', null, invite.id), 303);
+    return c.redirect(await begin(c, providers[0]!, '/', null, { id: invite.id, codeHash: codeHash(code) }), 303);
   });
 
   for (const provider of providers) {

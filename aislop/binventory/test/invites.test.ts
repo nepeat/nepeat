@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ID_CHARACTERS } from '../src/shared/codes.js';
+import * as inviteCodes from '../src/shared/invite-code.js';
 import { SIGNED_OUT } from '../src/shared/printing.js';
 import type { HistoryEvent, Household, InvalidCodes, NewInvite } from '../src/shared/types.js';
+import { inviteAttempts } from '../src/server/invite-attempts.js';
 import { hash } from '../src/server/sessions.js';
 import { openBrowser, PAGE, SECOND, STRANGER } from './browser.js';
 import { EMAIL, SETTINGS, startApp, type TestApp } from './helpers.js';
@@ -129,6 +131,15 @@ it('does not consume a link for a current account or attach it to another sign-i
   expect((await people()).invites).toHaveLength(1);
 });
 
+it('requires the same invite number and code when sign-in finishes', async () => {
+  const { id, code } = await create();
+  const visitor = await start(code, STRANGER);
+  await running.db.run('UPDATE invites SET code_hash = ? WHERE id = ?', hash('replacement'), id);
+  expect((await visitor.finish()).status).toBe(403);
+  expect((await people()).people).toHaveLength(1);
+  expect((await people()).invites).toMatchObject([{ id }]);
+});
+
 it('disconnects an invited printing computer on removal without waiting for its next status', async () => {
   const member = await start((await create()).code, STRANGER);
   expect((await member.finish()).status).toBe(302);
@@ -188,11 +199,49 @@ it('counts simultaneous misses, groups IPv6 by /64, ignores forged forwarding ch
   expect(await running.get('/api/history')).toEqual([]);
 });
 
+it('counts repeats after the first 100 new codes from an address in the hour', async () => {
+  const record = inviteAttempts(running.db);
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  const first = '192.0.2.1';
+  const second = '192.0.2.2';
+  for (let i = 1; i <= 101; i++) await record(first, `Try${i}`);
+  await record(first, 'TRY100');
+  await record(second, 'Elsewhere');
+  await record(first, 'elsewhere');
+  const count = () => running.db.first('SELECT count(*) AS total FROM invalid_invite_codes');
+  await expect.poll(async () => (await entries()).codes.find((c) => c.code === 'Elsewhere')).toMatchObject({
+    attempts: 2, overLimit: 1,
+  });
+  expect(await count()).toEqual({ total: 101 });
+  expect(await running.db.first("SELECT attempts, over_limit FROM invalid_invite_codes WHERE code = 'Try100'"))
+    .toMatchObject({ attempts: 2, over_limit: 2 });
+  expect(await running.db.first("SELECT id FROM invalid_invite_codes WHERE code = 'Try101'")).toBeUndefined();
+  clock.mockReturnValue(now + 3_600_000);
+  await record(first, 'Try101');
+  await expect.poll(count).toEqual({ total: 102 });
+});
+
+it('keeps the reserved row and recently seen codes when reusing the oldest slots', async () => {
+  vi.spyOn(inviteCodes, 'checkEasterEgg').mockImplementation((code) => code.toLowerCase() === 'reserved');
+  await running.db.run(`INSERT INTO invalid_invite_codes (id, code, first_at, last_at) VALUES
+    (1, 'Reserved', 1, 1), (2, 'Older', 2, 2), (3, 'Old', 3, 3), (4, 'Seen', 1, 4), (1000000, 'Newest', 5, 5)`);
+  await attempt('OLDER');
+  await attempt('first');
+  await attempt('second');
+  await expect.poll(async () => (await entries()).codes.some((c) => c.code === 'second')).toBe(true);
+  const rows = await running.db.all('SELECT code, attempts FROM invalid_invite_codes ORDER BY id');
+  expect(rows).toEqual([
+    { code: 'Reserved', attempts: 1 }, { code: 'Older', attempts: 2 }, { code: 'first', attempts: 1 },
+    { code: 'second', attempts: 1 }, { code: 'Newest', attempts: 1 },
+  ]);
+});
+
 it('reuses only the last slot when full and paginates tied timestamps without a count', async () => {
   for (let id = 1; id <= 26; id++) {
     await running.db.run('INSERT INTO invalid_invite_codes (id, code, first_at, last_at) VALUES (?, ?, 1, 1)', id, `Try${id}`);
   }
-  await running.db.run("INSERT INTO invalid_invite_codes (id, code, first_at, last_at) VALUES (1000000, 'last', 2, 2)");
+  await running.db.run("INSERT INTO invalid_invite_codes (id, code, first_at, last_at) VALUES (1000000, 'last', 0, 0)");
   await attempt('TRY1');
   await attempt('new');
   await attempt('NEW');

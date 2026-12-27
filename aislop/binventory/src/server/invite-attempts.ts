@@ -5,11 +5,14 @@ import { hash } from './sessions.js';
 import type { Database, Queries } from './storage.js';
 
 const MAX_CODES = 1_000_000;
+const NEW_CODES_PER_HOUR = 100;
 const MAX_PENDING = 4096;
 const MAX_ADDRESSES = 16_384;
 const HOUR = 60 * 60 * 1000;
 
-type Attempt = { code: string; at: number; over: boolean };
+type Budget = { left: number };
+type Visit = { until: number; misses: number; pending: number; timer: NodeJS.Timeout; budget?: Budget };
+type Attempt = { code: string; at: number; over: boolean; budget: Budget };
 type Row = { id: number; code: string; attempts: number; over_limit: number; first_at: number; last_at: number };
 
 function visitor(address: string) {
@@ -38,26 +41,32 @@ async function saveBatch(db: Queries, batch: Attempt[]) {
   const keys = [...new Set(guesses.map(({ code }) => code.toLowerCase()))];
   const existing = await db.all<Row>(`SELECT * FROM invalid_invite_codes WHERE lower(code) IN (${placeholders(keys)})`, ...keys);
   const rows = new Map(existing.map((row) => [row.code.toLowerCase(), row]));
-  const newest = await db.all<Row>('SELECT id, code FROM invalid_invite_codes ORDER BY id DESC LIMIT 2');
-  const slots = new Map(newest.map((row) => [row.id, row.code.toLowerCase()]));
-  let lastId = newest[0]?.id ?? 0;
+  const last = await db.first<{ id: number }>('SELECT id FROM invalid_invite_codes ORDER BY id DESC LIMIT 1');
+  let lastId = last?.id ?? 0;
+  const oldest = lastId + keys.length - rows.size > MAX_CODES
+    ? await db.all<Pick<Row, 'id' | 'code'>>(
+      'SELECT id, code FROM invalid_invite_codes ORDER BY last_at, id LIMIT ?', keys.length + 1,
+    )
+    : [];
+  const reusable = oldest.filter(({ code }) => !rows.has(code.toLowerCase()) && !checkEasterEgg(code));
   const changes = new Map<number, Row>();
-  for (const { code, at, over } of guesses) {
+  for (const { code, at, over, budget } of guesses) {
     const key = code.toLowerCase();
     let row = rows.get(key);
     if (!row) {
-      const id = lastId < MAX_CODES ? ++lastId : checkEasterEgg(slots.get(lastId)!) ? lastId - 1 : lastId;
-      const previous = slots.get(id);
-      if (previous) rows.delete(previous);
-      slots.set(id, key);
+      if (!budget.left) continue;
+      const id = lastId < MAX_CODES ? ++lastId : reusable.shift()?.id;
+      if (!id) continue;
+      budget.left--;
       row = { id, code, attempts: 0, over_limit: 0, first_at: at, last_at: at };
       rows.set(key, row);
     }
     row.attempts++;
     if (over) row.over_limit++;
-    row.last_at = at;
+    row.last_at = Math.max(row.last_at, at);
     changes.set(row.id, row);
   }
+  if (!changes.size) return;
   const updated = [...changes.values()];
   await db.run(
     `INSERT INTO invalid_invite_codes (id, code, attempts, over_limit, first_at, last_at)
@@ -69,7 +78,7 @@ async function saveBatch(db: Queries, batch: Attempt[]) {
 }
 
 export function inviteAttempts(db: Database) {
-  const visits = new Map<string, { until: number; misses: number; pending: number; timer: NodeJS.Timeout }>();
+  const visits = new Map<string, Visit>();
   const forget = (key: string) => {
     clearTimeout(visits.get(key)?.timer);
     visits.delete(key);
@@ -83,9 +92,10 @@ export function inviteAttempts(db: Database) {
     else writing = false;
   };
   const schedule = () => setTimeout(() => void flush(), 25).unref();
-  const record = (code: string, over: boolean) => {
+  const record = (visit: Visit, code: string, over: boolean) => {
     if (!code || queue.length >= MAX_PENDING) return;
-    queue.push({ code, at: Date.now(), over });
+    visit.budget ??= { left: NEW_CODES_PER_HOUR };
+    queue.push({ code, at: Date.now(), over, budget: visit.budget });
     if (!writing) {
       writing = true;
       schedule();
@@ -106,18 +116,18 @@ export function inviteAttempts(db: Database) {
     visit.pending++;
     try {
       if (visit.misses + visit.pending > 6) {
-        record(cleaned, true);
+        record(visit, cleaned, true);
         return { error: 'Too many tries. Please come back later.' };
       }
-      const invite = /^[a-zA-Z0-9]{9}$/.test(code) ? await findInvite(db, 'code_hash', codeHash(code)) : undefined;
+      const invite = /^[a-zA-Z0-9]{9}$/.test(code) ? await findInvite(db, codeHash(code)) : undefined;
       const error = problemWith(invite);
       if (!error && invite) return { invite };
       if (!checkEasterEgg(cleaned)) visit.misses++;
-      if (!invite) record(cleaned, false);
+      if (!invite) record(visit, cleaned, false);
       return { error };
     } finally {
       visit.pending--;
-      if (!visit.pending && !visit.misses && visits.get(key) === visit) forget(key);
+      if (!visit.pending && !visit.misses && !visit.budget && visits.get(key) === visit) forget(key);
     }
   };
 }
