@@ -710,7 +710,8 @@ Everyone can see and edit the whole inventory, including factory logins.
 
 The link carries the code after `#`, out of HTTP requests and referrers. The
 splash removes that fragment and posts the code. Without JavaScript, paste the
-whole link or enter the code. The first verified sign-in with a new account
+whole link or enter the code. The spaces in it do not matter, and a message with
+the link in it works too. Going back from Google shows the invitation again. The first verified sign-in with a new account
 claims it, not a preview, a login already recognised or an abandoned sign-in.
 The primary provider supplies the verified email; the part before `@`, with a
 number if needed, is the name in History. The signed, ten-minute sign-in cookie

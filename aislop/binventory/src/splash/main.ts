@@ -1,4 +1,4 @@
-import { checkEasterEgg, cleanCode } from '../shared/invite-code.js';
+import { checkEasterEgg, cleanCode, codeIn } from '../shared/invite-code.js';
 import { createPalettes, drawDaydream, drawThing } from './drawing.js';
 import { advance, createWorld, isCalm, resizeWorld, type Temper } from './motion.js';
 import { createPlayer } from './player.js';
@@ -23,12 +23,8 @@ const code = document.querySelector<HTMLInputElement>('#code');
 const startSceneMedia = (answer: string, stage: Element) => stage.append(createPlayer(answer, !still.matches));
 
 if (code?.form) {
-  const clean = (text: string) => {
-    const prefix = `${location.origin}/auth/invite#`;
-    return cleanCode(text.startsWith(prefix) ? text.slice(prefix.length) : text);
-  };
   code.addEventListener('input', () => {
-    const value = clean(code.value);
+    const value = cleanCode(codeIn(code.value, location.origin));
     if (value !== code.value) code.value = value;
   });
   code.form.addEventListener('submit', (event) => {
@@ -48,6 +44,16 @@ if (code?.form) {
   });
 }
 
+/** Back opens this address again. The answer to a form cannot be shown again, and browsers say so instead. */
+function openAgain() {
+  if (location.pathname !== '/auth/invite') return;
+  const offer = document.querySelector<HTMLInputElement>('input[type=hidden][name=code]');
+  if (temper === 'sad') history.replaceState(null, '', location.pathname);
+  if (offer) main.addEventListener('click', (event) => {
+    if ((event.target as Element).closest('a, button')) history.replaceState(null, '', `${location.pathname}#${offer.value}`);
+  });
+}
+
 function openLink() {
   if (location.pathname !== '/auth/invite' || !location.hash) return;
   const value = location.hash.slice(1);
@@ -58,6 +64,7 @@ function openLink() {
   field.form.submit();
 }
 addEventListener('hashchange', openLink);
+openAgain();
 openLink();
 let palettes = createPalettes(dark.matches);
 let scale = 1;

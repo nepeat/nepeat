@@ -124,6 +124,56 @@ it('works with the keyboard without JavaScript', async () => {
   expect((await members()).people).toHaveLength(2);
 });
 
+it('opens the invitation again after going back from the sign-in service, and the field after a refusal', async () => {
+  const { code } = await issue();
+  const page = await open();
+  await page.goto(`/auth/invite#${code}`);
+  await page.getByRole('button', { name: 'Login with Google' }).click();
+  await page.getByText(STRANGER, { exact: true }).waitFor();
+  await page.goBack();
+  await page.getByText(/demo invited you/).waitFor();
+  expect(page.url()).toBe(address + '/auth/invite');
+  await login(page, STRANGER);
+  expect((await members()).people).toHaveLength(2);
+
+  const guest = await open();
+  await guest.goto('/auth/invite');
+  await guest.getByLabel('Invite code', { exact: true }).fill('nope');
+  await guest.getByRole('button', { name: 'Check code' }).click();
+  await guest.getByRole('alert').waitFor();
+  await guest.getByText('Back to login').click();
+  await guest.getByRole('button', { name: 'Login with Google' }).waitFor();
+  await guest.goBack();
+  await guest.getByLabel('Invite code', { exact: true }).waitFor();
+  expect(await guest.getByRole('alert').count()).toBe(0);
+});
+
+it.each([true, false])('takes a code with the spaces it is shown with and a message around the link, with JavaScript: %s', async (javaScript) => {
+  const { code } = await issue();
+  const link = `${address}/auth/invite#${code}`;
+  const page = await open(javaScript);
+  for (const text of [code.match(/.../g)!.join(' '), `Household inventory ${link} until Sunday`, ` ${link}`]) {
+    await page.goto('/auth/invite');
+    await page.getByLabel('Invite code', { exact: true }).fill(text);
+    await page.getByRole('button', { name: 'Check code' }).click();
+    await page.getByText(/demo invited you/).waitFor();
+  }
+});
+
+it('keeps the code of an invite on the page when another one is made', async () => {
+  const owner = await open();
+  await owner.goto('/');
+  await login(owner, EMAIL);
+  await owner.goto('/account');
+  const codes = owner.locator('.invite-card strong');
+  await owner.getByRole('button', { name: 'Create invite' }).click();
+  await expect.poll(() => codes.count()).toBe(1);
+  const [first] = await codes.allTextContents();
+  await owner.getByRole('button', { name: 'Create invite' }).click();
+  await expect.poll(() => codes.count()).toBe(2);
+  expect((await codes.allTextContents())[1]).toBe(first);
+});
+
 it('keeps an unfinished receipt and count on the first account across a switch in the same browser', async () => {
   const bin = await running.add({ type: 'bin', name: 'Lilac tote' });
   const response = await running.send('POST', '/api/orders', {

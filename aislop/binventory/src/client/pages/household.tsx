@@ -69,7 +69,7 @@ function InvalidEntries() {
 export function HouseholdSection() {
   const { data, error } = useLive(api.household, []);
   const { busy, error: problem, run } = useAction();
-  const [created, setCreated] = useState<NewInvite>();
+  const [created, setCreated] = useState<NewInvite[]>([]);
   const [showCodes, setShowCodes] = useState(false);
   const remove = async (id: number, name: string) => {
     if (await ask({
@@ -83,7 +83,10 @@ export function HouseholdSection() {
       void run(() => api.cancelInvite(id));
     }
   };
-  const make = () => run(async () => setCreated(await api.invite()));
+  const make = () => run(async () => {
+    const invite = await api.invite();
+    setCreated((before) => [...before, invite]);
+  });
   return (
     <Section title="Household" action={<button type="button" class="primary" disabled={busy} onClick={make}>Create invite</button>}>
       <small>One person per invite, valid for 7 days. They can see and edit everything, including factory logins.</small>
@@ -97,7 +100,7 @@ export function HouseholdSection() {
                   <div><b>Invite #{id}</b><small>Expires {when.format(expiresAt)}</small></div>
                   <button type="button" disabled={busy} onClick={() => cancel(id)}>Cancel</button>
                 </div>
-                {created?.id === id && <ShareInvite invite={created} />}
+                {created.map((invite) => invite.id === id && <ShareInvite key={id} invite={invite} />)}
               </div>
             </li>
           ))}

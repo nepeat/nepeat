@@ -3,6 +3,7 @@ import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, getSignedCookie, setSignedCookie } from 'hono/cookie';
 import * as oidc from 'openid-client';
 import { z } from 'zod';
+import { codeIn } from '../shared/invite-code.js';
 import { fail, readBody } from './context.js';
 import { inviteAttempts } from './invite-attempts.js';
 import type { SignInFailure } from './metrics.js';
@@ -245,8 +246,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
       ? await c.req.json<Record<string, unknown>>().catch(() => null)
       : Object.fromEntries(new URLSearchParams(await c.req.text()));
     const input = typeof body?.['code'] === 'string' ? body['code'] : '';
-    const prefix = `${settings.publicUrl}/auth/invite#`;
-    const code = input.startsWith(prefix) ? input.slice(prefix.length) : input;
+    const code = codeIn(input, settings.publicUrl);
     const address = settings.trustTraefik ? c.req.header('x-real-ip') : c.env ? getConnInfo(c).remote.address : undefined;
     const { invite, error } = await checkInvite(address ?? 'local', code);
     if (!invite) return splash.refuseInvite(c, error ?? 'That code didn’t work');
