@@ -114,6 +114,8 @@ it('leaves other comma-separated text and incomplete HP tags alone', async () =>
     '5CG0000ABC,1A2B3UC,HP Laptop',
     '5CG0000ABC,1A2B3UC#AB,HP Laptop',
     '5CG000ABC,1A2B3UC#ABA,HP Laptop',
+    '5CGXYZ0ABC,1A2B3UC#ABA,HP Laptop',
+    '5CG0000ABC,1A2B3UCABA,HP Laptop',
     '5CG0000ABC,1A2B3UC#ABA',
     '5CG0000ABC,1A2B3UC#ABA,1y',
     '5CG0000ABC',

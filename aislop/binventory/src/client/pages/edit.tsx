@@ -581,7 +581,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       <div class="buttons sticky">
         {children}
         <button type="submit" class="primary wide" disabled={busy || label.isReading || (item && extra.defining)}>
-          {label.isReading ? 'Reading the photo…' : submit}
+          {label.isReading ? 'Reading the photo…' : item && extra.defining ? 'Finish the new attribute first' : submit}
         </button>
       </div>
     </form>

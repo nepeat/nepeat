@@ -2069,11 +2069,13 @@ summary {
   opacity: 0.6;
 }
 
-.form > .ticks label {
+.form > .ticks label,
+.optional-details > .ticks label {
   align-items: center;
 }
 
-.form > .ticks small {
+.form > .ticks small,
+.optional-details > .ticks small {
   display: block;
 }
 
