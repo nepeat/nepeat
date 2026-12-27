@@ -194,9 +194,12 @@ interface JobsProps {
   onCancelAll?: () => void;
 }
 
-/** The newest first, but above them those that need someone. */
+const RECENT = 3;
+
+/** Keep every outstanding job above the finished labels. */
 export function Jobs({ overview, onChange, onCancelAll }: JobsProps) {
   const { busy, error, answer } = useAnswer(onChange);
+  const [expanded, setExpanded] = useState(false);
   const { jobs } = overview;
   const moreWaiting = extraJobs(overview);
   if (jobs.length === 0) return null;
@@ -205,8 +208,16 @@ export function Jobs({ overview, onChange, onCancelAll }: JobsProps) {
     ...moreWaiting,
   ].reverse();
   const old = waiting.filter((job) => job.isOld);
+  const finished = jobs.filter(({ state }) => state === 'printed' || state === 'cancelled');
+  const active = jobs.filter((job) => !isStuck(job) && (job.state === 'printing' || job.state === 'waiting'));
+  const shown = [...jobs.filter(isStuck), ...active, ...(expanded ? finished : finished.slice(0, RECENT))];
+  const toggle = finished.length > RECENT && (
+    <button type="button" class="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {expanded ? 'Show fewer' : `Show ${finished.length - RECENT} more`}
+    </button>
+  );
   return (
-    <Section title="Sent labels">
+    <Section title="Sent labels" action={toggle}>
       <Problem text={error} />
       {(waiting.length > 1 || moreWaiting.length > 0) && (
         <div class="buttons">
@@ -228,7 +239,7 @@ export function Jobs({ overview, onChange, onCancelAll }: JobsProps) {
         </div>
       )}
       <ul class="jobs">
-        {[...jobs.filter(isStuck), ...jobs.filter((job) => !isStuck(job))].map((job) => (
+        {shown.map((job) => (
           <Job key={`${job.id}/${job.attempt}/${job.state}`} job={job} overview={overview} onChange={onChange} busy={busy} answer={answer} />
         ))}
       </ul>
