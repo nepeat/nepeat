@@ -24,6 +24,7 @@ return {
 
 const FIELD_NOTES: Record<LabelField, string> = {
   serialNumber: 'The number of this one unit, from its maker.',
+  assetTag: 'The number of this one unit from its owner, often on a sticker of its own.',
   partNumber: 'Says which product it is. A label can have several.',
   vendor: 'Who made it.',
   identifier: 'Any other number that only this unit has, such as a MAC address.',

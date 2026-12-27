@@ -125,6 +125,7 @@ export const builtInRules: LabelReader = {
 
 const UNIT_GUESSES: CodeGuess[] = [
   { field: 'serialNumber', text: 'Serial number' },
+  { field: 'assetTag', text: 'Asset tag' },
   { field: 'partNumber', text: 'Part number' },
   { field: 'identifier', text: 'Another number of this unit' },
 ];

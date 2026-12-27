@@ -112,12 +112,34 @@ const isPlaceOffer = (offer: Offer) => isPlace(OFFERS[offer]);
 
 const DESCRIPTION: readonly ConfirmField[] = ['name', 'description', 'kind'];
 const CONFIRMED: Partial<Record<Draft['offer'], readonly ConfirmField[]>> = {
-  asset: [...DESCRIPTION, 'product', 'serialNumber', 'partNumber', 'vendor', 'model', 'identifier', 'seller', 'purchaseDate', 'price'],
+  asset: [...DESCRIPTION, 'product', 'serialNumber', 'assetTag', 'partNumber', 'vendor', 'model', 'identifier', 'seller', 'purchaseDate', 'price'],
   consumable: [...DESCRIPTION, 'barcode', 'quantity'],
 };
 
-/** Puts a confirmed value into the form, or takes it out if it is still there. */
-function applyProposal(draft: Draft, { field, value, product }: Proposal, isWanted: boolean): Draft {
+/** What a confirmed value would replace. Null when a type is chosen, because then the form does not ask for its details. */
+function contentOf(draft: Draft, field: ConfirmField): string | null {
+  const isAsset = draft.offer === 'asset';
+  switch (field) {
+    case 'product':
+    case 'kind':
+    case 'partNumber':
+    case 'identifier':
+      return '';
+    case 'serialNumber':
+      return draft.serialUnknown ? '' : draft.serialNumber;
+    case 'name':
+      if (!isAsset) return draft.readName;
+      return draft.product ? null : draft.typeName;
+    case 'vendor':
+    case 'model':
+      return draft.product ? null : draft[field];
+    default:
+      return draft[field];
+  }
+}
+
+/** Puts a confirmed value into the form. If it is still there, it can be taken out again, and what it replaced comes back. */
+function applyProposal(draft: Draft, { field, value, product, before = '' }: Proposal, isWanted: boolean): Draft {
   switch (field) {
     case 'product':
       if (!isWanted) return { ...draft, product: null };
@@ -129,19 +151,18 @@ function applyProposal(draft: Draft, { field, value, product }: Proposal, isWant
       const key = field === 'partNumber' ? 'partNumbers' : 'identifiers';
       return { ...draft, [key]: (isWanted ? addLine : removeLine)(draft[key], value) };
     }
-    case 'name': {
-      const next = isWanted ? value : '';
+    case 'name':
+      if (isWanted) return { ...draft, readName: value, typeName: value };
       return {
         ...draft,
-        readName: isWanted || draft.readName === value ? next : draft.readName,
-        typeName: isWanted || draft.typeName === value ? next : draft.typeName,
+        readName: draft.readName === value ? '' : draft.readName,
+        typeName: draft.typeName === value ? before : draft.typeName,
       };
-    }
     case 'serialNumber':
       if (isWanted) return { ...draft, serialNumber: value, serialUnknown: false };
-      return draft.serialNumber === value ? { ...draft, serialNumber: '' } : draft;
+      return draft.serialNumber === value ? { ...draft, serialNumber: before } : draft;
     default:
-      return isWanted || draft[field] === value ? { ...draft, [field]: isWanted ? value : '' } : draft;
+      return isWanted || draft[field] === value ? { ...draft, [field]: isWanted ? value : before } : draft;
   }
 }
 
@@ -297,6 +318,7 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable = null,
   const { type } = OFFERS[draft.offer];
   const label = useLabelPhotos({
     fields: CONFIRMED[draft.offer] ?? [],
+    contentOf: (field) => contentOf(draft, field),
     onDecide: (proposal, isWanted) => setDraft((before) => applyProposal(before, proposal, isWanted)),
     submit,
   });

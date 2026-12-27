@@ -101,6 +101,24 @@ describe('a label that no script could read', () => {
   });
 });
 
+describe('a label with the sticker of the owner beside it', () => {
+  const codes = [...CODES, { text: '8840217365', format: 'Code128' }];
+  const tagged: ConfirmedValue[] = [...CONFIRMED, { field: 'assetTag', value: '8840217365' }];
+  const reading = (tag: string) => GOOD.replace('return {', `return { assetTag: ${tag},`);
+
+  it('teaches a script the asset tag, which differs on another unit', async () => {
+    const general = reading("codes.find(({ text }) => /^\\d{10}$/.test(text))?.text ?? null");
+    const { proposal, questions } = await write([reading('"8840217365"'), general], codes, tagged);
+    expect(questions[1]).toContain('8840217365, which belongs to this unit only');
+    expect(proposal?.source).toBe(general);
+  });
+
+  it('leaves an asset tag out that is in no barcode', () => {
+    expect(valuesForScript(CODES, tagged)).toEqual(CONFIRMED);
+    expect(valuesForScript(codes, tagged)).toEqual(tagged);
+  });
+});
+
 describe('a number that is printed in several forms', () => {
   it('changes in all of them, but not in the part number inside it', async () => {
     const codes = ['XX0ABCDE1234541P0A1B', 'XX-0ABCDE-12345-41P-0A1B'].map((text) => ({ text, format: 'Code128' }));

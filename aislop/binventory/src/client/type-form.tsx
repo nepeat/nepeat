@@ -4,7 +4,7 @@ import type { CountedProduct, Product } from '../shared/types.js';
 import { api } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { useAction, useDraft, useLoad } from './hooks.js';
-import { useLabelPhotos, type Proposal } from './label-photos.js';
+import { useLabelPhotos, type ConfirmField, type Proposal } from './label-photos.js';
 import { addLine, linesOf, removeLine } from './lines.js';
 import { NewProductFields, type NewProduct } from './product-fields.js';
 import { Problem } from './ui.js';
@@ -12,13 +12,15 @@ import { Problem } from './ui.js';
 const FIELDS = ['name', 'vendor', 'model', 'partNumber'] as const;
 const NONE: CountedProduct[] = [];
 
-function apply(draft: NewProduct, { field, value }: Proposal, isWanted: boolean): NewProduct {
+const keyOf = (field: ConfirmField) => (field === 'name' ? 'typeName' : field === 'vendor' || field === 'model' ? field : null);
+
+function apply(draft: NewProduct, { field, value, before = '' }: Proposal, isWanted: boolean): NewProduct {
   if (field === 'partNumber') {
     return { ...draft, partNumbers: (isWanted ? addLine : removeLine)(draft.partNumbers, value) };
   }
-  const key = field === 'name' ? 'typeName' : field === 'vendor' || field === 'model' ? field : null;
+  const key = keyOf(field);
   if (!key || (!isWanted && draft[key] !== value)) return draft;
-  return { ...draft, [key]: isWanted ? value : '' };
+  return { ...draft, [key]: isWanted ? value : before };
 }
 
 interface FormProps {
@@ -43,6 +45,10 @@ export function TypeForm({ initial, submit, onSave, onUse, action, note, childre
   const { data: products = NONE } = useLoad(async () => (onUse ? api.products() : NONE), []);
   const label = useLabelPhotos({
     fields: onUse ? ['product', ...FIELDS] : FIELDS,
+    contentOf: (field) => {
+      const key = keyOf(field);
+      return key ? draft[key] : '';
+    },
     onDecide: (proposal, isWanted) => {
       if (proposal.product && isWanted) onUse?.(proposal.product);
       else setDraft((before) => apply(before, proposal, isWanted));

@@ -66,7 +66,13 @@ const open = (env: Record<string, string> = { ANTHROPIC_API_KEY: TEST_KEY }, sec
   running.open({ claude: openClaude(settingsFrom(env), seconds) });
 
 const code = (text: string, format = 'Code128'): LabelCode => ({ text, format, box: { x: 0, y: 0, width: 1, height: 1 } });
-const askFor = (codes: LabelCode[], mode = 'detect') => JSON.stringify({ mode, codes });
+interface ReadOptions {
+  photos?: Uint8Array<ArrayBuffer>[];
+  mode?: string;
+  app?: ReturnType<typeof open>;
+  confirmed?: { field: string; value: string }[];
+}
+const askFor = (codes: LabelCode[], mode = 'detect', more = {}) => JSON.stringify({ mode, codes, ...more });
 const formOf = (...photos: Uint8Array<ArrayBuffer>[]) => {
   const form = new FormData();
   form.append('request', askFor([]));
@@ -75,9 +81,9 @@ const formOf = (...photos: Uint8Array<ArrayBuffer>[]) => {
 };
 const suggest = (app: ReturnType<typeof open>, body = formOf(JPEG)) =>
   running.request('/api/labels', { method: 'POST', body }, app);
-const read = async (texts: string[], { photos = [JPEG], mode = 'detect', app = open() } = {}) => {
+const read = async (texts: string[], { photos = [JPEG], mode = 'detect', app = open(), ...more }: ReadOptions = {}) => {
   const body = formOf(...photos);
-  body.set('request', askFor(texts.map((text) => code(text)), mode));
+  body.set('request', askFor(texts.map((text) => code(text)), mode, more));
   const response = await suggest(app, body);
   if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
   return (await response.json()) as LabelReading;
@@ -244,6 +250,34 @@ describe('reading a photo', () => {
       reply({ ...EMPTY_ANSWER, serialNumber: '7BC1D23', otherNumbers: [{ value: '159 228 232 59', meaning: 'Express service code' }] });
     const dell = await read(['https://qrl.dell.com/7BC1D23']);
     expect(dell.findings.map(({ field, value }) => [field, value])).toEqual([['serialNumber', '7BC1D23'], ['vendor', 'Dell']]);
+  });
+
+  it('tells the tag of the owner from the serial number, and finds the thing that has it', async () => {
+    const old = await running.add({ name: 'Switch', assetTag: '8840217365' });
+    claude.state.answer = () => reply({ ...EMPTY_ANSWER, serialNumber: 'EXN7K2M40193', assetTag: '8840217365' });
+    for (const [texts, check] of [[[], true], [['8840217365', 'EXN7K2M40193'], false]] as const) {
+      const { findings, existing } = await read([...texts]);
+      expect(findings.map(({ field, value, check }) => [field, value, check])).toEqual([
+        ['serialNumber', 'EXN7K2M40193', check],
+        ['assetTag', '8840217365', check],
+      ]);
+      expect(existing.map(({ id }) => id)).toEqual([old.id]);
+    }
+  });
+
+  it('tells Claude what a person said, instead of what the rules made of the same number', async () => {
+    const asked = () => {
+      const part = claude.requests.at(-1)!.body.messages[0]!.content.at(-1)!;
+      return part.type === 'text' ? part.text : '';
+    };
+    await read(['1PX-77', 'S8840217365']);
+    expect(asked()).toContain('Found by the rules:\n- partNumber: "X-77"\n- serialNumber: "8840217365"');
+    expect(asked()).not.toContain('Confirmed');
+    await read(['1PX-77', 'S8840217365'], { confirmed: [{ field: 'assetTag', value: '8840217365' }] });
+    expect(asked()).toContain('Found by the rules:\n- partNumber: "X-77"\n\nConfirmed by a person:\n- assetTag: "8840217365"\n');
+    const body = formOf(JPEG);
+    body.set('request', askFor([], 'detect', { confirmed: [{ field: 'colour', value: 'yellow' }] }));
+    expect((await suggest(open(), body)).status).toBe(400);
   });
 
   describe('with types in the inventory', () => {

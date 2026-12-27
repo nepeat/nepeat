@@ -473,6 +473,25 @@ it('fills in the serial number from a scanner, and refuses the part number', asy
   await page.getByRole('heading', { name: 'Number 2 of 2' }).waitFor();
 });
 
+it('puts what a script calls an asset tag there, and still waits for the serial number', async () => {
+  const source = 'return codes.length === 1 && /^\\d{10}$/.test(codes[0].text) ? { assetTag: codes[0].text } : null;';
+  await app.running.send('POST', '/api/scripts', { name: 'Stickers', source, enabled: true });
+  const bought = await addOrder(1);
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 1400);
+  await page.getByRole('heading', { name: 'Number 1 of 1' }).waitFor();
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.type('8840217365', { delay: 2 });
+  await page.keyboard.press('Enter');
+  await page.getByText('8840217365 is the asset tag. Scan the serial number.').waitFor();
+  expect(await field('Serial number').inputValue()).toBe('');
+  await page.keyboard.type(PPID, { delay: 2 });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => field('Serial number').inputValue()).toBe(PPID);
+  await button('Receive').click();
+  await page.getByText('Everything on this line has arrived.').waitFor();
+  expect((await app.running.scan(PPID))[0]).toMatchObject({ serialNumber: PPID, assetTag: '8840217365' });
+});
+
 it('describes the type once, with the first unit', async () => {
   const bought = await addOrder(2, { productId: null });
   await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 390);

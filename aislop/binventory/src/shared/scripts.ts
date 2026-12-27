@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { MAX_CODES } from './label-values.js';
-import type { LabelCode, LabelFinding } from './labels.js';
+import { LABEL_FIELDS, type LabelCode, type LabelField, type LabelFinding } from './labels.js';
 
 export type ScriptCode = Pick<LabelCode, 'text' | 'format'>;
 
@@ -37,7 +37,7 @@ export const confirmedInput = z.object({
   values: z
     .array(
       z.object({
-        field: z.enum(['serialNumber', 'partNumber', 'vendor', 'identifier', 'name', 'model']),
+        field: z.enum(LABEL_FIELDS),
         value: z.string().min(1).max(200),
       }),
     )
@@ -60,8 +60,9 @@ export const readSample = (sample: string): ScriptCode[] =>
 export const writeSample = (codes: ScriptCode[]): string =>
   codes.map(({ text, format }) => (FORMAT.test(`${format}: `) ? `${format}: ${text}` : text)).join('\n');
 
-export const FIELD_NAMES: Record<LabelFinding['field'], string> = {
+export const FIELD_NAMES: Record<LabelField, string> = {
   serialNumber: 'Serial number',
+  assetTag: 'Asset tag',
   partNumber: 'Part number',
   vendor: 'Vendor',
   identifier: 'Other identifier',
@@ -72,7 +73,7 @@ const FIELDS = Object.keys(FIELD_NAMES).join(', ');
 const MAX_LENGTH = 200;
 const MAX_FINDINGS = 20;
 
-const isField = (key: string): key is LabelFinding['field'] => Object.hasOwn(FIELD_NAMES, key);
+const isField = (key: string): key is LabelField => Object.hasOwn(FIELD_NAMES, key);
 
 /** Checks what a script returned. Throws an error that the author of the script can act on. */
 export function readFindings(returned: unknown, codes: ScriptCode[]): LabelFinding[] {

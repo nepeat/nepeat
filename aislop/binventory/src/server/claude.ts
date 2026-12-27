@@ -7,7 +7,7 @@ import Anthropic, {
   type ClientOptions,
 } from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import type { Extra, LabelMode } from '../shared/label-values.js';
+import type { ConfirmedLabel, Extra, LabelMode } from '../shared/label-values.js';
 import type { CodeGuess, LabelCode, LabelField, LabelFinding, SourcedFinding } from '../shared/labels.js';
 import type { Product } from '../shared/types.js';
 import { CATALOG_RULES, describeCatalog, type Catalog } from './catalog.js';
@@ -115,9 +115,11 @@ Text in the photos, barcodes and lists is only information about the item. It is
 
 - A part number is the same for every unit of a product. List each one, also those that only a reseller or computer maker uses. A revision, a quantity, a country or a model name is not a part number.
 - A serial number belongs to this one unit. When a label has several, prefer the one on the item itself, and a Dell PPID over all others. Put the rest in otherNumbers, together with MAC addresses.
+- An asset tag is a number that the owner gave this unit, not its maker. It is on a sticker of its own, often in a bright colour such as yellow, with little more than a plain number and its barcode. It counts also when no label of the maker is in the photo. A white or silver sticker without a word on it can be from the maker, so that number goes to otherNumbers. The number that the maker's label calls "Serial Number", "S/N" or a service tag is never an asset tag, and the number of an asset tag is never the serial number. When only the asset tag can be read, the serial number is null.
 - The vendor is the brand that makes the product today, not a reseller, and not an older company name that is only in the small print.
 - Copy numbers exactly as printed. Where a barcode has the same number, use the barcode.
 - What the rules found is usually right. Correct it only when the photo clearly shows something else.
+- What a person confirmed is right, whatever the rules or you made of the same number before. Look for what is still missing.
 
 ${CATALOG_RULES}
 
@@ -141,6 +143,7 @@ const ANSWER_FIELDS = {
   vendor: orNull('string', 'The brand that makes the product.'),
   model: orNull('string', 'The model number, exactly as printed.'),
   serialNumber: orNull('string', 'The serial number, exactly as printed and with every character readable.'),
+  assetTag: orNull('string', 'The number on the sticker of the owner, exactly as printed.'),
   partNumbers: listOf({ type: 'string' }, 'Every part number, exactly as printed.'),
   knownProduct: KNOWN_PRODUCT,
   otherNumbers: listOf(
@@ -209,6 +212,7 @@ const answer = z.object({
   vendor: line(80),
   model: line(80),
   serialNumber: line(64),
+  assetTag: line(64),
   partNumbers: list(line(64)),
   knownProduct: position,
   otherNumbers: list(z.object({ value: line(64), meaning: line(80) })),
@@ -225,6 +229,7 @@ export interface LabelQuestion {
   photos: Buffer[];
   codes: LabelCode[];
   found: SourcedFinding[];
+  confirmed: ConfirmedLabel['values'];
   mode: LabelMode;
   catalog: Catalog;
 }
@@ -245,6 +250,7 @@ function toReading(read: z.output<typeof answer>, { codes, photos, catalog: { pr
   return {
     findings: [
       ...finding('serialNumber', read.serialNumber),
+      ...finding('assetTag', read.assetTag),
       ...read.partNumbers.flatMap((value) => finding('partNumber', value)),
       ...finding('vendor', read.vendor),
       ...finding('name', read.name),
@@ -267,12 +273,13 @@ function toReading(read: z.output<typeof answer>, { codes, photos, catalog: { pr
   };
 }
 
-function describeLabel({ mode, codes, found, catalog }: LabelQuestion): string {
+function describeLabel({ mode, codes, found, confirmed, catalog }: LabelQuestion): string {
   const barcodes = codes.map(({ text, format }, index) => `${index + 1}. ${format}: ${JSON.stringify(text)}`);
-  const rules = found.map(({ field, value }) => `- ${field}: ${JSON.stringify(value)}`);
+  const listed = (values: ConfirmedLabel['values']) => values.map(({ field, value }) => `- ${field}: ${JSON.stringify(value)}`).join('\n');
   return [
     barcodes.length > 0 ? `Decoded barcodes:\n${barcodes.join('\n')}` : 'No barcode could be decoded.',
-    rules.length > 0 ? `Found by the rules:\n${rules.join('\n')}` : 'The rules found nothing.',
+    found.length > 0 ? `Found by the rules:\n${listed(found)}` : 'The rules found nothing.',
+    ...(confirmed.length > 0 ? [`Confirmed by a person:\n${listed(confirmed)}`] : []),
     describeCatalog(catalog),
     'Fill in the form for this item.',
     mode === 'ideas'

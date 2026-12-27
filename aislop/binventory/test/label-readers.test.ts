@@ -156,6 +156,11 @@ it('recognises a MAC address, and does not mistake a retail number for one', asy
   expect(await values('02AB00CD00EF', '036000291452')).toEqual([['identifier', '02AB00CD00EF']]);
 });
 
+it('never takes a number for an asset tag, but offers that it could be one', async () => {
+  expect(await values('8840217365', 'EXN7K2M40193')).toEqual([]);
+  expect(guessCode({ text: '8840217365' })).toContainEqual({ field: 'assetTag', text: 'Asset tag' });
+});
+
 it('uses the letters that mark a value only when the label is known to have them', async () => {
   expect(await values('S5CG1234XYZ')).toEqual([]);
   expect(await values('1PAB-100', 'S5CG1234XYZ')).toEqual([

@@ -450,9 +450,19 @@ straight to the only one.
 ## Adding things from a photo of their labels
 
 **Take a photo of the labels** on the add and edit pages reads every barcode on
-the device, and suggests the serial number, part numbers and vendor. The person
-answers Yes or No to each value. Nothing reaches the form without a Yes, and
+the device, and suggests the serial number, asset tag, part numbers and vendor. The person
+answers Yes or No to each value. Nothing reaches the form that the person did not accept, and
 nothing is saved before the form is.
+
+A value can be right and still be taken for the wrong thing, such as the number on an asset tag
+for the serial number. What it was taken for stands above it, and a tap on that offers what else it can be.
+
+- Choosing something else accepts the value for that. Tapping the **Yes** again takes everything
+  back, and the field gets what it had before.
+- When the form has something else in that field, the row says what it is, and only a **Yes** replaces it.
+- If that leaves no serial number, Claude is asked as if the barcodes had none. Another value on the label
+  can become the serial number in the same way.
+- Claude is told what the person said, and so is a [script](#scripts-written-by-claude) that is written for the label.
 
 1. **Readers** look at the text of the barcodes. `labelReaders()` in
    `src/server/label-readers.ts` lists them in order. The built-in rules are in
@@ -460,6 +470,9 @@ nothing is saved before the form is.
 2. **Claude** gets the photos when the readers did not find a serial number, a
    part number and a vendor, or when the type is new and has no name yet. The
    person can also ask for it.
+
+An **asset tag** is a number that the owner of a thing gave it, often on a coloured sticker of its own. The built-in
+rules never take a number for one, because nothing about the number shows it. Claude and scripts can.
 
 For an asset, a confirmed name becomes the name of its type, and the asset's own name
 stays as it was. Anything else has no type, so there it is the name itself.
@@ -653,7 +666,7 @@ from the addresses. The stored file still shows whatever is printed on it.
 **Barcode scripts** holds small JavaScript programs that say what the barcodes on
 a label mean. Everyone who can sign in can change them. A script gets `codes`, a
 list of all barcodes on the label with their `text` and `format`. It returns
-`null`, or an object with any of `serialNumber`, `partNumber`, `vendor`,
+`null`, or an object with any of `serialNumber`, `assetTag`, `partNumber`, `vendor`,
 `identifier`, `name` and `model`. Each is text or a list of texts.
 
 ```js
