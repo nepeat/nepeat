@@ -1,4 +1,4 @@
-import { PICTURE_WIDTH, pictureBytes } from './printing.js';
+import { PICTURE_WIDTH, pictureBytes } from './printers.js';
 
 const LABEL_WIDTH_MM = 50.8;
 /** Centres the picture on the tape, which is 406 dots wide. */
