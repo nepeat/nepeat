@@ -142,8 +142,9 @@
 
       summary::-webkit-details-marker { display: none; }
       main:has([data-temper=sad]) a {
-        background: transparent;
-        text-shadow: 0 0 .2rem var(--ground), 0 0 .4rem var(--ground), 0 0 .6rem var(--ground);
+        background: var(--surface);
+        border: .16rem solid var(--ink);
+        padding-inline: 1rem;
       }
       details { margin-top: -.75rem; max-width: 100%; min-width: 0; }
       main:has(.invite:only-of-type), main:has(details[open]) { gap: 1rem; }

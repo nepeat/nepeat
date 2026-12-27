@@ -309,12 +309,12 @@ function drawSnore(ctx: Context, color: string, time: number): void {
   }
 }
 
-function drawBlunt(ctx: Context, colors: Palette, time: number) {
+function drawBlunt(ctx: Context, colors: Palette, time: number, tilt: number) {
   const glow = .5 + .5 * Math.sin(time * 2);
   ctx.save();
   ctx.translate(2, 11);
-  ctx.rotate(-.23);
-  ctx.scale(.92, 1);
+  ctx.rotate(tilt);
+  ctx.scale(1.09, 1);
   ctx.translate(-2, -11);
   flat(ctx, ROLL, '#ca8856');
   lines(ctx, ROLL, '#48332a', 1.4);
@@ -327,7 +327,7 @@ function drawBlunt(ctx: Context, colors: Palette, time: number) {
   oval(ctx, 0, -.4, 1.2, 1.6 + glow, '#ffe587');
   ctx.shadowBlur = 0;
   ctx.translate(0, -3);
-  ctx.rotate(.23);
+  ctx.rotate(-tilt);
   ctx.scale(1 + .3 * Math.sin(time), .84 + .12 * Math.cos(time));
   const smoke = ctx.createLinearGradient(0, 0, 0, -52);
   smoke.addColorStop(0, colors.snore);
@@ -415,6 +415,11 @@ function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: numb
       ctx.scale(side, 1);
       ctx.translate(9.5, 0);
       const blink = Math.max(0, (Math.cos(mood.time * 2 + x * .23 + y * .08) - .955) / .045);
+      if (blink > .62) {
+        lines(ctx, shape('M-5 0Q0 4.5 5 0'), line, 2.2);
+        ctx.restore();
+        continue;
+      }
       ctx.save();
       ctx.scale(1, 1 - .95 * blink);
       flat(ctx, HALF_OPEN, '#ffdfde');
@@ -459,7 +464,7 @@ function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: numb
   } else if (mood.temper === 'mellow') {
     if (faceLeft) ctx.scale(-1, 1);
     flat(ctx, LIPS, colors.ink);
-    drawBlunt(ctx, colors, mood.time);
+    drawBlunt(ctx, colors, mood.time, faceLeft ? -.04 : -.17);
     flat(ctx, shape('M0 9Q2 12 5 9L5 7H0Z'), colors[coat.fur]);
     lines(ctx, SMILE, line, 1.65);
   } else lines(ctx, mood.temper === 'judging' || mood.temper === 'sad' ? FROWN : MOUTH, line, 1.7);
