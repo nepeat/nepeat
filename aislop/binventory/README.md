@@ -778,6 +778,74 @@ URI is `<PUBLIC_URL>/auth/callback/authentik`. An address approved for one
 provider is not approved for another. Without extra providers, signing in goes
 straight to the only one.
 
+## Looking up a product
+
+In **Add**, in **Edit** for an item, or on the form for a type, choose **Look up**.
+Type a product name, vendor and model, or part number, or scan a retail barcode.
+Camera frames and photos used here stay on this device. A scan or the Enter key on
+a scanner does **not** start a search. Check the words or digits, then press **Look up**.
+Do not type personal details, a serial number or an asset tag: the search itself
+can go to public catalogs and Claude.
+
+Each value names its source. When the sources disagree, both answers stay on
+the screen. Even a recommended answer or **Claude's guess** needs a **Yes**.
+Change a decision by tapping it again. **Apply** puts the chosen values in the
+form; check them there before saving. Cancel leaves the form as it was.
+
+- Save a retail code in **Part numbers** on a type so the next lookup can offer
+  that type without contacting anyone. Edit shared details on the type, not on
+  one of its assets. Consumables have their own **Barcode** field. On a one-off,
+  a barcode can be saved as a text attribute.
+- Pack size describes one package. It never changes how many are in stock.
+  A suggested new attribute is created with the item, not when a result appears.
+  Matching definitions are reused; a different value type stops the save.
+- The form works without any lookup. If a catalog misses, is down or has reached
+  its limit, the others can still answer. Use the first results while Claude is
+  working. Claude is optional, uses the configured label model, and has no tools
+  or web search. Do not rely on guesses for safety or compatibility.
+
+### Lookup order and limits
+
+`POST /api/lookup` takes only `query` (2–120 characters) and `scanned` (a
+boolean). The server checks GTIN-8, UPC-A, EAN-13, GTIN-14 and ISBN checksums.
+It checks saved barcodes, including equivalent zero padding and ISBN-10/13,
+and the household cache before asking catalogs. It rejects invalid scans and
+known unit identifiers. This is a safeguard, not a way to identify every
+private value in free text. No item, person, photo, attribute definitions or
+inventory catalog is sent with the search.
+
+On a miss, ordinary code selects the applicable readers and makes at most one
+HTTPS request to each. No redirects, no images, at most 256 KiB and a 4.5 s
+deadline per catalog. The server saves the permitted, selected raw source
+fields separately from Claude's answer, not entire commercial payloads.
+When `refine` is true the client next posts the same input to `/api/lookup/refine`.
+Only stored facts and the product question go into the model. Access is limited
+to 30 catalog lookups and 30 refinements per person per hour, one at a time for
+each stage. Cached results do not spend another request. The version in
+`src/server/lookup-cache.ts` can invalidate the synthesis alone on the next
+explicit lookup. Successful answers and misses are retained; when no catalog
+matched, a later lookup after a minute can retry unavailable sources only.
+
+The daily limits below are shared rolling 24-hour budgets in the database,
+not guarantees of service. A provider can ask the app to pause sooner.
+
+| Source | Lookup | Cap / minimum interval | HTTPS host |
+|---|---|---|---|
+| [UPCitemdb](https://www.upcitemdb.com/terms) | Retail codes and words, factual fields only | 15 / 16 s combined | `api.upcitemdb.com` |
+| [Wikidata contributors, CC0](https://www.wikidata.org/wiki/Wikidata:Licensing) | English product names and aliases | 100 / 6 s | `www.wikidata.org` |
+| [Open Library, Internet Archive](https://openlibrary.org/developers/api) | Exact book edition by ISBN | 30 / 60 s | `openlibrary.org` |
+| [NetBox Device Type Library, CC0](https://github.com/netbox-community/devicetype-library) | One exact hardware file by vendor and model | 45 / 2 s | `api.github.com` |
+| [ENERGY STAR, US EPA](https://www.energystar.gov/products/spec/energy_star_api_user_essentials_pd) | Exact model or UPC in the certification data | 80 / 2 s | `data.energystar.gov` |
+
+These readers need no key. **Optional, off by default:** before enabling
+[Open Food Facts](https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/),
+complete its usage form, review [the license and attribution requirements](https://world.openfoodfacts.org/terms-of-use),
+set `OPEN_FOOD_FACTS_CONTACT` to a public operator contact email for the
+User-Agent, and allow only `world.openfoodfacts.org` on TCP 443 in addition
+to the hosts above. The barcode reader is capped at 60/day, 8 s apart.
+© Open Food Facts contributors (ODbL). Do not republish a combined database
+without first resolving the share-alike obligations and other providers' terms.
+
 ## Adding things from a photo of their labels
 
 **Take a photo of the labels** on the add and edit pages reads every barcode on

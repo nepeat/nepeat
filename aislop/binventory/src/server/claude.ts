@@ -21,6 +21,7 @@ const SIGN_IN_SECONDS = 10;
 /** Cloudflare gives up on an answer after 100 seconds. The tokens include what the model thinks. */
 const LIMITS = {
   label: { seconds: 45, tokens: 8192 },
+  lookup: { seconds: 20, tokens: 2048 },
   receipt: { seconds: 90, tokens: 16_384 },
 };
 

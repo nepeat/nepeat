@@ -11,7 +11,7 @@ import type { Database } from './storage.js';
 /** Many quick saves are told as a few. */
 const TELL_EVERY = 1000;
 /** These send something and save nothing that a page shows. The labels to print have their own way to stay current. */
-const SAVES_NOTHING = /^\/api\/(print|labels|receipt-reading|scripts\/(try|offer|write))(\/|$)/;
+const SAVES_NOTHING = /^\/api\/(print|labels|lookup|receipt-reading|scripts\/(try|offer|write))(\/|$)/;
 
 /** This saves one change after the other, so something can be saved before one that is refused. */
 const SAVES_IN_PARTS = /^\/api\/things\/[^/]+\/stock$/;

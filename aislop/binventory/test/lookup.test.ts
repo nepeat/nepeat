@@ -1,0 +1,216 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Claude } from '../src/server/claude.js';
+import { askSources } from '../src/server/lookup-cache.js';
+import { productCode } from '../src/server/lookup-query.js';
+import { LookupBackoff, type LookupSource } from '../src/server/lookup-sources.js';
+import type { Attribute } from '../src/shared/attributes.js';
+import type { LookupResult } from '../src/shared/lookup.js';
+import { startApp, type TestApp } from './helpers.js';
+
+const code = '023451789119';
+const isbn = '9780000000026';
+const retail = { code: 'OK', total: 1, items: [{ ean: `0${code}`, title: 'Lime drops', brand: 'Hill', size: '40 g', images: ['never'] }] };
+const endpoint = '/api/lookup';
+const request = vi.fn<typeof fetch>();
+const ask = vi.fn<Claude['ask']>();
+const claude = { host: 'example.org', ask, readLabel: vi.fn<Claude['readLabel']>() };
+let app: TestApp;
+let api: ReturnType<TestApp['open']>;
+
+beforeEach(async () => {
+  app = await startApp();
+  api = app.open({ claude });
+  vi.stubGlobal('fetch', request.mockReset().mockImplementation(async () => { throw new Error('not available'); }));
+  ask.mockReset().mockResolvedValue({ choices: [], attributes: [] });
+});
+
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  await app.close();
+});
+
+function send(query: string, refine = false, scanned = false, target = api) {
+  return app.request(endpoint + (refine ? '/refine' : ''), {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, scanned }),
+  }, target);
+}
+
+async function lookup(...args: Parameters<typeof send>) {
+  const response = await send(...args);
+  expect(response.status).toBe(200);
+  return await response.json() as LookupResult;
+}
+
+it('accepts GTIN check digits and converts ISBN-10, including X, to an edition key', () => {
+  for (const value of [code, `0${code}`, `00${code}`, '12345670']) expect(productCode(value)?.kind).toBe('gtin');
+  for (const value of ['12345678', '023451789110', '9780000000025', '0000000000', '11111111', '02345178X119']) expect(productCode(value)).toBeNull();
+  expect(productCode('ISBN 0-000-00002-7')).toEqual({ kind: 'isbn', value: isbn });
+  expect(productCode('000000006X')?.kind).toBe('isbn');
+});
+
+it('does not forward scans of unit codes, private text, malformed codes, hidden fields or internal labels', async () => {
+  const item = await app.add({ name: 'Mill', serialNumber: 'JL-10259', assetTag: 'sample-0007', identifiers: ['other991122'] });
+  await app.add({ type: 'bin', name: 'Lilac shelf' });
+  for (const query of ['Mill JL10259', 'sample-0007', 'other991122', 'Lilac shelf', item.code, 'Serial number 421',
+    'https://example.org/test', 'test@example.org', '10.20.30.40', '5A:F2:11:22:33:44', '5AF211223344', '023451789118', 'ISBN 0000000061']) {
+    expect((await send(query)).status, query).toBe(400);
+  }
+  expect((await send('uncertain mark', false, true)).status).toBe(400);
+  expect((await app.send('POST', endpoint, { query: 'drill', scanned: false, assetTag: 'not a public field' })).status).toBe(400);
+  expect((await send('Lime drops', true)).status).toBe(409);
+  expect(request).not.toHaveBeenCalled();
+  expect(ask).not.toHaveBeenCalled();
+});
+
+it('does not confuse six-character model numbers with unrelated internal IDs', async () => {
+  await lookup('Hill P9Q27B');
+  expect(request).toHaveBeenCalled();
+});
+
+it('finds a shared barcode on a type, a consumable, and an ISBN on a one-off without any external request', async () => {
+  const item = await app.add({ product: { name: 'Light', partNumbers: [code] } });
+  await app.add({ type: 'consumable', name: 'Lime drops', barcode: code, quantity: 12 });
+  await app.add({ name: 'Field guide', oneOffKind: 'Book', attributes: [{ name: 'Barcode', type: 'text', value: isbn }] });
+  const known = await lookup('00' + code, false, true);
+  expect(known.products).toMatchObject([{ id: item.product!.id, name: 'Light' }]);
+  expect(known.offers).toContainEqual({ field: 'name', value: 'Lime drops', sources: ['Inventory'] });
+  expect(known.refine).toBe(false);
+  const book = await lookup('0-000-00002-7');
+  expect(book.offers).toContainEqual({ field: 'oneOffKind', value: 'Book', sources: ['Inventory'] });
+  expect(request).not.toHaveBeenCalled();
+  expect(ask).not.toHaveBeenCalled();
+});
+
+it('shows facts first, stores selected raw data, resolves conflicts and caches synthesis across servers', async () => {
+  request.mockImplementation(async (url) => Response.json(String(url).includes('upcitemdb') ? retail :
+    [{ upc: code, brand_name: 'Little Hill', model_number: 'Little-1', product_type: 'Light' }]));
+  ask.mockResolvedValue({
+    choices: [{ field: 'vendor', value: 'Hill' }, { field: 'kind', value: 'food' }],
+    attributes: [{ name: 'Flavor', type: 'text', value: 'Lime' }, { name: 'Color', type: 'text', value: 'Green' }],
+  });
+  await app.send('POST', '/api/attributes', { name: 'Flavor', type: 'text' });
+  const first = await lookup(code, false, true);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(ask).not.toHaveBeenCalled();
+  expect(first.refine).toBe(true);
+  expect(first.offers.filter(({ field }) => field === 'vendor')).toHaveLength(2);
+  expect(first.offers).toContainEqual({ field: 'packSize', value: '40 g', sources: ['UPCitemdb'], attribute: { name: 'Pack size', type: 'text' } });
+  const stored = await app.db.first<{ answers: string }>('SELECT answers FROM product_lookups');
+  expect(stored?.answers).toContain('"raw":');
+  expect(stored?.answers).not.toContain('never');
+  expect(JSON.stringify(first)).not.toContain('"raw"');
+  const merged = await lookup(code, true, true);
+  expect(merged.refine).toBe(false);
+  expect(merged.offers.filter(({ field }) => field === 'vendor')).toHaveLength(2);
+  expect(merged.offers).toContainEqual({ field: 'vendor', value: 'Hill', sources: ['UPCitemdb'], preferred: true });
+  expect(merged.offers).toContainEqual({ field: 'kind', value: 'food', sources: ["Claude's guess"] });
+  expect(merged.offers.find((o) => o.attribute?.name === 'Flavor')?.attribute?.id).toBeGreaterThan(1);
+  expect(merged.offers.find((o) => o.attribute?.name === 'Color')?.attribute?.id).toBeUndefined();
+  expect(await lookup('0' + code, false, false, app.open({ claude }))).toEqual(merged);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(ask).toHaveBeenCalledOnce();
+  expect(await app.db.first('SELECT 1 FROM things')).toBeUndefined();
+  expect((await app.get<Attribute[]>('/api/attributes')).map(({ name }) => name)).toEqual(['Flavor', 'Scanned']);
+});
+
+it('allows another prompt to use the same saved facts without querying sources again', async () => {
+  request.mockResolvedValueOnce(Response.json({}));
+  const first = await lookup(isbn);
+  expect(first.note).toContain('No catalog match');
+  await lookup(isbn, true);
+  await app.db.run('UPDATE product_lookups SET synthesis = ?', JSON.stringify({ version: 0, offers: [] }));
+  expect((await lookup(isbn)).refine).toBe(true);
+  await lookup(isbn, true);
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalledOnce();
+});
+
+it('marks guesses on an empty search and suggests at most one new distinguishing field', async () => {
+  request.mockImplementation(async (url) => Response.json(String(url).includes('wikidata') ?
+    { success: 1, search: [] } : { code: 'OK', total: 0, items: [] }));
+  ask.mockResolvedValue({ choices: [{ field: 'name', value: 'Lilac oil' }], attributes: [
+    { name: 'Color', type: 'text', value: 'Purple' }, { name: 'Size', type: 'text', value: 'Small' },
+  ] });
+  const first = await lookup('Lilac oil');
+  expect(first.offers).toEqual([]);
+  expect(first.sources.every(({ status }) => status === 'empty')).toBe(true);
+  const result = await lookup('lilac oil', true);
+  expect(result.offers).toHaveLength(2);
+  expect(result.offers.every(({ sources }) => sources[0] === "Claude's guess")).toBe(true);
+  expect(result.note).toContain('No catalog match');
+});
+
+it('keeps source facts through disabled and unavailable Claude and partial catalog failure', async () => {
+  request.mockImplementation(async (url) => {
+    if (String(url).includes('upcitemdb')) return Response.json(retail);
+    throw new Error('offline');
+  });
+  const local = await lookup(code, false, true, app.open({ claude: null }));
+  expect(local.refine).toBe(false);
+  expect(local.sources.find((source) => source.name === 'ENERGY STAR')?.status).toBe('offline');
+  expect((await lookup(code)).refine).toBe(true);
+  ask.mockRejectedValue(new Error('not for the person'));
+  const next = await lookup(code, true);
+  expect(next.note).toContain('could not finish');
+  expect(next.offers).toEqual(local.offers);
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it('never sends the same simultaneous question to a catalog twice and recovers from a dead worker', async () => {
+  const gate = Promise.withResolvers<Response>();
+  const began = Promise.withResolvers<void>();
+  request.mockImplementationOnce(async () => { began.resolve(); return gate.promise; });
+  const first = lookup(isbn);
+  await began.promise;
+  const second = await send(isbn, false, false, app.open());
+  expect(second.status).toBe(409);
+  gate.resolve(Response.json({}));
+  await first;
+  expect(request).toHaveBeenCalledOnce();
+  await app.db.run('UPDATE product_lookups SET answers = NULL, pending_until = 1');
+  expect((await lookup(isbn)).sources[0]?.status).toBe('limit');
+  expect(request).toHaveBeenCalledOnce();
+});
+
+it('enforces a rolling shared daily cap, respects server pauses and never retries successful answers', async () => {
+  const read = vi.fn<LookupSource['read']>().mockResolvedValue({ name: 'Tools', status: 'empty', facts: [] });
+  const source = { name: 'Tools', daily: 1, intervalMs: 500, read };
+  const a = await askSources(app.db, [source], null);
+  expect(await askSources(app.db, [source], a)).toEqual(a);
+  await app.db.run('UPDATE lookup_calls SET called_at = called_at - 60000');
+  expect((await askSources(app.db, [source], null))[0]?.status).toBe('limit');
+  await app.db.run('UPDATE lookup_calls SET called_at = called_at - 86400000');
+  read.mockRejectedValueOnce(new LookupBackoff(Date.now() + 3_600_000));
+  expect((await askSources(app.db, [source], null))[0]?.status).toBe('limit');
+  await app.db.run('DELETE FROM lookup_calls WHERE source = ?', source.name);
+  expect((await askSources(app.db, [source], null))[0]?.status).toBe('limit');
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+it('keeps prior results available at the per-person limit', async () => {
+  request.mockImplementation(async (url) => Response.json(String(url).includes('wikidata') ?
+    { success: 1, search: [] } : { code: 'OK', total: 0, items: [] }));
+  for (let i = 0; i < 30; i++) {
+    await lookup(`Lilac edition ${i}`);
+    await lookup(`Lilac edition ${i}`, true);
+  }
+  expect((await send('More drops')).status).toBe(429);
+  expect((await lookup('Lilac edition 0')).refine).toBe(false);
+  expect(ask).toHaveBeenCalledTimes(30);
+});
+
+it('creates accepted fields only with the item, reuses definitions, and rolls back bad spans or type conflicts', async () => {
+  const field = { name: 'Pack size', type: 'text' as const, value: '40 g' };
+  const item = await app.add({ type: 'consumable', name: 'Lime drops', quantity: 3, attributes: [field] });
+  const saved = await app.detail(item.id);
+  expect(saved.thing.quantity).toBe(3);
+  const id = saved.attributes[0]!.id;
+  const edit = (attributes: unknown[]) => app.send('PATCH', `/api/things/${item.id}`, { attributes });
+  expect((await edit([{ ...field, name: 'pack size', value: '60 g' }])).status).toBe(200);
+  expect((await app.detail(item.id)).attributes).toMatchObject([{ id, value: '60 g' }]);
+  expect((await edit([{ ...field, name: 'Not saved' }, { ...field, type: 'number' }])).status).toBe(409);
+  expect((await edit([{ id, value: '30 g' }, field])).status).toBe(400);
+  expect((await edit([{ name: 'Scanned', type: 'boolean', value: 'true' }])).status).toBe(409);
+  expect((await edit([{ name: 'Ports', type: 'number', value: 'not a number' }])).status).toBe(400);
+  expect((await app.get<Attribute[]>('/api/attributes')).map(({ name }) => name)).toEqual(['Pack size', 'Scanned']);
+});

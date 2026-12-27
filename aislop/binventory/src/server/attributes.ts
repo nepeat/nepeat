@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SCANNED, type Attribute, type AttributeEdit, type AttributeValue } from '../shared/attributes.js';
+import { SCANNED, type Attribute, type AttributeEdit, type AttributeValue, type NewAttributeEdit } from '../shared/attributes.js';
 import { labelKey } from '../shared/kinds.js';
 import { isPlaceType, type Thing } from '../shared/types.js';
 import { change, changeOnce, fail, type Actor } from './context.js';
@@ -33,14 +33,16 @@ async function freeName(db: Queries, name: string, id = 0) {
   return key;
 }
 
+async function addDefinition(db: Queries, input: Pick<Attribute, 'name' | 'type'>) {
+  const added = await db.first<{ id: number }>(
+    'INSERT INTO attributes (name, name_key, type) VALUES (?, ?, ?) RETURNING id',
+    input.name, await freeName(db, input.name), input.type,
+  );
+  return added!.id;
+}
+
 export async function createAttribute(actor: Actor, input: Pick<Attribute, 'name' | 'type'>) {
-  const id = await changeOnce(actor, ['attribute', input], async ({ db }) => {
-    const added = await db.first<{ id: number }>(
-      'INSERT INTO attributes (name, name_key, type) VALUES (?, ?, ?) RETURNING id',
-      input.name, await freeName(db, input.name), input.type,
-    );
-    return added!.id;
-  });
+  const id = await changeOnce(actor, ['attribute', input], ({ db }) => addDefinition(db, input));
   return getAttribute(actor.db, id);
 }
 
@@ -75,17 +77,28 @@ export async function thingAttributes(db: Queries, thing: Item): Promise<Attribu
   );
 }
 
-const valid = {
+export const validAttribute = {
   boolean: z.enum(['true', 'false']),
   text: z.string(),
   number: z.string().regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i).refine((value) => Number.isFinite(Number(value))),
   date: z.iso.date(),
 };
 
-export async function saveAttributes(actor: Actor<Queries>, thing: Item, edits: AttributeEdit[]) {
-  if (!edits.length) return;
+export async function saveAttributes(actor: Actor<Queries>, thing: Item, changes: (AttributeEdit | NewAttributeEdit)[]) {
+  if (!changes.length) return;
   if (isPlaceType(thing.type)) throw fail(400, 'Only an asset or a consumable can have attributes.');
   const { db } = actor;
+  const edits: AttributeEdit[] = [];
+  for (const edit of changes) {
+    if ('id' in edit) {
+      edits.push(edit);
+      continue;
+    }
+    const existing = await db.first<Pick<Attribute, 'id' | 'type'>>('SELECT id, type FROM attributes WHERE name_key = ?', labelKey(edit.name));
+    if (existing && (existing.id === SCANNED || existing.type !== edit.type)) throw fail(409, `Check the definition of ${edit.name} before saving.`);
+    edits.push({ id: existing?.id ?? await addDefinition(db, edit), value: edit.value });
+  }
+  if (new Set(edits.map(({ id }) => id)).size !== edits.length) throw fail(400, 'Give each attribute only once');
   const rows = await db.all<Omit<Attribute, 'things'> & { value: string | null }>(
     `SELECT a.id, a.name, a.type, v.value FROM attributes a
      LEFT JOIN thing_attributes v ON v.attribute_id = a.id AND v.thing_id = ?
@@ -100,7 +113,7 @@ export async function saveAttributes(actor: Actor<Queries>, thing: Item, edits: 
     if (value === null) {
       await db.run('DELETE FROM thing_attributes WHERE thing_id = ? AND attribute_id = ?', thing.id, id);
     } else {
-      if (!valid[current.type].safeParse(value).success) throw fail(400, `Invalid value for ${current.name}.`);
+      if (!validAttribute[current.type].safeParse(value).success) throw fail(400, `Invalid value for ${current.name}.`);
       await db.run(
         `INSERT INTO thing_attributes (thing_id, attribute_id, value) VALUES (?, ?, ?)
          ON CONFLICT (thing_id, attribute_id) DO UPDATE SET value = excluded.value`,

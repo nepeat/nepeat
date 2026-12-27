@@ -48,10 +48,14 @@ const numbers = z
 export const attributeName = z.strictObject({ name: line.pipe(z.string().min(1, 'Name is required').regex(/^[^\0]+$/)) });
 export const attributeInput = attributeName.extend({ type: z.enum(ATTRIBUTE_TYPES) });
 export const attributeRemoval = z.object({ things: z.number().int().nonnegative() });
+const attributeValue = text.min(1).regex(/^[^\0]+$/);
 const attributes = z
-  .array(z.object({ id: z.number().int().positive(), value: text.min(1).regex(/^[^\0]+$/).nullable() }))
+  .array(z.union([
+    z.object({ id: z.number().int().positive(), value: attributeValue.nullable() }),
+    attributeInput.extend({ value: attributeValue }),
+  ]))
   .max(100)
-  .refine((edits) => new Set(edits.map(({ id }) => id)).size === edits.length, 'Give each attribute only once');
+  .refine((edits) => new Set(edits.map((edit) => 'id' in edit ? edit.id : edit.name)).size === edits.length, 'Give each attribute only once');
 
 export const productInput = z.object({
   version: z.string().length(64).optional(),

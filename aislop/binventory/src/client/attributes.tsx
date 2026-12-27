@@ -1,4 +1,4 @@
-import { SCANNED, type Attribute, type AttributeEdit, type AttributeType, type AttributeValue } from '../shared/attributes.js';
+import { SCANNED, type Attribute, type AttributeEdit, type AttributeType, type AttributeValue, type NewAttributeEdit } from '../shared/attributes.js';
 import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { formatDate } from './format.js';
@@ -54,18 +54,17 @@ export function DefinitionFields({ draft, onChange, rename }: DefinitionProps) {
 }
 
 interface AddProps {
-  used: Set<number>;
+  available: Attribute[];
+  error: string | undefined;
   onAdd: (attribute: Attribute) => void;
   onNew: () => void;
 }
 
-function AddAttribute({ used, onAdd, onNew }: AddProps) {
-  const { data, error } = useLive(api.attributes, []);
-  const available = data?.filter(({ id }) => !used.has(id));
+function AddAttribute({ available, error, onAdd, onNew }: AddProps) {
   return (
     <>
       <div class="add-attribute">
-        {!!available?.length && (
+        {available.length > 0 && (
           <select
             aria-label="Add attribute"
             value=""
@@ -87,13 +86,15 @@ function AddAttribute({ used, onAdd, onNew }: AddProps) {
   );
 }
 
+export type DraftAttribute = NewAttributeEdit & { id?: number };
+
 interface FieldProps {
-  field: AttributeValue;
+  field: DraftAttribute;
   onChange: (value: string) => void;
   onRemove: () => void;
 }
 
-function AttributeField({ field: { name, type, value }, onChange, onRemove }: FieldProps) {
+function AttributeField({ field: { id, name, type, value }, onChange, onRemove }: FieldProps) {
   return (
     <div class="attribute-field">
       {type === 'boolean' ? (
@@ -109,12 +110,13 @@ function AttributeField({ field: { name, type, value }, onChange, onRemove }: Fi
         </Field>
       )}
       <button type="button" aria-label={`Remove ${name}`} onClick={onRemove}><Icon name="close" /></button>
+      {id === undefined && <small>New attribute on save</small>}
     </div>
   );
 }
 
 interface AttributeDraft {
-  fields: AttributeValue[];
+  fields: DraftAttribute[];
   creating: Definition | null;
 }
 
@@ -123,22 +125,34 @@ export function hasAttributeDraft(values: ReadonlyMap<string, unknown>) {
   return Boolean(draft?.fields.length || draft?.creating);
 }
 
-export function useAttributes(initialValues: AttributeValue[], oneOff: boolean) {
+const keyOf = (field: Definition & { id?: number }) => field.id ?? field.name.toLowerCase();
+
+export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, enabled: boolean) {
   const [{ fields, creating }, setDraft] = useKeptDraft<AttributeDraft>('attributes', { fields: initialValues, creating: null });
+  const { data: definitions = [], error: problem } = useLive(async () => enabled ? api.attributes() : [], [enabled]);
   const { busy, error, run } = useAction();
   const add = useRepeatedSave('new attribute');
   const before = new Map(initialValues.map((field) => [field.id, field]));
-  const current = new Map(fields.map((field) => [field.id, field]));
-  const patch: AttributeEdit[] = [];
+  const current = new Map(fields.map((field) => [keyOf(field), field]));
+  const patch: (AttributeEdit | NewAttributeEdit)[] = [];
   for (const id of new Set([...before.keys(), ...current.keys()])) {
-    const value = current.get(id)?.value.trim() || null;
+    const field = current.get(id);
+    const value = field?.value.trim() || null;
+    if (typeof id === 'string') {
+      if (field && value) patch.push({ name: field.name, type: field.type, value });
+      continue;
+    }
     if (value !== (before.get(id)?.value ?? null)) patch.push({ id, value });
   }
   const used = new Set(current.keys());
   if (oneOff) used.add(SCANNED);
-  const change = ({ id, name, type }: Pick<Attribute, 'id' | 'name' | 'type'>, value: string | null) => {
-    if (value === null) current.delete(id);
-    else current.set(id, { id, name, type, value });
+  const change = (field: Definition & { id?: number }, value: string | null) => {
+    if (value === null) current.delete(keyOf(field));
+    else current.set(keyOf(field), { ...field, value });
+    setDraft({ fields: [...current.values()], creating });
+  };
+  const apply = (chosen: DraftAttribute[]) => {
+    for (const field of chosen) current.set(keyOf(field), field);
     setDraft({ fields: [...current.values()], creating });
   };
   const define = (creating: Definition | null) => setDraft({ fields, creating });
@@ -164,7 +178,7 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean) 
     <>
       {fields.map((field) => !(oneOff && field.id === SCANNED) && (
         <AttributeField
-          key={field.id}
+          key={keyOf(field)}
           field={field}
           onChange={(value) => change(field, value)}
           onRemove={() => change(field, null)}
@@ -191,14 +205,15 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean) 
         </fieldset>
       ) : (
         <AddAttribute
-          used={used}
+          available={definitions.filter(({ id, name }) => !used.has(id) && !used.has(name.toLowerCase()))}
+          error={problem}
           onAdd={(field) => change(field, before.get(field.id)?.value ?? '')}
           onNew={() => define(NEW_ATTRIBUTE)}
         />
       )}
     </>
   );
-  return { scanned, editor, patch, changed: patch.length > 0 || !!creating, defining: !!creating, busy };
+  return { scanned, editor, patch, fields, definitions, apply, changed: patch.length > 0 || !!creating, defining: !!creating, busy };
 }
 
 interface AttributesProps {
