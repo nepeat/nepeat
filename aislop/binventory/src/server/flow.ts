@@ -4,14 +4,14 @@ import { isBoardCode, isNvidiaPart, isProductCode } from '../shared/label-rules.
 import { holderProblem } from '../shared/move.js';
 import { MAX_NAME, nameFromType, nameWithShelf, tagged } from '../shared/names.js';
 import type { OrderLine } from '../shared/orders.js';
-import type { Thing } from '../shared/types.js';
-import { plainNumber, readSerialIn, unitKey } from '../shared/units.js';
+import { isGone, type Thing } from '../shared/types.js';
+import { isUnitNumberOf, plainNumber, readSerialIn, unitKey } from '../shared/units.js';
 import { thingAttributes } from './attributes.js';
 import { changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { loginRevision } from './factory-login.js';
 import { listFiles } from './files.js';
 import { arrive, getOrder } from './orders.js';
-import { scan } from './search.js';
+import { scan, scanNumber } from './search.js';
 import type { Queries } from './storage.js';
 import { addThing, deleteVersion, findThings, getThing, markRemoved } from './things.js';
 
@@ -26,7 +26,9 @@ type Outcome = Receipt | { status: 'existing' | 'duplicate'; thing: string };
 
 const operation = (order: number, digest: string) => ['flow', order, digest];
 
-async function receiptVersion(db: Queries, thing: Thing) {
+/** Its bin can be moved and its type can get a number without anything happening to the thing itself. */
+async function receiptVersion(db: Queries, received: Thing) {
+  const thing = { ...received, path: [], product: received.product && { ...received.product, partNumbers: [] } };
   const files = await listFiles(db, thing.id);
   const attributes = await thingAttributes(db, thing);
   const login = thing.type === 'asset' ? await loginRevision(db, thing.id) : undefined;
@@ -42,6 +44,15 @@ async function receiptThing(db: Queries, receipt: Receipt) {
   );
   if (!thing) throw fail(409, 'That receipt is no longer on the order.');
   return thing;
+}
+
+/** A barcode can have an S in front of the serial number, and only the other barcodes on the label tell. */
+async function requireNoTwin(db: Queries, serialNumber: string) {
+  for (const other of [`S${serialNumber}`, ...(/^S.{2}/i.test(serialNumber) ? [serialNumber.slice(1)] : [])]) {
+    const twin = (await scanNumber(db, other)).find((thing) => thing.type === 'asset' && isUnitNumberOf(other, thing));
+    if (!twin) continue;
+    throw fail(409, `${tagged(twin)} has the number ${other}, and barcodes can put an S in front. Skip this if it is the same unit. If not, use Receive with details on the order.`);
+  }
 }
 
 async function matchingAsset(db: Queries, line: OrderLine, input: Extract<FlowInput, { as: 'asset' }>, host: string) {
@@ -65,6 +76,7 @@ async function matchingAsset(db: Queries, line: OrderLine, input: Extract<FlowIn
     }
   }
   if (input.link && input.link !== match?.id) throw fail(409, 'The asset no longer matches. Scan it again.');
+  if (!match) await requireNoTwin(db, input.serialNumber);
   return match;
 }
 
@@ -84,6 +96,7 @@ export async function receiveFlow(actor: Actor, order: number, input: FlowInput,
       const problem = holderProblem(await getThing(db, input.parent));
       if (problem) throw fail(409, problem.text);
       if (await db.first('SELECT 1 FROM arrivals WHERE thing_id = ?', match.id)) return { status: 'duplicate', thing: match.id };
+      if (isGone(match.state)) throw fail(409, `${tagged(match)} is recorded as gone. If it is back, move it into a bin first.`);
       if (line.received >= line.quantity) throw fail(409, `All ${line.quantity} have already arrived`);
       if (line.product && match.product && match.product.id !== line.product.id) {
         throw fail(409, `${tagged(match)} is a different type from this line.`);
