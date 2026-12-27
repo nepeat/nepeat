@@ -395,6 +395,35 @@ it('does not receive into the previous place while loading the new one', async (
   expect((await app.running.thing(other.code)).contentCount).toBe(1);
 });
 
+it('receives an unknown serial separately from no serial, and restores it when a label decision is undone', async () => {
+  const bought = await addOrder(3);
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 382);
+  const unknown = page.getByRole('checkbox', { name: 'Unknown' });
+  await field('Serial number').fill('Partially legible');
+  await unknown.check();
+  expect(await field('Serial number').isDisabled()).toBe(true);
+  expect(await button('It has no serial number').isDisabled()).toBe(true);
+  await page.locator('.label-photos input[type=file]').setInputFiles(await photoWith('0ABCDE', PPID));
+  await button(`Yes, Serial number ${PPID}`).click();
+  expect(await unknown.isChecked()).toBe(false);
+  expect(await field('Serial number').inputValue()).toBe(PPID);
+  await button(`Yes, Serial number ${PPID}`).click();
+  expect(await unknown.isChecked()).toBe(true);
+  await unknown.uncheck();
+  expect(await field('Serial number').inputValue()).toBe('Partially legible');
+  await unknown.check();
+  await button('Receive').click();
+  await page.getByRole('heading', { name: 'Number 2 of 3' }).waitFor();
+  expect(await unknown.isChecked()).toBe(false);
+  expect(await field('Serial number').inputValue()).toBe('');
+  await button('It has no serial number').click();
+  await page.getByRole('heading', { name: 'Number 3 of 3' }).waitFor();
+  expect((await order(bought.id)).lines[0]!.arrivals).toMatchObject([
+    { serialNumber: '', serialUnknown: true }, { serialNumber: '', serialUnknown: false },
+  ]);
+  await noSidewaysScroll();
+});
+
 it('takes a scan for the new place without replacing the serial number', async () => {
   const bought = await addOrder(2);
   const other = await app.running.add({ type: 'bin', name: 'Other place' });

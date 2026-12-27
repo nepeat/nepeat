@@ -4,7 +4,7 @@ import { defaultName, MAX_NAME, tagged } from '../../shared/names.js';
 import type { Order, OrderLine } from '../../shared/orders.js';
 import { isSame } from '../../shared/codes.js';
 import type { Product, Reference, Thing } from '../../shared/types.js';
-import { isUnitNumberOf, plainNumber } from '../../shared/units.js';
+import { isUnitNumberOf, plainNumber, serialToStore, unitKey } from '../../shared/units.js';
 import { api } from '../api.js';
 import { Dialog } from '../dialog.js';
 import { useFactoryFields } from '../factory-login.js';
@@ -180,6 +180,7 @@ interface UnitDraft {
   partNumbers: string;
   identifiers: string;
   serialNumber: string;
+  serialUnknown: boolean;
   assetTag: string;
 }
 
@@ -191,6 +192,7 @@ const EMPTY: UnitDraft = {
   partNumbers: '',
   identifiers: '',
   serialNumber: '',
+  serialUnknown: false,
   assetTag: '',
 };
 const UNIT_FIELDS: readonly ConfirmField[] = ['serialNumber', 'assetTag', 'identifier'];
@@ -204,6 +206,7 @@ function contentOf(draft: UnitDraft, field: ConfirmField): string | null {
     case 'partNumber':
       return draft.partNumbers;
     case 'serialNumber':
+      return draft.serialUnknown ? '' : draft.serialNumber;
     case 'assetTag':
       return draft[field];
     case 'name':
@@ -215,7 +218,7 @@ function contentOf(draft: UnitDraft, field: ConfirmField): string | null {
   return '';
 }
 
-function apply(draft: UnitDraft, { field, value, product, before = '', previousProduct }: Proposal, isWanted: boolean): UnitDraft {
+function apply(draft: UnitDraft, { field, value, product, before = '', previousProduct, unknownSerial }: Proposal, isWanted: boolean): UnitDraft {
   switch (field) {
     case 'product':
       if (!isWanted && draft.product?.id !== product?.id) return draft;
@@ -224,8 +227,11 @@ function apply(draft: UnitDraft, { field, value, product, before = '', previousP
       return { ...draft, identifiers: decideLine(draft.identifiers, value, before, isWanted) };
     case 'partNumber':
       return { ...draft, partNumbers: decideLine(draft.partNumbers, value, before, isWanted) };
-    case 'name':
     case 'serialNumber':
+      if (isWanted) return { ...draft, serialNumber: value, serialUnknown: false };
+      if (draft.serialNumber !== value || draft.serialUnknown) return draft;
+      return { ...draft, serialNumber: unknownSerial ?? before, serialUnknown: unknownSerial !== undefined };
+    case 'name':
     case 'assetTag':
     case 'vendor':
     case 'model': {
@@ -260,6 +266,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
   const login = useFactoryFields();
   const label = useLabelPhotos({
     product: draft.product,
+    unknownSerial: draft.serialUnknown ? draft.serialNumber : undefined,
     login,
     fields: line.product ? UNIT_FIELDS : [...UNIT_FIELDS, ...TYPE_FIELDS],
     contentOf: (field) => contentOf(draft, field),
@@ -313,7 +320,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
       const numbers = JSON.stringify([serialNumber, draft.identifiers]);
       if (!isAnother && checked.current !== numbers) {
         for (const number of [serialNumber, ...linesOf(draft.identifiers)]) {
-          const same = number && (await api.scan(number)).find((thing) => isUnitNumberOf(number, thing));
+          const same = unitKey(number) && (await api.scan(number)).find((thing) => isUnitNumberOf(number, thing));
           if (same) return setTaken(same);
         }
       }
@@ -351,7 +358,14 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
           onEnter: (serialNumber) => void receive(serialNumber),
         }}
       >
-        <ScanPanel label="Serial number" button="Receive" paused={busy || !into || !!options} closeCameraAfter={options} onCode={scanned} />
+        {draft.serialUnknown ? (
+          <div class="entry">
+            <input type="text" aria-label="Serial number" disabled placeholder="Unknown" />
+            <button type="button" onClick={() => receive(serialToStore(draft))}>Receive</button>
+          </div>
+        ) : (
+          <ScanPanel label="Serial number" button="Receive" paused={busy || !into || !!options} closeCameraAfter={options} onCode={scanned} />
+        )}
       </PickerEntry.Provider>
       {options && multiple && (
         <Dialog
@@ -398,15 +412,25 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
                 Yes, link it
               </button>
             )}
-            <button type="button" disabled={busy} onClick={() => receive(draft.serialNumber, true)}>
+            <button type="button" disabled={busy} onClick={() => receive(serialToStore(draft), true)}>
               No, it is another one
             </button>
           </div>
         </Notice>
       )}
-      <button type="button" class="link" disabled={busy || draft.serialNumber !== ''} onClick={() => receive('')}>
-        It has no serial number
-      </button>
+      <div class="section-head">
+        <button type="button" class="link" disabled={busy || draft.serialUnknown || draft.serialNumber !== ''} onClick={() => receive('')}>
+          It has no serial number
+        </button>
+        <label class="serial-unknown">
+          <input type="checkbox" checked={draft.serialUnknown} onChange={() => {
+            change({ serialUnknown: !draft.serialUnknown });
+            setTaken(undefined);
+            setHint(undefined);
+          }} />
+          Unknown
+        </label>
+      </div>
       <Field label="Name">
         <input type="text" autocomplete="off" placeholder={unnamed} value={name} onInput={(event) => onName(event.currentTarget.value)} />
       </Field>
