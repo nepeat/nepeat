@@ -1227,6 +1227,19 @@ ol.path {
   margin-top: 0.4rem;
 }
 
+.unit .section-head {
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+
+.unit .serial-unknown {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
 .serial-unknown input {
   width: 1.5rem;
   min-height: 0;
