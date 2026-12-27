@@ -241,6 +241,10 @@
     font-size: 1rem;
   }
 
+  .die {
+    height: calc(var(--control) + 0.25rem);
+  }
+
   .link {
     min-height: var(--control);
     padding: 0;

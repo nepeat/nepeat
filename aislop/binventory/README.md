@@ -652,8 +652,9 @@ over the page. After saving, the new thing is listed there, and the next one can
 The camera and a scanner pause while the form is open, so that they do not stow or open
 what is in front of them.
 
-**Random name** on that form gives a bin a name such as "Sleepy Walrus" that no
-other place has. The words are in `src/client/random-name.ts`.
+The die in the **Name** field of that form, and of the form for editing, rolls a name
+such as "Sleepy Walrus" that nothing else has. About one in ten has a swear word. The
+words are in `src/client/random-name.ts`.
 
 Every page that asks for a thing has one field for all of it: a code, a name, a
 serial number, an asset tag or a barcode. A complete code goes straight through.

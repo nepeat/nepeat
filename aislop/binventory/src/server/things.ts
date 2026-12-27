@@ -208,6 +208,9 @@ async function nextCode(db: Queries, type: ThingType): Promise<string> {
   return prefix + String(counted!.used + 1).padStart(digits, '0');
 }
 
+export const listNames = async (db: Queries): Promise<string[]> =>
+  (await db.all<{ name: string }>('SELECT DISTINCT name FROM things WHERE removed_at IS NULL ORDER BY name')).map(({ name }) => name);
+
 /** Reserves nothing, so someone else can still get these codes first. */
 export const nextCodes = async (db: Queries): Promise<NextCodes> => ({
   place: await nextCode(db, 'bin'),

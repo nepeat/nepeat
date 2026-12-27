@@ -53,6 +53,7 @@ import {
   getThing,
   liquidateThing,
   listContents,
+  listNames,
   listPlaces,
   listRacks,
   listShelves,
@@ -236,6 +237,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.get('/api/next-codes', async (c) => c.json(await nextCodes(db)));
+  app.get('/api/names', async (c) => c.json(await listNames(db)));
 
   app.post('/api/things', async (c) => {
     const code = await createThing(actor(c), await readBody(c, thingInput));

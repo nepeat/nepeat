@@ -41,6 +41,16 @@ describe('codes', () => {
     expect(await app.get('/api/next-codes')).toEqual({ place: 'BIN-005', item: 'ITM-0002' });
   });
 
+  it('tells every name in use, also of what is gone, but not of what was deleted', async () => {
+    const drill = await app.add({ name: 'Drill' });
+    await app.add({ type: 'consumable', name: 'Drill' });
+    const saw = await app.add({ name: 'Saw' });
+    const sold = await app.send('POST', `/api/things/${drill.code}/liquidate`, { state: 'thrown_out' });
+    expect(sold.ok).toBe(true);
+    expect((await app.send('DELETE', `/api/things/${saw.code}`)).status).toBe(204);
+    expect(await app.get('/api/names')).toEqual(['Basement', 'Drill', 'Hardware tote', 'House']);
+  });
+
   it('opens labels printed from any address', async () => {
     const drill = await app.add({ name: 'Drill' });
     for (const label of [

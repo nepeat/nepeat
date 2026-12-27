@@ -772,6 +772,52 @@ ol.path {
   font-weight: 600;
 }
 
+.name-field {
+  position: relative;
+}
+
+.name-field input {
+  padding-right: 3.75rem;
+  text-overflow: ellipsis;
+}
+
+.die {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 3.25rem;
+  height: 3rem;
+  padding: 0;
+  border: 1.5px solid var(--line);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.die .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.pips {
+  stroke-width: 3.4;
+}
+
+@keyframes rolled {
+  from {
+    rotate: -1turn;
+  }
+
+  50% {
+    translate: 0 -0.35rem;
+    scale: 0.85;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .die-rolled .icon {
+    animation: rolled 0.45s ease-out;
+  }
+}
+
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;

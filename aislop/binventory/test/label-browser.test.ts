@@ -231,6 +231,23 @@ it('gives a confirmed name to a consumable itself, whichever is confirmed first'
   expect(await running.thing('ITM-0001')).toMatchObject({ type: 'consumable', name: 'Zip ties', product: null });
 });
 
+it.each(['asset', 'consumable'])('leaves a rolled name as it is, whatever is confirmed from a photo (%s)', async (type) => {
+  await open(`/new?as=${type}`);
+  await takePhoto();
+  const name = () => field('Name').inputValue();
+  await answer('Yes', 'Name Network card').waitFor();
+  await page.getByRole('button', { name: 'Roll a random name' }).click();
+  await expect.poll(name).not.toBe('');
+  const rolled = await name();
+  for (const word of ['Yes', 'No', 'Yes'] as const) {
+    await answer(word, 'Name Network card').click();
+    expect(await name()).toBe(rolled);
+  }
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.waitForURL(/ITM-0001/);
+  expect(await running.thing('ITM-0001')).toMatchObject({ type, name: rolled });
+});
+
 it('gives a confirmed name to the type of what arrives with an order', async () => {
   const line = { description: 'Example NC-2 card, used', quantity: 2, unitMinor: null, lineMinor: null, productId: null };
   const facts = { seller: null, orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null };
