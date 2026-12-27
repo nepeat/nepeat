@@ -70,6 +70,7 @@ const activityWhere: Record<Activity, string> = {
   mine: 'AND e.actor = ?3',
   added: "AND e.type = 'added'",
   moves: "AND e.type IN ('moved', 'stowed')",
+  loans: "AND e.type IN ('lent', 'returned', 'loan_undone')",
   stock: "AND e.type IN ('picked', 'restocked')",
   counts: "AND e.type IN ('counted', 'found', 'missed')",
   disposal: "AND e.type IN ('discarded', 'restored', 'liquidated', 'removed')",

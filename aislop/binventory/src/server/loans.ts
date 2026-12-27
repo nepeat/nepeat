@@ -1,6 +1,6 @@
 import { canLend, type Loan, type LoanReturn, type LoanTerms } from '../shared/loans.js';
 import { lotKey } from '../shared/lots.js';
-import { destinationProblem } from '../shared/move.js';
+import { destinationProblem, holderProblem } from '../shared/move.js';
 import { tagged } from '../shared/names.js';
 import type { State, Thing } from '../shared/types.js';
 import { fail, fingerprint, type Actor } from './context.js';
@@ -47,7 +47,7 @@ async function changeStock(db: Queries, thing: Thing, terms: LoanTerms, by: numb
   const { lot } = terms;
   if (thing.lots) {
     const found = lot && thing.lots.find((item) => lotKey(item) === lotKey(lot));
-    if (!found || found.quantity + by < 0 || (by < 0 && found.quantity !== lot!.quantity)) {
+    if (!lot || !found || found.quantity + by < 0 || (by < 0 && found.quantity !== lot.quantity)) {
       throw fail(409, 'Check the lot and how many are left before lending.');
     }
     found.quantity += by;
@@ -80,7 +80,7 @@ export async function lend(actor: Writer, thing: Thing, terms: LoanTerms, versio
       SELECT id, ?, ?, state, misses, last_seen_at FROM things WHERE id = ?`, id, quantity ?? null, item.id);
     if (item !== thing) await recordEvent(actor, { type: 'lent', thing: item.id, from: item.parent, detail: { loan: terms } });
   }
-  const leftHere = quantity && quantity < thing.quantity!;
+  const leftHere = quantity !== undefined && thing.quantity !== null && quantity < thing.quantity;
   await db.run("UPDATE things SET parent_id = ?, state = 'stored', misses = 0, last_seen_at = ? WHERE id = ?",
     leftHere ? thing.parent : null, Math.max(now, thing.lastSeenAt + 1), thing.id);
   return { id };
@@ -145,8 +145,10 @@ export async function returnLoan(actor: Writer, thing: Thing, input: LoanReturn)
       throw fail(409, `Check how many came back. ${loan.borrower} has ${loan.remaining}.`);
     }
     rest = loan.remaining - quantity;
-    if (!quantity) to = thing.parent ?? loan.home?.id ?? null;
-    else await changeStock(db, thing, loan, quantity);
+    if (!quantity) {
+      to = thing.parent;
+      if (!to && loan.home && !holderProblem(await getThing(db, loan.home.id))) to = loan.home.id;
+    } else await changeStock(db, thing, loan, quantity);
   } else if (quantity !== undefined || keepRest || input.remaining !== undefined) {
     throw fail(409, 'Return the whole thing together.');
   }

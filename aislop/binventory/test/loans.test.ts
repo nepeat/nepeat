@@ -169,3 +169,12 @@ it('replays a lost response and refuses unauthenticated readers', async () => {
   expect(await (await retry()).json()).toEqual(await first.json());
   expect((await app.detail(lens.id)).history.filter(({ type }) => type === 'lent')).toHaveLength(1);
 });
+
+it('does not put empty stock into a lent bin when none comes back', async () => {
+  const cells = await app.add({ type: 'consumable', name: 'Cells', quantity: 2, parent: home.id });
+  const id = await lend(cells, { borrower: 'Ali', quantity: 2 });
+  await lend(home);
+  expect((await back(cells, id, { quantity: 0, remaining: 2, to: null })).status).toBe(204);
+  expect(await app.thing(cells.id)).toMatchObject({ quantity: 0, parent: null });
+  expect(await loans()).toHaveLength(1);
+});

@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
+import { loanLabel } from '../../shared/loans.js';
 import { isPlaceType, type List, type Thing } from '../../shared/types.js';
 import { forAccount } from '../account-storage.js';
 import { STATE_NAMES } from '../format.js';
@@ -32,12 +33,13 @@ function value(thing: Thing, by: Column) {
     case 'Name': return thing.name;
     case 'Serial': return thing.serialNumber;
     case 'Asset tag': return thing.assetTag;
-    case 'Where': return thing.path.map(({ name }) => name).join(' › ');
+    case 'Where': return thing.loan ? loanLabel(thing.loan) : thing.path.map(({ name }) => name).join(' › ');
     case 'Qty':
       if (isPlaceType(thing.type)) return thing.contentCount || '';
       if (thing.type === 'asset') return 1;
-      return thing.quantity ?? (thing.level === 'out' ? 0 : thing.level === 'low' ? 1 : Infinity);
+      return thing.loan?.remaining ?? thing.quantity ?? (thing.level === 'out' ? 0 : thing.level === 'low' ? 1 : Infinity);
     case 'Status':
+      if (thing.loan) return 'Lent';
       if (thing.sighting !== 'seen') return thing.sighting;
       return isPlaceType(thing.type) ? '' : STATE_NAMES[thing.state];
     case 'Last seen': return thing.lastSeenAt;

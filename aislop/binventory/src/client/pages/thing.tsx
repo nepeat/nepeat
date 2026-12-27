@@ -194,8 +194,8 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {!isPlace(thing) && <Facts facts={factsOf(thing)} />}
       {!loan && !isPlace(thing) && data.attributes && <Attributes thing={thing} values={data.attributes} version={data.version} refresh={reload} />}
       {data.hasFactoryLogin && <FactoryLoginPanel key={data.version} id={thing.id} />}
-      {!loan && !isPlace(thing) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
-      {!loan && !isPlace(thing) && <Files id={thing.id} files={data.files} busy={busy} act={act} />}
+      {!isPlace(thing) && (!loan || data.orders.length > 0) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
+      {!isPlace(thing) && (!loan || data.files.length > 0) && <Files id={thing.id} files={data.files} busy={busy} act={act} />}
       {!loan && !isPlace(thing) && <Liquidate thing={thing} data={data} busy={busy} act={act} />}
       <Section title="History">
         <History events={data.history} about={thing.id} />
