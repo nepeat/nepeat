@@ -1365,6 +1365,23 @@ html:has(.dialog[open]) {
     grid-column: 1 / -1;
     margin-top: 0.5rem;
   }
+
+  .print-parts:has(.share-label) > .choice {
+    grid-column: 1;
+  }
+
+  .print-parts:has(.share-label) .choice label > span {
+    padding-inline: 0.4rem;
+  }
+
+  .print-parts:has(.share-label) .hint {
+    display: none;
+  }
+
+  .print-parts > .share-label {
+    grid-column: 2;
+    align-self: end;
+  }
 }
 
 .line legend {
