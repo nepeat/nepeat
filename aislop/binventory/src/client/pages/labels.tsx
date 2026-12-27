@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useRef } from 'preact/hooks';
 import { isNamedBy, isSame } from '../../shared/codes.js';
 import { settle } from '../../shared/match.js';
 import { nestsIn, placesOf, type Nest } from '../../shared/tree.js';
@@ -15,6 +15,7 @@ import { LengthChoice } from '../printing/label.js';
 import { Queue, useRemoval } from '../printing/queue.js';
 import { navigate } from '../router.js';
 import { isPlace, Problem, Section, useTitle } from '../ui.js';
+import { useLayout } from '../wide/use-wide.js';
 
 interface Listed {
   nests: Nest<Thing>[];
@@ -42,7 +43,6 @@ async function loadListed(codes: readonly string[], around: string | null): Prom
 
 /** On a phone, a longer list would push the queue far down. */
 const LONG = 12;
-const hasTwoColumns = () => matchMedia('(min-width: 56rem)').matches;
 
 interface LabelsPageProps {
   codes: string | null;
@@ -54,7 +54,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
   useTitle('Print labels');
   const wanted = codes ? [...new Set(codes.split(','))] : [];
   const asked = `${around} ${codes}`;
-  const { data: session } = useLoad(api.session, []);
+  const { data: session, error: sessionError, reload: retrySession } = useLoad(api.session, []);
   const { data, error } = useLive(async () => ({ asked, listed: await loadListed(wanted, around) }), [codes, around]);
   const isCurrent = data?.asked === asked;
   // What was listed before stays until the answer is there, so that the page does not jump.
@@ -62,7 +62,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
   const [changed, setChanged] = useDraft<Ticks>('ticks', {});
   const ticks = { ...first, ...changed };
   const listed = nests.flatMap(placesOf);
-  const [isBeside] = useState(hasTwoColumns);
+  const isBeside = useLayout() !== 'phone';
   const things = listed.filter((thing) => isTicked(ticks, thing));
 
   const publicUrl = session?.publicUrl;
@@ -109,12 +109,13 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
         )}
       </div>
 
-      <div class="labels-choice">
+      <div class="labels-choice" inert={busy}>
         <LengthChoice length={length} onLength={setLength} />
         {nests.length > 0 && (
           <LabelChoice nests={nests} ticks={ticks} onChange={setChanged} isFolded={!isBeside && listed.length > LONG} disabled={busy} />
         )}
         <ThingPicker
+          paused={busy}
           label="Code or name to label"
           check={(thing) => (things.some(({ id }) => isSame(id, thing.id)) ? { text: 'Already chosen.' } : null)}
           onPick={add}
@@ -133,7 +134,14 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
 
       <div class="labels-out">
         <Section title="Queue">
-          {things.length > 0 && publicUrl ? (
+          {sessionError && things.length > 0 ? (
+            <>
+              <Problem text={`Could not prepare the labels. ${sessionError}`} />
+              <button type="button" onClick={retrySession}>Try again</button>
+            </>
+          ) : (!data && !error) || (things.length > 0 && !publicUrl) ? (
+            <p role="status">Loading labels…</p>
+          ) : things.length > 0 && publicUrl ? (
             <Queue things={things} publicUrl={publicUrl} length={length} disabled={busy} removal={removal} />
           ) : (
             <p class="empty">{listed.length > 0 ? 'Nothing is chosen.' : 'Choose what to label.'}</p>
@@ -141,7 +149,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
         </Section>
         <div class="send-bar sticky" hidden={things.length === 0 && !removal.message && !news && !sendError}>
           <div role="status">
-            {removal.message ||
+            {(!busy && removal.message) ||
               (news && (
                 <button
                   type="button"
