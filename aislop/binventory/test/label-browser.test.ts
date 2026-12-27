@@ -178,6 +178,16 @@ it('offers the existing HP type and keeps it when all the values are accepted', 
   expect(claude.requests).toHaveLength(0);
 });
 
+it('does not take a number in the name on an HP tag for the model of another type', async () => {
+  await running.add({ product: { name: 'Weather station', vendor: 'Example', model: '640' } });
+  await open('/new?as=asset');
+  await takePhoto(HP_LABEL);
+  await page.getByRole('button', { name: 'Yes to all 4' }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect.poll(async () => (await running.newest()).serialNumber).toBe('5CG0000ABC');
+  expect((await running.newest()).product).toMatchObject({ vendor: 'HP', name: 'EliteBook 640 G9' });
+});
+
 it('does not send a complete HP tag to Claude when it gives a warranty instead of a name', async () => {
   await open('/new?as=asset');
   await takePhoto([['5CD0000XYZ,B1CD2PA#ABJ,1y1y0y', 0, 0, 'DataMatrix']]);

@@ -128,7 +128,9 @@ function rename(reading: ClaudeReading, found: SourcedFinding[], vendors: string
 
 /** A number that is on the label says more than what Claude takes the product for. */
 function findKnown(products: CountedProduct[], codes: LabelCode[], findings: SourcedFinding[], guess: ClaudeReading['product']): KnownProduct[] {
-  const numbers = [...valuesOf(findings, 'partNumber'), ...valuesOf(findings, 'model'), ...codes.map(({ text }) => text)];
+  // The tag of an HP device also has its name, and "640" in that is not the model of something else.
+  const texts = codes.flatMap(({ text }) => (readHpTag(text) ? [] : [text]));
+  const numbers = [...valuesOf(findings, 'partNumber'), ...valuesOf(findings, 'model'), ...texts];
   const known = findByNumbers(numbers, products).map(({ product, number }) => ({ ...product, number }));
   return known.length === 0 && guess ? [{ ...guess, number: null }] : known;
 }
