@@ -54,3 +54,19 @@ it('reviews a scanned address, encrypts one password for its host, renames the p
   expect(app.green.vars['display.root_wml']).toBe('E:BINV.WML');
   expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
 });
+
+it('says that the print host does not list an address, and reads the printer once it is listed', async ({ onTestFinished }) => {
+  const app = await mobileZebras(inject('site'));
+  onTestFinished(app.close);
+  const page = await (await openChromium()).newPage({ baseURL: app.address, viewport: { width: 382, height: 580 } });
+  onTestFinished(() => page.context().close());
+  await page.goto('/printer/zebra');
+  const read = async (address: string) => {
+    await page.getByLabel('Printer IP address').fill(address);
+    await page.getByRole('button', { name: 'Read printer' }).click();
+  };
+  await read('198.51.100.7');
+  await page.getByText('This address is not on the print host’s list. Check printerNetworks there, then try again.').waitFor();
+  await read(app.blue.address);
+  await page.getByRole('dialog', { name: 'Review setup' }).waitFor();
+});

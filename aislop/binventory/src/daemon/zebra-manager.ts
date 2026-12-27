@@ -20,8 +20,8 @@ function target(address: string, serialNumber: string | null): PrinterTarget {
 
 function checkRequest(request: ZebraRequest, printers: PrinterTarget[], config: ZebraConfig, allowed: (ip: string) => boolean) {
   if (!['apply', 'restore', 'resend', 'inspect'].includes(request.action) ||
-      typeof request.address !== 'string' || printerAddress(request.address) !== request.address ||
-      !allowed(request.address)) throw new ZebraError('identity');
+      typeof request.address !== 'string' || printerAddress(request.address) !== request.address) throw new ZebraError('identity');
+  if (!allowed(request.address)) throw new ZebraError('unlisted');
   if (request.action === 'inspect') return;
   if (!ZEBRA_SERIAL.test(request.serial) || !printers.some((printer) => printer.kind === 'zebra' &&
       printer.connection === 'network' && printer.address === request.address && printer.serialNumber === request.serial &&

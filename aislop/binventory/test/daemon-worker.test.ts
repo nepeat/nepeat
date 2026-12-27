@@ -178,6 +178,16 @@ it('tells the app when no network printer addresses are configured', async ({ on
   expect((await station.overview()).printers[1]?.problem).toBe('No printer addresses are listed on this station. Set printerNetworks to use a network printer.');
 });
 
+it('tells the app when a printer is not on the address list, without trying to reach it', async ({ onTestFinished }) => {
+  const station = await setup();
+  onTestFinished(station.close);
+  vi.stubEnv('BINV_PRINTER_NETWORKS', '192.168.50.12/32');
+  onTestFinished(() => void vi.unstubAllEnvs());
+  await station.printer('zebra');
+  await worker(station.api, openPrinter)();
+  expect((await station.overview()).printers[1]?.problem).toBe('192.0.2.44 is not on the station’s address list. Check its printerNetworks setting.');
+});
+
 it('prints beside a Zebra that is switched off, and on that one once it is back', async ({ onTestFinished }) => {
   const station = await setup();
   onTestFinished(station.close);
