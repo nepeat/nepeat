@@ -15,6 +15,8 @@ const TYPED = ['thing', 'portable', 'where', 'addRequest', 'labels', 'attributes
  */
 let left = readLeft();
 
+export const hasUnfinishedPhotos = () => ((left?.values.get('photos') as unknown[] | undefined)?.length ?? 0) > 0;
+
 function readLeft(): { search: string; values: Values } | undefined {
   const kept = sessionStorage.getItem(KEY);
   sessionStorage.removeItem(KEY);

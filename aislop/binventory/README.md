@@ -369,6 +369,24 @@ At startup and hourly the app checks only those IDs, never everything in the buc
 - When deleting just one attachment, a refused deletion leaves it in place. If the file was removed
   but the server stopped before it could clear the reference, the next check finishes that step.
 
+## On the Home Screen or in the Dock
+
+Open the site over HTTPS, before or after signing in. On an iPhone choose **Share → Add to Home
+Screen** and leave **Open as Web App** on. In Safari on a Mac choose **File → Add to Dock**.
+In Chrome choose **Install binventory** from the address bar or menu. It needs a connection,
+just like the website. There is no service worker or offline copy.
+
+Safari copies login cookies when adding the app on iOS 17.2 and later and on Mac. The cookies
+are separate after that. If asked, sign in from the app itself. Finish a delivery where you
+started it: the app does not inherit the browser's local work. On iPhone the phone's Camera
+opens a label in the browser; use **Scan** to stay in binventory. **Back** follows the pages
+visited within the app, or goes home from a link opened directly.
+
+On a new build, **Update** appears above **More**, or beside the search on a computer.
+Choose **Update binventory** and then **Reload** when ready. Finish a form or delivery
+first, then update from **Find** or **Home**. Unsent stock changes and photos left in
+**Add** also wait for you. An update never reloads a page on its own.
+
 ## On a folding phone and other sizes
 
 Only the space decides, never the device. The widths are for the usual text size.
@@ -428,6 +446,10 @@ count load once and stay as they are.
 A page that is hidden closes its connection. Each time a page connects, it loads
 once, because it may have missed something. That covers a sleeping phone, a lost
 connection and an update of the server. A session that ended hears nothing more.
+
+The image is built with `COMMIT` as a build argument. The page sends that build ID
+when it connects, so the replacement server can tell it about an update without
+polling. A rollback works the same way. The old page keeps working in the meantime.
 
 | Part | What it does |
 | --- | --- |
@@ -640,8 +662,10 @@ such as one from a label, go straight to the sign-in and then back
 to what was asked for. Signing out ends on `/`.
 
 The page is in `src/splash` and has a build of its own, because the files of the app
-need a session. Its files are the only public ones, under `/splash/`, so nothing
-private may go there. The button is plain HTML and works without the script.
+need a session. Only its files under `/splash/` and the install files `/manifest.webmanifest`,
+`/icon.svg` and `/apple-touch-icon.png` are public, so nothing private may go there.
+Both pages use the same icons. The PNG is an opaque 512 × 512 rendering of the SVG.
+The button is plain HTML and works without the script.
 
 | Part | What it does |
 | --- | --- |

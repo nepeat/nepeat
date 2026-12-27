@@ -4,7 +4,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install --global "$(node -p "require('./package.json').packageManager")" \
   && pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm run build
+ARG COMMIT=unknown
+RUN VITE_BUILD=$COMMIT pnpm run build
 
 FROM node:24-alpine
 WORKDIR /app

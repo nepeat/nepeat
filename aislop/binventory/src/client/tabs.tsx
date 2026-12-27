@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { placeAt } from '../shared/addresses.js';
+import { BackButton, UpdateButton } from './app-controls.js';
 import { Icon, type IconName } from './icons.js';
 import { canUsePrinter } from './printing/computer.js';
 import { useLongBar } from './wide/use-wide.js';
@@ -41,7 +42,7 @@ function newAddress(url: URL): string {
  * The pages of the phone: at the bottom of an upright screen, and at the side where there is little height or
  * much width. Every page without a tab of its own is in a menu at the end.
  */
-export function Tabs({ url }: { url: URL }) {
+export function Tabs({ url, update }: { url: URL; update: (() => void) | undefined }) {
   const [isMenuOpen, setMenuOpen] = useState(false);
   const nav = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -77,6 +78,7 @@ export function Tabs({ url }: { url: URL }) {
         if (next && !nav.current?.contains(next)) setMenuOpen(false);
       }}
     >
+      <BackButton />
       {tabs.map((entry) => {
         const [address, icon, label] = entry;
         return (
@@ -90,18 +92,20 @@ export function Tabs({ url }: { url: URL }) {
         <button
           type="button"
           ref={button}
+          aria-label={update ? 'More, update available' : undefined}
           aria-expanded={isMenuOpen}
           aria-controls="more-pages"
           aria-current={more.some(mark) ? 'true' : undefined}
           onClick={() => setMenuOpen(!isMenuOpen)}
         >
-          <Icon name="more" />
+          {update ? <span class="update-mark" role="status">Update</span> : <Icon name="more" />}
           More
         </button>
         {isMenuOpen && (
           <>
             <div class="more-outside" onClick={close} />
             <ul id="more-pages" class="more-pages" onClick={() => setMenuOpen(false)}>
+              {update && <li><UpdateButton onClick={update} /></li>}
               {more.map((entry) => {
                 const [address, icon, label] = entry;
                 return (

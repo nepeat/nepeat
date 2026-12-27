@@ -26,7 +26,8 @@ export const announceChanges =
   };
 
 export function changeRoutes(db: Database) {
-  const servePage = (session: string, page: string | undefined) => {
+  const build = process.env['COMMIT'] || 'local';
+  const servePage = (session: string, page: string | undefined, version: string | undefined) => {
     let heardAt = Date.now();
     let pinging: NodeJS.Timeout;
     let resting: NodeJS.Timeout | undefined;
@@ -44,6 +45,7 @@ export function changeRoutes(db: Database) {
 
     return {
       onOpen(_: Event, socket: WSContext) {
+        if (version) socket.send(version === build ? 'current' : 'updated');
         const tell = () => {
           isDue = resting !== undefined;
           if (isDue) return;
@@ -73,6 +75,8 @@ export function changeRoutes(db: Database) {
   };
 
   const app = new Hono<AppEnv>();
-  app.get('/', upgradeWebSocket((c) => servePage((c.get('session') as AppEnv['Variables']['session']).id, c.req.query('page'))));
+  app.get('/', upgradeWebSocket((c) =>
+    servePage((c.get('session') as AppEnv['Variables']['session']).id, c.req.query('page'), c.req.query('build')),
+  ));
   return app;
 }

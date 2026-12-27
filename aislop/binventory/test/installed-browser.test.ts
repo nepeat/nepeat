@@ -1,0 +1,161 @@
+import type { Page } from 'playwright-core';
+import { afterEach, beforeEach, expect, inject, it, vi } from 'vitest';
+import { CLEAR } from '../bench/scene.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
+import { photoOf } from './photo.js';
+
+const site = inject('site');
+const splash = inject('splash');
+const phone = { width: 382, height: 580 };
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+const button = (name: string) => page.getByRole('button', { name, exact: true });
+const tab = (name: string) => page.locator('.tabs').getByRole('link', { name, exact: true });
+const back = () => button('Back').click();
+const update = async () => {
+  await page.locator('.update-mark').click();
+  await button('Update binventory').click();
+};
+
+beforeEach(async () => {
+  app = await serveBrowserApp(site, { splash });
+  const browser = await openChromium();
+  page = await browser.newPage({ baseURL: app.address, viewport: phone, hasTouch: true });
+  await page.addInitScript('Object.defineProperty(navigator, "standalone", { value: true })');
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await page.context().close();
+  await app.close();
+});
+
+async function rollOut() {
+  vi.stubEnv('COMMIT', 'another-build');
+  app.update(site);
+  await page.evaluate('dispatchEvent(new Event("online"))');
+  await page.locator('.update-mark').waitFor();
+}
+
+it('offers the same install before and after sign-in and publishes only the install files', async () => {
+  const server = app.running.open({ site, splash });
+  await page.goto('/');
+  const script = await page.locator('script[type=module]').getAttribute('src');
+  for (const path of [script!, '/index.html', '/sw.js', '/other.png', '/files/1', '/api/session']) {
+    expect((await server.request(path)).status).toBe(401);
+  }
+  for (const signedIn of [true, false]) {
+    if (!signedIn) {
+      await app.running.db.run('DELETE FROM sessions');
+      await page.reload();
+      await button('Login with Main').waitFor();
+    }
+    expect(await page.locator('link[rel=manifest]').getAttribute('href')).toBe('/manifest.webmanifest');
+    expect(await page.locator('link[rel=apple-touch-icon]').getAttribute('href')).toBe('/apple-touch-icon.png');
+    expect(await page.locator('link[rel=icon]').getAttribute('href')).toBe('/icon.svg');
+  }
+  const response = await server.request('/manifest.webmanifest');
+  expect(response.headers.get('content-type')).toContain('application/manifest+json');
+  expect(await response.json()).toMatchObject({
+    id: '/', scope: '/', start_url: '/', display: 'standalone', name: 'binventory',
+    icons: expect.arrayContaining([
+      expect.objectContaining({ src: '/icon.svg', sizes: '192x192' }),
+      expect.objectContaining({ src: '/apple-touch-icon.png', sizes: '512x512', purpose: 'maskable' }),
+    ]),
+  });
+  expect(await page.evaluate(`Promise.all(['/icon.svg', '/apple-touch-icon.png'].map(async src => {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  }))`)).toEqual([[192, 192], [512, 512]]);
+});
+
+it('goes back through app pages and never past the first one, including a direct link', async () => {
+  await page.goto('/places');
+  await tab('Find').click();
+  await page.getByRole('searchbox').fill('Blue box');
+  await tab('Scan').click();
+  await back();
+  await page.waitForURL('**/?q=Blue%20box');
+  await page.reload();
+  await page.setViewportSize({ width: 1104, height: 800 });
+  await back();
+  await page.waitForURL('**/places');
+  await back();
+  await page.waitForURL(app.address + '/');
+  expect(await button('Back').isDisabled()).toBe(true);
+});
+
+it('offers an update on reconnect but waits for a safe page and an explicit reload, keeping a draft', async () => {
+  await page.goto('/new');
+  const name = page.getByLabel('Name', { exact: true });
+  await name.fill('Blue box');
+  await rollOut();
+  await update();
+  expect(await button('Reload').count()).toBe(0);
+  await button('Keep working').click();
+  expect(await name.inputValue()).toBe('Blue box');
+  await tab('Find').click();
+  await update();
+  await button('Later').click();
+  await page.setViewportSize({ width: 1104, height: 800 });
+  await button('Update binventory').click();
+  vi.unstubAllEnvs();
+  app.update(site);
+  await Promise.all([page.waitForEvent('load'), button('Reload').click()]);
+  await page.getByRole('link', { name: 'Add', exact: true }).first().click();
+  await page.getByText(/You filled this in before/).waitFor();
+  expect(await name.inputValue()).toBe('Blue box');
+  expect(await button('Update binventory').count()).toBe(0);
+});
+
+it('does not reload over unsaved stock', async () => {
+  await app.running.add({ type: 'consumable', name: 'Bolts', quantity: 8 });
+  await page.goto('/?q=Bolts');
+  await rollOut();
+  await page.route('**/pick', (route) => route.abort());
+  await page.getByRole('button', { name: /^Take one Bolts/ }).click();
+  await update();
+  await page.getByText(/Wait for Take and Stow/).waitFor();
+  expect(await button('Reload').count()).toBe(0);
+});
+
+it('waits for photos in an unfinished Add, even after leaving the form', async () => {
+  await page.goto('/new');
+  const photo = await photoOf({ width: 600, height: 400, seed: 3, placed: [], conditions: CLEAR });
+  await page.locator('.label-photos input[type=file]').setInputFiles(photo);
+  const keep = page.getByLabel('Keep this photo');
+  await keep.check();
+  await tab('Find').click();
+  await rollOut();
+  await update();
+  await page.getByText(/Finish adding the photos/).waitFor();
+  expect(await button('Reload').count()).toBe(0);
+  await button('Keep working').click();
+  await tab('Add').click();
+  expect(await keep.isChecked()).toBe(true);
+});
+
+it('keeps navigation and the update inside the safe area as the phone opens and turns', async () => {
+  await page.goto('/places');
+  await rollOut();
+  for (const [width, height, top, side, bottom] of [
+    [382, 580, 59, 0, 34], [669, 867, 59, 0, 34], [951, 585, 0, 54, 21], [594, 368, 0, 54, 21],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.addStyleTag({ content: `:root { --inset-top: ${top}px; --inset-left: ${side}px; --inset-right: ${side}px; --inset-bottom: ${bottom}px }` });
+    await page.locator('.update-mark').click();
+    const parts = page.locator('.tabs > a, .tabs > .back, .more > button, .more-pages, .more-pages a, .more-pages .update');
+    for (const part of await parts.all()) {
+      const box = (await part.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(top);
+      expect(box.y + box.height).toBeLessThanOrEqual(height - bottom + 1);
+      expect(box.x).toBeGreaterThanOrEqual(side);
+      expect(box.x + box.width).toBeLessThanOrEqual(width - side + 1);
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    await button('Update binventory').click();
+    await button('Later').click();
+  }
+});
