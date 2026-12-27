@@ -1,6 +1,6 @@
 import { parseScan } from './codes.js';
 import type { CodeGuess, LabelCode, LabelFinding, LabelReader } from './labels.js';
-import { readPpid } from './units.js';
+import { isUbiquitiMac, plainNumber, readPpid, readUbiquiti } from './units.js';
 
 const GROUP = '\u001d';
 const MESSAGE = /^\[\)>\u001e?06\u001d/;
@@ -32,6 +32,11 @@ function readMarked(text: string): Found | null {
   return { field: mark === 'S' ? 'serialNumber' : 'partNumber', value };
 }
 
+const readAsUbiquiti = (value: string, vendorNote: string): Found[] => [
+  { field: 'serialNumber', value, note: 'MAC address, which is the serial number of UniFi devices' },
+  { field: 'vendor', value: 'Ubiquiti', note: vendorNote },
+];
+
 function readOne({ text }: LabelCode, hasMarks: boolean): Found[] {
   if ('code' in parseScan(text)) return [];
   if (MESSAGE.test(text)) {
@@ -54,7 +59,12 @@ function readOne({ text }: LabelCode, hasMarks: boolean): Found[] {
     ];
   }
   if (NVIDIA_BOX.test(text)) return [{ field: 'identifier', value: text, note: 'Number on the NVIDIA box' }];
-  if (isMacAddress(text)) return [{ field: 'identifier', value: text, note: 'MAC address' }];
+  const ubiquiti = readUbiquiti(text);
+  if (ubiquiti) return readAsUbiquiti(ubiquiti.serialNumber, 'From the form of the code');
+  if (isMacAddress(text)) {
+    if (isUbiquitiMac(text)) return readAsUbiquiti(plainNumber(text).toUpperCase(), 'The MAC address is one of theirs');
+    return [{ field: 'identifier', value: text, note: 'MAC address' }];
+  }
   const marked = hasMarks && !isProductCode(text) ? readMarked(text) : null;
   return marked ? [marked] : [];
 }

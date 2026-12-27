@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { settle } from '../src/shared/match.js';
 import { findByNumbers } from '../src/shared/products.js';
-import type { CountedProduct } from '../src/shared/types.js';
+import type { CountedProduct, Thing } from '../src/shared/types.js';
 import { NOTHING, startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
@@ -67,6 +67,30 @@ it('finds a unit by every form of its numbers, and never by a part number', asyn
   }
   expect(await app.search('0ABCDE')).toHaveLength(2);
   expect(await app.search('example nc-2')).toHaveLength(2);
+});
+
+it('finds a device by its Ubiquiti tag, wherever its MAC address is', async () => {
+  const [mac, other] = ['02AB34CD56EF', '245A4C00AB01'];
+  const tag = `${mac}-aBcD12`;
+  const link = `HTTPS://QR.UI.COM/A1B2/1/${mac}K2MDRX0M6`;
+  const device = await app.add({ name: 'Switch', serialNumber: tag, identifiers: [link, `2152G${other}`] });
+  expect(device).toMatchObject({ serialNumber: mac, identifiers: [other] });
+  const finds = async (text: string) => {
+    const scanned = await app.get<Thing[]>(`/api/search?q=${encodeURIComponent(text)}&scanned`);
+    const all = [await app.scan(text), await app.search(text), scanned];
+    return [...all.map(codes), settle(text, scanned, { scanned: true })?.code];
+  };
+  const isFound = [[device.code], [device.code], [device.code], device.code];
+  for (const text of [tag, link, mac, `2152G${other}`]) expect([text, await finds(text)]).toEqual([text, isFound]);
+  expect(await finds('02AB34CD56EE-aBcD12')).toEqual([[], [], [], undefined]);
+
+  await app.send('PATCH', `/api/things/${device.code}`, { serialNumber: 'SN-1', identifiers: ['02:ab:34:cd:56:ef'] });
+  for (const text of [tag, link]) expect([text, await finds(text)]).toEqual([text, isFound]);
+
+  // Before the tags were understood, the whole text was stored as another number.
+  await app.send('PATCH', `/api/things/${device.code}`, { serialNumber: mac, identifiers: [] });
+  await app.db.run('INSERT INTO identifiers (thing_id, value, plain) VALUES (?, ?, ?)', device.id, tag, '02ab34cd56efabcd12');
+  expect(await finds(tag)).toEqual(isFound);
 });
 
 it('keeps the type and the numbers unless an edit changes them', async () => {

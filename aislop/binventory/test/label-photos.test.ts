@@ -211,6 +211,24 @@ describe('reading a photo', () => {
     }
   });
 
+  it('keeps the MAC address of a Ubiquiti tag as the serial number, and drops its setup code, whatever Claude calls them', async () => {
+    const tag = '02AB34CD56EF-aBcD12';
+    const answers = [
+      { serialNumber: 'aBcD12', otherNumbers: [{ value: '02AB34CD5 6EF', meaning: 'MAC address' }] },
+      { serialNumber: tag, otherNumbers: [{ value: 'aBcD12', meaning: 'Pairing code' }] },
+      { otherNumbers: [{ value: tag, meaning: 'QR code' }] },
+    ];
+    for (const answer of answers) {
+      claude.state.answer = () => reply({ ...EMPTY_ANSWER, vendor: 'Ubiquiti', model: 'USW-1', ...answer });
+      const reading = await read([tag]);
+      expect(reading.findings.map(({ field, value, codes, check }) => [field, value, codes, check])).toEqual([
+        ['serialNumber', '02AB34CD56EF', [0], false],
+        ['vendor', 'Ubiquiti', [0], false],
+        ['model', 'USW-1', [], true],
+      ]);
+    }
+  });
+
   describe('with types in the inventory', () => {
     const add = async (input: object) =>
       (await (await running.send('POST', '/api/products', input)).json()) as CountedProduct;
