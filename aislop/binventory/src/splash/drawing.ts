@@ -711,16 +711,18 @@ function drawBong(ctx: Context, colors: Palette) {
   for (const x of [-6, 0, 3]) oval(ctx, x, 15 - x, 2, 2, '#fff');
 }
 
-export function drawDaydream(ctx: Context, world: World, colors: Palette, box: DOMRect) {
+/** Fills the room around the player in `box`: above and below it, or at its sides. `above` is where the title starts. */
+export function drawDaydream(ctx: Context, world: World, colors: Palette, box: DOMRect, above: number) {
   const { width, height, time } = world;
-  const unit = Math.min(width / 4.5, height / 5.5, 160);
-  const wide = width > height * 1.15;
-  const place = (x: number, y: number, size: number, tilt: number, draw: () => void) => {
-    const phase = time + x * 12 + y * 8;
+  const below = height - box.bottom;
+  const tall = below > box.left;
+  const unit = tall ? Math.min(width / 4.5, below / 1.9, 160) : Math.min(box.left * 0.9, height / 5.5, 160);
+  const place = (x: number, y: number, size: number, tilt: number, draw: () => void, sway = .11) => {
+    const phase = time + (x / width) * 12 + (y / height) * 8;
     ctx.save();
-    ctx.translate(width * x + unit * .06 * Math.sin(phase), height * y + unit * .07 * Math.cos(phase));
-    ctx.rotate(tilt + (y < .1 ? .02 : .11) * Math.sin(phase * .8));
-    ctx.scale(size / 100, size / 100);
+    ctx.translate(x + unit * .04 * Math.sin(phase), y + unit * .05 * Math.cos(phase));
+    ctx.rotate(tilt + sway * Math.sin(phase * .8));
+    ctx.scale((size * unit) / 100, (size * unit) / 100);
     draw();
     ctx.restore();
   };
@@ -728,29 +730,43 @@ export function drawDaydream(ctx: Context, world: World, colors: Palette, box: D
     temper: 'mellow', time, lookX: 0, lookY: 0, alarm: 0, open: .5,
   }, look);
   const treat = (kind: Treat, x: number, y: number, size: number, tilt: number) =>
-    place(x, y, size * unit, tilt, () => drawTreat(ctx, colors, kind, time));
-  place(.51, .095, Math.min(width * .22, height * .16), 0, () => cat(drawSwimmer, 0));
-  place(.15, .89, unit, .05, () => {
+    place(x, y, size, tilt, () => drawTreat(ctx, colors, kind, time));
+  const leaf = (x: number, y: number, size: number, turn: number) => place(x, y, size, turn, () => drawLeaf(ctx, colors));
+  const cloud = (x: number, y: number, size: number) => place(x, y, size, .05, () => {
     ctx.save();
     ctx.translate(0, 16);
     outline(ctx, [CLOUD], '#fffdf0', colors.snore);
     ctx.restore();
     cat(drawLoaf, 2);
   });
-  place(.88, .9, unit, .05, () => cat(drawPeeker, 3));
-  place(.12, .27, unit * .85, time * .28, () => drawLeaf(ctx, colors));
-  place(.9, .48, unit * .9, .55 - time * .25, () => drawLeaf(ctx, colors));
-  treat('lamp', .9, .22, 1.05, .15);
-  treat('mushroom', .12, .51, .8, -.18);
-  treat('donut', .37, .91, .8, -.1);
-  treat('pizza', .62, .91, .82, .28);
-  treat('chip', .095, .71, .6, .23);
-  treat('chip', .92, .7, .65, -.66);
-  if (wide) {
-    place(.265, .45, unit, .1, () => cat(drawSplat, 1));
-    place(.76, .35, unit * .92, -.1, () => cat(drawEmma, 0));
-    place(.73, .73, unit * 1.2, -.2, () => drawBong(ctx, colors));
-    place(.27, .76, unit, time * .32, () => drawLeaf(ctx, colors));
+  const emma = (x: number, y: number, size: number) => place(x, y, size, 0, () => cat(drawEmmaInBin, 0));
+
+  if (tall) {
+    const under = (part: number) => box.bottom + below * part;
+    leaf(width * .13, above * .3, .8, time * .28);
+    treat('mushroom', width * .17, above * .8, .65, -.18);
+    place(width * .5, above * .5, .82, 0, () => cat(drawSwimmer, 0), .02);
+    treat('lamp', width * .87, above * .36, .8, .15);
+    treat('chip', width * .82, above * .84, .5, .23);
+    leaf(width * .92, under(.18), .5, .55 - time * .25);
+    treat('donut', width * .29, under(.2), .42, -.1);
+    treat('pizza', width * .73, under(.22), .45, .28);
+    cloud(width * .15, under(.66), .85);
+    place(width * .85, under(.7), .85, .05, () => cat(drawPeeker, 3));
+    emma(width * .5, under(.54), 1.45);
+    return;
   }
-  place((box.x + box.width / 2) / width, (box.y + box.height * .55) / height, box.width * .89, 0, () => cat(drawEmmaInBin, 0));
+  const [left, right] = [box.left / 2, width - box.left / 2];
+  place(width * .235, box.top / 2, .68, 0, () => cat(drawSwimmer, 0), .02);
+  place(width * .76, box.top / 2, .8, .1, () => cat(drawSplat, 1));
+  leaf(left, height * .11, .8, time * .28);
+  treat('mushroom', left, height * .28, .6, -.18);
+  place(left - unit * .15, height * .47, .58, .05, () => cat(drawEmma, 0));
+  treat('donut', left, height * .65, .6, -.1);
+  cloud(left - unit * .09, height * .84, .66);
+  treat('lamp', right, height * .13, .8, .15);
+  place(right + unit * .04, height * .35, .75, .05, () => cat(drawPeeker, 3));
+  treat('pizza', right, height * .53, .6, .28);
+  leaf(right, height * .69, .75, .55 - time * .25);
+  emma(right, height * .87, .85);
 }

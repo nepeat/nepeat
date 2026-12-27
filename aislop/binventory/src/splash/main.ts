@@ -1,6 +1,7 @@
 import { checkEasterEgg, cleanCode } from '../shared/invite-code.js';
 import { createPalettes, drawDaydream, drawThing } from './drawing.js';
 import { advance, createWorld, isCalm, resizeWorld, type Temper } from './motion.js';
+import { createPlayer } from './player.js';
 
 const MOST_PIXELS = 7_000_000;
 const CALM_FRAME = 30;
@@ -19,7 +20,7 @@ const temper = document.querySelector<HTMLElement>('[data-temper]')?.dataset['te
 const world = createWorld(innerWidth, innerHeight, centerOf(), Math.random, temper);
 const code = document.querySelector<HTMLInputElement>('#code');
 
-function startSceneMedia() {}
+const startSceneMedia = (answer: string, stage: Element) => stage.append(createPlayer(answer, !still.matches));
 
 if (code?.form) {
   const clean = (text: string) => {
@@ -33,14 +34,15 @@ if (code?.form) {
   code.form.addEventListener('submit', (event) => {
     if (!checkEasterEgg(code.value)) return;
     event.preventDefault();
-    const body = new URLSearchParams({ code: code.value });
+    const answer = code.value;
+    const body = new URLSearchParams({ code: answer });
     code.value = '';
     world.temper = 'mellow';
     main.className = 'mellow';
     const portrait = document.createElement('div');
     portrait.className = 'portrait';
     main.replaceChildren(main.querySelector('h1')!, portrait);
-    startSceneMedia();
+    startSceneMedia(answer, portrait);
     resize();
     void fetch('/auth/invite', { method: 'POST', body }).catch(() => undefined);
   });
@@ -67,7 +69,8 @@ function draw() {
   ctx.clearRect(0, 0, world.width, world.height);
   ctx.lineCap = ctx.lineJoin = 'round';
   if (world.temper === 'mellow') {
-    return drawDaydream(ctx, world, palettes.at(-1)!, main.querySelector('.portrait')!.getBoundingClientRect());
+    const above = main.getBoundingClientRect().top;
+    return drawDaydream(ctx, world, palettes.at(-1)!, main.querySelector('.portrait')!.getBoundingClientRect(), above);
   }
   for (const thing of world.things) drawThing(ctx, thing, palettes[thing.depth]!, world);
 }
