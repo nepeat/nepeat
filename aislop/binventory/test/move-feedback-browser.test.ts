@@ -110,6 +110,26 @@ it('distinguishes a destination that cannot be used from one that does not exist
   await page.getByText('Nothing matches “missing destination”.').waitFor();
 });
 
+it('starts a batch at the exact move destination without starting the camera or moving another thing', async () => {
+  const room = await app.running.add({ type: 'location', name: 'Workshop' });
+  const bin = await app.running.add({ type: 'bin', name: 'Field kit', parent: room.id, split: { axis: 'across', cuts: [3] } });
+  const slot = (await app.running.detail(bin.code)).contents[0]!;
+  const item = await app.running.add({ name: 'Radio' });
+  await page.goto('/move');
+  await type(item.code);
+  await page.getByLabel('Code or name of the new place').waitFor();
+  await type(slot.code);
+  const more = page.getByRole('link', { name: 'Stow more here' });
+  await more.tap();
+  await page.waitForURL(`**/stow/${slot.code}`);
+  await page.getByRole('button', { name: 'Open camera' }).waitFor();
+  expect((await app.running.detail(slot.code)).contents.map((thing) => thing.id)).toEqual([item.id]);
+  await page.goto(`/move?from=${bin.code}`);
+  await page.getByRole('button', { name: 'Let it stand on its own' }).click();
+  await page.locator('.notice-good').getByText('On its own').waitFor();
+  expect(await more.count()).toBe(0);
+});
+
 it('acknowledges a repeat stow and explains a repeated tick', async () => {
   const bin = await app.running.add({ type: 'bin', name: 'Field kit' });
   const item = await app.running.add({ name: 'Radio', parent: bin.id });
