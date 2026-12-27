@@ -388,3 +388,24 @@ it.each([390, 1400])('shows the name that another type brings, unless someone na
   await button('Save').click();
   await page.getByRole('heading', { name: 'Example Access point EX-655', level: 1 }).waitFor();
 });
+
+it.each([390, 1400])('says a name and its tag once to those who listen, at %i px', async (width) => {
+  const { running } = app;
+  const attic = await running.add({ type: 'location', name: 'Attic' });
+  const [rack, level] = (await (await running.send('POST', '/api/shelves', { name: 'Rack', parent: attic.id, tiers: 1 })).json()) as Thing[];
+  const jar = await running.add({ type: 'bin', name: 'Jar', parent: level!.id });
+  const listener = await browser.newContext({ baseURL: app.address, viewport: { width, height: 844 } }).then(async (context) => {
+    page = await context.newPage();
+    return context.newCDPSession(page);
+  });
+  for (const place of [attic, rack!, jar]) {
+    await page.goto(`/${place.code}`);
+    await page.getByRole('heading', { name: place.name, level: 1 }).waitFor();
+    const { nodes } = await listener.send('Accessibility.getFullAXTree');
+    const heard = nodes
+      .filter(({ ignored, role }) => !ignored && ['link', 'button', 'heading'].includes(String(role?.value)))
+      .map(({ name, description }) => `${name?.value ?? ''}. ${description?.value ?? ''}`);
+    expect(heard.filter((text) => /#[a-z\d]{6}/.test(text))).not.toEqual([]);
+    expect(heard.filter((text) => /(#[a-z\d]{6}).*\1/s.test(text) || text.includes('\u2060'))).toEqual([]);
+  }
+});

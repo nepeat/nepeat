@@ -100,8 +100,8 @@ export function RackDrawing({ rack, marked }: DrawingProps) {
                 {columns.map((column) => (
                   <li key={column[0]!.id} class="rack-column">
                     {column.map((thing) => (
-                      <a key={thing.id} class={boxClass(thing, marked)} href={`/${thing.code}?in=${level.code}`} title={plainText(tagged(thing))}>
-                        <span class="box-name">
+                      <a key={thing.id} class={boxClass(thing, marked)} href={`/${thing.code}?in=${level.code}`}>
+                        <span class="box-name" title={plainText(tagged(thing))}>
                           <Name of={thing} />
                         </span>
                       </a>

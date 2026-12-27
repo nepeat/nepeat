@@ -131,7 +131,7 @@ interface PlaceTreeProps {
   turned: Map<string, boolean>;
   /** An ID. With it, Tab stops only there, and the arrow keys reach the other places. */
   tabStop?: string | undefined;
-  link?: (place: Thing) => Pick<AnchorHTMLAttributes, 'title' | 'aria-current'>;
+  link?: (place: Thing) => Pick<AnchorHTMLAttributes, 'aria-current'>;
   /** What the line of a place says. */
   children: (place: Thing) => ComponentChildren;
 }

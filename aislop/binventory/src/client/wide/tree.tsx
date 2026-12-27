@@ -38,13 +38,13 @@ export function Tree({ places, current }: { places: Thing[]; current: string | n
         places={places}
         turned={turned}
         tabStop={wide ? (around?.id ?? places.find(({ path }) => path.length === 0)?.id ?? '') : undefined}
-        link={(place) => ({ title: plainText(tagged(place)), 'aria-current': place.id === around?.id ? 'true' : undefined })}
+        link={(place) => ({ 'aria-current': place.id === around?.id ? 'true' : undefined })}
       >
         {(place) => (
           <>
             {(place.type !== 'bin' || isShelf(place)) && <Icon name={iconOf(place)} label={describeType(place)} />}
             {place.elevation && <b class="elevation">{place.elevation}</b>}
-            <span>
+            <span title={plainText(tagged(place))}>
               <Name of={place} />
             </span>
             {place.contentCount > 0 && <small>{place.contentCount}</small>}
