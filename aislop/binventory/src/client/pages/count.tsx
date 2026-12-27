@@ -113,6 +113,7 @@ function SaveCount({ disabled, submit }: { disabled: boolean; submit: () => void
 }
 
 export function CountPage({ code }: { code: string }) {
+  const openCamera = useRef<(() => void) | null>(null);
   const { data, error: loadError, reload } = useLoad(() => api.detail(code), [code]);
   const [progress, saveProgress] = useSaved<Progress>(`count:${code}`, NOTHING);
   const latest = useRef(progress);
@@ -280,6 +281,7 @@ export function CountPage({ code }: { code: string }) {
 
       <ThingPicker
         camera
+        shortcut={openCamera}
         label="Code or name of what is here"
         check={problemOf}
         prefer={(thing) => thing.parent === place.id && !seen.has(thing.id)}
@@ -301,6 +303,9 @@ export function CountPage({ code }: { code: string }) {
       <div class="buttons sticky">
         <button type="button" class="primary wide" disabled={busy} onClick={() => setReviewing(true)}>
           Compare ({progress.seen.length} ticked)
+        </button>
+        <button type="button" class="count-camera" aria-label="Open camera" title="Open camera" onClick={() => openCamera.current?.()}>
+          <Icon name="scan" />
         </button>
       </div>
     </main>

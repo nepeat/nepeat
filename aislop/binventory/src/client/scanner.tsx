@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import type { RefObject } from 'preact';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from './icons.js';
 import { useCameraSwitch } from './scanning/camera-switch.js';
 import { Camera } from './scanning/camera.js';
@@ -13,8 +14,11 @@ import { reveal } from './wide/kept-place.js';
 /** Where an open camera can push the code field off the screen: short windows, and those wider than a usual phone. */
 const TIGHT = matchMedia('(width < 69rem) and (max-height: 39rem), (28rem <= width < 69rem)');
 
+export type CameraShortcut = RefObject<(() => void) | null>;
+
 interface ScanPanelProps {
   label: string;
+  shortcut?: CameraShortcut | undefined;
   printer?: boolean;
   /** What the button next to the field says. */
   button?: string;
@@ -31,7 +35,7 @@ interface ScanPanelProps {
  * typing. The scanner works whenever the panel is active. The camera and
  * the barcode reader load only after a tap.
  */
-export function ScanPanel({ label, button, paused = false, closeCameraAfter, onCode, printer = false }: ScanPanelProps) {
+export function ScanPanel({ label, button, shortcut, paused = false, closeCameraAfter, onCode, printer = false }: ScanPanelProps) {
   const [report, forget] = useDelivery(onCode);
   const [isCameraOn, setCameraOn] = useCameraSwitch(paused, !printer);
   const panel = useRef<HTMLDivElement>(null);
@@ -51,8 +55,17 @@ export function ScanPanel({ label, button, paused = false, closeCameraAfter, onC
     forget();
   }, [closeCameraAfter]);
 
+  const showCamera = () => {
+    if (shortcut) panel.current?.querySelector<HTMLButtonElement>('.camera-close')?.focus({ preventScroll: true });
+    if (shortcut || TIGHT.matches) reveal(panel.current!);
+  };
+  useImperativeHandle(shortcut, () => () => {
+    if (paused) return;
+    if (isCameraOn) showCamera();
+    else setCameraOn(true);
+  }, [paused, isCameraOn]);
   useEffect(() => {
-    if (isCameraOn && TIGHT.matches) reveal(panel.current!);
+    if (isCameraOn) showCamera();
   }, [isCameraOn]);
 
   return (
@@ -65,7 +78,7 @@ export function ScanPanel({ label, button, paused = false, closeCameraAfter, onC
         ) : (
           <Camera report={report} onClose={() => setCameraOn(false)} />
         )
-      ) : (
+      ) : !shortcut && (
         <button type="button" class="camera-open" disabled={paused} onClick={() => setCameraOn(true)}>
           <Icon name="scan" />
           Open camera

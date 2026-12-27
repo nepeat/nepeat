@@ -8,7 +8,7 @@ import { api } from './api.js';
 import { numbersForSearch } from './format.js';
 import { useAction, useLive } from './hooks.js';
 import { Icon } from './icons.js';
-import { ScanPanel } from './scanner.js';
+import { ScanPanel, type CameraShortcut } from './scanner.js';
 import { cleanCode } from './scanning/codes.js';
 import { CodeEntry, Names, Notice, PickerEntry, Problem, Section, ThingList, ThingRow } from './ui.js';
 
@@ -116,6 +116,7 @@ interface PickerProps {
   label: string;
   canTake?: boolean;
   camera?: boolean;
+  shortcut?: CameraShortcut;
   places?: boolean;
   lastStow?: string | null;
   /** Turns the camera off for as long as something else is in front. */
@@ -136,6 +137,7 @@ export function ThingPicker({
   label,
   canTake = false,
   camera = false,
+  shortcut,
   places = false,
   lastStow,
   paused = false,
@@ -272,7 +274,7 @@ export function ThingPicker({
     <div class="picker" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       <PickerEntry.Provider value={{ field, text, onText: change, onEnter: (typed) => lookUp(cleanCode(typed), false) }}>
         {camera ? (
-          <ScanPanel label={label} paused={paused} closeCameraAfter={closeCameraAfter} onCode={scan} />
+          <ScanPanel label={label} shortcut={shortcut} paused={paused} closeCameraAfter={closeCameraAfter} onCode={scan} />
         ) : (
           <CodeEntry label={label} onCode={scan} />
         )}
