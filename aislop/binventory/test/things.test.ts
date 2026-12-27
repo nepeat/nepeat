@@ -416,8 +416,8 @@ describe('storage', () => {
 describe('vehicles', () => {
   it('offers only bins and items inside a portable location', async () => {
     const car = await app.add({ type: 'location', portable: true, name: 'Car' });
-    expect(offeredTypes(car)).toEqual(['bin', 'asset', 'consumable']);
-    expect(offeredTypes(basement)).toEqual(['location', 'shelf', 'bin', 'asset', 'consumable']);
+    expect(offeredTypes(car)).toEqual(['bin', 'asset', 'one-off', 'consumable']);
+    expect(offeredTypes(basement)).toEqual(['location', 'shelf', 'bin', 'asset', 'one-off', 'consumable']);
   });
 
   it('keeps the car in the fake data flat', async () => {

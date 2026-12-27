@@ -20,12 +20,13 @@ interface NameFieldProps {
   value: string;
   /** What it will be called without a name. */
   unnamed: string;
+  required?: boolean;
   /** Gets a name in the same way whether it was typed or rolled. */
   onChange: (name: string) => void;
 }
 
 /** The field for a name, with a die that rolls a random one. */
-export function NameField({ value, unnamed, onChange }: NameFieldProps) {
+export function NameField({ value, unnamed, required, onChange }: NameFieldProps) {
   const [{ rolls, side }, setDie] = useState({ rolls: 0, side: 5 });
   const [rolled, setRolled] = useState('');
 
@@ -43,6 +44,7 @@ export function NameField({ value, unnamed, onChange }: NameFieldProps) {
         <input
           type="text"
           name="name"
+          required={required}
           autocomplete="off"
           enterkeyhint="done"
           placeholder={unnamed}

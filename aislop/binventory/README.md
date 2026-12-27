@@ -31,6 +31,23 @@ so that things with the same name can be told apart. A search also shows the oth
 number it found, such as a MAC address. On a wide screen, only the columns with
 numbers in them appear. On a narrow one, the numbers wrap instead of being cut off.
 
+## One-offs
+
+For a manual, a paper or a book, choose **One-off** under **What is it?** Give it a
+name and a kind in one or two words. **Photo, description and more** holds the
+optional details. Add keeps the place and kind and puts the cursor in the empty
+name field. For the next one, type its title and press Enter. Print a label
+from its page only if it needs one.
+
+A one-off is an asset, not a new type. Find it by kind (`manual`) or by kind
+and title (`manual ti-99`). **Edit** switches an asset without a type to a
+one-off and back without changing its ID, numbers or files.
+
+`POST /api/things` and `PATCH /api/things/:thing` take `oneOffKind` (a string;
+send `null` to switch back). `GET /api/kinds` suggests Manual, Paper and the
+kinds in use. Capitalization, extra spaces and simple plurals reuse the same
+spelling. A kind is not a separate record.
+
 ## Factory login
 
 On **Add** or **Edit** for an asset, **Factory login** is next to **Asset tag**. Fill in

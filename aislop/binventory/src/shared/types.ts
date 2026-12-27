@@ -88,6 +88,7 @@ export interface Thing extends PathNode {
   /** Only a shelf has one. */
   look: Look | null;
   product: Product | null;
+  oneOffKind?: string;
   serialNumber: string;
   /** Someone said that the serial number cannot be found out. Without that, an empty one was never filled in. */
   serialUnknown: boolean;

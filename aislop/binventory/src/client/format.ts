@@ -88,7 +88,8 @@ export function numbersForSearch(query: string) {
 
 const TYPE_NAMES = { location: 'Location', bin: 'Bin', asset: 'Asset', consumable: 'Consumable' } as const;
 
-export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier'>): string {
+export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind'>): string {
+  if (thing.oneOffKind) return thing.oneOffKind;
   if (isTier(thing)) return 'Level of a shelf';
   const name = isShelf(thing) ? 'Shelf' : TYPE_NAMES[thing.type];
   return isPlaceType(thing.type) ? `${name}, ${thing.portable ? 'portable' : 'stationary'}` : name;

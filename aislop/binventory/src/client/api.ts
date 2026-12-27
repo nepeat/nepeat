@@ -153,6 +153,7 @@ export const api = {
   writeScript: (label: ConfirmedInput) => send<{ proposal: ScriptProposal | null }>('POST', '/api/scripts/write', label),
   tryScript: (input: TrialInput) => send<Trial>('POST', '/api/scripts/try', input),
   products: () => get<CountedProduct[]>('/api/products'),
+  kinds: () => get<string[]>('/api/kinds'),
   product: (id: number) => get<ProductDetail>(`/api/products/${id}`),
   vendors: () => get<string[]>('/api/vendors'),
   addProduct: (input: ProductInput, requestId: string) => send<CountedProduct>('POST', '/api/products', input, requestId),
