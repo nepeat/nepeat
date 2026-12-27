@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { NotFound, SAVED } from './api.js';
+import { forAccount } from './account-storage.js';
 import { RETURNED } from './returns.js';
 import { currentVisit } from './router.js';
 import { holdPlaces } from './wide/kept-place.js';
@@ -130,7 +131,7 @@ export const fillIn = <T>(initial: T, kept: T): T =>
  * was kept, which may be from an older version of the app.
  */
 export function useDraft<T>(name: string, initial: T, read = (kept: T) => fillIn(initial, kept)) {
-  const key = `draft:${location.pathname}${location.search}:${name}`;
+  const key = forAccount(`draft:${location.pathname}${location.search}:${name}`);
   const [value, setValue] = useState<T>(() => {
     const kept = sessionStorage.getItem(key);
     sessionStorage.removeItem(key);
@@ -147,7 +148,8 @@ export function useDraft<T>(name: string, initial: T, read = (kept: T) => fillIn
   return [value, setValue] as const;
 }
 
-export function useSaved<T>(key: string, initial: T) {
+export function useSaved<T>(name: string, initial: T) {
+  const key = forAccount(name);
   const [value, setValue] = useState<T>(() => {
     try {
       return { ...initial, ...(JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<T>) };

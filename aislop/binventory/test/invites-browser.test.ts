@@ -1,0 +1,171 @@
+import type { AddressInfo } from 'node:net';
+import { serve, type ServerType } from '@hono/node-server';
+import type { BrowserContext, Page } from 'playwright-core';
+import { afterEach, beforeEach, expect, inject, it } from 'vitest';
+import { createTestIdp } from '../dev/idp.js';
+import { createSocketServer } from '../src/server/sockets.js';
+import type { Household, NewInvite } from '../src/shared/types.js';
+import { openChromium } from './browser-app.js';
+import { STRANGER } from './browser.js';
+import { EMAIL, MAIN, startApp, type TestApp } from './helpers.js';
+
+let running: TestApp;
+let server: ServerType;
+let address: string;
+let app: ReturnType<TestApp['open']>;
+let idp: Awaited<ReturnType<typeof createTestIdp>>;
+const contexts: BrowserContext[] = [];
+const sent: string[] = [];
+
+beforeEach(async () => {
+  running = await startApp();
+  server = await new Promise<ServerType>((resolve) => {
+    const started = serve({
+      hostname: '127.0.0.1', port: 0, websocket: { server: createSocketServer() },
+      fetch: (request, env) => new URL(request.url).pathname.startsWith('/idp/')
+        ? idp.app.fetch(request) : app.fetch(request, env),
+    }, () => resolve(started));
+  });
+  address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const provider = { ...MAIN, name: 'Google', issuer: address.replace('127.0.0.1', 'localhost') + '/idp' };
+  idp = await createTestIdp({
+    ...provider, redirectUri: address + provider.callback,
+    accounts: [EMAIL, STRANGER].map((email) => ({ email, verified: true })),
+  });
+  app = running.open({
+    site: inject('site'), splash: inject('splash'), signIn: { publicUrl: address, providers: [provider] },
+    signInFetch: async (url, options) => idp.app.request(url, options as RequestInit),
+  });
+});
+
+afterEach(async () => {
+  await Promise.all(contexts.splice(0).map((context) => context.close()));
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await running.close();
+  sent.length = 0;
+});
+
+async function open(javaScriptEnabled = true) {
+  const context = await (await openChromium()).newContext({
+    baseURL: address, viewport: { width: 382, height: 580 }, javaScriptEnabled, reducedMotion: 'reduce',
+  });
+  contexts.push(context);
+  context.on('request', (request) => sent.push(request.url(), request.headers()['referer'] ?? ''));
+  return context.newPage();
+}
+
+const login = async (page: Page, email: string) => {
+  await page.getByRole('button', { name: 'Login with Google' }).click();
+  await page.getByText(email, { exact: true }).click();
+  await page.waitForURL(address + '/');
+};
+const issue = async () => (await (await running.send('POST', '/api/household/invites')).json()) as NewInvite;
+const members = () => running.get<Household>('/api/household');
+
+it('shares from Account, joins through the test provider, then closes an open page on removal', async () => {
+  const owner = await open();
+  await owner.addInitScript(`navigator.share = async ({url}) => window.shared = url`);
+  await owner.goto('/');
+  await login(owner, EMAIL);
+  await owner.goto('/account');
+  await owner.getByRole('button', { name: 'Create invite' }).click();
+  await owner.getByText('Share link').click();
+  const link = await owner.evaluate<string>('window.shared');
+  const code = link.split('#')[1]!;
+  expect(await owner.locator('.invite-card strong').textContent()).toBe(code.toUpperCase().match(/.../g)!.join(' '));
+  await owner.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  for (const [button, expected] of [['Copy link', link], ['Copy code', code.toUpperCase()]] as const) {
+    await owner.getByText(button, { exact: true }).click();
+    await expect.poll(() => owner.evaluate('navigator.clipboard.readText()')).toBe(expected);
+  }
+  const guest = await open();
+  await guest.goto(link);
+  await guest.getByText(/demo invited you/).waitFor();
+  expect((await members()).invites).toHaveLength(1);
+  await login(guest, STRANGER);
+  await guest.goto('/account');
+  await guest.getByRole('heading', { name: 'stranger' }).waitFor();
+  expect(await guest.getByText('Household').count()).toBe(0);
+  expect(sent.join(' ').toLowerCase()).not.toContain(code);
+  const member = (await members()).people.find((person) => !person.admin)!;
+  expect((await running.send('DELETE', `/api/household/people/${member.id}`)).status).toBe(204);
+  await guest.getByRole('button', { name: 'Login with Google' }).waitFor();
+});
+
+it('accepts a pasted link after a quick refusal and keeps the code out of the address', async () => {
+  const { code } = await issue();
+  const page = await open();
+  await page.goto('/');
+  await page.getByText('Have an invite code?').click();
+  const input = page.getByLabel('Invite code', { exact: true });
+  await input.fill('p!Le áse-123456');
+  expect(await input.inputValue()).toBe('pLese1234');
+  await input.press('Enter');
+  await page.getByRole('alert').waitFor();
+  await expect.poll(() => page.evaluate('document.activeElement.id')).toBe('code');
+  expect(sent.some((url) => url.includes('/idp/'))).toBe(false);
+  await input.fill(`${address}/auth/invite#${code}`);
+  expect(await input.inputValue()).toBe(code);
+  await input.press('Enter');
+  await page.getByText(/demo invited you/).waitFor();
+  expect(page.url()).toBe(address + '/auth/invite');
+});
+
+it('works with the keyboard without JavaScript', async () => {
+  const { code } = await issue();
+  const page = await open(false);
+  await page.goto('/');
+  await page.getByText('Have an invite code?').press('Enter');
+  const input = page.getByLabel('Invite code', { exact: true });
+  await input.fill(`${address}/auth/invite#${code}`);
+  await input.press('Enter');
+  await page.getByText(/demo invited you/).waitFor();
+  await login(page, STRANGER);
+  expect((await members()).people).toHaveLength(2);
+});
+
+it('keeps an unfinished receipt and count on the first account across a switch in the same browser', async () => {
+  const bin = await running.add({ type: 'bin', name: 'Lilac tote' });
+  const response = await running.send('POST', '/api/orders', {
+    seller: 'Example surplus', orderNumber: 'PO-108', purchaseDate: null, paymentDate: null, billingAddress: null,
+    shippingAddress: null, currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [],
+    lines: [{ description: 'Network cards', quantity: 4, unitMinor: null, lineMinor: null, productId: null }],
+  });
+  const { id } = await response.json() as { id: number };
+  const page = await open();
+  const receive = async () => {
+    await page.goto(`/orders/${id}`);
+    await page.getByRole('button', { name: 'Receive', exact: true }).click();
+  };
+  const signOut = async () => {
+    await page.goto('/account');
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Login with Google' }).waitFor();
+  };
+  await page.goto('/');
+  await login(page, EMAIL);
+  await receive();
+  const pick = page.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Lilac tote/ });
+  await pick.click();
+  await page.getByRole('button', { name: 'Change bin' }).waitFor();
+  await page.evaluate(`localStorage.setItem('count:${bin.code}', '{"seen":["test"]}')`);
+  await signOut();
+  const { code } = await issue();
+  await page.goto(`/auth/invite#${code}`);
+  await page.getByText(/demo invited you/).waitFor();
+  await login(page, STRANGER);
+  await receive();
+  await pick.waitFor();
+  expect(await page.getByRole('button', { name: 'Change bin' }).count()).toBe(0);
+  expect(await page.evaluate('document.documentElement.dataset.user')).toBe(String((await members()).people[1]!.id));
+  const wrongAccount = await page.request.post(`${address}/api/things`, {
+    headers: { 'x-requested-with': 'XMLHttpRequest', 'x-binventory-user': String((await members()).people[0]!.id) },
+    data: { name: 'Stale tab', type: 'bin' },
+  });
+  expect(wrongAccount.status()).toBe(401);
+  await signOut();
+  await login(page, EMAIL);
+  await receive();
+  await page.getByRole('button', { name: 'Change bin' }).waitFor();
+  expect(await page.evaluate(`localStorage.getItem('count:${bin.code}')`)).toBe('{"seen":["test"]}');
+});

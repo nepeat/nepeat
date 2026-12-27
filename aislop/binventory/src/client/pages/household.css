@@ -1,0 +1,46 @@
+.open-invite > div {
+  flex: 1;
+}
+
+.invite-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+}
+
+.invite-card {
+  margin-top: .65rem;
+  padding: .8rem;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.invite-card strong {
+  font-size: clamp(1.2rem, 5.2vw, 1.7rem);
+  letter-spacing: .06em;
+}
+
+.invite-card :is(strong, span) {
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.invite-card span {
+  font: .9rem/1.35 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.invite-card button {
+  flex: none;
+  padding-inline: .7rem;
+}
+
+.invite-card .invite-line + .invite-line,
+.invite-card small {
+  margin-top: .65rem;
+}
+
+.attempts {
+  text-align: right;
+}

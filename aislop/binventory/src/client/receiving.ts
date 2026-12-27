@@ -8,6 +8,7 @@ import type { LabelLength } from '../shared/printing.js';
 import type { BinColor, Reference, Thing } from '../shared/types.js';
 import { plainNumber, unitKey } from '../shared/units.js';
 import { api, Refused } from './api.js';
+import { forAccount } from './account-storage.js';
 import { readFlowPhoto, type FlowUnit } from './flow-photos.js';
 import { messageOf } from './hooks.js';
 import { linesOf } from './lines.js';
@@ -231,7 +232,7 @@ async function perform(job: Job, order: Order): Promise<Edit> {
 
 function openStore(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open('binventory-receiving', 1);
+    const open = indexedDB.open(forAccount('binventory-receiving'), 1);
     open.onupgradeneeded = () => open.result.createObjectStore('orders');
     open.onsuccess = () => resolve(open.result);
     open.onerror = () => reject(open.error);

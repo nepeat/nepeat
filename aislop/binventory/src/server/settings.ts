@@ -13,6 +13,7 @@ export interface Provider {
 
 export interface SignInSettings {
   publicUrl: string;
+  trustTraefik?: boolean;
   providers: readonly Provider[];
 }
 
@@ -75,7 +76,9 @@ export function readSignInSettings(env: Environment): { settings: SignInSettings
   if (new Set(providers.map((provider) => provider.key)).size < providers.length) {
     problems.push('Two sign-in services have the same issuer');
   }
-  return problems.length > 0 ? { problems } : { settings: { publicUrl, providers } };
+  return problems.length > 0 ? { problems } : {
+    settings: { publicUrl, providers, ...(env['TRUST_TRAEFIK'] === '1' && { trustTraefik: true }) },
+  };
 }
 
 export function readFirstUser(env: Environment): FirstUser | null {

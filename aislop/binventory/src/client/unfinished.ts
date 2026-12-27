@@ -1,10 +1,11 @@
 import { createContext } from 'preact';
+import { forAccount } from './account-storage.js';
 import { useContext, useState } from 'preact/hooks';
 import { fillIn, RELOADING, useDraft } from './hooks.js';
 
 type Values = Map<string, unknown>;
 
-const KEY = 'unfinished';
+const KEY = forAccount('unfinished');
 /** What a reload can keep. A photo cannot be written down. */
 const TYPED = ['thing', 'portable', 'where', 'addRequest', 'labels', 'attributes'] as const;
 

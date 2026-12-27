@@ -41,6 +41,7 @@ import { currentAddress } from './current-address.js';
 import { factoryLogin, loginRevision } from './factory-login.js';
 import { addFile, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
+import { householdRoutes, isAdmin } from './invites.js';
 import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
 import { changeLot, dateCounts, discard, restore } from './lots.js';
@@ -100,7 +101,7 @@ const CONTENT_SECURITY_POLICY = [
 const securityHeaders = createMiddleware(async (c, next) => {
   await next();
   c.header('x-content-type-options', 'nosniff');
-  c.header('referrer-policy', 'same-origin');
+  c.header('referrer-policy', c.req.path === '/auth/invite' ? 'no-referrer' : 'same-origin');
   c.header('permissions-policy', 'camera=(self), usb=(self), microphone=(), geolocation=()');
   c.header('content-security-policy', CONTENT_SECURITY_POLICY);
   if (!c.res.headers.has('cache-control')) c.header('cache-control', 'no-store');
@@ -170,7 +171,16 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   const { providers, publicUrl } = signIn;
   const { host } = new URL(publicUrl);
-  app.use(requireOwnRequests);
+  app.use((c, next) => {
+    if (c.req.method === 'POST' && c.req.path === '/auth/invite') {
+      const origin = c.req.header('origin');
+      const source = c.req.header('sec-fetch-site');
+      const local = origin === publicUrl || ((!origin || origin === 'null') && source === 'same-origin') || (!source && !origin);
+      if (!local) throw fail(403, 'Open the invite in this browser.');
+      return next();
+    }
+    return requireOwnRequests(c, next);
+  });
   const splash = openSplash(options.splash, providers);
   app.route('/splash', splash.files);
   for (const file of ['icon.svg', 'apple-touch-icon.png', 'manifest.webmanifest']) {
@@ -184,6 +194,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.use(async (c, next) => {
     const session = await readSession(c, db, providers);
     if (session) {
+      const account = c.req.header('x-binventory-user') ?? (c.req.header(PAGE_HEADER) ? '1' : undefined);
+      if (account !== undefined && account !== String(session.userId)) throw fail(401, 'The account has changed.');
       c.set('session', session);
       return next();
     }
@@ -214,11 +226,13 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
 
   app.get('/api/session', (c) => c.json<Session>({ name: c.get('session').userName, publicUrl }));
+  app.route('/api/household', householdRoutes(db, publicUrl));
   app.get('/api/account', async (c) => {
     const { userId, loginId } = c.get('session');
     return c.json<OwnAccount>({
       ...(await describeAccount(db, userId, providers)),
       currentLogin: loginId,
+      admin: await isAdmin(db, userId),
     });
   });
   app.delete('/api/logins/:id', async (c) => {
@@ -423,6 +437,13 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       return kept;
     },
   );
+  app.get('*', async (c, next) => {
+    await next();
+    if (!c.res.headers.get('content-type')?.startsWith('text/html')) return;
+    const page = (await c.res.text()).replace('<html ', `<html data-user="${c.get('session').userId}" `);
+    c.res = new Response(page, { headers: { 'content-type': 'text/html; charset=UTF-8' } });
+    c.res.headers.delete('content-length');
+  });
   app.get('*', serveStatic({ root: site }));
   app.get('*', async (c, next) => {
     if (!isPage(c)) throw fail(404, 'Not found');

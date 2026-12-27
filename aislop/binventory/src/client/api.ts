@@ -16,6 +16,7 @@ import type {
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { today, type LotChange } from '../shared/lots.js';
+import { accountId } from './account-storage.js';
 import type { Attribute, AttributeType } from '../shared/attributes.js';
 import type { FlowInput, FlowResult } from '../shared/flow.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
@@ -28,6 +29,9 @@ import type {
   CountResult,
   FileKind,
   HistoryEvent,
+  Household,
+  InvalidCodes,
+  NewInvite,
   List,
   Overview,
   RackView,
@@ -72,6 +76,7 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
       keepalive,
       headers: {
         'x-requested-with': 'XMLHttpRequest',
+        ...(accountId && { 'x-binventory-user': accountId }),
         [PAGE_HEADER]: PAGE,
         [ATTRIBUTE_HISTORY_HEADER]: '1',
         [LOT_HISTORY_HEADER]: '1',
@@ -109,6 +114,11 @@ export const api = {
   session: () => get<Session>('/api/session'),
   signOut: () => call<void>('POST', '/auth/sign-out'),
   account: () => get<OwnAccount>('/api/account'),
+  household: () => get<Household>('/api/household'),
+  invite: () => call<NewInvite>('POST', '/api/household/invites'),
+  cancelInvite: (id: number) => remove(`/api/household/invites/${id}`),
+  removePerson: (id: number) => remove(`/api/household/people/${id}`),
+  invalidCodes: (before: string) => get<InvalidCodes>(`/api/household/invalid-codes${before ? `?before=${encodeURIComponent(before)}` : ''}`),
   addLogin: (provider: string) => send<{ location: string }>('POST', '/auth/add-login', { provider }),
   removeLogin: (id: number) => call<void>('DELETE', `/api/logins/${id}`),
   overview: () => get<Overview>('/api/overview'),
