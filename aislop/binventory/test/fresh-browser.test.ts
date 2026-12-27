@@ -235,9 +235,10 @@ describe('adding on the page of a place', () => {
   it.each(SIZES)('adds one thing after another and lists them, on %s', async (_, size) => {
     await open(`/${shelf.code}`, size);
     await add().click();
-    await expect.poll(() => kinds().count()).toBe(6);
+    await expect.poll(() => kinds().count()).toBe(5);
     expect(await dialog().getByRole('radio', { name: 'Asset' }).isChecked()).toBe(true);
-    await dialog().getByText('Stationary bin').click();
+    await dialog().getByText('Bin', { exact: true }).click();
+    await dialog().getByText('Stationary', { exact: true }).click();
     await nameOf().fill('Top board');
     await save();
     await dialog().waitFor({ state: 'detached' });
@@ -247,7 +248,7 @@ describe('adding on the page of a place', () => {
     expect(await page.evaluate('document.activeElement.textContent')).toBe('New item');
     await page.keyboard.press('Enter');
     await dialog().waitFor();
-    expect(await dialog().getByRole('radio', { name: 'Stationary bin' }).isChecked()).toBe(true);
+    for (const chosen of ['Bin', 'Stationary']) expect(await dialog().getByRole('radio', { name: chosen, exact: true }).isChecked()).toBe(true);
     await nameOf().fill('Bottom board');
     await save();
     await page.getByRole('status').getByText('Bottom board').waitFor();

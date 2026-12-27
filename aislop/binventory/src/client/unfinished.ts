@@ -41,9 +41,9 @@ export function useKept<T>(name: string, initial: T) {
 }
 
 /** Like useKept, and like useDraft in every form. */
-export function useKeptDraft<T>(name: (typeof TYPED)[number], initial: T) {
+export function useKeptDraft<T>(name: (typeof TYPED)[number], initial: T, read = (kept: T) => fillIn(initial, kept)) {
   const values = useContext(Kept);
-  const [value, setValue] = useDraft<T>(name, values?.has(name) ? fillIn(initial, values.get(name) as T) : initial);
+  const [value, setValue] = useDraft<T>(name, values?.has(name) ? read(values.get(name) as T) : initial, read);
   values?.set(name, value);
   return [value, setValue] as const;
 }

@@ -73,23 +73,31 @@ export function movePlaces(places: Thing[], moves: ReadonlyMap<string, string | 
 export const OFFERS = {
   location: { type: 'location', portable: false },
   shelf: { type: 'bin', portable: false },
-  'stationary bin': { type: 'bin', portable: false },
-  'portable bin': { type: 'bin', portable: true },
+  bin: { type: 'bin', portable: true },
   asset: { type: 'asset', portable: true },
   consumable: { type: 'consumable', portable: true },
 } as const;
 export type Offer = keyof typeof OFFERS;
 
-/** What the form for adding calls this kind of thing. */
-export const offerOf = (thing: Pick<Thing, 'type' | 'portable' | 'tier'>) =>
+/** What the form for adding can open with. It once had two kinds of bin, and addresses and kept drafts still name them. */
+const OPENINGS: ReadonlyMap<string, { offer: Offer; portable: boolean }> = new Map([
+  ...(Object.keys(OFFERS) as Offer[]).map((offer) => [offer, { offer, portable: OFFERS[offer].portable }] as const),
+  ['stationary bin', { offer: 'bin', portable: false }] as const,
+  ['portable bin', { offer: 'bin', portable: true }] as const,
+]);
+
+export const readOpening = (name: string | null) => OPENINGS.get(name ?? '');
+
+/** The name of what the form opens with, to add another thing like this one. */
+export const openingOf = (thing: Pick<Thing, 'type' | 'portable' | 'tier'>) =>
   isShelf(thing)
     ? 'shelf'
-    : (Object.keys(OFFERS) as Offer[]).find(
-        (offer) => offer !== 'shelf' && OFFERS[offer].type === thing.type && OFFERS[offer].portable === thing.portable,
-      );
+    : [...OPENINGS].find(
+        ([name, { offer, portable }]) => name !== 'shelf' && OFFERS[offer].type === thing.type && portable === thing.portable,
+      )?.[0];
 
 export function offeredTypes(parent: Pick<PathNode, 'type' | 'portable'> | null): Offer[] {
   if (parent === null || (parent.type === 'location' && !parent.portable)) return Object.keys(OFFERS) as Offer[];
-  if (parent.type === 'bin') return ['shelf', 'stationary bin', 'portable bin', 'asset', 'consumable'];
-  return ['portable bin', 'asset', 'consumable'];
+  if (parent.type === 'bin') return ['shelf', 'bin', 'asset', 'consumable'];
+  return ['bin', 'asset', 'consumable'];
 }

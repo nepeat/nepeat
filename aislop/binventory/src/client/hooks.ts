@@ -125,14 +125,17 @@ export function reloadPage() {
 export const fillIn = <T>(initial: T, kept: T): T =>
   kept && typeof kept === 'object' && !Array.isArray(kept) ? { ...initial, ...kept } : kept;
 
-/** Like useState for something that is typed or chosen, and keeps it when the app asks for a reload. */
-export function useDraft<T>(name: string, initial: T) {
+/**
+ * Like useState for something that is typed or chosen, and keeps it when the app asks for a reload. `read` takes what
+ * was kept, which may be from an older version of the app.
+ */
+export function useDraft<T>(name: string, initial: T, read = (kept: T) => fillIn(initial, kept)) {
   const key = `draft:${location.pathname}${location.search}:${name}`;
   const [value, setValue] = useState<T>(() => {
     const kept = sessionStorage.getItem(key);
     sessionStorage.removeItem(key);
     if (kept === null) return initial;
-    return fillIn(initial, (JSON.parse(kept) as { value: T }).value);
+    return read((JSON.parse(kept) as { value: T }).value);
   });
   const latest = useRef(value);
   latest.current = value;

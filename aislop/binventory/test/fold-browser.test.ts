@@ -273,6 +273,55 @@ describe('adding something from the tabs', () => {
     expect(await isContinued()).toBe(0);
   });
 
+  /** Every question of the form that has buttons to choose from, with what is chosen. */
+  const choices = () =>
+    page.locator('.form .choice').evaluateAll((all) =>
+      all.map((each) => [each.querySelector('legend')!.textContent, each.querySelector('label:has(:checked)')?.textContent]),
+    );
+
+  it('asks once whether something moves, right after what it is, and keeps the answer when that changes', async () => {
+    await open('/new');
+    const kind = (name: string) => page.getByRole('group', { name: 'What is it?' }).getByText(name, { exact: true }).click();
+    const steps = [
+      ['Bin', ['Does it move?', 'Portable']],
+      ['Location', ['Does it move?', 'Stationary']],
+      ['Shelf', ['Is it on wheels?', 'No']],
+    ] as const;
+    for (const [name, second] of steps) {
+      await kind(name);
+      expect((await choices()).slice(0, 2)).toEqual([['What is it?', name], second]);
+    }
+    await kind('Bin');
+    await page.getByText('Stationary', { exact: true }).click();
+    for (const other of ['Asset', 'Location', 'Bin']) await kind(other);
+    expect(await choices()).toEqual([['What is it?', 'Bin'], ['Does it move?', 'Stationary']]);
+    await page.getByText('Portable', { exact: true }).click();
+    for (const other of ['Shelf', 'Location']) await kind(other);
+    expect(await choices()).toEqual([['What is it?', 'Location'], ['Does it move?', 'Portable']]);
+    await field('Name').fill('Van');
+    await button('Add').click();
+    await page.waitForURL(/\/loc-/);
+    expect(await app.running.newest()).toMatchObject({ name: 'Van', type: 'location', portable: true });
+  });
+
+  it('opens addresses and drafts from when a stationary and a portable bin were two kinds', async () => {
+    for (const [address, chosen] of [['stationary+bin', 'Stationary'], ['portable+bin', 'Portable'], ['bin', 'Portable']]) {
+      await open(`/new?as=${address}`);
+      await field('Name').waitFor();
+      expect([address, await choices()]).toEqual([address, [['What is it?', 'Bin'], ['Does it move?', chosen]]]);
+      await page.close();
+    }
+    await open('/places');
+    const values = [['thing', { offer: 'stationary bin', name: 'Half finished' }], ['portable', false]];
+    await page.evaluate(`sessionStorage.setItem('unfinished', ${JSON.stringify(JSON.stringify({ search: '', values }))})`);
+    await page.goto('/new');
+    await field('Name').waitFor();
+    expect([await field('Name').inputValue(), await choices()]).toEqual(['Half finished', [['What is it?', 'Bin'], ['Does it move?', 'Stationary']]]);
+    await button('Add').click();
+    await page.waitForURL(/\/bin-/);
+    expect(await app.running.newest()).toMatchObject({ name: 'Half finished', type: 'bin', portable: false });
+  });
+
   it('keeps nothing when nothing was filled in', async () => {
     await open('/new');
     await field('Name').waitFor();

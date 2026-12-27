@@ -4,7 +4,7 @@ import { holderProblem } from '../../shared/move.js';
 import { fullName, nameOfPlace, tagged } from '../../shared/names.js';
 import type { ThingOrder } from '../../shared/orders.js';
 import { otherNumbers, withoutVendor } from '../../shared/products.js';
-import { offerOf } from '../../shared/tree.js';
+import { openingOf } from '../../shared/tree.js';
 import type { FileInfo, FileKind, Level, Product, State, Thing } from '../../shared/types.js';
 import { isGone, isShelf, isTier, LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -162,7 +162,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       </Section>
       {isPrinting && <PrintDialog thing={thing} onClose={() => setPrinting(false)} />}
       {isAdding && (
-        <AddDialog into={thing} offer={(added[0] && offerOf(added[0])) ?? 'asset'} onAdded={setAdded} onClose={() => setAdding(false)} />
+        <AddDialog into={thing} offer={(added[0] && openingOf(added[0])) ?? 'asset'} onAdded={setAdded} onClose={() => setAdding(false)} />
       )}
     </main>
   );
