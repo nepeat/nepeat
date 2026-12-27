@@ -1,7 +1,7 @@
 import { completeCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
 import type { Thing } from '../shared/types.js';
-import { UNKNOWN_NUMBER, unitKey } from '../shared/units.js';
+import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
 import type { Queries } from './storage.js';
 import { findThings, named, SHORT_ID } from './things.js';
 
@@ -20,8 +20,10 @@ const HAYSTACK = `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || t.de
 const TAGGED = `lower(t.name) || '#' || ${SHORT_ID}`;
 const PLAIN_SERIAL = "replace(replace(replace(lower(t.serial_number), '-', ''), ':', ''), ' ', '')";
 /** A serial number or another number of this one unit. Part numbers are shared, so they do not count. */
-const isUnit = (key: string) =>
+const hasNumber = (key: string) =>
   `(${key} <> '' AND (${PLAIN_SERIAL} = ${key} OR EXISTS (SELECT 1 FROM identifiers i WHERE i.thing_id = t.id AND i.plain = ${key})))`;
+/** Takes both of the `unitKeys` of what is looked for. */
+const isUnit = (key: string, serviceTag: string) => `(${hasNumber(key)} OR ${hasNumber(serviceTag)})`;
 
 /**
  * What a barcode stands for. One without our address or a prefix is one of our IDs only if something here has that ID.
@@ -34,11 +36,11 @@ export async function scan(db: Queries, raw: string, host?: string): Promise<Thi
     return findThings(db, where, [value]);
   }
   if (!parsed.text) return [];
-  const [isNamed, name] = named(readId(parsed.text) ?? '', '?3');
+  const [isNamed, name] = named(readId(parsed.text) ?? '', '?4');
   return findThings(
     db,
-    `(?1 IN (lower(t.asset_tag), lower(t.barcode)) OR ${isUnit('?2')} OR ${isNamed})`,
-    [parsed.text.toLowerCase(), unitKey(parsed.text), name],
+    `(?1 IN (lower(t.asset_tag), lower(t.barcode)) OR ${isUnit('?2', '?3')} OR ${isNamed})`,
+    [parsed.text.toLowerCase(), ...unitKeys(parsed.text), name],
     `${GONE}, t.last_seen_at DESC, t.id LIMIT 20`,
   );
 }
@@ -57,13 +59,13 @@ export async function search(db: Queries, query: string, { scanned, host }: Circ
   if (!phrase) return [];
   const words = phrase.split(' ').slice(0, 10);
   const part = parsePartialCode(phrase, { scanned });
-  const [isNamed, name] = named(completeCode(query, host) ?? readId(phrase) ?? '', `?${words.length + 6}`);
+  const [isNamed, name] = named(completeCode(query, host) ?? readId(phrase) ?? '', `?${words.length + 7}`);
 
   const whole = `?${words.length + 1}`;
   const prefix = `?${words.length + 2}`;
   const digits = `?${words.length + 3}`;
-  const unit = isUnit(`?${words.length + 4}`);
-  const id = `?${words.length + 5}`;
+  const unit = isUnit(`?${words.length + 4}`, `?${words.length + 5}`);
+  const id = `?${words.length + 6}`;
   const sameNumber = `ltrim(${NUMBER}, '0') = ltrim(${digits}, '0')`;
   const isPartOfNumber = `(${digits} <> '' AND t.old_code IS NOT NULL AND substr(t.old_code, 1, length(${prefix})) = ${prefix}
     AND (${sameNumber} OR strpos(${NUMBER}, ${digits}) > 0))`;
@@ -87,7 +89,7 @@ export async function search(db: Queries, query: string, { scanned, host }: Circ
   return findThings(
     db,
     `(${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${hasWords})`,
-    [...words, phrase, part?.prefix ?? '', part?.digits ?? '', unitKey(typed), part?.id ?? '', name],
+    [...words, phrase, part?.prefix ?? '', part?.digits ?? '', ...unitKeys(typed), part?.id ?? '', name],
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id
      LIMIT ${SEARCH_LIMIT}`,

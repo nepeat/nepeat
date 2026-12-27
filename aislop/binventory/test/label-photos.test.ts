@@ -229,6 +229,23 @@ describe('reading a photo', () => {
     }
   });
 
+  it('leaves out what stands for the maker, and another form of the serial number', async () => {
+    const message = '[)> 06 31P1234AC1 SJ0AB12C 3V0889488 1P1234XYZ';
+    claude.state.answer = () =>
+      reply({
+        ...EMPTY_ANSWER,
+        partNumbers: ['1234AC1'],
+        otherNumbers: [{ value: '0889488', meaning: 'Enterprise ID' }, { value: '3V0889488', meaning: 'Barcode' }, { value: 'J0AB12C', meaning: 'S/N' }],
+      });
+    const server = await read([message]);
+    expect([valuesOf(server, 'serialNumber'), valuesOf(server, 'identifier')]).toEqual([['J0AB12C'], []]);
+    expect(server.findings.every(({ check }) => !check)).toBe(true);
+    claude.state.answer = () =>
+      reply({ ...EMPTY_ANSWER, serialNumber: '7BC1D23', otherNumbers: [{ value: '159 228 232 59', meaning: 'Express service code' }] });
+    const dell = await read(['https://qrl.dell.com/7BC1D23']);
+    expect(dell.findings.map(({ field, value }) => [field, value])).toEqual([['serialNumber', '7BC1D23'], ['vendor', 'Dell']]);
+  });
+
   describe('with types in the inventory', () => {
     const add = async (input: object) =>
       (await (await running.send('POST', '/api/products', input)).json()) as CountedProduct;

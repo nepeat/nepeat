@@ -1,15 +1,18 @@
 import { parseScan } from './codes.js';
 import type { CodeGuess, LabelCode, LabelFinding, LabelReader } from './labels.js';
-import { isUbiquitiMac, plainNumber, readPpid, readUbiquiti } from './units.js';
+import { isUbiquitiMac, plainNumber, readDellLink, readMachineCode, readMessage, readPpid, readUbiquiti, type MachineCode } from './units.js';
 
-const GROUP = '\u001d';
-const MESSAGE = /^\[\)>\u001e?06\u001d/;
 const NVIDIA_PART = /^\d{3}-[A-Z0-9]{5}-\d{4}-[A-Z0-9]{3}$/;
 const NVIDIA_BOX = /^NV\d{4}X\d{5}$/;
 /** On the back of NVIDIA cards. Nothing shows that it is different on every card, so it never becomes a unit number. */
 const BOARD_CODE = /^\d{3}X\d{10}$/;
 /** Makers by the code that Dell gives them in a PPID. */
 const DELL_MAKERS: Record<string, string> = { '74031': 'NVIDIA' };
+/**
+ * Who marks the type and model of a server with 31P, by their GS1 company prefix without its zeros. The one of IBM is
+ * also on servers that Lenovo sold, so it names nobody.
+ */
+const SERVER_MAKERS: Record<string, string | null> = { '889488': 'Lenovo', '435': null };
 
 /** Retail numbers (UPC and EAN) end in a check digit. */
 export function isProductCode(code: string): boolean {
@@ -27,9 +30,41 @@ type Found = Omit<LabelFinding, 'codes'>;
 
 /** Reads a value whose first characters say what it is, as in ANSI MH10.8.2. */
 function readMarked(text: string): Found | null {
-  const [, mark, value] = /^(1P|S|P)(.{2,})$/.exec(text) ?? [];
+  const [, mark, value] = /^(31P|1P|S|P)(.{2,})$/.exec(text) ?? [];
   if (!mark || !value) return null;
   return { field: mark === 'S' ? 'serialNumber' : 'partNumber', value };
+}
+
+const TYPE_AND_MODEL = 'Machine type and model';
+
+function readAsMachine({ product, serialNumber, kind }: MachineCode): Found[] {
+  if (kind === 'part') {
+    return [
+      { field: 'serialNumber', value: serialNumber, note: 'From the 11S code of a part' },
+      { field: 'partNumber', value: product, note: 'From the 11S code of a part' },
+    ];
+  }
+  return [
+    { field: 'serialNumber', value: serialNumber, note: 'From the 1S code of a machine' },
+    { field: 'partNumber', value: product, note: TYPE_AND_MODEL },
+    { field: 'model', value: product, note: TYPE_AND_MODEL },
+    // The type and model of an IBM machine have 7 characters.
+    ...(product.length === 10 ? [{ field: 'vendor' as const, value: 'Lenovo', note: 'From the length of the type and model' }] : []),
+  ];
+}
+
+function readFields(fields: string[]): Found[] {
+  const prefix = fields.map((field) => /^3V0*(\d+)$/.exec(field)?.[1]).find((digits) => digits !== undefined && digits in SERVER_MAKERS);
+  const vendor = prefix === undefined ? null : SERVER_MAKERS[prefix];
+  return [
+    ...fields.flatMap((field): Found[] => {
+      const found = readMarked(field);
+      if (!found) return [];
+      if (prefix === undefined || !field.startsWith('31P')) return [found];
+      return [{ ...found, note: TYPE_AND_MODEL }, { field: 'model', value: found.value, note: TYPE_AND_MODEL }];
+    }),
+    ...(vendor ? [{ field: 'vendor' as const, value: vendor, note: 'From the company prefix in the code' }] : []),
+  ];
 }
 
 const readAsUbiquiti = (value: string, vendorNote: string): Found[] => [
@@ -39,10 +74,8 @@ const readAsUbiquiti = (value: string, vendorNote: string): Found[] => [
 
 function readOne({ text }: LabelCode, hasMarks: boolean): Found[] {
   if ('code' in parseScan(text)) return [];
-  if (MESSAGE.test(text)) {
-    const parts = text.replace(MESSAGE, '').replace(/[\u001e\u0004]+$/, '').split(GROUP);
-    return parts.map(readMarked).filter((found) => found !== null);
-  }
+  const fields = readMessage(text);
+  if (fields) return readFields(fields);
   const ppid = readPpid(text);
   if (ppid) {
     const maker = DELL_MAKERS[ppid.manufacturer];
@@ -61,6 +94,15 @@ function readOne({ text }: LabelCode, hasMarks: boolean): Found[] {
   if (NVIDIA_BOX.test(text)) return [{ field: 'identifier', value: text, note: 'Number on the NVIDIA box' }];
   const ubiquiti = readUbiquiti(text);
   if (ubiquiti) return readAsUbiquiti(ubiquiti.serialNumber, 'From the form of the code');
+  const serviceTag = readDellLink(text);
+  if (serviceTag) {
+    return [
+      { field: 'serialNumber', value: serviceTag, note: 'Service tag, from the address' },
+      { field: 'vendor', value: 'Dell', note: 'The address is at Dell' },
+    ];
+  }
+  const machine = readMachineCode(text);
+  if (machine) return readAsMachine(machine);
   if (isMacAddress(text)) {
     if (isUbiquitiMac(text)) return readAsUbiquiti(plainNumber(text).toUpperCase(), 'The MAC address is one of theirs');
     return [{ field: 'identifier', value: text, note: 'MAC address' }];
@@ -73,8 +115,8 @@ export const builtInRules: LabelReader = {
   id: 'rules',
   name: 'Built-in rules',
   read: async (codes) => {
-    // "S" and "P" are ordinary first letters, unless another code on the label has the unmistakable "1P".
-    const hasMarks = codes.some(({ text }) => /^1P./.test(text));
+    // "S" and "P" are ordinary first letters, unless another code on the label has an unmistakable mark.
+    const hasMarks = codes.some(({ text }) => /^(31P|1P)./.test(text) || readMachineCode(text) !== null);
     return codes.flatMap((code, index) =>
       readOne(code, hasMarks).map((found) => ({ ...found, codes: [index] })),
     );

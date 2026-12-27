@@ -69,6 +69,18 @@ describe('reading a picture', () => {
     }
   });
 
+  it('reads the light Data Matrix on the front of a server, with its separators', async () => {
+    const message = '[)>\u001e06\u001d31P1234AC1\u001dSJ0AB12C\u001d3V0889488';
+    const picture = await render({
+      width: 640,
+      height: 480,
+      seed: 7,
+      placed: [place({ format: 'DataMatrix', text: message }, { pixelsPerModule: 5 })],
+      conditions: { ...CLEAR, white: CLEAR.black, black: CLEAR.white },
+    });
+    expect((await readCodes(picture, true)).map(({ code }) => code)).toEqual([message]);
+  });
+
   it('says where each code is', async () => {
     const placed = [
       place({ format: 'Code128', text: 'ASSET-00417' }, { x: 60, y: -40, rotation: 40 }),

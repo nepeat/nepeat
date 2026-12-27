@@ -21,7 +21,9 @@ reports a longer list.
 
 `codes.ts` gives a code the same form from every source. UPC-A, and EAN-13 with a
 leading zero, become 12 digits. UPC-E is written in full when the scanner or
-camera says that it is UPC-E. AIM codes and control characters are removed.
+camera says that it is UPC-E. AIM codes and control characters are removed. Only the
+separators in a message such as `[)>…06…` stay, because its values run into each other
+without them. A scanner that types cannot send them.
 
 ## Camera
 
@@ -30,6 +32,7 @@ camera says that it is UPC-E. AIM codes and control characters are removed.
 - A worker reads each frame in two passes. `stripes.ts` finds the bars of linear
   codes and straightens them, because ZXing reads those only along rows and
   columns. ZXing then reads QR, Data Matrix and Aztec codes from the whole frame.
+  Every fourth frame is read thoroughly, which also finds light codes on a dark label.
 - Formats: QR, Data Matrix, Aztec, UPC-A, UPC-E, EAN-13, EAN-8, Code 128 and
   Code 39.
 - `aim.ts` picks the code under the centre, or else the nearest one. A code beside

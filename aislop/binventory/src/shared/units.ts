@@ -57,6 +57,64 @@ export function readUbiquiti(text: string): UbiquitiTag | null {
   return isTheirs ? { serialNumber: mac.toUpperCase(), setupCode } : null;
 }
 
+/** Seven digits and capitals. Dell leaves out the vowels, so no word is taken for one. */
+const SERVICE_TAG = '[0-9B-DF-HJ-NP-TV-Z]{7}';
+/** The QR code on servers, and the page for one device at Dell. Their other addresses name a model. */
+const DELL_LINK = new RegExp(`^https?://(?:qrl\\.dell\\.com|(?:[a-z0-9-]+\\.)*dell\\.com(?:/[^?#]*)?/servicetag)/(${SERVICE_TAG})(?:[/?#]|$)`, 'i');
+
+/** Reads the service tag, which is the serial number of a Dell device, from an address at Dell. */
+export const readDellLink = (text: string) => DELL_LINK.exec(text.trim())?.[1]!.toUpperCase() ?? null;
+
+/** Reads the express service code of Dell, which is the service tag as a number: the same characters in base 36. */
+function readExpressCode(text: string): string | null {
+  const digits = plainNumber(text);
+  const tag = /^\d{10,11}$/.test(digits) ? Number(digits).toString(36).toUpperCase() : '';
+  return new RegExp(`^${SERVICE_TAG}$`).test(tag) ? tag : null;
+}
+
+export interface MachineCode {
+  /** The type and model of a machine, or the part number of a part. */
+  product: string;
+  serialNumber: string;
+  kind: 'machine' | 'part';
+}
+
+/**
+ * The barcodes of IBM and Lenovo with two numbers in one: 1S for a machine and 11S for a part. Their guides give the
+ * exact lengths. Anything else that begins like this is some other number.
+ */
+const MACHINE_CODE = /^1S(?:(\d[0-9A-Z]{6})([0-9A-Z]{7})|(\d[0-9A-Z]{9})([0-9A-Z]{8}))$/;
+const PART_CODE = /^11S([0-9A-Z]{7})([YZ][0-9A-Z]{11})$/;
+
+export function readMachineCode(text: string): MachineCode | null {
+  const code = text.trim();
+  const [, short, shortSerial, long, longSerial] = MACHINE_CODE.exec(code) ?? [];
+  const machine = short ?? long;
+  if (machine) return { product: machine, serialNumber: (shortSerial ?? longSerial)!, kind: 'machine' };
+  const [, part, serialNumber] = PART_CODE.exec(code) ?? [];
+  return part ? { product: part, serialNumber: serialNumber!, kind: 'part' } : null;
+}
+
+/** ISO/IEC 15434 with the marks of ANSI MH10.8.2. Lenovo writes spaces in place of the separators. */
+const MESSAGE = /^\[\)>[\u001e ]?06([\u001d ])/;
+
+/** Takes a message of several values apart. Each value begins with a mark, such as S for a serial number. */
+export function readMessage(text: string): string[] | null {
+  const message = text.trim();
+  const [start, separator] = MESSAGE.exec(message) ?? [];
+  return start ? message.slice(start.length).replace(/[\u001e\u0004 ]+$/, '').split(separator!) : null;
+}
+
+function readSerialInMessage(text: string): string | null {
+  const serials = readMessage(text)?.filter((value) => /^S.{2}/.test(value)) ?? [];
+  // A label for several units does not say which one is meant.
+  return serials.length === 1 ? serials[0]!.slice(1) : null;
+}
+
+/** The serial number in a code that holds more than that, in the form that the device reports. */
+export const readSerialIn = (text: string): string | null =>
+  (readPpid(text) ?? readUbiquiti(text) ?? readMachineCode(text))?.serialNumber ?? readDellLink(text) ?? readSerialInMessage(text);
+
 /** Stored as the serial number of something whose number nobody can find out. An empty one was only never filled in. */
 export const UNKNOWN_NUMBER = 'Unknown';
 
@@ -64,7 +122,7 @@ const isUnknown = (text: string) => text.trim().toLowerCase() === UNKNOWN_NUMBER
 
 /** Gives a serial number the one form that is stored. */
 export const cleanUnitNumber = (text: string) =>
-  (readPpid(text) ?? readUbiquiti(text))?.serialNumber ?? (isUnknown(text) ? UNKNOWN_NUMBER : text.trim());
+  readSerialIn(text) ?? (isUnknown(text) ? UNKNOWN_NUMBER : text.trim());
 
 /** Takes a stored serial number apart, so that the word for an unknown one is never taken for a number. */
 export const readSerial = (stored: string) => ({ serialNumber: isUnknown(stored) ? '' : stored, serialUnknown: isUnknown(stored) });
@@ -75,7 +133,13 @@ export const serialToStore = ({ serialNumber, serialUnknown }: { serialNumber: s
 /** Empty for what is not a number, which is the same as nothing. */
 export const unitKey = (text: string) => (isUnknown(text) ? '' : plainNumber(cleanUnitNumber(text)));
 
-export const isUnitNumberOf = (text: string, thing: { serialNumber: string; identifiers: string[] }) => {
-  const key = unitKey(text);
-  return key !== '' && [thing.serialNumber, ...thing.identifiers].some((value) => unitKey(value) === key);
+/** Everything that a scanned or typed number can be stored as. An express service code is only looked up, never changed. */
+export const unitKeys = (text: string): [key: string, serviceTag: string] => [unitKey(text), plainNumber(readExpressCode(text) ?? '')];
+
+export const isSameUnitNumber = (text: string, stored: string) => {
+  const key = unitKey(stored);
+  return key !== '' && unitKeys(text).includes(key);
 };
+
+export const isUnitNumberOf = (text: string, thing: { serialNumber: string; identifiers: string[] }) =>
+  [thing.serialNumber, ...thing.identifiers].some((stored) => isSameUnitNumber(text, stored));

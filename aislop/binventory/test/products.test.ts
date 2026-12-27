@@ -93,6 +93,26 @@ it('finds a device by its Ubiquiti tag, wherever its MAC address is', async () =
   expect(await finds(tag)).toEqual(isFound);
 });
 
+it('finds a server by its tag, and by the express service code of Dell', async () => {
+  const forms: Record<string, [serialNumber: string, others: string[]]> = {
+    '7BC1D23': ['https://qrl.dell.com/7BC1D23', ['15922823259', '159-228-232-59', '7bc1d23']],
+    J0AB12C: ['[)> 06 31P1234AC1 SJ0AB12C 3V0889488 1P1234XYZ', ['[)>\u001e06\u001d31P1234AC1\u001dSJ0AB12C\u001e\u0004', '1S1234AC1J0AB12C', 'J0AB12C']],
+  };
+  for (const [serialNumber, [tag, others]] of Object.entries(forms)) {
+    const server = await app.add({ name: 'Server', serialNumber: tag });
+    expect(server.serialNumber).toBe(serialNumber);
+    for (const text of [tag, ...others]) {
+      const scanned = await app.get<Thing[]>(`/api/search?q=${encodeURIComponent(text)}&scanned`);
+      expect([text, codes(await app.scan(text)), settle(text, scanned, { scanned: true })?.code]).toEqual([text, [server.code], server.code]);
+    }
+  }
+  for (const text of ['15922823258', '99999999999', '1592282325']) expect([text, await app.scan(text)]).toEqual([text, []]);
+  // A number of another maker with the form of an express service code stays as it is.
+  const other = await app.add({ name: 'Drive', serialNumber: '23965387094' });
+  expect(other.serialNumber).toBe('23965387094');
+  expect(codes(await app.scan('23965387094'))).toEqual([other.code]);
+});
+
 it('keeps the type and the numbers unless an edit changes them', async () => {
   const { code } = await app.add({ name: 'Card', product: CARD, serialNumber: 'S-1', identifiers: ['M-1'] });
   await app.send('PATCH', `/api/things/${code}`, { name: 'Renamed' });
