@@ -70,6 +70,12 @@ export function describeStock(thing: Thing): string | null {
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 export const countLabels = (count: number) => plural(count, 'label');
+
+export function describeTape(millimetres: number): string {
+  const centimetres = Math.round(millimetres / 10);
+  return centimetres < 100 ? `${centimetres} cm` : `${Number((centimetres / 100).toFixed(1))} m`;
+}
+
 export const describeCount = (count: number) => (count === 0 ? 'Empty' : plural(count, 'thing'));
 export const describeContents = (count: number) => describeCount(count) + (count === 0 ? '' : ' inside');
 

@@ -6,10 +6,10 @@ import { fullName, tagged } from '../../shared/names.js';
 import { isTier, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { Dialog, useContent } from '../dialog.js';
-import { ago, countLabels } from '../format.js';
+import { ago } from '../format.js';
 import { messageOf, useAction, useLoad } from '../hooks.js';
 import { Name, Names, Notice, Problem, Section } from '../ui.js';
-import { canUsePrinter, useComputer } from './computer.js';
+import { useComputer } from './computer.js';
 import { LabelDesign, readSent, saveSent, sendLabel, useLabelLength } from './label.js';
 import { labelOf } from './picture.js';
 import { forgetNewLabel, sendNewLabel, useNewLabels, type NewLabel } from './new-label.js';
@@ -46,9 +46,7 @@ function usePrinting(isNeeded: () => boolean = () => true) {
 
 export const canPrintNow = (overview: PrintOverview | undefined) => overview?.computers.some(({ problem }) => problem === null);
 
-const WAITS = 'Labels you send wait until binventory is open on the computer with the label printer.';
-
-export function Computers({ overview, waits = WAITS }: { overview: PrintOverview; waits?: string }) {
+export function Computers({ overview, waits }: { overview: PrintOverview; waits: string }) {
   const { computers } = overview;
   if (computers.length === 0) return <Notice tone="warn">No computer is ready to print. {waits}</Notice>;
   return (
@@ -86,7 +84,7 @@ type Answer = (answer: AnswerInput['answer'], jobs: PrintJob[]) => void;
 const answerJobs = (answer: AnswerInput['answer'], jobs: PrintJob[]) =>
   api.answerJobs({ answer, jobs: jobs.map(({ id, attempt }) => ({ id, attempt })) });
 
-export const isStuck = ({ state, isOld }: PrintJob) => state === 'failed' || state === 'unclear' || isOld;
+const isStuck = ({ state, isOld }: PrintJob) => state === 'failed' || state === 'unclear' || isOld;
 
 interface JobProps {
   job: PrintJob;
@@ -133,13 +131,29 @@ function Job({ job, busy, answer, isAlone = false }: JobProps) {
   );
 }
 
-export function useAnswer(onChange: (next: PrintOverview) => void) {
+function useAnswer(onChange: (next: PrintOverview) => void) {
   const { busy, error, run } = useAction();
   const answer: Answer = (answer, jobs) =>
     void run(async () => onChange(await answerJobs(answer, jobs)));
   return { busy, error, answer };
 }
 
+/** In one line, what is still going on with labels that were sent, or undefined when nothing is. */
+export function describeJobs(jobs: readonly PrintJob[]): string | undefined {
+  const parts: [string, (job: PrintJob) => boolean][] = [
+    ['failed', ({ state }) => state === 'failed'],
+    ['unclear', ({ state }) => state === 'unclear'],
+    ['never printed', ({ isOld }) => isOld],
+    ['printing', ({ state }) => state === 'printing'],
+    ['waiting', ({ state, isOld }) => state === 'waiting' && !isOld],
+  ];
+  const known = parts.map(([name, is]) => [jobs.filter(is).length, name] as const).filter(([count]) => count > 0);
+  return known.length > 0 ? known.map((part) => part.join(' ')).join(', ') : undefined;
+}
+
+export const needsSomeone = (jobs: readonly PrintJob[]) => jobs.some(isStuck);
+
+/** The newest first, but above them those that need someone. */
 export function Jobs({ overview, onChange }: { overview: PrintOverview; onChange: (next: PrintOverview) => void }) {
   const { busy, error, answer } = useAnswer(onChange);
   const { jobs } = overview;
@@ -162,7 +176,7 @@ export function Jobs({ overview, onChange }: { overview: PrintOverview; onChange
         </div>
       )}
       <ul class="jobs">
-        {jobs.map((job) => (
+        {[...jobs.filter(isStuck), ...jobs.filter((job) => !isStuck(job))].map((job) => (
           <Job key={job.id} job={job} busy={busy} answer={answer} />
         ))}
       </ul>
@@ -236,7 +250,7 @@ function SentLabel({ label }: { label: NewLabel }) {
   return <Notice tone="warn">{what} {wait} until a computer with the label printer is ready.</Notice>;
 }
 
-/** Draws and sends labels one after the other, for the Print labels page and for the dialogs of a thing. */
+/** Draws and sends labels one after the other, for the Print labels page and for the dialog of one thing. */
 export function useLabelSender(things: Thing[], publicUrl: string | undefined) {
   const { overview, error: loadError, load, setOverview } = usePrinting();
   const { busy, error, run } = useAction();
@@ -275,33 +289,7 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined) {
   /** After sending broke off in the middle, the labels that the server does not have. */
   const unsent = things.filter((thing) => requests.current.get(key(thing))?.job === undefined);
 
-  const design = <LabelDesign label={things[0] && labelOf(things[0])} publicUrl={publicUrl} length={length} onLength={setLength} />;
-  return { overview, setOverview, loadError, design, length, send, stop, unsent, busy, sent, jobs, error };
-}
-
-/** Sends labels to the computer that has the label printer, and shows what happens to them. */
-export function LabelPrinter({ things, publicUrl }: { things: Thing[]; publicUrl: string | undefined }) {
-  const { overview, setOverview, loadError, design, send, busy, sent, error } = useLabelSender(things, publicUrl);
-  const count = countLabels(things.length);
-  return (
-    <>
-      <Section title="Label printer" action={canUsePrinter && <a href="/printer">Printer on this computer</a>}>
-        {overview ? <Computers overview={overview} /> : <Problem text={loadError} />}
-        {things.length > 0 && publicUrl && (
-          <>
-            {design}
-            <div class="buttons">
-              <button type="button" class="primary wide" disabled={busy} onClick={send}>
-                {busy ? `Sending ${sent} of ${things.length}` : canPrintNow(overview) ? `Send ${count} to the printer` : `Send ${count}, to print later`}
-              </button>
-            </div>
-            <Problem text={error} />
-          </>
-        )}
-      </Section>
-      {overview && <Jobs overview={overview} onChange={setOverview} />}
-    </>
-  );
+  return { overview, setOverview, loadError, length, setLength, send, stop, unsent, busy, sent, jobs, error };
 }
 
 /** Prints the label of one thing without leaving its page. */
@@ -319,7 +307,8 @@ export const PrintDialog = ({ thing, onClose }: { thing: Thing; onClose: () => v
 function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
   const { data: session, error: sessionError } = useLoad(api.session, []);
   const publicUrl = session?.publicUrl;
-  const { overview, setOverview, loadError, design, send, busy, jobs: sent, error } = useLabelSender([thing], publicUrl);
+  const sender = useLabelSender([thing], publicUrl);
+  const { overview, setOverview, loadError, length, setLength, send, busy, jobs: sent, error } = sender;
   const { busy: isAnswering, error: answerError, answer } = useAnswer(setOverview);
   const isSending = busy || isAnswering;
   useContent({ isUnsaved: false, isSending });
@@ -343,7 +332,7 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
             </ul>
           </div>
         </div>
-        {design}
+        <LabelDesign label={labelOf(thing)} publicUrl={publicUrl} length={length} onLength={setLength} />
       </div>
       <Problem text={sessionError ?? error ?? answerError} />
       <div class="buttons sticky">
@@ -381,7 +370,7 @@ export function PrintCorner({ path, children }: { path: string; children?: Compo
   const isPrintingHere = computer.settings.takesJobs;
   const isWell = isPrintingHere && computer.isOnline && !computer.problem;
   return (
-    <div class="corner no-print">
+    <div class="corner">
       {stuck && path !== '/labels' && (
         <div role="alert">
           <a class="corner-bad" href="/labels">
@@ -398,7 +387,7 @@ export function PrintCorner({ path, children }: { path: string; children?: Compo
           </a>
         </div>
       )}
-      {isPrintingHere && path !== '/printer' && (
+      {isPrintingHere && path !== '/printer' && path !== '/labels' && (
         <a class={isWell ? 'corner-good' : 'corner-warn'} href="/printer">
           Label printer: {describeComputer(computer)}
         </a>

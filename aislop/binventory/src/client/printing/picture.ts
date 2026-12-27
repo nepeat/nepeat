@@ -2,7 +2,6 @@ import { ID_CHARACTERS } from '../../shared/codes.js';
 import { encodeLabel, labelAddress, QUIET_MODULES } from '../../shared/label.js';
 import { CODE_ONLY_LENGTH, DOTS_PER_MM, PICTURE_WIDTH } from '../../shared/printing.js';
 import { isTier, type Thing } from '../../shared/types.js';
-import { isPlace } from '../ui.js';
 
 const LARGEST_SQUARE = 8;
 const LARGEST_ALONE = 9;
@@ -24,7 +23,7 @@ const LINE = 1.08;
 type Pen = CanvasRenderingContext2D;
 
 /** What the printer page and the form know about a label, also before the thing exists. */
-export type LabelContent = Pick<Thing, 'code' | 'type' | 'name' | 'assetTag'>;
+export type LabelContent = Pick<Thing, 'code' | 'name' | 'assetTag'>;
 
 /** A level says on its label which shelf it is in, and stands on a line of its own. */
 export const labelOf = (thing: Thing): LabelContent =>
@@ -72,7 +71,7 @@ function heightOf(pen: Pen) {
 
 /** The QR code with the code below it. */
 function drawCode(pen: Pen, { width, height }: HTMLCanvasElement, code: string, publicUrl: string) {
-  const { data, size } = encodeLabel(labelAddress(publicUrl, code), height / DOTS_PER_MM, true);
+  const { data, size } = encodeLabel(labelAddress(publicUrl, code));
   const inner = size - 2 * QUIET_MODULES;
   const square = Math.min(
     LARGEST_ALONE,
@@ -94,7 +93,7 @@ function drawCode(pen: Pen, { width, height }: HTMLCanvasElement, code: string, 
 }
 
 function drawCodeAndName(pen: Pen, { width, height }: HTMLCanvasElement, thing: LabelContent, publicUrl: string) {
-  const { data, size } = encodeLabel(labelAddress(publicUrl, thing.code), height / DOTS_PER_MM, isPlace(thing));
+  const { data, size } = encodeLabel(labelAddress(publicUrl, thing.code));
   const square = Math.min(LARGEST_SQUARE, Math.floor(height / size));
   drawSquares(pen, data, MARGIN, Math.floor((height - size * square) / 2), square);
 

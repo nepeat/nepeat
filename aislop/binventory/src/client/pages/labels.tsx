@@ -1,169 +1,185 @@
-import { isSame } from '../../shared/codes.js';
-import { encodeLabel, labelAddress, layOut, SMALLEST_MODULE_MM } from '../../shared/label.js';
+import { useRef, useState } from 'preact/hooks';
+import { isNamedBy, isSame } from '../../shared/codes.js';
 import { settle } from '../../shared/match.js';
+import { nestsIn, placesOf, type Nest } from '../../shared/tree.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
-import { useAction, useLive, useLoad, useSaved } from '../hooks.js';
-import { LabelPrinter } from '../printing/jobs.js';
-import { labelOf } from '../printing/picture.js';
+import { countLabels, describeTape } from '../format.js';
+import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
+import { Icon } from '../icons.js';
+import { isTicked, LabelChoice, turn, type Ticks } from '../printing/choice.js';
+import { canUsePrinter } from '../printing/computer.js';
+import { canPrintNow, Computers, describeJobs, Jobs, needsSomeone, useLabelSender } from '../printing/jobs.js';
+import { LengthChoice } from '../printing/label.js';
+import { Queue, useRemoval } from '../printing/queue.js';
 import { navigate } from '../router.js';
-import { Choice, Field, isPlace, Notice, Problem, Section, useTitle } from '../ui.js';
+import { isPlace, Problem, Section, useTitle } from '../ui.js';
 
-const SIZES = [
-  [62, 29],
-  [57, 32],
-  [50, 30],
-  [40, 30],
-  [89, 36],
-  [100, 50],
-] as const;
-const SMALLEST = 12;
-const LARGEST = 200;
-
-const DEFAULTS = { width: 62, height: 29, paper: 'roll' as 'roll' | 'sheet' };
-
-const encodeThing = (thing: Thing, publicUrl: string, codeSize: number) =>
-  encodeLabel(labelAddress(publicUrl, thing.code), codeSize, isPlace(thing));
-
-function QrCode({ data, size, label }: { data: boolean[][]; size: number; label: string }) {
-  const path = data.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ''))).join('');
-  return (
-    <svg class="qr" viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges" role="img" aria-label={label}>
-      <path d={path} />
-    </svg>
-  );
+interface Listed {
+  nests: Nest<Thing>[];
+  /** What is ticked at first, where that is not up to the kind of place. */
+  first: Ticks;
 }
 
-function Label({ thing, publicUrl, width, height }: { thing: Thing; publicUrl: string; width: number; height: number }) {
-  const { tall, unit, codeSize } = layOut(width, height);
-  const { data, size } = encodeThing(thing, publicUrl, codeSize);
-  return (
-    <div
-      class={`label ${tall ? 'label-tall' : ''}`}
-      style={{ width: `${width}mm`, height: `${height}mm`, '--unit': `${unit}mm`, '--code': `${codeSize}mm` }}
-    >
-      <QrCode data={data} size={size} label={thing.code} />
-      <div>
-        <strong>{thing.code}</strong>
-        <span>{labelOf(thing).name}</span>
-        {thing.assetTag && <small>{thing.assetTag}</small>}
-      </div>
-    </div>
-  );
+/** A place with all that is in it, and below it what was chosen one by one. Null when a code does not name one thing. */
+async function loadListed(codes: readonly string[], around: string | null): Promise<Listed | null> {
+  const [places, picked] = await Promise.all([
+    around === null ? [] : api.overview().then(({ places }) => places),
+    Promise.all(codes.map(async (code) => settle(code, await api.scan(code), { host: location.host }))),
+  ]);
+  const chosen = picked.filter((thing) => thing !== null);
+  const place = places.find((each) => isNamedBy(around!, each));
+  if (chosen.length < picked.length || (around !== null && !place)) return null;
+  const nests = place ? [{ place, inside: nestsIn(places, place.id) }] : [];
+  const known = new Set(nests.flatMap(placesOf).map(({ id }) => id));
+  for (const thing of chosen) {
+    if (!known.has(thing.id)) nests.push({ place: thing, inside: [] });
+    known.add(thing.id);
+  }
+  return { nests, first: { ...(place && { [place.id]: false }), ...Object.fromEntries(chosen.map(({ id }) => [id, true])) } };
 }
 
-export function LabelsPage({ codes }: { codes: string | null }) {
-  useTitle('Labels');
+/** On a phone, a longer list would push the queue far down. */
+const LONG = 12;
+const hasTwoColumns = () => matchMedia('(min-width: 56rem)').matches;
+
+interface LabelsPageProps {
+  codes: string | null;
+  /** The code of a place whose inside is listed. */
+  around: string | null;
+}
+
+export function LabelsPage({ codes, around }: LabelsPageProps) {
+  useTitle('Print labels');
   const wanted = codes ? [...new Set(codes.split(','))] : [];
-  const [settings, save] = useSaved('labels', DEFAULTS);
+  const asked = `${around} ${codes}`;
   const { data: session } = useLoad(api.session, []);
-  const { data, error } = useLive(async () => {
-    const labels = await Promise.all(wanted.map(async (code) => settle(code, await api.scan(code), { host: location.host })));
-    const things = labels.filter((thing) => thing !== null);
-    return { codes, things: things.length === wanted.length ? things : null };
-  }, [codes]);
-  const things = data?.codes === codes ? data.things : undefined;
-  const { error: actionError, run } = useAction();
-  const { width, height, paper } = settings;
-  const usable = [width, height].every((side) => side >= SMALLEST && side <= LARGEST);
-  const { codeSize } = layOut(width, height);
-  const isTiny =
-    usable &&
-    session &&
-    things?.some((thing) => encodeThing(thing, session.publicUrl, codeSize).moduleSize < SMALLEST_MODULE_MM);
+  const { data, error } = useLive(async () => ({ asked, listed: await loadListed(wanted, around) }), [codes, around]);
+  const isCurrent = data?.asked === asked;
+  // What was listed before stays until the answer is there, so that the page does not jump.
+  const { nests, first }: Listed = ((isCurrent || !error) && data?.listed) || { nests: [], first: {} };
+  const [changed, setChanged] = useDraft<Ticks>('ticks', {});
+  const ticks = { ...first, ...changed };
+  const listed = nests.flatMap(placesOf);
+  const [isBeside] = useState(hasTwoColumns);
+  const things = listed.filter((thing) => isTicked(ticks, thing));
 
-  const choose = (next: string[]) =>
-    navigate(next.length > 0 ? `/labels?codes=${[...new Set(next)].join(',')}` : '/labels', { replace: true });
-  const chooseAll = () =>
+  const publicUrl = session?.publicUrl;
+  const sender = useLabelSender(things, publicUrl);
+  const { overview, setOverview, loadError, length, setLength, send, stop, unsent, busy, sent, jobs: ids, error: sendError } = sender;
+  const removal = useRemoval(things, (some, isWanted) => setChanged((before) => turn(before, some, isWanted)));
+  const { error: actionError, run } = useAction();
+
+  const show = (next: string[]) => {
+    const query = [around && `in=${around}`, next.length > 0 && `codes=${[...new Set(next)].join(',')}`].filter(Boolean).join('&');
+    navigate(query ? `/labels?${query}` : '/labels', { replace: true });
+  };
+  const add = (thing: Thing) => {
+    setChanged(turn(changed, [thing], true));
+    if (!listed.some(({ id }) => id === thing.id)) show([...wanted, thing.code]);
+  };
+  const addAll = () =>
     run(async () => {
       const { places } = await api.overview();
-      choose([...wanted, ...places.filter(isPlace).map((place) => place.code)]);
+      setChanged({});
+      show([...wanted, ...places.filter(isPlace).map((place) => place.code)]);
     });
-  const page = paper === 'roll' ? `size: ${width}mm ${height}mm; margin: 0` : 'margin: 10mm';
+  const clear = () => {
+    setChanged({});
+    navigate('/labels', { replace: true });
+  };
 
+  const sentLabels = useRef<HTMLDivElement>(null);
+  const jobs = overview?.jobs ?? [];
+  const printed = jobs.filter(({ id, state }) => state === 'printed' && ids.includes(id)).length;
+  const news = describeJobs(jobs) ?? (ids.length > 0 && !busy ? `${printed} of ${ids.length} printed` : undefined);
+  const count = countLabels(things.length);
   return (
     <main class="labels-page">
-      <style>{`@page { ${page} }`}</style>
-      <div class="no-print">
-        <h1>Print labels</h1>
+      <div class="labels-head">
+        <header class="section-head">
+          <h1>Print labels</h1>
+          {canUsePrinter && <a href="/printer">Printer on this computer</a>}
+        </header>
+        {overview ? <Computers overview={overview} waits="The labels will wait for one." /> : <Problem text={loadError} />}
+        <Problem text={error ?? actionError} />
+        {isCurrent && !data.listed && (
+          <Problem text="A label could not be matched. Clear the selection and choose the things to print." />
+        )}
+      </div>
+
+      <div class="labels-choice">
+        <LengthChoice length={length} onLength={setLength} />
+        {nests.length > 0 && (
+          <LabelChoice nests={nests} ticks={ticks} onChange={setChanged} isFolded={!isBeside && listed.length > LONG} disabled={busy} />
+        )}
         <ThingPicker
           label="Code or name to label"
-          check={(thing) => (wanted.some((code) => isSame(code, thing.id)) ? { text: 'Already chosen.' } : null)}
-          onPick={(thing) => choose([...wanted, thing.code])}
+          check={(thing) => (things.some(({ id }) => isSame(id, thing.id)) ? { text: 'Already chosen.' } : null)}
+          onPick={add}
         />
         <div class="buttons">
-          <button type="button" onClick={chooseAll}>
+          <button type="button" disabled={busy} onClick={addAll}>
             Add every location and bin
           </button>
-          {wanted.length > 0 && (
-            <button type="button" onClick={() => choose([])}>
+          {(wanted.length > 0 || around !== null) && (
+            <button type="button" disabled={busy} onClick={clear}>
               Clear
             </button>
           )}
         </div>
-        <Problem text={error ?? actionError} />
-        {things === null && <Problem text="A label could not be matched. Clear the selection and choose the things to print." />}
-
-        <LabelPrinter things={things ?? []} publicUrl={session?.publicUrl} />
-
-        <Section title="Print dialog">
-          <p>For any other printer. Choose the size of your labels.</p>
-          <div class="pair">
-            {(['width', 'height'] as const).map((side) => (
-              <Field key={side} label={side === 'width' ? 'Width in mm' : 'Height in mm'}>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={SMALLEST}
-                  max={LARGEST}
-                  value={settings[side]}
-                  onInput={(event) => save({ ...settings, [side]: Number(event.currentTarget.value) })}
-                />
-              </Field>
-            ))}
-          </div>
-          <div class="presets">
-            {SIZES.map(([presetWidth, presetHeight]) => (
-              <button
-                key={`${presetWidth}x${presetHeight}`}
-                type="button"
-                aria-pressed={width === presetWidth && height === presetHeight}
-                onClick={() => save({ ...settings, width: presetWidth, height: presetHeight })}
-              >
-                {presetWidth} × {presetHeight}
-              </button>
-            ))}
-          </div>
-          <Choice
-            label="Paper"
-            value={paper}
-            options={[
-              ['roll', 'One label per page'],
-              ['sheet', 'Many on a sheet'],
-            ]}
-            onChange={(next) => save({ ...settings, paper: next })}
-          />
-        </Section>
-        {!usable && <Problem text={`Each side must be ${SMALLEST} to ${LARGEST} mm.`} />}
-        {isTiny && <Notice tone="warn">At this size the QR code may be too small to scan. Use a larger label.</Notice>}
-        {wanted.length === 0 && <p class="empty">Choose what to label.</p>}
       </div>
 
-      {usable && session && things && things.length > 0 && (
-        <>
-          <div class={`labels labels-${paper}`}>
-            {things.map((thing) => (
-              <Label key={thing.id} thing={thing} publicUrl={session.publicUrl} width={width} height={height} />
-            ))}
+      <div class="labels-out">
+        <Section title="Queue">
+          {things.length > 0 && publicUrl ? (
+            <Queue things={things} publicUrl={publicUrl} length={length} disabled={busy} removal={removal} />
+          ) : (
+            <p class="empty">{listed.length > 0 ? 'Nothing is chosen.' : 'Choose what to label.'}</p>
+          )}
+        </Section>
+        <div class="send-bar sticky" hidden={things.length === 0 && !removal.message && !news && !sendError}>
+          <div role="status">
+            {removal.message ||
+              (news && (
+                <button
+                  type="button"
+                  class={`link ${needsSomeone(jobs) ? 'badge-bad' : ''}`}
+                  onClick={() => {
+                    sentLabels.current?.focus({ preventScroll: true });
+                    sentLabels.current?.scrollIntoView();
+                  }}
+                >
+                  Sent: {news}
+                  <Icon name="chevron" />
+                </button>
+              ))}
           </div>
-          <div class="buttons no-print">
-            <button type="button" class="wide" onClick={() => print()}>
-              Print {things.length} {things.length === 1 ? 'label' : 'labels'} with the print dialog
-            </button>
-          </div>
-        </>
-      )}
+          <Problem text={sendError} />
+          {things.length > 0 && publicUrl && (
+            <div class="buttons">
+              <p>
+                <small>
+                  {unsent.length < things.length && !busy ? `${countLabels(unsent.length)} left, about` : 'About'}{' '}
+                  {describeTape((busy ? things : unsent).length * length)}
+                </small>
+              </p>
+              {busy && (
+                <button type="button" onClick={stop}>
+                  Stop
+                </button>
+              )}
+              <button type="button" class="primary" disabled={busy || !isCurrent} onClick={send}>
+                {busy ? `Sending ${sent} of ${things.length}` : canPrintNow(overview) ? `Send ${count} to the printer` : `Send ${count}, to print later`}
+              </button>
+            </div>
+          )}
+        </div>
+        <div class="labels-sent" ref={sentLabels} tabIndex={-1}>
+          {overview && <Jobs overview={overview} onChange={setOverview} />}
+        </div>
+      </div>
     </main>
   );
 }

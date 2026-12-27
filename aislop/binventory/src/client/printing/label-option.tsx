@@ -20,7 +20,7 @@ const DRAW_AFTER = 150;
 /** The server makes the ID while it saves, so the picture shows this one. */
 const EXAMPLE = 'k7f3qx';
 
-type Unsaved = Omit<LabelContent, 'code'> & { tier: number | null };
+type Unsaved = Omit<LabelContent, 'code'> & Pick<Thing, 'type' | 'tier'>;
 
 export interface NewShelves {
   names: readonly string[];
@@ -100,7 +100,7 @@ interface DesignProps {
 function Design({ thing, length, onLength }: DesignProps) {
   const { data, error } = useLoad(api.session, []);
   const text = useSettled(thing.name, thing.assetTag);
-  const label = { ...text, type: thing.type, code: codeOf({ ...thing, id: EXAMPLE }) };
+  const label = { ...text, code: codeOf({ ...thing, id: EXAMPLE }) };
   return (
     <>
       <LabelDesign label={label} publicUrl={data?.publicUrl} length={length} onLength={onLength} />

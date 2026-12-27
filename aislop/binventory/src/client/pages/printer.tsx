@@ -211,7 +211,7 @@ export function PrinterPage() {
     <main>
       <h1>Label printer</h1>
       <Problem text={error} />
-      {overview && !settings.takesJobs && <Computers overview={overview} />}
+      {overview && !settings.takesJobs && <Computers overview={overview} waits="Labels wait until binventory is open on the computer with the label printer." />}
       {canUsePrinter ? (
         <ThisComputer />
       ) : (

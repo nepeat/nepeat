@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { LABEL_LENGTHS, type LabelLength } from '../../shared/printing.js';
+import { DOTS_PER_MM, LABEL_LENGTHS, PICTURE_WIDTH, type LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useSaved } from '../hooks.js';
@@ -34,38 +34,65 @@ interface DesignProps {
   onLength: (length: LabelLength) => void;
 }
 
+export const LengthChoice = ({ length, onLength }: Pick<DesignProps, 'length' | 'onLength'>) => (
+  <Choice
+    label="Length"
+    value={String(length)}
+    options={LABEL_LENGTHS.map((option) => [
+      String(option),
+      <span>
+        {option} mm
+        <span class="hint">{LENGTH_HINTS[option]}</span>
+      </span>,
+    ])}
+    onChange={(next) => onLength(LABEL_LENGTHS.find((option) => String(option) === next)!)}
+  />
+);
+
 /** The length of the label, and how it will look. */
 export const LabelDesign = ({ label, publicUrl, length, onLength }: DesignProps) => (
   <>
-    <Choice
-      label="Length"
-      value={String(length)}
-      options={LABEL_LENGTHS.map((option) => [
-        String(option),
-        <span>
-          {option} mm
-          <span class="hint">{LENGTH_HINTS[option]}</span>
-        </span>,
-      ])}
-      onChange={(next) => onLength(LABEL_LENGTHS.find((option) => String(option) === next)!)}
-    />
-    {label && publicUrl && <Preview label={label} publicUrl={publicUrl} length={length} />}
+    <LengthChoice length={length} onLength={onLength} />
+    {label && publicUrl && <LabelPicture label={label} publicUrl={publicUrl} length={length} />}
   </>
 );
 
-function Preview({ label, publicUrl, length }: { label: LabelContent; publicUrl: string; length: LabelLength }) {
+interface PictureProps {
+  label: LabelContent;
+  publicUrl: string;
+  length: LabelLength;
+  /** Many at once are kept smaller, because each dot takes memory. */
+  scale?: number;
+}
+
+/** The label as the printer gets it. */
+export function LabelPicture({ label, publicUrl, length, scale = 1 }: PictureProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const { code, type, name, assetTag } = label;
+  const { code, name, assetTag } = label;
   useEffect(() => {
     let isCurrent = true;
     void loadFonts(length).then(() => {
-      if (isCurrent) drawLabel(canvas.current!, label, publicUrl, length);
+      if (!isCurrent) return;
+      const shown = canvas.current!;
+      if (scale === 1) return drawLabel(shown, label, publicUrl, length);
+      const whole = document.createElement('canvas');
+      drawLabel(whole, label, publicUrl, length);
+      shown.getContext('2d')!.drawImage(whole, 0, 0, shown.width, shown.height);
     });
     return () => {
       isCurrent = false;
     };
-  }, [code, type, name, assetTag, publicUrl, length]);
-  return <canvas ref={canvas} class="label-preview" role="img" aria-label={`Label for ${code}`} />;
+  }, [code, name, assetTag, publicUrl, length]);
+  return (
+    <canvas
+      ref={canvas}
+      class="label-preview"
+      width={length * DOTS_PER_MM * scale}
+      height={PICTURE_WIDTH * scale}
+      role="img"
+      aria-label={`Label for ${code}`}
+    />
+  );
 }
 
 interface SendOptions {
