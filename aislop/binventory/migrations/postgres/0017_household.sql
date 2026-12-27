@@ -13,7 +13,7 @@ CREATE TABLE invites (
 
 CREATE TABLE invalid_invite_codes (
   id         INTEGER PRIMARY KEY CHECK (id BETWEEN 1 AND 1000000),
-  code       TEXT NOT NULL CHECK (code ~ '^[A-Za-z0-9]{1,8}$'),
+  code       TEXT NOT NULL CHECK (code ~ '^[A-Za-z0-9]{1,9}$'),
   attempts   BIGINT NOT NULL DEFAULT 1,
   first_at   BIGINT NOT NULL,
   last_at    BIGINT NOT NULL
