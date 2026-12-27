@@ -13,10 +13,11 @@ const FACE_PATCH = shape('M-21 2L-20.5-20Q-20-25-15.5-22L-7-14.5Q-1-15-2-9C-3-2-
 const WHISKERS = shape('M13.5 6.5L26 4M13.5 9L25 11.5M-13.5 6.5L-26 4M-13.5 9L-25 11.5');
 const NOSE = shape('M-2.5 4.5H2.5L0 7.5z');
 const FROWN = shape('M-4.5 12Q0 8.5 4.5 12');
-const SMILE = shape('M-5 9Q-2 13 0 10Q3 13 6 9');
+const SMILE = shape('M-6 9Q-3 13 0 9Q2 11 5 9');
+const LIPS = shape('M-5 10Q-2 10 0 9L6 9Q6 15 0 14Q-4 14-5 10Z');
 const HALF_OPEN = shape('M-5.5 -1Q0 -1 5.5 .5C5 7-5.5 7-5.5-1Z');
-const ROLL = shape('M5 9L30 5Q32 8 31 11L5 12Z');
-const WISP = shape('M0 0C-1-10 16-11 5-20S-4-36 10-39Q19-41 14-48');
+const ROLL = shape('M1 10L30 5Q32 8 31 11L2 13Z');
+const WISP = shape('M0 0C1-11 10-13 4-20C-8-31-5-37 7-42Q13-45 9-53Q27-45 11-37C-1-33 0-30 7-22C15-12 1-9 0 0Z');
 const CHIP = shape('M-9 -9Q-9 -11 -6 -10L10 -3Q12 -1 10 1L-3 11Q-6 13 -7 9Z');
 const LEAF = shape('M0 0L-5-8L-3-7L-6-15L-4-14L-5-22L-3-21L0-33L3-21L5-22L4-14L6-15L3-7L5-8Z');
 const CLOUD = shape('M-38 20C-55 23-58 8-40 6C-44-7-19-12-12-5C-5-21 20-14 21-5C39-14 53 0 43 7C62 17 42 29 24 22Q7 35-8 23Q-29 34-38 20Z');
@@ -244,6 +245,7 @@ function plume(curve: Curve, width: number): Part {
 
 interface Mood {
   temper: Temper;
+  tears?: boolean;
   time: number;
   alarm: number;
   open: number;
@@ -266,6 +268,7 @@ function moodOf(thing: Thing, { field, time, temper }: World): Mood {
   const down = (dy / distance) * field.strength;
   return {
     temper,
+    tears: thing.order % 3 === 0,
     time: own,
     alarm: temper === 'mellow' || temper === 'sad' ? 0 : alarm,
     open: temper === 'mellow' ? 0.48 : isAsleep ? asleep : Math.max(awake, alarm),
@@ -308,6 +311,11 @@ function drawSnore(ctx: Context, color: string, time: number): void {
 
 function drawBlunt(ctx: Context, colors: Palette, time: number) {
   const glow = .5 + .5 * Math.sin(time * 2);
+  ctx.save();
+  ctx.translate(2, 11);
+  ctx.rotate(-.23);
+  ctx.scale(.92, 1);
+  ctx.translate(-2, -11);
   flat(ctx, ROLL, '#ca8856');
   lines(ctx, ROLL, '#48332a', 1.4);
   lines(ctx, shape('M12 9l1 2m4-3 1 3m7-5 1 5'), '#8e4f2f', 1.1);
@@ -318,10 +326,16 @@ function drawBlunt(ctx: Context, colors: Palette, time: number) {
   oval(ctx, 0, 0, 2, 3.4, '#ff6831');
   oval(ctx, 0, -.4, 1.2, 1.6 + glow, '#ffe587');
   ctx.shadowBlur = 0;
+  ctx.translate(0, -3);
+  ctx.rotate(.23);
   ctx.scale(1 + .3 * Math.sin(time), .84 + .12 * Math.cos(time));
-  ctx.globalAlpha *= .55;
-  lines(ctx, WISP, colors.snore, 3.7);
-  lines(ctx, WISP, '#ffffeb', 2.5);
+  const smoke = ctx.createLinearGradient(0, 0, 0, -52);
+  smoke.addColorStop(0, colors.snore);
+  smoke.addColorStop(.38, '#abb6c9cc');
+  smoke.addColorStop(1, '#fffef600');
+  ctx.fillStyle = smoke;
+  ctx.fill(WISP.path);
+  ctx.restore();
   ctx.restore();
 }
 
@@ -375,7 +389,7 @@ function drawTreat(ctx: Context, colors: Palette, kind: Treat, time: number) {
   }
 }
 
-function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: number, y: number, tilt = 0): void {
+function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: number, y: number, tilt = 0, faceLeft = false): void {
   const line = colors[coat.line];
   ctx.save();
   ctx.translate(x, y);
@@ -400,6 +414,9 @@ function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: numb
       ctx.save();
       ctx.scale(side, 1);
       ctx.translate(9.5, 0);
+      const blink = Math.max(0, (Math.cos(mood.time * 2 + x * .23 + y * .08) - .955) / .045);
+      ctx.save();
+      ctx.scale(1, 1 - .95 * blink);
       flat(ctx, HALF_OPEN, '#ffdfde');
       ctx.save();
       ctx.clip(HALF_OPEN.path);
@@ -409,9 +426,14 @@ function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: numb
       ctx.restore();
       lines(ctx, HALF_OPEN, line, 1.3);
       lines(ctx, shape('M-5.5 -1Q0 -1 6 .5'), line, 2);
+      ctx.restore();
       oval(ctx, 2, 6.2, 2.5, 1.1, '#f4a194');
       ctx.restore();
       continue;
+    }
+    if (mood.temper === 'sad') {
+      lines(ctx, shape(`M${side * 5} -10l${side * 8} 3`), line, 2);
+      if (mood.tears) oval(ctx, side * 11, 7, 2.1, 3.4, '#67c6ff');
     }
     if (mood.open < 0.2) {
       ctx.strokeStyle = line;
@@ -429,19 +451,17 @@ function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: numb
     oval(ctx, eye.x, eye.y, (coat.pattern === 'emma' ? 3.2 : 2.5) + mood.alarm * 1.2, Math.min(height, 3.9 + mood.alarm * 0.6), colors.ink);
     oval(ctx, eye.x + 1, eye.y - 1.6, 1, Math.min(1, height / 3), colors.shine);
     if (mood.temper === 'judging' && mood.alarm < 0.25) drawLid(ctx, colors[coat.pattern === 'emma' ? coat.mark : coat.fur], line, side);
-    if (mood.temper === 'sad') {
-      lines(ctx, shape(`M${side * 5} -10l${side * 8} 3`), line, 2);
-      oval(ctx, side * 11, 7, 2.1, 3.9, '#67c6ff');
-    }
   }
   if (mood.temper === 'sleepy' && mood.open < 0.2) drawSnore(ctx, colors.snore, mood.time);
   if (mood.alarm > 0.25) {
     oval(ctx, 0, 11.5, 2.4 + mood.alarm * 0.8, 1 + mood.alarm * 2.6, colors.ink);
     oval(ctx, 0, 12.5, 1.5 + mood.alarm * 0.4, mood.alarm * 1.5, colors.tongue);
   } else if (mood.temper === 'mellow') {
-    if (coat.pattern === 'emma' || coat.pattern === 'stripes') oval(ctx, -2, 12, 1.8, 2.5, colors.tongue);
-    lines(ctx, SMILE, line, 1.8);
+    if (faceLeft) ctx.scale(-1, 1);
+    flat(ctx, LIPS, colors.ink);
     drawBlunt(ctx, colors, mood.time);
+    flat(ctx, shape('M0 9Q2 12 5 9L5 7H0Z'), colors[coat.fur]);
+    lines(ctx, SMILE, line, 1.65);
   } else lines(ctx, mood.temper === 'judging' || mood.temper === 'sad' ? FROWN : MOUTH, line, 1.7);
   flat(ctx, NOSE, colors.tongue);
   ctx.restore();
@@ -490,7 +510,7 @@ const drawLoaf: Draw = (ctx, colors, coat, mood) => {
   if (coat.pattern === 'stripes') lines(ctx, LOAF_STRIPES, colors[coat.mark], 3.4);
   if (coat.pattern === 'patches') flat(ctx, LOAF_PATCH, colors[coat.mark]);
   outline(ctx, [LOAF_PAWS], colors[coat.belly], colors.ink);
-  drawHead(ctx, colors, coat, mood, -15, 0, Math.sin(mood.time * 0.8) * 0.06);
+  drawHead(ctx, colors, coat, mood, -15, 0, Math.sin(mood.time * 0.8) * 0.06, true);
 };
 
 const drawSplat: Draw = (ctx, colors, coat, mood) => {
@@ -498,7 +518,7 @@ const drawSplat: Draw = (ctx, colors, coat, mood) => {
   const stretch = 27 + mood.alarm * 6;
   const limbs = [
     { heading: Math.PI + 0.5 + flail(0), x: -11, y: 0 },
-    { heading: -0.5 + flail(1.7), x: 11, y: 0 },
+    { heading: (mood.temper === 'mellow' ? .46 : -.5) + flail(1.7), x: 11, y: 0 },
     { heading: Math.PI - 0.8 + flail(3.1), x: -10, y: 23 },
     { heading: 0.8 + flail(4.6), x: 10, y: 23 },
   ].map(({ heading, x, y }) => ({ heading, ...limb(x, y, heading, stretch, 12.5) }));
@@ -517,13 +537,15 @@ const drawSwimmer: Draw = (ctx, colors, coat, mood) => {
     limb(22 + offset, 8, paddle(offset + 2.4), 21, 9),
   ];
   if (mood.temper === 'mellow') {
-    const arch = 14 * Math.sin(mood.time);
-    const body = tail([{ x: -124, y: -3 }, { x: -35, y: 30 + arch }, { x: 20, y: -32 - arch }, { x: 108, y: 0 }], 31);
-    const toes = [-112, -92, 82, 102].map((x) => limb(x, 2, paddle(x), 23, 10));
-    outline(ctx, [tail(tailCurve(110, -1, -.8, 45, swish(mood)), 10)], colors[coat.mark], colors.ink);
+    const wave = (x: number) => 10 * Math.sin((x + 124) * Math.PI / 116 - mood.time * 1.8);
+    const body = { path: new Path2D(), width: 31 };
+    body.path.moveTo(-124, wave(-124));
+    for (let x = -120; x <= 108; x += 4) body.path.lineTo(x, wave(x));
+    const toes = [-112, -92, 82, 102].map((x) => limb(x, wave(x) + 3, paddle(x / 80), 23, 10));
+    outline(ctx, [tail(tailCurve(108, wave(108), -.6, 40, swish(mood)), 10)], colors[coat.mark], colors.ink);
     outline(ctx, [...toes, body], colors[coat.fur], colors.ink);
     lines(ctx, body, colors[coat.belly], 5);
-    drawHead(ctx, colors, coat, mood, -125, -10, -.07);
+    drawHead(ctx, colors, coat, mood, -125, wave(-124) - 10, -.07, true);
     return;
   }
   outline(ctx, legs(7), colors[coat.mark], colors.ink);
@@ -571,17 +593,41 @@ const drawEmma: Draw = (ctx, colors, _coat, mood) => {
   lines(ctx, EMMA_LEGS, colors.ink, 1.7);
   lines(ctx, EMMA_RUFF, colors.ink, 1.5);
   drawCollar(ctx, colors, mood, -5, 1);
-  drawHead(ctx, colors, EMMA, yelling(mood), -5, -20, Math.sin(mood.time * 0.8) * 0.09);
+  drawHead(ctx, colors, EMMA, yelling(mood), -5, -20, Math.sin(mood.time * 0.8) * 0.09, true);
 };
 
 const drawEmmaInBin: Draw = (ctx, colors, _coat, mood) => {
-  const rise = Math.sin(mood.time * 0.7) * 1.8 + mood.alarm * 27 + (mood.temper === 'mellow' ? 10 : 0);
+  const rise = Math.sin(mood.time * 0.7) * 1.8 + mood.alarm * 27 + (mood.temper === 'mellow' ? 17 : 0);
   outline(ctx, [CLOTH_BACK], colors.clothInside, colors.ink);
   outline(ctx, [limb(0, 24, -Math.PI / 2, 20 + rise, 27)], colors.emma, colors.ink);
   if (mood.alarm > 0.05) drawCollar(ctx, colors, mood, 0, 18 - rise);
-  drawHead(ctx, colors, EMMA, mood, 0, -4 - rise, Math.sin(mood.time * 0.6) * 0.07);
+  const face = () => drawHead(ctx, colors, EMMA, mood, 0, -4 - rise, Math.sin(mood.time * 0.6) * 0.07);
+  if (mood.temper !== 'mellow') face();
   outline(ctx, [CLOTH_BIN], colors.cloth, colors.ink);
   lines(ctx, CLOTH_SEAM, colors.clothSeam, 2);
+  if (mood.temper === 'mellow') {
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      outline(ctx, [{ path: new Path2D('M10-8Q25-7 24 9T10 26'), width: 9 }], colors.emma, colors.ink);
+      ctx.restore();
+    }
+    face();
+    ctx.save();
+    ctx.translate(0, 20);
+    ctx.scale(.55, .55);
+    drawBong(ctx, colors);
+    ctx.restore();
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      oval(ctx, 11, 26, 7.8, 7, colors.ink);
+      oval(ctx, 12, 25, 6.8, 6.2, colors.emma);
+      lines(ctx, shape('M5 25l3 1M6 29l2 0'), colors.smoke, 1);
+      ctx.restore();
+    }
+    return;
+  }
   outline(ctx, [CLOTH_CARD], colors.paper, colors.ink);
   lines(ctx, CLOTH_WORDS, colors.ink, 1.8);
 };
@@ -632,9 +678,12 @@ export function drawThing(ctx: Context, thing: Thing, colors: Palette, world: Wo
   const scale = (thing.size / 100) * (1 + thing.lift * 0.16);
   ctx.save();
   ctx.translate(thing.x, thing.y);
-  ctx.rotate(thing.angle);
+  const sad = world.temper === 'sad';
+  ctx.rotate(sad ? .19 * Math.sin(world.time * .45 + thing.phase) : thing.angle);
   ctx.scale(scale, scale);
-  DRAWINGS[thing.kind](ctx, colors, COATS[thing.look % COATS.length]!, moodOf(thing, world), thing.look);
+  const coat = COATS[thing.look % COATS.length]!;
+  const draw = sad && thing.kind === 'splat' ? drawLoaf : DRAWINGS[thing.kind];
+  draw(ctx, colors, sad && coat.fur === 'black' ? COATS[3]! : coat, moodOf(thing, world), thing.look);
   ctx.restore();
 }
 
@@ -642,9 +691,9 @@ function drawBong(ctx: Context, colors: Palette) {
   const glass = shape('M-6-32H6V-4C25 13 22 29 0 29S-25 13-6-4Z');
   outline(ctx, [glass], '#adf7f1', colors.ink);
   flat(ctx, shape('M-14 10Q-5 6 3 10T15 10C21 32-23 33-14 10Z'), '#31a5cc');
-  lines(ctx, shape('M-10 29H10M-7-32H7M9 14L23-4'), colors.ink, 7);
-  lines(ctx, shape('M-10 29H10M-7-32H7M9 14L23-4'), '#65d5c5', 3);
-  outline(ctx, [shape('M17-8H29L25-2H21Z')], '#fd995f', colors.ink);
+  lines(ctx, shape('M-10 29H10M-7-32H7M8 10L22-14'), colors.ink, 7);
+  lines(ctx, shape('M-10 29H10M-7-32H7M8 10L22-14'), '#65d5c5', 3);
+  outline(ctx, [shape('M16-18H28L24-12H20Z')], '#fd995f', colors.ink);
   lines(ctx, shape('M-2-26V-5M-10 7l-2 4'), '#fff', 2.4);
   for (const x of [-6, 0, 3]) oval(ctx, x, 15 - x, 2, 2, '#fff');
 }
@@ -657,7 +706,7 @@ export function drawDaydream(ctx: Context, world: World, colors: Palette, box: D
     const phase = time + x * 12 + y * 8;
     ctx.save();
     ctx.translate(width * x + unit * .06 * Math.sin(phase), height * y + unit * .07 * Math.cos(phase));
-    ctx.rotate(tilt + .11 * Math.sin(phase * .8));
+    ctx.rotate(tilt + (y < .1 ? .02 : .11) * Math.sin(phase * .8));
     ctx.scale(size / 100, size / 100);
     draw();
     ctx.restore();
@@ -667,8 +716,8 @@ export function drawDaydream(ctx: Context, world: World, colors: Palette, box: D
   }, look);
   const treat = (kind: Treat, x: number, y: number, size: number, tilt: number) =>
     place(x, y, size * unit, tilt, () => drawTreat(ctx, colors, kind, time));
-  place(.5, .095, Math.min(width * .22, height * .17), -.05, () => cat(drawSwimmer, 0));
-  place(.12, .89, unit, .05, () => {
+  place(.51, .095, Math.min(width * .22, height * .16), 0, () => cat(drawSwimmer, 0));
+  place(.15, .89, unit, .05, () => {
     ctx.save();
     ctx.translate(0, 16);
     outline(ctx, [CLOUD], '#fffdf0', colors.snore);
@@ -690,14 +739,5 @@ export function drawDaydream(ctx: Context, world: World, colors: Palette, box: D
     place(.73, .73, unit * 1.2, -.2, () => drawBong(ctx, colors));
     place(.27, .76, unit, time * .32, () => drawLeaf(ctx, colors));
   }
-  place((box.x + box.width / 2) / width, (box.y + box.height * .55) / height, box.width * .89, 0, () => {
-    cat(drawEmmaInBin, 0);
-    ctx.translate(-26, 19);
-    ctx.scale(.72, .72);
-    drawBong(ctx, colors);
-    for (const side of [-1, 1]) {
-      oval(ctx, 16 * side, 11, 8.5, 7.5, colors.ink);
-      oval(ctx, 16 * side, 11, 6.3, 5.3, colors.emma);
-    }
-  });
+  place((box.x + box.width / 2) / width, (box.y + box.height * .55) / height, box.width * .89, 0, () => cat(drawEmmaInBin, 0));
 }
