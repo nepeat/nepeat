@@ -44,6 +44,7 @@ export function printRoutes(db: Database) {
     let heardAt = Date.now();
     let pinging: NodeJS.Timeout;
     let last: Promise<unknown> = Promise.resolve();
+    let stopListening = () => {};
 
     const isOpen = (socket: WSContext) => socket.readyState === WebSocket.OPEN;
     const send = (socket: WSContext, message: ToComputer) => socket.send(JSON.stringify(message));
@@ -64,9 +65,10 @@ export function printRoutes(db: Database) {
           const job = await takeJob(db, connection);
           if (!job) return;
           isReady = false;
-          if (isOpen(socket)) return send(socket, { type: 'job', ...job });
+          if (await isActive(db, session) && isOpen(socket)) return send(socket, { type: 'job', ...job });
           const { job: id, attempt } = job;
           await saveResult(db, connection, { type: 'result', job: id, attempt, outcome: 'returned', problem: null });
+          if (isOpen(socket)) socket.close(SIGNED_OUT);
         } finally {
           isOffering = false;
         }
@@ -75,13 +77,13 @@ export function printRoutes(db: Database) {
     let offer = () => {};
 
     const receive = async (socket: WSContext, message: FromComputer) => {
+      if (!(await isActive(db, session))) return socket.close(SIGNED_OUT);
       if (message.type === 'hello') {
         connection = await welcome(db, randomUUID(), message);
         isReady = message.problem === null && message.holding.length === 0;
       } else if (!connection) {
         return socket.close(POLICY_VIOLATION);
       } else if (message.type === 'status') {
-        if (!(await isActive(db, session))) return socket.close(SIGNED_OUT);
         if (!(await reportStatus(db, connection, message.problem))) return socket.close(REPLACED);
         isReady = message.problem === null;
       } else {
@@ -94,6 +96,9 @@ export function printRoutes(db: Database) {
 
     return {
       onOpen(_: Event, socket: WSContext) {
+        stopListening = db.listen(() => inTurn(socket, async () => {
+          if (!(await isActive(db, session))) socket.close(SIGNED_OUT);
+        }));
         offer = offerTo(socket);
         offers.add(offer);
         looking ??= setInterval(offerJobs, LOOK_EVERY);
@@ -111,6 +116,7 @@ export function printRoutes(db: Database) {
         });
       },
       onClose() {
+        stopListening();
         clearInterval(pinging);
         offers.delete(offer);
         if (offers.size === 0) {

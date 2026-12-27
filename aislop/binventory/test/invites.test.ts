@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ID_CHARACTERS } from '../src/shared/codes.js';
+import { SIGNED_OUT } from '../src/shared/printing.js';
 import type { HistoryEvent, Household, InvalidCodes, NewInvite } from '../src/shared/types.js';
 import { hash } from '../src/server/sessions.js';
 import { openBrowser, PAGE, SECOND, STRANGER } from './browser.js';
 import { EMAIL, SETTINGS, startApp, type TestApp } from './helpers.js';
+import { connectComputer, startPod } from './printing.js';
 
 let running: TestApp;
 let site: ReturnType<TestApp['open']>;
@@ -125,6 +127,23 @@ it('does not consume a link for a current account or attach it to another sign-i
   expect((await user.signIn(STRANGER)).status).toBe(403);
   expect((await user.finish()).status).toBe(302);
   expect((await people()).invites).toHaveLength(1);
+});
+
+it('disconnects an invited printing computer on removal without waiting for its next status', async () => {
+  const member = await start((await create()).code, STRANGER);
+  expect((await member.finish()).status).toBe(302);
+  const guest = (await people()).people.find((user) => !user.admin)!;
+  const login = await running.db.first<{ id: number }>('SELECT id FROM logins WHERE user_id = ?', guest.id);
+  const pod = await startPod(running);
+  try {
+    const laptop = await connectComputer({ ...running, loginId: login!.id }, pod);
+    await expect.poll(() => running.db.first('SELECT id FROM print_computers')).toBeDefined();
+    expect((await running.send('DELETE', `${root}/people/${guest.id}`)).status).toBe(204);
+    expect(await laptop.closed).toBe(SIGNED_OUT);
+    expect(laptop.jobs()).toEqual([]);
+  } finally {
+    await pod.stop();
+  }
 });
 
 it.each(['expired', 'canceled'])('explains a link that was %s during the trip to Google', async (reason) => {
