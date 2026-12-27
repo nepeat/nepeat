@@ -1309,7 +1309,7 @@ html:has(.dialog[open]) {
   accent-color: var(--ink);
 }
 
-@media screen and (width < 35rem) {
+@media screen and (width < 35rem), screen and (height <= 40rem) {
   .print-parts:has(.share-label) .hint {
     display: none;
   }
@@ -1370,12 +1370,14 @@ html:has(.dialog[open]) {
     grid-column: 1;
   }
 
-  .print-parts:has(.share-label) .choice label > span {
-    padding-inline: 0.4rem;
+  .print-parts:has(.share-label) .choice > div {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .print-parts:has(.share-label) .hint {
-    display: none;
+  .print-parts:has(.share-label) .choice label > span {
+    padding-inline: 0;
+    justify-content: center;
   }
 
   .print-parts > .share-label {
