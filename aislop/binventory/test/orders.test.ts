@@ -44,6 +44,30 @@ const receiveUnit = async (to: Order, serialNumber: string, more = {}) =>
 const errorOf = async (response: Response) => [response.status, ((await response.json()) as { error: string }).error];
 const serial = (index: number) => `NC2-${String(index).padStart(4, '0')}`;
 
+it('uses the type another device chose on the line and rejects conflicting receipts atomically', async () => {
+  const bought = await create();
+  await receiveUnit(bought, serial(1), { product: CARD });
+  const second = await receiveUnit(bought, serial(2), { product: null });
+  expect((await app.thing(second)).product).toMatchObject(CARD);
+  const stale = await receive(bought, {
+    as: 'asset', name: 'Lamp', parent: shelf.id, serialNumber: serial(3),
+    product: { ...CARD, name: 'Desk light', model: 'DL-5', partNumbers: [] },
+  });
+  expect(stale.status).toBe(409);
+  expect(await app.scan(serial(3))).toEqual([]);
+  expect((await order(bought.id)).lines[0]).toMatchObject({ received: 2, product: CARD });
+  expect(await app.get('/api/products')).toHaveLength(1);
+});
+
+it('does not discard a link made after an asset was opened for deletion', async () => {
+  const bought = await create();
+  const card = await app.add({ name: 'Network card' });
+  const { deleteVersion } = await app.detail(card.code);
+  expect((await app.send('POST', `${pathOf(bought)}/things`, { thing: card.id })).status).toBe(201);
+  expect((await app.send('DELETE', `/api/things/${card.code}?version=${deleteVersion}`)).status).toBe(409);
+  expect((await order(bought.id)).lines[0]!.received).toBe(1);
+});
+
 it('receives several whose serial number is unknown, and tells them from one without a number', async () => {
   const bought = await create();
   for (const typed of ['unknown', 'Unknown', '']) await receiveUnit(bought, typed);

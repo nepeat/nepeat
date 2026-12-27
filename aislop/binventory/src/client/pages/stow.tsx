@@ -72,7 +72,7 @@ export function StowPage({ code }: { code: string }) {
   };
   if (!place) return <main>{loadError && <Problem text={loadError} />}</main>;
 
-  const put = async (thing: Thing) => finish(await api.move(thing.id, { from: thing.parent, to: place.id }));
+  const put = async (thing: Thing) => finish(await api.move(thing.id, { from: thing.parent, fromState: thing.state, to: place.id }));
   const create = (name: string, scanned?: string) =>
     run(async () =>
       finish(

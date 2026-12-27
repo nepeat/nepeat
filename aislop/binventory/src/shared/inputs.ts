@@ -73,7 +73,7 @@ export const thingPatch = z
     priceCents: cents.nullable(),
     currency,
     seller: short,
-    quantity: quantity.nullable(),
+    quantity: z.number().int().nonnegative().nullable(),
     level: z.enum(LEVELS).nullable(),
     /** Only for a shelf. More are added on top, and the highest ones go first. */
     tiers,
@@ -82,7 +82,7 @@ export const thingPatch = z
   .partial();
 export const thingInput = thingPatch
   .omit({ version: true, tiers: true, look: true })
-  .extend({ name: name.default(''), parent: id.nullable().default(null) });
+  .extend({ name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional() });
 /** One or more shelves that are the same, each with all of its tiers. */
 export const shelvesInput = z.object({
   name: name.default(''),
@@ -96,6 +96,7 @@ export const shelvesInput = z.object({
 
 export const moveInput = z.object({
   from: id.nullable().optional(),
+  fromState: z.enum(STATES).optional(),
   to: id.nullable(),
   moveStationary: z.boolean().default(false),
 });
@@ -107,6 +108,11 @@ export const pickInput = z.union([
   z.object({ inUse: z.literal(true) }),
 ]);
 export const restockInput = z.union([z.object({ add: quantity.min(1) }), z.object({ level: z.enum(LEVELS) })]);
+export const stockChanges = z.array(z.object({
+  by: z.number().int().refine((by) => quantity.min(1).safeParse(Math.abs(by)).success),
+  key: z.uuid(),
+})).min(1).max(20);
+export type StockChanges = z.input<typeof stockChanges>;
 export const liquidateInput = z.object({
   state: z.enum(['for_sale', ...GONE_STATES, 'stored']),
   priceCents: cents.nullable().default(null),

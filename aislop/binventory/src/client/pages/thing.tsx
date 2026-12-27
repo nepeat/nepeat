@@ -19,7 +19,7 @@ import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
 import { Drawings, drawsShelvesOf, Reach } from '../rack.js';
 import { ScriptOffer } from '../script-offer.js';
-import { useTally } from '../tally.js';
+import { isUnsaved, tryAgain, useTally } from '../tally.js';
 import { AddDialog } from './edit.js';
 import { Badges, Choice, Facts, Field, History, isPlace, Name, Names, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
 
@@ -39,7 +39,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const [isPrinting, setPrinting] = useState(false);
   const [isAdding, setAdding] = useDraft('adding', false);
   const [added, setAdded] = useState<Thing[]>([]);
-  const { thing } = useTally(data?.thing);
+  const { thing, tally } = useTally(data?.thing);
   useTitle(thing ? fullName(thing) : code);
   if (!data || !thing) return <main>{loadError && <Problem text={loadError} />}</main>;
 
@@ -83,7 +83,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
             type="button"
             class="primary"
             disabled={busy}
-            onClick={() => act(() => api.move(thing.id, { from: thing.parent, to: thing.parent }))}
+            onClick={() => act(() => api.move(thing.id, { from: thing.parent, fromState: thing.state, to: thing.parent }))}
           >
             Put back in <Names text={nameOfPlace(thing.path)!} />
           </button>
@@ -140,7 +140,17 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       )}
       <AddedLabels on={thing.id} />
 
-      {thing.type === 'consumable' && !isGone(thing.state) && <Stock thing={thing} busy={busy} act={act} />}
+      {thing.type === 'consumable' && !isGone(thing.state) && (
+        <>
+          {tally?.problem && tally.sent && (
+            <Notice tone="warn">
+              {tally.sent.by < 0 ? 'Take' : 'Stow'} {Math.abs(tally.sent.by)}: {tally.problem}{' '}
+              <button type="button" disabled={tally.isSending} onClick={() => tryAgain(thing.id)}>Try again</button>
+            </Notice>
+          )}
+          <Stock thing={thing} busy={busy || Boolean(tally && isUnsaved(tally))} act={act} />
+        </>
+      )}
 
       {showInside && <Drawings thing={thing} racks={data.racks} marked={marked} />}
       {showContents && (

@@ -120,6 +120,40 @@ it('counts what two devices take at the same time, and both show what is left', 
   expect((await changes()).toSorted()).toEqual([['picked', 1], ['picked', 3]]);
 });
 
+it('waits for an inline Stow before taking from an empty bin in detail', async () => {
+  const [hooks] = await app.running.search('Hooks');
+  await open(`/${hooks!.code}?in=${bin.code}`, DESKTOP);
+  const takeFromDetail = page.locator('.stock').getByRole('button', { name: 'Take 1', exact: true });
+  await stow('Hooks').click();
+  expect(await takeFromDetail.isDisabled()).toBe(true);
+  await takeFromDetail.click();
+  await page.getByText('Took 1, 0 left').waitFor();
+  expect((await app.running.thing(hooks!.code)).quantity).toBe(0);
+});
+
+it('keeps a lost inline reply and its retry key when opening the consumable', async () => {
+  await open(`/${bin.code}`, CLOSED);
+  const keys: string[] = [];
+  await page.route('**/pick', async (route) => {
+    keys.push(route.request().headers()['idempotency-key']!);
+    if (keys.length > 1) return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await take().tap();
+  await row('Straps').getByRole('alert').waitFor();
+  await row('Straps').locator('a').tap({ position: { x: 16, y: 15 } });
+  await page.getByRole('heading', { name: 'Straps' }).waitFor();
+  await page.getByText(/No connection/).waitFor();
+  expect(await button(/^Take 1$/).isEnabled()).toBe(false);
+  await button(/Try again/).click();
+  await expect.poll(() => keys.length).toBe(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  await expect.poll(() => button(/^Take 1$/).isEnabled()).toBe(true);
+  expect(await changes()).toEqual([['picked', 1]]);
+});
+
 it.each([['an open phone', OPEN], ['a desktop', DESKTOP]])('takes nothing twice when an answer was lost, on %s', async (_, size) => {
   await open(`/${bin.code}`, size);
   const nameWidth = async () => (await row('Straps').locator('.row-title').boundingBox())!.width;
