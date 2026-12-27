@@ -1,7 +1,8 @@
 import { checkEasterEgg, cleanCode, codeIn } from '../shared/invite-code.js';
-import { createPalettes, drawDaydream, drawThing } from './drawing.js';
+import { advanceDaydream, resizeDaydream } from './daydream.js';
+import { createPalettes, drawThing } from './drawing.js';
 import { advance, createWorld, isCalm, resizeWorld, type Temper } from './motion.js';
-import { createPlayer } from './player.js';
+import { createPlayer, watchPlayer } from './player.js';
 
 const MOST_PIXELS = 7_000_000;
 const CALM_FRAME = 30;
@@ -20,7 +21,31 @@ const temper = document.querySelector<HTMLElement>('[data-temper]')?.dataset['te
 const world = createWorld(innerWidth, innerHeight, centerOf(), Math.random, temper);
 const code = document.querySelector<HTMLInputElement>('#code');
 
-const startSceneMedia = (answer: string, stage: Element) => stage.append(createPlayer(answer, !still.matches));
+let player: HTMLIFrameElement | undefined;
+
+/** Has to run in the event that carries the answer. The video waits in one place until it plays, so that it can be tapped. */
+function startDaydream(answer: string) {
+  const frame = createPlayer(answer, !still.matches);
+  const state = { isPlaying: false, isPointedAt: false };
+  const hold = (change: Partial<typeof state>) => {
+    Object.assign(state, change);
+    world.player!.isHeld = !state.isPlaying || state.isPointedAt;
+  };
+  watchPlayer(frame, (isPlaying) => hold({ isPlaying }));
+  // The page does not see the pointer while it is over the player. Holding still is for a mouse that came to the
+  // player, not for one that the player came to.
+  frame.addEventListener('pointerenter', ({ pointerType, clientX, clientY }) => {
+    const hasMoved = pointer.x + pointer.y > 0 && Math.hypot(clientX - pointer.x, clientY - pointer.y) > 2;
+    leave();
+    hold({ isPointedAt: pointerType === 'mouse' && hasMoved });
+  });
+  frame.addEventListener('pointerleave', () => hold({ isPointedAt: false }));
+  player = frame;
+  world.temper = 'mellow';
+  main.className = 'mellow';
+  main.replaceChildren(main.querySelector('h1')!, frame);
+  resize();
+}
 
 if (code?.form) {
   code.addEventListener('input', () => {
@@ -33,13 +58,7 @@ if (code?.form) {
     const answer = code.value;
     const body = new URLSearchParams({ code: answer });
     code.value = '';
-    world.temper = 'mellow';
-    main.className = 'mellow';
-    const portrait = document.createElement('div');
-    portrait.className = 'portrait';
-    main.replaceChildren(main.querySelector('h1')!, portrait);
-    startSceneMedia(answer, portrait);
-    resize();
+    startDaydream(answer);
     void fetch('/auth/invite', { method: 'POST', body }).catch(() => undefined);
   });
 }
@@ -75,11 +94,11 @@ function draw() {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, world.width, world.height);
   ctx.lineCap = ctx.lineJoin = 'round';
-  if (world.temper === 'mellow') {
-    const above = main.getBoundingClientRect().top;
-    return drawDaydream(ctx, world, palettes.at(-1)!, main.querySelector('.portrait')!.getBoundingClientRect(), above);
-  }
   for (const thing of world.things) drawThing(ctx, thing, palettes[thing.depth]!, world);
+  if (player && world.player) {
+    const { x, y, angle, width, height } = world.player;
+    player.style.transform = `translate(${x - width / 2}px, ${y - height / 2}px) rotate(${angle}rad)`;
+  }
 }
 
 function followPointer(seconds: number) {
@@ -104,11 +123,9 @@ function animate(now: number) {
   if (passed < (isCalm(world) && !pointer.isNear ? CALM_FRAME : LIVELY_FRAME)) return;
   drawnAt = now;
   const seconds = Math.min(passed, 50) / 1000;
-  if (world.temper === 'mellow') world.time += seconds * .45;
-  else {
-    followPointer(seconds);
-    advance(world, seconds);
-  }
+  followPointer(seconds);
+  if (player) advanceDaydream(world, seconds);
+  else advance(world, seconds);
   draw();
 }
 
@@ -124,7 +141,15 @@ function resize() {
   scale = Math.min(devicePixelRatio, 2, Math.sqrt(MOST_PIXELS / (width * height)));
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
-  resizeWorld(world, width, height, centerOf());
+  if (player) {
+    const title = main.querySelector('h1')!.getBoundingClientRect();
+    resizeDaydream(world, width, height, {
+      // Up to far above the page, because nothing fits between its edge and the title.
+      x: title.x + title.width / 2, y: title.bottom - 500, angle: 0, width: title.width, height: 1000,
+    });
+    player.width = String(world.player!.width);
+    player.height = String(world.player!.height);
+  } else resizeWorld(world, width, height, centerOf());
   root.style.touchAction = root.scrollHeight > innerHeight ? 'auto' : 'pinch-zoom';
   draw();
 }

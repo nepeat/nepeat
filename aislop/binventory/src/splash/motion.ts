@@ -1,4 +1,8 @@
-export type Kind = 'emma' | 'emmaInBin' | 'loaf' | 'splat' | 'swimmer' | 'donut' | 'peeker' | 'box' | 'tote' | 'house';
+import type { Player } from './daydream.js';
+
+export type Kind =
+  | 'emma' | 'emmaInBin' | 'loaf' | 'splat' | 'swimmer' | 'donut' | 'peeker' | 'box' | 'tote' | 'house'
+  | 'cloud' | 'leaf' | 'chip' | 'mushroom' | 'pizza' | 'ring' | 'lamp' | 'bong';
 
 export interface Thing {
   kind: Kind;
@@ -7,6 +11,8 @@ export interface Thing {
   depth: number;
   size: number;
   radius: number;
+  /** Half of its length, for something long. */
+  half?: number;
   weight: number;
   phase: number;
   x: number;
@@ -41,9 +47,12 @@ export interface World {
   things: Thing[];
   field: Field;
   center: { width: number; height: number };
+  /** Where the title is, by its middle, when things bounce off it. */
+  title?: { x: number; y: number; angle: number; width: number; height: number };
+  player?: Player;
 }
 
-type Random = () => number;
+export type Random = () => number;
 
 const ONLY_ONCE: readonly Kind[] = ['emma', 'emmaInBin'];
 const REPEATED: readonly Kind[] = [
@@ -51,20 +60,23 @@ const REPEATED: readonly Kind[] = [
   'swimmer', 'tote', 'splat', 'box', 'donut', 'house', 'loaf', 'tote', 'peeker', 'box',
 ];
 const kindAt = (index: number) => ONLY_ONCE[index] ?? REPEATED[(index - ONLY_ONCE.length) % REPEATED.length]!;
-const WEIGHTS: Record<Kind, number> = {
+export const WEIGHTS: Record<Kind, number> = {
   emma: 1.1, emmaInBin: 2.1, loaf: 1.15, splat: 0.9, swimmer: 1, donut: 1.25, peeker: 1.9, box: 1.7, tote: 2.8, house: 4.5,
+  cloud: 1.15, leaf: 0.6, chip: 0.6, mushroom: 0.8, pizza: 0.7, ring: 0.7, lamp: 1.7, bong: 1.5,
 };
 const DEPTHS = [0.62, 0.82, 1.06];
 const CATS: ReadonlySet<Kind> = new Set(['emma', 'loaf', 'splat', 'swimmer', 'donut']);
 const isCat = (kind: Kind) => CATS.has(kind);
+/** Cats that turn upright again only when nothing worries them. */
+const STEADY: ReadonlySet<Kind> = new Set(['cloud', 'emmaInBin', 'peeker']);
 
-const between = (random: Random, low: number, high: number) => low + random() * (high - low);
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-const toward = (rate: number, seconds: number) => 1 - Math.exp(-rate * seconds);
+export const between = (random: Random, low: number, high: number) => low + random() * (high - low);
+export const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+export const toward = (rate: number, seconds: number) => 1 - Math.exp(-rate * seconds);
 
 export const FRONT = DEPTHS.length - 1;
 
-const sizeIn = (width: number, height: number) => clamp(Math.sqrt(width * height) / 8, 66, 132);
+export const sizeIn = (width: number, height: number) => clamp(Math.sqrt(width * height) / 8, 66, 132);
 const countIn = (width: number, height: number) =>
   Math.round(clamp((width * height) / (sizeIn(width, height) ** 2 * 3.6), 12, 40));
 
@@ -171,18 +183,26 @@ export function resizeWorld(world: World, width: number, height: number, center:
 export const isCalm = ({ field, things }: World) => field.strength < 0.01 && things.every(({ lift }) => lift < 0.04);
 
 /** How far a thing has to go until all of it is on the page again. */
-const wayBack = (position: number, limit: number, radius: number) =>
+export const wayBack = (position: number, limit: number, radius: number) =>
   position < radius ? radius - position : Math.min(0, limit - radius - position);
 
-function moveOne(world: World, thing: Thing, seconds: number): void {
+/** How strongly the pointer pushes at a distance: fully at 0, not at all from `reach` on. */
+export function pullAt({ strength }: Field, distance: number, reach: number): number {
+  const near = clamp(1 - distance / reach, 0, 1);
+  return strength * near * near * (3 - 2 * near);
+}
+
+export function moveOne(world: World, thing: Thing, seconds: number): void {
   const { field, time } = world;
   const agility = 1 / thing.weight;
   const reach = clamp(Math.min(world.width, world.height) * 0.28, 105, 220) + thing.radius * 0.6;
-  const dx = thing.x - field.x;
-  const dy = thing.y - field.y;
+  const { half = 0 } = thing;
+  const [cos, sin] = [Math.cos(thing.angle), Math.sin(thing.angle)];
+  const along = clamp((field.x - thing.x) * cos + (field.y - thing.y) * sin, -half, half);
+  const dx = thing.x + along * cos - field.x;
+  const dy = thing.y + along * sin - field.y;
   const distance = Math.max(1, Math.hypot(dx, dy));
-  const near = clamp(1 - distance / reach, 0, 1);
-  const pull = field.strength * near * near * (3 - 2 * near);
+  const pull = pullAt(field, distance, reach);
 
   thing.lift += (pull - thing.lift) * toward(pull > thing.lift ? 11 * Math.sqrt(agility) : 0.6, seconds);
 
@@ -193,12 +213,12 @@ function moveOne(world: World, thing: Thing, seconds: number): void {
   thing.vy += (field.vy - thing.vy) * pull * 1.6 * agility * seconds;
   thing.spin += thing.tumble * pull * 26 * agility * seconds;
 
-  if (isCat(thing.kind)) {
+  if (isCat(thing.kind) || (world.temper === 'mellow' && STEADY.has(thing.kind))) {
     const righting = (world.temper === 'judging' ? 1 : clamp(thing.lift * 2.2, 0, 1)) * (1 - pull);
     thing.spin -= (Math.sin(thing.angle) * 11 + thing.spin * 2.4) * righting * seconds;
   }
 
-  const inside = nearCenter(world, thing.x, thing.y);
+  const inside = world.temper === 'mellow' ? 0 : nearCenter(world, thing.x, thing.y);
   if (inside > 0) {
     const across = thing.x - world.width / 2;
     const down = (thing.y - world.height / 2) * 1.5;

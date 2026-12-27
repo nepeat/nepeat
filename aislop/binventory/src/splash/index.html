@@ -175,29 +175,32 @@
         -webkit-touch-callout: default;
       }
       .invite input::placeholder { font: 1rem system-ui, sans-serif; color: var(--quiet); }
-      main.mellow { gap: .75rem; }
       .mellow h1 { font-size: clamp(2.3rem, 10vmin, 5rem); }
-      html:has(.mellow) {
+      body:has(.mellow)::before {
+        content: '';
+        position: fixed;
+        inset: 0 auto auto 0;
+        z-index: -2;
+        width: 145%;
+        height: 145%;
         background: linear-gradient(117deg, light-dark(#ffc8db, #754665), light-dark(#ffe3b4, #8b5946),
           light-dark(#fff6b8, #83743d), light-dark(#bff0d2, #357460),
           light-dark(#b9e2ff, #3e628e), light-dark(#e7d2ff, #684985), light-dark(#ffc8db, #754665));
-        background-size: 145% 145%;
+        will-change: transform;
         animation: drift 24s ease-in-out alternate infinite;
       }
-      @keyframes drift { to { background-position: 100% 100%; } }
+      @keyframes drift { to { transform: translate(-31%, -31%); } }
+      body:has(.mellow) { place-items: start center; }
       .player {
-        --room: 1rem;
-        display: block;
-        width: min(100vw - var(--room), (100dvh - 9rem) * 16 / 9);
-        aspect-ratio: 16 / 9;
-        margin-inline: -1rem;
+        position: fixed;
+        inset: 0 auto auto 0;
         border: 0;
         background: #000;
+        will-change: transform;
       }
-      @media (min-aspect-ratio: 1) { .player { --room: 14rem; } }
       @media (prefers-reduced-motion: reduce) {
         canvas { transition: none; }
-        html:has(.mellow) { animation: none; background-size: cover; }
+        body:has(.mellow)::before { animation: none; }
       }
 
       button,

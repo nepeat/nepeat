@@ -4,7 +4,11 @@ type Context = CanvasRenderingContext2D;
 type Part = { path: Path2D; width?: number };
 
 const LINE = 2.4;
-const shape = (data: string): Part => ({ path: new Path2D(data) });
+const shapes = new Map<string, Part>();
+function shape(data: string): Part {
+  if (!shapes.has(data)) shapes.set(data, { path: new Path2D(data) });
+  return shapes.get(data)!;
+}
 
 const HEAD = shape('M-21 2L-20.5-20Q-20-25-15.5-22L-7-14.5Q0-16.5 7-14.5L15.5-22Q20-25 20.5-20L21 2C21 13 12 17 0 17S-21 13-21 2z');
 const INNER_EARS = shape('M-17.5-18.5L-17.5-10.5L-10.5-14zM17.5-18.5L17.5-10.5L10.5-14z');
@@ -321,13 +325,18 @@ function drawBlunt(ctx: Context, colors: Palette, time: number, tilt: number) {
   lines(ctx, shape('M12 9l1 2m4-3 1 3m7-5 1 5'), '#8e4f2f', 1.1);
   ctx.save();
   ctx.translate(31, 8);
-  ctx.shadowColor = '#ff9c35';
-  ctx.shadowBlur = 6 + 5 * glow;
+  const shine = ctx.createRadialGradient(0, 0, 1, 0, 0, 7 + 3 * glow);
+  shine.addColorStop(0, '#ff9c35cc');
+  shine.addColorStop(1, '#ff9c3500');
+  ctx.fillStyle = shine;
+  ctx.fillRect(-10, -10, 20, 20);
   oval(ctx, 0, 0, 2, 3.4, '#ff6831');
   oval(ctx, 0, -.4, 1.2, 1.6 + glow, '#ffe587');
-  ctx.shadowBlur = 0;
   ctx.translate(0, -3);
-  ctx.rotate(-tilt);
+  // Smoke rises on the page, however the cat lies.
+  const { a, b, c, d, e, f } = ctx.getTransform();
+  const size = Math.sqrt(Math.abs(a * d - b * c));
+  ctx.setTransform(Math.sign(a * d - b * c) * size, 0, 0, size, e, f);
   ctx.scale(1 + .3 * Math.sin(time), .84 + .12 * Math.cos(time));
   const smoke = ctx.createLinearGradient(0, 0, 0, -52);
   smoke.addColorStop(0, colors.snore);
@@ -354,7 +363,7 @@ function drawLeaf(ctx: Context, colors: Palette) {
   }
 }
 
-type Treat = 'chip' | 'mushroom' | 'pizza' | 'donut' | 'lamp';
+type Treat = 'chip' | 'mushroom' | 'pizza' | 'ring' | 'lamp';
 
 function drawTreat(ctx: Context, colors: Palette, kind: Treat, time: number) {
   if (kind === 'chip') {
@@ -372,7 +381,7 @@ function drawTreat(ctx: Context, colors: Palette, kind: Treat, time: number) {
     lines(ctx, shape('M-23-17Q0-30 23-17'), colors.ink, 12);
     lines(ctx, shape('M-23-17Q0-30 23-17'), '#eb9954', 7);
     for (const x of [-10, 8, 0]) oval(ctx, x, x ? -7 : 8, 5, 5, '#e94e4c');
-  } else if (kind === 'donut') {
+  } else if (kind === 'ring') {
     const ring = shape('M-17 0A17 17 0 1 0 17 0A17 17 0 1 0-17 0');
     lines(ctx, ring, colors.ink, 21);
     lines(ctx, ring, '#eaa56c', 16);
@@ -674,6 +683,17 @@ const drawHouse: Draw = (ctx, colors, _coat, _mood, look) => {
   oval(ctx, -8.5, 23, 1.3, 1.3, colors.lid);
 };
 
+/** Lies on a cloud. */
+const drawCloud: Draw = (ctx, colors, coat, mood, look) => {
+  ctx.save();
+  ctx.translate(0, 16);
+  outline(ctx, [CLOUD], '#fffdf0', colors.snore);
+  ctx.restore();
+  drawLoaf(ctx, colors, coat, mood, look);
+};
+
+const treat = (kind: Treat): Draw => (ctx, colors, _coat, { time }) => drawTreat(ctx, colors, kind, time);
+
 const DRAWINGS: Record<Thing['kind'], Draw> = {
   emma: drawEmma,
   emmaInBin: drawEmmaInBin,
@@ -685,6 +705,14 @@ const DRAWINGS: Record<Thing['kind'], Draw> = {
   box: drawBox,
   tote: drawTote,
   house: drawHouse,
+  cloud: drawCloud,
+  leaf: drawLeaf,
+  bong: drawBong,
+  chip: treat('chip'),
+  mushroom: treat('mushroom'),
+  pizza: treat('pizza'),
+  ring: treat('ring'),
+  lamp: treat('lamp'),
 };
 
 export function drawThing(ctx: Context, thing: Thing, colors: Palette, world: World): void {
@@ -709,64 +737,4 @@ function drawBong(ctx: Context, colors: Palette) {
   outline(ctx, [shape('M16-18H28L24-12H20Z')], '#fd995f', colors.ink);
   lines(ctx, shape('M-2-26V-5M-10 7l-2 4'), '#fff', 2.4);
   for (const x of [-6, 0, 3]) oval(ctx, x, 15 - x, 2, 2, '#fff');
-}
-
-/** Fills the room around the player in `box`: above and below it, or at its sides. `above` is where the title starts. */
-export function drawDaydream(ctx: Context, world: World, colors: Palette, box: DOMRect, above: number) {
-  const { width, height, time } = world;
-  const below = height - box.bottom;
-  const tall = below > box.left;
-  const unit = tall ? Math.min(width / 4.5, below / 1.9, 160) : Math.min(box.left * 0.9, height / 5.5, 160);
-  const place = (x: number, y: number, size: number, tilt: number, draw: () => void, sway = .11) => {
-    const phase = time + (x / width) * 12 + (y / height) * 8;
-    ctx.save();
-    ctx.translate(x + unit * .04 * Math.sin(phase), y + unit * .05 * Math.cos(phase));
-    ctx.rotate(tilt + sway * Math.sin(phase * .8));
-    ctx.scale((size * unit) / 100, (size * unit) / 100);
-    draw();
-    ctx.restore();
-  };
-  const cat = (draw: Draw, look: number) => draw(ctx, colors, COATS[look]!, {
-    temper: 'mellow', time, lookX: 0, lookY: 0, alarm: 0, open: .5,
-  }, look);
-  const treat = (kind: Treat, x: number, y: number, size: number, tilt: number) =>
-    place(x, y, size, tilt, () => drawTreat(ctx, colors, kind, time));
-  const leaf = (x: number, y: number, size: number, turn: number) => place(x, y, size, turn, () => drawLeaf(ctx, colors));
-  const cloud = (x: number, y: number, size: number) => place(x, y, size, .05, () => {
-    ctx.save();
-    ctx.translate(0, 16);
-    outline(ctx, [CLOUD], '#fffdf0', colors.snore);
-    ctx.restore();
-    cat(drawLoaf, 2);
-  });
-  const emma = (x: number, y: number, size: number) => place(x, y, size, 0, () => cat(drawEmmaInBin, 0));
-
-  if (tall) {
-    const under = (part: number) => box.bottom + below * part;
-    leaf(width * .13, above * .3, .8, time * .28);
-    treat('mushroom', width * .17, above * .8, .65, -.18);
-    place(width * .5, above * .5, .82, 0, () => cat(drawSwimmer, 0), .02);
-    treat('lamp', width * .87, above * .36, .8, .15);
-    treat('chip', width * .82, above * .84, .5, .23);
-    leaf(width * .92, under(.18), .5, .55 - time * .25);
-    treat('donut', width * .29, under(.2), .42, -.1);
-    treat('pizza', width * .73, under(.22), .45, .28);
-    cloud(width * .15, under(.66), .85);
-    place(width * .85, under(.7), .85, .05, () => cat(drawPeeker, 3));
-    emma(width * .5, under(.54), 1.45);
-    return;
-  }
-  const [left, right] = [box.left / 2, width - box.left / 2];
-  place(width * .235, box.top / 2, .68, 0, () => cat(drawSwimmer, 0), .02);
-  place(width * .76, box.top / 2, .8, .1, () => cat(drawSplat, 1));
-  leaf(left, height * .11, .8, time * .28);
-  treat('mushroom', left, height * .28, .6, -.18);
-  place(left - unit * .15, height * .47, .58, .05, () => cat(drawEmma, 0));
-  treat('donut', left, height * .65, .6, -.1);
-  cloud(left - unit * .09, height * .84, .66);
-  treat('lamp', right, height * .13, .8, .15);
-  place(right + unit * .04, height * .35, .75, .05, () => cat(drawPeeker, 3));
-  treat('pizza', right, height * .53, .6, .28);
-  leaf(right, height * .69, .75, .55 - time * .25);
-  emma(right, height * .87, .85);
 }
