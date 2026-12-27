@@ -19,11 +19,11 @@ export interface Invite {
   accepted_by: number | null;
 }
 
-export const findInvite = (db: Queries, by: 'id' | 'code_hash', value: number | string) =>
+export const findInvite = (db: Queries, hash: string) =>
   db.first<Invite>(
     `SELECT i.id, u.name AS inviter, i.expires_at, i.canceled_at, i.accepted_by
-     FROM invites i JOIN users u ON u.id = i.created_by WHERE i.${by} = ?`,
-    value,
+     FROM invites i JOIN users u ON u.id = i.created_by WHERE i.code_hash = ?`,
+    hash,
   );
 
 export function problemWith(invite: Invite | undefined) {

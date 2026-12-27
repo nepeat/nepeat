@@ -133,11 +133,12 @@ async function approvedLogin(db: Queries, issuer: string, identity: Identity, no
   return approval ? createLogin(db, approval.user_id, issuer, identity, now) : null;
 }
 
-export async function loginFor(db: Queries, issuer: string, identity: Identity, inviteId?: number) {
+export async function loginFor(db: Queries, issuer: string, identity: Identity, invite?: { id: number; codeHash: string }) {
   const now = Date.now();
   const known = await approvedLogin(db, issuer, identity, now);
-  if (known || !inviteId || !identity.verified) return known;
-  const error = problemWith(await findInvite(db, 'id', inviteId));
+  if (known || !invite || !identity.verified) return known;
+  const current = await findInvite(db, invite.codeHash);
+  const error = problemWith(current?.id === invite.id ? current : undefined);
   if (error) return error;
   const base = normalizeEmail(identity.email).split('@')[0]!.slice(0, 48) || 'Member';
   for (let suffix = 1; ; suffix++) {
@@ -147,7 +148,7 @@ export async function loginFor(db: Queries, issuer: string, identity: Identity, 
       name, now,
     );
     if (!user) continue;
-    await db.run('UPDATE invites SET accepted_by = ? WHERE id = ?', user.id, inviteId);
+    await db.run('UPDATE invites SET accepted_by = ? WHERE id = ? AND code_hash = ?', user.id, invite.id, invite.codeHash);
     return createLogin(db, user.id, issuer, identity, now);
   }
 }
