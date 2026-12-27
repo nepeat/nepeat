@@ -18,6 +18,7 @@ import {
   restoration,
   liquidateInput,
   moveInput,
+  moveItemsInput,
   pickInput,
   productInput,
   restockInput,
@@ -83,6 +84,7 @@ import {
   listShelves,
   listThings,
   moveThing,
+  moveItems,
   pickThing,
   removeThing,
   restockThing,
@@ -372,6 +374,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.delete('/api/things/:thing', async (c) => {
     await dropFiles(db, files, await removeThing(actor(c), await thingParam(c, db), c.req.query('version')));
+    return c.body(null, 204);
+  });
+
+  app.post('/api/moves', async (c) => {
+    await moveItems(actor(c), await readBody(c, moveItemsInput));
     return c.body(null, 204);
   });
 

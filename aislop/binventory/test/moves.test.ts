@@ -26,6 +26,52 @@ afterEach(() => app.close());
 
 const pathOf = async (code: string) => names((await app.thing(code)).path);
 
+describe('moving several things together', () => {
+  const review = ({ id, path, state, sighting, lastSeenAt }: Thing) =>
+    ({ id, path: path.map((place) => place.id), state, sighting, lastSeenAt });
+  const send = (things: Thing[], to: Thing, key = crypto.randomUUID()) => app.request('/api/moves', {
+    method: 'POST',
+    headers: { 'idempotency-key': key, 'content-type': 'application/json' },
+    body: JSON.stringify({ items: things.map(review), to: review(to) }),
+  });
+
+  it('moves once, keeps children inside and records one entry per selection', async () => {
+    const cable = await app.add({ name: 'Cable' });
+    const lamp = await app.add({ name: 'Lamp', parent: tote.id });
+    const key = crypto.randomUUID();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect((await send([tote, cable], car, key)).status).toBe(204);
+    }
+    expect(await pathOf(lamp.id)).toEqual(['Car', 'Tote']);
+    expect(await pathOf(cable.id)).toEqual(['Car']);
+    expect((await app.detail(car.id)).history.map(({ type }) => type)).toEqual(['stowed', 'moved', 'added']);
+  });
+
+  it('leaves every item alone after a move, count or change of destination elsewhere', async () => {
+    const cable = await app.add({ name: 'Cable', parent: garage.id });
+    await app.move(cable.code, house.id);
+    expect((await send([server, cable], car)).status).toBe(409);
+    await app.move(cable.code, garage.id);
+    expect((await send([server, cable], car)).status).toBe(409);
+    await app.move(tote.id, house.id);
+    expect((await send([server], tote)).status).toBe(409);
+    expect(await pathOf(server.id)).toEqual(['House', 'Garage', 'Shelf']);
+  });
+
+  it('rejects duplicates, a parent and child, cycles, stationary places and items that are gone', async () => {
+    const card = await app.add({ name: 'Card', parent: server.id });
+    const holder = await app.add({ name: 'Sleeve', type: 'bin', parent: server.id });
+    expect((await send([server, server], car)).status).toBe(400);
+    for (const invalid of [[server, card], [shelf], [garage], [car]]) {
+      expect((await send(invalid, house)).status).toBe(409);
+    }
+    expect((await send([server], holder)).status).toBe(409);
+    expect((await send([tote], card)).status).toBe(409);
+    const gone = await app.act(card.code, 'liquidate', { state: 'sold' });
+    expect((await send([gone], car)).status).toBe(409);
+  });
+});
+
 describe('portable and stationary', () => {
   it('makes locations stationary and bins portable unless told otherwise', () => {
     expect([house, shelf, tote, car].map((thing) => thing.portable)).toEqual([false, false, true, true]);

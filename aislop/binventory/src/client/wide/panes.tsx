@@ -11,6 +11,7 @@ import { api } from '../api.js';
 import { DateHint } from '../date-hint.js';
 import { ThingPicker } from '../finder.js';
 import { ago } from '../format.js';
+import { SelectItems } from '../item-actions.js';
 import { useLive } from '../hooks.js';
 import { ActivityFilter, activityAddress, useHistory } from '../pages/history.js';
 import { HomeReminders, LIST_ORDER, searchCount } from '../pages/home.js';
@@ -35,6 +36,7 @@ interface PaneProps {
   address: string;
   note?: ComponentChildren;
   above?: ComponentChildren;
+  items?: Thing[] | undefined;
   /** The code of the opened thing, undefined when the list has the page to itself. */
   opened: string | null | undefined;
   isMain?: boolean;
@@ -43,7 +45,7 @@ interface PaneProps {
   children: ComponentChildren;
 }
 
-function Pane({ title, name, address, note, above, opened, isMain = !opened, shows, children }: PaneProps) {
+function Pane({ title, name, address, note, above, items, opened, isMain = !opened, shows, children }: PaneProps) {
   const pane = useRef<HTMLElement>(null);
   useEffect(() => {
     pane.current?.scrollTo(0, 0);
@@ -63,6 +65,7 @@ function Pane({ title, name, address, note, above, opened, isMain = !opened, sho
           <a href={address}>{title}</a>
         </Title>
         {note && <small>{note}</small>}
+        {opened !== undefined && <SelectItems things={items} />}
       </header>
       {children}
     </section>
@@ -79,7 +82,7 @@ export function SearchPane({ query, opened }: { query: string; opened: string | 
   const { heading, rows: results } = useRowOrder('search', data);
   const note = <span role="status">{results && searchCount(results)}</span>;
   return (
-    <Pane title={`“${query}”`} name={`Search for ${query}`} address={searchAddress(query)} note={note} opened={opened} shows={results}>
+    <Pane title={`“${query}”`} name={`Search for ${query}`} address={searchAddress(query)} note={note} opened={opened} shows={results} items={results}>
       <Problem text={error} />
       {results && results.length > 0 && (
         <ThingList
@@ -112,7 +115,7 @@ export function ListPane({ list, opened }: { list: Exclude<ListName, 'history'>;
   const { data: items, error } = useLive(() => api.list(list), [list]);
   const { heading, rows: data } = useRowOrder(list, items);
   return (
-    <Pane title={LIST_TITLES[list]} name={LIST_TITLES[list]} address={listAddress(list)} note={data && things(data.length)} opened={opened} shows={data}>
+    <Pane title={LIST_TITLES[list]} name={LIST_TITLES[list]} address={listAddress(list)} note={data && things(data.length)} opened={opened} shows={data} items={data}>
       <Problem text={error} />
       {data && data.length > 0 && (
         <ThingList
@@ -190,6 +193,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
       opened={opened}
       isMain={false}
       shows={isSame(place?.id, code) ? data : undefined}
+      items={contents}
     >
       <Problem text={error} />
       {place && <Drawings thing={place} racks={data.racks} marked={marked ?? opened ?? undefined} />}

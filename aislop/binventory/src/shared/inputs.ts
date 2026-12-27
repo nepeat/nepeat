@@ -169,6 +169,14 @@ const reviewedThing = z.object({
   sighting: z.enum(['seen', 'unverified', 'lost']),
   lastSeenAt: z.number().int(),
 });
+const placed = z.object({ id, path: z.array(id) });
+export const moveItemsInput = z.object({
+  items: z.array(placed.extend(reviewedThing.omit({ parent: true }).shape)).min(1).max(300)
+    .refine((items) => new Set(items.map(({ id }) => id)).size === items.length, 'Choose each item once.'),
+  to: placed,
+});
+export type MoveItemsInput = z.input<typeof moveItemsInput>;
+
 export const countInput = z.object({
   startedAt: z.number().int().positive(),
   seen: z.array(id).max(2000),
