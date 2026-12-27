@@ -61,8 +61,8 @@ async function claim(db: Queries, printer: PrinterTarget, now: number) {
   return { ...label, claim: token, validFor: asked_at + FRESH_MILLISECONDS - now };
 }
 
-export function daemonRoutes(db: Database, publicUrl: string) {
-  const app = daemonAuth(db, publicUrl);
+export function daemonRoutes(db: Database, publicUrl: string, trustTraefik?: boolean) {
+  const app = daemonAuth(db, publicUrl, trustTraefik);
   app.post('/poll', async (c) => {
     const daemonId = c.get('daemonId');
     const now = Date.now();
@@ -97,8 +97,8 @@ export function daemonRoutes(db: Database, publicUrl: string) {
       if (!owned) throw fail(404, 'Printer not found.');
       const now = Date.now();
       const saved = await tx.first(
-        `UPDATE print_jobs SET state = ?, problem = ?, changed_at = ?
-         WHERE id = ? AND attempt = ? AND printer_id = ? AND page = ? AND state IN ('printing', 'unclear') RETURNING id`,
+        `UPDATE print_jobs SET state = ?1, picture = CASE WHEN ?1 = 'printed' THEN '' ELSE picture END, problem = ?2, changed_at = ?3
+         WHERE id = ?4 AND attempt = ?5 AND printer_id = ?6 AND page = ?7 AND state IN ('printing', 'unclear') RETURNING id`,
         outcome === 'returned' ? 'waiting' : outcome, problem, now, job, attempt, id, claim,
       );
       if (saved) {

@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { ID_CHARACTERS } from '../shared/codes.js';
 import type { Household, InvalidCodes, NewInvite } from '../shared/types.js';
 import { fail, type AppEnv } from './context.js';
+import { securityEvent } from './security-events.js';
 import { hash } from './sessions.js';
 import type { Database, Queries } from './storage.js';
 
@@ -91,27 +92,35 @@ export function householdRoutes(db: Database, publicUrl: string) {
   });
   app.get('/', async (c) => c.json(await household(db)));
   app.get('/invalid-codes', async (c) => c.json(await invalidCodes(db, c.req.query('before'))));
-  app.post('/invites', async (c) => c.json(await db.transaction((tx) => makeInvite(tx, c.get('session').userId, publicUrl)), 201));
+  app.post('/invites', async (c) => {
+    const person = c.get('session').userId;
+    const invite = await db.transaction((tx) => makeInvite(tx, person, publicUrl));
+    securityEvent(person, { event: 'invite-created', invite: invite.id });
+    return c.json(invite, 201);
+  });
   app.delete('/invites/:id', async (c) => {
-    const canceled = await db.transaction((tx) => tx.first(
+    const canceled = await db.transaction((tx) => tx.first<{ id: number }>(
       `UPDATE invites SET canceled_at = ?1 WHERE id = ?2 AND accepted_by IS NULL
        AND canceled_at IS NULL AND expires_at > ?1 RETURNING id`,
       Date.now(), Number(c.req.param('id')),
     ));
     if (!canceled) throw fail(409, 'That invite is no longer open.');
+    securityEvent(c.get('session').userId, { event: 'invite-canceled', invite: canceled.id });
     return c.body(null, 204);
   });
   app.delete('/people/:id', async (c) => {
     const id = Number(c.req.param('id'));
-    await db.transaction(async (tx) => {
-      const removed = await tx.first(
+    const invite = await db.transaction(async (tx) => {
+      const removed = await tx.first<{ id: number }>(
         'UPDATE invites SET removed_at = ? WHERE accepted_by = ? AND removed_at IS NULL RETURNING id',
         Date.now(), id,
       );
       if (!removed) throw fail(409, 'Only invited people can be removed.');
       await tx.run('DELETE FROM approvals WHERE user_id = ?', id);
       await tx.run('DELETE FROM logins WHERE user_id = ?', id);
+      return removed.id;
     });
+    securityEvent(c.get('session').userId, { event: 'person-removed', removed: id, invite });
     return c.body(null, 204);
   });
   return app;

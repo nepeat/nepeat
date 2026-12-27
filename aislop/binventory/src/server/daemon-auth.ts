@@ -4,6 +4,8 @@ import { calculateJwkThumbprint, jwtVerify } from 'jose';
 import { z } from 'zod';
 import { ID_CHARACTERS } from '../shared/codes.js';
 import { fail, readBody, type AppEnv } from './context.js';
+import { requestAddress, visitor } from './request-address.js';
+import { securityEvent } from './security-events.js';
 import { hash } from './sessions.js';
 import type { Database, Queries } from './storage.js';
 
@@ -16,6 +18,7 @@ const fingerprint = (x: string) => calculateJwkThumbprint(jwk(x));
 const denied = () => fail(401, 'The print daemon must sign in');
 const invalidCode = () => fail(400, 'That pairing code is not valid or has expired');
 const digest = z.string().regex(/^[\w-]{43}$/).refine((s) => Buffer.from(s, 'base64url').toString('base64url') === s);
+const challengeInput = z.strictObject({ publicKey: digest });
 const identity = z.strictObject({
   id: z.int().positive().optional(),
   name: z.string().trim().normalize().min(1).max(80).regex(/^[^\p{Cc}]+$/u),
@@ -27,8 +30,27 @@ const assertion = z.strictObject({
   client_assertion: z.string().max(2048),
 });
 
-async function limit(db: Database, action: string, maximum: number) {
+const nextCleanup = new WeakMap<Database, number>();
+const tooMany = () => fail(429, 'Too many requests. Try again in a minute.');
+
+async function limit(db: Database, action: string, maximum: number, full?: Map<string, number>) {
   const now = Date.now();
+  if ((full?.get(action) ?? 0) > now) throw tooMany();
+  const exhausted = await db.first<{ reset_at: number }>(
+    'SELECT reset_at FROM daemon_limits WHERE action = ? AND reset_at > ? AND attempts >= ?', action, now, maximum,
+  );
+  if (exhausted) {
+    if (full) {
+      if (full.size >= 4096) full.delete(full.keys().next().value!);
+      full.set(action, exhausted.reset_at);
+    }
+    throw tooMany();
+  }
+  if (now >= (nextCleanup.get(db) ?? 0)) {
+    nextCleanup.set(db, now + MINUTE);
+    await db.run('DELETE FROM daemon_limits WHERE reset_at <= ?', now);
+    await db.run('DELETE FROM daemon_proofs WHERE expires_at <= ?', now);
+  }
   const allowed = await db.first(
     `INSERT INTO daemon_limits (action, reset_at, attempts) VALUES (?1, ?2, 1)
      ON CONFLICT (action) DO UPDATE SET
@@ -37,17 +59,19 @@ async function limit(db: Database, action: string, maximum: number) {
      WHERE daemon_limits.reset_at <= ?3 OR daemon_limits.attempts < ?4 RETURNING attempts`,
     action, now + MINUTE, now, maximum,
   );
-  if (!allowed) throw fail(429, 'Too many requests. Try again in a minute.');
+  if (!allowed) throw tooMany();
 }
 
 async function revoke(tx: Queries, id: number, name?: string) {
-  const daemon = await tx.first<{ name: string; public_key: string | null }>(
-    'SELECT name, public_key FROM print_daemons WHERE id = ?', id,
+  const daemon = await tx.first<{ name: string; public_key: string | null; key_hash: string | null }>(
+    'SELECT name, public_key, key_hash FROM print_daemons WHERE id = ?', id,
   );
   if (!daemon || (name !== undefined && name !== daemon.name)) throw fail(409, 'Check the daemon name and ID');
+  if (!daemon.public_key && !daemon.key_hash) return false;
   await tx.run('DELETE FROM daemon_tokens WHERE daemon_id = ?', id);
   await tx.run('DELETE FROM daemon_challenges WHERE public_key = ?', daemon.public_key);
   await tx.run('UPDATE print_daemons SET public_key = NULL, key_hash = NULL WHERE id = ?', id);
+  return true;
 }
 
 async function register(tx: Queries, { name, id }: z.output<typeof identity>, keyHash: string | null, publicKey: string | null) {
@@ -82,23 +106,25 @@ export function daemonAdmin(db: Database): Hono<AppEnv> {
     const input = await readBody(c, identity);
     const key = `bpd_${secret()}`;
     const id = await db.transaction((tx) => register(tx, input, hash(key), null));
+    securityEvent(c.get('session').userId, { event: input.id ? 'station-key-replaced' : 'station-key-created', station: id });
     c.header('cache-control', 'no-store');
     return c.json({ id, key });
   });
   app.delete('/:id', async (c) => {
     const id = Number(c.req.param('id'));
     if (!Number.isSafeInteger(id) || id < 1) throw fail(400, 'Invalid daemon ID');
-    await db.transaction((tx) => revoke(tx, id));
+    const revoked = await db.transaction((tx) => revoke(tx, id));
+    if (revoked) securityEvent(c.get('session').userId, { event: 'station-revoked', station: id });
     return c.body(null, 204);
   });
   app.post('/pairing', async (c) => {
-    await limit(db, 'confirm', 20);
+    await limit(db, `confirm:${c.get('session').userId}`, 20);
     const input = await readBody(c, z.strictObject({ code }));
     const { fingerprint, expiresAt } = await pairing(db, input.code);
     return c.json({ fingerprint, expiresAt });
   });
   app.post('/pair', async (c) => {
-    await limit(db, 'confirm', 20);
+    await limit(db, `confirm:${c.get('session').userId}`, 20);
     const input = await readBody(c, identity.extend({ code, fingerprint: digest }));
     const id = await db.transaction(async (tx) => {
       const pending = await pairing(tx, input.code);
@@ -109,6 +135,7 @@ export function daemonAdmin(db: Database): Hono<AppEnv> {
       await tx.run('DELETE FROM daemon_pairings WHERE public_key = ?', pending.publicKey);
       return register(tx, input, null, pending.publicKey);
     });
+    securityEvent(c.get('session').userId, { event: 'station-paired', station: id });
     return c.json({ id });
   });
   return app;
@@ -139,19 +166,27 @@ async function consume(tx: Queries, { key, nonce }: { key: string; nonce: string
   return tx.first<{ id: number }>('SELECT id FROM print_daemons WHERE public_key = ?', key);
 }
 
-async function proofFor(c: Context, url: string, token: string, publicKey: string) {
+async function proofFor(c: Context, url: string, token: string | undefined, publicKey: string) {
   const proof = c.req.header('dpop');
   if (!proof || proof.length > 2048) throw denied();
   const { payload, protectedHeader } = await jwtVerify(proof, jwk(publicKey), {
-    algorithms: ['EdDSA'], typ: 'dpop+jwt', maxTokenAge: 60, clockTolerance: 5, requiredClaims: ['jti', 'htm', 'htu', 'ath'],
+    algorithms: ['EdDSA'], typ: 'dpop+jwt', maxTokenAge: 60, clockTolerance: 5, requiredClaims: ['jti', 'htm', 'htu'],
   }).catch(() => { throw denied(); });
   const key = protectedHeader.jwk;
-  const ath = createHash('sha256').update(token).digest('base64url');
+  const ath = token && createHash('sha256').update(token).digest('base64url');
   if (
     key?.kty !== 'OKP' || key.crv !== 'Ed25519' || key.x !== publicKey || 'd' in key ||
     payload.htm !== c.req.method || payload.htu !== url || payload.ath !== ath || !z.uuid().safeParse(payload.jti).success
   ) throw denied();
   return hash(`${publicKey}:${payload.jti}`);
+}
+
+async function rememberProof(db: Queries, proof: string) {
+  const fresh = await db.first(
+    `INSERT INTO daemon_proofs (proof_hash, expires_at) VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING proof_hash`,
+    proof, Date.now() + 2 * MINUTE,
+  );
+  if (!fresh) throw denied();
 }
 
 const tokenQuery = `SELECT d.id, d.public_key FROM daemon_tokens t JOIN print_daemons d
@@ -184,22 +219,46 @@ async function authorize(db: Database, c: Context, url: string) {
     await authenticate(tx);
     const now = Date.now();
     await tx.run('DELETE FROM daemon_proofs WHERE expires_at <= ?', now);
-    const fresh = await tx.first(
-      `INSERT INTO daemon_proofs (proof_hash, expires_at) VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING proof_hash`,
-      proof, now + 2 * MINUTE,
-    );
-    if (!fresh) throw denied();
+    await rememberProof(tx, proof);
     await tx.run('UPDATE print_daemons SET last_seen_at = ? WHERE id = ?', now, daemon.id);
   });
   return { id: daemon.id, authenticate };
 }
 
-export function daemonAuth(db: Database, publicUrl?: string): Hono<DaemonEnv> {
+export function daemonAuth(db: Database, publicUrl?: string, trustTraefik?: boolean): Hono<DaemonEnv> {
   const app = new Hono<DaemonEnv>();
   const url = (c: Context) => new URL(publicUrl ?? c.req.url).origin + new URL(c.req.url).pathname;
+  const full = new Map<string, number>();
+  const pending = new Map<string, number>();
+  const byAddress = async (c: Context, action: string, maximum: number) => {
+    const key = `${action}:${visitor(requestAddress(c, trustTraefik))}`;
+    const count = pending.get(key) ?? 0;
+    if (count >= 8) throw tooMany();
+    pending.set(key, count + 1);
+    try {
+      await limit(db, key, maximum, full);
+    } finally {
+      const left = pending.get(key)! - 1;
+      if (left) pending.set(key, left);
+      else pending.delete(key);
+    }
+  };
+  const station = (key: string) => db.first<{ id: number }>('SELECT id FROM print_daemons WHERE public_key = ?', key);
   app.post('/challenge', async (c) => {
-    await limit(db, 'challenge', 180);
-    const { publicKey } = await readBody(c, z.strictObject({ publicKey: digest }));
+    const signed = c.req.header('dpop');
+    if (!signed) await byAddress(c, 'challenge', 180);
+    const { publicKey } = await readBody(c, challengeInput).catch(async (error: unknown) => {
+      if (signed) await byAddress(c, 'challenge', 180);
+      throw error;
+    });
+    const paired = signed && await station(publicKey);
+    const proof = paired && await proofFor(c, url(c), undefined, publicKey).catch(() => null);
+    if (paired && proof) {
+      await rememberProof(db, proof);
+      await limit(db, `challenge:station:${paired.id}`, 180);
+    } else if (signed) {
+      await byAddress(c, 'challenge', 180);
+    }
     const nonce = secret();
     const serverTime = Date.now();
     await db.run('DELETE FROM daemon_challenges WHERE expires_at <= ?', serverTime);
@@ -210,7 +269,7 @@ export function daemonAuth(db: Database, publicUrl?: string): Hono<DaemonEnv> {
     return c.json({ nonce, serverTime });
   });
   app.post('/pair', async (c) => {
-    await limit(db, 'pair', 20);
+    await byAddress(c, 'pair', 20);
     const client = await assertedKey(db, c, url(c));
     const result = await db.transaction(async (tx) => {
       if (await consume(tx, client)) throw fail(409, 'This daemon is already paired');
@@ -225,8 +284,13 @@ export function daemonAuth(db: Database, publicUrl?: string): Hono<DaemonEnv> {
     return c.json(result);
   });
   app.post('/token', async (c) => {
-    await limit(db, 'token', 180);
-    const client = await assertedKey(db, c, url(c));
+    const client = await assertedKey(db, c, url(c)).catch(async (error: unknown) => {
+      await byAddress(c, 'token', 180);
+      throw error;
+    });
+    const paired = await station(client.key);
+    if (paired) await limit(db, `token:station:${paired.id}`, 180);
+    else await byAddress(c, 'token', 180);
     const result = await db.transaction(async (tx) => {
       const daemon = await consume(tx, client);
       const serverTime = Date.now();

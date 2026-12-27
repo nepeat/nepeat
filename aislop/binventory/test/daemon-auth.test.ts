@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import { calculateJwkThumbprint, SignJWT } from 'jose';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { connect, type PairingNotice } from '../src/daemon/api.js';
+import type { AppEnv } from '../src/server/context.js';
 import { daemonAdmin, daemonAuth } from '../src/server/daemon-auth.js';
 import { hash } from '../src/server/sessions.js';
 import type { Database, Queries } from '../src/server/storage.js';
@@ -30,7 +31,12 @@ function routes(db: Database) {
     await db.transaction(recheck);
     return c.json({ id: c.get('daemonId') });
   });
-  return new Hono().route('/api/daemon', daemon).route('/api/print/daemons', daemonAdmin(db));
+  const admin = new Hono<AppEnv>();
+  admin.use('*', (c, next) => {
+    c.set('session', { userId: 1, userName: 'Demo', loginId: 1, id: 'demo', signedInAt: Date.now() });
+    return next();
+  });
+  return new Hono().route('/api/daemon', daemon).route('/api/print/daemons', admin.route('/', daemonAdmin(db)));
 }
 
 const request = (path: string, data: unknown = {}, headers?: RequestInit['headers'], db = app.db, method = 'POST') =>
@@ -297,6 +303,65 @@ it('expires one-use challenges and shares bounded pairing attempts across replic
   }
   expect((await request('daemon/challenge', { publicKey })).status).toBe(429);
   expect(await db.first('SELECT COUNT(*) AS n FROM daemon_challenges')).toEqual({ n: 180 });
+});
+
+it('gives each address a separate allowance for pairing and reads a full counter without updating it', async () => {
+  const target = app.open({ signIn: { ...SETTINGS, trustTraefik: true } });
+  const post = (ip: string) => app.request('/api/daemon/pair', {
+    method: 'POST', headers: { 'x-real-ip': ip, 'content-type': 'application/json' }, body: '{}',
+  }, target);
+  for (let n = 0; n < 20; n++) expect((await post('192.0.2.1')).status).toBe(400);
+  const first = vi.spyOn(db, 'first');
+  expect((await post('192.0.2.1')).status).toBe(429);
+  expect(first.mock.calls.some(([sql]) => /INSERT INTO daemon_limits/.test(sql))).toBe(false);
+  first.mockClear();
+  expect((await post('192.0.2.1')).status).toBe(429);
+  expect(first).not.toHaveBeenCalled();
+  expect((await post('192.0.2.2')).status).toBe(400);
+  expect(JSON.stringify(await db.all('SELECT action FROM daemon_limits'))).not.toContain('192.0.2.');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.now() + 60_001);
+  expect((await post('192.0.2.1')).status).toBe(400);
+});
+
+it('bounds simultaneous counter updates from one address before they reach the database', async () => {
+  const target = app.open({ signIn: { ...SETTINGS, trustTraefik: true } });
+  const post = (ip: string) => app.request('/api/daemon/challenge', {
+    method: 'POST', headers: { 'x-real-ip': ip }, body: JSON.stringify({ publicKey: randomBytes(32).toString('base64url') }),
+  }, target);
+  const first = vi.spyOn(db, 'first');
+  const responses = await Promise.all([...Array.from({ length: 20 }, () => post('192.0.2.1')), post('192.0.2.2')]);
+  expect(responses.pop()?.status).toBe(200);
+  expect(responses.filter((r) => r.status === 429)).toHaveLength(12);
+  expect(first.mock.calls.filter(([sql]) => /INSERT INTO daemon_limits/.test(sql))).toHaveLength(9);
+});
+
+it('keeps signed station requests separate from the ordinary address allowance', async () => {
+  await connect(origin, undefined, approve);
+  const publicKey = createPublicKey(readFileSync(path)).export({ format: 'jwk' }).x;
+  await request('daemon/challenge', { publicKey });
+  await request('daemon/token', {});
+  await db.run("UPDATE daemon_limits SET attempts = 180 WHERE action NOT LIKE '%:station:%'");
+  expect((await request('daemon/challenge', { publicKey })).status).toBe(429);
+  expect((await request('daemon/token', {})).status).toBe(429);
+  const station = await connect(origin);
+  expect(await station('poll', {})).toEqual({ id: 1 });
+  await db.run("UPDATE daemon_limits SET attempts = 180 WHERE action LIKE 'token:station:%'");
+  await expect(connect(origin)).rejects.toThrow('429');
+});
+
+it('leaves a second paired station on the same network its own sign-in allowance', async () => {
+  await connect(origin, undefined, approve);
+  vi.stubEnv('BINV_STATE_DIR', join(app.directory, 'second'));
+  await connect(origin, undefined, async (notice) => {
+    if ('error' in notice) throw new Error(notice.error);
+    const { fingerprint, code } = notice;
+    expect((await admin('/pair', { name: 'Side table', fingerprint, code })).status).toBe(200);
+  });
+  await db.run("UPDATE daemon_limits SET attempts = 180 WHERE action LIKE '%:station:1'");
+  expect(await (await connect(origin))('poll', {})).toEqual({ id: 2 });
+  vi.stubEnv('BINV_STATE_DIR', app.directory);
+  await expect(connect(origin)).rejects.toThrow('429');
 });
 
 it('checks the signing identity, exact audience and nonce before consuming the challenge', async () => {

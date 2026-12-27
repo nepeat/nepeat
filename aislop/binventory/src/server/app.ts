@@ -59,6 +59,7 @@ import type { ScriptRunner } from './script-runner.js';
 import { scan, search } from './search.js';
 import type { SignInSettings } from './settings.js';
 import { readSession } from './sessions.js';
+import { securityEvent } from './security-events.js';
 import { signInRoutes } from './sign-in.js';
 import { requireOwnSocket } from './sockets.js';
 import { openSplash } from './splash.js';
@@ -195,7 +196,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.route('/auth', signInRoutes({ db, settings: signIn, splash, onFailure: metrics.signInFailed, fetch: signInFetch }));
   app.use('/api/daemon/*', bodyLimit({ maxSize: 16 * 1024 }));
   const zebra = zebraRoutes(db);
-  app.route('/api/daemon', daemonRoutes(db, publicUrl).route('/zebra', zebra.daemon));
+  app.route('/api/daemon', daemonRoutes(db, publicUrl, signIn.trustTraefik).route('/zebra', zebra.daemon));
 
   for (const path of [SOCKET_PATH, CHANGES_PATH]) app.use(path, requireOwnSocket(publicUrl));
 
@@ -344,8 +345,10 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.get('/api/things/:thing/factory-login', async (c) => {
     if (c.req.header('x-requested-with') !== 'XMLHttpRequest') throw fail(403, 'Open the factory login in binventory.');
-    const login = await factoryLogin(db, await thingParam(c, db));
+    const thingId = await thingParam(c, db);
+    const login = await factoryLogin(db, thingId);
     if (!login) throw fail(404, 'There is no factory login.');
+    securityEvent(c.get('session').userId, { event: 'factory-login-opened', thingId });
     return c.json(login);
   });
 

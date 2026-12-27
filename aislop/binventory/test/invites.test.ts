@@ -49,6 +49,36 @@ async function start(code: string, email: string) {
   return { ...browser, callback, finish: () => browser.visit(callback) };
 }
 
+it('logs successful account changes by number, without credentials or extra History entries', async () => {
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  const unused = await create();
+  expect((await cancel(unused.id)).status).toBe(204);
+  expect((await cancel(unused.id)).status).toBe(409);
+  const invite = await create();
+  const member = await start(invite.code, STRANGER);
+  expect((await member.finish()).status).toBe(302);
+  expect((await member.add(SECOND)).status).toBe(302);
+  const { id } = (await people()).people[1]!;
+  const other = await running.db.first<{ id: number }>('SELECT id FROM logins WHERE email = ?', SECOND);
+  expect((await member.call('DELETE', `/api/logins/${other!.id}`)).status).toBe(204);
+  const open = await create();
+  expect((await (await start(open.code, STRANGER)).finish()).status).toBe(302);
+  expect((await running.send('DELETE', `${root}/people/${id}`)).status).toBe(204);
+  expect(log.mock.calls).toEqual([
+    [`security event=invite-created person=1 invite=${unused.id}`],
+    [`security event=invite-canceled person=1 invite=${unused.id}`],
+    [`security event=invite-created person=1 invite=${invite.id}`],
+    [`security event=invite-used person=${id} invite=${invite.id}`],
+    [`security event=signed-in person=${id}`],
+    [`security event=login-added person=${id}`],
+    [`security event=login-removed person=${id}`],
+    [`security event=invite-created person=1 invite=${open.id}`],
+    [`security event=signed-in person=${id}`],
+    [`security event=person-removed person=1 removed=${id} invite=${invite.id}`],
+  ]);
+  expect(await running.get('/api/history')).toEqual([]);
+});
+
 it('keeps the secret out of previews, storage, labels, metrics and history', async () => {
   const before = Date.now();
   const { id, link, code } = await create();
