@@ -44,6 +44,19 @@ const soon = <T>(read: () => T) => expect.poll(read, { timeout: 5_000 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 1500));
 
 describe('sending a label', () => {
+  it('drops the picture on cancel, stop or manual confirmation, keeping the finished jobs', async () => {
+    const stopped = labelFor(bin.id);
+    await sendLabel(stopped);
+    await app.send('POST', '/api/print/answers', { answer: 'stop', requests: [stopped.request] });
+    const cancelled = await sendLabel();
+    await app.send('POST', '/api/print/answers', { answer: 'cancel', jobs: [{ id: cancelled, attempt: 1 }] });
+    const confirmed = await sendLabel();
+    await app.db.run("UPDATE print_jobs SET state = 'unclear' WHERE id = ?", confirmed);
+    await app.send('POST', '/api/print/answers', { answer: 'printed', jobs: [{ id: confirmed, attempt: 1 }] });
+    expect((await readJobs(app)).map((job) => job.state)).toEqual(['printed', 'cancelled', 'cancelled']);
+    expect(await app.db.all('SELECT length(picture) AS bytes FROM print_jobs')).toEqual([{ bytes: 0 }, { bytes: 0 }, { bytes: 0 }]);
+  });
+
   it('admits just one last label and accepts the same request again when full', async () => {
     const request = labelFor(bin.id, 42);
     const id = await sendLabel(request);
@@ -83,6 +96,7 @@ describe('sending a label', () => {
     laptop.send({ type: 'result', job: id, attempt: 1, outcome: 'printed', problem: null });
     await soon(() => laptop.received).toContainEqual({ type: 'saved', job: id, attempt: 1 });
     expect((await only()).state).toBe('printed');
+    expect(await app.db.first('SELECT length(picture) AS bytes FROM print_jobs')).toEqual({ bytes: 0 });
   });
 
   it('makes one job when the same request comes twice', async () => {
@@ -193,6 +207,7 @@ describe('a job', () => {
     const { attempt } = laptop.jobs()[0]!;
     laptop.send({ type: 'result', job, attempt, outcome: 'unclear', problem: 'Lost contact' });
     await soon(async () => (await only()).state).toBe('unclear');
+    expect(await app.db.first('SELECT picture FROM print_jobs')).toEqual({ picture: labelFor(bin.id).picture });
     await answer('print', old);
     expect(await only()).toMatchObject({ state: 'unclear', attempt });
   });

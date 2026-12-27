@@ -1,7 +1,6 @@
-import { isIP } from 'node:net';
 import { checkEasterEgg, cleanCode } from '../shared/invite-code.js';
 import { codeHash, findInvite, problemWith } from './invites.js';
-import { hash } from './sessions.js';
+import { visitor } from './request-address.js';
 import type { Database, Queries } from './storage.js';
 
 const MAX_CODES = 1_000_000;
@@ -14,19 +13,6 @@ type Budget = { left: number };
 type Visit = { until: number; misses: number; pending: number; timer: NodeJS.Timeout; budget?: Budget };
 type Attempt = { code: string; at: number; over: boolean; budget: Budget };
 type Row = { id: number; code: string; attempts: number; over_limit: number; first_at: number; last_at: number };
-
-function visitor(address: string) {
-  if (isIP(address) !== 6) return hash(address);
-  const ip = new URL(`http://[${address}]/`).hostname.slice(1, -1);
-  const [left, right] = ip.split('::');
-  const start = left ? left.split(':') : [];
-  const end = right ? right.split(':') : [];
-  const parts = [...start, ...Array<string>(8 - start.length - end.length).fill('0'), ...end];
-  if (ip.startsWith('::ffff:')) {
-    return hash(parts.slice(-2).flatMap((part) => [parseInt(part, 16) >> 8, parseInt(part, 16) & 255]).join('.'));
-  }
-  return hash(parts.slice(0, 4).join(':'));
-}
 
 const placeholders = (values: unknown[]) => values.map(() => '?').join(',');
 

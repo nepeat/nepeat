@@ -1,6 +1,7 @@
 import type { Account } from '../shared/types.js';
 import { fail } from './context.js';
 import { findInvite, problemWith } from './invites.js';
+import { securityEvent } from './security-events.js';
 import type { FirstUser, Provider } from './settings.js';
 import type { Database, Queries } from './storage.js';
 
@@ -110,7 +111,7 @@ export function recognizeLogin(
   identity: Identity,
   now = Date.now(),
 ): Promise<number | null> {
-  return db.transaction((tx) => approvedLogin(tx, issuer, identity, now));
+  return db.transaction(async (tx) => (await approvedLogin(tx, issuer, identity, now))?.loginId ?? null);
 }
 
 async function approvedLogin(db: Queries, issuer: string, identity: Identity, now: number) {
@@ -122,7 +123,7 @@ async function approvedLogin(db: Queries, issuer: string, identity: Identity, no
       now,
       known.id,
     );
-    return known.id;
+    return { loginId: known.id, userId: known.user_id };
   }
   if (!identity.verified) return null;
   const approval = await db.first<{ user_id: number }>(
@@ -130,10 +131,16 @@ async function approvedLogin(db: Queries, issuer: string, identity: Identity, no
     issuer,
     normalizeEmail(identity.email),
   );
-  return approval ? createLogin(db, approval.user_id, issuer, identity, now) : null;
+  if (!approval) return null;
+  return { loginId: await createLogin(db, approval.user_id, issuer, identity, now), userId: approval.user_id, added: true };
 }
 
 export async function loginFor(db: Queries, issuer: string, identity: Identity, invite?: { id: number; codeHash: string }) {
+  const result = await resolveSignIn(db, issuer, identity, invite);
+  return result && typeof result !== 'string' ? result.loginId : result;
+}
+
+export async function resolveSignIn(db: Queries, issuer: string, identity: Identity, invite?: { id: number; codeHash: string }) {
   const now = Date.now();
   const known = await approvedLogin(db, issuer, identity, now);
   if (known || !invite || !identity.verified) return known;
@@ -149,7 +156,7 @@ export async function loginFor(db: Queries, issuer: string, identity: Identity, 
     );
     if (!user) continue;
     await db.run('UPDATE invites SET accepted_by = ? WHERE id = ? AND code_hash = ?', user.id, invite.id, invite.codeHash);
-    return createLogin(db, user.id, issuer, identity, now);
+    return { loginId: await createLogin(db, user.id, issuer, identity, now), userId: user.id, usedInvite: invite.id };
   }
 }
 
@@ -171,19 +178,21 @@ export function addLogin(
   });
 }
 
-export function removeLogin(
+export async function removeLogin(
   db: Database,
   id: number,
   { userId, providers }: { userId?: number; providers: readonly Provider[] },
 ): Promise<void> {
-  return db.transaction(async (db) => {
+  const owner = await db.transaction(async (db) => {
     const login = await db.first<LoginRow>('SELECT * FROM logins WHERE id = ?', id);
     if (!login || (userId !== undefined && login.user_id !== userId)) throw fail(404, 'That login does not exist');
     const others = await db.all<LoginRow>('SELECT * FROM logins WHERE user_id = ? AND id <> ?', login.user_id, id);
     const usable = others.some((other) => providers.some((provider) => provider.key === other.issuer));
     if (!usable) throw fail(409, 'The last login cannot be removed. Add another one first.');
     await db.run('DELETE FROM logins WHERE id = ?', id);
+    return login.user_id;
   });
+  securityEvent(owner, { event: 'login-removed' });
 }
 
 export async function describeAccount(

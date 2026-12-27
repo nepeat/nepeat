@@ -120,8 +120,14 @@ export async function connect(appUrl: string, keyFile?: string, onPairing?: Noti
   const key = signingKey(directory);
   const jwk = createPublicKey(key).export({ format: 'jwk' });
   const fingerprint = await calculateJwkThumbprint(jwk);
+  const proof = (url: string, now: number, ath?: string) => new SignJWT({ htm: 'POST', htu: url, ath })
+    .setProtectedHeader({ alg: 'EdDSA', typ: 'dpop+jwt', jwk })
+    .setJti(randomUUID()).setIssuedAt(Math.floor(now / 1000)).sign(key);
   const exchange = async <T>(path: 'token' | 'pair') => {
-    const { nonce, serverTime } = await post<{ nonce: string; serverTime: number }>(endpoint('challenge'), { publicKey: jwk.x });
+    const challenge = endpoint('challenge');
+    const { nonce, serverTime } = await post<{ nonce: string; serverTime: number }>(
+      challenge, { publicKey: jwk.x }, { dpop: await proof(challenge, Date.now()) },
+    );
     if (!digest.test(nonce) || !Number.isSafeInteger(serverTime)) throw invalid();
     const now = Math.floor(serverTime / 1000);
     const url = endpoint(path);
@@ -162,11 +168,9 @@ export async function connect(appUrl: string, keyFile?: string, onPairing?: Noti
       ? session
       : await (refreshing ??= refresh().finally(() => { refreshing = undefined; }));
     const ath = createHash('sha256').update(active.token).digest('base64url');
-    const proof = await new SignJWT({ htm: 'POST', htu: url, ath })
-      .setProtectedHeader({ alg: 'EdDSA', typ: 'dpop+jwt', jwk })
-      .setJti(randomUUID()).setIssuedAt(Math.floor((active.serverTime + elapsed()) / 1000)).sign(key);
+    const dpop = await proof(url, active.serverTime + elapsed(), ath);
     try {
-      return await post<T>(url, body, { authorization: `DPoP ${active.token}`, dpop: proof });
+      return await post<T>(url, body, { authorization: `DPoP ${active.token}`, dpop });
     } catch (error) {
       if (session === active) session = undefined;
       throw error;

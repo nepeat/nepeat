@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { startApp, type TestApp } from './helpers.js';
 
@@ -9,6 +9,16 @@ beforeEach(async () => {
   app = await startApp();
 });
 afterEach(() => app.close());
+
+it('logs the short code and reader only when a factory login is opened', async ({ onTestFinished }) => {
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  onTestFinished(() => log.mockRestore());
+  const { id, code } = await app.add({ name: 'Spare server', factoryLogin: login });
+  const empty = await app.add({ name: 'Lamp' });
+  expect((await app.request(`/api/things/${empty.id}/factory-login`)).status).toBe(404);
+  expect((await app.request(`/api/things/${id}/factory-login`)).status).toBe(200);
+  expect(log.mock.calls).toEqual([[`security event=factory-login-opened person=1 thing=${code}`]]);
+});
 
 it('returns the login only on an explicit, signed-in request and finds only the host name', async () => {
   const { code, id } = await app.add({ name: 'Test server', factoryLogin: login });

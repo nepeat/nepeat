@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DaemonApi } from '../src/daemon/api.js';
 import { setPrinterAddress } from '../src/server/printers.js';
 import type { PrinterInput, PrinterTarget } from '../src/shared/printers.js';
@@ -36,6 +36,38 @@ async function daemon(app: TestApp, name: string) {
 
 beforeEach(async () => { app = await startApp(); });
 afterEach(async () => app.close());
+
+it('records the operator and station number for each change of access', async ({ onTestFinished }) => {
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  onTestFinished(() => log.mockRestore());
+  const { id } = await daemon(app, 'Workroom');
+  expect((await app.send('POST', '/api/print/daemons', { id, name: 'Workroom' })).ok).toBe(true);
+  expect((await app.send('DELETE', `/api/print/daemons/${id}`)).ok).toBe(true);
+  expect((await app.send('DELETE', `/api/print/daemons/${id}`)).ok).toBe(true);
+  expect(log.mock.calls).toEqual([
+    [`security event=station-key-created person=1 station=${id}`],
+    [`security event=station-key-replaced person=1 station=${id}`],
+    [`security event=station-revoked person=1 station=${id}`],
+  ]);
+});
+
+it('keeps the label through a retry and drops its picture on confirmation from the station', async () => {
+  const home = await daemon(app, 'Office');
+  const target = zebra(home.id);
+  await add(target);
+  await enqueue(2, (await app.add({ name: 'Glue' })).id);
+  const status = { id: 2, address: target.address, serialNumber: target.serialNumber, dpi: 203, battery: 86, problem: null, take: true };
+  const finish = async (outcome: 'failed' | 'printed') => {
+    const { job } = await home.api<{ job: { claim: string; job: number; attempt: number; picture: string } }>('status', status);
+    expect(job.picture).toBe(picture());
+    await home.api('result', { id: 2, job: job.job, attempt: job.attempt, claim: job.claim, outcome, problem: null });
+    return job.job;
+  };
+  const id = await finish('failed');
+  await app.send('POST', '/api/print/answers', { answer: 'print', jobs: [{ id, attempt: 1, state: 'failed' }] });
+  await finish('printed');
+  expect(await app.db.first('SELECT state, length(picture) AS bytes FROM print_jobs')).toEqual({ state: 'printed', bytes: 0 });
+});
 
 it('moves and settles existing jobs even when 500 other labels are waiting', async () => {
   await add(zebra((await daemon(app, 'Home')).id));
@@ -189,5 +221,6 @@ it('holds stale and uncertain jobs, supports a manual reroute, and ignores a lat
   expect((await answer(2, 'unclear', { printerId: 1, length, picture })).ok).toBe(true);
   await home.api('result', { id: 2, job: 1, attempt: 2, claim: result.job.claim, outcome: 'printed', problem: null });
   expect((await overview()).jobs[1]).toMatchObject({ printerId: 1, state: 'waiting', attempt: 3 });
+  expect(await app.db.first('SELECT picture FROM print_jobs WHERE id = 1')).toEqual({ picture });
   expect((await overview()).lastPrinterId).toBe(1);
 });

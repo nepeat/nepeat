@@ -53,12 +53,14 @@ describe('an approved address', () => {
   beforeEach(() => approveEmail(running.db, 'demo', 'Demo.Second@example.com', MAIN.key));
 
   it('becomes a login the first time it is used', async () => {
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {});
     const browser = await openBrowser(running);
     expect((await browser.signIn(SECOND)).status).toBe(302);
     const account = await accountOf(browser);
     expect(account.name).toBe('demo');
     expect(emailsOf(account)).toEqual([EMAIL, SECOND]);
     expect(account.approved).toEqual([]);
+    expect(log.mock.calls).toEqual([['security event=login-added person=1'], ['security event=signed-in person=1']]);
   });
 
   it('no longer counts once it was used: only the subject does', async () => {

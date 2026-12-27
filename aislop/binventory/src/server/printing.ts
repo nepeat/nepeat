@@ -110,7 +110,7 @@ export function answerJobs(actor: Actor, input: z.output<typeof answerInput>): P
   return change(actor, async ({ db, now, userId }) => {
     if (input.answer === 'stop') {
       return db.run(
-        `UPDATE print_jobs SET state = 'cancelled', changed_at = ?
+        `UPDATE print_jobs SET state = 'cancelled', picture = '', changed_at = ?
          WHERE sent_by = ? AND attempt = 1 AND state = 'waiting'
            AND request IN (${input.requests.map(() => '?').join(', ')})`,
         now,
@@ -148,7 +148,8 @@ export function answerJobs(actor: Actor, input: z.output<typeof answerInput>): P
       const changed = await db.first<{ printer_id: number }>(
         `UPDATE print_jobs
          SET attempt = attempt + CASE WHEN ?1 = 'waiting' THEN 1 ELSE 0 END,
-             state = ?1, problem = NULL, asked_at = ?2, changed_at = ?2
+             state = ?1, picture = CASE WHEN ?1 = 'waiting' THEN picture ELSE '' END,
+             problem = NULL, asked_at = ?2, changed_at = ?2
          WHERE id = ?3 AND attempt = ?4 AND state IN (${from}) AND state = COALESCE(?5, state)
          RETURNING printer_id`,
         to,
@@ -369,8 +370,8 @@ export const saveResult = (db: Database, { id, computer, page }: Connection, res
   db.transaction(async (db): Promise<boolean> => {
     if (!(await db.first('SELECT id FROM print_computers WHERE id = ? AND connection = ?', computer, id))) return false;
     await db.run(
-      `UPDATE print_jobs SET state = ?, problem = ?, changed_at = ?
-       WHERE id = ? AND attempt = ? AND page = ? AND printer_id = 1 AND state IN ('printing', 'unclear')`,
+      `UPDATE print_jobs SET state = ?1, picture = CASE WHEN ?1 = 'printed' THEN '' ELSE picture END, problem = ?2, changed_at = ?3
+       WHERE id = ?4 AND attempt = ?5 AND page = ?6 AND printer_id = 1 AND state IN ('printing', 'unclear')`,
       result.outcome === 'returned' ? 'waiting' : result.outcome,
       result.outcome === 'returned' ? null : result.problem,
       now,

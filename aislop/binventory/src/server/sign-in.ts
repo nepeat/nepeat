@@ -1,4 +1,3 @@
-import { getConnInfo } from '@hono/node-server/conninfo';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, getSignedCookie, setSignedCookie } from 'hono/cookie';
 import * as oidc from 'openid-client';
@@ -8,11 +7,13 @@ import { fail, readBody, requireSameAccount } from './context.js';
 import { inviteAttempts } from './invite-attempts.js';
 import { codeHash } from './invites.js';
 import type { SignInFailure } from './metrics.js';
+import { requestAddress } from './request-address.js';
+import { securityEvent } from './security-events.js';
 import { COOKIE, endSession, hash, isRecent, readSession, startSession } from './sessions.js';
 import { isLoopback, type Provider, type SignInSettings } from './settings.js';
 import type { Notice, Splash } from './splash.js';
 import { DatabaseUnavailable, type Database } from './storage.js';
-import { addLogin, loginFor, type Identity } from './users.js';
+import { addLogin, resolveSignIn, type Identity } from './users.js';
 
 const ATTEMPT_COOKIE = '__Host-binventory-attempt-';
 const ATTEMPT_SECONDS = 10 * 60;
@@ -149,6 +150,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
       onFailure('login_taken');
       return refuseLogin(c, 409, 'That login already belongs to someone else.');
     }
+    if (result === 'added') securityEvent(session.userId, { event: 'login-added' });
     return c.redirect(`/account?login=${result}`);
   };
 
@@ -189,13 +191,13 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
     }
     if (attempt.addToSession) return finishAdding(c, provider, identity, attempt.addToSession);
 
-    const loginId = await db.transaction(async (tx) => {
-      const result = await loginFor(tx, provider.key, identity, attempt.invite);
-      if (typeof result === 'number') await startSession(c, tx, result);
+    const login = await db.transaction(async (tx) => {
+      const result = await resolveSignIn(tx, provider.key, identity, attempt.invite);
+      if (result && typeof result !== 'string') await startSession(c, tx, result.loginId);
       return result;
     });
-    if (typeof loginId === 'string') return splash.refuseInvite(c, loginId);
-    if (loginId === null) {
+    if (typeof login === 'string') return splash.refuseInvite(c, login);
+    if (login === null) {
       onFailure('not_allowed');
       return splash.askToSignIn(c, {
         returnTo: attempt.returnTo,
@@ -208,6 +210,9 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
         },
       });
     }
+    if ('usedInvite' in login) securityEvent(login.userId, { event: 'invite-used', invite: login.usedInvite });
+    if ('added' in login) securityEvent(login.userId, { event: 'login-added' });
+    securityEvent(login.userId, { event: 'signed-in' });
     if (attempt.invite) await db.announce('');
     return c.redirect(attempt.returnTo);
   };
@@ -251,8 +256,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
       : Object.fromEntries(new URLSearchParams(await c.req.text()));
     const input = typeof body?.['code'] === 'string' ? body['code'] : '';
     const code = codeIn(input, settings.publicUrl);
-    const address = settings.trustTraefik ? c.req.header('x-real-ip') : c.env ? getConnInfo(c).remote.address : undefined;
-    const { invite, error } = await checkInvite(address ?? 'local', code);
+    const { invite, error } = await checkInvite(requestAddress(c, settings.trustTraefik), code);
     if (!invite) return splash.refuseInvite(c, error ?? 'That code didn’t work');
     if (body?.['join'] !== '1') return splash.offerInvite(c, invite.inviter, code);
     return c.redirect(await begin(c, providers[0]!, '/', null, { id: invite.id, codeHash: codeHash(code) }), 303);
