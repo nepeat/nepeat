@@ -2,6 +2,7 @@ import '@fontsource/barlow-semi-condensed/latin-400.css';
 import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import './styles.css';
+import './standalone.js';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { isListOnly, markedAt, viewOf } from '../shared/addresses.js';

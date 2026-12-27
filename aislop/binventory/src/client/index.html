@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <style>
+      html.standalone, html.standalone body { touch-action: pan-x pan-y; }
+      html.standalone :is(input, select, textarea) { font-size: 16px !important; }
+    </style>
     <meta name="theme-color" content="#e9ecec" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#111516" media="(prefers-color-scheme: dark)" />
     <meta name="mobile-web-app-capable" content="yes" />
