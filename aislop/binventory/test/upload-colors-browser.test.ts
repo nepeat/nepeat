@@ -1,9 +1,9 @@
 import { crc32 } from 'node:zlib';
 import type { Page } from 'playwright-core';
-import { expect, it } from 'vitest';
-import { openChromium } from './browser-app.js';
+import { expect, inject, it } from 'vitest';
+import { openChromium, serveBrowserApp } from './browser-app.js';
 import { startApp } from './helpers.js';
-import { HEIC } from './photos.js';
+import { HEIC, JPEG } from './photos.js';
 
 const camera = Buffer.from(HEIC);
 const tiff = camera.subarray(camera.indexOf('MM\0*'), camera.indexOf('<?xpacket'));
@@ -80,5 +80,68 @@ it.each(['image/jpeg', 'image/png', 'image/webp'])('keeps all eight orientations
   } finally {
     await page.close();
     await app.close();
+  }
+});
+
+async function openThing() {
+  const app = await serveBrowserApp(inject('site'));
+  const { code } = await app.running.add({ name: 'Color chart' });
+  const page = await (await openChromium()).newPage({ baseURL: app.address, viewport: { width: 382, height: 580 } });
+  return {
+    page,
+    detail: () => app.running.detail(code),
+    code,
+    close: async () => {
+      await page.close();
+      await app.close();
+    },
+  };
+}
+
+it('puts a see-through picture on white instead of black when it has to be redrawn', async () => {
+  const { page, detail, code, close } = await openThing();
+  try {
+    await page.goto(`/${code}`);
+    const source = await page.evaluate<string>(`(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2400;
+      canvas.height = 1200;
+      const pen = canvas.getContext('2d');
+      pen.fillStyle = '#123456';
+      pen.fillRect(0, 0, 1200, 600);
+      return canvas.toDataURL('image/png').split(',')[1];
+    })()`);
+    await page.getByLabel('Add a photo', { exact: true })
+      .setInputFiles({ name: 'drawing.png', mimeType: 'image/png', buffer: Buffer.from(source, 'base64') });
+    await page.locator('.files img').waitFor();
+    const [file] = (await detail()).files;
+    expect(file!.contentType).toBe('image/jpeg');
+    const colors = await page.evaluate<string[]>(`(async () => {
+      const image = await createImageBitmap(await (await fetch('/files/${file!.id}')).blob());
+      const pen = new OffscreenCanvas(4, 2).getContext('2d');
+      pen.drawImage(image, 0, 0, 4, 2);
+      return [[0, 0], [3, 0], [0, 1], [3, 1]].map(([x, y]) => [...pen.getImageData(x, y, 1, 1).data].map((value) => Math.round(value / 16)).join());
+    })()`);
+    expect(colors).toEqual(['1,3,5,16', '16,16,16,16', '16,16,16,16', '16,16,16,16']);
+  } finally {
+    await close();
+  }
+});
+
+it('says so when the browser opens a picture and nothing of it can be drawn', async () => {
+  const { page, detail, code, close } = await openThing();
+  try {
+    await page.addInitScript(`window.createImageBitmap = async () => {
+      const empty = new OffscreenCanvas(40, 30);
+      empty.getContext('2d');
+      return empty.transferToImageBitmap();
+    }`);
+    await page.goto(`/${code}`);
+    await page.getByLabel('Add a photo', { exact: true })
+      .setInputFiles({ name: 'cut-off.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(JPEG) });
+    await page.getByRole('alert').getByText('cut-off.jpg is empty or incomplete. Choose it again.').waitFor();
+    expect((await detail()).files).toEqual([]);
+  } finally {
+    await close();
   }
 });

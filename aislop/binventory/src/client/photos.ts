@@ -16,8 +16,17 @@ export async function redrawPhoto(file: File, longestSide = LONGEST_SIDE): Promi
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(image.width * scale);
   canvas.height = Math.round(image.height * scale);
-  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const pen = canvas.getContext('2d')!;
+  pen.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
+  // WebKit opens a photo that ends early, and then draws nothing.
+  if (!pen.getImageData(0, 0, 1, 1).data[3] && !pen.getImageData(0, 0, canvas.width, canvas.height).data.some(Boolean)) {
+    throw new Error(`${file.name} is empty or incomplete. Choose it again.`);
+  }
+  // A JPEG has nothing see-through, and would be black there.
+  pen.globalCompositeOperation = 'destination-over';
+  pen.fillStyle = 'white';
+  pen.fillRect(0, 0, canvas.width, canvas.height);
   const photo = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
   canvas.width = 0;
   return photo && { photo, shrunk: scale < 1 };

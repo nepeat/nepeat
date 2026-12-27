@@ -124,6 +124,26 @@ it.each([390, 1400])('adds the vendor, the type and the asset from one photo, at
   expect((await running.detail(card!.code)).files).toHaveLength(1);
 });
 
+it('reads the barcodes in a picture without a background', async () => {
+  await open('/new?as=asset');
+  const photo = readFileSync(await photoWith(BOX)).toString('base64');
+  const picture = await page.evaluate<string>(`(async () => {
+    const image = new Image();
+    image.src = 'data:image/bmp;base64,${photo}';
+    await image.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+    const pen = canvas.getContext('2d');
+    pen.drawImage(image, 0, 0);
+    const pixels = pen.getImageData(0, 0, canvas.width, canvas.height);
+    for (let at = 0; at < pixels.data.length; at += 4) pixels.data.set([0, 0, 0, pixels.data[at] < 128 ? 255 : 0], at);
+    pen.putImageData(pixels, 0, 0);
+    return canvas.toDataURL('image/png').split(',')[1];
+  })()`);
+  await page.locator('.label-photos input[type=file]')
+    .setInputFiles({ name: 'label.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') });
+  await answer('Yes', `Serial number ${PPID}`).waitFor();
+});
+
 it('uses a confirmed cover title as the one-off name, not a type', async () => {
   const title = 'Nightjar 40 Service Manual';
   claude.state.answer = () => reply({ ...EMPTY_ANSWER, name: title });
