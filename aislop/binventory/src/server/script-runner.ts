@@ -1,5 +1,5 @@
 import { Worker } from 'node:worker_threads';
-import type { ScriptCode } from '../shared/scripts.js';
+import { MAX_SCRIPTS, type ScriptCode } from '../shared/scripts.js';
 
 export interface ScriptJob {
   source: string;
@@ -11,6 +11,10 @@ export interface ScriptRunner {
   run(job: ScriptJob): Promise<ScriptOutcome>;
   close(): Promise<void>;
 }
+
+export const MAX_TRIALS = 4;
+const MAX_PENDING = MAX_SCRIPTS + MAX_TRIALS;
+export class ScriptQueueFull extends Error {}
 
 const START_MS = 10_000;
 // The worker stops a script itself after 100 ms, but not during one long built-in call.
@@ -37,6 +41,7 @@ function nextMessage<T>(worker: Worker, milliseconds: number): Promise<T> {
 export function createScriptRunner(): ScriptRunner {
   let worker: Worker | null = null;
   let last: Promise<unknown> = Promise.resolve();
+  let pending = 0;
 
   const stop = async () => {
     const stopped = worker;
@@ -78,7 +83,11 @@ export function createScriptRunner(): ScriptRunner {
 
   return {
     run(job) {
-      const result = last.then(() => run(job));
+      if (pending >= MAX_PENDING) return Promise.reject(new ScriptQueueFull('The script queue is full. Try again in a moment.'));
+      pending++;
+      const result = last.then(() => run(job)).finally(() => {
+        pending--;
+      });
       last = result.catch(() => undefined);
       return result;
     },

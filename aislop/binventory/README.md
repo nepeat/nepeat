@@ -1054,6 +1054,9 @@ second, because QuickJS does not check its own limit during a long built-in call
 
 The editor underlines syntax errors and wrong return fields while someone types.
 **Try it** runs the script on the server and marks the line that failed.
+Each person can try one script at a time, even with several windows open.
+Up to four people can have a trial in progress on a server. If the line is
+full, the editor asks you to try again in a moment.
 
 The scripts that are switched on run before the built-in rules, in `labelReaders` in
 `src/server/label-readers.ts`.

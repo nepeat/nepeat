@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { FIELD_NAMES, type ScriptField, type ScriptInput, type Trial } from '../../shared/scripts.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
-import { useAction, useLive, useLoad } from '../hooks.js';
+import { messageOf, useAction, useLive, useLoad } from '../hooks.js';
 import { forgetLabel, proposalFor } from '../label-follow-up.js';
 import { loadPart } from '../parts.js';
 import { navigate } from '../router.js';
@@ -75,7 +75,10 @@ export function ScriptPage({ id, thing }: { id: number | null; thing: string | n
   return <Editor id={id} initial={initial} writtenFor={proposal ? thing : null} ScriptEditor={ScriptEditor} />;
 }
 
-function TrialResult({ trial }: { trial: Trial }) {
+type Attempt = Trial | { error: string };
+
+function TrialResult({ trial }: { trial: Attempt }) {
+  if ('error' in trial) return <Problem text={trial.error} reveal />;
   if ('problem' in trial) return <Problem text={trial.line ? `Line ${trial.line}: ${trial.problem}` : trial.problem} />;
   if (trial.findings.length === 0) return <Notice tone="warn">The script found nothing in these barcodes.</Notice>;
   return (
@@ -137,7 +140,7 @@ interface EditorProps {
 
 function Editor({ id, initial, writtenFor, ScriptEditor }: EditorProps) {
   const [{ name, source, sample, enabled }, setDraft] = useState(initial);
-  const [trial, setTrial] = useState<Trial>();
+  const [trial, setTrial] = useState<Attempt>();
   const revision = useRef(0);
   const [mistakes, setMistakes] = useState<Mistake[]>([]);
   const { busy, error, run } = useAction();
@@ -152,7 +155,8 @@ function Editor({ id, initial, writtenFor, ScriptEditor }: EditorProps) {
   const test = () =>
     run(async () => {
       const started = revision.current;
-      const result = await api.tryScript({ source, sample });
+      setTrial(undefined);
+      const result = await api.tryScript({ source, sample }).catch((failure: unknown) => ({ error: messageOf(failure) }));
       if (started === revision.current) setTrial(result);
     });
   useEffect(() => {
