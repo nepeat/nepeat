@@ -112,6 +112,10 @@ describe('adding shelves', () => {
     await dialog.getByRole('checkbox', { name: 'Print 12 labels, one for each level' }).check();
     await dialog.getByRole('img', { name: 'Label for loc-k7f3qx' }).waitFor();
     await button('Choose which labels').click();
+    for (const part of await dialog.locator('.nests > ul > li > .nest').all()) {
+      const [name, whole] = await Promise.all([part.getByText('Metal rack').boundingBox(), part.locator('.nest-levels').boundingBox()]);
+      expect(whole!.y).toBeGreaterThanOrEqual(name!.y + name!.height);
+    }
     const level = (rack: number, number: number) =>
       dialog.locator('.nests > ul > li').nth(rack - 1).getByRole('checkbox', { name: `Level ${number}` });
     await level(1, 4).uncheck();

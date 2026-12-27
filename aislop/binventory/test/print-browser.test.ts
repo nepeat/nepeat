@@ -723,6 +723,9 @@ describe.concurrent('the page for several labels', () => {
     }
     await inside.click();
     await expect.poll(queue).toEqual(codes(levels.slice(12, 17)));
+    const [name, whole] = [page.locator('.nest .words').first(), page.locator('.nest-levels').first()];
+    expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth || node.clientWidth === 0)).toBe(true);
+    expect((await whole.boundingBox())!.y).toBeGreaterThanOrEqual((await name.boundingBox())!.y + (await name.boundingBox())!.height);
     expect(await box(shelves[3]!).isChecked()).toBe(false);
     await page.goBack();
     await page.waitForURL(`**/${shelves[3]!.code}`);

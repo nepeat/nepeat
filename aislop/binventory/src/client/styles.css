@@ -1994,12 +1994,15 @@ summary {
 
 @media screen and (width < 35rem) {
   .nest {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0;
   }
 
   .nest > .nest-levels {
-    order: 2;
-    margin: 0 40% 0.3rem 1.65rem;
+    grid-area: 2 / 1;
+    justify-self: start;
+    margin: 0 0 0.3rem 1.65rem;
   }
 
   .labels-page .hint {
