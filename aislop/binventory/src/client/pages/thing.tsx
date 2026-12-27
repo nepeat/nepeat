@@ -19,6 +19,7 @@ import { PlaceHint } from '../hints.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { ThingIcon } from '../icons.js';
+import { LendButton, LoanPanel } from '../loans.js';
 import { LotStock } from '../lot-stock.js';
 import { ManualReminder, ThingManuals } from '../manuals.js';
 import { shrinkPhoto } from '../photos.js';
@@ -58,18 +59,19 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       await work();
       await reload();
     });
+  const { loan } = thing;
   const isRack = isShelf(thing);
-  const holds = isRack || !holderProblem(thing);
+  const holds = loan ? thing.holdsThings : isRack || !holderProblem(thing);
   const isDrawn = drawsShelvesOf(thing, data.racks);
-  const reach = data.racks?.[0] && !isRack && !isDrawn && <Reach thing={thing} rack={data.racks[0]} />;
+  const reach = !loan && data.racks?.[0] && !isRack && !isDrawn && <Reach thing={thing} rack={data.racks[0]} />;
   const drawBin = showInside && thing.split;
-  const canAdjust = thing.type === 'consumable' && !isGone(thing.state);
+  const canAdjust = !loan && thing.type === 'consumable' && !isGone(thing.state);
   const contents = data.contents.filter((inside) => !inside.slot && (!isDrawn || !isShelf(inside)));
   const showContents = showInside && holds && (contents.length > 0 || (isPlace(thing) && !isDrawn && !thing.split));
 
   return (
     <main>
-      <Whereabouts thing={thing} links />
+      {!loan && <Whereabouts thing={thing} links />}
       <h1>
         {thing.elevation && <b class="elevation">{thing.elevation}</b>}
         {thing.name}
@@ -77,15 +79,15 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       <p class="title-line">
         <Tag code={thing.code} />
         {thing.oldCode && <small>Old code {thing.oldCode}</small>}
-        <Badges thing={thing} mobility={false} />
-        <DateHint place={thing} />
+        {!loan && <Badges thing={thing} mobility={false} />}
+        {!loan && <DateHint place={thing} />}
       </p>
       <p class="kind">
         <ThingIcon thing={thing} decorative />
         {describeType(thing)}
-        {thing.parent && !isPart(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
+        {!loan && thing.parent && !isPart(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
-      <Sighting thing={thing} />
+      {loan ? <LoanPanel key={loan.id} thing={thing} loan={loan} /> : <Sighting thing={thing} />}
       {canAdjust && tally?.problem && tally.sent && (
         <Notice tone="warn">
           {tally.sent.by < 0 ? 'Take' : 'Stow'} {Math.abs(tally.sent.by)}: {tally.problem}{' '}
@@ -98,61 +100,64 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {!drawBin && reach}
       {thing.description && <p class="description">{thing.description}</p>}
       <Problem text={error} reveal />
-      <ScriptOffer thing={thing.code} />
+      {!loan && <ScriptOffer thing={thing.code} />}
 
-      <div class="buttons">
-        {thing.state === 'in_use' && thing.parent && (
-          <button
-            type="button"
-            class="primary"
-            disabled={busy}
-            onClick={() => act(() => api.move(thing.id, { from: thing.parent, fromState: thing.state, to: thing.parent }))}
-          >
-            Put back in <Names text={nameOfPlace(thing.path)!} />
+      {!loan && (
+        <div class="buttons">
+          {thing.state === 'in_use' && thing.parent && (
+            <button
+              type="button"
+              class="primary"
+              disabled={busy}
+              onClick={() => act(() => api.move(thing.id, { from: thing.parent, fromState: thing.state, to: thing.parent }))}
+            >
+              Put back in <Names text={nameOfPlace(thing.path)!} />
+            </button>
+          )}
+          {holds && (
+            <a class={`button ${isPlace(thing) ? 'primary' : ''}`} href={`/stow/${thing.code}`}>
+              {isPlace(thing) ? 'Stow here' : 'Put something in it'}
+            </a>
+          )}
+          {holds && isPlace(thing) && (
+            <button type="button" onClick={() => setAdding(true)}>
+              New item
+            </button>
+          )}
+          {holds && thing.contentCount > 0 && (
+            <a class="button" href={`/count/${thing.code}`}>
+              Count
+            </a>
+          )}
+          {data.splitVersion && (
+            <button type="button" onClick={() => setSplitting(data)}>{thing.split ? 'Change split' : 'Split bin'}</button>
+          )}
+          {!isPart(thing) && (
+            <a class="button" href={`/move?from=${thing.code}`}>
+              Move
+            </a>
+          )}
+          {!isGone(thing.state) && thing.type === 'asset' && thing.state !== 'in_use' && (
+            <button type="button" disabled={busy} onClick={() => act(() => pick((key) => api.pick(thing.id, { inUse: true }, key)))}>
+              Mark in use
+            </button>
+          )}
+          <LendButton detail={data} busy={busy || Boolean(tally && isUnsaved(tally))} />
+          <button type="button" onClick={() => setPrinting(true)}>
+            Print
           </button>
-        )}
-        {holds && (
-          <a class={`button ${isPlace(thing) ? 'primary' : ''}`} href={`/stow/${thing.code}`}>
-            {isPlace(thing) ? 'Stow here' : 'Put something in it'}
+          {data.hasPlaces && (
+            <a class="button" href={`/labels?in=${thing.code}`}>
+              Print inside
+            </a>
+          )}
+          <a class="button" href={`/${thing.code}/edit`}>
+            Edit
           </a>
-        )}
-        {holds && isPlace(thing) && (
-          <button type="button" onClick={() => setAdding(true)}>
-            New item
-          </button>
-        )}
-        {holds && thing.contentCount > 0 && (
-          <a class="button" href={`/count/${thing.code}`}>
-            Count
-          </a>
-        )}
-        {data.splitVersion && (
-          <button type="button" onClick={() => setSplitting(data)}>{thing.split ? 'Change split' : 'Split bin'}</button>
-        )}
-        {!isPart(thing) && (
-          <a class="button" href={`/move?from=${thing.code}`}>
-            Move
-          </a>
-        )}
-        {!isGone(thing.state) && thing.type === 'asset' && thing.state !== 'in_use' && (
-          <button type="button" disabled={busy} onClick={() => act(() => pick((key) => api.pick(thing.id, { inUse: true }, key)))}>
-            Mark in use
-          </button>
-        )}
-        <AddToPicks things={[thing]} />
-        <button type="button" onClick={() => setPrinting(true)}>
-          Print
-        </button>
-        {data.hasPlaces && (
-          <a class="button" href={`/labels?in=${thing.code}`}>
-            Print inside
-          </a>
-        )}
-        <a class="button" href={`/${thing.code}/edit`}>
-          Edit
-        </a>
-      </div>
-      {added.length > 0 && (
+          <AddToPicks things={[thing]} />
+        </div>
+      )}
+      {!loan && added.length > 0 && (
         <Notice tone="good">
           {added.map((each, index) => (
             <span key={each.id}>
@@ -165,7 +170,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           {added.length === 1 ? 'is' : 'are'} in here now.
         </Notice>
       )}
-      <AddedLabels on={thing.id} />
+      {!loan && <AddedLabels on={thing.id} />}
       {isPlace(thing) && data.hint !== undefined && <PlaceHint thing={thing} hint={data.hint} />}
       <ThingManuals data={data} />
 
@@ -179,7 +184,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           action={!isRack && <small>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>}
         >
           {contents.length > 0 ? (
-            <ThingList things={contents} showPath={false} canTake open={(inside) => `/${inside.code}?in=${thing.code}`} />
+            <ThingList things={contents} showPath={false} canTake={!loan} open={(inside) => `/${inside.code}?in=${thing.code}`} />
           ) : (
             <p class="empty">{data.hint ? 'No items recorded here.' : 'Nothing in here yet.'}</p>
           )}
@@ -187,11 +192,11 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       )}
       {drawBin && reach}
       {!isPlace(thing) && <Facts facts={factsOf(thing)} />}
-      {!isPlace(thing) && data.attributes && <Attributes thing={thing} values={data.attributes} version={data.version} refresh={reload} />}
+      {!loan && !isPlace(thing) && data.attributes && <Attributes thing={thing} values={data.attributes} version={data.version} refresh={reload} />}
       {data.hasFactoryLogin && <FactoryLoginPanel key={data.version} id={thing.id} />}
-      {!isPlace(thing) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
-      {!isPlace(thing) && <Files id={thing.id} files={data.files} busy={busy} act={act} />}
-      {!isPlace(thing) && <Liquidate thing={thing} data={data} busy={busy} act={act} />}
+      {!loan && !isPlace(thing) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
+      {!loan && !isPlace(thing) && <Files id={thing.id} files={data.files} busy={busy} act={act} />}
+      {!loan && !isPlace(thing) && <Liquidate thing={thing} data={data} busy={busy} act={act} />}
       <Section title="History">
         <History events={data.history} about={thing.id} />
       </Section>

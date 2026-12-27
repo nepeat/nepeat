@@ -1,0 +1,334 @@
+import { useState } from 'preact/hooks';
+import { canLend, loanLabel, type Loan } from '../shared/loans.js';
+import { lotLabel, wholeYear } from '../shared/lots.js';
+import { holderProblem } from '../shared/move.js';
+import { fullName, nameOfPlace, nameWithShelf, tagged } from '../shared/names.js';
+import type { Reference, Thing, ThingDetail } from '../shared/types.js';
+import { api, NoConnection } from './api.js';
+import { Dialog, useContent } from './dialog.js';
+import { ThingPicker } from './finder.js';
+import { describeContents, formatDate, today } from './format.js';
+import { useAction, useLoad, useRepeatedSave } from './hooks.js';
+import { RETURNED } from './returns.js';
+import { Choice, Field, isPlace, Name, Names, Problem } from './ui.js';
+import './loans.css';
+
+interface BorrowerProps {
+  value: string;
+  onChange: (name: string) => void;
+}
+
+export function BorrowerField({ value, onChange }: BorrowerProps) {
+  const { data = [] } = useLoad(api.borrowers, []);
+  const typed = value.trim().toLowerCase();
+  const matches = data.filter((name) => name.toLowerCase().includes(typed));
+  return (
+    <>
+      <Field label="Lend to">
+        <input
+          type="text"
+          autocomplete="off"
+          placeholder="Name"
+          maxLength={100}
+          required
+          value={value}
+          onInput={(event) => onChange(event.currentTarget.value)}
+        />
+      </Field>
+      {matches.length > 0 && !matches.includes(value) && (
+        <div class="buttons loan-names">
+          {matches.slice(0, 3).map((name) => (
+            <button key={name} type="button" onClick={() => onChange(name)}>{name}</button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function LendButton({ detail, busy }: { detail: ThingDetail; busy: boolean }) {
+  const [lending, setLending] = useState<ThingDetail>();
+  if (!lending && (!detail.lendVersion || !canLend(detail.thing))) return null;
+  return (
+    <>
+      <button type="button" disabled={busy} onClick={() => setLending(detail)}>Lend to a friend</button>
+      {lending && (
+        <Dialog title={`Lend ${tagged(lending.thing)}`} onClose={() => setLending(undefined)}>
+          {(cancel, finish) => <LendForm detail={lending} cancel={cancel} finish={finish} />}
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+interface FormProps {
+  cancel: () => void;
+  finish: () => void;
+}
+
+function useLoanSave(name: string, changed: boolean, finish: () => void) {
+  const { busy, error, run } = useAction();
+  const save = useRepeatedSave(name);
+  const [uncertain, setUncertain] = useState(false);
+  useContent({ isUnsaved: changed, isSending: busy });
+  const submit = (work: (key: string) => Promise<unknown>) => run(async () => {
+    try {
+      await save(work);
+      finish();
+    } catch (failure) {
+      setUncertain(failure instanceof NoConnection);
+      dispatchEvent(new Event(RETURNED));
+      throw failure;
+    }
+  });
+  return { busy, error, locked: busy || uncertain, submit };
+}
+
+interface AmountProps {
+  label: string;
+  value: string;
+  min: number;
+  max: number;
+  onChange: (amount: string) => void;
+}
+
+const validAmount = (value: string, min: number, max: number) =>
+  value !== '' && Number.isInteger(Number(value)) && Number(value) >= min && Number(value) <= max;
+
+function Amount({ label, value, min, max, onChange }: AmountProps) {
+  const amount = Number(value);
+  return (
+    <div class="field">
+      <span>{label}</span>
+      <div class="loan-amount">
+        <div class="stepper">
+          <button type="button" aria-label="Less" disabled={amount <= min} onClick={() => onChange(String(amount - 1))}>−</button>
+          <input
+            type="number"
+            inputMode="numeric"
+            aria-label={label}
+            required
+            min={min}
+            max={max}
+            value={value}
+            onInput={(event) => onChange(event.currentTarget.value)}
+          />
+          <button type="button" aria-label="More" disabled={amount >= max} onClick={() => onChange(String(amount + 1))}>+</button>
+        </div>
+        {min === 0 && <button type="button" class="link" onClick={() => onChange('0')}>None back</button>}
+      </div>
+      {!validAmount(value, min, max) && <small class="mistake">Enter a whole number from {min} to {max}.</small>}
+    </div>
+  );
+}
+
+function GoesAlong({ detail }: { detail: ThingDetail }) {
+  const inside = [...detail.contents.filter((thing) => !thing.slot), ...(detail.slotContents ?? [])];
+  if (!inside.length) return isPlace(detail.thing) ? <p>This bin is empty.</p> : null;
+  return (
+    <div class="loan-contents">
+      <b>Everything inside goes too</b>
+      <ul>
+        {inside.map((thing) => (
+          <li key={thing.id}>
+            {thing.quantity !== null && `${thing.quantity} × `}<Name of={thing} />
+            {thing.contentCount > 0 && <small> · {describeContents(thing.contentCount)}</small>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function LendForm({ detail, cancel, finish }: FormProps & { detail: ThingDetail }) {
+  const { thing } = detail;
+  const [name, setName] = useState('');
+  const [due, setDue] = useState('');
+  const [note, setNote] = useState('');
+  const [amount, setAmount] = useState('1');
+  const [choice, setChoice] = useState('0');
+  const lots = thing.lots?.filter((lot) => lot.quantity > 0) ?? [];
+  const lot = lots[Number(choice)];
+  const max = lot?.quantity ?? thing.quantity;
+  const borrower = name.trim();
+  const valid = !!borrower && (max === null || validAmount(amount, 1, max));
+  const changed = Boolean(name || due || note || amount !== '1' || choice !== '0');
+  const { busy, error, locked, submit } = useLoanSave('lend', changed, finish);
+  const lend = () => submit((key) => api.lend(thing.id, {
+    borrower,
+    version: detail.lendVersion!,
+    ...(due && { due: wholeYear(due) }),
+    ...(note.trim() && { note: note.trim() }),
+    ...(max !== null && { quantity: Number(amount) }),
+    ...(lot && { lot }),
+  }, key));
+  return (
+    <form
+      class="form loan-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (valid) void lend();
+      }}
+    >
+      <div inert={locked}>
+        <BorrowerField value={name} onChange={setName} />
+        <GoesAlong detail={detail} />
+        {lots.length > 1 ? (
+          <div class="lot-options">
+            <Choice
+              label="Lot"
+              value={choice}
+              options={lots.map((each, index) => [String(index), `${each.quantity} left · ${lotLabel(each)}`])}
+              onChange={setChoice}
+            />
+          </div>
+        ) : lot && <p>{lotLabel(lot)}</p>}
+        {max !== null && (
+          <Amount label={lots.length > 1 ? 'How many to lend?' : `How many to lend? (${max} left)`} value={amount} min={1} max={max} onChange={setAmount} />
+        )}
+        <Field label="Return day (optional)">
+          <input type="date" value={due} onInput={(event) => setDue(event.currentTarget.value)} />
+        </Field>
+        <Field label="What goes along? (optional)">
+          <input type="text" placeholder="Charger, case…" maxLength={500} value={note} onInput={(event) => setNote(event.currentTarget.value)} />
+        </Field>
+      </div>
+      <Problem text={error} reveal />
+      <div class="buttons sticky">
+        <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
+        <button type="submit" class="primary" disabled={busy || !valid}>{error ? 'Try again' : 'Lend'}</button>
+      </div>
+    </form>
+  );
+}
+
+interface LoanProps {
+  thing: Thing;
+  loan: Loan;
+}
+
+export function LoanPanel({ thing, loan }: LoanProps) {
+  const [returning, setReturning] = useState<LoanProps>();
+  const { busy, error, run } = useAction();
+  const undo = useRepeatedSave('undo loan');
+  const root = thing.id === loan.root.id;
+  const place = nameOfPlace(thing.path);
+  return (
+    <section class="loan-panel">
+      <h2>{loanLabel(loan)}</h2>
+      {loan.remaining !== undefined && (
+        <p>
+          <b>{loan.remaining} still out</b>
+          {!!thing.quantity && <> · {thing.quantity} {place ? <>in <Names text={place} /></> : 'here'}</>}
+          {loan.lot && <small>{lotLabel(loan.lot)}</small>}
+        </p>
+      )}
+      {loan.due && <small>{loan.due < today() ? 'Was due' : 'Due'} <time dateTime={loan.due}>{formatDate(loan.due)}</time></small>}
+      {loan.note && <p class="description">{loan.note}</p>}
+      <div class="buttons">
+        {root ? (
+          <>
+            <button type="button" class="primary" disabled={busy} onClick={() => setReturning({ thing, loan })}>It is back</button>
+            {loan.remaining === loan.quantity && (
+              <button type="button" class="link" disabled={busy} onClick={() => run(() => undo((key) => api.undoLoan(thing.id, { loan: loan.id }, key)))}>
+                Undo loan
+              </button>
+            )}
+          </>
+        ) : (
+          <a class="button" href={`/${loan.root.code}`}>Return <Name of={loan.root} /></a>
+        )}
+      </div>
+      <Problem text={error} reveal />
+      {returning && (
+        <Dialog title={`Return ${tagged(thing)}`} focusNothing onClose={() => setReturning(undefined)}>
+          {(cancel, finish) => <ReturnForm {...returning} cancel={cancel} finish={finish} />}
+        </Dialog>
+      )}
+    </section>
+  );
+}
+
+function ReturnForm({ thing, loan, cancel, finish }: LoanProps & FormProps) {
+  const { remaining, home } = loan;
+  const [place, setPlace] = useState<Reference | null>(home);
+  const [choosing, setChoosing] = useState(false);
+  const [amount, setAmount] = useState(String(remaining ?? 1));
+  const [rest, setRest] = useState('keep');
+  const valid = remaining === undefined || validAmount(amount, 0, remaining);
+  const quantity = Number(amount);
+  const missing = valid && remaining !== undefined ? remaining - quantity : 0;
+  const writeOff = missing > 0 && (!quantity || rest === 'write');
+  const changed = place !== home || quantity !== (remaining ?? 1);
+  const { busy, error, locked, submit } = useLoanSave('return loan', changed, finish);
+  const choose = (next: Thing | null) => {
+    setPlace(next && { id: next.id, code: next.code, name: nameWithShelf(next) });
+    setChoosing(false);
+  };
+  const save = () => submit((key) => api.returnLoan(thing.id, {
+    loan: loan.id,
+    to: quantity ? place?.id ?? null : null,
+    ...(remaining !== undefined && { remaining, quantity, keepRest: missing > 0 && !writeOff }),
+  }, key));
+  return (
+    <div class="form loan-form">
+      <div inert={locked}>
+        {loan.note && <p>Went along: {loan.note}</p>}
+        {remaining !== undefined && (
+          <>
+            <p>{remaining} with {loan.borrower}{loan.lot && <small>{lotLabel(loan.lot)}</small>}</p>
+            <Amount label="How many came back?" value={amount} min={0} max={remaining} onChange={setAmount} />
+            {missing > 0 && quantity > 0 && (
+              <Choice
+                label={`What about the other ${missing}?`}
+                value={rest}
+                onChange={setRest}
+                options={[['keep', `Keep with ${loan.borrower}`], ['write', 'Write off']]}
+              />
+            )}
+          </>
+        )}
+        {quantity > 0 && (
+          <>
+            <div class="loan-place">
+              <b>{place ? <>Put back in <Name of={place} /></> : isPlace(thing) ? 'On its own' : 'No location recorded'}</b>
+              <button type="button" class="link" onClick={() => setChoosing(!choosing)}>
+                {choosing ? 'Keep this place' : 'Change place'}
+              </button>
+            </div>
+            {choosing ? (
+              <>
+                <ThingPicker
+                  places
+                  label="Place or asset"
+                  check={(candidate) =>
+                    candidate.loan || candidate.id === thing.id || candidate.path.some((node) => node.id === thing.id)
+                      ? { text: `${fullName(candidate)} is lent out.` }
+                      : holderProblem(candidate)
+                  }
+                  onPick={choose}
+                />
+                {isPlace(thing) && place && <button type="button" class="wide" onClick={() => choose(null)}>Let it stand on its own</button>}
+              </>
+            ) : !!thing.quantity && valid && (
+              <p>
+                {thing.parent !== (place?.id ?? null)
+                  ? <>Move the other {thing.quantity} here too. </>
+                  : <>{thing.quantity} here + {quantity} back = </>}
+                <b>{thing.quantity + quantity} together</b>
+              </p>
+            )}
+          </>
+        )}
+        {writeOff && <p>{missing} will not go back into stock. This closes the loan.</p>}
+      </div>
+      <Problem text={error} reveal />
+      <div class="buttons sticky">
+        <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
+        <button type="button" class={writeOff ? 'danger' : 'primary'} disabled={busy || !valid || (choosing && quantity > 0)} onClick={save}>
+          {error ? 'Try again' : writeOff ? `Write off ${missing}` : 'Put back'}
+        </button>
+      </div>
+    </div>
+  );
+}
