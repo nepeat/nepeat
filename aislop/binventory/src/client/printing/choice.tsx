@@ -29,11 +29,13 @@ interface BranchProps {
 interface ChoiceProps extends BranchProps {
   nests: readonly Nest[];
   disabled?: boolean;
+  canHide?: boolean;
 }
 
 /** Which labels to print. Each checkbox is for one label. */
-export function LabelChoice({ nests, disabled = false, ...branch }: ChoiceProps) {
+export function LabelChoice({ nests, disabled = false, canHide, ...branch }: ChoiceProps) {
   const { ticks, onChange } = branch;
+  const [hidden, setHidden] = useState(false);
   const turnAll = (isWanted: boolean) => onChange(turn(ticks, nests.flatMap(placesOf), isWanted));
   return (
     <fieldset class="nests" disabled={disabled} aria-label="Labels to print">
@@ -44,8 +46,21 @@ export function LabelChoice({ nests, disabled = false, ...branch }: ChoiceProps)
         <button type="button" onClick={() => turnAll(false)}>
           None
         </button>
+        {canHide && (
+          <button
+            type="button"
+            class="link toggle-choices"
+            aria-expanded={!hidden}
+            onClick={(event) => {
+              if (!hidden) event.currentTarget.scrollIntoView({ block: 'start' });
+              setHidden(!hidden);
+            }}
+          >
+            {hidden ? 'Show list' : 'Hide list'}
+          </button>
+        )}
       </div>
-      <ul>
+      <ul hidden={canHide && hidden}>
         {nests.map((nest) => (
           <Branch key={nest.place.id} nest={nest} {...branch} isTop />
         ))}

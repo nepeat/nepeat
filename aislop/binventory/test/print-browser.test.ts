@@ -828,6 +828,22 @@ describe.concurrent('the page for several labels', () => {
     };
   };
   const later = (count: string, tape: string) => [`Send ${count}, to print later`, `About ${tape}`];
+
+  it('folds the long checklist to reach the queue and keeps the open rack and its ticks', async ({ onTestFinished }) => {
+    const { levels, openPage } = await setUpBasement(onTestFinished);
+    const { page, button, box, queue } = await openPage();
+    await button('Show what is in Metal rack 1').click();
+    await box(levels[0]!).uncheck();
+    const chosen = await queue();
+    await button('Hide list').press('Enter');
+    expect(await box(levels[0]!).isVisible()).toBe(false);
+    const first = (await page.locator('.labels li').first().boundingBox())!;
+    expect(first.y + first.height).toBeLessThan((await page.locator('.send-bar').boundingBox())!.y);
+    expect(await queue()).toEqual(chosen);
+    await button('Show list').click();
+    expect(await box(levels[0]!).isChecked()).toBe(false);
+    expect(await queue()).toEqual(chosen);
+  });
   const isHalf = (box: Locator) => box.evaluate((input) => (input as unknown as { indeterminate: boolean }).indeterminate);
   const focused = (page: Page) => page.evaluate('document.activeElement.ariaLabel ?? document.activeElement.textContent.trim()');
 
