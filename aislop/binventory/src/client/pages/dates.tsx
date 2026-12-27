@@ -62,6 +62,24 @@ function DateRow({ row: { item, lot }, busy, dispose }: { row: Row } & Actions) 
   );
 }
 
+function rackForLots(rack: RackView, rows: Row[]): RackView {
+  return {
+    shelf: rack.shelf,
+    levels: rack.levels.map(({ level, things }) => ({
+      level,
+      things: things.map(({ firstDate, directDates, rack, ...box }) => {
+        if (rack) return { ...box, rack: rackForLots(rack, rows) };
+        if (box.type === 'consumable') {
+          const row = rows.find(({ item }) => item.id === box.id);
+          return row ? { ...box, firstDate: row.lot } : box;
+        }
+        if (!rows[0]!.item.path.some((place) => place.id === box.id)) return box;
+        return { ...box, directDates: rows.map(({ item, lot }) => ({ code: item.code, date: lot.date })) };
+      }),
+    })),
+  };
+}
+
 function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; racks: RackView[]; past: boolean; scope: string | null } & Actions) {
   const groups = new Map<string | null, Row[]>();
   const scopes = new Map<string, Row[]>();
@@ -95,7 +113,7 @@ function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; ra
         return (
           <div key={id ?? ''} class="date-place">
             {id ? <Path path={item.path} links /> : <strong>No location recorded</strong>}
-            {rack && <Reach thing={item} rack={rack} />}
+            {rack && <Reach thing={item} rack={rackForLots(rack, inside)} />}
             <ul>
               {inside.map((row) => <DateRow key={`${row.item.id}:${lotKey(row.lot)}:${row.lot.quantity}`} row={row} {...actions} />)}
             </ul>

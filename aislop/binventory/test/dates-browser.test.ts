@@ -180,3 +180,19 @@ it('opens a closed branch’s lots without including a different place or offeri
   await page.locator('.date-row', { hasText: 'Oil' }).waitFor();
   expect(await page.locator('.date-row').count()).toBe(4);
 });
+
+it('marks only the lots in that section on each Lot dates sketch, even for mixed stock', async () => {
+  await app.running.add({
+    type: 'consumable', name: 'Olives', parent: food.path.at(-2)!.id,
+    lots: [
+      { number: 'A', date: '2028-02-24', kind: 'expires', quantity: 1 },
+      { number: 'B', date: '2028-03-02', kind: 'expires', quantity: 1 },
+    ],
+  });
+  await page.goto('/list/dates');
+  await page.locator('.date-soon .box .date-mark.badge-warn').waitFor();
+  expect(await page.locator('.date-soon .date-mark.badge-bad').count()).toBe(0);
+  expect(await page.locator('.date-past .box .date-mark.badge-bad').count()).toBe(1);
+  expect(await page.locator('.date-soon .dated-box .date-mark').getAttribute('aria-label')).toBe('1 soon in Snacks');
+  expect(await page.locator('.date-past .dated-box .date-mark').getAttribute('aria-label')).toBe('2 past dates in Snacks');
+});
