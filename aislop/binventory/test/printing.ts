@@ -59,6 +59,15 @@ export const labelFor = (thing: string, length: LabelLength = 75): SendLabelInpu
 
 export const readJobs = async (running: TestApp) => (await running.get<PrintOverview>('/api/print')).jobs;
 
+export const queue500More = (running: TestApp, job: number) =>
+  running.db.run(
+    `WITH RECURSIVE batch(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM batch WHERE n < 500)
+     INSERT INTO print_jobs (request, thing_id, length, picture, sent_by, created_at, asked_at, changed_at)
+     SELECT 'batch-' || n, thing_id, length, picture, sent_by, created_at, asked_at, changed_at
+     FROM batch CROSS JOIN print_jobs WHERE id = ?`,
+    job,
+  );
+
 /** The computer's side of the WebSocket, without a printer. */
 export async function connectComputer(
   running: TestApp,

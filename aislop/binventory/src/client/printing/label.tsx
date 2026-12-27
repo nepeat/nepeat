@@ -8,16 +8,26 @@ import { drawLabel, labelOf, loadFonts, readPicture, type LabelContent } from '.
 
 const LENGTH_HINTS = { 100: '', 75: ', for small bins', 42: ', code only' } as const;
 const SENT = 'sent-labels';
+let fallback: number[] | undefined;
 
 /** The jobs sent from this device that may still need someone. */
 export const readSent = (): number[] => {
+  if (fallback) return fallback;
   try {
-    return JSON.parse(localStorage.getItem(SENT) ?? '[]') as number[];
+    const jobs: unknown = JSON.parse(localStorage.getItem(SENT) ?? '[]');
+    return Array.isArray(jobs) ? jobs.filter(Number.isSafeInteger) : [];
   } catch {
     return [];
   }
 };
-export const saveSent = (jobs: number[]) => localStorage.setItem(SENT, JSON.stringify(jobs));
+export function saveSent(jobs: number[]) {
+  try {
+    localStorage.setItem(SENT, JSON.stringify(jobs));
+    fallback = undefined;
+  } catch {
+    fallback = jobs;
+  }
+}
 
 /** The length that was used last on this device. */
 export function useLabelLength() {

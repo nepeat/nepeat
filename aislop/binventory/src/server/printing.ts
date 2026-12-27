@@ -20,6 +20,7 @@ const READY_WITHIN = 45 * SECOND;
 const GONE_AFTER = 60 * SECOND;
 const KEPT_FOR = 7 * DAY;
 const SHOWN_FOR = 60 * 60 * SECOND;
+const SHOWN_JOBS = 500;
 
 type Hello = Extract<FromComputer, { type: 'hello' }>;
 type Result = Extract<FromComputer, { type: 'result' }>;
@@ -59,19 +60,31 @@ const ANSWERS = {
 } as const;
 
 /** Leaves out jobs that changed since the person saw them. */
-export function answerJobs(actor: Actor, { answer, jobs }: z.output<typeof answerInput>): Promise<void> {
-  const { from, to } = ANSWERS[answer];
-  return change(actor, async ({ db, now }) => {
-    for (const { id, attempt } of jobs) {
+export function answerJobs(actor: Actor, input: z.output<typeof answerInput>): Promise<void> {
+  return change(actor, async ({ db, now, userId }) => {
+    if (input.answer === 'stop') {
+      return db.run(
+        `UPDATE print_jobs SET state = 'cancelled', changed_at = ?
+         WHERE sent_by = ? AND attempt = 1 AND state = 'waiting'
+           AND request IN (${input.requests.map(() => '?').join(', ')})`,
+        now,
+        userId,
+        ...input.requests,
+      );
+    }
+    const { answer, jobs } = input;
+    const { from, to } = ANSWERS[answer];
+    for (const { id, attempt, state } of jobs) {
       await db.run(
         `UPDATE print_jobs
          SET attempt = attempt + CASE WHEN ?1 = 'waiting' THEN 1 ELSE 0 END,
              state = ?1, problem = NULL, asked_at = ?2, changed_at = ?2
-         WHERE id = ?3 AND attempt = ?4 AND state IN (${from})`,
+         WHERE id = ?3 AND attempt = ?4 AND state IN (${from}) AND state = COALESCE(?5, state)`,
         to,
         now,
         id,
         attempt,
+        state ?? (answer === 'cancel' ? 'waiting' : null),
       );
     }
   });
@@ -108,7 +121,8 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
     `WITH shown AS (
        SELECT id FROM print_jobs
        WHERE state IN ('waiting', 'printing', 'failed', 'unclear') OR changed_at >= ?
-       ORDER BY (state = 'unclear') DESC, id DESC LIMIT 500
+       ORDER BY (state = 'unclear') DESC, (state IN ('printing', 'failed')) DESC, (state = 'waiting') DESC, id DESC
+       LIMIT ${SHOWN_JOBS}
      )
      SELECT j.id, j.attempt, ${referenceTo('t', 'thing')}, j.length, j.state, j.problem, u.name AS sent_by_name,
             j.created_at, j.asked_at, c.name AS computer_name
@@ -120,7 +134,17 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
      ORDER BY j.id DESC`,
     now - SHOWN_FOR,
   );
+  const full = rows.length === SHOWN_JOBS && rows.every(({ state }) => state !== 'printed' && state !== 'cancelled');
+  const moreWaiting = full
+    ? await db.all<Pick<JobRow, 'id' | 'attempt' | 'asked_at'>>(
+        "SELECT id, attempt, asked_at FROM print_jobs WHERE state = 'waiting' AND id < ? ORDER BY id DESC",
+        rows.findLast(({ state }) => state === 'waiting')?.id ?? Number.MAX_SAFE_INTEGER,
+      )
+    : [];
   return {
+    ...(moreWaiting.length > 0 && {
+      moreWaiting: moreWaiting.map(({ id, attempt, asked_at }) => ({ id, attempt, isOld: asked_at < now - FRESH_MILLISECONDS })),
+    }),
     computers: computers.map((row) => {
       const unclear = readReference(row, 'unclear');
       return { name: row.name, problem: row.problem ?? (unclear && `It waits for a decision about ${unclear.code}`) };

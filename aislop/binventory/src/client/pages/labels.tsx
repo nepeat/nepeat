@@ -10,7 +10,7 @@ import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { isTicked, LabelChoice, turn, type Ticks } from '../printing/choice.js';
 import { canUsePrinter } from '../printing/computer.js';
-import { canPrintNow, Computers, describeJobs, Jobs, needsSomeone, useLabelSender } from '../printing/jobs.js';
+import { canPrintNow, Computers, describeJobs, extraJobs, Jobs, needsSomeone, useLabelSender } from '../printing/jobs.js';
 import { LengthChoice } from '../printing/label.js';
 import { Queue, useRemoval } from '../printing/queue.js';
 import { navigate } from '../router.js';
@@ -91,7 +91,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
   };
 
   const sentLabels = useRef<HTMLDivElement>(null);
-  const jobs = overview?.jobs ?? [];
+  const jobs = [...(overview?.jobs ?? []), ...extraJobs(overview)];
   const printed = jobs.filter(({ id, state }) => state === 'printed' && ids.includes(id)).length;
   const news = describeJobs(jobs) ?? (ids.length > 0 && !busy ? `${printed} of ${ids.length} printed` : undefined);
   const count = countLabels(things.length);

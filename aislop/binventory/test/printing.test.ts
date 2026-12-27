@@ -4,7 +4,7 @@ import { SIGNED_OUT, SOCKET_PATH, type PrintJob, type PrintOverview } from '../s
 import { labelCommands, readStatus } from '../src/shared/tspl.js';
 import type { Thing } from '../src/shared/types.js';
 import { NOTHING, SERVER, startApp, type TestApp } from './helpers.js';
-import { connectComputer, labelFor, readJobs, startPod, type Pod } from './printing.js';
+import { connectComputer, labelFor, queue500More, readJobs, startPod, type Pod } from './printing.js';
 
 const MINUTE = 60_000;
 
@@ -64,6 +64,26 @@ describe('sending a label', () => {
     const label = labelFor(bin.id);
     expect(await sendLabel(label)).toBe(await sendLabel(label));
     await only();
+  });
+
+  it('stops only the original waiting attempts of the requests that were sent', async () => {
+    const original = labelFor(bin.id);
+    const pending = labelFor(bin.id);
+    const retry = await sendLabel(original);
+    await app.db.run('UPDATE print_jobs SET asked_at = asked_at - ?', 11 * MINUTE);
+    await answer('print', await only());
+    const stopped = await sendLabel(pending);
+    const other = await sendLabel();
+    const response = await app.send('POST', '/api/print/answers', {
+      answer: 'stop',
+      requests: [original.request, pending.request, labelFor(bin.id).request],
+    });
+    expect(response.status).toBe(200);
+    expect(await readJobs(app)).toMatchObject([
+      { id: other, state: 'waiting' },
+      { id: stopped, state: 'cancelled' },
+      { id: retry, state: 'waiting', attempt: 2 },
+    ]);
   });
 
   it('refuses a picture of another size and a thing that does not exist', async () => {
@@ -132,19 +152,51 @@ describe('a job', () => {
     expect(await only()).toMatchObject({ state: 'unclear', attempt });
   });
 
+  it('does not turn a delayed Cancel or Stop into an answer about an unclear label', async () => {
+    const label = labelFor(bin.id);
+    const id = await sendLabel(label);
+    const waiting = await only();
+    const laptop = await connectComputer(app, first);
+    await soon(() => laptop.jobs().length).toBe(1);
+    laptop.send({ type: 'result', job: id, attempt: 1, outcome: 'unclear', problem: 'Lost contact' });
+    await soon(async () => (await only()).state).toBe('unclear');
+    const cancel = (state: string) =>
+      app.send('POST', '/api/print/answers', { answer: 'cancel', jobs: [{ id, attempt: 1, state }] });
+    await cancel(waiting.state);
+    await answer('cancel', waiting);
+    await app.send('POST', '/api/print/answers', { answer: 'stop', requests: [label.request] });
+    expect(await only()).toMatchObject({ state: 'unclear', attempt: 1 });
+    expect((await computers())[0]!.problem).toBe(`It waits for a decision about ${bin.code}`);
+    await cancel('unclear');
+    expect((await only()).state).toBe('cancelled');
+    expect((await computers())[0]!.problem).toBeNull();
+  });
+
+  it('keeps the oldest waiting job visible after 500 newer jobs were cancelled', async () => {
+    const id = await sendLabel(labelFor(bin.id, 42));
+    await queue500More(app, id);
+    const { jobs: shown, moreWaiting } = await app.get<PrintOverview>('/api/print');
+    expect(shown).toHaveLength(500);
+    expect(moreWaiting).toEqual([{ id, attempt: 1, isOld: false }]);
+    const jobs = shown.map(({ id, attempt }) => ({ id, attempt }));
+    const response = await app.send('POST', '/api/print/answers', { answer: 'cancel', jobs });
+    expect(response.status).toBe(200);
+    const waiting = (await readJobs(app)).filter(({ state }) => state === 'waiting');
+    expect(waiting).toMatchObject([{ id, attempt: 1 }]);
+    await answer('cancel', waiting[0]!);
+    const laptop = await connectComputer(app, first);
+    const next = await sendLabel();
+    await soon(() => laptop.jobs().length).toBe(1);
+    expect(laptop.jobs()[0]!.job).toBe(next);
+  });
+
   it('keeps the decision that blocks a printer visible behind a large batch', async () => {
     const job = await sendLabel(labelFor(bin.id, 42));
     const laptop = await connectComputer(app, first);
     await soon(() => laptop.jobs().length).toBe(1);
     laptop.send({ type: 'result', job, attempt: 1, outcome: 'unclear', problem: 'Lost contact' });
     await soon(async () => (await only()).state).toBe('unclear');
-    await app.db.run(
-      `WITH RECURSIVE batch(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM batch WHERE n < 500)
-       INSERT INTO print_jobs (request, thing_id, length, picture, sent_by, created_at, asked_at, changed_at)
-       SELECT 'batch-' || n, thing_id, length, picture, sent_by, created_at, asked_at, changed_at
-       FROM batch CROSS JOIN print_jobs WHERE id = ?`,
-      job,
-    );
+    await queue500More(app, job);
     const shown = await readJobs(app);
     expect(shown).toHaveLength(500);
     expect(shown.at(-1)).toMatchObject({ id: job, state: 'unclear' });
