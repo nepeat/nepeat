@@ -9,6 +9,8 @@ import { ago, describeCount, describeEvent, describeStock, describeThing, descri
 import { reloadPage } from './hooks.js';
 import { Icon, iconOf } from './icons.js';
 import { needsReload } from './parts.js';
+import { TakeOrStow } from './take-or-stow.js';
+import { useTally } from './tally.js';
 import { reveal } from './wide/kept-place.js';
 import { useWide } from './wide/use-wide.js';
 
@@ -138,6 +140,8 @@ interface RowProps {
   open?: ((thing: Thing) => string) | undefined;
   isOpened?: boolean;
   dense?: DenseRows;
+  /** Puts Take and Stow beside each consumable that is counted. */
+  canTake?: boolean;
 }
 
 /** The path on one line. When it does not fit, the outer places are left out and the closest one stays. */
@@ -176,7 +180,7 @@ const Stored = () => (
   </span>
 );
 
-const DenseRow = ({ thing, showPath, dense }: { thing: Thing; showPath: boolean; dense: DenseRows }) => (
+const DenseRow = ({ thing, showPath, dense, beside }: { thing: Thing; showPath: boolean; dense: DenseRows; beside: ComponentChildren }) => (
   <li>
     <a
       class="row"
@@ -212,11 +216,20 @@ const DenseRow = ({ thing, showPath, dense }: { thing: Thing; showPath: boolean;
         <Icon name="chevron" />
       </a>
     )}
+    {beside}
   </li>
 );
 
-export function ThingRow({ thing, showPath = true, showNumbers = false, note, problem, onChoose, onAllow, open, isOpened, dense }: RowProps) {
-  if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} />;
+function CountedRow(props: RowProps) {
+  const { thing, tally } = useTally(props.thing);
+  return <PlainRow {...props} thing={thing} beside={<TakeOrStow thing={thing} tally={tally} />} />;
+}
+
+export const ThingRow = ({ canTake, ...props }: RowProps) =>
+  canTake && props.thing.type === 'consumable' && props.thing.quantity !== null ? <CountedRow {...props} /> : <PlainRow {...props} />;
+
+function PlainRow({ thing, showPath = true, showNumbers = false, note, problem, onChoose, onAllow, open, isOpened, dense, beside }: RowProps & { beside?: ComponentChildren }) {
+  if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} beside={beside} />;
   const body = (
     <>
       <Icon name={iconOf(thing)} label={describeType(thing)} />
@@ -239,11 +252,11 @@ export function ThingRow({ thing, showPath = true, showNumbers = false, note, pr
           </span>
         )}
       </span>
-      {!problem && <Icon name="chevron" />}
+      {!problem && !beside && <Icon name="chevron" />}
     </>
   );
   return (
-    <li>
+    <li class={beside ? 'row-counted' : undefined}>
       {onChoose ? (
         <>
           <button
@@ -273,6 +286,7 @@ export function ThingRow({ thing, showPath = true, showNumbers = false, note, pr
           {body}
         </a>
       )}
+      {beside}
     </li>
   );
 }
@@ -287,11 +301,11 @@ const DenseHead = ({ showPath, date }: { showPath: boolean; date: DenseRows['dat
   </li>
 );
 
-export function ThingList({ things, dense, showPath = true, showNumbers, onChoose, open }: { things: Thing[] } & Omit<RowProps, 'thing' | 'isOpened'>) {
+export function ThingList({ things, dense, showPath = true, showNumbers, onChoose, open, canTake }: { things: Thing[] } & Omit<RowProps, 'thing' | 'isOpened'>) {
   const isWide = useWide();
   if (!dense || !isWide) {
     return (
-      <ul class="rows">
+      <ul class={canTake ? 'rows rows-inside' : 'rows'}>
         {things.map((thing) => (
           <ThingRow
             key={thing.id}
@@ -301,6 +315,7 @@ export function ThingList({ things, dense, showPath = true, showNumbers, onChoos
             onChoose={onChoose}
             open={open ?? dense?.open}
             isOpened={isSame(dense?.opened, thing.id)}
+            canTake={canTake}
           />
         ))}
       </ul>
@@ -312,7 +327,7 @@ export function ThingList({ things, dense, showPath = true, showNumbers, onChoos
     <ul class={`rows rows-dense rows-${date ?? 'seen'} ${showPath ? '' : 'rows-one-place'}`}>
       <DenseHead showPath={showPath} date={date} />
       {things.map((thing) => (
-        <ThingRow key={thing.id} thing={thing} showPath={showPath} dense={{ ...dense, tabStop }} />
+        <ThingRow key={thing.id} thing={thing} showPath={showPath} dense={{ ...dense, tabStop }} canTake={canTake} />
       ))}
     </ul>
   );

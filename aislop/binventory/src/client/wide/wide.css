@@ -370,8 +370,8 @@
 
   .rows-one-place {
     grid-template-columns:
-      [name] fit-content(80%) [where] 0 [stock] max-content [status] max-content
-      [date] minmax(max-content, 1fr);
+      [name] fit-content(80%) [where] 0 [stock] max-content [take] max-content
+      [status] max-content [date] minmax(max-content, 1fr);
   }
 
   .rows-dense > li,
@@ -533,6 +533,24 @@
   .row-inside-one {
     padding-left: 1.5rem;
     color: var(--quiet);
+  }
+
+  .rows-dense .take-or-stow {
+    z-index: 1;
+    grid-row: 1;
+    grid-column: take;
+    padding: 0 0.25rem 0 0;
+  }
+
+  .rows-dense .take-or-stow button {
+    min-height: var(--line-height);
+    font-size: 0.9rem;
+  }
+
+  /* Its length must not take the room of the names. */
+  .rows-dense .unsaved {
+    contain: inline-size;
+    padding: 0.2rem 1rem 0.5rem;
   }
 
   .row-inside:hover {

@@ -181,6 +181,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
         <ThingList
           things={contents}
           showPath={false}
+          canTake
           dense={{ open: (thing) => `/${thing.code}?in=${code}`, opened: opened ?? null, lookInside: (thing) => placeAddress(thing.code) }}
         />
       )}
