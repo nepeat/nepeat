@@ -148,6 +148,18 @@ it('shows a dated hint below real things without changing their list or suggesti
   expect(await app.running.search('trackball')).toHaveLength(1);
 });
 
+it('distinguishes a failed hint lookup from an inventory search failure', async () => {
+  await page.route('**/api/hints?*', (route) => route.abort());
+  await page.goto('/?q=Tote');
+  await page.getByText('Could not check photos and notes for “Tote”.').waitFor();
+  await page.locator('.rows-search .row').filter({ hasText: 'Tote' }).waitFor();
+  expect(await page.getByRole('alert').count()).toBe(0);
+  await page.getByRole('searchbox').fill('Loose clips');
+  await page.getByText('Could not check photos and notes for “Loose clips”.').waitFor();
+  expect(await page.locator('.rows-search .row').count()).toBe(0);
+  expect(await page.getByText('Nothing matches', { exact: false }).count()).toBe(0);
+});
+
 it('separates never looked, empty and photo only, and replaces and removes without prompts', async () => {
   await enter();
   await button('Saw it empty').tap();
