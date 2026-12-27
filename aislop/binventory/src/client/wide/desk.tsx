@@ -2,6 +2,7 @@ import { useRef } from 'preact/hooks';
 import { isListOnly, listAddress, placeAt, viewOf, type View } from '../../shared/addresses.js';
 import type { Overview } from '../../shared/types.js';
 import { api } from '../api.js';
+import { BackButton, UpdateButton } from '../app-controls.js';
 import { useLive } from '../hooks.js';
 import { Icon, type IconName } from '../icons.js';
 import { LIST_ORDER } from '../pages/home.js';
@@ -88,7 +89,7 @@ function List({ url, view, overview }: { url: URL; view: View; overview: Overvie
 }
 
 /** Everything that stays around the page on a wide screen, in front of it. */
-export function Desk({ url }: { url: URL }) {
+export function Desk({ url, update }: { url: URL; update: (() => void) | undefined }) {
   const view = viewOf(url);
   const search = useRef<HTMLInputElement>(null);
   const { data: overview, error } = useLive(api.overview, []);
@@ -98,8 +99,10 @@ export function Desk({ url }: { url: URL }) {
     <>
       <Side current={currentAddress(url, view)} overview={overview} />
       <header class="bar">
+        <BackButton />
         <SearchField url={url} field={search} />
         <Problem text={error} />
+        {update && <UpdateButton onClick={update} />}
         <a class="button primary" href={place ? `/new?in=${place}` : '/new'}>
           <Icon name="add" />
           Add

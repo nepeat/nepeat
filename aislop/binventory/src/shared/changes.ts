@@ -8,4 +8,4 @@ export const LOT_HISTORY_HEADER = 'x-lot-history';
 export const DAY_HEADER = 'x-local-day';
 
 /** What changed is not said. The page answers a ping, so that both sides notice a lost connection. */
-export type ToPage = 'changed' | 'ping';
+export type ToPage = 'changed' | 'ping' | 'updated' | 'current';

@@ -19,8 +19,9 @@ const isSeen = () => document.visibilityState === 'visible';
  * Hears from the server that something was saved on another device, while the page is seen. Whatever was missed
  * without a connection is made up for by telling the page once after each time it connects.
  */
-function followServer(tell: () => void) {
-  const address = `${location.origin.replace(/^http/, 'ws')}${CHANGES_PATH}?page=${PAGE}`;
+function followServer(tell: () => void, showUpdate: (available: boolean) => void) {
+  const build = import.meta.env.VITE_BUILD || 'local';
+  const address = `${location.origin.replace(/^http/, 'ws')}${CHANGES_PATH}?page=${PAGE}&build=${encodeURIComponent(build)}`;
   let socket: WebSocket | undefined;
   let retryIn = FIRST_RETRY;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,6 +57,7 @@ function followServer(tell: () => void) {
       retryIn = FIRST_RETRY;
       expectMore(SILENT_FOR);
       if (data === 'changed') tell();
+      else if (data === 'updated' || data === 'current') showUpdate(data === 'updated');
       else opened.send('here');
     };
     opened.onclose = lose;
@@ -73,7 +75,7 @@ function followServer(tell: () => void) {
   follow();
 }
 
-export function watchReturns() {
+export function watchReturns(showUpdate: (available: boolean) => void) {
   let waiting: ReturnType<typeof setTimeout> | undefined;
   let usedAt = Date.now();
 
@@ -114,5 +116,5 @@ export function watchReturns() {
   for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
     addEventListener(type, use, { capture: true, passive: true });
   }
-  followServer(tell);
+  followServer(tell, showUpdate);
 }

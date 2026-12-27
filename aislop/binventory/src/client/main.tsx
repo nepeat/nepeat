@@ -3,9 +3,11 @@ import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import './styles.css';
 import { render } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import { isListOnly, markedAt, viewOf } from '../shared/addresses.js';
 import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
+import { UpdateDialog } from './app-controls.js';
 import { joinCopiedTags } from './copied.js';
 import { MovedNotice } from './moved.js';
 import { AccountPage } from './pages/account.js';
@@ -105,6 +107,11 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
 }
 
 function App() {
+  const [version, setVersion] = useState<'current' | 'available' | 'asking'>('current');
+  const update = version === 'current' ? undefined : () => setVersion('asking');
+  useEffect(() => watchReturns((available) => {
+    setVersion((shown) => available ? (shown === 'current' ? 'available' : shown) : 'current');
+  }), []);
   const url = useUrl();
   const layout = useLayout();
   const isWide = layout === 'wide';
@@ -114,11 +121,12 @@ function App() {
   const isShownBeside = isWide && view.name === 'place' && view.place === view.opened;
   return (
     <div class={isWide ? layoutOf(view) : isPair ? panesOf(view) : undefined}>
-      {isWide && <Desk key="desk" url={url} />}
+      {isWide && <Desk key="desk" url={url} update={update} />}
       {isPair && 'opened' in view && view.opened && <Beside key="beside" url={url} />}
       {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} />}
       {(isWide || isPair) && <DeskEnd key="end" url={url} />}
-      {!isWide && <Tabs key="tabs" url={url} />}
+      {!isWide && <Tabs key="tabs" url={url} update={update} />}
+      {version === 'asking' && <UpdateDialog onClose={() => setVersion('available')} />}
       <PrintCorner key="corner" path={url.pathname}>
         <MovedNotice />
       </PrintCorner>
@@ -127,6 +135,5 @@ function App() {
 }
 
 resumePrinting();
-watchReturns();
 joinCopiedTags();
 render(<App />, document.getElementById('app')!);

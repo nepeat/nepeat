@@ -173,6 +173,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.use(requireOwnRequests);
   const splash = openSplash(options.splash, providers);
   app.route('/splash', splash.files);
+  for (const file of ['icon.svg', 'apple-touch-icon.png', 'manifest.webmanifest']) {
+    app.get(`/${file}`, serveStatic({ root: site, path: file }));
+  }
   app.use('/auth/*', bodyLimit({ maxSize: 4096 }));
   app.route('/auth', signInRoutes({ db, settings: signIn, splash, onFailure: metrics.signInFailed, fetch: signInFetch }));
 

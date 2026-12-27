@@ -7,9 +7,21 @@ let visit = 0;
 /** Grows with every step to a page, also to the one that is open already. The whole app is drawn again for each. */
 export const currentVisit = () => visit;
 
+const hasPreviousPage = () => (history.state as { previousPage?: boolean } | null)?.previousPage === true;
+
+export const canGoBack = () => hasPreviousPage() || location.pathname + location.search !== '/';
+
+export function goBack() {
+  if (hasPreviousPage()) history.back();
+  else navigate('/', { replace: true });
+}
+
 export function navigate(address: string, { replace = false } = {}) {
   const to = keepList(new URL(location.href), address);
-  if (to !== location.pathname + location.search) history[replace || isOnTop() ? 'replaceState' : 'pushState'](null, '', to);
+  if (to !== location.pathname + location.search) {
+    const previousPage = !replace || isOnTop() || hasPreviousPage();
+    history[replace || isOnTop() ? 'replaceState' : 'pushState']({ previousPage }, '', to);
+  }
   if (!replace) visit++;
   dispatchEvent(new Event(CHANGED));
   if (!replace) scrollTo(0, 0);

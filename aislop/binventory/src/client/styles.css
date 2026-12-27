@@ -39,7 +39,7 @@ body {
 main {
   max-width: 40rem;
   margin: 0 auto;
-  padding: max(1rem, env(safe-area-inset-top)) 1rem max(6.5rem + env(safe-area-inset-bottom), var(--keyboard, 0px));
+  padding: max(1rem, var(--inset-top)) 1rem max(6.5rem + var(--inset-bottom), var(--keyboard, 0px));
 }
 
 h1,
@@ -292,7 +292,7 @@ button:disabled {
 
 .sticky {
   position: sticky;
-  bottom: calc(4.4rem + env(safe-area-inset-bottom));
+  bottom: calc(4.4rem + var(--inset-bottom));
   z-index: 1;
   padding: 0.6rem 0;
   background: var(--ground);
@@ -2060,7 +2060,7 @@ summary {
 
 .top-level {
   position: sticky;
-  top: calc(2.75rem + env(safe-area-inset-top));
+  top: calc(2.75rem + var(--inset-top));
   z-index: 2;
   height: 0;
 }
@@ -2401,12 +2401,12 @@ small.kind .icon {
   z-index: 2;
   display: flex;
   justify-content: center;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--inset-bottom);
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
 
-.tabs > a,
+.tabs > :is(a, .back),
 .more > button {
   display: flex;
   flex: 1;
@@ -2418,6 +2418,30 @@ small.kind .icon {
   color: var(--quiet);
   font-weight: 600;
   text-decoration: none;
+}
+
+.tabs > .back {
+  gap: 0;
+  min-height: 0;
+  border-radius: 0;
+  background: none;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.update-mark,
+.update {
+  background: var(--label);
+  color: #14181a;
+  white-space: nowrap;
+}
+
+.update-mark {
+  padding: 0 0.25rem;
+  border-radius: 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.4rem;
 }
 
 .more {
@@ -2464,7 +2488,7 @@ small.kind .icon {
   right: 0.5rem;
   bottom: calc(100% + 0.5rem);
   display: grid;
-  max-height: calc(100dvh - 6rem - env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 6rem - var(--inset-bottom) - var(--inset-top));
   padding: 0.4rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -2474,8 +2498,10 @@ small.kind .icon {
   overscroll-behavior: contain;
 }
 
-.more-pages a {
+.more-pages :is(a, .update) {
   display: flex;
+  justify-content: flex-start;
+  width: 100%;
   align-items: center;
   gap: 0.75rem;
   min-height: 2.75rem;
@@ -2797,12 +2823,12 @@ small.kind .icon {
 .corner {
   position: fixed;
   right: 1rem;
-  bottom: calc(5rem + env(safe-area-inset-bottom));
+  bottom: calc(5rem + var(--inset-bottom));
   z-index: 3;
   display: grid;
   justify-items: end;
   gap: 0.5rem;
-  max-width: min(24rem, 100vw - 2rem);
+  max-width: min(24rem, 100vw - 2rem - var(--inset-left) - var(--inset-right));
 }
 
 .corner a:not(.name-link) {

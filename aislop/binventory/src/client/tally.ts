@@ -32,6 +32,7 @@ const tell = () => {
 };
 
 export const isUnsaved = ({ tapped, sent }: Tally) => tapped !== 0 || sent !== undefined;
+export const hasUnsavedTaps = () => [...tallies.values()].some(isUnsaved);
 
 function leftOf(thing: Thing): number {
   const tally = tallies.get(thing.id);

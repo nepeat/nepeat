@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { Page } from 'playwright-core';
-import { afterEach, beforeAll, beforeEach, expect, inject, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
 import { CLEAR, render } from '../bench/scene.js';
 import type { Order, OrderInput } from '../src/shared/orders.js';
@@ -64,6 +64,32 @@ afterEach(async () => {
   await page.context().close();
   await app.close();
   expect(errors).toEqual([]);
+});
+
+it('does not interrupt a delivery or lose the next serial number when an update arrives', async () => {
+  await page.addInitScript('Object.defineProperty(navigator, "standalone", { value: true })');
+  await start();
+  await type('SAMPLE-1001');
+  await count('1 of 4 in · 3 left');
+  const next = field('Serial number or bin code');
+  await next.fill('SAMPLE-10');
+  vi.stubEnv('COMMIT', 'another-build');
+  try {
+    app.update(site);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  await page.evaluate('dispatchEvent(new Event("online"))');
+  await page.locator('.update-mark').click();
+  await button('Update binventory').click();
+  expect(await button('Reload').count()).toBe(0);
+  await button('Keep working').click();
+  expect(await next.inputValue()).toBe('SAMPLE-10');
+  await type('SAMPLE-1002');
+  await count('2 of 4 in · 2 left');
+  await page.reload();
+  await button('Finish').click();
+  await page.locator('.flow-group').filter({ hasText: 'Blue tote' }).getByText('SAMPLE-1002').waitFor();
 });
 
 it('keeps the bin with each scan in a burst, resumes on the open phone and groups receipts by bin', async () => {
