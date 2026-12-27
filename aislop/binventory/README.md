@@ -233,6 +233,11 @@ column only in a later release than the one that stops using it.
 A version does not start on a database with a migration that it does not know. To
 be able to go back, release the migration first, and what uses it one version later.
 
+`0009_ids.sql` is only in `migrations/postgres` until the code uses the IDs. It gives
+everything a random ID, and triggers keep the old key and the IDs the same whichever
+version writes. SQLite never runs two versions at once, so it gets its IDs together
+with that code.
+
 ## Run the container
 
 The image is `ghcr.io/nepeat/nepeat/binventory`. It runs as user 1000. With

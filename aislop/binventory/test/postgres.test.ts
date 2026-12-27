@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,20 @@ import { createStorage, SERVER, startApp } from './helpers.js';
 import { startProxy } from './proxy.js';
 
 const MIGRATIONS = 'migrations/postgres';
+/** The IDs come here one version before the code that uses them. SQLite never runs two versions at once, so it gets both together. */
+const ONLY_HERE = [
+  'arrivals.thing_id',
+  'events.from_id or null',
+  'events.thing_id',
+  'events.to_id or null',
+  'files.thing_id',
+  'identifiers.thing_id',
+  'print_jobs.thing_id',
+  'things.id',
+  'things.old_code or null',
+  'things.parent_id or null',
+];
+const ID = /^[a-hjkmnp-z2-9]{26}$/;
 
 describe.skipIf(!SERVER)('PostgreSQL', () => {
   let storage: Awaited<ReturnType<typeof createStorage>>;
@@ -44,18 +58,99 @@ describe.skipIf(!SERVER)('PostgreSQL', () => {
 
   it('has the same tables and columns as SQLite', async () => {
     const sqlite = openSqlite(':memory:', 'migrations/sqlite');
-    const columns = await sqlite.all(
+    const columns = await sqlite.all<{ name: string }>(
       `SELECT m.name || '.' || c.name || CASE WHEN c."notnull" OR c.pk THEN '' ELSE ' or null' END AS name
        FROM sqlite_master m JOIN pragma_table_info(m.name) c
        WHERE m.type = 'table' AND m.name NOT IN ('sqlite_sequence', 'backups') ORDER BY 1`,
     );
-    const onPostgres = await open().all(
+    const onPostgres = await open().all<{ name: string }>(
       `SELECT (table_name || '.' || column_name || CASE is_nullable WHEN 'NO' THEN '' ELSE ' or null' END) COLLATE "C" AS name
        FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name <> 'migrations' ORDER BY 1`,
     );
-    expect(onPostgres).toEqual(columns);
+    const names = (rows: { name: string }[]) => rows.map(({ name }) => name);
+    expect(names(onPostgres)).toEqual([...names(columns), ...ONLY_HERE].sort());
     await sqlite.close();
+  });
+
+  it('gives everything an ID, and keeps the old key for the version that still uses it', async () => {
+    const earlier = mkdtempSync(join(tmpdir(), 'binventory-migrations-'));
+    for (const name of readdirSync(MIGRATIONS).filter((name) => name < '0009')) cpSync(join(MIGRATIONS, name), join(earlier, name));
+    const addOld = (db: Database, code: string, type: string, parent: string | null = null) =>
+      db.run(
+        'INSERT INTO things (code, type, name, parent, portable, last_seen_at, created_at) VALUES (?, ?, ?, ?, 1, 1, 1)',
+        code, type, code, parent,
+      );
+    const noteOld = async (db: Database, thing: string, from: string | null, to: string | null) => {
+      await db.run('INSERT INTO events (at, actor, type, thing, from_place, to_place) VALUES (1, 1, ?, ?, ?, ?)', 'moved', thing, from, to);
+      await db.run('INSERT INTO files (id, thing, kind, name, content_type, size, created_at) VALUES (?, ?, ?, ?, ?, 1, 1)', `f-${thing}`, thing, 'photo', 'a', 'image/png');
+      await db.run('INSERT INTO identifiers (thing, value, plain) VALUES (?, ?, ?)', thing, 'A-1', 'a1');
+    };
+    const before = open(url, earlier);
+    await before.run("INSERT INTO users (name, created_at) VALUES ('demo', 1)");
+    await addOld(before, 'BIN-001', 'location');
+    await addOld(before, 'BIN-002', 'bin', 'BIN-001');
+    await addOld(before, 'ITM-0001', 'asset', 'BIN-002');
+    await noteOld(before, 'ITM-0001', null, 'BIN-002');
+
+    const after = open();
+    await after.first('SELECT 1');
+    // The version before goes on beside it.
+    await addOld(before, 'ITM-0002', 'asset', 'BIN-002');
+    await noteOld(before, 'ITM-0002', 'BIN-001', 'BIN-002');
+    await before.run("UPDATE things SET parent = 'BIN-001' WHERE code = 'ITM-0001'");
+
+    const rows = () =>
+      after.all<{ id: string; code: string; old_code: string | null; parent: string | null; parent_id: string | null }>(
+        'SELECT id, code, old_code, parent, parent_id FROM things ORDER BY code',
+      );
+    const old = await rows();
+    const idOf = Object.fromEntries(old.map(({ code, id }) => [code, id]));
+    expect(new Set(Object.values(idOf)).size).toBe(4);
+    for (const { id, code, old_code } of old) {
+      expect(id).toMatch(ID);
+      expect(id.slice(0, 6)).toMatch(/[a-z].*\d|\d.*[a-z]/);
+      expect(old_code).toBe(code);
+    }
+
+    // What the next version writes, which does not know the old columns.
+    const added = 'k7f3qx'.padEnd(26, 'a');
+    const tote = 't7f3qx'.padEnd(26, 'a');
+    const addNew = (id: string, type: string, parent: string) =>
+      after.run('INSERT INTO things (id, type, name, parent_id, portable, last_seen_at, created_at) VALUES (?, ?, ?, ?, 1, 1, 1)', id, type, 'New', parent);
+    await addNew(tote, 'bin', idOf['BIN-001']!);
+    await addNew(added, 'asset', tote);
+    await after.run('INSERT INTO events (at, actor, type, thing_id, from_id, to_id) VALUES (1, 1, ?, ?, ?, ?)', 'moved', added, tote, idOf['BIN-002']!);
+    await after.run('INSERT INTO identifiers (thing_id, value, plain) VALUES (?, ?, ?)', added, 'A-1', 'a1');
+    await after.run('UPDATE things SET parent_id = ? WHERE id = ?', idOf['BIN-002']!, added);
+    await after.run('UPDATE things SET parent_id = NULL WHERE id = ?', idOf['ITM-0002']!);
+    // Again the version before, which counts what is there.
+    await addOld(before, 'ITM-0004', 'asset', 'BIN-003');
+
+    expect((await rows()).map(({ code, old_code, parent }) => [code, old_code, parent])).toEqual([
+      ['BIN-001', 'BIN-001', null],
+      ['BIN-002', 'BIN-002', 'BIN-001'],
+      ['BIN-003', null, 'BIN-001'],
+      ['ITM-0001', 'ITM-0001', 'BIN-001'],
+      ['ITM-0002', 'ITM-0002', null],
+      ['ITM-0003', null, 'BIN-002'],
+      ['ITM-0004', 'ITM-0004', 'BIN-003'],
+    ]);
+    const REFERENCES = [
+      ['things', 'parent', 'parent_id'],
+      ['events', 'thing', 'thing_id'],
+      ['events', 'from_place', 'from_id'],
+      ['events', 'to_place', 'to_id'],
+      ['files', 'thing', 'thing_id'],
+      ['identifiers', 'thing', 'thing_id'],
+    ] as const;
+    for (const [table, code, id] of REFERENCES) {
+      const apart = `SELECT 1 FROM ${table} r LEFT JOIN things t ON t.code = r.${code} WHERE t.id IS DISTINCT FROM r.${id}`;
+      expect(await after.all(apart), `${table}.${id}`).toEqual([]);
+    }
+    // The six characters that people see are never given out twice, also when the rest is different.
+    await expect(addNew('k7f3qx'.padEnd(26, 'b'), 'asset', tote)).rejects.toThrow('idx_things_short_id');
+    rmSync(earlier, { recursive: true });
   });
 
   it('keeps nothing of a migration that fails, and refuses a database from a newer version', async () => {
