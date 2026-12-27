@@ -1,5 +1,6 @@
 import { useRef } from 'preact/hooks';
 import { isNamedBy, isSame } from '../../shared/codes.js';
+import { isPlaceCode } from '../../shared/addresses.js';
 import { settle } from '../../shared/match.js';
 import { nestsIn, placesOf, type Nest } from '../../shared/tree.js';
 import type { Thing } from '../../shared/types.js';
@@ -25,12 +26,18 @@ interface Listed {
 
 /** A place with all that is in it, and below it what was chosen one by one. Null when a code does not name one thing. */
 async function loadListed(codes: readonly string[], around: string | null): Promise<Listed | null> {
+  const bulk = codes.filter(isPlaceCode).length > LONG;
+  const all = around !== null || bulk ? api.overview().then(({ places }) => places) : Promise.resolve([]);
+  const byCode = bulk ? all.then((places) => new Map(places.map((place) => [place.code, place]))) : undefined;
   const [places, picked] = await Promise.all([
-    around === null ? [] : api.overview().then(({ places }) => places),
-    Promise.all(codes.map(async (code) => settle(code, await api.scan(code), { host: location.host }))),
+    all,
+    Promise.all(codes.map(async (code) => {
+      const exact = byCode && isPlaceCode(code) && (await byCode).get(code);
+      return exact || settle(code, await api.scan(code), { host: location.host });
+    })),
   ]);
   const chosen = picked.filter((thing) => thing !== null);
-  const place = places.find((each) => isNamedBy(around!, each));
+  const place = around === null ? undefined : places.find((each) => isNamedBy(around, each));
   if (chosen.length < picked.length || (around !== null && !place)) return null;
   const nests = place ? [{ place, inside: nestsIn(places, place.id) }] : [];
   const known = new Set(nests.flatMap(placesOf).map(({ id }) => id));
