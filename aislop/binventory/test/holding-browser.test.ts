@@ -1,15 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import type { Order } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
-import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
 import { shown } from './helpers.js';
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-holding-'));
+const site = inject('site');
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let browser: Browser;
 let context: BrowserContext;
@@ -21,15 +17,10 @@ let card: Thing;
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium();
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 beforeEach(async () => {
-  app = await serveBrowserApp(directory);
+  app = await serveBrowserApp(site);
   shelf = await app.running.add({ type: 'bin', name: 'Shelf' });
   server = await app.running.add({ name: 'Rack server', parent: shelf.id });
   card = await app.running.add({ name: 'Network card', parent: shelf.id });
@@ -57,7 +48,6 @@ describe.each([
   const open = async (path: string) => {
     context = await browser.newContext({ baseURL: app.address, viewport });
     page = await context.newPage();
-    page.setDefaultTimeout(8000);
     await page.goto(path);
   };
 

@@ -1,18 +1,15 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Browser, Locator, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
-import { CLEAR, render } from '../bench/scene.js';
+import { CLEAR } from '../bench/scene.js';
 import type { Order, OrderInput } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
-import { launchChromium } from './browser-app.js';
-import { toBmp } from './camera-feed.js';
+import { openChromium } from './browser-app.js';
 import { fakeCamera, openScanner, serveScanApp } from './scan-browser-fixture.js';
 import { shown, tagOf } from './helpers.js';
+import { photoOf } from './photo.js';
 
 /** The page sizes of a folding phone in Safari, with its bars showing. */
 const CLOSED = { width: 382, height: 580 };
@@ -21,7 +18,7 @@ const OPEN = { width: 669, height: 867 };
 const OPEN_ON_ITS_SIDE = { width: 951, height: 585 };
 const EVERY_POSE = [OPEN_ON_ITS_SIDE, CLOSED, OPEN, CLOSED_ON_ITS_SIDE, OPEN_ON_ITS_SIDE, CLOSED_ON_ITS_SIDE, CLOSED];
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-fold-'));
+const site = inject('site');
 let browser: Browser;
 let app: Awaited<ReturnType<typeof serveScanApp>>;
 let page: Page;
@@ -33,15 +30,10 @@ vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
 beforeAll(async () => {
   const wasm = readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/writer/zxing_writer.wasm'));
   prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer } });
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium([fakeCamera, '--use-fake-ui-for-media-stream']);
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium([fakeCamera, '--use-fake-ui-for-media-stream']);
 });
 beforeEach(async () => {
-  app = await serveScanApp(directory);
+  app = await serveScanApp(site);
   problems = [];
   items = [];
   for (let number = 1; number <= 24; number++) {
@@ -234,8 +226,7 @@ describe('adding something from the tabs', () => {
   it('keeps what was filled in when another tab is pressed, with the photo, until it is saved', async () => {
     await open('/new');
     await field('Name').fill('Half finished');
-    const picture = await render({ width: 600, height: 400, seed: 3, placed: [], conditions: CLEAR });
-    const photo = { name: 'box.bmp', mimeType: 'image/bmp', buffer: toBmp(picture) };
+    const photo = await photoOf({ width: 600, height: 400, seed: 3, placed: [], conditions: CLEAR });
     await page.locator('.label-photos input[type=file]').setInputFiles(photo);
     await field('Keep this photo').check();
     await tab('Add').click();
@@ -524,8 +515,7 @@ describe('opening, closing and turning the phone', () => {
     const name = field('Name');
     await name.fill('Half finished');
     await field('Serial number').fill('SN-1');
-    const picture = await render({ width: 600, height: 400, seed: 3, placed: [], conditions: CLEAR });
-    const photo = { name: 'box.bmp', mimeType: 'image/bmp', buffer: toBmp(picture) };
+    const photo = await photoOf({ width: 600, height: 400, seed: 3, placed: [], conditions: CLEAR });
     await page.locator('.label-photos input[type=file]').setInputFiles(photo);
     await field('Keep this photo').waitFor();
     await name.focus();

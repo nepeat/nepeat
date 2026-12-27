@@ -1,12 +1,9 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, Page, Route } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { launchChromium } from './browser-app.js';
+import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
+import { openChromium } from './browser-app.js';
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-navigation-'));
+const site = inject('site');
 const shelf = {
   id: 'w4bnch'.padEnd(26, 'a'), code: 'loc-w4bnch', oldCode: null, name: 'Workbench'.repeat(12), type: 'location', portable: false, path: [], parent: null,
   contentCount: 1, countableCount: 1, sighting: 'seen', state: 'stored', holdsThings: true, lastCountedAt: null, lastSeenAt: 1,
@@ -19,20 +16,15 @@ let page: Page;
 
 vi.setConfig({ testTimeout: 15_000, hookTimeout: 60_000 });
 beforeAll(async () => {
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium(['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']);
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium(['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']);
 });
 beforeEach(async () => {
   page = await browser.newPage({ baseURL: 'http://127.0.0.1', viewport: { width: 1104, height: 768 } });
   await page.routeWebSocket(/api\/changes/, () => {});
   await page.route('**/*', (route) => {
     const { pathname } = new URL(route.request().url());
-    if (route.request().isNavigationRequest()) return route.fulfill({ path: join(directory, 'index.html') });
-    if (pathname.startsWith('/assets/')) return route.fulfill({ path: join(directory, pathname) });
+    if (route.request().isNavigationRequest()) return route.fulfill({ path: join(site, 'index.html') });
+    if (pathname.startsWith('/assets/')) return route.fulfill({ path: join(site, pathname) });
     if (pathname === '/api/overview') return route.fulfill({ json: overview });
     if (pathname === '/api/history') return route.fulfill({ json: history });
     if (pathname === '/api/search') return route.fulfill({ json: [bin] });

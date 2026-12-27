@@ -1,17 +1,13 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
 import { RANDOM_NAMES } from '../src/client/random-name.js';
 import type { Order, OrderInput } from '../src/shared/orders.js';
 import { isShelf, isTier, type CountedProduct, type Overview, type Thing } from '../src/shared/types.js';
-import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
 import { typeLikeScanner } from './scanner.js';
 import { shown, tagOf } from './helpers.js';
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-names-'));
+const site = inject('site');
 const RADIO = { vendor: 'Example', name: 'Access point EX-655', model: 'EX-655' };
 let browser: Browser;
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
@@ -21,15 +17,10 @@ let shelf: Thing;
 vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium();
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 beforeEach(async () => {
-  app = await serveBrowserApp(directory);
+  app = await serveBrowserApp(site);
   shelf = await app.running.add({ type: 'bin', name: 'Shelf' });
 });
 afterEach(async () => {
@@ -39,7 +30,6 @@ afterEach(async () => {
 
 async function open(path: string, width: number) {
   page = await (await browser.newContext({ baseURL: app.address, viewport: { width, height: 844 } })).newPage();
-  page.setDefaultTimeout(8000);
   await page.goto(path);
 }
 const field = (label: string) => page.getByLabel(new RegExp(`^${label}(?![a-z])`));
@@ -187,7 +177,6 @@ const isRandom = (value: string) => RANDOM_NAMES.includes(value);
 
 async function openAt(path: string, [, viewport, isTouch]: Size, options: { reducedMotion?: 'reduce' } = {}) {
   page = await (await browser.newContext({ baseURL: app.address, viewport, hasTouch: isTouch, isMobile: isTouch, ...options })).newPage();
-  page.setDefaultTimeout(8000);
   await page.goto(path);
 }
 /** Rolls with a finger or the mouse, and waits for the new name. */

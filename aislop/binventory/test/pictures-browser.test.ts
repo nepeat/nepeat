@@ -1,12 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import type { Order, OrderInput } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
-import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
 
 const PHONE = { width: 382, height: 580 };
 const OPEN_PHONE = { width: 669, height: 867 };
@@ -28,7 +24,7 @@ const ORDER: OrderInput = {
   lines: [{ description: 'Drill', quantity: 1, unitMinor: null, lineMinor: null, productId: null }],
 };
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-pictures-'));
+const site = inject('site');
 let browser: Browser;
 let label: Uint8Array<ArrayBuffer>;
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
@@ -41,19 +37,14 @@ let problems: string[];
 vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium();
+  browser = await openChromium();
   const drawing = await browser.newPage({ viewport: { width: 1600, height: 1200 } });
   await drawing.setContent('<body style="background: teal"><p style="background: white; font: 14px sans-serif">Invented label EX-1</p></body>');
   label = new Uint8Array(await drawing.screenshot({ type: 'jpeg' }));
   await drawing.close();
 });
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
-});
 beforeEach(async () => {
-  app = await serveBrowserApp(directory);
+  app = await serveBrowserApp(site);
   problems = [];
   const { add, send, request } = app.running;
   drill = await add({ type: 'asset', name: 'Drill' });

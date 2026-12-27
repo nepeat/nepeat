@@ -1,23 +1,20 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { serve, type ServerType } from '@hono/node-server';
 import type { Browser, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
-import { CLEAR, render, type Placed } from '../bench/scene.js';
+import { CLEAR, type Placed } from '../bench/scene.js';
 import { createTestClaude, EMPTY_RECEIPT, refuse, reply, TEST_KEY } from '../dev/claude.js';
 import { openClaude } from '../src/server/claude.js';
 import type { Order, OrderInput } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
-import { launchChromium, serveBrowserApp } from './browser-app.js';
-import { toBmp } from './camera-feed.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
 import { shown } from './helpers.js';
+import { photoOf } from './photo.js';
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-orders-'));
+const site = inject('site');
 const CARD = { vendor: 'Example', name: 'Network card', model: 'NC-2', partNumbers: ['0ABCDE'] };
 const PPID = 'XX0ABCDE7403141P0A1B';
 const RECEIPT = {
@@ -49,12 +46,7 @@ vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
 beforeAll(async () => {
   const wasm = readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/writer/zxing_writer.wasm'));
   prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer } });
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium();
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 beforeEach(async () => {
   problems = [];
@@ -64,7 +56,7 @@ beforeEach(async () => {
   });
   closeClaude = () => new Promise((resolve) => api.close(() => resolve()));
   const baseUrl = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
-  app = await serveBrowserApp(directory, {
+  app = await serveBrowserApp(site, {
     claude: openClaude({ baseUrl, model: 'claude-haiku-5-5', receiptModel: 'claude-sonnet-5-6', signIn: { apiKey: TEST_KEY } }),
   });
   shelf = await app.running.add({ type: 'bin', name: 'Shelf' });
@@ -79,7 +71,6 @@ afterEach(async () => {
 async function open(path: string, width: number) {
   const context = await browser.newContext({ baseURL: app.address, viewport: { width, height: 844 } });
   page = await context.newPage();
-  page.setDefaultTimeout(8000);
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
   page.on('pageerror', (error) => problems.push(error.message));
   await page.goto(path);
@@ -110,13 +101,12 @@ async function addOrder(quantity: number, more: Partial<OrderInput['lines'][numb
   return (await response.json()) as Order;
 }
 
-async function photoOf(...codes: string[]) {
+function photoWith(...codes: string[]) {
   const placed = codes.map((text, index): Placed => ({
     label: { text, format: 'Code128' },
     pose: { x: 0, y: index * 300 - 150, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 3.4 },
   }));
-  const picture = await render({ width: 1500, height: 1000, seed: 5, placed, conditions: CLEAR });
-  return { name: 'label.bmp', mimeType: 'image/bmp', buffer: toBmp(picture) };
+  return photoOf({ width: 1500, height: 1000, seed: 5, placed, conditions: CLEAR });
 }
 
 it.each([390, 1400])('adds an order by hand and edits it, at %i px', async (width) => {
@@ -292,7 +282,7 @@ it('keeps the file and the form when a receipt cannot be read', async () => {
   claude.state.answer = () => refuse(400, 'invalid_request_error');
   await open('/orders/new', 390);
   await field('Description').fill('Typed before');
-  const picture = await photoOf('0ABCDE');
+  const picture = await photoWith('0ABCDE');
   await page.locator('.label-photos input[type=file]:enabled').setInputFiles(picture);
   await page.getByText('The AI service could not open this file.').waitFor();
   expect(problems.splice(0)).toEqual([expect.stringContaining('502')]);
@@ -388,7 +378,7 @@ it.each([390, 1400])('receives cards one after another and continues later, at %
   await field('Serial number').fill('A-0001');
   await button('Receive').click();
   await page.getByRole('heading', { name: 'Number 2 of 4' }).waitFor();
-  await page.locator('.label-photos input[type=file]').setInputFiles(await photoOf('0ABCDE', PPID));
+  await page.locator('.label-photos input[type=file]').setInputFiles(await photoWith('0ABCDE', PPID));
   await button(`Yes, Serial number ${PPID}`).click();
   expect(await page.getByText('Same type as').count()).toBe(0);
   await noSidewaysScroll();

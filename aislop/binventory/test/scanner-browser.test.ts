@@ -1,15 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { launchChromium } from './browser-app.js';
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { openChromium } from './browser-app.js';
 import { fakeCamera, openScanner, serveScanApp, visitScanner } from './scan-browser-fixture.js';
 import { typeLikeScanner } from './scanner.js';
 import { shown, tagOf } from './helpers.js';
 
-const site = mkdtempSync(join(tmpdir(), 'binventory-scanner-'));
+const site = inject('site');
 let browser: Browser;
 let app: Awaited<ReturnType<typeof serveScanApp>>;
 let page: Page;
@@ -17,12 +13,7 @@ let page: Page;
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
-  await build({ logLevel: 'error', build: { outDir: site } });
-  browser = await launchChromium([fakeCamera]);
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(site, { recursive: true });
+  browser = await openChromium([fakeCamera]);
 });
 beforeEach(async () => {
   app = await serveScanApp(site);

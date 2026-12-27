@@ -1,12 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import type { PrintOverview } from '../src/shared/printing.js';
 import { isShelf, isTier, type Overview, type Thing } from '../src/shared/types.js';
-import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
 import { names, shown, tagOf } from './helpers.js';
 
 const CLOSED = { width: 382, height: 580 };
@@ -19,7 +15,7 @@ const SIZES = [
   ['a desktop', DESKTOP],
 ] as const;
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-shelves-'));
+const site = inject('site');
 let browser: Browser;
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let page: Page;
@@ -30,15 +26,10 @@ let problems: string[];
 vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium();
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 beforeEach(async () => {
-  app = await serveBrowserApp(directory);
+  app = await serveBrowserApp(site);
   problems = [];
   basement = await app.running.add({ type: 'location', name: 'Basement' });
   tote = await app.running.add({ type: 'bin', name: 'Cable tote', parent: basement.id });
@@ -53,7 +44,6 @@ async function open(path: string, viewport: { width: number; height: number } = 
   await page?.context().close();
   const context = await browser.newContext({ baseURL: app.address, viewport, hasTouch: true });
   page = await context.newPage();
-  page.setDefaultTimeout(10_000);
   page.on('pageerror', (error) => problems.push(error.message));
   await page.goto(path);
 }

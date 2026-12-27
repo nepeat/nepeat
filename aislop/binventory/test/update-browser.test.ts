@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
 import { CLEAR, render, type Label } from '../bench/scene.js';
 import { keepAssets } from '../src/server/assets.js';
@@ -14,7 +14,7 @@ import { launchChromium, serveBrowserApp } from './browser-app.js';
 import { toBmp, writeFeed } from './camera-feed.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'binventory-update-'));
-const before = join(directory, 'before');
+const before = inject('site');
 const after = join(directory, 'after');
 let browser: Browser;
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
@@ -47,7 +47,6 @@ const draw = (label: Label, pixelsPerModule: number) =>
 beforeAll(async () => {
   const wasm = readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/writer/zxing_writer.wasm'));
   prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer } });
-  await build({ logLevel: 'error', build: { outDir: before } });
   await build({
     logLevel: 'error',
     build: { outDir: after, rollupOptions: { output: next } },
@@ -72,7 +71,6 @@ beforeEach(async () => {
   app = await serveBrowserApp(before, { claude: { host: 'claude.example.com', ask, readLabel } });
   shelf = await app.running.addOld('BIN-001', 'Shelf', { type: 'location', portable: 0 });
   page = await (await browser.newContext({ baseURL: app.address, viewport: { width: 390, height: 844 } })).newPage();
-  page.setDefaultTimeout(8000);
 });
 afterEach(async () => {
   await page.context().close();

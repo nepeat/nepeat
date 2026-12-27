@@ -1,14 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Browser, Locator, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
 import type { Order } from '../src/shared/orders.js';
 import type { CountedProduct } from '../src/shared/types.js';
-import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-types-'));
+const site = inject('site');
 const AP = { vendor: 'Example', name: 'Example AP', model: 'EX-655-RW', partNumbers: ['EX-655-RW', 'Q1A38A'] };
 let browser: Browser;
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
@@ -18,16 +14,11 @@ let known: CountedProduct;
 vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium();
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 const addType = async (input: object) => (await (await app.running.send('POST', '/api/products', input)).json()) as CountedProduct;
 beforeEach(async () => {
-  app = await serveBrowserApp(directory);
+  app = await serveBrowserApp(site);
   known = await addType(AP);
   await addType({ vendor: 'Sample', name: 'Network card', model: 'NC-2', partNumbers: ['0ABCDE'] });
 });
@@ -38,7 +29,6 @@ afterEach(async () => {
 
 async function open(path: string, width: number) {
   page = await (await browser.newContext({ baseURL: app.address, viewport: { width, height: 844 } })).newPage();
-  page.setDefaultTimeout(8000);
   await page.goto(path);
 }
 const types = () => app.running.get<CountedProduct[]>('/api/products');

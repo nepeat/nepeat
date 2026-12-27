@@ -1,13 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import type { Database } from '../src/server/storage.js';
 import type { Thing } from '../src/shared/types.js';
-import { launchChromium } from './browser-app.js';
+import { openChromium } from './browser-app.js';
 import { startApp, type TestApp } from './helpers.js';
 import { startPod, type Pod } from './printing.js';
 
@@ -15,7 +12,7 @@ const PHONE = { width: 382, height: 580 };
 const OPEN_PHONE = { width: 951, height: 585 };
 const DESKTOP = { width: 1440, height: 900 };
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-live-'));
+const site = inject('site');
 let browser: Browser;
 let running: TestApp;
 let opened: { context: BrowserContext; pod: Pod; db: Database; cookie: string }[];
@@ -26,12 +23,7 @@ let flour: Thing;
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium();
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 beforeEach(async () => {
   opened = [];
@@ -53,12 +45,11 @@ afterEach(async () => {
 async function openBrowser(viewport: typeof PHONE, path: string, prepare = async (_: BrowserContext) => {}): Promise<Page> {
   const db = running.db.kind === 'postgres' ? running.connect() : running.db;
   const cookie = sessionCookie(await createSession(running.db, running.loginId));
-  const pod = await startPod(running, { site: directory, db }, cookie);
+  const pod = await startPod(running, { site, db }, cookie);
   const context = await browser.newContext({ baseURL: pod.address, viewport });
   opened.push({ context, pod, db, cookie });
   await prepare(context);
   const page = await context.newPage();
-  page.setDefaultTimeout(8000);
   await page.goto(path);
   await page.waitForLoadState('networkidle');
   return page;
@@ -120,7 +111,7 @@ describe('a page that was not reached', () => {
     const [mine] = opened as [(typeof opened)[0]];
     await mine.pod.stop();
     await newCrate();
-    mine.pod = await startPod(running, { site: directory, db: mine.db }, mine.cookie, Number(new URL(mine.pod.address).port));
+    mine.pod = await startPod(running, { site, db: mine.db }, mine.cookie, Number(new URL(mine.pod.address).port));
     await expect.poll(async () => (await desktop.locator('.pane-list').innerText()).includes('New crate'), { timeout: 15_000 }).toBe(true);
     await running.add({ type: 'bin', name: 'Second crate', parent: shelf.id });
     await shows(desktop, 'Second crate', '.pane-list');

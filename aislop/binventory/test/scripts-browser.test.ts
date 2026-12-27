@@ -1,18 +1,15 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
-import { CLEAR, render, type Placed } from '../bench/scene.js';
+import { CLEAR, type Placed } from '../bench/scene.js';
 import type { Claude } from '../src/server/claude.js';
 import type { Script } from '../src/shared/scripts.js';
-import { launchChromium, serveBrowserApp } from './browser-app.js';
-import { toBmp } from './camera-feed.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
+import { photoOf } from './photo.js';
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-scripts-'));
+const site = inject('site');
 const SCRIPT = `const read = (pattern) => codes.map(({ text }) => pattern.exec(text)?.[0]).find(Boolean) ?? null;
 const serialNumber = read(/^EX\\d{7}$/);
 if (!serialNumber) return null;
@@ -30,22 +27,16 @@ vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
 beforeAll(async () => {
   const wasm = readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/writer/zxing_writer.wasm'));
   prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer } });
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium();
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 
 beforeEach(async () => {
   readLabel.mockReset();
   ask.mockReset();
   problems = [];
-  app = await serveBrowserApp(directory, { claude: { host: 'claude.example.com', ask, readLabel } });
+  app = await serveBrowserApp(site, { claude: { host: 'claude.example.com', ask, readLabel } });
   const context = await browser.newContext({ baseURL: app.address, viewport: { width: 1300, height: 900 } });
   page = await context.newPage();
-  page.setDefaultTimeout(8000);
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
   page.on('pageerror', (error) => problems.push(error.message));
 });
@@ -148,11 +139,9 @@ describe('a label that Claude had to read', () => {
       label: { text, format: 'Code128' },
       pose: { x: 0, y: index * 300 - 150, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 3.4 },
     }));
-    const picture = await render({ width: 1000, height: 1000, seed: 5, placed, conditions: CLEAR });
+    const photo = await photoOf({ width: 1000, height: 1000, seed: 5, placed, conditions: CLEAR });
     await page.goto('/new?as=asset');
-    await page
-      .locator('.label-photos input[type=file]')
-      .setInputFiles({ name: 'label.bmp', mimeType: 'image/bmp', buffer: toBmp(picture) });
+    await page.locator('.label-photos input[type=file]').setInputFiles(photo);
     await button(`Yes, Serial number ${serial}`).waitFor();
     await page.getByRole('button', { name: /^Yes to/ }).click();
   };

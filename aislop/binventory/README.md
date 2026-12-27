@@ -274,6 +274,24 @@ TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:17432/postgres pnpm test
 docker stop binventory-test-database
 ```
 
+What many tests need is made once, before the first of them, and a new test should
+use it too:
+
+- `startApp()` gives a test its own copy of an empty database. The migrations have
+  run already.
+- `inject('site')` is the built app, and `openChromium()` a browser that is already
+  open. A test opens its own context in it, closes that, and leaves the browser open.
+- `photoOf()` draws a photo of labels, and keeps it for the next test that asks for
+  the same one.
+- Wait for what should happen, not for a time. Only a test that something does *not*
+  happen has to wait.
+
+Each file that ends in `-browser.test.ts` is cut into slices that run at the same
+time, three unless `TEST_SLICES` says otherwise. The slices take turns with the
+tests of a file, so a test cannot build on the one before it. The files of a slice
+share their processes, so a test has to put back what it changes there, such as the
+clock.
+
 ## Changing the database
 
 Both databases run the same SQL, written for PostgreSQL. Parameters are `?`, so a

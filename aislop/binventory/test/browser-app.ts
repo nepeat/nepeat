@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import { serve, type ServerType } from '@hono/node-server';
-import { chromium } from 'playwright-core';
+import { chromium, type Browser } from 'playwright-core';
 import type { AppOptions } from '../src/server/app.js';
 import { openDirectory } from '../src/server/directory.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
@@ -9,6 +9,17 @@ import { SETTINGS, startApp } from './helpers.js';
 
 export const launchChromium = (args: string[] = []) =>
   chromium.launch({ args }).catch(() => chromium.launch({ args, channel: 'chrome' }));
+
+/** Outside of this module, because each test file has its own copy of it. */
+const shared = globalThis as { openedBrowsers?: Map<string, Promise<Browser>> };
+
+/** One browser for all files that run in this process and need the same options. It closes with the process. */
+export function openChromium(args: string[] = []): Promise<Browser> {
+  const browsers = (shared.openedBrowsers ??= new Map());
+  const options = args.join(' ');
+  if (!browsers.has(options)) browsers.set(options, launchChromium(args));
+  return browsers.get(options)!;
+}
 
 export async function serveBrowserApp(site: string, options: Partial<AppOptions> = {}) {
   const running = await startApp();

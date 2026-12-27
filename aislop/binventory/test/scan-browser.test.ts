@@ -3,8 +3,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
 import { CLEAR, render, type Label, type Placed, type Pose } from '../bench/scene.js';
 import { launchChromium } from './browser-app.js';
@@ -18,7 +17,7 @@ const HEIGHT = 1280;
 const CLOSED_PHONE = { width: 382, height: 580 };
 
 const directory = mkdtempSync(join(tmpdir(), 'binventory-scan-'));
-const site = join(directory, 'site');
+const site = inject('site');
 const emptyFeed = join(directory, 'empty.y4m');
 let app: Awaited<ReturnType<typeof serveScanApp>>;
 let emptyCamera: Browser;
@@ -33,7 +32,6 @@ const launchWithFeed = (feed: string) =>
 beforeAll(async () => {
   const wasm = readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/writer/zxing_writer.wasm'));
   prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer } });
-  await build({ logLevel: 'error', build: { outDir: site } });
   writeFeed(emptyFeed, [{ picture: await draw([]), seconds: 1 }]);
   emptyCamera = await launchWithFeed(emptyFeed);
 });
