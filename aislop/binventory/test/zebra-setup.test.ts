@@ -123,6 +123,21 @@ it('accepts SAE only on a capable Plus, with a fixed wireless address and no cre
   expect(printer.vars).toMatchObject({ 'wlan.security': 'wpa psk', 'wlan.essid': 'Previous' });
 });
 
+it('sends the password of the host again when the printer never joined its Wi-Fi', async ({ onTestFinished }) => {
+  await configure(link, { ...config, profiles: [{ ...profile, password: 'mistyped' }] }, store, setup);
+  const wrong = printer.vars['wlan.wpa.psk'];
+  const again = { ...restore, action: 'resend' } as const;
+  await configure(link, config, store, again);
+  expect(printer.vars['wlan.wpa.psk']).toBe(wrong);
+  const later = Date.now() + 121_000;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+  onTestFinished(() => clock.mockRestore());
+  printer.writes = [];
+  expect(await configure(link, config, store, again)).toMatchObject({ waitingSince: later, drift: [] });
+  expect(printer.writes).toEqual(['wlan.wpa.psk']);
+  expect(printer.vars['wlan.wpa.psk']).not.toBe(wrong);
+});
+
 it('waits for a printer that answers slowly, but not for one that has stopped', async ({ onTestFinished }) => {
   let now = Date.now();
   const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);

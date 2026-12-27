@@ -59,6 +59,9 @@ export class ZebraStore {
   }
 }
 
+/** The page says after this time that the Wi-Fi is not confirmed. */
+const WIFI_WITHIN = 120_000;
+
 const networkOf = (read: Reading) => {
   switch (read['ip.active_network']) {
     case 'internal wired':
@@ -184,7 +187,9 @@ export async function configure(
         menuAddress: null, ethernet: null, wifi: null };
     }
     const withWifi = profile && (action === 'resend' || (action === 'apply' && request.profile));
-    const changeWifi = withWifi && (state.profile !== selected || state.pendingKey ||
+    // It never joined, so the password may have been wrong and may be right on the host by now.
+    const isLate = state.waitingSince !== null && Date.now() - state.waitingSince > WIFI_WITHIN;
+    const changeWifi = withWifi && (state.profile !== selected || state.pendingKey || (isLate && profile.password !== undefined) ||
       changed(read, wifi).length > 0 || (action === 'apply' && request.replace) || password !== undefined);
     if (changeWifi && network !== 'ethernet') throw new ZebraError('wired');
     if (changeWifi && profile.ipv4 !== 'dhcp' && profile.ipv4.address === address) throw new ZebraError('profile');
