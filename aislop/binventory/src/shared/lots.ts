@@ -19,6 +19,16 @@ export function today(now = new Date()): string {
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 }
 
+/** The year that two digits stand for, which is at most 50 years ahead. */
+export function fullYear(digits: number): number {
+  const latest = new Date().getFullYear() + 50;
+  return latest - (latest - digits) % 100;
+}
+
+/** A browser takes 27 in a date for the year 27. */
+export const wholeYear = (date: string) =>
+  /^00\d\d-/.test(date) ? fullYear(Number(date.slice(0, 4))) + date.slice(4) : date;
+
 export function lastDay(date: string): string {
   if (date.length !== 7) return date;
   const first = new Date(`${date}-01T00:00:00Z`);

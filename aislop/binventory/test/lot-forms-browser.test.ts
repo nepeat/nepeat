@@ -107,6 +107,49 @@ it('keeps the counts, dates and their original kinds when food becomes a tracked
   expect(await submit('Save')).toMatchObject({ type: 'consumable', food: false, lots, quantity: 11, level: null });
 });
 
+it('takes two digits for a year of this century, also when Enter saves the form', async () => {
+  const thing = await app.running.add({ type: 'consumable', name: 'Rice', quantity: 2 });
+  await page.goto(`/${thing.code}/edit`);
+  await choose('Food');
+  await field('Date').focus();
+  await page.keyboard.type('110827');
+  await page.keyboard.press('Enter');
+  expect((await app.running.thing(thing.id)).lots).toBeUndefined();
+  await field('Lot number').focus();
+  expect(await field('Date').inputValue()).toBe('2027-11-08');
+  expect(await submit('Save')).toMatchObject({ lots: [{ date: '2027-11-08', quantity: 2 }] });
+});
+
+it('stows with one click after a year of two digits, whatever size the window has', async () => {
+  const thing = await app.running.add({ type: 'consumable', name: 'Rice', food: true, lots: [] });
+  for (const [index, [width, height]] of [[382, 580], [669, 867], [951, 585], [1104, 826]].entries()) {
+    await page.setViewportSize({ width: width!, height: height! });
+    await page.goto(`/${thing.code}`);
+    await button('Stow').last().click();
+    await page.getByRole('dialog').getByLabel('Date', { exact: true }).focus();
+    await page.keyboard.type('110827');
+    await button('Stow 1').click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    expect((await app.running.thing(thing.id)).lots).toMatchObject([{ date: '2027-11-08', quantity: index + 1 }]);
+  }
+});
+
+it('does not stow a lot while its date is typed only halfway', async () => {
+  const thing = await app.running.add({ type: 'consumable', name: 'Rice', food: true, lots: [] });
+  await page.goto(`/${thing.code}`);
+  await button('Stow').click();
+  const date = page.getByRole('dialog').getByLabel('Date', { exact: true });
+  await date.focus();
+  await page.keyboard.type('1108');
+  await button('Stow 1').click();
+  await expect.poll(() => date.evaluate((input) => input === input.ownerDocument.activeElement)).toBe(true);
+  expect((await app.running.thing(thing.id)).quantity).toBe(0);
+  await page.keyboard.type('11082027');
+  await button('Stow 1').click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  expect((await app.running.thing(thing.id)).lots).toMatchObject([{ date: '2027-11-08', quantity: 1 }]);
+});
+
 it('turns off tracking on existing food without losing stock', async () => {
   await editFood();
   expect(await field('Date', 2).inputValue()).toBe('2027-05');

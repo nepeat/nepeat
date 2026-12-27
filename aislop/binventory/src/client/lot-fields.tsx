@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { PackageField } from '../shared/label-values.js';
-import { DATE_LABELS, totalOf, type DateKind, type Lot } from '../shared/lots.js';
+import { DATE_LABELS, totalOf, wholeYear, type DateKind, type Lot } from '../shared/lots.js';
 import { Field } from './ui.js';
 import './lot-fields.css';
 
@@ -49,11 +49,17 @@ export function LotFields({ lot, onChange }: LotProps) {
           <input
             type={month ? 'month' : 'date'}
             value={lot.date}
+            min={month ? '1900-01' : '1900-01-01'}
             placeholder={month ? 'YYYY-MM' : 'YYYY-MM-DD'}
             pattern={month ? '[0-9]{4}-(0[1-9]|1[0-2])' : '[0-9]{4}-[0-9]{2}-[0-9]{2}'}
             onInput={(event) => {
               setMonthOnly(month);
               onChange({ ...lot, date: event.currentTarget.value });
+            }}
+            onBlur={() => {
+              // While someone types, more digits can follow.
+              const date = wholeYear(lot.date);
+              if (date !== lot.date) onChange({ ...lot, date });
             }}
           />
         </Field>
