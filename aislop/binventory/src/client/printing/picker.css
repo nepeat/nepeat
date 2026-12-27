@@ -58,11 +58,11 @@
   }
 
   @media (height > 26rem) and (width < 31rem) {
-    .print-state .printer-picker:has(> small[role="status"]) label {
+    .print-state .printer-picker:has(> small[role="status"], option + option) label {
       flex-basis: 100%;
     }
 
-    .print-state .printer-picker:has(> small[role="status"]) label > span {
+    .print-state .printer-picker:has(> small[role="status"], option + option) label > span {
       display: inline;
     }
   }
