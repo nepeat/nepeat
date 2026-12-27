@@ -4,7 +4,7 @@ import { plainText, tagged } from '../../shared/names.js';
 import { isShelf, type Thing } from '../../shared/types.js';
 import { ThingIcon } from '../icons.js';
 import { PlaceTree } from '../place-tree.js';
-import { DateBadge, Name } from '../ui.js';
+import { Name } from '../ui.js';
 import { useWide } from './use-wide.js';
 
 const turned = new Map<string, boolean>();
@@ -46,7 +46,6 @@ export function Tree({ places, current }: { places: Thing[]; current: string | n
             <span title={plainText(tagged(place))}>
               <Name of={place} />
             </span>
-            <DateBadge thing={place} mark />
             {place.contentCount > 0 && <small>{place.contentCount}</small>}
           </>
         )}

@@ -26,8 +26,7 @@
   padding-inline: 0.7rem;
 }
 
-.lot-stock small,
-.lot-stock strong {
+.lot-stock small {
   display: block;
 }
 

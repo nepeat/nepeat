@@ -2,10 +2,10 @@ import { createContext, type ComponentChildren, type RefObject } from 'preact';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isPlaceCode } from '../shared/addresses.js';
 import { isSame } from '../shared/codes.js';
-import { dateLabel, lotStatus } from '../shared/lots.js';
 import type { Problem as Refusal } from '../shared/move.js';
 import { plainText, splitTags, tagged } from '../shared/names.js';
 import { isGone, isPart, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
+import { DateBadge, DateHint, dateHint, dateWarning } from './date-hint.js';
 import { ago, describeCount, describeEvent, describeStock, describeThing, describeType, labelNumbers, numbersForSearch, STATE_NAMES, type LabelNumber } from './format.js';
 import { reloadPage } from './hooks.js';
 import { Icon, ThingIcon } from './icons.js';
@@ -121,26 +121,6 @@ function Stock({ thing }: { thing: Thing }) {
   return stock && <span class={`badge ${short ? 'badge-warn' : ''}`}>{stock}</span>;
 }
 
-export function dateWarning({ firstDate }: PathNode) {
-  if (!firstDate) return;
-  const status = lotStatus(firstDate);
-  if (!status) return;
-  return { status, text: `${status === 'past' ? 'Past' : 'Soon'} · ${dateLabel(firstDate)}` };
-}
-
-export function DateBadge({ thing, mark = false }: { thing: PathNode; mark?: boolean }) {
-  const warning = dateWarning(thing);
-  if (!warning) return null;
-  const tone = warning.status === 'past' ? 'badge-bad' : 'badge-warn';
-  return mark ? (
-    <span class={`date-mark ${tone}`} title={warning.text} role="img" aria-label={warning.text}>
-      {warning.status === 'past' ? '!' : <Icon name="soon" />}
-    </span>
-  ) : (
-    <span class={`badge date-badge ${tone}`}>{warning.text}</span>
-  );
-}
-
 export function Badges({ thing, mobility = true, stock = true }: { thing: Thing; mobility?: boolean; stock?: boolean }) {
   return (
     <>
@@ -235,47 +215,55 @@ interface DenseRowProps {
   numbers: LabelNumber[];
 }
 
-const DenseRow = ({ thing, showPath, dense, beside, numbers }: DenseRowProps) => (
-  <li>
-    <a
-      class="row"
-      href={dense.open(thing)}
-      tabIndex={dense.tabStop === thing.id ? 0 : -1}
-      aria-current={isSame(dense.opened, thing.id) ? 'true' : undefined}
-    >
-      <span class="row-title" title={plainText(tagged(thing))}>
-        <ThingIcon thing={thing} />
-        {thing.elevation && <b class="elevation">{thing.elevation}</b>}
-        <Name of={thing} />
-        <RowKind thing={thing} />
-      </span>
-      {numbers.length > 0 && <span class="row-numbers"><Labels numbers={numbers} /></span>}
-      {showPath && <ShortPath thing={thing} />}
-      <span class="row-stock">
-        <Quantity thing={thing} isInsideShown={dense.lookInside !== undefined} />
-      </span>
-      <span class="row-status">
-        {!isPlace(thing) && thing.state === 'stored' && thing.sighting === 'seen' && <Stored />}
-        <Badges thing={thing} mobility={false} stock={false} />
-      </span>
-      <span class="row-date">
-        <When time={dense.date === 'counted' ? thing.lastCountedAt : thing.lastSeenAt} />
-      </span>
-    </a>
-    {thing.contentCount > 0 && dense.lookInside && (
+function DenseRow({ thing, showPath, dense, beside, numbers }: DenseRowProps) {
+  const hint = dateHint(thing);
+  const status = (
+    <span class="row-status">
+      {!hint && !isPlace(thing) && thing.state === 'stored' && thing.sighting === 'seen' && <Stored />}
+      <Badges thing={thing} mobility={false} stock={false} />
+      {hint && <a class="date-hint" href={hint.href} aria-label={hint.label}>{hint.text}</a>}
+    </span>
+  );
+  return (
+    <li>
       <a
-        class={`row-inside ${thing.type === 'asset' ? 'row-inside-one' : ''}`}
-        href={dense.lookInside(thing)}
-        tabIndex={-1}
-        aria-label={`Show what is in ${thing.name}`}
+        class="row"
+        href={dense.open(thing)}
+        tabIndex={dense.tabStop === thing.id ? 0 : -1}
+        aria-current={isSame(dense.opened, thing.id) ? 'true' : undefined}
       >
-        {thing.contentCount} inside
-        <Icon name="chevron" />
+        <span class="row-title" title={plainText(tagged(thing))}>
+          <ThingIcon thing={thing} />
+          {thing.elevation && <b class="elevation">{thing.elevation}</b>}
+          <Name of={thing} />
+          <RowKind thing={thing} />
+        </span>
+        {numbers.length > 0 && <span class="row-numbers"><Labels numbers={numbers} /></span>}
+        {showPath && <ShortPath thing={thing} />}
+        <span class="row-stock">
+          <Quantity thing={thing} isInsideShown={dense.lookInside !== undefined} />
+        </span>
+        {!hint && status}
+        <span class="row-date">
+          <When time={dense.date === 'counted' ? thing.lastCountedAt : thing.lastSeenAt} />
+        </span>
       </a>
-    )}
-    {beside}
-  </li>
-);
+      {thing.contentCount > 0 && dense.lookInside && (
+        <a
+          class={`row-inside ${thing.type === 'asset' ? 'row-inside-one' : ''}`}
+          href={dense.lookInside(thing)}
+          tabIndex={-1}
+          aria-label={`Show what is in ${thing.name}`}
+        >
+          {thing.contentCount} inside
+          <Icon name="chevron" />
+        </a>
+      )}
+      {hint && status}
+      {beside}
+    </li>
+  );
+}
 
 function CountedRow(props: RowProps) {
   const { thing, tally } = useTally(props.thing);
@@ -352,6 +340,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
           {body}
         </a>
       )}
+      <DateHint place={thing} />
       {beside}
     </li>
   );

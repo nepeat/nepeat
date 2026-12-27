@@ -5,6 +5,7 @@ import { destinationProblem, moveQuestion, partProblem } from '../shared/move.js
 import { fullName, tagged } from '../shared/names.js';
 import { compareThings } from '../shared/tree.js';
 import { isTier, type Thing } from '../shared/types.js';
+import { DateHint, type DatesInside } from './date-hint.js';
 import { watchDrags, type Point, type Spot } from './drag.js';
 import { Icon, ThingIcon } from './icons.js';
 import { MoveQuestion } from './move-question.js';
@@ -73,6 +74,7 @@ interface BranchProps {
   place: Thing;
   depth: number;
   inside: ReadonlyMap<string | null, Thing[]>;
+  dates: ReadonlyMap<string, DatesInside>;
   isOpen: (id: string, depth: number) => boolean;
   onTurn: (id: string, open: boolean) => void;
   markOf: (place: Thing) => 'here' | 'refused' | undefined;
@@ -114,6 +116,7 @@ function Branch({ place, depth, ...tree }: BranchProps) {
         <a href={placeAddress(code)} tabIndex={isKeyed ? (id === tree.tabStop ? 0 : -1) : undefined} {...tree.link?.(place)}>
           {tree.line(place)}
         </a>
+        <DateHint place={place} below={open || !children.length ? undefined : tree.dates.get(id)} compact={isKeyed} />
       </div>
       {open && children.length > 0 && (
         <ul>
@@ -151,14 +154,21 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
   const newest = useRef(current);
   newest.current = current;
   const places = shown.current;
-  const inside = useMemo(() => {
+  const { inside, dates } = useMemo(() => {
     const groups = new Map<string | null, Thing[]>();
+    const dates = new Map<string, DatesInside>();
     for (const place of places) {
       const parent = place.path.at(-1)?.id ?? null;
       groups.set(parent, [...(groups.get(parent) ?? []), place]);
+      if (place.directDates) {
+        for (const { id } of [...place.path, place]) {
+          if (!dates.has(id)) dates.set(id, []);
+          dates.get(id)!.push(...place.directDates);
+        }
+      }
     }
     for (const group of groups.values()) group.sort(compareThings);
-    return groups;
+    return { inside: groups, dates };
   }, [places]);
 
   const before = useRef(latest);
@@ -266,6 +276,7 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
             place={place}
             depth={0}
             inside={inside}
+            dates={dates}
             isOpen={(id, depth) => opened?.has(id) || (turned.get(id) ?? depth < DEEPEST_OPEN)}
             onTurn={(id, open) => {
               turned.set(id, open);

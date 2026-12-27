@@ -444,6 +444,20 @@
     grid-column: status;
   }
 
+  .rows-dense li > .row-status {
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    pointer-events: none;
+  }
+
+  .rows-dense .date-hint {
+    z-index: 1;
+    align-self: stretch;
+    pointer-events: auto;
+  }
+
   .rows-dense .row-status:has(.date-badge) {
     display: flex;
     flex-wrap: wrap;
@@ -614,7 +628,7 @@
 
   @container list (max-width: 52rem) {
     .rows-seen:not(.rows-one-place) .row-date,
-    .rows-counted:not(:has(.date-badge)) .row-status {
+    .rows-counted:not(:has(.date-hint)) .row-status {
       display: none;
     }
   }
@@ -722,8 +736,8 @@
 
   @container panel (max-width: 42rem) {
     .rows-seen .row-date,
-    .rows-counted:has(.date-badge) .row-date,
-    .rows-counted:not(:has(.date-badge)) .row-status {
+    .rows-counted:has(.date-hint) .row-date,
+    .rows-counted:not(:has(.date-hint)) .row-status {
       display: none;
     }
   }
@@ -785,6 +799,20 @@
   .pane-tree .branch small {
     margin-left: auto;
     font-size: 0.8rem;
+  }
+
+  .pane-tree .branch:has(.date-hint) a:first-of-type {
+    padding-right: 0;
+  }
+
+  .pane-tree .branch a.date-hint {
+    max-width: 4rem;
+    padding: 0 0.35rem;
+    font-size: 0.825rem;
+  }
+
+  .pane-tree .branch:has(.date-hint) small {
+    display: none;
   }
 
   .pane-tree .branch .icon {
@@ -943,11 +971,11 @@
   }
 
   @container panel (max-width: 36rem) {
-    .rows-dense:has(.date-badge) .row-title {
+    .rows-dense:has(.date-badge, .date-hint) .row-title {
       grid-column: name / stock;
     }
 
-    .rows-dense:has(.date-badge) .row-path {
+    .rows-dense:has(.date-badge, .date-hint) .row-path {
       display: none;
     }
   }

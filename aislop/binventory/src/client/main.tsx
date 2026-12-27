@@ -91,7 +91,7 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
       return <TypePage key={second} id={second === 'new' ? null : Number(second)} />;
     case 'list': {
       const list = LISTS.find((name) => name === second);
-      if (list) return <ListPage key={list} list={list} />;
+      if (list) return <ListPage key={list} list={list} url={url} />;
     }
   }
   return (

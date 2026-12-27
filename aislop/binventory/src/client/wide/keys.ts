@@ -1,7 +1,7 @@
 import { useEffect } from 'preact/hooks';
 import { navigate } from '../router.js';
 
-const ROWS = '.row, .branch a, .history a, .ticks input';
+const ROWS = '.row, .branch a:not(.date-hint), .history a, .ticks input';
 const LAYOUTS_WITH_A_LIST = '.desk-split, .desk-place, .desk-queue';
 const FOLLOW_AFTER = 90;
 const SCANNER_GAP = 100;

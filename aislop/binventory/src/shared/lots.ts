@@ -36,22 +36,25 @@ export function lastDay(date: string): string {
   return first.toISOString().slice(0, 10);
 }
 
-export const daysLeft = (lot: Lot, day = today()) => (Date.parse(lastDay(lot.date)) - Date.parse(day)) / 86_400_000;
+export const daysLeft = (lot: Pick<Lot, 'date'>, day = today()) => (Date.parse(lastDay(lot.date)) - Date.parse(day)) / 86_400_000;
 
-export function lotStatus(lot: Lot, day = today()): 'past' | 'soon' | null {
-  if (!lot.date || !lot.quantity) return null;
+export function dateStatus(lot: Pick<Lot, 'date'>, day = today()): 'past' | 'soon' | null {
+  if (!lot.date) return null;
   const days = daysLeft(lot, day);
   return days < 0 ? 'past' : days <= SOON_DAYS ? 'soon' : null;
 }
 
+export const lotStatus = (lot: Lot, day = today()) => lot.quantity ? dateStatus(lot, day) : null;
+
 const month = new Intl.DateTimeFormat('en', { year: 'numeric', month: 'short', timeZone: 'UTC' });
 const day = new Intl.DateTimeFormat('en', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-export function dateLabel(lot: Lot): string {
-  if (!lot.date) return 'No date';
-  const format = lot.date.length === 7 ? month : day;
-  return `${DATE_LABELS[lot.kind]} ${format.format(Date.parse(lastDay(lot.date)))}`;
+export function printedDate(date: string): string {
+  const format = date.length === 7 ? month : day;
+  return format.format(Date.parse(lastDay(date)));
 }
+
+export const dateLabel = (lot: Lot) => lot.date ? `${DATE_LABELS[lot.kind]} ${printedDate(lot.date)}` : 'No date';
 
 export const lotLabel = (lot: Lot) => [lot.number && `Lot ${lot.number}`, dateLabel(lot)].filter(Boolean).join(' · ');
 
