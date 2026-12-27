@@ -1300,6 +1300,113 @@ html:has(.dialog[open]) {
   overflow-wrap: anywhere;
 }
 
+.factory-option {
+  position: relative;
+}
+
+.factory-option > button {
+  position: absolute;
+  top: calc(1.45rem + 0.3rem - 2.75rem);
+  right: 0;
+  min-height: 2.75rem;
+  padding: 0 0 0.3rem;
+  align-items: flex-end;
+  background: none;
+  gap: 0.3rem;
+  line-height: 1.45rem;
+}
+
+.factory-option > button .icon {
+  width: 1.1rem;
+  height: 1.45rem;
+}
+
+.factory-option > button[aria-expanded='true'] .icon:last-child {
+  rotate: 90deg;
+}
+
+.factory-fields,
+.factory-login {
+  margin-top: 1rem;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.factory-fields {
+  padding: 0.85rem 1rem 0.4rem;
+}
+
+.factory-fields input {
+  font-family: ui-monospace, monospace;
+}
+
+.show-password {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  cursor: pointer;
+}
+
+.show-password input {
+  width: 1.35rem;
+  min-height: 1.35rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.factory-login > button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0.55rem 0.9rem;
+  background: none;
+}
+
+.factory-login > button span {
+  margin-left: auto;
+  color: var(--quiet);
+}
+
+.factory-login > :not(button) {
+  padding: 0 0.9rem 0.4rem;
+}
+
+.factory-login dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.5rem;
+  align-items: center;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.factory-login dt {
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+.factory-login dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.factory-login dd:last-child {
+  grid-area: 1 / 2 / 3;
+}
+
+.factory-login dd button {
+  width: 5rem;
+}
+
+@media print {
+  .factory-login,
+  .factory-fields {
+    display: none;
+  }
+}
+
 .files {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));

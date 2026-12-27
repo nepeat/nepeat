@@ -187,6 +187,7 @@ export interface ThingDetail {
   now: number;
   version: string;
   deleteVersion: string;
+  hasFactoryLogin: boolean;
   thing: Thing;
   contents: Thing[];
   files: FileInfo[];
