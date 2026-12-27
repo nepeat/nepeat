@@ -24,11 +24,18 @@ export interface Manager {
   follow(api: DaemonApi, printer: PrinterTarget, open: Open): Promise<boolean>;
 }
 
+function localAddress() {
+  try {
+    return Object.values(networkInterfaces()).flat().find((ip) => ip?.family === 'IPv4' && !ip.internal)?.address ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export async function printPairing(appUrl: string, notice: PairingNotice, local: PrinterTarget[], open: Open) {
-  const address = Object.values(networkInterfaces()).flat().find((ip) => ip?.family === 'IPv4' && !ip.internal)?.address ?? '';
   const label = 'code' in notice
     ? { ...notice, url: new URL(`/printer#pair=${notice.code}`, appUrl).href }
-    : { ...notice, address };
+    : { ...notice, address: localAddress() };
   for (const printer of local) {
     if (printer.connection !== 'usb') continue;
     const link = await open(printer).catch(() => null);

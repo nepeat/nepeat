@@ -169,6 +169,8 @@ in
           "AF_UNIX"
           "AF_INET"
           "AF_INET6"
+          # The label for a station without a connection shows its own address.
+          "AF_NETLINK"
         ];
       };
     };
