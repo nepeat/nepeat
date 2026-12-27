@@ -57,7 +57,7 @@ it('names the printer that still has the address of the next one, and lets two k
     const request = app.send('POST', path, { ...inspect, request: { action: 'inspect', address: status.address } });
     let task: ZebraTask | null;
     await expect.poll(async () => (task = await poll(1))).not.toBeNull();
-    await post(1, 'result', { id: task!.id, result: { status } });
+    expect(await (await post(1, 'result', { id: task!.id, result: { status } })).text()).not.toContain('ZQ-DEMO01');
     return request;
   };
   const addresses = async () => (await app.get<ZebraFleet>(path)).printers.map(({ serial, address }) => [serial, address]);
