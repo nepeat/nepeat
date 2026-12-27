@@ -399,11 +399,11 @@ use it too:
 - Wait for what should happen, not for a time. Only a test that something does *not*
   happen has to wait.
 
-Each file that ends in `-browser.test.ts` is cut into slices that run at the same
-time, three unless `TEST_SLICES` says otherwise. The slices take turns with the
-tests of a file, so a test cannot build on the one before it. The files of a slice
-share their processes, so a test has to put back what it changes there, such as the
-clock.
+A long file that ends in `-browser.test.ts` is cut into two slices that run at the same
+time. The slices take turns with its tests, so a test cannot build on the one before
+it. In the workflow each slice has a computer of its own, and `TEST_SLICES` says how
+many there are. The files of a slice share their processes, so a test has to put back
+what it changes there, such as the clock.
 
 ## Changing the database
 
