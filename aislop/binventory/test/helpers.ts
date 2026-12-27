@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
-import { afterAll } from 'vitest';
+import { inject } from 'vitest';
 import { createApp, type AppOptions } from '../src/server/app.js';
 import { openDirectory } from '../src/server/directory.js';
 import { createMetrics } from '../src/server/metrics.js';
-import { openDatabase } from '../src/server/open.js';
+import { openDatabase, sqlitePath } from '../src/server/open.js';
 import { createScriptRunner } from '../src/server/script-runner.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { readDatabaseSettings, type Provider, type SignInSettings } from '../src/server/settings.js';
@@ -16,6 +16,7 @@ import { createFirstUser, recognizeLogin } from '../src/server/users.js';
 import type { ThingInput } from '../src/shared/inputs.js';
 import { plainText, tagged } from '../src/shared/names.js';
 import type { CountResult, Thing, ThingDetail } from '../src/shared/types.js';
+import type { Template } from './template.js';
 
 export const EMAIL = 'demo@example.com';
 
@@ -51,15 +52,7 @@ export const identityOf = (email: string, verified = true) => ({
 
 export const SERVER = process.env['TEST_DATABASE_URL'];
 
-async function onServer(sql: string, url = SERVER): Promise<void> {
-  const client = new pg.Client(url);
-  await client.connect();
-  try {
-    await client.query(sql);
-  } finally {
-    await client.end();
-  }
-}
+const server = new pg.Pool({ connectionString: SERVER, max: 2, allowExitOnIdle: true });
 
 /** A new directory with only the migrations that come before this one. */
 export function migrationsBefore(next: string): string {
@@ -68,69 +61,53 @@ export function migrationsBefore(next: string): string {
   return to;
 }
 
-const storageName = () => `binventory_${randomUUID().replaceAll('-', '')}`;
 const databaseUrl = (name: string) => Object.assign(new URL(SERVER!), { pathname: name }).href;
 
-function localStorage() {
-  const directory = mkdtempSync(join(tmpdir(), 'binventory-'));
+/** In memory where there is such a directory, so that no test waits for a disk. */
+const temporary = existsSync('/dev/shm') ? '/dev/shm' : tmpdir();
+
+interface TestDatabase {
+  name: string;
+  release: () => Promise<unknown>;
+}
+
+/** Copies of the template on PostgreSQL that a test of this file has given back. Emptying one is faster than a new one. */
+const free: TestDatabase[] = [];
+
+async function takeCopy({ source, emptying }: Template): Promise<TestDatabase> {
+  const name = `${source}_${randomUUID().slice(0, 8)}`;
+  await server.query(`CREATE DATABASE ${name} TEMPLATE ${source} STRATEGY FILE_COPY`);
+  const own = new pg.Pool({ connectionString: databaseUrl(name), max: 1, idleTimeoutMillis: 2000, allowExitOnIdle: true });
+  const copy = { name, release: () => own.query(emptying).then(() => free.push(copy)) };
+  return copy;
+}
+
+async function createDatabase(): Promise<TestDatabase> {
+  const name = `binventory_${randomUUID().replaceAll('-', '')}`;
+  await server.query(`CREATE DATABASE ${name}`);
+  return { name, release: () => server.query(`DROP DATABASE ${name} WITH (FORCE)`) };
+}
+
+/** A database without any tables, or an empty one with all of them. */
+export async function createStorage(template?: Template) {
+  const directory = mkdtempSync(join(temporary, 'binventory-'));
   const env: Record<string, string> = { DATA_DIR: directory };
-  return { directory, env, connect: () => openDatabase(readDatabaseSettings(env)) };
-}
-
-export async function createStorage() {
-  const storage = localStorage();
-  const name = storageName();
-  if (SERVER) {
-    await onServer(`CREATE DATABASE ${name}`);
-    storage.env['DATABASE_URL'] = databaseUrl(name);
-  }
+  const database = SERVER ? await (template ? (free.pop() ?? takeCopy(template)) : createDatabase()) : undefined;
+  if (database) env['DATABASE_URL'] = databaseUrl(database.name);
+  else if (template) copyFileSync(template.source, sqlitePath(directory));
   return {
-    ...storage,
+    directory,
+    env,
+    connect: () => openDatabase(readDatabaseSettings(env)),
     remove: async () => {
-      if (SERVER) await onServer(`DROP DATABASE ${name} WITH (FORCE)`);
-      rmSync(storage.directory, { recursive: true });
-    },
-  };
-}
-
-let fileDatabase: Promise<string> | undefined;
-
-afterAll(async () => {
-  if (fileDatabase) {
-    const name = await fileDatabase.catch(() => undefined);
-    if (name) await onServer(`DROP DATABASE ${name} WITH (FORCE)`);
-    fileDatabase = undefined;
-  }
-});
-
-async function createAppStorage() {
-  if (!SERVER) return createStorage();
-  fileDatabase ??= (async () => {
-    const name = storageName();
-    await onServer(`CREATE DATABASE ${name}`);
-    return name;
-  })();
-  const base = databaseUrl(await fileDatabase);
-  const schema = storageName();
-  await onServer(`CREATE SCHEMA ${schema}`, base);
-  const storage = localStorage();
-  const url = new URL(base);
-  url.searchParams.set('options', `-c search_path=${schema}`);
-  storage.env['DATABASE_URL'] = url.href;
-  return {
-    ...storage,
-    remove: async () => {
-      try {
-        await onServer(`DROP SCHEMA ${schema} CASCADE`, base);
-      } finally {
-        rmSync(storage.directory, { recursive: true });
-      }
+      await database?.release();
+      rmSync(directory, { recursive: true });
     },
   };
 }
 
 export async function startApp() {
-  const { directory, env, connect, remove } = await createAppStorage();
+  const { directory, env, connect, remove } = await createStorage(inject('template'));
   const db = connect();
   const files = openDirectory(directory);
   const metrics = createMetrics(db, 'abc1234');

@@ -55,7 +55,7 @@ const wait = (milliseconds: number) => new Promise((resolve) => setTimeout(resol
 
 describe('an open page', () => {
   it('hears that another page saved something, and not what', async () => {
-    const [desktop, phone] = [await openPage(), await openPage()];
+    const [desktop, phone] = await Promise.all([openPage(), openPage()]);
     expect((await phone.add('Crate')).status).toBe(201);
     await expect.poll(() => desktop.heard).toEqual(['changed']);
     await wait(100);
@@ -63,7 +63,7 @@ describe('an open page', () => {
   });
 
   it('hears nothing when nothing was saved', async () => {
-    const [desktop, phone] = [await openPage(), await openPage()];
+    const [desktop, phone] = await Promise.all([openPage(), openPage()]);
     const bin = await running.add({ type: 'bin', name: 'Tote' });
     await expect.poll(() => desktop.heard.length).toBe(1);
     await wait(1100);
@@ -75,7 +75,7 @@ describe('an open page', () => {
   });
 
   it('hears about many quick saves a few times, and always after the last', async () => {
-    const [desktop, phone] = [await openPage(), await openPage()];
+    const [desktop, phone] = await Promise.all([openPage(), openPage()]);
     for (let index = 0; index < 20; index++) await phone.add(`Crate ${index}`);
     await wait(1300);
     expect(desktop.heard.length).toBeGreaterThan(1);
@@ -86,13 +86,13 @@ describe('an open page', () => {
     const db = running.db.kind === 'postgres' ? running.connect() : running.db;
     const other = await startPod(running, { db });
     others.push({ pod: other, db });
-    const [desktop, phone] = [await openPage(), await openPage(other)];
+    const [desktop, phone] = await Promise.all([openPage(), openPage(other)]);
     await phone.add('Crate');
     await expect.poll(() => desktop.heard).toEqual(['changed']);
   });
 
   it('hears nothing after the person has signed out, or lost the login', async () => {
-    const [desktop, phone] = [await openPage(), await openPage()];
+    const [desktop, phone] = await Promise.all([openPage(), openPage()]);
     expect((await desktop.send('/auth/sign-out')).status).toBe(204);
     await phone.add('Crate');
     expect(await desktop.closed).toBe(1008);

@@ -17,10 +17,16 @@ const ITEM_STATES = [...PLACE_STATES, 'in_use', 'for_sale', ...GONE_STATES];
 const SIGN_IN_FAILURES = ['expired', 'invalid', 'login_taken', 'not_allowed', 'other_session', 'provider'] as const;
 export type SignInFailure = (typeof SIGN_IN_FAILURES)[number];
 
+/** What is measured of the process. Only once, because its timers never stop. */
+let ofProcess: Registry | undefined;
+function measureProcess(): Registry {
+  if (!ofProcess) collectDefaultMetrics({ register: (ofProcess = new Registry()) });
+  return ofProcess;
+}
+
 export function createMetrics(db: Database, commit = 'unknown') {
   const registry = new Registry();
   const registers = [registry];
-  collectDefaultMetrics({ register: registry });
 
   new Gauge({
     name: 'binventory_build_info',
@@ -156,8 +162,9 @@ export function createMetrics(db: Database, commit = 'unknown') {
     };
   };
 
+  const all = Registry.merge([registry, measureProcess()]);
   const app = new Hono();
-  app.get('/metrics', async (c) => c.body(await registry.metrics(), 200, { 'content-type': registry.contentType }));
+  app.get('/metrics', async (c) => c.body(await all.metrics(), 200, { 'content-type': all.contentType }));
 
   return {
     app,
