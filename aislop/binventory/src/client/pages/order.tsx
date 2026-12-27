@@ -6,7 +6,7 @@ import { describeProduct } from '../../shared/products.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { ThingPicker } from '../finder.js';
-import { formatDate } from '../format.js';
+import { describeSerial, formatDate } from '../format.js';
 import { useAction, useLive, useLoad } from '../hooks.js';
 import { prepareReceipt } from '../receipt-reader.js';
 import { FileList } from '../pictures.js';
@@ -158,7 +158,7 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
             <li key={arrival.id}>
               <a href={`/${arrival.code}`}>
                 <Name of={arrival} />
-                <small>{arrival.type === 'consumable' ? `${arrival.quantity} added` : arrival.serialNumber || 'No serial number'}</small>
+                <small>{arrival.type === 'consumable' ? `${arrival.quantity} added` : describeSerial(arrival)}</small>
               </a>
               <button type="button" class="link" disabled={busy} aria-label={`Unlink ${arrival.name}`} onClick={() => unlink(arrival)}>
                 Unlink

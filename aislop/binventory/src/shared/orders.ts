@@ -105,6 +105,7 @@ export interface Arrival {
   name: string;
   type: 'asset' | 'consumable';
   serialNumber: string;
+  serialUnknown: boolean;
   quantity: number;
 }
 

@@ -28,7 +28,7 @@ import type {
   ThingType,
 } from '../shared/types.js';
 import { isGone, isPlaceType, isShelf, isTier, LOOKS, sightingOf } from '../shared/types.js';
-import { cleanUnitNumber, plainNumber, unitKey } from '../shared/units.js';
+import { cleanUnitNumber, readSerial, serialToStore, unitKey } from '../shared/units.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
 import { randomId } from './ids.js';
@@ -118,7 +118,7 @@ const toThing = (row: ThingRow): Thing => ({
     model: row.product_model,
     partNumbers: splitLines(row.part_numbers),
   },
-  serialNumber: row.serial_number,
+  ...readSerial(row.serial_number),
   identifiers: splitLines(row.identifiers),
   assetTag: row.asset_tag,
   barcode: row.barcode,
@@ -244,7 +244,7 @@ export const listNames = async (db: Queries): Promise<string[]> =>
 async function saveIdentifiers(db: Queries, id: string, serialNumber: string, values: string[]): Promise<void> {
   await db.run('DELETE FROM identifiers WHERE thing_id = ?', id);
   for (const value of values.map(cleanUnitNumber)) {
-    const plain = plainNumber(value);
+    const plain = unitKey(value);
     if (!plain || plain === unitKey(serialNumber)) continue;
     await db.run(
       'INSERT INTO identifiers (thing_id, value, plain) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
@@ -427,7 +427,7 @@ async function bringBackTier({ db, now }: Actor<Queries>, shelf: string, tier: n
 
 export const editVersion = (thing: Thing, contents: Thing[]) => fingerprint([
   thing.type, thing.name, thing.description, thing.portable, thing.elevation, thing.product?.id,
-  thing.serialNumber, thing.identifiers, thing.assetTag, thing.barcode, thing.purchaseDate, thing.priceCents,
+  serialToStore(thing), thing.identifiers, thing.assetTag, thing.barcode, thing.purchaseDate, thing.priceCents,
   thing.currency, thing.seller, thing.quantity, thing.level,
   ...(isShelf(thing) ? [thing.look, contents.filter(isTier).length] : []),
 ]);
@@ -447,7 +447,7 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
       ...current,
       ...rest,
       name: patch.name || current.name,
-      serialNumber: cleanUnitNumber(patch.serialNumber ?? current.serialNumber),
+      serialNumber: cleanUnitNumber(patch.serialNumber ?? serialToStore(current)),
     };
     if (isPlaceType(next.type) !== isPlaceType(current.type)) {
       throw fail(409, 'A location or bin cannot become an item, or the other way around');

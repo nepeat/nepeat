@@ -1,15 +1,17 @@
 import { completeCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
 import type { Thing } from '../shared/types.js';
-import { unitKey } from '../shared/units.js';
+import { UNKNOWN_NUMBER, unitKey } from '../shared/units.js';
 import type { Queries } from './storage.js';
 import { findThings, named, SHORT_ID } from './things.js';
 
 /** A level is found by the name of its shelf too, but only together with something of its own, such as "rack 1 level 2". */
 const SHELF_NAME = `CASE WHEN t.tier > 0 THEN (SELECT lower(s.name) || ', ' FROM things s WHERE s.id = t.parent_id) ELSE '' END`;
 const GONE = "t.state IN ('sold', 'given_away', 'thrown_out')";
+/** Without the word that stands for an unknown one, because that is not a number. */
+const SERIAL = `CASE lower(t.serial_number) WHEN '${UNKNOWN_NUMBER.toLowerCase()}' THEN '' ELSE t.serial_number END`;
 const HAYSTACK = `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || t.description || ' ' || t.elevation
-  || ' ' || t.serial_number || ' ' || replace(t.serial_number, '-', '')
+  || ' ' || ${SERIAL} || ' ' || replace(${SERIAL}, '-', '')
   || ' ' || t.asset_tag || ' ' || t.barcode || ' ' || t.seller
   || ' ' || COALESCE(v.name, '') || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(p.model, '')
   || ' ' || COALESCE((SELECT string_agg(n.value || ' ' || n.plain, ' ') FROM part_numbers n WHERE n.product = p.id), '')

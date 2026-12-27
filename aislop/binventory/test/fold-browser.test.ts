@@ -322,6 +322,52 @@ describe('adding something from the tabs', () => {
     expect(await app.running.newest()).toMatchObject({ name: 'Half finished', type: 'bin', portable: false });
   });
 
+  it('has a box for a serial number that nobody can find out, which asks nothing and is no number anywhere', async () => {
+    const box = () => page.getByRole('checkbox', { name: 'Unknown' });
+    const serial = () => page.getByRole('textbox', { name: 'Serial number', exact: true });
+    const shownSerial = async () => [await serial().inputValue(), await serial().getAttribute('placeholder'), await serial().isDisabled()];
+    for (const name of ['Saw', 'Vise']) {
+      await open(`/new?as=asset&in=${app.shelf.code}`);
+      await field('Name').fill(name);
+      await serial().fill('half a number');
+      const { width, height } = await page.locator('.serial-unknown').evaluate((label) => label.getBoundingClientRect());
+      expect([width >= 44, height >= 44]).toEqual([true, true]);
+      await page.locator('.serial-unknown').click();
+      expect(await shownSerial()).toEqual(['', 'Unknown', true]);
+      await box().uncheck();
+      expect(await shownSerial()).toEqual(['half a number', '', false]);
+      await box().check();
+      await button('Add').click();
+      await page.waitForURL(/\/itm-/);
+      await page.locator('.facts div', { hasText: 'Serial number' }).getByText('Unknown').waitFor();
+      expect(await app.running.newest()).toMatchObject({ name, serialNumber: '', serialUnknown: true });
+      if (name === 'Saw') await page.close();
+    }
+
+    const vise = await app.running.newest();
+    await page.goto(`/count/${app.shelf.code}`);
+    await page.locator('.ticks', { hasText: vise.code }).waitFor();
+    expect([await page.locator('.ticks .number').count(), await page.locator('main').getByText('Unknown').count()]).toEqual([0, 0]);
+
+    await page.goto(`/${vise.code}/edit`);
+    expect([await box().isChecked(), ...(await shownSerial())]).toEqual([true, '', 'Unknown', true]);
+    await box().uncheck();
+    await serial().fill('SN-1');
+    await button('Save').click();
+    await page.locator('.facts').getByText('SN-1').waitFor();
+    await page.goto(`/${vise.code}/edit`);
+    const warning = page.getByText('Saving takes the number SN-1 out.');
+    await box().check();
+    await warning.waitFor();
+    await box().uncheck();
+    await warning.waitFor({ state: 'detached' });
+    expect(await serial().inputValue()).toBe('SN-1');
+    await box().check();
+    await button('Save').click();
+    await page.locator('.facts div', { hasText: 'Serial number' }).getByText('Unknown').waitFor();
+    expect(await app.running.thing(vise.code)).toMatchObject({ serialNumber: '', serialUnknown: true });
+  });
+
   it('keeps nothing when nothing was filled in', async () => {
     await open('/new');
     await field('Name').waitFor();

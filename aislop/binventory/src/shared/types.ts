@@ -89,6 +89,8 @@ export interface Thing extends PathNode {
   look: Look | null;
   product: Product | null;
   serialNumber: string;
+  /** Someone said that the serial number cannot be found out. Without that, an empty one was never filled in. */
+  serialUnknown: boolean;
   /** Other numbers that belong to this unit only, such as a MAC address. */
   identifiers: string[];
   assetTag: string;

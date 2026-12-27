@@ -839,6 +839,7 @@ ol.path {
 }
 
 .field > span,
+.serial span,
 .choice legend {
   display: block;
   margin-bottom: 0.3rem;
@@ -846,8 +847,39 @@ ol.path {
   font-weight: 600;
 }
 
-.name-field {
+.name-field,
+.serial {
   position: relative;
+}
+
+.serial input:disabled {
+  opacity: 0.6;
+}
+
+/* It ends where the field begins, on the line of the label. What a finger needs above it is the empty line between two fields. */
+.serial > .serial-unknown {
+  position: absolute;
+  top: calc(1.45rem + 0.3rem - 2.75rem);
+  right: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  height: 2.75rem;
+  padding: 0 0 0.3rem 1rem;
+  cursor: pointer;
+}
+
+.serial > small {
+  display: block;
+  margin-top: 0.4rem;
+}
+
+.serial-unknown input {
+  width: 1.5rem;
+  min-height: 0;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--ink);
 }
 
 .name-field input {

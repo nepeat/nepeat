@@ -7,6 +7,7 @@ import type { Product, Reference, Thing } from '../../shared/types.js';
 import { isUnitNumberOf, plainNumber } from '../../shared/units.js';
 import { api } from '../api.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
+import { describeSerial } from '../format.js';
 import { useAction, useDraft, useLive } from '../hooks.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal } from '../label-photos.js';
 import { addLine, linesOf, removeLine } from '../lines.js';
@@ -256,7 +257,7 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
         product: typeToSave({ ...draft, name }),
       }, requestId);
       await keepPhotos(received.id, label.photos);
-      await onDone(received, serialNumber || 'No serial number');
+      await onDone(received, describeSerial(received));
     });
 
   const isHere = taken && line.arrivals.some(({ id }) => id === taken.id);

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useContext, useEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, moveQuestion } from '../../shared/move.js';
 import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
@@ -16,7 +16,7 @@ import { fillIn, useAction, useLoad } from '../hooks.js';
 import { rememberLabel } from '../label-follow-up.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
 import type { ConfirmedLabel } from '../../shared/label-values.js';
-import { isUnitNumberOf } from '../../shared/units.js';
+import { isUnitNumberOf, serialToStore } from '../../shared/units.js';
 import { addLine, linesOf, removeLine } from '../lines.js';
 import { MoveQuestion } from '../move-question.js';
 import { NameField } from '../name-field.js';
@@ -45,6 +45,8 @@ export interface Draft {
   model: string;
   partNumbers: string;
   serialNumber: string;
+  /** What is typed as the number stays in the draft, but is not saved. */
+  serialUnknown: boolean;
   identifiers: string;
   assetTag: string;
   barcode: string;
@@ -74,6 +76,7 @@ const EMPTY: Omit<Draft, 'offer'> = {
   model: '',
   partNumbers: '',
   serialNumber: '',
+  serialUnknown: false,
   identifiers: '',
   assetTag: '',
   barcode: '',
@@ -134,6 +137,9 @@ function applyProposal(draft: Draft, { field, value, product }: Proposal, isWant
         typeName: isWanted || draft.typeName === value ? next : draft.typeName,
       };
     }
+    case 'serialNumber':
+      if (isWanted) return { ...draft, serialNumber: value, serialUnknown: false };
+      return draft.serialNumber === value ? { ...draft, serialNumber: '' } : draft;
     default:
       return isWanted || draft[field] === value ? { ...draft, [field]: isWanted ? value : '' } : draft;
   }
@@ -163,7 +169,7 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
     holdsThings: draft.holdsThings,
     product: typeToSave(draft),
     identifiers: linesOf(draft.identifiers),
-    serialNumber: draft.serialNumber,
+    serialNumber: serialToStore(draft),
     assetTag: draft.assetTag,
     purchaseDate: draft.purchaseDate || null,
     priceCents: parsePrice(draft.price, draft.currency),
@@ -235,6 +241,45 @@ function ShelfFields({ draft, names, isNew, portable, onChange }: ShelfFieldsPro
   );
 }
 
+interface SerialFieldProps {
+  draft: Draft;
+  /** The number that is saved at the moment. */
+  saved: string | undefined;
+  onChange: (change: Partial<Draft>) => void;
+}
+
+/** The box says that nobody can find the number out. An empty field only says that it is not filled in. */
+function SerialField({ draft: { serialNumber, serialUnknown }, saved, onChange }: SerialFieldProps) {
+  const label = useId();
+  return (
+    <div class="field serial">
+      <label>
+        <span id={label}>Serial number</span>
+        <input
+          type="text"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck={false}
+          disabled={serialUnknown}
+          placeholder={serialUnknown ? 'Unknown' : ''}
+          value={serialUnknown ? '' : serialNumber}
+          onInput={(event) => onChange({ serialNumber: event.currentTarget.value })}
+        />
+      </label>
+      <label class="serial-unknown">
+        <input
+          type="checkbox"
+          aria-describedby={label}
+          checked={serialUnknown}
+          onChange={() => onChange({ serialUnknown: !serialUnknown })}
+        />
+        Unknown
+      </label>
+      {serialUnknown && saved && <small role="status">Saving takes the number {saved} out.</small>}
+    </div>
+  );
+}
+
 interface ShelfFieldsProps {
   draft: Draft;
   /** What the shelves will be called. */
@@ -273,7 +318,7 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable = null,
     isRack ? { names: names.map((each) => each || unnamed), tiers: draft.tiers, portable } : undefined,
   );
 
-  const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings' | 'isNameTyped' | 'tiers' | 'shelves'>, attributes: Record<string, unknown> = {}) => (
+  const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings' | 'serialUnknown' | 'isNameTyped' | 'tiers' | 'shelves'>, attributes: Record<string, unknown> = {}) => (
     <input
       type="text"
       autocomplete="off"
@@ -350,7 +395,11 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable = null,
       )}
       {type === 'asset' && (
         <>
-          <Field label="Serial number">{input('serialNumber', { autocapitalize: 'characters', spellcheck: false })}</Field>
+          <SerialField
+            draft={draft}
+            saved={saved?.serialNumber}
+            onChange={(change) => setDraft({ ...draft, ...change })}
+          />
           <Field label="Other numbers of this unit" hint="One per line, such as a second serial number or a MAC address. Each of them finds it.">
             <textarea
               rows={Math.max(1, linesOf(draft.identifiers).length)}
@@ -618,6 +667,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
     model: '',
     partNumbers: '',
     serialNumber: thing.serialNumber,
+    serialUnknown: thing.serialUnknown,
     identifiers: thing.identifiers.join('\n'),
     assetTag: thing.assetTag,
     barcode: thing.barcode,

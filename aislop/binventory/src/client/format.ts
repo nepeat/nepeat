@@ -42,6 +42,10 @@ export const STATE_NAMES: Record<State, string> = {
   thrown_out: 'Thrown out',
 };
 
+/** For where nothing else says that this is about the serial number. */
+export const describeSerial = ({ serialNumber, serialUnknown }: Pick<Thing, 'serialNumber' | 'serialUnknown'>) =>
+  serialNumber || (serialUnknown ? 'Serial number unknown' : 'No serial number');
+
 const TYPE_NAMES = { location: 'Location', bin: 'Bin', asset: 'Asset', consumable: 'Consumable' } as const;
 
 export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier'>): string {
