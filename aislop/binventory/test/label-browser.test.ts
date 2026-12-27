@@ -145,6 +145,21 @@ it('unticks that the serial number is unknown when one is confirmed from a photo
   expect([await box.isChecked(), await field('Serial number').inputValue()]).toEqual([false, PPID]);
 });
 
+it('asks Claude about a photo that was chosen before the page knew that there is one', async () => {
+  await open('/');
+  const known = Promise.withResolvers<void>();
+  await page.route('**/api/labels', async (route) => {
+    if (route.request().method() === 'GET') await known.promise;
+    await route.continue();
+  });
+  await page.goto(`${address}/new?as=asset`);
+  await takePhoto();
+  await page.getByText('Reading the barcodes…').waitFor();
+  known.resolve();
+  await answer('Yes', 'Name Network card').waitFor();
+  expect(claude.requests).toHaveLength(1);
+});
+
 it('knows the type the next time without asking Claude, and says when the thing is already there', async () => {
   const product = { vendor: 'NVIDIA', name: 'Network card', model: 'NC-2', partNumbers: ['0ABCDE'] };
   const first = await running.add({ name: 'Network card', product, serialNumber: PPID });

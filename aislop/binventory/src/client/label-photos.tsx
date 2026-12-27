@@ -193,7 +193,7 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
       const isIncomplete = needs
         ? !needs.every((field) => known.findings.some((finding) => finding.field === field))
         : known.isIncomplete;
-      if (isIncomplete && service?.host) await askClaude(all, found, known);
+      if (isIncomplete && (service ?? (await api.photoService())).host) await askClaude(all, found, known);
     });
 
   const proposals = distinct([...(reading ? propose(reading, codes) : []), ...added, ...accepted]);
