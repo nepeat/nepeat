@@ -2,7 +2,7 @@ import { SCANNED, type Attribute, type AttributeEdit, type AttributeType, type A
 import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { formatDate } from './format.js';
-import { useAction, useLive } from './hooks.js';
+import { useAction, useLive, useRepeatedSave } from './hooks.js';
 import { Icon } from './icons.js';
 import { Choice, Facts, Field, Problem, type Fact } from './ui.js';
 import { useKeptDraft } from './unfinished.js';
@@ -126,6 +126,7 @@ export function hasAttributeDraft(values: ReadonlyMap<string, unknown>) {
 export function useAttributes(initialValues: AttributeValue[], oneOff: boolean) {
   const [{ fields, creating }, setDraft] = useKeptDraft<AttributeDraft>('attributes', { fields: initialValues, creating: null });
   const { busy, error, run } = useAction();
+  const add = useRepeatedSave('new attribute');
   const before = new Map(initialValues.map((field) => [field.id, field]));
   const current = new Map(fields.map((field) => [field.id, field]));
   const patch: AttributeEdit[] = [];
@@ -143,7 +144,7 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean) 
   const define = (creating: Definition | null) => setDraft({ fields, creating });
   const create = () => run(async () => {
     if (!creating?.name.trim()) return;
-    const { id, name, type } = await api.addAttribute(creating.name.trim(), creating.type);
+    const { id, name, type } = await add((key) => api.addAttribute(creating.name.trim(), creating.type, key));
     setDraft(({ fields }) => ({ fields: [...fields, { id, name, type, value: '' }], creating: null }));
   });
   const checked = current.get(SCANNED)?.value === 'true';

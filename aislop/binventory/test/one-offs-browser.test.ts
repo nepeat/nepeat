@@ -69,6 +69,18 @@ it('keeps the Add page open, suggests previous kinds, and finds them with a titl
   }
 });
 
+it('keeps a corrected spelling of the only thing of its kind', async () => {
+  const book = await app.running.add({ name: 'Atlas', oneOffKind: 'book' });
+  await page.goto(`/${book.code}/edit`);
+  await page.locator('datalist option[value=book]').waitFor({ state: 'attached' });
+  await kind().fill('Book');
+  await name().focus();
+  expect(await kind().inputValue()).toBe('Book');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.locator('p.kind', { hasText: 'Book' }).waitFor();
+  expect((await app.running.thing(book.code)).oneOffKind).toBe('Book');
+});
+
 it('edits an untyped asset both ways without asking for or losing its numbers', async () => {
   const asset = await app.running.add({ name: 'Assembly', serialNumber: 'DEMO-22', assetTag: 'LAB-2', identifiers: ['DEMO-ID'] });
   await page.goto(`/${asset.code}/edit`);

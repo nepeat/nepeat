@@ -122,6 +122,8 @@ interface PickerProps {
   /** Turns the camera off when this changes, such as to what was just saved. */
   closeCameraAfter?: unknown;
   check?: (thing: Thing) => Refusal | null;
+  /** Throws if what is moving is somewhere else by now, before this says that it is there already. */
+  recheck?: (place: Thing) => Promise<unknown>;
   chooseAnother?: string;
   prefer?: (thing: Thing) => boolean;
   onPick: (thing: Thing, how: 'code' | 'list') => unknown;
@@ -137,6 +139,7 @@ export function ThingPicker({
   paused = false,
   closeCameraAfter,
   check,
+  recheck,
   chooseAnother,
   prefer,
   onPick,
@@ -224,6 +227,7 @@ export function ThingPicker({
       if (problem?.alreadyThere) {
         if (!scanned && !isDone) return;
         clear();
+        await recheck?.(thing!);
         setAlreadyThere(problem.text);
         return;
       }

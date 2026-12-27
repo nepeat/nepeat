@@ -3,7 +3,7 @@ import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 
 import { knownKind, MAX_KIND, STARTER_KINDS } from '../../shared/kinds.js';
 import type { AttributeValue } from '../../shared/attributes.js';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
-import { confirmedMove, destinationProblem, holderProblem, moveQuestion } from '../../shared/move.js';
+import { confirmedMove, destinationProblem, holderProblem, movedSince, moveQuestion } from '../../shared/move.js';
 import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
 import type { Split } from '../../shared/slots.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
@@ -347,7 +347,7 @@ interface ShelfFieldsProps {
   onChange: (change: Partial<Draft>) => void;
 }
 
-function KindField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function KindField({ value, saved, onChange }: { value: string; saved: string | undefined; onChange: (value: string) => void }) {
   const list = useId();
   const { data: kinds = STARTER_KINDS } = useLoad(api.kinds, []);
   return (
@@ -361,7 +361,7 @@ function KindField({ value, onChange }: { value: string; onChange: (value: strin
         autocomplete="off"
         value={value}
         onInput={(event) => onChange(event.currentTarget.value)}
-        onBlur={() => onChange(knownKind(value, kinds) ?? value.trim())}
+        onBlur={() => onChange(knownKind(value, kinds.filter((kind) => kind !== saved)) ?? value.trim())}
       />
       <datalist id={list}>
         {kinds.map((kind) => <option key={kind} value={kind} />)}
@@ -475,7 +475,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       />
       {oneOff && (
         <div class="kind-and-scan">
-          <KindField value={draft.oneOffKind} onChange={(oneOffKind) => setDraft((before) => ({ ...before, oneOffKind }))} />
+          <KindField value={draft.oneOffKind} saved={saved?.oneOffKind} onChange={(oneOffKind) => setDraft((before) => ({ ...before, oneOffKind }))} />
           {extra.scanned}
         </div>
       )}
@@ -580,8 +580,8 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       <Problem text={error} reveal />
       <div class="buttons sticky">
         {children}
-        <button type="submit" class="primary wide" disabled={busy || (item && extra.defining)}>
-          {submit}
+        <button type="submit" class="primary wide" disabled={busy || label.isReading || (item && extra.defining)}>
+          {label.isReading ? 'Reading the photo…' : submit}
         </button>
       </div>
     </form>
@@ -841,7 +841,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
 }
 
 export function EditPage({ code }: { code: string }) {
-  const { data, error } = useLoad(() => api.detail(code), [code]);
+  const { data, error, reload } = useLoad(() => api.detail(code), [code]);
   const [choosing, setChoosing] = useState(false);
   const [asked, setAsked] = useState<Thing | null>();
   const { busy, error: actionError, run } = useAction();
@@ -855,6 +855,12 @@ export function EditPage({ code }: { code: string }) {
       await api.move(thing.id, confirmedMove(thing, to));
       navigate(`/${thing.code}`);
     });
+  const recheck = async (place: Thing) => {
+    const { thing: source } = await api.detail(thing.id);
+    if (destinationProblem(source, place)?.alreadyThere) return;
+    await reload();
+    throw new Error(movedSince(source));
+  };
   const choose = (to: Thing | null) => moveQuestion(thing, to) ? setAsked(to) : moveTo(to);
   const remove = async () => {
     const note = isShelf(thing) ? 'Its levels are deleted too.' : thing.split ? 'Its slots are deleted too.' : 'Its photos and receipts are deleted too.';
@@ -923,6 +929,7 @@ export function EditPage({ code }: { code: string }) {
                 places
                 label="Code or name of the place"
                 check={(place) => destinationProblem(thing, place)}
+                recheck={recheck}
                 onPick={choose}
               />
               {asked !== undefined && (

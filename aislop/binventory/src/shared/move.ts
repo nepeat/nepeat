@@ -35,6 +35,8 @@ export function partProblem(source: Thing): Problem | null {
   return { text: `${tagged(source)} is a part of ${tagged(shelf)}. Move the shelf instead.`, open: shelf.code };
 }
 
+export const movedSince = (source: Thing) => `${tagged(source)} has moved since then. Check where it is and try again.`;
+
 /** Where nothing asks that question, as while stowing or counting. */
 export function sourceProblem(source: Thing): Problem | null {
   const problem = partProblem(source);

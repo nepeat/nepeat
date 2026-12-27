@@ -141,6 +141,32 @@ it('uses a confirmed cover title as the one-off name, not a type', async () => {
   expect(await page.locator('.label-photos img').count()).toBe(0);
 });
 
+it.each(['one-off', 'edit'])('does not save without a photo that is still being read: %s', async (form) => {
+  const read = Promise.withResolvers<void>();
+  const radio = await running.add({ name: 'Radio' });
+  await open(form === 'edit' ? `/${radio.code}/edit` : '/new?as=one-off', 382);
+  await page.route('**/api/labels', async (route) => {
+    if (route.request().postDataBuffer()?.includes('photo.jpg')) await read.promise;
+    await route.continue();
+  });
+  const submit = form === 'edit' ? 'Save' : 'Add';
+  if (form === 'one-off') {
+    await field('Kind').fill('Manual');
+    await page.locator('.optional-details summary').click();
+  }
+  await takePhoto([]);
+  await page.getByText('Asking Claude…').waitFor();
+  await field('Name').fill('Nightjar 40');
+  await field('Name').press('Enter');
+  expect(await page.getByRole('button', { name: 'Reading the photo…' }).isDisabled()).toBe(true);
+  expect(await running.search('nightjar')).toEqual([]);
+  read.resolve();
+  await page.getByRole('button', { name: submit, exact: true }).click();
+  await expect.poll(() => running.search('nightjar')).toHaveLength(1);
+  const [saved] = await running.search('nightjar');
+  await expect.poll(async () => (await running.detail(saved!.code)).files).toHaveLength(1);
+});
+
 const HP_LABEL: typeof BOX = [['5CG0000ABC,1A2B3UC#ABA,HP EliteBook 640 G9', 0, 0, 'DataMatrix']];
 
 it('asks about all four values in an HP Data Matrix without sending the photo to Claude', async () => {
@@ -549,6 +575,31 @@ it('asks Claude for the serial number once a person says that it was something e
   const { content } = claude.requests[0]!.body.messages[0]!;
   expect(content.at(-1)).toMatchObject({ text: expect.stringContaining('Confirmed by a person:\n- assetTag: "8840217365"') });
   expect(JSON.stringify(content.at(-1))).not.toContain('serialNumber');
+});
+
+it('does not receive something without its photo while that is still being read', async () => {
+  const facts = { seller: null, orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null };
+  const money = { currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [] };
+  const line = { description: 'Example radio', quantity: 1, unitMinor: null, lineMinor: null, productId: null };
+  await running.send('POST', '/api/orders', { ...facts, ...money, lines: [line] });
+  const read = Promise.withResolvers<void>();
+  await open(`/orders/1/receive/1?in=${house.code}`);
+  await page.route('**/api/labels', async (route) => {
+    if (route.request().postDataBuffer()?.includes('photo.jpg')) await read.promise;
+    await route.continue();
+  });
+  await takePhoto([]);
+  await page.getByText('Asking Claude…').waitFor();
+  await page.getByLabel('Serial number', { exact: true }).fill('EXN7K2M40193');
+  const receive = page.getByRole('button', { name: 'Receive', exact: true });
+  await receive.click();
+  await page.getByText('The photo is still being read.').waitFor();
+  expect(await running.search('EXN7K2M40193')).toEqual([]);
+  read.resolve();
+  await page.getByText('Take a photo').or(page.getByText('Add another photo')).first().waitFor();
+  await receive.click();
+  await page.getByText('Everything on this line has arrived.').waitFor();
+  expect((await running.detail((await running.newest()).code)).files).toHaveLength(1);
 });
 
 it('says what a value is when an order arrives, also without leaving the keyboard', async () => {
