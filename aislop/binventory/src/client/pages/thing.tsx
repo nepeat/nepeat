@@ -15,6 +15,7 @@ import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { Icon, iconOf } from '../icons.js';
 import { shrinkPhoto } from '../photos.js';
 import { FileList } from '../pictures.js';
+import { PrintInsideDialog } from '../printing/inside.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
 import { Drawings, drawsShelvesOf, Reach } from '../rack.js';
 import { ScriptOffer } from '../script-offer.js';
@@ -34,7 +35,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const { data, error: loadError, reload } = useLive(() => api.detail(code), [code]);
   const { busy, error, run } = useAction();
   const pick = useRepeatedSave('pick');
-  const [isPrinting, setPrinting] = useState(false);
+  const [printing, setPrinting] = useState<'one' | 'inside'>();
   const [isAdding, setAdding] = useDraft('adding', false);
   const [added, setAdded] = useState<Thing[]>([]);
   const thing = data?.thing;
@@ -111,9 +112,14 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
             Mark in use
           </button>
         )}
-        <button type="button" onClick={() => setPrinting(true)}>
+        <button type="button" onClick={() => setPrinting('one')}>
           Print
         </button>
+        {data.hasPlaces && (
+          <button type="button" onClick={() => setPrinting('inside')}>
+            Print inside
+          </button>
+        )}
         <a class="button" href={`/${thing.code}/edit`}>
           Edit
         </a>
@@ -155,7 +161,8 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       <Section title="History">
         <History events={data.history} about={thing.id} />
       </Section>
-      {isPrinting && <PrintDialog thing={thing} levels={data.contents.filter(isTier)} onClose={() => setPrinting(false)} />}
+      {printing === 'one' && <PrintDialog thing={thing} onClose={() => setPrinting(undefined)} />}
+      {printing === 'inside' && <PrintInsideDialog thing={thing} onClose={() => setPrinting(undefined)} />}
       {isAdding && (
         <AddDialog into={thing} offer={(added[0] && offerOf(added[0])) ?? 'asset'} onAdded={setAdded} onClose={() => setAdding(false)} />
       )}

@@ -19,6 +19,7 @@ import {
 } from '../shared/inputs.js';
 import { CHANGES_PATH } from '../shared/changes.js';
 import { SOCKET_PATH } from '../shared/printing.js';
+import { nestsIn } from '../shared/tree.js';
 import { FILE_KINDS, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
 import { announceChanges, changeRoutes } from './change-routes.js';
@@ -262,6 +263,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       history: await listHistory(db, { thing: id, limit: 20 }),
       orders: await listOrdersOf(db, id),
       racks: await listRacks(db, thing, contents),
+      hasPlaces: nestsIn(await listPlaces(db), id).length > 0,
     });
   });
 

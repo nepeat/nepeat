@@ -7,7 +7,7 @@ import type { Queries } from '../src/server/storage.js';
 import type { ShelvesInput } from '../src/shared/inputs.js';
 import { chooseThing, destinationProblem, startMove } from '../src/shared/move.js';
 import { fullName, MAX_NAME, nameWithShelf, numberedNames, tagged } from '../src/shared/names.js';
-import { offeredTypes, movePlaces } from '../src/shared/tree.js';
+import { movePlaces, nestsIn, offeredTypes, type Nest } from '../src/shared/tree.js';
 import { isShelf, isTier, type HistoryEvent, type Overview, type Thing } from '../src/shared/types.js';
 import { createStorage, migrationsBefore, names, SERVER, startApp, type TestApp } from './helpers.js';
 
@@ -341,5 +341,33 @@ describe('a shelf', () => {
     expect([contents(basement.code), contents(shelf.code), contents(level(3).code)]).toEqual([1, 1, 1]);
     expect(moved.filter(isTier).map(({ tier }) => tier)).toEqual([4, 3, 2, 1]);
     expect(destinationProblem(tote, shelf)).toEqual({ text: `Choose a level of ${tagged(shelf)}.`, tiers: shelf.code });
+  });
+});
+
+describe('the places in a place', () => {
+  const drawn = (nests: Nest[]): unknown[] => nests.map(({ place, inside }) => (inside.length > 0 ? [place.name, drawn(inside)] : place.name));
+
+  it('are listed at any depth with the highest level first, and without what is not a place', async () => {
+    const running = await startApp();
+    const basement = await running.add({ type: 'location', name: 'Basement' });
+    const cellar = await running.add({ type: 'location', name: 'Cellar', parent: basement.id });
+    const response = await running.send('POST', '/api/shelves', { name: 'Rack', parent: basement.id, tiers: 2, count: 2 });
+    const [first, second] = ((await response.json()) as Thing[]).filter(isTier) as [Thing, Thing];
+    await running.add({ type: 'bin', name: 'Tote', parent: second.id });
+    const cart = await running.add({ name: 'Cart', parent: cellar.id, holdsThings: true });
+    const drawer = await running.add({ type: 'bin', name: 'Drawer', parent: cart.id });
+    const drill = await running.add({ name: 'Drill', parent: drawer.id });
+
+    const { places } = await running.get<Overview>('/api/overview');
+    expect(drawn(nestsIn(places, basement.id))).toEqual([
+      ['Cellar', ['Drawer']],
+      ['Rack 1', ['Level 2', ['Level 1', ['Tote']]]],
+      ['Rack 2', ['Level 2', 'Level 1']],
+    ]);
+    const having = [basement, cellar, second, first, cart, drawer, drill];
+    expect(await Promise.all(having.map(async ({ code }) => (await running.detail(code)).hasPlaces))).toEqual([
+      true, true, true, false, false, false, false,
+    ]);
+    await running.close();
   });
 });

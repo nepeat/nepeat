@@ -1,4 +1,4 @@
-import { isShelf, isTier, type PathNode, type Thing } from './types.js';
+import { isPlaceType, isShelf, isTier, type PathNode, type Thing } from './types.js';
 
 export interface TreeNode extends PathNode {
   parent: string | null;
@@ -28,6 +28,29 @@ export function compareThings(a: PathNode, b: PathNode): number {
   if (first !== second && !Number.isNaN(first - second)) return second - first;
   return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 }
+
+/** What has to be known about a place to choose its label. One that is not saved yet has no code. */
+export type Labelled = Pick<Thing, 'id' | 'name' | 'type' | 'tier' | 'portable' | 'elevation'> & { code?: string };
+
+/** A place with the places in it. */
+export interface Nest<Place = Labelled> {
+  place: Place;
+  inside: Nest<Place>[];
+}
+
+/** The places in a place, in the order of the list. What is in an asset counts as in the place around it. */
+export function nestsIn(places: readonly Thing[], id: string): Nest<Thing>[] {
+  const groups = new Map<string | undefined, Thing[]>();
+  for (const place of places.filter(({ type }) => isPlaceType(type))) {
+    const around = place.path.filter(({ type }) => isPlaceType(type)).at(-1)?.id;
+    groups.set(around, [...(groups.get(around) ?? []), place]);
+  }
+  const under = (id: string): Nest<Thing>[] => (groups.get(id) ?? []).map((place) => ({ place, inside: under(place.id) }));
+  return under(id);
+}
+
+/** A place and everything in it, from the top of the list down. */
+export const placesOf = <Place>({ place, inside }: Nest<Place>): Place[] => [place, ...inside.flatMap(placesOf)];
 
 /** The same list of places after some of them were moved. `moves` has the new parent of each. */
 export function movePlaces(places: Thing[], moves: ReadonlyMap<string, string | null>): Thing[] {

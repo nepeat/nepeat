@@ -6,7 +6,7 @@ import { fullName, tagged } from '../../shared/names.js';
 import { isTier, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { Dialog, useContent } from '../dialog.js';
-import { ago } from '../format.js';
+import { ago, countLabels } from '../format.js';
 import { messageOf, useAction, useLoad } from '../hooks.js';
 import { Name, Names, Notice, Problem, Section } from '../ui.js';
 import { canUsePrinter, useComputer } from './computer.js';
@@ -44,7 +44,7 @@ function usePrinting(isNeeded: () => boolean = () => true) {
   return { overview, error, load, setOverview };
 }
 
-const canPrintNow = (overview: PrintOverview | undefined) => overview?.computers.some(({ problem }) => problem === null);
+export const canPrintNow = (overview: PrintOverview | undefined) => overview?.computers.some(({ problem }) => problem === null);
 
 const WAITS = 'Labels you send wait until binventory is open on the computer with the label printer.';
 
@@ -83,7 +83,10 @@ const TONES: Partial<Record<PrintJob['state'], string>> = { failed: 'badge-bad',
 
 type Answer = (answer: AnswerInput['answer'], jobs: PrintJob[]) => void;
 
-const isStuck = ({ state, isOld }: PrintJob) => state === 'failed' || state === 'unclear' || isOld;
+const answerJobs = (answer: AnswerInput['answer'], jobs: PrintJob[]) =>
+  api.answerJobs({ answer, jobs: jobs.map(({ id, attempt }) => ({ id, attempt })) });
+
+export const isStuck = ({ state, isOld }: PrintJob) => state === 'failed' || state === 'unclear' || isOld;
 
 interface JobProps {
   job: PrintJob;
@@ -130,13 +133,10 @@ function Job({ job, busy, answer, isAlone = false }: JobProps) {
   );
 }
 
-function useAnswer(onChange: (next: PrintOverview) => void) {
+export function useAnswer(onChange: (next: PrintOverview) => void) {
   const { busy, error, run } = useAction();
   const answer: Answer = (answer, jobs) =>
-    void run(async () => {
-      const seen = jobs.map(({ id, attempt }) => ({ id, attempt }));
-      onChange(await api.answerJobs({ answer, jobs: seen }));
-    });
+    void run(async () => onChange(await answerJobs(answer, jobs)));
   return { busy, error, answer };
 }
 
@@ -170,10 +170,12 @@ export function Jobs({ overview, onChange }: { overview: PrintOverview; onChange
   );
 }
 
+/** A level belongs to the place of its shelf too, and what stands on it to the shelf. */
 const isAbout = ({ things }: NewLabel, code: string) =>
-  things.some(({ id, tier, path }) =>
-    [id, path.at(-1)?.id, isTier(path.at(-1) ?? { tier }) ? path.at(-2)?.id : undefined].some((each) => isSame(each, code)),
-  );
+  things.some((thing) => {
+    const [around, next] = [...thing.path].reverse();
+    return [thing, around, around && [thing, around].some(isTier) ? next : undefined].some((each) => isSame(each?.id, code));
+  });
 
 /** What a message is about: the label of one thing, or all that one save added. */
 const describeLabels = ({ things }: NewLabel) => (things.length === 1 ? `The label of ${fullName(things[0]!)}` : `The ${things.length} labels`);
@@ -234,39 +236,53 @@ function SentLabel({ label }: { label: NewLabel }) {
   return <Notice tone="warn">{what} {wait} until a computer with the label printer is ready.</Notice>;
 }
 
-/** Draws and sends labels, for the Print labels page and for the dialog of one thing. */
-function useLabelSender(things: Thing[], publicUrl: string | undefined) {
+/** Draws and sends labels one after the other, for the Print labels page and for the dialogs of a thing. */
+export function useLabelSender(things: Thing[], publicUrl: string | undefined) {
   const { overview, error: loadError, load, setOverview } = usePrinting();
   const { busy, error, run } = useAction();
   const [length, setLength] = useLabelLength();
   const [sent, setSent] = useState(0);
   const [jobs, setJobs] = useState<number[]>([]);
-  const requests = useRef(new Map<string, { request: string; sent: boolean }>());
+  /** Of the labels that are not all sent yet. The job is there once the server has it. */
+  const requests = useRef(new Map<string, { request: string; job?: number }>());
+  const isStopped = useRef(false);
+  const key = (thing: Thing) => `${thing.id}/${length}`;
 
   const send = () =>
     run(async () => {
-      const key = (thing: Thing) => `${thing.id}/${length}`;
+      isStopped.current = false;
       for (const [index, thing] of things.entries()) {
+        if (isStopped.current) break;
         setSent(index + 1);
-        const label = requests.current.get(key(thing)) ?? { request: crypto.randomUUID(), sent: false };
-        if (label.sent) continue;
+        const label = requests.current.get(key(thing)) ?? { request: crypto.randomUUID() };
+        if (label.job !== undefined) continue;
         requests.current.set(key(thing), label);
         const job = await sendLabel(thing, { publicUrl: publicUrl!, length, request: label.request });
-        label.sent = true;
+        label.job = job;
         setJobs((before) => [...before, job]);
+      }
+      if (isStopped.current) {
+        const batch = things.map((thing) => requests.current.get(key(thing))?.job);
+        const waiting = (await api.printing()).jobs.filter(({ id, state }) => state === 'waiting' && batch.includes(id));
+        if (waiting.length > 0) await answerJobs('cancel', waiting);
       }
       for (const thing of things) requests.current.delete(key(thing));
       await load();
     });
 
+  /** Sends no more, and cancels those that wait. */
+  const stop = () => void (isStopped.current = true);
+  /** After sending broke off in the middle, the labels that the server does not have. */
+  const unsent = things.filter((thing) => requests.current.get(key(thing))?.job === undefined);
+
   const design = <LabelDesign label={things[0] && labelOf(things[0])} publicUrl={publicUrl} length={length} onLength={setLength} />;
-  return { overview, setOverview, loadError, design, send, busy, sent, jobs, error };
+  return { overview, setOverview, loadError, design, length, send, stop, unsent, busy, sent, jobs, error };
 }
 
 /** Sends labels to the computer that has the label printer, and shows what happens to them. */
 export function LabelPrinter({ things, publicUrl }: { things: Thing[]; publicUrl: string | undefined }) {
   const { overview, setOverview, loadError, design, send, busy, sent, error } = useLabelSender(things, publicUrl);
-  const count = `${things.length} ${things.length === 1 ? 'label' : 'labels'}`;
+  const count = countLabels(things.length);
   return (
     <>
       <Section title="Label printer" action={canUsePrinter && <a href="/printer">Printer on this computer</a>}>
@@ -289,14 +305,10 @@ export function LabelPrinter({ things, publicUrl }: { things: Thing[]; publicUrl
 }
 
 /** Prints the label of one thing without leaving its page. */
-export const PrintDialog = ({ thing, levels, onClose }: { thing: Thing; levels: Thing[]; onClose: () => void }) => (
+export const PrintDialog = ({ thing, onClose }: { thing: Thing; onClose: () => void }) => (
   <Dialog
     title="Print the label"
-    action={
-      <a href={`/labels?codes=${[thing, ...levels].map(({ code }) => code).join(',')}`}>
-        {levels.length > 0 ? 'Print its levels too' : 'Print several'}
-      </a>
-    }
+    action={<a href={`/labels?codes=${thing.code}`}>Print several</a>}
     focusNothing
     onClose={onClose}
   >

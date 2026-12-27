@@ -74,7 +74,7 @@ async function find(label: string, code: string) {
 }
 
 describe('adding shelves', () => {
-  it.each(SIZES)('adds three with all of their levels and labels at once, on %s', async (_, size) => {
+  it.each(SIZES)('adds three with all of their levels at once, and a label for each level, on %s', async (_, size) => {
     await open(`/${basement.code}`, size);
     await button('New item').click();
     await page.getByRole('dialog').getByText('Shelf', { exact: true }).click();
@@ -85,22 +85,63 @@ describe('adding shelves', () => {
     await button('More shelves').click();
     await page.getByText('Metal rack 1, Metal rack 2, Metal rack 3').waitFor();
     await page.getByText('Wire shelf').click();
-    await page.getByRole('checkbox', { name: 'Print all 18 labels' }).check();
+    await page.getByRole('checkbox', { name: 'Print 15 labels, one for each level' }).check();
     await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
 
     await page.getByText('are in here now.').waitFor();
-    await page.getByText('The 18 labels wait until a computer').waitFor();
+    await page.getByText('The 15 labels wait until a computer').waitFor();
     const shelves = (await app.running.detail(basement.code)).contents.filter(isShelf);
     expect(shelves.map(({ name, look, portable }) => [name, look, portable])).toEqual(
       [1, 2, 3].map((number) => [`Metal rack ${number}`, 'wire', false]),
     );
     expect((await places()).filter(isTier)).toHaveLength(15);
     const { jobs } = await app.running.get<PrintOverview>('/api/print');
-    expect(jobs).toHaveLength(18);
-    expect(names(jobs.map(({ thing }) => thing)).slice(-6)).toEqual([
-      ...[1, 2, 3, 4, 5].map((number) => `Metal rack 1, Level ${number}`),
-      'Metal rack 1',
+    expect(names(jobs.map(({ thing }) => thing)).reverse()).toEqual(
+      [1, 2, 3].flatMap((rack) => [5, 4, 3, 2, 1].map((level) => `Metal rack ${rack}, Level ${level}`)),
+    );
+  });
+
+  it('can leave out the labels of single levels, and print those of the shelves', async () => {
+    await open(`/${basement.code}`);
+    await button('New item').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('Shelf', { exact: true }).click();
+    await nameField().fill('Metal rack');
+    await button('More shelves').click();
+    await button('More shelves').click();
+    await dialog.getByRole('checkbox', { name: 'Print 12 labels, one for each level' }).check();
+    await dialog.getByRole('img', { name: 'Label for loc-k7f3qx' }).waitFor();
+    await button('Choose which labels').click();
+    const level = (rack: number, number: number) =>
+      dialog.locator('.nests > ul > li').nth(rack - 1).getByRole('checkbox', { name: `Level ${number}` });
+    await level(1, 4).uncheck();
+    await dialog.getByRole('checkbox', { name: 'All levels of Metal rack 2' }).uncheck();
+    await dialog.getByRole('checkbox', { name: 'Metal rack 3', exact: false }).first().check();
+    await dialog.getByRole('checkbox', { name: 'Print 8 labels', exact: true }).waitFor();
+    await button('Less levels').click();
+    await dialog.getByRole('checkbox', { name: 'Print 7 labels', exact: true }).waitFor();
+    await button('Add').click();
+
+    await page.getByText('The 7 labels wait until a computer').waitFor();
+    const { jobs } = await app.running.get<PrintOverview>('/api/print');
+    expect(names(jobs.map(({ thing }) => thing)).reverse()).toEqual([
+      ...[3, 2, 1].map((number) => `Metal rack 1, Level ${number}`),
+      'Metal rack 3',
+      ...[3, 2, 1].map((number) => `Metal rack 3, Level ${number}`),
     ]);
+    expect((await places()).filter(isTier)).toHaveLength(9);
+  });
+
+  it('sends nothing when no label is ticked', async () => {
+    await open(`/new?in=${basement.code}&as=shelf`);
+    await nameField().fill('Metal rack');
+    await page.getByRole('checkbox', { name: 'Print 4 labels, one for each level' }).check();
+    await button('Choose which labels').click();
+    await button('None').click();
+    await page.getByRole('checkbox', { name: 'Print 0 labels' }).waitFor();
+    await button('Add').click();
+    await main().getByRole('heading', { name: 'Metal rack', exact: true }).waitFor();
+    expect((await app.running.get<PrintOverview>('/api/print')).jobs).toEqual([]);
   });
 
   it('shows where they are after the page for adding', async () => {

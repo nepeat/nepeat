@@ -5,7 +5,6 @@ import { confirmedMove, destinationProblem, holderProblem, moveQuestion } from '
 import { offeredTypes, OFFERS, type Offer } from '../../shared/tree.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../../shared/names.js';
-import type { LabelLength } from '../../shared/printing.js';
 import type { Level, Look, Product, Thing } from '../../shared/types.js';
 import { isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -22,7 +21,6 @@ import { addLine, linesOf, removeLine } from '../lines.js';
 import { MoveQuestion } from '../move-question.js';
 import { NameField } from '../name-field.js';
 import { useLabelOption } from '../printing/label-option.js';
-import { printNewLabels } from '../printing/new-label.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { RackSketch } from '../rack.js';
 import { navigate } from '../router.js';
@@ -184,12 +182,12 @@ interface FormProps {
   submit: string;
   /** Offers to print the label. */
   isNew?: boolean;
-  /** `print` is the length of the label to print, or null for none. */
+  /** `print` is there when the labels of what was added are wanted. */
   onSave: (
     patch: NamedPatch,
     photos: TakenPhoto[],
     label: ConfirmedLabel,
-    print: LabelLength | null,
+    print?: (added: readonly Thing[]) => void,
   ) => Promise<unknown>;
   /** More buttons next to the one that saves. */
   children?: ComponentChildren;
@@ -266,7 +264,7 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable, isHold
   const names = isRack ? numberedNames(name, draft.shelves, taken ?? []) : [name];
   const print = useLabelOption(
     { type, tier, name: names[0] || unnamed, assetTag: type === 'asset' ? draft.assetTag : '' },
-    isRack ? draft.shelves * (draft.tiers + 1) : 1,
+    isRack ? { names: names.map((each) => each || unnamed), tiers: draft.tiers, portable } : undefined,
   );
 
   const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings' | 'isNameTyped' | 'tiers' | 'shelves'>, attributes: Record<string, unknown> = {}) => (
@@ -293,7 +291,7 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable, isHold
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        void run(() => onSave(toPatch(draft, portable, saved), label.photos, label.confirmed, isNew ? print.length : null));
+        void run(() => onSave(toPatch(draft, portable, saved), label.photos, label.confirmed, isNew ? print.print : undefined));
       }}
     >
       {offers.length > 1 && (
@@ -499,7 +497,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
             const { name, description = '', portable = false, look = 'steel', tiers = 1 } = patch;
             const input = { name, description, portable, look, tiers, count: shelves, parent: into };
             const added = await api.createShelves(input, requestId);
-            if (print) void printNewLabels(added, print);
+            print?.(added);
             onAdded(added.filter(isShelf));
             return;
           }
@@ -507,7 +505,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
           if (checked.current !== numbers && !(await isMeantToBeAnother(patch))) return;
           checked.current = numbers;
           const created = await api.create({ ...patch, parent: into }, requestId);
-          if (print) void printNewLabels([created], print);
+          print?.([created]);
           rememberLabel(created.id, label);
           await keepPhotos(created.id, photos);
           onAdded([created]);
