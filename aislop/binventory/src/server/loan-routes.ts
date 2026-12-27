@@ -1,18 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { idInput, lot, quantityInput } from '../shared/inputs.js';
+import { idInput, loanTerms, lot, quantityInput } from '../shared/inputs.js';
 import { actorFor, changeOnce, readBody, type AppEnv } from './context.js';
 import { borrowers, lend, listLoans, returnLoan, undoLoan } from './loans.js';
 import type { Database } from './storage.js';
 import { getThing, thingParam } from './things.js';
 
-const line = z.string().trim().min(1).regex(/^[^\0\r\n]+$/);
-export const terms = z.strictObject({
-  borrower: line.max(100),
-  due: z.iso.date().optional(),
-  note: line.max(500).optional(),
-});
-const lending = terms.extend({
+const lending = loanTerms.extend({
   version: z.string().length(64),
   quantity: quantityInput.min(1).optional(),
   lot: lot.optional(),

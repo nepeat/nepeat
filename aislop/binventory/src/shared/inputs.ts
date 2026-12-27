@@ -18,6 +18,12 @@ const id = z.string().refine(isWholeId, OUTDATED);
 const cents = z.number().int().min(0).max(1_000_000_000);
 const quantity = z.number().int().min(0).max(1_000_000);
 const date = z.iso.date();
+const loanLine = z.string().trim().min(1).regex(/^[^\0\r\n]+$/);
+export const loanTerms = z.strictObject({
+  borrower: loanLine.max(100),
+  due: date.optional(),
+  note: loanLine.max(500).optional(),
+});
 const currency = z.string().trim().toUpperCase().refine(isCurrency, 'That currency is not known');
 export { currency as currencyInput, id as idInput, name as nameInput, quantity as quantityInput };
 
