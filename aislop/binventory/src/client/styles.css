@@ -674,6 +674,14 @@ ol.path {
   overflow: hidden;
 }
 
+.rows-search .path:has(> .path-part:last-child) {
+  font-family: var(--condensed);
+}
+
+.rows-search .path:has(> .path-part:last-child) > li:nth-last-child(3) {
+  flex-basis: 100%;
+}
+
 .rows-search .row {
   min-height: 2.75rem;
   padding-block: 0.55rem;

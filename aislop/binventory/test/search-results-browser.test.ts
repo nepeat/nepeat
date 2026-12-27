@@ -84,6 +84,29 @@ it('offers Take and Stow in Scan, where the row opens the thing', async () => {
   expect((await app.running.detail(cable.code)).history.map(({ type }) => type)).toEqual(['added']);
 });
 
+it('keeps the shelf or bin beside its level or slot on the last visible line of a phone result', async () => {
+  const house = await app.running.add({ type: 'location', name: 'House' });
+  const room = await app.running.add({ type: 'location', name: 'Basement', parent: house.id });
+  const rack = await app.running.send('POST', '/api/shelves', { parent: room.id, name: 'Steel rack 1', tiers: 4 });
+  const [, level] = await rack.json() as Thing[];
+  const bin = await app.running.add({ type: 'bin', name: 'Optics', parent: level!.id, split: { axis: 'across', cuts: [3] } });
+  const slot = (await app.running.detail(bin.code)).contents[0]!;
+  const radio = await app.running.add({ name: 'Radio', parent: level!.id });
+  const plug = await app.running.add({ name: 'Radio plug', parent: slot.id });
+  await page.setViewportSize(closed);
+  await page.goto('/?q=radio');
+  await row(plug).waitFor();
+  await page.evaluate('document.fonts.ready');
+  for (const thing of [radio, plug]) {
+    const visible = await row(thing).locator('.path').evaluate((path) => {
+      const top = path.getBoundingClientRect().top;
+      return [...path.querySelectorAll('li')].filter((node) => node.getBoundingClientRect().top >= top - 1)
+        .map((node) => node.querySelector('.words')!.textContent);
+    });
+    expect(visible).toEqual(thing.path.slice(-2).map((node) => node.name));
+  }
+});
+
 it('saves taps together when the query changes and keeps the same retry after a lost answer', async () => {
   await page.goto('/?q=network');
   await page.route('**/pick', async (route) => {
