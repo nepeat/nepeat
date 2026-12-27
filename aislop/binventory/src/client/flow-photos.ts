@@ -11,6 +11,8 @@ export interface FlowUnit {
   identifiers: string[];
   partNumbers: string[];
   review: boolean;
+  /** What to check, if it is not which numbers belong together. */
+  question?: string;
 }
 
 function position({ outline }: Sighting) {
@@ -76,11 +78,15 @@ export async function groupFlowUnits(sightings: readonly Sighting[]): Promise<Fl
     const own = parts.filter((part) => part.source === serial.source);
     const nearby = parts.filter((part) => part.source !== serial.source && onLabel(serial, part, 'partNumber') &&
       !serials.some((other) => other !== serial && (part.source === other.source || onLabel(other, part, 'partNumber'))));
+    // Without a marked part number on the same label, an S can be the first letter of the number itself.
+    const whole = codes[serial.source]!.text;
+    const isDoubtful = whole === `S${serial.value}` && !nearby.length;
     units.push({
-      serialNumber: serial.value,
+      serialNumber: isDoubtful ? whole : serial.value,
       identifiers: match ? [only.value] : [],
       partNumbers: [...new Set([...own, ...nearby].map(({ value }) => value))],
-      review: serial.repeated || (isPpid && !match),
+      review: isDoubtful || serial.repeated || (isPpid && !match),
+      ...(isDoubtful && { question: 'Check the serial number. The S in front may only be a mark on the label.' }),
     });
   }
   for (const identifier of identifiers) {

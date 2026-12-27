@@ -147,6 +147,25 @@ it('uses exact part numbers, asks about unknown lines, and persists corrections 
   expect(await app.running.scan('TAG-1')).toMatchObject([{ serialNumber: 'CORRECT-1' }]);
 });
 
+it('asks about a box whose part number is not the one of the line', async () => {
+  await start();
+  await type('XX0ZZZZZ7403141P0C2D');
+  await page.getByText('The label says 0ZZZZZ, but this line is for 0ABCDE. Check the line.').waitFor();
+  expect((await saved()).lines[0]!.received).toBe(0);
+  await button('Confirm and receive').click();
+  await count('1 of 4 in · 3 left');
+});
+
+it('does not take the name of a bin for a serial number', async () => {
+  await start();
+  await type('green tote');
+  await page.getByText('green tote is the name of a place.').waitFor();
+  await page.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Green tote/ }).click();
+  await type('NEXT-1');
+  await count('1 of 4 in · 3 left');
+  expect((await app.running.scan('NEXT-1'))[0]?.parent).toBe(other.id);
+});
+
 it('creates a bin in place, receives consumables by quantity and checks the remainder before saving', async () => {
   await start(15);
   await button('Change bin').click();
@@ -235,6 +254,54 @@ it('keeps the chosen bin and only counts the unit once on two devices', async ()
     expect(await app.running.scan('SAME-1001')).toHaveLength(1);
   } finally {
     await second.close();
+  }
+});
+
+async function watch(pictures: { texts: string[]; seconds: number }[]) {
+  const feed = join(app.running.directory, 'flow-labels.y4m');
+  const scenes = pictures.map(async ({ texts, seconds }) => ({
+    seconds,
+    picture: await render({
+      width: 1280, height: 720, seed: 11, conditions: CLEAR,
+      placed: texts.map((text, index) => ({
+        label: { text, format: 'Code128' },
+        pose: { x: 0, y: index * -230, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 3.6 },
+      })),
+    }),
+  }));
+  writeFeed(feed, await Promise.all(scenes));
+  const camera = await launchChromium([
+    '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${feed}`,
+  ]);
+  const device = await camera.newPage({ baseURL: app.address, viewport: { width: 382, height: 580 } });
+  await device.goto(`/orders/${order.id}/receive`);
+  await device.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Blue tote/ }).click();
+  await device.getByRole('button', { name: 'Open camera' }).click();
+  return device;
+}
+
+it('uses a part number from the camera for the next box only', async () => {
+  await start(4, true);
+  const device = await watch([{ texts: ['cables'], seconds: 1 }, { texts: ['NV1234X45678', 'XX0ZZZZZ7403141P0C2D'], seconds: 1 }, { texts: [], seconds: 9 }]);
+  try {
+    await expect.poll(async () => (await saved()).lines.map((line) => line.received)).toEqual([0, 1]);
+    await device.getByRole('button', { name: 'Close the camera' }).click();
+    await device.getByLabel('Serial number or bin code', { exact: true }).fill('PLAIN-7');
+    await device.getByRole('button', { name: 'Receive', exact: true }).click();
+    await device.getByText('Which line does this belong to?').waitFor();
+    expect((await saved()).lines.map((line) => line.received)).toEqual([0, 1]);
+  } finally {
+    await device.context().browser()!.close();
+  }
+});
+
+it('leaves the mark in front of a serial number out when the camera sees a marked part number beside it', async () => {
+  await start();
+  const device = await watch([{ texts: ['SAB1234CD', '1PWS-24T'], seconds: 1 }]);
+  try {
+    await expect.poll(async () => (await saved()).lines[0]!.arrivals.map((arrival) => arrival.serialNumber)).toEqual(['AB1234CD']);
+  } finally {
+    await device.context().browser()!.close();
   }
 });
 
