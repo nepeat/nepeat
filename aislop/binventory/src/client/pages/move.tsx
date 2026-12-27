@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { messageOf, useAction } from '../hooks.js';
 import { MoveQuestion } from '../move-question.js';
-import { isPlace, NameLink, Names, Notice, Path, ThingRow, useTitle } from '../ui.js';
+import { isPlace, Name, NameLink, Names, Notice, Path, ThingRow, useTitle } from '../ui.js';
 import { reveal } from '../wide/kept-place.js';
 
 export function MovePage({ from }: { from: string | null }) {
@@ -22,6 +22,7 @@ function Move({ from }: { from: string | null }) {
   const result = useRef<HTMLDivElement>(null);
   const { busy, run } = useAction();
   const problem = flow.step === 'ready' ? null : flow.problem;
+  const bin = problem?.moveBin;
 
   const reset = () => {
     revision.current++;
@@ -44,6 +45,14 @@ function Move({ from }: { from: string | null }) {
     if (next.step === 'destination' && flow.step === 'source') setMoved(undefined);
     setFlow(next);
   };
+  const chooseBin = () => run(async () => {
+    if (!bin) return;
+    try {
+      await choose((await api.detail(bin.id)).thing);
+    } catch (failure) {
+      setFlow(reportProblem(startMove, { text: messageOf(failure) }));
+    }
+  });
 
   const recheck = async (place: Thing) => {
     if (flow.step !== 'destination') return;
@@ -101,8 +110,16 @@ function Move({ from }: { from: string | null }) {
         </div>
       )}
       {problem && (
-        <Notice tone="bad">
+        <Notice tone={bin ? 'warn' : 'bad'}>
           <Names text={problem.text} />
+          {bin && (
+            <div class="buttons">
+              <button type="button" class="primary" disabled={busy} onClick={chooseBin}>
+                Move <Name of={bin} />
+              </button>
+              <button type="button" disabled={busy} onClick={reset}>Cancel</button>
+            </div>
+          )}
         </Notice>
       )}
       {flow.step === 'ready' && (
@@ -114,17 +131,19 @@ function Move({ from }: { from: string | null }) {
           }
         />
       )}
-      <ThingPicker
-        key={picker}
-        camera
-        paused={flow.step === 'ready'}
-        closeCameraAfter={moved}
-        chooseAnother="Choose another place"
-        label={flow.step === 'source' ? 'Code or name to move' : 'Code or name of the new place'}
-        check={(thing) => (flow.step === 'source' ? null : destinationProblem(flow.source, thing))}
-        recheck={recheck}
-        onPick={(thing) => run(() => choose(thing))}
-      />
+      <div hidden={Boolean(bin)}>
+        <ThingPicker
+          key={picker}
+          camera
+          paused={Boolean(bin) || flow.step === 'ready'}
+          closeCameraAfter={moved}
+          chooseAnother="Choose another place"
+          label={flow.step === 'source' ? 'Code or name to move' : 'Code or name of the new place'}
+          check={(thing) => (flow.step === 'source' ? null : destinationProblem(flow.source, thing))}
+          recheck={recheck}
+          onPick={(thing) => run(() => choose(thing))}
+        />
+      </div>
       {flow.step === 'destination' && isPlace(flow.source) && flow.source.parent !== null && (
         <button type="button" class="wide" disabled={busy} onClick={() => run(() => choose(null))}>
           Let it stand on its own

@@ -90,7 +90,7 @@ async function prepareLabel(length: number, poleCode?: string) {
 export function LabelPicture({ label, publicUrl, length, scale = 1, pole = false }: PictureProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string>();
-  const { code, name, assetTag, consumable } = label;
+  const { code, name, assetTag, consumable, slotMap } = label;
   useEffect(() => {
     let isCurrent = true;
     setError(undefined);
@@ -107,7 +107,7 @@ export function LabelPicture({ label, publicUrl, length, scale = 1, pole = false
     return () => {
       isCurrent = false;
     };
-  }, [code, name, assetTag, consumable?.code, consumable?.name, publicUrl, length, pole]);
+  }, [code, name, assetTag, consumable?.code, consumable?.name, slotMap?.position, slotMap?.split, publicUrl, length, pole]);
   return (
     <>
       <canvas
