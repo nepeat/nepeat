@@ -30,7 +30,7 @@ async function hold(path: string, start: () => Promise<void>) {
 
 it.each(['a scan', 'Allow it'])('discards a pending destination when asked to move something else during %s', async (action) => {
   const drill = await app.running.add({ name: 'Drill', parent: app.shelf.id });
-  const saw = await app.running.add({ name: 'Saw', parent: app.shelf.id });
+  const pliers = await app.running.add({ name: 'Pliers', parent: app.shelf.id });
   const moves: string[] = [];
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().endsWith('/move')) moves.push(request.url());
@@ -39,34 +39,34 @@ it.each(['a scan', 'Allow it'])('discards a pending destination when asked to mo
   await scan(drill.code);
   const reset = page.getByRole('button', { name: 'Move something else' });
   await reset.waitFor();
-  if (action === 'Allow it') await scan(saw.code);
+  if (action === 'Allow it') await scan(pliers.code);
   const destination = action === 'Allow it'
-    ? await hold(`**/api/things/${saw.id}`, () => page.getByRole('button', { name: 'Allow it for Saw' }).click())
+    ? await hold(`**/api/things/${pliers.id}`, () => page.getByRole('button', { name: 'Allow it for Pliers' }).click())
     : await hold('**/api/search*', () => scan(app.bin.code));
   await reset.click();
   await destination.continue();
   await (await destination.request().response())!.finished();
-  await scan(saw.code);
-  await page.locator('.moving').getByText('Saw').waitFor();
+  await scan(pliers.code);
+  await page.locator('.moving').getByText('Pliers').waitFor();
   expect(moves).toEqual([]);
   expect((await app.running.thing(drill.code)).parent).toBe(app.shelf.id);
 });
 
 it('keeps manual ticks and unticks made during a count scan, even after reloading', async () => {
   const drill = await app.running.add({ name: 'Drill', parent: app.bin.id });
-  await app.running.add({ name: 'Saw', parent: app.bin.id });
-  const extra = await app.running.add({ name: 'Tape', parent: app.shelf.id });
+  await app.running.add({ name: 'Pliers', parent: app.bin.id });
+  const extra = await app.running.add({ name: 'Foil', parent: app.shelf.id });
   await count();
   await scan(extra.code);
-  await tick('Tape').waitFor();
+  await tick('Foil').waitFor();
   const lookup = await hold('**/api/search*', () => scan(drill.code));
-  await tick('Saw').check();
-  await tick('Tape').click();
-  await tick('Tape').waitFor({ state: 'detached' });
+  await tick('Pliers').check();
+  await tick('Foil').click();
+  await tick('Foil').waitFor({ state: 'detached' });
   await lookup.continue();
   await page.getByText(/^Ticked Drill/).waitFor();
-  expect(await tick('Saw').isChecked()).toBe(true);
-  expect(await tick('Tape').count()).toBe(0);
+  expect(await tick('Pliers').isChecked()).toBe(true);
+  expect(await tick('Foil').count()).toBe(0);
   await page.reload();
   await page.getByRole('button', { name: 'Compare (2 ticked)' }).click();
   await page.getByText('2 confirmed here.').waitFor();
@@ -84,20 +84,20 @@ it('counts an item only once if it was ticked by hand during its scan', async ()
 });
 
 it('keeps a manual tick and a scanned extra when Add as new finishes', async () => {
-  await app.running.add({ name: 'Saw', parent: app.bin.id });
-  const extra = await app.running.add({ name: 'Tape', parent: app.shelf.id });
+  await app.running.add({ name: 'Pliers', parent: app.bin.id });
+  const extra = await app.running.add({ name: 'Foil', parent: app.shelf.id });
   await count();
   await scan(extra.code);
-  await tick('Tape').waitFor();
+  await tick('Foil').waitFor();
   await page.getByRole('textbox', { name: 'Code or name of what is here' }).fill('Drill');
   const create = await hold('**/api/things', () => page.getByRole('button', { name: 'Add “Drill” as new' }).click());
-  await tick('Saw').check();
+  await tick('Pliers').check();
   await create.continue();
   await tick('Drill').waitFor();
-  expect(await tick('Saw').isChecked()).toBe(true);
+  expect(await tick('Pliers').isChecked()).toBe(true);
   await page.reload();
   await page.getByRole('button', { name: 'Compare (3 ticked)' }).click();
   await page.getByText('2 confirmed here.').waitFor();
   await page.getByRole('heading', { name: 'Will be moved here (1)' }).waitFor();
-  expect(await page.locator('.changes').innerText()).toContain('Tape');
+  expect(await page.locator('.changes').innerText()).toContain('Foil');
 });

@@ -89,9 +89,9 @@ describe('the wide layout', () => {
     const add = (input: ThingInput) => running.add({ parent: bin.id, ...input });
     const server = await add({ name: 'Server', holdsThings: true });
     await add({ name: 'Card', parent: server.id });
-    await add({ type: 'consumable', name: 'Tape', quantity: 4 });
+    await add({ type: 'consumable', name: 'Foil', quantity: 4 });
     await add({ type: 'bin', name: 'Pouch' });
-    const [sale, used, missing] = [await add({ name: 'Old lamp' }), await add({ name: 'Drill' }), await add({ name: 'Saw' })];
+    const [sale, used, missing] = [await add({ name: 'Old lamp' }), await add({ name: 'Drill' }), await add({ name: 'Chisel' })];
     await running.act(sale.code, 'liquidate', { state: 'for_sale' });
     await running.act(used.code, 'pick', { inUse: true });
     const seen = (await running.detail(bin.code)).contents.filter(({ id }) => id !== missing.id && id !== used.id);
@@ -103,11 +103,11 @@ describe('the wide layout', () => {
     await line('Server').waitFor();
     expect(await cells('Server')).toEqual(['1', 'Stored']);
     expect(await line('Server').locator('.row-inside').innerText()).toBe('1 inside');
-    expect(await cells('Tape')).toEqual(['4 left', 'Stored']);
+    expect(await cells('Foil')).toEqual(['4 left', 'Stored']);
     expect(await cells('Pouch')).toEqual(['', '']);
     expect(await cells('Old lamp')).toEqual(['1', 'To sell']);
     expect(await cells('Drill')).toEqual(['1', 'In use']);
-    expect(await cells('Saw')).toEqual(['1', 'Unverified']);
+    expect(await cells('Chisel')).toEqual(['1', 'Unverified']);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.rows:not(.rows-dense) .row').first().waitFor();
