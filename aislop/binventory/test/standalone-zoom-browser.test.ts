@@ -1,4 +1,4 @@
-import { webkit, type Browser, type BrowserContext, type Page } from 'playwright-core';
+import { chromium, webkit, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, expect, inject, it } from 'vitest';
 import { serveBrowserApp } from './browser-app.js';
 
@@ -9,7 +9,7 @@ let page: Page;
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 
 beforeAll(async () => {
-  browser = await webkit.launch();
+  browser = await (process.env['BINVENTORY_WEBKIT'] === '1' ? webkit : chromium).launch();
 });
 afterAll(async () => browser.close());
 afterEach(async () => {
