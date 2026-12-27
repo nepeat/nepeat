@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
 import { openChromium, serveBrowserApp } from './browser-app.js';
-import { names } from './helpers.js';
+import { names, shown } from './helpers.js';
 import { typeLikeScanner } from './scanner.js';
 
 const site = inject('site');
@@ -106,6 +106,36 @@ it.each([[382, 580], [669, 867], [951, 585], [1104, 800]])('splits a full bin an
   await button('Split bin').waitFor();
   expect(await app.running.thing(clips.id)).toMatchObject({ quantity: 12, parent: bin.id });
   expect(await slots().count()).toBe(0);
+});
+
+it('says which slots get another number before a divider is taken out, and names the bin where a slot cannot move', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Parts', split: { axis: 'deep', steps: 7, cuts: [1, 2, 3, 4] } });
+  const [, , third, fourth] = (await app.running.detail(bin.id)).contents;
+  const clips = await app.running.add({ type: 'consumable', name: 'Clips', parent: fourth!.id, quantity: 12 });
+  await page.goto(`/${bin.code}`);
+  await button('Change split').click();
+  await choose('2');
+  await dialog().getByText(`${shown(third!)} goes away.`).waitFor();
+  await dialog().getByText('The other slots keep their codes and contents.').waitFor();
+  await dialog().getByText('The numbers count from the front, so 4 is now 3.').waitFor();
+  await button('Save split').click();
+  await page.locator('.slot-contents').getByRole('link', { name: /^3/ }).waitFor();
+  expect(await app.running.thing(clips.id)).toMatchObject({ parent: fourth!.id, quantity: 12 });
+  expect((await app.running.thing(fourth!.id)).name).toBe('3');
+
+  await page.goto(`/count/${(await app.running.add({ type: 'location', name: 'Garage' })).code}`);
+  await page.getByLabel('Code or name of what is here').waitFor();
+  await typeLikeScanner(page, `${fourth!.code.toUpperCase()}\n`);
+  await page.getByRole('link', { name: 'Open the bin' }).waitFor();
+  await page.setViewportSize({ width: 1104, height: 800 });
+  await page.goto('/places');
+  const row = page.locator(`.branch[data-place="${fourth!.id}"] a`);
+  const { x, y } = (await row.boundingBox())!;
+  await page.mouse.move(x + 10, y + 10);
+  await page.mouse.down();
+  await page.mouse.move(x + 40, y + 40, { steps: 4 });
+  await page.locator('.moved').getByRole('link', { name: 'Move the bin' }).waitFor();
+  await page.mouse.up();
 });
 
 it('stows by the slot code and counts that slot from the bin page', async () => {

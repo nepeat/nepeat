@@ -272,6 +272,10 @@ code and contents. Anything in a slot that goes away becomes loose in the bin, i
 choosing **No split** and **Remove split**. A code stops finding that slot until the same
 position comes back in the same bin. Move or delete the whole bin, never a slot on its own.
 
+With more than three slots from front to back, those between **Front** and **Back** have a number that
+counts from the front. When a divider before such a slot comes or goes, only its number changes. The
+slot keeps its place, code and contents, so a label that is on it stays right.
+
 On **Move**, scan a slot as the thing to move and tap the named bin to move it
 as a whole. Nothing moves until you choose a destination. A slot scanned as
 the destination still means just that slot.
