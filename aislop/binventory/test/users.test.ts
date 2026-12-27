@@ -175,6 +175,16 @@ describe('adding a login', () => {
     expect(old.status).toBe(401);
   });
 
+  it('is refused from the page of somebody who used this browser before', async () => {
+    await running.db.run('UPDATE sessions SET signed_in_at = 0');
+    const { userId } = (await running.db.first<{ userId: number }>('SELECT user_id AS "userId" FROM logins WHERE id = ?', running.loginId))!;
+    const add = async (page: number) => (await running.request('/auth/add-login', {
+      method: 'POST', headers: { 'x-binventory-user': String(page) }, body: JSON.stringify({ provider: 'main' }),
+    })).status;
+    expect(await add(userId + 1)).toBe(401);
+    expect(await add(userId)).toBe(200);
+  });
+
   it('needs a session', async () => {
     const browser = await openBrowser(running);
     expect((await browser.call('POST', '/auth/add-login', { provider: 'main' })).status).toBe(401);

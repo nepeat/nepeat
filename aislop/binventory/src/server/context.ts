@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
+import { PAGE_HEADER } from '../shared/changes.js';
 import { OUTDATED } from '../shared/inputs.js';
 import type { ActiveSession } from './sessions.js';
 import type { Database, Queries } from './storage.js';
@@ -25,6 +26,12 @@ export function actorFor(c: Context<AppEnv>, db: Database): Actor {
   const requestId = c.req.header('idempotency-key');
   if (requestId !== undefined && !z.uuid().safeParse(requestId).success) throw fail(400, 'Invalid request ID');
   return { db, userId: c.get('session').userId, now: Date.now(), ...(requestId && { requestId }) };
+}
+
+/** A page from before another person signed in must not act for them. The first pages did not say whose they are. */
+export function requireSameAccount(c: Context, { userId }: ActiveSession) {
+  const account = c.req.header('x-binventory-user') ?? (c.req.header(PAGE_HEADER) ? '1' : undefined);
+  if (account !== undefined && account !== String(userId)) throw fail(401, 'The account has changed.');
 }
 
 export const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');

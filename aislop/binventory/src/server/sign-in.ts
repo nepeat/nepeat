@@ -4,7 +4,7 @@ import { deleteCookie, getCookie, getSignedCookie, setSignedCookie } from 'hono/
 import * as oidc from 'openid-client';
 import { z } from 'zod';
 import { codeIn } from '../shared/invite-code.js';
-import { fail, readBody } from './context.js';
+import { fail, readBody, requireSameAccount } from './context.js';
 import { inviteAttempts } from './invite-attempts.js';
 import type { SignInFailure } from './metrics.js';
 import { COOKIE, endSession, hash, isRecent, readSession, startSession } from './sessions.js';
@@ -261,6 +261,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
   app.post('/add-login', async (c) => {
     const session = await readSession(c, db, providers);
     if (!session) throw fail(401, 'You are not signed in');
+    requireSameAccount(c, session);
     const { provider: id } = await readBody(c, z.object({ provider: z.string() }));
     const provider = providers.find((candidate) => candidate.id === id);
     if (!provider) throw fail(400, 'Unknown sign-in service');

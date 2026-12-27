@@ -83,6 +83,10 @@ export function useLive<T>(load: () => Promise<T>, inputs: unknown[], after: rea
   return loaded;
 }
 
+let actions = 0;
+/** True while something is being saved or read, also on a page that was left in the meantime. */
+export const isBusy = () => actions > 0;
+
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -90,6 +94,7 @@ export function useAction() {
   const run = async (work: () => Promise<unknown>) => {
     if (running.current) return;
     running.current = true;
+    actions++;
     setBusy(true);
     setError(undefined);
     try {
@@ -98,6 +103,7 @@ export function useAction() {
       setError(messageOf(failure));
     } finally {
       running.current = false;
+      actions--;
       setBusy(false);
     }
   };

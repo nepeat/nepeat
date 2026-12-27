@@ -174,6 +174,27 @@ it('keeps the code of an invite on the page when another one is made', async () 
   expect((await codes.allTextContents())[1]).toBe(first);
 });
 
+it('keeps what is typed in a window when the same person signs in again in another one', async () => {
+  const bin = await running.add({ type: 'bin', name: 'Lilac tote' });
+  const first = await open();
+  await first.goto('/');
+  await login(first, EMAIL);
+  await first.goto(`/${bin.code}/edit`);
+  const description = first.getByLabel('Description', { exact: true });
+  await description.fill('Half a sentence');
+  const second = await first.context().newPage();
+  await second.goto('/auth/sign-in?to=/account');
+  await second.getByText(EMAIL, { exact: true }).click();
+  await second.waitForURL(/account$/);
+  const reconnected = first.waitForEvent('websocket');
+  await running.add({ type: 'bin', name: 'Olive tote' });
+  await reconnected;
+  expect(await description.inputValue()).toBe('Half a sentence');
+  await description.fill('A whole sentence');
+  await first.getByRole('button', { name: 'Save', exact: true }).click();
+  await first.getByText('A whole sentence').waitFor();
+});
+
 it('keeps an unfinished receipt and count on the first account across a switch in the same browser', async () => {
   const bin = await running.add({ type: 'bin', name: 'Lilac tote' });
   const response = await running.send('POST', '/api/orders', {

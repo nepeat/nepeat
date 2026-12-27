@@ -53,6 +53,8 @@ export const printNewLabels = (things: readonly Thing[], length: LabelLength) =>
 
 export const forgetNewLabel = (label: NewLabel) => replace(label, []);
 
+export const hasUnsentLabels = () => labels.some(({ job }) => job === undefined);
+
 export function useNewLabels(): readonly NewLabel[] {
   const [current, setCurrent] = useState(labels);
   useEffect(() => {
