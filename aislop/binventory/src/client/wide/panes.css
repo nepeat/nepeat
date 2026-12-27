@@ -235,6 +235,10 @@
     grid-auto-flow: column;
   }
 
+  .more-pages:has(> li:nth-child(13)) {
+    grid-template-rows: repeat(7, auto);
+  }
+
   .home {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
