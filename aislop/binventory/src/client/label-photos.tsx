@@ -62,6 +62,8 @@ export interface Proposal {
   readAs?: ConfirmField;
   /** What the form had there before a person confirmed this. */
   before?: string;
+  previousProduct?: Product | null;
+  unknownSerial?: string;
 }
 
 export interface TakenPhoto {
@@ -146,11 +148,12 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
 
 interface LabelPhotosOptions {
   login?: ReturnType<typeof useFactoryFields> | undefined;
+  product?: Product | null;
+  unknownSerial?: string | undefined;
   /** The fields that the form has at the moment. */
   fields: readonly ConfirmField[];
   /**
-   * What the form has in the one place for such a value. Empty when there is room for several, and null when there is
-   * no place for it at the moment.
+   * The current field, including all lines for a list. Null if there is no place for it at the moment.
    */
   contentOf: (field: ConfirmField) => string | null;
   /** Puts a confirmed value into the form, or takes it out again and gives back what was there before. */
@@ -268,6 +271,8 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
   const shown = proposals.filter((each) => fields.includes(each.field) && !isAnswered(each));
   /** What a "Yes" would take out of the form. */
   const inTheWayOf = ({ field, value }: Proposal) => {
+    if (HAS_MANY.includes(field)) return '';
+    if (field === 'product' && options.product) return productName(options.product) === value ? '' : productName(options.product);
     const current = contentOf(field);
     if (isFactoryField(field)) return (current && current !== value) || (current === undefined && login?.hasSaved) ? 'saved' : '';
     const content = current ?? '';
@@ -290,8 +295,17 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       const rival = kept.find((each) => next[each.key] === 'yes' && isRival(each, proposal));
       if (rival) delete next[rival.key];
       const content = contentOf(proposal.field);
-      const before = rival && rival.value === content ? rival.before : content;
-      const accepted = { ...proposal, ...(before != null && { before }) };
+      const replacing = rival && (proposal.field === 'product' ? rival.product?.id === options.product?.id : rival.value === content);
+      const before = replacing ? rival.before : content;
+      const accepted: Proposal = { ...proposal };
+      if (before != null) accepted.before = before;
+      else delete accepted.before;
+      if (proposal.field === 'product') accepted.previousProduct = (replacing ? rival.previousProduct : options.product) ?? null;
+      if (proposal.field === 'serialNumber') {
+        const unknown = replacing ? rival.unknownSerial : options.unknownSerial;
+        if (unknown !== undefined) accepted.unknownSerial = unknown;
+        else delete accepted.unknownSerial;
+      }
       kept = [...kept.filter((each) => each !== rival || each.readAs), accepted];
       onDecide(accepted, true);
     }

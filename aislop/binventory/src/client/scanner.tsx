@@ -16,7 +16,7 @@ interface ScanPanelProps {
   label: string;
   /** What the button next to the field says. */
   button?: string;
-  /** Turns the camera off for as long as something else is in front. */
+  /** Stops the camera and releases the hardware scanner while something else is in front. */
   paused?: boolean;
   /** Turns the camera off when this changes, such as to what was just saved. The next tap on the button starts it again. */
   closeCameraAfter?: unknown;
@@ -26,7 +26,7 @@ interface ScanPanelProps {
 
 /**
  * Takes codes from the camera, from a scanner that works as a keyboard, or from
- * typing. The scanner works whenever the panel is on the page. The camera and
+ * typing. The scanner works whenever the panel is active. The camera and
  * the barcode reader load only after a tap.
  */
 export function ScanPanel({ label, button, paused = false, closeCameraAfter, onCode }: ScanPanelProps) {
@@ -34,14 +34,13 @@ export function ScanPanel({ label, button, paused = false, closeCameraAfter, onC
   const [isCameraOn, setCameraOn] = useCameraSwitch(paused);
   const panel = useRef<HTMLDivElement>(null);
 
-  useLayoutEffect(
-    () =>
-      listenForScans((codes) => {
-        setCameraOn(false);
-        report(codes);
-      }),
-    [report],
-  );
+  useLayoutEffect(() => {
+    if (paused) return forget();
+    return listenForScans((codes) => {
+      setCameraOn(false);
+      report(codes);
+    });
+  }, [paused, report, forget]);
 
   useLayoutEffect(() => {
     if (!closeCameraAfter || !isCameraOn) return;
@@ -65,7 +64,7 @@ export function ScanPanel({ label, button, paused = false, closeCameraAfter, onC
           <Camera report={report} onClose={() => setCameraOn(false)} />
         )
       ) : (
-        <button type="button" class="camera-open" onClick={() => setCameraOn(true)}>
+        <button type="button" class="camera-open" disabled={paused} onClick={() => setCameraOn(true)}>
           <Icon name="scan" />
           Open camera
         </button>

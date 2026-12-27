@@ -134,11 +134,18 @@ export const serialToStore = ({ serialNumber, serialUnknown }: { serialNumber: s
 export const unitKey = (text: string) => (isUnknown(text) ? '' : plainNumber(cleanUnitNumber(text)));
 
 /** Everything that a scanned or typed number can be stored as. An express service code is only looked up, never changed. */
-export const unitKeys = (text: string): [key: string, serviceTag: string] => [unitKey(text), plainNumber(readExpressCode(text) ?? '')];
+export const unitKeys = (text: string): [key: string, alternate: string] => {
+  const key = unitKey(text);
+  if (!key) return ['', ''];
+  const raw = plainNumber(text);
+  return [key, raw !== key ? raw : plainNumber(readExpressCode(text) ?? '')];
+};
 
 export const isSameUnitNumber = (text: string, stored: string) => {
   const key = unitKey(stored);
-  return key !== '' && unitKeys(text).includes(key);
+  if (!key) return false;
+  const keys = unitKeys(text);
+  return keys.includes(key) || keys.includes(plainNumber(stored));
 };
 
 export const isUnitNumberOf = (text: string, thing: { serialNumber: string; identifiers: string[] }) =>

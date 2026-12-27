@@ -24,7 +24,16 @@ const PLAIN_SERIAL = "replace(replace(replace(lower(t.serial_number), '-', ''), 
 const hasNumber = (key: string) =>
   `(${key} <> '' AND (${PLAIN_SERIAL} = ${key} OR EXISTS (SELECT 1 FROM identifiers i WHERE i.thing_id = t.id AND i.plain = ${key})))`;
 /** Takes both of the `unitKeys` of what is looked for. */
-const isUnit = (key: string, serviceTag: string) => `(${hasNumber(key)} OR ${hasNumber(serviceTag)})`;
+const isUnit = (key: string, alternate: string) => `(${hasNumber(key)} OR ${hasNumber(alternate)})`;
+
+const BY_NUMBER = `(?1 IN (lower(t.asset_tag), lower(t.barcode)) OR ${isUnit('?2', '?3')})`;
+const numberValues = (text: string) => [text.toLowerCase(), ...unitKeys(text)];
+const SCAN_ORDER = `${GONE}, t.last_seen_at DESC, t.id LIMIT 20`;
+
+export async function scanNumber(db: Queries, raw: string): Promise<Thing[]> {
+  const text = raw.trim();
+  return text ? findThings(db, BY_NUMBER, numberValues(text), SCAN_ORDER) : [];
+}
 
 /**
  * What a barcode stands for. One without our address or a prefix is one of our IDs only if something here has that ID.
@@ -36,14 +45,10 @@ export async function scan(db: Queries, raw: string, host?: string): Promise<Thi
     const [where, value] = named(parsed.code);
     return findThings(db, where, [value]);
   }
-  if (!parsed.text) return [];
-  const [isNamed, name] = named(readId(parsed.text) ?? '', '?4');
-  return findThings(
-    db,
-    `(?1 IN (lower(t.asset_tag), lower(t.barcode)) OR ${isUnit('?2', '?3')} OR ${isNamed})`,
-    [parsed.text.toLowerCase(), ...unitKeys(parsed.text), name],
-    `${GONE}, t.last_seen_at DESC, t.id LIMIT 20`,
-  );
+  const id = readId(parsed.text);
+  if (!id) return scanNumber(db, parsed.text);
+  const [isNamed, name] = named(id, '?4');
+  return findThings(db, `(${BY_NUMBER} OR ${isNamed})`, [...numberValues(parsed.text), name], SCAN_ORDER);
 }
 
 const NUMBER = 'substr(t.old_code, 5)';

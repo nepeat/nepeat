@@ -191,11 +191,24 @@ describe('coming back to a page', () => {
     const line = `/api/orders/${order.id}/lines/${order.lines[0]!.id}/receive`;
     await open(`/orders/${order.id}/receive/${order.lines[0]!.id}?in=${bin.code}`);
     await page.getByLabel('Serial number', { exact: true }).fill('SN-2 half');
-    const received = await app.running.send('POST', line, { as: 'asset', name: 'Example card', parent: bin.id, serialNumber: 'SN-1', identifiers: [], product: null });
+    await page.getByLabel(/^Part numbers/).fill('Old draft');
+    const product = { vendor: 'Example', name: 'Network card', partNumbers: ['NC-2'] };
+    const received = await app.running.send('POST', line, { as: 'asset', name: 'Example card', parent: bin.id, serialNumber: 'SN-1', identifiers: [], product });
     expect(received.ok).toBe(true);
+    const first = await app.running.newest();
     await comeBack();
     await page.getByText('Number 2 of 3').waitFor();
     expect(await page.getByLabel('Serial number', { exact: true }).inputValue()).toBe('SN-2 half');
+    expect(await page.getByLabel(/^Part numbers/).count()).toBe(0);
+    const saving = page.waitForRequest(`**${line}`);
+    await page.getByRole('button', { name: 'Receive', exact: true }).click();
+    expect((await saving).postDataJSON()).toMatchObject({ product: { id: first.product!.id } });
+    await page.getByText('Number 3 of 3').waitFor();
+    expect(await app.running.newest()).toMatchObject({
+      serialNumber: 'SN-2 half',
+      name: 'Example Network card',
+      product: { ...product, id: first.product!.id },
+    });
   });
 
   it('keeps the older history that is open, and the line at the top', async () => {
