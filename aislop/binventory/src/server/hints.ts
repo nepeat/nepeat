@@ -39,7 +39,7 @@ async function hints(db: Database, where: string, values: string[]) {
        JOIN things item ON item.id = e.thing_id
        WHERE e.at > COALESCE(h.photo_at, h.at) AND e.thing_id <> h.thing_id
          AND item.slot IS NULL AND (item.tier IS NULL OR item.tier = 0)
-         AND (e.type IN ('added','moved','found','stowed','picked','restocked','removed','discarded','restored')
+         AND (e.type IN ('added','moved','found','stowed','picked','restocked','removed','discarded','restored','lent','returned','loan_undone')
               OR (e.type = 'liquidated' AND ${db.kind === 'postgres' ? 'e.detail::json' : 'e.detail'} ->> 'state'
                   IN ('sold','given_away','thrown_out')))
      ) AS changed
