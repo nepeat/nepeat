@@ -13,6 +13,7 @@ import { CurrencySelect } from '../currency.js';
 import { DateHint } from '../date-hint.js';
 import { ask } from '../dialog.js';
 import { FactoryLoginPanel } from '../factory-login.js';
+import { PlaceHint } from '../hints.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { ThingIcon } from '../icons.js';
@@ -161,6 +162,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         </Notice>
       )}
       <AddedLabels on={thing.id} />
+      {isPlace(thing) && data.hint !== undefined && <PlaceHint thing={thing} hint={data.hint} />}
 
       {canAdjust && thing.lots && <LotStock thing={thing} busy={busy} />}
 
@@ -174,7 +176,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           {contents.length > 0 ? (
             <ThingList things={contents} showPath={false} canTake open={(inside) => `/${inside.code}?in=${thing.code}`} />
           ) : (
-            <p class="empty">Nothing in here yet.</p>
+            <p class="empty">{data.hint ? 'No items recorded here.' : 'Nothing in here yet.'}</p>
           )}
         </Section>
       )}

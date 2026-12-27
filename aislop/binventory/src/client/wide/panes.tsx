@@ -15,6 +15,7 @@ import { SelectItems } from '../item-actions.js';
 import { useLive } from '../hooks.js';
 import { ActivityFilter, activityAddress, useHistory } from '../pages/history.js';
 import { HomeReminders, LIST_ORDER, searchCount } from '../pages/home.js';
+import { HintResults, useHintSearch } from '../hints.js';
 import { LIST_TITLES } from '../pages/list.js';
 import { usePlaceFilter } from '../pages/places.js';
 import { navigate } from '../router.js';
@@ -80,6 +81,7 @@ const LOOKS_LIKE_A_CODE = /^\S*\d\S*$/;
 export function SearchPane({ query, opened }: { query: string; opened: string | null }) {
   const { data, error } = useLive(() => api.search(query), [query]);
   const { heading, rows: results } = useRowOrder('search', data);
+  const { hits, hintError } = useHintSearch(query);
   const note = <span role="status">{results && searchCount(results)}</span>;
   return (
     <Pane title={`“${query}”`} name={`Search for ${query}`} address={searchAddress(query)} note={note} opened={opened} shows={results} items={results}>
@@ -92,7 +94,9 @@ export function SearchPane({ query, opened }: { query: string; opened: string | 
           dense={{ heading, open: ({ code }) => `/${code}?q=${encodeURIComponent(query)}`, opened, lookInside: ({ code }) => placeAddress(code) }}
         />
       )}
-      {results?.length === 0 && (
+      <Problem text={hintError} />
+      {results && hits && <HintResults hits={hits} query={query} />}
+      {results?.length === 0 && hits?.length === 0 && (
         <div class="empty">
           <p>Nothing matches “{query}”.</p>
           <div class="buttons">
@@ -207,7 +211,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
           dense={{ ...dense, heading }}
         />
       )}
-      {data?.contents.length === 0 && <p class="empty">Nothing in here yet.</p>}
+      {data?.contents.length === 0 && <p class="empty">{data.hint ? 'No items recorded here.' : 'Nothing in here yet.'}</p>}
     </Pane>
   );
 }

@@ -5,6 +5,7 @@ import type { List, Overview, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useSearch } from '../finder.js';
 import { ago } from '../format.js';
+import { HintResults, useHintSearch } from '../hints.js';
 import { useLive } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { navigate } from '../router.js';
@@ -21,6 +22,7 @@ export const searchCount = (results: Thing[]) =>
 export function HomePage({ query }: { query: string }) {
   useTitle('Find');
   const { results, error } = useSearch(query);
+  const { hits, hintError } = useHintSearch(query);
   const setQuery = (text: string) =>
     navigate(text ? `/?q=${encodeURIComponent(text)}` : '/', { replace: true });
 
@@ -52,7 +54,9 @@ export function HomePage({ query }: { query: string }) {
           {results && results.length > 0 && (
             <ThingList things={results} query={query} canTake open={({ code }) => `/${code}?q=${encodeURIComponent(query.trim())}`} />
           )}
-          {results?.length === 0 && (
+          <Problem text={hintError} />
+          {results && hits && <HintResults hits={hits} query={query} />}
+          {results?.length === 0 && hits?.length === 0 && (
             <div class="empty">
               <p>Nothing matches “{query.trim()}”.</p>
               <a class="button" href="/new">

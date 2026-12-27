@@ -42,7 +42,8 @@ import { recordCount } from './counts.js';
 import { currentAddress } from './current-address.js';
 import { daemonRoutes } from './daemon.js';
 import { factoryLogin, loginRevision } from './factory-login.js';
-import { addFile, listFiles, readFile } from './files.js';
+import { addFile, listFiles, MAX_FILE_BYTES, readFile } from './files.js';
+import { getHint, saveHint, searchHints } from './hints.js';
 import { listHistory } from './history.js';
 import { householdRoutes, isAdmin } from './invites.js';
 import { readLabelFont } from './label-font.js';
@@ -223,6 +224,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.route('/api/labels', labelRoutes({ db, runner, claude: options.claude ?? null, metrics, host }));
   app.route('/api/receipt-reading', receiptRoutes({ db, claude: options.claude ?? null, metrics }));
 
+  app.post('/api/things/:thing/hint', limitAttachments, bodyLimit({ maxSize: MAX_FILE_BYTES + 64 * 1024 }), async (c) => {
+    await saveHint(actorFor(c, db), files, await thingParam(c, db), c);
+    return c.body(null, 204);
+  });
+
   const isUpload = (c: Context) => c.req.method === 'POST' && c.req.path.endsWith('/files');
   const limitJson = bodyLimit({ maxSize: MAX_JSON_BYTES });
   app.use('/api/*', (c, next) => (isUpload(c) ? limitAttachments(c, next) : limitJson(c, next)));
@@ -262,6 +268,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     c.json(await search(db, c.req.query('q') ?? '', { scanned: c.req.query('scanned') !== undefined, host })),
   );
   app.get('/api/scan', async (c) => c.json(await scan(db, c.req.query('code') ?? '', host)));
+  app.get('/api/hints', async (c) => c.json(await searchHints(db, c.req.query('q') ?? '')));
 
   const historySupport = (c: Context) => ({
     olderPage: Boolean(c.req.header(PAGE_HEADER) && !c.req.header(ATTRIBUTE_HISTORY_HEADER)),
@@ -339,6 +346,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.json<ThingDetail>({
       now,
       thing,
+      hint: isPlaceType(thing.type) ? await getHint(db, id) : null,
       attributes,
       ...(isBin(thing) && await splitDetails(db, thing, contents)),
       version: editVersion(thing, contents, attributes, login),
@@ -364,13 +372,13 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.post('/api/things/:thing/split', async (c) => {
-    await splitBin(actor(c), await thingParam(c, db), await readBody(c, splitInput));
+    await dropFiles(db, files, await splitBin(actor(c), await thingParam(c, db), await readBody(c, splitInput)));
     return c.body(null, 204);
   });
 
   app.patch('/api/things/:thing', async (c) => {
     const id = await thingParam(c, db);
-    await updateThing(actor(c), id, await readBody(c, thingPatch));
+    await dropFiles(db, files, await updateThing(actor(c), id, await readBody(c, thingPatch)));
     return c.json(await getThing(db, id));
   });
 

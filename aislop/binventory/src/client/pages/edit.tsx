@@ -10,7 +10,7 @@ import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree
 import type { Split } from '../../shared/slots.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
 import { isFactoryField } from '../../shared/labels.js';
-import { defaultName, isDefaultName, numberedNames, tagged } from '../../shared/names.js';
+import { defaultName, isDefaultName, MAX_NAME, numberedNames, tagged } from '../../shared/names.js';
 import type { BinColor, Level, Look, Product, Thing } from '../../shared/types.js';
 import { BIN_COLORS, isBin, isPart, isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
 import { Icon } from '../icons.js';
@@ -730,6 +730,7 @@ async function isMeantToBeAnother({ serialNumber, identifiers = [] }: ThingPatch
 
 interface AddProps {
   parent: Thing | null;
+  words?: string;
   /** The page behind the form is about this place, so there is nothing to choose. */
   isPlaceSettled?: boolean;
   offer: string | null;
@@ -740,7 +741,7 @@ interface AddProps {
   children?: ComponentChildren;
 }
 
-function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onAdded, onRepeat, children }: AddProps) {
+function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', words = '', onAdded, onRepeat, children }: AddProps) {
   const values = useContext(Kept);
   const [pending, setPending] = useKeptDraft<string | null>('addRequest', null);
   const [last, setLast] = useState<Thing>();
@@ -799,7 +800,10 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
         last={last}
         initial={last?.oneOffKind ? { ...EMPTY, offer: 'one-off', oneOffKind: last.oneOffKind }
           : last?.product ? { ...EMPTY, offer: 'asset', product: last.product }
-            : withOffer({ ...EMPTY, serialNumber }, wanted)}
+            : withOffer({
+              ...EMPTY, serialNumber, name: words.split('\n')[0]!.slice(0, MAX_NAME),
+              description: words.length > MAX_NAME || words.includes('\n') ? words : '',
+            }, wanted)}
         offers={offers}
         portable={portable}
         submit="Add"
@@ -894,14 +898,14 @@ export function NewPage({ parent, offer }: { parent: string | null; offer: strin
   );
 }
 
-interface AddDialogProps extends Pick<AddProps, 'offer' | 'onAdded'> {
+interface AddDialogProps extends Pick<AddProps, 'offer' | 'onAdded' | 'words'> {
   /** Where the new thing goes, or null to leave that to the person. */
   into: Thing | null;
   onClose: () => void;
 }
 
 /** Adds a thing without leaving the page. */
-export function AddDialog({ into, offer, onAdded, onClose }: AddDialogProps) {
+export function AddDialog({ into, offer, words = '', onAdded, onClose }: AddDialogProps) {
   const form = useRef<HTMLDivElement>(null);
   const [repeating, setRepeating] = useState(false);
   useEffect(() => {
@@ -913,6 +917,7 @@ export function AddDialog({ into, offer, onAdded, onClose }: AddDialogProps) {
         <div ref={form}>
           <AddForm
             parent={into}
+            words={words}
             isPlaceSettled={into !== null}
             offer={offer}
             onRepeat={(thing) => {

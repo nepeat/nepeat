@@ -23,6 +23,7 @@ import type { ZebraFleet, ZebraRequest, ZebraStatus } from '../shared/zebra.js';
 import type { Attribute, AttributeType } from '../shared/attributes.js';
 import type { LookupResult } from '../shared/lookup.js';
 import type { FlowInput, FlowResult } from '../shared/flow.js';
+import type { HintInput, HintMatch } from '../shared/hints.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
 import type { AnswerInput, LabelPair, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { PrinterInput, PrinterTarget } from '../shared/printers.js';
@@ -164,6 +165,13 @@ export const api = {
   discard: (input: Disposal, requestId: string) => send<number[]>('POST', '/api/disposals', input, requestId),
   restore: (events: number[], requestId: string) => send<void>('POST', '/api/disposals/undo', { events }, requestId),
   detail: (thing: string) => get<ThingDetail>(`/api/things/${thing}`),
+  hints: (query: string) => get<HintMatch[]>(`/api/hints?q=${encodeURIComponent(query)}`),
+  saveHint: (thing: string, input: HintInput, photo: Blob | undefined, requestId: string) => {
+    const form = new FormData();
+    form.append('input', JSON.stringify(input));
+    if (photo) form.append('photo', photo, 'photo.jpg');
+    return call<void>('POST', `/api/things/${thing}/hint`, form, undefined, requestId);
+  },
   attributes: () => get<Attribute[]>('/api/attributes'),
   addAttribute: (name: string, type: AttributeType, requestId: string) => send<Attribute>('POST', '/api/attributes', { name, type }, requestId),
   renameAttribute: (id: number, name: string) => send<Attribute>('PATCH', `/api/attributes/${id}`, { name }),

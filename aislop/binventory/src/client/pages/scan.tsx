@@ -1,4 +1,6 @@
 import { ThingPicker } from '../finder.js';
+import { scanForHints } from '../hint-pass.js';
+import { Icon } from '../icons.js';
 import { navigate } from '../router.js';
 import { useTitle } from '../ui.js';
 
@@ -19,6 +21,9 @@ export function ScanPage() {
             : [{ label: 'Add it as an item', run: () => navigate(`/new?serial=${encodeURIComponent(text)}`) }]
         }
       />
+      <button type="button" class="hint-scan" onClick={scanForHints}>
+        <Icon name="camera" /> Scan to leave a photo or note
+      </button>
     </main>
   );
 }

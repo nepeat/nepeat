@@ -1,4 +1,5 @@
 import type { AttributeEdit, AttributeValue } from './attributes.js';
+import type { Hint } from './hints.js';
 import type { Lot } from './lots.js';
 import type { ThingOrder } from './orders.js';
 import type { Split } from './slots.js';
@@ -232,6 +233,7 @@ export interface ThingDetail {
   deleteVersion: string;
   hasFactoryLogin: boolean;
   thing: Thing;
+  hint?: Hint | null;
   attributes: AttributeValue[];
   contents: Thing[];
   slotContents?: Thing[];
