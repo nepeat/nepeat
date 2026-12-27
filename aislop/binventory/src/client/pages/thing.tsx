@@ -87,7 +87,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         {describeType(thing)}
         {!loan && thing.parent && !isPart(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
-      {loan ? <LoanPanel key={loan.id} thing={thing} loan={loan} /> : <Sighting thing={thing} />}
+      {loan ? <LoanPanel key={loan.id} detail={data} loan={loan} /> : <Sighting thing={thing} />}
       {canAdjust && tally?.problem && tally.sent && (
         <Notice tone="warn">
           {tally.sent.by < 0 ? 'Take' : 'Stow'} {Math.abs(tally.sent.by)}: {tally.problem}{' '}
