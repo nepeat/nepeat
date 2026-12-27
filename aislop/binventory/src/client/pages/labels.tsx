@@ -127,6 +127,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
             onChange={setChanged}
             share={sender.share}
             bulk={sender.bulk}
+            canHide={listed.length > LONG}
             isFolded={!isBeside && listed.length > LONG}
             disabled={busy}
           />
