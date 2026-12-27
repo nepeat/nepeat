@@ -4,6 +4,7 @@ import { chooseThing, confirmedMove, destinationProblem, movedSince, moveQuestio
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
+import { labelNumbers } from '../format.js';
 import { messageOf, useAction } from '../hooks.js';
 import { MoveQuestion } from '../move-question.js';
 import { isPlace, Name, NameLink, Names, Notice, Path, ThingRow, useTitle } from '../ui.js';
@@ -102,7 +103,7 @@ function Move({ from }: { from: string | null }) {
       {flow.step !== 'source' && (
         <div class="moving">
           <ul class="rows">
-            <ThingRow thing={flow.source} />
+            <ThingRow thing={flow.source} numbers={labelNumbers(flow.source)} />
           </ul>
           <button type="button" class="link" disabled={busy} onClick={reset}>
             Move something else
