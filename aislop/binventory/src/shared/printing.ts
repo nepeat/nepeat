@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { idInput } from './inputs.js';
+import { LABEL_LENGTHS, pictureBytes, STICKER_CODE, type PrinterTarget, type PrintDaemon } from './printers.js';
 import type { Reference } from './types.js';
 
 /** Label lengths in mm that the label printer can be asked for. */
-export const LABEL_LENGTHS = [100, 75, 42] as const;
+export { LABEL_LENGTHS, DOTS_PER_MM, PICTURE_WIDTH, pictureBytes } from './printers.js';
 export type LabelLength = (typeof LABEL_LENGTHS)[number];
 /** This one has only a QR code and the code. */
 export const CODE_ONLY_LENGTH = 42 satisfies LabelLength;
@@ -13,11 +14,6 @@ export interface LabelPair {
   consumable: Reference;
 }
 
-/** A picture is one bit per dot, across the tape and then along it. A set bit stays white. */
-export const DOTS_PER_MM = 8;
-export const PICTURE_WIDTH = 400;
-export const pictureBytes = (length: number) => (PICTURE_WIDTH / 8) * length * DOTS_PER_MM;
-
 /** A job that waited longer than this prints only after someone confirms it. */
 export const FRESH_MILLISECONDS = 10 * 60 * 1000;
 
@@ -26,6 +22,8 @@ export type JobState = (typeof JOB_STATES)[number];
 
 export interface PrintJob {
   id: number;
+  printerId: number;
+  stickerId?: number;
   /** Goes up each time someone asks for the label again. */
   attempt: number;
   thing: Reference;
@@ -48,6 +46,10 @@ export interface PrintComputer {
 }
 
 export interface PrintOverview {
+  printers: PrinterTarget[];
+  daemons: PrintDaemon[];
+  lastPrinterId: number;
+  isAdmin: boolean;
   computers: PrintComputer[];
   jobs: PrintJob[];
   moreWaiting?: Pick<PrintJob, 'id' | 'attempt' | 'isOld'>[];
@@ -59,13 +61,14 @@ export const sendLabelInput = z
   .object({
     /** Chosen by the sender, so that sending the same request twice makes one job. */
     request: z.uuid(),
-    thing: idInput,
+    thing: z.union([idInput, z.string().regex(STICKER_CODE)]),
+    printerId: z.int().positive().optional(),
     consumable: idInput.optional(),
     pole: z.boolean().optional(),
-    length: z.literal(LABEL_LENGTHS),
+    length: z.literal([...LABEL_LENGTHS, 25]),
     picture: z.base64(),
   })
-  .refine(({ length, consumable, pole }) => (!consumable && !pole) || length !== CODE_ONLY_LENGTH, {
+  .refine(({ length, consumable, pole, thing }) => (!consumable && !pole) || (length >= 75 && !STICKER_CODE.test(thing)), {
     message: 'Extra codes need a 75 or 100 mm label',
     path: ['length'],
   })
@@ -73,7 +76,7 @@ export const sendLabelInput = z
     message: 'A pole label holds one thing',
     path: ['consumable'],
   })
-  .refine(({ length, picture }) => picture.length === base64Length(pictureBytes(length)), {
+  .refine(({ length, picture }) => length === 25 || picture.length === base64Length(pictureBytes(length)), {
     message: 'The picture does not have the size of the label',
     path: ['picture'],
   });
@@ -87,6 +90,9 @@ export const answerInput = z.discriminatedUnion('answer', [
   z.object({
     answer: z.enum(['print', 'cancel', 'printed']),
     jobs: z.array(decision).min(1).max(MAX_ANSWER_JOBS),
+    printerId: z.int().positive().optional(),
+    length: z.literal([...LABEL_LENGTHS, 25]).optional(),
+    picture: z.base64().optional(),
   }),
   z.object({ answer: z.literal('stop'), requests: z.array(z.uuid()).min(1).max(MAX_ANSWER_JOBS) }),
 ]);
