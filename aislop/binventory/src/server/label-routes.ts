@@ -16,7 +16,7 @@ import {
 import { REQUIRED_FIELDS, type LabelCode, type LabelField, type SourcedFinding } from '../shared/labels.js';
 import { findByNumbers } from '../shared/products.js';
 import type { CountedProduct, Thing } from '../shared/types.js';
-import { plainNumber, readPpid } from '../shared/units.js';
+import { cleanUnitNumber, plainNumber, readPpid, readUbiquiti } from '../shared/units.js';
 import { chooseCatalog, likeOthers } from './catalog.js';
 import { ClaudeError, type Claude, type ClaudeFailure, type ClaudeReading } from './claude.js';
 import { fail, type AppEnv } from './context.js';
@@ -86,11 +86,14 @@ function checkClaude({ findings }: ClaudeReading, codes: LabelCode[]): SourcedFi
   const sources = [{ id: 'claude', name: 'Claude' }];
   // Dell devices report the PPID as their serial number, whatever else a label calls "SN".
   const hasPpid = [...findings.map(({ value }) => value), ...codes.map(({ text }) => text)].some(readPpid);
+  const tags = codes.map(({ text }) => readUbiquiti(text)).filter((tag) => tag !== null);
+  const isTagged = (value: string) => tags.some((tag) => tag.serialNumber === plainNumber(cleanUnitNumber(value)).toUpperCase());
+  const isSetupCode = (value: string) => tags.some(({ setupCode }) => setupCode && plainNumber(setupCode) === plainNumber(value));
   const fieldOf = (field: LabelField, value: string): LabelField => {
-    if (readPpid(value)) return 'serialNumber';
+    if (readPpid(value) || isTagged(value)) return 'serialNumber';
     return field === 'serialNumber' && hasPpid ? 'identifier' : field;
   };
-  const usable = findings.filter(({ value }) => !isBoardCode(value));
+  const usable = findings.filter(({ value }) => !isBoardCode(value) && !isSetupCode(value));
   return usable.map(({ field: read, value, note }) => {
     const field = fieldOf(read, value);
     if (!isNumberField(field)) return { field, value, codes: [], sources, ...(note && { note }) };

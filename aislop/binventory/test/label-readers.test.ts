@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { runReaders } from '../src/server/label-readers.js';
 import { builtInRules, guessCode, isProductCode } from '../src/shared/label-rules.js';
 import type { LabelCode, LabelReader } from '../src/shared/labels.js';
+import { cleanUnitNumber } from '../src/shared/units.js';
 
 const code = (text: string, format = 'Code128'): LabelCode => ({ text, format, box: { x: 0, y: 0, width: 1, height: 1 } });
 const rules = async (...texts: string[]) => (await runReaders([builtInRules], texts.map((text) => code(text)))).findings;
@@ -28,6 +29,47 @@ it('gives the three forms of a PPID the same serial number', async () => {
     { value: 'XX0ABCDE1234541P0A1B', codes: [0, 1, 2], sources: [{ id: 'rules' }] },
   ]);
   expect(found.some(({ field }) => field === 'vendor')).toBe(false);
+});
+
+it('reads every tag of Ubiquiti: the MAC address is the serial number, and the setup code is nothing', async () => {
+  const tags = {
+    '02AB34CD56EF-aBcD12': '02AB34CD56EF',
+    '245A4C00AB01-ABCD12': '245A4C00AB01',
+    'HTTPS://QR.UI.COM/A1B2/1/02AB34CD56EFK2MDRX0M6': '02AB34CD56EF',
+    '2152G245A4C00AB01': '245A4C00AB01',
+    '2152G 245A4C00AB01': '245A4C00AB01',
+    '245A4C00AB01': '245A4C00AB01',
+    '24:5a:4c:00:ab:01': '245A4C00AB01',
+  };
+  for (const [text, serialNumber] of Object.entries(tags)) {
+    const found = await rules(text);
+    expect([text, found.map(({ field, value }) => [field, value])]).toEqual([
+      text,
+      [
+        ['serialNumber', serialNumber],
+        ['vendor', 'Ubiquiti'],
+      ],
+    ]);
+    expect(found.every(({ note, codes }) => note && codes[0] === 0)).toBe(true);
+  }
+});
+
+it('does not take other numbers for a tag of Ubiquiti', async () => {
+  const others = [
+    '20240115A001-000001',
+    '036000291452-123456',
+    '02AB34CD56EF-ABC123',
+    '02AB34CD56EF-aBcD1',
+    '02AB34CD56EF-aBcD123',
+    '02AB34CD56EG-aBcD12',
+    '02ab34cd56ef-abcd12',
+    '2152A000000012345',
+    '2152G02AB34CD56EF',
+    'https://example.com/A1B2/1/02AB34CD56EFK2MDRX0M6',
+    'https://qr.ui.com/A1B2/1/02AB34CD56EF',
+  ];
+  expect(await values(...others)).toEqual([]);
+  expect(others.map(cleanUnitNumber)).toEqual(others);
 });
 
 it('recognises a MAC address, and does not mistake a retail number for one', async () => {

@@ -473,6 +473,22 @@ address, with or without separators. A part number never stands for one asset. A
 Dell PPID is stored in the form that Dell devices report as their serial number:
 20 characters, without dashes and without the revision.
 
+A tag on a Ubiquiti device, such as one from UniFi, stands for its MAC address, which
+the device reports as its serial number. That is stored in capitals without
+separators, and scanning the tag finds the device by it. `readUbiquiti()` in
+`src/shared/units.ts` knows these forms:
+
+| Code | Text | Taken for Ubiquiti's when |
+| --- | --- | --- |
+| QR code | `02AB34CD56EF-aBcD12` | the MAC address is in one of their blocks, or the code after it has small letters |
+| QR code on newer devices | `https://qr.ui.com/A1B2/1/02AB34CD56EFK2MDRX0M6` | always |
+| Barcode on older devices, with the year and week | `2152G245A4C00AB01` | the MAC address is in one of their blocks |
+
+What follows the MAC address is only for setting the device up, so it is never offered
+as a number. In a photo, a MAC address alone is also the serial number when it is in
+one of Ubiquiti's blocks. The blocks are listed in `units.ts` and come from
+[IEEE](https://standards-oui.ieee.org/oui/oui.txt), so a new one has to be added there.
+
 Without a way to sign in to Claude, only the barcodes are read. The startup log
 says which way is used, or what is missing.
 

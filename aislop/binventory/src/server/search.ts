@@ -52,7 +52,8 @@ interface Circumstances {
 
 export async function search(db: Queries, query: string, { scanned, host }: Circumstances = {}): Promise<Thing[]> {
   const text = completeCode(query, host) ?? query;
-  const phrase = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const typed = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim();
+  const phrase = typed.toLowerCase();
   if (!phrase) return [];
   const words = phrase.split(' ').slice(0, 10);
   const part = parsePartialCode(phrase, { scanned });
@@ -86,7 +87,7 @@ export async function search(db: Queries, query: string, { scanned, host }: Circ
   return findThings(
     db,
     `(${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${hasWords})`,
-    [...words, phrase, part?.prefix ?? '', part?.digits ?? '', unitKey(phrase), part?.id ?? '', name],
+    [...words, phrase, part?.prefix ?? '', part?.digits ?? '', unitKey(typed), part?.id ?? '', name],
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id
      LIMIT ${SEARCH_LIMIT}`,
