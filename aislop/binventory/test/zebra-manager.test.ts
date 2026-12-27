@@ -86,6 +86,26 @@ it('passes only the encrypted override, follows a registered lease after restart
   expect(host.printer.writes).toEqual(['BINVIP.BMP', 'BINVIP.WML']);
 });
 
+it('looks for a printer that is away only when asked to, and then at every address it may have', async ({ onTestFinished }) => {
+  const host = await create(onTestFinished);
+  const device = { ...printer };
+  const manager = host.manager();
+  await manager.poll(host.api, [], host.open, new Set());
+  host.queue(apply, 'single use');
+  await manager.poll(host.api, [device], host.open, new Set());
+  host.queue(null);
+  host.printer.undock('192.0.2.98');
+  host.opened.length = 0;
+  const restarted = host.manager();
+  await restarted.poll(host.api, [device], host.open, new Set([device.id]));
+  expect(host.opened).toEqual([]);
+  await restarted.poll(host.api, [device], host.open, new Set());
+  expect(host.opened).toEqual([apply.address]);
+  expect(await restarted.follow(host.api, device, host.open)).toBe(true);
+  expect(host.opened).toEqual([apply.address, apply.address, '192.0.2.98']);
+  expect(device.address).toBe('192.0.2.98');
+});
+
 it('never opens a disallowed, unpinned or non-printer destination and never accepts raw commands', async ({ onTestFinished }) => {
   const host = await create(onTestFinished);
   const manager = host.manager();

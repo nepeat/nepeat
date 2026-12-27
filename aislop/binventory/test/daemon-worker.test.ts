@@ -131,6 +131,41 @@ it.for([203, 300] as const)('checks the Zebra at %i dpi, reports battery, and re
   expect(zebra.errors).toEqual([]);
 });
 
+it('prints beside a Zebra that is switched off, and on that one once it is back', async ({ onTestFinished }) => {
+  const station = await setup();
+  onTestFinished(station.close);
+  const [cart, sign] = [await station.printer('zebra'), await station.printer('signmaker')];
+  const zebra = await startZebra({ port: 0 });
+  onTestFinished(zebra.stop);
+  const printed: string[] = [];
+  let tries = 0;
+  let giveUp = () => {};
+  let isOn = false;
+  const poll = worker(station.api, (target) => {
+    if (target.id === sign.id) return signMaker(printed);
+    if (isOn) return localZebra(zebra.port);
+    return new Promise((_, reject) => {
+      giveUp = () => reject(new Error('No route'));
+      if (++tries === 1) giveUp();
+    });
+  });
+  await station.queue(cart);
+  await poll();
+  expect((await station.overview()).printers[1]?.problem).toContain('Cannot reach this Zebra');
+  await station.queue(sign);
+  await station.queue(sign);
+  expect([await poll(), await poll()]).toEqual([true, true]);
+  expect(printed).toHaveLength(2);
+  expect(tries).toBe(2);
+  isOn = true;
+  giveUp();
+  await expect.poll(async () => {
+    await poll();
+    return (await station.overview()).jobs.map(({ state }) => state);
+  }).toEqual(['printed', 'printed', 'printed']);
+  expect(zebra.labels).toHaveLength(1);
+});
+
 it('does not reissue a claim if its response disappeared before printing, even on restart', async ({ onTestFinished }) => {
   const station = await setup();
   onTestFinished(station.close);
