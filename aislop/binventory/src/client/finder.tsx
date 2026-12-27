@@ -4,8 +4,8 @@ import { tagged } from '../shared/names.js';
 import { namedInFull, SEARCH_LIMIT, settle } from '../shared/match.js';
 import { holderProblem, type Problem as Refusal } from '../shared/move.js';
 import { isTier, type Thing } from '../shared/types.js';
-import { isSameUnitNumber, isUnitNumberOf, plainNumber } from '../shared/units.js';
 import { api } from './api.js';
+import { numbersForSearch } from './format.js';
 import { useAction, useLive } from './hooks.js';
 import { Icon } from './icons.js';
 import { ScanPanel } from './scanner.js';
@@ -13,11 +13,12 @@ import { cleanCode } from './scanning/codes.js';
 import { CodeEntry, Names, Notice, PickerEntry, Problem, Section, ThingList, ThingRow } from './ui.js';
 
 const SHOWN = 8;
+export const SEARCH_AFTER = 100;
 
 export function useSearch(query: string) {
   const [settled, setSettled] = useState(query);
   useEffect(() => {
-    const timer = setTimeout(() => setSettled(query), 150);
+    const timer = setTimeout(() => setSettled(query), SEARCH_AFTER);
     return () => clearTimeout(timer);
   }, [query]);
   const wanted = settled.trim();
@@ -50,19 +51,6 @@ function describeMatches({ text, matches, available, shown, isUpToThem, isAsked 
   return named > 1
     ? `${named} things have the code “${text}”. Choose one.${closest}`
     : `${count} things match “${text}”. Choose one.${closest}`;
-}
-
-function describeIdentifier(thing: Thing, text: string): string | undefined {
-  const wanted = text.toLowerCase();
-  const identifiers = [
-    ['Serial', thing.serialNumber],
-    ...thing.identifiers.map((value) => ['Number', value] as const),
-    ['Asset tag', thing.assetTag],
-    ['Barcode', thing.barcode],
-    ['Old code', thing.oldCode ?? ''],
-  ] as const;
-  const same = isUnitNumberOf(text, thing) && identifiers.find(([, value]) => isSameUnitNumber(text, value));
-  return (same || identifiers.find(([, value]) => `${value} ${plainNumber(value)}`.toLowerCase().includes(wanted)))?.join(' ');
 }
 
 function isWithin(place: Thing, text: string): boolean {
@@ -129,6 +117,7 @@ export function HolderNotice({ holder, onAllowed, onLevel }: HolderProps) {
 
 interface PickerProps {
   label: string;
+  canTake?: boolean;
   camera?: boolean;
   places?: boolean;
   /** Turns the camera off for as long as something else is in front. */
@@ -144,6 +133,7 @@ interface PickerProps {
 
 export function ThingPicker({
   label,
+  canTake = false,
   camera = false,
   places = false,
   paused = false,
@@ -187,6 +177,7 @@ export function ThingPicker({
   const shown = showAll || shelf ? matches : matches.slice(0, SHOWN);
   const browsed = wanted ? [] : (known ?? []).filter((place) => place.type !== 'asset' && !isTier(place) && canChoose(place));
   const added = wanted && found ? (additions?.(wanted, matches.length > 0) ?? []) : [];
+  const numbers = wanted && shown.length && !shelf ? numbersForSearch(wanted) : undefined;
 
   const change = (next: string) => {
     setText(next);
@@ -283,14 +274,16 @@ export function ThingPicker({
             })}
         </p>
         {shown.length + browsed.length + added.length > 0 && (
-          <ul class="rows" aria-label={wanted ? 'Matches' : 'Places'}>
+          <ul class={wanted ? 'rows rows-search' : 'rows'} aria-label={wanted ? 'Matches' : 'Places'}>
             {[...shown, ...browsed].map((thing) => {
               const problem = problemOf(thing);
               return (
                 <ThingRow
                   key={thing.id}
                   thing={thing}
-                  note={problem?.tiers ? 'Choose a level next' : wanted ? describeIdentifier(thing, wanted) : undefined}
+                  numbers={numbers?.(thing)}
+                  canTake={canTake}
+                  note={problem?.tiers ? 'Choose a level next' : undefined}
                   problem={problem?.tiers ? null : problem}
                   onChoose={() => (problem?.tiers ? showLevels(thing) : choose(() => onPick(thing, 'list')))}
                   onAllow={allow}

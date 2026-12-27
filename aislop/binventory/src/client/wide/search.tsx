@@ -4,6 +4,7 @@ import { isBrowsing, searchAddress } from '../../shared/addresses.js';
 import { completeCode, isPartOfCode, parsePartialCode, readId } from '../../shared/codes.js';
 import { settle } from '../../shared/match.js';
 import { api } from '../api.js';
+import { SEARCH_AFTER } from '../finder.js';
 import { messageOf } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { currentVisit, navigate } from '../router.js';
@@ -11,8 +12,6 @@ import { cleanCode } from '../scanning/codes.js';
 import { useDelivery } from '../scanning/delivery.js';
 import { listenForScans } from '../scanning/keys.js';
 import { claimFocus } from './keys.js';
-
-const SEARCH_AFTER = 120;
 
 export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInputElement | null> }) {
   const query = url.searchParams.get('q') ?? '';

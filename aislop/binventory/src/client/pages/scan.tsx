@@ -9,6 +9,7 @@ export function ScanPage() {
       <h1>Scan</h1>
       <ThingPicker
         camera
+        canTake
         label="Code, name or serial"
         onPick={(thing) => navigate(`/${thing.code}`)}
         additions={(text, hasMatches) =>
