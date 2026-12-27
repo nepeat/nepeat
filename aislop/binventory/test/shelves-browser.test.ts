@@ -239,6 +239,25 @@ describe('stowing on a shelf', () => {
   });
 });
 
+it('lists the levels in their order, whatever they and other places are called', async () => {
+  const [, ...levels] = await addShelf(8);
+  for (const [index, { code, id }] of levels.entries()) {
+    await app.running.send('PATCH', `/api/things/${code}`, { name: 'MBXDRAZK'[index]! });
+    for (const name of ['C', 'L', 'S', 'Y']) await app.running.add({ type: 'bin', name, parent: id });
+  }
+  const downwards = levels.map(({ id }) => id).reverse();
+  await open('/places', DESKTOP);
+  await page.locator(`.branch[data-place="${levels[0]!.id}"]`).waitFor();
+  const listed = await page.locator('.branch[data-place]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-place')!));
+  expect(listed.filter((id) => downwards.includes(id))).toEqual(downwards);
+  await page.goto(`/labels?in=${basement.code}`);
+  const queued = page.locator('.labels').getByRole('img', { name: /^Label for/ });
+  await queued.nth(7).waitFor();
+  expect(await queued.evaluateAll((labels) => labels.map((label) => label.getAttribute('aria-label')!.replace('Label for ', '')))).toEqual(
+    levels.map(({ code }) => code).reverse(),
+  );
+});
+
 describe('moving', () => {
   it('goes to a level through the shelf, and never moves a level', async () => {
     const [shelf, first] = await addShelf();

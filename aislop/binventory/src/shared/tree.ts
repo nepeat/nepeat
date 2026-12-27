@@ -21,7 +21,7 @@ export function pathTo(places: ReadonlyMap<string, TreeNode>, parent: string | n
 
 const position = (elevation: string) => Number(/\d+/.exec(elevation)?.[0] ?? Number.NaN);
 
-/** What is higher up comes first, as it stands there. */
+/** What is higher up comes first, as it stands there. Only things in the same place have a clear order, because levels go by number and all else by name. */
 export function compareThings(a: PathNode, b: PathNode): number {
   if (isTier(a) && isTier(b) && a.tier !== b.tier) return b.tier! - a.tier!;
   const [first, second] = [position(a.elevation), position(b.elevation)];
@@ -45,7 +45,7 @@ export function nestsIn(places: readonly Thing[], id: string): Nest<Thing>[] {
     const around = place.path.filter(({ type }) => isPlaceType(type)).at(-1)?.id;
     groups.set(around, [...(groups.get(around) ?? []), place]);
   }
-  const under = (id: string): Nest<Thing>[] => (groups.get(id) ?? []).map((place) => ({ place, inside: under(place.id) }));
+  const under = (id: string): Nest<Thing>[] => (groups.get(id) ?? []).sort(compareThings).map((place) => ({ place, inside: under(place.id) }));
   return under(id);
 }
 

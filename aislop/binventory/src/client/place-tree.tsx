@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { placeAddress } from '../shared/addresses.js';
 import { destinationProblem, moveQuestion, tierProblem } from '../shared/move.js';
 import { fullName, tagged } from '../shared/names.js';
+import { compareThings } from '../shared/tree.js';
 import { isTier, type Thing } from '../shared/types.js';
 import { watchDrags, type Point, type Spot } from './drag.js';
 import { Icon, iconOf } from './icons.js';
@@ -156,6 +157,7 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
       const parent = place.path.at(-1)?.id ?? null;
       groups.set(parent, [...(groups.get(parent) ?? []), place]);
     }
+    for (const group of groups.values()) group.sort(compareThings);
     return groups;
   }, [places]);
 
