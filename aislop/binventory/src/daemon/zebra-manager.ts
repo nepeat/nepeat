@@ -67,9 +67,13 @@ export class ZebraManager {
         result = { problem: error instanceof ZebraError ? error.problem : 'offline' };
       }
       await api('zebra/result', { id: task.id, result });
+      if ('status' in result) {
+        const current = printers.find((p) => p.connection === 'network' && p.serialNumber === result.status.serial);
+        if (current) current.address = result.status.address;
+      }
       return;
     }
-    if (!config || printers.some((p) => 'pending' in p && p.pending)) return;
+    if (!config) return;
     for (const printer of printers) {
       const serial = printer.serialNumber;
       if (!serial || !ZEBRA_SERIAL.test(serial) || printer.kind !== 'zebra' || printer.connection !== 'network' ||
