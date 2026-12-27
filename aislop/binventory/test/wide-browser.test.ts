@@ -107,6 +107,36 @@ describe('the wide layout', () => {
     expect(await title()).toBe('Flour');
   });
 
+  it('tells units apart in a bin without stretching a row or covering Take and Stow', async () => {
+    const name = 'Lab server';
+    const one = await app.running.add({ name, parent: bin.id, serialNumber: 'LAB-01', assetTag: 'KIT-1' });
+    const two = await app.running.add({ name, parent: bin.id, serialNumber: '02'.repeat(50) });
+    await open(`/${bin.code}`);
+    await row(one).getByText('KIT-1').waitFor();
+    expect(await row(one).locator('.number-serial b').innerText()).toBe('LAB-01');
+    expect(await row(two).locator('.number-serial').getAttribute('title')).toBe(two.serialNumber);
+    for (const width of [1104, 1281, 1440]) {
+      await page.setViewportSize({ width, height: 780 });
+      const columns = await page.locator('.pane-list').evaluate((pane) => ({
+        overflow: pane.scrollWidth > pane.clientWidth,
+        heights: [...pane.querySelectorAll('.row')].map((node) => node.clientHeight),
+        serials: [...pane.querySelectorAll('.row .number-serial')].map((node) => node.getBoundingClientRect().left),
+        names: [...pane.querySelectorAll('.row-title')].map((node) => node.clientWidth),
+      }));
+      expect(columns.overflow).toBe(false);
+      expect(new Set(columns.heights).size).toBe(1);
+      expect(new Set(columns.serials).size).toBe(1);
+      expect(Math.min(...columns.names)).toBeGreaterThan(100);
+    }
+    await app.running.add({ name: 'Foil', type: 'consumable', quantity: 2, parent: bin.id });
+    await page.reload();
+    await page.setViewportSize({ width: 1281, height: 780 });
+    await row(one).waitFor();
+    expect(await row(one).locator('.row-title').evaluate((node) => node.clientWidth)).toBeGreaterThan(100);
+    await page.locator('.take-or-stow button').first().click();
+    await page.locator('.row-stock').getByText('1 left', { exact: true }).waitFor();
+  });
+
   it('counts every asset as one, and says what is stored', async () => {
     const { running } = app;
     const add = (input: ThingInput) => running.add({ parent: bin.id, ...input });
