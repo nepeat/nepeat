@@ -33,6 +33,7 @@ import { change, changeOnce, fail, fingerprint, type Actor } from './context.js'
 import { loginRevision, saveFactoryLogin } from './factory-login.js';
 import { recordEvent } from './history.js';
 import { randomId } from './ids.js';
+import { queueRemovals } from './pending-files.js';
 import { chooseProduct, getProduct, PART_NUMBERS, splitLines } from './products.js';
 import type { Database, Queries, SqlValue } from './storage.js';
 
@@ -698,6 +699,7 @@ export function removeThing(actor: Actor, id: string, version?: string): Promise
     const files = await db.all<{ id: string }>('DELETE FROM files WHERE thing_id = ? RETURNING id', id);
     const login = thing.type === 'asset' ? await loginRevision(db, id) : undefined;
     if (version !== undefined && version !== deleteVersion(thing, files, login)) throw fail(409, 'This changed. Check it before deleting it.');
+    await queueRemovals(db, files);
     if (login) await saveFactoryLogin(db, id, thing.type, null);
     await db.run('UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND tier > 0)', now, id);
     await recordEvent(actor, { type: 'removed', thing: id, from: thing.parent });

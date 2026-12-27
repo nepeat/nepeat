@@ -5,6 +5,7 @@ import { keepAssets } from './assets.js';
 import { describeClaude, openClaude, readClaudeSettings } from './claude.js';
 import { createMetrics } from './metrics.js';
 import { openDatabase, openFiles } from './open.js';
+import { recoverFiles } from './pending-files.js';
 import { createScriptRunner } from './script-runner.js';
 import { readFirstUser, readSignInSettings, readStorageSettings } from './settings.js';
 import { closeSockets, createSocketServer } from './sockets.js';
@@ -106,3 +107,13 @@ async function waitForDatabase(work: () => Promise<void>) {
 }
 await waitForDatabase(prepareUsers);
 console.log(`the ${db.kind} database is ready`);
+
+async function finishFileChanges() {
+  try {
+    await recoverFiles(db, metrics.watchFiles(files));
+  } catch {
+    console.error('Could not check for interrupted attachment changes. Will retry.');
+  }
+  if (!stopping) setTimeout(finishFileChanges, 60 * 60 * 1000).unref();
+}
+void finishFileChanges();

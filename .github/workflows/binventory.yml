@@ -194,8 +194,9 @@ jobs:
               --env "METRICS_PORT=$([ "$name" = first ] && echo 9090 || echo 9091)" "$TAG"
           done
           for name in first second; do
-            for _ in $(seq 20); do
+            for attempt in $(seq 20); do
               docker exec "$name" sh -c 'wget -q -O - "http://127.0.0.1:$PORT/readyz"' && break
+              if [ "$attempt" = 20 ]; then echo "$name did not become ready" >&2; exit 1; fi
               sleep 1
             done
             docker exec "$name" sh -c 'wget -q -O - "http://127.0.0.1:$METRICS_PORT/metrics"' | grep '^binventory_database_up 1$'

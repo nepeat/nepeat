@@ -28,13 +28,14 @@ import { actorFor, fail, readBody, readUpload, type AppEnv } from './context.js'
 import { recordCount } from './counts.js';
 import { currentAddress } from './current-address.js';
 import { factoryLogin, loginRevision } from './factory-login.js';
-import { addFile, deleteFile, dropFiles, listFiles, readFile } from './files.js';
+import { addFile, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
 import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
 import type { Metrics } from './metrics.js';
 import { orderRoutes } from './order-routes.js';
 import { listOrdersOf } from './orders.js';
+import { deleteFile, dropFiles } from './pending-files.js';
 import { printRoutes } from './print-routes.js';
 import { createProduct, getProductDetail, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
 import { receiptRoutes } from './receipt-routes.js';
@@ -284,7 +285,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.delete('/api/things/:thing', async (c) => {
-    await dropFiles(files, await removeThing(actor(c), await thingParam(c, db), c.req.query('version')));
+    await dropFiles(db, files, await removeThing(actor(c), await thingParam(c, db), c.req.query('version')));
     return c.body(null, 204);
   });
 
