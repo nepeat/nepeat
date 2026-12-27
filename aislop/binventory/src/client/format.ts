@@ -154,5 +154,7 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
       return STATE_NAMES[detail.state ?? 'sold'];
     case 'removed':
       return detail.tier && from ? `Taken off ${tagged(from)}` : 'Deleted';
+    default:
+      return 'Updated';
   }
 }

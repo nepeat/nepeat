@@ -124,6 +124,23 @@ it.each([390, 1400])('adds the vendor, the type and the asset from one photo, at
   expect((await running.detail(card!.code)).files).toHaveLength(1);
 });
 
+it('uses a confirmed cover title as the one-off name, not a type', async () => {
+  const title = 'Nightjar 40 Service Manual';
+  claude.state.answer = () => reply({ ...EMPTY_ANSWER, name: title });
+  await open('/new?as=one-off');
+  await field('Kind').fill('Manual');
+  await page.locator('.optional-details summary').click();
+  await takePhoto([]);
+  await answer('Yes', `Name ${title}`).click();
+  expect(await field('Name').inputValue()).toBe(title);
+  await field('Name').press('Enter');
+  await page.locator('.added-one-off').waitFor();
+  const added = await running.newest();
+  expect(added).toMatchObject({ name: title, oneOffKind: 'Manual', product: null });
+  expect((await running.detail(added.code)).files).toHaveLength(1);
+  expect(await page.locator('.label-photos img').count()).toBe(0);
+});
+
 it('unticks that the serial number is unknown when one is confirmed from a photo', async () => {
   await open('/new?as=asset');
   const box = page.getByRole('checkbox', { name: 'Unknown' });
