@@ -262,7 +262,7 @@ function moodOf(thing: Thing, { field, time, temper }: World): Mood {
   const dx = field.x - thing.x;
   const dy = field.y - thing.y;
   const distance = Math.max(1, Math.hypot(dx, dy));
-  const isAsleep = temper === 'sleepy' || (thing.kind === 'donut' && !temper);
+  const isAsleep = temper === 'sleepy' || (thing.kind === 'donut' && (!temper || temper === 'sad'));
   const glance = temper === 'judging' ? 0 : 0.35 * Math.sin(own * 0.4);
   const across = (dx / distance) * field.strength + glance * (1 - field.strength);
   const down = (dy / distance) * field.strength;
@@ -452,6 +452,14 @@ function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: numb
     const width = 5 + mood.alarm * 0.9;
     oval(ctx, side * 9.5, 0, width + 1.4, height + 1.4, colors.ink);
     oval(ctx, side * 9.5, 0, width, height, colors[coat.eyes]);
+    if (mood.temper === 'sad') {
+      const x = side * 9.5 + .6 * Math.sin(mood.time * .33);
+      const y = height * .16;
+      oval(ctx, x, y, 4.3, height * .91, colors.ink);
+      oval(ctx, x - 1.45, y - height * .31, 1.65, height * .34, colors.shine);
+      oval(ctx, x + 1.5, y + height * .31, .78, height * .16, colors.shine);
+      continue;
+    }
     const eye = { x: side * 9.5 + mood.lookX * 1.9, y: mood.lookY * 1.7 * mood.open };
     oval(ctx, eye.x, eye.y, (coat.pattern === 'emma' ? 3.2 : 2.5) + mood.alarm * 1.2, Math.min(height, 3.9 + mood.alarm * 0.6), colors.ink);
     oval(ctx, eye.x + 1, eye.y - 1.6, 1, Math.min(1, height / 3), colors.shine);
