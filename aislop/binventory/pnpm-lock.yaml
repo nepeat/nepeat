@@ -230,6 +230,9 @@ importers:
       hono:
         specifier: ^5.0.5
         version: 5.0.5
+      jose:
+        specifier: ^6.3.1
+        version: 6.3.1
       openid-client:
         specifier: ^6.9.1
         version: 6.9.1
@@ -273,9 +276,6 @@ importers:
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
-      jose:
-        specifier: ^6.3.1
-        version: 6.3.1
       playwright-core:
         specifier: 1.66.1
         version: 1.66.1
