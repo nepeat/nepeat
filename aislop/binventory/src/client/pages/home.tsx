@@ -10,6 +10,7 @@ import { useLive } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { SelectItems } from '../item-actions.js';
 import { OpenPicks } from '../pick-lists.js';
+import { ReturnAttention } from '../return-checks.js';
 import { navigate } from '../router.js';
 import { History, Names, Problem, Section, ThingList, useTitle } from '../ui.js';
 import { useRoomy } from '../wide/use-wide.js';
@@ -99,6 +100,7 @@ export function HomeReminders({ overview }: { overview: Overview | undefined }) 
     <div class="home-reminders" role="group" aria-label="Reminders">
       <OpenPicks />
       <DateFlag dates={overview?.dates} />
+      <ReturnAttention due={overview?.returns} />
     </div>
   );
 }

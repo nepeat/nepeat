@@ -38,7 +38,7 @@ export function ReceiptReader({ form, products, onChange, onFile, onReading, sav
   const [name, setName] = useState<string>();
   const [found, setFound] = useState<Found[]>();
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
-  const [previous, setPrevious] = useState<Record<string, string>>({});
+  const [previous, setPrevious] = useState<Partial<Record<string, string>>>({});
   const undo = (each: Found) => onChange((form) => each.take(form, previous[each.key]));
 
   const read = (chosen: File) => {

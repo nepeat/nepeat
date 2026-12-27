@@ -44,6 +44,8 @@ export const EMPTY_RECEIPT = {
   orderNumber: null,
   purchaseDate: null,
   paymentDate: null,
+  returnBy: '',
+  returnWindow: [],
   billingAddress: null,
   shippingAddress: null,
   currency: null,

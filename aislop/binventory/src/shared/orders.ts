@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { currencyInput, idInput, nameInput, quantityInput, thingInput } from './inputs.js';
+import type { ReturnCheck, TestResult } from './return-checks.js';
 import type { FileInfo, Product } from './types.js';
 
 const optionalText = (max: number) =>
@@ -33,6 +34,7 @@ export const orderInput = z
     orderNumber: optionalText(200),
     purchaseDate: z.iso.date().nullable(),
     paymentDate: z.iso.date().nullable(),
+    returnBy: z.iso.date().nullable().optional(),
     billingAddress: optionalText(2000),
     shippingAddress: optionalText(2000),
     currency: currencyInput.nullable(),
@@ -77,6 +79,7 @@ interface OrderFields {
   orderNumber: string | null;
   purchaseDate: string | null;
   paymentDate: string | null;
+  returnBy?: string | null;
   billingAddress: string | null;
   shippingAddress: string | null;
   currency: string | null;
@@ -94,6 +97,7 @@ interface Line {
 
 /** What was read from a receipt. Whatever it does not show is null. */
 export type OrderDraft = OrderFields & {
+  returnByNote?: string;
   /** `newType` is how Claude would call a product that has no type yet. */
   lines: (Line & { description: string; productId: number | null; newType?: { vendor: string; name: string } })[];
 };
@@ -121,7 +125,7 @@ export interface OrderLine {
   arrivals: Arrival[];
 }
 
-export type Order = OrderFields & { id: number; version?: string; deleteVersion?: string; lines: OrderLine[]; files: Omit<FileInfo, 'kind'>[] };
+export type Order = OrderFields & { id: number; version?: string; deleteVersion?: string; lines: OrderLine[]; files: Omit<FileInfo, 'kind'>[]; checks?: ReturnCheck[] };
 
 /** What a list of orders shows. It leaves out the addresses. */
 export type OrderSummary = Pick<OrderFields, 'seller' | 'orderNumber' | 'purchaseDate' | 'currency' | 'totalMinor'> & {
@@ -137,6 +141,7 @@ export type ThingOrder = Pick<OrderFields, 'seller' | 'orderNumber' | 'purchaseD
   id: number;
   line: number;
   unitMinor: number | null;
+  check?: TestResult & { returnBy: string };
 };
 
 export type Amounts = Pick<OrderFields, 'taxMinor' | 'shippingMinor' | 'totalMinor'> & {

@@ -55,6 +55,8 @@ import type { Metrics } from './metrics.js';
 import { orderRoutes } from './order-routes.js';
 import { pickRoutes } from './pick-routes.js';
 import { listOrdersOf } from './orders.js';
+import { openReturns, returnAttention, setReturnCheck } from './return-checks.js';
+import { returnCheckInput } from '../shared/return-checks.js';
 import { deleteFile, dropFiles } from './pending-files.js';
 import { printRoutes } from './print-routes.js';
 import { createProduct, getProductDetail, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
@@ -262,9 +264,17 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.body(null, 204);
   });
   const localDay = (c: Context) => z.iso.date().safeParse(c.req.header(DAY_HEADER)).data ?? today();
+  app.get('/api/return-checks', async (c) => c.json(await openReturns(db, localDay(c))));
+  app.post('/api/orders/:id/checks', async (c) => {
+    const order = z.coerce.number().int().positive().safeParse(c.req.param('id'));
+    if (!order.success) throw fail(400, 'Invalid order');
+    await setReturnCheck(actor(c), order.data, await readBody(c, returnCheckInput));
+    return c.body(null, 204);
+  });
   app.get('/api/overview', async (c) => {
-    const dates = await dateCounts(db, localDay(c));
-    return c.json<Overview>({ places: await listPlaces(db), lists: await countLists(db, dates.past), dates });
+    const day = localDay(c);
+    const dates = await dateCounts(db, day);
+    return c.json<Overview>({ places: await listPlaces(db), lists: await countLists(db, dates.past), dates, ...await returnAttention(db, day) });
   });
   app.get('/api/search', async (c) =>
     c.json(await search(db, c.req.query('q') ?? '', { scanned: c.req.query('scanned') !== undefined, host })),

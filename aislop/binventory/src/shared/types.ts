@@ -211,6 +211,7 @@ export interface Session {
 
 export interface Overview {
   dates?: { past: number; soon: number };
+  returns?: { orders: number; first: string };
   places: Thing[];
   lists: Record<List, number>;
 }

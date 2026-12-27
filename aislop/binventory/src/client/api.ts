@@ -27,6 +27,7 @@ import type { HintInput, HintMatch } from '../shared/hints.js';
 import type { GatherAction, GatherPreview } from '../shared/gather.js';
 import type { PickAddition, PickChange, PickList, PickSummary } from '../shared/picks.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
+import type { ReturnCheckInput, ReturnOrder } from '../shared/return-checks.js';
 import type { AnswerInput, LabelPair, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { PrinterInput, PrinterTarget } from '../shared/printers.js';
 import type { ConfirmedInput, Script, ScriptInput, ScriptProposal, Trial, TrialInput } from '../shared/scripts.js';
@@ -206,6 +207,9 @@ export const api = {
     upload(`/api/things/${thing}/files?kind=${kind}&name=${encodeURIComponent(name)}`, file),
   detach: (id: string) => call<void>('DELETE', `/api/files/${id}`),
   orders: () => get<OrderSummary[]>('/api/orders'),
+  openReturns: () => get<ReturnOrder[]>('/api/return-checks'),
+  setReturnCheck: (order: number, input: ReturnCheckInput) =>
+    send<void>('POST', `/api/orders/${order}/checks`, input, crypto.randomUUID()),
   order: (id: number) => get<Order>(`/api/orders/${id}`),
   createOrder: (input: OrderInput, requestId: string) => send<Order>('POST', '/api/orders', input, requestId),
   updateOrder: (id: number, input: OrderInput) => send<Order>('PUT', `/api/orders/${id}`, input),

@@ -1,0 +1,212 @@
+import { useState } from 'preact/hooks';
+import { daysLeft } from '../shared/lots.js';
+import type { Arrival, Order } from '../shared/orders.js';
+import type { ReturnCheck, ReturnCheckInput, TestResult, TestUnit } from '../shared/return-checks.js';
+import { isGone, type Overview } from '../shared/types.js';
+import { api } from './api.js';
+import { describeSerial, formatDate, STATE_NAMES } from './format.js';
+import { useAction, useLive } from './hooks.js';
+import { Icon } from './icons.js';
+import { Field, Name, Path, PendingPage, Problem, useTitle } from './ui.js';
+import './return-checks.css';
+
+const labels = { untested: 'Untested', passed: 'Passed', problem: 'Problem' };
+const time = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+
+function left(date: string) {
+  const days = daysLeft({ date });
+  if (days < 0) return 'Window closed';
+  if (days === 0) return 'Last day';
+  return `${days} ${days === 1 ? 'day' : 'days'} left`;
+}
+
+export function Deadline({ date, checks }: { date: string; checks?: ReturnCheck[] }) {
+  const pending = checks?.filter(({ result }) => result === 'untested').length ?? 0;
+  const problems = checks?.filter(({ result }) => result === 'problem').length ?? 0;
+  const counts = [pending && `${pending} untested`, problems && `${problems} ${problems === 1 ? 'problem' : 'problems'}`].filter(Boolean);
+  return (
+    <>
+      <time dateTime={date}>{formatDate(date)}</time> · <strong>{left(date)}</strong>
+      {!!checks?.length && <small class="check-totals">{counts.join(' · ') || 'All passed'}</small>}
+    </>
+  );
+}
+
+export function MoreDates({ date, onChange }: { date?: string; onChange: (date: string) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!date && !open) {
+    return (
+      <button type="button" class="link more-dates" aria-label="More dates" title="More dates" onClick={() => setOpen(true)}>
+        <Icon name="more" />
+      </button>
+    );
+  }
+  return (
+    <div class="beside">
+      <Field label="Return by">
+        <input type="date" value={date ?? ''} onFocus={() => setOpen(true)} onInput={(event) => onChange(event.currentTarget.value)} />
+      </Field>
+      <button type="button" class="link" onClick={() => { onChange(''); setOpen(false); }}>Remove date</button>
+    </div>
+  );
+}
+
+export function ReturnAttention({ due }: { due: Overview['returns'] }) {
+  if (!due) return null;
+  return (
+    <a href="/return-checks">
+      <Icon name="check" />
+      <span>
+        <b>Return checks</b>
+        <span>{due.orders} {due.orders === 1 ? 'order' : 'orders'} · {left(due.first)}</span>
+      </span>
+      <Icon name="chevron" />
+    </a>
+  );
+}
+
+function CheckedBy({ check }: { check: TestResult }) {
+  return check.by && check.at !== null ? <small>{check.by} · {time.format(check.at)}</small> : null;
+}
+
+export function CheckSummary({ check }: { check: TestResult }) {
+  return (
+    <span class={`check-summary check-${check.result}`}>
+      <b>{labels[check.result]}</b>{check.note && ` · ${check.note}`}
+      <CheckedBy check={check} />
+    </span>
+  );
+}
+
+function Unit({ unit }: { unit: TestUnit }) {
+  return (
+    <div class="check-unit">
+      <a href={`/${unit.code}`}><Name of={unit} /></a>
+      <strong>{unit.type === 'consumable' ? `${unit.quantity} added` : unit.serialNumber || unit.oneOffKind || describeSerial(unit)}</strong>
+      {unit.path.length ? <Path path={unit.path} links /> :
+        <small>{isGone(unit.state) ? STATE_NAMES[unit.state] : 'No location recorded'}</small>}
+    </div>
+  );
+}
+
+export function ReturnChecksPage() {
+  const { data, error } = useLive(api.openReturns, []);
+  useTitle('Return checks');
+  if (!data) return <PendingPage error={error} />;
+  return (
+    <main>
+      <h1>Return checks</h1>
+      {!data.length && <p>Nothing left to check.</p>}
+      {data.map((order) => (
+        <section key={order.id}>
+          <h2>Return by <Deadline date={order.returnBy} /></h2>
+          <a class="check-order" href={`/orders/${order.id}`}>
+            {[order.seller ?? 'Order', order.orderNumber].filter(Boolean).join(' · ')}
+            <Icon name="chevron" />
+          </a>
+          <ul class="order-lines">
+            {order.checks.map((check) => (
+              <li key={check.arrival}>
+                {check.units.map((unit) => <Unit key={unit.id} unit={unit} />)}
+                <CheckSummary check={check} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </main>
+  );
+}
+
+function Evidence({ order, check }: { order: Order; check: ReturnCheck }) {
+  const files = [
+    ...order.files.map((file) => ({ ...file, url: `/api/orders/${order.id}/files/${file.id}`, label: 'Receipt' })),
+    ...check.units.flatMap((unit) => (unit.files ?? []).map((file) => ({
+      ...file, url: `/files/${file.id}`, label: file.kind === 'receipt' ? 'Receipt' : 'Photo',
+    }))),
+  ];
+  return (
+    <div class="check-evidence">
+      <strong>{[order.seller, order.orderNumber && `Order ${order.orderNumber}`].filter(Boolean).join(' · ')}</strong>
+      <p>{check.note}</p>
+      {files.map(({ id, url, label, contentType, name }) => (
+        <a href={url} key={id} target="_blank" rel="noreferrer">
+          {contentType.startsWith('image/') ? <img src={url} alt="" loading="lazy" /> : <span class="document">PDF</span>}
+          {label}{name.toLowerCase() !== label.toLowerCase() && ` · ${name}`}
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function ResultButtons({ order, check }: { order: Order; check: ReturnCheck }) {
+  const [editing, setEditing] = useState(false);
+  const [note, setNote] = useState('');
+  const { busy, error, run } = useAction();
+  const save = (result: ReturnCheckInput['result']) => run(async () => {
+    await api.setReturnCheck(order.id, {
+      arrival: check.arrival, version: check.version,
+      ...(result === 'problem' ? { result, note } : { result }),
+    });
+    setEditing(false);
+  });
+  return (
+    <>
+      <div class="check-buttons" role="group" aria-label="Test result">
+        {(['untested', 'passed', 'problem'] as const).map((result) => (
+          <button
+            type="button" key={result} class={`check-${result}`} aria-pressed={check.result === result} disabled={busy}
+            onClick={() => {
+              if (result === 'problem') {
+                setNote(check.note ?? '');
+                setEditing(true);
+              } else if (result === check.result) setEditing(false);
+              else void save(result);
+            }}
+          >
+            {labels[result]}
+          </button>
+        ))}
+      </div>
+      <CheckedBy check={check} />
+      {editing ? (
+        <form onSubmit={(event) => { event.preventDefault(); void save('problem'); }}>
+          <Field label="What went wrong?">
+            <input autoFocus required maxLength={300} value={note} onInput={(event) => setNote(event.currentTarget.value)} />
+          </Field>
+          <div class="buttons">
+            <button type="submit" class="primary" disabled={busy || !note.trim()}>Save problem</button>
+            <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+          </div>
+        </form>
+      ) : check.result === 'problem' && <Evidence order={order} check={check} />}
+      <Problem text={error} />
+    </>
+  );
+}
+
+export function CheckedArrivals({ order, line, busy, unlink }: {
+  order: Order;
+  line: number;
+  busy: boolean;
+  unlink: (arrival: Arrival) => Promise<void>;
+}) {
+  return (
+    <ul aria-label="Arrived">
+      {order.checks?.filter((check) => check.line === line).map((check) => (
+        <li key={check.arrival} class="check-row">
+          {check.units.map((unit) => (
+            <div class="check-heading" key={unit.id}>
+              <Unit unit={unit} />
+              <button type="button" class="link" disabled={busy} aria-label={`Unlink ${unit.name}`} onClick={() => unlink(unit)}>
+                Unlink
+              </button>
+            </div>
+          ))}
+          {check.units.length > 1 && <small>One result for this line</small>}
+          <ResultButtons key={check.version} order={order} check={check} />
+        </li>
+      ))}
+    </ul>
+  );
+}

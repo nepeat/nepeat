@@ -41,6 +41,7 @@ import { AttributesPage } from './pages/attributes.js';
 import { resumePrinting } from './printing/computer.js';
 import { PrintCorner } from './printing/jobs.js';
 import { watchReturns, type Connection } from './returns.js';
+import { ReturnChecksPage } from './return-checks.js';
 import { useUrl } from './router.js';
 import { Tabs } from './tabs.js';
 import { useKeptPlace } from './wide/kept-place.js';
@@ -76,6 +77,8 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
       return target ? <CountPage key={target} code={target} /> : <CountQueuePage />;
     case 'new':
       return <NewPage key={url.search} parent={url.searchParams.get('in')} offer={url.searchParams.get('as')} />;
+    case 'return-checks':
+      return <ReturnChecksPage />;
     case 'orders': {
       const link = readAddressed(url.searchParams.get('link') ?? '');
       if (!second) return <OrdersPage link={link} />;

@@ -9,6 +9,7 @@ import { sendFile, storeFile, type Upload } from './files.js';
 import { recordEvent } from './history.js';
 import { deleteFile, dropFiles, queueRemovals } from './pending-files.js';
 import { selectProducts } from './products.js';
+import { checksForThing, orderChecks } from './return-checks.js';
 import type { Database, FileStore, Queries } from './storage.js';
 import { addStock, addThing, getThing, requirePresentItem } from './things.js';
 import { applyLot } from './lots.js';
@@ -44,9 +45,10 @@ interface LineRow {
 
 export async function getOrder(db: Queries, id: number): Promise<Order> {
   const order = Number.isSafeInteger(id)
-    ? await db.first<Omit<Order, 'fees' | 'lines' | 'files'>>(`SELECT id, ${FIELDS} FROM orders WHERE id = ?`, id)
+    ? await db.first<Omit<Order, 'fees' | 'lines' | 'files'>>(`SELECT id, ${FIELDS}, return_by AS "returnBy" FROM orders WHERE id = ?`, id)
     : undefined;
   if (!order) throw fail(404, 'That order does not exist');
+  if (!order.returnBy) delete order.returnBy;
   const lines = await db.all<LineRow>(
     `SELECT id, description, quantity, unit_minor AS "unitMinor", line_minor AS "lineMinor", product
      FROM order_lines WHERE order_id = ? ORDER BY position`,
@@ -66,10 +68,12 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
     id,
   );
   const version = fingerprint([order, lines, fees]);
+  const checks = order.returnBy ? await orderChecks(db, id) : undefined;
   return {
     ...order,
+    ...(checks && { checks }),
     version,
-    deleteVersion: fingerprint([version, arrivals, files]),
+    deleteVersion: fingerprint([version, arrivals, files, ...(checks?.map(({ version }) => version) ?? [])]),
     fees,
     lines: lines.map(({ product, ...line }) => {
       const arrived = arrivals.filter((arrival) => arrival.line === line.id).map(({ line: _, ...arrival }) => arrival);
@@ -85,16 +89,18 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
 }
 
 export const listOrdersOf = async (db: Queries, thing: string): Promise<ThingOrder[]> => {
-  const rows = await db.all<Omit<ThingOrder, 'unitMinor'> & Omit<LineRow, 'product'>>(
+  const rows = await db.all<Omit<ThingOrder, 'unitMinor'> & Omit<LineRow, 'product'> & { dated: number }>(
     `SELECT o.id, l.id AS line, o.seller, o.order_number AS "orderNumber", o.purchase_date AS "purchaseDate", o.currency,
-            l.quantity, l.unit_minor AS "unitMinor", l.line_minor AS "lineMinor"
+            l.quantity, l.unit_minor AS "unitMinor", l.line_minor AS "lineMinor", CASE WHEN o.return_by IS NULL THEN 0 ELSE 1 END AS dated
      FROM orders o JOIN order_lines l ON l.order_id = o.id
      WHERE l.id IN (SELECT line FROM arrivals WHERE thing_id = ?)
      ORDER BY COALESCE(o.purchase_date, '') DESC, o.id DESC`,
     thing,
   );
-  return rows.map(({ quantity, unitMinor, lineMinor, description: _, ...order }) => ({
+  const checks = rows.some(({ dated }) => dated) ? await checksForThing(db, thing) : null;
+  return rows.map(({ quantity, unitMinor, lineMinor, description: _, dated, ...order }) => ({
     ...order,
+    ...(dated && checks && { check: checks.get(order.line) }),
     unitMinor: lineAmounts({ quantity, unitMinor, lineMinor }).unitMinor,
   }));
 };
@@ -155,9 +161,10 @@ export async function createOrder(actor: Actor, input: Input): Promise<Order> {
   const order = await changeOnce(actor, ['order', input], async ({ db, now }) => {
     const { id } = (await db.first<{ id: number }>(
       `INSERT INTO orders (seller, order_number, purchase_date, payment_date, billing_address, shipping_address,
-                           currency, tax_minor, shipping_minor, total_minor, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+                           currency, tax_minor, shipping_minor, total_minor, return_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       ...fieldsOf(input),
+      input.returnBy ?? null,
       now,
     ))!;
     await saveParts(db, id, input);
@@ -174,9 +181,10 @@ export const updateOrder = (db: Database, id: number, input: Input): Promise<Ord
     }
     await db.run(
       `UPDATE orders SET seller = ?, order_number = ?, purchase_date = ?, payment_date = ?, billing_address = ?,
-                         shipping_address = ?, currency = ?, tax_minor = ?, shipping_minor = ?, total_minor = ?
+                         shipping_address = ?, currency = ?, tax_minor = ?, shipping_minor = ?, total_minor = ?, return_by = ?
        WHERE id = ?`,
       ...fieldsOf(input),
+      input.returnBy === undefined ? current.returnBy ?? null : input.returnBy,
       id,
     );
     await saveParts(db, id, input, current.lines);
