@@ -7,7 +7,7 @@ export const ITEM_TYPES = ['asset', 'consumable'] as const;
 export const THING_TYPES = [...PLACE_TYPES, ...ITEM_TYPES] as const;
 /** How a shelf is drawn. */
 export const LOOKS = ['steel', 'wire'] as const;
-export const BIN_COLORS = ['yellow', 'blue', 'red', 'green', 'black', 'stone', 'clear', 'orange', 'white', 'gray', 'purple'] as const;
+export const BIN_COLORS = ['yellow', 'blue', 'red', 'green', 'black', 'stone', 'clear', 'brown', 'white', 'gray', 'orange'] as const;
 export type BinColor = (typeof BIN_COLORS)[number];
 export const LEVELS = ['plenty', 'low', 'out'] as const;
 export const GONE_STATES = ['sold', 'given_away', 'thrown_out'] as const;

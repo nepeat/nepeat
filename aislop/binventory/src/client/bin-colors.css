@@ -9,10 +9,10 @@
 [data-bin-color='green'] { --plastic: #147047; --plastic-ink: white; }
 [data-bin-color='black'] { --plastic: #24282d; --plastic-ink: white; }
 [data-bin-color='stone'] { --plastic: #cdbca0; }
-[data-bin-color='orange'] { --plastic: #fb863c; }
+[data-bin-color='brown'] { --plastic: #87532e; --plastic-ink: white; }
 [data-bin-color='white'] { --plastic: #fafafa; }
 [data-bin-color='gray'] { --plastic: #596671; --plastic-ink: white; }
-[data-bin-color='purple'] { --plastic: #76449c; --plastic-ink: white; }
+[data-bin-color='orange'] { --plastic: #fb863c; }
 [data-bin-color='clear'] {
   --plastic: #c7e3ee;
   --sheen: repeating-linear-gradient(120deg, transparent 0 0.5em, #ffffff75 0.5em 0.8em);

@@ -12,9 +12,11 @@ const rack = async () => (await (await app.send('POST', '/api/shelves', { name: 
 it('finds colored bins by color and name without matching every slot or changing what a scan finds', async () => {
   const bin = await app.add({ type: 'bin', name: 'Tackle', binColor: 'yellow', split: { axis: 'across', cuts: [3] } });
   const child = await app.add({ type: 'bin', name: 'Hooks', parent: bin.id, portable: false, binColor: 'blue' });
+  await app.add({ type: 'bin', name: 'Mailing box', binColor: 'brown' });
   expect(names(await app.search('YELLOW'))).toEqual(['Tackle']);
   expect(names(await app.search('yellow bin'))).toEqual(['Tackle']);
   expect(names(await app.search('hooks blue'))).toEqual(['Hooks']);
+  expect(names(await app.search('brown box'))).toEqual(['Mailing box']);
   expect(await app.scan('blue')).toEqual([]);
   expect((await app.scan(child.code))[0]).toMatchObject({ binColor: 'blue', portable: false, path: [{ binColor: 'yellow' }] });
   expect((await app.detail(bin.id)).history.at(-1)).toMatchObject({ type: 'added', detail: { binColor: 'yellow' } });
