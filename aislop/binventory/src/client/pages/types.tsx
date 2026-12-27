@@ -7,7 +7,7 @@ import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
 import type { NewProduct } from '../product-fields.js';
 import { navigate } from '../router.js';
 import { TypeForm } from '../type-form.js';
-import { Problem, Section, useTitle } from '../ui.js';
+import { PendingPage, Problem, Section, useTitle } from '../ui.js';
 
 export function TypesPage() {
   useTitle('Types');
@@ -45,7 +45,7 @@ export function TypesPage() {
 export function TypePage({ id }: { id: number | null }) {
   const { data, error } = useLoad(async () => (id === null ? null : api.product(id)), [id]);
   useTitle(data?.name ?? 'Add a type');
-  if (data === undefined) return <main>{error && <Problem text={error} />}</main>;
+  if (data === undefined) return <PendingPage error={error} />;
   return <EditType product={data} />;
 }
 

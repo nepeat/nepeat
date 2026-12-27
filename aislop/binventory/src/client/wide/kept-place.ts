@@ -12,10 +12,28 @@ export function floorOfPage(): number {
 
 /** Scrolls to this part if it is cut off, or behind the tabs or the buttons that stay at the bottom. */
 export function reveal(part: Element) {
-  const { top, bottom } = part.getBoundingClientRect();
-  const buttons = part.closest('main')?.querySelector('.sticky')?.getBoundingClientRect();
-  const floor = Math.min(floorOfPage(), buttons?.top ?? Infinity);
-  if (top < 0 || bottom > floor) part.scrollIntoView({ block: 'center' });
+  const { top, bottom, left, right } = part.getBoundingClientRect();
+  const dialog = part.closest('dialog');
+  const buttons = (dialog ?? part.closest('main'))?.querySelector('.sticky')?.getBoundingClientRect();
+  const covered = buttons && left < buttons.right && right > buttons.left && top < buttons.bottom && bottom > buttons.top;
+  const viewport = window.visualViewport;
+  const start = viewport?.offsetTop ?? 0;
+  const end = Math.min(start + (viewport?.height ?? innerHeight), dialog ? innerHeight : floorOfPage());
+  if (top >= start && bottom <= end && !covered) return;
+  part.scrollIntoView({ block: 'center' });
+  if (viewport?.scale === 1 && viewport.height < innerHeight) {
+    const centered = part.getBoundingClientRect();
+    const offset = (centered.top + centered.bottom) / 2 - viewport.offsetTop - viewport.height / 2;
+    const page = part.closest('dialog, main');
+    if (page) scrollerOf(page).scrollTop += offset;
+  }
+}
+
+function revealFocus() {
+  const active = document.activeElement;
+  if (!active?.matches(':focus-visible, input[type=date]') || !active.closest('main, dialog') || active.closest('.sticky')) return;
+  if (active.matches('main, dialog, [contenteditable]')) return;
+  reveal(active.closest('.choice label, label.button') ?? active);
 }
 
 /** The first thing that begins on the screen. Looks inside what begins above it. */
@@ -97,10 +115,32 @@ export function useKeptPlace() {
       );
     };
 
+    let frame: number;
+    const focused = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(revealFocus);
+    };
+    const tab = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') focused();
+    };
+    const keyboard = () => {
+      const viewport = window.visualViewport;
+      const hidden = viewport?.scale === 1 ? Math.max(0, innerHeight - viewport.height) : 0;
+      document.documentElement.style.setProperty('--keyboard', `${hidden}px`);
+      focused();
+    };
     document.addEventListener('scroll', note, { capture: true, passive: true });
+    document.addEventListener('focusin', focused);
+    document.addEventListener('keydown', tab);
+    window.visualViewport?.addEventListener('resize', keyboard);
     addEventListener('resize', resize);
     return () => {
       document.removeEventListener('scroll', note, { capture: true });
+      cancelAnimationFrame(frame);
+      document.removeEventListener('focusin', focused);
+      document.removeEventListener('keydown', tab);
+      window.visualViewport?.removeEventListener('resize', keyboard);
+      document.documentElement.style.removeProperty('--keyboard');
       removeEventListener('resize', resize);
     };
   }, []);

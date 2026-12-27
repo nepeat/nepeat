@@ -110,7 +110,7 @@
   }
 
   main {
-    padding-bottom: calc(1.5rem + var(--inset-bottom));
+    padding-bottom: max(1.5rem + var(--inset-bottom), var(--keyboard, 0px));
     padding-left: 1rem;
   }
 

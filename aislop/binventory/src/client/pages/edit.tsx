@@ -26,7 +26,7 @@ import { useLabelOption } from '../printing/label-option.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { RackSketch } from '../rack.js';
 import { navigate } from '../router.js';
-import { Choice, Field, isPlace, Name, Notice, Problem, Section, Stepper, useTitle, Whereabouts } from '../ui.js';
+import { Choice, Field, isPlace, Name, Notice, PendingPage, Problem, Section, Stepper, useTitle, Whereabouts } from '../ui.js';
 import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
 
 export interface Draft {
@@ -624,7 +624,7 @@ export function NewPage({ parent, offer }: { parent: string | null; offer: strin
     setUnfinished(openUnfinished(location.search, isWorthKeeping));
     setRound(round + 1);
   };
-  if (data === undefined) return <main>{error && <Problem text={error} />}</main>;
+  if (data === undefined) return <PendingPage error={error} />;
   return (
     <main>
       <h1>Add something</h1>
@@ -727,7 +727,7 @@ export function EditPage({ code }: { code: string }) {
   const { busy, error: actionError, run } = useAction();
   const thing = data?.thing;
   useTitle(`Edit ${thing ? tagged(thing) : code}`);
-  if (!thing) return <main>{error && <Problem text={error} />}</main>;
+  if (!thing) return <PendingPage error={error} />;
 
   const parent = thing.path.at(-1);
   const moveTo = (to: Thing | null) =>

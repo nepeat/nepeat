@@ -12,7 +12,7 @@ import { amountsOf, changeLine, emptyFee, emptyForm, emptyLine, toForm, toInput,
 import { ReceiptReader, type ReceiptFile } from '../receipt-reader.js';
 import { navigate } from '../router.js';
 import { NewTypeDialog } from '../type-form.js';
-import { Field, Notice, Problem, useTitle } from '../ui.js';
+import { Field, Notice, PendingPage, Problem, useTitle } from '../ui.js';
 
 const AMOUNT = { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: '0.00', pattern: '-?[0-9., ]*' } as const;
 
@@ -22,7 +22,7 @@ export function OrderFormPage({ id }: { id: number | null }) {
     [id],
   );
   useTitle(id === null ? 'Add an order' : 'Edit the order');
-  if (!data) return <main>{error && <Problem text={error} />}</main>;
+  if (!data) return <PendingPage error={error} />;
   return <EditOrder id={id} initial={data.form} products={data.products} />;
 }
 

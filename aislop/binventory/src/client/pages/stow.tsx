@@ -7,7 +7,7 @@ import { HolderNotice, ThingPicker } from '../finder.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { AddedLabels } from '../printing/jobs.js';
 import { navigate } from '../router.js';
-import { Choice, Field, isPlace, Name, Names, Notice, Problem, ThingList, useTitle, Whereabouts } from '../ui.js';
+import { Choice, Field, isPlace, Name, Names, Notice, PendingPage, Problem, ThingList, useTitle, Whereabouts } from '../ui.js';
 import { AddDialog } from './edit.js';
 
 export function StowStartPage() {
@@ -70,7 +70,7 @@ export function StowPage({ code }: { code: string }) {
     setUnknown(undefined);
     setAsking(undefined);
   };
-  if (!place) return <main>{loadError && <Problem text={loadError} />}</main>;
+  if (!place) return <PendingPage error={loadError} />;
 
   const put = async (thing: Thing) => finish(await api.move(thing.id, { from: thing.parent, fromState: thing.state, to: place.id }));
   const create = (name: string, scanned?: string) =>

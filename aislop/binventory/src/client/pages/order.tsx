@@ -12,7 +12,7 @@ import { useAction, useLive, useLoad } from '../hooks.js';
 import { prepareReceipt } from '../receipt-reader.js';
 import { FileList } from '../pictures.js';
 import { navigate } from '../router.js';
-import { Arrived, Facts, Name, Notice, Problem, Section, useTitle } from '../ui.js';
+import { Arrived, Facts, Name, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 import { WrongTotal } from './order-form.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
@@ -24,7 +24,7 @@ export function OrderPage({ id, link: wanted }: { id: number; link: string | nul
   const { busy, error, run } = useAction();
   const title = order?.seller ?? 'Order';
   useTitle(title);
-  if (!order) return <main>{loadError && <Problem text={loadError} />}</main>;
+  if (!order) return <PendingPage error={loadError} />;
 
   const act: Act = (work) =>
     run(async () => {

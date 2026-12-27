@@ -17,7 +17,7 @@ import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { RETURNED } from '../returns.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
-import { Arrived, Choice, Field, Name, Names, Notice, PickerEntry, Problem, Section, Stepper, ThingRow, useTitle, Whereabouts } from '../ui.js';
+import { Arrived, Choice, Field, Name, Names, Notice, PendingPage, PickerEntry, Problem, Section, Stepper, ThingRow, useTitle, Whereabouts } from '../ui.js';
 
 interface PageProps {
   id: number;
@@ -40,7 +40,7 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
   const title = line?.product?.name ?? line?.description ?? 'Receive';
   useTitle(`Receive ${title}`);
   if (!order || !line) {
-    return <main>{(error || order) && <Problem text={error ?? 'That line is not on this order.'} />}</main>;
+    return <PendingPage error={error ?? (order && 'That line is not on this order.')} />;
   }
 
   const type = chosen ?? line.arrivals[0]?.type ?? 'asset';
