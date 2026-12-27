@@ -481,7 +481,11 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       )}
 
       {isRack && <ShelfFields draft={draft} names={names} isNew={isNew} portable={portable} onChange={(change) => setDraft({ ...draft, ...change })} />}
-      {isNew && draft.offer === 'bin' && <SplitPicker value={draft.split} onChange={(split) => setDraft({ ...draft, split })} />}
+      {isNew && draft.offer === 'bin' && (draft.split ? (
+        <SplitPicker value={draft.split} onChange={(split) => setDraft({ ...draft, split })} />
+      ) : (
+        <button type="button" class="wide" onClick={() => setDraft({ ...draft, split: { axis: 'across', cuts: [3] } })}>Split bin</button>
+      ))}
       {!isNew && mobility}
       {type === 'consumable' && (
         <>
