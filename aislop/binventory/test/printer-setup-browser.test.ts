@@ -89,3 +89,27 @@ it('scans a new IP, remembers the Zebra, moves its job to tape and prints a stic
   expect(await app.db.first('SELECT count(*) AS total FROM things')).toEqual({ total: 1 });
   expect(await app.db.first('SELECT count(*) AS total FROM events')).toEqual({ total: 1 });
 });
+
+it('shows the whole name of the printer on the closed phone once there are two', async ({ onTestFinished }) => {
+  const { app, page, button, close } = await setup();
+  onTestFinished(close);
+  const bin = await app.add({ name: 'New supplies', type: 'bin' });
+  const { id } = await (await app.send('POST', '/api/print/daemons', { name: 'Station' })).json() as { id: number };
+  await app.send('POST', '/api/print/printers', {
+    name: 'SignMaker · Shed', kind: 'signmaker', connection: 'usb', daemonId: id, address: null, dpi: 203, serialNumber: null,
+  });
+  await page.goto(`/${bin.code}`);
+  await button('Print').click();
+  const printer = page.getByRole('combobox', { name: 'Printer', exact: true });
+  await printer.waitFor();
+  expect(await printer.inputValue()).toBe('1');
+  const spare = await page.evaluate<number>(`(() => {
+    const select = document.querySelector('select[aria-label="Printer"]');
+    const style = getComputedStyle(select);
+    const pen = document.createElement('canvas').getContext('2d');
+    pen.font = style.font;
+    const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return room - pen.measureText(select.selectedOptions[0].text).width;
+  })()`);
+  expect(spare).toBeGreaterThanOrEqual(0);
+});
