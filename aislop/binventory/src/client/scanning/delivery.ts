@@ -17,9 +17,7 @@ export function useDelivery(onCode: (code: string, frame?: Sighting[]) => unknow
   const forget = useCallback(() => void (waiting.current = []), []);
   useEffect(() => forget, []);
 
-  const report = useCallback<Report>(async (codes, frame) => {
-    waiting.current.push(...codes.map((code) => ({ code, frame })));
-    if (isBusy.current) return;
+  const deliver = useCallback(async () => {
     isBusy.current = true;
     for (let next = waiting.current.shift(); next; next = waiting.current.shift()) {
       try {
@@ -32,5 +30,9 @@ export function useDelivery(onCode: (code: string, frame?: Sighting[]) => unknow
     }
     isBusy.current = false;
   }, []);
+  const report = useCallback<Report>((codes, frame) => {
+    waiting.current.push(...codes.map((code) => ({ code, frame })));
+    if (!isBusy.current) void deliver();
+  }, [deliver]);
   return [report, forget];
 }

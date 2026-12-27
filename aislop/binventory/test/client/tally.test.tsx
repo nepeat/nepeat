@@ -14,7 +14,7 @@ let answer: (with_: Answer) => Promise<void>;
 let number = 0;
 let thing: Thing;
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   number++;
   thing = {
@@ -48,10 +48,10 @@ beforeEach(() => {
       await vi.advanceTimersByTimeAsync(0);
     });
   list = document.body.appendChild(document.createElement('div'));
-  show();
+  await show();
 });
-afterEach(() => {
-  act(() => render(null, list));
+afterEach(async () => {
+  await act(() => render(null, list));
   list.remove();
   vi.unstubAllGlobals();
   vi.useRealTimers();

@@ -80,8 +80,6 @@ jobs:
         run: npm install --global --no-audit --no-fund "$(node -p "require('./package.json').packageManager")"
       - &install_packages
         run: pnpm install --frozen-lockfile
-      - if: matrix.database == 'SQLite + S3'
-        run: pnpm run typecheck
       - &wait_for_test_database
         name: Wait for PostgreSQL
         if: matrix.database == 'PostgreSQL'
@@ -103,6 +101,20 @@ jobs:
       - name: Test with PostgreSQL
         if: matrix.database == 'PostgreSQL'
         run: pnpm test --project server --shard ${{ matrix.part }}
+
+  lint:
+    name: Lint and typecheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    defaults: *app_directory
+    steps:
+      - *checkout
+      - *setup_node
+      - *install_pnpm
+      - *install_packages
+      - run: pnpm run lint
 
   browser:
     name: Test in a browser (${{ matrix.database }}, ${{ matrix.slice }})
@@ -237,15 +249,16 @@ jobs:
           while :; do
             sleep 2
             jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '
-              .jobs[] | select(.name | test("^(Test|Build and test) ")) | "\(.conclusion // .status) \(.name)"')" || continue
+              .jobs[] | select(.name | test("^(Test|Build and test|Lint) ")) | "\(.conclusion // .status) \(.name)"')" || continue
             grep -qE '^(queued|in_progress|waiting|pending|requested) ' <<<"$jobs" || break
           done
           sort <<<"$jobs"
-          grep -q '^success ' <<<"$jobs" && ! grep -v '^success ' <<<"$jobs"
+          grep -qx 'success Lint and typecheck' <<<"$jobs"
+          ! grep -v '^success ' <<<"$jobs"
 
   publish:
     name: Push the tested image
-    needs: [test, browser, image]
+    needs: [test, browser, lint, image]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

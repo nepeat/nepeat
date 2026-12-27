@@ -17,6 +17,17 @@
   margin-right: 3rem;
 }
 
+.light-problem {
+  position: absolute;
+  right: 4rem;
+  bottom: 0.8rem;
+  left: 0.6rem;
+  padding: 0.5rem;
+  border-radius: var(--radius);
+  background: rgb(20 24 26 / 90%);
+  text-align: center;
+}
+
 .outlines {
   position: absolute;
   inset: 0;

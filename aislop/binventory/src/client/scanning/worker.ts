@@ -15,10 +15,8 @@ const answer = (message: Answer) => postMessage(message);
 
 prepareZXingModule({ overrides: { locateFile: () => wasmUrl }, fireImmediately: true }).catch(() => answer({ isUnusable: true }));
 
-addEventListener('message', async ({ data: { id, picture, isThorough } }: MessageEvent<Request>) => {
-  try {
-    answer({ id, sightings: await readCodes(picture, isThorough) });
-  } catch (error) {
-    answer({ id, problem: String(error) });
-  }
+addEventListener('message', ({ data: { id, picture, isThorough } }: MessageEvent<Request>) => {
+  readCodes(picture, isThorough)
+    .then((sightings) => answer({ id, sightings }))
+    .catch((error: unknown) => answer({ id, problem: String(error) }));
 });

@@ -121,7 +121,7 @@ export function Dialog({ class: look = '', title, action, focusNothing = false, 
         </h2>
         {action}
       </header>
-      <Around.Provider value={setContent}>{children(close, finish, isSending)}</Around.Provider>
+      <Around.Provider value={setContent}>{children(() => void close(), finish, isSending)}</Around.Provider>
     </dialog>
   );
 }

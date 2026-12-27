@@ -79,15 +79,16 @@ export function inviteAttempts(db: Database) {
   const flush = async () => {
     const batch = queue.splice(0, 128);
     await db.transaction((tx) => saveBatch(tx, batch)).catch(() => undefined);
-    if (queue.length) setTimeout(flush, 25).unref();
+    if (queue.length) schedule();
     else writing = false;
   };
+  const schedule = () => setTimeout(() => void flush(), 25).unref();
   const record = (code: string, over: boolean) => {
     if (!code || queue.length >= MAX_PENDING) return;
     queue.push({ code, at: Date.now(), over });
     if (!writing) {
       writing = true;
-      setTimeout(flush, 25).unref();
+      schedule();
     }
   };
 
