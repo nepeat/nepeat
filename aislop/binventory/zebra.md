@@ -17,7 +17,11 @@ services.binventory-printer.zebraProfilesFile = "/run/secrets/zebra-profiles";
 ```
 
 Pass a **string** naming a private runtime file, not a Nix path or store
-value. Outside Nix, use `BINV_ZEBRA_PROFILES_FILE` and `BINV_ZEBRA_STATE_DIR`.
+value. The service does not start without the file. Files under `/run` are gone
+after a restart unless something such as sops-nix writes them again. Without
+that, for example on the thin client, copy the file to
+`/var/lib/zebra-profiles.json`, owned by root with mode 0600, and name that.
+Outside Nix, use `BINV_ZEBRA_PROFILES_FILE` and `BINV_ZEBRA_STATE_DIR`.
 Example file with invented settings:
 
 ```json

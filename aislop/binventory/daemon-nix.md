@@ -49,6 +49,10 @@ Import `nix/module.nix` directly. These USB IDs and addresses are examples.
   can likewise name a local profiles file. Both use `LoadCredential`; restart
   after replacement. Neither file belongs in the repository. See [Mobile Zebra setup](zebra.md)
   for the JSON profile format and optional, host-controlled DHCP DNS updates.
+  A file named here must be there at every start. Without it the service does
+  not start, and nothing prints.
+- After `nixos-rebuild switch`, pair the station and add its printers as in
+  step 4 below.
 
 ## Blank x86-64 thin client
 
@@ -68,8 +72,20 @@ loss, boot the internal disk after installation and allow unsigned UEFI boot.
    one `/32` each. The example keeps TCP printing off until you do this.
 2. **Only on a confirmed blank internal disk**, create a GPT with a 512 MiB
    EFI system partition (FAT32, label `BINV-BOOT`) and the rest ext4
-   (`BINV-ROOT`). Formatting erases data. Mount `BINV-ROOT` at `/mnt` and
-   `BINV-BOOT` at `/mnt/boot`. Check `findmnt -R /mnt`.
+   (`BINV-ROOT`), and mount both. This erases the disk. Take its name from
+   `lsblk`. The partitions of `/dev/sda` are `/dev/sda1` and `/dev/sda2`,
+   those of `/dev/nvme0n1` or `/dev/mmcblk0` end in `p1` and `p2`.
+
+   ```sh
+   sudo sgdisk --clear --new=1:0:+512M --typecode=1:ef00 --new=2:0:0 /dev/sda
+   sudo mkfs.fat -F 32 -n BINV-BOOT /dev/sda1
+   sudo mkfs.ext4 -L BINV-ROOT /dev/sda2
+   sudo udevadm settle
+   sudo mount /dev/disk/by-label/BINV-ROOT /mnt
+   sudo mount --mkdir -o umask=0077 /dev/disk/by-label/BINV-BOOT /mnt/boot
+   findmnt -R /mnt
+   ```
+
 3. From `aislop/binventory` on a separate x86-64 Linux Nix builder, set
    `INSTALLER` to the installer's IP address and use your actual site and
    public key. Stream the closure straight to the mounted flash, not the
@@ -95,7 +111,7 @@ loss, boot the internal disk after installation and allow unsigned UEFI boot.
    After that, take the code from the journal.
    If the first contact fails, a single diagnostic label shows the local IP
    instead. After connectivity returns, check the journal for the code.
-   Add the printers to this daemon, matching each
+   Then choose **Add printer** for each printer of this daemon, matching its
    kind, resolution and media. Send one test label and check its print status.
    For an offline station check `timedatectl`, DNS for the app and outbound
    HTTPS before pairing again.
@@ -103,7 +119,8 @@ loss, boot the internal disk after installation and allow unsigned UEFI boot.
    `nix-copy-closure --to root@STATION "$system"`, set the system profile to
    that path on the station with `nix-env -p /nix/var/nix/profiles/system --set
    "$system"` and run `"$system/bin/switch-to-configuration" boot` there before
-   rebooting. Keep the previous working generation and collect old generations
+   rebooting. The installed system has no `lsusb`; for a new printer read its
+   IDs with `udevadm info -a /dev/usb/lp0`. Keep the previous working generation and collect old generations
    before flash fills up.
 
 ## Build and test without a printer
