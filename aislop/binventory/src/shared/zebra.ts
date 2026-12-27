@@ -15,6 +15,7 @@ export const differences = {
 export const zebraProblems = {
   offline: 'No answer. Check the cradle, address and port 9100. If the address changed, scan it again.',
   identity: 'The printer or its address changed. Check its serial number and scan the current address.',
+  unlisted: 'This address is not on the print host’s list. Check printerNetworks there, then try again.',
   model: 'Setup needs a networked ZQ610 or ZQ610 Plus with a 203 dpi head.',
   profile: 'Check the named profile and address limits on the print host.',
   secret: 'Enter a fresh Wi-Fi password and try again.',

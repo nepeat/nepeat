@@ -3,7 +3,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { type PrinterTarget } from '../shared/printers.js';
 import type { Result } from '../shared/print-tape.js';
 import type { DaemonApi, PairingNotice } from './api.js';
-import { NO_NETWORKS, NoPrinterNetworks, type PrinterLink } from './link.js';
+import { type PrinterLink, UnlistedAddress } from './link.js';
 import { pairingLabel } from './pairing-label.js';
 import { commands, inspect, print } from './protocol.js';
 
@@ -112,7 +112,7 @@ export function worker(api: DaemonApi, open: Open, manager?: Manager) {
     nextCheck.set(printer.id, Date.now() + 30_000);
     const unavailable = unreachable(printer);
     const link = await open(printer).catch((error: unknown) => {
-      if (error instanceof NoPrinterNetworks) unavailable.problem = NO_NETWORKS;
+      if (error instanceof UnlistedAddress) unavailable.problem = error.message;
       return null;
     });
     const reading = link && await inspect(printer, link).catch(() => null);

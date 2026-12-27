@@ -40,7 +40,9 @@ Import `nix/module.nix` directly. These USB IDs and addresses are examples.
   No app-supplied hostnames, IPv6 or alternate ports. The default is USB only.
   List the addresses in `printerNetworks`, preferably as individual `/32` hosts.
   Outside NixOS, set `BINV_PRINTER_NETWORKS` to the same list separated by commas.
-  An empty or missing list disables network printing. Only canonical private or loopback subnets are accepted;
+  An empty or missing list disables network printing. To add an address later,
+  change the list and run `nixos-rebuild switch`. The station stays paired.
+  Only canonical private or loopback subnets are accepted;
   loopback requires explicit opt-in, e.g. `[ "127.0.0.1/32" ]` for a simulator.
   Invalid lists fail closed. This policy is local, independent of the app.
 - Pairing is the default. `StateDirectory` holds the station's private identity
@@ -80,6 +82,7 @@ loss, boot the internal disk after installation and allow unsigned UEFI boot.
    USB IDs in a local copy of `nix/thin-client.nix`. Set `printerNetworks`
    there to the IP ranges for your Ethernet cradle and Wi-Fi printers, ideally
    one `/32` each. The example keeps TCP printing off until you do this.
+   Reserve these addresses in the router, because the list is part of the build.
 2. **Only on a confirmed blank internal disk**, create a GPT with a 512 MiB
    EFI system partition (FAT32, label `BINV-BOOT`) and the rest ext4
    (`BINV-ROOT`), and mount both. This erases the disk. Take its name from
@@ -123,6 +126,8 @@ loss, boot the internal disk after installation and allow unsigned UEFI boot.
    instead. After connectivity returns, check the journal for the code.
    Then choose **Add printer** for each printer of this daemon, matching its
    kind, resolution and media. Send one test label and check its print status.
+   If a network printer says that its address is not listed, add it to
+   `printerNetworks` and install that as in step 5. The station stays paired.
    For an offline station check `timedatectl`, DNS for the app and outbound
    HTTPS before pairing again.
 5. Build updates on the same builder. Copy the new system with

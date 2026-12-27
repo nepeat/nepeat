@@ -36,6 +36,7 @@ it('pairs from a fragment, confirms the fingerprint, and cuts an active connecti
     await page.goto(`/printer#pair=${notice.code}`);
     await page.getByText(notice.fingerprint.slice(0, 8), { exact: true }).waitFor();
     expect(await page.getByText('Continue only if this code is on your own label or in your station’s log.').isVisible()).toBe(true);
+    expect(await page.getByText('Restart the machine for a new code.').isVisible()).toBe(true);
     expect(page.url()).toBe(`${pod.address}/printer`);
     await page.getByLabel('Daemon name').fill('Workroom');
     await button('Confirm and pair').click();

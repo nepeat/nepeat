@@ -120,6 +120,9 @@ it('never opens a disallowed, unpinned or non-printer destination and never acce
     expect(host.replies.at(-1)).toHaveProperty('problem');
   }
   expect(host.opened).toEqual([]);
+  host.queue({ action: 'inspect', address: '203.0.113.2' });
+  await manager.poll(host.api, [printer], host.open);
+  expect(host.replies.at(-1)).toEqual({ problem: 'unlisted' });
   host.queue(apply);
   await manager.poll(host.api, [printer], host.open);
   expect(host.replies.at(-1)).toEqual({ problem: 'secret' });

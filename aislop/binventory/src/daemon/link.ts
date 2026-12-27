@@ -27,7 +27,8 @@ function subnet(cidr: string) {
 const LOCAL = `${PRIVATE},127.0.0.0/8`.split(',').map((cidr) => subnet(cidr)!);
 
 export const NO_NETWORKS = 'No printer addresses are listed on this station. Set printerNetworks to use a network printer.';
-export class NoPrinterNetworks extends Error {}
+/** The person who runs the station has to list this printer's address. */
+export class UnlistedAddress extends Error {}
 
 export function isAllowedAddress(address: string): boolean {
   if (typeof address !== 'string' || !isIPv4(address)) return false;
@@ -45,16 +46,19 @@ export function isAllowedAddress(address: string): boolean {
 
 export async function openPrinter(printer: PrinterTarget): Promise<PrinterLink> {
   if (printer.connection === 'usb') return openUsb(printer);
-  if (printer.connection === 'network' && !process.env['BINV_PRINTER_NETWORKS']) throw new NoPrinterNetworks(NO_NETWORKS);
+  if (printer.connection === 'network' && !process.env['BINV_PRINTER_NETWORKS']) throw new UnlistedAddress(NO_NETWORKS);
   const { address, port } = printer;
   if (
     printer.connection !== 'network' ||
     printer.kind !== 'zebra' ||
     !address ||
-    !isAllowedAddress(address) ||
+    !isIPv4(address) ||
     port !== PRINTER_PORT
   ) {
     throw new Error('Not an allowed printer address or port');
+  }
+  if (!isAllowedAddress(address)) {
+    throw new UnlistedAddress(`${address} is not on the station’s address list. Check its printerNetworks setting.`);
   }
 
   const socket = new Socket();
