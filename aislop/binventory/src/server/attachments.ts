@@ -1,6 +1,6 @@
-import { ExiflessError, stripBytes } from 'exifless';
 import { matchesFileType, WRONG_FILE_TYPE } from '../shared/file-types.js';
 import { fail } from './context.js';
+import { ExiflessError, stripBytes } from './exifless/index.js';
 import type { StoredFile } from './storage.js';
 
 const GIF_IMAGE = 0x2c;

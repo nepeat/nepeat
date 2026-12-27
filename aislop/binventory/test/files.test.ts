@@ -1,4 +1,6 @@
+import { crc32 } from 'node:zlib';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { prepareAttachment } from '../src/server/attachments.js';
 import { ClaudeError } from '../src/server/claude.js';
 import { openDirectory } from '../src/server/directory.js';
 import { listFiles } from '../src/server/files.js';
@@ -39,6 +41,24 @@ it('keeps a progressive JPEG receipt without the camera details or the motion cl
   const { id } = (await response.json()) as { id: string };
   expect((await app.detail(code)).files).toMatchObject([{ id, size: PROGRESSIVE_JPEG.length }]);
   expect(await (await app.request(`/files/${id}`)).bytes()).toEqual(PROGRESSIVE_JPEG);
+});
+
+it('removes a PNG description without converting every byte separately', async () => {
+  const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const text = Buffer.from('iTXtXML:com.adobe.xmp\0\0\0\0\0' + 'Blue lamp '.repeat(500));
+  const chunk = Buffer.concat([Buffer.alloc(4), text, Buffer.alloc(4)]);
+  chunk.writeUInt32BE(text.length - 4);
+  chunk.writeUInt32BE(crc32(text), chunk.length - 4);
+  const png = Buffer.concat([pixel.subarray(0, 33), chunk, pixel.subarray(33)]);
+  const body = new Blob([png]).stream();
+  const convert = vi.spyOn(String, 'fromCharCode');
+  try {
+    const result = await prepareAttachment({ body, size: png.length, contentType: 'image/png' });
+    expect(convert.mock.calls.length).toBeLessThan(100);
+    expect(Buffer.from(await new Response(result.body).arrayBuffer())).toEqual(pixel);
+  } finally {
+    convert.mockRestore();
+  }
 });
 
 it.each(['image/heic', 'image/heif'])('keeps the color, rotation, mirror and compressed image for %s', async (type) => {
