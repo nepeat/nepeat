@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { startApp, type TestApp } from './helpers.js';
 
 const login = { username: 'SampleUser', password: '  Sample-Case!9  ', hostname: 'ILO-Example42' };
@@ -13,6 +14,8 @@ it('returns the login only on an explicit, signed-in request and finds only the 
   const { code, id } = await app.add({ name: 'Test server', factoryLogin: login });
   const path = `/api/things/${code}/factory-login`;
   expect((await app.open().request(path)).status).toBe(401);
+  const cookie = sessionCookie(await createSession(app.db, app.loginId));
+  expect((await app.open().request(path, { headers: { cookie } })).status).toBe(403);
   const response = await app.request(path);
   expect(response.headers.get('cache-control')).toBe('no-store');
   expect(await response.json()).toEqual(login);
@@ -77,4 +80,9 @@ it('keeps logins on assets only and removes them on deletion', async () => {
   expect((await app.send('DELETE', path)).status).toBe(204);
   expect((await app.request(`${path}/factory-login`)).status).toBe(404);
   expect(await app.db.all('SELECT thing_id FROM factory_logins')).toEqual([]);
+  // The version before the logins can leave one behind when it makes an asset a consumable.
+  const { id } = await app.add({ factoryLogin: login });
+  await app.db.run("UPDATE things SET type = 'consumable', level = 'plenty' WHERE id = ?", id);
+  expect(await app.search(login.hostname)).toEqual([]);
+  expect((await app.request(`/api/things/${id}/factory-login`)).status).toBe(404);
 });

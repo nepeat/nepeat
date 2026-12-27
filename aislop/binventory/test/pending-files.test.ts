@@ -74,6 +74,23 @@ it('never deletes an attached file when the database commits and loses the reply
   expect(await (await app.request(`/files/${files[0]!.id}`)).bytes()).toEqual(JPEG);
 });
 
+it('leaves an attached file alone whatever the list of unfinished changes says', async () => {
+  const lamp = await app.add({ name: 'Lamp' });
+  const other = await order();
+  const attached = [await addFile(actor(), store, lamp.id, photo()), await addOrderFile(actor(), store, other, photo())];
+  for (const [index, operation] of ['upload', 'remove'].entries()) {
+    for (const id of attached) {
+      await app.db.run(
+        'INSERT INTO pending_files (id, operation, started_at) VALUES (?1, ?2, ?3) ON CONFLICT (id) DO UPDATE SET operation = ?2',
+        id, operation, index,
+      );
+    }
+    await later();
+    expect((await store.list('files/')).map(({ key }) => key).sort()).toEqual(attached.map((id) => `files/${id}`).sort());
+  }
+  expect((await app.detail(lamp.code)).files).toHaveLength(1);
+});
+
 it('does not attach an upload after recovery has claimed it', async () => {
   const lamp = await app.add({ name: 'Lamp' });
   const paused: FileStore = {
