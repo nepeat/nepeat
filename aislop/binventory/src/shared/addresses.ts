@@ -1,7 +1,7 @@
 import { isSame, readAddressed } from './codes.js';
 import { LISTS, type List } from './types.js';
 
-export type ListName = List | 'history';
+export type ListName = List | 'history' | 'loans';
 
 export type View =
   | { name: 'home' }
@@ -15,7 +15,7 @@ export type View =
 export const isPlaceCode = (code: string) => /^(loc|bin)-/i.test(code);
 const segments = (url: URL) => url.pathname.split('/').filter(Boolean);
 const listNamed = (name: string | null): ListName | undefined =>
-  name === 'history' ? name : LISTS.find((list) => list === name);
+  name === 'history' || name === 'loans' ? name : LISTS.find((list) => list === name);
 
 /** What a wide screen shows for an address. The query says which list an opened thing came from. */
 export function viewOf(url: URL): View {
@@ -36,8 +36,9 @@ export function viewOf(url: URL): View {
       return query ? { name: 'search', query, opened: null } : { name: 'home' };
     case 'places':
       return { name: 'place', place: null, opened: null };
+    case 'loans':
     case 'history':
-      return { name: 'list', list: 'history', opened: null };
+      return { name: 'list', list: first, opened: null };
     case 'list': {
       const list = listNamed(second);
       return list ? { name: 'list', list, opened: null } : { name: 'page' };
@@ -75,7 +76,7 @@ export const isBrowsing = (url: URL) =>
   (isListOnly(viewOf(url)) && viewOf(url).name !== 'queue') ||
   (readAddressed(segments(url)[0] ?? '') !== null && segments(url).length === 1);
 
-export const listAddress = (list: ListName) => (list === 'history' ? '/history' : `/list/${list}`);
+export const listAddress = (list: ListName) => (list === 'history' || list === 'loans' ? `/${list}` : `/list/${list}`);
 export const searchAddress = (query: string) => (query.trim() ? `/?q=${encodeURIComponent(query.trim())}` : '/');
 
 /** Opens a place with its own contents next to it. */

@@ -2,6 +2,7 @@ import { createContext, type ComponentChildren, type RefObject } from 'preact';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isPlaceCode } from '../shared/addresses.js';
 import { isSame } from '../shared/codes.js';
+import { loanLabel } from '../shared/loans.js';
 import type { Problem as Refusal } from '../shared/move.js';
 import { plainText, splitTags, tagged } from '../shared/names.js';
 import { isGone, isPart, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
@@ -117,11 +118,12 @@ const noPlace = (thing: Thing) => {
 };
 
 export const Whereabouts = ({ thing, links = false }: { thing: Thing; links?: boolean }) =>
+  thing.loan ? <p class="path loan-label">{loanLabel(thing.loan)}</p> :
   thing.path.length > 0 ? <Path path={thing.path} links={links} /> : <p class="path">{noPlace(thing)}</p>;
 
 function Stock({ thing }: { thing: Thing }) {
   const stock = describeStock(thing);
-  const short = thing.quantity === 0 || thing.level === 'low' || thing.level === 'out';
+  const short = !thing.loan && (thing.quantity === 0 || thing.level === 'low' || thing.level === 'out');
   return stock && <span class={`badge ${short ? 'badge-warn' : ''}`}>{stock}</span>;
 }
 
@@ -222,10 +224,11 @@ interface DenseRowProps {
 }
 
 function DenseRow({ thing, showPath, dense, beside, numbers }: DenseRowProps) {
+  const loan = thing.loan && loanLabel(thing.loan);
   const hint = dateHint(thing);
   const status = (
     <span class="row-status">
-      {!hint && !isPlace(thing) && thing.state === 'stored' && thing.sighting === 'seen' && <Stored />}
+      {!hint && !loan && !isPlace(thing) && thing.state === 'stored' && thing.sighting === 'seen' && <Stored />}
       <Badges thing={thing} mobility={false} stock={false} />
       {hint && <a class="date-hint" href={hint.href} aria-label={hint.label}>{hint.text}</a>}
     </span>
@@ -245,7 +248,8 @@ function DenseRow({ thing, showPath, dense, beside, numbers }: DenseRowProps) {
           <RowKind thing={thing} />
         </span>
         {numbers.length > 0 && <span class="row-numbers"><Labels numbers={numbers} /></span>}
-        {showPath && <ShortPath thing={thing} />}
+        {showPath && !loan && <ShortPath thing={thing} />}
+        {loan && <span class="row-loan" title={loan}>{loan}</span>}
         <span class="row-stock">
           <Quantity thing={thing} isInsideShown={dense.lookInside !== undefined} />
         </span>
@@ -277,7 +281,7 @@ function CountedRow(props: RowProps) {
 }
 
 export const ThingRow = ({ canTake, ...props }: RowProps) =>
-  canTake && props.thing.type === 'consumable' && props.thing.quantity !== null && !isGone(props.thing.state)
+  canTake && !props.thing.loan && props.thing.type === 'consumable' && props.thing.quantity !== null && !isGone(props.thing.state)
     ? <CountedRow {...props} />
     : <PlainRow {...props} />;
 
@@ -299,7 +303,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
           {thing.elevation && <b class="elevation">{thing.elevation}</b>}
           {showNumbers ? thing.name : <Name of={thing} />}
         </span>
-        {showPath && <Whereabouts thing={thing} />}
+        {(showPath || thing.loan) && <Whereabouts thing={thing} />}
         <span class="row-meta">
           {showNumbers && <Numbers thing={thing} />}
           {numbers.length > 0 && <Labels numbers={numbers} />}
@@ -334,7 +338,9 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
           >
             {body}
           </button>
-          {problem?.open && (
+          {problem && thing.loan ? (
+            <a class="row-open" href={`/${thing.loan.root.code}`}>It is back</a>
+          ) : problem?.open && (
             <a class="row-open" href={`/${problem.open}/edit`}>
               {problem.open === thing.code ? 'Open it' : `Open the ${thing.slot ? 'bin' : 'shelf'}`}
             </a>

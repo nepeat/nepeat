@@ -5,7 +5,7 @@ import { listAddress, markedAt, placeAddress, searchAddress, type ListName } fro
 import { countQueue } from '../../shared/count.js';
 import { isSame } from '../../shared/codes.js';
 import { holderProblem } from '../../shared/move.js';
-import { isGone, isShelf, isTier, type Overview, type Thing } from '../../shared/types.js';
+import { isGone, isShelf, isTier, type List, type Overview, type Thing } from '../../shared/types.js';
 import { BinDrawing } from '../slots.js';
 import { api } from '../api.js';
 import { DateHint } from '../date-hint.js';
@@ -17,6 +17,7 @@ import { ActivityFilter, activityAddress, useHistory } from '../pages/history.js
 import { HomeReminders, LIST_ORDER, searchCount } from '../pages/home.js';
 import { HintResults, useHintSearch } from '../hints.js';
 import { LIST_TITLES } from '../pages/list.js';
+import { LoanList } from '../pages/loans.js';
 import { usePlaceFilter } from '../pages/places.js';
 import { navigate } from '../router.js';
 import { Drawings, drawsShelvesOf } from '../rack.js';
@@ -114,7 +115,17 @@ export function SearchPane({ query, opened }: { query: string; opened: string | 
   );
 }
 
-export function ListPane({ list, opened }: { list: Exclude<ListName, 'history'>; opened: string | null }) {
+export function LoansPane({ opened }: { opened: string | null }) {
+  const { data, error } = useLive(api.loans, []);
+  return (
+    <Pane title="Lent out" name="Lent out" address="/loans" opened={opened} shows={data}>
+      <Problem text={error} />
+      {data && <LoanList loans={data} opened={opened} />}
+    </Pane>
+  );
+}
+
+export function ListPane({ list, opened }: { list: List; opened: string | null }) {
   const { data: items, error } = useLive(() => api.list(list), [list]);
   const { heading, rows: data } = useRowOrder(list, items);
   return (
@@ -216,6 +227,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
 }
 
 const listOf = (thing: Thing): ListName => {
+  if (thing.loan) return 'loans';
   if (isGone(thing.state)) return 'gone';
   return thing.state === 'in_use' ? 'in_use' : 'unplaced';
 };
@@ -277,7 +289,7 @@ function Panel({ title, address, count, children }: { title: string; address: st
   );
 }
 
-function ListPanel({ list, count, most }: { list: Exclude<ListName, 'history'>; count: number; most: number }) {
+function ListPanel({ list, count, most }: { list: List; count: number; most: number }) {
   const { data } = useLive(() => api.list(list), [list]);
   return (
     <Panel title={LIST_TITLES[list]} address={listAddress(list)} count={count}>
@@ -296,7 +308,7 @@ export function HomePane({ overview }: { overview: Overview | undefined }) {
   const most = rowsThatFit();
   const queue = countQueue(overview?.places ?? []);
   const [missing, low, ...others] = LIST_ORDER.filter((list) => list !== 'gone' && list !== 'dates');
-  const panel = (list: Exclude<ListName, 'history'> | undefined) =>
+  const panel = (list: List | undefined) =>
     list && overview && overview.lists[list] > 0 && (
       <ListPanel key={list} list={list} count={overview.lists[list]} most={most} />
     );
