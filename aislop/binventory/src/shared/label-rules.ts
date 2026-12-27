@@ -4,7 +4,9 @@ import { isFactoryField, type CodeGuess, type LabelCode, type LabelFinding, type
 import { isUbiquitiMac, plainNumber, readDellLink, readHpTag, readMachineCode, readMessage, readPpid, readUbiquiti, type MachineCode } from './units.js';
 
 const NVIDIA_PART = /^\d{3}-[A-Z0-9]{5}-\d{4}-[A-Z0-9]{3}$/;
+export const isNvidiaPart = (text: string) => NVIDIA_PART.test(text);
 const NVIDIA_BOX = /^NV\d{4}X\d{5}$/;
+export const isNvidiaBox = (text: string) => NVIDIA_BOX.test(text);
 /** On the back of NVIDIA cards. Nothing shows that it is different on every card, so it never becomes a unit number. */
 const BOARD_CODE = /^\d{3}X\d{10}$/;
 /** Makers by the code that Dell gives them in a PPID. */
@@ -86,13 +88,13 @@ function readOne({ text }: LabelCode, hasMarks: boolean): Found[] {
       ...(maker ? [{ field: 'vendor' as const, value: maker, note: `Maker ${ppid.manufacturer} in the PPID` }] : []),
     ];
   }
-  if (NVIDIA_PART.test(text)) {
+  if (isNvidiaPart(text)) {
     return [
       { field: 'partNumber', value: text, note: 'NVIDIA part number' },
       { field: 'vendor', value: 'NVIDIA', note: 'From the form of the part number' },
     ];
   }
-  if (NVIDIA_BOX.test(text)) return [{ field: 'identifier', value: text, note: 'Number on the NVIDIA box' }];
+  if (isNvidiaBox(text)) return [{ field: 'identifier', value: text, note: 'Number on the NVIDIA box' }];
   const ubiquiti = readUbiquiti(text);
   if (ubiquiti) return readAsUbiquiti(ubiquiti.serialNumber, 'From the form of the code');
   const serviceTag = readDellLink(text);

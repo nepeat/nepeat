@@ -426,7 +426,7 @@ function KindField({ value, saved, onChange }: { value: string; saved: string | 
   );
 }
 
-function BinColors({ value, onChange }: { value: BinColor | null; onChange: (color: BinColor | null) => void }) {
+export function BinColors({ value, onChange }: { value: BinColor | null; onChange: (color: BinColor | null) => void }) {
   const group = useId();
   return (
     <fieldset class="bin-colors">

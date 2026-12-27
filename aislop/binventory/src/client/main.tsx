@@ -22,6 +22,7 @@ import { OrdersPage } from './pages/orders.js';
 import { PlacesPage } from './pages/places.js';
 import { PrinterPage } from './pages/printer.js';
 import { ReceivePage } from './pages/receive.js';
+import { FlowPage } from './pages/flow.js';
 import { ScanPage } from './pages/scan.js';
 import { ScriptPage, ScriptsPage } from './pages/scripts.js';
 import { StowPage, StowStartPage } from './pages/stow.js';
@@ -67,6 +68,7 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
       const id = Number(second);
       if (third === 'edit') return <OrderFormPage key={id} id={id} />;
       if (third === 'receive') {
+        if (!fourth) return <FlowPage key={id} id={id} />;
         const place = readAddressed(url.searchParams.get('in') ?? '');
         return <ReceivePage key={fourth} id={id} lineId={Number(fourth)} place={place} />;
       }

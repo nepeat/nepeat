@@ -5,6 +5,7 @@ import { Camera } from './scanning/camera.js';
 import { cleanCode } from './scanning/codes.js';
 import { useDelivery } from './scanning/delivery.js';
 import { listenForScans } from './scanning/keys.js';
+import type { Sighting } from './scanning/types.js';
 import './scanning/scanning.css';
 import { CodeEntry } from './ui.js';
 import { reveal } from './wide/kept-place.js';
@@ -21,7 +22,7 @@ interface ScanPanelProps {
   /** Turns the camera off when this changes, such as to what was just saved. The next tap on the button starts it again. */
   closeCameraAfter?: unknown;
   /** May return a promise. The next code then waits until it settles. */
-  onCode: (code: string) => unknown;
+  onCode: (code: string, frame?: Sighting[]) => unknown;
 }
 
 /**

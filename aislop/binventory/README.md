@@ -864,10 +864,9 @@ one cost. Nothing needs an order, and a thing without one works as before.
   is worked out from it. The form says when the lines, tax, shipping and other
   fees do not add up to the total. A discount is a fee below zero.
 - **Receiving.** What is on an order is expected, not in the house, so it does not
-  show up in searches, lists, counts or metrics. **Receive** on a line asks for a
-  place once, then goes through the units one after another. Each gets its serial
-  number from a photo of its label, a scan or typing. The page can be left at any
-  time and continued later. A consumable gets the amount added to its quantity.
+  show up in searches, lists, counts or metrics. **Receive** at the top starts a
+  delivery into one or more bins. **Receive with details** on a line still opens
+  the form for a single unit, attaching photos or adding to a consumable already here.
 - **Linking.** An asset that is already here can be linked to a line, on the page
   of the order or of the asset, and then counts as received. Unlinking an asset
   only takes the order away. Unlinking a consumable also takes out what was added.
@@ -881,6 +880,42 @@ value of the lines.
 Every price keeps its currency, and nothing is converted. Amounts are stored as
 whole numbers of the smallest unit, such as cents. Prices from before there was a
 choice are in US dollars.
+
+### Receiving a delivery
+
+1. Open the order, tap **Receive** and scan a bin, choose one or tap **New bin**.
+2. Scan each serial number, type it and press Enter, or use **Photos** for several
+   boxes at once. Only open the camera when you need it. A scanner that types works
+   without selecting the field. For consumables, **Receive by quantity** starts
+   a new counted item for the batch. Dates and lots can be added later in Edit.
+3. Scan another bin label or tap **Change bin**. Only the next items go there.
+   Earlier scans, including ones waiting for the network, keep their own destination.
+4. **Undo** beside a receipt takes it back if the item is unchanged. **Finish**
+   groups the receipts by bin. **Back to order** from there clears this delivery
+   on this device; leaving without finishing keeps it for the next visit.
+
+A matching part number or model selects the line. A scan of a part number alone
+is for the next serial number, not an extra item. For a Dell box, the PPID is
+the serial number. A maker number on the same label goes in Other numbers. The
+browser compares barcode positions and directions, including on rotated boxes.
+Numbers that cannot be paired safely, an unclear line, or too many units need
+a decision. Correct the fields or skip the entry. Check the count against the
+boxes: turn or photograph unreadable labels again. A repeat does not count twice.
+Linking an existing asset leaves it where it is; undoing that only unlinks it.
+
+**Labels** starts off. Print the current bin's label there or turn on a label for
+each subsequent receipt. Undo cannot take back a label that was already sent.
+
+The browser keeps work for `/orders/:id/receive` in IndexedDB, including pending
+photos until decoded, corrections, the destination and the request IDs. Photos are
+read locally, not uploaded, attached or sent to Claude. Reopen **Receive** in the
+same browser to resume. This requires browser storage and a connection to load
+the app; clearing site data loses unsent work. Each device has its own delivery.
+All see the order totals. `POST /api/orders/:id/flow` checks the order version,
+unit numbers, line kind and remaining quantity in the write transaction.
+It and `/api/orders/:id/flow/undo` require an `Idempotency-Key`. A lost reply
+reuses the same key. Undo names the original receipt's key and checks the arrival
+and the item, including later changes to stock, lots, files or history.
 
 ### What happens with a receipt
 

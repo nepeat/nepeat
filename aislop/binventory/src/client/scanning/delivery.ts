@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'preact/hooks';
-import type { Report } from './types.js';
+import type { Report, Sighting } from './types.js';
 
 const untilRendered = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -8,22 +8,22 @@ const untilRendered = () => new Promise((resolve) => setTimeout(resolve));
  * dealt with the last one and has drawn the result, so fast scans are not lost
  * while the page is busy. `forget` drops the codes that still wait.
  */
-export function useDelivery(onCode: (code: string) => unknown): readonly [report: Report, forget: () => void] {
+export function useDelivery(onCode: (code: string, frame?: Sighting[]) => unknown): readonly [report: Report, forget: () => void] {
   const latest = useRef(onCode);
   latest.current = onCode;
-  const waiting = useRef<string[]>([]);
+  const waiting = useRef<{ code: string; frame: Sighting[] | undefined }[]>([]);
   const isBusy = useRef(false);
 
   const forget = useCallback(() => void (waiting.current = []), []);
   useEffect(() => forget, []);
 
-  const report = useCallback<Report>(async (codes) => {
-    waiting.current.push(...codes);
+  const report = useCallback<Report>(async (codes, frame) => {
+    waiting.current.push(...codes.map((code) => ({ code, frame })));
     if (isBusy.current) return;
     isBusy.current = true;
-    for (let code = waiting.current.shift(); code !== undefined; code = waiting.current.shift()) {
+    for (let next = waiting.current.shift(); next; next = waiting.current.shift()) {
       try {
-        await latest.current(code);
+        await latest.current(next.code, next.frame);
       } catch (error) {
         console.error(error);
       }

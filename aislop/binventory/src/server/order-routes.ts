@@ -1,6 +1,8 @@
 import { Hono, type Context } from 'hono';
+import { flowInput, undoFlowInput } from '../shared/flow.js';
 import { linkInput, orderInput, receiveInput } from '../shared/orders.js';
-import { actorFor, readBody, readUpload, type AppEnv } from './context.js';
+import { actorFor, fail, readBody, readUpload, type AppEnv } from './context.js';
+import { receiveFlow, undoFlow } from './flow.js';
 import {
   addOrderFile,
   createOrder,
@@ -18,9 +20,14 @@ import type { Database, FileStore } from './storage.js';
 import { getThing, thingParam } from './things.js';
 
 /** Purchase orders and receipts. Only the answers of these routes hold the addresses on them. */
-export function orderRoutes({ db, files }: { db: Database; files: FileStore }): Hono<AppEnv> {
+export function orderRoutes({ db, files, host }: { db: Database; files: FileStore; host: string }): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
+  const flowActor = (c: Context<AppEnv>) => {
+    const current = actor(c);
+    if (!current.requestId) throw fail(400, 'An Idempotency-Key is required.');
+    return current;
+  };
   const id = (c: Context) => Number(c.req.param('id'));
   const line = (c: Context) => Number(c.req.param('line'));
 
@@ -30,6 +37,15 @@ export function orderRoutes({ db, files }: { db: Database; files: FileStore }): 
   app.put('/:id', async (c) => c.json(await updateOrder(db, id(c), await readBody(c, orderInput))));
   app.delete('/:id', async (c) => {
     await removeOrder(db, files, id(c), c.req.query('version'));
+    return c.body(null, 204);
+  });
+
+  app.post('/:id/flow', async (c) => {
+    const result = await receiveFlow(flowActor(c), id(c), await readBody(c, flowInput), host);
+    return c.json(result, result.status === 'received' || result.status === 'linked' ? 201 : 200);
+  });
+  app.post('/:id/flow/undo', async (c) => {
+    await undoFlow(flowActor(c), id(c), (await readBody(c, undoFlowInput)).requestId);
     return c.body(null, 204);
   });
 

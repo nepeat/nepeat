@@ -1,0 +1,267 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import type { Page } from 'playwright-core';
+import { afterEach, beforeAll, beforeEach, expect, inject, it } from 'vitest';
+import { prepareZXingModule } from 'zxing-wasm/writer';
+import { CLEAR, render } from '../bench/scene.js';
+import type { Order, OrderInput } from '../src/shared/orders.js';
+import type { Thing } from '../src/shared/types.js';
+import { launchChromium, openChromium, serveBrowserApp } from './browser-app.js';
+import { writeFeed } from './camera-feed.js';
+import { photoOf } from './photo.js';
+import { typeLikeScanner } from './scanner.js';
+
+const site = inject('site');
+const PPID = 'XX0ABCDE7403141P0A1B';
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+let bin: Thing;
+let other: Thing;
+let order: Order;
+let errors: string[];
+const button = (name: string) => page.getByRole('button', { name, exact: true });
+const field = (label: string) => page.getByLabel(label, { exact: true });
+const count = (text: string) => page.locator('.flow-lines').getByText(text, { exact: true }).waitFor();
+const saved = () => app.running.get<Order>(`/api/orders/${order.id}`);
+const type = async (serial: string) => {
+  const input = field('Serial number or bin code');
+  await input.fill(serial);
+  await input.press('Enter');
+};
+async function start(quantity = 4, more = false) {
+  const product = await (await app.running.send('POST', '/api/products', {
+    name: 'Network card', vendor: 'Sample', model: 'NC-2', partNumbers: ['0ABCDE'],
+  })).json() as { id: number };
+  const line = { description: 'Network cards', quantity, unitMinor: null, lineMinor: null, productId: product.id };
+  const body: OrderInput = {
+    seller: 'Example surplus', orderNumber: 'PO-108', purchaseDate: null, paymentDate: null, billingAddress: null,
+    shippingAddress: null, currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [],
+    lines: more ? [line, { ...line, description: 'Spare cables', productId: null }] : [line],
+  };
+  order = await (await app.running.send('POST', '/api/orders', body)).json() as Order;
+  await page.goto(`/orders/${order.id}`);
+  await button('Receive').click();
+  await page.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Blue tote/ }).click();
+  await button('Change bin').waitFor();
+}
+
+beforeAll(() => {
+  const wasm = readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/writer/zxing_writer.wasm'));
+  prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer } });
+});
+beforeEach(async () => {
+  app = await serveBrowserApp(site);
+  bin = await app.running.add({ type: 'bin', name: 'Blue tote' });
+  other = await app.running.add({ type: 'bin', name: 'Green tote' });
+  const browser = await openChromium();
+  const context = await browser.newContext({ baseURL: app.address, viewport: { width: 382, height: 580 } });
+  page = await context.newPage();
+  errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+});
+afterEach(async () => {
+  await page.context().close();
+  await app.close();
+  expect(errors).toEqual([]);
+});
+
+it('keeps the bin with each scan in a burst, resumes on the open phone and groups receipts by bin', async () => {
+  await start();
+  await typeLikeScanner(page, `SAMPLE-1001\n${other.code}\nSAMPLE-1002\nSAMPLE-1002\n`);
+  await page.getByText(/already on an order/).waitFor();
+  await count('2 of 4 in · 2 left');
+  expect((await app.running.scan('SAMPLE-1001'))[0]?.parent).toBe(bin.id);
+  expect((await app.running.scan('SAMPLE-1002'))[0]?.parent).toBe(other.id);
+  for (const [width, height] of [[669, 867], [951, 585], [1104, 820], [382, 580]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.locator('.flow-bin').getByText(/Green tote/).first().waitFor();
+    expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
+  }
+  await page.reload();
+  await page.locator('.flow-bin').getByText(/Green tote/).first().waitFor();
+  await button('Finish').click();
+  await page.locator('.flow-group').filter({ hasText: 'Blue tote' }).getByText('SAMPLE-1001').waitFor();
+  await page.locator('.flow-group').filter({ hasText: 'Green tote' }).getByText('SAMPLE-1002').waitFor();
+  await button('Back to order').click();
+  await button('Receive').click();
+  await button('New bin').waitFor();
+});
+
+it('replays a lost reply after closing the page and preserves the next scan and its undo', async () => {
+  await start();
+  const route = `**/api/orders/${order.id}/flow`;
+  const keys = new Set<string>();
+  await page.context().route(route, async (request) => {
+    keys.add(request.request().headers()['idempotency-key']!);
+    await request.fetch();
+    await request.abort();
+  });
+  await type('RETRY-123');
+  await button('Try again').waitFor();
+  await type('SECOND-012');
+  await page.context().unroute(route);
+  const old = page;
+  page = await page.context().newPage();
+  await old.close();
+  await page.goto(`/orders/${order.id}/receive`);
+  await count('2 of 4 in · 2 left');
+  await expect.poll(() => button('Undo').count()).toBe(2);
+  expect(keys.size).toBe(1);
+  await page.locator('.arrivals li').filter({ hasText: 'RETRY-123' }).getByText('Undo').click();
+  await count('1 of 4 in · 3 left');
+  expect(await app.running.scan('RETRY-123')).toEqual([]);
+  expect((await saved()).lines[0]!.arrivals[0]?.serialNumber).toBe('SECOND-012');
+});
+
+it('offers to link an existing asset, never moves or deletes it, and stops when full', async () => {
+  const mine = await app.running.add({ name: 'Spare', serialNumber: 'MY-CARD', parent: other.id });
+  await start(1);
+  await type(mine.code);
+  await button('Link to order').click();
+  await count('1 of 1 in · 0 left');
+  await type('EXTRA-1');
+  await page.getByText(/Nothing left on this line/).waitFor();
+  expect(await app.running.scan('EXTRA-1')).toEqual([]);
+  await button('Skip').click();
+  await button('Undo').click();
+  await count('0 of 1 in · 1 left');
+  expect((await app.running.detail(mine.id)).thing).toMatchObject({ parent: other.id, serialNumber: 'MY-CARD' });
+});
+
+it('uses exact part numbers, asks about unknown lines, and persists corrections across reloads', async () => {
+  await start(4, true);
+  await type(PPID);
+  await count('1 of 4 in · 3 left');
+  await type('0ABCDE');
+  await page.getByText(/Scan the serial number/).waitFor();
+  await type('SERIAL-2');
+  await count('2 of 4 in · 2 left');
+  await type('UNSURE-1');
+  await field('Order line').selectOption(String(order.lines[1]!.id));
+  await field('Serial number').fill('CORRECT-1');
+  await field('Other numbers · one per line').fill('TAG-1');
+  await page.reload();
+  await button('Confirm and receive').click();
+  await expect.poll(async () => (await saved()).lines.map((line) => line.received)).toEqual([2, 1]);
+  expect(await app.running.scan('TAG-1')).toMatchObject([{ serialNumber: 'CORRECT-1' }]);
+});
+
+it('creates a bin in place, receives consumables by quantity and checks the remainder before saving', async () => {
+  await start(15);
+  await button('Change bin').click();
+  await button('New bin').click();
+  await field('Bin name').fill('Loose parts');
+  await button('Create and use bin').click();
+  await page.locator('.flow-bin').getByText(/Loose parts/).first().waitFor();
+  await button('Receive by quantity').click();
+  await field('Quantity · Network card').fill('12');
+  await button('Receive quantity').click();
+  await count('12 of 15 in · 3 left');
+  const batch = await app.running.newest();
+  expect(batch.quantity).toBe(12);
+  expect(batch.path.at(-1)?.name).toBe('Loose parts');
+  await field('Quantity · Network card').fill('4');
+  expect(await button('Receive quantity').isDisabled()).toBe(true);
+  await button('Undo').click();
+  await count('0 of 15 in · 15 left');
+});
+
+it('sends labels to the queue only when explicitly requested', async () => {
+  const requests: string[] = [];
+  await page.route('**/api/print/jobs', (route) => {
+    requests.push((route.request().postDataJSON() as { thing: string }).thing);
+    return route.fulfill({ json: { id: requests.length } });
+  });
+  await start();
+  await type('NO-PRINT');
+  await button('Undo').waitFor();
+  expect(requests).toEqual([]);
+  await page.locator('summary').filter({ hasText: 'Labels' }).click();
+  await button('Print bin label').click();
+  await expect.poll(() => requests).toEqual([bin.id]);
+  await page.getByRole('checkbox', { name: /each item/ }).check();
+  await type('YES-PRINT');
+  await count('2 of 4 in · 2 left');
+  const item = await app.running.newest();
+  await expect.poll(() => requests).toEqual([bin.id, item.id]);
+});
+
+const SECOND = 'XX0ABCDE7403141P0C2D';
+function boxes() {
+  const codes = [PPID, 'NV1234X45678', SECOND, 'NV1234X90123'];
+  return photoOf({
+    width: 1500, height: 2600, seed: 11, conditions: CLEAR, placed: codes.map((text, index) => ({
+      label: { text, format: 'Code128' },
+      pose: { x: 0, y: (index % 2) * 330 + Math.floor(index / 2) * 1450 - 890, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 3.4 },
+    })),
+  });
+}
+
+it('receives several labels from a photo and never counts the same photo twice', async () => {
+  await start();
+  const file = await boxes();
+  await field('Photos of labels').setInputFiles(file);
+  await count('2 of 4 in · 2 left');
+  expect((await app.running.scan(PPID))[0]?.identifiers).toEqual(['NV1234X45678']);
+  await field('Photos of labels').setInputFiles(file);
+  await page.getByText(/already on an order/).waitFor();
+  expect((await saved()).lines[0]!.arrivals.map((entry) => entry.serialNumber).sort()).toEqual([PPID, SECOND].sort());
+});
+
+it('stops before receiving any box from a photo that exceeds the remainder', async () => {
+  await start(1);
+  await field('Photos of labels').setInputFiles(await boxes());
+  await page.getByText('Check before receiving · 2').waitFor();
+  expect((await saved()).lines[0]!.received).toBe(0);
+  await button('Skip').first().click();
+  await page.getByText('Check before receiving · 1').waitFor();
+  await button('Confirm and receive').click();
+  await count('1 of 1 in · 0 left');
+});
+
+it('keeps the chosen bin and only counts the unit once on two devices', async () => {
+  await start();
+  const browser = await openChromium();
+  const second = await browser.newPage({ baseURL: app.address });
+  try {
+    await second.goto(`/orders/${order.id}/receive`);
+    await second.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Green tote/ }).click();
+    await second.getByRole('button', { name: 'Change bin' }).waitFor();
+    await Promise.all([page, second].map((device) => typeLikeScanner(device, 'SAME-1001\n')));
+    await Promise.all([page, second].map((device) => device.getByText('1 of 4 in · 3 left').waitFor()));
+    await expect.poll(async () => (await Promise.all([page, second].map((device) => device.locator('.flow-note').count()))).sort()).toEqual([0, 1]);
+    expect((await saved()).lines[0]!.received).toBe(1);
+    expect(await app.running.scan('SAME-1001')).toHaveLength(1);
+  } finally {
+    await second.close();
+  }
+});
+
+it('reads an aimed label on the live camera and keeps the camera on for the next one', async () => {
+  await start();
+  const feed = join(app.running.directory, 'flow-camera.y4m');
+  const picture = await render({
+    width: 1280, height: 720, seed: 11, conditions: CLEAR,
+    placed: [PPID, 'NV1234X45678'].map((text, index) => ({
+      label: { text, format: 'Code128' },
+      pose: { x: 0, y: index * 220, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 3.2 },
+    })),
+  });
+  writeFeed(feed, [{ picture, seconds: 1 }]);
+  const camera = await launchChromium([
+    '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${feed}`,
+  ]);
+  try {
+    const device = await camera.newPage({ baseURL: app.address, viewport: { width: 382, height: 580 } });
+    await device.goto(`/orders/${order.id}/receive`);
+    await device.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Blue tote/ }).click();
+    await device.getByRole('button', { name: 'Change bin' }).waitFor();
+    await device.getByRole('button', { name: 'Open camera' }).click();
+    await device.getByText('1 of 4 in · 3 left').waitFor();
+    expect((await app.running.scan(PPID))[0]?.identifiers).toEqual(['NV1234X45678']);
+    expect(await device.locator('video').count()).toBe(1);
+  } finally {
+    await camera.close();
+  }
+});

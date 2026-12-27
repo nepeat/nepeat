@@ -20,4 +20,4 @@ export interface Sighting {
  * How a source hands over what it read. A camera or a trigger reports one code
  * at a time; a source that reads many tags at once reports them together.
  */
-export type Report = (codes: string[]) => void;
+export type Report = (codes: string[], frame?: Sighting[]) => void;

@@ -45,7 +45,14 @@ export function OrderPage({ id, link: wanted }: { id: number; link: string | nul
   return (
     <main>
       <p class="eyebrow">Order</p>
-      <h1>{title}</h1>
+      <header class="section-head">
+        <h1>{title}</h1>
+        {!wanted && (
+          <button type="button" class="primary" onClick={() => navigate(`/orders/${id}/receive`)}>
+            Receive
+          </button>
+        )}
+      </header>
       <Facts
         facts={[
           ['Order number', order.orderNumber],
@@ -153,8 +160,8 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
       {isOpen && !link && (
         <>
           <div class="buttons">
-            <a class="button primary" href={`/orders/${order.id}/receive/${id}`}>
-              Receive
+            <a class="button" href={`/orders/${order.id}/receive/${id}`}>
+              Receive with details
             </a>
           </div>
           <LinkPicker check={problemOf} connect={connect} />
