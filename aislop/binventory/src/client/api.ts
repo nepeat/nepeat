@@ -1,5 +1,6 @@
 import type {
   CountInput,
+  FactoryLogin,
   LiquidateInput,
   MoveInput,
   PickInput,
@@ -105,6 +106,7 @@ export const api = {
   list: (list: List) => get<Thing[]>(`/api/things?list=${list}`),
   history: (before?: number) => get<HistoryEvent[]>(`/api/history${before ? `?before=${before}` : ''}`),
   detail: (thing: string) => get<ThingDetail>(`/api/things/${thing}`),
+  factoryLogin: (thing: string) => get<FactoryLogin>(`/api/things/${thing}/factory-login`),
   create: (input: ThingInput, requestId: string) => send<Thing>('POST', '/api/things', input, requestId),
   /** Answers with each shelf, followed by its levels from the top down. */
   createShelves: (input: ShelvesInput, requestId: string) => send<Thing[]>('POST', '/api/shelves', input, requestId),

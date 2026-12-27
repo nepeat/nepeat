@@ -29,6 +29,24 @@ Something missing becomes unverified, and lost after a second miss.
 Serial numbers and asset tags are shown in full while counting, so that things with the
 same name can be told apart.
 
+## Factory login
+
+On **Add** or **Edit** for an asset, **Factory login** is next to **Asset tag**. Fill in
+any of the user name, password and host name (sometimes called DNS name). On the asset's page
+tap **Show** to see them and copy one at a time. Leaving the page or putting the browser in
+the background hides them again. The host name finds the asset in search.
+
+Only put defaults printed by the maker here, not a password someone set later. Everyone
+who can sign in can reveal them. They are readable in the database and its backups.
+Avoid putting them in descriptions or attaching pictures that show them. Unlike the
+rest of an unfinished form, these fields are not kept when leaving or reloading.
+
+`POST /api/things` and `PATCH /api/things/:thing` accept `factoryLogin` with `username`,
+`password` and `hostname`. Missing fields keep their values on an edit. An empty string clears
+one, and `factoryLogin: null` removes the login. The regular detail response only says
+`hasFactoryLogin`. Only `GET /api/things/:thing/factory-login` returns the values.
+It needs a session and `X-Requested-With: XMLHttpRequest` and is not cached.
+
 ## IDs and codes
 
 Everything has one long random ID of 26 small letters and digits, whatever kind of thing it is. Characters that

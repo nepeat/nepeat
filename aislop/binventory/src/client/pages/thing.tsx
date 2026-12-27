@@ -10,6 +10,7 @@ import { isGone, isShelf, isTier, LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
 import { ask } from '../dialog.js';
+import { FactoryLoginPanel } from '../factory-login.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { Icon, iconOf } from '../icons.js';
@@ -155,6 +156,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         </Section>
       )}
       {!isPlace(thing) && <Facts facts={factsOf(thing)} />}
+      {data.hasFactoryLogin && <FactoryLoginPanel key={data.version} id={thing.id} />}
       {!isPlace(thing) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
       {!isPlace(thing) && <Files id={thing.id} files={data.files} busy={busy} act={act} />}
       {!isPlace(thing) && <Liquidate thing={thing} busy={busy} act={act} />}

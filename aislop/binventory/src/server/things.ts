@@ -30,6 +30,7 @@ import type {
 import { isGone, isPlaceType, isShelf, isTier, LOOKS, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, readSerial, serialToStore, unitKey } from '../shared/units.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
+import { loginRevision, saveFactoryLogin } from './factory-login.js';
 import { recordEvent } from './history.js';
 import { randomId } from './ids.js';
 import { chooseProduct, getProduct, PART_NUMBERS, splitLines } from './products.js';
@@ -300,6 +301,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
     Number(type === 'asset' && (input.holdsThings ?? false)),
   );
   await saveIdentifiers(db, id, serialNumber, input.identifiers ?? []);
+  if (input.factoryLogin) await saveFactoryLogin(db, id, type, input.factoryLogin);
   await recordEvent(actor, { type: 'added', thing: id, to: input.parent });
   return id;
 }
@@ -425,22 +427,24 @@ async function bringBackTier({ db, now }: Actor<Queries>, shelf: string, tier: n
   return old?.id;
 }
 
-export const editVersion = (thing: Thing, contents: Thing[]) => fingerprint([
+export const editVersion = (thing: Thing, contents: Thing[], login?: string) => fingerprint([
   thing.type, thing.name, thing.description, thing.portable, thing.elevation, thing.product?.id,
   serialToStore(thing), thing.identifiers, thing.assetTag, thing.barcode, thing.purchaseDate, thing.priceCents,
   thing.currency, thing.seller, thing.quantity, thing.level,
   ...(isShelf(thing) ? [thing.look, contents.filter(isTier).length] : []),
+  ...(login ? [login] : []),
 ]);
 
-export const deleteVersion = (thing: Thing, files: { id: string }[]) =>
-  fingerprint([thing, files.map(({ id }) => id).sort()]);
+export const deleteVersion = (thing: Thing, files: { id: string }[], login?: string) =>
+  fingerprint([thing, files.map(({ id }) => id).sort(), ...(login ? [login] : [])]);
 
 export function updateThing(actor: Actor, id: string, patch: z.output<typeof thingPatch>): Promise<void> {
   return change(actor, async (actor) => {
     const { db } = actor;
     const current = await getThing(db, id);
-    const { version, product: choice, tiers, ...rest } = patch;
-    if (version !== undefined && version !== editVersion(current, await listContents(db, id))) {
+    const { version, product: choice, tiers, factoryLogin, ...rest } = patch;
+    const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
+    if (version !== undefined && version !== editVersion(current, await listContents(db, id), login)) {
       throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');
     }
     const next = {
@@ -466,6 +470,9 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
     }
     if (next.type === 'consumable' && current.contentCount > 0) {
       throw fail(409, 'Move everything out of it before making it a consumable');
+    }
+    if (next.type !== 'asset' && login && factoryLogin !== null) {
+      throw fail(409, 'Remove the factory login before making this a consumable.');
     }
     if (patch.holdsThings === false && current.type === 'asset' && current.contentCount > 0) {
       throw fail(409, `Something is inside ${tagged(current)}. Move everything out before you turn off that things can go in it.`);
@@ -507,6 +514,7 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
       id,
     );
     await saveIdentifiers(db, id, next.serialNumber, next.identifiers);
+    if (factoryLogin !== undefined) await saveFactoryLogin(db, id, next.type, factoryLogin);
     if (tiers !== undefined) await setTiers(actor, current, tiers);
   });
 }
@@ -688,7 +696,9 @@ export function removeThing(actor: Actor, id: string, version?: string): Promise
     }
     if (thing.contentCount > 0) throw fail(409, `Move everything out of ${tagged(thing)} first`);
     const files = await db.all<{ id: string }>('DELETE FROM files WHERE thing_id = ? RETURNING id', id);
-    if (version !== undefined && version !== deleteVersion(thing, files)) throw fail(409, 'This changed. Check it before deleting it.');
+    const login = thing.type === 'asset' ? await loginRevision(db, id) : undefined;
+    if (version !== undefined && version !== deleteVersion(thing, files, login)) throw fail(409, 'This changed. Check it before deleting it.');
+    if (login) await saveFactoryLogin(db, id, thing.type, null);
     await db.run('UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND tier > 0)', now, id);
     await recordEvent(actor, { type: 'removed', thing: id, from: thing.parent });
     return files;

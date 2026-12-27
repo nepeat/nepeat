@@ -27,6 +27,7 @@ import type { Claude } from './claude.js';
 import { actorFor, fail, readBody, readUpload, type AppEnv } from './context.js';
 import { recordCount } from './counts.js';
 import { currentAddress } from './current-address.js';
+import { factoryLogin, loginRevision } from './factory-login.js';
 import { addFile, deleteFile, dropFiles, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
 import { readLabelFont } from './label-font.js';
@@ -253,11 +254,13 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const thing = await getThing(db, id);
     const attachments = await listFiles(db, id);
     const contents = await listContents(db, id);
+    const login = thing.type === 'asset' ? await loginRevision(db, id) : undefined;
     return c.json<ThingDetail>({
       now,
       thing,
-      version: editVersion(thing, contents),
-      deleteVersion: deleteVersion(thing, attachments),
+      version: editVersion(thing, contents, login),
+      deleteVersion: deleteVersion(thing, attachments, login),
+      hasFactoryLogin: Boolean(login),
       contents,
       files: attachments,
       history: await listHistory(db, { thing: id, limit: 20 }),
@@ -265,6 +268,13 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       racks: await listRacks(db, thing, contents),
       hasPlaces: nestsIn(await listPlaces(db), id).length > 0,
     });
+  });
+
+  app.get('/api/things/:thing/factory-login', async (c) => {
+    if (c.req.header('x-requested-with') !== 'XMLHttpRequest') throw fail(403, 'Open the factory login in binventory.');
+    const login = await factoryLogin(db, await thingParam(c, db));
+    if (!login) throw fail(404, 'There is no factory login.');
+    return c.json(login);
   });
 
   app.patch('/api/things/:thing', async (c) => {

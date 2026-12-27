@@ -10,6 +10,7 @@ import { isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
 import { ask, Dialog, useContent } from '../dialog.js';
+import { useFactoryFields } from '../factory-login.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
 import { fillIn, useAction, useLoad } from '../hooks.js';
@@ -205,6 +206,7 @@ type NamedPatch = ThingPatch & { name: string; shelves?: number };
 interface FormProps {
   /** The thing that is edited. */
   saved?: Thing;
+  hasFactoryLogin?: boolean;
   initial: Draft;
   offers: readonly Offer[];
   /** Null leaves it to what kind of thing it is, until someone answers. */
@@ -310,19 +312,20 @@ interface ShelfFieldsProps {
   onChange: (change: Partial<Draft>) => void;
 }
 
-function ThingForm({ saved, initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
+function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial, (kept) => readDraft(initial, kept));
   const [isPortable, setPortable] = useKeptDraft('portable', initiallyPortable);
   const portable = isPortable ?? OFFERS[draft.offer].portable;
   const { busy, error, run } = useAction();
   const { type } = OFFERS[draft.offer];
+  const login = useFactoryFields(hasFactoryLogin ? saved?.id : undefined);
   const label = useLabelPhotos({
     fields: CONFIRMED[draft.offer] ?? [],
     contentOf: (field) => contentOf(draft, field),
     onDecide: (proposal, isWanted) => setDraft((before) => applyProposal(before, proposal, isWanted)),
     submit,
   });
-  useContent({ isUnsaved: label.hasPhotos || isFilledIn(draft), isSending: busy });
+  useContent({ isUnsaved: login.changed || label.hasPhotos || isFilledIn(draft), isSending: busy });
   const chosen = type === 'asset' ? typeOf(draft) : null;
   const isRack = draft.offer === 'shelf';
   const isLevel = saved !== undefined && isTier(saved);
@@ -371,7 +374,8 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable = null,
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        void run(() => onSave(toPatch(draft, portable, saved), label.photos, label.confirmed, isNew ? print.print : undefined));
+        const patch = { ...toPatch(draft, portable, saved), ...(type === 'asset' && login.patch) };
+        void run(() => onSave(patch, label.photos, label.confirmed, isNew ? print.print : undefined));
       }}
     >
       {offers.length > 1 && (
@@ -431,9 +435,11 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable = null,
             />
           </Field>
           <ProductFields draft={draft} onChange={(change) => setDraft({ ...draft, ...change })} />
-          <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
-            {input('assetTag', { autocapitalize: 'characters', spellcheck: false })}
-          </Field>
+          {login.editor(
+            <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
+              {input('assetTag', { autocapitalize: 'characters', spellcheck: false })}
+            </Field>
+          )}
           <div class="pair">
             <Field label="Bought on">{input('purchaseDate', { type: 'date' })}</Field>
             <div class="money">
@@ -737,6 +743,7 @@ export function EditPage({ code }: { code: string }) {
       </h1>
       <ThingForm
         saved={thing}
+        hasFactoryLogin={data.hasFactoryLogin}
         initial={{ ...toDraft(thing, data.contents), version: data.version }}
         offers={isPlace(thing) ? [] : ['asset', 'consumable']}
         portable={thing.portable}

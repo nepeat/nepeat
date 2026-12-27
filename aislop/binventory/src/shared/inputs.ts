@@ -46,6 +46,14 @@ export const MAX_SHELVES = 20;
 const tiers = z.number().int().min(1, 'A shelf has at least one level').max(MAX_TIERS, `A shelf has at most ${MAX_TIERS} levels`);
 const look = z.enum(LOOKS);
 
+const loginValue = z.string().max(200).regex(/^[^\0\r\n]*$/, 'Use a single line');
+const factoryLogin = z.object({
+  username: loginValue.trim(),
+  password: loginValue,
+  hostname: loginValue.trim(),
+});
+export type FactoryLogin = z.output<typeof factoryLogin>;
+
 export const thingPatch = z
   .object({
     version: z.string().length(64),
@@ -59,6 +67,7 @@ export const thingPatch = z
     serialNumber: short,
     identifiers: numbers,
     assetTag: short,
+    factoryLogin: factoryLogin.partial().nullable(),
     barcode: short,
     purchaseDate: date.nullable(),
     priceCents: cents.nullable(),
