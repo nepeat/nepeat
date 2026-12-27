@@ -2,17 +2,9 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { encodeLabel, layOut, SMALLEST_MODULE_MM } from '../src/shared/label.js';
+import { encodeLabel } from '../src/shared/label.js';
 
 const ADDRESS = 'HTTPS://INVENTORY.EXAMPLE.COM';
-const SIZES = [
-  [62, 29],
-  [57, 32],
-  [50, 30],
-  [40, 30],
-  [89, 36],
-  [100, 50],
-] as const;
 const PIXELS = 6;
 
 type Code = ReturnType<typeof encodeLabel>;
@@ -50,34 +42,22 @@ async function read({ data, size }: Code, cover?: Cover): Promise<string | undef
 }
 
 describe('labels', () => {
-  it.each(SIZES)('are readable at %i × %i mm with the strongest correction', async (width, height) => {
-    const { codeSize } = layOut(width, height);
-    for (const [code, isPlace] of [
-      ['BIN-K7F3QX', true],
-      ['ITM-T8BNC3', false],
-    ] as const) {
-      const label = encodeLabel(`${ADDRESS}/${code}`, codeSize, isPlace);
-      expect(label.level).toBe('H');
-      expect(label.moduleSize).toBeGreaterThanOrEqual(SMALLEST_MODULE_MM);
-      expect(await read(label)).toBe(`${ADDRESS}/${code}`);
+  it('are readable, and small for a short address, with the strongest correction', async () => {
+    for (const code of ['BIN-K7F3QX', 'ITM-T8BNC3', 'LOC-H2GE7R']) {
+      expect(await read(encodeLabel(`${ADDRESS}/${code}`))).toBe(`${ADDRESS}/${code}`);
+      expect(encodeLabel(`HTTPS://BINVENTORY.TEST/${code}`).size).toBe(29 + 8);
     }
   });
 
   it('keep four blank modules around the code', () => {
-    const { data, size } = encodeLabel(`${ADDRESS}/BIN-K7F3QX`, 26, true);
+    const { data, size } = encodeLabel(`${ADDRESS}/BIN-K7F3QX`);
     const isEdge = (index: number) => index < 4 || index >= size - 4;
     expect(data.every((row, y) => row.every((dark, x) => !dark || !(isEdge(x) || isEdge(y))))).toBe(true);
     expect(data[4]![4]).toBe(true);
   });
 
-  it('weaken the correction of an item before its code gets too small, and never that of a bin', () => {
-    const levels = [16, 14, 12, 5].map((size) => encodeLabel(`${ADDRESS}/ITM-T8BNC3`, size, false).level);
-    expect(levels).toEqual(['H', 'Q', 'M', 'M']);
-    expect(encodeLabel(`${ADDRESS}/BIN-K7F3QX`, 5, true).level).toBe('H');
-  });
-
   it('still read a bin label with 15% of the code covered', async () => {
-    const label = encodeLabel(`${ADDRESS}/BIN-K7F3QX`, 26, true);
+    const label = encodeLabel(`${ADDRESS}/BIN-K7F3QX`);
     const modules = label.size - 8;
     const side = Math.round(Math.sqrt(modules * modules * 0.15));
     const middle = 4 + Math.floor((modules - side) / 2);

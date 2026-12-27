@@ -30,7 +30,7 @@ export function compareThings(a: PathNode, b: PathNode): number {
 }
 
 /** What has to be known about a place to choose its label. One that is not saved yet has no code. */
-export type Labelled = Pick<Thing, 'id' | 'name' | 'type' | 'tier' | 'portable' | 'elevation'> & { code?: string };
+export type Labelled = Pick<Thing, 'id' | 'name' | 'type' | 'tier' | 'portable' | 'elevation'> & Partial<Pick<Thing, 'code' | 'path'>>;
 
 /** A place with the places in it. */
 export interface Nest<Place = Labelled> {

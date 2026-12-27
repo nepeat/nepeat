@@ -74,7 +74,7 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
     case 'account':
       return <AccountPage outcome={url.searchParams.get('login')} />;
     case 'labels':
-      return <LabelsPage codes={url.searchParams.get('codes')} />;
+      return <LabelsPage codes={url.searchParams.get('codes')} around={url.searchParams.get('in')} />;
     case 'printer':
       return <PrinterPage />;
     case 'scripts':

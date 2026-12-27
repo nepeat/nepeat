@@ -657,8 +657,9 @@ backup was made stays deleted.
 
 ## Labels and scanning
 
-**Print labels** makes QR labels in any size through the browser's print dialog.
-Bins and locations use the strongest QR error correction. In tests a label still
+**Print labels** sends QR labels to a label printer, see
+[Printing through an open computer](#printing-through-an-open-computer).
+They use the strongest QR error correction. In tests a label still
 read with 15% of its QR code covered, but not with damage to one of its three
 corner squares. The code is printed next to it for that case. A label holds
 the address and the code. If the address changes later, the app's
@@ -674,23 +675,26 @@ thing only in an address at `PUBLIC_URL`. A scanned barcode that is just `B1234`
 taken for one, because other makers' numbers look the same. Someone who types it gets the
 list, with that number first.
 
-The page can also send labels to a label printer, see
-[Printing through an open computer](#printing-through-an-open-computer). So can the
-form for adding something, with **Print its label**. It shows the label while the
+The page has a list with a checkbox for each label, and below it the queue, which shows every
+label as it will be printed. The x beside a label takes it out of the queue and unticks it in
+the list, with **Undo** for a few seconds. Nothing changes in the inventory. The button that
+sends the queue stays at the bottom of the screen, with a line that says what still waits or
+has failed.
+
+**Print inside**, on the page of a place with other places in it, opens that page with all of
+them listed, at any depth. At first only shelf levels and locations are ticked, because a shelf
+as a whole seldom needs a label and a bin mostly has one already. **All levels** at a shelf
+ticks its levels and not the shelf. The labels are printed in the order of the list, so each
+shelf from the top down.
+
+The form for adding something can print too, with **Print its label**. It shows the label while the
 name is typed, with an example of a code. The printed label is
 drawn after saving, with the code it really got. If it cannot be sent, the page of
 the new thing says so and offers to try again. Each device remembers for locations,
-bins, assets and consumables separately whether the box was ticked.
+bins, assets and consumables separately whether the box was ticked. For shelves it prints the
+labels of their levels, and **Choose which labels** opens the same list with checkboxes.
 
 **Print** on the page of a thing opens the same choices in a dialog for this one label.
-
-**Print inside**, on the page of a place with other places in it, lists all of them at any
-depth with a checkbox for each label. At first only shelf levels and locations are ticked,
-because a shelf as a whole seldom needs a label and a bin mostly has one already. **All
-levels** on the line of a shelf ticks its levels and not the shelf. The number of labels and
-the length of tape stand by the button, and the labels are printed in the order of the list,
-so each shelf from the top down. The form for adding shelves has the same list under
-**Choose which labels**.
 
 **New item** on the pages for stowing and on the page of a location or bin opens that form
 over the page. After saving, the new thing is listed there, and the next one can be added.
@@ -766,7 +770,7 @@ device, but a sleeping computer prints nothing.
 A label is printed a second time only when someone asks for it.
 
 Each label is a job of its own. The labels of a batch are sent and printed one after the other.
-**Stop** in the dialog sends no more of them and cancels those that wait, and **Cancel all**
+**Stop** sends no more of them and cancels those that wait, and **Cancel all**
 does that once they are sent. If sending breaks off, sending again adds only those that are missing.
 
 | Part | What it does |
@@ -778,7 +782,7 @@ does that once they are sent. If sending breaks off, sending again adds only tho
 | `src/client/printing/picture.ts` | Draws a label on the device that sends it |
 | `src/client/printing/label.tsx` | The choice of the length, the preview, and sending one label |
 | `src/client/printing/choice.tsx` | The list with a checkbox for each label |
-| `src/client/printing/inside.tsx` | The dialog for the labels of the places in a place |
+| `src/client/printing/queue.tsx` | The labels that will be printed, and taking them out |
 | `src/client/printing/new-label.ts` | The labels of things that were just added, until they are sent |
 | `src/client/printing/agent.ts` | Takes jobs and prints them, without knowing about USB |
 | `src/client/printing/link.ts` | What a connection to a printer must offer. `usb.ts` does it with WebUSB. |
