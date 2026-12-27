@@ -450,6 +450,26 @@ it.each([390, 1400])('copies a name with its tag as it reads, at %i px', async (
   expect(await search.inputValue()).toBe(shown(shelf));
 });
 
+it.each([390, 1400])('leaves the same gap behind every name, and none in front of a tag on its own line, at %i px', async (width) => {
+  const { running } = app;
+  const attic = await running.add({ type: 'location', name: 'Attic' });
+  const [rack, level] = (await (await running.send('POST', '/api/shelves', { name: 'Rack', parent: attic.id, tiers: 1 })).json()) as Thing[];
+  const jar = await running.add({ type: 'bin', name: 'Jar', parent: level!.id });
+  await open('/', width);
+  const gaps = () =>
+    page.evaluate<number[]>(`[...document.querySelectorAll('main .name-tag, .pane-list .name-tag')].map((tag) => {
+      const words = tag.previousElementSibling;
+      const [name, id] = [words.getBoundingClientRect(), tag.getBoundingClientRect()];
+      const gap = id.top >= name.bottom ? id.left - name.left : id.left - name.right;
+      return Math.round((gap / parseFloat(getComputedStyle(words).fontSize)) * 10) / 10;
+    })`);
+  for (const [path, expected] of [['/history', [0.4]], [`/stow/${jar.code}`, [0.4]], [`/${rack!.code}`, [0, 0.4]]] as const) {
+    await page.goto(path);
+    await page.locator('main, .pane-list').getByText(tagOf(jar)).first().waitFor();
+    expect([path, [...new Set(await gaps())].sort()]).toEqual([path, expected]);
+  }
+});
+
 it('keeps the tags out of the tree beside a page, but says them', async () => {
   const attic = await app.running.add({ type: 'location', name: 'Attic' });
   await open(`/${attic.code}`, 1400);

@@ -249,10 +249,6 @@
   -webkit-line-clamp: 2;
 }
 
-.box-name .name-tag {
-  margin-left: 0;
-}
-
 /* A tote has a lid that stands over, and gets narrower to the bottom. */
 .box-tote {
   height: calc(4.3 * var(--unit));
