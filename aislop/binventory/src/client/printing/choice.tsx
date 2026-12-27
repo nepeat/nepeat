@@ -23,7 +23,8 @@ interface BranchProps {
   onChange: (ticks: Ticks) => void;
   /** What is in a place at first shows only after a tap. */
   isFolded?: boolean;
-  share?: (id: string) => ComponentChildren;
+  share?: (id: string, name?: string) => ComponentChildren;
+  bulk?: (place: Labelled, descendants: Labelled[]) => ComponentChildren;
 }
 
 interface ChoiceProps extends BranchProps {
@@ -32,7 +33,8 @@ interface ChoiceProps extends BranchProps {
 }
 
 /** Which labels to print. Each checkbox is for one label. */
-export function LabelChoice({ nests, ticks, onChange, share, isFolded = false, disabled = false }: ChoiceProps) {
+export function LabelChoice({ nests, disabled = false, ...branch }: ChoiceProps) {
+  const { ticks, onChange } = branch;
   const turnAll = (isWanted: boolean) => onChange(turn(ticks, nests.flatMap(placesOf), isWanted));
   return (
     <fieldset class="nests" disabled={disabled} aria-label="Labels to print">
@@ -46,18 +48,31 @@ export function LabelChoice({ nests, ticks, onChange, share, isFolded = false, d
       </div>
       <ul>
         {nests.map((nest) => (
-          <Branch key={nest.place.id} nest={nest} ticks={ticks} onChange={onChange} share={share} isFolded={isFolded} isTop />
+          <Branch key={nest.place.id} nest={nest} {...branch} isTop />
         ))}
       </ul>
     </fieldset>
   );
 }
 
-function Branch({ nest: { place, inside }, ticks, onChange, share, isFolded = false, isTop = false }: BranchProps & { nest: Nest; isTop?: boolean }) {
+function Branch({ nest: { place, inside }, isTop = false, ...branch }: BranchProps & { nest: Nest; isTop?: boolean }) {
+  const { ticks, onChange, share, bulk, isFolded } = branch;
   const [turned, setTurned] = useState(false);
   const isOpen = isTop || !isFolded || turned;
   const levels = inside.map((each) => each.place).filter(isTier);
   const ticked = levels.filter((level) => isTicked(ticks, level)).length;
+  const allLevels = levels.length > 0 && (
+    <label class="nest-levels">
+      <input
+        type="checkbox"
+        aria-label={`All levels of ${place.name}`}
+        checked={ticked === levels.length}
+        indeterminate={ticked > 0 && ticked < levels.length}
+        onChange={() => onChange(turn(ticks, levels, ticked < levels.length))}
+      />
+      All levels
+    </label>
+  );
   // Without its shelf above it, a level needs the name of that too.
   const name = isTop && place.path ? nameWithShelf({ ...place, path: place.path }) : place.name;
   return (
@@ -78,24 +93,19 @@ function Branch({ nest: { place, inside }, ticks, onChange, share, isFolded = fa
             <Icon name="chevron" />
           </button>
         )}
-        {levels.length > 0 && (
-          <label class="nest-levels">
-            <input
-              type="checkbox"
-              aria-label={`All levels of ${place.name}`}
-              checked={ticked === levels.length}
-              indeterminate={ticked > 0 && ticked < levels.length}
-              onChange={() => onChange(turn(ticks, levels, ticked < levels.length))}
-            />
-            All levels
-          </label>
-        )}
+        {!bulk && allLevels}
       </div>
-      {isTicked(ticks, place) && share?.(place.id)}
+      {isTicked(ticks, place) && share?.(place.id, isTop && !inside.length ? undefined : name)}
+      {bulk && inside.length > 0 && (
+        <div class="nest-group">
+          {allLevels}
+          {bulk(place, inside.flatMap(placesOf))}
+        </div>
+      )}
       {isOpen && inside.length > 0 && (
         <ul>
           {inside.map((each) => (
-            <Branch key={each.place.id} nest={each} ticks={ticks} onChange={onChange} share={share} isFolded={isFolded} />
+            <Branch key={each.place.id} nest={each} {...branch} />
           ))}
         </ul>
       )}
