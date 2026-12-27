@@ -37,6 +37,7 @@ const lookupAddress = async (name: string) => (await lookup(name, { family: 4 })
 export class ZebraManager {
   private envelope = passwordEnvelope();
   private readonly next = new Map<string, number>();
+  private readonly nextSearch = new Map<string, number>();
 
   constructor(
     private readonly allowed: (ip: string) => boolean,
@@ -46,7 +47,7 @@ export class ZebraManager {
     private readonly resolve = lookupAddress,
   ) {}
 
-  async poll(api: DaemonApi, printers: PrinterTarget[], open: Open) {
+  async poll(api: DaemonApi, printers: PrinterTarget[], open: Open, away?: ReadonlySet<number>) {
     const config = await readProfiles(this.profiles).catch(() => null);
     const { task } = await api<{ task: ZebraTask | null }>('zebra/poll', {
       profiles: config?.profiles.map((profile) => profile.name) ?? [],
@@ -74,32 +75,46 @@ export class ZebraManager {
       return;
     }
     if (!config) return;
+    if (away) await this.check(api, config, printers.filter(({ id }) => !away.has(id)), open, this.next, false);
+    else await this.check(api, config, printers, open, this.next, true);
+  }
+
+  /** Looks for a printer at every address that it may have now. True when it was found. */
+  async follow(api: DaemonApi, printer: PrinterTarget, open: Open): Promise<boolean> {
+    const config = await readProfiles(this.profiles).catch(() => null);
+    return !!config && this.check(api, config, [printer], open, this.nextSearch, true);
+  }
+
+  private async check(
+    api: DaemonApi, config: ZebraConfig, printers: PrinterTarget[], open: Open, next: Map<string, number>, everywhere: boolean,
+  ): Promise<boolean> {
     for (const printer of printers) {
       const serial = printer.serialNumber;
       if (!serial || !ZEBRA_SERIAL.test(serial) || printer.kind !== 'zebra' || printer.connection !== 'network' ||
-          !printer.address || (this.next.get(serial) ?? 0) > Date.now()) continue;
-      this.next.set(serial, Date.now() + 30_000);
+          !printer.address || (next.get(serial) ?? 0) > Date.now()) continue;
+      next.set(serial, Date.now() + 30_000);
       const state = await this.store.load(serial).catch(() => null);
       if (!state) continue;
       const profile = config.profiles.find((p) => p.name === state.profile);
       const waiting = state.waitingSince && Date.now() - state.waitingSince < 120_000;
-      const known = [printer.address, state.ethernet, state.wifi];
-      if (profile && profile.ipv4 !== 'dhcp') known.push(profile.ipv4.address);
-      if (profile?.ipv4 === 'dhcp' && config.dhcpDomain) {
+      const known = everywhere ? [printer.address, state.ethernet, state.wifi] : [printer.address];
+      if (everywhere && profile && profile.ipv4 !== 'dhcp') known.push(profile.ipv4.address);
+      if (everywhere && profile?.ipv4 === 'dhcp' && config.dhcpDomain) {
         const found = await this.resolve(`${hostName(serial)}.${config.dhcpDomain}.`).catch(() => null);
         if (found) known.push(found);
       }
-      if (waiting) this.next.set(serial, Date.now() + 4000);
+      if (waiting) next.set(serial, Date.now() + 4000);
       for (const address of new Set(known)) {
         if (!address || printerAddress(address) !== address || !this.allowed(address)) continue;
         const status = await this.run(open, config, { action: 'inspect', address }, undefined, serial).catch(() => null);
         if (!status) continue;
         await api('zebra/result', { id: null, result: { status } });
         printer.address = status.address;
-        break;
+        return true;
       }
-      return;
+      return false;
     }
+    return false;
   }
 
   private async checkFixedAddress(request: ZebraRequest, printers: PrinterTarget[], config: ZebraConfig) {

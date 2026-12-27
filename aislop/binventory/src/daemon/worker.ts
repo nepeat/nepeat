@@ -17,6 +17,12 @@ interface Claim {
 }
 type Report = Result & Pick<Claim, 'job' | 'attempt' | 'claim'> & { id: number };
 type Target = PrinterTarget & { pending: boolean };
+/** What else the station does with its printers. `away` has the IDs of those that did not answer. */
+export interface Manager {
+  poll(api: DaemonApi, printers: PrinterTarget[], open: Open, away: ReadonlySet<number>): Promise<void>;
+  /** Tells the app where a printer is now. True when it was found. */
+  follow(api: DaemonApi, printer: PrinterTarget, open: Open): Promise<boolean>;
+}
 
 export async function printPairing(appUrl: string, notice: PairingNotice, local: PrinterTarget[], open: Open) {
   const address = Object.values(networkInterfaces()).flat().find((ip) => ip?.family === 'IPv4' && !ip.internal)?.address ?? '';
@@ -57,8 +63,18 @@ async function runJob(printer: PrinterTarget, link: PrinterLink, job: Claim, ask
   }
 }
 
-export function worker(api: DaemonApi, open: Open) {
+const unreachable = ({ connection }: PrinterTarget) => ({
+  problem: connection === 'network'
+    ? 'Cannot reach this Zebra. Check the address, allowed network and power.'
+    : 'Cannot reach this USB printer. Check its cable and daemon USB settings.',
+  serialNumber: null, battery: null,
+});
+
+export function worker(api: DaemonApi, open: Open, manager?: Manager) {
   const nextCheck = new Map<number, number>();
+  /** Trying these takes seconds each, and a cart is off most of the time. So they are tried beside the others. */
+  const away = new Set<number>();
+  let isLooking = false;
   let unsaved: Report | undefined;
   const save = async () => {
     if (!unsaved) return;
@@ -66,22 +82,23 @@ export function worker(api: DaemonApi, open: Open) {
     if (!result.saved) throw new Error('The app did not save the result');
     unsaved = undefined;
   };
+  const isDue = ({ id, pending, online }: Target) => pending || !online || (nextCheck.get(id) ?? 0) <= Date.now();
+  const read = async (printer: Target) => {
+    nextCheck.set(printer.id, Date.now() + 30_000);
+    const link = await open(printer).catch(() => null);
+    const reading = link && await inspect(printer, link).catch(() => null);
+    const isElsewhere = !reading || (printer.serialNumber && reading.serialNumber && reading.serialNumber !== printer.serialNumber);
+    if (isElsewhere) away.add(printer.id);
+    else away.delete(printer.id);
+    return { link, reading: reading ?? unreachable(printer), isReady: !!reading && !reading.problem };
+  };
   const visit = async (printer: Target) => {
     const { id, address, dpi, pending } = printer;
-    if (!pending && printer.online && (nextCheck.get(id) ?? 0) > Date.now()) return false;
-    nextCheck.set(id, Date.now() + 30_000);
-    const link = await open(printer).catch(() => null);
+    const { link, reading, isReady } = await read(printer);
     try {
-      const reading = link && await inspect(printer, link).catch(() => null);
-      const take = !!reading && !reading.problem && pending;
+      const take = isReady && pending;
       const asked = Date.now();
-      const status = reading ?? {
-        problem: printer.connection === 'network'
-          ? 'Cannot reach this Zebra. Check the address, allowed network and power.'
-          : 'Cannot reach this USB printer. Check its cable and daemon USB settings.',
-        serialNumber: null, battery: null,
-      };
-      const { job } = await api<{ job: Claim | null }>('status', { id, address, dpi, ...status, take });
+      const { job } = await api<{ job: Claim | null }>('status', { id, address, dpi, ...reading, take });
       if (!take || !job || !link) return false;
       const result = await runJob(printer, link, job, asked);
       unsaved = { id, job: job.job, attempt: job.attempt, claim: job.claim, ...result };
@@ -91,14 +108,31 @@ export function worker(api: DaemonApi, open: Open) {
       await link?.close().catch(() => undefined);
     }
   };
-  return async (manage?: (api: DaemonApi, printers: PrinterTarget[], open: Open) => Promise<void>) => {
+  const look = async (printers: Target[]) => {
+    for (const printer of printers) {
+      const { id, address, dpi } = printer;
+      if (isDue(printer)) {
+        const { link, reading } = await read(printer);
+        await link?.close().catch(() => undefined);
+        // The next round visits one that is back, and takes its label.
+        if (!away.has(id)) continue;
+        await api('status', { id, address, dpi, ...reading, take: false }).catch(() => undefined);
+      }
+      if (await manager?.follow(api, printer, open)) away.delete(id);
+    }
+  };
+  return async () => {
     const printers = await api<Target[]>('poll', {});
     if (unsaved && !printers.some((p) => p.id === unsaved?.id)) unsaved = undefined;
     await save();
-    if (manage) await manage(api, printers, open);
+    await manager?.poll(api, printers, open, away);
     let printed = false;
     for (const printer of printers) {
-      if (await visit(printer)) printed = true;
+      if (!away.has(printer.id) && isDue(printer) && await visit(printer)) printed = true;
+    }
+    if (!isLooking && away.size) {
+      isLooking = true;
+      void look(printers.filter(({ id }) => away.has(id))).catch(() => undefined).finally(() => { isLooking = false; });
     }
     return printed;
   };
