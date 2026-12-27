@@ -665,6 +665,11 @@ The page is in `src/splash` and has a build of its own, because the files of the
 need a session. Only its files under `/splash/` and the install files `/manifest.webmanifest`,
 `/icon.svg` and `/apple-touch-icon.png` are public, so nothing private may go there.
 Both pages use the same icons. The PNG is an opaque 512 × 512 rendering of the SVG.
+The label on Emma’s bin holds `HTTPS://EMMA.PET` in a version 1 QR code at level Q,
+with four pixels per module and four clear modules on each side. The version on the
+icon URLs changes when the art changes; the manifest URL and app ID stay put.
+If an iPhone keeps an earlier icon, finish local work before removing the app
+and adding it again from Safari.
 The button is plain HTML and works without the script.
 
 | Part | What it does |
