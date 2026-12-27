@@ -250,7 +250,7 @@ describe('editing', () => {
     await page.getByText('Wire shelf').click();
     await page.getByText('Yes', { exact: true }).click();
     await button('Save').click();
-    await main().getByRole('heading', { name: 'Metal rack' }).waitFor();
+    await main().getByRole('heading', { name: 'Metal rack', exact: true }).waitFor();
     expect(await app.running.thing(shelf.code)).toMatchObject({ look: 'wire', portable: true });
     expect(names((await app.running.detail(shelf.code)).contents)).toEqual(['Level 5', 'Level 4', 'Level 3', 'Level 2', 'Level 1']);
   });
