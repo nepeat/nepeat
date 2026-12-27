@@ -101,6 +101,17 @@ describe('a label that no script could read', () => {
   });
 });
 
+it('keeps a Code 39 barcode that no confirmed number explains from the model and the sample', async () => {
+  const codes = ['X9TEST0024', 'X9-TEST-0024', 'QW7RT2KP'].map((text) => ({ text, format: 'Code39' }));
+  const confirmed: ConfirmedValue[] = [{ field: 'serialNumber', value: 'X9TEST0024' }, { field: 'vendor', value: 'QW' }];
+  const source = `const found = codes.find(({ text }) => /^X9TEST\\d{4}$/.test(text));
+return found ? { vendor: 'QW', serialNumber: found.text } : null;`;
+  const { proposal, questions } = await write(['return null;', source], codes, confirmed);
+  expect(readSample(proposal!.sample)).toEqual(codes.slice(0, 2));
+  expect(questions).toHaveLength(2);
+  expect(questions.join()).not.toContain('QW7RT2KP');
+});
+
 describe('a label with the sticker of the owner beside it', () => {
   const codes = [...CODES, { text: '8840217365', format: 'Code128' }];
   const tagged: ConfirmedValue[] = [...CONFIRMED, { field: 'assetTag', value: '8840217365' }];

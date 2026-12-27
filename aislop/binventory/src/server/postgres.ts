@@ -85,7 +85,8 @@ async function hearOthers(url: string, hear: (page: string | null) => void, sign
       isLost = true;
     }
     const ended = client.end().catch(() => undefined);
-    if (signal.aborted) await ended;
+    // A connection that was lost without a word never says that it ended, and the next one waits for this.
+    if (signal.aborted) await Promise.race([ended, sleep(CONNECT_EVERY, undefined, { ref: false })]);
     else await sleep(CONNECT_EVERY, undefined, { signal, ref: false }).catch(() => undefined);
   }
 }
