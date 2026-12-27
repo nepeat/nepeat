@@ -18,6 +18,8 @@ function Move({ from }: { from: string | null }) {
   useTitle('Move');
   const [flow, setFlow] = useState<MoveFlow>(startMove);
   const [moved, setMoved] = useState<Thing>();
+  const [restored, setRestored] = useState<Thing>();
+  const receipt = moved ?? restored;
   const revision = useRef(0);
   const picker = revision.current;
   const result = useRef<HTMLDivElement>(null);
@@ -39,12 +41,23 @@ function Move({ from }: { from: string | null }) {
       setFlow(reportProblem(ready, { text: messageOf(failure) }));
     }
   };
+  const undo = (thing: Thing) => run(async () => {
+    try {
+      setRestored(await api.undoMove(thing.id, { movedAt: thing.lastSeenAt }));
+    } catch (failure) {
+      setFlow(reportProblem(startMove, { text: messageOf(failure) }));
+    }
+    setMoved(undefined);
+  });
   const choose = async (thing: Thing | null) => {
     // The question is still open, and a scan is no answer to it.
     if (flow.step === 'ready' || picker !== revision.current) return;
     const next = chooseThing(flow, thing);
     if (next.step === 'ready' && !moveQuestion(next.source, next.destination)) return save(next);
-    if (next.step === 'destination' && flow.step === 'source') setMoved(undefined);
+    if (next.step === 'destination' && flow.step === 'source') {
+      setMoved(undefined);
+      setRestored(undefined);
+    }
     setFlow(next);
   };
   const chooseBin = () => run(async () => {
@@ -78,8 +91,8 @@ function Move({ from }: { from: string | null }) {
     });
   }, [from]);
   useEffect(() => {
-    if (moved && result.current) reveal(result.current);
-  }, [moved]);
+    if (receipt && result.current) reveal(result.current);
+  }, [receipt]);
 
   return (
     <main>
@@ -88,16 +101,19 @@ function Move({ from }: { from: string | null }) {
         <li aria-current={flow.step === 'source' ? 'step' : undefined}>What is moving?</li>
         <li aria-current={flow.step !== 'source' ? 'step' : undefined}>Where to?</li>
       </ol>
-      {moved && flow.step === 'source' && (
+      {receipt && flow.step === 'source' && (
         <div ref={result}>
           <Notice tone="good">
             <p>
               <b>
-                <NameLink of={moved} />
+                <NameLink of={receipt} />
               </b>{' '}
-              is now here:
+              {restored ? 'is back here:' : 'is now here:'}
             </p>
-            {moved.path.length > 0 ? <Path path={moved.path} links /> : <p>On its own</p>}
+            {receipt.path.length > 0 ? <Path path={receipt.path} links /> : <p>On its own</p>}
+            {moved && isPlace(moved) && (
+              <button type="button" disabled={busy} onClick={() => undo(moved)}>Undo move</button>
+            )}
           </Notice>
         </div>
       )}

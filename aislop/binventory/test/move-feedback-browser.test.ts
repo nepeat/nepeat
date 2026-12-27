@@ -143,3 +143,21 @@ it('acknowledges a repeat stow and explains a repeated tick', async () => {
   await page.getByText('Already ticked.').waitFor();
   expect(await page.locator('.matches .asked').innerText()).toBe('1 match.');
 });
+
+it('puts a moved bin back with one tap but never overwrites another move', async () => {
+  const room = await app.running.add({ type: 'location', name: 'Basement' });
+  const shelf = await app.running.add({ type: 'bin', name: 'Drawer', portable: false, parent: room.id });
+  const bin = await app.running.add({ type: 'bin', name: 'Box', parent: room.id });
+  const undo = page.getByRole('button', { name: 'Undo move' });
+  for (const changed of [false, true]) {
+    await page.goto(`/move?from=${bin.code}`);
+    await page.getByLabel('Code or name of the new place').waitFor();
+    await type(shelf.code);
+    await undo.waitFor();
+    if (changed) await app.running.move(bin.code, null);
+    await undo.tap();
+    await page.getByText(changed ? /was moved or counted again/ : /is back here:/).waitFor();
+    expect((await app.running.thing(bin.code)).parent).toBe(changed ? null : room.id);
+    expect(await undo.count()).toBe(0);
+  }
+});
