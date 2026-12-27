@@ -1,18 +1,3 @@
-.order-dates {
-  position: relative;
-}
-
-.order-dates > .more-dates {
-  position: absolute;
-  inset: 0.15rem 0 auto auto;
-  width: 2.75rem;
-  color: var(--quiet);
-}
-
-.order-dates > .beside {
-  grid-column: 1 / -1;
-}
-
 .check-row {
   margin-top: 0.9rem;
   padding-top: 0.85rem;
