@@ -65,7 +65,7 @@ it('keeps a GIF animation without the comments', async () => {
   expect(saved.toString('latin1')).toBe(Buffer.from(ANIMATED_GIF).toString('latin1').replaceAll('!\xfe\x0bDemo camera\0', ''));
 });
 
-it('adds photos at the same time while a label and a receipt are being read', async () => {
+it('adds four photos at the same time while a label and a receipt are being read', async () => {
   const { code } = await app.add({ name: 'Lamp' });
   const answer = Promise.withResolvers<never>();
   const ask = vi.fn(() => answer.promise);
@@ -83,7 +83,9 @@ it('adds photos at the same time while a label and a receipt are being read', as
     const body = Buffer.concat([JPEG, Buffer.alloc(100_000)]);
     const headers = { 'content-type': 'image/jpeg', 'content-length': String(body.length) };
     const add = () => app.request(`/api/things/${code}/files?kind=photo`, { method: 'POST', headers, body }, target);
-    expect((await Promise.all([add(), add(), add(), add()])).map(({ status }) => status)).toEqual([201, 201, 201, 201]);
+    const answers = await Promise.all([add(), add(), add(), add(), add()]);
+    expect(answers.map(({ status }) => status)).toEqual([201, 201, 201, 201, 503]);
+    expect(await answers[4]!.json()).toEqual({ error: 'Other files are being added. Try again in a minute.' });
   } finally {
     answer.reject(new ClaudeError('refused', 'stopped'));
     await reading;

@@ -20,7 +20,7 @@ function limitUploads(most: number, busy: string) {
 
 export const limitReaderUploads = limitUploads(2, 'Other photos or receipts are being read. Try again in a minute.');
 /** On its own, because a reader keeps its place until Claude has answered. */
-export const limitAttachments = limitUploads(8, 'Other files are being added. Try again in a minute.');
+export const limitAttachments = limitUploads(4, 'Other files are being added. Try again in a minute.');
 
 interface Limit {
   perHour: number;
