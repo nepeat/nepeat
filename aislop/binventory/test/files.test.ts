@@ -90,7 +90,13 @@ it('adds four photos at the same time while a label and a receipt are being read
   const answer = Promise.withResolvers<never>();
   const ask = vi.fn(() => answer.promise);
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const target = app.open({ claude: { host: 'claude.example.com', readLabel: ask, ask } });
+  const files = openDirectory(app.directory);
+  const stored = Promise.withResolvers<void>();
+  const put = vi.fn<typeof files.put>(async (key, file) => {
+    await stored.promise;
+    await files.put(key, file);
+  });
+  const target = app.open({ claude: { host: 'claude.example.com', readLabel: ask, ask }, files: { ...files, put } });
   const read = (path: string, name: string) => {
     const form = new FormData();
     form.append('request', JSON.stringify({ mode: 'detect', codes: [] }));
@@ -103,10 +109,15 @@ it('adds four photos at the same time while a label and a receipt are being read
     const body = Buffer.concat([JPEG, Buffer.alloc(100_000)]);
     const headers = { 'content-type': 'image/jpeg', 'content-length': String(body.length) };
     const add = () => app.request(`/api/things/${code}/files?kind=photo`, { method: 'POST', headers, body }, target);
-    const answers = await Promise.all([add(), add(), add(), add(), add()]);
-    expect(answers.map(({ status }) => status)).toEqual([201, 201, 201, 201, 503]);
-    expect(await answers[4]!.json()).toEqual({ error: 'Other files are being added. Try again in a minute.' });
+    const four = Promise.all([add(), add(), add(), add()]);
+    await expect.poll(() => put.mock.calls.length).toBe(4);
+    const fifth = await add();
+    expect(fifth.status).toBe(503);
+    expect(await fifth.json()).toEqual({ error: 'Other files are being added. Try again in a minute.' });
+    stored.resolve();
+    expect((await four).map(({ status }) => status)).toEqual([201, 201, 201, 201]);
   } finally {
+    stored.resolve();
     answer.reject(new ClaudeError('refused', 'stopped'));
     await reading;
     log.mockRestore();
