@@ -13,6 +13,7 @@ import { needsReload } from './parts.js';
 import { TakeOrStow } from './take-or-stow.js';
 import { useTally } from './tally.js';
 import { reveal } from './wide/kept-place.js';
+import type { Heading } from './wide/order.js';
 import { useWide } from './wide/use-wide.js';
 
 /** The code as it stands on a label, for where the two are compared. */
@@ -139,6 +140,7 @@ export function Badges({ thing, mobility = true, stock = true }: { thing: Thing;
 
 /** Rows of one line with columns on a wide screen. Where that does not fit, they are the rows of the phone. */
 export interface DenseRows {
+  heading?: Heading;
   open: (thing: Thing) => string;
   /** The code of the opened thing, from the address. */
   opened?: string | null;
@@ -346,22 +348,31 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
   );
 }
 
-const DenseHead = ({ showPath, date, columns }: { showPath: boolean; date: DenseRows['date']; columns: Set<string> }) => (
-  <li class="rows-head" aria-hidden="true">
-    <span class="row-title">Name</span>
-    {columns.size > 0 && (
-      <span class="row-numbers">
-        {columns.has('serial') && <span class="number-serial">Serial</span>}
-        {columns.has('asset-tag') && <span class="number-asset-tag">Asset tag</span>}
-        {columns.has('match') && <span class="number-match">Match</span>}
-      </span>
-    )}
-    {showPath && <span class="row-path">Where</span>}
-    <span class="row-stock">Qty</span>
-    <span class="row-status">Status</span>
-    <span class="row-date">{date === 'counted' ? 'Last counted' : 'Last seen'}</span>
-  </li>
-);
+interface HeadProps {
+  showPath: boolean;
+  dense: DenseRows;
+  columns: Set<string>;
+}
+
+const DenseHead = ({ showPath, dense, columns }: HeadProps) => {
+  const heading = dense.heading ?? ((name) => name);
+  return (
+    <li class="rows-head" aria-hidden={!dense.heading || undefined}>
+      <span class="row-title">{heading('Name')}</span>
+      {columns.size > 0 && (
+        <span class="row-numbers">
+          {columns.has('serial') && <span class="number-serial">{heading('Serial')}</span>}
+          {columns.has('asset-tag') && <span class="number-asset-tag">{heading('Asset tag')}</span>}
+          {columns.has('match') && <span class="number-match">Match</span>}
+        </span>
+      )}
+      {showPath && <span class="row-path">{heading('Where')}</span>}
+      <span class="row-stock">{heading('Qty')}</span>
+      <span class="row-status">{heading('Status')}</span>
+      <span class="row-date">{dense.date === 'counted' ? 'Last counted' : heading('Last seen')}</span>
+    </li>
+  );
+};
 
 interface ListProps extends Omit<RowProps, 'thing' | 'isOpened' | 'numbers'> {
   things: Thing[];
@@ -396,7 +407,7 @@ export function ThingList({ things, dense, showPath = true, showNumbers, onChoos
   const columns = new Set(labels.flatMap((row) => row.map(([label]) => column(label))));
   return (
     <ul class={`rows rows-dense rows-${date ?? 'seen'} ${query ? 'rows-search' : showPath ? '' : 'rows-one-place'}`}>
-      <DenseHead showPath={showPath} date={date} columns={columns} />
+      <DenseHead showPath={showPath} dense={dense} columns={columns} />
       {things.map((thing, index) => (
         <ThingRow key={thing.id} thing={thing} showPath={showPath} dense={{ ...dense, tabStop }} canTake={canTake} numbers={labels[index]} />
       ))}

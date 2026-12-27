@@ -20,6 +20,7 @@ import { navigate } from '../router.js';
 import { Drawings, drawsShelvesOf } from '../rack.js';
 import { History, Name, Path, Problem, ThingList, useTitle } from '../ui.js';
 import { takeFocus } from './keys.js';
+import { useRowOrder } from './order.js';
 import { Tree } from './tree.js';
 import { useLayout } from './use-wide.js';
 
@@ -74,7 +75,8 @@ const counted = (place: Thing) => (place.lastCountedAt ? `counted ${ago(place.la
 const LOOKS_LIKE_A_CODE = /^\S*\d\S*$/;
 
 export function SearchPane({ query, opened }: { query: string; opened: string | null }) {
-  const { data: results, error } = useLive(() => api.search(query), [query]);
+  const { data, error } = useLive(() => api.search(query), [query]);
+  const { heading, rows: results } = useRowOrder('search', data);
   const note = <span role="status">{results && searchCount(results)}</span>;
   return (
     <Pane title={`“${query}”`} name={`Search for ${query}`} address={searchAddress(query)} note={note} opened={opened} shows={results}>
@@ -84,7 +86,7 @@ export function SearchPane({ query, opened }: { query: string; opened: string | 
           things={results}
           query={query}
           canTake
-          dense={{ open: ({ code }) => `/${code}?q=${encodeURIComponent(query)}`, opened, lookInside: ({ code }) => placeAddress(code) }}
+          dense={{ heading, open: ({ code }) => `/${code}?q=${encodeURIComponent(query)}`, opened, lookInside: ({ code }) => placeAddress(code) }}
         />
       )}
       {results?.length === 0 && (
@@ -107,14 +109,15 @@ export function SearchPane({ query, opened }: { query: string; opened: string | 
 }
 
 export function ListPane({ list, opened }: { list: Exclude<ListName, 'history'>; opened: string | null }) {
-  const { data, error } = useLive(() => api.list(list), [list]);
+  const { data: items, error } = useLive(() => api.list(list), [list]);
+  const { heading, rows: data } = useRowOrder(list, items);
   return (
     <Pane title={LIST_TITLES[list]} name={LIST_TITLES[list]} address={listAddress(list)} note={data && things(data.length)} opened={opened} shows={data}>
       <Problem text={error} />
       {data && data.length > 0 && (
         <ThingList
           things={data}
-          dense={{ open: ({ code }) => `/${code}?list=${list}`, opened, lookInside: ({ code }) => placeAddress(code) }}
+          dense={{ heading, open: ({ code }) => `/${code}?list=${list}`, opened, lookInside: ({ code }) => placeAddress(code) }}
         />
       )}
       {data?.length === 0 && <p class="empty">Nothing here right now.</p>}
@@ -165,7 +168,8 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
   const { data, error } = useLive(() => api.detail(code), [code]);
   const place = data?.thing;
   const isDrawn = place !== undefined && drawsShelvesOf(place, data?.racks);
-  const contents = data?.contents.filter((inside) => !inside.slot && (!isDrawn || !isShelf(inside)));
+  const loose = data?.contents.filter((inside) => !inside.slot && (!isDrawn || !isShelf(inside)));
+  const { heading, rows: contents } = useRowOrder('inside', loose);
   const dense = { open: (thing: Thing) => `/${thing.code}?in=${code}`, opened: opened ?? null, lookInside: (thing: Thing) => placeAddress(thing.code) };
   const title = place && (
     <>
@@ -196,7 +200,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
           things={contents}
           showPath={false}
           canTake
-          dense={dense}
+          dense={{ ...dense, heading }}
         />
       )}
       {data?.contents.length === 0 && <p class="empty">Nothing in here yet.</p>}

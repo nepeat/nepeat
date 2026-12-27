@@ -193,6 +193,37 @@ describe('the wide layout', () => {
 });
 
 describe('a scanner that types, on a wide screen', () => {
+  it('keeps a natural column sort for search only and restores the original order on the third press', async () => {
+    for (const serialNumber of ['Lab-10', '', 'Lab-2']) {
+      await app.running.add({ name: 'Radio', parent: bin.id, serialNumber });
+    }
+    await open('/?q=Radio');
+    const serials = () => page.locator('.pane-list .row').evaluateAll((rows) =>
+      rows.map((item) => item.querySelector('.number-serial b')?.textContent ?? ''));
+    const sort = page.getByRole('button', { name: /Serial/ });
+    await sort.waitFor();
+    const original = await serials();
+    await sort.click();
+    expect(await serials()).toEqual(['Lab-2', 'Lab-10', '']);
+    await page.reload();
+    await sort.waitFor();
+    expect(await serials()).toEqual(['Lab-2', 'Lab-10', '']);
+    await sort.press('Enter');
+    expect(await serials()).toEqual(['Lab-10', 'Lab-2', '']);
+    await page.getByRole('searchbox').press('Enter');
+    await page.locator('.row[aria-current] .number-serial').getByText('Lab-10').waitFor();
+    await open('/?q=Radio');
+    await sort.click();
+    expect(await serials()).toEqual(original);
+    await open('/list/low');
+    await page.getByRole('button', { name: 'Sort by Name' }).click();
+    await page.getByRole('button', { name: 'Name, ascending' }).click();
+    expect(await page.locator('.row-title .words').allTextContents()).toEqual(['Sugar', 'Rice', 'Flour']);
+    await open('/?q=Radio');
+    await sort.waitFor();
+    expect(await serials()).toEqual(original);
+  });
+
   it('lists what has a part of a code on Enter, even with a single match', async () => {
     const old = await app.running.addOld('BIN-002', 'Crate');
     await open('/places');
