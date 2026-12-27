@@ -6,6 +6,7 @@ import { isNamedBy } from '../shared/codes.js';
 import { guessCode, isBoardCode } from '../shared/label-rules.js';
 import {
   isNumberField,
+  isUnitField,
   matchToCodes,
   MAX_CODES,
   MAX_PHOTOS,
@@ -13,7 +14,7 @@ import {
   type LabelReading,
   type PhotoService,
 } from '../shared/label-values.js';
-import { REQUIRED_FIELDS, type LabelCode, type LabelField, type SourcedFinding } from '../shared/labels.js';
+import { LABEL_FIELDS, REQUIRED_FIELDS, type LabelCode, type LabelField, type SourcedFinding } from '../shared/labels.js';
 import { findByNumbers } from '../shared/products.js';
 import type { CountedProduct, Thing } from '../shared/types.js';
 import { isSameUnitNumber, plainNumber, readMessage, readPpid, readSerialIn, readUbiquiti, unitKey } from '../shared/units.js';
@@ -45,17 +46,20 @@ export const ANSWERS: Record<ClaudeFailure, [ContentfulStatusCode, string]> = {
 };
 
 const share = z.number().min(-1).max(2);
+const codeText = z.string().min(1).max(4000);
 const labelRequest = z.object({
   mode: z.enum(['detect', 'ideas']),
   codes: z
     .array(
       z.object({
-        text: z.string().min(1).max(4000),
+        text: codeText,
         format: z.string().max(40),
         box: z.object({ x: share, y: share, width: share, height: share }),
       }),
     )
     .max(MAX_CODES),
+  /** What a person already said about this label. Only Claude needs it. */
+  confirmed: z.array(z.object({ field: z.enum(LABEL_FIELDS), value: codeText })).max(MAX_CODES).default([]),
 });
 
 function readRequest(form: FormData) {
@@ -130,7 +134,7 @@ function findKnown(products: CountedProduct[], codes: LabelCode[], findings: Sou
 }
 
 async function findExisting(db: Database, findings: SourcedFinding[]): Promise<Thing[]> {
-  const numbers = findings.filter(({ field }) => field === 'serialNumber' || field === 'identifier');
+  const numbers = findings.filter(({ field }) => isUnitField(field));
   const things = await Promise.all(
     // It is the number of a maker, even if it looks like one of our IDs.
     numbers.map(async ({ value }) => (await scan(db, value)).filter((thing) => !isNamedBy(value.toLowerCase(), thing))),
@@ -163,7 +167,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
     const form = await c.req.formData().catch(() => {
       throw fail(400, 'The photos could not be read');
     });
-    const { mode, codes } = readRequest(form);
+    const { mode, codes, confirmed } = readRequest(form);
     const [{ findings: found, problems }, products, vendors] = await Promise.all([
       labelReaders(db, runner).then((readers) => runReaders(readers, codes)),
       listProducts(db),
@@ -175,10 +179,13 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       const [vendor] = valuesOf(found, 'vendor');
       const texts = [...valuesOf(found, 'partNumber'), ...codes.map(({ text }) => text)];
       const catalog = chooseCatalog({ ...(vendor && { vendor }), partNumbers: texts }, products, vendors);
+      const isCorrected = ({ field, value }: SourcedFinding) =>
+        isUnitField(field) && confirmed.some((each) => each.field !== field && plainNumber(each.value) === plainNumber(value));
       const start = performance.now();
       const done = (result: ClaudeFailure | 'ok') => metrics.aiCalled(result, (performance.now() - start) / 1000);
       try {
-        const reading = await claude.readLabel({ photos, codes, found, mode, catalog }, c.req.raw.signal);
+        const question = { photos, codes, found: found.filter((each) => !isCorrected(each)), confirmed, mode, catalog };
+        const reading = await claude.readLabel(question, c.req.raw.signal);
         done('ok');
         return rename(reading, found, vendors);
       } catch (error) {

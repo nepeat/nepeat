@@ -404,6 +404,11 @@ interface Question {
   value: string;
   note?: string | undefined;
   check?: boolean | undefined;
+  /** What a "Yes" would do besides. */
+  warning?: string;
+  /** What the value is taken for, and what else it can be, each with its name. */
+  kind?: string;
+  kinds?: readonly (readonly [string, string])[];
 }
 
 interface QuestionsProps<T extends Question> {
@@ -411,20 +416,46 @@ interface QuestionsProps<T extends Question> {
   decisions: Record<string, Decision>;
   /** Null takes the last answer back. */
   onDecide: (question: T, decision: Decision | null) => void;
+  onKind?: (question: T, kind: string) => void;
 }
 
+/** A closed list changes with every arrow, and with every letter of a scan. Here nothing changes before it is open. */
+function openFirst(event: KeyboardEvent & { currentTarget: HTMLSelectElement }) {
+  const { key, currentTarget: list } = event;
+  if (event.ctrlKey || event.metaKey || event.altKey || !('showPicker' in list) || ['Tab', 'Escape', ' '].includes(key)) return;
+  if (key.length > 1 && !/^(Arrow|Page|Home|End|Enter)/.test(key)) return;
+  event.preventDefault();
+  if (key.length > 1) list.showPicker();
+}
+
+/** Says what a value is. A tap offers what else it can be. */
+const Kind = ({ question: { label, value, kind, kinds = [] }, onKind }: { question: Question; onKind: (kind: string) => void }) => (
+  <small class="kind">
+    <span aria-hidden="true">{label}</span>
+    <Icon name="chevron" />
+    <select aria-label={`What is ${value}?`} value={kind} onKeyDown={openFirst} onChange={(event) => onKind(event.currentTarget.value)}>
+      {kinds.map(([each, name]) => (
+        <option key={each} value={each}>
+          {name}
+        </option>
+      ))}
+    </select>
+  </small>
+);
+
 /** What was found, with a Yes and a No for each value. */
-export const Questions = <T extends Question>({ questions, decisions, onDecide }: QuestionsProps<T>) => (
+export const Questions = <T extends Question>({ questions, decisions, onDecide, onKind }: QuestionsProps<T>) => (
   <ul class="proposals" aria-label="Is this right?">
     {questions.map((question) => {
-      const { key, label, value, note, check } = question;
+      const { key, label, value, note, check, warning, kinds } = question;
       const decision = decisions[key];
       return (
         <li key={key} class={decision ? `decided-${decision}` : undefined}>
           <span>
-            <small>{label}</small>
+            {kinds && onKind ? <Kind question={question} onKind={(kind) => onKind(question, kind)} /> : <small>{label}</small>}
             <b>{value}</b>
             {note && <small class={check ? 'needs-check' : undefined}>{note}</small>}
+            {warning && <small class="needs-check">{warning}</small>}
           </span>
           {(['yes', 'no'] as const).map((wanted) => (
             <button

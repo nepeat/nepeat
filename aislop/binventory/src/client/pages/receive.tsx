@@ -167,13 +167,38 @@ interface UnitDraft {
   partNumbers: string;
   identifiers: string;
   serialNumber: string;
+  assetTag: string;
 }
 
-const EMPTY: UnitDraft = { product: null, typeName: '', vendor: '', model: '', partNumbers: '', identifiers: '', serialNumber: '' };
-const UNIT_FIELDS: readonly ConfirmField[] = ['serialNumber', 'identifier'];
+const EMPTY: UnitDraft = {
+  product: null,
+  typeName: '',
+  vendor: '',
+  model: '',
+  partNumbers: '',
+  identifiers: '',
+  serialNumber: '',
+  assetTag: '',
+};
+const UNIT_FIELDS: readonly ConfirmField[] = ['serialNumber', 'assetTag', 'identifier'];
 const TYPE_FIELDS: readonly ConfirmField[] = ['product', 'name', 'vendor', 'model', 'partNumber'];
 
-function apply(draft: UnitDraft, { field, value, product }: Proposal, isWanted: boolean): UnitDraft {
+/** What a confirmed value would replace. Null when a type is chosen, because then the form does not ask for its details. */
+function contentOf(draft: UnitDraft, field: ConfirmField): string | null {
+  switch (field) {
+    case 'serialNumber':
+    case 'assetTag':
+      return draft[field];
+    case 'name':
+      return draft.product ? null : draft.typeName;
+    case 'vendor':
+    case 'model':
+      return draft.product ? null : draft[field];
+  }
+  return '';
+}
+
+function apply(draft: UnitDraft, { field, value, product, before = '' }: Proposal, isWanted: boolean): UnitDraft {
   switch (field) {
     case 'product':
       return { ...draft, product: isWanted ? product! : null };
@@ -183,10 +208,11 @@ function apply(draft: UnitDraft, { field, value, product }: Proposal, isWanted: 
       return { ...draft, partNumbers: (isWanted ? addLine : removeLine)(draft.partNumbers, value) };
     case 'name':
     case 'serialNumber':
+    case 'assetTag':
     case 'vendor':
     case 'model': {
       const key = field === 'name' ? 'typeName' : field;
-      return isWanted || draft[key] === value ? { ...draft, [key]: isWanted ? value : '' } : draft;
+      return isWanted || draft[key] === value ? { ...draft, [key]: isWanted ? value : before } : draft;
     }
   }
   return draft;
@@ -208,6 +234,7 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
   const change = (next: Partial<UnitDraft>) => setDraft((before) => ({ ...before, ...next }));
   const label = useLabelPhotos({
     fields: line.product ? UNIT_FIELDS : [...UNIT_FIELDS, ...TYPE_FIELDS],
+    contentOf: (field) => contentOf(draft, field),
     onDecide: (proposal, isWanted) => setDraft((before) => apply(before, proposal, isWanted)),
     submit: 'Receive',
     ...(line.product && { needs: ['serialNumber'] as const }),
@@ -222,11 +249,15 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
     setTaken(undefined);
     const box = { x: 0, y: 0, width: 0, height: 0 };
     const { findings } = await api.readLabel('detect', [{ text: code, format: '', box }]).catch(() => ({ findings: [] }));
-    const serial = findings.find((finding) => finding.field === 'serialNumber')?.value;
+    const [serial, tag] = (['serialNumber', 'assetTag'] as const).map((field) => findings.find((finding) => finding.field === field)?.value);
     const isPart = [...(line.product?.partNumbers ?? []), ...findings.flatMap((each) => (each.field === 'partNumber' ? [each.value] : []))].some(
       (value) => plainNumber(value) === plainNumber(code),
     );
     if (!serial && isPart) return setHint(`${code} is the part number, which every unit shares. Scan the serial number.`);
+    if (!serial && tag) {
+      change({ assetTag: tag });
+      return setHint(`${tag} is the asset tag. Scan the serial number.`);
+    }
     setHint(undefined);
     change({ serialNumber: serial ?? code });
     root.current?.querySelector<HTMLElement>('.entry button')?.focus();
@@ -253,6 +284,7 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
         name,
         parent: into.id,
         serialNumber,
+        assetTag: draft.assetTag,
         identifiers: linesOf(draft.identifiers),
         product: typeToSave({ ...draft, name }),
       }, requestId);
@@ -315,6 +347,16 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
         />
       </Field>
       {!line.product && <ProductFields draft={{ ...draft, name }} onChange={change} />}
+      <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
+        <input
+          type="text"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck={false}
+          value={draft.assetTag}
+          onInput={(event) => change({ assetTag: event.currentTarget.value })}
+        />
+      </Field>
     </div>
   );
 }

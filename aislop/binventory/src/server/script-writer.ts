@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isUnitField } from '../shared/label-values.js';
 import type { LabelFinding, LabelReader } from '../shared/labels.js';
 import { FIELD_NAMES, readSample, scriptInput, writeSample, type ScriptCode, type ScriptProposal } from '../shared/scripts.js';
 import { plainNumber } from '../shared/units.js';
@@ -16,14 +17,14 @@ const LEAST_PART = 4;
 
 const INSTRUCTIONS = `You write small JavaScript programs that read the barcodes on product labels.
 
-You get the barcodes of one label and the values that a person confirmed for it. Write a program that returns exactly these values for this label, and the right values for other units with the same kind of label. Another unit has other serial numbers and identifiers, usually with the same length and the same prefix.
+You get the barcodes of one label and the values that a person confirmed for it. Write a program that returns exactly these values for this label, and the right values for other units with the same kind of label. Another unit has other serial numbers, asset tags and identifiers, usually with the same length and the same prefix.
 
 The program is the body of a function with one parameter, codes. It is an array of all barcodes on the label, in any order. Each has a text and a format, such as Code128. The program returns null, or an object with some of these fields: ${Object.keys(FIELD_NAMES).join(', ')}. Each field is a string or an array of strings.
 
 Rules:
 - First recognize the kind of label by prefixes, patterns or lengths. Return null when it is another kind.
 - The photo can also show barcodes of another label. Ignore barcodes you do not need, and never count them.
-- Take serial numbers, identifiers and part numbers out of the barcodes with a pattern. Never write a serial number or identifier from this label into the program, not even its first digits.
+- Take serial numbers, asset tags, identifiers and part numbers out of the barcodes with a pattern. Never write a serial number, asset tag or identifier from this label into the program, not even its first digits.
 - A vendor that is in no barcode is a constant.
 - Return only the confirmed fields.
 - Use plain JavaScript without imports, network or console.
@@ -52,12 +53,15 @@ const OTHER_LABELS: ScriptCode[][] = [
   ],
 ];
 
-const isOfOneUnit = ({ field }: ConfirmedValue) => field === 'serialNumber' || field === 'identifier';
+const isOfOneUnit = ({ field }: ConfirmedValue) => isUnitField(field);
 const keysOf = (values: ConfirmedValue[]) => values.map(({ field, value }) => `${field} ${value}`).sort();
 const isSame = (some: ConfirmedValue[], others: ConfirmedValue[]) => keysOf(some).join('\n') === keysOf(others).join('\n');
 
 const isPrinted = (codes: ScriptCode[], value: string) =>
   plainNumber(value) !== '' && codes.some(({ text }) => plainNumber(text).includes(plainNumber(value)));
+
+/** What may be missing in the barcodes. An asset tag is on a sticker of its own, which can be without one. */
+const isOptional = ({ field }: ConfirmedValue) => field === 'model' || field === 'assetTag';
 
 /**
  * The confirmed values that a script for this kind of label can know. The name and model of one product
@@ -73,7 +77,7 @@ export function valuesForScript(codes: ScriptCode[], confirmed: ConfirmedValue[]
     confirmed.findIndex((each) => each.field === value.field && each.value === value.value) < index;
   const values = confirmed.filter(
     (value, index) =>
-      value.field !== 'name' && (value.field !== 'model' || isPrinted(codes, value.value)) && !isRepeated(value, index),
+      value.field !== 'name' && (!isOptional(value) || isPrinted(codes, value.value)) && !isRepeated(value, index),
   );
   const canBeFound = values.every(({ field, value }) => field === 'vendor' || isPrinted(codes, value));
   return canBeFound && values.some(isOfOneUnit) ? values : [];

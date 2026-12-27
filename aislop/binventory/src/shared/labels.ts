@@ -6,9 +6,15 @@ export type LabelCode = {
   box: { x: number; y: number; width: number; height: number };
 };
 
+/**
+ * What a value on a label can be. `assetTag` is a number that the owner gave the unit, and `identifier` is any other
+ * number that belongs to one unit only, such as a second serial number or a MAC address.
+ */
+export const LABEL_FIELDS = ['serialNumber', 'assetTag', 'identifier', 'partNumber', 'vendor', 'name', 'model'] as const;
+export type LabelField = (typeof LABEL_FIELDS)[number];
+
 export type LabelFinding = {
-  /** `identifier` is any other number that belongs to one unit only, such as a second serial number or a MAC address. */
-  field: 'serialNumber' | 'partNumber' | 'vendor' | 'identifier' | 'name' | 'model';
+  field: LabelField;
   value: string;
   /** Indexes of the codes the value came from. */
   codes: number[];
@@ -22,7 +28,6 @@ export type LabelReader = {
   read(codes: LabelCode[]): Promise<LabelFinding[]>;
 };
 
-export type LabelField = LabelFinding['field'];
 export const REQUIRED_FIELDS = ['serialNumber', 'partNumber', 'vendor'] as const satisfies readonly LabelField[];
 
 /** A finding together with every reader that came to it. */

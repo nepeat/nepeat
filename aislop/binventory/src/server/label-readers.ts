@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { builtInRules } from '../shared/label-rules.js';
-import type { LabelCode, LabelReader, SourcedFinding } from '../shared/labels.js';
+import { LABEL_FIELDS, type LabelCode, type LabelReader, type SourcedFinding } from '../shared/labels.js';
 import { plainNumber } from '../shared/units.js';
 import type { ScriptRunner } from './script-runner.js';
 import { scriptReaders } from './scripts.js';
@@ -18,7 +18,7 @@ const findingsOf = (codes: number) =>
   z
     .array(
       z.object({
-        field: z.enum(['serialNumber', 'partNumber', 'vendor', 'identifier', 'name', 'model']),
+        field: z.enum(LABEL_FIELDS),
         value: z.string().trim().min(1).max(200),
         codes: z.array(z.number().int().min(0).max(codes - 1)),
         note: z.string().max(200).optional(),

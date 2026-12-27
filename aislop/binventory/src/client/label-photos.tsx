@@ -8,7 +8,7 @@ import {
   type KnownProduct,
   type LabelReading,
 } from '../shared/label-values.js';
-import type { LabelCode, LabelField } from '../shared/labels.js';
+import { LABEL_FIELDS, type LabelCode, type LabelField } from '../shared/labels.js';
 import { productName, productNumbers } from '../shared/products.js';
 import type { FileKind, Product } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
@@ -26,6 +26,7 @@ export type ConfirmField = LabelField | ExtraField | 'barcode' | 'product';
 export const FIELD_NAMES: Record<ConfirmField, string> = {
   product: 'Same type as',
   serialNumber: 'Serial number',
+  assetTag: 'Asset tag',
   partNumber: 'Part number',
   vendor: 'Vendor',
   name: 'Name',
@@ -41,14 +42,21 @@ export const FIELD_NAMES: Record<ConfirmField, string> = {
 };
 const ORDER = Object.keys(FIELD_NAMES) as ConfirmField[];
 const HAS_MANY: readonly ConfirmField[] = ['partNumber', 'identifier'];
+const isKind = (field: ConfirmField): field is LabelField => (LABEL_FIELDS as readonly ConfirmField[]).includes(field);
+const nameOfKind = (field: LabelField) => (field === 'identifier' ? 'Another number of this unit' : FIELD_NAMES[field]);
 
 export interface Proposal {
+  /** From what was read. It stays the same when a person says that it is something else. */
   key: string;
   field: ConfirmField;
   value: string;
   origin: string;
   check: boolean;
   product?: Product;
+  /** What it was taken for, when a person said that it is something else. */
+  readAs?: ConfirmField;
+  /** What the form had there before a person confirmed this. */
+  before?: string;
 }
 
 export interface TakenPhoto {
@@ -96,6 +104,11 @@ function describeOrigin({ sources, codes, note, check }: LabelReading['findings'
 }
 
 const distinct = (values: Proposal[]) => [...new Map(values.map((each) => [each.key, each])).values()];
+const isEqual = (one: Proposal, other: Proposal) => one.field === other.field && plainNumber(one.value) === plainNumber(other.value);
+/** Only one of the two can be right, or both say the same. */
+const isRival = (one: Proposal, other: Proposal) =>
+  one.key !== other.key && one.field === other.field && (!HAS_MANY.includes(one.field) || isEqual(one, other));
+const asRead = ({ readAs, ...proposal }: Proposal): Proposal => (readAs ? { ...proposal, field: readAs } : proposal);
 
 function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
   const add = (field: ConfirmField, value: string, origin: string, more: Partial<Proposal> = {}): Proposal => ({
@@ -126,22 +139,31 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
 interface LabelPhotosOptions {
   /** The fields that the form has at the moment. */
   fields: readonly ConfirmField[];
-  /** Puts a confirmed value into the form, or takes it out again. */
+  /**
+   * What the form has in the one place for such a value. Empty when there is room for several, and null when there is
+   * no place for it at the moment.
+   */
+  contentOf: (field: ConfirmField) => string | null;
+  /** Puts a confirmed value into the form, or takes it out again and gives back what was there before. */
   onDecide: (proposal: Proposal, isWanted: boolean) => void;
   submit: string;
   /** Claude is asked only when one of these is missing. Without them, when anything important is. */
   needs?: readonly LabelField[];
 }
 
-/** The button for photos of a label, and the questions about what they say. Only a "Yes" reaches the form. */
-export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosOptions) {
+/**
+ * The button for photos of a label, and the questions about what they say. Only a value that a person accepts reaches the
+ * form, with a "Yes" or by saying what it really is.
+ */
+export function useLabelPhotos({ fields, contentOf, onDecide, submit, needs }: LabelPhotosOptions) {
   const { data: service } = useLoad(api.photoService, []);
   const { busy, error, run } = useAction();
   const [photos, setPhotos] = useKept<TakenPhoto[]>('photos', []);
   const [codes, setCodes] = useKept<LabelCode[]>('codes', []);
   const [reading, setReading] = useKept<LabelReading | undefined>('reading', undefined);
   const [added, setAdded] = useKept<Proposal[]>('added', []);
-  const [accepted, setAccepted] = useKept<Proposal[]>('accepted', []);
+  /** What a person accepted or gave another kind. It stays when the photos are read again. */
+  const [settled, setSettled] = useKept<Proposal[]>('settled', []);
   const [decisions, setDecisions] = useKept<Record<string, Decision>>('decisions', {});
   const [stage, setStage] = useState('');
   const [usedClaude, setUsedClaude] = useKept('usedClaude', false);
@@ -156,12 +178,13 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
   const update = ({ preview }: TakenPhoto, change: Partial<TakenPhoto>) =>
     setPhotos((before) => before.map((each) => (each.preview === preview ? { ...each, ...change } : each)));
 
-  const askClaude = async (all: TakenPhoto[], found: LabelCode[], known: LabelReading) => {
+  const askClaude = async (all: TakenPhoto[], found: LabelCode[], known: LabelReading, confirmed: ConfirmedLabel['values']) => {
     setStage('Asking Claude…');
     const answer = await api.readLabel(
       known.products.length > 0 ? 'detect' : 'ideas',
       found,
       all.slice(-MAX_PHOTOS).map(({ photo }) => photo),
+      confirmed,
     );
     const first = Math.max(0, all.length - MAX_PHOTOS);
     for (const position of answer.receiptPhotos) {
@@ -190,13 +213,16 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
       const detected = await api.readLabel('detect', found);
       const known = detected.products.length > 0 ? detected : await api.readLabel('ideas', found);
       setReading(known);
-      const isIncomplete = needs
-        ? !needs.every((field) => known.findings.some((finding) => finding.field === field))
-        : known.isIncomplete;
-      if (isIncomplete && (service ?? (await api.photoService())).host) await askClaude(all, found, known);
+      const isCorrected = ({ field, value }: LabelReading['findings'][number]) =>
+        settled.some((each) => each.readAs === field && each.field !== field && plainNumber(each.value) === plainNumber(value));
+      const isFound = (field: LabelField) => known.findings.some((each) => each.field === field && !isCorrected(each));
+      const isIncomplete = needs ? !needs.every(isFound) : known.isIncomplete || !isFound('serialNumber');
+      if (isIncomplete && (service ?? (await api.photoService())).host) await askClaude(all, found, known, said);
     });
 
-  const proposals = distinct([...(reading ? propose(reading, codes) : []), ...added, ...accepted]);
+  const proposals = distinct([...(reading ? propose(reading, codes) : []), ...added, ...settled]).filter(
+    (each) => settled.includes(each) || !settled.some((other) => isEqual(each, other)),
+  );
   const type = proposals.find(({ key, field }) => field === 'product' && decisions[key] === 'yes')?.product;
   const isAnswered = ({ field, value }: Proposal) =>
     type !== undefined &&
@@ -205,40 +231,88 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
       (field === 'name' && fields.includes('product')) ||
       (field === 'partNumber' && type.partNumbers.some((each) => plainNumber(each) === plainNumber(value))));
   const shown = proposals.filter((each) => fields.includes(each.field) && !isAnswered(each));
-  const rivalsOf = ({ field, key }: Proposal) =>
-    HAS_MANY.includes(field) ? [] : shown.filter((each) => each.field === field && each.key !== key);
+  /** What a "Yes" would take out of the form. */
+  const inTheWayOf = ({ field, value }: Proposal) => {
+    const content = contentOf(field) ?? '';
+    return plainNumber(content) === plainNumber(value) ? '' : content;
+  };
 
   const decide = (chosen: Proposal[], decision: Decision | null) => {
     const next = { ...decisions };
+    let kept = settled;
     for (const proposal of chosen) {
-      if (decision === 'yes') {
-        for (const rival of rivalsOf(proposal)) if (next[rival.key] === 'yes') delete next[rival.key];
-      }
-      if (decision !== 'yes' && next[proposal.key] === 'yes') onDecide(proposal, false);
+      const last = kept.find(({ key }) => key === proposal.key);
+      if (last && next[last.key] === 'yes') onDecide(last, false);
       if (decision) next[proposal.key] = decision;
       else delete next[proposal.key];
-      if (decision === 'yes') onDecide(proposal, true);
+      kept = kept.filter((each) => each !== last);
+      if (decision !== 'yes') {
+        if (proposal.readAs) kept = [...kept, proposal];
+        continue;
+      }
+      const rival = kept.find((each) => next[each.key] === 'yes' && isRival(each, proposal));
+      if (rival) delete next[rival.key];
+      const content = contentOf(proposal.field) ?? '';
+      const accepted = { ...proposal, before: rival && rival.value === content ? (rival.before ?? '') : content };
+      kept = [...kept.filter((each) => each !== rival || each.readAs), accepted];
+      onDecide(accepted, true);
     }
-    setAccepted(distinct([...accepted, ...chosen]).filter(({ key }) => next[key] === 'yes'));
+    setSettled(kept);
     setDecisions(next);
   };
+  /** Accepts a value whose kind a person said. Something else in the form is not replaced without a "Yes". */
+  const accept = (proposal: Proposal) => decide([proposal], inTheWayOf(proposal) ? null : 'yes');
   const open = shown.filter(({ key }) => !decisions[key]);
-  const sure = open.filter((each) => !each.check && rivalsOf(each).length === 0);
+  const sure = open.filter((each) => !each.check && !inTheWayOf(each) && !shown.some((other) => isRival(each, other)));
+
+  const isSaid = ({ key, readAs }: Proposal) => decisions[key] === 'yes' || readAs !== undefined;
+  const valuesOf = (chosen: Proposal[]) => chosen.flatMap(({ field, value }) => (isKind(field) ? [{ field, value }] : []));
+  const said = valuesOf(shown.filter(isSaid));
+
+  const correct = (proposal: Proposal, field: LabelField) => {
+    const corrected = { ...proposal, field, readAs: proposal.readAs ?? proposal.field };
+    accept(corrected);
+    // Once the serial number is missing, the page goes on as if the barcodes had none.
+    const others = shown.filter(({ key }) => key !== proposal.key);
+    const isMissing =
+      proposal.field === 'serialNumber' &&
+      field !== 'serialNumber' &&
+      !inTheWayOf(proposal) &&
+      !others.some((each) => each.field === 'serialNumber');
+    if (isMissing && !usedClaude && service?.host && reading) {
+      void run(() => askClaude(photos, codes, reading, valuesOf([...others.filter(isSaid), corrected])));
+    }
+  };
+
+  const toQuestion = (proposal: Proposal) => {
+    const { key, field, value, origin: note, check } = proposal;
+    const instead = decisions[key] ? '' : inTheWayOf(proposal);
+    const kinds = LABEL_FIELDS.filter((kind) => kind === field || (fields.includes(kind) && contentOf(kind) !== null));
+    return {
+      proposal,
+      key,
+      value,
+      note,
+      check,
+      label: FIELD_NAMES[field],
+      kind: field,
+      ...(isKind(field) && kinds.length > 1 && { kinds: kinds.map((kind) => [kind, nameOfKind(kind)] as const) }),
+      ...(instead && { warning: `The form has “${instead}”. Yes replaces it.` }),
+    };
+  };
 
   const nameCode = (index: number, field: LabelField) => {
     const value = codes[index]!.text;
     const proposal = { key: `${field} ${plainNumber(value)}`, field, value, origin: 'You said what this barcode is.', check: false };
     setAdded((before) => [...before.filter(({ key }) => key !== proposal.key), proposal]);
-    decide([proposal], 'yes');
+    accept(proposal);
   };
   const named = new Set(added.map(({ value }) => value));
   const guesses = (reading?.guesses ?? []).filter(({ code }) => !named.has(codes[code]!.text));
 
   const confirmed: ConfirmedLabel = {
     codes,
-    values: shown.flatMap(({ key, field, value }) =>
-      decisions[key] === 'yes' && NUMBERS_AND_NAMES.includes(field as LabelField) ? [{ field: field as LabelField, value }] : [],
-    ),
+    values: valuesOf(shown.filter(({ key }) => decisions[key] === 'yes')),
     usedClaude,
   };
 
@@ -289,9 +363,10 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
       {reading && shown.length === 0 && !busy && !error && <Notice tone="warn">Nothing was found in that photo.</Notice>}
       {shown.length > 0 && (
         <Questions
-          questions={shown.map((each) => ({ ...each, label: FIELD_NAMES[each.field], note: each.origin }))}
+          questions={shown.map(toQuestion)}
           decisions={decisions}
-          onDecide={(question, decision) => decide([question], decision)}
+          onDecide={({ proposal }, decision) => decide([decision ? proposal : asRead(proposal)], decision)}
+          onKind={({ proposal }, kind) => correct(proposal, kind as LabelField)}
         />
       )}
       {!busy && sure.length > 1 && (
@@ -300,7 +375,7 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
         </button>
       )}
       {!busy && reading && service?.host && photos.length > 0 && (
-        <button type="button" class="link" onClick={() => run(() => askClaude(photos, codes, reading))}>
+        <button type="button" class="link" onClick={() => run(() => askClaude(photos, codes, reading, said))}>
           {usedClaude ? 'Ask Claude again' : 'Something is wrong or missing? Ask Claude'}
         </button>
       )}
@@ -354,5 +429,3 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
 
   return { panel, photos, hasPhotos: photos.length > 0 || busy, confirmed };
 }
-
-const NUMBERS_AND_NAMES: readonly LabelField[] = ['serialNumber', 'partNumber', 'vendor', 'identifier', 'name', 'model'];

@@ -48,8 +48,12 @@ export interface ConfirmedLabel {
   usedClaude: boolean;
 }
 
-const NUMBERS: readonly LabelField[] = ['serialNumber', 'partNumber', 'identifier', 'model'];
+const NUMBERS: readonly LabelField[] = ['serialNumber', 'assetTag', 'partNumber', 'identifier', 'model'];
 export const isNumberField = (field: LabelField) => NUMBERS.includes(field);
+
+const UNIT_NUMBERS: readonly LabelField[] = ['serialNumber', 'assetTag', 'identifier'];
+/** True for the numbers that belong to one unit only. */
+export const isUnitField = (field: LabelField) => UNIT_NUMBERS.includes(field);
 
 const LOOKALIKES: Record<string, string> = { o: '0', q: '0', d: '0', i: '1', l: '1', b: '8', s: '5', z: '2', g: '6' };
 const withoutLookalikes = (text: string) => text.replace(/[oqdilbszg]/g, (letter) => LOOKALIKES[letter]!);

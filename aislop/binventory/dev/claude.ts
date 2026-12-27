@@ -23,6 +23,7 @@ export const EMPTY_ANSWER = {
   vendor: null,
   model: null,
   serialNumber: null,
+  assetTag: null,
   partNumbers: [],
   knownProduct: null,
   otherNumbers: [],

@@ -340,3 +340,145 @@ it('adds a type on its own', async () => {
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByRole('link', { name: /NVIDIA Network card/ }).waitFor();
 });
+
+const isWhat = (value: string) => page.getByRole('combobox', { name: `What is ${value}?`, exact: true });
+const say = (value: string, kind: string) => isWhat(value).selectOption({ label: kind });
+const kindsOf = async (value: string) => {
+  await isWhat(value).waitFor();
+  return isWhat(value).locator('option').allTextContents();
+};
+const assetTag = () => page.getByRole('textbox', { name: /^Asset tag/ });
+const numbers = async () => [
+  await field('Serial number').inputValue(),
+  await assetTag().inputValue(),
+  await page.getByRole('textbox', { name: /^Other numbers/ }).inputValue(),
+];
+/** The white label of the maker and the yellow sticker of the owner, with Claude taking one number for the other. */
+const SWITCH: typeof BOX = [['EXN7K2M40193', 0, -200], ['8840217365', 0, 200]];
+const mixUp = { ...EMPTY_ANSWER, name: 'Network switch', vendor: 'Example', model: 'EX-S48P', serialNumber: '8840217365' };
+
+it.each([382, 1400])('accepts a value for what a person says it is, and takes that back with one tap, at %i px', async (width) => {
+  claude.state.answer = () => reply({ ...mixUp, otherNumbers: [{ value: 'EXN7K2M40193', meaning: 'Number' }] });
+  await open('/new?as=asset', width);
+  await takePhoto([...SWITCH, ['EX-S48P', 0, 500]]);
+  expect(await kindsOf('8840217365')).toEqual([
+    'Serial number', 'Asset tag', 'Another number of this unit', 'Part number', 'Vendor', 'Name', 'Model',
+  ]);
+  await say('8840217365', 'Asset tag');
+  expect(await numbers()).toEqual(['', '8840217365', '']);
+  await answer('Yes', 'Asset tag 8840217365').click();
+  expect(await numbers()).toEqual(['', '', '']);
+  expect(await answer('Yes', 'Serial number 8840217365').getAttribute('aria-pressed')).toBe('false');
+
+  await answer('Yes', 'Serial number 8840217365').click();
+  await say('8840217365', 'Another number of this unit');
+  expect(await numbers()).toEqual(['', '', '8840217365']);
+  await say('8840217365', 'Asset tag');
+  await say('EXN7K2M40193', 'Serial number');
+  expect(await numbers()).toEqual(['EXN7K2M40193', '8840217365', '']);
+  await say('EX-S48P', 'Part number');
+  await answer('Yes', 'Vendor Example').click();
+  await answer('Yes', 'Name Network switch').click();
+
+  const offered = page.waitForRequest('**/api/scripts/offer');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('heading', { name: 'Network switch' }).waitFor();
+  expect(await running.newest()).toMatchObject({
+    serialNumber: 'EXN7K2M40193',
+    assetTag: '8840217365',
+    identifiers: [],
+    product: { vendor: 'Example', name: 'Network switch', model: '', partNumbers: ['EX-S48P'] },
+  });
+  expect((await offered).postDataJSON().values).toEqual(
+    expect.arrayContaining([
+      { field: 'assetTag', value: '8840217365' },
+      { field: 'serialNumber', value: 'EXN7K2M40193' },
+      { field: 'partNumber', value: 'EX-S48P' },
+    ]),
+  );
+  await page.getByText('Read the next label like this without Claude?').waitFor();
+});
+
+it('shows what is in the form before it is replaced, and gives it back', async () => {
+  claude.state.answer = () => reply({ ...mixUp, model: null });
+  const type = { vendor: 'Example', name: 'Network switch', model: 'EX-S48P' };
+  const old = await running.add({ name: 'Switch', product: type, serialNumber: 'OLD-1', assetTag: 'HOME-1', identifiers: ['M-1'] });
+  await open(`/${old.code}/edit`);
+  await takePhoto(SWITCH);
+  await page.getByText('The form has “OLD-1”. Yes replaces it.').waitFor();
+  // The type is chosen, so the form has no field for these.
+  expect(await kindsOf('8840217365')).toEqual([
+    'Serial number', 'Asset tag', 'Another number of this unit', 'Part number',
+  ]);
+
+  await say('8840217365', 'Asset tag');
+  await page.getByText('The form has “HOME-1”. Yes replaces it.').waitFor();
+  expect(await numbers()).toEqual(['OLD-1', 'HOME-1', 'M-1']);
+  await answer('Yes', 'Asset tag 8840217365').click();
+  expect(await numbers()).toEqual(['OLD-1', '8840217365', 'M-1']);
+  expect(await page.getByText('Yes replaces it.').count()).toBe(0);
+  await answer('Yes', 'Asset tag 8840217365').click();
+  expect(await numbers()).toEqual(['OLD-1', 'HOME-1', 'M-1']);
+  await say('8840217365', 'Another number of this unit');
+  expect(await numbers()).toEqual(['OLD-1', 'HOME-1', 'M-1\n8840217365']);
+
+  await page.getByText('1 other barcode').click();
+  await page.getByRole('button', { name: 'Asset tag', exact: true }).click();
+  expect(await numbers()).toEqual(['OLD-1', 'HOME-1', 'M-1\n8840217365']);
+  await answer('No', 'Asset tag EXN7K2M40193').click();
+  await say('EXN7K2M40193', 'Serial number');
+  await answer('Yes', 'Serial number EXN7K2M40193').click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForURL(`**/${old.code}`);
+  expect((await running.detail(old.code)).thing).toMatchObject({
+    serialNumber: 'EXN7K2M40193',
+    assetTag: 'HOME-1',
+    identifiers: ['8840217365', 'M-1'],
+  });
+});
+
+it('asks Claude for the serial number once a person says that it was something else, and tells it so', async () => {
+  const source = "return { serialNumber: codes.find(({ text }) => /^\\d{10}$/.test(text))?.text, partNumber: 'EX-S48P' };";
+  await running.send('POST', '/api/scripts', { name: 'Switches', source, enabled: true });
+  await running.add({ name: 'Switch', product: { vendor: 'Example', name: 'Network switch', partNumbers: ['EX-S48P'] } });
+  claude.state.answer = () => reply({ ...EMPTY_ANSWER, serialNumber: 'EXN7K2M40193' });
+  await open('/new?as=asset');
+  await takePhoto(SWITCH);
+  await answer('Yes', 'Serial number 8840217365').waitFor();
+  expect(claude.requests).toHaveLength(0);
+  await say('8840217365', 'Asset tag');
+  await answer('Yes', 'Serial number EXN7K2M40193').click();
+  expect(await numbers()).toEqual(['EXN7K2M40193', '8840217365', '']);
+  const { content } = claude.requests[0]!.body.messages[0]!;
+  expect(content.at(-1)).toMatchObject({ text: expect.stringContaining('Confirmed by a person:\n- assetTag: "8840217365"') });
+  expect(JSON.stringify(content.at(-1))).not.toContain('serialNumber');
+});
+
+it('says what a value is when an order arrives, also without leaving the keyboard', async () => {
+  claude.state.answer = () => reply(mixUp);
+  const line = { description: 'Example switch', quantity: 1, unitMinor: null, lineMinor: null, productId: null };
+  const facts = { seller: null, orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null };
+  const money = { currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [] };
+  await running.send('POST', '/api/orders', { ...facts, ...money, lines: [line] });
+  await open(`/orders/1/receive/1?in=${house.code}`);
+  await takePhoto(SWITCH);
+  const kind = isWhat('8840217365');
+  await kind.focus();
+  // What a scanner types says nothing about the value, and an arrow only opens the list.
+  await page.keyboard.type('A9');
+  await page.keyboard.press('ArrowDown');
+  expect(await kind.inputValue()).toBe('serialNumber');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => kind.inputValue()).toBe('assetTag');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  await expect.poll(() => assetTag().inputValue()).toBe('');
+  await say('8840217365', 'Asset tag');
+
+  await page.getByText('1 other barcode').click();
+  await page.getByRole('button', { name: 'Serial number', exact: true }).click();
+  await page.getByRole('button', { name: 'Receive', exact: true }).click();
+  await page.getByText('Everything on this line has arrived.').waitFor();
+  expect(await running.newest()).toMatchObject({ serialNumber: 'EXN7K2M40193', assetTag: '8840217365' });
+});
