@@ -995,6 +995,27 @@ describe.concurrent('the page for several labels', () => {
     expect(await queue()).toEqual([bin.code]);
   });
 
+  it('loads a large batch of place codes together, still checking other and partial codes', async ({ onTestFinished }) => {
+    const { running, levels, codes, openContext } = await setUpBasement(onTestFinished);
+    const drill = await running.add({ name: 'Drill' });
+    const page = await (await openContext(CLOSED)).newPage();
+    const scanned: string[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/scan') scanned.push(url.searchParams.get('code')!);
+    });
+    const batch = codes([levels[0]!, drill, ...levels.slice(1)]);
+    await page.goto(`/labels?codes=${batch.join(',')}`);
+    await page.locator('.labels li').first().waitFor();
+    expect(await partsOf(page).queue()).toEqual(batch);
+    expect(new Set(scanned)).toEqual(new Set([drill.code]));
+    const partial = levels[0]!.code.slice(0, -1);
+    await page.goto(`/labels?codes=${batch.join(',')},${partial}`);
+    await page.getByText('A label could not be matched.').waitFor();
+    expect(scanned).toContain(partial);
+    expect(await partsOf(page).queue()).toEqual([]);
+  });
+
   it('adds one thing after the other, and all places, and opens old addresses', async ({ expect, onTestFinished }) => {
     const { running, bin, basement, shelves, levels, tote, codes, openPage } = await setUpBasement(onTestFinished);
     const drill = await running.add({ name: 'Drill' });
