@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { tagged } from '../shared/names.js';
+import { loanLabel } from '../shared/loans.js';
 import type { PickEntry } from '../shared/picks.js';
 import { compareThings } from '../shared/tree.js';
 import { isGone, isTier, type PathNode } from '../shared/types.js';
@@ -62,13 +63,13 @@ export function PickStops({ entries, closed, pending, mark, open }: Props) {
             const picked = gathered > 0;
             const inside = stop(entry).inside;
             const note = !thing ? 'Removed' : [
-              names(inside), thing.type === 'bin' && 'Whole bin', !thing.portable && 'Stationary',
+              thing.loan ? loanLabel(thing.loan) : names(inside), thing.type === 'bin' && 'Whole bin', !thing.portable && 'Stationary',
               thing.state !== 'stored' && STATE_NAMES[thing.state], thing.serialNumber || thing.assetTag,
             ].filter(Boolean).join(' · ');
             return (
               <li key={entry.id} class={picked ? 'is-gathered' : markedAt ? 'is-missing' : ''}>
                 {!closed && (
-                  <button class="pick-tick" disabled={saving || (!markedAt && (!thing || isGone(thing.state)))}
+                  <button class="pick-tick" disabled={saving || (!markedAt && (!thing || !!thing.loan || isGone(thing.state)))}
                     aria-label={`${markedAt ? 'Undo mark for' : 'Gather'} ${name}`}
                     onClick={() => markedAt ? mark(entry, null) : requested > 1 ? open(entry) : mark(entry, 1)}>
                     <span>{saving ? '…' : picked ? <Icon name="check" /> : markedAt ? '–' : ''}</span>
@@ -124,7 +125,7 @@ export function PickDetails({ entry, readOnly, mark, remove, close }: ItemProps)
                 </>
               )}
               <div class="buttons">
-                {!gathered && thing && !isGone(thing.state) && most > 0 && (
+                {!gathered && thing && !thing.loan && !isGone(thing.state) && most > 0 && (
                   <button class="primary" onClick={() => mark(entry, quantity)}>Gather{requested > 1 && ` ${quantity}`}</button>
                 )}
                 {markedAt ? <button onClick={() => mark(entry, null)}>Undo mark</button> :

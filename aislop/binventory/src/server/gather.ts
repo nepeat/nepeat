@@ -1,9 +1,13 @@
 import type { GatherAction, Gathered, GatherPreview } from '../shared/gather.js';
+import { canLend } from '../shared/loans.js';
+import { lotLabel } from '../shared/lots.js';
 import { destinationProblem, sourceProblem } from '../shared/move.js';
 import { fullName, nameOfPlace, tagged } from '../shared/names.js';
 import { isGone, isPlaceType, type Thing } from '../shared/types.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
+import { requireAvailable } from './loan-items.js';
+import { lend, undoLoan } from './loans.js';
 import type { Queries } from './storage.js';
 import { applyLiquidation, applyPick, findThings, getThing, MISSES, moveTo } from './things.js';
 
@@ -41,6 +45,7 @@ async function plan(db: Queries, items: Gathered[], action: GatherAction) {
   for (const item of items) {
     const { thing, quantity } = item;
     const name = fullName(thing);
+    requireAvailable(thing);
     if (isGone(thing.state)) throw fail(409, `${name} is already gone.`);
     if (thing.type === 'consumable' && thing.quantity === null) {
       throw fail(409, `${name} has a stock level, not a quantity. Open it to change the level.`);
@@ -48,17 +53,25 @@ async function plan(db: Queries, items: Gathered[], action: GatherAction) {
     if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > (thing.quantity ?? 1)) {
       throw fail(409, `Check the quantity of ${name}. There are not that many available.`);
     }
-    if (thing.quantity !== null && quantity < thing.quantity && action.kind !== 'in_use') {
+    if (thing.quantity !== null && quantity < thing.quantity && action.kind !== 'in_use' && action.kind !== 'lend') {
       throw fail(409, `${name}: you gathered ${quantity} of ${thing.quantity}. Only the whole stock can move or go on To sell.`);
     }
     const what = thing.quantity === null ? name : `all ${quantity} of ${name}`;
     const label = thing.quantity === null ? name : `${quantity} × ${name}`;
-    if (destination) {
+    if (destination || action.kind === 'lend') {
       const ancestor = thing.path.find(({ id }) => selected.has(id));
       if (ancestor) {
+        if (thing.quantity !== null && quantity < thing.quantity) throw fail(409, `All of ${name} goes along inside ${tagged(ancestor)}. Check the quantity first.`);
         lines.push(`${label} stays inside ${tagged(ancestor)}.`);
         continue;
       }
+    }
+    if (action.kind === 'lend') {
+      if (!canLend(thing)) throw fail(409, `${name} is not available to lend.`);
+      const lot = thing.lots?.find((entry) => entry.quantity >= quantity);
+      if (thing.lots && !lot) throw fail(409, `Choose a quantity from a single lot of ${name}.`);
+      lines.push(`Lend ${label}${lot ? ` (${lotLabel(lot)})` : ''}${thing.contentCount ? ' and everything inside' : ''} to ${action.borrower}.`);
+    } else if (destination) {
       const problem = sourceProblem(thing) ?? destinationProblem(thing, destination);
       if (problem) throw fail(409, problem.text);
       const from = nameOfPlace(thing.path);
@@ -76,7 +89,7 @@ async function plan(db: Queries, items: Gathered[], action: GatherAction) {
     }
     changes.push(item);
   }
-  const current = await revision(db, items.map(({ thing }) => thing), action.kind === 'move');
+  const current = await revision(db, items.map(({ thing }) => thing), action.kind === 'move' || action.kind === 'lend');
   const version = fingerprint([action, destination, items.map(({ quantity }) => quantity), current]);
   return { changes, lines, version };
 }
@@ -98,6 +111,11 @@ export async function finishGather(
   for (const { thing, quantity } of planned.changes) {
     const { id, parent, state, sighting, lastSeenAt } = thing;
     before.push({ id, parent, state, sighting, lastSeenAt, quantity: thing.quantity });
+    if (action.kind === 'lend') {
+      const { borrower, due, note } = action;
+      const lot = thing.lots?.find((entry) => entry.quantity >= quantity);
+      await lend(actor, thing, { borrower, due, note, ...(thing.quantity !== null && { quantity }), ...(lot && { lot: { ...lot } }) });
+    }
     if (action.kind === 'move') await moveTo(actor, thing, action.to);
     if (action.kind === 'in_use') await applyPick(actor, thing, thing.quantity === null ? { inUse: true } : { take: quantity });
     if (action.kind === 'for_sale') {
@@ -105,15 +123,22 @@ export async function finishGather(
     }
   }
   const changed = await readThings(actor.db, before.map(({ id }) => id));
-  const after = await revision(actor.db, changed, action.kind === 'move');
+  const after = await revision(actor.db, changed, action.kind === 'move' || action.kind === 'lend');
   return { receipt: { kind: action.kind, before, after }, lines: planned.lines };
 }
 
 export async function undoGather(actor: Actor<Queries>, { kind, before, after }: GatherReceipt): Promise<void> {
   const { db } = actor;
   const changed = await readThings(db, before.map(({ id }) => id));
-  if (after !== await revision(db, changed, kind === 'move')) {
+  if (after !== await revision(db, changed, kind === 'move' || kind === 'lend')) {
     throw fail(409, 'Something changed since you finished. Check the inventory before putting it back.');
+  }
+  if (kind === 'lend') {
+    for (const thing of changed) {
+      if (!thing.loan) throw fail(409, 'This loan has changed. Open the item again.');
+      await undoLoan(actor, thing, thing.loan.id);
+    }
+    return;
   }
   const current = new Map(changed.map((thing) => [thing.id, thing]));
   const parents = new Set(before.flatMap(({ parent }) => kind === 'move' && parent ? [parent] : []));

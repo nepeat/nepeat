@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { GatherAction } from '../shared/gather.js';
+import { wholeYear } from '../shared/lots.js';
 import { holderProblem } from '../shared/move.js';
 import { fullName } from '../shared/names.js';
 import type { PickList } from '../shared/picks.js';
@@ -8,10 +9,12 @@ import { api } from './api.js';
 import { ThingPicker } from './finder.js';
 import { useAction, useLoad } from './hooks.js';
 import { Icon } from './icons.js';
-import { Names, Notice, Problem } from './ui.js';
+import { BorrowerField } from './loans.js';
+import { Field, Names, Notice, Problem } from './ui.js';
 
 export const actions = {
   move: 'Move to a place',
+  lend: 'Lend to a friend',
   in_use: 'Mark in use',
   for_sale: 'Put on “To sell”',
   nothing: 'Leave inventory unchanged',
@@ -54,8 +57,15 @@ function Review({ list, action, back, close }: Props & { action: GatherAction; b
 export function FinishPicks({ list, close }: Props) {
   const [kind, setKind] = useState<GatherAction['kind']>();
   const [place, setPlace] = useState<Thing>();
+  const [borrower, setBorrower] = useState('');
+  const [due, setDue] = useState('');
+  const [note, setNote] = useState('');
+  const [review, setReview] = useState(false);
   const count = list.entries.filter((entry) => entry.gathered).length;
-  const action: GatherAction | undefined = kind === 'move' ? place && { kind, to: place.id } : kind && { kind };
+  const action: GatherAction | undefined = kind === 'move' ? place && { kind, to: place.id }
+    : kind === 'lend' ? review ? { kind, borrower: borrower.trim(), ...(due && { due: wholeYear(due) }), ...(note.trim() && { note: note.trim() }) } : undefined
+    : kind && { kind };
+  const reset = () => { setKind(undefined); setPlace(undefined); setReview(false); };
   return (
     <main class="picks">
       <div class="section-head">
@@ -67,7 +77,7 @@ export function FinishPicks({ list, close }: Props) {
         <>
           <p>Nothing has changed in inventory yet. Choose an action to review.</p>
           <div class="pick-actions">
-            {(['move', 'in_use', 'for_sale', 'nothing'] as const).map((choice) => (
+            {(['move', 'in_use', 'lend', 'for_sale', 'nothing'] as const).map((choice) => (
               <button key={choice} onClick={() => setKind(choice)}>{actions[choice]} <Icon name="chevron" /></button>
             ))}
           </div>
@@ -83,7 +93,22 @@ export function FinishPicks({ list, close }: Props) {
           <button class="wide" onClick={() => setKind(undefined)}>Change action</button>
         </>
       )}
-      {action && <Review list={list} action={action} back={() => { setKind(undefined); setPlace(undefined); }} close={close} />}
+      {kind === 'lend' && !review && (
+        <form class="form" onSubmit={(event) => { event.preventDefault(); if (borrower.trim()) setReview(true); }}>
+          <BorrowerField value={borrower} onChange={setBorrower} />
+          <Field label="Return day (optional)">
+            <input type="date" value={due} onInput={(event) => setDue(event.currentTarget.value)} />
+          </Field>
+          <Field label="What goes along? (optional)">
+            <input type="text" maxLength={500} value={note} onInput={(event) => setNote(event.currentTarget.value)} />
+          </Field>
+          <div class="buttons sticky">
+            <button type="button" onClick={reset}>Change action</button>
+            <button type="submit" class="primary" disabled={!borrower.trim()}>Review loan</button>
+          </div>
+        </form>
+      )}
+      {action && <Review list={list} action={action} back={reset} close={close} />}
     </main>
   );
 }
