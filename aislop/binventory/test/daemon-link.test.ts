@@ -39,8 +39,17 @@ afterEach(() => {
 });
 
 describe('network printer policy', () => {
+  it.each([undefined, ''])('opens no network printer with the address list set to %s', async (networks) => {
+    vi.stubEnv('BINV_PRINTER_NETWORKS', networks);
+    for (const address of ['10.255.0.5', '172.16.1.2', '192.168.11.4', '127.0.0.1']) {
+      expect(isAllowedAddress(address)).toBe(false);
+      await expect(openPrinter({ ...printer, kind: 'zebra', connection: 'network', address, port: 9100 }))
+        .rejects.toThrow('No printer addresses');
+    }
+  });
+
   it('defaults to literal private IPv4 addresses, not names, alternate encodings or loopback', () => {
-    vi.stubEnv('BINV_PRINTER_NETWORKS', undefined);
+    vi.stubEnv('BINV_PRINTER_NETWORKS', '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16');
     for (const address of ['10.255.0.5', '172.16.1.2', '172.31.254.255', '192.168.11.4']) {
       expect(isAllowedAddress(address), address).toBe(true);
     }

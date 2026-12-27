@@ -26,9 +26,13 @@ function subnet(cidr: string) {
 
 const LOCAL = `${PRIVATE},127.0.0.0/8`.split(',').map((cidr) => subnet(cidr)!);
 
+export const NO_NETWORKS = 'No printer addresses are listed on this station. Set printerNetworks to use a network printer.';
+export class NoPrinterNetworks extends Error {}
+
 export function isAllowedAddress(address: string): boolean {
   if (typeof address !== 'string' || !isIPv4(address)) return false;
-  const networks = process.env['BINV_PRINTER_NETWORKS'] ?? PRIVATE;
+  const networks = process.env['BINV_PRINTER_NETWORKS'];
+  if (!networks) return false;
   const ip = ipNumber(address);
   let allowed = false;
   for (const cidr of networks.split(',')) {
@@ -41,6 +45,7 @@ export function isAllowedAddress(address: string): boolean {
 
 export async function openPrinter(printer: PrinterTarget): Promise<PrinterLink> {
   if (printer.connection === 'usb') return openUsb(printer);
+  if (printer.connection === 'network' && !process.env['BINV_PRINTER_NETWORKS']) throw new NoPrinterNetworks(NO_NETWORKS);
   const { address, port } = printer;
   if (
     printer.connection !== 'network' ||

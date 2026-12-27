@@ -3,7 +3,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { type PrinterTarget } from '../shared/printers.js';
 import type { Result } from '../shared/print-tape.js';
 import type { DaemonApi, PairingNotice } from './api.js';
-import type { PrinterLink } from './link.js';
+import { NO_NETWORKS, NoPrinterNetworks, type PrinterLink } from './link.js';
 import { pairingLabel } from './pairing-label.js';
 import { commands, inspect, print } from './protocol.js';
 
@@ -110,12 +110,16 @@ export function worker(api: DaemonApi, open: Open, manager?: Manager) {
   const isDue = ({ id, pending, online }: Target) => pending || !online || (nextCheck.get(id) ?? 0) <= Date.now();
   const read = async (printer: Target) => {
     nextCheck.set(printer.id, Date.now() + 30_000);
-    const link = await open(printer).catch(() => null);
+    const unavailable = unreachable(printer);
+    const link = await open(printer).catch((error: unknown) => {
+      if (error instanceof NoPrinterNetworks) unavailable.problem = NO_NETWORKS;
+      return null;
+    });
     const reading = link && await inspect(printer, link).catch(() => null);
     const isElsewhere = !reading || (printer.serialNumber && reading.serialNumber && reading.serialNumber !== printer.serialNumber);
     if (isElsewhere) away.add(printer.id);
     else away.delete(printer.id);
-    return { link, reading: reading ?? unreachable(printer), isReady: !!reading && !reading.problem };
+    return { link, reading: reading ?? unavailable, isReady: !!reading && !reading.problem };
   };
   const visit = async (printer: Target) => {
     const { id, address, dpi, pending } = printer;

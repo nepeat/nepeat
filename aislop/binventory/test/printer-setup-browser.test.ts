@@ -30,17 +30,21 @@ it('pairs from a fragment, confirms the fingerprint, and cuts an active connecti
   const { app, pod, page, button, overview, close } = await setup();
   onTestFinished(close);
   vi.stubEnv('BINV_STATE_DIR', join(app.directory, 'daemon'));
-  vi.spyOn(console, 'info').mockImplementation(() => {});
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
   const api = await connect(pod.address, undefined, async (notice) => {
     if ('error' in notice) throw new Error(notice.error);
     await page.goto(`/printer#pair=${notice.code}`);
     await page.getByText(notice.fingerprint.slice(0, 8), { exact: true }).waitFor();
+    expect(await page.getByText('Continue only if this code is on your own label or in your station’s log.').isVisible()).toBe(true);
     expect(page.url()).toBe(`${pod.address}/printer`);
     await page.getByLabel('Daemon name').fill('Workroom');
     await button('Confirm and pair').click();
     await page.getByText('Workroom', { exact: true }).waitFor();
   });
   expect(await api('poll', {})).toEqual([]);
+  expect(log.mock.calls.filter(([line]) => String(line).startsWith('security '))).toEqual([
+    ['security event=station-paired person=1 station=1'],
+  ]);
   expect((await overview()).daemons[0]).toMatchObject({ name: 'Workroom', method: 'paired', online: true });
   await button('Revoke').click();
   await button('Revoke access').click();

@@ -150,7 +150,7 @@ function Access({ current, initial, done, reload }: {
         </select>
       </Field>
       {paired && (
-        <Field label="Pairing code" hint="From the startup label or service log. Restart the machine for a new code.">
+        <Field label="Pairing code" hint="Continue only if this code is on your own label or in your station’s log.">
           <input required maxLength={32} value={code} autoCapitalize="characters" spellcheck={false} disabled={busy}
             onInput={(e) => { setCode(e.currentTarget.value); setInfo(undefined); }} />
         </Field>

@@ -7,9 +7,10 @@ the SignMaker do not get this menu or these settings.
 ## On the print host
 
 Set up the [print daemon](daemon-nix.md) first. Allow the cradle and wireless
-IPv4 addresses in `printerNetworks`. The daemon uses only TCP 9100. This port
-is **not encrypted**. Use a trusted, isolated wired setup network; the serial
-check prevents mix-ups but does not authenticate hardware against an impostor.
+IPv4 addresses in `printerNetworks`. Use a **separate, trusted wired network**
+for setup, with only the station and the cradle connected. The station sends
+Wi-Fi settings over TCP 9100 without encryption. The serial number helps avoid
+mix-ups, but it does not prove which device is receiving the Wi-Fi password.
 Leave `zebraProfilesFile` unset to manage only the screen, name and labels.
 
 ```nix

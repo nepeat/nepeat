@@ -1,9 +1,22 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { startApp } from './helpers.js';
 import { startPod } from './printing.js';
+
+it('explains USB-only operation at startup if no addresses are listed', async ({ onTestFinished }) => {
+  const app = await startApp();
+  onTestFinished(app.close);
+  const station = spawn(process.execPath, ['--import', 'tsx', 'src/daemon/main.ts'], {
+    env: { PATH: process.env['PATH'], BINV_APP_URL: 'https://example.invalid', BINV_KEY_FILE: join(app.directory, 'missing') },
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  onTestFinished(() => void station.kill());
+  const [message] = await once(station.stdout.setEncoding('utf8'), 'data', { signal: AbortSignal.timeout(10_000) });
+  expect(message).toContain('No printer addresses are listed on this station.');
+});
 
 it('names what a person has to do, and not only that there is no contact', async ({ onTestFinished }) => {
   const app = await startApp();
