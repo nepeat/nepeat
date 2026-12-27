@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 async function photograph(tracked = true) {
-  act(() => render(<Form tracked={tracked} />, document.body));
+  await act(() => render(<Form tracked={tracked} />, document.body));
   const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
   Object.defineProperty(input, 'files', { value: [new File([], 'jam.jpg')] });
   input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -58,12 +58,12 @@ it('keeps both GS1 fields out of Yes to all and never uploads the photo when the
   expect(values.size).toBe(0);
   const bulk = document.querySelector<HTMLButtonElement>('.label-photos > button.wide')!;
   expect(bulk.textContent).toBe('Yes to the 2 that need no check');
-  act(() => bulk.click());
+  await act(() => bulk.click());
   expect(Object.fromEntries(values)).toEqual({ description: 'Tart jam', quantity: '3' });
-  act(() => yes('Lot number 00-L').click());
+  await act(() => yes('Lot number 00-L').click());
   expect(values.get('lotNumber')).toBe('00-L');
   expect(values.has('packageDate')).toBe(false);
-  act(() => yes('Package date Expires Nov 8, 2026').click());
+  await act(() => yes('Package date Expires Nov 8, 2026').click());
   expect(values.get('packageDate')).toBe('expires:2026-11-08');
 });
 
@@ -80,12 +80,12 @@ it('asks which date the print means, warns before replacing a value, and restore
   expect(values.get('packageDate')).toBe('use_by:2027-01');
   const first = yes('Package date Best by Nov 8, 2026');
   const second = yes('Package date Best by Aug 11, 2026');
-  act(() => first.click());
+  await act(() => first.click());
   expect(values.get('packageDate')).toBe('best_by:2026-11-08');
-  act(() => second.click());
+  await act(() => second.click());
   expect(values.get('packageDate')).toBe('best_by:2026-08-11');
   expect(first.getAttribute('aria-pressed')).toBe('false');
-  act(() => second.click());
+  await act(() => second.click());
   expect(values.get('packageDate')).toBe('use_by:2027-01');
 });
 

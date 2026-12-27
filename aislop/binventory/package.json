@@ -7,7 +7,7 @@
   "description": "Self-hosted home inventory where everything is a bin",
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/client && tsc --noEmit -p src/splash",
-    "lint": "pnpm run typecheck",
+    "lint": "pnpm run typecheck && eslint . --max-warnings 0",
     "test": "vitest run",
     "test:watch": "vitest",
     "build": "vite build && vite build --config vite.splash.config.ts && vite build --config vite.server.config.ts",
@@ -40,15 +40,20 @@
     "zxing-wasm": "^3.1.9"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "@types/w3c-web-usb": "^1.0.14",
     "@types/ws": "^8.18.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
     "happy-dom": "^21.0.4",
     "playwright-core": "1.66.1",
     "tsx": "^4.23.16",
-    "typescript": "^7.1.2",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.77.0",
+    "typescript7": "npm:typescript@^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },

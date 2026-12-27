@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { decode } from '../decoder.js';
+import { useAction } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { MissingPart, needsReload } from '../parts.js';
 import { ReloadButton } from '../ui.js';
@@ -53,6 +54,7 @@ export function Camera({ report, onClose }: CameraProps) {
   const [problem, setProblem] = useState<string>();
   const [track, setTrack] = useState<MediaStreamTrack>();
   const [isLit, setLit] = useState(false);
+  const light = useAction();
   const [view, setView] = useState<View>();
   const [hits, setHits] = useState(0);
 
@@ -129,10 +131,10 @@ export function Camera({ report, onClose }: CameraProps) {
   };
 
   const hasLight = Boolean((track?.getCapabilities?.() as { torch?: boolean } | undefined)?.torch);
-  const toggleLight = async () => {
+  const toggleLight = () => void light.run(async () => {
     await track?.applyConstraints({ advanced: [{ torch: !isLit } as MediaTrackConstraintSet] });
     setLit(!isLit);
-  };
+  });
 
   return (
     <div class="camera">
@@ -140,10 +142,11 @@ export function Camera({ report, onClose }: CameraProps) {
       {!problem && <div key={hits} class={`sight ${hits > 0 ? 'sight-hit' : ''}`} />}
       {!problem && view && <Outlines {...view} />}
       {!problem && hasLight && (
-        <button type="button" class="light" aria-pressed={isLit} onClick={toggleLight}>
+        <button type="button" class="light" aria-pressed={isLit} disabled={light.busy} onClick={toggleLight}>
           <Icon name="light" label={isLit ? 'Turn the light off' : 'Turn the light on'} />
         </button>
       )}
+      {!problem && light.error && <span class="light-problem" role="alert">Could not turn the light {isLit ? 'off' : 'on'}.</span>}
       <button type="button" class="camera-close" onClick={onClose}>
         <Icon name="close" label="Close the camera" />
       </button>

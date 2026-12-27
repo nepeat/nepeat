@@ -75,9 +75,10 @@ export function useLive<T>(load: () => Promise<T>, inputs: unknown[], after: rea
     if (loadedFor.current !== visit) void refresh();
   }, [visit]);
   useEffect(() => {
-    for (const event of after) addEventListener(event, refresh);
+    const onChange = () => void refresh();
+    for (const event of after) addEventListener(event, onChange);
     return () => {
-      for (const event of after) removeEventListener(event, refresh);
+      for (const event of after) removeEventListener(event, onChange);
     };
   }, [refresh]);
   return loaded;

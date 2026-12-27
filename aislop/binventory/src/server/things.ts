@@ -43,7 +43,7 @@ import { randomId } from './ids.js';
 import { markPlaces, readLots, stockLots } from './lots.js';
 import { queueRemovals } from './pending-files.js';
 import { chooseProduct, getProduct, PART_NUMBERS, splitLines } from './products.js';
-import type { Database, Queries, SqlValue } from './storage.js';
+import type { Queries, SqlValue } from './storage.js';
 
 interface ThingRow {
   id: string;

@@ -147,6 +147,28 @@ describe('the camera stays off until it is asked for', () => {
 });
 
 describe('scanning with the camera', () => {
+  it('keeps scanning if the light fails and lets the next tap try again', async () => {
+    await open('/scan', [{ placed: [], seconds: 1 }]);
+    await page.evaluate(`
+      MediaStreamTrack.prototype.getCapabilities = () => ({ torch: true });
+      let first = true;
+      MediaStreamTrack.prototype.applyConstraints = async () => {
+        if (first) {
+          first = false;
+          throw new Error('Light unavailable');
+        }
+      };
+    `);
+    await tapCamera();
+    const light = page.getByRole('button', { name: 'Turn the light on' });
+    await light.click();
+    await page.getByRole('alert').filter({ hasText: 'Could not turn the light on.' }).waitFor();
+    expect(await camerasLive()).toBe(1);
+    await light.click();
+    await page.getByRole('button', { name: 'Turn the light off' }).waitFor();
+    expect(await page.getByText('Could not turn the light on.').count()).toBe(0);
+  });
+
   it('reads a tilted label and opens what it belongs to', async () => {
     await open('/scan', [{ placed: [qr(app.bin.code, { rotation: 25, tilt: 40, tiltAxis: 60 })], seconds: 1 }]);
     await tapCamera();

@@ -41,7 +41,7 @@ async function tryKeepingAssets() {
     console.error('The files of this version could not be saved for its open pages. Trying again in a minute.');
     hours = 1 / 60;
   }
-  setTimeout(tryKeepingAssets, hours * 60 * 60 * 1000).unref();
+  setTimeout(() => void tryKeepingAssets(), hours * 60 * 60 * 1000).unref();
 }
 // Before the first request, because the old version still answers during an update and is asked for these files too.
 await Promise.race([tryKeepingAssets(), sleep(KEEP_ASSETS_WAIT_SECONDS * 1000)]);
@@ -84,8 +84,14 @@ async function stop() {
   console.log('binventory stopped');
   process.exit(0);
 }
-process.once('SIGINT', stop);
-process.once('SIGTERM', stop);
+const onSignal = () => {
+  stop().catch(() => {
+    console.error('Could not shut down binventory cleanly.');
+    process.exit(1);
+  });
+};
+process.once('SIGINT', onSignal);
+process.once('SIGTERM', onSignal);
 
 async function prepareUsers() {
   if ((await hasUsers(db)) || 'problems' in signIn) return;
@@ -114,6 +120,6 @@ async function finishFileChanges() {
   } catch {
     console.error('Could not check for interrupted attachment changes. Will retry.');
   }
-  if (!stopping) setTimeout(finishFileChanges, 60 * 60 * 1000).unref();
+  if (!stopping) setTimeout(() => void finishFileChanges(), 60 * 60 * 1000).unref();
 }
 void finishFileChanges();

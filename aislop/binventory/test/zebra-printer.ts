@@ -57,7 +57,7 @@ export async function startZebra({ port = 9100, serialNumber = 'TESTZEBRA001', b
     ['! U1 getvar "odometer.total_label_count"\r\n', () => `"${labels.length}"\r\n`],
   ] as const;
 
-  const server = createServer(async (socket) => {
+  const serve = async (socket: Socket) => {
     sockets.add(socket);
     socket.once('close', () => sockets.delete(socket));
     let input = '';
@@ -90,7 +90,8 @@ export async function startZebra({ port = 9100, serialNumber = 'TESTZEBRA001', b
       errors.push((error as Error).message);
       socket.destroy();
     }
-  });
+  };
+  const server = createServer((socket) => void serve(socket));
   server.listen(port, '127.0.0.1');
   await once(server, 'listening');
   return Object.assign(state, {

@@ -491,9 +491,15 @@ to an HTTPS address that forwards `/` to port 8791 and `/test-idp` to
 ## Tests
 
 ```sh
-pnpm typecheck
+pnpm run lint
 pnpm test
 ```
+
+`pnpm run lint` runs `pnpm typecheck` (TypeScript 7), then ESLint. The linter
+uses Microsoft's side-by-side TypeScript 6 API until typescript-eslint supports 7.
+Start with the recommended rules from ESLint and typescript-eslint. Check for
+unused code, dropped and misused promises, and Preact hook order, not formatting.
+Keep a rule only if it catches more mistakes than intentional uses. A finding fails CI.
 
 The tests against a real bucket are skipped unless `S3_TEST_ENDPOINT`,
 `S3_TEST_BUCKET`, `S3_TEST_KEY` and `S3_TEST_SECRET` are set. The workflow runs

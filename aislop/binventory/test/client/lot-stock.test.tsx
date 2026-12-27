@@ -17,8 +17,8 @@ const item = (lots: Lot[]) => ({
   lots, quantity: totalOf(lots), path: [] as Thing['path'], state: 'stored', sighting: 'seen', tier: null,
 }) as Thing;
 
-afterEach(() => {
-  act(() => render(null, document.body));
+afterEach(async () => {
+  await act(() => render(null, document.body));
   vi.restoreAllMocks();
 });
 
@@ -38,19 +38,19 @@ const closed = () => expect.poll(() => document.querySelector('dialog')).toBeNul
 
 it('takes from the first nonempty lot by default and retries that exact change even if the list refreshed', async () => {
   const save = vi.spyOn(api, 'changeLot').mockRejectedValueOnce(new NoConnection('No connection')).mockResolvedValue(item([next]));
-  showList([gone, first, next]);
+  await showList([gone, first, next]);
   await press('Take');
   const dialog = document.querySelector('dialog')!;
   expect(dialog.textContent).not.toContain(lotLabel(gone));
   expect(dialog.textContent).toContain('Past best-by date');
-  amount('3');
+  await amount('3');
   expect(dialog.querySelector<HTMLButtonElement>('.primary')!.disabled).toBe(true);
-  amount('2');
+  await amount('2');
   await press('Take 2');
   expect(save).toHaveBeenCalledExactlyOnceWith(item([]).id, { action: 'take', lot: first, amount: 2 }, expect.any(String));
   await expect.poll(() => button('Try again')).toBeTruthy();
   expect(dialog.textContent).not.toContain('open it again');
-  showList([next]);
+  await showList([next]);
   await press('Try again');
   await closed();
   expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
@@ -58,11 +58,11 @@ it('takes from the first nonempty lot by default and retries that exact change e
 
 it('explains how to get the current stock after a stale count is refused', async () => {
   vi.spyOn(api, 'changeLot').mockRejectedValue(new Error('The lot has changed.'));
-  showList([first]);
+  await showList([first]);
   await press('Take');
   await press('Take 1');
   await expect.poll(() => document.querySelector('dialog')!.textContent).toContain('open it again');
-  showList([{ ...first, quantity: 1 }]);
+  await showList([{ ...first, quantity: 1 }]);
   await press('Cancel');
   await press('Take');
   expect(document.querySelector('dialog')!.textContent).toContain('1 left');
@@ -70,9 +70,9 @@ it('explains how to get the current stock after a stale count is refused', async
 
 it('allows choosing a different lot without taking from the earlier one', async () => {
   const save = vi.spyOn(api, 'changeLot').mockResolvedValue(item([first]));
-  showList([first, next]);
+  await showList([first, next]);
   await press('Take');
-  choose(next);
+  await choose(next);
   expect(document.querySelector('dialog')!.textContent).toContain('Past use-by date');
   await press('Take 1');
   await closed();
@@ -82,15 +82,15 @@ it('allows choosing a different lot without taking from the earlier one', async 
 it('allows stowing an undated lot when empty, or adding to a specific lot, even one at zero', async () => {
   vi.spyOn(api, 'photoService').mockResolvedValue({ host: null });
   const save = vi.spyOn(api, 'changeLot').mockResolvedValue(item([first]));
-  showList([]);
+  await showList([]);
   expect(button('Take').disabled).toBe(true);
   await press('Stow');
   await press('Stow 1');
   await closed();
   expect(save.mock.calls[0]?.[1]).toMatchObject({ action: 'stow', lot: { number: '', date: '', quantity: 0 }, amount: 1 });
-  showList([gone, first]);
+  await showList([gone, first]);
   await press('Stow');
-  choose(gone);
+  await choose(gone);
   expect(document.querySelector('dialog')!.textContent).toContain('Expired');
   await press('Stow 1');
   await closed();
@@ -100,17 +100,17 @@ it('allows stowing an undated lot when empty, or adding to a specific lot, even 
 
 it('counts just one lot down to zero and offers to discard all or part', async () => {
   const save = vi.spyOn(api, 'changeLot').mockResolvedValue(item([]));
-  act(() => render(<LotStock thing={item([first, next])} />, document.body));
+  await act(() => render(<LotStock thing={item([first, next])} />, document.body));
   await press('Count');
-  amount('0');
+  await amount('0');
   await press('Save count');
   await closed();
   expect(save.mock.calls[0]?.[1]).toEqual({ action: 'count', lot: first, amount: 0 });
   await press('Discard');
   expect(button('Discard 2').disabled).toBe(false);
-  amount('0');
+  await amount('0');
   expect(document.querySelector<HTMLButtonElement>('dialog .danger')!.disabled).toBe(true);
-  amount('1');
+  await amount('1');
   await press('Discard 1');
   await closed();
   expect(save.mock.calls[1]?.[1]).toEqual({ action: 'discard', lot: first, amount: 1 });

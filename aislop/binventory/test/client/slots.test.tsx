@@ -13,7 +13,7 @@ afterEach(() => render(null, document.body));
 const controls = () => [...document.querySelectorAll('label')];
 const choose = (name: string) => {
   const input = controls().find((label) => label.textContent === name)!.querySelector('input')!;
-  act(() => input.click());
+  return act(() => input.click());
 };
 
 function picker(initial: Split | null) {
@@ -26,27 +26,27 @@ function picker(initial: Split | null) {
   return () => split;
 }
 
-it('keeps the slot sizes when changing direction and can remove the split', () => {
+it('keeps the slot sizes when changing direction and can remove the split', async () => {
   const split = picker(null);
-  choose('Left to right');
+  await choose('Left to right');
   expect(split()).toEqual({ axis: 'across', cuts: [3] });
-  choose('⅓ + ⅔');
-  choose('Front to back');
+  await choose('⅓ + ⅔');
+  await choose('Front to back');
   expect(split()).toEqual({ axis: 'deep', cuts: [2] });
-  choose('No split');
+  await choose('No split');
   expect(split()).toBeNull();
 });
 
-it('toggles the six divider positions in order, only from front to back', () => {
+it('toggles the six divider positions in order, only from front to back', async () => {
   const split = picker({ axis: 'deep', cuts: [3] });
-  act(() => document.querySelector('button')!.click());
-  choose('Sevenths');
+  await act(() => document.querySelector('button')!.click());
+  await choose('Sevenths');
   expect(split()).toEqual({ axis: 'deep', steps: 7, cuts: [1, 2, 3, 4, 5, 6] });
-  choose('2');
-  choose('4');
-  choose('2');
+  await choose('2');
+  await choose('4');
+  await choose('2');
   expect(split()).toEqual({ axis: 'deep', steps: 7, cuts: [1, 2, 3, 5, 6] });
-  choose('Left to right');
+  await choose('Left to right');
   expect(split()).toEqual({ axis: 'across', cuts: [3] });
   expect(controls().some((label) => label.textContent === 'Sevenths')).toBe(false);
 });
