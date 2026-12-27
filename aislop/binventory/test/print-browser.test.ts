@@ -1009,6 +1009,7 @@ describe.concurrent('the page for several labels', () => {
     await openLaptop();
     await send();
     await untilPrinted(printed, 2);
+    await button(/^Send 27 labels/).waitFor();
     await button(/^Cancel all \d+ that wait$/).click();
     await page.getByRole('button', { name: /^Cancel/ }).first().waitFor({ state: 'detached' });
     const count = printed.length;
@@ -1017,6 +1018,22 @@ describe.concurrent('the page for several labels', () => {
     const jobs = (await readJobs(running)).slice(0, levels.length);
     expect(jobs.filter(({ state }) => state === 'printed')).toHaveLength(printed.length);
     expect(jobs.filter(({ state }) => state === 'cancelled')).toHaveLength(levels.length - printed.length);
+  });
+
+  it('sends no more labels after all that wait are cancelled', async ({ onTestFinished }) => {
+    const { states, openPage } = await setUpBasement(onTestFinished);
+    const { page, button, send } = await openPage();
+    await page.route('**/api/print/jobs', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await route.continue();
+    });
+    await send();
+    await button(/^Cancel all \d+ that wait$/).click();
+    await button(/^Send 27 labels/).waitFor();
+    await button(/^Sent: 0 of \d+ printed$/).waitFor();
+    const all = await states();
+    expect(all.length).toBeLessThan(27);
+    expect(new Set(all)).toEqual(new Set(['cancelled']));
   });
 
   it('still stops the batch when the last send went through but its reply was lost', async ({ onTestFinished }) => {

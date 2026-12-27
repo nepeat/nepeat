@@ -186,8 +186,15 @@ export function describeJobs(jobs: readonly JobSummary[]): string | undefined {
 
 export const needsSomeone = (jobs: readonly JobSummary[]) => jobs.some(isStuck);
 
+interface JobsProps {
+  overview: PrintOverview;
+  onChange: (next: PrintOverview) => void;
+  /** Keeps labels that this page is still sending from coming after those that are cancelled. */
+  onCancelAll?: () => void;
+}
+
 /** The newest first, but above them those that need someone. */
-export function Jobs({ overview, onChange }: { overview: PrintOverview; onChange: (next: PrintOverview) => void }) {
+export function Jobs({ overview, onChange, onCancelAll }: JobsProps) {
   const { busy, error, answer } = useAnswer(onChange);
   const { jobs } = overview;
   const moreWaiting = extraJobs(overview);
@@ -207,7 +214,14 @@ export function Jobs({ overview, onChange }: { overview: PrintOverview; onChange
               {old.length === 1 ? 'Print the old one' : `Print all ${old.length} old ones`}
             </button>
           )}
-          <button type="button" disabled={busy} onClick={() => answer('cancel', waiting)}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              onCancelAll?.();
+              answer('cancel', waiting);
+            }}
+          >
             {waiting.length === 1 ? 'Cancel the one that waits' : `Cancel all ${waiting.length} that wait`}
           </button>
         </div>
