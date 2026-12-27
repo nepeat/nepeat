@@ -73,20 +73,25 @@ function Branch({ nest: { place, inside }, isTop = false, ...branch }: BranchPro
   const { ticks, onChange, share, bulk, isFolded } = branch;
   const [turned, setTurned] = useState(false);
   const isOpen = isTop || !isFolded || turned;
+  const contents = inside.flatMap(placesOf);
   const levels = inside.map((each) => each.place).filter(isTier);
-  const ticked = levels.filter((level) => isTicked(ticks, level)).length;
-  const allLevels = levels.length > 0 && (
-    <label class="nest-levels">
-      <input
-        type="checkbox"
-        aria-label={`All levels of ${place.name}`}
-        checked={ticked === levels.length}
-        indeterminate={ticked > 0 && ticked < levels.length}
-        onChange={() => onChange(turn(ticks, levels, ticked < levels.length))}
-      />
-      All levels
-    </label>
-  );
+  const nested = levels.length ? contents.filter((each) => isTier(each) && !levels.includes(each)) : [];
+  const group = (parts: Labelled[], label: string) => {
+    const ticked = parts.filter((level) => isTicked(ticks, level)).length;
+    return parts.length > 0 && (
+      <label class="nest-levels">
+        <input
+          type="checkbox"
+          aria-label={`${label} of ${place.name}`}
+          checked={ticked === parts.length}
+          indeterminate={ticked > 0 && ticked < parts.length}
+          onChange={() => onChange(turn(ticks, parts, ticked < parts.length))}
+        />
+        {label}
+      </label>
+    );
+  };
+  const allLevels = group(levels, 'All levels');
   // Without its shelf above it, a level needs the name of that too.
   const name = isTop && place.path ? nameWithShelf({ ...place, path: place.path }) : place.name;
   return (
@@ -110,10 +115,11 @@ function Branch({ nest: { place, inside }, isTop = false, ...branch }: BranchPro
         {!bulk && allLevels}
       </div>
       {isTicked(ticks, place) && share?.(place.id, isTop && !inside.length ? undefined : name)}
-      {bulk && inside.length > 0 && (
+      {((bulk && inside.length > 0) || nested.length > 0) && (
         <div class="nest-group">
-          {allLevels}
-          {bulk(place, inside.flatMap(placesOf))}
+          {bulk && allLevels}
+          {group(nested, 'Nested levels')}
+          {bulk?.(place, contents)}
         </div>
       )}
       {isOpen && inside.length > 0 && (

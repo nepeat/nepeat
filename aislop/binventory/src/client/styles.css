@@ -2636,6 +2636,12 @@ small.kind .icon {
   flex-basis: 100%;
 }
 
+@media (pointer: coarse) {
+  .nest-group .nest-levels {
+    min-height: 2.75rem;
+  }
+}
+
 .nest-group .share-label,
 .nests .share-label.compact {
   min-width: 0;

@@ -888,6 +888,22 @@ describe.concurrent('the page for several labels', () => {
     expect([await total(), await queue()]).toEqual([later('1 label', '4 cm'), [tote.code]]);
   });
 
+  it('leaves out the levels of a shelf on another shelf without opening either', async ({ onTestFinished }) => {
+    const { running, levels, codes, openPage } = await setUpBasement(onTestFinished);
+    const added = await running.send('POST', '/api/shelves', { name: 'Tower', parent: levels[0]!.id, tiers: 4 });
+    const nested = (await added.json() as Thing[]).filter(({ tier }) => tier);
+    const { page, button, queue } = await openPage();
+    const group = page.getByRole('checkbox', { name: 'Nested levels of Metal rack 1' });
+    await group.uncheck();
+    expect(await queue()).toEqual(codes(levels));
+    expect(await page.getByRole('checkbox', { name: 'All levels of Metal rack 1' }).isChecked()).toBe(true);
+    expect(await button('Show what is in Metal rack 1').getAttribute('aria-expanded')).toBe('false');
+    await group.press('Space');
+    expect(await queue()).toEqual(codes([levels[0]!, ...nested, ...levels.slice(1)]));
+    await page.locator(`[data-label="${nested[1]!.id}"] button`).click();
+    expect(await isHalf(group)).toBe(true);
+  });
+
   it.for([CLOSED, OPEN_ON_ITS_SIDE, LAPTOP])('keeps the order of its parts and the way to send in reach, at $width px', async (viewport, { expect, onTestFinished }) => {
     const { basement, running, openPage } = await setUpBasement(onTestFinished);
     await running.send('POST', '/api/print/jobs', labelFor(basement.id));
