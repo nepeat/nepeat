@@ -179,12 +179,19 @@ export interface Found {
   value: string;
   note?: string;
   check?: boolean;
+  current?: (form: OrderForm) => string;
+  raw?: string;
+  pricedIn?: string | null;
   put: (form: OrderForm) => OrderForm;
-  take: (form: OrderForm) => OrderForm;
+  take: (form: OrderForm, before?: string) => OrderForm;
 }
 
 const isBlank = (line: LineDraft) =>
   line.id === undefined && !line.description.trim() && !line.each && !line.total && line.quantity === '1' && line.productId === null;
+
+export const currencyInUse = (form: OrderForm) =>
+  form.currencyChosen || form.tax || form.shipping || form.total || form.fees.length || form.lines.some((line) => line.each || line.total)
+    ? form.currency : '';
 
 export function findIn(reading: OrderDraft, products: readonly Product[]): Found[] {
   const { currency } = reading;
@@ -199,15 +206,18 @@ export function findIn(reading: OrderDraft, products: readonly Product[]): Found
             key,
             label,
             value: shown!,
+            raw: value,
+            current: (form) => key === 'currency' ? currencyInUse(form) : form[key],
             put: (form) => ({ ...form, [key]: value, ...(key === 'currency' && { currencyChosen: true }) }),
-            take: (form) => (form[key] === value ? { ...form, [key]: '' } : form),
+            take: (form, before = '') => (form[key] === value ? { ...form, [key]: before } : form),
           },
         ];
   const priced = (found: Found): Found => ({
     ...found,
+    pricedIn: currency,
     put: (form) => ({
       ...found.put(form),
-      currency: form.currencyChosen ? form.currency : '',
+      currency: currencyInUse(form),
     }),
   });
   const amount = (key: Key, label: string, minor: number | null) =>

@@ -305,6 +305,33 @@ it.each([390, 1400])('reads a PDF, asks about every value and saves only what wa
   });
 });
 
+it('leaves typed order values out of Yes to all and restores them on undo or a new receipt', async () => {
+  await open('/orders/new', 382);
+  await field('Seller').fill('Workshop');
+  await field('Currency').selectOption('CAD');
+  const input = page.locator('.label-photos input[type=file]:enabled');
+  const file = { name: 'order.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 invented') };
+  await input.setInputFiles(file);
+  const yes = button('Yes, Seller example-surplus');
+  await text('The form has “Workshop”. Yes replaces it.').waitFor();
+  await field('Order number').fill('PO-48');
+  await button(/^Yes to the /).click();
+  expect(await field('Total').inputValue()).toBe('');
+  expect(await field('Seller').inputValue()).toBe('Workshop');
+  expect(await field('Currency').inputValue()).toBe('CAD');
+  expect(await field('Order number').inputValue()).toBe('PO-48');
+  expect(await field('Bought on').inputValue()).toBe('2025-05-06');
+  await yes.click();
+  expect(await field('Seller').inputValue()).toBe('example-surplus');
+  await yes.click();
+  expect(await field('Seller').inputValue()).toBe('Workshop');
+  await yes.click();
+  await input.setInputFiles({ ...file, name: 'corrected.pdf' });
+  await text('The form has “Workshop”. Yes replaces it.').waitFor();
+  expect(await field('Seller').inputValue()).toBe('Workshop');
+  await noSidewaysScroll();
+});
+
 it('keeps the file and the form when a receipt cannot be read', async () => {
   claude.state.answer = () => refuse(400, 'invalid_request_error');
   await open('/orders/new', 390);

@@ -3,7 +3,7 @@ import { withTrueType } from '../shared/file-types.js';
 import type { Product } from '../shared/types.js';
 import { api } from './api.js';
 import { useAction, useLoad } from './hooks.js';
-import { findIn, type Found, type OrderForm } from './order-draft.js';
+import { currencyInUse, findIn, type Found, type OrderForm } from './order-draft.js';
 import { redrawPhoto } from './photos.js';
 import { Notice, Problem, Questions, type Decision } from './ui.js';
 
@@ -23,6 +23,7 @@ export async function prepareReceipt(chosen: File): Promise<ReceiptFile> {
 }
 
 interface ReaderProps {
+  form: OrderForm;
   products: readonly Product[];
   onChange: (change: (form: OrderForm) => OrderForm) => void;
   onFile: (file: ReceiptFile) => void;
@@ -31,12 +32,14 @@ interface ReaderProps {
 }
 
 /** Has Claude read a receipt, and asks about everything that it found. Only a "Yes" reaches the form. */
-export function ReceiptReader({ products, onChange, onFile, onReading, saving }: ReaderProps) {
+export function ReceiptReader({ form, products, onChange, onFile, onReading, saving }: ReaderProps) {
   const { data: service } = useLoad(api.photoService, []);
   const { busy, error, run } = useAction();
   const [name, setName] = useState<string>();
   const [found, setFound] = useState<Found[]>();
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
+  const [previous, setPrevious] = useState<Record<string, string>>({});
+  const undo = (each: Found) => onChange((form) => each.take(form, previous[each.key]));
 
   const read = (chosen: File) => {
     onReading(true);
@@ -44,7 +47,8 @@ export function ReceiptReader({ products, onChange, onFile, onReading, saving }:
       const receipt = await prepareReceipt(chosen);
       setName(receipt.name);
       onFile(receipt);
-      for (const each of found ?? []) if (decisions[each.key] === 'yes') onChange(each.take);
+      for (const each of found ?? []) if (decisions[each.key] === 'yes') undo(each);
+      setPrevious({});
       setDecisions({});
       setFound(undefined);
       if (!service?.host) return;
@@ -54,15 +58,29 @@ export function ReceiptReader({ products, onChange, onFile, onReading, saving }:
   };
   const decide = (chosen: readonly Found[], decision: Decision | null) => {
     const next = { ...decisions };
+    const before = { ...previous };
     for (const each of chosen) {
-      if (decision === 'yes') onChange(each.put);
-      else if (next[each.key] === 'yes') onChange(each.take);
+      if (decision === 'yes') {
+        if (each.current) before[each.key] = each.current(form);
+        onChange(each.put);
+      } else if (next[each.key] === 'yes') undo(each);
       if (decision) next[each.key] = decision;
       else delete next[each.key];
     }
+    setPrevious(before);
     setDecisions(next);
   };
-  const open = (found ?? []).filter(({ key }) => !decisions[key]);
+  const currency = currencyInUse(form);
+  const questions = (found ?? []).map((each) => {
+    const current = each.current?.(form);
+    const warning = [
+      current && current !== each.raw && `The form has “${current}”. Yes replaces it.`,
+      currency && each.pricedIn && currency !== each.pricedIn && `The form uses ${currency}, not ${each.pricedIn}.`,
+    ].filter(Boolean).join(' ');
+    return { ...each, warning };
+  });
+  const open = questions.filter(({ key }) => !decisions[key]);
+  const safe = open.filter(({ warning }) => !warning);
 
   return (
     <div class="label-photos">
@@ -91,10 +109,10 @@ export function ReceiptReader({ products, onChange, onFile, onReading, saving }:
       {found?.length === 0 && !busy && <Notice tone="warn">Nothing was found on that receipt.</Notice>}
       {found && found.length > 0 && !busy && (
         <>
-          <Questions questions={found} decisions={decisions} onDecide={(each, decision) => decide([each], decision)} />
-          {open.length > 1 && (
-            <button type="button" class="wide" onClick={() => decide(open, 'yes')}>
-              Yes to all {open.length}
+          <Questions questions={questions} decisions={decisions} onDecide={(each, decision) => decide([each], decision)} />
+          {safe.length > 1 && (
+            <button type="button" class="wide" onClick={() => decide(safe, 'yes')}>
+              Yes to {safe.length === open.length ? `all ${safe.length}` : `the ${safe.length} that need no check`}
             </button>
           )}
           {open.length > 0 && (

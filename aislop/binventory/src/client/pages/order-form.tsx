@@ -75,7 +75,7 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
           if (!reading) void save();
         }}
       >
-        {id === null && <ReceiptReader products={products} onChange={setForm} onFile={setReceipt} onReading={setReading} saving={busy} />}
+        {id === null && <ReceiptReader form={form} products={products} onChange={setForm} onFile={setReceipt} onReading={setReading} saving={busy} />}
         <div class="pair">
           <Field label="Seller">{input('seller')}</Field>
           <Field label="Order number">{input('orderNumber')}</Field>
