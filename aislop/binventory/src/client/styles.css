@@ -2444,7 +2444,7 @@ small.kind .icon {
   display: block;
 }
 
-.changes > li {
+.changes:not(.ticks) > li {
   padding: 0.65rem 0;
   border-bottom: 1px solid var(--line);
 }

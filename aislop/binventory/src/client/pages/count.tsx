@@ -117,7 +117,7 @@ export function CountPage({ code }: { code: string }) {
   const { data, error: loadError, reload } = useLoad(() => api.detail(code), [code]);
   const [progress, saveProgress] = useSaved<Progress>(`count:${code}`, NOTHING);
   const latest = useRef(progress);
-  const [reviewing, setReviewing] = useState(false);
+  const [toRecheck, setToRecheck] = useState<Thing[]>();
   const [message, setMessage] = useState<string>();
   const [result, setResult] = useState<CountResult>();
   const { busy, error, run } = useAction();
@@ -176,7 +176,7 @@ export function CountPage({ code }: { code: string }) {
       await reload();
     });
 
-  if (reviewing) {
+  if (toRecheck) {
     const changes = difference(everything, seen, place.id, startedAt);
     const { confirmed, found, missed } = changes;
     const incomplete = confirmed.length + found.length !== seen.size;
@@ -213,18 +213,21 @@ export function CountPage({ code }: { code: string }) {
             </ul>
           </Section>
         )}
-        {missed.length > 0 && (
-          <Section title={`Not seen (${missed.length})`}>
-            <ul class="changes">
-              {missed.map((thing) => (
+        {toRecheck.length > 0 && (
+          <Section title={missed.length === toRecheck.length ? `Not seen (${missed.length})` : `Rechecked · ${missed.length} not seen`}>
+            <ul class="changes ticks">
+              {toRecheck.map((thing) => (
                 <li key={thing.id}>
-                  <b>{thing.name}</b>
-                  <Marks thing={thing} />
-                  <span>
-                    {nextSighting(thing.sighting) === 'lost'
-                      ? 'Missed twice, will be marked lost'
-                      : 'Will be marked unverified'}
-                  </span>
+                  <label>
+                    <input type="checkbox" disabled={busy} checked={seen.has(thing.id)} onChange={(event) => toggle(thing, event.currentTarget.checked)} />
+                    <span>
+                      <b>{thing.name}</b>
+                      <span class="row-meta"><Numbers thing={thing} /></span>
+                      {seen.has(thing.id) ? 'Confirmed here' : nextSighting(thing.sighting) === 'lost'
+                        ? 'Missed twice, will be marked lost'
+                        : 'Will be marked unverified'}
+                    </span>
+                  </label>
                 </li>
               ))}
             </ul>
@@ -234,7 +237,7 @@ export function CountPage({ code }: { code: string }) {
         <Problem reveal text={incomplete ? 'A ticked thing is no longer listed here. Start over to check the count.' : error} />
         {(incomplete || error) && <button type="button" disabled={busy} onClick={restart}>Start over</button>}
         <div class="buttons sticky">
-          <button type="button" disabled={busy} onClick={() => setReviewing(false)}>
+          <button type="button" disabled={busy} onClick={() => setToRecheck(undefined)}>
             Keep counting
           </button>
           <SaveCount disabled={busy || incomplete} submit={submit} />
@@ -301,7 +304,12 @@ export function CountPage({ code }: { code: string }) {
         </details>
       )}
       <div class="buttons sticky">
-        <button type="button" class="primary wide" disabled={busy} onClick={() => setReviewing(true)}>
+        <button
+          type="button"
+          class="primary wide"
+          disabled={busy}
+          onClick={() => setToRecheck(difference(everything, seen, place.id, startedAt).missed)}
+        >
           Compare ({progress.seen.length} ticked)
         </button>
         <button type="button" class="count-camera" aria-label="Open camera" title="Open camera" onClick={() => openCamera.current?.()}>
