@@ -82,7 +82,7 @@
 @media screen and (22rem <= width < 35rem) and (height <= 40rem) {
   .more-pages {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: calc(100vw - 1rem - var(--inset-left) - var(--inset-right));
+    width: min(20rem, 100vw - 1rem - var(--inset-left) - var(--inset-right));
   }
 
   .more-pages li:has(.update) {
@@ -92,6 +92,7 @@
   .more-pages a {
     gap: 0.5rem;
     padding-inline: 0.5rem;
+    font-family: var(--condensed);
     font-size: 1.05rem;
   }
 }
@@ -218,6 +219,13 @@
   }
 }
 
+@media screen and (35rem <= width < 69rem) and (height <= 42rem) {
+  .more-pages {
+    grid-template-rows: repeat(7, auto);
+    grid-auto-flow: column;
+  }
+}
+
 /* Little height */
 
 @media screen and (width < 69rem) and (min-width: 35rem) and (max-height: 30rem) {
@@ -228,15 +236,6 @@
   h1 {
     margin: 0.2rem 0;
     font-size: 1.6rem;
-  }
-
-  .more-pages {
-    grid-template-rows: repeat(6, auto);
-    grid-auto-flow: column;
-  }
-
-  .more-pages:has(> li:nth-child(13)) {
-    grid-template-rows: repeat(7, auto);
   }
 
   .home {
