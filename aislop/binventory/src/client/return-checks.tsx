@@ -33,19 +33,17 @@ export function Deadline({ date, checks }: { date: string; checks?: ReturnCheck[
   );
 }
 
-export function MoreDates({ date, onChange }: { date?: string; onChange: (date: string) => void }) {
+const focusDate = (field: HTMLInputElement | null) => field?.focus();
+
+export function ReturnDateField({ date, onChange }: { date?: string; onChange: (date: string) => void }) {
   const [open, setOpen] = useState(false);
   if (!date && !open) {
-    return (
-      <button type="button" class="link more-dates" aria-label="More dates" title="More dates" onClick={() => setOpen(true)}>
-        <Icon name="more" />
-      </button>
-    );
+    return <button type="button" class="link" onClick={() => setOpen(true)}>Add a return date</button>;
   }
   return (
     <div class="beside">
       <Field label="Return by">
-        <input type="date" value={date ?? ''} onFocus={() => setOpen(true)} onInput={(event) => onChange(event.currentTarget.value)} />
+        <input type="date" ref={open ? focusDate : undefined} value={date ?? ''} onFocus={() => setOpen(true)} onInput={(event) => onChange(event.currentTarget.value)} />
       </Field>
       <button type="button" class="link" onClick={() => { onChange(''); setOpen(false); }}>Remove date</button>
     </div>

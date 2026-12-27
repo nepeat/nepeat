@@ -51,6 +51,15 @@ it.each([382, 1104])('shows no return UI anywhere for a received order without a
     await page.goto(url);
     await page.getByText(ready).first().waitFor();
     await noChecks();
+    const add = button('Add a return date');
+    if (url === '/orders/new' || url === `${path}/edit`) {
+      await add.click();
+      expect(await deadline().evaluate((field) => field.matches(':focus'))).toBe(true);
+      expect(await add.count()).toBe(0);
+      await button('Remove date').click();
+      await add.waitFor();
+      await noChecks();
+    } else expect(await add.count()).toBe(0);
   }
 });
 
@@ -65,8 +74,7 @@ it('adds a date on request, checks a unit, brings evidence together and clears a
   })).ok).toBe(true);
   const path = `/orders/${order.order.id}`;
   await page.goto(`${path}/edit`);
-  await page.getByLabel('Paid on').focus();
-  await button('More dates').click();
+  await button('Add a return date').click();
   await deadline().fill('2099-01-01');
   await button('Save the order').click();
   await selected('Untested').waitFor();
@@ -98,6 +106,8 @@ it('adds a date on request, checks a unit, brings evidence together and clears a
   await page.getByText('Passed', { exact: true }).waitFor();
   await page.locator('.check-summary').getByText(/demo · /).waitFor();
   await page.goto(`${path}/edit`);
+  expect(await deadline().inputValue()).toBe('2099-01-01');
+  expect(await button('Add a return date').count()).toBe(0);
   await button('Remove date').click();
   await button('Save the order').click();
   await page.getByText('Willow-A').waitFor();
