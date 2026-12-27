@@ -183,6 +183,10 @@ code and contents. Anything in a slot that goes away becomes loose in the bin, i
 choosing **No split** and **Remove split**. A code stops finding that slot until the same
 position comes back in the same bin. Move or delete the whole bin, never a slot on its own.
 
+On **Move**, scan a slot as the thing to move and tap the named bin to move it
+as a whole. Nothing moves until you choose a destination. A slot scanned as
+the destination still means just that slot.
+
 `POST /api/things` takes `split`, for example `{ "axis": "across", "cuts": [2] }`. Cuts are in sixths
 from the left (`across`) or front (`deep`); choose from 2, 3 and 4 in order. With `deep`, `steps: 7`
 allows positions 1 through 6 in sevenths instead. `POST /api/things/:thing/split` takes `split`
@@ -931,6 +935,11 @@ half you want. Both keep the full address, four quiet squares and level H correc
 The names wrap to two lines, and very long ones end in an ellipsis. The middle
 41 mm of the tape holds everything, so the white edges can be trimmed for a shallow
 bin front. On the 100 mm label, 4 mm can come off each end too.
+
+The ordinary and shared 100 and 75 mm labels for a slot show its own code,
+its name in bold and the name of the bin. The black part of the little map
+is that slot, with the front at the bottom as on the bin page. The map follows
+the divider positions, even after a slot is renamed.
 
 **Pole** is for a round upright about 25 mm across. Stick the label lengthwise
 with the name facing you. Above and below the name, the same Code 128 barcode

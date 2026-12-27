@@ -1,12 +1,12 @@
 import { fullName, nameOfPlace, tagged } from './names.js';
-import type { Thing } from './types.js';
+import type { Reference, Thing } from './types.js';
 import { isGone, isPlaceType, isShelf, isTier } from './types.js';
 
 /**
  * `allow` is the code of an asset that nothing goes into until someone turns that on, and `tiers` the code of a
  * shelf that has a tier for it.
  */
-export type Problem = { text: string; open?: string; allow?: string; tiers?: string; alreadyThere?: true };
+export type Problem = { text: string; open?: string; allow?: string; tiers?: string; alreadyThere?: true; moveBin?: Reference };
 
 const isAtRest = (thing: Thing) =>
   (thing.state === 'stored' || thing.state === 'for_sale') && thing.sighting === 'seen';
@@ -101,6 +101,9 @@ export function chooseThing(flow: MoveFlow, thing: Thing | null): MoveFlow {
   if (flow.step === 'ready') return flow;
   if (flow.step === 'source') {
     if (thing === null) return flow;
+    if (thing.slot) {
+      return { step: 'source', problem: { text: `${tagged(thing)} is a slot. Move the whole bin?`, moveBin: thing.path.at(-1)! } };
+    }
     const problem = partProblem(thing);
     return problem ? { ...flow, problem } : { step: 'destination', source: thing, problem: null };
   }

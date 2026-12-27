@@ -2,6 +2,7 @@ import type { Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
 import { openChromium, serveBrowserApp } from './browser-app.js';
 import { names } from './helpers.js';
+import { typeLikeScanner } from './scanner.js';
 
 const site = inject('site');
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
@@ -24,6 +25,31 @@ const dialog = () => page.getByRole('dialog');
 const choose = (name: string) => dialog().getByText(name, { exact: true }).click();
 const slots = () => page.locator('.bin-slot');
 const nameField = () => page.getByRole('textbox', { name: 'Name', exact: true });
+
+it('offers the whole bin on Move and waits for a tap before accepting a destination', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Trail kit', split: { axis: 'across', cuts: [3] } });
+  const [left] = (await app.running.detail(bin.id)).contents;
+  const room = await app.running.add({ type: 'location', name: 'Garage' });
+  const parent = async () => (await app.running.thing(bin.id)).parent;
+  await page.goto('/move');
+  const source = page.getByLabel('Code or name to move');
+  await source.waitFor();
+  const scan = () => typeLikeScanner(page, `HTTPS://GEAR.EXAMPLE.ORG/${left!.code.toUpperCase()}\n`);
+  await scan();
+  const offer = page.getByRole('button', { name: /Move Trail kit/ });
+  await offer.waitFor();
+  await typeLikeScanner(page, `${room.code}\n`);
+  expect(await parent()).toBeNull();
+  await button('Cancel').click();
+  await source.waitFor();
+  await scan();
+  await offer.click();
+  await page.getByLabel('Code or name of the new place').waitFor();
+  expect(await parent()).toBeNull();
+  await typeLikeScanner(page, `${room.code}\n`);
+  await expect.poll(parent).toBe(room.id);
+  expect((await app.running.thing(left!.id)).parent).toBe(bin.id);
+});
 
 it('adds a divided bin in one save without printing and opens each slot from the drawing', async () => {
   const room = await app.running.add({ type: 'location', name: 'Workshop' });

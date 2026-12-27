@@ -122,6 +122,45 @@ async function readLabel(label: Buffer) {
 }
 
 describe.concurrent('a label sent from a phone', () => {
+  it.for([75, 100] as const)('draws the slot to scale on a %i mm label with or without stock', async (length, { onTestFinished }) => {
+    const { running, openContext, printed, openLaptop, pod } = await setUp(onTestFinished);
+    const page = await (await openContext(CLOSED)).newPage();
+    const split = { axis: 'across' as const, cuts: [2] };
+    const box = await running.add({ type: 'bin', name: 'Long parent name '.repeat(8), split });
+    const [left] = (await running.detail(box.id)).contents;
+    const stock = await running.add({ type: 'consumable', name: 'Clips', parent: left!.id });
+    await openLaptop();
+    const send = async (thing: Thing, partner?: Thing) => {
+      await page.goto(`/labels?codes=${thing.code}`);
+      await page.getByRole('radio', { name: new RegExp(`^${length} mm`) }).check();
+      if (partner) await page.getByRole('combobox', { name: 'Label kind' }).selectOption(partner.id);
+      const count = printed.length;
+      await page.getByRole('button', { name: 'Send 1 label to the printer' }).click();
+      await untilPrinted(printed, count + 1);
+      const label = printed[count]!;
+      const flat = flatLabel(label);
+      expect(flat.data.indexOf(0)).toBeGreaterThanOrEqual(36 * flat.width * 4);
+      expect(flat.data.lastIndexOf(0)).toBeLessThan(364 * flat.width * 4);
+      const { codes } = await readLabel(label);
+      const wanted = partner ? [thing, partner] : [thing];
+      expect(codes.map(({ text }) => text).sort()).toEqual(wanted.map(({ code }) => `${pod.address}/${code}`.toUpperCase()).sort());
+      expect(codes.every(({ ecLevel }) => ecLevel === 'H')).toBe(true);
+      return flat;
+    };
+    await send(left!);
+    const paired = await send(stock, left!);
+    expect(Buffer.from((await send(left!, stock)).data).equals(Buffer.from(paired.data))).toBe(true);
+    const ink = (x: number, y: number) => paired.data[(y * paired.width + x) * 4] === 0;
+    const start = Array.from({ length: paired.width / 2 }, (_, x) => x).find((x) => ink(x, 300))!;
+    expect([10, 30, 50].map((offset) => ink(start + offset, 330))).toEqual([true, false, false]);
+    const deep = await running.add({ type: 'bin', name: 'Parts', split: { axis: 'deep', cuts: [2, 4] } });
+    const [front] = (await running.detail(deep.id)).contents;
+    const tape = await running.add({ type: 'consumable', name: 'Tape', parent: front!.id });
+    const second = await send(front!, tape);
+    const row = second.data.indexOf(0, 300 * second.width * 4) / 4 + 30;
+    expect([10, 30, 50].map((y) => second.data[4 * (row + y * second.width)])).toEqual([255, 255, 0]);
+  });
+
   it.for([75, 100] as const)('reads the Pole QR and barcode at %i mm on a 25 mm tube', async (length, { onTestFinished }) => {
     const { running, openContext, openLaptop, printed } = await setUp(onTestFinished);
     const id = 'q6r4pj'.padEnd(26, 'c');

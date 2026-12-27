@@ -2,6 +2,7 @@ import { encode } from 'uqr';
 import { ID_CHARACTERS } from '../../shared/codes.js';
 import { encodeLabel, labelAddress, QUIET_MODULES } from '../../shared/label.js';
 import { CODE_ONLY_LENGTH, DOTS_PER_MM, PICTURE_WIDTH, type LabelPair } from '../../shared/printing.js';
+import { slotsOf, type Split } from '../../shared/slots.js';
 import { isPart, type Reference, type Thing } from '../../shared/types.js';
 
 const LARGEST_SQUARE = 8;
@@ -26,13 +27,28 @@ const LINE = 1.08;
 
 type Pen = CanvasRenderingContext2D;
 
+interface SlotMap {
+  split: Split;
+  position: string;
+  name: string;
+  bin: string;
+}
+
 /** What the printer page and the form know about a label, also before the thing exists. */
-export type LabelContent = Pick<Thing, 'code' | 'name' | 'assetTag'> & { consumable?: Reference };
+export type LabelContent = Pick<Thing, 'code' | 'name' | 'assetTag'> & { consumable?: Reference; slotMap?: SlotMap };
 export type LabelDesign = LabelPair | 'pole' | undefined;
 
 export function labelOf(thing: Thing, design?: LabelDesign): LabelContent {
-  if (design && design !== 'pole') return { ...design.bin, assetTag: '', consumable: design.consumable };
-  return isPart(thing) ? { ...thing, name: `${thing.path.at(-1)!.name}\n${thing.name}` } : thing;
+  const pair = design && design !== 'pole' ? design : undefined;
+  if (!pair && !isPart(thing)) return thing;
+  const fromItem = pair && thing.type === 'consumable';
+  const part = fromItem ? thing.path.at(-1) : thing;
+  const parent = thing.path.at(fromItem ? -2 : -1);
+  const label = pair
+    ? { ...pair.bin, assetTag: '', consumable: pair.consumable }
+    : { ...thing, name: `${parent!.name}\n${thing.name}` };
+  if (!part?.slot || !parent?.split || label.code !== part.code) return label;
+  return { ...label, slotMap: { split: parent.split, position: part.slot, name: part.name, bin: parent.name } };
 }
 
 const useFont = (pen: Pen, weight: number, size: number, font = FONT) => (pen.font = `${weight} ${size}px ${font}`);
@@ -144,7 +160,64 @@ function pairedLines(pen: Pen, name: string, width: number) {
   return [first, cut(pen, text.slice(first.length).trimStart(), width)];
 }
 
-function drawHalf(pen: Pen, centre: number, role: 'BIN' | 'ITEM', { code, name }: LabelContent | Reference, publicUrl: string) {
+function drawSlotMap(pen: Pen, { split, position }: SlotMap, x: number, y: number, side: number) {
+  const parts = slotsOf(split);
+  const deep = split.axis === 'deep';
+  if (deep) parts.reverse();
+  const gap = Math.max(2, Math.round(side / 30));
+  pen.fillRect(x, y, side, side);
+  pen.fillStyle = '#ffffff';
+  let steps = 0;
+  let start = gap;
+  for (const part of parts) {
+    steps += part.span;
+    const end = Math.round((side - gap) * steps / (split.steps ?? 6));
+    if (part.position !== position) {
+      if (deep) pen.fillRect(x + gap, y + start, side - 2 * gap, end - start);
+      else pen.fillRect(x + start, y + gap, end - start, side - 2 * gap);
+    }
+    start = end + gap;
+  }
+  pen.fillStyle = '#000000';
+}
+
+function drawSlot(pen: Pen, slot: SlotMap, x: number, y: number, width: number, side: number) {
+  const room = width - side - 2 * GAP;
+  const size = Math.round(side * 0.66);
+  useFont(pen, 700, size);
+  const fitted = Math.max(30, Math.floor(size * Math.min(1, room / Math.max(1, pen.measureText(slot.name).width))));
+  const small = Math.min(Math.round(side * 0.39), Math.round(fitted * 0.75));
+  useFont(pen, 600, small);
+  const binWidth = pen.measureText(slot.bin).width;
+  const binSize = Math.max(23, Math.floor(small * Math.min(1, room / Math.max(1, binWidth))));
+  useFont(pen, 700, fitted);
+  const { actualBoundingBoxAscent: top, actualBoundingBoxDescent: bottom, width: slotWidth } = pen.measureText(slot.name);
+  const start = x + Math.round(Math.max(0, room - Math.max(binWidth, slotWidth)) / 2);
+  drawSlotMap(pen, slot, start, y, side);
+  const left = start + side + 2 * GAP;
+  pen.fillText(cut(pen, slot.name, room * 1.35), left, y + (side * 0.6 + top - bottom) / 2, room);
+  useFont(pen, 600, binSize);
+  pen.fillText(cut(pen, slot.bin, room), left, y + side * 0.91);
+}
+
+function drawSlotLabel(pen: Pen, code: string, slot: SlotMap, publicUrl: string) {
+  const { width, height } = pen.canvas;
+  const { data, size } = encodeLabel(labelAddress(publicUrl, code));
+  const square = Math.min(LARGEST_SQUARE, Math.floor((height - 2 * PAIR_EDGE) / size));
+  const left = width === 100 * DOTS_PER_MM ? 32 : MARGIN;
+  drawSquares(pen, data, left, Math.floor((height - size * square) / 2), square);
+  const start = left + size * square + GAP;
+  const room = width - start - left;
+  const side = width === 100 * DOTS_PER_MM ? 132 : 94;
+  useFont(pen, 700, 90);
+  useFont(pen, 700, Math.floor(90 * Math.min(1, room / pen.measureText(code).width)));
+  const { ascent, total } = heightOf(pen);
+  const top = Math.floor((height - side - 3 * GAP - total) / 2);
+  pen.fillText(code, start, top + ascent);
+  drawSlot(pen, slot, start, top + total + 3 * GAP, room, side);
+}
+
+function drawHalf(pen: Pen, centre: number, role: 'BIN' | 'ITEM', { code, name }: LabelContent | Reference, publicUrl: string, slot?: SlotMap) {
   const width = Math.min(40 * DOTS_PER_MM, pen.canvas.width / 2 - 2 * (MARGIN + GAP));
   const badge = 72;
   const badgeFont = 30;
@@ -163,7 +236,7 @@ function drawHalf(pen: Pen, centre: number, role: 'BIN' | 'ITEM', { code, name }
   }
   useFont(pen, 700, badgeFont);
   pen.textAlign = 'center';
-  pen.fillText(role, left + badge / 2, PAIR_EDGE + (PAIR_HEADING + badgeFont * CAPITAL) / 2, badge - 12);
+  pen.fillText(slot ? 'SLOT' : role, left + badge / 2, PAIR_EDGE + (PAIR_HEADING + badgeFont * CAPITAL) / 2, badge - 12);
   pen.fillStyle = '#000000';
 
   const { data, size } = encodeLabel(labelAddress(publicUrl, code));
@@ -171,6 +244,10 @@ function drawHalf(pen: Pen, centre: number, role: 'BIN' | 'ITEM', { code, name }
   const square = Math.floor(space / size);
   drawSquares(pen, data, Math.floor(centre - size * square / 2), PAIR_EDGE + PAIR_HEADING + Math.floor((space - size * square) / 2), square);
 
+  if (slot) {
+    pen.textAlign = 'start';
+    return drawSlot(pen, slot, centre - width / 2, PICTURE_WIDTH - PAIR_EDGE - PAIR_NAME, width, PAIR_NAME);
+  }
   const lines = pairedLines(pen, name, width);
   const metrics = pen.measureText(lines.join(''));
   const above = metrics.actualBoundingBoxAscent;
@@ -239,9 +316,10 @@ export function drawLabel(canvas: HTMLCanvasElement, thing: LabelContent, public
   if (bars) drawPole(pen, thing, publicUrl, bars);
   else if (thing.consumable && length !== CODE_ONLY_LENGTH) {
     pen.fillRect(width / 2 - 1, PAIR_EDGE, 2, height - 2 * PAIR_EDGE);
-    drawHalf(pen, width / 4, 'BIN', thing, publicUrl);
+    drawHalf(pen, width / 4, 'BIN', thing, publicUrl, thing.slotMap);
     drawHalf(pen, 3 * width / 4, 'ITEM', thing.consumable, publicUrl);
   } else if (length === CODE_ONLY_LENGTH) drawCode(pen, canvas, thing.code, publicUrl);
+  else if (thing.slotMap) drawSlotLabel(pen, thing.code, thing.slotMap, publicUrl);
   else drawCodeAndName(pen, canvas, thing, publicUrl);
 
   const image = pen.getImageData(0, 0, width, height);
