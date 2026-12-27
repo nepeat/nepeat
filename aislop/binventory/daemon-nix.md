@@ -91,6 +91,8 @@ loss, boot the internal disk after installation and allow unsigned UEFI boot.
    ready printer or enter its code under **Label printer → Add daemon**.
    Check the fingerprint, give the station a name and confirm. The code
    lasts an hour. A reboot (not a service restart) gets another if unpaired.
+   The station waits five minutes for a printer that is ready for this label.
+   After that, take the code from the journal.
    If the first contact fails, a single diagnostic label shows the local IP
    instead. After connectivity returns, check the journal for the code.
    Add the printers to this daemon, matching each
