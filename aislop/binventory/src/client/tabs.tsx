@@ -19,6 +19,7 @@ const STOW: Entry = ['/stow', 'stow', 'Stow'];
 const OTHERS: readonly Entry[] = [
   ['/orders', 'orders', 'Orders'],
   ['/types', 'types', 'Types'],
+  ['/attributes', 'attributes', 'Attributes'],
   ['/labels', 'labels', 'Print labels'],
   ...(canUsePrinter ? ([['/printer', 'printer', 'Label printer']] as const) : []),
   ['/scripts', 'scripts', 'Barcode scripts'],

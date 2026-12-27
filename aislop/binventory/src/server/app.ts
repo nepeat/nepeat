@@ -6,6 +6,9 @@ import { HTTPException } from 'hono/http-exception';
 import type { CustomFetch } from 'openid-client';
 import type { Overview, OwnAccount, Session, ThingDetail } from '../shared/types.js';
 import {
+  attributeInput,
+  attributeName,
+  attributeRemoval,
   countInput,
   liquidateInput,
   moveInput,
@@ -18,11 +21,12 @@ import {
   thingPatch,
   undoMoveInput,
 } from '../shared/inputs.js';
-import { CHANGES_PATH } from '../shared/changes.js';
+import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, PAGE_HEADER } from '../shared/changes.js';
 import { SOCKET_PATH } from '../shared/printing.js';
 import { nestsIn } from '../shared/tree.js';
 import { FILE_KINDS, isPlaceType, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
+import { createAttribute, listAttributes, removeAttribute, renameAttribute, thingAttributes } from './attributes.js';
 import { announceChanges, changeRoutes } from './change-routes.js';
 import type { Claude } from './claude.js';
 import { actorFor, fail, readBody, readUpload, type AppEnv } from './context.js';
@@ -216,9 +220,22 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   );
   app.get('/api/scan', async (c) => c.json(await scan(db, c.req.query('code') ?? '', host)));
 
+  const olderPage = (c: Context) => Boolean(c.req.header(PAGE_HEADER) && !c.req.header(ATTRIBUTE_HISTORY_HEADER));
   app.get('/api/history', async (c) => {
     const before = Number(c.req.query('before'));
-    return c.json(await listHistory(db, before > 0 ? { before } : {}));
+    return c.json(await listHistory(db, { ...(before > 0 && { before }), olderPage: olderPage(c) }));
+  });
+
+  app.get('/api/attributes', async (c) => c.json(await listAttributes(db)));
+  app.post('/api/attributes', async (c) => c.json(await createAttribute(actor(c), await readBody(c, attributeInput)), 201));
+  app.patch('/api/attributes/:id', async (c) => {
+    const { name } = await readBody(c, attributeName);
+    return c.json(await renameAttribute(db, Number(c.req.param('id')), name));
+  });
+  app.delete('/api/attributes/:id', async (c) => {
+    const { things } = await readBody(c, attributeRemoval);
+    await removeAttribute(actor(c), Number(c.req.param('id')), things);
+    return c.body(null, 204);
   });
 
   app.get('/api/vendors', async (c) => c.json(await listVendors(db)));
@@ -259,16 +276,18 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const thing = await getThing(db, id);
     const attachments = await listFiles(db, id);
     const contents = await listContents(db, id);
+    const attributes = await thingAttributes(db, thing);
     const login = thing.type === 'asset' ? await loginRevision(db, id) : undefined;
     return c.json<ThingDetail>({
       now,
       thing,
-      version: editVersion(thing, contents, login),
-      deleteVersion: await deleteVersion(db, thing, attachments, login),
+      attributes,
+      version: editVersion(thing, contents, attributes, login),
+      deleteVersion: await deleteVersion(db, thing, attachments, attributes, login),
       hasFactoryLogin: Boolean(login),
       contents,
       files: attachments,
-      history: await listHistory(db, { thing: id, limit: 20 }),
+      history: await listHistory(db, { thing: id, limit: 20, olderPage: olderPage(c) }),
       orders: await listOrdersOf(db, id),
       racks: await listRacks(db, thing, contents),
       hasPlaces: isPlaceType(thing.type) && (contents.some((item) => isPlaceType(item.type)) ||

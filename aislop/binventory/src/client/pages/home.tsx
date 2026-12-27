@@ -13,7 +13,7 @@ import { useRoomy } from '../wide/use-wide.js';
 import { useHistory } from './history.js';
 import { LIST_TITLES } from './list.js';
 
-export const LIST_ORDER: List[] = ['missing', 'low', 'in_use', 'unplaced', 'for_sale', 'gone'];
+export const LIST_ORDER: List[] = ['missing', 'low', 'to_scan', 'in_use', 'unplaced', 'for_sale', 'gone'];
 
 export const searchCount = (results: Thing[]) =>
   results.length === SEARCH_LIMIT ? `The first ${SEARCH_LIMIT} matches` : `${results.length} found`;

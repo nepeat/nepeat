@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { knownKind, MAX_KIND, STARTER_KINDS } from '../../shared/kinds.js';
+import type { AttributeValue } from '../../shared/attributes.js';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, moveQuestion } from '../../shared/move.js';
 import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
@@ -10,6 +11,7 @@ import { defaultName, isDefaultName, numberedNames, tagged } from '../../shared/
 import type { Level, Look, Product, Thing } from '../../shared/types.js';
 import { isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
 import { api } from '../api.js';
+import { hasAttributeDraft, useAttributes } from '../attributes.js';
 import { CurrencySelect } from '../currency.js';
 import { ask, Dialog, useContent } from '../dialog.js';
 import { useFactoryFields } from '../factory-login.js';
@@ -224,6 +226,7 @@ interface FormProps {
   /** The thing that is edited. */
   saved?: Thing;
   hasFactoryLogin?: boolean;
+  attributes?: AttributeValue[];
   initial: Draft;
   offers: readonly Offer[];
   /** Null leaves it to what kind of thing it is, until someone answers. */
@@ -352,7 +355,7 @@ function KindField({ value, onChange }: { value: string; onChange: (value: strin
   );
 }
 
-function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
+function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial, (kept) => readDraft(initial, kept));
   if (isNew && !offers.includes(draft.offer)) setDraft({ ...draft, offer: initial.offer });
   const [isPortable, setPortable] = useKeptDraft('portable', initiallyPortable);
@@ -361,6 +364,8 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
   const { type } = OFFERS[draft.offer];
   const oneOff = draft.offer === 'one-off';
   const login = useFactoryFields(hasFactoryLogin ? saved?.id : undefined);
+  const extra = useAttributes(attributes, oneOff);
+  const item = !isPlaceOffer(draft.offer);
   const label = useLabelPhotos({
     login: draft.offer === 'asset' ? login : undefined,
     ...(oneOff && { needs: ['name'] as const, photoPrompt: 'Add a photo' }),
@@ -371,7 +376,7 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
     onDecide: (proposal, isWanted) => setDraft((before) => applyProposal(before, proposal, isWanted)),
     submit,
   });
-  useContent({ isUnsaved: login.changed || label.hasPhotos || isFilledIn(draft), isSending: busy });
+  useContent({ isUnsaved: login.changed || label.hasPhotos || isFilledIn(draft) || extra.changed, isSending: busy || extra.busy });
   const chosen = draft.offer === 'asset' ? typeOf(draft) : null;
   const isRack = draft.offer === 'shelf';
   const isLevel = saved !== undefined && isTier(saved);
@@ -420,7 +425,12 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        const patch = { ...toPatch(draft, portable, saved), ...(type === 'asset' && login.patch) };
+        if (item && extra.defining) return;
+        const patch = {
+          ...toPatch(draft, portable, saved),
+          ...(type === 'asset' && login.patch),
+          ...(item && extra.patch.length > 0 && { attributes: extra.patch }),
+        };
         void run(() => onSave(patch, label.photos, label.confirmed, isNew && !oneOff ? print.print : undefined));
       }}
     >
@@ -433,7 +443,7 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
         />
       )}
       {isNew && mobility}
-      {!isPlaceOffer(draft.offer) && !oneOff && label.panel}
+      {item && !oneOff && label.panel}
       <NameField
         value={shownName}
         unnamed={oneOff ? 'Title or name' : unnamed}
@@ -447,7 +457,12 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
           }))
         }
       />
-      {oneOff && <KindField value={draft.oneOffKind} onChange={(oneOffKind) => setDraft((before) => ({ ...before, oneOffKind }))} />}
+      {oneOff && (
+        <div class="kind-and-scan">
+          <KindField value={draft.oneOffKind} onChange={(oneOffKind) => setDraft((before) => ({ ...before, oneOffKind }))} />
+          {extra.scanned}
+        </div>
+      )}
 
       {isRack && <ShelfFields draft={draft} names={names} isNew={isNew} portable={portable} onChange={(change) => setDraft({ ...draft, ...change })} />}
       {!isNew && mobility}
@@ -487,6 +502,7 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
       )}
       <OptionalDetails collapsed={oneOff}>
         {oneOff && label.panel}
+        {oneOff && extra.editor}
         {type === 'asset' && (
           <>
             {login.editor(
@@ -538,11 +554,12 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
           />
         </Field>
       </OptionalDetails>
+      {item && !oneOff && extra.editor}
       {isNew && !oneOff && print.panel}
       <Problem text={error} reveal />
       <div class="buttons sticky">
         {children}
-        <button type="submit" class="primary wide" disabled={busy}>
+        <button type="submit" class="primary wide" disabled={busy || (item && extra.defining)}>
           {submit}
         </button>
       </div>
@@ -684,7 +701,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
 const isWorthKeeping = (values: ReadonlyMap<string, unknown>) => {
   const draft = values.get('thing') as Draft | undefined;
   const photos = (values.get('photos') ?? []) as TakenPhoto[];
-  return values.get('addRequest') != null || photos.length > 0 || (draft !== undefined && isFilledIn(draft));
+  return values.get('addRequest') != null || photos.length > 0 || hasAttributeDraft(values) || (draft !== undefined && isFilledIn(draft));
 };
 
 /** Pressing another tab by mistake loses nothing. The next visit goes on with what was filled in. */
@@ -834,6 +851,7 @@ export function EditPage({ code }: { code: string }) {
       <ThingForm
         saved={thing}
         hasFactoryLogin={data.hasFactoryLogin}
+        attributes={data.attributes}
         initial={{ ...toDraft(thing, data.contents), version: data.version }}
         offers={isPlace(thing) ? [] : thing.type === 'asset' && !thing.product ? ['asset', 'one-off', 'consumable'] : ['asset', 'consumable']}
         portable={thing.portable}

@@ -6,6 +6,7 @@ const PATHS = {
   labels: 'M4 5h16v14H4zM7 8h4v4H7zM14 9h3M14 12h3M7 16h10',
   scripts: 'M8 6l-5 6 5 6M16 6l5 6-5 6M13.5 4l-3 16',
   types: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  attributes: 'M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11M8 4h4v4H8zM13 10h4v4h-4zM6 16h4v4H6z',
   account: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4.500 20.500c.800-4 3.800-5.500 7.500-5.500s6.700 1.500 7.500 5.500',
   history: 'M4 12a8 8 0 1 1 2.500 5.800M4 12l-1.500-2.500M4 12l2.500-1.500M12 8v4.500l3 1.500',
   places: 'M12 3v5M5 13v-2h14v2M12 8v5M2.5 13h5v6h-5zM9.5 13h5v6h-5zM16.5 13h5v6h-5z',

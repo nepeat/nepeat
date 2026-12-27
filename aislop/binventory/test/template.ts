@@ -24,8 +24,10 @@ const EMPTYING = `
   SELECT concat(
     'SET session_replication_role = replica;',
     (SELECT string_agg(format('DELETE FROM %I;', tablename), '') FROM pg_tables
-     WHERE schemaname = 'public' AND tablename <> 'migrations'),
-    (SELECT string_agg(format('ALTER SEQUENCE %I RESTART;', sequencename), '') FROM pg_sequences WHERE schemaname = 'public'),
+     WHERE schemaname = 'public' AND tablename NOT IN ('migrations', 'attributes')),
+    'DELETE FROM attributes WHERE id <> 1;',
+    (SELECT string_agg(format('ALTER SEQUENCE %I RESTART WITH %s;', sequencename,
+      CASE WHEN sequencename = 'attributes_id_seq' THEN 2 ELSE 1 END), '') FROM pg_sequences WHERE schemaname = 'public'),
     'SET session_replication_role = DEFAULT;') AS sql`;
 
 async function onPostgres(server: string): Promise<[Template, () => Promise<void>]> {

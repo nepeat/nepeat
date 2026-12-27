@@ -6,6 +6,7 @@ import { Problem, ThingList, useTitle } from '../ui.js';
 export const LIST_TITLES: Record<List, string> = {
   low: 'Running low or out',
   missing: 'Unverified or lost',
+  to_scan: 'To scan',
   for_sale: 'To sell',
   in_use: 'In use',
   unplaced: 'No location recorded',
@@ -18,6 +19,7 @@ export function ListPage({ list }: { list: List }) {
   return (
     <main class="lines">
       <h1>{LIST_TITLES[list]}</h1>
+      {list === 'to_scan' && <p>One-offs without a digital copy. Open one and tap Scanned when it is done.</p>}
       <Problem text={error} />
       {data && data.length > 0 && <ThingList things={data} open={({ code }) => `/${code}?list=${list}`} />}
       {data?.length === 0 && <p class="empty">Nothing here right now.</p>}

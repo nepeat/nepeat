@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import type { z } from 'zod';
+import { SCANNED, type AttributeValue } from '../shared/attributes.js';
 import { codeOf, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
 import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
@@ -30,6 +31,7 @@ import type {
 } from '../shared/types.js';
 import { isGone, isPlaceType, isShelf, isTier, LOOKS, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, readSerial, serialToStore, unitKey } from '../shared/units.js';
+import { saveAttributes, thingAttributes } from './attributes.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { loginRevision, saveFactoryLogin } from './factory-login.js';
 import { recordEvent } from './history.js';
@@ -216,6 +218,8 @@ export const listContents = async (db: Queries, id: string) =>
 const LIST_FILTERS: Record<List, string> = {
   low: "t.type = 'consumable' AND t.state = 'stored' AND (t.level IN ('low', 'out') OR t.quantity = 0)",
   missing: 't.misses > 0',
+  to_scan: `t.type = 'asset' AND t.one_off_kind IS NOT NULL AND t.state NOT IN ('sold', 'given_away', 'thrown_out')
+    AND NOT EXISTS (SELECT 1 FROM thing_attributes v WHERE v.thing_id = t.id AND v.attribute_id = ${SCANNED} AND v.value = 'true')`,
   for_sale: "t.state = 'for_sale'",
   in_use: "t.state = 'in_use'",
   unplaced: "t.type IN ('asset', 'consumable') AND t.parent_id IS NULL AND t.state IN ('stored', 'for_sale')",
@@ -335,6 +339,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   await saveIdentifiers(db, id, serialNumber, input.identifiers ?? []);
   if (input.factoryLogin) await saveFactoryLogin(db, id, type, input.factoryLogin);
   await recordEvent(actor, { type: 'added', thing: id, to: input.parent });
+  if (input.attributes) await saveAttributes(actor, { id, type }, input.attributes);
   return id;
 }
 
@@ -461,29 +466,30 @@ async function bringBackTier({ db, now }: Actor<Queries>, shelf: string, tier: n
   return old?.id;
 }
 
-export const editVersion = (thing: Thing, contents: Thing[], login?: string) => fingerprint([
+export const editVersion = (thing: Thing, contents: Thing[], attributes: AttributeValue[], login?: string) => fingerprint([
   thing.type, thing.name, thing.description, thing.portable, thing.elevation, thing.product?.id,
   serialToStore(thing), thing.identifiers, thing.assetTag, thing.barcode, thing.purchaseDate, thing.priceCents,
   thing.currency, thing.seller, thing.quantity, thing.level,
   ...(isShelf(thing) ? [thing.look, contents.filter(isTier).length] : []),
   ...(thing.oneOffKind ? [thing.oneOffKind] : []),
+  ...attributes,
   ...(login ? [login] : []),
 ]);
 
-export async function deleteVersion(db: Queries, thing: Thing, files: { id: string }[], login?: string) {
+export async function deleteVersion(db: Queries, thing: Thing, files: { id: string }[], attributes: AttributeValue[], login?: string) {
   const dependents = isShelf(thing)
     ? await db.all('SELECT id, tier, name, description, elevation, last_counted_at FROM things WHERE parent_id = ? AND tier > 0 ORDER BY id', thing.id)
     : isPlaceType(thing.type) ? [] : await db.all('SELECT id, line, quantity FROM arrivals WHERE thing_id = ? ORDER BY id', thing.id);
-  return fingerprint([thing, files.map(({ id }) => id).sort(), ...(login ? [login] : []), ...dependents]);
+  return fingerprint([thing, files.map(({ id }) => id).sort(), ...attributes, ...(login ? [login] : []), ...dependents]);
 }
 
 export function updateThing(actor: Actor, id: string, patch: z.output<typeof thingPatch>): Promise<void> {
   return change(actor, async (actor) => {
     const { db } = actor;
     const current = await getThing(db, id);
-    const { version, product: choice, tiers, factoryLogin, ...rest } = patch;
+    const { version, product: choice, tiers, factoryLogin, attributes, ...rest } = patch;
     const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
-    if (version !== undefined && version !== editVersion(current, await listContents(db, id), login)) {
+    if (version !== undefined && version !== editVersion(current, await listContents(db, id), await thingAttributes(db, current), login)) {
       throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');
     }
     const next = {
@@ -555,6 +561,7 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
     );
     await saveIdentifiers(db, id, next.serialNumber, next.identifiers);
     if (factoryLogin !== undefined) await saveFactoryLogin(db, id, next.type, factoryLogin);
+    if (attributes) await saveAttributes(actor, next, attributes);
     if (tiers !== undefined) await setTiers(actor, current, tiers);
   });
 }
@@ -742,9 +749,12 @@ export function removeThing(actor: Actor, id: string, version?: string): Promise
     if (thing.contentCount > 0) throw fail(409, `Move everything out of ${tagged(thing)} first`);
     const files = await db.all<{ id: string }>('DELETE FROM files WHERE thing_id = ? RETURNING id', id);
     const login = thing.type === 'asset' ? await loginRevision(db, id) : undefined;
-    if (version !== undefined && version !== (await deleteVersion(db, thing, files, login))) throw fail(409, 'This changed. Check it before deleting it.');
+    if (version !== undefined && version !== (await deleteVersion(db, thing, files, await thingAttributes(db, thing), login))) {
+      throw fail(409, 'This changed. Check it before deleting it.');
+    }
     await queueRemovals(db, files);
     if (login) await saveFactoryLogin(db, id, thing.type, null);
+    await db.run('DELETE FROM thing_attributes WHERE thing_id = ?', id);
     await db.run('UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND tier > 0)', now, id);
     await recordEvent(actor, { type: 'removed', thing: id, from: thing.parent });
     return files;
