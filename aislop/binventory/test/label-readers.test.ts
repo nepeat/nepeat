@@ -89,6 +89,39 @@ it('reads the service tag of a Dell server from an address at Dell', async () =>
   ]);
 });
 
+it('reads the numbers and name from an HP Data Matrix, not the warranty term', async () => {
+  const numbers = [
+    ['serialNumber', '5CG0000ABC'],
+    ['partNumber', '1A2B3UC#ABA'],
+    ['vendor', 'HP'],
+  ];
+  const start = '5CG0000ABC,1A2B3UC#ABA,';
+  for (const end of ['HP EliteBook 640 G9', 'HP EliteBook 640 G9,1y1y0y', '1y1y0y']) {
+    const tag = start + end;
+    expect(await values(tag)).toEqual(end.startsWith('HP ') ? [...numbers, ['name', 'EliteBook 640 G9']] : numbers);
+    expect(cleanUnitNumber(tag)).toBe('5CG0000ABC');
+  }
+});
+
+it('leaves other comma-separated text and incomplete HP tags alone', async () => {
+  const others = [
+    'Serial,Product,Name',
+    '5CG0000ABC,1A2B3UC#ABA,Other computer',
+    '5CG0000ABC,1A2B3UC#ABA,HPE ProLiant',
+    '5CG0000ABC,1A2B3UC#ABA,HP',
+    '5CG0000ABC,1A2B3UC#ABA,HP Laptop,notes',
+    '5CG0000ABC,1A2B3UC#ABA,HP Laptop,1y1y0y,extra',
+    '5CG0000ABC,1A2B3UC,HP Laptop',
+    '5CG0000ABC,1A2B3UC#AB,HP Laptop',
+    '5CG000ABC,1A2B3UC#ABA,HP Laptop',
+    '5CG0000ABC,1A2B3UC#ABA',
+    '5CG0000ABC,1A2B3UC#ABA,1y',
+    '5CG0000ABC',
+  ];
+  expect(await values(...others)).toEqual([]);
+  expect(others.map(cleanUnitNumber)).toEqual(others);
+});
+
 it('reads the message on a Lenovo server, with spaces or separators between its values', async () => {
   const fields = ['31P1234AC1', 'SJ0AB12C', '3V0889488', '1P1234XYZ'];
   const server = [

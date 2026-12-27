@@ -5,15 +5,28 @@ import { readPicture } from './scanning/reader.js';
 import type { Picture, Sighting } from './scanning/types.js';
 
 /** Small codes need a large picture. Glare and blur can be easier to read in a small one. */
-const SIZES = [3000, 2000];
+const SIZES = [3000, 2000, 1800];
 /** Marks the separators of a structured label, which its readers need. */
 const SEPARATOR = /[\u001c-\u001e]/;
 
+async function* readPhoto(photo: Blob) {
+  let longest = Infinity;
+  for (const size of SIZES) {
+    if (size >= longest) continue;
+    const picture = await openPhoto(photo, size);
+    const { width, height } = picture;
+    longest = Math.max(width, height);
+    yield { width, height, sightings: await readPicture(picture, true) };
+  }
+}
+
 /** Reads the code nearest the centre of a photo. The photo stays on this device. */
 export async function decode(photo: Blob): Promise<string | null> {
-  const picture = await openPhoto(photo);
-  const { width, height } = picture;
-  return nearestCentre(await readPicture(picture, true), width, height)?.code ?? null;
+  for await (const { width, height, sightings } of readPhoto(photo)) {
+    const nearest = nearestCentre(sightings, width, height);
+    if (nearest) return nearest.code;
+  }
+  return null;
 }
 
 function toLabelCode({ code, raw, format, outline }: Sighting, { width, height }: Omit<Picture, 'data'>): LabelCode {
@@ -31,10 +44,8 @@ function toLabelCode({ code, raw, format, outline }: Sighting, { width, height }
 export async function decodeAll(photos: Blob[]): Promise<LabelCode[]> {
   const found = new Map<string, LabelCode>();
   for (const photo of photos) {
-    for (const size of SIZES) {
-      const picture = await openPhoto(photo, size);
-      const { width, height } = picture;
-      for (const sighting of await readPicture(picture, true)) {
+    for await (const { width, height, sightings } of readPhoto(photo)) {
+      for (const sighting of sightings) {
         const code = toLabelCode(sighting, { width, height });
         const key = `${code.format} ${code.text}`;
         if (code.text && !found.has(key)) found.set(key, code);

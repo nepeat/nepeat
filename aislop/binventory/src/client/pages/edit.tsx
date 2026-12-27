@@ -21,10 +21,11 @@ import { fillIn, useAction, useLoad } from '../hooks.js';
 import { rememberLabel } from '../label-follow-up.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
 import type { ConfirmedLabel } from '../../shared/label-values.js';
-import { isUnitNumberOf, serialToStore } from '../../shared/units.js';
+import { cleanUnitNumber, isUnitNumberOf, readSerialIn, serialToStore } from '../../shared/units.js';
 import { decideLine, linesOf } from '../lines.js';
 import { MoveQuestion } from '../move-question.js';
 import { NameField } from '../name-field.js';
+import { cleanScannerCode } from '../scanning/codes.js';
 import { useLabelOption } from '../printing/label-option.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { RackSketch } from '../rack.js';
@@ -294,6 +295,10 @@ interface SerialFieldProps {
 /** The box says that nobody can find the number out. An empty field only says that it is not filled in. */
 function SerialField({ draft: { serialNumber, serialUnknown }, saved, onChange }: SerialFieldProps) {
   const label = useId();
+  const finish = (text: string) => {
+    const serial = readSerialIn(cleanScannerCode(text));
+    if (serial && serial !== text) onChange({ serialNumber: serial });
+  };
   return (
     <div class="field serial">
       <label>
@@ -307,6 +312,10 @@ function SerialField({ draft: { serialNumber, serialUnknown }, saved, onChange }
           placeholder={serialUnknown ? 'Unknown' : ''}
           value={serialUnknown ? '' : serialNumber}
           onInput={(event) => onChange({ serialNumber: event.currentTarget.value })}
+          onBlur={(event) => finish(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') finish(event.currentTarget.value);
+          }}
         />
       </label>
       <label class="serial-unknown">
@@ -732,7 +741,7 @@ export function NewPage({ parent, offer }: { parent: string | null; offer: strin
           key={round}
           parent={data}
           offer={offer}
-          serialNumber={new URLSearchParams(location.search).get('serial') ?? ''}
+          serialNumber={cleanUnitNumber(new URLSearchParams(location.search).get('serial') ?? '')}
           onRepeat={() => setUnfinished({ values, isContinued: false })}
           onAdded={([first, ...more]) => {
             forgetUnfinished();

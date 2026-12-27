@@ -64,6 +64,17 @@ describe('scanning with a scanner that types', () => {
     await page.waitForURL(`${app.address}/${app.bin.code}`);
   });
 
+  it('takes just the serial number into Add from a scan or a scanner in the serial field', async () => {
+    await open('/scan');
+    await scan(']d15CG0000ABC,1A2B3UC#ABA,HP EliteBook 640 G9\n');
+    await page.getByText('Add it as an item').click();
+    const serial = page.getByLabel('Serial number', { exact: true });
+    expect(await serial.inputValue()).toBe('5CG0000ABC');
+    await serial.fill('');
+    await scan(']d15CG0000XYZ,1A2B3UC#ABA,HP EliteBook 640 G9\n');
+    await expect.poll(() => serial.inputValue()).toBe('5CG0000XYZ');
+  });
+
   it('keeps a leading zero in a Code 128 scan that looks like a retail number', async () => {
     await app.running.add({ type: 'consumable', name: 'Tape', barcode: '036000291452' });
     await open('/scan');

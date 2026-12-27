@@ -65,6 +65,15 @@ const DELL_LINK = new RegExp(`^https?://(?:qrl\\.dell\\.com|(?:[a-z0-9-]+\\.)*de
 /** Reads the service tag, which is the serial number of a Dell device, from an address at Dell. */
 export const readDellLink = (text: string) => DELL_LINK.exec(text.trim())?.[1]!.toUpperCase() ?? null;
 
+const HP_TAG = /^([A-Z0-9]{3}\d{3}[A-Z0-9]{4}),([A-Z0-9]{7}#[A-Z0-9]{3}),(?:HP ([A-Za-z0-9][^,\p{Cc}]{0,199})(?:,\dy\dy\dy)?|\dy\dy\dy)$/u;
+
+export function readHpTag(text: string) {
+  const match = HP_TAG.exec(text.trim());
+  if (!match) return null;
+  const [, serialNumber, partNumber, name] = match;
+  return { serialNumber: serialNumber!, partNumber: partNumber!, name: name?.trimEnd() ?? null };
+}
+
 /** Reads the express service code of Dell, which is the service tag as a number: the same characters in base 36. */
 function readExpressCode(text: string): string | null {
   const digits = plainNumber(text);
@@ -113,7 +122,8 @@ function readSerialInMessage(text: string): string | null {
 
 /** The serial number in a code that holds more than that, in the form that the device reports. */
 export const readSerialIn = (text: string): string | null =>
-  (readPpid(text) ?? readUbiquiti(text) ?? readMachineCode(text))?.serialNumber ?? readDellLink(text) ?? readSerialInMessage(text);
+  (readPpid(text) ?? readUbiquiti(text) ?? readMachineCode(text) ?? readHpTag(text))?.serialNumber ??
+  readDellLink(text) ?? readSerialInMessage(text);
 
 /** Stored as the serial number of something whose number nobody can find out. An empty one was only never filled in. */
 export const UNKNOWN_NUMBER = 'Unknown';
