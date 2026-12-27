@@ -717,6 +717,11 @@ it. If the session is older than ten minutes, the app asks for a new sign-in
 first. Google may show only its account list for that and not ask for a password.
 Removing a login signs it out everywhere. The last login cannot be removed.
 
+The server log records sign-ins, login changes, invites, household removals,
+opening a factory login, and changes to station access. These lines identify
+people, invites and stations by number and things by short code. They do not
+appear in History.
+
 ### Inviting a household member
 
 Open **Account → Household → Create invite**. Copy the link or the nine-character
@@ -1244,7 +1249,9 @@ browser, user password or inventory access.
 2. Alternatively choose **API key**. Store the key shown once in the file
    named by `keyFile`. **Revoke** cuts off access. **Replace access** can
    pair another machine or change methods without replacing printer records.
-3. Choose **Add printer** or enter an unlisted IP in the picker. Select the
+3. For network printers, list their addresses in `printerNetworks` on the
+   station first. The default is USB only. Choose **Add printer** or enter
+   an unlisted IP in the picker. Select the
    daemon, name and model family. A SignMaker uses 203 dpi continuous tape
    over USB. Zebra uses USB or raw TCP 9100, and 2 × 1 inch labels with one QR,
    name and short code. For ZQ610 choose 203 dpi. Its 48 mm print head and
@@ -1258,7 +1265,9 @@ browser, user password or inventory access.
 Pairing uses an Ed25519 key kept on the station, a one-use server challenge
 and a signed JWT assertion. The five-minute access token needs a fresh DPoP
 proof per request. Five minutes limits a session while avoiding a new login
-on every three-second poll. The station uses the server's time for proofs;
+on every three-second poll. Paired stations sign their challenge requests
+to use their own sign-in allowance. Other stations share an allowance per
+address. After the challenge the station uses the server's time for proofs;
 HTTPS certificate validation still needs a plausible system clock. The app
 stores hashes of API keys, pairing codes, nonces and tokens. A daemon cannot
 use a browser session to take a job.
@@ -1336,6 +1345,8 @@ device, but a sleeping computer prints nothing.
 | Unclear | The page, the computer or the printer went away in the middle. The computer takes no more labels until someone says what happened. |
 
 A label is printed a second time only when someone asks for it.
+The queue keeps the picture while a label can still be printed, including after
+a failed or unclear result. Once printed or canceled, only the job details remain.
 
 Each label is a job of its own. The labels of a batch are sent and printed one after the other.
 **Stop** sends no more of them and cancels those that wait. **Cancel all** cancels everything

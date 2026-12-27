@@ -1,11 +1,12 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import { connect, NeedsSomeone } from './api.js';
-import { isAllowedAddress, openPrinter, pairingPrinters } from './link.js';
+import { isAllowedAddress, NO_NETWORKS, openPrinter, pairingPrinters } from './link.js';
 import { type Manager, showPairing, worker } from './worker.js';
 import { ZebraManager } from './zebra-manager.js';
 
 const appUrl = process.env.BINV_APP_URL;
 if (!appUrl) throw new Error('Set BINV_APP_URL');
+if (!process.env.BINV_PRINTER_NETWORKS) console.info(NO_NETWORKS);
 
 let poll: ReturnType<typeof worker> | undefined;
 const zebras = new ZebraManager(isAllowedAddress);

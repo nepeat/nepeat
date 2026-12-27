@@ -37,9 +37,10 @@ Import `nix/module.nix` directly. These USB IDs and addresses are examples.
   or wrong USB serial is refused. The app cannot select a USB path. Its Zebra
   serial is checked separately against the printer's `device.unique_id`.
 - Network printers must have a literal IPv4 address and use TCP port 9100.
-  No app-supplied hostnames, IPv6 or alternate ports. `printerNetworks` replaces the three
-  default RFC 1918 networks. Prefer individual `/32` hosts. `[]` disables
-  network printing. Only canonical private or loopback subnets are accepted;
+  No app-supplied hostnames, IPv6 or alternate ports. The default is USB only.
+  List the addresses in `printerNetworks`, preferably as individual `/32` hosts.
+  Outside NixOS, set `BINV_PRINTER_NETWORKS` to the same list separated by commas.
+  An empty or missing list disables network printing. Only canonical private or loopback subnets are accepted;
   loopback requires explicit opt-in, e.g. `[ "127.0.0.1/32" ]` for a simulator.
   Invalid lists fail closed. This policy is local, independent of the app.
 - Pairing is the default. `StateDirectory` holds the station's private identity
@@ -53,6 +54,15 @@ Import `nix/module.nix` directly. These USB IDs and addresses are examples.
   not start, and nothing prints.
 - After `nixos-rebuild switch`, pair the station and add its printers as in
   step 4 below.
+
+## If the thin client is lost or stolen
+
+1. Open **Label printer** as an admin. Under **Print daemons**, choose
+   **Revoke** beside that station and confirm **Revoke access**.
+2. Change the Wi-Fi password for each network used by the thin client or listed
+   in its Zebra profiles.
+   Update the printers and other devices that use it. Revoking access stops
+   the station from taking jobs, but does not erase its disk.
 
 ## Blank x86-64 thin client
 

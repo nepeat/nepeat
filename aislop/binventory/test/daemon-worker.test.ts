@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
 import { connect, type DaemonApi } from '../src/daemon/api.js';
-import type { PrinterLink } from '../src/daemon/link.js';
+import { openPrinter, type PrinterLink } from '../src/daemon/link.js';
 import { commands, readZebraStatus } from '../src/daemon/protocol.js';
 import { printPairing, showPairing, worker } from '../src/daemon/worker.js';
 import type { PrinterTarget } from '../src/shared/printers.js';
@@ -166,6 +166,16 @@ it.for([203, 300] as const)('checks the Zebra at %i dpi, reports battery, and re
   expect((await station.overview()).jobs[0]?.state).toBe('waiting');
   expect(zebra.labels).toHaveLength(1);
   expect(zebra.errors).toEqual([]);
+});
+
+it('tells the app when no network printer addresses are configured', async ({ onTestFinished }) => {
+  const station = await setup();
+  onTestFinished(station.close);
+  vi.stubEnv('BINV_PRINTER_NETWORKS', '');
+  onTestFinished(() => void vi.unstubAllEnvs());
+  await station.printer('zebra');
+  await worker(station.api, openPrinter)();
+  expect((await station.overview()).printers[1]?.problem).toBe('No printer addresses are listed on this station. Set printerNetworks to use a network printer.');
 });
 
 it('prints beside a Zebra that is switched off, and on that one once it is back', async ({ onTestFinished }) => {

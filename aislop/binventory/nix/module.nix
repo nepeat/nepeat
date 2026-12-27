@@ -59,13 +59,9 @@ in
     };
     printerNetworks = mkOption {
       type = types.listOf (types.strMatching "[0-9.]+/[0-9]+");
-      default = [
-        "10.0.0.0/8"
-        "172.16.0.0/12"
-        "192.168.0.0/16"
-      ];
+      default = [ ];
       example = [ "192.168.50.12/32" ];
-      description = "Allowed printer IPv4 CIDRs (TCP 9100). Set to an empty list for USB only.";
+      description = "Allowed printer IPv4 CIDRs (TCP 9100). The default is USB only.";
     };
     usbBindings = mkOption {
       type = types.attrsOf (
