@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { generateKeyPair } from 'jose';
 import { encode } from 'uqr';
 import { openPrinter, pairingPrinters } from './link.js';
@@ -14,6 +15,7 @@ assert.equal(env.BINV_STATE_DIR, '/var/lib/binventory-printer');
 assert.equal(env.BINV_ZEBRA_STATE_DIR, '/var/lib/binventory-printer');
 assert.ok((await generateKeyPair('Ed25519')).publicKey);
 assert.ok(encode('PAIR-TEST').size);
+assert.ok(networkInterfaces().lo);
 
 const local = { kind: 'zebra', connection: 'network', address: '127.0.0.1', port: 9100 };
 await assert.rejects(openPrinter({ ...local, address: '192.168.50.12' }));

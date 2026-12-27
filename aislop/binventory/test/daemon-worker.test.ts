@@ -1,9 +1,10 @@
 import { once } from 'node:events';
 import { writeFileSync } from 'node:fs';
 import { connect as tcp } from 'node:net';
+import * as os from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { connect, type DaemonApi } from '../src/daemon/api.js';
 import type { PrinterLink } from '../src/daemon/link.js';
 import { commands, readZebraStatus } from '../src/daemon/protocol.js';
@@ -15,6 +16,11 @@ import { startApp } from './helpers.js';
 import { labelFor, startPod } from './printing.js';
 import { simulatePrinter } from './usb-printer.js';
 import { startZebra } from './zebra-printer.js';
+
+vi.mock('node:os', async (original) => {
+  const real = await original<typeof os>();
+  return { ...real, networkInterfaces: vi.fn(real.networkInterfaces) };
+});
 
 async function setup() {
   const app = await startApp();
@@ -97,6 +103,18 @@ it('prints one TSPL2 label on the simulated SignMaker and only one boot notice o
   expect(tried).toBe(2);
   expect(printed.map((s) => Buffer.from(s, 'base64').toString('latin1').endsWith('\r\nPRINT 1,1\r\n'))).toEqual([true, true]);
   expect(() => commands(printer, 30, Buffer.alloc(12000).toString('base64'))).toThrow();
+});
+
+it('prints the pairing code and the notice where the service may not read its own addresses', async ({ onTestFinished }) => {
+  onTestFinished(() => void vi.mocked(os.networkInterfaces).mockReset());
+  vi.mocked(os.networkInterfaces).mockImplementation(() => { throw new Error('Address family not supported'); });
+  const target = { kind: 'signmaker', connection: 'usb', dpi: 203 } as PrinterTarget;
+  const printed: string[] = [];
+  const open = () => signMaker(printed);
+  const code = { code: 'ABCDEFGHJKMN', fingerprint: 'x'.repeat(43), expiresAt: 1_800_000_000_000 };
+  await printPairing('https://inventory.example.com', code, [target], open);
+  await printPairing('https://inventory.example.com', { error: 'No connection' }, [target], open);
+  expect(printed).toHaveLength(2);
 });
 
 it.for([203, 300] as const)('checks the Zebra at %i dpi, reports battery, and retries a result but never the print', async (dpi, { onTestFinished }) => {
