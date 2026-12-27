@@ -1,5 +1,6 @@
 import type {
   CountInput,
+  Disposal,
   FactoryLogin,
   LiquidateInput,
   MoveInput,
@@ -13,7 +14,8 @@ import type {
   ThingPatch,
   UndoMoveInput,
 } from '../shared/inputs.js';
-import { ATTRIBUTE_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
+import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
+import { today, type LotChange } from '../shared/lots.js';
 import type { Attribute, AttributeType } from '../shared/attributes.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
 import type { AnswerInput, LabelPair, PrintOverview, SendLabelInput } from '../shared/printing.js';
@@ -27,6 +29,7 @@ import type {
   HistoryEvent,
   List,
   Overview,
+  RackView,
   OwnAccount,
   ProductDetail,
   Session,
@@ -69,6 +72,8 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
         'x-requested-with': 'XMLHttpRequest',
         [PAGE_HEADER]: PAGE,
         [ATTRIBUTE_HISTORY_HEADER]: '1',
+        [LOT_HISTORY_HEADER]: '1',
+        [DAY_HEADER]: today(),
         ...(contentType && { 'content-type': contentType }),
         ...(requestId && { 'idempotency-key': requestId }),
       },
@@ -109,6 +114,10 @@ export const api = {
   scan: (code: string) => get<Thing[]>(`/api/scan?code=${encodeURIComponent(code)}`),
   list: (list: List) => get<Thing[]>(`/api/things?list=${list}`),
   history: (before?: number) => get<HistoryEvent[]>(`/api/history${before ? `?before=${before}` : ''}`),
+  disposals: (before?: number) => get<HistoryEvent[]>(`/api/history?disposals=1${before ? `&before=${before}` : ''}`),
+  dates: () => get<{ things: Thing[]; racks: RackView[] }>('/api/dates'),
+  discard: (input: Disposal, requestId: string) => send<number[]>('POST', '/api/disposals', input, requestId),
+  restore: (events: number[], requestId: string) => send<void>('POST', '/api/disposals/undo', { events }, requestId),
   detail: (thing: string) => get<ThingDetail>(`/api/things/${thing}`),
   attributes: () => get<Attribute[]>('/api/attributes'),
   addAttribute: (name: string, type: AttributeType, requestId: string) => send<Attribute>('POST', '/api/attributes', { name, type }, requestId),
@@ -118,13 +127,14 @@ export const api = {
   create: (input: ThingInput, requestId: string) => send<Thing>('POST', '/api/things', input, requestId),
   /** Answers with each shelf, followed by its levels from the top down. */
   createShelves: (input: ShelvesInput, requestId: string) => send<Thing[]>('POST', '/api/shelves', input, requestId),
-  update: (thing: string, patch: ThingPatch) => send<Thing>('PATCH', `/api/things/${thing}`, patch),
+  update: (thing: string, patch: ThingPatch, requestId?: string) => send<Thing>('PATCH', `/api/things/${thing}`, patch, requestId),
   split: (thing: string, input: SplitInput, requestId: string) => send<void>('POST', `/api/things/${thing}/split`, input, requestId),
   remove: (thing: string, version?: string) => remove(`/api/things/${thing}`, version),
   move: (thing: string, input: MoveInput) => send<Thing>('POST', `/api/things/${thing}/move`, input),
   undoMove: (thing: string, input: UndoMoveInput) => send<Thing>('POST', `/api/things/${thing}/move/undo`, input),
   pick: (thing: string, input: PickInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/pick`, input, requestId, true),
   saveTaps: (thing: string, changes: StockChanges) => send<Thing>('POST', `/api/things/${thing}/stock`, changes, undefined, true),
+  changeLot: (thing: string, input: LotChange, requestId: string) => send<Thing>('POST', `/api/things/${thing}/lot`, input, requestId, true),
   restock: (thing: string, input: RestockInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/restock`, input, requestId, true),
   liquidate: (thing: string, input: LiquidateInput) => send<Thing>('POST', `/api/things/${thing}/liquidate`, input),
   count: (thing: string, input: CountInput) => send<CountResult>('POST', `/api/things/${thing}/count`, input),

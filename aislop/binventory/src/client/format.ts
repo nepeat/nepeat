@@ -1,4 +1,5 @@
 import { completeCode, isPartOfCode, parsePartialCode } from '../shared/codes.js';
+import { lotLabel, totalOf } from '../shared/lots.js';
 import { DEFAULT_CURRENCY, formatMoney, parseMoney } from '../shared/money.js';
 import { tagged } from '../shared/names.js';
 import { isPlaceType, isShelf, isTier, type HistoryEvent, type State, type Thing } from '../shared/types.js';
@@ -23,10 +24,7 @@ export function ago(time: number): string {
   return unit ? relative.format(-Math.floor(minutes / unit[1]), unit[0]) : 'just now';
 }
 
-export function today(): string {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-}
+export { today } from '../shared/lots.js';
 
 export function parsePrice(text: string, currency: string): number | null {
   if (!text.trim()) return null;
@@ -88,7 +86,8 @@ export function numbersForSearch(query: string) {
 
 const TYPE_NAMES = { location: 'Location', bin: 'Bin', asset: 'Asset', consumable: 'Consumable' } as const;
 
-export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'slot' | 'binColor'>): string {
+export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'slot' | 'binColor' | 'food'>): string {
+  if (thing.food) return 'Food';
   if (thing.oneOffKind) return thing.oneOffKind;
   if (thing.slot) return `Slot of a bin · ${thing.slot}` + (thing.binColor ? ` · ${thing.binColor}` : '');
   if (isTier(thing)) return 'Level of a shelf';
@@ -125,8 +124,21 @@ export function describeTape(millimetres: number): string {
 export const describeCount = (count: number) => (count === 0 ? 'Empty' : plural(count, 'thing'));
 export const describeContents = (count: number) => describeCount(count) + (count === 0 ? '' : ' inside');
 
+const LOT_ACTIONS: Partial<Record<HistoryEvent['type'], string>> = {
+  picked: 'Took',
+  restocked: 'Added',
+  counted: 'Counted',
+  discarded: 'Discarded',
+  restored: 'Restored',
+};
+
 export function describeEvent({ type, from, to, detail }: HistoryEvent): string {
   const place = to && tagged(to);
+  const action = LOT_ACTIONS[type];
+  if (detail.lot && action) {
+    const where = type === 'discarded' || type === 'restored' ? detail.place || (from && tagged(from)) || place : null;
+    return [`${action} ${detail.lot.quantity}`, lotLabel(detail.lot), `${detail.left} left in all`, where].filter(Boolean).join(' · ');
+  }
   switch (type) {
     case 'added': {
       const added = detail.binColor ? `Added ${detail.binColor} bin` : 'Added';
@@ -152,8 +164,13 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
         : `Found in ${place} during a count`;
     case 'missed':
       return `Not seen when counting ${from && tagged(from)}, now ${detail.sighting}`;
-    case 'counted':
+    case 'counted': {
+      if (detail.lots) {
+        const lots = detail.lots.map((lot) => `${lot.quantity} × ${lotLabel(lot)}`);
+        return [`Counted ${detail.left ?? totalOf(detail.lots)} in all`, ...lots].join('; ');
+      }
       return `Counted: ${detail.confirmed} confirmed, ${detail.found} found, ${detail.missed} missing`;
+    }
     case 'picked':
       if (detail.take !== undefined) return `Took ${detail.take}, ${detail.left} left`;
       return detail.level ? `Used some, now ${detail.level}` : 'Taken into use';

@@ -183,7 +183,7 @@
   }
 
   .more-pages {
-    grid-template-rows: repeat(5, auto);
+    grid-template-rows: repeat(6, auto);
     grid-auto-flow: column;
   }
 
@@ -469,8 +469,12 @@
     grid-template-columns: 6rem 7.5rem;
   }
 
+  .lines .branch .row-meta:has(.date-badge) {
+    grid-template-columns: auto 6rem 7.5rem;
+  }
+
   .lines .branch small {
-    grid-column: 2;
+    grid-column: -2;
     justify-self: end;
   }
 
@@ -504,6 +508,12 @@
 
   .lines .row .row-meta {
     grid-column: more;
+  }
+
+  .lines .row .row-meta:has(.date-badge) {
+    display: flex;
+    min-width: 0;
+    gap: 0.15rem 0.35rem;
   }
 
   .lines .row small {
@@ -551,6 +561,20 @@
     flex: none;
     margin: 0;
     white-space: nowrap;
+  }
+
+  main .rows-inside .row-main:has(.date-badge) {
+    flex-wrap: wrap;
+    row-gap: 0.15rem;
+  }
+
+  main .rows-inside .row-main:has(.date-badge) .row-title {
+    flex-basis: 8rem;
+  }
+
+  main .rows-inside .row-meta:has(.date-badge) {
+    max-width: 100%;
+    gap: 0.15rem 0.35rem;
   }
 
   /* When the path does not fit, the outer places are left out and the closest one stays. */
@@ -619,7 +643,12 @@
 /* Only the symbol, as in a path, so that more of the name fits. */
 
 @media screen and (min-width: 40rem) and (width < 56rem) and (height > 30rem), screen and (min-width: 44rem) and (width < 56rem) {
-  .lines .row .mobility {
+  .lines .branch .row-meta:has(.date-badge) {
+    grid-template-columns: auto 1rem 7.5rem;
+  }
+
+  .lines .row .mobility,
+  .lines .branch .row-meta:has(.date-badge) .mobility {
     gap: 0;
     min-width: 0;
     font-size: 0;

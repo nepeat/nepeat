@@ -15,6 +15,7 @@ import { FactoryLoginPanel } from '../factory-login.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { ThingIcon } from '../icons.js';
+import { LotStock } from '../lot-stock.js';
 import { shrinkPhoto } from '../photos.js';
 import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
@@ -157,7 +158,11 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
               <button type="button" disabled={tally.isSending} onClick={() => tryAgain(thing.id)}>Try again</button>
             </Notice>
           )}
-          <Stock thing={thing} busy={busy || Boolean(tally && isUnsaved(tally))} act={act} />
+          {thing.lots ? (
+            <LotStock thing={thing} busy={busy} />
+          ) : (
+            <Stock thing={thing} busy={busy || Boolean(tally && isUnsaved(tally))} act={act} />
+          )}
         </>
       )}
 

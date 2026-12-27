@@ -15,7 +15,7 @@ import { CodeEntry, Names, Notice, PickerEntry, Problem, Section, ThingList, Thi
 const SHOWN = 8;
 export const SEARCH_AFTER = 100;
 
-export function useSearch(query: string) {
+export function useSearch(query: string, scanned = false) {
   const [settled, setSettled] = useState(query);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(query), SEARCH_AFTER);
@@ -23,10 +23,10 @@ export function useSearch(query: string) {
   }, [query]);
   const wanted = settled.trim();
   const { data, error } = useLive(
-    async () => ({ query: wanted, things: wanted ? await api.search(wanted) : [] }),
-    [wanted],
+    async () => ({ query: wanted, scanned, things: wanted ? await api.search(wanted, scanned) : [] }),
+    [wanted, scanned],
   );
-  return { results: data?.query === query.trim() ? data.things : undefined, error };
+  return { results: data?.query === query.trim() && data.scanned === scanned ? data.things : undefined, error };
 }
 
 interface Matches {
@@ -155,7 +155,7 @@ export function ThingPicker({
   const isPaused = useRef(paused);
   isPaused.current = paused;
   const wanted = answer?.scanned && answer.text === text ? text : cleanCode(text);
-  const { results, error: searchError } = useSearch(wanted);
+  const { results, error: searchError } = useSearch(wanted, answer?.text === wanted && answer.scanned);
   const { data: known, error: placesError } = useLive(
     async () => (places ? (await api.overview()).places : []),
     [places],
@@ -163,8 +163,7 @@ export function ThingPicker({
   const { error, run } = useAction();
 
   const isAsked = answer?.text === wanted;
-  // Looked up as typed text, a scanned barcode could match a part of one of our codes.
-  const found = isAsked && answer.scanned ? answer.things : (results ?? (isAsked ? answer.things : undefined));
+  const found = isAsked && answer.shelf ? answer.things : (results ?? (isAsked ? answer.things : undefined));
   const problemOf = (thing: Thing) => check?.(thing) ?? null;
   const matches = [...(found ?? [])];
   const shelf = isAsked ? answer.shelf : undefined;

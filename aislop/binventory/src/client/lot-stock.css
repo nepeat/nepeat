@@ -1,0 +1,56 @@
+.lot-stock-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.lot-stock {
+  margin-top: 0.75rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.lot-stock li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.lot-stock li + li {
+  border-top: 1px solid var(--line);
+}
+
+.lot-stock button {
+  padding-inline: 0.7rem;
+}
+
+.lot-stock small,
+.lot-stock strong {
+  display: block;
+}
+
+.lot-stock .lot-past {
+  color: var(--bad);
+}
+
+.lot-stock .lot-soon {
+  color: var(--warn);
+}
+
+.lot-stock-form {
+  overflow-wrap: anywhere;
+}
+
+.lot-options .choice {
+  min-width: 0;
+}
+
+.lot-options .choice > div {
+  display: grid;
+  max-height: 35dvh;
+  padding: 0.35rem;
+  margin: -0.35rem;
+  overflow: auto;
+}

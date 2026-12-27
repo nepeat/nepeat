@@ -1,7 +1,7 @@
 import { countQueue } from '../../shared/count.js';
 import { SEARCH_LIMIT } from '../../shared/match.js';
 import { fullName } from '../../shared/names.js';
-import type { List, Thing } from '../../shared/types.js';
+import type { List, Overview, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useSearch } from '../finder.js';
 import { ago } from '../format.js';
@@ -13,7 +13,7 @@ import { useRoomy } from '../wide/use-wide.js';
 import { useHistory } from './history.js';
 import { LIST_TITLES } from './list.js';
 
-export const LIST_ORDER: List[] = ['missing', 'low', 'to_scan', 'in_use', 'unplaced', 'for_sale', 'gone'];
+export const LIST_ORDER: List[] = ['missing', 'low', 'dates', 'to_scan', 'in_use', 'unplaced', 'for_sale', 'gone'];
 
 export const searchCount = (results: Thing[]) =>
   results.length === SEARCH_LIMIT ? `The first ${SEARCH_LIMIT} matches` : `${results.length} found`;
@@ -71,6 +71,21 @@ export function HomePage({ query }: { query: string }) {
 const COUNTS_SHOWN = 3;
 const EVENTS_SHOWN = 8;
 
+export function DateFlag({ dates }: { dates: Overview['dates'] }) {
+  if (!dates || (!dates.past && !dates.soon)) return null;
+  return (
+    <a class={`date-flag ${dates.past ? 'badge-bad' : 'badge-warn'}`} href="/list/dates">
+      <Icon name="dates" />
+      <span>
+        <b>{LIST_TITLES.dates}</b>
+        <span>{dates.past} past</span>
+        <span>{dates.soon} soon</span>
+      </span>
+      <Icon name="chevron" />
+    </a>
+  );
+}
+
 function Overview() {
   const isRoomy = useRoomy();
   const { data, error } = useLive(api.overview, []);
@@ -95,6 +110,7 @@ function Overview() {
           </a>
         </div>
         <Problem text={error} />
+        <DateFlag dates={data?.dates} />
         {next && !isRoomy && (
           <a class="next-count" href={`/count/${next.code}`}>
             <Icon name="count" />
@@ -128,7 +144,7 @@ function Overview() {
         )}
         {data && (
           <ul class="lists">
-            {LIST_ORDER.filter((list) => data.lists[list] > 0).map((list) => (
+            {LIST_ORDER.filter((list) => list !== 'dates' && data.lists[list] > 0).map((list) => (
               <li key={list}>
                 <a href={`/list/${list}`}>
                   <span>{LIST_TITLES[list]}</span>

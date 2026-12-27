@@ -5,7 +5,7 @@ import { fullName, plainText, tagged } from '../shared/names.js';
 import { describeCount } from './format.js';
 import { Icon } from './icons.js';
 import { SplitSketch } from './slots.js';
-import { Name, Names, Section } from './ui.js';
+import { DateBadge, dateWarning, Name, Names, Section } from './ui.js';
 import './rack.css';
 
 /** The frame of a shelf. One that moves stands on wheels. */
@@ -164,7 +164,11 @@ function Things({ level, layout: { columns, more, shelf }, size, marked, opening
           const look = `rack-on-level ${isAway(first!) ? 'box-away' : ''} ${isSame(first!.id, marked) ? 'box-marked' : ''}`;
           return (
             <Item key={first!.id} class={look} style={{ flexBasis: `${shelf.width}em` }}>
-              {opening !== 'nothing' && <a class="rack-free" {...opened(first!)} {...(isPage && { 'aria-label': describeShelf(first!) })} />}
+              {opening !== 'nothing' && (
+                <a class="rack-free" {...opened(first!)} {...(isPage && { 'aria-label': describeShelf(first!) })}>
+                  <DateBadge thing={first!} mark />
+                </a>
+              )}
               <ShelfOnLevel thing={first!} {...shelf} marked={marked} opening={isPage ? 'tap' : opening} isSigned={isPage || size.isNamed} />
             </Item>
           );
@@ -200,6 +204,7 @@ function Things({ level, layout: { columns, more, shelf }, size, marked, opening
                     <path d="M1 1h18L10 15z" stroke="#111516" stroke-width="2" stroke-linejoin="round" />
                   </svg>
                 )}
+                <DateBadge thing={thing} mark />
               </Box>
             ))}
           </Item>
@@ -222,7 +227,7 @@ function Things({ level, layout: { columns, more, shelf }, size, marked, opening
 const describeShelf = (thing: OnLevel) => {
   const levels = thing.rack?.levels.length;
   const shelf = levels ? `shelf with ${levels} ${levels === 1 ? 'level' : 'levels'}` : 'shelf';
-  return `${plainText(tagged(thing))}, ${shelf}, ${describeCount(thing.contentCount)}`;
+  return [plainText(tagged(thing)), shelf, describeCount(thing.contentCount), dateWarning(thing)?.text].filter(Boolean).join(', ');
 };
 
 type ShelfOnLevelProps = Layout['shelf'] & Pick<OnLevelProps, 'marked' | 'opening'> & { thing: OnLevel; isSigned: boolean };
@@ -270,11 +275,13 @@ export function RackDrawing({ rack: { shelf, levels }, marked }: DrawingProps) {
         levels.map((each) => {
           const { level, things } = each;
           const layout = layOut(each, size, marked);
+          const label = [plainText(tagged(level)), describeCount(things.length), dateWarning(level)?.text].filter(Boolean).join(', ');
           return (
             <li key={level.id} class={levelClass(layout.isMarked)}>
-              <a class="rack-free" href={`/${level.code}`} aria-label={`${plainText(tagged(level))}, ${describeCount(things.length)}`}>
+              <a class="rack-free" href={`/${level.code}`} aria-label={label}>
                 <span class="rack-plate">
                   <Name of={level} />
+                  <DateBadge thing={level} />
                 </span>
               </a>
               {things.length === 0 ? (
@@ -314,6 +321,7 @@ export const Racks = ({ racks }: { racks: RackView[] }) => (
               <b>
                 <Name of={rack.shelf} />
               </b>
+              <DateBadge thing={rack.shelf} />
               <span class="unseen">
                 {rack.levels.map(({ level, things }) => `${level.name}: ${describeCount(things.length)}`).join(', ')}
               </span>

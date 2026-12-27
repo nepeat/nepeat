@@ -1,0 +1,210 @@
+import { useState } from 'preact/hooks';
+import { isPackageField, PACKAGE_FIELDS } from '../shared/label-values.js';
+import { dateLabel, lotKey, lotLabel, lotStatus, type Lot, type LotChange } from '../shared/lots.js';
+import { tagged } from '../shared/names.js';
+import type { Thing } from '../shared/types.js';
+import { api, NoConnection } from './api.js';
+import { Dialog, useContent } from './dialog.js';
+import { useAction, useRepeatedSave } from './hooks.js';
+import { useLabelPhotos } from './label-photos.js';
+import { fillPackage, LotFields, newLot, packageValue } from './lot-fields.js';
+import { RETURNED } from './returns.js';
+import { Choice, Notice, Problem, Section } from './ui.js';
+import './lot-stock.css';
+
+const VERB = { take: 'Take', stow: 'Stow', count: 'Count', discard: 'Discard' };
+const PAST = { best_by: 'Past best-by date', use_by: 'Past use-by date', expires: 'Expired' };
+
+interface Selection {
+  action: LotChange['action'];
+  lots: Lot[];
+}
+
+interface StockProps {
+  thing: Thing;
+  compact?: boolean;
+  busy?: boolean;
+}
+
+export function LotStock({ thing, compact = false, busy = false }: StockProps) {
+  const [selection, setSelection] = useState<Selection>();
+  const lots = thing.lots ?? [];
+  const available = lots.filter((lot) => lot.quantity > 0);
+  const buttons = (
+    <div class={compact ? 'take-or-stow' : 'lot-stock-actions'}>
+      <button
+        type="button"
+        class={compact ? undefined : 'primary'}
+        aria-label={compact ? `Take ${thing.name}, ${thing.quantity} left` : undefined}
+        disabled={busy || !available.length}
+        onClick={() => setSelection({ action: 'take', lots: available })}
+      >
+        Take
+      </button>
+      <button
+        type="button"
+        aria-label={compact ? `Stow ${thing.name}, ${thing.quantity} left` : undefined}
+        disabled={busy}
+        onClick={() => setSelection({ action: 'stow', lots })}
+      >
+        Stow
+      </button>
+    </div>
+  );
+  return (
+    <>
+      {compact ? buttons : (
+        <Section title="Lots" action={buttons}>
+          {!lots.length && <p class="empty">No lots yet. Stow some to add a lot.</p>}
+          <ul class="lot-stock">
+            {lots.map((lot) => {
+              const status = lotStatus(lot);
+              return (
+                <li key={lotKey(lot)}>
+                  <div>
+                    <b>{lot.quantity} left</b> · {dateLabel(lot)}
+                    {lot.number && <small>Lot {lot.number}</small>}
+                    {status && <strong class={`lot-${status}`}>{status === 'past' ? PAST[lot.kind] : 'Soon'}</strong>}
+                  </div>
+                  <div class="lot-stock-actions">
+                    <button
+                      type="button"
+                      aria-label={`Count ${lotLabel(lot)}`}
+                      disabled={busy}
+                      onClick={() => setSelection({ action: 'count', lots: [lot] })}
+                    >
+                      Count
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Discard ${lotLabel(lot)}`}
+                      disabled={busy || !lot.quantity}
+                      onClick={() => setSelection({ action: 'discard', lots: [lot] })}
+                    >
+                      Discard
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Section>
+      )}
+      {selection && (
+        <Dialog title={`${VERB[selection.action]} ${tagged(thing)}`} focusNothing onClose={() => setSelection(undefined)}>
+          {(close, finish) => <LotForm {...selection} thing={thing} cancel={close} finish={finish} />}
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+interface FormProps extends Selection {
+  thing: Thing;
+  cancel: () => void;
+  finish: () => void;
+}
+
+function LotForm({ action, lots, thing, cancel, finish }: FormProps) {
+  const { busy, error, run } = useAction();
+  const save = useRepeatedSave(`lot ${thing.id}`);
+  const [uncertain, setUncertain] = useState(false);
+  const initial = action === 'stow' ? 'new' : '0';
+  const [choice, choose] = useState(initial);
+  const [fresh, setFresh] = useState<Lot>(() => newLot(!!thing.food, 0));
+  const options: [string, string][] = lots.map((lot, i) => [String(i), `${lot.quantity} left · ${lotLabel(lot)}`]);
+  if (action === 'stow') options.unshift(['new', 'New lot']);
+  const added = { ...fresh, number: fresh.number.trim() };
+  const existing = choice === 'new' ? lots.find((lot) => lotKey(lot) === lotKey(added)) : lots[Number(choice)];
+  const lot = existing ?? added;
+  const status = lotStatus(action === 'stow' ? { ...lot, quantity: 1 } : lot);
+  const start = action === 'count' || action === 'discard' ? String(lot.quantity) : '1';
+  const [typed, setTyped] = useState(start);
+  const amount = Number(typed);
+  const min = action === 'count' ? 0 : 1;
+  const max = action === 'take' || action === 'discard' ? lot.quantity : 1_000_000;
+  const valid = typed !== '' && Number.isInteger(amount) && amount >= min && amount <= max;
+  const changed = choice !== initial || typed !== start || Boolean(fresh.number || fresh.date);
+  useContent({ isUnsaved: changed, isSending: busy });
+
+  const submit = () => run(async () => {
+    try {
+      await save((key) => api.changeLot(thing.id, { action, lot, amount }, key));
+      finish();
+    } catch (failure) {
+      setUncertain(failure instanceof NoConnection);
+      dispatchEvent(new Event(RETURNED));
+      throw failure;
+    }
+  });
+
+  const label = action === 'count' ? 'New count' : `How many to ${action}?`;
+  return (
+    <div
+      class="form lot-stock-form"
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') event.stopPropagation();
+      }}
+    >
+      <div inert={busy || uncertain}>
+        {options.length > 1 ? (
+          <div class="lot-options">
+            <Choice label="Lot" options={options} value={choice} onChange={choose} />
+          </div>
+        ) : (
+          action !== 'stow' && <p>{options[0]![1]}</p>
+        )}
+        {choice === 'new' && (
+          <>
+            <LotFields lot={fresh} onChange={setFresh} />
+            {existing && <p>This matches a lot with {existing.quantity} left. Stow adds to it.</p>}
+            <PackagePhoto lot={fresh} food={!!thing.food} onChange={setFresh} />
+          </>
+        )}
+        {status && <Notice tone="warn">{status === 'past' ? PAST[lot.kind] : 'This date is coming up soon.'}</Notice>}
+        <div class="field">
+          <span>{label}</span>
+          <div class="stepper">
+            <button type="button" aria-label="Less" disabled={amount <= min} onClick={() => setTyped(String(amount - 1))}>−</button>
+            <input
+              aria-label={label}
+              type="number"
+              inputMode="numeric"
+              min={min}
+              max={max}
+              value={typed}
+              onInput={(event) => setTyped(event.currentTarget.value)}
+            />
+            <button type="button" aria-label="More" disabled={amount >= max} onClick={() => setTyped(String(amount + 1))}>+</button>
+          </div>
+          {!valid && <small class="mistake">Enter a whole number from {min} to {max} for this lot.</small>}
+        </div>
+      </div>
+      <Problem text={error} reveal />
+      {error && !uncertain && <p>If the stock changed, close this dialog and open it again for the latest counts.</p>}
+      <div class="sticky buttons">
+        <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
+        <button type="button" class={action === 'discard' ? 'danger' : 'primary'} disabled={!valid || busy} onClick={submit}>
+          {error ? 'Try again' : action === 'count' ? 'Save count' : `${VERB[action]}${valid ? ` ${amount}` : ''}`}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PackagePhoto({ lot, food, onChange }: { lot: Lot; food: boolean; onChange: (lot: Lot) => void }) {
+  const label = useLabelPhotos({
+    photoPrompt: 'Read a package photo',
+    readOnly: true,
+    needs: PACKAGE_FIELDS,
+    fields: PACKAGE_FIELDS,
+    contentOf: (field) => isPackageField(field) ? packageValue(lot, field) : null,
+    onDecide: ({ field, value, before }, wanted) => {
+      if (isPackageField(field) && (wanted || packageValue(lot, field) === value)) {
+        onChange(fillPackage(lot, field, wanted ? value : before ?? '', food));
+      }
+    },
+    submit: 'Stow',
+  });
+  return label.panel;
+}

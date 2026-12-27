@@ -92,6 +92,16 @@ export function watchReturns() {
     if (wasAway) tell();
   };
 
+  const nextDay = () => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    setTimeout(() => {
+      tell();
+      nextDay();
+    }, midnight.getTime() - Date.now());
+  };
+  nextDay();
+
   if (typeof BroadcastChannel !== 'undefined') {
     const otherTabs = new BroadcastChannel(SAVED);
     addEventListener(SAVED, () => otherTabs.postMessage(null));

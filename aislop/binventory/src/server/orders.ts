@@ -11,6 +11,7 @@ import { deleteFile, dropFiles, queueRemovals } from './pending-files.js';
 import { selectProducts } from './products.js';
 import type { Database, FileStore, Queries } from './storage.js';
 import { addStock, addThing, getThing, requirePresentItem } from './things.js';
+import { applyLot } from './lots.js';
 
 type Input = z.output<typeof orderInput>;
 
@@ -232,7 +233,12 @@ export const receive = (actor: Actor, order: number, lineId: number, input: z.ou
     }
     const thing = await requirePresentItem(db, input.thing);
     if (thing.type !== 'consumable') throw fail(409, `${tagged(thing)} is not a consumable`);
-    await addStock(actor, thing.id, thing.quantity === null ? { level: 'plenty' } : { add: quantity });
+    if (thing.lots) {
+      const lot = { number: '', date: '', kind: thing.food ? 'best_by' : 'expires', quantity: 0 } as const;
+      await applyLot(actor, thing, { action: 'stow', lot, amount: quantity });
+    } else {
+      await addStock(actor, thing.id, thing.quantity === null ? { level: 'plenty' } : { add: quantity });
+    }
     await arrive(actor, line, thing.id, quantity);
     return thing.id;
   });
@@ -261,6 +267,12 @@ export const unlinkThing = (actor: Actor, order: number, lineId: number, id: str
     const thing = await getThing(db, id);
     if (thing.quantity === null || thing.quantity === 0) return;
     const take = Math.min(thing.quantity, arrival.quantity);
+    if (thing.lots) {
+      const lot = thing.lots.find(({ number, date }) => !number && !date);
+      if (!lot || lot.quantity < take) throw fail(409, 'Move the received quantity to a lot without a number or date in Edit before unlinking.');
+      await applyLot(actor, thing, { action: 'take', lot, amount: take }, { unlink: true });
+      return;
+    }
     const left = thing.quantity - take;
     await db.run('UPDATE things SET quantity = ? WHERE id = ?', left, id);
     await recordEvent(actor, { type: 'picked', thing: id, from: thing.parent, detail: { take, left } });

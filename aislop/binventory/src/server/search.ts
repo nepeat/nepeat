@@ -2,7 +2,7 @@ import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from
 import { SEARCH_LIMIT } from '../shared/match.js';
 import type { Thing } from '../shared/types.js';
 import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
-import type { Queries } from './storage.js';
+import type { Database, Queries } from './storage.js';
 import { findThings, named, SHORT_ID } from './things.js';
 
 const PART = '(t.tier > 0 OR t.slot IS NOT NULL)';
@@ -10,11 +10,14 @@ const PARENT_NAME = `CASE WHEN ${PART} THEN (SELECT lower(s.name) || ', ' FROM t
 const GONE = "t.state IN ('sold', 'given_away', 'thrown_out')";
 /** Without the word that stands for an unknown one, because that is not a number. */
 const SERIAL = `CASE lower(t.serial_number) WHEN '${UNKNOWN_NUMBER.toLowerCase()}' THEN '' ELSE t.serial_number END`;
-const HAYSTACK = `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || t.description || ' ' || t.elevation
+const haystack = (kind: Database['kind']) => `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || t.description || ' ' || t.elevation
   || ' ' || ${SERIAL} || ' ' || replace(${SERIAL}, '-', '')
   || ' ' || t.asset_tag || ' ' || t.barcode || ' ' || t.seller
   || ' ' || COALESCE(t.one_off_kind, '')
   || ' ' || COALESCE('bin ' || t.bin_color, '')
+  || CASE WHEN t.food = 1 THEN ' food' ELSE '' END
+  || ' ' || COALESCE((SELECT string_agg((value ->> 'number') || ' ' || (value ->> 'date'), ' ')
+                       FROM ${kind === 'sqlite' ? 'json_each(t.stock_lots)' : 'json_array_elements(t.stock_lots::json)'}), '')
   || ' ' || COALESCE(t.slot, '')
   || ' ' || COALESCE((SELECT f.hostname FROM factory_logins f WHERE f.thing_id = t.id AND t.type = 'asset'), '')
   || ' ' || COALESCE((SELECT string_agg(x.value, ' ') FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
@@ -64,7 +67,7 @@ interface Circumstances {
   host?: string;
 }
 
-export async function search(db: Queries, query: string, { scanned, host }: Circumstances = {}): Promise<Thing[]> {
+export async function search(db: Database, query: string, { scanned, host }: Circumstances = {}): Promise<Thing[]> {
   const text = completeCode(query, host) ?? query;
   const typed = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim();
   const phrase = typed.toLowerCase();
@@ -82,9 +85,10 @@ export async function search(db: Queries, query: string, { scanned, host }: Circ
   const isPartOfNumber = `(${digits} <> '' AND t.old_code IS NOT NULL AND substr(t.old_code, 1, length(${prefix})) = ${prefix}
     AND (${sameNumber} OR strpos(${NUMBER}, ${digits}) > 0))`;
   const isPartOfId = `(${id} <> '' AND strpos(${SHORT_ID}, ${id}) > 0)`;
+  const fields = haystack(db.kind);
   const own = words.map((word, index) => {
     const isIn = (texts: string) => `strpos(${texts}, ?${index + 1}) > 0`;
-    return word.includes('#') ? `(${isIn(HAYSTACK)} OR ${isIn(TAGGED)})` : isIn(HAYSTACK);
+    return word.includes('#') ? `(${isIn(fields)} OR ${isIn(TAGGED)})` : isIn(fields);
   });
   const withParent = own.map((isOwn, index) => `(${isOwn} OR strpos(${PARENT_NAME}, ?${index + 1}) > 0)`);
   const hasWords = `((${own.join(' AND ')}) OR (${PART} AND (${own.join(' OR ')}) AND ${withParent.join(' AND ')}))`;

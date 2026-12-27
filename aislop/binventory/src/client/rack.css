@@ -199,6 +199,28 @@
   font: 600 0.9rem/1.4 var(--condensed);
 }
 
+.rack-plate .date-badge {
+  font-size: 0.8rem;
+}
+
+.rack .date-mark {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  right: 0;
+  translate: 20% -20%;
+  font-size: calc(0.9 * var(--unit));
+}
+
+.rack-small .date-mark {
+  font-size: calc(1.6 * var(--unit));
+}
+
+.rack-on-level > .rack-free .date-mark {
+  top: auto;
+  bottom: 0;
+}
+
 .rack-things {
   position: relative;
   z-index: 2;

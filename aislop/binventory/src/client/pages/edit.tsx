@@ -2,6 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { knownKind, MAX_KIND, STARTER_KINDS } from '../../shared/kinds.js';
 import type { AttributeValue } from '../../shared/attributes.js';
+import { PACKAGE_FIELDS } from '../../shared/label-values.js';
+import { totalOf, type Lot } from '../../shared/lots.js';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, movedSince, moveQuestion } from '../../shared/move.js';
 import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
@@ -20,12 +22,13 @@ import { ask, Dialog, useContent } from '../dialog.js';
 import { useFactoryFields } from '../factory-login.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
-import { fillIn, useAction, useLoad } from '../hooks.js';
+import { fillIn, useAction, useLoad, useRepeatedSave } from '../hooks.js';
 import { rememberLabel } from '../label-follow-up.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
 import type { ConfirmedLabel } from '../../shared/label-values.js';
 import { cleanUnitNumber, isUnitNumberOf, readSerialIn, serialToStore } from '../../shared/units.js';
 import { decideLine, linesOf } from '../lines.js';
+import { fillPackage, LotEditor, newLot, packageValue } from '../lot-fields.js';
 import { MoveQuestion } from '../move-question.js';
 import { NameField } from '../name-field.js';
 import { cleanScannerCode } from '../scanning/codes.js';
@@ -66,6 +69,8 @@ export interface Draft {
   seller: string;
   quantity: string;
   level: Level;
+  trackLots: boolean;
+  lots: Lot[] | null;
   look: Look;
   /** How many levels a shelf has. */
   tiers: number;
@@ -99,6 +104,8 @@ const EMPTY: Omit<Draft, 'offer'> = {
   seller: '',
   quantity: '',
   level: 'plenty',
+  trackLots: false,
+  lots: null,
   look: 'steel',
   tiers: 4,
   binColor: null,
@@ -120,6 +127,7 @@ const OFFER_NAMES: Record<Offer, string> = {
   asset: 'Asset',
   'one-off': 'One-off',
   consumable: 'Consumable',
+  food: 'Food',
 };
 
 const LOOK_NAMES: Record<Look, string> = { steel: 'Steel rack', wire: 'Wire shelf' };
@@ -127,17 +135,45 @@ const LOOK_NAMES: Record<Look, string> = { steel: 'Steel rack', wire: 'Wire shel
 const isPlaceOffer = (offer: Offer) => isPlace(OFFERS[offer]);
 
 const DESCRIPTION: readonly ConfirmField[] = ['name', 'description', 'kind'];
+const TRACKED: readonly ConfirmField[] = ['name', 'description', 'barcode', 'quantity', ...PACKAGE_FIELDS];
 const CONFIRMED: Partial<Record<Draft['offer'], readonly ConfirmField[]>> = {
   'one-off': ['name', 'description', 'assetTag', 'seller', 'purchaseDate', 'price'],
   asset: [...DESCRIPTION, 'product', 'serialNumber', 'assetTag', 'partNumber', 'vendor', 'model', 'identifier', 'seller', 'purchaseDate', 'price'],
   consumable: [...DESCRIPTION, 'barcode', 'quantity'],
 };
 
+const quantityOf = (text: string) => text.trim() === '' ? null : Math.max(0, Math.round(Number(text)) || 0);
+
+function trackLots(draft: Draft, enabled: boolean): Draft {
+  if (!enabled) return { ...draft, trackLots: false, quantity: String(totalOf(draft.lots ?? [])) };
+  const quantity = quantityOf(draft.quantity);
+  const lots = draft.lots && totalOf(draft.lots) === quantity
+    ? draft.lots
+    : [newLot(draft.offer === 'food', quantity ?? (draft.level === 'out' ? 0 : 1))];
+  return { ...draft, trackLots: true, lots };
+}
+
+function withOffer(draft: Omit<Draft, 'offer'>, offer: Offer): Draft {
+  const next = { ...draft, offer };
+  return offer === 'food' && !draft.trackLots ? trackLots(next, true) : next;
+}
+
+function editableLots(draft: Draft) {
+  if (!draft.trackLots || OFFERS[draft.offer].type !== 'consumable') return null;
+  return draft.lots?.length ? draft.lots : [newLot(draft.offer === 'food', 0)];
+}
+
 /** What a confirmed value would replace. Null when a type is chosen, because then the form does not ask for its details. */
 function contentOf(draft: Draft, field: ConfirmField): string | null {
   if (isFactoryField(field)) return null;
   const isAsset = draft.offer === 'asset';
+  const lot = editableLots(draft)?.[0];
   switch (field) {
+    case 'lotNumber':
+    case 'packageDate':
+      return lot ? packageValue(lot, field) : null;
+    case 'quantity':
+      return lot ? String(lot.quantity) : draft.quantity;
     case 'product':
     case 'kind':
       return '';
@@ -162,12 +198,21 @@ function contentOf(draft: Draft, field: ConfirmField): string | null {
 /** Puts a confirmed value into the form. If it is still there, it can be taken out again, and what it replaced comes back. */
 function applyProposal(draft: Draft, { field, value, product, before = '', previousProduct, unknownSerial }: Proposal, isWanted: boolean): Draft {
   if (isFactoryField(field)) return draft;
+  const lots = editableLots(draft);
+  if (field === 'lotNumber' || field === 'packageDate' || (field === 'quantity' && lots)) {
+    if (!lots || (!isWanted && contentOf(draft, field) !== value)) return draft;
+    const text = isWanted ? value : before;
+    const lot = field === 'quantity'
+      ? { ...lots[0]!, quantity: Number(text) }
+      : fillPackage(lots[0]!, field, text, draft.offer === 'food');
+    return { ...draft, lots: [lot, ...lots.slice(1)] };
+  }
   switch (field) {
     case 'product':
       if (!isWanted && draft.product?.id !== product?.id) return draft;
       return { ...draft, product: isWanted ? product! : previousProduct ?? null };
     case 'kind':
-      return { ...draft, offer: isWanted ? 'consumable' : 'asset' };
+      return withOffer(draft, isWanted ? 'consumable' : 'asset');
     case 'partNumber':
     case 'identifier': {
       const key = field === 'partNumber' ? 'partNumbers' : 'identifiers';
@@ -203,7 +248,6 @@ function nameOf(draft: Draft, saved?: Thing): string {
 
 function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
   const { type } = OFFERS[draft.offer];
-  const quantity = draft.quantity.trim() === '' ? null : Math.max(0, Math.round(Number(draft.quantity)) || 0);
   const oneOff = draft.offer === 'one-off';
   const shared = {
     type, name: nameOf(draft, saved), description: draft.description, version: draft.version,
@@ -218,10 +262,15 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
     };
   }
   if (type === 'consumable') {
-    return { ...shared, barcode: draft.barcode, quantity, level: quantity === null ? draft.level : null };
+    const supply = { ...shared, barcode: draft.barcode };
+    const { lots } = draft;
+    if (draft.trackLots && lots) return { ...supply, food: draft.offer === 'food', lots, quantity: totalOf(lots), level: null };
+    const quantity = quantityOf(draft.quantity);
+    return { ...supply, quantity, level: quantity === null ? draft.level : null, ...(lots && { food: false, lots: null }) };
   }
   return {
     ...shared,
+    ...(saved?.lots && { food: false, lots: null }),
     elevation: draft.elevation,
     holdsThings: draft.holdsThings,
     ...(!oneOff && { product: typeToSave(draft), identifiers: linesOf(draft.identifiers), serialNumber: serialToStore(draft) }),
@@ -405,6 +454,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
   const { busy, error, run } = useAction();
   const { type } = OFFERS[draft.offer];
   const oneOff = draft.offer === 'one-off';
+  const lots = editableLots(draft);
   const login = useFactoryFields(hasFactoryLogin ? saved?.id : undefined);
   const extra = useAttributes(attributes, oneOff);
   const item = !isPlaceOffer(draft.offer);
@@ -413,7 +463,8 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
     ...(oneOff && { needs: ['name'] as const, photoPrompt: 'Add a photo' }),
     product: draft.product,
     unknownSerial: draft.serialUnknown ? draft.serialNumber : undefined,
-    fields: CONFIRMED[draft.offer] ?? [],
+    ...(lots && { needs: PACKAGE_FIELDS }),
+    fields: lots ? TRACKED : CONFIRMED[draft.offer] ?? [],
     contentOf: (field) => contentOf(draft, field),
     onDecide: (proposal, isWanted) => setDraft((before) => applyProposal(before, proposal, isWanted)),
     submit,
@@ -437,7 +488,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
     draft.offer === 'bin' && Boolean(draft.split),
   );
 
-  const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings' | 'serialUnknown' | 'isNameTyped' | 'tiers' | 'shelves' | 'split' | 'binColor'>, attributes: Record<string, unknown> = {}) => (
+  const input = (key: 'quantity' | 'barcode' | 'assetTag' | 'purchaseDate' | 'price' | 'seller' | 'elevation', attributes: Record<string, unknown> = {}) => (
     <input
       type="text"
       autocomplete="off"
@@ -482,10 +533,23 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
           label="What is it?"
           value={draft.offer}
           options={offers.map((offer) => [offer, OFFER_NAMES[offer]] as const)}
-          onChange={(offer) => setDraft({ ...draft, offer })}
+          onChange={(offer) => setDraft(withOffer(draft, offer))}
         />
       )}
       {isNew && mobility}
+      {type === 'asset' && saved?.lots && <Notice tone="warn">Saving as an asset removes the quantity, lot numbers and dates.</Notice>}
+      {draft.offer === 'consumable' && (
+        <div class="ticks">
+          <label>
+            <input type="checkbox" checked={!!lots} onChange={(event) => setDraft(trackLots(draft, event.currentTarget.checked))} />
+            <span>
+              Track lots and dates
+              {!lots && draft.lots && <small role="status">Saving keeps the quantity but removes the lot numbers and dates.</small>}
+            </span>
+          </label>
+        </div>
+      )}
+      {lots && lots.length > 1 && <p><small>Quantity, lot number and date from a photo go into Lot 1.</small></p>}
       {item && !oneOff && label.panel}
       <NameField
         value={shownName}
@@ -519,10 +583,14 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       ))}
       {type === 'consumable' && (
         <>
-          <Field label="Quantity" hint="Leave empty to track plenty, low or out instead.">
-            {input('quantity', { inputMode: 'numeric', pattern: '[0-9]*' })}
-          </Field>
-          {draft.quantity.trim() === '' && (
+          {lots ? (
+            <LotEditor lots={lots} food={draft.offer === 'food'} onChange={(lots) => setDraft({ ...draft, lots })} />
+          ) : (
+            <Field label="Quantity" hint="Leave empty to track plenty, low or out instead.">
+              {input('quantity', { inputMode: 'numeric', pattern: '[0-9]*' })}
+            </Field>
+          )}
+          {!lots && draft.quantity.trim() === '' && (
             <Choice
               label="How much is left?"
               value={draft.level}
@@ -705,7 +773,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
       </Section>
       <ThingForm
         key={last?.id}
-        initial={last ? { ...EMPTY, offer: 'one-off', oneOffKind: last.oneOffKind! } : { ...EMPTY, serialNumber, offer: wanted }}
+        initial={last ? { ...EMPTY, offer: 'one-off', oneOffKind: last.oneOffKind! } : withOffer({ ...EMPTY, serialNumber }, wanted)}
         offers={offers}
         portable={portable}
         submit="Add"
@@ -837,7 +905,7 @@ export function AddDialog({ into, offer, onAdded, onClose }: AddDialogProps) {
 }
 
 function toDraft(thing: Thing, contents: Thing[]): Draft {
-  const offer: Offer = isShelf(thing) ? 'shelf' : thing.oneOffKind ? 'one-off' : thing.type;
+  const offer: Offer = isShelf(thing) ? 'shelf' : thing.oneOffKind ? 'one-off' : thing.food ? 'food' : thing.type;
   return {
     offer,
     oneOffKind: thing.oneOffKind ?? '',
@@ -863,6 +931,8 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
     seller: thing.seller,
     quantity: thing.quantity === null ? '' : String(thing.quantity),
     level: thing.level ?? 'plenty',
+    trackLots: !!thing.lots,
+    lots: thing.lots ?? null,
     look: thing.look ?? 'steel',
     tiers: Math.max(1, contents.filter(isTier).length),
     binColor: thing.binColor ?? null,
@@ -873,6 +943,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
 
 export function EditPage({ code }: { code: string }) {
   const { data, error, reload } = useLoad(() => api.detail(code), [code]);
+  const save = useRepeatedSave('edit');
   const [choosing, setChoosing] = useState(false);
   const [asked, setAsked] = useState<Thing | null>();
   const { busy, error: actionError, run } = useAction();
@@ -912,13 +983,13 @@ export function EditPage({ code }: { code: string }) {
         hasFactoryLogin={data.hasFactoryLogin}
         attributes={data.attributes}
         initial={{ ...toDraft(thing, data.contents), version: data.version }}
-        offers={isPlace(thing) ? [] : thing.type === 'asset' && !thing.product ? ['asset', 'one-off', 'consumable'] : ['asset', 'consumable']}
+        offers={isPlace(thing) ? [] : thing.type === 'asset' && !thing.product ? ['asset', 'one-off', 'consumable', 'food'] : ['asset', 'consumable', 'food']}
         portable={thing.portable}
         isHolding={thing.contentCount > 0}
         submit="Save"
         onSave={async ({ holdsThings, shelves: _, ...patch }, photos, label) => {
           // Someone may have allowed it elsewhere since this form was opened.
-          const saved = await api.update(thing.id, holdsThings === thing.holdsThings ? patch : { ...patch, holdsThings });
+          const saved = await save((key) => api.update(thing.id, holdsThings === thing.holdsThings ? patch : { ...patch, holdsThings }, key));
           rememberLabel(thing.id, label);
           await keepPhotos(thing.id, photos);
           navigate(`/${saved.code}`, { replace: true });

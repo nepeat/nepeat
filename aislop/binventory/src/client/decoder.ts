@@ -29,12 +29,13 @@ export async function decode(photo: Blob): Promise<string | null> {
   return null;
 }
 
-function toLabelCode({ code, raw, format, outline }: Sighting, { width, height }: Omit<Picture, 'data'>): LabelCode {
+function toLabelCode({ code, raw, format, outline, gs1 }: Sighting, { width, height }: Omit<Picture, 'data'>): LabelCode {
   const across = outline.map(([x]) => Math.min(1, Math.max(0, x / width)));
   const down = outline.map(([, y]) => Math.min(1, Math.max(0, y / height)));
   const [x, y] = [Math.min(...across), Math.min(...down)];
   return {
     text: SEPARATOR.test(raw) ? raw : code,
+    ...(gs1 && { gs1 }),
     format,
     box: { x, y, width: Math.max(...across) - x, height: Math.max(...down) - y },
   };

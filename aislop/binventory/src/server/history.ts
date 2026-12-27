@@ -9,11 +9,12 @@ interface NewEvent {
   from?: string | null;
   to?: string | null;
   detail?: EventDetail;
+  restores?: number;
 }
 
-export async function recordEvent({ db, userId, now }: Actor<Queries>, event: NewEvent): Promise<void> {
-  await db.run(
-    'INSERT INTO events (at, actor, type, thing_id, from_id, to_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
+export async function recordEvent({ db, userId, now }: Actor<Queries>, event: NewEvent): Promise<number> {
+  const saved = await db.first<{ id: number }>(
+    'INSERT INTO events (at, actor, type, thing_id, from_id, to_id, detail, restores) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
     now,
     userId,
     event.type,
@@ -21,7 +22,9 @@ export async function recordEvent({ db, userId, now }: Actor<Queries>, event: Ne
     event.from ?? null,
     event.to ?? null,
     JSON.stringify(event.detail ?? {}),
+    event.restores ?? null,
   );
+  return saved!.id;
 }
 
 /** SQL for what `fullName` says. A level that was taken off no longer knows its shelf. */
@@ -51,6 +54,8 @@ interface EventRow {
 
 export interface HistoryFilter {
   olderPage?: boolean;
+  hideDisposals?: boolean;
+  disposals?: boolean;
   thing?: string;
   before?: number;
   limit?: number;
@@ -58,7 +63,7 @@ export interface HistoryFilter {
 
 export async function listHistory(
   db: Queries,
-  { thing, before = Number.MAX_SAFE_INTEGER, limit = 50, olderPage }: HistoryFilter = {},
+  { thing, before = Number.MAX_SAFE_INTEGER, limit = 50, olderPage, hideDisposals, disposals }: HistoryFilter = {},
 ): Promise<HistoryEvent[]> {
   const rows = await db.all<EventRow>(
     `SELECT e.id, e.at, e.type, e.detail, u.name AS actor_name, ${referenceTo('t', 'thing')}, ${referenceTo('f', 'from')}, ${referenceTo('d', 'to')}
@@ -69,6 +74,8 @@ export async function listHistory(
      LEFT JOIN things d ON d.id = e.to_id
      WHERE e.id < ?1 ${thing ? 'AND (e.thing_id = ?3 OR e.from_id = ?3 OR e.to_id = ?3)' : ''}
        ${olderPage ? "AND e.type <> 'attribute'" : ''}
+       ${hideDisposals ? "AND e.type NOT IN ('discarded', 'restored')" : ''}
+       ${disposals ? "AND e.type IN ('discarded', 'restored')" : ''}
      ORDER BY e.id DESC
      LIMIT ?2`,
     before,

@@ -4,12 +4,17 @@ import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import type { CustomFetch } from 'openid-client';
+import { z } from 'zod';
+import { today } from '../shared/lots.js';
 import type { Overview, OwnAccount, Session, ThingDetail } from '../shared/types.js';
 import {
   attributeInput,
   attributeName,
   attributeRemoval,
   countInput,
+  disposal,
+  lotChange,
+  restoration,
   liquidateInput,
   moveInput,
   pickInput,
@@ -22,7 +27,7 @@ import {
   thingPatch,
   undoMoveInput,
 } from '../shared/inputs.js';
-import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, PAGE_HEADER } from '../shared/changes.js';
+import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { SOCKET_PATH } from '../shared/printing.js';
 import { nestsIn } from '../shared/tree.js';
 import { FILE_KINDS, isBin, isPlaceType, LISTS } from '../shared/types.js';
@@ -38,6 +43,7 @@ import { addFile, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
 import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
+import { changeLot, dateCounts, discard, restore } from './lots.js';
 import type { Metrics } from './metrics.js';
 import { orderRoutes } from './order-routes.js';
 import { listOrdersOf } from './orders.js';
@@ -58,6 +64,7 @@ import {
   countLists,
   createShelves,
   createThing,
+  datedThings,
   deleteVersion,
   editVersion,
   getThing,
@@ -215,18 +222,29 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     await removeLogin(db, Number(c.req.param('id')), { userId: c.get('session').userId, providers });
     return c.body(null, 204);
   });
-  app.get('/api/overview', async (c) =>
-    c.json<Overview>({ places: await listPlaces(db), lists: await countLists(db) }),
-  );
+  const localDay = (c: Context) => z.iso.date().safeParse(c.req.header(DAY_HEADER)).data ?? today();
+  app.get('/api/overview', async (c) => {
+    const dates = await dateCounts(db, localDay(c));
+    return c.json<Overview>({ places: await listPlaces(db), lists: await countLists(db, dates.past), dates });
+  });
   app.get('/api/search', async (c) =>
     c.json(await search(db, c.req.query('q') ?? '', { scanned: c.req.query('scanned') !== undefined, host })),
   );
   app.get('/api/scan', async (c) => c.json(await scan(db, c.req.query('code') ?? '', host)));
 
-  const olderPage = (c: Context) => Boolean(c.req.header(PAGE_HEADER) && !c.req.header(ATTRIBUTE_HISTORY_HEADER));
+  const historySupport = (c: Context) => ({
+    olderPage: Boolean(c.req.header(PAGE_HEADER) && !c.req.header(ATTRIBUTE_HISTORY_HEADER)),
+    hideDisposals: Boolean(c.req.header(PAGE_HEADER) && !c.req.header(LOT_HISTORY_HEADER)),
+  });
   app.get('/api/history', async (c) => {
     const before = Number(c.req.query('before'));
-    return c.json(await listHistory(db, { ...(before > 0 && { before }), olderPage: olderPage(c) }));
+    return c.json(await listHistory(db, { ...(before > 0 && { before }), ...historySupport(c), disposals: c.req.query('disposals') === '1' }));
+  });
+  app.post('/api/disposals', async (c) => c.json(await discard(actor(c), await readBody(c, disposal))));
+  app.get('/api/dates', async (c) => c.json(await datedThings(db, localDay(c))));
+  app.post('/api/disposals/undo', async (c) => {
+    await restore(actor(c), (await readBody(c, restoration)).events);
+    return c.body(null, 204);
   });
 
   app.get('/api/attributes', async (c) => c.json(await listAttributes(db)));
@@ -259,7 +277,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.get('/api/things', async (c) => {
     const list = LISTS.find((name) => name === c.req.query('list'));
     if (!list) throw fail(400, 'Unknown list');
-    return c.json(await listThings(db, list));
+    return c.json(await listThings(db, list, localDay(c)));
   });
 
   app.post('/api/things', async (c) => {
@@ -291,7 +309,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       hasFactoryLogin: Boolean(login),
       contents,
       files: attachments,
-      history: await listHistory(db, { thing: id, limit: 20, olderPage: olderPage(c) }),
+      history: await listHistory(db, { thing: id, limit: 20, ...historySupport(c) }),
       orders: await listOrdersOf(db, id),
       racks: await listRacks(db, thing, contents),
       hasPlaces: isPlaceType(thing.type) && (contents.some((item) => isPlaceType(item.type)) ||
@@ -338,6 +356,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.json(await getThing(db, id));
   });
 
+  app.post('/api/things/:thing/lot', async (c) => {
+    const id = await thingParam(c, db);
+    await changeLot(actor(c), id, await readBody(c, lotChange));
+    return c.json(await getThing(db, id));
+  });
   app.post('/api/things/:thing/stock', async (c) => {
     const id = await thingParam(c, db);
     const current = actor(c);

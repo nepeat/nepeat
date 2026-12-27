@@ -1,5 +1,6 @@
 import { useEffect } from 'preact/hooks';
 import type { Thing } from '../shared/types.js';
+import { LotStock } from './lot-stock.js';
 import { saveTaps, tap, tryAgain, type Tally } from './tally.js';
 
 interface TakeOrStowProps {
@@ -8,8 +9,12 @@ interface TakeOrStowProps {
   tally: Tally | undefined;
 }
 
-/** For one piece at a time, beside the link to the consumable. A larger amount is for its own page. */
 export function TakeOrStow({ thing, tally }: TakeOrStowProps) {
+  return thing.lots ? <LotStock thing={thing} compact /> : <Taps thing={thing} tally={tally} />;
+}
+
+/** For one piece at a time, beside the link to the consumable. A larger amount is for its own page. */
+function Taps({ thing, tally }: TakeOrStowProps) {
   const { id, name } = thing;
   useEffect(() => {
     const leave = () => saveTaps(id);
