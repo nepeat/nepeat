@@ -45,7 +45,7 @@ function endsLikeScan({ text, startedAt }: Burst, endedAt: number): boolean {
  * through untouched. A scan is taken out of whatever field had the focus, and
  * its Enter does not submit a form or press a button.
  */
-export function listenForScans(report: Report): () => void {
+export function listenForScans(report: Report, dialog?: HTMLDialogElement | null): () => void {
   let burst: Burst | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -69,8 +69,12 @@ export function listenForScans(report: Report): () => void {
 
   const onKey = (event: KeyboardEvent) => {
     // The page behind a dialog must not take a scan that is meant for the dialog.
-    if (document.querySelector('dialog[open]')) return finish();
     const { key, target, timeStamp: now } = event;
+    if (dialog ? !(target instanceof Element && target.closest('dialog[open]') === dialog) : document.querySelector('dialog[open]')) {
+      clearTimeout(timer);
+      burst = undefined;
+      return;
+    }
     if (MODIFIERS.includes(key)) return;
     if (burst && now - burst.lastAt > LONGEST_GAP) finish();
 

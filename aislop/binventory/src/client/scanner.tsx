@@ -15,6 +15,7 @@ const TIGHT = matchMedia('(width < 69rem) and (max-height: 39rem), (28rem <= wid
 
 interface ScanPanelProps {
   label: string;
+  printer?: boolean;
   /** What the button next to the field says. */
   button?: string;
   /** Stops the camera and releases the hardware scanner while something else is in front. */
@@ -30,9 +31,9 @@ interface ScanPanelProps {
  * typing. The scanner works whenever the panel is active. The camera and
  * the barcode reader load only after a tap.
  */
-export function ScanPanel({ label, button, paused = false, closeCameraAfter, onCode }: ScanPanelProps) {
+export function ScanPanel({ label, button, paused = false, closeCameraAfter, onCode, printer = false }: ScanPanelProps) {
   const [report, forget] = useDelivery(onCode);
-  const [isCameraOn, setCameraOn] = useCameraSwitch(paused);
+  const [isCameraOn, setCameraOn] = useCameraSwitch(paused, !printer);
   const panel = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -40,8 +41,8 @@ export function ScanPanel({ label, button, paused = false, closeCameraAfter, onC
     return listenForScans((codes) => {
       setCameraOn(false);
       report(codes);
-    });
-  }, [paused, report, forget]);
+    }, printer ? panel.current?.closest('dialog') : undefined);
+  }, [paused, report, forget, printer]);
 
   useLayoutEffect(() => {
     if (!closeCameraAfter || !isCameraOn) return;
