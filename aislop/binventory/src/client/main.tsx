@@ -5,6 +5,7 @@ import './styles.css';
 import './standalone.js';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { activityOf } from '../shared/activity.js';
 import { isListOnly, markedAt, viewOf } from '../shared/addresses.js';
 import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
@@ -87,7 +88,7 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
     case 'scripts':
       return second ? <ScriptPage key={url.pathname + url.search} id={Number(second) || null} thing={url.searchParams.get('for')} /> : <ScriptsPage />;
     case 'history':
-      return <HistoryPage />;
+      return <HistoryPage activity={activityOf(url.searchParams.get('activity'))} />;
     case 'attributes':
       return <AttributesPage />;
     case 'types':

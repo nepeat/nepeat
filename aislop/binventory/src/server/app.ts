@@ -5,6 +5,7 @@ import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import type { CustomFetch } from 'openid-client';
 import { z } from 'zod';
+import { activityOf } from '../shared/activity.js';
 import { today } from '../shared/lots.js';
 import type { Overview, OwnAccount, Session, ThingDetail } from '../shared/types.js';
 import {
@@ -264,7 +265,13 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
   app.get('/api/history', async (c) => {
     const before = Number(c.req.query('before'));
-    return c.json(await listHistory(db, { ...(before > 0 && { before }), ...historySupport(c), disposals: c.req.query('disposals') === '1' }));
+    return c.json(await listHistory(db, {
+      ...(before > 0 && { before }),
+      ...historySupport(c),
+      disposals: c.req.query('disposals') === '1',
+      activity: activityOf(c.req.query('activity')),
+      userId: c.get('session').userId,
+    }));
   });
   app.post('/api/disposals', async (c) => c.json(await discard(actor(c), await readBody(c, disposal))));
   app.get('/api/dates', async (c) => c.json(await datedThings(db, localDay(c))));

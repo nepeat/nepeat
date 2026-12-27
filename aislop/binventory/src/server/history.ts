@@ -1,3 +1,4 @@
+import type { Activity } from '../shared/activity.js';
 import { codeOf } from '../shared/codes.js';
 import type { EventDetail, EventType, HistoryEvent, Reference, ThingType } from '../shared/types.js';
 import type { Actor } from './context.js';
@@ -53,6 +54,8 @@ interface EventRow {
 }
 
 export interface HistoryFilter {
+  activity?: Activity;
+  userId?: number;
   olderPage?: boolean;
   hideDisposals?: boolean;
   disposals?: boolean;
@@ -61,9 +64,21 @@ export interface HistoryFilter {
   limit?: number;
 }
 
+const activityWhere: Record<Activity, string> = {
+  all: '',
+  others: 'AND e.actor <> ?3',
+  mine: 'AND e.actor = ?3',
+  added: "AND e.type = 'added'",
+  moves: "AND e.type IN ('moved', 'stowed')",
+  stock: "AND e.type IN ('picked', 'restocked')",
+  counts: "AND e.type IN ('counted', 'found', 'missed')",
+  disposal: "AND e.type IN ('discarded', 'restored', 'liquidated', 'removed')",
+  edits: "AND e.type IN ('attribute', 'bin_color')",
+};
+
 export async function listHistory(
   db: Queries,
-  { thing, before = Number.MAX_SAFE_INTEGER, limit = 50, olderPage, hideDisposals, disposals }: HistoryFilter = {},
+  { thing, before = Number.MAX_SAFE_INTEGER, limit = 50, olderPage, hideDisposals, disposals, activity = 'all', userId }: HistoryFilter = {},
 ): Promise<HistoryEvent[]> {
   const rows = await db.all<EventRow>(
     `SELECT e.id, e.at, e.type, e.detail, u.name AS actor_name, ${referenceTo('t', 'thing')}, ${referenceTo('f', 'from')}, ${referenceTo('d', 'to')}
@@ -72,7 +87,7 @@ export async function listHistory(
      JOIN things t ON t.id = e.thing_id
      LEFT JOIN things f ON f.id = e.from_id
      LEFT JOIN things d ON d.id = e.to_id
-     WHERE e.id < ?1 ${thing ? 'AND (e.thing_id = ?3 OR e.from_id = ?3 OR e.to_id = ?3)' : ''}
+     WHERE e.id < ?1 ${thing ? 'AND (e.thing_id = ?3 OR e.from_id = ?3 OR e.to_id = ?3)' : activityWhere[activity]}
        ${olderPage ? "AND e.type <> 'attribute'" : ''}
        ${hideDisposals ? "AND e.type NOT IN ('discarded', 'restored')" : ''}
        ${disposals ? "AND e.type IN ('discarded', 'restored')" : ''}
@@ -80,7 +95,7 @@ export async function listHistory(
      LIMIT ?2`,
     before,
     limit,
-    ...(thing ? [thing] : []),
+    ...(thing ? [thing] : activity === 'mine' || activity === 'others' ? [userId!] : []),
   );
   return rows.map((row) => ({
     id: row.id,

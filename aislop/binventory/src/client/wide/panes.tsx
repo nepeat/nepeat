@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
+import type { Activity } from '../../shared/activity.js';
 import { listAddress, markedAt, placeAddress, searchAddress, type ListName } from '../../shared/addresses.js';
 import { countQueue } from '../../shared/count.js';
 import { isSame } from '../../shared/codes.js';
@@ -11,7 +12,7 @@ import { DateHint } from '../date-hint.js';
 import { ThingPicker } from '../finder.js';
 import { ago } from '../format.js';
 import { useLive } from '../hooks.js';
-import { useHistory } from '../pages/history.js';
+import { ActivityFilter, activityAddress, useHistory } from '../pages/history.js';
 import { HomeReminders, LIST_ORDER, searchCount } from '../pages/home.js';
 import { LIST_TITLES } from '../pages/list.js';
 import { usePlaceFilter } from '../pages/places.js';
@@ -121,12 +122,14 @@ export function ListPane({ list, opened }: { list: Exclude<ListName, 'history'>;
   );
 }
 
-export function HistoryPane({ title = 'History', opened }: { title?: string; opened?: string | null }) {
-  const { events, more, error } = useHistory();
+export function HistoryPane({ title = 'History', opened, activity = 'all' }: { title?: string; opened?: string | null; activity?: Activity }) {
+  const { events, more, error, empty } = useHistory(api.history, activity);
+  const filter = opened !== undefined && <ActivityFilter activity={activity} />;
   return (
-    <Pane title={title} name={title} address="/history" opened={opened} isMain={opened === null} shows={events[0]}>
+    <Pane title={title} name={title} address={activityAddress(activity)} above={filter} opened={opened} isMain={opened === null} shows={events[0]}>
       <Problem text={error} />
-      <History events={events} open={(code) => `/${code}?list=history`} opened={opened ?? null} />
+      <History events={events} open={(code) => activityAddress(activity, code)} opened={opened ?? null} />
+      {empty}
       {more}
     </Pane>
   );
