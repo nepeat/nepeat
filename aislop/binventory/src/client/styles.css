@@ -368,6 +368,16 @@ a > .named > .words {
   text-decoration-color: currentcolor;
 }
 
+/* Inline, so the padding makes room for a finger and moves nothing. It lies above the next line of the sentence, and a path below begins after it. */
+.name-link {
+  position: relative;
+  padding-block: 0.85rem;
+}
+
+.notice p:has(.name-link) + .path {
+  margin-top: 1rem;
+}
+
 /* A line that gets cut off sets --one-line to flex. Then the words are cut and the tag stays, so every line has one. */
 .named-last {
   display: var(--one-line, inline);
@@ -2069,7 +2079,7 @@ summary {
   max-width: min(24rem, 100vw - 2rem);
 }
 
-.corner a {
+.corner a:not(.name-link) {
   display: block;
   padding: 0.5rem 0.8rem;
   border: 2px solid;

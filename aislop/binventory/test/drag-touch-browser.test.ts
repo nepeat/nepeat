@@ -10,6 +10,7 @@ import {
   notice,
   open,
   OPEN_PHONE_ON_ITS_SIDE,
+  over,
   page,
   PHONE,
   PHONE_ON_ITS_SIDE,
@@ -18,8 +19,10 @@ import {
   testDragging,
   testEdges,
   tote,
+  undo,
   type Pointer,
 } from './drag-browser-fixture.js';
+import { shown } from './helpers.js';
 
 /** The browser takes these for a finger, so it also scrolls and opens the menu of a held link. */
 async function finger(): Promise<Pointer> {
@@ -68,6 +71,22 @@ describe('dragging with a finger', () => {
     await open('/places', PHONE);
     await row(tote).getByRole('link').tap();
     await page.waitForURL(`**/${tote.code}`);
+  });
+
+  it('opens the place that was moved with a tap on its name, and offers Undo there until its time is up', async () => {
+    await open('/places', PHONE);
+    await page.clock.install();
+    await page.reload();
+    await row(house).waitFor();
+    const pointer = await finger();
+    await lift(pointer, tote);
+    await over(pointer, kitchen);
+    await pointer.up();
+    await notice().getByRole('link', { name: shown(tote) }).tap();
+    await page.waitForURL(`**/${tote.code}`);
+    expect(await undo().count()).toBe(1);
+    await page.clock.runFor(21_000);
+    await notice().waitFor({ state: 'detached' });
   });
 
   it('scrolls without picking anything up', async () => {

@@ -380,6 +380,49 @@ it.each([
     .toBe(true);
 });
 
+it.each([
+  ['closed', CLOSED],
+  ['open on its side', OPEN_ON_ITS_SIDE],
+])('opens what was moved with a tap on its name, when the phone is %s', async (_, size) => {
+  const [jar] = items as [Thing];
+  const garage = await app.running.add({ type: 'location', name: 'Garage' });
+  for (const thing of [app.bin, jar]) {
+    await open(`/move?from=${thing.code}`, size);
+    await field('Code or name of the new place').fill(garage.code);
+    await page.keyboard.press('Enter');
+    const name = page.locator('.notice').filter({ hasText: 'is now here:' }).getByRole('link', { name: shown(thing) });
+    await name.waitFor();
+    const { tall, lines } = await page.evaluate<{ tall: number; lines: string[] }>(`(() => {
+      const link = document.querySelector('.notice .name-link');
+      const { left, top, bottom } = link.getBoundingClientRect();
+      let tall = 0;
+      for (let y = top - 9; y < bottom + 9; y++) if (link.contains(document.elementFromPoint(left + 9, y))) tall++;
+      const lines = ['.words', '.name-tag'].map((part) => getComputedStyle(link.querySelector(part)).textDecorationLine);
+      return { tall, lines };
+    })()`);
+    expect([thing.name, tall >= 44, lines]).toEqual([thing.name, true, ['underline', 'none']]);
+    await name.click();
+    await page.waitForURL(`**/${thing.code}`);
+    await page.close();
+  }
+});
+
+it('shows where a thing went without scrolling, also with larger letters and after a long list', async () => {
+  for (let number = 1; number <= 12; number++) await app.running.add({ type: 'location', name: `Room ${number}`, parent: app.shelf.id });
+  await open(`/move?from=${app.bin.code}`);
+  await page.evaluate("document.documentElement.style.fontSize = '26px'");
+  await field('Code or name of the new place').fill('room');
+  await button(/^Show/).click();
+  await page.locator('.matches .row').last().click();
+  const result = page.locator('.notice').filter({ hasText: 'is now here:' });
+  await result.waitFor();
+  const tabs = await box(page.getByRole('navigation', { name: 'Main' }));
+  await expect.poll(async () => {
+    const { y, height } = await box(result);
+    return y >= 0 && y + height <= tabs.y;
+  }).toBe(true);
+});
+
 describe('opening, closing and turning the phone', () => {
   it('keeps a half-filled form and its photo', async () => {
     await open('/new');

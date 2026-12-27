@@ -105,7 +105,8 @@ first. Everything in it moves along.
 - Places that it cannot go into are faded, and the reason follows the pointer.
 - A folded place opens when the pointer rests on it, and the tree scrolls near its edges.
 - Escape, or letting go outside of the tree, leaves it where it is.
-- **Undo** stays for 20 seconds, on other pages too. It puts the place back as if it had
+- The notice afterwards opens the place with a tap on its name.
+  **Undo** stays for 20 seconds, on other pages too. It puts the place back as if it had
   not been moved, so a bin that was unverified is unverified again. It is refused once
   the place was moved or counted again.
 - The rules are those of the Move page, in `src/shared/move.ts`. A location, such as a room,
@@ -721,7 +722,9 @@ Enter. The list is `ThingPicker` in `src/client/finder.tsx`.
 
 Every page takes codes from the camera, from a scanner that works as a keyboard,
 or from typing. The camera starts only after a tap, and pictures are read on the
-device. [Scanning](src/client/scanning/README.md) describes the parts, the
+device. On the Move page it stays on until the move is saved, and then closes, because what
+comes next is to see where the thing went, or to open it with a tap on its name. While stowing and counting it stays on,
+because many things are scanned in a row. [Scanning](src/client/scanning/README.md) describes the parts, the
 settings for a Zebra handheld and the benchmark.
 
 ## Printing through an open computer

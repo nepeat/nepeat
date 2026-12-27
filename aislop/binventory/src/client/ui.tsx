@@ -32,6 +32,13 @@ export function Names({ text }: { text: string }) {
 /** A name with its tag, as in "Sleepy Walrus#k7f3qx". */
 export const Name = ({ of }: { of: Pick<Reference, 'name' | 'code'> }) => <Names text={tagged(of)} />;
 
+/** What a sentence is about, as a link with room for a finger. */
+export const NameLink = ({ of }: { of: Pick<Reference, 'name' | 'code'> }) => (
+  <a class="name-link" href={`/${of.code}`}>
+    <Name of={of} />
+  </a>
+);
+
 /** What stands on the thing itself. It tells things with the same name apart. */
 export const Numbers = ({ thing: { code, serialNumber, assetTag } }: { thing: Pick<Thing, 'code' | 'serialNumber' | 'assetTag'> }) => (
   <>

@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { launchChromium } from './browser-app.js';
 import { fakeCamera, openScanner, serveScanApp, visitScanner } from './scan-browser-fixture.js';
 import { typeLikeScanner } from './scanner.js';
-import { tagOf } from './helpers.js';
+import { shown, tagOf } from './helpers.js';
 
 const site = mkdtempSync(join(tmpdir(), 'binventory-scanner-'));
 let browser: Browser;
@@ -146,6 +146,17 @@ describe('scanning with a scanner that types', () => {
     await page.getByText('Move something else').waitFor();
     expect(await page.locator('.moving .name-tag').first().innerText()).toBe(tagOf(other));
     expect(await page.getByRole('textbox', { name: 'Code or name of the new place' }).inputValue()).toBe('');
+  });
+
+  it('goes on with the next move without a tap', async () => {
+    const garage = await app.running.add({ type: 'location', name: 'Garage' });
+    const crate = await app.running.add({ type: 'bin', name: 'Crate', parent: app.shelf.id });
+    await open('/move');
+    for (const { code } of [app.bin, garage, crate, garage]) await scan(`${code}\n`);
+    await expect.poll(() => parentOf(crate.code)).toBe(garage.id);
+    expect(await parentOf(app.bin.code)).toBe(garage.id);
+    await page.getByRole('status').filter({ hasText: `${shown(crate)} is now here:` }).waitFor();
+    expect(await camerasAsked()).toBe(0);
   });
 
   it('loses no scan while the page is still busy with the last one', async () => {

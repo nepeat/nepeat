@@ -15,6 +15,7 @@ import { shown } from './helpers.js';
 
 const WIDTH = 720;
 const HEIGHT = 1280;
+const CLOSED_PHONE = { width: 382, height: 580 };
 
 const directory = mkdtempSync(join(tmpdir(), 'binventory-scan-'));
 const site = join(directory, 'site');
@@ -94,6 +95,16 @@ const camerasAsked = () => page.evaluate<number>('camera.asked');
 const camerasLive = () => page.evaluate<number>('camera.live()');
 const tapCamera = () => page.getByRole('button', { name: 'Open camera' }).click();
 
+/** The camera is off, and what moved is on the screen without scrolling. */
+async function expectMoved() {
+  const result = page.getByRole('status').filter({ hasText: 'is now here:' });
+  await result.waitFor();
+  await expect.poll(camerasLive).toBe(0);
+  await page.getByRole('button', { name: 'Open camera' }).waitFor();
+  const [{ y, height }, tabs] = [(await result.boundingBox())!, (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!];
+  expect([y >= 0, y + height <= tabs.y]).toEqual([true, true]);
+}
+
 describe('the camera stays off until it is asked for', () => {
   it('loads nothing for the camera on any page until the button is tapped', async () => {
     const decoderRequests = await open('/scan', [{ placed: [], seconds: 1 }]);
@@ -166,6 +177,102 @@ describe('scanning with the camera', () => {
     await tapCamera();
     await expect.poll(async () => (await app.running.thing(app.bin.code)).parent, { timeout: 10_000 }).toBe(garage.id);
     expect(await camerasAsked()).toBe(1);
+  });
+
+  it('closes the camera once the move is saved, shows where it went, and starts the camera again for the next one', async () => {
+    const garage = await app.running.add({ type: 'location', name: 'Garage' });
+    await open('/move', [
+      { placed: [qr(app.bin.code)], seconds: 2 },
+      { placed: [qr(garage.code)], seconds: 6 },
+    ]);
+    await page.setViewportSize(CLOSED_PHONE);
+    await tapCamera();
+    await expectMoved();
+    expect((await app.running.thing(app.bin.code)).parent).toBe(garage.id);
+    await tapCamera();
+    await expect.poll(camerasLive).toBe(1);
+    expect([await camerasAsked(), await page.getByText('is now here:').count()]).toEqual([2, 1]);
+  });
+
+  it('takes nothing for the next move that the camera saw while the move was being saved', async () => {
+    const garage = await app.running.add({ type: 'location', name: 'Garage' });
+    const crate = await app.running.add({ type: 'bin', name: 'Crate', parent: app.shelf.id });
+    await open('/move', [
+      { placed: [qr(app.bin.code)], seconds: 2 },
+      { placed: [qr(garage.code)], seconds: 2 },
+      { placed: [qr(crate.code)], seconds: 6 },
+    ]);
+    await page.evaluate('window.seen = 0; navigator.vibrate = () => Boolean(++seen);');
+    const release = Promise.withResolvers<void>();
+    await page.route('**/api/things/*/move', async (route) => {
+      await release.promise;
+      await route.continue();
+    });
+    await tapCamera();
+    await expect.poll(() => page.evaluate<number>('seen'), { timeout: 15_000 }).toBe(3);
+    release.resolve();
+    await expectMoved();
+    await page.evaluate('new Promise((done) => setTimeout(done, 300))');
+    expect(await page.getByText('Move something else').count()).toBe(0);
+    await page.getByText('is now here:').waitFor();
+  });
+
+  it('closes the camera of a move that was finished with a tap or by typing', async () => {
+    const garage = await app.running.add({ type: 'location', name: 'Garage' });
+    await open('/move', [{ placed: [], seconds: 1 }]);
+    await page.setViewportSize(CLOSED_PHONE);
+    const enter = async (label: string, text: string) => {
+      await page.getByRole('textbox', { name: label }).fill(text);
+      await page.keyboard.press('Enter');
+    };
+    const finish = [
+      () => enter('Code or name of the new place', garage.code),
+      async () => {
+        await page.getByRole('textbox', { name: 'Code or name of the new place' }).fill('shelf');
+        await page.locator('.matches').getByRole('button', { name: /^Shelf/ }).click();
+      },
+      () => page.getByRole('button', { name: 'Let it stand on its own' }).click(),
+    ];
+    for (const [index, parent] of [garage.id, app.shelf.id, null].entries()) {
+      await tapCamera();
+      await expect.poll(camerasLive).toBe(1);
+      await enter('Code or name to move', app.bin.code);
+      await page.getByText('Move something else').waitFor();
+      expect(await camerasLive()).toBe(1);
+      await finish[index]!();
+      await expectMoved();
+      expect((await app.running.thing(app.bin.code)).parent).toBe(parent);
+    }
+  });
+
+  it('keeps the camera for a move that is not saved yet, because of a question or a failure', async () => {
+    const garage = await app.running.add({ type: 'location', name: 'Garage' });
+    await open('/move', [{ placed: [], seconds: 1 }]);
+    await tapCamera();
+    await expect.poll(camerasLive).toBe(1);
+    const field = (name: string) => page.getByRole('textbox', { name });
+    const question = page.getByRole('dialog', { name: `${shown(garage)} is stationary.` });
+    const answer = async (name: string) => {
+      await field('Code or name of the new place').fill(app.shelf.code);
+      await page.keyboard.press('Enter');
+      await question.getByRole('button', { name, exact: true }).click();
+      await question.waitFor({ state: 'detached' });
+    };
+    await field('Code or name to move').fill(garage.code);
+    await page.keyboard.press('Enter');
+    await answer('Cancel');
+    await expect.poll(camerasLive).toBe(1);
+
+    await page.route('**/api/things/*/move', (route) => route.abort(), { times: 1 });
+    await answer('Move');
+    await page.getByText('No connection.').waitFor();
+    await expect.poll(camerasLive).toBe(1);
+    await page.getByText('Move something else').waitFor();
+
+    const asked = await camerasAsked();
+    await answer('Move');
+    await expectMoved();
+    expect([await camerasAsked(), (await app.running.thing(garage.code)).parent]).toEqual([asked, app.shelf.id]);
   });
 
   it('keeps the camera on from choosing a bin to filling it', async () => {

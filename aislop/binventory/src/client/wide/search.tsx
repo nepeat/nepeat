@@ -74,7 +74,7 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
     }
   };
 
-  const report = useDelivery((code) => open(code, true));
+  const [report] = useDelivery((code) => open(code, true));
   const isListening = isBrowsing(url);
   useLayoutEffect(() => (isListening ? listenForScans(report) : undefined), [isListening, report]);
 
