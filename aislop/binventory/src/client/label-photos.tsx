@@ -498,5 +498,5 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
     </div>
   );
 
-  return { panel, sticker, photos: isPrivate || busy ? [] : photos, hasPhotos: isPrivate || photos.length > 0 || busy, confirmed };
+  return { panel, sticker, isReading: busy, photos: isPrivate || busy ? [] : photos, hasPhotos: isPrivate || photos.length > 0 || busy, confirmed };
 }

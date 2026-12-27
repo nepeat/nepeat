@@ -2,7 +2,7 @@ import { SCANNED, type Attribute } from '../../shared/attributes.js';
 import { api } from '../api.js';
 import { ATTRIBUTE_TYPES, DefinitionFields, NEW_ATTRIBUTE, type Definition } from '../attributes.js';
 import { ask, Dialog, useContent } from '../dialog.js';
-import { useAction, useDraft, useLive } from '../hooks.js';
+import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { Problem, useTitle } from '../ui.js';
 
 const count = (things: number) => `${things} ${things === 1 ? 'thing' : 'things'}`;
@@ -17,6 +17,7 @@ function DefinitionForm({ initial, onClose, onSave }: FormProps) {
   const before = initial === 'new' ? NEW_ATTRIBUTE : initial;
   const [draft, setDraft] = useDraft<Definition>('attribute definition', before);
   const { busy, error, run } = useAction();
+  const add = useRepeatedSave('new attribute');
   const name = draft.name.trim();
   const changed = name !== before.name || draft.type !== before.type;
   useContent({ isUnsaved: changed, isSending: busy });
@@ -26,7 +27,7 @@ function DefinitionForm({ initial, onClose, onSave }: FormProps) {
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
-          if (initial === 'new') await api.addAttribute(name, draft.type);
+          if (initial === 'new') await add((key) => api.addAttribute(name, draft.type, key));
           else await api.renameAttribute(initial.id, name);
           onSave();
         });

@@ -23,6 +23,16 @@ it('remembers only the kinds in use and two suggestions, without adding types', 
   expect(await app.get('/api/products')).toEqual([]);
 });
 
+it('corrects the spelling of a kind that nothing else has', async () => {
+  const first = await app.add({ name: 'Harbour', oneOffKind: 'road map' });
+  const respell = async (oneOffKind: string) =>
+    ((await (await app.send('PATCH', `/api/things/${first.code}`, { oneOffKind })).json()) as { oneOffKind: string }).oneOffKind;
+  expect(await respell('Road map')).toBe('Road map');
+  await app.add({ name: 'The hills', oneOffKind: 'road maps' });
+  expect(await respell('ROAD MAP')).toBe('Road map');
+  expect(await respell('manuals')).toBe('Manual');
+});
+
 it('finds the kind and title together, and still moves, counts and sells an asset', async () => {
   const bin = await app.add({ type: 'bin', name: 'Library' });
   const guide = await app.add({ name: 'TI-99 setup', oneOffKind: 'MANUALS' });

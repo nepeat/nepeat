@@ -56,6 +56,30 @@ it('acknowledges the current place by address or scanner without submitting a mo
   expect(after.history).toEqual(before.history);
 });
 
+it('does not say that something is still there after another device moved it', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Field kit' });
+  const other = await app.running.add({ type: 'bin', name: 'Attic box' });
+  const item = await app.running.add({ name: 'Radio', parent: bin.id });
+  await page.goto(`/move?from=${item.code}`);
+  await page.getByRole('button', { name: 'Move something else' }).waitFor();
+  await app.running.move(item.code, other.id);
+  await type(bin.code);
+  await page.getByText('has moved since then').waitFor();
+  expect(await page.getByText('No move needed').count()).toBe(0);
+  await page.locator('.moving').getByText('Attic box').waitFor();
+  await type(bin.code);
+  await page.getByText('is now here:').waitFor();
+  expect((await app.running.thing(item.code)).parent).toBe(bin.id);
+
+  const pouch = await app.running.add({ type: 'bin', name: 'Pouch', parent: bin.id });
+  await page.goto(`/${pouch.code}/edit`);
+  await page.getByRole('button', { name: 'Move it', exact: true }).click();
+  await app.running.move(pouch.code, other.id);
+  await type(bin.code);
+  await page.getByText('has moved since then').waitFor();
+  expect(await page.getByText('No move needed').count()).toBe(0);
+});
+
 it('distinguishes a destination that cannot be used from one that does not exist', async () => {
   const bin = await app.running.add({ type: 'bin', name: 'Field kit' });
   const inner = await app.running.add({ type: 'bin', name: 'Pouch', parent: bin.id });

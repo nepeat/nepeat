@@ -309,6 +309,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
   const receive = (serialNumber: string, isAnother = false) =>
     run(async () => {
       if (!into) throw new Error('Choose a place first.');
+      if (label.isReading) throw new Error('The photo is still being read. Try again in a moment.');
       const numbers = JSON.stringify([serialNumber, draft.identifiers]);
       if (!isAnother && checked.current !== numbers) {
         for (const number of [serialNumber, ...linesOf(draft.identifiers)]) {

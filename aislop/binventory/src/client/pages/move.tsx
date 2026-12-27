@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { settle } from '../../shared/match.js';
-import { chooseThing, confirmedMove, destinationProblem, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../../shared/move.js';
+import { chooseThing, confirmedMove, destinationProblem, movedSince, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../../shared/move.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
@@ -43,6 +43,14 @@ function Move({ from }: { from: string | null }) {
     if (next.step === 'ready' && !moveQuestion(next.source, next.destination)) return save(next);
     if (next.step === 'destination' && flow.step === 'source') setMoved(undefined);
     setFlow(next);
+  };
+
+  const recheck = async (place: Thing) => {
+    if (flow.step !== 'destination') return;
+    const { thing: source } = await api.detail(flow.source.id);
+    if (picker !== revision.current || destinationProblem(source, place)?.alreadyThere) return;
+    setFlow({ step: 'destination', source, problem: null });
+    throw new Error(movedSince(source));
   };
 
   useEffect(() => {
@@ -114,6 +122,7 @@ function Move({ from }: { from: string | null }) {
         chooseAnother="Choose another place"
         label={flow.step === 'source' ? 'Code or name to move' : 'Code or name of the new place'}
         check={(thing) => (flow.step === 'source' ? null : destinationProblem(flow.source, thing))}
+        recheck={recheck}
         onPick={(thing) => run(() => choose(thing))}
       />
       {flow.step === 'destination' && isPlace(flow.source) && flow.source.parent !== null && (

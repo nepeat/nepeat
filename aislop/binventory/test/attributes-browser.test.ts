@@ -87,6 +87,26 @@ it('defines and reuses typed values, edits one, and links a web address', async 
   expect(await button('New attribute').count()).toBe(0);
 });
 
+it('goes on with an attribute whose answer was lost', async () => {
+  let isLost = false;
+  await page.route('**/api/attributes', async (route) => {
+    if (route.request().method() !== 'POST' || isLost) return route.continue();
+    isLost = true;
+    await route.fetch();
+    await route.abort();
+  });
+  await page.goto('/new?as=asset');
+  await name().fill('Sampler');
+  await button('New attribute').click();
+  await field('Attribute name').fill('Edition');
+  await page.getByRole('group', { name: 'What kind of value?' }).getByText('Text', { exact: true }).click();
+  await button('Create attribute').click();
+  await page.getByText('No connection.').waitFor();
+  await button('Create attribute').click();
+  await button('Remove Edition').waitFor();
+  expect(await app.running.get<Attribute[]>('/api/attributes')).toHaveLength(2);
+});
+
 it('renames in one place and asks before removing values from every item', async () => {
   const attr = await (await app.running.send('POST', '/api/attributes', { name: 'Binding', type: 'text' })).json() as Attribute;
   const attributes = [{ id: attr.id, value: 'Spiral' }];

@@ -4,7 +4,7 @@ import { SCANNED, type AttributeValue } from '../shared/attributes.js';
 import { codeOf, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
 import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
-import { destinationProblem, placementProblem, sourceProblem } from '../shared/move.js';
+import { destinationProblem, movedSince, placementProblem, sourceProblem } from '../shared/move.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../shared/names.js';
 import { canSplit, splitPlan, type Split } from '../shared/slots.js';
 import { compareThings, pathTo } from '../shared/tree.js';
@@ -270,19 +270,21 @@ async function newId(db: Queries): Promise<string> {
 export const listNames = async (db: Queries): Promise<string[]> =>
   (await db.all<{ name: string }>('SELECT DISTINCT name FROM things WHERE removed_at IS NULL ORDER BY name')).map(({ name }) => name);
 
-export async function listKinds(db: Queries): Promise<string[]> {
+export async function listKinds(db: Queries, except = ''): Promise<string[]> {
   const rows = await db.all<{ kind: string }>(
     `SELECT DISTINCT one_off_kind AS kind FROM things
-     WHERE type = 'asset' AND product IS NULL AND one_off_kind IS NOT NULL AND removed_at IS NULL ORDER BY kind`,
+     WHERE type = 'asset' AND product IS NULL AND one_off_kind IS NOT NULL AND removed_at IS NULL AND id <> ? ORDER BY kind`,
+    except,
   );
   return [...new Set([...STARTER_KINDS, ...rows.map(({ kind }) => kind)])];
 }
 
-async function kindToSave(db: Queries, kind: string | null | undefined, name: string, type: ThingType, product: number | null) {
+/** The spelling of a kind that something else has already. The only thing of its kind can change the spelling. */
+async function kindToSave(db: Queries, kind: string | null | undefined, name: string, type: ThingType, product: number | null, id: string) {
   if (!kind) return null;
   if (type !== 'asset' || product !== null) throw fail(409, 'Only an asset without a type can be a one-off.');
   if (!name) throw fail(400, 'Give the one-off a name.');
-  return knownKind(kind, await listKinds(db)) ?? kind;
+  return knownKind(kind, await listKinds(db, id)) ?? kind;
 }
 
 async function saveIdentifiers(db: Queries, id: string, serialNumber: string, values: string[]): Promise<void> {
@@ -343,7 +345,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
     product,
     input.currency ?? DEFAULT_CURRENCY,
     Number(type === 'asset' && (input.holdsThings ?? false)),
-    await kindToSave(db, input.oneOffKind, input.name, type, product),
+    await kindToSave(db, input.oneOffKind, input.name, type, product, id),
   );
   await saveIdentifiers(db, id, serialNumber, input.identifiers ?? []);
   if (input.factoryLogin) await saveFactoryLogin(db, id, type, input.factoryLogin);
@@ -611,7 +613,7 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
       stock.level,
       Number(next.type === 'asset' && next.holdsThings),
       next.look,
-      await kindToSave(db, next.oneOffKind, patch.name ?? current.name, next.type, product),
+      await kindToSave(db, next.oneOffKind, patch.name ?? current.name, next.type, product, id),
       id,
     );
     await saveIdentifiers(db, id, next.serialNumber, next.identifiers);
@@ -637,7 +639,7 @@ export function moveThing(actor: Actor, id: string, input: z.output<typeof moveI
     const { db } = actor;
     const source = await getThing(db, id);
     if (input.from !== undefined && input.from !== source.parent) {
-      throw fail(409, `${tagged(source)} has moved since then. Check where it is and try again.`);
+      throw fail(409, movedSince(source));
     }
     if (input.fromState !== undefined && input.fromState !== source.state) {
       throw fail(409, `${tagged(source)} has changed since then. Check its history before moving it.`);

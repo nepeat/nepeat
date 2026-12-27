@@ -111,7 +111,7 @@ export const api = {
   history: (before?: number) => get<HistoryEvent[]>(`/api/history${before ? `?before=${before}` : ''}`),
   detail: (thing: string) => get<ThingDetail>(`/api/things/${thing}`),
   attributes: () => get<Attribute[]>('/api/attributes'),
-  addAttribute: (name: string, type: AttributeType) => send<Attribute>('POST', '/api/attributes', { name, type }),
+  addAttribute: (name: string, type: AttributeType, requestId: string) => send<Attribute>('POST', '/api/attributes', { name, type }, requestId),
   renameAttribute: (id: number, name: string) => send<Attribute>('PATCH', `/api/attributes/${id}`, { name }),
   removeAttribute: (id: number, things: number) => send<void>('DELETE', `/api/attributes/${id}`, { things }),
   factoryLogin: (thing: string) => get<FactoryLogin>(`/api/things/${thing}/factory-login`),
