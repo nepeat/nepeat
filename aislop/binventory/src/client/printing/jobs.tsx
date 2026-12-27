@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import type { AnswerInput, PrintJob, PrintOverview } from '../../shared/printing.js';
+import { MAX_ANSWER_JOBS, type AnswerInput, type PrintJob, type PrintOverview } from '../../shared/printing.js';
 import { isSame } from '../../shared/codes.js';
 import { fullName, tagged } from '../../shared/names.js';
 import { isTier, type Thing } from '../../shared/types.js';
@@ -79,12 +79,16 @@ function describeJob({ state, isOld, problem, computer, createdAt }: PrintJob): 
 
 const TONES: Partial<Record<PrintJob['state'], string>> = { failed: 'badge-bad', unclear: 'badge-warn' };
 
-type Answer = (answer: AnswerInput['answer'], jobs: PrintJob[]) => void;
+type Answer = (answer: Exclude<AnswerInput['answer'], 'stop'>, jobs: Pick<PrintJob, 'id' | 'attempt' | 'state'>[]) => void;
 
-const answerJobs = (answer: AnswerInput['answer'], jobs: PrintJob[]) =>
-  api.answerJobs({ answer, jobs: jobs.map(({ id, attempt }) => ({ id, attempt })) });
+function* batches<T>(items: T[]) {
+  for (let start = 0; start < items.length; start += MAX_ANSWER_JOBS) yield items.slice(start, start + MAX_ANSWER_JOBS);
+}
 
-const isStuck = ({ state, isOld }: PrintJob) => state === 'failed' || state === 'unclear' || isOld;
+type JobSummary = Pick<PrintJob, 'state' | 'isOld'>;
+const isStuck = ({ state, isOld }: JobSummary) => state === 'failed' || state === 'unclear' || isOld;
+export const extraJobs = (overview?: PrintOverview) =>
+  (overview?.moreWaiting ?? []).map((job) => ({ ...job, state: 'waiting' as const }));
 
 interface JobProps {
   job: PrintJob;
@@ -134,13 +138,17 @@ function Job({ job, busy, answer, isAlone = false }: JobProps) {
 function useAnswer(onChange: (next: PrintOverview) => void) {
   const { busy, error, run } = useAction();
   const answer: Answer = (answer, jobs) =>
-    void run(async () => onChange(await answerJobs(answer, jobs)));
+    void run(async () => {
+      for (const batch of batches(jobs)) {
+        onChange(await api.answerJobs({ answer, jobs: batch.map(({ id, attempt, state }) => ({ id, attempt, state })) }));
+      }
+    });
   return { busy, error, answer };
 }
 
 /** In one line, what is still going on with labels that were sent, or undefined when nothing is. */
-export function describeJobs(jobs: readonly PrintJob[]): string | undefined {
-  const parts: [string, (job: PrintJob) => boolean][] = [
+export function describeJobs(jobs: readonly JobSummary[]): string | undefined {
+  const parts: [string, (job: JobSummary) => boolean][] = [
     ['failed', ({ state }) => state === 'failed'],
     ['unclear', ({ state }) => state === 'unclear'],
     ['never printed', ({ isOld }) => isOld],
@@ -151,27 +159,31 @@ export function describeJobs(jobs: readonly PrintJob[]): string | undefined {
   return known.length > 0 ? known.map((part) => part.join(' ')).join(', ') : undefined;
 }
 
-export const needsSomeone = (jobs: readonly PrintJob[]) => jobs.some(isStuck);
+export const needsSomeone = (jobs: readonly JobSummary[]) => jobs.some(isStuck);
 
 /** The newest first, but above them those that need someone. */
 export function Jobs({ overview, onChange }: { overview: PrintOverview; onChange: (next: PrintOverview) => void }) {
   const { busy, error, answer } = useAnswer(onChange);
   const { jobs } = overview;
+  const moreWaiting = extraJobs(overview);
   if (jobs.length === 0) return null;
-  const waiting = jobs.filter((job) => job.state === 'waiting');
+  const waiting = [
+    ...jobs.filter((job) => job.state === 'waiting'),
+    ...moreWaiting,
+  ].reverse();
   const old = waiting.filter((job) => job.isOld);
   return (
     <Section title="Sent labels">
       <Problem text={error} />
-      {waiting.length > 1 && (
+      {(waiting.length > 1 || moreWaiting.length > 0) && (
         <div class="buttons">
-          {old.length > 1 && (
+          {(old.length > 1 || moreWaiting.some((job) => job.isOld)) && (
             <button type="button" disabled={busy} onClick={() => answer('print', old)}>
-              Print all {old.length} old ones
+              {old.length === 1 ? 'Print the old one' : `Print all ${old.length} old ones`}
             </button>
           )}
           <button type="button" disabled={busy} onClick={() => answer('cancel', waiting)}>
-            Cancel all {waiting.length} that wait
+            {waiting.length === 1 ? 'Cancel the one that waits' : `Cancel all ${waiting.length} that wait`}
           </button>
         </div>
       )}
@@ -265,23 +277,26 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined) {
   const send = () =>
     run(async () => {
       isStopped.current = false;
-      for (const [index, thing] of things.entries()) {
-        if (isStopped.current) break;
-        setSent(index + 1);
-        const label = requests.current.get(key(thing)) ?? { request: crypto.randomUUID() };
-        if (label.job !== undefined) continue;
-        requests.current.set(key(thing), label);
-        const job = await sendLabel(thing, { publicUrl: publicUrl!, length, request: label.request });
-        label.job = job;
-        setJobs((before) => [...before, job]);
+      try {
+        for (const [index, thing] of things.entries()) {
+          if (isStopped.current) break;
+          setSent(index + 1);
+          const label = requests.current.get(key(thing)) ?? { request: crypto.randomUUID() };
+          if (label.job !== undefined) continue;
+          requests.current.set(key(thing), label);
+          const job = await sendLabel(thing, { publicUrl: publicUrl!, length, request: label.request });
+          label.job = job;
+          setJobs((before) => [...before, job]);
+        }
+        if (!isStopped.current) await load();
+      } catch (failure) {
+        if (!isStopped.current) throw failure;
       }
       if (isStopped.current) {
-        const batch = things.map((thing) => requests.current.get(key(thing))?.job);
-        const waiting = (await api.printing()).jobs.filter(({ id, state }) => state === 'waiting' && batch.includes(id));
-        if (waiting.length > 0) await answerJobs('cancel', waiting);
+        const attempted = things.flatMap((thing) => requests.current.get(key(thing))?.request ?? []);
+        for (const batch of batches(attempted)) setOverview(await api.answerJobs({ answer: 'stop', requests: batch }));
       }
       for (const thing of things) requests.current.delete(key(thing));
-      await load();
     });
 
   /** Sends no more, and cancels those that wait. */
@@ -321,7 +336,7 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
   }, [sent.length]);
   return (
     <>
-      <div class="print-parts" ref={top}>
+      <div class="print-parts" ref={top} inert={busy}>
         <div class="print-state">
           {overview ? <Computers overview={overview} waits="The label will wait for one." /> : <Problem text={loadError} />}
           <div role="status">
@@ -356,12 +371,19 @@ function describeComputer({ printing, problem, isOnline, isWaitingForTab }: Retu
 /** Stays in the corner of every page: the printer of this computer, and labels sent from here that need someone. */
 export function PrintCorner({ path, children }: { path: string; children?: ComponentChildren }) {
   const computer = useComputer();
-  const { overview } = usePrinting(() => readSent().length > 0);
-  const sent = readSent();
-  const jobs = (overview?.jobs ?? []).filter((job) => sent.includes(job.id));
+  const checked = useRef<number[]>([]);
+  const { overview } = usePrinting(() => {
+    checked.current = readSent();
+    return checked.current.length > 0;
+  });
+  const sent = new Set(readSent());
+  const jobs = (overview?.jobs ?? []).filter((job) => sent.has(job.id));
   useEffect(() => {
-    const open = jobs.filter(({ state }) => state !== 'printed' && state !== 'cancelled').map(({ id }) => id);
-    if (overview && open.length < sent.length) saveSent(open);
+    if (!overview) return;
+    const finished = new Set(checked.current);
+    for (const { id, state } of overview.jobs) if (state !== 'printed' && state !== 'cancelled') finished.delete(id);
+    for (const { id } of overview.moreWaiting ?? []) finished.delete(id);
+    if (finished.size > 0) saveSent(readSent().filter((id) => !finished.has(id)));
   }, [overview]);
 
   const stuck = jobs.find(isStuck);

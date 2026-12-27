@@ -43,6 +43,7 @@ export interface PrintComputer {
 export interface PrintOverview {
   computers: PrintComputer[];
   jobs: PrintJob[];
+  moreWaiting?: Pick<PrintJob, 'id' | 'attempt' | 'isOld'>[];
 }
 
 const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
@@ -61,11 +62,17 @@ export const sendLabelInput = z
   });
 export type SendLabelInput = z.input<typeof sendLabelInput>;
 
+export const MAX_ANSWER_JOBS = 500;
+const decision = z.object({ id: z.number().int(), attempt: z.number().int(), state: z.enum(JOB_STATES).optional() });
+
 /** What a person decides about jobs. An attempt that is no longer the last one is refused. */
-export const answerInput = z.object({
-  answer: z.enum(['print', 'cancel', 'printed']),
-  jobs: z.array(z.object({ id: z.number().int(), attempt: z.number().int() })).min(1).max(500),
-});
+export const answerInput = z.discriminatedUnion('answer', [
+  z.object({
+    answer: z.enum(['print', 'cancel', 'printed']),
+    jobs: z.array(decision).min(1).max(MAX_ANSWER_JOBS),
+  }),
+  z.object({ answer: z.literal('stop'), requests: z.array(z.uuid()).min(1).max(MAX_ANSWER_JOBS) }),
+]);
 export type AnswerInput = z.input<typeof answerInput>;
 
 const problem = z.string().max(300).nullable();

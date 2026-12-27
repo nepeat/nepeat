@@ -12,7 +12,7 @@ import { PICTURE_WIDTH } from '../src/shared/printing.js';
 import type { Overview, Thing } from '../src/shared/types.js';
 import { openChromium } from './browser-app.js';
 import { shown, startApp, tagOf } from './helpers.js';
-import { labelFor, readJobs, startPod } from './printing.js';
+import { labelFor, queue500More, readJobs, startPod } from './printing.js';
 import { typeLikeScanner } from './scanner.js';
 import { simulatePrinter, type SimulatedPrinter } from './usb-printer.js';
 
@@ -163,6 +163,46 @@ describe.concurrent('a label sent from a phone', () => {
     await send.click();
     await send.waitFor();
     expect(await queued()).toEqual([second.code, bin.code, second.code, bin.code]);
+  });
+
+  it('keeps sending and tracking both labels in this tab when saving the job numbers fails', async ({ onTestFinished }) => {
+    const { bin, running, openPhone, states } = await setUp(onTestFinished);
+    const second = await running.add({ type: 'bin', name: 'Crate' });
+    const { page } = await openPhone();
+    await page.addInitScript(() => {
+      const save = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'sent-labels') throw new DOMException('Storage is full', 'QuotaExceededError');
+        save.call(this, key, value);
+      };
+    });
+    await page.goto(`/labels?codes=${bin.code},${second.code}`);
+    const send = page.getByRole('button', { name: /^Send 2 labels/ });
+    await send.click();
+    await send.waitFor();
+    expect(await states()).toEqual(['waiting', 'waiting']);
+    await page.getByRole('link', { name: 'Places' }).click();
+    await running.db.run("UPDATE print_jobs SET state = 'failed', problem = 'Out of tape' WHERE thing_id = ?", bin.id);
+    await page.getByText(`${shown(bin)}: Failed. Out of tape`).waitFor();
+    await running.db.run("UPDATE print_jobs SET state = 'cancelled' WHERE thing_id = ?", bin.id);
+    await running.db.run("UPDATE print_jobs SET state = 'failed', problem = 'Out of tape' WHERE thing_id = ?", second.id);
+    await page.getByText(`${shown(second)}: Failed. Out of tape`).waitFor();
+  });
+
+  it('cancels all 501 waiting labels, including the one outside the recent jobs', async ({ onTestFinished }) => {
+    const { bin, running, openPhone } = await setUp(onTestFinished);
+    await running.send('POST', '/api/print/jobs', labelFor(bin.id, 42));
+    await queue500More(running, (await readJobs(running))[0]!.id);
+    await running.db.run('UPDATE print_jobs SET asked_at = asked_at - 3600000');
+    const { page } = await openPhone();
+    await page.getByRole('button', { name: /Sent: 501 never printed/ }).waitFor();
+    await page.getByRole('button', { name: 'Print all 501 old ones' }).click();
+    await page.getByRole('button', { name: 'Print it now' }).first().waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Cancel all 501 that wait' }).click();
+    await page.getByRole('button', { name: /^Cancel/ }).first().waitFor({ state: 'detached' });
+    expect(await running.db.all('SELECT DISTINCT state, attempt FROM print_jobs')).toEqual([
+      { state: 'cancelled', attempt: 2 },
+    ]);
   });
 
   it('prints on the computer that has the printer', async ({ onTestFinished }) => {
@@ -459,6 +499,29 @@ describe.concurrent('adding something', () => {
 describe.concurrent('the print dialog of a thing', () => {
   const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Print the label' });
   const isFocused = (part: Locator) => part.evaluate((node) => node === node.ownerDocument.activeElement);
+
+  it('keeps the submitted length selected while a send is in flight', async ({ onTestFinished }) => {
+    const { bin, openContext } = await setUp(onTestFinished);
+    const page = await (await openContext(PHONE)).newPage();
+    const release = Promise.withResolvers<void>();
+    await page.route('**/api/print/jobs', async (route) => {
+      await release.promise;
+      await route.continue();
+    });
+    await page.goto(`/${bin.code}`);
+    await page.getByRole('button', { name: 'Print', exact: true }).click();
+    const dialog = dialogOf(page);
+    await dialog.getByRole('button', { name: 'Send, to print later' }).click();
+    await dialog.getByRole('button', { name: 'Sending…' }).waitFor();
+    const shorter = dialog.getByText('75 mm, for small bins');
+    const box = (await shorter.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    release.resolve();
+    await dialog.getByText('Label of 100 mm: Waiting').waitFor();
+    expect(await dialog.getByRole('radio', { name: '100 mm' }).isChecked()).toBe(true);
+    await shorter.click();
+    expect(await dialog.getByRole('radio', { name: '75 mm, for small bins' }).isChecked()).toBe(true);
+  });
 
   it.for([PHONE, LAPTOP])('prints over the page and leaves it as it was, at $width px', async (viewport, { onTestFinished }) => {
     const { pod, bin, printed, openLaptop, openContext } = await setUp(onTestFinished);
@@ -781,6 +844,24 @@ describe.concurrent('the page for several labels', () => {
     const jobs = (await readJobs(running)).slice(0, levels.length);
     expect(jobs.filter(({ state }) => state === 'printed')).toHaveLength(printed.length);
     expect(jobs.filter(({ state }) => state === 'cancelled')).toHaveLength(levels.length - printed.length);
+  });
+
+  it('still stops the batch when the last send went through but its reply was lost', async ({ onTestFinished }) => {
+    const { levels, states, openPage } = await setUpBasement(onTestFinished);
+    const { page, button, send } = await openPage();
+    await page.route('**/api/print/jobs', async (route) => {
+      if (route.request().postDataJSON().thing !== levels[1]!.id) return route.continue();
+      await route.fetch();
+      await button('Stop').click();
+      await route.abort();
+    });
+    await send();
+    await button(/^Send 27 labels/).waitFor();
+    expect(await states()).toEqual(['cancelled', 'cancelled']);
+    await page.unroute('**/api/print/jobs');
+    await send();
+    await button('Sent: 27 waiting').waitFor();
+    expect(await states()).toEqual([...Array(27).fill('waiting'), 'cancelled', 'cancelled']);
   });
 
   it('sends no label twice when sending breaks off, and says what waits', async ({ onTestFinished }) => {
