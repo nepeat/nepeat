@@ -996,7 +996,7 @@ html:has(.dialog[open]) {
   margin-top: 0.75rem;
 }
 
-.print-parts .choice span {
+.print-parts .choice label > span {
   padding-inline: 0.7rem;
 }
 
@@ -1018,8 +1018,175 @@ html:has(.dialog[open]) {
   flex: none;
 }
 
+/* The labels of a place and of what is in it. The places come before the picture, unless there is room beside them. */
+
+.print-inside {
+  display: flex;
+  flex-direction: column;
+}
+
+.print-how {
+  display: contents;
+}
+
+.print-how > .label-preview {
+  order: 1;
+  align-self: start;
+}
+
+.print-how .notice > button {
+  margin-top: 0.25rem;
+}
+
+.nests {
+  min-width: 0;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.nests > .buttons {
+  margin: 0 0 0.25rem;
+}
+
+.nests ul ul {
+  margin-left: 0.7rem;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--line);
+}
+
+.nest {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nest label {
+  --one-line: flex;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nest .nest-levels {
+  flex: none;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  padding: 0 0.6rem 0 0.4rem;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.nest input {
+  flex: none;
+  width: 1.5rem;
+  min-height: 0;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.nest-levels input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.nest .elevation {
+  margin: 0;
+}
+
+.print-sent .job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+}
+
+.print-sent .job > :first-child {
+  flex: 1;
+  min-width: 10rem;
+}
+
+.print-sent .job .buttons {
+  margin-top: 0;
+}
+
+:is(.print-inside, .print-sent) ~ .sticky {
+  align-items: center;
+}
+
+:is(.print-inside, .print-sent) ~ .sticky > p {
+  flex: 1;
+  margin: 0;
+  font-weight: 600;
+}
+
+:is(.print-inside, .print-sent) ~ .sticky > :not(.primary, p) {
+  flex: none;
+}
+
+/* On a closed phone the name of a shelf needs the whole line, and what a length is for is only in the picture. */
+
+@media screen and (width < 35rem) {
+  .nest {
+    flex-wrap: wrap;
+  }
+
+  .nest > :first-child {
+    flex-basis: 100%;
+  }
+
+  .nest > .nest-levels {
+    margin-left: 1.65rem;
+  }
+
+  .print-inside ~ .sticky > p {
+    flex-basis: 100%;
+  }
+
+  .print-how .hint {
+    display: none;
+  }
+}
+
+@media screen and (min-width: 35rem) {
+  .print-inside ~ .sticky > .primary {
+    flex: none;
+  }
+}
+
+@media screen and (min-width: 56rem) {
+  .dialog-wide {
+    width: min(56rem, calc(100vw - 1.5rem));
+  }
+
+  .print-inside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .print-how {
+    position: sticky;
+    top: 0;
+    order: 1;
+    display: block;
+  }
+
+  .nests {
+    margin-top: 0.75rem;
+  }
+}
+
 @media screen and (max-height: 40rem) {
-  .print-parts > .label-preview {
+  :is(.print-parts, .print-how) > .label-preview {
     max-height: 10rem;
   }
 }

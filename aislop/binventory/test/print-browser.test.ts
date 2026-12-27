@@ -11,15 +11,17 @@ import { openDirectory } from '../src/server/directory.js';
 import { saveLabelFont } from '../src/server/label-font.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { PICTURE_WIDTH } from '../src/shared/printing.js';
-import type { Overview } from '../src/shared/types.js';
+import type { Overview, Thing } from '../src/shared/types.js';
 import { launchChromium } from './browser-app.js';
-import { shown, startApp } from './helpers.js';
+import { shown, startApp, tagOf } from './helpers.js';
 import { readJobs, startPod } from './printing.js';
 import { typeLikeScanner } from './scanner.js';
 import { simulatePrinter, type SimulatedPrinter } from './usb-printer.js';
 
 const PHONE = { width: 390, height: 844 };
 const LAPTOP = { width: 1440, height: 900 };
+const CLOSED = { width: 382, height: 580 };
+const OPEN_ON_ITS_SIDE = { width: 951, height: 585 };
 const NO_RIBBON = 0x08;
 const PAUSED = 0x10;
 
@@ -526,6 +528,191 @@ describe.concurrent('the print dialog of a thing', () => {
     await dialog.getByRole('button', { name: 'Print it again' }).click();
     await dialog.getByText('Label of 100 mm: Printed').waitFor();
     expect(printed).toHaveLength(1);
+  });
+});
+
+describe.concurrent('the labels of the places in a place', () => {
+  /** A basement with three shelves of 4 levels and three of 5, and one tote on the highest level of the first. */
+  async function setUpBasement(onTestFinished: Parameters<typeof setUp>[0]) {
+    const app = await setUp(onTestFinished);
+    const { running } = app;
+    const basement = await running.add({ type: 'location', name: 'Basement' });
+    const addShelves = async (name: string, tiers: number) =>
+      (await (await running.send('POST', '/api/shelves', { name, tiers, count: 3, parent: basement.id })).json()) as Thing[];
+    const parts = [...(await addShelves('Metal rack 1', 4)), ...(await addShelves('Metal rack 4', 5))];
+    const levels = parts.filter(({ tier }) => tier);
+    const tote = await running.add({ type: 'bin', name: 'Winter jackets', parent: levels[0]!.id });
+    return {
+      ...app,
+      basement,
+      shelves: parts.filter(({ tier }) => tier === 0),
+      levels,
+      tote,
+      codes: (things: Thing[]) => things.map(({ code }) => code),
+      /** The codes of the labels in the order in which they were sent. */
+      queued: async () => (await readJobs(running)).reverse().map(({ thing }) => thing.code),
+      openDialog: async (viewport = CLOSED, place = basement) => {
+        const page = await (await app.openContext(viewport)).newPage();
+        await page.goto(`/${place.code}`);
+        return { page, ...(await openDialog(page)) };
+      },
+    };
+  }
+  async function openDialog(page: Page) {
+    await page.getByRole('button', { name: 'Print inside', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Print labels' });
+    await dialog.getByRole('img', { name: /^Label for loc-/ }).waitFor();
+    const button = (name: string | RegExp) => dialog.getByRole('button', { name, exact: true });
+    return {
+      dialog,
+      button,
+      box: (thing: Thing) => dialog.locator('.nest', { hasText: tagOf(thing) }).getByRole('checkbox').first(),
+      total: () => dialog.locator('.sticky p').innerText(),
+      send: () => button(/^Send/).click(),
+    };
+  }
+  const isHalf = (box: Locator) => box.evaluate((input) => (input as unknown as { indeterminate: boolean }).indeterminate);
+
+  it.for([CLOSED, OPEN_ON_ITS_SIDE, LAPTOP])('are chosen one by one, at $width px', async (viewport, { onTestFinished }) => {
+    const { basement, shelves, levels, tote, openDialog } = await setUpBasement(onTestFinished);
+    const { page, dialog, button, box, total } = await openDialog(viewport);
+    expect(await total()).toBe('27 labels, about 2.7 m');
+    const names = (await dialog.locator('.nest > :first-child').allInnerTexts()).map((text) => text.replace('\n', ''));
+    expect(names.slice(0, 5)).toEqual([basement, shelves[0]!, levels[0]!, tote, levels[1]!].map(shown));
+    expect(names).toHaveLength(35);
+    for (const thing of [basement, tote, ...shelves]) expect(await box(thing).isChecked(), thing.name).toBe(false);
+    for (const level of levels) expect(await box(level).isChecked()).toBe(true);
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    if (viewport !== CLOSED) {
+      for (const line of await dialog.locator('.nest').all()) expect((await line.boundingBox())!.height).toBeLessThan(50);
+    }
+
+    const whole = dialog.getByRole('checkbox', { name: 'All levels of Metal rack 1' });
+    await box(shelves[0]!).check();
+    expect([await total(), await whole.isChecked(), await isHalf(whole)]).toEqual(['28 labels, about 2.8 m', true, false]);
+    await box(levels[1]!).uncheck();
+    expect([await total(), await isHalf(whole)]).toEqual(['27 labels, about 2.7 m', true]);
+    await whole.click();
+    expect([await box(levels[1]!).isChecked(), await isHalf(whole)]).toEqual([true, false]);
+    await whole.uncheck();
+    expect([await total(), await box(shelves[0]!).isChecked(), await isHalf(whole)]).toEqual(['24 labels, about 2.4 m', true, false]);
+
+    await button('All').click();
+    expect(await total()).toBe('35 labels, about 3.5 m');
+    await dialog.getByText('42 mm').click();
+    expect(await total()).toBe('35 labels, about 1.5 m');
+    await button('None').click();
+    expect([await total(), await button(/^Send/).isDisabled()]).toEqual(['0 labels', true]);
+    await box(tote).check();
+    expect(await total()).toBe('1 label, about 4 cm');
+    await dialog.getByRole('img', { name: `Label for ${tote.code}` }).waitFor();
+
+    await page.waitForTimeout(400);
+    await page.mouse.click(4, 4);
+    await dialog.waitFor({ state: 'detached' });
+    expect(await page.getByRole('dialog').count()).toBe(0);
+  });
+
+  it('are offered only where there is a place inside', async ({ onTestFinished }) => {
+    const { bin, basement, shelves, levels, tote, openDialog } = await setUpBasement(onTestFinished);
+    const { page, dialog, box, total } = await openDialog(CLOSED, shelves[3]!);
+    expect([await total(), await box(shelves[3]!).isChecked()]).toEqual(['5 labels, about 50 cm', false]);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    const inside = page.getByRole('button', { name: 'Print inside' });
+    for (const [place, count] of [[basement, 1], [levels[0]!, 1], [levels[1]!, 0], [tote, 0], [bin, 0]] as const) {
+      await page.goto(`/${place.code}`);
+      await page.getByRole('button', { name: 'Print', exact: true }).waitFor();
+      expect(await inside.count(), place.name).toBe(count);
+    }
+  });
+
+  it('come out in the order of the list, and a fault in the middle repeats none', { timeout: 120_000 }, async ({ onTestFinished }) => {
+    const { pod, levels, printed, codes, openLaptop, openDialog } = await setUpBasement(onTestFinished);
+    const laptop = await openLaptop();
+    const { dialog, button, send } = await openDialog();
+    await dialog.getByText('is ready to print.').waitFor();
+    await send();
+    await untilPrinted(printed, 5);
+    await setPrinter(laptop.page, { printsFor: 20_000 });
+    await settle(1_000);
+    await setPrinter(laptop.page, { fault: NO_RIBBON });
+    const failed = dialog.locator('.job', { hasText: 'Failed. There is no ribbon.' });
+    await failed.waitFor();
+    expect(await dialog.locator('.job').first().innerText()).toContain('Failed.');
+    await settle();
+    expect(printed).toHaveLength(5);
+    await dialog.getByText('cannot print now. There is no ribbon.').waitFor();
+
+    await setPrinter(laptop.page, { fault: 0, printsFor: 600 });
+    await dialog.getByText('26 of 27 labels printed').waitFor({ timeout: 60_000 });
+    await settle();
+    expect(printed).toHaveLength(26);
+    await failed.getByRole('button', { name: 'Print it again' }).click();
+    await dialog.getByText('27 of 27 labels printed').waitFor();
+    await button('Close').click();
+
+    const read = await Promise.all(printed.map(async (label) => (await readLabel(label)).codes[0]!.text));
+    const wanted = codes(levels).map((code) => `${pod.address}/${code}`.toUpperCase());
+    expect(read).toEqual([...wanted.slice(0, 5), ...wanted.slice(6), wanted[5]]);
+  });
+
+  it('can be stopped while they are sent and while they print', async ({ onTestFinished }) => {
+    const { running, levels, printed, codes, queued, states, openLaptop, openDialog } = await setUpBasement(onTestFinished);
+    const { page, dialog, button, send } = await openDialog();
+    await page.route('**/api/print/jobs', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await route.continue();
+    });
+    await send();
+    await button(/^Sending [5-9] of 27$/).waitFor();
+    await button('Stop').click();
+    await dialog.getByText(/^0 of \d+ labels printed$/).waitFor();
+    const stopped = await queued();
+    expect(stopped.length).toBeLessThan(10);
+    expect(stopped).toEqual(codes(levels).slice(0, stopped.length));
+    expect(new Set(await states())).toEqual(new Set(['cancelled']));
+    await page.unroute('**/api/print/jobs');
+    await button('Close').click();
+
+    await openLaptop();
+    await page.getByRole('button', { name: 'Print inside', exact: true }).click();
+    await send();
+    await untilPrinted(printed, 2);
+    await button(/^Cancel all \d+ that wait$/).click();
+    await dialog.getByRole('button', { name: /^Cancel/ }).first().waitFor({ state: 'detached' });
+    const count = printed.length;
+    await settle(3_000);
+    expect(printed.length).toBeLessThanOrEqual(count + 1);
+    const jobs = (await readJobs(running)).slice(0, levels.length);
+    expect(jobs.filter(({ state }) => state === 'printed')).toHaveLength(printed.length);
+    expect(jobs.filter(({ state }) => state === 'cancelled')).toHaveLength(levels.length - printed.length);
+  });
+
+  it('are not sent twice when sending breaks off, and the dialog tells of those that wait', async ({ onTestFinished }) => {
+    const { levels, codes, queued, states, openDialog } = await setUpBasement(onTestFinished);
+    const { page, dialog, button, total, send } = await openDialog();
+    let count = 0;
+    await page.route('**/api/print/jobs', async (route) => {
+      if (++count < 10) return route.continue();
+      await route.fetch();
+      await route.abort();
+    });
+    await send();
+    await dialog.getByText('No connection.').waitFor();
+    expect(await total()).toBe('18 labels, about 1.8 m');
+    await dialog.getByText('10 labels from here were sent before and not printed yet.').waitFor();
+    await page.unroute('**/api/print/jobs');
+    await send();
+    await dialog.getByText('0 of 27 labels printed').waitFor();
+    expect(await queued()).toEqual(codes(levels));
+
+    await button('Close').click();
+    await page.getByRole('button', { name: 'Print inside', exact: true }).click();
+    await dialog.getByText('27 labels from here were sent before and not printed yet.').waitFor();
+    await button('Cancel the 27 that wait').click();
+    await dialog.getByText('sent before and not printed yet.').waitFor({ state: 'detached' });
+    expect(new Set(await states())).toEqual(new Set(['cancelled']));
   });
 });
 

@@ -189,6 +189,8 @@ export interface ThingDetail {
   orders: ThingOrder[];
   /** This shelf, the shelves in this place, or the shelf that this stands on. An older server leaves it out. */
   racks?: RackView[];
+  /** Whether a location, a bin, a shelf or a level is in it, at any depth. */
+  hasPlaces?: boolean;
 }
 
 export interface CountResult {

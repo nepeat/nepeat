@@ -684,6 +684,14 @@ bins, assets and consumables separately whether the box was ticked.
 
 **Print** on the page of a thing opens the same choices in a dialog for this one label.
 
+**Print inside**, on the page of a place with other places in it, lists all of them at any
+depth with a checkbox for each label. At first only shelf levels and locations are ticked,
+because a shelf as a whole seldom needs a label and a bin mostly has one already. **All
+levels** on the line of a shelf ticks its levels and not the shelf. The number of labels and
+the length of tape stand by the button, and the labels are printed in the order of the list,
+so each shelf from the top down. The form for adding shelves has the same list under
+**Choose which labels**.
+
 **New item** on the pages for stowing and on the page of a location or bin opens that form
 over the page. After saving, the new thing is listed there, and the next one can be added.
 The camera and a scanner pause while the form is open, so that they do not stow or open
@@ -757,6 +765,10 @@ device, but a sleeping computer prints nothing.
 
 A label is printed a second time only when someone asks for it.
 
+Each label is a job of its own. The labels of a batch are sent and printed one after the other.
+**Stop** in the dialog sends no more of them and cancels those that wait, and **Cancel all**
+does that once they are sent. If sending breaks off, sending again adds only those that are missing.
+
 | Part | What it does |
 | --- | --- |
 | `src/shared/printing.ts` | The jobs and the messages on the WebSocket |
@@ -765,6 +777,8 @@ A label is printed a second time only when someone asks for it.
 | `src/server/print-routes.ts` | The WebSocket at `/api/print/socket` |
 | `src/client/printing/picture.ts` | Draws a label on the device that sends it |
 | `src/client/printing/label.tsx` | The choice of the length, the preview, and sending one label |
+| `src/client/printing/choice.tsx` | The list with a checkbox for each label |
+| `src/client/printing/inside.tsx` | The dialog for the labels of the places in a place |
 | `src/client/printing/new-label.ts` | The labels of things that were just added, until they are sent |
 | `src/client/printing/agent.ts` | Takes jobs and prints them, without knowing about USB |
 | `src/client/printing/link.ts` | What a connection to a printer must offer. `usb.ts` does it with WebUSB. |

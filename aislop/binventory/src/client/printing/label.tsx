@@ -6,7 +6,7 @@ import { useSaved } from '../hooks.js';
 import { Choice } from '../ui.js';
 import { drawLabel, labelOf, loadFonts, readPicture, type LabelContent } from './picture.js';
 
-const LENGTH_NAMES = { 100: '100 mm', 75: '75 mm, for small bins', 42: '42 mm, code only' } as const;
+const LENGTH_HINTS = { 100: '', 75: ', for small bins', 42: ', code only' } as const;
 const SENT = 'sent-labels';
 
 /** The jobs sent from this device that may still need someone. */
@@ -40,7 +40,13 @@ export const LabelDesign = ({ label, publicUrl, length, onLength }: DesignProps)
     <Choice
       label="Length"
       value={String(length)}
-      options={LABEL_LENGTHS.map((option) => [String(option), LENGTH_NAMES[option]])}
+      options={LABEL_LENGTHS.map((option) => [
+        String(option),
+        <span>
+          {option} mm
+          <span class="hint">{LENGTH_HINTS[option]}</span>
+        </span>,
+      ])}
       onChange={(next) => onLength(LABEL_LENGTHS.find((option) => String(option) === next)!)}
     />
     {label && publicUrl && <Preview label={label} publicUrl={publicUrl} length={length} />}
