@@ -31,7 +31,9 @@ it('takes the slot color from the parent without writing it to the slot or its c
   expect((await edit(slot, { binColor: 'black' })).status).toBe(409);
   expect((await edit(slot, { name: 'Small' })).status).toBe(200);
   expect(await app.db.first('SELECT bin_color FROM things WHERE id = ?', slot.id)).toEqual({ bin_color: null });
+  const { version } = await app.detail(slot.id);
   await edit(bin, { binColor: 'clear' });
+  expect((await edit(slot, { version, description: 'Spares' })).status).toBe(200);
   const overview = await app.get<Overview>('/api/overview');
   expect(overview.places.filter((thing) => thing.slot).map((thing) => thing.binColor)).toEqual(['clear', 'clear']);
   const { thing, racks } = await app.detail(item.id);

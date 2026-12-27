@@ -61,6 +61,17 @@ it('leaves a slot unticked and puts the bin on its label when requested', () => 
   expect(labelOf(slot)).toMatchObject({ code: slot.code, name: 'Parts\nSmall' });
 });
 
+it('draws the map of a slot on a shared label only when the label is for that slot', () => {
+  const bin = thing('bin-k7f3qx', 'Parts', { split: { axis: 'across', cuts: [3] } });
+  const slot = thing('bin-h2ge7r', 'Small', { type: 'bin', tier: null, slot: 'Left', path: [bin] });
+  const clips = thing('itm-r3gt9x', 'Clips', { type: 'consumable', path: [bin, slot] });
+  const tote = thing('bin-t8bnc3', 'Tote', { type: 'bin', tier: null });
+  expect(labelOf(clips, { bin: slot, consumable: clips }).slotMap).toMatchObject({ position: 'Left', bin: 'Parts' });
+  const beforeItMoved = labelOf(clips, { bin: tote, consumable: clips });
+  expect(beforeItMoved).toMatchObject({ code: tote.code, name: 'Tote', consumable: { code: clips.code } });
+  expect(beforeItMoved.slotMap).toBeUndefined();
+});
+
 it('puts the front at the bottom, even after renaming, and shows the marked thing in its slot', () => {
   const bin = thing('bin-k7f3qx', 'Parts', { split: { axis: 'deep', cuts: [2] } });
   const front = thing('bin-h2ge7r', 'Small', { slot: 'Front' });

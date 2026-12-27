@@ -79,7 +79,8 @@ describe('sending a label', () => {
     const item = await app.add({ type: 'consumable', name: 'Fuses', parent: inside.id, quantity: 0 });
     const asset = await app.add({ name: 'Tester', parent: inside.id });
     const place = await app.add({ type: 'location', name: 'Garage' });
-    await app.add({ type: 'consumable', name: 'Tape', parent: place.id });
+    const [, level] = await (await app.send('POST', '/api/shelves', { tiers: 1 })).json() as [Thing, Thing];
+    for (const { id } of [place, level]) await app.add({ type: 'consumable', name: 'Tape', parent: id });
     expect(await app.get('/api/print/pairs')).toMatchObject([{ bin: { id: inside.id }, consumable: { id: item.id } }]);
     const paired = { ...labelFor(inside.id), consumable: item.id };
     for (const wrong of [{ thing: bin.id }, { consumable: asset.id }]) {
