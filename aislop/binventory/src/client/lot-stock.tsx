@@ -1,6 +1,6 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { isPackageField, PACKAGE_FIELDS } from '../shared/label-values.js';
-import { dateLabel, lotKey, lotLabel, lotStatus, type Lot, type LotChange } from '../shared/lots.js';
+import { dateLabel, lotKey, lotLabel, lotStatus, wholeYear, type Lot, type LotChange } from '../shared/lots.js';
 import { tagged } from '../shared/names.js';
 import type { Thing } from '../shared/types.js';
 import { api, NoConnection } from './api.js';
@@ -114,7 +114,8 @@ function LotForm({ action, lots, thing, cancel, finish }: FormProps) {
   const [fresh, setFresh] = useState<Lot>(() => newLot(!!thing.food, 0));
   const options: [string, string][] = lots.map((lot, i) => [String(i), `${lot.quantity} left · ${lotLabel(lot)}`]);
   if (action === 'stow') options.unshift(['new', 'New lot']);
-  const added = { ...fresh, number: fresh.number.trim() };
+  // The notice below must not come and go as the field is left, because the button that is pressed would move away.
+  const added = { ...fresh, number: fresh.number.trim(), date: wholeYear(fresh.date) };
   const existing = choice === 'new' ? lots.find((lot) => lotKey(lot) === lotKey(added)) : lots[Number(choice)];
   const lot = existing ?? added;
   const status = lotStatus(action === 'stow' ? { ...lot, quantity: 1 } : lot);
@@ -127,7 +128,11 @@ function LotForm({ action, lots, thing, cancel, finish }: FormProps) {
   const changed = choice !== initial || typed !== start || Boolean(fresh.number || fresh.date);
   useContent({ isUnsaved: changed, isSending: busy });
 
+  const fields = useRef<HTMLDivElement>(null);
   const submit = () => run(async () => {
+    // A date that is typed halfway has no value, and would be left out without a word.
+    const mistake = fields.current!.querySelector<HTMLInputElement>('input:invalid');
+    if (mistake) return void mistake.reportValidity();
     try {
       await save((key) => api.changeLot(thing.id, { action, lot, amount }, key));
       finish();
@@ -146,7 +151,7 @@ function LotForm({ action, lots, thing, cancel, finish }: FormProps) {
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') event.stopPropagation();
       }}
     >
-      <div inert={busy || uncertain}>
+      <div ref={fields} inert={busy || uncertain}>
         {options.length > 1 ? (
           <div class="lot-options">
             <Choice label="Lot" options={options} value={choice} onChange={choose} />

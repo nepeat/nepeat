@@ -24,7 +24,8 @@ export { currency as currencyInput, id as idInput, name as nameInput, quantity a
 const line = short.transform((text) => text.replace(/\s+/g, ' '));
 const lot = z.strictObject({
   number: z.string().trim().max(100).regex(/^[^\0\r\n]*$/),
-  date: z.union([z.literal(''), z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), date]),
+  date: z.union([z.literal(''), z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), date])
+    .refine((date) => !date || date >= '1900', 'Give the year with four digits.'),
   kind: z.enum(['best_by', 'use_by', 'expires']),
   quantity,
 });

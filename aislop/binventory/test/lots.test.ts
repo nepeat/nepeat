@@ -88,7 +88,7 @@ it('requires a lot for every adjustment, protects the sum, and validates dates a
   for (const body of [{ type: 'asset' }, { type: 'asset', oneOffKind: 'Paper' }, { type: 'bin' }, { type: 'consumable', quantity: 5 }]) {
     expect((await app.send('POST', '/api/things', { ...body, lots: [early] })).status).toBe(409);
   }
-  for (const date of ['2027-02-29', '2028-00', '2028-13', '11/08/26', '2028-02-01T00:00Z']) {
+  for (const date of ['2027-02-29', '2028-00', '2028-13', '11/08/26', '2028-02-01T00:00Z', '0028-02-14', '0028-02']) {
     expect((await app.send('POST', '/api/things', { ...food, lots: [{ ...early, date }] })).status).toBe(400);
   }
   expect((await app.send('POST', '/api/things', { ...food, lots: [early, early] })).status).toBe(409);
