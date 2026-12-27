@@ -1,0 +1,85 @@
+import type { Page } from 'playwright-core';
+import { afterEach, beforeEach, expect, inject, it } from 'vitest';
+import { openChromium, serveBrowserApp } from './browser-app.js';
+import { shown } from './helpers.js';
+import { typeLikeScanner } from './scanner.js';
+
+const site = inject('site');
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+
+beforeEach(async () => {
+  app = await serveBrowserApp(site);
+  page = await (await openChromium()).newPage({ baseURL: app.address, viewport: { width: 382, height: 580 }, hasTouch: true });
+});
+afterEach(async () => {
+  await page?.context().close();
+  await app?.close();
+});
+
+const entry = () => page.locator('main .entry input');
+async function type(text: string) {
+  await entry().fill(text);
+  await entry().press('Enter');
+}
+
+it('acknowledges the current place by address or scanner without submitting a move', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Field kit' });
+  const item = await app.running.add({ name: 'Radio', parent: bin.id });
+  const before = await app.running.detail(item.id);
+  const moves: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/move')) moves.push(request.url());
+  });
+  await page.goto(`/move?from=${item.code}`);
+  const reset = page.getByRole('button', { name: 'Move something else' });
+  await reset.waitFor();
+  for (const scan of [false, true]) {
+    if (scan) await typeLikeScanner(page, `${bin.code}\n`);
+    else await type(`${app.address}/${bin.code}`);
+    const notice = page.locator('.notice-good');
+    await notice.waitFor();
+    expect(await notice.locator('p').textContent()).toBe(`${shown(item)} is already in ${shown(bin)}. No move needed.`);
+    expect(await entry().inputValue()).toBe('');
+    expect(await page.locator('.matches .row, .notice-bad, .notice-warn').count()).toBe(0);
+    if (!scan) {
+      await page.getByRole('button', { name: 'Choose another place' }).click();
+      await notice.waitFor({ state: 'hidden' });
+      expect(await entry().evaluate((input) => input === input.ownerDocument.activeElement)).toBe(true);
+    }
+  }
+  await reset.click();
+  await page.getByLabel('Code or name to move').waitFor();
+  expect(moves).toEqual([]);
+  const after = await app.running.detail(item.id);
+  expect(after.version).toBe(before.version);
+  expect(after.history).toEqual(before.history);
+});
+
+it('distinguishes a destination that cannot be used from one that does not exist', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Field kit' });
+  const inner = await app.running.add({ type: 'bin', name: 'Pouch', parent: bin.id });
+  await page.goto(`/move?from=${bin.code}`);
+  await page.getByRole('button', { name: 'Move something else' }).waitFor();
+  for (const [place, reason] of [[bin, 'cannot be moved into itself'], [inner, 'is inside']] as const) {
+    await type(place.code);
+    await page.locator('.row-problem').filter({ hasText: reason }).waitFor();
+    expect(await page.locator('.matches .asked').innerText()).toBe('1 match.');
+  }
+  await type('missing destination');
+  await page.getByText('Nothing matches “missing destination”.').waitFor();
+});
+
+it('acknowledges a repeat stow and explains a repeated tick', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Field kit' });
+  const item = await app.running.add({ name: 'Radio', parent: bin.id });
+  await page.goto(`/stow/${bin.code}`);
+  await type(item.code);
+  await page.locator('.notice-good').filter({ hasText: 'No move needed' }).waitFor();
+  expect(await entry().inputValue()).toBe('');
+  await page.goto(`/count/${bin.code}`);
+  await page.locator('.ticks input').check();
+  await type(item.code);
+  await page.getByText('Already ticked.').waitFor();
+  expect(await page.locator('.matches .asked').innerText()).toBe('1 match.');
+});
