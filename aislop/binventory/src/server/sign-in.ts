@@ -22,7 +22,7 @@ const attemptSchema = z.object({
   state: z.string(),
   nonce: z.string(),
   verifier: z.string(),
-  returnTo: z.string(),
+  returnTo: z.string().transform(localPath),
   addToSession: z.string().nullable(),
   inviteId: z.number().optional(),
   expiresAt: z.number(),
@@ -44,7 +44,8 @@ function localPath(path: string | undefined): string {
   const origin = 'https://binventory.invalid';
   if (!path?.startsWith('/') || !URL.canParse(path, origin)) return '/';
   const url = new URL(path, origin);
-  return url.origin === origin ? url.pathname + url.search : '/';
+  const local = url.pathname + url.search;
+  return url.origin === origin && !local.startsWith('//') ? local : '/';
 }
 
 const signInPath = (returnTo: string) => `/auth/sign-in?${new URLSearchParams({ to: returnTo })}`;
