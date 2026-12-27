@@ -411,7 +411,10 @@ refuses the stale mark. A gathered piece cannot be gathered on another open list
 applies it to all of them together. **Move** keeps nested things together. **Mark
 in use** takes the gathered quantity of a consumable, except when it would need a
 lot to be chosen. Moving stock or putting it on **To sell** requires the whole
-stock. **Leave inventory unchanged** finishes the errand without a stock change.
+stock. **Lend to a friend** lends the gathered batch to one person. Each outer
+item gets its own return, and a bin takes everything inside. For a tracked
+consumable the preview names the first lot that can supply the gathered amount.
+**Leave inventory unchanged** finishes the errand without a stock change.
 Unticked entries and unfilled quantities stay open. **Undo finish** restores the
 marks and inventory together unless later changes would be overwritten.
 
