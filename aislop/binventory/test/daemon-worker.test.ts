@@ -8,7 +8,7 @@ import { expect, it, vi } from 'vitest';
 import { connect, type DaemonApi } from '../src/daemon/api.js';
 import type { PrinterLink } from '../src/daemon/link.js';
 import { commands, readZebraStatus } from '../src/daemon/protocol.js';
-import { printPairing, worker } from '../src/daemon/worker.js';
+import { printPairing, showPairing, worker } from '../src/daemon/worker.js';
 import type { PrinterTarget } from '../src/shared/printers.js';
 import type { PrintOverview } from '../src/shared/printing.js';
 import { zebraBytes } from '../src/shared/zpl.js';
@@ -115,6 +115,25 @@ it('prints the pairing code and the notice where the service may not read its ow
   await printPairing('https://inventory.example.com', code, [target], open);
   await printPairing('https://inventory.example.com', { error: 'No connection' }, [target], open);
   expect(printed).toHaveLength(2);
+});
+
+it('waits for a printer that is ready later than the station, and prints the code once', async () => {
+  const target = { kind: 'signmaker', connection: 'usb', dpi: 203 } as PrinterTarget;
+  const notice = { code: 'ABCDEFGHJKMN', fingerprint: 'x'.repeat(43), expiresAt: 1_800_000_000_000 };
+  const printed: string[] = [];
+  let tries = 0;
+  const open = async () => {
+    if (++tries < 3) throw new Error('No matching two-way USB printer found');
+    return signMaker(printed);
+  };
+  const show = (isPaired: boolean) => showPairing('https://inventory.example.com', notice, [target], open, () => isPaired, async () => {});
+  expect(await show(false)).toBe(true);
+  expect([tries, printed.length]).toEqual([3, 1]);
+  expect(await show(true)).toBe(true);
+  expect([tries, printed.length]).toEqual([3, 1]);
+  tries = -100;
+  expect(await show(false)).toBe(false);
+  expect([tries, printed.length]).toEqual([-40, 1]);
 });
 
 it.for([203, 300] as const)('checks the Zebra at %i dpi, reports battery, and retries a result but never the print', async (dpi, { onTestFinished }) => {

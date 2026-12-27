@@ -1,7 +1,7 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import { connect, NeedsSomeone } from './api.js';
 import { isAllowedAddress, openPrinter, pairingPrinters } from './link.js';
-import { type Manager, printPairing, worker } from './worker.js';
+import { type Manager, showPairing, worker } from './worker.js';
 import { ZebraManager } from './zebra-manager.js';
 
 const appUrl = process.env.BINV_APP_URL;
@@ -20,9 +20,9 @@ for (;;) {
   try {
     if (!poll) {
       const api = await connect(appUrl, process.env.BINV_KEY_FILE, async (notice) => {
-        await printPairing(appUrl, notice, pairingPrinters(), openPrinter).catch(() => {
-          console.error('The pairing label could not be confirmed. Check the printer.');
-        });
+        void showPairing(appUrl, notice, pairingPrinters(), openPrinter, () => !!poll)
+          .then((shown) => shown || console.error('No USB printer was ready for the pairing label. Look for the code in this log.'))
+          .catch(() => console.error('The pairing label could not be confirmed. Check the printer.'));
       });
       poll = worker(api, openPrinter, manager);
     }

@@ -1,4 +1,5 @@
 import { networkInterfaces } from 'node:os';
+import { setTimeout as pause } from 'node:timers/promises';
 import { type PrinterTarget } from '../shared/printers.js';
 import type { Result } from '../shared/print-tape.js';
 import type { DaemonApi, PairingNotice } from './api.js';
@@ -32,7 +33,8 @@ function localAddress() {
   }
 }
 
-export async function printPairing(appUrl: string, notice: PairingNotice, local: PrinterTarget[], open: Open) {
+/** Prints on the first printer that is ready. False when none is. */
+export async function printPairing(appUrl: string, notice: PairingNotice, local: PrinterTarget[], open: Open): Promise<boolean> {
   const label = 'code' in notice
     ? { ...notice, url: new URL(`/printer#pair=${notice.code}`, appUrl).href }
     : { ...notice, address: localAddress() };
@@ -45,11 +47,27 @@ export async function printPairing(appUrl: string, notice: PairingNotice, local:
       if (!state || state.problem) continue;
       const data = pairingLabel(label, printer.kind, printer.dpi);
       await print(printer, link, data, Date.now() + 15_000);
-      return;
+      return true;
     } finally {
       await link.close().catch(() => undefined);
     }
   }
+  return false;
+}
+
+/**
+ * A printer that is turned on together with the station is ready later than the station, so this tries for a while.
+ * False when none was ready in time.
+ */
+export async function showPairing(
+  appUrl: string, notice: PairingNotice, local: PrinterTarget[], open: Open, isPaired: () => boolean, wait = () => pause(5000),
+): Promise<boolean> {
+  const most = 'code' in notice ? 60 : 12;
+  for (let tries = 0; tries < most && local.length > 0 && !isPaired(); tries++) {
+    if (await printPairing(appUrl, notice, local, open)) return true;
+    await wait();
+  }
+  return isPaired() || local.length === 0;
 }
 
 async function runJob(printer: PrinterTarget, link: PrinterLink, job: Claim, asked: number): Promise<Result> {
