@@ -45,7 +45,7 @@ async function setup() {
   };
 }
 
-export async function localZebra(port: number): Promise<PrinterLink> {
+async function localZebra(port: number): Promise<PrinterLink> {
   const socket = tcp(port, '127.0.0.1');
   await once(socket, 'connect');
   return {

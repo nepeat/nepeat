@@ -48,13 +48,23 @@
   margin-bottom: 0.25rem;
 }
 
-@media screen and (height <= 26rem), screen and (height <= 40rem) and (width >= 31rem) {
+@media screen and (height <= 40rem) {
   .print-state .printer-picker {
     margin-top: 0.25rem;
   }
 
   .print-state .printer-picker label {
     flex-basis: 0;
+  }
+
+  @media (height > 26rem) and (width < 31rem) {
+    .print-state .printer-picker:has(> small[role="status"]) label {
+      flex-basis: 100%;
+    }
+
+    .print-state .printer-picker:has(> small[role="status"]) label > span {
+      display: inline;
+    }
   }
 
   .print-state .printer-picker .link {

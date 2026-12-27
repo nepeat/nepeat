@@ -23,7 +23,26 @@ interface Setup {
   onAdded: (printer: PrinterTarget) => void;
 }
 
-export function AddPrinter({ overview, address, printer, onAdded }: Setup) {
+export function AddPrinter(props: Setup) {
+  const { overview, address } = props;
+  const network = overview.printers.filter((p) => p.connection === 'network' && p.serialNumber && p.address !== address);
+  const [update, setUpdate] = useState<number>();
+  if (!address || !network.length) return <PrinterForm {...props} />;
+  const existing = network.find((p) => p.id === update);
+  return (
+    <>
+      <Field label="Is this a new printer?">
+        <select value={update ?? 0} onChange={(e) => setUpdate(+e.currentTarget.value)}>
+          <option value="0">Add a new Zebra</option>
+          {network.map((p) => <option key={p.id} value={p.id}>Update IP for {p.name}</option>)}
+        </select>
+      </Field>
+      <PrinterForm {...props} printer={existing} key={update} />
+    </>
+  );
+}
+
+function PrinterForm({ overview, address, printer, onAdded }: Setup) {
   const daemons = overview.daemons.filter((d) => !d.revoked);
   const [daemon, setDaemon] = useState(printer?.daemonId ?? daemons[0]?.id);
   const [kind, setKind] = useState(printer?.kind ?? 'zebra');

@@ -92,8 +92,9 @@ export function worker(api: DaemonApi, open: Open) {
     }
   };
   return async (manage?: (api: DaemonApi, printers: PrinterTarget[], open: Open) => Promise<void>) => {
-    await save();
     const printers = await api<Target[]>('poll', {});
+    if (unsaved && !printers.some((p) => p.id === unsaved?.id)) unsaved = undefined;
+    await save();
     if (manage) await manage(api, printers, open);
     let printed = false;
     for (const printer of printers) {

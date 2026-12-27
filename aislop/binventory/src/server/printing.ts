@@ -139,19 +139,23 @@ export function answerJobs(actor: Actor, input: z.output<typeof answerInput>): P
       return remember(db, userId, printer.id);
     }
     const { from, to } = ANSWERS[answer];
+    let lastPrinter: number | undefined;
     for (const { id, attempt, state } of jobs) {
-      await db.run(
+      const changed = await db.first<{ printer_id: number }>(
         `UPDATE print_jobs
          SET attempt = attempt + CASE WHEN ?1 = 'waiting' THEN 1 ELSE 0 END,
              state = ?1, problem = NULL, asked_at = ?2, changed_at = ?2
-         WHERE id = ?3 AND attempt = ?4 AND state IN (${from}) AND state = COALESCE(?5, state)`,
+         WHERE id = ?3 AND attempt = ?4 AND state IN (${from}) AND state = COALESCE(?5, state)
+         RETURNING printer_id`,
         to,
         now,
         id,
         attempt,
         state ?? (answer === 'cancel' ? 'waiting' : null),
       );
+      if (changed && answer === 'print') lastPrinter = changed.printer_id;
     }
+    if (lastPrinter) await remember(db, userId, lastPrinter);
   });
 }
 
