@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import { defaultName, fullName } from '../../shared/names.js';
 import type { Thing } from '../../shared/types.js';
+import { forAccount } from '../account-storage.js';
 import { api } from '../api.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
@@ -9,6 +10,8 @@ import { AddedLabels } from '../printing/jobs.js';
 import { navigate } from '../router.js';
 import { Choice, Field, isPlace, Name, Names, Notice, PendingPage, Problem, SlotLinks, ThingList, useTitle, Whereabouts } from '../ui.js';
 import { AddDialog } from './edit.js';
+
+const lastStow = forAccount('last-stow');
 
 export function StowStartPage() {
   useTitle('Stow');
@@ -32,6 +35,7 @@ export function StowStartPage() {
       <ThingPicker
         camera
         places
+        lastStow={sessionStorage.getItem(lastStow)}
         paused={isAdding}
         label="Code or name of the bin"
         check={holderProblem}
@@ -65,6 +69,7 @@ export function StowPage({ code }: { code: string }) {
   useTitle(place ? `Stow into ${fullName(place)}` : 'Stow');
 
   const finish = (...things: Thing[]) => {
+    if (place && things.some((thing) => thing.parent === place.id)) sessionStorage.setItem(lastStow, place.id);
     const ids = things.map((thing) => thing.id);
     setStowed((list) => [...things, ...list.filter((other) => !ids.includes(other.id))]);
     setUnknown(undefined);
