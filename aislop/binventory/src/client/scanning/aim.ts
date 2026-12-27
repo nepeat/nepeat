@@ -1,3 +1,4 @@
+import { completeCode } from '../../shared/codes.js';
 import type { Point, Sighting } from './types.js';
 
 const HOLD = 300;
@@ -60,7 +61,10 @@ export function createChooser() {
 
   return (sightings: Sighting[], width: number, height: number, now: number): Choice => {
     for (const [code, at] of taken) if (now - at > OUT_OF_VIEW_AFTER) taken.delete(code);
-    for (const { code } of sightings) if (taken.has(code)) taken.set(code, now);
+    for (const { code } of sightings) {
+      const key = completeCode(code) ?? code;
+      if (taken.has(key)) taken.set(key, now);
+    }
 
     const picked = nearestCentre(sightings, width, height);
     if (!picked) return { picked, isNew: false };
@@ -72,8 +76,9 @@ export function createChooser() {
 
     const isCertain = SELF_CHECKING.includes(format) || candidate.frames >= 2;
     const isAimedAt = isInside([width / 2, height / 2], outline) || now - candidate.since >= HOLD;
-    if (taken.has(code) || !isCertain || !isAimedAt) return { picked, isNew: false };
-    taken.set(code, now);
+    const key = completeCode(code) ?? code;
+    if (taken.has(key) || !isCertain || !isAimedAt) return { picked, isNew: false };
+    taken.set(key, now);
     return { picked, isNew: true };
   };
 }

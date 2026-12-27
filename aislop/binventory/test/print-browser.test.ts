@@ -15,7 +15,7 @@ import type { Overview, Thing } from '../src/shared/types.js';
 import { openChromium } from './browser-app.js';
 import { shown, startApp, tagOf } from './helpers.js';
 import { labelFor, queue500More, readJobs, startPod } from './printing.js';
-import { flatLabel, onBin } from './label-camera.js';
+import { flatLabel, onBin, onPole } from './label-camera.js';
 import { typeLikeScanner } from './scanner.js';
 import { simulatePrinter, type SimulatedPrinter } from './usb-printer.js';
 
@@ -122,6 +122,45 @@ async function readLabel(label: Buffer) {
 }
 
 describe.concurrent('a label sent from a phone', () => {
+  it.for([75, 100] as const)('reads the Pole QR and barcode at %i mm on a 25 mm tube', async (length, { onTestFinished }) => {
+    const { running, openContext, openLaptop, printed } = await setUp(onTestFinished);
+    const id = 'q6r4pj'.padEnd(26, 'c');
+    await running.db.run(
+      `INSERT INTO things (id, type, name, portable, last_seen_at, created_at)
+       VALUES (?, 'location', 'Studio rack', 0, 1, 1)`, id,
+    );
+    const page = await (await openContext(CLOSED)).newPage();
+    const url = 'https://gear.example.org';
+    await page.route('**/api/session', (route) => route.fulfill({ json: { publicUrl: url, name: 'Demo' } }));
+    await page.goto('/labels?codes=loc-q6r4pj');
+    const kind = page.getByRole('combobox', { name: 'Label kind' });
+    expect(await kind.inputValue()).toBe('');
+    await page.getByRole('radio', { name: new RegExp(`^${length} mm`) }).check();
+    await kind.selectOption('pole');
+    await page.getByRole('img', { name: 'Pole label for loc-q6r4pj' }).waitFor();
+    await page.getByRole('button', { name: /^Send 1 label/ }).click();
+    await page.locator('.job').getByText(`Pole · ${length} mm: Waiting`).waitFor();
+    const [job] = await readJobs(running);
+    expect(job).toMatchObject({ pole: true, thing: { id }, length });
+    await running.db.run("UPDATE print_jobs SET state = 'failed', problem = 'Tape' WHERE id = ?", job!.id);
+    await page.reload();
+    await page.getByRole('button', { name: 'Print it again' }).click();
+    await openLaptop();
+    await untilPrinted(printed, 1);
+    const flat = flatLabel(printed[0]!);
+    const code = 'LOC-Q6R4PJ';
+    const address = `${url.toUpperCase()}/${code}`;
+    const symbols = await readBarcodes(flat as Parameters<typeof readBarcodes>[0], { formats: ['QRCode', 'Code128'] });
+    expect(symbols.filter(({ text, ecLevel }) => text === address && ecLevel === 'M')).toHaveLength(3);
+    expect(symbols.some((s) => s.format === 'Code128' && s.text === code)).toBe(true);
+    for (const angle of [-1.16, 0, 1.16]) {
+      const qr = await readCodes(onPole(flat, angle, 1280, 150, 0.55, 0.18, 78));
+      expect(qr.map(({ raw }) => raw)).toContain(address);
+      const barcode = await readCodes(onPole(flat, angle, 1280, 150, 0.55, 0.18));
+      expect(barcode.map(({ raw }) => raw)).toContain(code);
+    }
+  });
+
   it.for([75, 100] as const)('reads both halves of a %i mm label, also after trimming, bending and glare', async (length, { onTestFinished }) => {
     const { running, openContext, printed, openLaptop } = await setUp(onTestFinished);
     const bin = '7x4j8v'.padEnd(26, 'd');
@@ -138,7 +177,7 @@ describe.concurrent('a label sent from a phone', () => {
     await page.getByRole('button', { name: 'Print', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('radio', { name: new RegExp(`^${length} mm`) }).check();
-    await dialog.getByRole('checkbox', { name: /Share label with Cold weather/ }).check();
+    await dialog.getByRole('combobox', { name: 'Label kind' }).selectOption(bin);
     await dialog.getByRole('img', { name: 'Label for bin-7x4j8v and itm-a5r8pz' }).waitFor();
     await dialog.getByRole('button', { name: 'Send, to print later' }).click();
     await dialog.getByText(`Label of ${length} mm: Waiting`).waitFor();
@@ -175,7 +214,7 @@ describe.concurrent('a label sent from a phone', () => {
     const second = await running.add({ type: 'consumable', name: 'Bolts', parent: bin.id });
     const { page, send, job } = await openPhone();
     await page.goto(`/labels?codes=${bin.code},${first.code}`);
-    const share = page.getByRole('combobox', { name: 'Share label with' });
+    const share = page.getByRole('combobox', { name: 'Label kind' }).first();
     await share.selectOption(first.id);
     await page.getByRole('img', { name: `Label for ${bin.code} and ${first.code}` }).waitFor();
     expect(await page.locator('.labels canvas').count()).toBe(1);

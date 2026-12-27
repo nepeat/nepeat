@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
-import { DOTS_PER_MM, LABEL_LENGTHS, PICTURE_WIDTH, type LabelLength, type LabelPair } from '../../shared/printing.js';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { DOTS_PER_MM, LABEL_LENGTHS, PICTURE_WIDTH, type LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useSaved } from '../hooks.js';
-import { Choice } from '../ui.js';
-import { drawLabel, labelOf, loadFonts, readPicture, type LabelContent } from './picture.js';
+import { Choice, Problem } from '../ui.js';
+import { drawLabel, labelOf, loadFonts, readPicture, type LabelContent, type LabelDesign as Design } from './picture.js';
 
 const LENGTH_HINTS = { 100: '', 75: ', for small bins', 42: ', code only' } as const;
 const SENT = 'sent-labels';
@@ -44,6 +44,7 @@ interface DesignProps {
   length: LabelLength;
   onLength: (length: LabelLength) => void;
   children?: ComponentChildren;
+  pole?: boolean;
 }
 
 export const LengthChoice = ({ length, onLength }: Pick<DesignProps, 'length' | 'onLength'>) => (
@@ -62,11 +63,11 @@ export const LengthChoice = ({ length, onLength }: Pick<DesignProps, 'length' | 
 );
 
 /** The length of the label, and how it will look. */
-export const LabelDesign = ({ label, publicUrl, length, onLength, children }: DesignProps) => (
+export const LabelDesign = ({ label, publicUrl, length, onLength, children, pole }: DesignProps) => (
   <>
     <LengthChoice length={length} onLength={onLength} />
     {children}
-    {label && publicUrl && <LabelPicture label={label} publicUrl={publicUrl} length={length} />}
+    {label && publicUrl && <LabelPicture label={label} publicUrl={publicUrl} length={length} pole={pole} />}
   </>
 );
 
@@ -76,35 +77,50 @@ interface PictureProps {
   length: LabelLength;
   /** Many at once are kept smaller, because each dot takes memory. */
   scale?: number;
+  pole?: boolean;
+}
+
+async function prepareLabel(length: number, poleCode?: string) {
+  await loadFonts(length);
+  if (poleCode) return (await import('./bars.js')).barsOf(poleCode);
+  return undefined;
 }
 
 /** The label as the printer gets it. */
-export function LabelPicture({ label, publicUrl, length, scale = 1 }: PictureProps) {
+export function LabelPicture({ label, publicUrl, length, scale = 1, pole = false }: PictureProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [error, setError] = useState<string>();
   const { code, name, assetTag, consumable } = label;
   useEffect(() => {
     let isCurrent = true;
-    void loadFonts(length).then(() => {
+    setError(undefined);
+    void prepareLabel(length, pole ? code : undefined).then((bars) => {
       if (!isCurrent) return;
       const shown = canvas.current!;
-      if (scale === 1) return drawLabel(shown, label, publicUrl, length);
+      if (scale === 1) return drawLabel(shown, label, publicUrl, length, bars);
       const whole = document.createElement('canvas');
-      drawLabel(whole, label, publicUrl, length);
+      drawLabel(whole, label, publicUrl, length, bars);
       shown.getContext('2d')!.drawImage(whole, 0, 0, shown.width, shown.height);
+    }).catch(() => {
+      if (isCurrent) setError('Could not draw the label. Reload and try again.');
     });
     return () => {
       isCurrent = false;
     };
-  }, [code, name, assetTag, consumable?.code, consumable?.name, publicUrl, length]);
+  }, [code, name, assetTag, consumable?.code, consumable?.name, publicUrl, length, pole]);
   return (
-    <canvas
-      ref={canvas}
-      class="label-preview"
-      width={length * DOTS_PER_MM * scale}
-      height={PICTURE_WIDTH * scale}
-      role="img"
-      aria-label={`Label for ${code}${consumable ? ` and ${consumable.code}` : ''}`}
-    />
+    <>
+      <canvas
+        key={pole ? 'pole' : 'qr'}
+        ref={canvas}
+        class="label-preview"
+        width={length * DOTS_PER_MM * scale}
+        height={PICTURE_WIDTH * scale}
+        role="img"
+        aria-label={`${pole ? 'Pole label' : 'Label'} for ${code}${consumable ? ` and ${consumable.code}` : ''}`}
+      />
+      <Problem text={error} />
+    </>
   );
 }
 
@@ -113,16 +129,18 @@ interface SendOptions {
   length: LabelLength;
   /** Sending the same request again after a lost answer does not make a second job. */
   request: string;
-  pair?: LabelPair;
+  design?: Design;
 }
 
 /** Draws the label and hands it to the computer with the printer. Returns the number of the job. */
-export async function sendLabel(thing: Thing, { publicUrl, length, request, pair }: SendOptions): Promise<number> {
+export async function sendLabel(thing: Thing, { publicUrl, length, request, design }: SendOptions): Promise<number> {
   const canvas = document.createElement('canvas');
-  await loadFonts(length);
-  drawLabel(canvas, labelOf(thing, pair), publicUrl, length);
+  const pole = design === 'pole';
+  const pair = pole ? undefined : design;
+  const bars = await prepareLabel(length, pole ? thing.code : undefined);
+  drawLabel(canvas, labelOf(thing, design), publicUrl, length, bars);
   const { id } = await api.sendLabel({
-    request, thing: pair?.bin.id ?? thing.id, consumable: pair?.consumable.id, length, picture: readPicture(canvas),
+    request, thing: pair?.bin.id ?? thing.id, consumable: pair?.consumable.id, pole, length, picture: readPicture(canvas),
   });
   saveSent([...readSent(), id]);
   return id;

@@ -214,12 +214,12 @@ export function ThingPicker({
       clear();
       await onPick(allowed, 'list');
     });
-  const lookUp = (code: string, scanned: boolean) =>
+  const lookUp = (code: string, scanned: boolean, raw = code) =>
     run(async () => {
       setAlreadyThere(undefined);
       const things = await api.search(code, scanned);
       if (!field.current || isPaused.current) return;
-      const thing = settle(code, things, { scanned, prefer, host: location.host });
+      const thing = settle(raw, things, { scanned, prefer, host: location.host });
       const current = cleanCode(field.current.value);
       const problem = thing && problemOf(thing);
       const levels = thing && problem?.tiers ? await levelsOf(thing) : undefined;
@@ -244,7 +244,7 @@ export function ThingPicker({
       setAnswer(levels ? { text: code, things: levels, scanned: true, shelf: thing! } : { text: code, things, scanned });
       refocus();
     });
-  const scan = (code: string) => lookUp(completeCode(code, location.host) ?? code, true);
+  const scan = (code: string) => lookUp(completeCode(code, location.host) ?? code, true, code);
 
   useEffect(() => {
     if (answer || alreadyThere) root.current?.querySelector('.matches')?.scrollIntoView({ block: 'nearest' });

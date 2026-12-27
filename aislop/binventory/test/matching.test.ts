@@ -168,6 +168,18 @@ describe('an old short code', () => {
 });
 
 describe('what goes straight through', () => {
+  it('asks when a scanned pole barcode is also a maker number, but a full QR address still opens the place', async () => {
+    const place = await app.add({ name: 'Studio', type: 'location' });
+    const code = place.code.toUpperCase();
+    const drill = await app.add({ name: 'Drill', serialNumber: code });
+    const matches = await app.scan(code);
+    expect(matches.map(({ id }) => id).sort()).toEqual([place.id, drill.id].sort());
+    expect(settle(code, matches, { scanned: true, prefer: (thing) => thing.id === place.id })).toBeNull();
+    const url = `https://gear.example.org/${code}`;
+    expect(settle(url, await app.search(url), { scanned: true })?.id).toBe(place.id);
+    expect((await app.scan(url)).map(({ id }) => id)).toEqual([place.id]);
+  });
+
   const decide = async (text: string, options = {}) => settle(text, await app.search(text), options)?.oldCode ?? null;
 
   it('takes a complete code, serial number, asset tag or barcode', async () => {

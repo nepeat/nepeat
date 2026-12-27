@@ -11,7 +11,7 @@ import { messageOf, useAction, useLoad } from '../hooks.js';
 import { Name, Names, Notice, Problem, Section } from '../ui.js';
 import { useComputer } from './computer.js';
 import { LabelDesign, readSent, saveSent, sendLabel } from './label.js';
-import { usePairs } from './pairs.js';
+import { useDesigns } from './pairs.js';
 import { labelOf } from './picture.js';
 import { forgetNewLabel, sendNewLabel, useNewLabels, type NewLabel } from './new-label.js';
 
@@ -119,7 +119,7 @@ function Job({ job, busy, answer, isAlone = false }: JobProps) {
         </p>
       )}
       <p class={`job-state ${TONES[state] ?? ''}`}>
-        {isAlone && `Label of ${job.length} mm: `}
+        {job.pole ? `Pole · ${job.length} mm: ` : isAlone && `Label of ${job.length} mm: `}
         {describeJob(job)}
       </p>
       {(needsAnswer || state === 'waiting') && (
@@ -274,16 +274,17 @@ function SentLabel({ label }: { label: NewLabel }) {
 export function useLabelSender(things: Thing[], publicUrl: string | undefined, onCombine?: (id: string) => void) {
   const { overview, error: loadError, load, setOverview } = usePrinting();
   const { busy, error, run } = useAction();
-  const pairs = usePairs(things, onCombine);
-  const { length, pairFor } = pairs;
+  const designs = useDesigns(things, onCombine);
+  const { length, designFor } = designs;
   const [sent, setSent] = useState(0);
   const [jobs, setJobs] = useState<number[]>([]);
   /** Of the labels that are not all sent yet. The job is there once the server has it. */
   const requests = useRef(new Map<string, { request: string; job?: number }>());
   const isStopped = useRef(false);
   const key = (thing: Thing) => {
-    const pair = pairFor(thing.id);
-    return `${pair?.bin.id ?? thing.id}/${pair?.consumable.id ?? ''}/${length}`;
+    const design = designFor(thing.id);
+    if (!design || design === 'pole') return `${thing.id}/${design ?? 'qr'}/${length}`;
+    return `${design.bin.id}/${design.consumable.id}/${length}`;
   };
 
   const send = () =>
@@ -296,7 +297,7 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
           const label = requests.current.get(key(thing)) ?? { request: crypto.randomUUID() };
           if (label.job !== undefined) continue;
           requests.current.set(key(thing), label);
-          const job = await sendLabel(thing, { publicUrl: publicUrl!, length, request: label.request, pair: pairFor(thing.id) });
+          const job = await sendLabel(thing, { publicUrl: publicUrl!, length, request: label.request, design: designFor(thing.id) });
           label.job = job;
           setJobs((before) => [...before, job]);
         }
@@ -316,7 +317,7 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
   /** After sending broke off in the middle, the labels that the server does not have. */
   const unsent = things.filter((thing) => requests.current.get(key(thing))?.job === undefined);
 
-  return { overview, setOverview, loadError, ...pairs, send, stop, unsent, busy, sent, jobs, error };
+  return { overview, setOverview, loadError, ...designs, send, stop, unsent, busy, sent, jobs, error };
 }
 
 /** Prints the label of one thing without leaving its page. */
@@ -335,6 +336,7 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
   const { data: session, error: sessionError } = useLoad(api.session, []);
   const publicUrl = session?.publicUrl;
   const sender = useLabelSender([thing], publicUrl);
+  const design = sender.designFor(thing.id);
   const { overview, setOverview, loadError, length, setLength, send, busy, jobs: sent, error } = sender;
   const { busy: isAnswering, error: answerError, answer } = useAnswer(setOverview);
   const isSending = busy || isAnswering;
@@ -360,7 +362,7 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
             </ul>
           </div>
         </div>
-        <LabelDesign label={labelOf(thing, sender.pairFor(thing.id))} publicUrl={publicUrl} length={length} onLength={setLength}>
+        <LabelDesign label={labelOf(thing, design)} publicUrl={publicUrl} length={length} onLength={setLength} pole={design === 'pole'}>
           {sender.share(thing.id)}
           <Problem text={sender.pairError} />
         </LabelDesign>

@@ -56,12 +56,13 @@ export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>):
     } else await getThing(db, input.thing);
     await db.run("DELETE FROM print_jobs WHERE state IN ('printed', 'cancelled') AND changed_at < ?", now - KEPT_FOR);
     await db.run(
-      `INSERT INTO print_jobs (request, thing_id, consumable_id, length, picture, sent_by, created_at, asked_at, changed_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7)
+      `INSERT INTO print_jobs (request, thing_id, consumable_id, pole, length, picture, sent_by, created_at, asked_at, changed_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8)
        ON CONFLICT (request) DO NOTHING`,
       input.request,
       input.thing,
       input.consumable ?? null,
+      input.pole ? 1 : 0,
       input.length,
       input.picture,
       userId,
@@ -110,6 +111,7 @@ export function answerJobs(actor: Actor, input: z.output<typeof answerInput>): P
 
 interface JobRow {
   id: number;
+  pole: number;
   attempt: number;
   length: number;
   state: JobState;
@@ -142,7 +144,7 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
        ORDER BY (state = 'unclear') DESC, (state IN ('printing', 'failed')) DESC, (state = 'waiting') DESC, id DESC
        LIMIT ${SHOWN_JOBS}
      )
-     SELECT j.id, j.attempt, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}, j.length, j.state, j.problem, u.name AS sent_by_name,
+     SELECT j.id, j.attempt, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}, j.pole, j.length, j.state, j.problem, u.name AS sent_by_name,
             j.created_at, j.asked_at, c.name AS computer_name
      FROM print_jobs j
      JOIN shown ON shown.id = j.id
@@ -173,6 +175,7 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
       attempt: row.attempt,
       thing: readReference(row, 'thing')!,
       consumable: readReference(row, 'item') ?? undefined,
+      ...(row.pole === 1 && { pole: true }),
       length: row.length,
       state: row.state,
       isOld: row.state === 'waiting' && row.asked_at < now - FRESH_MILLISECONDS,
