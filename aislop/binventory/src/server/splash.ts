@@ -65,16 +65,20 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
     return c.html(page.replace(CONTENT, () => String(content)), notice?.status ?? 200);
   };
 
-  const field = (retry = false) => html`
+  /** What this field opens may show a player, see `src/splash/player.ts`. Other pages may not. */
+  const field = (c: Context, retry = false) => {
+    c.header('content-security-policy', 'frame-src https://www.youtube-nocookie.com');
+    return html`
     <form class="invite" method="post" action="/auth/invite" autocomplete="off">
       <label for="code">Invite code</label>
       <input id="code" name="code" type="text" placeholder="Code or invite link" spellcheck="false"
         autocapitalize="characters" autocorrect="off" ${retry ? html`autofocus aria-describedby="reason"` : ''} />
       <input class="button" type="submit" value="Check code" />
     </form>`;
+  };
   const back = html`<a href="/">Back to login</a>`;
   const enterInvite = (c: Context) =>
-    answer(c, undefined, html`<noscript>Paste your invite link or type the code after the #.</noscript>${field()}${back}`);
+    answer(c, undefined, html`<noscript>Paste your invite link or type the code after the #.</noscript>${field(c)}${back}`);
   const offerInvite = (c: Context, inviter: string, code: string) =>
     answer(c, undefined, html`
       <section><h2>${inviter} invited you to their household inventory</h2>
@@ -87,7 +91,7 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
     answer(c, {
       status: 403, reason, temper: 'sad',
       detail: 'Check the code or ask for a new invite.',
-    }, html`${field(true)}${back}`);
+    }, html`${field(c, true)}${back}`);
 
   const askToSignIn = (c: Context, { returnTo, notice, refusedBy }: SignInPage) => {
     const label = ({ id, name }: Provider) => (id === refusedBy?.id ? `Pick another ${name} account` : `Login with ${name}`);
@@ -97,7 +101,7 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
       html`<form action="/auth/sign-in"><input type="hidden" name="to" value="${returnTo}" />${providers.map(
         (provider) => html`<button name="with" value="${provider.id}">${label(provider)}</button>`,
       )}</form>
-      <details><summary>Have an invite code?</summary>${field()}</details>`,
+      <details><summary>Have an invite code?</summary>${field(c)}</details>`,
     );
   };
 

@@ -672,6 +672,7 @@ The button is plain HTML and works without the script.
 | `motion.ts` | Where the things are, how they drift, and how the pointer pushes them. A house is heavier than a cat. |
 | `drawing.ts` | Draws them on a canvas, in a light and a dark palette |
 | `main.ts` | Follows the pointer and draws the frames |
+| `player.ts` | A YouTube player for whoever solves the puzzle. Nothing is loaded from there before. A page opened by IP address may get "This video is unavailable" instead. |
 
 The pages for a sign-in that did not work look the same, with the reason above the
 button. The cats show it too: `data-temper` on the reason makes them stare at the

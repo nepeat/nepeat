@@ -1,0 +1,154 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import type { BrowserContextOptions, Page } from 'playwright-core';
+import { afterEach, beforeEach, expect, inject, it } from 'vitest';
+import { checkEasterEgg } from '../src/shared/invite-code.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
+
+const SIZES = [
+  { width: 382, height: 580 },
+  { width: 669, height: 867 },
+  { width: 951, height: 585 },
+  { width: 1104, height: 800 },
+  { width: 1440, height: 900 },
+];
+const PLAYER = 'https://www.youtube-nocookie.com/';
+const AFTER_A_TAP = '--autoplay-policy=document-user-activation-required';
+/** What an iPhone does: a tap on the page does not count for a frame from another site. */
+const AFTER_A_TAP_ON_THE_PLAYER = '--autoplay-policy=user-gesture-required';
+
+/** Stands in for the player. It says whether the browser lets it play a sound, and a tap anywhere on it starts it too. */
+const STAND_IN = `<!doctype html><style>html, body { height: 100%; margin: 0; background: #000; color: #fff }</style><p>waiting</p><script>
+  const sound = new Uint8Array(8044).fill(128);
+  sound.set(new TextEncoder().encode('RIFF....WAVEfmt '));
+  const header = new DataView(sound.buffer);
+  for (const [at, value] of [[4, 8036], [16, 16], [24, 8000], [28, 8000], [40, 8000]]) header.setUint32(at, value, true);
+  for (const [at, value] of [[20, 1], [22, 1], [32, 1], [34, 8]]) header.setUint16(at, value, true);
+  sound.set(new TextEncoder().encode('data'), 36);
+  const audio = new Audio(URL.createObjectURL(new Blob([sound], { type: 'audio/wav' })));
+  const say = (text) => { document.querySelector('p').textContent = text; };
+  const start = () => audio.play().then(() => say('playing'), (error) => say(error.name));
+  if (new URLSearchParams(location.search).get('autoplay') === '1') start();
+  addEventListener('click', start);
+</script>`;
+
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+let asked: { url: string; referrer: string | undefined }[];
+let problems: string[];
+
+beforeEach(async () => {
+  app = await serveBrowserApp(inject('site'), { splash: inject('splash') });
+  [asked, problems] = [[], []];
+});
+afterEach(async () => {
+  await page?.context().close();
+  await app?.close();
+});
+
+async function open(policy: string, options: BrowserContextOptions = {}, isBlocked = false) {
+  await app.running.db.run('DELETE FROM sessions');
+  const browser = await openChromium([policy]);
+  page = await (await browser.newContext({ baseURL: app.address, viewport: SIZES[0]!, ...options })).newPage();
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('console', (message) => message.text().includes('Content Security Policy') && problems.push(message.text()));
+  await page.route(`${PLAYER}**`, (route) => {
+    asked.push({ url: route.request().url(), referrer: route.request().headers()['referer'] });
+    return isBlocked ? route.abort() : route.fulfill({ contentType: 'text/html', body: STAND_IN });
+  });
+  await page.goto('/');
+}
+
+const answer = () => {
+  for (let guess = 0; guess < 1_000_000; guess++) {
+    const code = String(guess).padStart(6, '0');
+    if (checkEasterEgg(code)) return code;
+  }
+  throw new Error('No answer');
+};
+async function find(send: 'tap' | 'enter' = 'tap') {
+  await page.getByText('Have an invite code?').click();
+  const field = page.getByLabel('Invite code', { exact: true });
+  await field.fill(answer());
+  if (send === 'enter') await field.press('Enter');
+  else await page.getByRole('button', { name: 'Check code' }).click();
+  await page.locator('iframe').waitFor();
+}
+const says = (text: string) => page.frameLocator('iframe').getByText(text, { exact: true }).waitFor();
+const tapPlayer = async () => {
+  const { x, y, width, height } = (await page.locator('iframe').boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
+};
+
+it.each(['tap', 'enter'] as const)('starts with sound from the %s that sends the code, and asks for nothing before', async (send) => {
+  await open(AFTER_A_TAP);
+  const pages = await page.evaluate('history.length');
+  expect(asked).toEqual([]);
+  await find(send);
+  await says('playing');
+  expect(asked).toEqual([{ url: expect.any(String), referrer: `${app.address}/` }]);
+  const url = new URL(asked[0]!.url);
+  const [, video] = /^\/embed\/([\w-]{11})$/.exec(url.pathname)!;
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    autoplay: '1', controls: '0', disablekb: '1', playsinline: '1', loop: '1', playlist: video,
+  });
+  const files = readdirSync(inject('splash')).filter((name) => /\.(js|html)$/.test(name));
+  expect(files.length).toBeGreaterThan(1);
+  for (const name of files) {
+    const text = readFileSync(join(inject('splash'), name), 'utf8');
+    for (const secret of [video!, answer()]) expect(text).not.toContain(secret);
+  }
+  expect(await page.evaluate('history.length')).toBe(pages);
+  expect(problems).toEqual([]);
+});
+
+it('starts with one tap on the player where the browser refuses', async () => {
+  await open(AFTER_A_TAP_ON_THE_PLAYER);
+  await find();
+  await says('NotAllowedError');
+  await tapPlayer();
+  await says('playing');
+  expect(problems).toEqual([]);
+});
+
+it('waits for a tap with reduced motion', async () => {
+  await open(AFTER_A_TAP, { reducedMotion: 'reduce' });
+  await find();
+  await says('waiting');
+  expect(new URL(asked[0]!.url).searchParams.get('autoplay')).toBe('0');
+  await tapPlayer();
+  await says('playing');
+});
+
+it('is in full view, large and uncovered at every size', async () => {
+  await open(AFTER_A_TAP);
+  await find();
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    const box = (await page.locator('iframe').boundingBox())!;
+    expect(box.width / size.width).toBeGreaterThan(0.7);
+    expect(box.height).toBeGreaterThanOrEqual(200);
+    expect(box.width / box.height).toBeCloseTo(16 / 9, 1);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+    expect(await page.evaluate(`[document.documentElement.scrollWidth, document.documentElement.scrollHeight]`)).toEqual([size.width, size.height]);
+    expect(await page.evaluate(`(() => {
+      const frame = document.querySelector('iframe');
+      const { x, y, width, height } = frame.getBoundingClientRect();
+      return [0.02, 0.25, 0.5, 0.75, 0.98].flatMap((across) => [0.02, 0.5, 0.98].map((down) =>
+        document.elementFromPoint(x + width * across, y + height * down) === frame)).every(Boolean);
+    })()`)).toBe(true);
+  }
+});
+
+it('leaves the cats alone when the video cannot be loaded', async () => {
+  await open(AFTER_A_TAP, {}, true);
+  await find();
+  await expect.poll(() => asked.length).toBe(1);
+  const picture = () => page.evaluate(`document.querySelector('canvas').toDataURL()`);
+  const before = await picture();
+  await expect.poll(picture).not.toBe(before);
+  expect(problems).toEqual([]);
+});

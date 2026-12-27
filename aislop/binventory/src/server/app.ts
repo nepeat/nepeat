@@ -103,7 +103,8 @@ const securityHeaders = createMiddleware(async (c, next) => {
   c.header('x-content-type-options', 'nosniff');
   c.header('referrer-policy', c.req.path === '/auth/invite' ? 'no-referrer' : 'same-origin');
   c.header('permissions-policy', 'camera=(self), usb=(self), microphone=(), geolocation=()');
-  c.header('content-security-policy', CONTENT_SECURITY_POLICY);
+  const own = c.res.headers.get('content-security-policy');
+  c.header('content-security-policy', own ? `${CONTENT_SECURITY_POLICY}; ${own}` : CONTENT_SECURITY_POLICY);
   if (!c.res.headers.has('cache-control')) c.header('cache-control', 'no-store');
 });
 
