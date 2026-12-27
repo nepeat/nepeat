@@ -28,6 +28,30 @@ async function hold(path: string, start: () => Promise<void>) {
   return pending.promise;
 }
 
+it('clears a pending destination or partial search without moving anything or losing the source', async () => {
+  const tool = await app.running.add({ name: 'Pliers', parent: app.shelf.id });
+  await visitScanner(page, `/move?from=${tool.code}`);
+  const field = page.getByLabel('Code or name of the new place');
+  await field.waitFor();
+  const pending = await hold('**/api/search*', async () => {
+    await field.fill(app.bin.code);
+    await field.press('Enter');
+  });
+  const clear = page.getByRole('button', { name: 'Clear search' });
+  await clear.click();
+  await pending.continue();
+  await (await pending.request().response())!.finished();
+  expect(await field.inputValue()).toBe('');
+  expect(await field.evaluate((node) => node === node.ownerDocument.activeElement)).toBe(true);
+  await field.fill('Tot');
+  const row = page.locator('.matches .row').first();
+  await row.waitFor();
+  await row.press('Escape');
+  await row.waitFor({ state: 'hidden' });
+  expect(await field.inputValue()).toBe('');
+  expect((await app.running.thing(tool.code)).parent).toBe(app.shelf.id);
+});
+
 it.each(['a scan', 'Allow it'])('discards a pending destination when asked to move something else during %s', async (action) => {
   const drill = await app.running.add({ name: 'Drill', parent: app.shelf.id });
   const pliers = await app.running.add({ name: 'Pliers', parent: app.shelf.id });

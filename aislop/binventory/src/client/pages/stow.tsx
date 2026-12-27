@@ -35,6 +35,7 @@ export function StowStartPage() {
       )}
       <ThingPicker
         camera
+        clearable
         places
         lastStow={sessionStorage.getItem(lastStow)}
         paused={isAdding}
@@ -136,6 +137,7 @@ export function StowPage({ code }: { code: string }) {
           </div>
           <ThingPicker
             camera
+            clearable
             paused={isAdding}
             label="What are you putting in?"
             check={(thing) => (isOtherPlace(thing) ? null : problemOf(thing))}
