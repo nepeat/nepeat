@@ -59,6 +59,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const isDrawn = drawsShelvesOf(thing, data.racks);
   const reach = data.racks?.[0] && !isRack && !isDrawn && <Reach thing={thing} rack={data.racks[0]} />;
   const drawBin = showInside && thing.split;
+  const canAdjust = thing.type === 'consumable' && !isGone(thing.state);
   const contents = data.contents.filter((inside) => !inside.slot && (!isDrawn || !isShelf(inside)));
   const showContents = showInside && holds && (contents.length > 0 || (isPlace(thing) && !isDrawn && !thing.split));
 
@@ -80,8 +81,17 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         {describeType(thing)}
         {thing.parent && !isPart(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
-      {!drawBin && reach}
       <Sighting thing={thing} />
+      {canAdjust && tally?.problem && tally.sent && (
+        <Notice tone="warn">
+          {tally.sent.by < 0 ? 'Take' : 'Stow'} {Math.abs(tally.sent.by)}: {tally.problem}{' '}
+          <button type="button" disabled={tally.isSending} onClick={() => tryAgain(thing.id)}>Try again</button>
+        </Notice>
+      )}
+      {canAdjust && !thing.lots && (
+        <Stock thing={thing} busy={busy || Boolean(tally && isUnsaved(tally))} act={act} />
+      )}
+      {!drawBin && reach}
       {thing.description && <p class="description">{thing.description}</p>}
       <Problem text={error} reveal />
       <ScriptOffer thing={thing.code} />
@@ -152,21 +162,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       )}
       <AddedLabels on={thing.id} />
 
-      {thing.type === 'consumable' && !isGone(thing.state) && (
-        <>
-          {tally?.problem && tally.sent && (
-            <Notice tone="warn">
-              {tally.sent.by < 0 ? 'Take' : 'Stow'} {Math.abs(tally.sent.by)}: {tally.problem}{' '}
-              <button type="button" disabled={tally.isSending} onClick={() => tryAgain(thing.id)}>Try again</button>
-            </Notice>
-          )}
-          {thing.lots ? (
-            <LotStock thing={thing} busy={busy} />
-          ) : (
-            <Stock thing={thing} busy={busy || Boolean(tally && isUnsaved(tally))} act={act} />
-          )}
-        </>
-      )}
+      {canAdjust && thing.lots && <LotStock thing={thing} busy={busy} />}
 
       {drawBin && <BinDrawing bin={thing} contents={data.contents} inside={data.slotContents ?? []} marked={marked} />}
       {showInside && <Drawings thing={thing} racks={data.racks} marked={marked} />}
