@@ -1,3 +1,4 @@
+import type { AttributeEdit, AttributeValue } from './attributes.js';
 import type { ThingOrder } from './orders.js';
 
 export const PLACE_TYPES = ['location', 'bin'] as const;
@@ -9,9 +10,10 @@ export const LEVELS = ['plenty', 'low', 'out'] as const;
 export const GONE_STATES = ['sold', 'given_away', 'thrown_out'] as const;
 export const STATES = ['stored', 'in_use', 'for_sale', ...GONE_STATES] as const;
 export const FILE_KINDS = ['photo', 'receipt'] as const;
-export const LISTS = ['low', 'missing', 'for_sale', 'in_use', 'unplaced', 'gone'] as const;
+export const LISTS = ['low', 'missing', 'to_scan', 'for_sale', 'in_use', 'unplaced', 'gone'] as const;
 export const EVENT_TYPES = [
   'added',
+  'attribute',
   'stowed',
   'restocked',
   'picked',
@@ -118,6 +120,7 @@ export interface FileInfo {
 }
 
 export interface EventDetail {
+  attribute?: AttributeEdit & Pick<AttributeValue, 'name' | 'type'>;
   add?: number;
   take?: number;
   left?: number;
@@ -190,6 +193,7 @@ export interface ThingDetail {
   deleteVersion: string;
   hasFactoryLogin: boolean;
   thing: Thing;
+  attributes: AttributeValue[];
   contents: Thing[];
   files: FileInfo[];
   history: HistoryEvent[];

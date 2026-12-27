@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ATTRIBUTE_TYPES } from './attributes.js';
 import { isWholeId } from './codes.js';
 import { MAX_KIND } from './kinds.js';
 import { DEFAULT_CURRENCY, isCurrency } from './money.js';
@@ -25,6 +26,14 @@ const numbers = z
   .array(line)
   .max(30)
   .transform((values) => values.filter(Boolean));
+
+export const attributeName = z.strictObject({ name: line.pipe(z.string().min(1, 'Name is required').regex(/^[^\0]+$/)) });
+export const attributeInput = attributeName.extend({ type: z.enum(ATTRIBUTE_TYPES) });
+export const attributeRemoval = z.object({ things: z.number().int().nonnegative() });
+const attributes = z
+  .array(z.object({ id: z.number().int().positive(), value: text.min(1).regex(/^[^\0]+$/).nullable() }))
+  .max(100)
+  .refine((edits) => new Set(edits.map(({ id }) => id)).size === edits.length, 'Give each attribute only once');
 
 export const productInput = z.object({
   version: z.string().length(64).optional(),
@@ -70,6 +79,7 @@ export const thingPatch = z
     identifiers: numbers,
     assetTag: short,
     factoryLogin: factoryLogin.partial().nullable(),
+    attributes,
     barcode: short,
     purchaseDate: date.nullable(),
     priceCents: cents.nullable(),

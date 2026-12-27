@@ -50,6 +50,7 @@ interface EventRow {
 }
 
 export interface HistoryFilter {
+  olderPage?: boolean;
   thing?: string;
   before?: number;
   limit?: number;
@@ -57,7 +58,7 @@ export interface HistoryFilter {
 
 export async function listHistory(
   db: Queries,
-  { thing, before = Number.MAX_SAFE_INTEGER, limit = 50 }: HistoryFilter = {},
+  { thing, before = Number.MAX_SAFE_INTEGER, limit = 50, olderPage }: HistoryFilter = {},
 ): Promise<HistoryEvent[]> {
   const rows = await db.all<EventRow>(
     `SELECT e.id, e.at, e.type, e.detail, u.name AS actor_name, ${referenceTo('t', 'thing')}, ${referenceTo('f', 'from')}, ${referenceTo('d', 'to')}
@@ -67,6 +68,7 @@ export async function listHistory(
      LEFT JOIN things f ON f.id = e.from_id
      LEFT JOIN things d ON d.id = e.to_id
      WHERE e.id < ?1 ${thing ? 'AND (e.thing_id = ?3 OR e.from_id = ?3 OR e.to_id = ?3)' : ''}
+       ${olderPage ? "AND e.type <> 'attribute'" : ''}
      ORDER BY e.id DESC
      LIMIT ?2`,
     before,

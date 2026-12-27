@@ -12,7 +12,8 @@ import type {
   ThingPatch,
   UndoMoveInput,
 } from '../shared/inputs.js';
-import { PAGE_HEADER } from '../shared/changes.js';
+import { ATTRIBUTE_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
+import type { Attribute, AttributeType } from '../shared/attributes.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
 import type { AnswerInput, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { ConfirmedInput, Script, ScriptInput, ScriptProposal, Trial, TrialInput } from '../shared/scripts.js';
@@ -66,6 +67,7 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
       headers: {
         'x-requested-with': 'XMLHttpRequest',
         [PAGE_HEADER]: PAGE,
+        [ATTRIBUTE_HISTORY_HEADER]: '1',
         ...(contentType && { 'content-type': contentType }),
         ...(requestId && { 'idempotency-key': requestId }),
       },
@@ -107,6 +109,10 @@ export const api = {
   list: (list: List) => get<Thing[]>(`/api/things?list=${list}`),
   history: (before?: number) => get<HistoryEvent[]>(`/api/history${before ? `?before=${before}` : ''}`),
   detail: (thing: string) => get<ThingDetail>(`/api/things/${thing}`),
+  attributes: () => get<Attribute[]>('/api/attributes'),
+  addAttribute: (name: string, type: AttributeType) => send<Attribute>('POST', '/api/attributes', { name, type }),
+  renameAttribute: (id: number, name: string) => send<Attribute>('PATCH', `/api/attributes/${id}`, { name }),
+  removeAttribute: (id: number, things: number) => send<void>('DELETE', `/api/attributes/${id}`, { things }),
   factoryLogin: (thing: string) => get<FactoryLogin>(`/api/things/${thing}/factory-login`),
   create: (input: ThingInput, requestId: string) => send<Thing>('POST', '/api/things', input, requestId),
   /** Answers with each shelf, followed by its levels from the top down. */

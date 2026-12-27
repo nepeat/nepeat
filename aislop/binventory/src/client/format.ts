@@ -129,6 +129,12 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
   switch (type) {
     case 'added':
       return to ? `Added to ${place}` : 'Added';
+    case 'attribute': {
+      const { name, type, value } = detail.attribute!;
+      if (value === null) return `Cleared ${name}`;
+      if (type === 'boolean') return `${name}: ${value === 'true' ? 'Yes' : 'No'}`;
+      return `${name}: ${type === 'date' ? formatDate(value) : value}`;
+    }
     case 'stowed':
       return `Stowed in ${place}`;
     case 'moved':

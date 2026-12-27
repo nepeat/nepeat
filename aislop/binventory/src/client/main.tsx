@@ -27,6 +27,7 @@ import { ScriptPage, ScriptsPage } from './pages/scripts.js';
 import { StowPage, StowStartPage } from './pages/stow.js';
 import { ThingPage } from './pages/thing.js';
 import { TypePage, TypesPage } from './pages/types.js';
+import { AttributesPage } from './pages/attributes.js';
 import { resumePrinting } from './printing/computer.js';
 import { PrintCorner } from './printing/jobs.js';
 import { watchReturns } from './returns.js';
@@ -81,6 +82,8 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
       return second ? <ScriptPage key={url.pathname + url.search} id={Number(second) || null} thing={url.searchParams.get('for')} /> : <ScriptsPage />;
     case 'history':
       return <HistoryPage />;
+    case 'attributes':
+      return <AttributesPage />;
     case 'types':
       if (!second) return <TypesPage />;
       return <TypePage key={second} id={second === 'new' ? null : Number(second)} />;

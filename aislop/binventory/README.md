@@ -48,6 +48,33 @@ send `null` to switch back). `GET /api/kinds` suggests Manual, Paper and the
 kinds in use. Capitalization, extra spaces and simple plurals reuse the same
 spelling. A kind is not a separate record.
 
+## Extra attributes
+
+On an asset or consumable, use **Add attribute** to pick an existing field or
+**New attribute** to name a yes/no, text, number or date field. On a one-off
+these are under **Photo, description and more**, except for **Scanned**. Check
+that if there is already a digital copy. It starts off for each new entry.
+
+**To scan** lists one-offs still here without a yes for Scanned, including ones
+that have never been marked. Tap Yes or No on the item's page to change it.
+History shows the change. Search finds text values, and web addresses are links.
+Removing a field in Edit clears just this item's value. **Attributes** (under
+**More** on a phone) renames or deletes a field everywhere, after showing how
+many items use it. Scanned is built in and stays. Deleting a field does not erase
+past entries in History.
+
+`GET /api/attributes` lists the definitions and usage counts. To define one, send
+`POST /api/attributes` with `name` and `type` (`boolean`, `text`, `number` or
+`date`). Rename with `PATCH /api/attributes/:id` and `name`. Delete with
+`DELETE /api/attributes/:id` and the last count as `things`.
+
+`GET /api/things/:thing` returns `attributes` beside `thing`. On create or edit,
+send only changes: e.g. `{"attributes":[{"id":1,"value":"true"}]}` marks an item
+as scanned. Values are strings, including `true` or `false` for yes/no, and
+`YYYY-MM-DD` for dates. `null` clears a value. On edit include `version` from
+the detail response to detect simultaneous edits. `GET /api/things?list=to_scan`
+gives the queue. Older browser tabs omit attribute history until they reload.
+
 ## Factory login
 
 On **Add** or **Edit** for an asset, **Factory login** is next to **Asset tag**. Fill in

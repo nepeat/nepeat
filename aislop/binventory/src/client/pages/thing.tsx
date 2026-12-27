@@ -8,6 +8,7 @@ import { openingOf } from '../../shared/tree.js';
 import type { FileInfo, FileKind, Level, Product, State, Thing } from '../../shared/types.js';
 import { isGone, isShelf, isTier, LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
+import { Attributes } from '../attributes.js';
 import { CurrencySelect } from '../currency.js';
 import { ask } from '../dialog.js';
 import { FactoryLoginPanel } from '../factory-login.js';
@@ -166,6 +167,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         </Section>
       )}
       {!isPlace(thing) && <Facts facts={factsOf(thing)} />}
+      {!isPlace(thing) && data.attributes && <Attributes thing={thing} values={data.attributes} version={data.version} refresh={reload} />}
       {data.hasFactoryLogin && <FactoryLoginPanel key={data.version} id={thing.id} />}
       {!isPlace(thing) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
       {!isPlace(thing) && <Files id={thing.id} files={data.files} busy={busy} act={act} />}
