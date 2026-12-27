@@ -271,7 +271,11 @@ export function ThingPicker({
   return (
     <div class="picker" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       <PickerEntry.Provider value={{ field, text, onText: change, onEnter: (typed) => lookUp(cleanCode(typed), false) }}>
-        {camera ? <ScanPanel label={label} paused={paused} closeCameraAfter={closeCameraAfter} onCode={scan} /> : <CodeEntry label={label} onCode={scan} />}
+        {camera ? (
+          <ScanPanel label={label} paused={paused} closeCameraAfter={closeCameraAfter} onCode={scan} />
+        ) : (
+          <CodeEntry label={label} onCode={scan} />
+        )}
       </PickerEntry.Provider>
       <Problem text={error ?? searchError ?? placesError} />
       <div class="matches">
