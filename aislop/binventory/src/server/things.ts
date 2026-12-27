@@ -382,16 +382,17 @@ export async function listRacks(db: Queries, thing: Thing, contents: Thing[]): P
   const inside = isShelf(thing) ? [thing] : contents.filter(isShelf);
   const shown = (inside.length > 0 ? inside : shelfAround(thing.path)).map(({ id }) => id);
   if (shown.length === 0) return [];
-  const parts = (await findThings(db, standingOn(shown), shown)).sort(compareThings);
-  const on = Map.groupBy(parts, ({ parent }) => parent);
+  const parts = await findThings(db, standingOn(shown), shown);
+  const groups = Map.groupBy(parts, ({ parent }) => parent);
+  const on = ({ id }: Thing) => (groups.get(id) ?? []).sort(compareThings);
   const rackOf = (shelf: Thing): RackView => ({
     shelf: { ...standing(shelf), look: shelf.look! },
-    levels: (on.get(shelf.id) ?? []).filter(isTier).map((level) => ({
+    levels: on(shelf).filter(isTier).map((level) => ({
       level: standing(level),
-      things: (on.get(level.id) ?? []).map((each) => (isShelf(each) ? { ...standing(each), rack: rackOf(each) } : standing(each))),
+      things: on(level).map((each) => (isShelf(each) ? { ...standing(each), rack: rackOf(each) } : standing(each))),
     })),
   });
-  return parts.filter(({ id }) => shown.includes(id)).map(rackOf);
+  return parts.filter(({ id }) => shown.includes(id)).sort(compareThings).map(rackOf);
 }
 
 /** Tiers come and go at the top, so those that stay keep their number and their ID. */
