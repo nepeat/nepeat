@@ -1,4 +1,5 @@
 import { useRef } from 'preact/hooks';
+import { activityOf } from '../../shared/activity.js';
 import { isListOnly, listAddress, placeAt, viewOf, type View } from '../../shared/addresses.js';
 import type { Overview } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -77,7 +78,10 @@ function List({ url, view, overview }: { url: URL; view: View; overview: Overvie
     case 'search':
       return <SearchPane key={view.query} query={view.query} opened={view.opened} />;
     case 'list':
-      if (view.list === 'history') return <HistoryPane opened={view.opened} />;
+      if (view.list === 'history') {
+        const activity = activityOf(url.searchParams.get('activity'));
+        return <HistoryPane activity={activity} opened={view.opened} />;
+      }
       if (view.list === 'dates' && !view.opened) return <ListPage list={view.list} url={url} />;
       return <ListPane key={view.list} list={view.list} opened={view.opened} />;
     case 'queue':

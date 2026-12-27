@@ -1,3 +1,4 @@
+import type { Activity } from '../shared/activity.js';
 import type {
   CountInput,
   Disposal,
@@ -138,7 +139,12 @@ export const api = {
     get<Thing[]>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}`),
   scan: (code: string) => get<Thing[]>(`/api/scan?code=${encodeURIComponent(code)}`),
   list: (list: List) => get<Thing[]>(`/api/things?list=${list}`),
-  history: (before?: number) => get<HistoryEvent[]>(`/api/history${before ? `?before=${before}` : ''}`),
+  history: (before?: number, activity: Activity = 'all') => {
+    const params = new URLSearchParams();
+    if (before) params.set('before', String(before));
+    if (activity !== 'all') params.set('activity', activity);
+    return get<HistoryEvent[]>(`/api/history${params.size ? `?${params}` : ''}`);
+  },
   disposals: (before?: number) => get<HistoryEvent[]>(`/api/history?disposals=1${before ? `&before=${before}` : ''}`),
   dates: () => get<{ things: Thing[]; racks: RackView[] }>('/api/dates'),
   discard: (input: Disposal, requestId: string) => send<number[]>('POST', '/api/disposals', input, requestId),
