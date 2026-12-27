@@ -419,6 +419,39 @@ With nothing left, the list closes. **Edit list** can rename it or close it earl
 when there are no ticks. Closed lists appear under Pick lists for 30 days and
 remain readable at their original addresses.
 
+## Lending to a friend
+
+**Mark in use** is for using an asset yourself. **Take** uses up stock.
+**Lend to a friend** records who has a thing and expects it back. Only the
+name is required. Names are suggestions for next time, not accounts or
+invitations. The return day and what goes along are optional. A passed day
+appears on the thing itself; there are no messages or notifications.
+
+- Lend an asset, a portable bin or a quantity of a counted consumable. For
+  tracked stock choose one lot. A bin or an asset takes everything inside it
+  along, including things in slots. Check the contents before confirming.
+  Resolve anything missing, in use, for sale or already lent inside first.
+- **Lent out** groups active loans by person. Find it in More or in the
+  desktop sidebar, and on Home while anything is out. A loan has one entry
+  even when it includes a whole bin. Scan any of the labels to find it.
+- While away, the thing is not expected in a count. It cannot be moved,
+  sold, discarded or lent again. A counted item keeps the balance at home and
+  shows how many are out. Finish the loan before changing that stock again.
+- **It is back** suggests the previous place. Confirm or choose another one.
+  If only part comes back, keep the rest on loan or write it off. A change of
+  place moves the balance there too. **None back** closes the loan without
+  adding anything. **Undo loan** restores the previous state and count until
+  the first return. History records each of these actions and who did it.
+
+`GET /api/loans` lists the active roots. `GET /api/loans/borrowers` lists
+previous names. `POST /api/loans/:thing` takes `borrower`, `version` (the
+detail's `lendVersion`), optional `due` (`YYYY-MM-DD`) and `note`, and for
+stock `quantity` and the chosen `lot` if tracked. `POST` to the same path
+with `/return` takes `loan` (the active loan ID) and `to` (the place ID or
+`null` for no place); for stock send the current `remaining`, the `quantity`
+back and whether to `keepRest` on loan. `/undo` takes just `loan`. Repeat a
+lost request with the same `Idempotency-Key`.
+
 ## Taking and stowing in the list
 
 In the list of what is in a place and in search results on Find and Scan, every consumable with a quantity

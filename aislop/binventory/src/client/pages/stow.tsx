@@ -96,7 +96,7 @@ export function StowPage({ code }: { code: string }) {
     setAsking(undefined);
     setUnknown(scanned);
   };
-  const isOtherPlace = (thing: Thing) => isPlace(thing) && thing.id !== place.id;
+  const isOtherPlace = (thing: Thing) => !thing.loan && isPlace(thing) && thing.id !== place.id;
   const pick = (thing: Thing, how: 'code' | 'list') =>
     run(async () => {
       setUnknown(undefined);

@@ -4,6 +4,18 @@
   overflow-wrap: anywhere;
 }
 
+.row .path.loan-label {
+  height: auto;
+  white-space: normal;
+  font-family: var(--condensed);
+}
+
+@container search (min-width: 36rem) {
+  .rows-search:not(.rows-dense):has(.loan-label):not(:has(.row-counted)) {
+    --result-name: minmax(0, 2fr);
+  }
+}
+
 .rows-dense .row .row-loan {
   grid-column: where;
   font-family: var(--condensed);
@@ -43,10 +55,31 @@
   align-items: center;
   gap: .6rem;
   min-height: 44px;
+  padding: .6rem;
+}
+
+.loan-list .lists a[aria-current="true"] {
+  background: var(--fill);
+  box-shadow: inset 3px 0 var(--label);
+}
+
+.loan-list .lists a > span:first-of-type {
+  min-width: 0;
+}
+
+.loan-list .lists a small {
+  display: block;
+  white-space: nowrap;
+}
+
+.loan-list .lists a b {
+  font-family: var(--condensed);
+  font-size: 1.05rem;
 }
 
 .loan-list .lists a > span:last-of-type {
-  font-size: .875rem;
+  font-family: var(--condensed);
+  font-size: .95rem;
   text-align: end;
 }
 

@@ -549,6 +549,7 @@ async function applySplit(
   const { wanted, loose, leaving, keeping } = splitPlan(bin, contents, split);
   if (into !== undefined && !wanted.includes(into)) throw fail(400, 'Choose a slot in the new split.');
   const rehome = async (thing: Thing, to: string) => {
+    requireAvailable(thing);
     await db.run('UPDATE things SET parent_id = ? WHERE id = ?', to, thing.id);
     await recordEvent(actor, { type: 'moved', thing: thing.id, from: thing.parent, to });
   };
@@ -748,6 +749,7 @@ export function moveItems(actor: Actor, input: MoveItemsInput) {
     const checked = ({ id, path }: MoveItemsInput['to']) => {
       const thing = byId.get(id);
       if (!thing) throw fail(409, 'Something was removed. Check the list and try again.');
+      requireAvailable(thing);
       if (thing.path.length !== path.length || thing.path.some((node, i) => node.id !== path[i])) throw fail(409, movedSince(thing));
       return thing;
     };

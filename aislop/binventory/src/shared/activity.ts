@@ -4,6 +4,7 @@ export const ACTIVITIES = {
   mine: 'My activity',
   added: 'Added',
   moves: 'Moves and stows',
+  loans: 'Loans and returns',
   stock: 'Takes and refills',
   counts: 'Counts',
   disposal: 'Disposals and sales',
