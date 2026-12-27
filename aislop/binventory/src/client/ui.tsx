@@ -86,7 +86,9 @@ const PathStep = ({ node }: { node: PathNode }) => (
 export const Path = ({ path, links = false }: { path: PathNode[]; links?: boolean }) => (
   <ol class="path" aria-label="Where it is">
     {path.map((node) => (
-      <li key={node.id}>{links ? <a href={`/${node.code}`}><PathStep node={node} /></a> : <PathStep node={node} />}</li>
+      <li key={node.id} class={isPart(node) ? 'path-part' : undefined}>
+        {links ? <a href={`/${node.code}`}><PathStep node={node} /></a> : <PathStep node={node} />}
+      </li>
     ))}
   </ol>
 );
