@@ -28,6 +28,7 @@ import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type Take
 import type { ConfirmedLabel } from '../../shared/label-values.js';
 import { cleanUnitNumber, isUnitNumberOf, readSerialIn, serialToStore } from '../../shared/units.js';
 import { decideLine, linesOf } from '../lines.js';
+import { Lookup } from '../lookup.js';
 import { fillPackage, LotEditor, newLot, packageValue } from '../lot-fields.js';
 import { MoveQuestion } from '../move-question.js';
 import { NameField } from '../name-field.js';
@@ -459,9 +460,18 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
   const oneOff = draft.offer === 'one-off';
   const lots = editableLots(draft);
   const login = useFactoryFields(hasFactoryLogin ? saved?.id : undefined);
-  const extra = useAttributes(attributes, oneOff);
   const item = !isPlaceOffer(draft.offer);
+  const extra = useAttributes(attributes, oneOff, item);
+  const lookup = (
+    <Lookup
+      draft={draft}
+      offers={isNew ? offers : []}
+      extra={extra}
+      onApply={(changes: Partial<Draft>) => setDraft((before) => withOffer({ ...before, ...changes }, changes.offer ?? before.offer))}
+    />
+  );
   const label = useLabelPhotos({
+    lookup: !oneOff && lookup,
     login: draft.offer === 'asset' ? login : undefined,
     ...(oneOff && { needs: ['name'] as const, photoPrompt: 'Add a photo' }),
     product: draft.product,
@@ -562,7 +572,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
         </div>
       )}
       {lots && lots.length > 1 && <p><small>Quantity, lot number and date from a photo go into Lot 1.</small></p>}
-      {item && !oneOff && label.panel}
+      {item && (oneOff ? lookup : label.panel)}
       <NameField
         value={shownName}
         unnamed={oneOff ? 'Title or name' : unnamed}

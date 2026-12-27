@@ -1,0 +1,207 @@
+import { createPortal } from 'preact';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { isProductCode } from '../shared/label-rules.js';
+import type { LookupResult, LookupStatus } from '../shared/lookup.js';
+import { describeProduct } from '../shared/products.js';
+import { api } from './api.js';
+import { Dialog, useContent } from './dialog.js';
+import { messageOf } from './hooks.js';
+import { Icon } from './icons.js';
+import { lookupValues, type LookupTarget } from './lookup-values.js';
+import { useCameraSwitch } from './scanning/camera-switch.js';
+import { Camera } from './scanning/camera.js';
+import { listenForScans } from './scanning/keys.js';
+import { Problem, Questions, type Decision } from './ui.js';
+import './lookup.css';
+
+const statusText = { found: '', empty: 'no match', offline: 'unavailable', limit: 'limit reached' };
+
+const isIsbn10 = (text: string) => /^\d{9}[\dXx]$/.test(text) &&
+  [...text].reduce((sum, digit, index) => sum + (index + 1) * (digit.toUpperCase() === 'X' ? 10 : Number(digit)), 0) % 11 === 0;
+
+function Sources({ sources }: { sources: LookupStatus[] }) {
+  if (!sources.length) return null;
+  return (
+    <ul class="lookup-sources" aria-label="Sources">
+      {sources.map(({ name, credit, url, status }) => (
+        <li key={name}>
+          <small class={status === 'offline' || status === 'limit' ? 'needs-check' : undefined}>
+            {url?.startsWith('https://') ? <a href={url} target="_blank" rel="noreferrer">{name}</a> : name}
+            {status !== 'found' && `: ${statusText[status]}`}
+            {credit && ` · ${credit}`}
+          </small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface PanelProps {
+  target: LookupTarget;
+  close: () => void;
+  finish: () => void;
+}
+
+function LookupPanel({ target, close, finish }: PanelProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const submit = useRef<HTMLButtonElement>(null);
+  const request = useRef<AbortController | undefined>(undefined);
+  const [query, setQuery] = useState('');
+  const [scanned, setScanned] = useState(false);
+  const [camera, setCamera] = useCameraSwitch(false, false);
+  const [result, setResult] = useState<LookupResult>();
+  const [decisions, setDecisions] = useState<Record<string, Decision>>({});
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const review = result && lookupValues(target, result, decisions);
+  useContent({ isUnsaved: !!review?.count, isSending: false });
+
+  const change = (text: string, scan: boolean) => {
+    request.current?.abort();
+    setBusy(false);
+    setQuery(text);
+    setScanned(scan);
+    setDecisions({});
+    setError(undefined);
+    setResult(undefined);
+  };
+  const read = ([code = '']: string[]) => {
+    setCamera(false);
+    const digits = code.replace(/[- ]/g, '');
+    if (isProductCode(digits) || isIsbn10(digits)) change(digits, true);
+    else {
+      change('', false);
+      setError('That is not a product barcode. Try a UPC, EAN or ISBN.');
+    }
+  };
+  useLayoutEffect(() => {
+    const stop = listenForScans(read, input.current?.closest('dialog'));
+    return () => {
+      stop();
+      request.current?.abort();
+    };
+  }, []);
+
+  const lookup = async () => {
+    if (!query.trim() || busy) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    setCamera(false);
+    setError(undefined);
+    setBusy(true);
+    try {
+      const first = await api.lookup(query.trim(), scanned, false, signal);
+      if (signal.aborted) return;
+      setResult(first);
+      if (first.refine) {
+        const full = await api.lookup(query.trim(), scanned, true, signal);
+        if (!signal.aborted) {
+          const offers = new Map([...first.offers, ...full.offers].map((offer) => [
+            JSON.stringify([offer.field, offer.attribute?.name, offer.value]), offer,
+          ]));
+          setResult({ ...full, offers: [...offers.values()], products: full.products ?? first.products });
+        }
+      }
+    } catch (failure) {
+      if (!signal.aborted) setError(messageOf(failure));
+    } finally {
+      if (!signal.aborted) setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div class="lookup-entry">
+        <input
+          ref={input}
+          type="text"
+          aria-label="Product, model or barcode"
+          placeholder="Product, model or barcode"
+          maxLength={120}
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck={false}
+          value={query}
+          onInput={(event) => change(event.currentTarget.value, false)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.isComposing) {
+              event.preventDefault();
+              submit.current?.focus();
+            }
+          }}
+        />
+        <button type="button" aria-label="Scan product barcode" aria-pressed={camera} onClick={() => setCamera(!camera)}>
+          <Icon name="scan" />
+        </button>
+        <button ref={submit} type="button" class="primary" disabled={busy || !query.trim()} onClick={lookup}>Look up</button>
+      </div>
+      {camera && <Camera report={read} onClose={() => setCamera(false)} />}
+      {!result && !busy && (
+        <p><small>
+          {scanned ? 'Barcode read on this device. ' : 'Enter a product or scan a UPC, EAN or ISBN. '}
+          Only this search may go to outside sources and Claude. Leave out serial numbers and personal details.
+        </small></p>
+      )}
+      <div role="status">
+        {busy && <p>{result ? 'Claude is still checking. You can use these now.' : 'Looking up the product…'}</p>}
+        {result?.note && <p>{result.note}</p>}
+        {review && !busy && !review.questions.length && !review.shared && <p>No suggestions for this form.</p>}
+      </div>
+      <Problem text={error} />
+      {review?.shared && (
+        <p>
+          <a href={`/types/${review.shared.id}`} target="_blank" rel="noreferrer">Edit {describeProduct(review.shared)}</a>
+          {' '}in a new tab to change shared details or add a barcode.
+        </p>
+      )}
+      {!!review?.questions.length && (
+        <Questions
+          questions={review.questions}
+          decisions={decisions}
+          onDecide={({ key, slot }, decision) => {
+            const next = { ...decisions };
+            if (decision === 'yes') {
+              for (const other of review.questions) {
+                if (other.slot === slot && next[other.key] === 'yes') delete next[other.key];
+              }
+            }
+            if (decision) next[key] = decision;
+            else delete next[key];
+            setDecisions(next);
+          }}
+        />
+      )}
+      {result && <Sources sources={result.sources} />}
+      <div class="buttons sticky">
+        <button type="button" onClick={close}>Cancel</button>
+        {!!review?.questions.length && (
+          <button type="button" class="primary" disabled={!review.count} onClick={() => {
+            finish();
+            review.apply();
+          }}>
+            {review.action}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function Lookup(target: LookupTarget) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" class="lookup-button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <Icon name="find" /> Look up <span class="unseen">a product</span>
+      </button>
+      {open && createPortal(
+        <Dialog title="Look up a product" class="lookup" onClose={() => setOpen(false)}>
+          {(close, finish) => <LookupPanel target={target} close={close} finish={finish} />}
+        </Dialog>,
+        document.body,
+      )}
+    </>
+  );
+}

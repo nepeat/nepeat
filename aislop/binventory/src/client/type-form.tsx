@@ -6,6 +6,7 @@ import { Dialog, useContent } from './dialog.js';
 import { useAction, useDraft } from './hooks.js';
 import { useLabelPhotos, type ConfirmField, type Proposal } from './label-photos.js';
 import { decideLine, linesOf } from './lines.js';
+import { Lookup } from './lookup.js';
 import { NewProductFields, useKnownTypes, type NewProduct } from './product-fields.js';
 import { Problem } from './ui.js';
 
@@ -43,6 +44,7 @@ export function TypeForm({ initial, submit, onSave, onUse, action, note, childre
   const { busy, error, run } = useAction();
   const { products, problem } = useKnownTypes(!!onUse);
   const label = useLabelPhotos({
+    lookup: <Lookup draft={draft} onApply={(change: Partial<NewProduct>) => setDraft((before) => ({ ...before, ...change }))} onUse={onUse} action={action} />,
     fields: onUse ? ['product', ...FIELDS] : FIELDS,
     contentOf: (field) => {
       if (field === 'partNumber') return draft.partNumbers;

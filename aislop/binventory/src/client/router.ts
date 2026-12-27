@@ -30,6 +30,7 @@ export function navigate(address: string, { replace = false } = {}) {
 const isOnTop = () => (history.state as { isOnTop?: true } | null)?.isOnTop === true;
 const putOnTop = () => history.pushState({ isOnTop: true }, '');
 let leaving: Promise<unknown> = Promise.resolve();
+const dialogs = new Set<() => boolean>();
 
 /**
  * Gives something that stands on top of the page an entry of its own, so that Back does not leave the page.
@@ -40,20 +41,24 @@ export function holdBack(onBack: () => boolean): () => void {
   let isHeld = false;
   let isGone = false;
   const follow = () => {
-    if (!isOnTop() && location.href === href && onBack()) putOnTop();
+    if (isOnTop() || location.href !== href || [...dialogs].at(-1) !== onBack) return;
+    const nested = dialogs.size > 1;
+    if (onBack() || nested) putOnTop();
   };
   // The entry of the one before may still be on its way out.
   void leaving.then(() => {
     if (isGone) return;
     isHeld = true;
+    dialogs.add(onBack);
     // It is there already after a reload.
     if (!isOnTop()) putOnTop();
     addEventListener('popstate', follow);
   });
   return () => {
     isGone = true;
+    dialogs.delete(onBack);
     removeEventListener('popstate', follow);
-    if (!isHeld || !isOnTop()) return;
+    if (!isHeld || dialogs.size || !isOnTop()) return;
     leaving = new Promise((resolve) => addEventListener('popstate', resolve, { once: true }));
     history.back();
   };

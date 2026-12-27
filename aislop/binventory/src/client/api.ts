@@ -21,6 +21,7 @@ import { today, type LotChange } from '../shared/lots.js';
 import { accountId } from './account-storage.js';
 import type { ZebraFleet, ZebraRequest, ZebraStatus } from '../shared/zebra.js';
 import type { Attribute, AttributeType } from '../shared/attributes.js';
+import type { LookupResult } from '../shared/lookup.js';
 import type { FlowInput, FlowResult } from '../shared/flow.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
 import type { AnswerInput, LabelPair, PrintOverview, SendLabelInput } from '../shared/printing.js';
@@ -77,14 +78,24 @@ export class NoConnection extends Error {}
 export class Refused extends Error {}
 export class NotFound extends Refused {}
 
+interface RequestOptions {
+  requestId?: string;
+  keepalive?: boolean;
+  signal?: AbortSignal;
+}
+
 /** With `keepalive`, a small request still arrives when the page is closed right after it. */
-async function call<T>(method: string, path: string, body?: BodyInit, contentType?: string, requestId?: string, keepalive = false): Promise<T> {
+async function call<T>(method: string, path: string, body?: BodyInit, contentType?: string, options: RequestOptions = {}): Promise<T> {
+  const { requestId, keepalive = false, signal } = options;
+  const lookup = path.startsWith('/api/lookup');
   let response: Response;
   try {
     response = await fetch(path, {
       method,
       body: body ?? null,
       keepalive,
+      signal,
+      ...(lookup && { redirect: 'error', referrerPolicy: 'origin' }),
       headers: {
         'x-requested-with': 'XMLHttpRequest',
         ...(accountId && { 'x-binventory-user': accountId }),
@@ -104,7 +115,7 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
     else location.reload();
     return new Promise<never>(() => undefined);
   }
-  if (response.ok && method !== 'GET' && !path.startsWith('/api/print')) dispatchEvent(new Event(SAVED));
+  if (response.ok && method !== 'GET' && !path.startsWith('/api/print') && !lookup) dispatchEvent(new Event(SAVED));
   if (response.status === 204) return undefined as T;
   const json = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
   if (response.status === 404 && json?.error) throw new NotFound(json.error);
@@ -117,7 +128,7 @@ const get = <T>(path: string) => call<T>('GET', path);
 const remove = (path: string, version?: string) =>
   call<void>('DELETE', version ? `${path}?version=${encodeURIComponent(version)}` : path);
 const send = <T>(method: string, path: string, body: unknown, requestId?: string, keepalive?: boolean) =>
-  call<T>(method, path, JSON.stringify(body), 'application/json', requestId, keepalive);
+  call<T>(method, path, JSON.stringify(body), 'application/json', { requestId, keepalive });
 const upload = (path: string, file: Blob) =>
   call<{ id: string }>('POST', path, file, file.type || 'application/octet-stream');
 
@@ -136,6 +147,8 @@ export const api = {
   addLogin: (provider: string) => send<{ location: string }>('POST', '/auth/add-login', { provider }),
   removeLogin: (id: number) => call<void>('DELETE', `/api/logins/${id}`),
   overview: () => get<Overview>('/api/overview'),
+  lookup: (query: string, scanned: boolean, refine: boolean, signal: AbortSignal) =>
+    call<LookupResult>('POST', refine ? '/api/lookup/refine' : '/api/lookup', JSON.stringify({ query, scanned }), 'application/json', { signal }),
   search: (query: string, scanned = false) =>
     get<Thing[]>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}`),
   scan: (code: string) => get<Thing[]>(`/api/scan?code=${encodeURIComponent(code)}`),

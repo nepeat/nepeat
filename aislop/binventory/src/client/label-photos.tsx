@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { withTrueType } from '../shared/file-types.js';
 import { isProductCode, readFactoryLabel } from '../shared/label-rules.js';
@@ -157,6 +158,7 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
 }
 
 interface LabelPhotosOptions {
+  lookup?: ComponentChildren;
   photoPrompt?: string;
   readOnly?: boolean;
   login?: ReturnType<typeof useFactoryFields> | undefined;
@@ -396,22 +398,25 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
     </label>
   );
 
+  const photoButton = (
+    <label class={`button ${busy ? 'button-busy' : ''}`}>
+      {busy ? stage : photos.length > 0 ? 'Add another photo' : options.photoPrompt ?? 'Take a photo of the labels'}
+      <input
+        type="file"
+        accept="image/*"
+        multiple
+        disabled={busy}
+        onChange={(event) => {
+          const files = [...(event.currentTarget.files ?? [])];
+          event.currentTarget.value = '';
+          if (files.length > 0) void read(files);
+        }}
+      />
+    </label>
+  );
   const panel = (
     <div class="label-photos" ref={panelRef}>
-      <label class={`button ${busy ? 'button-busy' : ''}`}>
-        {busy ? stage : photos.length > 0 ? 'Add another photo' : options.photoPrompt ?? 'Take a photo of the labels'}
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          disabled={busy}
-          onChange={(event) => {
-            const files = [...(event.currentTarget.files ?? [])];
-            event.currentTarget.value = '';
-            if (files.length > 0) void read(files);
-          }}
-        />
-      </label>
+      {options.lookup ? <div class="lookup-actions">{photoButton}{options.lookup}</div> : photoButton}
       <p>
         <small>
           Barcodes are read on this device.

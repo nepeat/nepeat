@@ -48,6 +48,7 @@ import { householdRoutes, isAdmin } from './invites.js';
 import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
 import { limitAttachments } from './limit-calls.js';
+import { lookupRoutes } from './lookup-routes.js';
 import { changeLot, dateCounts, discard, restore } from './lots.js';
 import type { Metrics } from './metrics.js';
 import { orderRoutes } from './order-routes.js';
@@ -225,6 +226,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   const isUpload = (c: Context) => c.req.method === 'POST' && c.req.path.endsWith('/files');
   const limitJson = bodyLimit({ maxSize: MAX_JSON_BYTES });
   app.use('/api/*', (c, next) => (isUpload(c) ? limitAttachments(c, next) : limitJson(c, next)));
+  app.route('/api/lookup', lookupRoutes(db, options.claude ?? null, metrics));
 
   app.get('/api/print/font', async () => {
     const font = await readLabelFont(files);

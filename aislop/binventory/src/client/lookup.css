@@ -1,0 +1,79 @@
+.lookup-actions,
+.lookup-entry {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.lookup-entry input {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 0.6rem;
+}
+
+.lookup-actions .button {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 0.3rem;
+}
+
+.lookup-actions .lookup-button {
+  padding-inline: 0.6rem;
+}
+
+.form > .lookup-button {
+  width: 100%;
+  margin-top: 1rem;
+}
+
+.attribute-field:has(> small) {
+  flex-wrap: wrap;
+}
+
+.attribute-field > small {
+  width: 100%;
+}
+
+.lookup {
+  overflow-wrap: anywhere;
+  scroll-padding-block: 1rem 5rem;
+}
+
+.lookup-entry {
+  margin: 0.75rem 0;
+}
+
+.lookup-entry button {
+  padding-inline: 0.75rem;
+}
+
+.lookup .proposals {
+  margin-top: 0;
+}
+
+.lookup .proposals li {
+  padding-block: 0.5rem;
+  line-height: 1.3;
+}
+
+.lookup .proposals li:first-child {
+  border-top: 0;
+}
+
+.lookup-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+}
+
+.lookup .sticky {
+  margin-top: 0.25rem;
+}
+
+@media (width < 30rem) {
+  .lookup-entry:not(:has(~ .proposals)) {
+    flex-wrap: wrap;
+  }
+  .lookup-entry:not(:has(~ .proposals)) .primary { width: 100%; }
+}
