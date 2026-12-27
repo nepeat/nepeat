@@ -1,15 +1,8 @@
-import { isAttachmentType, matchesFileType, WRONG_FILE_TYPE } from '../shared/file-types.js';
+import { withTrueType } from '../shared/file-types.js';
 
 const LONGEST_SIDE = 2000;
 
-export async function checkFileType(file: File) {
-  if (isAttachmentType(file.type) && !matchesFileType(file.type, new Uint8Array(await file.slice(0, 16).arrayBuffer()))) {
-    throw new Error(WRONG_FILE_TYPE);
-  }
-}
-
 export async function redrawPhoto(file: File, longestSide = LONGEST_SIDE): Promise<{ photo: Blob; shrunk: boolean } | null> {
-  await checkFileType(file);
   const image = await createImageBitmap(file).catch(() => null);
   if (!image) return null;
   const scale = Math.min(1, longestSide / Math.max(image.width, image.height));
@@ -32,7 +25,8 @@ export async function redrawPhoto(file: File, longestSide = LONGEST_SIDE): Promi
   return photo && { photo, shrunk: scale < 1 };
 }
 
-export async function shrinkPhoto(file: File): Promise<Blob> {
+export async function shrinkPhoto(chosen: File): Promise<Blob> {
+  const file = await withTrueType(chosen);
   const redrawn = file.type.startsWith('image/') ? await redrawPhoto(file) : null;
   return redrawn && (redrawn.photo.size < file.size || redrawn.shrunk) ? redrawn.photo : file;
 }

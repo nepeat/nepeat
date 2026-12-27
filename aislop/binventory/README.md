@@ -325,7 +325,8 @@ recompressing the picture. This applies to new JPEG, PNG, WebP, GIF and HEIC or 
 uploads, including ones sent directly to the API. It does not change earlier files.
 The file name and anything visible in the picture stay. A PDF stays as it is.
 A see-through picture gets a white background if the browser has to make it smaller.
-The first bytes of each file must match its type.
+The app goes by what is in a file, also when its name says another type. Sent to the
+API, the first bytes of a file must match its type. Empty lines before a PDF are fine.
 
 A picture on the page of a thing or an order opens over the page. Pinch, tap, click, turn the
 wheel or press the magnifier to zoom, and drag to move it. Arrows, a swipe and the arrow keys

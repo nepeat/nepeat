@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
+import { withTrueType } from '../shared/file-types.js';
 import { isProductCode, readFactoryLabel } from '../shared/label-rules.js';
 import {
   isPackageField,
@@ -78,7 +79,7 @@ export interface TakenPhoto {
 }
 
 async function preparePhoto(file: File): Promise<Omit<TakenPhoto, 'preview'>> {
-  const redrawn = await redrawPhoto(file);
+  const redrawn = await redrawPhoto(await withTrueType(file));
   if (!redrawn) throw new Error(`This browser cannot open ${file.name}.`);
   const { photo } = redrawn;
   const name = `${file.name.replace(/\.\w+$/, '')}.jpg`;
