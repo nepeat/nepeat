@@ -505,7 +505,19 @@ for the serial number. What it was taken for stands above it, and a tap on that 
 - When the form has something else in that field, the row says what it is, and only a **Yes** replaces it.
 - If that leaves no serial number, Claude is asked as if the barcodes had none. Another value on the label
   can become the serial number in the same way.
-- Claude is told what the person said, and so is a [script](#scripts-written-by-claude) that is written for the label.
+- Except for factory logins below, Claude is told what the person said, and so is a [script](#scripts-written-by-claude) that is written for the label.
+
+For a login sticker, choose **Factory login** → **Read a sticker without Claude**. This asks only the
+barcode reader on the device, even if it cannot read the sticker. Include the barcode for the **DNS Name**.
+On an HPE iLO label it starts with `ILO` and gives the serial number too. The reader offers the one other
+Code 39 value, apart from the serial and a part number, as a possible password. If several are left it
+does not guess. The usual user name is a guess, not something the barcode reader can see.
+
+The usual photo button also recognizes this pattern before sending anything. **Unrecognized photos
+can go to Claude through the usual button**, including any text in the picture. If Claude reports a
+factory login, only those suggestions are shown. Identifying a factory field yourself is also possible
+in the list above a value. Once there is a login reading or a correction to one, the form stops forwarding
+photos and codes, does not attach photos and does not offer to write a script.
 
 1. **Readers** look at the text of the barcodes. `labelReaders()` in
    `src/server/label-readers.ts` lists them in order. The built-in rules are in
@@ -638,7 +650,7 @@ metadata, such as the location, before it sends the picture. Photos and keys are
 never logged. Each person can send up to 4 photos at a time and 60 times an hour.
 Set a spending limit in the Claude Console as well.
 
-Claude also gets the text of the barcodes, up to 100 vendors and up to 40 types: those
+Claude also gets the text of the barcodes (except on labels with Code 39), up to 100 vendors and up to 40 types: those
 that are most like the barcodes, then those with the most things. It gets the vendor,
 name, model and first four part numbers of a type. A number that it read and that no barcode
 has is marked for checking. `pnpm dev` uses a fake Claude in `dev/` that always

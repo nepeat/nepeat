@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { readFactoryLabel } from './label-rules.js';
 import { MAX_CODES } from './label-values.js';
-import { LABEL_FIELDS, type LabelCode, type LabelField, type LabelFinding } from './labels.js';
+import { LABEL_FIELDS, type FactoryField, type LabelCode, type LabelField, type LabelFinding } from './labels.js';
 
 export type ScriptCode = Pick<LabelCode, 'text' | 'format'>;
 
@@ -13,7 +14,9 @@ export interface Script {
   enabled: boolean;
 }
 
-export type Trial = { findings: LabelFinding[] } | { problem: string; line?: number };
+export type ScriptField = Exclude<LabelField, FactoryField>;
+type ScriptFinding = LabelFinding & { field: ScriptField };
+export type Trial = { findings: ScriptFinding[] } | { problem: string; line?: number };
 
 /** A script that was written for a confirmed label and is not saved yet. */
 export type ScriptProposal = Pick<Script, 'name' | 'source' | 'sample'>;
@@ -21,7 +24,7 @@ export type ScriptProposal = Pick<Script, 'name' | 'source' | 'sample'>;
 export const MAX_SCRIPTS = 20;
 
 const source = z.string().max(10_000).refine((text) => text.trim() !== '', 'Write a script first');
-const sample = z.string().max(10_000);
+const sample = z.string().max(10_000).refine((value) => !readFactoryLabel(readSample(value)), 'Do not use a factory login as a sample');
 
 export const scriptInput = z.object({
   name: z.string().trim().min(1, 'Name is required').max(80),
@@ -48,7 +51,7 @@ export type ScriptInput = z.input<typeof scriptInput>;
 export type TrialInput = z.input<typeof trialInput>;
 export type ConfirmedInput = z.input<typeof confirmedInput>;
 
-const FORMAT = /^(QRCode|MicroQRCode|DataMatrix|Aztec|PDF417|Code128|Code39|Code93|Codabar|ITF|EAN13|EAN8|UPCA|UPCE): /;
+const FORMAT = /^(QRCode|MicroQRCode|DataMatrix|Aztec|PDF417|Code128|Code39(?:Std|Ext)?|Code93|Codabar|ITF|EAN13|EAN8|UPCA|UPCE): /;
 
 /** Reads one barcode from each line. A line can start with a format, as in "DataMatrix: SN:0012345". */
 export const readSample = (sample: string): ScriptCode[] =>
@@ -60,7 +63,7 @@ export const readSample = (sample: string): ScriptCode[] =>
 export const writeSample = (codes: ScriptCode[]): string =>
   codes.map(({ text, format }) => (FORMAT.test(`${format}: `) ? `${format}: ${text}` : text)).join('\n');
 
-export const FIELD_NAMES: Record<LabelField, string> = {
+export const FIELD_NAMES: Record<ScriptField, string> = {
   serialNumber: 'Serial number',
   assetTag: 'Asset tag',
   partNumber: 'Part number',
@@ -73,15 +76,15 @@ const FIELDS = Object.keys(FIELD_NAMES).join(', ');
 const MAX_LENGTH = 200;
 const MAX_FINDINGS = 20;
 
-const isField = (key: string): key is LabelField => Object.hasOwn(FIELD_NAMES, key);
+const isField = (key: string): key is ScriptField => Object.hasOwn(FIELD_NAMES, key);
 
 /** Checks what a script returned. Throws an error that the author of the script can act on. */
-export function readFindings(returned: unknown, codes: ScriptCode[]): LabelFinding[] {
+export function readFindings(returned: unknown, codes: ScriptCode[]): ScriptFinding[] {
   if (returned === null) return [];
   if (typeof returned !== 'object' || Array.isArray(returned)) {
     throw new Error(`Return null or an object with some of these fields: ${FIELDS}`);
   }
-  const findings: LabelFinding[] = [];
+  const findings: ScriptFinding[] = [];
   for (const [field, content] of Object.entries(returned)) {
     if (!isField(field)) throw new Error(`“${field.slice(0, 40)}” is not a field. Use ${FIELDS}`);
     for (const each of Array.isArray(content) ? content : [content]) {

@@ -1,4 +1,5 @@
 import { isSame } from '../shared/codes.js';
+import { readFactoryLabel } from '../shared/label-rules.js';
 import type { ConfirmedLabel } from '../shared/label-values.js';
 import type { ScriptProposal } from '../shared/scripts.js';
 
@@ -36,7 +37,7 @@ export const forgetLabel = () => save(null);
 
 /** Keeps what was confirmed about a label until the page of the saved thing opens. */
 export function rememberLabel(thing: string, label: ConfirmedLabel): void {
-  if (label.codes.length > 0) save({ thing, label });
+  if (label.codes.length > 0 && !readFactoryLabel(label.codes, label.values)) save({ thing, label });
   else forgetLabel();
 }
 

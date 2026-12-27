@@ -26,6 +26,7 @@ export interface KnownProduct extends Product {
 }
 
 export interface LabelReading {
+  isPrivate?: boolean;
   findings: (SourcedFinding & { check: boolean })[];
   extras: Extra[];
   guesses: { code: number; guesses: CodeGuess[] }[];
@@ -39,6 +40,10 @@ export interface LabelReading {
   problems: string[];
   /** True when the rules alone could not fill in what is needed. */
   isIncomplete: boolean;
+}
+
+export function privateReading(findings: LabelReading['findings']): LabelReading {
+  return { isPrivate: true, isIncomplete: false, findings, guesses: [], extras: [], products: [], existing: [], receiptPhotos: [], problems: [] };
 }
 
 /** What the person confirmed, for anything that wants to learn from it. */

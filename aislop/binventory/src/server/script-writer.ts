@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readFactoryLabel } from '../shared/label-rules.js';
 import { isUnitField } from '../shared/label-values.js';
 import type { LabelFinding, LabelReader } from '../shared/labels.js';
 import { FIELD_NAMES, readSample, scriptInput, writeSample, type ScriptCode, type ScriptProposal } from '../shared/scripts.js';
@@ -68,6 +69,7 @@ const isOptional = ({ field }: ConfirmedValue) => field === 'model' || field ===
  * would be wrong for the next one with the same label. Empty if a number is in none of the barcodes.
  */
 export function valuesForScript(codes: ScriptCode[], confirmed: ConfirmedValue[]): ConfirmedValue[] {
+  if (readFactoryLabel(codes, confirmed)) return [];
   const sample = writeSample(codes);
   if (!scriptInput.shape.sample.safeParse(sample).success) return [];
   const replay = readSample(sample);

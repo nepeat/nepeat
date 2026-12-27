@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { builtInRules } from '../shared/label-rules.js';
-import { LABEL_FIELDS, type LabelCode, type LabelReader, type SourcedFinding } from '../shared/labels.js';
+import { builtInRules, readFactoryLabel } from '../shared/label-rules.js';
+import { isFactoryField, LABEL_FIELDS, type LabelCode, type LabelReader, type SourcedFinding } from '../shared/labels.js';
 import { plainNumber } from '../shared/units.js';
 import type { ScriptRunner } from './script-runner.js';
 import { scriptReaders } from './scripts.js';
@@ -54,7 +54,7 @@ async function readWith(reader: LabelReader, codes: LabelCode[]): Promise<Outcom
 export function joinFindings(findings: SourcedFinding[]): SourcedFinding[] {
   const joined = new Map<string, SourcedFinding>();
   for (const finding of findings) {
-    const key = `${finding.field} ${plainNumber(finding.value)}`;
+    const key = `${finding.field} ${isFactoryField(finding.field) ? finding.value : plainNumber(finding.value)}`;
     const known = joined.get(key);
     if (!known) {
       joined.set(key, finding);
@@ -73,6 +73,8 @@ export function joinFindings(findings: SourcedFinding[]): SourcedFinding[] {
 /** Runs every reader. One that fails or hangs does not stop the others. */
 export async function runReaders(readers: LabelReader[], codes: LabelCode[]): Promise<Outcome> {
   if (codes.length === 0) return { findings: [], problems: [] };
+  const login = readFactoryLabel(codes);
+  if (login) return login;
   const outcomes = await Promise.all(readers.map((reader) => readWith(reader, codes)));
   return {
     findings: joinFindings(outcomes.flatMap(({ findings }) => findings)),

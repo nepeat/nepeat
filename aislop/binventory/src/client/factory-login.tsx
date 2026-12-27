@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { FactoryLogin } from '../shared/inputs.js';
+import type { FactoryField } from '../shared/labels.js';
 import { api } from './api.js';
 import { useAction, useLoad } from './hooks.js';
 import { Icon } from './icons.js';
@@ -11,6 +12,8 @@ const fields = [
   ['password', 'Password'],
   ['hostname', 'Host name'],
 ] as const;
+
+const keys = { factoryUsername: 'username', factoryPassword: 'password', factoryHostname: 'hostname' } as const;
 
 function useDisclosure() {
   const [open, setOpen] = useState(false);
@@ -79,15 +82,17 @@ interface EditorProps {
   id: string | undefined;
   changes: Partial<FactoryLogin>;
   onChange: (changes: Partial<FactoryLogin>) => void;
+  sticker: ComponentChildren;
 }
 
-function LoginFields({ id, changes, onChange }: EditorProps) {
+function LoginFields({ id, changes, onChange, sticker }: EditorProps) {
   const { data, error } = useLoad(async () => id ? api.factoryLogin(id) : null, [id]);
   const [visible, setVisible] = useState(false);
   if (id && !data) return error ? <Problem text={error} /> : <p role="status">Loading…</p>;
   return (
     <div class="factory-fields">
       <small>Only for the defaults on the label. Anyone signed in can see them.</small>
+      {sticker}
       {fields.map(([key, label]) => (
         <Field key={key} label={key === 'hostname' ? 'Host name (DNS name)' : label}>
           <input
@@ -114,7 +119,7 @@ export function useFactoryFields(id?: string) {
   const { open, setOpen } = useDisclosure();
   const [changes, setChanges] = useState<Partial<FactoryLogin>>({});
   const changed = Object.keys(changes).length > 0;
-  const editor = (tag: ComponentChildren) => (
+  const editor = (tag: ComponentChildren, sticker: ComponentChildren) => (
     <div class="factory-option">
       {tag}
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -122,8 +127,20 @@ export function useFactoryFields(id?: string) {
         {id ? 'Edit factory login' : 'Factory login'}
         <Icon name="chevron" />
       </button>
-      {open && <LoginFields id={id} changes={changes} onChange={setChanges} />}
+      {open && <LoginFields id={id} changes={changes} onChange={setChanges} sticker={sticker} />}
     </div>
   );
-  return { editor, changed, patch: changed ? { factoryLogin: changes } : {} };
+  const contentOf = (field: FactoryField) => changes[keys[field]];
+  const decide = (field: FactoryField, value: string, before: string | undefined, wanted: boolean) => {
+    const key = keys[field];
+    setChanges((previous) => {
+      if (wanted) return { ...previous, [key]: value };
+      if (previous[key] !== value) return previous;
+      const next = { ...previous };
+      if (before === undefined) delete next[key];
+      else next[key] = before;
+      return next;
+    });
+  };
+  return { editor, changed, hasSaved: Boolean(id), contentOf, decide, patch: changed ? { factoryLogin: changes } : {} };
 }

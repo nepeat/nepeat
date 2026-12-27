@@ -6,11 +6,15 @@ export type LabelCode = {
   box: { x: number; y: number; width: number; height: number };
 };
 
+export const FACTORY_FIELDS = ['factoryUsername', 'factoryPassword', 'factoryHostname'] as const;
+export type FactoryField = (typeof FACTORY_FIELDS)[number];
+export const isFactoryField = (field: string): field is FactoryField => FACTORY_FIELDS.some((each) => each === field);
+
 /**
  * What a value on a label can be. `assetTag` is a number that the owner gave the unit, and `identifier` is any other
  * number that belongs to one unit only, such as a second serial number or a MAC address.
  */
-export const LABEL_FIELDS = ['serialNumber', 'assetTag', 'identifier', 'partNumber', 'vendor', 'name', 'model'] as const;
+export const LABEL_FIELDS = ['serialNumber', 'assetTag', 'identifier', 'partNumber', 'vendor', 'name', 'model', ...FACTORY_FIELDS] as const;
 export type LabelField = (typeof LABEL_FIELDS)[number];
 
 export type LabelFinding = {

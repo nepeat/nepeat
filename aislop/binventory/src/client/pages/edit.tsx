@@ -4,6 +4,7 @@ import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, moveQuestion } from '../../shared/move.js';
 import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
+import { isFactoryField } from '../../shared/labels.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../../shared/names.js';
 import type { Level, Look, Product, Thing } from '../../shared/types.js';
 import { isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
@@ -119,6 +120,7 @@ const CONFIRMED: Partial<Record<Draft['offer'], readonly ConfirmField[]>> = {
 
 /** What a confirmed value would replace. Null when a type is chosen, because then the form does not ask for its details. */
 function contentOf(draft: Draft, field: ConfirmField): string | null {
+  if (isFactoryField(field)) return null;
   const isAsset = draft.offer === 'asset';
   switch (field) {
     case 'product':
@@ -141,6 +143,7 @@ function contentOf(draft: Draft, field: ConfirmField): string | null {
 
 /** Puts a confirmed value into the form. If it is still there, it can be taken out again, and what it replaced comes back. */
 function applyProposal(draft: Draft, { field, value, product, before = '' }: Proposal, isWanted: boolean): Draft {
+  if (isFactoryField(field)) return draft;
   switch (field) {
     case 'product':
       if (!isWanted) return { ...draft, product: null };
@@ -320,6 +323,7 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
   const { type } = OFFERS[draft.offer];
   const login = useFactoryFields(hasFactoryLogin ? saved?.id : undefined);
   const label = useLabelPhotos({
+    login: type === 'asset' ? login : undefined,
     fields: CONFIRMED[draft.offer] ?? [],
     contentOf: (field) => contentOf(draft, field),
     onDecide: (proposal, isWanted) => setDraft((before) => applyProposal(before, proposal, isWanted)),
@@ -438,7 +442,8 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
           {login.editor(
             <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
               {input('assetTag', { autocapitalize: 'characters', spellcheck: false })}
-            </Field>
+            </Field>,
+            label.sticker,
           )}
           <div class="pair">
             <Field label="Bought on">{input('purchaseDate', { type: 'date' })}</Field>

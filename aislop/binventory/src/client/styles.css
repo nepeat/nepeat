@@ -1475,6 +1475,10 @@ html:has(.dialog[open]) {
   font-family: ui-monospace, monospace;
 }
 
+.factory-fields .button {
+  margin-top: 0.75rem;
+}
+
 .show-password {
   display: flex;
   align-items: center;

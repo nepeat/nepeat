@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { FIELD_NAMES, type ScriptInput, type Trial } from '../../shared/scripts.js';
-import type { LabelField } from '../../shared/labels.js';
+import { FIELD_NAMES, type ScriptField, type ScriptInput, type Trial } from '../../shared/scripts.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { useAction, useLive, useLoad } from '../hooks.js';
@@ -22,7 +21,7 @@ return {
   enabled: true,
 };
 
-const FIELD_NOTES: Record<LabelField, string> = {
+const FIELD_NOTES: Record<ScriptField, string> = {
   serialNumber: 'The number of this one unit, from its maker.',
   assetTag: 'The number of this one unit from its owner, often on a sticker of its own.',
   partNumber: 'Says which product it is. A label can have several.',
