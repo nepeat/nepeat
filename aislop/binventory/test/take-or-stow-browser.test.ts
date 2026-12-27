@@ -1,11 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Browser, Locator, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
 import type { Thing } from '../src/shared/types.js';
-import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
 
 const OPEN_ON_ITS_SIDE = { width: 951, height: 585 };
 const OPEN = { width: 669, height: 867 };
@@ -13,7 +9,7 @@ const CLOSED = { width: 382, height: 580 };
 const DESKTOP = { width: 1440, height: 900 };
 const LONG = 'Assorted stainless steel pan head machine screws, M3 to M6, with nuts, washers and spring lock washers, left over from the workbench';
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-take-or-stow-'));
+const site = inject('site');
 let browser: Browser;
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let page: Page;
@@ -25,15 +21,10 @@ let problems: string[];
 vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium();
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 beforeEach(async () => {
-  app = await serveBrowserApp(directory);
+  app = await serveBrowserApp(site);
   problems = [];
   const { add } = app.running;
   rack = await add({ type: 'location', name: 'Garage' });

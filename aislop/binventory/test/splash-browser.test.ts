@@ -1,10 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Browser, BrowserContextOptions, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { openChromium, serveBrowserApp } from './browser-app.js';
 
 const SIZES = [
   { width: 390, height: 844 },
@@ -15,8 +11,7 @@ const SIZES = [
   { width: 951, height: 585 },
 ];
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-splash-'));
-const [site, splash] = [join(directory, 'client'), join(directory, 'splash')];
+const [site, splash] = [inject('site'), inject('splash')];
 let browser: Browser;
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let page: Page;
@@ -25,13 +20,7 @@ let problems: string[];
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
-  await build({ logLevel: 'error', build: { outDir: site } });
-  await build({ configFile: 'vite.splash.config.ts', logLevel: 'error', build: { outDir: splash } });
-  browser = await launchChromium();
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 beforeEach(async () => {
   app = await serveBrowserApp(site, { splash });

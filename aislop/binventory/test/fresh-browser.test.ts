@@ -1,12 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import type { Order, OrderInput } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
-import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
 import { shown, tagOf } from './helpers.js';
 
 const SIZES = [
@@ -16,7 +12,7 @@ const SIZES = [
 ] as const;
 const [, PHONE] = SIZES[0];
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-fresh-'));
+const site = inject('site');
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let browser: Browser;
 let context: BrowserContext;
@@ -28,15 +24,10 @@ let items: Thing[];
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium();
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 beforeEach(async () => {
-  app = await serveBrowserApp(directory);
+  app = await serveBrowserApp(site);
   shelf = await app.running.add({ type: 'location', name: 'Shelf' });
   bin = await app.running.add({ type: 'bin', name: 'Tote', parent: shelf.id });
   items = [];

@@ -1,11 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Browser, Locator, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import type { Thing } from '../src/shared/types.js';
-import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
 import { shown } from './helpers.js';
 
 const OPEN_ON_ITS_SIDE = { width: 951, height: 585 };
@@ -24,7 +20,7 @@ const EVERYWHERE = SIZES.flatMap(([name, size]) => POINTERS.map((how) => [how, n
 /** Longer than a double tap, whose second half does not count. */
 const A_MOMENT = 400;
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-dialogs-'));
+const site = inject('site');
 let browser: Browser;
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let page: Page;
@@ -37,15 +33,10 @@ let problems: string[];
 vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
 
 beforeAll(async () => {
-  await build({ logLevel: 'error', build: { outDir: directory } });
-  browser = await launchChromium();
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 beforeEach(async () => {
-  app = await serveBrowserApp(directory);
+  app = await serveBrowserApp(site);
   problems = [];
   hall = await app.running.add({ type: 'location', name: 'Hall' });
   shelf = await app.running.add({ type: 'bin', name: 'Shelf', parent: hall.id });

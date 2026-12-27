@@ -2,7 +2,7 @@
 export interface SimulatedPrinter {
   /** The fault bits of the status byte. */
   fault: number;
-  /** How long one label takes. */
+  /** How long one label takes, or longer if nobody has asked for the status in that time. */
   printsFor: number;
   isPluggedIn: boolean;
   /** Does what the real one may do while its own menu is running. */
@@ -50,6 +50,7 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
   });
   let received = '';
   let isPrinting = false;
+  let isSeenPrinting = false;
   const answers: number[] = [];
   let onAnswer: (() => void) | undefined;
   const lost = () => new DOMException('The device was disconnected.', 'NetworkError');
@@ -75,10 +76,11 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
     received = received.slice(label.length);
     if (printer.ignoresJobs) return;
     isPrinting = true;
+    isSeenPrinting = false;
     const startedAt = Date.now();
     const move = () => {
       if (printer.fault) return void (isPrinting = false);
-      if (Date.now() - startedAt < printer.printsFor) return void setTimeout(move, 20);
+      if (!isSeenPrinting || Date.now() - startedAt < printer.printsFor) return void setTimeout(move, 20);
       isPrinting = false;
       report(btoa(label));
       work();
@@ -131,6 +133,7 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
       if (printer.shortWrite && text.endsWith(PRINT)) return { status: 'ok', bytesWritten: data.length - 1 };
       printer.sent.push(text);
       if (text === '\x1b!?') {
+        isSeenPrinting = isPrinting;
         say(String.fromCharCode(printer.fault | (isPrinting ? 0x20 : 0)));
       } else if (text === '\x1b!S') {
         say(`\x02${printer.fault === PAUSED ? '`' : '@'}@@@\x03\r\n`);

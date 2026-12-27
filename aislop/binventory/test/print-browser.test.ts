@@ -1,10 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, BrowserContext, Locator, Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { RANDOM_NAMES } from '../src/client/random-name.js';
 import { openDirectory } from '../src/server/directory.js';
@@ -12,7 +10,7 @@ import { saveLabelFont } from '../src/server/label-font.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { PICTURE_WIDTH } from '../src/shared/printing.js';
 import type { Overview, Thing } from '../src/shared/types.js';
-import { launchChromium } from './browser-app.js';
+import { openChromium } from './browser-app.js';
 import { shown, startApp, tagOf } from './helpers.js';
 import { labelFor, readJobs, startPod } from './printing.js';
 import { typeLikeScanner } from './scanner.js';
@@ -25,8 +23,7 @@ const OPEN_ON_ITS_SIDE = { width: 951, height: 585 };
 const NO_RIBBON = 0x08;
 const PAUSED = 0x10;
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-print-'));
-const site = join(directory, 'site');
+const site = inject('site');
 let browser: Browser;
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -37,12 +34,7 @@ beforeAll(async () => {
     overrides: { wasmBinary: new Uint8Array(readFileSync(wasm)).buffer },
     fireImmediately: true,
   });
-  await build({ logLevel: 'error', build: { outDir: site } });
-  browser = await launchChromium();
-});
-afterAll(async () => {
-  await browser.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 
 const setPrinter = (page: Page, change: Partial<SimulatedPrinter>) =>
@@ -748,7 +740,7 @@ describe.concurrent('the page for several labels', () => {
     expect(printed).toHaveLength(5);
     await page.getByText('cannot print now. There is no ribbon.').waitFor();
 
-    await setPrinter(laptop.page, { fault: 0, printsFor: 600 });
+    await setPrinter(laptop.page, { fault: 0, printsFor: 50 });
     await button('Sent: 1 failed').waitFor({ timeout: 60_000 });
     await settle();
     expect(printed).toHaveLength(26);

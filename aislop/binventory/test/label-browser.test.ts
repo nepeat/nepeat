@@ -1,23 +1,20 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { serve, type ServerType } from '@hono/node-server';
-import { chromium, type Browser, type Page } from 'playwright-core';
-import { build } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import type { Browser, Page } from 'playwright-core';
+import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
-import { CLEAR, render, type LabelFormat, type Placed } from '../bench/scene.js';
+import { CLEAR, type LabelFormat, type Placed } from '../bench/scene.js';
 import { createTestClaude, EMPTY_ANSWER, reply, TEST_KEY } from '../dev/claude.js';
 import { openClaude } from '../src/server/claude.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import type { Thing } from '../src/shared/types.js';
-import { toBmp } from './camera-feed.js';
+import { openChromium } from './browser-app.js';
 import { startApp, tagOf, type TestApp } from './helpers.js';
+import { photoOf } from './photo.js';
 
-const directory = mkdtempSync(join(tmpdir(), 'binventory-labels-'));
-const site = join(directory, 'site');
+const site = inject('site');
 const PPID = 'XX0ABCDE7403141P0A1B';
 let running: TestApp;
 let claude: ReturnType<typeof createTestClaude>;
@@ -32,12 +29,7 @@ vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
 beforeAll(async () => {
   const wasm = readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/writer/zxing_writer.wasm'));
   prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer } });
-  await build({ logLevel: 'error', build: { outDir: site } });
-  browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
-});
-afterAll(async () => {
-  await browser?.close();
-  rmSync(directory, { recursive: true });
+  browser = await openChromium();
 });
 
 const listen = (fetch: (request: Request) => Response | Promise<Response>) =>
@@ -84,21 +76,19 @@ const BOX: [string, number, number, LabelFormat?][] = [
   ['NV9901X00001', -80, 490],
   ['341X0000000001', 450, 460, 'DataMatrix'],
 ];
-async function photoOf(codes: typeof BOX) {
+function photoWith(codes: typeof BOX) {
   const placed = codes.map(([text, x, y, format = 'Code128']): Placed => ({
     label: { text, format },
     pose: { x, y, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 3.4 },
   }));
-  const picture = await render({ width: 1500, height: 1500, seed: 5, placed, conditions: CLEAR });
-  return { name: 'label.bmp', mimeType: 'image/bmp', buffer: toBmp(picture) };
+  return photoOf({ width: 1500, height: 1500, seed: 5, placed, conditions: CLEAR });
 }
 
 async function open(path: string, width = 390) {
   page = await (await browser.newContext({ viewport: { width, height: 844 } })).newPage();
-  page.setDefaultTimeout(8000);
   await page.goto(address + path);
 }
-const takePhoto = async (codes = BOX) => page.locator('.label-photos input[type=file]').setInputFiles(await photoOf(codes));
+const takePhoto = async (codes = BOX) => page.locator('.label-photos input[type=file]').setInputFiles(await photoWith(codes));
 const answer = (word: 'Yes' | 'No', about: string) => page.getByRole('button', { name: `${word}, ${about}`, exact: true });
 const field = (label: string) => page.getByLabel(label, { exact: true });
 const things = () => running.search('network');
