@@ -31,7 +31,7 @@ export interface Field {
 }
 
 /** Judging cats sit up and stare at the visitor. Sleepy ones sleep until something lifts them. */
-export type Temper = 'judging' | 'sleepy' | undefined;
+export type Temper = 'judging' | 'sleepy' | 'sad' | 'mellow' | undefined;
 
 export interface World {
   temper: Temper;

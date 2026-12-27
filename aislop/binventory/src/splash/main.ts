@@ -1,3 +1,4 @@
+import { checkEasterEgg, cleanCode } from '../shared/invite-code.js';
 import { createPalettes, drawThing } from './drawing.js';
 import { advance, createWorld, isCalm, resizeWorld, type Temper } from './motion.js';
 
@@ -16,6 +17,47 @@ const centerOf = () => ({ width: main.offsetWidth, height: main.offsetHeight });
 const pointer = { x: 0, y: 0, isNear: false };
 const temper = document.querySelector<HTMLElement>('[data-temper]')?.dataset['temper'] as Temper;
 const world = createWorld(innerWidth, innerHeight, centerOf(), Math.random, temper);
+const code = document.querySelector<HTMLInputElement>('#code');
+
+function startSceneMedia() {}
+
+if (code?.form) {
+  const clean = (text: string) => {
+    const prefix = `${location.origin}/auth/invite#`;
+    return cleanCode(text.startsWith(prefix) ? text.slice(prefix.length) : text);
+  };
+  code.addEventListener('input', () => {
+    const value = clean(code.value);
+    if (value !== code.value) code.value = value;
+  });
+  code.form.addEventListener('submit', (event) => {
+    if (!checkEasterEgg(code.value)) return;
+    event.preventDefault();
+    const body = new URLSearchParams({ code: code.value });
+    code.value = '';
+    world.temper = 'mellow';
+    world.things = [];
+    main.className = 'mellow';
+    const portrait = document.createElement('div');
+    portrait.className = 'portrait';
+    main.replaceChildren(main.querySelector('h1')!, portrait);
+    startSceneMedia();
+    resize();
+    void fetch('/auth/invite', { method: 'POST', body }).catch(() => undefined);
+  });
+}
+
+function openLink() {
+  if (location.pathname !== '/auth/invite' || !location.hash) return;
+  const value = location.hash.slice(1);
+  history.replaceState(null, '', location.pathname);
+  const field = document.querySelector<HTMLInputElement>('input[name=code]');
+  if (!field?.form) return;
+  field.value = value;
+  field.form.submit();
+}
+addEventListener('hashchange', openLink);
+openLink();
 let palettes = createPalettes(dark.matches);
 let scale = 1;
 let frame = 0;
@@ -26,6 +68,15 @@ function draw() {
   ctx.clearRect(0, 0, world.width, world.height);
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const thing of world.things) drawThing(ctx, thing, palettes[thing.depth]!, world);
+  if (world.temper === 'mellow') {
+    const box = main.querySelector('.portrait')!.getBoundingClientRect();
+    const hero = { ...world.things[0]!, x: box.x + box.width / 2, y: box.y + box.height * .6, angle: 0, size: box.width * .94 };
+    drawThing(ctx, { ...hero, kind: 'emmaInBin' }, palettes.at(-1)!, world);
+    for (const side of [-1, 1]) drawThing(ctx, {
+      ...hero, kind: 'box', order: -1, x: hero.x + side * box.width * .4, y: hero.y + box.width * .22,
+      size: box.width * .27, angle: side * .5 + world.time,
+    }, palettes.at(-1)!, world);
+  }
 }
 
 function followPointer(seconds: number) {
@@ -51,7 +102,7 @@ function animate(now: number) {
   drawnAt = now;
   const seconds = Math.min(passed, 50) / 1000;
   followPointer(seconds);
-  advance(world, seconds);
+  advance(world, world.temper === 'mellow' ? seconds * .2 : seconds);
   draw();
 }
 
@@ -90,6 +141,7 @@ dark.addEventListener('change', () => {
   draw();
 });
 new ResizeObserver(resize).observe(canvas);
+new ResizeObserver(resize).observe(main);
 
 resize();
 canvas.classList.add('ready');

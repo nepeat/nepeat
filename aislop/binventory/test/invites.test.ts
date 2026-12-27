@@ -1,0 +1,207 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ID_CHARACTERS } from '../src/shared/codes.js';
+import type { HistoryEvent, Household, InvalidCodes, NewInvite } from '../src/shared/types.js';
+import { hash } from '../src/server/sessions.js';
+import { openBrowser, PAGE, SECOND, STRANGER } from './browser.js';
+import { EMAIL, SETTINGS, startApp, type TestApp } from './helpers.js';
+
+let running: TestApp;
+let site: ReturnType<TestApp['open']>;
+const root = '/api/household';
+const entries = () => running.get<InvalidCodes>(`${root}/invalid-codes`);
+const people = () => running.get<Household>(root);
+const create = async () => (await (await running.send('POST', `${root}/invites`)).json()) as NewInvite;
+const cancel = (id: number) => running.send('DELETE', `${root}/invites/${id}`);
+const attempt = (code: string, ip = '192.0.2.1', target = site, join = false) =>
+  target.request('/auth/invite', {
+    method: 'POST',
+    headers: { origin: SETTINGS.publicUrl, 'x-real-ip': ip, 'x-forwarded-for': '198.51.100.1' },
+    body: new URLSearchParams({ code, ...(join && { join: '1' }) }),
+  });
+
+beforeEach(async () => {
+  running = await startApp();
+  site = running.open({ signIn: { ...SETTINGS, trustTraefik: true } });
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await running.close();
+});
+
+async function start(code: string, email: string) {
+  const browser = await openBrowser(running);
+  const target = running.open({ signInFetch: async (url, options) => browser.idps[0]!.app.request(url, options as RequestInit) });
+  const response = await attempt(code, undefined, target, true);
+  expect(response.status).toBe(303);
+  const authorize = new URL(response.headers.get('location')!);
+  expect(authorize.searchParams.get('scope')).toBe('openid email');
+  expect(authorize.href).not.toContain(code);
+  const header = response.headers.getSetCookie()[0]!;
+  for (const value of ['HttpOnly', 'Secure', 'SameSite=Lax']) expect(header).toContain(value);
+  const [, name, value] = /^([^=]+)=([^;]+)/.exec(header)!;
+  browser.cookies.set(name!, value!);
+  const callback = await browser.approve(authorize, email);
+  return { ...browser, callback, finish: () => browser.visit(callback) };
+}
+
+it('keeps the secret out of previews, storage, labels, metrics and history', async () => {
+  const before = Date.now();
+  const { id, link, code } = await create();
+  expect(code).toMatch(new RegExp(`^[${ID_CHARACTERS}]{9}$`, 'i'));
+  expect(link).toBe(`${SETTINGS.publicUrl}/auth/invite#${code.toLowerCase()}`);
+  const row = await running.db.first<{ code_hash: string }>('SELECT * FROM invites WHERE id = ?', id);
+  expect(row?.code_hash).toBe(hash(code.toLowerCase()));
+  expect(JSON.stringify(row)).not.toContain(code);
+  for (const path of ['/b8', '/BIN-008', '/bin-k7f3qx']) {
+    expect((await site.request(path, { headers: PAGE })).headers.get('location')).toBe(`/auth/sign-in?to=${encodeURIComponent(path)}`);
+  }
+  const preview = await site.request('/auth/invite');
+  expect(preview.headers.get('referrer-policy')).toBe('no-referrer');
+  expect(await preview.text()).not.toContain('demo');
+  for (const input of [code, link, code.toLowerCase()]) {
+    const page = await attempt(input);
+    expect(page.headers.get('cache-control')).toBe('no-store');
+    expect(await page.text()).toContain('demo invited you');
+  }
+  const [open] = (await people()).invites;
+  expect(open?.expiresAt).toBeGreaterThanOrEqual(before + 7 * 86400000);
+  expect(open?.expiresAt).toBeLessThanOrEqual(Date.now() + 7 * 86400000);
+  expect(await running.metrics()).not.toContain(code);
+  expect(await running.get('/api/history')).toEqual([]);
+  expect(await running.get('/api/household')).not.toHaveProperty('code');
+});
+
+it('lets only one verified newcomer in; removal revokes every login and keeps History', async () => {
+  const { id, code } = await create();
+  const a = await start(code, STRANGER);
+  const b = await start(code, SECOND);
+  const results = await Promise.all([a.finish(), b.finish()]);
+  expect(results.map(({ status }) => status).sort()).toEqual([302, 403]);
+  expect(await results.find((r) => r.status === 403)!.text()).toContain('already been used');
+  const winner = results[0]!.status === 302 ? a : b;
+  const other = results[0]!.status === 302 ? SECOND : STRANGER;
+  const [admin, member] = (await people()).people;
+  expect(admin?.admin).toBe(true);
+  expect(member?.admin).toBe(false);
+  expect((await people()).invites).toEqual([]);
+  expect((await cancel(id)).status).toBe(409);
+  expect((await running.send('DELETE', `${root}/people/${admin!.id}`)).status).toBe(409);
+  for (const [method, path] of [
+    ['GET', root], ['GET', `${root}/invalid-codes`], ['POST', `${root}/invites`],
+    ['DELETE', `${root}/invites/${id}`], ['DELETE', `${root}/people/${admin!.id}`],
+  ] as const) expect((await winner.call(method, path)).status).toBe(403);
+  expect((await winner.call('POST', '/api/things', { type: 'bin', name: 'Lilac bin' })).status).toBe(201);
+  expect((await winner.add(other)).status).toBe(302);
+  const elsewhere = await openBrowser(running);
+  expect((await elsewhere.signIn(other)).status).toBe(302);
+  expect((await running.send('DELETE', `${root}/people/${member!.id}`)).status).toBe(204);
+  for (const client of [winner, elsewhere]) expect((await client.visit('/api/session')).status).toBe(401);
+  for (const email of [STRANGER, SECOND]) expect((await elsewhere.signIn(email)).status).toBe(403);
+  expect((await people()).people).toEqual([admin]);
+  expect((await running.get<HistoryEvent[]>('/api/history'))[0]?.actor).toBe(member!.name);
+});
+
+it('rejects replay, another browser, a forged cookie, a cross-site form and unverified email', async () => {
+  const { code } = await create();
+  expect((await site.request('/auth/invite', { method: 'POST', headers: { origin: 'https://other.example' },
+    body: new URLSearchParams({ code, join: '1' }) })).status).toBe(403);
+  const visitor = await start(code, STRANGER);
+  expect((await site.request(visitor.callback)).status).toBe(400);
+  const [key, cookie] = [...visitor.cookies][0]!;
+  visitor.cookies.set(key, `X${cookie}`);
+  expect((await visitor.finish()).status).toBe(400);
+  const next = await start(code, STRANGER);
+  next.tampering.claims = { email_verified: false };
+  expect((await next.finish()).status).toBe(403);
+  expect((await next.finish()).status).toBe(400);
+  expect((await people()).invites).toHaveLength(1);
+});
+
+it('does not consume a link for a current account or attach it to another sign-in', async () => {
+  const { code } = await create();
+  expect((await running.request('/auth/invite')).headers.get('location')).toBe('/#');
+  const user = await start(code, EMAIL);
+  expect((await user.signIn(STRANGER)).status).toBe(403);
+  expect((await user.finish()).status).toBe(302);
+  expect((await people()).invites).toHaveLength(1);
+});
+
+it.each(['expired', 'canceled'])('explains a link that was %s during the trip to Google', async (reason) => {
+  const { id, code } = await create();
+  const user = await start(code, STRANGER);
+  if (reason === 'expired') await running.db.run('UPDATE invites SET expires_at = 0 WHERE id = ?', id);
+  else expect((await cancel(id)).status).toBe(204);
+  for (const response of [await attempt(code), await user.finish()]) {
+    const text = await response.text();
+    expect(text).toContain(reason);
+    expect(text).toContain('ask for a new invite');
+    expect(text).toContain('data-temper="sad"');
+  }
+  expect((await people()).people).toHaveLength(1);
+});
+
+it('counts simultaneous misses, groups IPv6 by /64, ignores forged forwarding chains and resets at the first miss plus one hour', async () => {
+  const { code } = await create();
+  const first = '2001:db8::1';
+  const same = '2001:0db8:0:0:a:b:c:d';
+  const clock = vi.spyOn(Date, 'now');
+  const now = Date.now();
+  clock.mockReturnValue(now);
+  await attempt('GueSs', first);
+  clock.mockReturnValue(now + 3000);
+  expect((await attempt(code, first)).status).toBe(200);
+  await Promise.all(Array.from({ length: 5 }, () => attempt('guess', same)));
+  const refused = await (await attempt(code, same)).text();
+  expect(refused).toContain('Too many tries');
+  expect(await (await attempt('GUESS', first)).text()).toBe(refused);
+  await attempt('!äpp-!le123456789', first);
+  await attempt('!@#', first);
+  expect((await attempt(code, '2001:db8:0:1::1')).status).toBe(200);
+  expect((await site.request('/', { headers: PAGE })).status).toBe(200);
+  clock.mockReturnValue(now + 3600000);
+  expect((await attempt(code, same)).status).toBe(200);
+  await expect.poll(async () => (await entries()).codes).toMatchObject([
+    { code: 'pple12345', attempts: 1, overLimit: 1 },
+    { code: 'GueSs', attempts: 7, overLimit: 1, firstAt: now, lastAt: now + 3000 },
+  ]);
+  expect(await running.metrics()).not.toContain('GueSs');
+  expect(await running.get('/api/history')).toEqual([]);
+});
+
+it('reuses only the last slot when full and paginates tied timestamps without a count', async () => {
+  for (let id = 1; id <= 26; id++) {
+    await running.db.run('INSERT INTO invalid_invite_codes (id, code, first_at, last_at) VALUES (?, ?, 1, 1)', id, `Try${id}`);
+  }
+  await running.db.run("INSERT INTO invalid_invite_codes (id, code, first_at, last_at) VALUES (1000000, 'last', 2, 2)");
+  await attempt('TRY1');
+  await attempt('new');
+  await attempt('NEW');
+  await expect.poll(async () => (await entries()).codes.find((c) => c.code === 'new')?.attempts).toBe(2);
+  const page = await entries();
+  expect(page.codes).toHaveLength(25);
+  const next = await running.get<InvalidCodes>(`${root}/invalid-codes?before=${page.next}`);
+  const all = [...page.codes, ...next.codes];
+  expect(new Set(all.map((entry) => entry.id)).size).toBe(27);
+  expect(all.find((entry) => entry.id === 1)).toMatchObject({ code: 'Try1', attempts: 2 });
+  expect(all.find((entry) => entry.id === 1000000)?.code).toBe('new');
+});
+
+it('refuses immediately even if saving fails', async () => {
+  vi.spyOn(running.db, 'transaction').mockRejectedValue(new Error('unavailable'));
+  expect(await (await attempt('wrong')).text()).toContain('That code didn’t work');
+  await expect.poll(() => vi.mocked(running.db.transaction).mock.calls.length).toBe(1);
+});
+
+it('counts direct posts too, without trusting forwarding headers on an unproxied server', async () => {
+  const direct = running.open();
+  for (let i = 0; i < 7; i++) {
+    const response = await direct.request('/auth/invite', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': `192.0.2.${i}` },
+      body: JSON.stringify({ code: 'ab-⌂c Def3456' }),
+    });
+    expect(response.status).toBe(403);
+    expect((await response.text()).includes('Too many tries')).toBe(i === 6);
+  }
+  await expect.poll(async () => (await entries()).codes).toMatchObject([{ code: 'abcDef345', attempts: 7, overLimit: 1 }]);
+});

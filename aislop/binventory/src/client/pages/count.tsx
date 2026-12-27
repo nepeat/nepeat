@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { forAccount } from '../account-storage.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { countQueue, difference, isExpectedIn, nextSighting, reviewedCount } from '../../shared/count.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
@@ -179,11 +180,11 @@ export function CountPage({ code }: { code: string }) {
     const submit = () =>
       run(async () => {
         setResult(await api.count(place.id, { startedAt, seen: progress.seen, reviewed: reviewedCount(changes) }));
-        localStorage.removeItem(`count:${code}`);
+        localStorage.removeItem(forAccount(`count:${code}`));
       });
     const restart = async () => {
       if (!(await ask({ question: 'Discard the ticks in this count and start over?', yes: 'Start over' }))) return;
-      localStorage.removeItem(`count:${code}`);
+      localStorage.removeItem(forAccount(`count:${code}`));
       location.reload();
     };
     return (

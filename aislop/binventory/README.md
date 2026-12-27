@@ -543,6 +543,7 @@ PostgreSQL and a bucket it writes nothing to disk, and with SQLite only to
 | `OIDC_ISSUER` | `https://accounts.google.com`, or another OpenID Connect issuer |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | From the identity provider |
 | `OIDC_NAME` | Optional name for that provider on the account page. Google is recognised. |
+| `TRUST_TRAEFIK` | Set to `1` only behind a trusted Traefik that replaces `X-Real-IP` and is the only way to reach the app. Otherwise the invite check uses the connecting address. |
 | `FIRST_USER`, `FIRST_USER_EMAILS` | Name of the first user and the addresses approved for them, separated by commas. Read only while the database has no users. |
 | `OIDC_PROVIDERS` | Optional extra providers, see [Users and logins](#users-and-logins) |
 | `DATABASE_URL` | PostgreSQL 17 or newer, see [Database](#database). SQLite is used if it is not set. |
@@ -617,8 +618,8 @@ form, the label that was confirmed and the script that Claude wrote, but not pho
 ## Google sign-in
 
 1. In the Google Cloud console, open **Google Auth Platform** and set up the
-   consent screen with the audience **External**. Leave it in testing and add each
-   person as a test user, or publish it. The app asks only for the email address.
+   consent screen with the audience **External**. It can stay in testing: the
+   `openid email` scopes are [exempt from the test user list](https://support.google.com/cloud/answer/15549945).
 2. Under **Clients**, create a client of type **Web application** with the
    redirect URI `<PUBLIC_URL>/auth/callback`.
 3. Put the client ID and secret in `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, set
@@ -627,8 +628,9 @@ form, the label that was confirmed and the script that Claude wrote, but not pho
 
 ## The page before signing in
 
-Without a session, `/` shows the title and one button for each sign-in service. Any
-other address, such as one from a label, goes straight to the sign-in and then back
+Without a session, `/` shows the title, one button for each sign-in service and
+**Have an invite code?**. Apart from `/auth/invite`, other page addresses,
+such as one from a label, go straight to the sign-in and then back
 to what was asked for. Signing out ends on `/`.
 
 The page is in `src/splash` and has a build of its own, because the files of the app
@@ -661,6 +663,41 @@ To add another account, open **Account**, choose **Add a login** and sign in wit
 it. If the session is older than ten minutes, the app asks for a new sign-in
 first. Google may show only its account list for that and not ask for a password.
 Removing a login signs it out everywhere. The last login cannot be removed.
+
+### Inviting a household member
+
+Open **Account → Household → Create invite**. Copy the link or the nine-character
+code, or use **Share link** on a device with a share sheet. Copy it before leaving
+the page: only its hash is saved. Anyone with it can join once, for seven days or
+until you cancel it. Only admins can invite, see failed attempts or remove people.
+Everyone can see and edit the whole inventory, including factory logins.
+
+The link carries the code after `#`, out of HTTP requests and referrers. The
+splash removes that fragment and posts the code. Without JavaScript, paste the
+whole link or enter the code. The first verified sign-in with a new account
+claims it, not a preview, a login already recognised or an abandoned sign-in.
+The primary provider supplies the verified email; the part before `@`, with a
+number if needed, is the name in History. The signed, ten-minute sign-in cookie
+binds the invitation to one OpenID Connect attempt.
+
+Users without an incoming invitation are admins: the existing users at upgrade
+or the first user on a fresh installation. Removing an invited user deletes
+their logins, sessions and any pending approvals, not their name or history.
+The invite record stays, including after removal. Local drafts, counts, printer
+settings and receiving queues are separate per account. The original user
+keeps the pre-invite storage keys. This is not isolation from someone who can
+inspect the browser's storage; use separate browser profiles for that.
+
+Six wrong entries stop invite checks until one hour from the first miss. This
+does not limit ordinary sign-in. Each server remembers at most 16,384 hashed
+addresses (IPv6 by /64), forgetting the oldest at capacity or all on restart.
+Unknown codes are reduced to nine ASCII letters or digits and grouped without
+regard to case. The admin list shows the first spelling, total and over-limit
+counts, newest activity first in pages of 25. A new code replaces the last
+inserted one at a million rows, except for a reserved easter egg. No addresses
+are stored with them. Counting is best effort: a bounded queue of 4,096 entries
+is written in batches of up to 128, off the response path. A failed write,
+restart or full queue can lose counts, not grant access.
 
 After a lockout, use the command in the container:
 

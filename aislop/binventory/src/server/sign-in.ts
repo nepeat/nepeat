@@ -1,14 +1,16 @@
+import { getConnInfo } from '@hono/node-server/conninfo';
 import { Hono, type Context } from 'hono';
-import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { deleteCookie, getCookie, getSignedCookie, setSignedCookie } from 'hono/cookie';
 import * as oidc from 'openid-client';
 import { z } from 'zod';
 import { fail, readBody } from './context.js';
+import { inviteAttempts } from './invite-attempts.js';
 import type { SignInFailure } from './metrics.js';
 import { COOKIE, endSession, hash, isRecent, readSession, startSession } from './sessions.js';
 import { isLoopback, type Provider, type SignInSettings } from './settings.js';
 import type { Notice, Splash } from './splash.js';
 import { DatabaseUnavailable, type Database } from './storage.js';
-import { addLogin, recognizeLogin, type Identity } from './users.js';
+import { addLogin, loginFor, type Identity } from './users.js';
 
 const ATTEMPT_COOKIE = '__Host-binventory-attempt-';
 const ATTEMPT_SECONDS = 10 * 60;
@@ -21,6 +23,8 @@ const attemptSchema = z.object({
   verifier: z.string(),
   returnTo: z.string(),
   addToSession: z.string().nullable(),
+  inviteId: z.number().optional(),
+  expiresAt: z.number(),
 });
 type Attempt = z.infer<typeof attemptSchema>;
 
@@ -54,6 +58,8 @@ interface SignInOptions {
 
 export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInOptions): Hono {
   const { providers } = settings;
+  const checkInvite = inviteAttempts(db);
+  const cookieKey = hash(`binventory:attempt:${providers[0]!.clientSecret}`);
   const configurations = new Map<string, Promise<oidc.Configuration>>();
 
   const refuseLogin = (c: Context, status: Notice['status'], detail: string) =>
@@ -85,7 +91,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
     if (attempts.length >= MOST_ATTEMPTS) for (const name of attempts) deleteCookie(c, name, COOKIE);
   };
 
-  const begin = async (c: Context, provider: Provider, returnTo: string, addToSession: string | null = null) => {
+  const begin = async (c: Context, provider: Provider, returnTo: string, addToSession: string | null = null, inviteId?: number) => {
     const attempt: Attempt = {
       provider: provider.id,
       state: oidc.randomState(),
@@ -93,6 +99,8 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
       verifier: oidc.randomPKCECodeVerifier(),
       returnTo,
       addToSession,
+      inviteId,
+      expiresAt: Date.now() + ATTEMPT_SECONDS * 1000,
     };
     const target = oidc.buildAuthorizationUrl(await configure(provider), {
       redirect_uri: settings.publicUrl + provider.callback,
@@ -104,7 +112,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
       prompt: 'select_account',
     });
     forgetOldAttempts(c);
-    setCookie(c, attemptCookie(attempt.state), encode(attempt), { ...COOKIE, maxAge: ATTEMPT_SECONDS });
+    await setSignedCookie(c, attemptCookie(attempt.state), encode(attempt), cookieKey, { ...COOKIE, maxAge: ATTEMPT_SECONDS });
     return target.href;
   };
 
@@ -141,9 +149,9 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
 
   const finish = async (c: Context, provider: Provider) => {
     const cookie = attemptCookie(c.req.query('state') ?? '');
-    const attempt = decode(getCookie(c, cookie));
+    const attempt = decode((await getSignedCookie(c, cookieKey, cookie)) || undefined);
     deleteCookie(c, cookie, COOKIE);
-    if (!attempt) {
+    if (!attempt || attempt.expiresAt <= Date.now()) {
       if (await readSession(c, db, providers)) return c.redirect('/');
       onFailure('expired');
       return splash.askToSignIn(c, {
@@ -176,7 +184,12 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
     }
     if (attempt.addToSession) return finishAdding(c, provider, identity, attempt.addToSession);
 
-    const loginId = await recognizeLogin(db, provider.key, identity);
+    const loginId = await db.transaction(async (tx) => {
+      const result = await loginFor(tx, provider.key, identity, attempt.inviteId);
+      if (typeof result === 'number') await startSession(c, tx, result);
+      return result;
+    });
+    if (typeof loginId === 'string') return splash.refuseInvite(c, loginId);
     if (loginId === null) {
       onFailure('not_allowed');
       return splash.askToSignIn(c, {
@@ -190,7 +203,7 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
         },
       });
     }
-    await startSession(c, db, loginId);
+    if (attempt.inviteId) await db.announce('');
     return c.redirect(attempt.returnTo);
   };
 
@@ -219,6 +232,26 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
     const chosen = providers.length === 1 ? providers[0] : providers.find(({ id }) => id === c.req.query('with'));
     if (chosen) return c.redirect(await begin(c, chosen, returnTo));
     return splash.askToSignIn(c, { returnTo });
+  });
+
+  app.get('/invite', async (c) => {
+    if (await readSession(c, db, providers)) return c.redirect('/#');
+    return splash.enterInvite(c);
+  });
+
+  app.post('/invite', async (c) => {
+    if (await readSession(c, db, providers)) return c.redirect('/', 303);
+    const body = c.req.header('content-type')?.startsWith('application/json')
+      ? await c.req.json<Record<string, unknown>>().catch(() => null)
+      : Object.fromEntries(new URLSearchParams(await c.req.text()));
+    const input = typeof body?.['code'] === 'string' ? body['code'] : '';
+    const prefix = `${settings.publicUrl}/auth/invite#`;
+    const code = input.startsWith(prefix) ? input.slice(prefix.length) : input;
+    const address = settings.trustTraefik ? c.req.header('x-real-ip') : c.env ? getConnInfo(c).remote.address : undefined;
+    const { invite, error } = await checkInvite(address ?? 'local', code);
+    if (!invite) return splash.refuseInvite(c, error ?? 'That code didn’t work');
+    if (body?.['join'] !== '1') return splash.offerInvite(c, invite.inviter, code);
+    return c.redirect(await begin(c, providers[0]!, '/', null, invite.id), 303);
   });
 
   for (const provider of providers) {

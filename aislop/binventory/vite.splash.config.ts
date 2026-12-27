@@ -10,5 +10,6 @@ export default defineConfig({
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },
     target: 'safari16.4',
+    rolldownOptions: { output: { keepNames: true } },
   },
 });

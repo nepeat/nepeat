@@ -4,6 +4,7 @@ import { ask } from '../dialog.js';
 import { ago } from '../format.js';
 import { useAction, useLive } from '../hooks.js';
 import { Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
+import { HouseholdSection } from './household.js';
 
 const NOTICES: Record<string, string> = {
   added: 'The login was added. You can use it from now on.',
@@ -36,6 +37,7 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
       <h1>{account.name}</h1>
       {notice && <Notice tone="good">{notice}</Notice>}
       <Problem text={actionError} />
+      {account.admin && <HouseholdSection />}
       <Section title="Logins">
         <ul class="logins">
           {account.logins.map((login) => (

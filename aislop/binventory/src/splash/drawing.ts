@@ -13,6 +13,13 @@ const FACE_PATCH = shape('M-21 2L-20.5-20Q-20-25-15.5-22L-7-14.5Q-1-15-2-9C-3-2-
 const WHISKERS = shape('M13.5 6.5L26 4M13.5 9L25 11.5M-13.5 6.5L-26 4M-13.5 9L-25 11.5');
 const NOSE = shape('M-2.5 4.5H2.5L0 7.5z');
 const FROWN = shape('M-4.5 12Q0 8.5 4.5 12');
+const SMILE = shape('M-5 9Q-2 13 0 10Q3 13 6 9');
+const HALF_OPEN = shape('M-5.5 -1Q0 -1 5.5 .5C5 7-5.5 7-5.5-1Z');
+const ROLL = shape('M5 9L30 5Q32 8 31 11L5 12Z');
+const WISP = shape('M0 0C-1-10 16-11 5-20S-4-36 10-39Q19-41 14-48');
+const CHIP = shape('M-9 -9Q-9 -11 -6 -10L10 -3Q12 -1 10 1L-3 11Q-6 13 -7 9Z');
+const LEAF = shape('M0 0L-5-8L-3-7L-6-15L-4-14L-5-22L-3-21L0-33L3-21L5-22L4-14L6-15L3-7L5-8Z');
+const CLOUD = shape('M-38 20C-55 23-58 8-40 6C-44-7-19-12-12-5C-5-21 20-14 21-5C39-14 53 0 43 7C62 17 42 29 24 22Q7 35-8 23Q-29 34-38 20Z');
 const LETTER_Z = shape('M0 0H5L0 6H5');
 const MOUTH = shape('M-5 9.5Q-2.5 12.5 0 9Q2.5 12.5 5 9.5');
 
@@ -253,15 +260,15 @@ function moodOf(thing: Thing, { field, time, temper }: World): Mood {
   const dx = field.x - thing.x;
   const dy = field.y - thing.y;
   const distance = Math.max(1, Math.hypot(dx, dy));
-  const isAsleep = temper === 'sleepy' || (thing.kind === 'donut' && temper !== 'judging');
+  const isAsleep = temper === 'sleepy' || (thing.kind === 'donut' && !temper);
   const glance = temper === 'judging' ? 0 : 0.35 * Math.sin(own * 0.4);
   const across = (dx / distance) * field.strength + glance * (1 - field.strength);
   const down = (dy / distance) * field.strength;
   return {
     temper,
     time: own,
-    alarm,
-    open: isAsleep ? asleep : Math.max(awake, alarm),
+    alarm: temper === 'mellow' || temper === 'sad' ? 0 : alarm,
+    open: temper === 'mellow' ? 0.48 : isAsleep ? asleep : Math.max(awake, alarm),
     lookX: across * Math.cos(-thing.angle) - down * Math.sin(-thing.angle),
     lookY: across * Math.sin(-thing.angle) + down * Math.cos(-thing.angle),
   };
@@ -299,6 +306,73 @@ function drawSnore(ctx: Context, color: string, time: number): void {
   }
 }
 
+function drawBlunt(ctx: Context, colors: Palette, time: number) {
+  const glow = .5 + .5 * Math.sin(time * 2);
+  flat(ctx, ROLL, '#ca8856');
+  lines(ctx, ROLL, '#48332a', 1.4);
+  lines(ctx, shape('M12 9l1 2m4-3 1 3m7-5 1 5'), '#8e4f2f', 1.1);
+  ctx.save();
+  ctx.translate(31, 8);
+  ctx.shadowColor = '#ff9c35';
+  ctx.shadowBlur = 6 + 5 * glow;
+  oval(ctx, 0, 0, 2, 3.4, '#ff6831');
+  oval(ctx, 0, -.4, 1.2, 1.6 + glow, '#ffe587');
+  ctx.shadowBlur = 0;
+  ctx.scale(1 + .3 * Math.sin(time), .84 + .12 * Math.cos(time));
+  ctx.globalAlpha *= .55;
+  lines(ctx, WISP, colors.snore, 3.7);
+  lines(ctx, WISP, '#ffffeb', 2.5);
+  ctx.restore();
+}
+
+function drawLeaf(ctx: Context, colors: Palette) {
+  lines(ctx, shape('M0 14Q0 19 3 24'), colors.ink, 3);
+  ctx.translate(0, 15);
+  for (const n of [-3, 3, -2, 2, -1, 1, 0]) {
+    ctx.save();
+    ctx.rotate(n * .55);
+    const size = 1.45 - Math.abs(n) * .25;
+    ctx.scale(size, size);
+    lines(ctx, LEAF, '#205640', 2.5);
+    flat(ctx, LEAF, n % 2 ? '#66bd6f' : '#94d869');
+    lines(ctx, shape('M0 0V-24'), '#357a41', 1.6);
+    ctx.restore();
+  }
+}
+
+function drawTreat(ctx: Context, colors: Palette, order: number, time: number) {
+  if (order < 0) {
+    ctx.scale(2.2, 2.2);
+    outline(ctx, [CHIP], '#ffbe43', colors.ink);
+    for (const x of [-5, -2, 3]) oval(ctx, x, Math.sin(x) * 4, .85, .85, '#c05121');
+  } else if (order % 4 === 3) {
+    outline(ctx, [shape('M-8-5L-13 17Q-15 26 0 26T13 17L8-5Z')], '#fff2d4', colors.ink);
+    outline(ctx, [shape('M-27-4Q0-56 27-4Q33 7 0 6T-27-4Z')], '#f67678', colors.ink);
+    for (const x of [-15, 0, 13]) oval(ctx, x, x === 0 ? -17 : -5, 5, 5, colors.paper);
+    for (const x of [-5, 5]) oval(ctx, x, 14, 1.5, 2.5, colors.ink);
+    lines(ctx, shape('M-2 17q2 3 4 0'), colors.ink, 1.4);
+  } else if (order % 4 === 0) {
+    outline(ctx, [shape('M-24-16Q0-30 24-16L0 30Z')], '#ffdb61', colors.ink);
+    lines(ctx, shape('M-23-17Q0-30 23-17'), colors.ink, 12);
+    lines(ctx, shape('M-23-17Q0-30 23-17'), '#eb9954', 7);
+    for (const x of [-10, 8, 0]) oval(ctx, x, x ? -7 : 8, 5, 5, '#e94e4c');
+  } else if (order % 4 === 1) {
+    const ring = shape('M-17 0A17 17 0 1 0 17 0A17 17 0 1 0-17 0');
+    lines(ctx, ring, colors.ink, 21);
+    lines(ctx, ring, '#eaa56c', 16);
+    lines(ctx, ring, '#fa91bf', 11);
+    for (let i = 0; i < 10; i++) {
+      ctx.rotate(Math.PI / 5);
+      lines(ctx, shape('M-2 15l4 4'), i % 2 ? colors.paper : colors.yellow, 2.6);
+    }
+  } else {
+    outline(ctx, [shape('M-8-28H8L16 12H-16Z')], '#b786ec', colors.ink);
+    oval(ctx, -2, -6 + 8 * Math.sin(time), 5, 8, '#ff7e5c');
+    oval(ctx, 6, 5, 3, 4, '#ffe675');
+    outline(ctx, [shape('M-10-27L-8-34H8L10-27ZM-16 14H16L11 23L16 32H-16L-11 23Z')], colors.cloth, colors.ink);
+  }
+}
+
 function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: number, y: number, tilt = 0): void {
   const line = colors[coat.line];
   ctx.save();
@@ -320,6 +394,23 @@ function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: numb
   }
 
   for (const side of [-1, 1]) {
+    if (mood.temper === 'mellow') {
+      ctx.save();
+      ctx.scale(side, 1);
+      ctx.translate(9.5, 0);
+      flat(ctx, HALF_OPEN, '#ffdfde');
+      ctx.save();
+      ctx.clip(HALF_OPEN.path);
+      oval(ctx, 0, .8, 3.9, 4.8, colors[coat.eyes]);
+      oval(ctx, -.6, .7, 2.1, 3.1, colors.ink);
+      oval(ctx, -.2, 1.1, .8, .8, '#fff');
+      ctx.restore();
+      lines(ctx, HALF_OPEN, line, 1.3);
+      lines(ctx, shape('M-5.5 -1Q0 -1 6 .5'), line, 2);
+      oval(ctx, 2, 6.2, 2.5, 1.1, '#f4a194');
+      ctx.restore();
+      continue;
+    }
     if (mood.open < 0.2) {
       ctx.strokeStyle = line;
       ctx.lineWidth = 2;
@@ -336,12 +427,20 @@ function drawHead(ctx: Context, colors: Palette, coat: Coat, mood: Mood, x: numb
     oval(ctx, eye.x, eye.y, (coat.pattern === 'emma' ? 3.2 : 2.5) + mood.alarm * 1.2, Math.min(height, 3.9 + mood.alarm * 0.6), colors.ink);
     oval(ctx, eye.x + 1, eye.y - 1.6, 1, Math.min(1, height / 3), colors.shine);
     if (mood.temper === 'judging' && mood.alarm < 0.25) drawLid(ctx, colors[coat.pattern === 'emma' ? coat.mark : coat.fur], line, side);
+    if (mood.temper === 'sad') {
+      lines(ctx, shape(`M${side * 5} -10l${side * 8} 3`), line, 2);
+      oval(ctx, side * 11, 7, 2.1, 3.9, '#67c6ff');
+    }
   }
   if (mood.temper === 'sleepy' && mood.open < 0.2) drawSnore(ctx, colors.snore, mood.time);
   if (mood.alarm > 0.25) {
     oval(ctx, 0, 11.5, 2.4 + mood.alarm * 0.8, 1 + mood.alarm * 2.6, colors.ink);
     oval(ctx, 0, 12.5, 1.5 + mood.alarm * 0.4, mood.alarm * 1.5, colors.tongue);
-  } else lines(ctx, mood.temper === 'judging' ? FROWN : MOUTH, line, 1.7);
+  } else if (mood.temper === 'mellow') {
+    if (coat.pattern === 'emma' || coat.pattern === 'stripes') oval(ctx, -2, 12, 1.8, 2.5, colors.tongue);
+    lines(ctx, SMILE, line, 1.8);
+    drawBlunt(ctx, colors, mood.time);
+  } else lines(ctx, mood.temper === 'judging' || mood.temper === 'sad' ? FROWN : MOUTH, line, 1.7);
   flat(ctx, NOSE, colors.tongue);
   ctx.restore();
 }
@@ -435,7 +534,7 @@ const drawDonut: Draw = (ctx, colors, coat, mood) => {
 };
 
 const drawPeeker: Draw = (ctx, colors, coat, mood) => {
-  const rise = Math.sin(mood.time * 0.9) * 2 + mood.alarm * 17;
+  const rise = Math.sin(mood.time * 0.9) * 2 + mood.alarm * 17 + (mood.temper === 'mellow' ? 11 : 0);
   outline(ctx, [CRATE_BACK], colors.hollow, colors.ink);
   outline(ctx, [limb(0, 22, -Math.PI / 2, 24 + rise, 25)], colors[coat.fur], colors.ink);
   drawHead(ctx, colors, coat, mood, 0, -11 - rise, Math.sin(mood.time * 0.7) * 0.1);
@@ -464,7 +563,7 @@ const drawEmma: Draw = (ctx, colors, _coat, mood) => {
 };
 
 const drawEmmaInBin: Draw = (ctx, colors, _coat, mood) => {
-  const rise = Math.sin(mood.time * 0.7) * 1.8 + mood.alarm * 27;
+  const rise = Math.sin(mood.time * 0.7) * 1.8 + mood.alarm * 27 + (mood.temper === 'mellow' ? 10 : 0);
   outline(ctx, [CLOTH_BACK], colors.clothInside, colors.ink);
   outline(ctx, [limb(0, 24, -Math.PI / 2, 20 + rise, 27)], colors.emma, colors.ink);
   if (mood.alarm > 0.05) drawCollar(ctx, colors, mood, 0, 18 - rise);
@@ -521,8 +620,24 @@ export function drawThing(ctx: Context, thing: Thing, colors: Palette, world: Wo
   const scale = (thing.size / 100) * (1 + thing.lift * 0.16);
   ctx.save();
   ctx.translate(thing.x, thing.y);
-  ctx.rotate(thing.angle);
+  const mellow = world.temper === 'mellow';
+  const snack = thing.kind === 'box';
+  const leaf = thing.kind === 'tote' || thing.kind === 'house';
+  ctx.rotate(mellow && !snack && !leaf ? Math.sin(world.time + thing.phase) * .24 : thing.angle);
   ctx.scale(scale, scale);
-  DRAWINGS[thing.kind](ctx, colors, COATS[thing.look % COATS.length]!, moodOf(thing, world), thing.look);
+  if (mellow && leaf) {
+    drawLeaf(ctx, colors);
+  } else if (mellow && snack) {
+    drawTreat(ctx, colors, thing.order, world.time);
+  } else {
+    if (mellow && thing.kind === 'loaf') {
+      ctx.save();
+      ctx.translate(0, 16);
+      outline(ctx, [CLOUD], '#fffdf0', colors.snore);
+      ctx.restore();
+    }
+    if (mellow && thing.kind === 'swimmer') ctx.scale(1.5 + .2 * Math.sin(world.time), 1);
+    DRAWINGS[thing.kind](ctx, colors, COATS[thing.look % COATS.length]!, moodOf(thing, world), thing.look);
+  }
   ctx.restore();
 }

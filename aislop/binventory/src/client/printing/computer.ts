@@ -2,10 +2,11 @@ import { useEffect, useState } from 'preact/hooks';
 import { SOCKET_PATH } from '../../shared/printing.js';
 import { SHORT_FEED_LIMIT } from '../../shared/tspl.js';
 import { api } from '../api.js';
+import { forAccount } from '../account-storage.js';
 import { startAgent, type Agent, type AgentState } from './agent.js';
 import { chooseUsbPrinter, openUsbPrinter } from './usb.js';
 
-const KEY = 'printing-computer';
+const KEY = forAccount('printing-computer');
 const LOCK = 'binventory-printer';
 
 interface Settings {

@@ -184,7 +184,23 @@ export interface Account {
   providers: { id: string; name: string }[];
 }
 
-export type OwnAccount = Account & { currentLogin: number };
+export type OwnAccount = Account & { currentLogin: number; admin: boolean };
+
+export interface Household {
+  people: { id: number; name: string; admin: boolean; emails: string[] }[];
+  invites: { id: number; expiresAt: number }[];
+}
+
+export interface NewInvite {
+  id: number;
+  code: string;
+  link: string;
+}
+
+export interface InvalidCodes {
+  codes: { id: number; code: string; attempts: number; overLimit: number; firstAt: number; lastAt: number }[];
+  next: string | null;
+}
 
 export interface Session {
   name: string;

@@ -12,7 +12,7 @@ export interface Notice {
   reason: string;
   detail: string;
   /** How the cats take it. See `Temper` in src/splash/motion.ts. */
-  temper?: 'judging' | 'sleepy';
+  temper?: 'judging' | 'sleepy' | 'sad';
 }
 
 interface SignInPage {
@@ -38,13 +38,56 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
     }),
   );
 
+  const sadCat = html`<svg aria-hidden="true" viewBox="0 0 64 60" width="60" height="56" fill="none" stroke="#14181a" stroke-width="3" stroke-linecap="round">
+    <path fill="#f5ac55" d="M5 31 7 7Q7 3 11 6L23 15Q32 12 41 15L53 6Q57 3 57 7L59 31Q62 54 32 54T5 31Z"/>
+    <path d="m15 24 9-4m16 0 9 4"/>
+    <g stroke="none">
+      <path fill="#ffb8af" d="M11 11l8 6-9 6zM53 11l-8 6 9 6z"/>
+      <path fill="#ffeacb" d="M11 41q21-12 42 0-4 12-21 12T11 41"/>
+    </g>
+    <path stroke="#b55c24" d="M27 16v3m5-4v5m5-4v3"/>
+    <g fill="#9fe6c4" stroke-width="2.3"><circle cx="20" cy="32" r="7"/><circle cx="44" cy="32" r="7"/></g>
+    <g stroke="none">
+      <g fill="#272438"><circle cx="21" cy="31" r="5.1"/><circle cx="43" cy="31" r="5.1"/></g>
+      <g fill="white"><circle cx="19" cy="29" r="2.3"/><circle cx="41" cy="29" r="2.3"/><circle cx="23" cy="33" r="1"/><circle cx="45" cy="33" r="1"/></g>
+    </g>
+    <path fill="#97dcff" stroke="#3788ba" stroke-width="1.4" d="M15 38q-6 8 0 8t0-8M49 38q-6 8 0 8t0-8"/>
+    <path fill="#ff9199" stroke-width="1.5" d="M29 37h6l-3 3z"/>
+    <path stroke-width="2.2" d="M27 46q5-6 10 0"/>
+  </svg>`;
   const answer = async (c: Context, notice: Notice | undefined, next: ReturnType<typeof html>) => {
     const content = await html`${
       notice &&
-      html`<section data-temper="${notice.temper ?? ''}"><h2>${notice.reason}</h2><p>${notice.detail}</p></section>`
+      html`<section data-temper="${notice.temper ?? ''}" role="alert" id="reason">
+        ${notice.temper === 'sad' && sadCat}<h2>${notice.reason}</h2><p>${notice.detail}</p>
+      </section>`
     }${next}`;
     return c.html(page.replace(CONTENT, () => String(content)), notice?.status ?? 200);
   };
+
+  const field = (retry = false) => html`
+    <form class="invite" method="post" action="/auth/invite" autocomplete="off">
+      <label for="code">Invite code</label>
+      <input id="code" name="code" type="text" placeholder="Code or invite link" spellcheck="false"
+        autocapitalize="characters" autocorrect="off" ${retry ? html`autofocus aria-describedby="reason"` : ''} />
+      <input class="button" type="submit" value="Check code" />
+    </form>`;
+  const back = html`<a href="/">Back to login</a>`;
+  const enterInvite = (c: Context) =>
+    answer(c, undefined, html`<noscript>Paste your invite link or type the code after the #.</noscript>${field()}${back}`);
+  const offerInvite = (c: Context, inviter: string, code: string) =>
+    answer(c, undefined, html`
+      <section><h2>${inviter} invited you to their household inventory</h2>
+        <p>Join to see and update everything in it.</p></section>
+      <form method="post" action="/auth/invite" autocomplete="off">
+        <input type="hidden" name="code" value="${code}" />
+        <button name="join" value="1">Login with ${providers[0]!.name}</button>
+      </form>${back}`);
+  const refuseInvite = (c: Context, reason: string) =>
+    answer(c, {
+      status: 403, reason, temper: 'sad',
+      detail: 'Check the code or ask for a new invite.',
+    }, html`${field(true)}${back}`);
 
   const askToSignIn = (c: Context, { returnTo, notice, refusedBy }: SignInPage) => {
     const label = ({ id, name }: Provider) => (id === refusedBy?.id ? `Pick another ${name} account` : `Login with ${name}`);
@@ -53,14 +96,15 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
       notice,
       html`<form action="/auth/sign-in"><input type="hidden" name="to" value="${returnTo}" />${providers.map(
         (provider) => html`<button name="with" value="${provider.id}">${label(provider)}</button>`,
-      )}</form>`,
+      )}</form>
+      <details><summary>Have an invite code?</summary>${field()}</details>`,
     );
   };
 
   const sendBack = (c: Context, notice: Notice, { href, text }: { href: string; text: string }) =>
     answer(c, notice, html`<a class="button" href="${href}">${text}</a>`);
 
-  return { files, askToSignIn, sendBack };
+  return { files, askToSignIn, sendBack, enterInvite, offerInvite, refuseInvite };
 }
 
 export type Splash = ReturnType<typeof openSplash>;

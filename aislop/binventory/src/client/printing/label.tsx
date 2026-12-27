@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { DOTS_PER_MM, LABEL_LENGTHS, PICTURE_WIDTH, type LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
+import { forAccount } from '../account-storage.js';
 import { useSaved } from '../hooks.js';
 import { Choice, Problem } from '../ui.js';
 import { drawLabel, labelOf, loadFonts, readPicture, type LabelContent, type LabelDesign as Design } from './picture.js';
 
 const LENGTH_HINTS = { 100: '', 75: ', for small bins', 42: ', code only' } as const;
-const SENT = 'sent-labels';
+const SENT = forAccount('sent-labels');
 let fallback: number[] | undefined;
 
 /** The jobs sent from this device that may still need someone. */

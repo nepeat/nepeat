@@ -1,5 +1,6 @@
 import type { Account } from '../shared/types.js';
 import { fail } from './context.js';
+import { findInvite, problemWith } from './invites.js';
 import type { FirstUser, Provider } from './settings.js';
 import type { Database, Queries } from './storage.js';
 
@@ -57,7 +58,11 @@ export function approveEmail(
   now = Date.now(),
 ): Promise<void> {
   return db.transaction(async (db) => {
-    const user = await db.first<{ id: number }>('SELECT id FROM users WHERE lower(name) = ?', userName.toLowerCase());
+    const user = await db.first<{ id: number }>(
+      `SELECT id FROM users WHERE lower(name) = ?
+       AND NOT EXISTS (SELECT 1 FROM invites WHERE accepted_by = users.id AND removed_at IS NOT NULL)`,
+      userName.toLowerCase(),
+    );
     if (!user) throw new Error(`There is no user called ${userName}`);
     const holder = await db.first<{ name: string }>(
       'SELECT u.name FROM approvals a JOIN users u ON u.id = a.user_id WHERE a.issuer = ? AND a.email = ?',
@@ -105,25 +110,46 @@ export function recognizeLogin(
   identity: Identity,
   now = Date.now(),
 ): Promise<number | null> {
-  return db.transaction(async (db) => {
-    const known = await findLogin(db, issuer, identity.subject);
-    if (known) {
-      await db.run(
-        'UPDATE logins SET email = ?, last_used_at = ? WHERE id = ?',
-        normalizeEmail(identity.email) || known.email,
-        now,
-        known.id,
-      );
-      return known.id;
-    }
-    if (!identity.verified) return null;
-    const approval = await db.first<{ user_id: number }>(
-      'SELECT user_id FROM approvals WHERE issuer = ? AND email = ?',
-      issuer,
-      normalizeEmail(identity.email),
+  return db.transaction((tx) => approvedLogin(tx, issuer, identity, now));
+}
+
+async function approvedLogin(db: Queries, issuer: string, identity: Identity, now: number) {
+  const known = await findLogin(db, issuer, identity.subject);
+  if (known) {
+    await db.run(
+      'UPDATE logins SET email = ?, last_used_at = ? WHERE id = ?',
+      normalizeEmail(identity.email) || known.email,
+      now,
+      known.id,
     );
-    return approval ? createLogin(db, approval.user_id, issuer, identity, now) : null;
-  });
+    return known.id;
+  }
+  if (!identity.verified) return null;
+  const approval = await db.first<{ user_id: number }>(
+    'SELECT user_id FROM approvals WHERE issuer = ? AND email = ?',
+    issuer,
+    normalizeEmail(identity.email),
+  );
+  return approval ? createLogin(db, approval.user_id, issuer, identity, now) : null;
+}
+
+export async function loginFor(db: Queries, issuer: string, identity: Identity, inviteId?: number) {
+  const now = Date.now();
+  const known = await approvedLogin(db, issuer, identity, now);
+  if (known || !inviteId || !identity.verified) return known;
+  const error = problemWith(await findInvite(db, 'id', inviteId));
+  if (error) return error;
+  const base = normalizeEmail(identity.email).split('@')[0]!.slice(0, 48) || 'Member';
+  for (let suffix = 1; ; suffix++) {
+    const name = suffix === 1 ? base : `${base} ${suffix}`;
+    const user = await db.first<{ id: number }>(
+      'INSERT INTO users (name, created_at) VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING id',
+      name, now,
+    );
+    if (!user) continue;
+    await db.run('UPDATE invites SET accepted_by = ? WHERE id = ?', user.id, inviteId);
+    return createLogin(db, user.id, issuer, identity, now);
+  }
 }
 
 export function addLogin(
@@ -134,6 +160,9 @@ export function addLogin(
   now = Date.now(),
 ): Promise<'added' | 'known' | 'taken'> {
   return db.transaction(async (db) => {
+    if (await db.first('SELECT 1 FROM invites WHERE accepted_by = ? AND removed_at IS NOT NULL', userId)) {
+      throw fail(403, 'You are no longer in this household.');
+    }
     const known = await findLogin(db, issuer, identity.subject);
     if (known) return known.user_id === userId ? 'known' : 'taken';
     await createLogin(db, userId, issuer, identity, now);

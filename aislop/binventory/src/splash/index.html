@@ -69,6 +69,7 @@
 
       main {
         display: grid;
+        min-width: 0;
         max-width: 100%;
         justify-items: center;
         gap: clamp(1.25rem, 5vmin, 2.25rem);
@@ -87,7 +88,8 @@
       }
 
       section {
-        max-width: 26rem;
+        max-width: min(26rem, 100%);
+        overflow-wrap: anywhere;
         padding: 0.9rem 1.25rem 1rem;
         border: 0.2rem solid var(--ink);
         border-radius: 0.6rem;
@@ -117,6 +119,67 @@
       form {
         display: grid;
         gap: 0.75rem;
+      }
+
+      summary, a:not(.button) {
+        display: block;
+        background: var(--ground);
+        border-radius: .6rem;
+        width: fit-content;
+        margin-inline: auto;
+        padding: .7rem;
+        color: var(--ink);
+        text-decoration: underline;
+        text-underline-offset: .2em;
+        font-size: 1.1rem;
+        cursor: pointer;
+        text-align: center;
+      }
+
+      summary::-webkit-details-marker { display: none; }
+      details { margin-top: -.75rem; max-width: 100%; min-width: 0; }
+      main:has(.invite:only-of-type), main:has(details[open]) { gap: 1rem; }
+
+      .invite {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        width: min(100%, 21rem);
+        gap: .55rem;
+        padding: .85rem;
+        background: var(--surface);
+        border-radius: .7rem;
+      }
+      .invite label { grid-column: 1 / -1; }
+      .invite input {
+        font: inherit;
+        border-radius: .45rem;
+        padding: .55rem .7rem;
+        min-height: 3rem;
+        min-width: 0;
+      }
+      .invite input[type=text] {
+        border: 2px solid var(--quiet);
+        background: var(--ground);
+        color: var(--ink);
+        -webkit-user-select: text;
+        user-select: text;
+        -webkit-touch-callout: default;
+      }
+      .invite input::placeholder { font: 1rem system-ui, sans-serif; color: var(--quiet); }
+      main.mellow { gap: .75rem; }
+      .mellow h1 { font-size: clamp(2.3rem, 10vmin, 5rem); }
+      .mellow .portrait { width: min(70vw, 46vh, 25rem); aspect-ratio: 1; }
+      html:has(.mellow) {
+        background: linear-gradient(117deg, light-dark(#ffc8db, #754665), light-dark(#ffe3b4, #8b5946),
+          light-dark(#fff6b8, #83743d), light-dark(#bff0d2, #357460),
+          light-dark(#b9e2ff, #3e628e), light-dark(#e7d2ff, #684985), light-dark(#ffc8db, #754665));
+        background-size: 145% 145%;
+        animation: drift 24s ease-in-out alternate infinite;
+      }
+      @keyframes drift { to { background-position: 100% 100%; } }
+      @media (prefers-reduced-motion: reduce) {
+        canvas { transition: none; }
+        html:has(.mellow) { animation: none; background-size: cover; }
       }
 
       button,

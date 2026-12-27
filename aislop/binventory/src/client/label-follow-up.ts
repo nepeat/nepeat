@@ -1,4 +1,5 @@
 import { isSame } from '../shared/codes.js';
+import { forAccount } from './account-storage.js';
 import { readFactoryLabel } from '../shared/label-rules.js';
 import type { ConfirmedLabel } from '../shared/label-values.js';
 import type { ScriptProposal } from '../shared/scripts.js';
@@ -11,7 +12,7 @@ interface FollowUp {
 }
 
 /** Kept for this tab, so that a reload does not lose it. After an update, the next version reads what this one saved. */
-const KEY = 'label-follow-up';
+const KEY = forAccount('label-follow-up');
 let fallback: FollowUp | null | undefined;
 
 function read(thing: string | null): FollowUp | undefined {

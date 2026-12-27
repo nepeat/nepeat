@@ -1,5 +1,5 @@
 import { CHANGES_PATH } from '../shared/changes.js';
-import { PAGE, SAVED } from './api.js';
+import { api, PAGE, SAVED } from './api.js';
 
 /** Told to a page that may be out of date: something was saved elsewhere, or the person comes back to it. */
 export const RETURNED = 'binventory:returned';
@@ -58,7 +58,12 @@ function followServer(tell: () => void) {
       if (data === 'changed') tell();
       else opened.send('here');
     };
-    opened.onclose = lose;
+    opened.onclose = (event) => {
+      if (socket !== opened) return;
+      if (event.code === 1008) return location.replace('/');
+      if (event.code === 1006) void api.session().catch(() => undefined);
+      lose();
+    };
   };
 
   const follow = () => {
