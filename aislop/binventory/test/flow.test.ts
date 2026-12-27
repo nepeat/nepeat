@@ -60,6 +60,26 @@ it('requires a key on each operation, a real unit number or a positive count, an
   expect(await app.scan('SN-1')).toEqual([]);
 });
 
+it('receives a food lot exactly once with the order count and can undo just that batch', async () => {
+  const lot = { number: 'DEMO-3', date: '2029-08', kind: 'best_by' } as const;
+  const input = { ...batch(3), foodLot: lot };
+  expect((await post({ ...input, foodLot: { ...lot, date: '2029-02-29' } })).status).toBe(400);
+  expect((await post({ ...input, foodLot: { ...lot, quantity: 7 } })).status).toBe(400);
+  const key = randomUUID();
+  const receipt = await read(await post(input, key));
+  expect(await read(await post(input, key))).toEqual(receipt);
+  expect((await post({ ...input, foodLot: { ...lot, number: 'DEMO-4' } }, key)).status).toBe(409);
+  expect(await app.thing(receipt.thing.id)).toMatchObject({
+    food: true, quantity: 3, parent: bin.id, lots: [{ ...lot, quantity: 3 }],
+  });
+  const other = await read(await post(input));
+  expect(other.thing.id).not.toBe(receipt.thing.id);
+  expect((await current()).lines[1]!.received).toBe(6);
+  expect((await undo(key)).ok).toBe(true);
+  expect((await current()).lines[1]!.received).toBe(3);
+  expect((await app.detail(bin.id)).contents.map(({ id }) => id)).toEqual([other.thing.id]);
+});
+
 it('uses the line type and never takes a shared product number for a unit', async () => {
   const product = await read<{ id: number }>(await app.send('POST', '/api/products', PRODUCT));
   order = await create(ORDER.lines.map((line) => ({ ...line, productId: product.id })));

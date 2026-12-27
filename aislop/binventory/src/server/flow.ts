@@ -109,6 +109,7 @@ export async function receiveFlow(actor: Actor, order: number, input: FlowInput,
       name: line.product ? nameFromType(line.product) : line.description.slice(0, MAX_NAME).trim(),
       product: input.as === 'asset' && line.product ? { id: line.product.id, partNumbers: [] } : null,
       ...(input.as === 'asset' ? { serialNumber: input.serialNumber, identifiers: input.identifiers } : { quantity }),
+      ...(input.as === 'consumable' && input.foodLot && { food: true, lots: [{ ...input.foodLot, quantity }] }),
     });
     const arrival = await arrive(actor, line, id, quantity);
     const version = await receiptVersion(db, match ?? await getThing(db, id));

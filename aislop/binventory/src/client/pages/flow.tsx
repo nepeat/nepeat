@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { completeCode, isNamedBy, readAddressed } from '../../shared/codes.js';
 import { isNvidiaBox } from '../../shared/label-rules.js';
+import { lotLabel, wholeYear, type Lot } from '../../shared/lots.js';
 import { holderProblem } from '../../shared/move.js';
 import { MAX_NAME } from '../../shared/names.js';
 import type { Order, OrderLine } from '../../shared/orders.js';
@@ -10,6 +11,7 @@ import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { groupFlowUnits } from '../flow-photos.js';
 import { useLive, useLoad } from '../hooks.js';
+import { LotFields, newLot } from '../lot-fields.js';
 import { Icon, ThingIcon } from '../icons.js';
 import { NameField } from '../name-field.js';
 import { LengthChoice, useLabelLength } from '../printing/label.js';
@@ -227,17 +229,21 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
   const [entered, setEntered] = useState<{ line: number; amount: string }>();
   const [selected, setSelected] = useState(0);
   const [byQuantity, setByQuantity] = useState(false);
+  const [batch, setBatch] = useState<{ line: number; lot: Lot }>();
   const lines = order.lines.filter((line) => line.arrivals[0]?.type !== 'asset' && left(line) > 0);
   const quantity = lines.length > 0 && (byQuantity || order.lines.every((line) => counted(line) || !left(line)));
   const single = lines.length === 1 ? lines[0] : lines.find((line) => line.id === selected);
   const amount = entered && entered.line === single?.id ? entered.amount : '';
   const valid = Number.isSafeInteger(Number(amount)) && Number(amount) > 0 && single && Number(amount) <= left(single);
+  const food = batch && batch.line === single?.id ? batch.lot : null;
   if (quantity) return (
     <form class="flow-quantity" onSubmit={(event) => {
       event.preventDefault();
       if (!valid || !single) return;
+      setBatch(undefined);
       void update((state) => submit(state, {
         ...target(flow, order), line: single.id, key: key(), serial: '', extra: '', quantity: Number(amount),
+        ...(food && { foodLot: { number: food.number.trim(), kind: food.kind, date: wholeYear(food.date) } }),
       }));
       setEntered(undefined);
     }}>
@@ -254,6 +260,15 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
         )}
       </div>
       {single && Number(amount) > left(single) && <Notice tone="warn">Only {left(single)} left. Check the quantity.</Notice>}
+      {single && (
+        <>
+          <label class="flow-food">
+            <input type="checkbox" checked={!!food} onChange={() => setBatch(food ? undefined : { line: single.id, lot: newLot(true) })} />
+            New food batch
+          </label>
+          {food && <LotFields key={single.id} lot={food} onChange={(lot) => setBatch({ line: single.id, lot })} />}
+        </>
+      )}
       <div class="buttons">
         <button class="primary" type="submit" disabled={!valid || !!flow.jobs.length}>Receive quantity</button>
         {byQuantity && <button type="button" onClick={() => setByQuantity(false)}>Back to scanning</button>}
@@ -346,6 +361,7 @@ function Review({ order, flow, update, draft }: Props & { draft: Draft }) {
         </Field>
       )}
       {line && !left(line) && <p>Nothing left on this line. <a href={`/orders/${order.id}/edit`}>Check the order</a></p>}
+      {draft.foodLot && <p>New food batch · {lotLabel({ ...draft.foodLot, quantity: draft.quantity! })}</p>}
       <div class="buttons">
         <button type="button" class="primary" disabled={!valid} onClick={() => void decide(true)}>{existing ? 'Link to order' : 'Confirm and receive'}</button>
         <button type="button" onClick={() => void decide(false)}>Skip</button>

@@ -992,7 +992,8 @@ choice are in US dollars.
 2. Scan each serial number, type it and press Enter, or use **Photos** for several
    boxes at once. Only open the camera when you need it. A scanner that types works
    without selecting the field. For consumables, **Receive by quantity** starts
-   a new counted item for the batch. Dates and lots can be added later in Edit.
+   a new counted item for the batch. Tick **New food batch** to record the lot and
+   date at the same time. Each receipt stays separate, even for the same food.
 3. Scan another bin label or tap **Change bin**. Only the next items go there.
    Earlier scans, including ones waiting for the network, keep their own destination.
 4. **Undo** beside a receipt takes it back if the item is unchanged, also after its bin
