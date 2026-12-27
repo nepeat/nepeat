@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as ids from '../src/server/ids.js';
 import { fullName, tagged } from '../src/shared/names.js';
-import { slotsOf, type Split } from '../src/shared/slots.js';
+import { slotsOf, splitPlan, type Split } from '../src/shared/slots.js';
 import { movePlaces, nestsIn } from '../src/shared/tree.js';
 import type { Overview, Thing } from '../src/shared/types.js';
 import { names, startApp, type TestApp } from './helpers.js';
@@ -19,6 +19,31 @@ it('places dividers from the left or the front without rounding the remaining sp
   expect(sizes({ ...halves, cuts: [4] })).toEqual([4, 2]);
   expect(sizes({ ...halves, cuts: [2, 3, 4] })).toEqual([2, 1, 1, 2]);
   expect(sizes({ ...seven, cuts: [1, 4, 6] })).toEqual([1, 3, 2, 1]);
+});
+
+it('keeps the place of a numbered slot whichever dividers come or go', () => {
+  const layouts = Array.from({ length: 63 }, (_, index) => ({ ...seven, cuts: seven.cuts.filter((cut) => (index + 1) & (1 << (cut - 1))) }));
+  const placesOf = (split: Split) => {
+    let end = 0;
+    return slotsOf(split).map(({ position, span }) => ({ position, start: end, end: (end += span) }));
+  };
+  const wrong: unknown[] = [];
+  for (const before of layouts) {
+    const slots = placesOf(before);
+    for (const after of layouts) {
+      const { keeping } = splitPlan({ split: before }, slots.map(({ position }) => ({ slot: position }) as Thing), after);
+      const next = new Map(keeping.map(({ slot, position }) => [slot.slot, position]));
+      const places = placesOf(after);
+      const isRight = slots.every(({ position, start, end }) => {
+        if (!Number(position)) return true;
+        const same = places.find((place) => Number(place.position) && place.start === start && place.end === end);
+        const place = places.find((place) => place.position === next.get(position));
+        return same ? place === same : !place || (place.start < end && start < place.end);
+      });
+      if (!isRight || new Set(next.values()).size < next.size) wrong.push([before.cuts, after.cuts]);
+    }
+  }
+  expect(wrong).toEqual([]);
 });
 
 describe('a split bin', () => {
@@ -131,6 +156,29 @@ describe('a split bin', () => {
     expect((await app.thing(brush.code)).parent).toBe(old.id);
   });
 
+  it('gives a slot its new number when a divider before it goes, and leaves its code, name and contents alone', async () => {
+    const drawer = await app.add({ type: 'bin', name: 'Drawer', split: seven });
+    const slots = await inside(drawer);
+    const [, , third, fourth, fifth] = slots as [Thing, Thing, Thing, Thing, Thing];
+    await change(fifth, { name: 'Brass' });
+    const merged = await app.add({ name: 'Washer', parent: third.id });
+    const kept = await app.add({ type: 'consumable', name: 'Clips', quantity: 5, parent: fourth.id });
+    const { history } = await app.detail(kept.id);
+    expect((await split(drawer, { ...seven, cuts: [1, 3, 4, 5, 6] })).status).toBe(204);
+    const after = (await inside(drawer)).filter((thing) => thing.slot);
+    expect(after.map(({ slot, name }) => [slot, name])).toEqual([['Front', 'Front'], ['2', '2'], ['3', '3'], ['4', 'Brass'], ['5', '5'], ['Back', 'Back']]);
+    expect(after.map(({ code }) => code)).toEqual(slots.filter((slot) => slot !== third).map(({ code }) => code));
+    expect(await app.detail(kept.id)).toMatchObject({ thing: { parent: fourth.id, quantity: 5 }, history: [{ to: { name: 'Drawer, 3' } }] });
+    expect((await app.detail(kept.id)).history).toHaveLength(history.length);
+    expect((await app.thing(merged.id)).parent).toBe(drawer.id);
+    expect(await app.scan(third.code)).toEqual([]);
+    await split(drawer, seven);
+    expect((await inside(drawer)).filter((thing) => thing.slot).map(({ code, name }) => [code, name])).toEqual(
+      slots.map(({ code, name }) => [code, code === fifth.code ? 'Brass' : name]),
+    );
+    expect((await app.thing(kept.id)).parent).toBe(fourth.id);
+  });
+
   it('rejects an out-of-date preview and an impossible destination without moving anything', async () => {
     const { splitVersion } = await app.detail(bin.id);
     const first = await app.add({ name: 'Washer', parent: left.id });
@@ -139,6 +187,25 @@ describe('a split bin', () => {
     expect((await split(bin, deep, 'Left')).status).toBe(400);
     expect(await app.thing(first.id)).toMatchObject({ parent: left.id });
     expect(await inside(bin)).toMatchObject([{ id: left.id }, { id: right.id }]);
+  });
+
+  it('brings back only its own slots, and says in the history where loose things went', async () => {
+    const other = await app.add({ type: 'bin', name: 'Paints', split: halves });
+    const [otherLeft] = await inside(other) as [Thing];
+    await split(bin, null);
+    await split(other, null);
+    const nut = await app.add({ name: 'Nut', parent: bin.id });
+    expect((await split(bin, halves, 'Left')).status).toBe(204);
+    expect((await inside(bin)).map(({ code }) => code)).toEqual([left.code, right.code]);
+    expect(await app.scan(otherLeft.code)).toEqual([]);
+    expect((await app.detail(nut.id)).history[0]).toMatchObject({ type: 'moved', from: { id: bin.id }, to: { id: left.id } });
+  });
+
+  it('rejects a preview from before the dividers were moved, although the slots are the same', async () => {
+    const { splitVersion: version } = await app.detail(bin.id);
+    expect((await split(bin, { ...halves, cuts: [2] })).status).toBe(204);
+    expect((await app.send('POST', `/api/things/${bin.id}/split`, { version, split: thirds })).status).toBe(409);
+    expect((await app.thing(bin.id)).split).toEqual({ ...halves, cuts: [2] });
   });
 
   it('saves only one of two competing previews and answers a retry without moving things again', async () => {
@@ -177,7 +244,10 @@ describe('a split bin', () => {
   it('does not move, split, convert, or delete a slot independently', async () => {
     const location = await app.add({ type: 'location', name: 'Studio' });
     const rack = await (await app.send('POST', '/api/shelves', { tiers: 1 })).json() as Thing[];
-    for (const place of [location, left, ...rack]) expect((await split(place, thirds)).status).toBe(409);
+    for (const place of [location, left, ...rack]) {
+      const refused = await split(place, thirds);
+      expect([refused.status, await refused.json()]).toEqual([409, { error: 'Only a bin can be split.' }]);
+    }
     expect((await app.move(left.code, location.id, { moveStationary: true })).status).toBe(409);
     expect((await app.move(location.code, left.id, { moveStationary: true })).status).toBe(409);
     for (const thing of [bin, right]) expect((await change(thing, { type: 'location' })).status).toBe(409);

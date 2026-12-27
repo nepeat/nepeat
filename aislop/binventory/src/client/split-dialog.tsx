@@ -27,7 +27,8 @@ function SplitForm({ data, onClose }: SplitProps) {
   const { busy, error, run } = useAction();
   const save = useRepeatedSave('split');
   useContent({ isUnsaved: false, isSending: busy });
-  const { wanted, loose, keeping, leaving } = splitPlan(contents, split);
+  const { wanted, loose, keeping, leaving } = splitPlan(thing, contents, split);
+  const renamed = keeping.filter(({ slot, position }) => slot.slot !== position && slot.name === slot.slot);
   const changed = split?.axis !== thing.split?.axis || split?.steps !== thing.split?.steps || split?.cuts.join() !== thing.split?.cuts.join();
   const submit = () => run(async () => {
     await save((key) => api.split(thing.id, { version: splitVersion!, split, ...(into && { into }) }, key));
@@ -51,7 +52,15 @@ function SplitForm({ data, onClose }: SplitProps) {
               <Name of={slot} /> goes away. {slot.contentCount > 0 && 'Everything in it will be loose in the bin.'}
             </p>
           ))}
-          {keeping.length > 0 && <p>{leaving.length ? 'The other slots' : 'Existing slots'} keep their names, codes and contents.</p>}
+          {keeping.length > 0 && (
+            <p>{leaving.length ? 'The other slots' : 'Existing slots'} keep their {renamed.length ? 'codes' : 'names, codes'} and contents.</p>
+          )}
+          {renamed.length > 0 && (
+            <p>
+              The numbers count from the front, so{' '}
+              {new Intl.ListFormat('en').format(renamed.map(({ slot, position }) => `${slot.name} is now ${position}`))}.
+            </p>
+          )}
           {loose.length > 0 && <p>Loose things stay loose.</p>}
         </Notice>
       )}

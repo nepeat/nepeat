@@ -376,7 +376,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
     detail: { ...(input.binColor && { binColor: input.binColor }), ...(tracked.lots && { lots: tracked.lots }) },
   });
   if (input.attributes) await saveAttributes(actor, { id, type }, input.attributes);
-  if (input.split) await applySplit(actor, id, [], [], input.split);
+  if (input.split) await applySplit(actor, { id }, [], [], input.split);
   return id;
 }
 
@@ -521,30 +521,38 @@ export async function splitDetails(db: Queries, bin: Thing, contents: Thing[]) {
   return { slotContents, splitVersion: fingerprint([bin.id, bin.split, places]) };
 }
 
-async function applySplit(actor: Actor<Queries>, bin: string, contents: Thing[], inside: Thing[], split: Split | null, into?: string) {
+async function applySplit(
+  actor: Actor<Queries>, bin: Pick<Thing, 'id' | 'split'>, contents: Thing[], inside: Thing[], split: Split | null, into?: string,
+) {
   const { db, now } = actor;
-  const { wanted, loose, leaving, keeping } = splitPlan(contents, split);
+  const { wanted, loose, leaving, keeping } = splitPlan(bin, contents, split);
   if (into !== undefined && !wanted.includes(into)) throw fail(400, 'Choose a slot in the new split.');
-  const places = new Map(keeping.map((thing) => [thing.slot!, thing.id]));
-  for (const slot of wanted) {
-    if (places.has(slot)) continue;
-    const id = (await bringBackPart(actor, bin, slot)) ?? (await addPart(actor, {
-      name: slot, slot, parent: bin, portable: false, tier: null, look: null, description: '',
-    }));
-    places.set(slot, id);
-    await recordEvent(actor, { type: 'added', thing: id, to: bin });
-  }
   const rehome = async (thing: Thing, to: string) => {
     await db.run('UPDATE things SET parent_id = ? WHERE id = ?', to, thing.id);
     await recordEvent(actor, { type: 'moved', thing: thing.id, from: thing.parent, to });
   };
-  if (into) for (const thing of loose) await rehome(thing, places.get(into)!);
   for (const { id } of leaving) {
-    for (const thing of inside) if (thing.parent === id) await rehome(thing, bin);
+    for (const thing of inside) if (thing.parent === id) await rehome(thing, bin.id);
     await db.run('UPDATE things SET removed_at = ?, parent_id = NULL WHERE id = ?', now, id);
-    await recordEvent(actor, { type: 'removed', thing: id, from: bin });
+    await recordEvent(actor, { type: 'removed', thing: id, from: bin.id });
   }
-  await db.run('UPDATE things SET split = ? WHERE id = ?', split ? JSON.stringify(split) : null, bin);
+  const renumbered = keeping.filter(({ slot, position }) => slot.slot !== position);
+  // All of them give up their number first, because two slots of a bin never have the same one.
+  for (const { slot } of renumbered) await db.run('UPDATE things SET slot = NULL WHERE id = ?', slot.id);
+  for (const { slot, position } of renumbered) {
+    await db.run('UPDATE things SET slot = ?, name = ? WHERE id = ?', position, slot.name === slot.slot ? position : slot.name, slot.id);
+  }
+  const places = new Map(keeping.map(({ slot, position }) => [position, slot.id]));
+  for (const slot of wanted) {
+    if (places.has(slot)) continue;
+    const id = (await bringBackPart(actor, bin.id, slot)) ?? (await addPart(actor, {
+      name: slot, slot, parent: bin.id, portable: false, tier: null, look: null, description: '',
+    }));
+    places.set(slot, id);
+    await recordEvent(actor, { type: 'added', thing: id, to: bin.id });
+  }
+  if (into) for (const thing of loose) await rehome(thing, places.get(into)!);
+  await db.run('UPDATE things SET split = ? WHERE id = ?', split ? JSON.stringify(split) : null, bin.id);
 }
 
 export function splitBin(actor: Actor, id: string, input: z.output<typeof splitInput>) {
@@ -554,7 +562,7 @@ export function splitBin(actor: Actor, id: string, input: z.output<typeof splitI
     const contents = await listContents(actor.db, id);
     const { slotContents, splitVersion } = await splitDetails(actor.db, bin, contents);
     if (input.version !== splitVersion) throw fail(409, 'This bin changed. Close the split and open it again to see what is inside.');
-    await applySplit(actor, id, contents, slotContents, input.split, input.into);
+    await applySplit(actor, bin, contents, slotContents, input.split, input.into);
   });
 }
 

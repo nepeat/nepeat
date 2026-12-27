@@ -336,7 +336,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
           </button>
           {problem?.open && (
             <a class="row-open" href={`/${problem.open}/edit`}>
-              {problem.open === thing.code ? 'Open it' : 'Open the shelf'}
+              {problem.open === thing.code ? 'Open it' : `Open the ${thing.slot ? 'bin' : 'shelf'}`}
             </a>
           )}
           {onAllow && problem?.allow === thing.code && (

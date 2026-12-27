@@ -194,7 +194,7 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
         }
         const problem = partProblem(source);
         if (problem) {
-          tell({ text: problem.text, tone: 'bad', link: { address: `/move?from=${source.path.at(-1)?.code}`, label: 'Move the shelf' } });
+          tell({ text: problem.text, tone: 'bad', link: { address: `/move?from=${source.path.at(-1)?.code}`, label: `Move the ${isTier(source) ? 'shelf' : 'bin'}` } });
           return false;
         }
         const next: Drag = { source, spot: id, opened: new Set(), carried: carry(source, isTouch) };
