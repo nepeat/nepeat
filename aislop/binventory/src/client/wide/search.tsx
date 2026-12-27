@@ -12,6 +12,7 @@ import { cleanCode } from '../scanning/codes.js';
 import { useDelivery } from '../scanning/delivery.js';
 import { listenForScans } from '../scanning/keys.js';
 import { claimFocus } from './keys.js';
+import { orderedSearch } from './order.js';
 
 export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInputElement | null> }) {
   const query = url.searchParams.get('q') ?? '';
@@ -64,7 +65,7 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
       }
       // A part of a code never opens anything by itself.
       const isPart = part && (part.isCertain || matches.some((thing) => isPartOfCode(part, thing)));
-      const best = !isPart && matches[0];
+      const best = !isPart && (scanned ? matches : orderedSearch(matches))[0];
       setText(wanted);
       if (best || exact.length > 1) claimFocus();
       navigate(best ? `/${best.code}?q=${encodeURIComponent(wanted)}` : searchAddress(wanted));

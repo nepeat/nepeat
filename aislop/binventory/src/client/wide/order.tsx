@@ -1,0 +1,88 @@
+import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
+import { isPlaceType, type List, type Thing } from '../../shared/types.js';
+import { forAccount } from '../account-storage.js';
+import { STATE_NAMES } from '../format.js';
+import { useWide } from './use-wide.js';
+
+type ListOrder = 'search' | 'inside' | List;
+const columns = ['Name', 'Serial', 'Asset tag', 'Where', 'Qty', 'Status', 'Last seen'] as const;
+type Column = (typeof columns)[number];
+export type Heading = (name: Column) => ComponentChildren;
+interface Order {
+  by: Column;
+  descending: boolean;
+}
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const key = (list: ListOrder) => forAccount(`order:${list}`);
+
+function read(list: ListOrder): Order | null {
+  try {
+    const order = JSON.parse(localStorage.getItem(key(list)) ?? 'null') as Order | null;
+    if (order && columns.includes(order.by)) return order;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function value(thing: Thing, by: Column) {
+  switch (by) {
+    case 'Name': return thing.name;
+    case 'Serial': return thing.serialNumber;
+    case 'Asset tag': return thing.assetTag;
+    case 'Where': return thing.path.map(({ name }) => name).join(' › ');
+    case 'Qty':
+      if (isPlaceType(thing.type)) return thing.contentCount || '';
+      if (thing.type === 'asset') return 1;
+      return thing.quantity ?? (thing.level === 'out' ? 0 : thing.level === 'low' ? 1 : Infinity);
+    case 'Status':
+      if (thing.sighting !== 'seen') return thing.sighting;
+      return isPlaceType(thing.type) ? '' : STATE_NAMES[thing.state];
+    case 'Last seen': return thing.lastSeenAt;
+  }
+}
+
+function ordered(things: Thing[], order: Order | null) {
+  if (!order) return things;
+  const keys = things.map((thing) => ({ thing, sort: value(thing, order.by) }));
+  return keys.sort(({ sort: a }, { sort: b }) => {
+    if (a === b) return 0;
+    if (a === '' || b === '') return a === '' ? 1 : -1;
+    const compared = typeof a === 'number' && typeof b === 'number' ? a - b : collator.compare(String(a), String(b));
+    return order.descending ? -compared : compared;
+  }).map(({ thing }) => thing);
+}
+
+export const orderedSearch = (things: Thing[]) => ordered(things, read('search'));
+
+export function useRowOrder(list: ListOrder, things: Thing[] | undefined) {
+  const wide = useWide();
+  const [order, setOrder] = useState(() => wide ? read(list) : null);
+  const heading: Heading = (name) => {
+    const active = order?.by === name;
+    const next = !active ? { by: name, descending: false } : !order.descending ? { by: name, descending: true } : null;
+    const choose = () => {
+      setOrder(next);
+      try {
+        if (next) localStorage.setItem(key(list), JSON.stringify(next));
+        else localStorage.removeItem(key(list));
+      } catch {
+        return;
+      }
+    };
+    const label = active ? `${name}, ${order.descending ? 'descending' : 'ascending'}` : `Sort by ${name}`;
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        title={next ? `Sort by ${name}, ${next.descending ? 'descending' : 'ascending'}` : 'Restore original order'}
+        onClick={choose}
+      >
+        {name}{active && <span aria-hidden="true">{order.descending ? ' ↓' : ' ↑'}</span>}
+      </button>
+    );
+  };
+  return { heading, rows: wide && things ? ordered(things, order) : things };
+}

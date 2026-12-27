@@ -401,11 +401,34 @@
     line-height: 1.7rem;
   }
 
+  .rows-head button {
+    justify-content: flex-start;
+    gap: 0.2rem;
+    width: 100%;
+    min-height: var(--line-height);
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    white-space: nowrap;
+    text-decoration: underline dotted;
+    text-underline-offset: 0.2rem;
+    outline-offset: -2px;
+  }
+
+  .rows-head button:hover,
+  .rows-head button:focus-visible,
+  .rows-head button:has(span) {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+
   .rows-dense .row {
     grid-row: 1;
     min-height: var(--line-height);
     padding: 0;
-    scroll-margin: 2rem 0 0.5rem;
+    scroll-margin: calc(var(--line-height) + 0.25rem) 0 0.5rem;
   }
 
   .rows-dense .row > *,
