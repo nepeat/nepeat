@@ -370,4 +370,20 @@ describe('the places in a place', () => {
     ]);
     await running.close();
   });
+
+  it('keep the levels in their order, whatever they and other places are called', async () => {
+    const running = await startApp();
+    const garage = await running.add({ type: 'location', name: 'Garage' });
+    const response = await running.send('POST', '/api/shelves', { name: 'Rack', parent: garage.id, tiers: 8, count: 3 });
+    const levels = ((await response.json()) as Thing[]).filter(isTier);
+    for (const { code, tier, id } of levels) {
+      await running.send('PATCH', `/api/things/${code}`, { name: 'MBXDRAZK'[tier! - 1]! });
+      for (const name of ['C', 'L', 'S', 'Y']) await running.add({ type: 'bin', name, parent: id });
+    }
+    const { places } = await running.get<Overview>('/api/overview');
+    expect(nestsIn(places, garage.id).map(({ inside }) => inside.map(({ place }) => place.tier))).toEqual(
+      Array.from({ length: 3 }, () => [8, 7, 6, 5, 4, 3, 2, 1]),
+    );
+    await running.close();
+  });
 });
