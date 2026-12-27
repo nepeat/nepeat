@@ -4,8 +4,8 @@ import { isPlaceCode } from '../shared/addresses.js';
 import { isSame } from '../shared/codes.js';
 import type { Problem as Refusal } from '../shared/move.js';
 import { plainText, splitTags, tagged } from '../shared/names.js';
-import { isTier, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
-import { ago, describeCount, describeEvent, describeStock, describeThing, describeType, STATE_NAMES } from './format.js';
+import { isGone, isTier, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
+import { ago, describeCount, describeEvent, describeStock, describeThing, describeType, labelNumbers, numbersForSearch, STATE_NAMES, type LabelNumber } from './format.js';
 import { reloadPage } from './hooks.js';
 import { Icon, iconOf } from './icons.js';
 import { needsReload } from './parts.js';
@@ -41,20 +41,24 @@ export const NameLink = ({ of }: { of: Pick<Reference, 'name' | 'code'> }) => (
   </a>
 );
 
-/** What stands on the thing itself. It tells things with the same name apart. */
-export const Numbers = ({ thing: { code, serialNumber, assetTag } }: { thing: Pick<Thing, 'code' | 'serialNumber' | 'assetTag'> }) => (
+const column = (label: LabelNumber[0]) => label === 'Serial' ? 'serial' : label === 'Asset tag' ? 'asset-tag' : 'match';
+
+const Labels = ({ numbers }: { numbers: LabelNumber[] }) => (
   <>
-    <Tag code={code} />
-    {serialNumber && (
-      <small class="number">
-        Serial <b>{serialNumber}</b>
+    {numbers.map(([label, value]) => (
+      <small key={label} class={`number number-${column(label)}`}>
+        <span class={label === 'Barcode' || label === 'Old code' ? undefined : 'column-label'}>{label} </span>
+        <b>{value}</b>
       </small>
-    )}
-    {assetTag && (
-      <small class="number">
-        Asset tag <b>{assetTag}</b>
-      </small>
-    )}
+    ))}
+  </>
+);
+
+/** What stands on the thing itself. It tells things with the same name apart. */
+export const Numbers = ({ thing }: { thing: Pick<Thing, 'code' | 'serialNumber' | 'assetTag'> }) => (
+  <>
+    <Tag code={thing.code} />
+    <Labels numbers={labelNumbers(thing)} />
   </>
 );
 
@@ -131,6 +135,7 @@ interface RowProps {
   thing: Thing;
   showPath?: boolean;
   showNumbers?: boolean;
+  numbers?: LabelNumber[] | undefined;
   note?: string | undefined;
   problem?: Refusal | null;
   onChoose?: (thing: Thing) => void;
@@ -180,7 +185,15 @@ const Stored = () => (
   </span>
 );
 
-const DenseRow = ({ thing, showPath, dense, beside }: { thing: Thing; showPath: boolean; dense: DenseRows; beside: ComponentChildren }) => (
+interface DenseRowProps {
+  thing: Thing;
+  showPath: boolean;
+  dense: DenseRows;
+  beside: ComponentChildren;
+  numbers: LabelNumber[];
+}
+
+const DenseRow = ({ thing, showPath, dense, beside, numbers }: DenseRowProps) => (
   <li>
     <a
       class="row"
@@ -193,6 +206,7 @@ const DenseRow = ({ thing, showPath, dense, beside }: { thing: Thing; showPath: 
         {thing.elevation && <b class="elevation">{thing.elevation}</b>}
         <Name of={thing} />
       </span>
+      {numbers.length > 0 && <span class="row-numbers"><Labels numbers={numbers} /></span>}
       {showPath && <ShortPath thing={thing} />}
       <span class="row-stock">
         <Quantity thing={thing} isInsideShown={dense.lookInside !== undefined} />
@@ -226,10 +240,14 @@ function CountedRow(props: RowProps) {
 }
 
 export const ThingRow = ({ canTake, ...props }: RowProps) =>
-  canTake && props.thing.type === 'consumable' && props.thing.quantity !== null ? <CountedRow {...props} /> : <PlainRow {...props} />;
+  canTake && props.thing.type === 'consumable' && props.thing.quantity !== null && !isGone(props.thing.state)
+    ? <CountedRow {...props} />
+    : <PlainRow {...props} />;
 
-function PlainRow({ thing, showPath = true, showNumbers = false, note, problem, onChoose, onAllow, open, isOpened, dense, beside }: RowProps & { beside?: ComponentChildren }) {
-  if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} beside={beside} />;
+function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
+  const { thing, showPath = true, showNumbers, numbers = [], note, problem, onChoose, onAllow, open, isOpened, dense, beside } = props;
+  if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} beside={beside} numbers={numbers} />;
+  const showKind = onChoose && !isTier(thing) && (!props.numbers || isPlace(thing) || (thing.type === 'asset' && !numbers.length));
   const body = (
     <>
       <Icon name={iconOf(thing)} label={describeType(thing)} />
@@ -241,7 +259,8 @@ function PlainRow({ thing, showPath = true, showNumbers = false, note, problem, 
         {showPath && <Whereabouts thing={thing} />}
         <span class="row-meta">
           {showNumbers && <Numbers thing={thing} />}
-          {onChoose && !isTier(thing) && <small>{describeType(thing)}</small>}
+          {numbers.length > 0 && <Labels numbers={numbers} />}
+          {showKind && <small>{describeType(thing)}</small>}
           <Badges thing={thing} mobility={!onChoose} />
           {isTier(thing) && <small>{describeCount(thing.contentCount)}</small>}
           {note && <small>{note}</small>}
@@ -262,7 +281,11 @@ function PlainRow({ thing, showPath = true, showNumbers = false, note, problem, 
           <button
             type="button"
             class="row"
-            aria-label={plainText([describeThing(thing), note, problem && `Unavailable: ${problem.text}`].filter(Boolean).join('. '))}
+            aria-label={plainText(
+              [describeThing(thing), ...numbers.map((number) => number.join(' ')), note, problem && `Unavailable: ${problem.text}`]
+                .filter(Boolean)
+                .join('. '),
+            )}
             aria-disabled={problem ? 'true' : undefined}
             onClick={() => problem || onChoose(thing)}
           >
@@ -291,9 +314,16 @@ function PlainRow({ thing, showPath = true, showNumbers = false, note, problem, 
   );
 }
 
-const DenseHead = ({ showPath, date }: { showPath: boolean; date: DenseRows['date'] }) => (
+const DenseHead = ({ showPath, date, columns }: { showPath: boolean; date: DenseRows['date']; columns: Set<string> }) => (
   <li class="rows-head" aria-hidden="true">
     <span class="row-title">Name</span>
+    {columns.size > 0 && (
+      <span class="row-numbers">
+        {columns.has('serial') && <span class="number-serial">Serial</span>}
+        {columns.has('asset-tag') && <span class="number-asset-tag">Asset tag</span>}
+        {columns.has('match') && <span class="number-match">Match</span>}
+      </span>
+    )}
     {showPath && <span class="row-path">Where</span>}
     <span class="row-stock">Qty</span>
     <span class="row-status">Status</span>
@@ -301,17 +331,24 @@ const DenseHead = ({ showPath, date }: { showPath: boolean; date: DenseRows['dat
   </li>
 );
 
-export function ThingList({ things, dense, showPath = true, showNumbers, onChoose, open, canTake }: { things: Thing[] } & Omit<RowProps, 'thing' | 'isOpened'>) {
+interface ListProps extends Omit<RowProps, 'thing' | 'isOpened' | 'numbers'> {
+  things: Thing[];
+  query?: string;
+}
+
+export function ThingList({ things, dense, showPath = true, showNumbers, onChoose, open, canTake, query }: ListProps) {
   const isWide = useWide();
+  const numbers = query ? numbersForSearch(query) : undefined;
   if (!dense || !isWide) {
     return (
-      <ul class={canTake ? 'rows rows-inside' : 'rows'}>
+      <ul class={query ? 'rows rows-search' : canTake ? 'rows rows-inside' : 'rows'}>
         {things.map((thing) => (
           <ThingRow
             key={thing.id}
             thing={thing}
             showPath={showPath}
             showNumbers={showNumbers}
+            numbers={numbers?.(thing)}
             onChoose={onChoose}
             open={open ?? dense?.open}
             isOpened={isSame(dense?.opened, thing.id)}
@@ -323,11 +360,13 @@ export function ThingList({ things, dense, showPath = true, showNumbers, onChoos
   }
   const { opened, date } = dense;
   const tabStop = (things.find((thing) => isSame(opened, thing.id)) ?? things[0])?.id;
+  const labels = numbers ? things.map(numbers) : [];
+  const columns = new Set(labels.flatMap((row) => row.map(([label]) => column(label))));
   return (
-    <ul class={`rows rows-dense rows-${date ?? 'seen'} ${showPath ? '' : 'rows-one-place'}`}>
-      <DenseHead showPath={showPath} date={date} />
-      {things.map((thing) => (
-        <ThingRow key={thing.id} thing={thing} showPath={showPath} dense={{ ...dense, tabStop }} canTake={canTake} />
+    <ul class={`rows rows-dense rows-${date ?? 'seen'} ${query ? 'rows-search' : showPath ? '' : 'rows-one-place'}`}>
+      <DenseHead showPath={showPath} date={date} columns={columns} />
+      {things.map((thing, index) => (
+        <ThingRow key={thing.id} thing={thing} showPath={showPath} dense={{ ...dense, tabStop }} canTake={canTake} numbers={labels[index]} />
       ))}
     </ul>
   );

@@ -624,6 +624,89 @@
     }
   }
 
+  .rows-dense.rows-search {
+    grid-template-columns:
+      [name] minmax(0, 3fr) [serial] fit-content(17%) [asset-tag] fit-content(13%)
+      [match] fit-content(20%) [where] minmax(0, 2fr)
+      [stock] max-content [take] max-content [status] max-content [date] max-content;
+  }
+
+  .rows-dense .row-numbers {
+    display: contents;
+  }
+
+  .row-numbers > * {
+    padding-inline: 0.5rem;
+    white-space: normal;
+  }
+
+  .row-numbers .number-serial {
+    grid-column: serial;
+  }
+
+  .row-numbers .number-asset-tag {
+    grid-column: asset-tag;
+  }
+
+  .row-numbers .number-match {
+    grid-column: match;
+  }
+
+  @container list (width > 46rem) {
+    .row-numbers .column-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .rows-search .row:not(:has(.row-numbers)) .row-title {
+      grid-column: name / where;
+    }
+  }
+
+  @container list (max-width: 60rem) {
+    .rows-search .row-date {
+      display: none;
+    }
+  }
+
+  @container list (max-width: 46rem) {
+    .rows-dense.rows-search {
+      grid-template-columns:
+        [name] minmax(0, 1fr) [where] 0 [stock] max-content [take] max-content
+        [status] max-content [date] max-content;
+    }
+
+    .rows-search .rows-head .row-numbers,
+    .rows-dense.rows-search .row-path {
+      display: none;
+    }
+
+    .rows-search .row .row-numbers {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 0.75rem;
+      grid-column: name / -1;
+      grid-row: 2;
+      padding: 0 0.5rem 0.2rem 2.5rem;
+    }
+
+    .rows-search .row-numbers > * {
+      padding: 0;
+    }
+
+    .rows-search .row-title {
+      font-family: var(--condensed);
+      font-size: 1rem;
+    }
+
+    .rows-search li:has(.take-or-stow) .row-numbers {
+      grid-column-end: take;
+    }
+  }
+
   @container panel (max-width: 42rem) {
     .rows-seen .row-date,
     .rows-counted .row-status {

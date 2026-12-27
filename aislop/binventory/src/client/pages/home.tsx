@@ -25,7 +25,7 @@ export function HomePage({ query }: { query: string }) {
     navigate(text ? `/?q=${encodeURIComponent(text)}` : '/', { replace: true });
 
   return (
-    <main class={query.trim() ? 'home lines' : 'home'}>
+    <main class="home">
       <h1 class="wordmark">binventory</h1>
       <form
         role="search"
@@ -49,7 +49,9 @@ export function HomePage({ query }: { query: string }) {
       <Problem text={error} />
       {query.trim() ? (
         <>
-          {results && results.length > 0 && <ThingList things={results} open={({ code }) => `/${code}?q=${encodeURIComponent(query.trim())}`} />}
+          {results && results.length > 0 && (
+            <ThingList things={results} query={query} canTake open={({ code }) => `/${code}?q=${encodeURIComponent(query.trim())}`} />
+          )}
           {results?.length === 0 && (
             <div class="empty">
               <p>Nothing matches “{query.trim()}”.</p>
