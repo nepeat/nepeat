@@ -123,6 +123,9 @@ export function useKeptPlace() {
     const tab = (event: KeyboardEvent) => {
       if (event.key === 'Tab') focused();
     };
+    const entered = (event: FocusEvent) => {
+      if (event.target instanceof Element && event.target.matches('input, select, textarea')) focused();
+    };
     const keyboard = () => {
       const viewport = window.visualViewport;
       const hidden = viewport?.scale === 1 ? Math.max(0, innerHeight - viewport.height) : 0;
@@ -130,14 +133,14 @@ export function useKeptPlace() {
       focused();
     };
     document.addEventListener('scroll', note, { capture: true, passive: true });
-    document.addEventListener('focusin', focused);
+    document.addEventListener('focusin', entered);
     document.addEventListener('keydown', tab);
     window.visualViewport?.addEventListener('resize', keyboard);
     addEventListener('resize', resize);
     return () => {
       document.removeEventListener('scroll', note, { capture: true });
       cancelAnimationFrame(frame);
-      document.removeEventListener('focusin', focused);
+      document.removeEventListener('focusin', entered);
       document.removeEventListener('keydown', tab);
       window.visualViewport?.removeEventListener('resize', keyboard);
       document.documentElement.style.removeProperty('--keyboard');
