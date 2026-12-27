@@ -860,23 +860,40 @@ ol.path {
 }
 
 .next-count,
-.date-flag {
+.home-reminders {
+  margin-top: 0.6rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.home-reminders:empty {
+  display: none;
+}
+
+.next-count,
+.home-reminders > a {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin-top: 0.6rem;
   padding: 0.85rem;
-  border-radius: var(--radius);
-  background: var(--surface);
   text-decoration: none;
 }
 
-.date-flag {
+.home-reminders > a {
   color: var(--quiet);
   font: 600 1rem/1.25 var(--condensed);
 }
 
-.date-flag > span {
+.home-reminders > a:not(:only-child) {
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+}
+
+.home-reminders > a + a {
+  border-top: 1px solid var(--line);
+}
+
+.home-reminders > a > span {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
@@ -884,16 +901,16 @@ ol.path {
   gap: 0.15rem 0.8rem;
 }
 
-.date-flag > span > span {
+.home-reminders > a > span > span {
   white-space: nowrap;
 }
 
-.date-flag b {
+.home-reminders b {
   color: var(--ink);
   font-size: 1.125rem;
 }
 
-.date-flag .icon:last-child {
+.home-reminders .icon:last-child {
   width: 1rem;
 }
 

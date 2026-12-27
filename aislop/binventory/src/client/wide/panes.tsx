@@ -12,7 +12,7 @@ import { ThingPicker } from '../finder.js';
 import { ago } from '../format.js';
 import { useLive } from '../hooks.js';
 import { useHistory } from '../pages/history.js';
-import { DateFlag, LIST_ORDER, searchCount } from '../pages/home.js';
+import { HomeReminders, LIST_ORDER, searchCount } from '../pages/home.js';
 import { LIST_TITLES } from '../pages/list.js';
 import { navigate } from '../router.js';
 import { Drawings, drawsShelvesOf } from '../rack.js';
@@ -282,7 +282,7 @@ export function HomePane({ overview }: { overview: Overview | undefined }) {
     <section class="pane pane-home" role="main" aria-label="Home">
       <PageTitle title="Home" />
       <h1 class="unseen">Home</h1>
-      <DateFlag dates={overview?.dates} />
+      <HomeReminders overview={overview} />
       <div class="panels">
         {panel(missing)}
         {panel(low)}

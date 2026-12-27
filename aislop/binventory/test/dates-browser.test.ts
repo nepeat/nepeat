@@ -40,6 +40,18 @@ afterEach(async () => {
   await app.close();
 });
 
+it.for([382, 1104])('keeps Home reminders together and leaves no empty card at %i px', async (width) => {
+  await page.setViewportSize({ width, height: 800 });
+  await page.goto('/');
+  const reminders = page.getByRole('group', { name: 'Reminders' });
+  await reminders.getByRole('link', { name: /Lot dates/ }).waitFor();
+  expect(await reminders.getByRole('link').count()).toBe(1);
+  await page.clock.setFixedTime(new Date('2027-03-01T06:30:00Z'));
+  await page.reload();
+  await page.getByText(/Count .*next/i).first().waitFor();
+  expect(await page.locator('.home-reminders').isVisible()).toBe(false);
+});
+
 it('shows both queues on the local date, throws out only part, undoes it and confirms a whole level', async () => {
   await page.goto('/');
   await page.locator('.date-flag', { hasText: '2 past' }).filter({ hasText: '1 soon' }).click();

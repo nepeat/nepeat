@@ -86,6 +86,14 @@ export function DateFlag({ dates }: { dates: Overview['dates'] }) {
   );
 }
 
+export function HomeReminders({ overview }: { overview: Overview | undefined }) {
+  return (
+    <div class="home-reminders" role="group" aria-label="Reminders">
+      <DateFlag dates={overview?.dates} />
+    </div>
+  );
+}
+
 function Overview() {
   const isRoomy = useRoomy();
   const { data, error } = useLive(api.overview, []);
@@ -110,7 +118,7 @@ function Overview() {
           </a>
         </div>
         <Problem text={error} />
-        <DateFlag dates={data?.dates} />
+        <HomeReminders overview={data} />
         {next && !isRoomy && (
           <a class="next-count" href={`/count/${next.code}`}>
             <Icon name="count" />
