@@ -322,9 +322,18 @@ button:disabled {
   background: #ffffff;
 }
 
-/* The start of the ID behind a name, set apart by a hair of space that is not copied. It looks the same behind every name. */
+/* The gap between a name and its tag grows with the name and is not copied. It ends the name, so it never indents a tag that begins a line. */
+.words:has(+ .name-tag) {
+  margin-right: 0.375em;
+}
+
+/* Here the tag is not beside the name, so the name gets all of the line. */
+:is(.pane-tree, .box-name) .named > .words {
+  margin-right: 0;
+}
+
+/* The start of the ID behind a name. It looks the same behind every name. */
 .name-tag {
-  margin-left: 0.15em;
   color: var(--faint);
   font-size: max(0.7em, 0.65rem);
   font-weight: 400;
