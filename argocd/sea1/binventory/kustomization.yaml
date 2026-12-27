@@ -13,4 +13,4 @@ resources:
   - database-networkpolicy.yaml
 images:
   - name: ghcr.io/nepeat/nepeat/binventory
-    newTag: sha-e1c8374@sha256:85510387e414da466ce71633312a6f3c72132f3a74a1a9aecc2e20d56975a72c
+    newTag: sha-e7523be@sha256:0a8336f60c3be849949010e64c3f1a9f9785735ad9e4b9add8d2c0ae7b504ab3
