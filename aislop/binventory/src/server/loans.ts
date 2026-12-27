@@ -78,7 +78,7 @@ export async function lend(actor: Writer, thing: Thing, terms: LoanTerms, versio
   for (const item of items) {
     await db.run(`INSERT INTO loan_items (thing_id, loan_event, remaining, prior_state, prior_misses, prior_seen_at)
       SELECT id, ?, ?, state, misses, last_seen_at FROM things WHERE id = ?`, id, quantity ?? null, item.id);
-    if (item !== thing) await recordEvent(actor, { type: 'lent', thing: item.id, from: item.parent, detail: { loan: terms } });
+    if (item !== thing) await recordEvent(actor, { type: 'lent', thing: item.id, detail: { loan: terms } });
   }
   const leftHere = quantity !== undefined && thing.quantity !== null && quantity < thing.quantity;
   await db.run("UPDATE things SET parent_id = ?, state = 'stored', misses = 0, last_seen_at = ? WHERE id = ?",
