@@ -41,12 +41,13 @@ import { change, changeOnce, fail, fingerprint, type Actor } from './context.js'
 import { loginRevision, saveFactoryLogin } from './factory-login.js';
 import { recordEvent } from './history.js';
 import { randomId } from './ids.js';
+import { LOAN_COLUMNS, LOAN_JOINS, readLoan, requireAvailable, type LoanColumns } from './loan-items.js';
 import { markPlaces, readLots, stockLots } from './lots.js';
 import { queueRemovals } from './pending-files.js';
 import { chooseProduct, getProduct, PART_NUMBERS, splitLines } from './products.js';
 import type { Queries, SqlValue } from './storage.js';
 
-interface ThingRow {
+interface ThingRow extends LoanColumns {
   id: string;
   old_code: string | null;
   type: ThingType;
@@ -92,7 +93,7 @@ interface ThingRow {
 }
 
 const SELECT_THINGS = `
-  SELECT t.*, p.name AS product_name, p.model AS product_model, COALESCE(v.name, '') AS product_vendor,
+  SELECT t.*, ${LOAN_COLUMNS}, p.name AS product_name, p.model AS product_model, COALESCE(v.name, '') AS product_vendor,
     CASE WHEN t.slot IS NULL THEN t.bin_color ELSE (SELECT b.bin_color FROM things b WHERE b.id = t.parent_id) END AS color,
     ${PART_NUMBERS} AS part_numbers,
     (SELECT string_agg(i.value, '\n' ORDER BY i.value) FROM identifiers i WHERE i.thing_id = t.id) AS identifiers,
@@ -103,14 +104,17 @@ const SELECT_THINGS = `
              ELSE 0 END AS content_count,
     (SELECT COUNT(*) FROM things c
       WHERE c.parent_id = t.id AND c.portable = 1 AND c.type <> 'location'
-        AND c.state IN ('stored', 'for_sale') AND c.misses < 2) AS countable_count
+        AND c.state IN ('stored', 'for_sale') AND c.misses < 2
+        AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = c.id)) AS countable_count
   FROM things t
+  ${LOAN_JOINS}
   LEFT JOIN products p ON p.id = t.product
   LEFT JOIN vendors v ON v.id = p.vendor
   WHERE t.removed_at IS NULL`;
 
 const toThing = (row: ThingRow): Thing => ({
   id: row.id,
+  ...(row.loan_event !== null && { loan: readLoan(row) }),
   code: codeOf(row),
   oldCode: row.old_code,
   type: row.type,
@@ -162,6 +166,7 @@ const toThing = (row: ThingRow): Thing => ({
 export async function listPlaces(db: Queries): Promise<Thing[]> {
   const rows = await db.all<ThingRow>(
     `${SELECT_THINGS}
+     AND li.thing_id IS NULL
      AND (t.type IN ('location', 'bin') OR EXISTS (SELECT 1 FROM things c WHERE c.parent_id = t.id))`,
   );
   const places = new Map(rows.map((row) => [row.id, toThing(row)]));
@@ -237,19 +242,21 @@ export const listContents = async (db: Queries, id: string) =>
   (await findThings(db, 't.parent_id = ?', [id])).sort(compareThings);
 
 const LIST_FILTERS: Record<Exclude<List, 'dates'>, string> = {
-  low: "t.type = 'consumable' AND t.state = 'stored' AND (t.level IN ('low', 'out') OR t.quantity = 0)",
+  low: `t.type = 'consumable' AND t.state = 'stored' AND (t.level IN ('low', 'out') OR t.quantity = 0)
+    AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = t.id)`,
   missing: 't.misses > 0',
   to_scan: `t.type = 'asset' AND t.one_off_kind IS NOT NULL AND t.state NOT IN ('sold', 'given_away', 'thrown_out')
     AND NOT EXISTS (SELECT 1 FROM thing_attributes v WHERE v.thing_id = t.id AND v.attribute_id = ${SCANNED} AND v.value = 'true')`,
   for_sale: "t.state = 'for_sale'",
   in_use: "t.state = 'in_use'",
-  unplaced: "t.type IN ('asset', 'consumable') AND t.parent_id IS NULL AND t.state IN ('stored', 'for_sale')",
+  unplaced: `t.type IN ('asset', 'consumable') AND t.parent_id IS NULL AND t.state IN ('stored', 'for_sale')
+    AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = t.id)`,
   gone: "t.state IN ('sold', 'given_away', 'thrown_out')",
 };
 
 export async function listThings(db: Queries, list: List, day = today()) {
   if (list === 'dates') {
-    const tracked = await findThings(db, "t.stock_lots IS NOT NULL AND t.state NOT IN ('sold', 'given_away', 'thrown_out')");
+    const tracked = await findThings(db, "li.thing_id IS NULL AND t.stock_lots IS NOT NULL AND t.state NOT IN ('sold', 'given_away', 'thrown_out')");
     return tracked.filter(({ lots }) => lots?.some((lot) => lotStatus(lot, day)));
   }
   return findThings(db, LIST_FILTERS[list], [], 't.last_seen_at DESC, t.created_at DESC, t.id DESC LIMIT 300');
@@ -574,6 +581,7 @@ export async function splitBin(actor: Actor, id: string, input: z.output<typeof 
   let removed: { id: string }[] = [];
   await changeOnce(actor, ['split', id, input], async (actor) => {
     const bin = await getThing(actor.db, id);
+    requireAvailable(bin);
     if (!isBin(bin)) throw fail(409, 'Only a bin can be split.');
     const contents = await listContents(actor.db, id);
     const { slotContents, splitVersion } = await splitDetails(actor.db, bin, contents);
@@ -607,6 +615,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
   await changeOnce(actor, ['edit', id, patch], async (actor) => {
     const { db } = actor;
     const current = await getThing(db, id);
+    requireAvailable(current);
     const { version, product: choice, tiers, factoryLogin, attributes, binColor, lots, food, ...rest } = patch;
     const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
     if (version !== undefined && version !== editVersion(current, await listContents(db, id), await thingAttributes(db, current), login)) {
@@ -762,6 +771,7 @@ export function moveThing(actor: Actor, id: string, input: z.output<typeof moveI
   return change(actor, async (actor) => {
     const { db } = actor;
     const source = await getThing(db, id);
+    requireAvailable(source);
     if (input.from !== undefined && input.from !== source.parent) {
       throw fail(409, movedSince(source));
     }
@@ -784,6 +794,7 @@ export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMo
   return change(actor, async (actor) => {
     const { db } = actor;
     const thing = await getThing(db, id);
+    requireAvailable(thing);
     const last = await db.first<{ at: number; type: EventType; from_id: string | null; detail: string }>(
       'SELECT at, type, from_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1',
       id,
@@ -818,6 +829,7 @@ async function requireItem(db: Queries, id: string): Promise<Thing> {
 
 export async function requirePresentItem(db: Queries, id: string): Promise<Thing> {
   const thing = await requireItem(db, id);
+  requireAvailable(thing);
   if (isGone(thing.state)) throw fail(409, `${tagged(thing)} is already gone`);
   return thing;
 }
@@ -916,6 +928,7 @@ export async function applyLiquidation(actor: Actor<Queries>, thing: Thing, inpu
 }
 
 export async function markRemoved(actor: Actor<Queries>, thing: Thing) {
+  requireAvailable(thing);
   const removed = await actor.db.all<{ id: string }>(
     'UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND (tier > 0 OR slot IS NOT NULL)) RETURNING id',
     actor.now, thing.id,
@@ -928,6 +941,7 @@ export function removeThing(actor: Actor, id: string, version?: string): Promise
   return change(actor, async (actor) => {
     const { db } = actor;
     const thing = await getThing(db, id);
+    requireAvailable(thing);
     if (thing.slot) throw fail(409, 'Change the split on the bin instead of deleting a slot.');
     if (isTier(thing)) {
       throw fail(409, `${tagged(thing)} is a part of ${tagged(thing.path.at(-1)!)}. Change how many levels the shelf has instead.`);

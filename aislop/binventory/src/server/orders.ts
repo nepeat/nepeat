@@ -12,6 +12,7 @@ import { selectProducts } from './products.js';
 import { checksForThing, orderChecks } from './return-checks.js';
 import type { Database, FileStore, Queries } from './storage.js';
 import { addStock, addThing, getThing, requirePresentItem } from './things.js';
+import { requireAvailable } from './loan-items.js';
 import { applyLot } from './lots.js';
 
 type Input = z.output<typeof orderInput>;
@@ -277,6 +278,7 @@ export const unlinkThing = (actor: Actor, order: number, lineId: number, id: str
     await db.run('DELETE FROM arrivals WHERE line = ? AND thing_id = ?', lineId, id);
     if (arrival.type !== 'consumable') return;
     const thing = await getThing(db, id);
+    requireAvailable(thing);
     if (thing.quantity === null || thing.quantity === 0) return;
     const take = Math.min(thing.quantity, arrival.quantity);
     if (thing.lots) {

@@ -1,5 +1,6 @@
 import type { AttributeEdit, AttributeValue } from './attributes.js';
 import type { Hint } from './hints.js';
+import type { Loan, LoanTerms } from './loans.js';
 import type { Lot } from './lots.js';
 import type { ThingOrder } from './orders.js';
 import type { Split } from './slots.js';
@@ -23,6 +24,9 @@ export const EVENT_TYPES = [
   'stowed',
   'restocked',
   'picked',
+  'lent',
+  'returned',
+  'loan_undone',
   'discarded',
   'restored',
   'moved',
@@ -88,6 +92,7 @@ export type CountedProduct = Product & { things: number; version?: string };
 export type ProductDetail = CountedProduct & { named?: { name: string; things: number }[] };
 
 export interface Thing extends PathNode {
+  loan?: Loan;
   description: string;
   /** The running number from before the IDs, such as BIN-008. It still finds the thing. */
   oldCode: string | null;
@@ -137,6 +142,9 @@ export interface FileInfo {
 }
 
 export interface EventDetail {
+  loan?: LoanTerms;
+  remaining?: number;
+  writtenOff?: number;
   lot?: Lot;
   lotLeft?: number;
   lots?: Lot[];
@@ -210,6 +218,7 @@ export interface Session {
 }
 
 export interface Overview {
+  loans?: number;
   dates?: { past: number; soon: number };
   returns?: { orders: number; first: string };
   places: Thing[];
@@ -236,6 +245,7 @@ export interface ManualLinks {
 }
 
 export interface ThingDetail extends ManualLinks {
+  lendVersion?: string;
   now: number;
   version: string;
   deleteVersion: string;
