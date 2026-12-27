@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import { readAddressed } from '../shared/codes.js';
 import type { FlowInput, FlowResult } from '../shared/flow.js';
 import { builtInRules, guessCode, isNvidiaPart, isProductCode } from '../shared/label-rules.js';
+import type { Lot } from '../shared/lots.js';
 import { nameWithShelf, tagged } from '../shared/names.js';
 import type { Order, OrderLine } from '../shared/orders.js';
 import type { LabelLength } from '../shared/printing.js';
@@ -28,6 +29,7 @@ export interface Draft extends Target {
   serial: string;
   extra: string;
   quantity: number | null;
+  foodLot?: Omit<Lot, 'quantity'>;
   problem?: string;
   existing?: FlowResult;
 }
@@ -108,7 +110,7 @@ export function submit(flow: Flow, draft: Draft, link?: string) {
   const common = { line, parent: into.id, version };
   const input: FlowInput = quantity === null
     ? { ...common, as: 'asset', serialNumber: serial.trim(), identifiers: linesOf(extra), ...(link && { link }) }
-    : { ...common, as: 'consumable', quantity };
+    : { ...common, as: 'consumable', quantity, ...(draft.foodLot && { foodLot: draft.foodLot }) };
   flow.jobs.push({ kind: 'save', key: key(), draft, input });
 }
 

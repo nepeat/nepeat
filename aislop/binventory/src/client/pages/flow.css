@@ -151,6 +151,24 @@
   color: var(--quiet);
 }
 
+.flow-food {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin-top: 0.4rem;
+  cursor: pointer;
+}
+
+.flow .flow-food input[type='checkbox'],
+.flow .lot-precision input[type='checkbox'] {
+  min-height: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
 .flow-review {
   margin-top: 0.6rem;
   padding: 0.8rem;

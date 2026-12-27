@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idInput, quantityInput, thingInput } from './inputs.js';
+import { idInput, lot, quantityInput, thingInput } from './inputs.js';
 import type { Reference } from './types.js';
 import { unitKey } from './units.js';
 
@@ -17,7 +17,11 @@ export const flowInput = z.discriminatedUnion('as', [
     identifiers: thingInput.shape.identifiers.unwrap().refine((numbers) => numbers.every(isNumber), 'Check the other unit numbers.'),
     link: idInput.optional(),
   }),
-  target.extend({ as: z.literal('consumable'), quantity: quantityInput.min(1) }),
+  target.extend({
+    as: z.literal('consumable'),
+    quantity: quantityInput.min(1),
+    foodLot: lot.omit({ quantity: true }).optional(),
+  }),
 ]);
 export const undoFlowInput = z.strictObject({ requestId: z.uuid() });
 

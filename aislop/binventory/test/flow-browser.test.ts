@@ -155,6 +155,33 @@ it('offers to link an existing asset, never moves or deletes it, and stops when 
   expect((await app.running.detail(mine.id)).thing).toMatchObject({ parent: other.id, serialNumber: 'MY-CARD' });
 });
 
+it('takes a printed date on a new food batch and starts the next receipt without the old date', async () => {
+  await start(6);
+  await button('Receive by quantity').click();
+  await field('Quantity · Network card').fill('4');
+  await field('New food batch').check();
+  await field('Lot number').fill('P-8');
+  const dateType = page.getByRole('combobox', { name: 'Date type' });
+  await dateType.selectOption('use_by');
+  await field('Month only').check();
+  await field('Date').fill('2029-08');
+  await button('Receive quantity').click();
+  await count('4 of 6 in · 2 left');
+  expect(await app.running.newest()).toMatchObject({
+    type: 'consumable', food: true, parent: bin.id, quantity: 4,
+    lots: [{ number: 'P-8', date: '2029-08', kind: 'use_by', quantity: 4 }],
+  });
+  expect(await field('New food batch').isChecked()).toBe(false);
+  await field('New food batch').check();
+  expect(await field('Date').inputValue()).toBe('');
+  expect(await field('Lot number').inputValue()).toBe('');
+  expect(await dateType.inputValue()).toBe('best_by');
+  await page.reload();
+  await button('Undo').click();
+  await count('0 of 6 in · 6 left');
+  expect((await app.running.detail(bin.id)).contents).toHaveLength(0);
+});
+
 it('uses exact part numbers, asks about unknown lines, and persists corrections across reloads', async () => {
   await start(4, true);
   await type(PPID);
