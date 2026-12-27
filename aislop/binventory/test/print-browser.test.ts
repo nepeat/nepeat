@@ -202,8 +202,13 @@ describe.concurrent('a label sent from a phone', () => {
   });
 
   it('can have only a QR code and the code, which open the thing', async ({ onTestFinished }) => {
-    const { running, pod, bin, printed, openLaptop, openPhone } = await setUp(onTestFinished);
-    const things = [bin, await running.add({ type: 'location', name: 'Hall' }), await running.add({ name: 'Drill' })];
+    const { running, pod, printed, openLaptop, openPhone } = await setUp(onTestFinished);
+    // These letters reach the furthest down.
+    await running.db.run(
+      "INSERT INTO things (id, type, name, portable, last_seen_at, created_at) VALUES (?, 'bin', 'Tote', 1, 1, 1)",
+      'gjpqy2'.padEnd(26, 'a'),
+    );
+    const things = [await running.thing('bin-gjpqy2'), await running.add({ type: 'location', name: 'Hall' }), await running.add({ name: 'Drill' })];
     await openLaptop();
     const { page, send } = await openPhone();
     await page.getByText('42 mm, code only').click();

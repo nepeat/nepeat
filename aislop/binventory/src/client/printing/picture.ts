@@ -1,3 +1,4 @@
+import { ID_CHARACTERS } from '../../shared/codes.js';
 import { encodeLabel, labelAddress, QUIET_MODULES } from '../../shared/label.js';
 import { CODE_ONLY_LENGTH, DOTS_PER_MM, PICTURE_WIDTH } from '../../shared/printing.js';
 import { isTier, type Thing } from '../../shared/types.js';
@@ -11,6 +12,8 @@ const MARGIN = 12;
 /** Kept white at both edges of the tape, because the tape may run a little to one side. */
 const EDGE = 24;
 const GAP = 8;
+/** A letter can reach this far past its measure, depending on how the browser rounds its shape to dots. */
+const SPARE = 1;
 const FONT = '"Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
 /** The server may have a private font for the code on the smallest label. Without it, the next one in the list is used. */
 const CODE_FONT = '"Label code"';
@@ -61,9 +64,9 @@ function drawSquares(pen: Pen, data: boolean[][], left: number, top: number, squ
   );
 }
 
-/** How high a code gets, with the letters that reach the furthest up and down, so that all codes stand on one line. */
+/** How high a code can get with any characters, so that all codes are as large and stand on one line. */
 function heightOf(pen: Pen) {
-  const { actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent } = pen.measureText('bj');
+  const { actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent } = pen.measureText(`bin-loc-itm-${ID_CHARACTERS}`);
   return { ascent, total: ascent + descent };
 }
 
@@ -83,8 +86,8 @@ function drawCode(pen: Pen, { width, height }: HTMLCanvasElement, code: string, 
   const room = height - EDGE - top;
   const font = `${CODE_FONT}, ${FONT}`;
   useFont(pen, 700, 100, font);
-  const highest = (100 * room) / heightOf(pen).total;
-  const widest = (100 * (width - 2 * EDGE)) / pen.measureText(code).width;
+  const highest = (100 * (room - 2 * SPARE)) / heightOf(pen).total;
+  const widest = (100 * (width - 2 * EDGE - 2 * SPARE)) / pen.measureText(code).width;
   useFont(pen, 700, Math.floor(Math.min(highest, widest)), font);
   const { ascent, total } = heightOf(pen);
   pen.fillText(code, (width - pen.measureText(code).width) / 2, top + (room - total) / 2 + ascent);
