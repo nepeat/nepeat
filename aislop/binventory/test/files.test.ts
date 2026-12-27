@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ClaudeError } from '../src/server/claude.js';
 import { openDirectory } from '../src/server/directory.js';
 import { listFiles } from '../src/server/files.js';
 import { startApp, type TestApp } from './helpers.js';
@@ -53,6 +54,32 @@ it('keeps a GIF animation without the comments', async () => {
   const { id } = (await (await app.upload(code, 'image/gif', ANIMATED_GIF)).json()) as { id: string };
   const saved = Buffer.from(await (await app.request(`/files/${id}`)).arrayBuffer());
   expect(saved.toString('latin1')).toBe(Buffer.from(ANIMATED_GIF).toString('latin1').replaceAll('!\xfe\x0bDemo camera\0', ''));
+});
+
+it('adds photos at the same time while a label and a receipt are being read', async () => {
+  const { code } = await app.add({ name: 'Lamp' });
+  const answer = Promise.withResolvers<never>();
+  const ask = vi.fn(() => answer.promise);
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const target = app.open({ claude: { host: 'claude.example.com', readLabel: ask, ask } });
+  const read = (path: string, name: string) => {
+    const form = new FormData();
+    form.append('request', JSON.stringify({ mode: 'detect', codes: [] }));
+    form.append(name, new File([JPEG], 'photo.jpg', { type: 'image/jpeg' }));
+    return app.request(path, { method: 'POST', body: form }, target);
+  };
+  const reading = Promise.all([read('/api/labels', 'photo'), read('/api/receipt-reading', 'file')]);
+  try {
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+    const body = Buffer.concat([JPEG, Buffer.alloc(100_000)]);
+    const headers = { 'content-type': 'image/jpeg', 'content-length': String(body.length) };
+    const add = () => app.request(`/api/things/${code}/files?kind=photo`, { method: 'POST', headers, body }, target);
+    expect((await Promise.all([add(), add(), add(), add()])).map(({ status }) => status)).toEqual([201, 201, 201, 201]);
+  } finally {
+    answer.reject(new ClaudeError('refused', 'stopped'));
+    await reading;
+    log.mockRestore();
+  }
 });
 
 it('discards an upload if the item was removed while the photo was being stored', async () => {
