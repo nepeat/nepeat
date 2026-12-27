@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { readFactoryLabel } from '../shared/label-rules.js';
 import type { ConfirmedLabel, Extra, LabelMode } from '../shared/label-values.js';
 import type { CodeGuess, LabelCode, LabelField, LabelFinding, SourcedFinding } from '../shared/labels.js';
+import { readPrintedDate } from '../shared/package-label.js';
 import type { Product } from '../shared/types.js';
 import { CATALOG_RULES, describeCatalog, type Catalog } from './catalog.js';
 
@@ -187,7 +188,26 @@ export const ANSWER_SCHEMA = {
   additionalProperties: false,
 };
 
+const PACKAGE_INSTRUCTIONS = `${INSTRUCTIONS}
+
+This item is tracked by lot. Copy the printed lot or batch number and the printed best by, use by or expiration date from the package. They are not serial numbers, part numbers or purchase dates. Ignore manufacture, packing and sell-by dates, receipts and coded dates inside barcodes.
+Transcribe the date verbatim, even when the order of day and month is ambiguous. Keep the order, punctuation, month names and number of digits. Never add a day to a month and year. Classify it only by the words next to it. Use an empty string for each of lotNumber, packageDate and dateKind you cannot read.`;
+const DATE_KINDS = ['best_by', 'use_by', 'expires'] as const;
+const PACKAGE_SCHEMA = record({
+  ...ANSWER_FIELDS,
+  lotNumber: text('The code after LOT, BATCH or equivalent, without the caption. Preserve case, punctuation and leading zeros.'),
+  packageDate: text('Only the date as printed, without the caption. Do not convert it to ISO or resolve ambiguity.'),
+  dateKind: {
+    type: 'string',
+    enum: [...DATE_KINDS, ''],
+    description: 'best_by for best before or best if used by, use_by for use by, expires for EXP or expiration. Empty if unclear.',
+  },
+});
+
 const NOTHING = /^(n\/?a|none|null|unknown|unreadable|not visible|[-?.]+)$/i;
+
+const verbatim = (longest: number) =>
+  z.string().trim().max(longest).regex(/^[^\p{C}]+$/u).refine((value) => !NOTHING.test(value)).nullable().catch(null);
 
 /** Text on one line. Null when it is empty, too long or only says that there is nothing. */
 export const line = (longest: number) =>
@@ -231,6 +251,9 @@ const answer = z.object({
   purchaseDate: pastDate,
   price: z.number().positive().max(1_000_000).nullable().catch(null),
   receiptPhotos: z.array(z.number().int()).max(20).catch([]),
+  lotNumber: verbatim(100),
+  packageDate: verbatim(50),
+  dateKind: z.enum(DATE_KINDS).nullable().catch(null),
 });
 
 export interface LabelQuestion {
@@ -251,7 +274,7 @@ export interface ClaudeReading {
   product?: Product | undefined;
 }
 
-function toReading(read: z.output<typeof answer>, { codes, photos, catalog: { products } }: LabelQuestion): ClaudeReading {
+function toReading(read: z.output<typeof answer>, { mode, codes, photos, catalog: { products } }: LabelQuestion): ClaudeReading {
   const finding = (field: LabelField, value: string | null, note?: string | null) =>
     value ? [{ field, value, ...(note && { note }) }] : [];
   const extra = (field: Extra['field'], value: string | number | null) => (value ? [{ field, value: String(value) }] : []);
@@ -275,6 +298,10 @@ function toReading(read: z.output<typeof answer>, { codes, photos, catalog: { pr
       ...extra('seller', read.seller),
       ...extra('purchaseDate', read.purchaseDate),
       ...extra('price', read.price === null ? null : read.price.toFixed(2)),
+      ...(mode === 'package' && read.lotNumber
+        ? [{ field: 'lotNumber' as const, value: read.lotNumber, origin: 'Read by Claude. Check every character.' }]
+        : []),
+      ...(mode === 'package' && read.packageDate && read.dateKind ? readPrintedDate(read.packageDate, read.dateKind) : []),
     ],
     guesses: read.codes
       .filter(({ index }) => index <= codes.length)
@@ -392,7 +419,10 @@ export function openClaude(settings: ClaudeSettings, answerSeconds?: number): Cl
         source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: photo.toString('base64') },
       }));
       const content = [...images, { type: 'text' as const, text: describeLabel(question) }];
-      const json = await ask({ instructions: INSTRUCTIONS, content, schema: ANSWER_SCHEMA }, signal);
+      const task = question.mode === 'package'
+        ? { instructions: PACKAGE_INSTRUCTIONS, schema: PACKAGE_SCHEMA }
+        : { instructions: INSTRUCTIONS, schema: ANSWER_SCHEMA };
+      const json = await ask({ ...task, content }, signal);
       const result = answer.safeParse(json);
       if (!result.success) throw new ClaudeError('unusable', 'the answer does not have the requested fields');
       return toReading(result.data, question);

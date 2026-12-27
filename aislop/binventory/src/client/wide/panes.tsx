@@ -11,11 +11,11 @@ import { ThingPicker } from '../finder.js';
 import { ago } from '../format.js';
 import { useLive } from '../hooks.js';
 import { useHistory } from '../pages/history.js';
-import { LIST_ORDER, searchCount } from '../pages/home.js';
+import { DateFlag, LIST_ORDER, searchCount } from '../pages/home.js';
 import { LIST_TITLES } from '../pages/list.js';
 import { navigate } from '../router.js';
 import { Drawings, drawsShelvesOf } from '../rack.js';
-import { History, Name, Path, Problem, ThingList, useTitle } from '../ui.js';
+import { DateBadge, History, Name, Path, Problem, ThingList, useTitle } from '../ui.js';
 import { takeFocus } from './keys.js';
 import { Tree } from './tree.js';
 import { useLayout } from './use-wide.js';
@@ -166,6 +166,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
     <>
       {place.elevation && <b class="elevation">{place.elevation}</b>}
       <Name of={place} />
+      <DateBadge thing={place} />
     </>
   );
   return (
@@ -269,7 +270,7 @@ export function HomePane({ overview }: { overview: Overview | undefined }) {
   const { events } = useHistory();
   const most = rowsThatFit();
   const queue = countQueue(overview?.places ?? []);
-  const [missing, low, ...others] = LIST_ORDER.filter((list) => list !== 'gone');
+  const [missing, low, ...others] = LIST_ORDER.filter((list) => list !== 'gone' && list !== 'dates');
   const panel = (list: Exclude<ListName, 'history'> | undefined) =>
     list && overview && overview.lists[list] > 0 && (
       <ListPanel key={list} list={list} count={overview.lists[list]} most={most} />
@@ -278,6 +279,7 @@ export function HomePane({ overview }: { overview: Overview | undefined }) {
     <section class="pane pane-home" role="main" aria-label="Home">
       <PageTitle title="Home" />
       <h1 class="unseen">Home</h1>
+      <DateFlag dates={overview?.dates} />
       <div class="panels">
         {panel(missing)}
         {panel(low)}

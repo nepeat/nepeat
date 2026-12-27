@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { useLive } from '../hooks.js';
 import { Icon, type IconName } from '../icons.js';
 import { LIST_ORDER } from '../pages/home.js';
-import { LIST_TITLES } from '../pages/list.js';
+import { ListPage, LIST_TITLES } from '../pages/list.js';
 import { Problem } from '../ui.js';
 import { closeOpened, useKeys } from './keys.js';
 import { ContentsPane, HistoryPane, HomePane, ListPane, PlacePanes, QueuePane, SearchPane } from './panes.js';
@@ -61,7 +61,7 @@ function Side({ current, overview }: { current: string; overview: Overview | und
         {LIST_ORDER.map((list) => (
           <a key={list} href={listAddress(list)} aria-current={mark(listAddress(list))}>
             <span>{LIST_TITLES[list]}</span>
-            {overview && <b>{overview.lists[list]}</b>}
+            {overview && <b>{overview.lists[list] ?? 0}{list === 'dates' && ' past'}</b>}
           </a>
         ))}
       </nav>
@@ -77,6 +77,7 @@ function List({ url, view, overview }: { url: URL; view: View; overview: Overvie
       return <SearchPane key={view.query} query={view.query} opened={view.opened} />;
     case 'list':
       if (view.list === 'history') return <HistoryPane opened={view.opened} />;
+      if (view.list === 'dates' && !view.opened) return <ListPage list={view.list} />;
       return <ListPane key={view.list} list={view.list} opened={view.opened} />;
     case 'queue':
       return <QueuePane overview={overview} opened={view.opened} />;

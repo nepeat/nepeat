@@ -444,6 +444,18 @@
     grid-column: status;
   }
 
+  .rows-dense .row-status:has(.date-badge) {
+    display: flex;
+    flex-wrap: wrap;
+    max-width: min(12rem, 40cqi);
+    row-gap: 0.15rem;
+    padding-block: 0.25rem;
+  }
+
+  .rows-dense .row-status:has(.date-badge) .stored {
+    display: none;
+  }
+
   .rows-dense .row-date {
     grid-column: date;
     padding-right: 1rem;
@@ -602,7 +614,7 @@
 
   @container list (max-width: 52rem) {
     .rows-seen:not(.rows-one-place) .row-date,
-    .rows-counted .row-status {
+    .rows-counted:not(:has(.date-badge)) .row-status {
       display: none;
     }
   }
@@ -710,8 +722,31 @@
 
   @container panel (max-width: 42rem) {
     .rows-seen .row-date,
-    .rows-counted .row-status {
+    .rows-counted:has(.date-badge) .row-date,
+    .rows-counted:not(:has(.date-badge)) .row-status {
       display: none;
+    }
+  }
+
+  @container list (max-width: 34rem) {
+    .rows-one-place:has(.date-badge) {
+      grid-template-columns: [name] minmax(0, 1fr) [where] 0 [stock] max-content [take] max-content;
+    }
+
+    :is(.rows-one-place, .rows-search):has(.date-badge) .row-status {
+      grid-column: name;
+      grid-row: 2;
+      max-width: none;
+      padding: 0 0.5rem 0.25rem 2.5rem;
+    }
+
+    :is(.rows-one-place, .rows-search):has(.date-badge) .row-status:is(:empty, :has(> .stored:only-child)),
+    :is(.rows-one-place, .rows-search):has(.date-badge) .rows-head .row-status {
+      display: none;
+    }
+
+    .rows-search:has(.date-badge) .row .row-numbers {
+      grid-row: 3;
     }
   }
 
@@ -862,6 +897,10 @@
     padding: 1rem;
   }
 
+  .pane-home .date-flag {
+    margin: 0 0 1rem;
+  }
+
   .panels {
     columns: 30rem;
     column-gap: 1rem;
@@ -901,6 +940,16 @@
     grid-template-columns:
       [name] minmax(0, 3fr) [where] minmax(0, 2fr) [stock] max-content
       [status] max-content [date] max-content;
+  }
+
+  @container panel (max-width: 36rem) {
+    .rows-dense:has(.date-badge) .row-title {
+      grid-column: name / stock;
+    }
+
+    .rows-dense:has(.date-badge) .row-path {
+      display: none;
+    }
   }
 
   .panel .rows-head {

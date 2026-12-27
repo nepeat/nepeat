@@ -11,6 +11,7 @@ export interface Sighting {
   code: string;
   /** What the code contains, before it is cleaned. */
   raw: string;
+  gs1?: boolean;
   format: string;
   outline: Point[];
 }

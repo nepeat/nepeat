@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { SCANNED, type AttributeValue } from '../shared/attributes.js';
 import { codeOf, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
 import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
+import { lotStatus, today } from '../shared/lots.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
 import { destinationProblem, movedSince, placementProblem, sourceProblem } from '../shared/move.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../shared/names.js';
@@ -39,6 +40,7 @@ import { change, changeOnce, fail, fingerprint, type Actor } from './context.js'
 import { loginRevision, saveFactoryLogin } from './factory-login.js';
 import { recordEvent } from './history.js';
 import { randomId } from './ids.js';
+import { markPlaces, readLots, stockLots } from './lots.js';
 import { queueRemovals } from './pending-files.js';
 import { chooseProduct, getProduct, PART_NUMBERS, splitLines } from './products.js';
 import type { Database, Queries, SqlValue } from './storage.js';
@@ -64,6 +66,8 @@ interface ThingRow {
   currency: string;
   seller: string;
   quantity: number | null;
+  stock_lots: string | null;
+  food: number;
   level: Level | null;
   sold_price_cents: number | null;
   sold_currency: string;
@@ -146,6 +150,7 @@ const toThing = (row: ThingRow): Thing => ({
   currency: row.currency,
   seller: row.seller,
   quantity: row.quantity,
+  ...readLots(row),
   level: row.level,
   soldPriceCents: row.sold_price_cents,
   soldCurrency: row.sold_currency,
@@ -159,6 +164,7 @@ export async function listPlaces(db: Queries): Promise<Thing[]> {
      AND (t.type IN ('location', 'bin') OR EXISTS (SELECT 1 FROM things c WHERE c.parent_id = t.id))`,
   );
   const places = new Map(rows.map((row) => [row.id, toThing(row)]));
+  await markPlaces(db, [...places.values()]);
   return [...places.values()]
     .map((place) => ({ ...place, path: pathTo(places, place.parent) }))
     .sort(compareThings);
@@ -174,7 +180,9 @@ export async function findThings(
 ): Promise<Thing[]> {
   const rows = await db.all<ThingRow>(`${SELECT_THINGS} AND ${where} ORDER BY ${order}`, ...values);
   const parents = [...new Set(rows.map(({ parent_id }) => parent_id).filter((id) => id !== null))];
-  if (!parents.length) return rows.map(toThing);
+  const things = rows.map(toThing);
+  await markPlaces(db, things);
+  if (!parents.length) return things;
   const ancestors = await db.all<ThingRow>(
     `${SELECT_THINGS} AND t.id IN (
       WITH RECURSIVE path(id, parent_id) AS (
@@ -186,7 +194,7 @@ export async function findThings(
     ...parents,
   );
   const places = new Map(ancestors.map((row) => [row.id, toThing(row)]));
-  return rows.map((row) => ({ ...toThing(row), path: pathTo(places, row.parent_id) }));
+  return things.map((thing) => ({ ...thing, path: pathTo(places, thing.parent) }));
 }
 
 export async function getThing(db: Queries, id: string): Promise<Thing> {
@@ -227,7 +235,7 @@ export async function thingParam(c: Context, db: Queries): Promise<string> {
 export const listContents = async (db: Queries, id: string) =>
   (await findThings(db, 't.parent_id = ?', [id])).sort(compareThings);
 
-const LIST_FILTERS: Record<List, string> = {
+const LIST_FILTERS: Record<Exclude<List, 'dates'>, string> = {
   low: "t.type = 'consumable' AND t.state = 'stored' AND (t.level IN ('low', 'out') OR t.quantity = 0)",
   missing: 't.misses > 0',
   to_scan: `t.type = 'asset' AND t.one_off_kind IS NOT NULL AND t.state NOT IN ('sold', 'given_away', 'thrown_out')
@@ -238,17 +246,22 @@ const LIST_FILTERS: Record<List, string> = {
   gone: "t.state IN ('sold', 'given_away', 'thrown_out')",
 };
 
-export const listThings = (db: Queries, list: List) =>
-  findThings(db, LIST_FILTERS[list], [], 't.last_seen_at DESC, t.created_at DESC, t.id DESC LIMIT 300');
+export async function listThings(db: Queries, list: List, day = today()) {
+  if (list === 'dates') {
+    const tracked = await findThings(db, "t.stock_lots IS NOT NULL AND t.state NOT IN ('sold', 'given_away', 'thrown_out')");
+    return tracked.filter(({ lots }) => lots?.some((lot) => lotStatus(lot, day)));
+  }
+  return findThings(db, LIST_FILTERS[list], [], 't.last_seen_at DESC, t.created_at DESC, t.id DESC LIMIT 300');
+}
 
-export async function countLists(db: Queries): Promise<Record<List, number>> {
+export async function countLists(db: Queries, dates: number): Promise<Record<List, number>> {
   const columns = Object.entries(LIST_FILTERS).map(
     ([list, filter]) => `COUNT(*) FILTER (WHERE ${filter}) AS ${list}`,
   );
   const counts = await db.first<Record<List, number>>(
     `SELECT ${columns.join(', ')} FROM things t WHERE t.removed_at IS NULL`,
   );
-  return counts!;
+  return { ...counts!, dates };
 }
 
 function stockFor(type: ThingType, quantity: number | null, level: Level | null) {
@@ -321,7 +334,8 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
     if (problem) throw fail(409, problem.text);
   }
   const portable = isPlaceType(type) ? (input.portable ?? type === 'bin') : true;
-  const stock = stockFor(type, input.quantity ?? null, input.level ?? null);
+  const tracked = stockLots(type, input);
+  const stock = stockFor(type, tracked.quantity ?? input.quantity ?? null, input.level ?? null);
   const id = await newId(db);
   await requireFreeTag(db, input.assetTag ?? '', id);
   const product = input.product ? await chooseProduct(db, input.product, now) : null;
@@ -329,8 +343,8 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   await db.run(
     `INSERT INTO things (id, type, name, description, parent_id, portable, elevation, serial_number, asset_tag,
                          barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at, product, currency,
-                         holds_things, one_off_kind, bin_color)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20, ?21)`,
+                         holds_things, one_off_kind, bin_color, stock_lots, food)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)`,
     id,
     type,
     input.name || (await nameFor(db, type, product)),
@@ -352,10 +366,15 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
     Number(type === 'asset' && (input.holdsThings ?? false)),
     await kindToSave(db, input.oneOffKind, input.name, type, product, id),
     input.binColor ?? null,
+    tracked.json,
+    tracked.food,
   );
   await saveIdentifiers(db, id, serialNumber, input.identifiers ?? []);
   if (input.factoryLogin) await saveFactoryLogin(db, id, type, input.factoryLogin);
-  await recordEvent(actor, { type: 'added', thing: id, to: input.parent, ...(input.binColor && { detail: { binColor: input.binColor } }) });
+  await recordEvent(actor, {
+    type: 'added', thing: id, to: input.parent,
+    detail: { ...(input.binColor && { binColor: input.binColor }), ...(tracked.lots && { lots: tracked.lots }) },
+  });
   if (input.attributes) await saveAttributes(actor, { id, type }, input.attributes);
   if (input.split) await applySplit(actor, id, [], [], input.split);
   return id;
@@ -416,8 +435,9 @@ export async function listShelves(db: Queries, ids: string[], tiers: number): Pr
   });
 }
 
-const standing = ({ id, code, type, name, elevation, portable, sighting, tier, state, contentCount, split, binColor }: Thing): Standing => ({
-  id, code, type, name, elevation, portable, sighting, tier, state, contentCount, ...(split && { split }), ...(binColor && { binColor }),
+const standing = ({ id, code, type, name, elevation, portable, sighting, tier, state, contentCount, split, binColor, firstDate }: Thing): Standing => ({
+  id, code, type, name, elevation, portable, sighting, tier, state, contentCount,
+  ...(split && { split }), ...(binColor && { binColor }), ...(firstDate && { firstDate }),
 });
 
 /** SQL for shelves with their tiers and what is on them, down through every shelf that stands on one of those. */
@@ -440,6 +460,16 @@ function shelfAround(path: PathNode[]): PathNode[] {
 export async function listRacks(db: Queries, thing: Thing, contents: Thing[]): Promise<RackView[]> {
   const inside = isShelf(thing) ? [thing] : contents.filter(isShelf);
   const shown = (inside.length > 0 ? inside : shelfAround(thing.path)).map(({ id }) => id);
+  return drawRacks(db, shown);
+}
+
+export async function datedThings(db: Queries, day: string) {
+  const things = await listThings(db, 'dates', day);
+  const shelves = new Set(things.flatMap((thing) => shelfAround(thing.path).map(({ id }) => id)));
+  return { things, racks: await drawRacks(db, [...shelves]) };
+}
+
+async function drawRacks(db: Queries, shown: string[]): Promise<RackView[]> {
   if (shown.length === 0) return [];
   const parts = await findThings(db, standingOn(shown), shown);
   const groups = Map.groupBy(parts, ({ parent }) => parent);
@@ -535,6 +565,7 @@ export const editVersion = (thing: Thing, contents: Thing[], attributes: Attribu
   ...(isShelf(thing) ? [thing.look, contents.filter(isTier).length] : []),
   ...(thing.binColor && !thing.slot ? [thing.binColor] : []),
   ...(thing.oneOffKind ? [thing.oneOffKind] : []),
+  ...(thing.lots ? [thing.food, thing.lots] : []),
   ...attributes,
   ...(login ? [login] : []),
 ]);
@@ -547,10 +578,10 @@ export async function deleteVersion(db: Queries, thing: Thing, files: { id: stri
 }
 
 export function updateThing(actor: Actor, id: string, patch: z.output<typeof thingPatch>): Promise<void> {
-  return change(actor, async (actor) => {
+  return changeOnce(actor, ['edit', id, patch], async (actor) => {
     const { db } = actor;
     const current = await getThing(db, id);
-    const { version, product: choice, tiers, factoryLogin, attributes, binColor, ...rest } = patch;
+    const { version, product: choice, tiers, factoryLogin, attributes, binColor, lots, food, ...rest } = patch;
     const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
     if (version !== undefined && version !== editVersion(current, await listContents(db, id), await thingAttributes(db, current), login)) {
       throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');
@@ -591,7 +622,9 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
     }
     const portable = isPlaceType(next.type) ? next.portable && !isPart(current) : true;
     const switchedToLevel = Boolean(patch.level) && patch.quantity === undefined;
-    const stock = stockFor(next.type, switchedToLevel ? null : next.quantity, next.level);
+    if ((lots !== undefined || food !== undefined) && !version) throw fail(409, 'Reopen this item before editing its lots.');
+    const tracked = stockLots(next.type, patch, current);
+    const stock = stockFor(next.type, tracked.quantity ?? (switchedToLevel ? null : next.quantity), next.level);
     if (next.type !== current.type || (stock.quantity === null) !== (current.quantity === null)) {
       if (await db.first('SELECT 1 FROM arrivals WHERE thing_id = ? LIMIT 1', id)) {
         throw fail(409, 'Unlink this item from its orders before changing how it is counted.');
@@ -604,7 +637,7 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
     await db.run(
       `UPDATE things SET product = ?, type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
                          asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, currency = ?, seller = ?,
-                         quantity = ?, level = ?, holds_things = ?, look = ?, one_off_kind = ?, bin_color = ?
+                         quantity = ?, level = ?, holds_things = ?, look = ?, one_off_kind = ?, bin_color = ?, stock_lots = ?, food = ?
        WHERE id = ?`,
       product,
       next.type,
@@ -625,10 +658,15 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
       next.look,
       await kindToSave(db, next.oneOffKind, patch.name ?? current.name, next.type, product, id),
       color,
+      tracked.json,
+      tracked.food,
       id,
     );
     if (color !== (previousBinColor ?? null)) {
       await recordEvent(actor, { type: 'bin_color', thing: id, detail: { binColor: color, ...(previousBinColor && { previousBinColor }) } });
+    }
+    if (tracked.lots && tracked.json !== JSON.stringify(current.lots)) {
+      await recordEvent(actor, { type: 'counted', thing: id, from: next.parent, detail: { lots: tracked.lots, left: stock.quantity! } });
     }
     await saveIdentifiers(db, id, next.serialNumber, next.identifiers);
     if (factoryLogin !== undefined) await saveFactoryLogin(db, id, next.type, factoryLogin);
@@ -724,6 +762,7 @@ export async function requirePresentItem(db: Queries, id: string): Promise<Thing
 type Adjustment = { by: number } | { level: Level };
 
 export async function adjustStock(db: Queries, thing: Thing, change: Adjustment, now: number): Promise<number | null> {
+  if (thing.lots) throw fail(409, 'Open this item and choose a lot to change its count.');
   const seenAt = Math.max(now, thing.lastSeenAt + 1);
   if ('level' in change) {
     if (thing.level === null) throw fail(409, `${tagged(thing)} does not have a stock level`);

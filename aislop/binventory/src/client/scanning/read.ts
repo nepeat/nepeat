@@ -18,9 +18,10 @@ const LINEAR: ReaderOptions = {
 const WHOLE_LINEAR: ReaderOptions = { formats: LINEAR.formats!, textMode: 'Plain' };
 const MOST_STRIPES = 6;
 
-const toSighting = ({ text, format, position }: ReadResult, locate = (point: Point) => point): Sighting => ({
+const toSighting = ({ text, format, position, contentType }: ReadResult, locate = (point: Point) => point): Sighting => ({
   code: cleanPictureCode(text, format),
   raw: text,
+  ...(contentType === 'GS1' && { gs1: true }),
   format,
   outline: [position.topLeft, position.topRight, position.bottomRight, position.bottomLeft].map(({ x, y }) =>
     locate([x, y]),

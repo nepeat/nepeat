@@ -4,7 +4,7 @@ import { plainText, tagged } from '../shared/names.js';
 import { slotsOf, type Split } from '../shared/slots.js';
 import type { BinColor, Thing } from '../shared/types.js';
 import { describeCount } from './format.js';
-import { Choice, Name, ThingList, type DenseRows } from './ui.js';
+import { Choice, DateBadge, dateWarning, Name, ThingList, type DenseRows } from './ui.js';
 import './slots.css';
 
 export const SplitSketch = ({ split: { axis, cuts, steps } }: { split: Split }) => (
@@ -128,7 +128,9 @@ export function BinDrawing({ bin, contents, inside, marked, dense }: BinDrawingP
           const match = things.find(({ id }) => isSame(id, marked));
           const first = match ?? things[0];
           const name = plainText(tagged(slot));
-          const label = [slot.name !== position && position, name, describeCount(things.length), first && plainText(tagged(first))].filter(Boolean).join(', ');
+          const label = [slot.name !== position && position, name, describeCount(things.length), first && plainText(tagged(first)), dateWarning(slot)?.text]
+            .filter(Boolean)
+            .join(', ');
           return (
             <a
               key={slot.id}
@@ -149,13 +151,17 @@ export function BinDrawing({ bin, contents, inside, marked, dense }: BinDrawingP
               ) : (
                 <span class="slot-empty">Empty</span>
               )}
+              <DateBadge thing={slot} mark />
             </a>
           );
         })}
       </div>
       {contents.filter((thing) => thing.slot && thing.contentCount).map((slot) => (
         <section class="slot-contents" key={slot.id}>
-          <h2><a href={`/${slot.code}?in=${bin.code}`}><Name of={slot} /></a></h2>
+          <h2>
+            <a href={`/${slot.code}?in=${bin.code}`}><Name of={slot} /></a>
+            <DateBadge thing={slot} />
+          </h2>
           <ThingList
             things={inside.filter((thing) => thing.parent === slot.id)}
             showPath={false}

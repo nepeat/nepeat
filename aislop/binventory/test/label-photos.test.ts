@@ -141,6 +141,83 @@ describe('the settings', () => {
 });
 
 describe('reading a photo', () => {
+  it('asks only for tracked packages to transcribe the printed date and lot, not to interpret them', async () => {
+    claude.state.answer = () => reply({
+      ...EMPTY_ANSWER, name: 'Cloudberry jam', lotNumber: '00CB-x', dateKind: 'best_by', packageDate: '11/08/26',
+    });
+    const packageReading = await read([], { mode: 'package' });
+    expect(packageReading.extras).toMatchObject([
+      { field: 'lotNumber', value: '00CB-x' },
+      { field: 'packageDate', value: 'best_by:2026-11-08', origin: expect.stringContaining('“11/08/26”') },
+      { field: 'packageDate', value: 'best_by:2026-08-11', origin: expect.stringContaining('Which date') },
+    ]);
+    const { system, output_config } = claude.requests[0]!.body;
+    expect(system).toContain('Transcribe the date verbatim');
+    const schema = output_config.format.schema;
+    expect(schema['required']).toEqual(expect.arrayContaining(['lotNumber', 'dateKind', 'packageDate']));
+    const fields = Object.values(schema['properties'] as Record<string, Record<string, unknown>>);
+    expect(fields.filter((field) => 'anyOf' in field || Array.isArray(field.type)).length).toBeLessThanOrEqual(16);
+
+    const ordinary = await read(['(17)261108(10)00CB-x'], { mode: 'ideas' });
+    expect(ordinary.extras).toEqual([]);
+    expect(claude.requests[1]!.body.system).not.toContain('lotNumber');
+    expect(claude.requests[1]!.body.output_config.format.schema).toEqual(ANSWER_SCHEMA);
+  });
+
+  it.each([
+    ['2026 NOV 08', 'use_by', 'use_by:2026-11-08'],
+    ['NOV 2026', 'expires', 'expires:2026-11'],
+    ['24 February 2028', 'best_by', 'best_by:2028-02-24'],
+    ['2028-02-29', 'use_by', 'use_by:2028-02-29'],
+    ['2/29/28', 'expires', 'expires:2028-02-29'],
+    ['8/8/26', 'best_by', 'best_by:2026-08-08'],
+    ['11/2026', 'expires', 'expires:2026-11'],
+  ])('keeps the date and precision of %s as printed', async (packageDate, dateKind, value) => {
+    claude.state.answer = () => reply({ ...EMPTY_ANSWER, packageDate, dateKind });
+    expect((await read([], { mode: 'package' })).extras).toMatchObject([
+      { field: 'packageDate', value, origin: expect.stringContaining(packageDate) },
+    ]);
+  });
+
+  it('never guesses a date from an impossible date, a time, an incomplete stamp or a packing date', async () => {
+    for (const [packageDate, dateKind] of [['29 FEB 2026', 'expires'], ['13:04', 'best_by'], ['11/08', 'use_by'], ['NOV 2026', 'packed']]) {
+      claude.state.answer = () => reply({ ...EMPTY_ANSWER, packageDate, dateKind, lotNumber: 'a'.repeat(101) });
+      expect((await read([], { mode: 'package' })).extras).toEqual([]);
+    }
+  });
+
+  it('reads the lot and date from GS1 fields before sending any photo, never from a production date or a UPC', async () => {
+    const raw = '01000000000000001126011210Lot-001\u001d15261108';
+    const known = await read([raw], { mode: 'package', photos: [] });
+    expect(known.isIncomplete).toBe(false);
+    expect(known.extras).toMatchObject([
+      { field: 'lotNumber', value: 'Lot-001', origin: expect.stringContaining('GS1') },
+      { field: 'packageDate', value: 'best_by:2026-11-08' },
+    ]);
+    const stamped = await read(['(01)00000000000000 (17)261100 (10)00-B'], { mode: 'package', photos: [] });
+    expect(stamped.extras).toMatchObject([
+      { field: 'packageDate', value: 'expires:2026-11' },
+      { field: 'lotNumber', value: '00-B' },
+    ]);
+    const ordinary = await read(['100000000007', '10ABC', '17261108xyz', '(11)261108(13)261109(16)261110', '(17)260229'], { mode: 'package', photos: [] });
+    expect(ordinary.isIncomplete).toBe(true);
+    expect(ordinary.extras).toEqual([]);
+    expect(claude.requests).toHaveLength(0);
+  });
+
+  it('distinguishes a GS1 lot on its own and does not split off digits that look like a date inside it', async () => {
+    const body = formOf();
+    body.set('request', askFor([{ ...code('10AB17261108'), gs1: true }], 'package'));
+    const reading = await (await suggest(open(), body)).json();
+    expect(reading).toMatchObject({ isIncomplete: true, extras: [{ field: 'lotNumber', value: 'AB17261108' }] });
+  });
+
+  it('keeps different values from the barcode and the print, including on the second pass', async () => {
+    claude.state.answer = () => reply({ ...EMPTY_ANSWER, packageDate: '2026 NOV 08', dateKind: 'use_by', lotNumber: '00B' });
+    const reading = await read([']d2172611091000b'], { mode: 'package' });
+    expect(reading.extras.map(({ value }) => value)).toEqual(['00B', 'use_by:2026-11-08', 'expires:2026-11-09', '00b']);
+  });
+
   it('returns findings and says where photos go', async () => {
     const app = open();
     expect(await (await running.request('/api/labels', {}, app)).json()).toEqual({ host: new URL(baseUrl).host });

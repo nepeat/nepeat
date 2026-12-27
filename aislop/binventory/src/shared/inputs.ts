@@ -22,6 +22,23 @@ const currency = z.string().trim().toUpperCase().refine(isCurrency, 'That curren
 export { currency as currencyInput, id as idInput, name as nameInput, quantity as quantityInput };
 
 const line = short.transform((text) => text.replace(/\s+/g, ' '));
+const lot = z.strictObject({
+  number: z.string().trim().max(100).regex(/^[^\0\r\n]*$/),
+  date: z.union([z.literal(''), z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), date]),
+  kind: z.enum(['best_by', 'use_by', 'expires']),
+  quantity,
+});
+export const lotChange = z.strictObject({
+  action: z.enum(['stow', 'take', 'discard', 'count']),
+  lot,
+  amount: quantity,
+}).refine(({ action, amount }) => action === 'count' || amount > 0, 'Enter at least one.');
+export const disposal = z.strictObject({
+  day: date,
+  entries: z.array(z.strictObject({ id, path: z.array(id), lot, amount: quantity.min(1) })).min(1).max(2000),
+});
+export const restoration = z.strictObject({ events: z.array(z.number().int().positive()).min(1).max(2000) });
+export type Disposal = z.input<typeof disposal>;
 const numbers = z
   .array(line)
   .max(30)
@@ -82,6 +99,8 @@ export const thingPatch = z
     factoryLogin: factoryLogin.partial().nullable(),
     attributes,
     barcode: short,
+    food: z.boolean(),
+    lots: z.array(lot).max(200).nullable(),
     purchaseDate: date.nullable(),
     priceCents: cents.nullable(),
     currency,

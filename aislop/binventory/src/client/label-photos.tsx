@@ -1,15 +1,16 @@
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { isProductCode, readFactoryLabel } from '../shared/label-rules.js';
 import {
+  isPackageField,
   MAX_PHOTOS,
   privateReading,
   type ConfirmedLabel,
-  type Extra,
   type ExtraField,
   type KnownProduct,
   type LabelReading,
 } from '../shared/label-values.js';
 import { FACTORY_FIELDS, isFactoryField, LABEL_FIELDS, type LabelCode, type LabelField } from '../shared/labels.js';
+import { dateLabel, type DateKind } from '../shared/lots.js';
 import { productName, productNumbers } from '../shared/products.js';
 import type { FileKind, Product } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
@@ -41,6 +42,8 @@ export const FIELD_NAMES: Record<ConfirmField, string> = {
   kind: 'Kind',
   description: 'Description',
   quantity: 'Quantity',
+  lotNumber: 'Lot number',
+  packageDate: 'Package date',
   seller: 'Seller',
   purchaseDate: 'Bought on',
   price: 'Price',
@@ -111,7 +114,13 @@ function describeOrigin({ sources, codes, note, check }: LabelReading['findings'
 }
 
 const distinct = (values: Proposal[]) => [...new Map(values.map((each) => [each.key, each])).values()];
-const comparable = (field: ConfirmField, value: string) => isFactoryField(field) ? value : plainNumber(value);
+const comparable = (field: ConfirmField, value: string) => isFactoryField(field) || isPackageField(field) ? value : plainNumber(value);
+function display(field: ConfirmField, value: string): string {
+  if (field !== 'packageDate' || !value) return value;
+  const [kind, date] = value.split(':');
+  if (!date || !Number.isFinite(Date.parse(date))) return value;
+  return dateLabel({ kind: kind as DateKind, date, number: '', quantity: 0 });
+}
 const isEqual = (one: Proposal, other: Proposal) =>
   one.field === other.field && comparable(one.field, one.value) === comparable(one.field, other.value);
 /** Only one of the two can be right, or both say the same. */
@@ -128,7 +137,7 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
     check: false,
     ...more,
   });
-  const retail = !reading.isPrivate && codes.find(({ text }) => isProductCode(text));
+  const retail = !reading.isPrivate && codes.find(({ text, gs1 }) => !gs1 && isProductCode(text));
   return [
     ...reading.products.map((product) =>
       add('product', productName(product), describeKnown(product), {
@@ -142,12 +151,13 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
       return add(finding.field, finding.value, origin, { check: finding.check });
     }),
     ...(retail ? [add('barcode', retail.text, 'From a barcode.')] : []),
-    ...reading.extras.map(({ field, value }: Extra) => add(field, value, 'Suggested by Claude.')),
+    ...reading.extras.map(({ field, value, origin }) => add(field, value, origin ?? 'Suggested by Claude.', { check: isPackageField(field) })),
   ].sort((a, b) => ORDER.indexOf(a.field) - ORDER.indexOf(b.field));
 }
 
 interface LabelPhotosOptions {
   photoPrompt?: string;
+  readOnly?: boolean;
   login?: ReturnType<typeof useFactoryFields> | undefined;
   product?: Product | null;
   unknownSerial?: string | undefined;
@@ -161,7 +171,7 @@ interface LabelPhotosOptions {
   onDecide: (proposal: Proposal, isWanted: boolean) => void;
   submit: string;
   /** Claude is asked only when one of these is missing. Without them, when anything important is. */
-  needs?: readonly LabelField[];
+  needs?: readonly ConfirmField[];
 }
 
 /**
@@ -170,6 +180,7 @@ interface LabelPhotosOptions {
  */
 export function useLabelPhotos(options: LabelPhotosOptions) {
   const { login, submit, needs } = options;
+  const readingPackage = needs?.some(isPackageField);
   const fields = login ? [...options.fields, ...FACTORY_FIELDS] : options.fields;
   const contentOf = (field: ConfirmField) =>
     isFactoryField(field) ? login?.contentOf(field) : options.contentOf(field);
@@ -209,7 +220,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
     if (isPrivate || known.isPrivate || readFactoryLabel(found, confirmed)) return;
     setStage('Asking Claude…');
     const answer = await api.readLabel(
-      known.products.length > 0 ? 'detect' : 'ideas',
+      readingPackage ? 'package' : known.products.length > 0 ? 'detect' : 'ideas',
       found,
       all.slice(-MAX_PHOTOS).map(({ photo }) => photo),
       confirmed,
@@ -245,8 +256,8 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       const taken = prepared.map((each) => ({ ...each, preview: URL.createObjectURL(each.photo) }));
       const all = [...photos, ...taken];
       setPhotos(all);
-      const detected = await api.readLabel('detect', found);
-      const known = detected.products.length > 0 ? detected : await api.readLabel('ideas', found);
+      const detected = await api.readLabel(readingPackage ? 'package' : 'detect', found);
+      const known = readingPackage || detected.products.length > 0 ? detected : await api.readLabel('ideas', found);
       setReading(known);
       if (known.isPrivate) {
         setPrivate(true);
@@ -254,7 +265,8 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       }
       const isCorrected = ({ field, value }: LabelReading['findings'][number]) =>
         settled.some((each) => each.readAs === field && each.field !== field && plainNumber(each.value) === plainNumber(value));
-      const isFound = (field: LabelField) => known.findings.some((each) => each.field === field && !isCorrected(each));
+      const isFound = (field: ConfirmField) =>
+        known.findings.some((each) => each.field === field && !isCorrected(each)) || known.extras.some((each) => each.field === field);
       const isIncomplete = needs ? !needs.every(isFound) : known.isIncomplete || !isFound('serialNumber');
       if (isIncomplete && (service ?? (await api.photoService())).host) await askClaude(all, found, known, said);
     });
@@ -277,7 +289,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
     const current = contentOf(field);
     if (isFactoryField(field)) return (current && current !== value) || (current === undefined && login?.hasSaved) ? 'saved' : '';
     const content = current ?? '';
-    return plainNumber(content) === plainNumber(value) ? '' : content;
+    return comparable(field, content) === comparable(field, value) ? '' : content;
   };
 
   const decide = (chosen: Proposal[], decision: Decision | null) => {
@@ -346,13 +358,13 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
     return {
       proposal,
       key,
-      value,
+      value: display(field, value),
       note,
       check,
       label: FIELD_NAMES[field],
       kind: field,
       ...(isKind(field) && kinds.length > 1 && { kinds: kinds.map((kind) => [kind, nameOfKind(kind)] as const) }),
-      ...(instead && { warning: isFactoryField(field) ? 'Yes replaces this part of the factory login.' : `The form has “${instead}”. Yes replaces it.` }),
+      ...(instead && { warning: isFactoryField(field) ? 'Yes replaces this part of the factory login.' : `The form has “${display(field, instead)}”. Yes replaces it.` }),
     };
   };
 
@@ -403,6 +415,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
         <small>
           Barcodes are read on this device.
           {!isPrivate && service?.host && ` If they are not enough, the photo goes to Claude at ${service.host}.`} You confirm every value.
+          {options.readOnly && ' This photo is not saved.'}
           {!isPrivate && login && service?.host && ' For a login sticker, use Factory login to keep the photo on this device.'}
           {isPrivate && ' No photos from this form will be saved or sent on for another reading.'}
         </small>
@@ -477,7 +490,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
           </ul>
         </details>
       )}
-      {!isPrivate && photos.length > 0 && (
+      {!options.readOnly && !isPrivate && photos.length > 0 && (
         <ul class="ticks">
           {photos.map((each) => (
             <li key={each.preview}>

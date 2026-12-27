@@ -1,4 +1,5 @@
 import type { AttributeEdit, AttributeValue } from './attributes.js';
+import type { Lot } from './lots.js';
 import type { ThingOrder } from './orders.js';
 import type { Split } from './slots.js';
 
@@ -13,7 +14,7 @@ export const LEVELS = ['plenty', 'low', 'out'] as const;
 export const GONE_STATES = ['sold', 'given_away', 'thrown_out'] as const;
 export const STATES = ['stored', 'in_use', 'for_sale', ...GONE_STATES] as const;
 export const FILE_KINDS = ['photo', 'receipt'] as const;
-export const LISTS = ['low', 'missing', 'to_scan', 'for_sale', 'in_use', 'unplaced', 'gone'] as const;
+export const LISTS = ['low', 'missing', 'to_scan', 'dates', 'for_sale', 'in_use', 'unplaced', 'gone'] as const;
 export const EVENT_TYPES = [
   'added',
   'attribute',
@@ -21,6 +22,8 @@ export const EVENT_TYPES = [
   'stowed',
   'restocked',
   'picked',
+  'discarded',
+  'restored',
   'moved',
   'counted',
   'found',
@@ -66,6 +69,7 @@ export interface PathNode {
   binColor?: BinColor;
   slot?: string;
   split?: Split;
+  firstDate?: Lot;
 }
 
 /** What an asset is one of. Many assets can share it. */
@@ -100,6 +104,8 @@ export interface Thing extends PathNode {
   look: Look | null;
   product: Product | null;
   oneOffKind?: string;
+  food?: boolean;
+  lots?: Lot[];
   serialNumber: string;
   /** Someone said that the serial number cannot be found out. Without that, an empty one was never filled in. */
   serialUnknown: boolean;
@@ -129,6 +135,10 @@ export interface FileInfo {
 }
 
 export interface EventDetail {
+  lot?: Lot;
+  lotLeft?: number;
+  lots?: Lot[];
+  place?: string;
   attribute?: AttributeEdit & Pick<AttributeValue, 'name' | 'type'>;
   binColor?: BinColor | null;
   previousBinColor?: BinColor;
@@ -182,6 +192,7 @@ export interface Session {
 }
 
 export interface Overview {
+  dates?: { past: number; soon: number };
   places: Thing[];
   lists: Record<List, number>;
 }

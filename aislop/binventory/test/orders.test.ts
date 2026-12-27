@@ -176,6 +176,17 @@ it('adds consumables to the quantity, and takes them out again', async () => {
   expect((await receive(bought, { as: 'restock', thing: shelf.id, quantity: 1 })).status).toBe(409);
 });
 
+it('adds a delivery to undated stock and unlinks it without changing other lots or sightings', async () => {
+  const bought = await create();
+  const lot = { number: 'BOX-T', date: '2030-01', quantity: 12, kind: 'expires' } as const;
+  const { id } = await app.add({ name: 'Masks', type: 'consumable', lots: [lot] });
+  await read(await receive(bought, { as: 'restock', thing: id, quantity: 3 }));
+  const received = await app.thing(id);
+  expect(received).toMatchObject({ quantity: 15, lots: [lot, { number: '', date: '', quantity: 3 }] });
+  expect((await app.send('DELETE', `${pathOf(bought)}/things/${id}?quantity=3`)).ok).toBe(true);
+  expect(await app.thing(id)).toMatchObject({ quantity: 12, lots: [lot, { quantity: 0 }], lastSeenAt: received.lastSeenAt });
+});
+
 it('corrects the quantity without counting an unlink as a sighting', async () => {
   const bought = await create();
   const { id, code } = await app.add({ type: 'consumable', name: 'Clips', quantity: 4, parent: shelf.id });

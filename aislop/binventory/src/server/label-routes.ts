@@ -9,12 +9,14 @@ import {
   matchToCodes,
   MAX_CODES,
   MAX_PHOTOS,
+  PACKAGE_FIELDS,
   privateReading,
   type KnownProduct,
   type LabelReading,
   type PhotoService,
 } from '../shared/label-values.js';
 import { isFactoryField, LABEL_FIELDS, REQUIRED_FIELDS, type LabelCode, type LabelField, type SourcedFinding } from '../shared/labels.js';
+import { readGs1 } from '../shared/package-label.js';
 import { findByNumbers } from '../shared/products.js';
 import type { CountedProduct, Thing } from '../shared/types.js';
 import { isSameUnitNumber, plainNumber, readHpTag, readMessage, readPpid, readSerialIn, readUbiquiti, unitKey } from '../shared/units.js';
@@ -48,12 +50,13 @@ export const ANSWERS: Record<ClaudeFailure, [ContentfulStatusCode, string]> = {
 const share = z.number().min(-1).max(2);
 const codeText = z.string().min(1).max(4000);
 const labelRequest = z.object({
-  mode: z.enum(['detect', 'ideas']),
+  mode: z.enum(['detect', 'ideas', 'package']),
   codes: z
     .array(
       z.object({
         text: codeText,
         format: z.string().max(40),
+        gs1: z.boolean().optional(),
         box: z.object({ x: share, y: share, width: share, height: share }),
       }),
     )
@@ -219,13 +222,14 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
     const saysType = (field: string) => (field === 'vendor' ? known[0]?.vendor : field === 'partNumber' && known.length > 0);
     const missing = REQUIRED_FIELDS.filter((field) => !has(field) && !saysType(field));
     const needsName = mode === 'ideas' && !has('name') && !codes.some(({ text }) => readHpTag(text));
+    const extras = [...(answer?.extras ?? []), ...(mode === 'package' ? codes.flatMap(readGs1) : [])];
 
     return c.json<LabelReading>({
       findings: findings.map((finding) => ({
         ...finding,
         check: isNumberField(finding.field) && finding.codes.length === 0 && finding.sources.every(({ id }) => id === 'claude'),
       })),
-      extras: answer?.extras ?? [],
+      extras,
       guesses:
         mode === 'ideas'
           ? codes.flatMap((code, index) => {
@@ -238,7 +242,9 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       existing: await findExisting(db, findings),
       receiptPhotos: answer?.receiptPhotos ?? [],
       problems,
-      isIncomplete: missing.length > 0 || needsName,
+      isIncomplete: mode === 'package'
+        ? PACKAGE_FIELDS.some((field) => !extras.some((each) => each.field === field))
+        : missing.length > 0 || needsName,
     });
   });
   return app;

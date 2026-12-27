@@ -2,9 +2,11 @@ import type { List } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useLive } from '../hooks.js';
 import { Problem, ThingList, useTitle } from '../ui.js';
+import { DatesPage } from './dates.js';
 
 export const LIST_TITLES: Record<List, string> = {
   low: 'Running low or out',
+  dates: 'Lot dates',
   missing: 'Unverified or lost',
   to_scan: 'To scan',
   for_sale: 'To sell',
@@ -14,6 +16,10 @@ export const LIST_TITLES: Record<List, string> = {
 };
 
 export function ListPage({ list }: { list: List }) {
+  return list === 'dates' ? <DatesPage /> : <ThingsPage list={list} />;
+}
+
+function ThingsPage({ list }: { list: Exclude<List, 'dates'> }) {
   useTitle(LIST_TITLES[list]);
   const { data, error } = useLive(() => api.list(list), [list]);
   return (

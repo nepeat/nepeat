@@ -384,7 +384,7 @@ describe('the menu with the other pages', () => {
     await open('/scan', size);
     await more().click();
     const pages = await menu().getByRole('link').all();
-    const others = ['Orders', 'Types', 'Attributes', 'Print labels', 'Label printer', 'Barcode scripts', 'History', 'Account'];
+    const others = ['Orders', 'Types', 'Attributes', 'Lot dates', 'Print labels', 'Label printer', 'Barcode scripts', 'History', 'Account'];
     expect(await page.locator('.tabs > a, .more > button').allInnerTexts()).toEqual(
       ['Find', 'Places', 'Scan', 'Add', 'Move', ...(hasCount ? ['Count'] : []), 'More'],
     );

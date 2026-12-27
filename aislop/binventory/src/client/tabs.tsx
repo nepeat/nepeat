@@ -20,6 +20,7 @@ const OTHERS: readonly Entry[] = [
   ['/orders', 'orders', 'Orders'],
   ['/types', 'types', 'Types'],
   ['/attributes', 'attributes', 'Attributes'],
+  ['/list/dates', 'dates', 'Lot dates'],
   ['/labels', 'labels', 'Print labels'],
   ...(canUsePrinter ? ([['/printer', 'printer', 'Label printer']] as const) : []),
   ['/scripts', 'scripts', 'Barcode scripts'],

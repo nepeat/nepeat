@@ -13,6 +13,8 @@ inside another place: house, basement, metal rack, level 2, plastic tote.
   only not filled in. It is saved as the word `Unknown` and is never compared or found as a number. Nothing goes into one until **Other things can go inside** is turned on
   for it, such as for a server with cards. It stays on while something is inside.
 - **Consumables** have a quantity, or just plenty, low or out.
+- **Food** is a counted consumable with lots. Other counted consumables can use the same
+  fields with **Track lots and dates**.
 - **Names** are optional. Without one, an asset is called by the vendor and name of its
   type, and everything else by its kind, such as `Bin`. A type name that
   only repeats how the model begins, such as `RX` for `RX-41-US`, gives way to it: `RX-41`.
@@ -48,6 +50,75 @@ one-off and back without changing its ID, numbers or files.
 send `null` to switch back). `GET /api/kinds` suggests Manual, Paper and the
 kinds in use. Capitalization, extra spaces and simple plurals reuse the same
 spelling. A kind is not a separate record.
+
+## Food and lot dates
+
+Choose **Food** on Add, New item or Edit. For other supplies, such as hand gel, choose
+**Consumable** and turn on **Track lots and dates**. The current quantity goes into Lot 1.
+Give it a number, a date, both or neither. Choose the words on the package: **Best by**,
+**Use by** or **Expires**. **Month only** keeps the month without inventing a day.
+**Add lot** separates batches; the total is the sum of their counts.
+
+**Take** starts on the earliest date with stock, leaving undated lots until last. Pick
+another lot if needed. A notice about a past date does not prevent taking something.
+**Stow** offers existing lots or a new one. A matching number and date adds to that lot.
+Use **Count** on a lot to correct it, or **Discard** to record waste instead of use.
+A lot at zero stays available for restocking but no longer gives a date warning.
+Changing Food to Consumable keeps the lots. Turning tracking off keeps the total, not the
+individual lots. The item, ID, attachments and history stay in place.
+
+On Add or Edit a package photo can fill in Lot 1. When stowing a new lot, **Read a
+package photo** reads it without attaching the picture. Both try GS1 first: 10 for the lot,
+15 for best by and 17 for expiration. A day of 00 means month only. When a field is missing,
+Claude can transcribe printed text. Confirm each value separately. For `11/08/26`, choose
+between November 8 and August 11. An unreadable date can be left empty.
+
+The start page links to **Lot dates** when there is something to check. Open it any time
+from **More** or the sidebar. It lists past dates first, then today through the next
+14 days (`SOON_DAYS` in `src/shared/lots.ts`). The date lasts through the whole day, or
+the last day of the month, on the device looking at it. A best-by date is not a safety
+judgment. The counts on this page and on the start page are lots, not individual pieces.
+
+Follow the locations and shelf drawings to the right bin. **Throw out** takes the whole
+lot off the count immediately. **Some** lets you set a smaller amount. To discard all
+past-date lots in one bin or on a level, check the total and confirm. **Undo** is available
+for 30 seconds after the last action. **Disposed** and History show what was thrown out
+and what was restored, by whom, when and where. An empty item still appears under Low.
+
+### Stock API
+
+`POST /api/things` and `PATCH /api/things/:thing` accept `food` and `lots` on a
+consumable. Use `version` from the detail when editing. For example:
+
+```json
+{
+  "type": "consumable",
+  "food": true,
+  "lots": [
+    { "quantity": 3, "number": "P-12", "date": "2028-02", "kind": "best_by" },
+    { "quantity": 1, "number": "", "date": "", "kind": "use_by" }
+  ]
+}
+```
+
+Use `""` for an unknown number or date; other dates are `YYYY-MM-DD` or `YYYY-MM`.
+The other date kind is `expires`. The lot key is its number, date and, for dated lots,
+the kind. Keep at most 200 lots and 1,000,000 pieces per item. Use `food: false` and
+`lots: null` to stop tracking. Ordinary consumables omit both fields.
+
+For tracked items, `POST /api/things/:thing/lot` takes `action` (`take`, `stow`, `count`
+or `discard`), the selected `lot` as returned and `amount`. For a new lot set its quantity
+to zero. Count sets a new quantity. Other changes are relative. An order received into
+existing tracked stock goes to the lot without date or number. Unlinking can take it
+back only from there. Edit to separate received batches.
+
+Send the local calendar day as `X-Local-Day` to `GET /api/overview`, `GET /api/dates`
+and `GET /api/things?list=dates`. `POST /api/disposals` takes that `day` and `entries`
+with `id`, `path` (ancestor IDs), `lot` and `amount`, returning the event IDs. Undo with
+`POST /api/disposals/undo` and `events` (those IDs); read with `GET /api/history?disposals=1`.
+Use the same `Idempotency-Key` UUID when retrying a save. A changed count or path refuses
+the whole disposal. Only the person who discarded a lot can undo it, once, with the
+server allowing two minutes for retries.
 
 ## Extra attributes
 

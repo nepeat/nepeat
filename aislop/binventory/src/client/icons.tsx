@@ -11,6 +11,8 @@ const PATHS = {
   attributes: 'M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11M8 4h4v4H8zM13 10h4v4h-4zM6 16h4v4H6z',
   account: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4.500 20.500c.800-4 3.800-5.500 7.500-5.500s6.700 1.500 7.500 5.500',
   history: 'M4 12a8 8 0 1 1 2.500 5.800M4 12l-1.500-2.500M4 12l2.500-1.500M12 8v4.500l3 1.500',
+  dates: 'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M12 13v2M12 18h.01',
+  soon: 'M12 4v8l5 3',
   places: 'M12 3v5M5 13v-2h14v2M12 8v5M2.5 13h5v6h-5zM9.5 13h5v6h-5zM16.5 13h5v6h-5z',
   scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7.5 8.5v7M10.5 8.5v7M13.5 8.5v7M16.5 8.5v7',
   move: 'M3 12h13M11 6l6 6-6 6M21 4v16',
@@ -22,6 +24,7 @@ const PATHS = {
   asset: 'M4 5h16v11H4zM9 20h6M12 16v4',
   oneOff: 'M5 3h9l5 5v13H5zM14 3v5h5M8 12h8M8 16h5',
   consumable: 'M12 3c4.400 0 8 1.300 8 3s-3.600 3-8 3-8-1.300-8-3 3.600-3 8-3zM4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6',
+  food: 'M4 3v6a3 3 0 0 0 6 0V3M7 3v18M19 3c-3 1-5 5-5 11h5M19 3v18',
   portable: 'M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 8h18v11H3z',
   stationary: 'M12 3v10M8 3h8M6 13h12M12 13v8',
   light: 'M8 3h8v4l-2 3v11h-4V10L8 7zM8 7h8',
@@ -38,10 +41,10 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-type ForIcon = Pick<Thing, 'type' | 'tier' | 'portable' | 'oneOffKind' | 'slot' | 'binColor'>;
+type ForIcon = Pick<Thing, 'type' | 'tier' | 'portable' | 'oneOffKind' | 'slot' | 'binColor' | 'food'>;
 
 export function ThingIcon({ thing, decorative }: { thing: ForIcon; decorative?: boolean }) {
-  const name = thing.oneOffKind ? 'oneOff' : isShelf(thing) ? 'shelf' : isTier(thing) ? 'level' : thing.type;
+  const name = thing.food ? 'food' : thing.oneOffKind ? 'oneOff' : isShelf(thing) ? 'shelf' : isTier(thing) ? 'level' : thing.type;
   return <Icon name={name} binColor={thing.binColor} label={decorative ? undefined : describeType(thing)} />;
 }
 

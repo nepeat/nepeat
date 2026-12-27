@@ -6,18 +6,23 @@ export const MAX_PHOTOS = 4;
 export const MAX_CODES = 100;
 
 /** `detect` fills in what is known to be needed. `ideas` also says what every other code could be. */
-export type LabelMode = 'detect' | 'ideas';
+export type LabelMode = 'detect' | 'ideas' | 'package';
 
 export interface PhotoService {
   host: string | null;
 }
 
+export const PACKAGE_FIELDS = ['lotNumber', 'packageDate'] as const;
+export type PackageField = (typeof PACKAGE_FIELDS)[number];
+export const isPackageField = (field: string): field is PackageField => PACKAGE_FIELDS.some((each) => each === field);
+
 /** Everything about a thing that is not needed to keep track of it. */
-export const EXTRA_FIELDS = ['kind', 'description', 'quantity', 'seller', 'purchaseDate', 'price'] as const;
+export const EXTRA_FIELDS = ['kind', 'description', 'quantity', 'seller', 'purchaseDate', 'price', ...PACKAGE_FIELDS] as const;
 export type ExtraField = (typeof EXTRA_FIELDS)[number];
 export interface Extra {
   field: ExtraField;
   value: string;
+  origin?: string;
 }
 
 export interface KnownProduct extends Product {

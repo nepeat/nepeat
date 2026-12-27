@@ -2,6 +2,7 @@ import { createContext, type ComponentChildren, type RefObject } from 'preact';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isPlaceCode } from '../shared/addresses.js';
 import { isSame } from '../shared/codes.js';
+import { dateLabel, lotStatus } from '../shared/lots.js';
 import type { Problem as Refusal } from '../shared/move.js';
 import { plainText, splitTags, tagged } from '../shared/names.js';
 import { isGone, isPart, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
@@ -120,11 +121,32 @@ function Stock({ thing }: { thing: Thing }) {
   return stock && <span class={`badge ${short ? 'badge-warn' : ''}`}>{stock}</span>;
 }
 
+export function dateWarning({ firstDate }: PathNode) {
+  if (!firstDate) return;
+  const status = lotStatus(firstDate);
+  if (!status) return;
+  return { status, text: `${status === 'past' ? 'Past' : 'Soon'} · ${dateLabel(firstDate)}` };
+}
+
+export function DateBadge({ thing, mark = false }: { thing: PathNode; mark?: boolean }) {
+  const warning = dateWarning(thing);
+  if (!warning) return null;
+  const tone = warning.status === 'past' ? 'badge-bad' : 'badge-warn';
+  return mark ? (
+    <span class={`date-mark ${tone}`} title={warning.text} role="img" aria-label={warning.text}>
+      {warning.status === 'past' ? '!' : <Icon name="soon" />}
+    </span>
+  ) : (
+    <span class={`badge date-badge ${tone}`}>{warning.text}</span>
+  );
+}
+
 export function Badges({ thing, mobility = true, stock = true }: { thing: Thing; mobility?: boolean; stock?: boolean }) {
   return (
     <>
       {mobility && isPlace(thing) && !isPart(thing) && <Mobility portable={thing.portable} />}
       {stock && <Stock thing={thing} />}
+      <DateBadge thing={thing} />
       {thing.state !== 'stored' && <span class="badge">{STATE_NAMES[thing.state]}</span>}
       {thing.sighting !== 'seen' && (
         <span class={`badge ${thing.sighting === 'lost' ? 'badge-bad' : 'badge-warn'}`}>
@@ -200,6 +222,11 @@ const Stored = () => (
   </span>
 );
 
+function RowKind({ thing, showType }: { thing: Thing; showType?: boolean }) {
+  const kind = thing.food ? 'Food' : thing.oneOffKind;
+  return kind ? <small class="row-kind">{kind}</small> : showType && <small>{describeType(thing)}</small>;
+}
+
 interface DenseRowProps {
   thing: Thing;
   showPath: boolean;
@@ -220,7 +247,7 @@ const DenseRow = ({ thing, showPath, dense, beside, numbers }: DenseRowProps) =>
         <ThingIcon thing={thing} />
         {thing.elevation && <b class="elevation">{thing.elevation}</b>}
         <Name of={thing} />
-        {thing.oneOffKind && <small class="row-kind">{thing.oneOffKind}</small>}
+        <RowKind thing={thing} />
       </span>
       {numbers.length > 0 && <span class="row-numbers"><Labels numbers={numbers} /></span>}
       {showPath && <ShortPath thing={thing} />}
@@ -276,7 +303,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
         <span class="row-meta">
           {showNumbers && <Numbers thing={thing} />}
           {numbers.length > 0 && <Labels numbers={numbers} />}
-          {thing.oneOffKind ? <small class="row-kind">{thing.oneOffKind}</small> : showKind && <small>{describeType(thing)}</small>}
+          <RowKind thing={thing} showType={showKind} />
           <Badges thing={thing} mobility={!onChoose} />
           {isPart(thing) && <small>{describeCount(thing.contentCount)}</small>}
           {note && <small>{note}</small>}
@@ -298,7 +325,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
             type="button"
             class="row"
             aria-label={plainText(
-              [describeThing(thing), ...numbers.map((number) => number.join(' ')), note, problem && `Unavailable: ${problem.text}`]
+              [describeThing(thing), dateWarning(thing)?.text, ...numbers.map((number) => number.join(' ')), note, problem && `Unavailable: ${problem.text}`]
                 .filter(Boolean)
                 .join('. '),
             )}

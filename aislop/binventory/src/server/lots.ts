@@ -1,0 +1,139 @@
+import type { Disposal, ThingPatch } from '../shared/inputs.js';
+import { lastDay, lotKey, lotStatus, totalOf, type Lot, type LotChange } from '../shared/lots.js';
+import { isGone, type EventDetail, type Thing, type ThingType } from '../shared/types.js';
+import { changeOnce, fail, type Actor } from './context.js';
+import { recordEvent } from './history.js';
+import type { Queries } from './storage.js';
+import { requirePresentItem } from './things.js';
+
+const ACTIVE = "stock_lots IS NOT NULL AND removed_at IS NULL AND state NOT IN ('sold', 'given_away', 'thrown_out')";
+const changed = () => fail(409, 'This lot changed. Check the latest count and place before trying again.');
+
+function byDate(a: Lot, b: Lot) {
+  const first = lastDay(a.date) || 'z';
+  const second = lastDay(b.date) || 'z';
+  return first < second ? -1 : first > second ? 1 : 0;
+}
+
+function checked(lots: Lot[]) {
+  if (lots.length > 200) throw fail(409, 'Keep at most 200 lots per item. Remove empty lots in Edit.');
+  if (totalOf(lots) > 1_000_000) throw fail(409, 'The new quantity would be too large.');
+  if (new Set(lots.map(lotKey)).size !== lots.length) throw fail(409, 'Combine lots with the same number and date.');
+  return lots.sort(byDate);
+}
+
+export function stockLots(type: ThingType, patch: Pick<ThingPatch, 'food' | 'quantity' | 'level' | 'lots'>, current?: Thing) {
+  const food = patch.food ?? current?.food ?? false;
+  const lots = patch.lots === undefined ? current?.lots : patch.lots;
+  if (food && !lots) throw fail(409, 'Count food by lot, even without a date.');
+  if (!lots) return { food: 0, json: null };
+  if (type !== 'consumable') throw fail(409, 'Only consumables can have lots.');
+  const quantity = totalOf(checked(lots));
+  if (patch.level || (patch.quantity !== undefined && patch.quantity !== quantity)) {
+    throw fail(409, 'The quantity must be the sum of the lots. Open the item to count each lot.');
+  }
+  return { food: Number(food), json: JSON.stringify(lots), quantity, lots };
+}
+
+export function readLots(row: { stock_lots: string | null; food: number; state: Thing['state'] }) {
+  if (!row.stock_lots) return {};
+  const lots = JSON.parse(row.stock_lots) as Lot[];
+  const firstDate = !isGone(row.state) && lots.find((lot) => lot.quantity && lot.date);
+  return { lots, ...(row.food && { food: true }), ...(firstDate && { firstDate }) };
+}
+
+export async function markPlaces(db: Queries, things: Thing[]) {
+  if (!things.some((thing) => thing.holdsThings)) return;
+  const rows = await db.all<{ id: string; stock_lots: string }>(
+    `WITH RECURSIVE inside(id, item) AS (
+       SELECT parent_id, id FROM things WHERE ${ACTIVE} AND parent_id IS NOT NULL
+       UNION
+       SELECT t.parent_id, i.item FROM inside i JOIN things t ON t.id = i.id WHERE t.parent_id IS NOT NULL
+     ) SELECT i.id, t.stock_lots FROM inside i JOIN things t ON i.item = t.id`,
+  );
+  const places = new Map(things.map((thing) => [thing.id, thing]));
+  for (const row of rows) {
+    const place = places.get(row.id);
+    if (!place) continue;
+    const first = (JSON.parse(row.stock_lots) as Lot[]).find((lot) => lot.quantity && lot.date);
+    if (first && (!place.firstDate || byDate(first, place.firstDate) < 0)) place.firstDate = first;
+  }
+}
+
+export async function dateCounts(db: Queries, day: string) {
+  const counts = { past: 0, soon: 0 };
+  for (const { stock_lots } of await db.all<{ stock_lots: string }>(`SELECT stock_lots FROM things WHERE ${ACTIVE}`)) {
+    for (const lot of JSON.parse(stock_lots) as Lot[]) {
+      const status = lotStatus(lot, day);
+      if (status) counts[status]++;
+    }
+  }
+  return counts;
+}
+
+export async function applyLot(
+  actor: Actor<Queries>, thing: Thing, { action, lot, amount }: LotChange, { restores, unlink = false }: { restores?: number; unlink?: boolean } = {},
+) {
+  if (!thing.lots) throw fail(409, 'This item is not counted by lot.');
+  const lots = [...thing.lots];
+  const index = lots.findIndex((each) => lotKey(each) === lotKey(lot));
+  const found = lots[index];
+  if (action !== 'stow' && found?.quantity !== lot.quantity) throw changed();
+  if (!found && lot.quantity && !restores) throw changed();
+  const adding = action === 'stow';
+  const quantity = action === 'count' ? amount : (found?.quantity ?? 0) + (adding ? amount : -amount);
+  if (quantity < 0) throw fail(409, 'There are not that many left in this lot.');
+  lots[found ? index : lots.length] = { ...lot, quantity };
+  const left = totalOf(checked(lots));
+  if (unlink) {
+    await actor.db.run('UPDATE things SET stock_lots = ?, quantity = ? WHERE id = ?', JSON.stringify(lots), left, thing.id);
+  } else {
+    await actor.db.run(
+      'UPDATE things SET stock_lots = ?, quantity = ?, misses = 0, last_seen_at = ? WHERE id = ?',
+      JSON.stringify(lots), left, Math.max(actor.now, thing.lastSeenAt + 1), thing.id,
+    );
+  }
+  const type = restores ? 'restored' : ({ stow: 'restocked', take: 'picked', count: 'counted', discard: 'discarded' } as const)[action];
+  return recordEvent(actor, {
+    type, thing: thing.id, ...(adding ? { to: thing.parent } : { from: thing.parent }), ...(restores && { restores }),
+    detail: {
+      lot: { ...lot, quantity: amount }, lotLeft: quantity, left,
+      ...(action === 'take' && { take: amount }),
+      ...(adding && { add: amount }),
+      ...((action === 'discard' || restores) && { place: thing.path.map(({ name }) => name).join(' › ') }),
+    },
+  });
+}
+
+export const changeLot = (actor: Actor, id: string, input: LotChange) =>
+  changeOnce(actor, ['lot', id, input], async (actor) => applyLot(actor, await requirePresentItem(actor.db, id), input));
+
+export const discard = (actor: Actor, input: Disposal) =>
+  changeOnce(actor, ['discard', input], async (actor) => {
+    const events: number[] = [];
+    for (const { id, path, lot, amount } of input.entries) {
+      const thing = await requirePresentItem(actor.db, id);
+      if (thing.path.map(({ id }) => id).join('/') !== path.join('/')) throw changed();
+      const status = lotStatus(lot, input.day);
+      if (!status || (input.entries.length > 1 && status !== 'past')) throw changed();
+      events.push(await applyLot(actor, thing, { action: 'discard', lot, amount }));
+    }
+    return events;
+  });
+
+export const restore = (actor: Actor, events: number[]) =>
+  changeOnce(actor, ['restore', events], async (actor) => {
+    for (const event of events) {
+      const saved = await actor.db.first<{ thing_id: string; from_id: string | null; detail: string }>(
+        `SELECT thing_id, from_id, detail FROM events e
+         WHERE id = ? AND actor = ? AND type = 'discarded' AND at >= ?
+           AND NOT EXISTS (SELECT 1 FROM events r WHERE r.restores = e.id)`,
+        event, actor.userId, actor.now - 120_000,
+      );
+      if (!saved) throw fail(409, 'This disposal can no longer be undone. Check History.');
+      const thing = await requirePresentItem(actor.db, saved.thing_id);
+      const { lot, lotLeft } = JSON.parse(saved.detail) as EventDetail;
+      if (!lot || thing.parent !== saved.from_id || thing.lots?.find((each) => lotKey(each) === lotKey(lot))?.quantity !== lotLeft) throw changed();
+      await applyLot(actor, thing, { action: 'stow', lot, amount: lot.quantity }, { restores: event });
+    }
+  });

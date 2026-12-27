@@ -5,7 +5,7 @@ import { describeContents } from '../format.js';
 import { useLive } from '../hooks.js';
 import { ThingIcon } from '../icons.js';
 import { PlaceTree } from '../place-tree.js';
-import { isPlace, Mobility, Name, Problem, useTitle } from '../ui.js';
+import { DateBadge, isPlace, Mobility, Name, Problem, useTitle } from '../ui.js';
 
 export function PlacesPage() {
   useTitle('Places');
@@ -24,6 +24,7 @@ export function PlacesPage() {
               <Name of={place} />
             </span>
             <span class="row-meta">
+              <DateBadge thing={place} />
               {isPlace(place) && !isPart(place) && <Mobility portable={place.portable} />}
               <small>{describeContents(place.contentCount)}</small>
             </span>

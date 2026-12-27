@@ -1,6 +1,7 @@
 /** A barcode found in a photo. The box is given in fractions of the photo, from 0 to 1. */
 export type LabelCode = {
   text: string;
+  gs1?: boolean;
   /** For example Code128 or DataMatrix. */
   format: string;
   box: { x: number; y: number; width: number; height: number };
