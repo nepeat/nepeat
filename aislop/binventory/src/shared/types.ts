@@ -172,10 +172,13 @@ export interface Overview {
 /** What a drawing shows of something that stands on a shelf. */
 export type Standing = PathNode & Pick<Thing, 'state' | 'contentCount'>;
 
+/** Something on a level. A shelf there comes with its own levels, so that it can be drawn too. An older server leaves them out. */
+export type OnLevel = Standing & { rack?: RackView };
+
 /** A shelf as it stands there, with the highest level first. */
 export interface RackView {
   shelf: Standing & { look: Look };
-  levels: { level: Standing; things: Standing[] }[];
+  levels: { level: Standing; things: OnLevel[] }[];
 }
 
 export interface ThingDetail {
@@ -187,7 +190,7 @@ export interface ThingDetail {
   files: FileInfo[];
   history: HistoryEvent[];
   orders: ThingOrder[];
-  /** This shelf, the shelves in this place, or the shelf that this stands on. An older server leaves it out. */
+  /** This shelf, the shelves in this place, or the shelf to walk to for this. An older server leaves it out. */
   racks?: RackView[];
 }
 

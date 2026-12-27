@@ -20,6 +20,7 @@ import type {
   EventType,
   Level,
   List,
+  PathNode,
   RackView,
   Standing,
   State,
@@ -360,21 +361,37 @@ const standing = ({ id, code, type, name, elevation, portable, sighting, tier, s
   id, code, type, name, elevation, portable, sighting, tier, state, contentCount,
 });
 
+/** SQL for shelves with their tiers and what is on them, down through every shelf that stands on one of those. */
+const standingOn = (shelves: string[]) => `t.id IN (
+  WITH RECURSIVE drawn (id, tier) AS (
+    SELECT id, tier FROM things WHERE id IN (${shelves.map(() => '?').join(', ')})
+    UNION
+    SELECT c.id, c.tier FROM things c JOIN drawn d ON d.id = c.parent_id WHERE d.tier IS NOT NULL
+  )
+  SELECT id FROM drawn)`;
+
+/** The shelf around something. If that one stands on a level itself, the shelf below it, down to the one on the floor. */
+function shelfAround(path: PathNode[]): PathNode[] {
+  let at = path.findLastIndex(isShelf);
+  while (at >= 2 && isTier(path[at - 1]!)) at -= 2;
+  return path.slice(at, at + 1);
+}
+
 /** What there is to draw for a thing: itself, the shelves right in it, or the shelf around it. */
 export async function listRacks(db: Queries, thing: Thing, contents: Thing[]): Promise<RackView[]> {
   const inside = isShelf(thing) ? [thing] : contents.filter(isShelf);
-  const shown = inside.length > 0 ? inside : thing.path.filter(isShelf).slice(-1);
+  const shown = (inside.length > 0 ? inside : shelfAround(thing.path)).map(({ id }) => id);
   if (shown.length === 0) return [];
-  const parts = await listShelves(db, shown.map(({ id }) => id));
-  const tiers = parts.filter(isTier);
-  const things = await findThings(db, `t.parent_id IN (${tiers.map(() => '?').join(', ')})`, tiers.map(({ id }) => id));
-  things.sort(compareThings);
-  return parts.filter(isShelf).map((shelf) => ({
+  const parts = (await findThings(db, standingOn(shown), shown)).sort(compareThings);
+  const on = Map.groupBy(parts, ({ parent }) => parent);
+  const rackOf = (shelf: Thing): RackView => ({
     shelf: { ...standing(shelf), look: shelf.look! },
-    levels: tiers
-      .filter(({ parent }) => parent === shelf.id)
-      .map((level) => ({ level: standing(level), things: things.filter(({ parent }) => parent === level.id).map(standing) })),
-  }));
+    levels: (on.get(shelf.id) ?? []).filter(isTier).map((level) => ({
+      level: standing(level),
+      things: (on.get(level.id) ?? []).map((each) => (isShelf(each) ? { ...standing(each), rack: rackOf(each) } : standing(each))),
+    })),
+  });
+  return parts.filter(({ id }) => shown.includes(id)).map(rackOf);
 }
 
 /** Tiers come and go at the top, so those that stay keep their number and their ID. */

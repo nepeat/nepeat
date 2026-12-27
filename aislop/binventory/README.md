@@ -79,8 +79,16 @@ anything without a bin is a small box. What does not fit is a number, such as `+
 shelves small and beside each other, and lists only what stands there without a shelf. The page of
 something on a shelf shows where to reach, also when it is inside a tote.
 
+A shelf can stand on a level of another shelf, and one more on that, however absurd that gets. Each is the same
+drawing again, about half as large, and the level it is on grows until it fits. A box on it opens the thing, and
+everywhere else it opens the shelf. For a keyboard and a screen reader it is one link that says how many levels and
+things there are. Where to reach starts at the shelf on the floor and marks the level of the shelf on top.
+
 `src/client/rack.tsx` and `src/client/rack.css` draw all of them from the same data, with nothing but styles, so they
-are sharp at any size. The server sends what they need as `racks` with the page of a thing. For another look, add
+are sharp at any size. The drawing measures its width once and works out from it how large everything on it is: names
+go where a box is too narrow for them, and once the letters of a shelf would be smaller than a pixel, a plain small
+shelf stands in. The server sends what they need as `racks` with the page of a thing, with every shelf that stands on
+one of them, from a single query. For another look, add
 it to `LOOKS` in `src/shared/types.ts` and to `LOOK_NAMES` in the form, and draw it in `rack.css`.
 
 In the database, a shelf is a bin with 0 in the column `tier`, and each level is a bin inside it with its number. The
