@@ -713,7 +713,7 @@ export async function relocate(db: Queries, id: string, to: string | null, now: 
   );
 }
 
-async function moveTo(actor: Actor<Queries>, source: Thing, to: string | null) {
+export async function moveTo(actor: Actor<Queries>, source: Thing, to: string | null) {
   const now = Math.max(actor.now, source.lastSeenAt + 1);
   await relocate(actor.db, source.id, to, now);
   const wasAway = source.parent === null || source.state === 'in_use' || source.sighting !== 'seen';
@@ -773,7 +773,7 @@ export function moveThing(actor: Actor, id: string, input: z.output<typeof moveI
   });
 }
 
-const MISSES = { seen: 0, unverified: 1, lost: 2 } as const;
+export const MISSES = { seen: 0, unverified: 1, lost: 2 } as const;
 
 /** Puts a location or bin back as if it had not been moved. Refused once anything else has happened to it. */
 export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMoveInput>): Promise<void> {
@@ -841,21 +841,23 @@ export async function adjustStock(db: Queries, thing: Thing, change: Adjustment,
 }
 
 export function pickThing(actor: Actor, id: string, input: z.output<typeof pickInput>): Promise<void> {
-  return changeOnce(actor, ['pick', id, input], async (actor) => {
-    const { db, now } = actor;
-    const thing = await requirePresentItem(db, id);
-    const picked = { type: 'picked', thing: id, from: thing.parent } as const;
-    if ('take' in input) {
-      const left = (await adjustStock(db, thing, { by: -input.take }, now))!;
-      await recordEvent(actor, { ...picked, detail: { take: input.take, left } });
-    } else if ('level' in input) {
-      await adjustStock(db, thing, input, now);
-      await recordEvent(actor, { ...picked, detail: { level: input.level } });
-    } else {
-      await db.run("UPDATE things SET state = 'in_use', misses = 0, last_seen_at = ? WHERE id = ?", now, id);
-      await recordEvent(actor, { ...picked, detail: { state: 'in_use' } });
-    }
-  });
+  return changeOnce(actor, ['pick', id, input], async (actor) =>
+    applyPick(actor, await requirePresentItem(actor.db, id), input));
+}
+
+export async function applyPick(actor: Actor<Queries>, thing: Thing, input: z.output<typeof pickInput>) {
+  const { db, now } = actor;
+  const picked = { type: 'picked', thing: thing.id, from: thing.parent } as const;
+  if ('take' in input) {
+    const left = (await adjustStock(db, thing, { by: -input.take }, now))!;
+    await recordEvent(actor, { ...picked, detail: { take: input.take, left } });
+  } else if ('level' in input) {
+    await adjustStock(db, thing, input, now);
+    await recordEvent(actor, { ...picked, detail: { level: input.level } });
+  } else {
+    await db.run("UPDATE things SET state = 'in_use', misses = 0, last_seen_at = ? WHERE id = ?", now, thing.id);
+    await recordEvent(actor, { ...picked, detail: { state: 'in_use' } });
+  }
 }
 
 export const restockThing = (actor: Actor, id: string, input: z.output<typeof restockInput>): Promise<void> =>
@@ -879,32 +881,33 @@ export function liquidateThing(
   id: string,
   input: z.output<typeof liquidateInput>,
 ): Promise<void> {
-  return change(actor, async (actor) => {
-    const { db, now } = actor;
-    const thing = await requirePresentItem(db, id);
-    const gone = isGone(input.state);
-    if (input.state === 'stored' && thing.state !== 'for_sale') {
-      throw fail(409, 'Move the item to a bin to bring it back');
-    }
-    if (gone && thing.contentCount > 0) throw fail(409, `Move everything out of ${tagged(thing)} first`);
+  return change(actor, async (actor) => applyLiquidation(actor, await requirePresentItem(actor.db, id), input));
+}
 
-    const price = input.state === 'sold' ? input.priceCents : null;
-    await db.run(
-      `UPDATE things SET state = ?, sold_price_cents = ?, sold_currency = ?, disposed_on = ?, parent_id = ?, misses = ? WHERE id = ?`,
-      input.state,
-      price,
-      input.currency,
-      gone ? (input.on ?? new Date(now).toISOString().slice(0, 10)) : null,
-      gone ? null : thing.parent,
-      gone || thing.sighting === 'seen' ? 0 : thing.sighting === 'unverified' ? 1 : 2,
-      id,
-    );
-    await recordEvent(actor, {
-      type: 'liquidated',
-      thing: id,
-      from: thing.parent,
-      detail: { state: input.state, ...(price !== null && { priceCents: price, currency: input.currency }) },
-    });
+export async function applyLiquidation(actor: Actor<Queries>, thing: Thing, input: z.output<typeof liquidateInput>) {
+  const { db, now } = actor;
+  const gone = isGone(input.state);
+  if (input.state === 'stored' && thing.state !== 'for_sale') {
+    throw fail(409, 'Move the item to a bin to bring it back');
+  }
+  if (gone && thing.contentCount > 0) throw fail(409, `Move everything out of ${tagged(thing)} first`);
+
+  const price = input.state === 'sold' ? input.priceCents : null;
+  await db.run(
+    `UPDATE things SET state = ?, sold_price_cents = ?, sold_currency = ?, disposed_on = ?, parent_id = ?, misses = ? WHERE id = ?`,
+    input.state,
+    price,
+    input.currency,
+    gone ? (input.on ?? new Date(now).toISOString().slice(0, 10)) : null,
+    gone ? null : thing.parent,
+    gone ? 0 : MISSES[thing.sighting],
+    thing.id,
+  );
+  await recordEvent(actor, {
+    type: 'liquidated',
+    thing: thing.id,
+    from: thing.parent,
+    detail: { state: input.state, ...(price !== null && { priceCents: price, currency: input.currency }) },
   });
 }
 

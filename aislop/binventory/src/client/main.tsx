@@ -13,6 +13,9 @@ import { UpdateDialog } from './app-controls.js';
 import { joinCopiedTags } from './copied.js';
 import { HintOutbox, HintPage, HintScanner, HintStatus } from './hint-pass.js';
 import { MovedNotice } from './moved.js';
+import { PickListPage } from './pick-list.js';
+import { PickListsPage } from './pick-lists.js';
+import { resumePicks } from './pick-queue.js';
 import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
 import { EditPage, NewPage } from './pages/edit.js';
@@ -57,6 +60,8 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
       return <HomePage query={url.searchParams.get('q') ?? ''} />;
     case 'places':
       return <PlacesPage />;
+    case 'picks':
+      return second ? <PickListPage key={second} id={Number(second)} /> : <PickListsPage />;
     case 'scan':
       return second === 'hints' ? <HintScanner /> : <ScanPage />;
     case 'hint':
@@ -151,5 +156,6 @@ function App() {
 }
 
 resumePrinting();
+resumePicks();
 joinCopiedTags();
 render(<App />, document.getElementById('app')!);

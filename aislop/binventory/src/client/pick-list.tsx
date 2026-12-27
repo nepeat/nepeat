@@ -1,0 +1,158 @@
+import { useEffect, useState } from 'preact/hooks';
+import { settle } from '../shared/match.js';
+import type { PickEntry, PickList } from '../shared/picks.js';
+import type { Thing } from '../shared/types.js';
+import { AddPicksDialog, rememberPickList } from './add-to-picks.js';
+import { api } from './api.js';
+import { ThingPicker } from './finder.js';
+import { ago } from './format.js';
+import { useAction, useLive } from './hooks.js';
+import { Icon } from './icons.js';
+import { FinishedPicks, FinishPicks } from './pick-finish.js';
+import { ListDialog } from './pick-lists.js';
+import { dismissMark, queueMark, usePendingMarks } from './pick-queue.js';
+import { PickDetails, PickStops } from './pick-stops.js';
+import { ScanPanel } from './scanner.js';
+import { Name, Names, Notice, PendingPage, Problem, ThingList, useTitle } from './ui.js';
+
+function GatherScan({ found }: { found: (thing: Thing) => void }) {
+  const [choices, setChoices] = useState<Thing[]>();
+  const { run, error } = useAction();
+  return (
+    <>
+      <ScanPanel label="Enter a code" closeCameraAfter={choices} onCode={(code) => run(async () => {
+        const results = await api.search(code);
+        const exact = settle(code, results, { host: location.host });
+        if (exact && settle(code, results, { host: location.host, scanned: true }) === exact) found(exact);
+        else setChoices(results);
+      })} />
+      <Problem text={error} />
+      {choices && (
+        <>
+          <p role="status">{choices.length ? 'Choose the matching thing.' : 'No match. Check the code and try again.'}</p>
+          <ThingList things={choices} showNumbers onChoose={found} />
+        </>
+      )}
+    </>
+  );
+}
+
+type Mode = 'scan' | 'add' | 'edit' | 'list';
+
+export function PickListPage({ id }: { id: number }) {
+  const { data: list, error, reload } = useLive(() => api.pickList(id), [id]);
+  const { run, error: problem } = useAction();
+  const [mode, setMode] = useState<Mode>('list');
+  const [details, setDetails] = useState<PickEntry>();
+  const [other, setOther] = useState<Thing>();
+  const [adding, setAdding] = useState<Thing>();
+  const [review, setReview] = useState<PickList>();
+  const marks = usePendingMarks(id);
+  const pending = new Set(marks.filter((m) => !m.refusal).map((m) => m.mark.id));
+  useTitle(list?.name ?? 'Pick list');
+  useEffect(() => {
+    if (list?.closedAt === null) rememberPickList(id);
+  }, [list?.closedAt, id]);
+  const close = () => {
+    setMode('list');
+    setOther(undefined);
+    setAdding(undefined);
+    setDetails(undefined);
+    setReview(undefined);
+  };
+  if (!list) return <PendingPage error={error} />;
+  if (review) return <FinishPicks list={review} close={close} />;
+  const closed = list.closedAt !== null;
+  const picked = list.entries.filter((entry) => entry.gathered > 0);
+  const rest = list.entries.filter((entry) => !entry.gathered);
+  const mark = (entry: PickEntry, quantity: number | null) => void run(async () => {
+    queueMark(id, { kind: 'mark', id: entry.id, revision: entry.revision, quantity });
+    close();
+  });
+  const scan = (thing: Thing) => {
+    const entry = list.entries.find((entry) => entry.id === thing.id);
+    close();
+    if (!entry) setOther(thing);
+    else if (entry.markedAt || entry.requested > 1 || pending.has(entry.id)) setDetails(entry);
+    else mark(entry, 1);
+  };
+  const scanning = !closed && (mode === 'scan' || mode === 'add');
+  const controls = { closed, pending, mark, open: setDetails };
+  return (
+    <main class="picks">
+      <div class="pick-nav">
+        <a href="/picks"><Icon name="back" /> Pick lists</a>
+        {closed ? <small>Closed {ago(list.closedAt!)}</small> : (
+          scanning ? <button class="link" onClick={close}>Cancel</button> : (
+            <>
+              <button class="link" onClick={() => setMode('edit')}>Edit list</button>
+              <button onClick={() => setMode('add')}><Icon name="add" /> Add</button>
+            </>
+          )
+        )}
+      </div>
+      <div class="pick-title">
+        <h1>{list.name}</h1>
+        {!closed && !!list.entries.length && <b aria-live="polite">{picked.length} of {list.entries.length}</b>}
+      </div>
+      {!closed && !!list.entries.length && (
+        <div class="pick-progress" aria-hidden="true">
+          {list.entries.map((entry, index) => <span key={entry.id} class={index < picked.length ? 'filled' : ''} />)}
+        </div>
+      )}
+      <Problem text={problem ?? error} />
+      {marks.map(({ key, refusal }) => refusal && (
+        <Notice key={key} tone="warn">
+          <Names text={refusal} /> <button class="link" onClick={() => { dismissMark(key); void reload(); }}>Dismiss</button>
+        </Notice>
+      ))}
+      {pending.size > 0 && <p class="pick-sync" role="status">Waiting to sync {pending.size} {pending.size === 1 ? 'mark' : 'marks'}. Not confirmed yet.</p>}
+      {other && (
+        <Notice tone="warn">
+          <Name of={other} /> isn’t on this list.
+          <div class="buttons">
+            <button onClick={() => setAdding(other)}>Add to this list</button>
+            <button onClick={close}>Dismiss</button>
+          </div>
+        </Notice>
+      )}
+      {scanning ? (
+        mode === 'scan' ? <GatherScan found={scan} /> :
+          <ThingPicker label="Find or scan a thing" camera paused={!!adding} onPick={setAdding} />
+      ) : (
+        <>
+          {!list.entries.length && !closed && (
+            <div class="empty">
+              <p>This list is empty. Add things for anyone in the household to gather.</p>
+              <button class="primary" onClick={() => setMode('add')}>Find or scan a thing</button>
+            </div>
+          )}
+          <PickStops entries={rest} {...controls} />
+          {!!picked.length && (
+            <details class="pick-done" open={!rest.length}>
+              <summary><Icon name="check" /> {picked.length} gathered <Icon name="chevron" /></summary>
+              <PickStops entries={picked} {...controls} />
+            </details>
+          )}
+          <FinishedPicks list={list} />
+          {!closed && !!list.entries.length && (
+            <div class="buttons sticky pick-bar">
+              <button class="primary" onClick={() => setMode('scan')}><Icon name="scan" /> Scan an item</button>
+              <button disabled={!picked.length || !!pending.size} onClick={() => setReview(list)}>Finish{picked.length > 0 && ` (${picked.length})`}</button>
+            </div>
+          )}
+          <small>Created by {list.createdBy} · {ago(list.createdAt)}</small>
+        </>
+      )}
+      {mode === 'edit' && !closed && <ListDialog list={list} close={close} />}
+      {adding && <AddPicksDialog listId={id} things={[adding]} close={close} added={close} />}
+      {details && (
+        <PickDetails entry={details} close={close} mark={mark} readOnly={closed || pending.has(details.id)}
+          remove={() => void run(async () => {
+            close();
+            await api.changePick(id, { kind: 'remove', id: details.id, revision: details.revision }, crypto.randomUUID());
+          })} />
+      )}
+    </main>
+  );
+}

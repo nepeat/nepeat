@@ -1,0 +1,215 @@
+.picks {
+  overflow-wrap: anywhere;
+}
+
+.pick-index a,
+.pick-title,
+.pick-nav,
+.pick-nav a,
+.pick-stop h2,
+.pick-stop li,
+.pick-done summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pick-index a > b,
+.pick-title h1,
+.pick-nav a,
+.pick-detail > span {
+  min-width: 0;
+  flex: 1;
+}
+
+.pick-nav a,
+.pick-stop h2 a {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.pick-nav {
+  gap: 1rem;
+  margin-top: -0.5rem;
+}
+
+.pick-nav a {
+  color: var(--quiet);
+}
+
+.pick-nav > button:not(.link) {
+  padding-inline: 0.8rem;
+}
+
+.pick-title > b {
+  font-variant-numeric: tabular-nums;
+}
+
+.pick-progress {
+  display: flex;
+  gap: min(0.25rem, 0.7%);
+  margin: 0.35rem 0;
+  height: 0.3rem;
+  background: var(--fill);
+  border-radius: 0.25rem;
+  overflow: hidden;
+}
+
+.pick-progress span {
+  flex: 1;
+}
+
+.pick-progress .filled {
+  background: var(--label);
+}
+
+.pick-stop,
+.pick-done {
+  margin-top: 0.65rem;
+}
+
+.pick-stop h2 .icon {
+  width: 1.15rem;
+}
+
+.pick-stop ul,
+.pick-review {
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.pick-stop li {
+  gap: 0;
+}
+
+.pick-stop li + li,
+.pick-review li + li {
+  border-top: 1px solid var(--line);
+}
+
+.pick-tick,
+.pick-detail {
+  padding: 0.6rem 0.75rem;
+  align-self: stretch;
+  background: transparent;
+}
+
+.pick-tick {
+  min-width: 3rem;
+}
+
+.pick-tick span {
+  display: grid;
+  place-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 1.5px solid var(--quiet);
+  border-radius: 0.25rem;
+}
+
+.pick-detail {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.pick-tick + .pick-detail {
+  padding-left: 0;
+}
+
+.pick-detail small,
+.pick-finished small {
+  display: block;
+}
+
+.pick-detail > .icon {
+  color: var(--quiet);
+  width: 1rem;
+}
+
+.pick-who,
+.pick-done summary {
+  color: var(--good);
+}
+
+.pick-done summary {
+  min-height: 2.75rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.pick-done summary::-webkit-details-marker {
+  display: none;
+}
+
+.pick-done summary .icon:last-child {
+  width: 1rem;
+  margin-left: auto;
+}
+
+.pick-done[open] summary .icon:last-child {
+  transform: rotate(90deg);
+}
+
+.is-gathered .pick-tick span {
+  background: var(--good);
+  border-color: var(--good);
+  color: var(--surface);
+}
+
+.is-missing .pick-tick span,
+.is-missing .pick-who,
+.pick-sync {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.pick-bar {
+  margin-top: 0.25rem;
+}
+
+.pick-bar > .primary {
+  flex: 1.6;
+}
+
+.pick-actions {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pick-actions button {
+  background: var(--surface);
+  justify-content: space-between;
+  min-height: 3.5rem;
+}
+
+.pick-finished button,
+.pick-finished details,
+.pick-review {
+  margin-top: 0.65rem;
+}
+
+.pick-review li {
+  padding: 0.75rem;
+}
+
+@media (min-width: 40rem) {
+  .pick-detail > span {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .pick-detail > span > b {
+    flex: 1;
+  }
+
+  .pick-detail small {
+    max-width: 40%;
+  }
+}

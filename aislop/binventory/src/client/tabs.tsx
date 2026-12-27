@@ -17,6 +17,7 @@ const TABS: readonly Entry[] = [
 ];
 const STOW: Entry = ['/stow', 'stow', 'Stow'];
 const OTHERS: readonly Entry[] = [
+  ['/picks', 'picks', 'Pick lists'],
   ['/orders', 'orders', 'Orders'],
   ['/types', 'types', 'Types'],
   ['/attributes', 'attributes', 'Attributes'],

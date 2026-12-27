@@ -24,6 +24,8 @@ import type { Attribute, AttributeType } from '../shared/attributes.js';
 import type { LookupResult } from '../shared/lookup.js';
 import type { FlowInput, FlowResult } from '../shared/flow.js';
 import type { HintInput, HintMatch } from '../shared/hints.js';
+import type { GatherAction, GatherPreview } from '../shared/gather.js';
+import type { PickAddition, PickChange, PickList, PickSummary } from '../shared/picks.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
 import type { AnswerInput, LabelPair, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { PrinterInput, PrinterTarget } from '../shared/printers.js';
@@ -150,6 +152,14 @@ export const api = {
   overview: () => get<Overview>('/api/overview'),
   lookup: (query: string, scanned: boolean, refine: boolean, signal: AbortSignal) =>
     call<LookupResult>('POST', refine ? '/api/lookup/refine' : '/api/lookup', JSON.stringify({ query, scanned }), 'application/json', { signal }),
+  pickLists: () => get<PickSummary[]>('/api/picks'),
+  pickList: (id: number) => get<PickList>(`/api/picks/${id}`),
+  addPicks: (target: PickAddition['target'], items: PickAddition['items'], requestId: string) =>
+    send<{ id: number }>('POST', '/api/picks', { target, items }, requestId),
+  changePick: (id: number, change: PickChange, requestId: string) =>
+    send<void>('POST', `/api/picks/${id}`, change, requestId, true),
+  previewPicks: (id: number, revision: number, action: GatherAction) =>
+    get<GatherPreview>(`/api/picks/${id}/preview?${new URLSearchParams({ ...action, revision: String(revision) })}`),
   search: (query: string, scanned = false) =>
     get<Thing[]>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}`),
   scan: (code: string) => get<Thing[]>(`/api/scan?code=${encodeURIComponent(code)}`),
