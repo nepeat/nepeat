@@ -23,6 +23,22 @@ async function type(text: string) {
   await entry().press('Enter');
 }
 
+it('keeps the serial and asset tag in view for the selected unit and the ones just stowed', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Transit box' });
+  const unit = await app.running.add({ name: 'Network switch', serialNumber: 'SW-204', assetTag: 'LAB-14' });
+  const other = await app.running.add({ name: unit.name, serialNumber: 'SW-205' });
+  await page.goto('/move');
+  await type(unit.code);
+  await page.locator('.moving').waitFor();
+  expect(await page.locator('.moving .number b').allTextContents()).toEqual(['SW-204', 'LAB-14']);
+  await page.goto(`/stow/${bin.code}`);
+  await type(unit.code);
+  await page.getByText('Stowed just now (1)').waitFor();
+  await type(other.code);
+  await page.getByText('Stowed just now (2)').waitFor();
+  expect(await page.locator('main .rows .number b').allTextContents()).toEqual(['SW-205', 'SW-204', 'LAB-14']);
+});
+
 it('acknowledges the current place by address or scanner without submitting a move', async () => {
   const bin = await app.running.add({ type: 'bin', name: 'Field kit' });
   const item = await app.running.add({ name: 'Radio', parent: bin.id });

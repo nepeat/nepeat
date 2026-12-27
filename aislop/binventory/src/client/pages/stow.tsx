@@ -5,10 +5,11 @@ import type { Thing } from '../../shared/types.js';
 import { forAccount } from '../account-storage.js';
 import { api } from '../api.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
+import { labelNumbers } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { AddedLabels } from '../printing/jobs.js';
 import { navigate } from '../router.js';
-import { Choice, Field, isPlace, Name, Names, Notice, PendingPage, Problem, SlotLinks, ThingList, useTitle, Whereabouts } from '../ui.js';
+import { Choice, Field, isPlace, Name, Names, Notice, PendingPage, Problem, SlotLinks, ThingList, ThingRow, useTitle, Whereabouts } from '../ui.js';
 import { AddDialog } from './edit.js';
 
 const lastStow = forAccount('last-stow');
@@ -178,7 +179,9 @@ export function StowPage({ code }: { code: string }) {
       {stowed.length > 0 && (
         <>
           <h2>Stowed just now ({stowed.length})</h2>
-          <ThingList things={stowed} showPath={false} />
+          <ul class="rows">
+            {stowed.map((thing) => <ThingRow key={thing.id} thing={thing} showPath={false} numbers={labelNumbers(thing)} />)}
+          </ul>
         </>
       )}
       {isAdding && <AddDialog into={place} offer={type} onAdded={(things) => finish(...things)} onClose={() => setAdding(false)} />}
