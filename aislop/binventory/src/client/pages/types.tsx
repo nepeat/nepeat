@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import { nameFromType } from '../../shared/names.js';
 import { productName, productNumbers } from '../../shared/products.js';
 import type { ProductDetail } from '../../shared/types.js';
@@ -9,22 +10,41 @@ import { navigate } from '../router.js';
 import { TypeForm } from '../type-form.js';
 import { PendingPage, Problem, Section, useTitle } from '../ui.js';
 
+const plain = (text: string) => text.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
 export function TypesPage() {
   useTitle('Types');
   const { data, error } = useLive(api.products, []);
+  const [filter, setFilter] = useState('');
+  const words = filter.split(/\s+/).map(plain).filter(Boolean);
+  const shown = !words.length ? data : data?.filter(({ vendor, name, model, partNumbers }) => {
+    const fields = [vendor, name, model, ...partNumbers].map(plain);
+    return words.every((word) => fields.some((field) => field.includes(word)));
+  });
   return (
     <main>
       <h1>Types</h1>
       <p>A type is a product with its vendor and part numbers. Assets can share it.</p>
       <div class="buttons">
+        {!!data?.length && (
+          <input
+            class="type-filter"
+            type="search"
+            aria-label="Filter types"
+            placeholder="Name, vendor or number"
+            value={filter}
+            spellcheck={false}
+            onInput={(event) => setFilter(event.currentTarget.value)}
+          />
+        )}
         <a class="button" href="/types/new">
           Add a type
         </a>
       </div>
       <Problem text={error} />
-      {data && data.length > 0 && (
+      {shown && shown.length > 0 && (
         <ul class="lists">
-          {data.map((product) => (
+          {shown.map((product) => (
             <li key={product.id}>
               <a href={`/types/${product.id}`}>
                 <span>
@@ -37,6 +57,7 @@ export function TypesPage() {
           ))}
         </ul>
       )}
+      {!!data?.length && !shown?.length && <p class="empty" role="status">No matching types.</p>}
       {data?.length === 0 && <p class="empty">No types yet. Adding an asset from a photo creates one too.</p>}
     </main>
   );
