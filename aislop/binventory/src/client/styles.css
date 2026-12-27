@@ -2731,15 +2731,14 @@ small.kind .icon {
   padding-inline: 0.5rem;
 }
 
-.send-bar .link {
+.sent-link {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  min-height: 2.25rem;
   font-weight: 600;
 }
 
-.send-bar .link .icon {
+.sent-link .icon {
   width: 1.1rem;
   rotate: 90deg;
 }

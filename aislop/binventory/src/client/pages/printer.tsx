@@ -14,7 +14,7 @@ import {
   takeJobs,
   useComputer,
 } from '../printing/computer.js';
-import { Computers, Jobs, usePrinting } from '../printing/jobs.js';
+import { Computers, Jobs, usePrinting, useSentLabels } from '../printing/jobs.js';
 import { Printers } from '../printing/printers.js';
 import type { Result } from '../printing/print.js';
 import { Field, Notice, Problem, Section, useTitle } from '../ui.js';
@@ -207,10 +207,12 @@ function ThisComputer() {
 export function PrinterPage() {
   useTitle('Label printer');
   const { overview, error, setOverview, load } = usePrinting();
+  const sent = useSentLabels(overview);
   const { settings, printer, printing, isWaitingForTab } = useComputer();
   return (
     <main>
       <h1>Label printer</h1>
+      {sent.link}
       <Problem text={error} />
       {overview && <Printers overview={overview} reload={load} />}
       {overview && !settings.takesJobs && overview.computers.length > 0 &&
@@ -228,7 +230,9 @@ export function PrinterPage() {
       <p>
         <a href="/labels">Choose labels to print</a>
       </p>
-      {overview && <Jobs overview={overview} onChange={setOverview} />}
+      <div ref={sent.section} tabIndex={-1}>
+        {overview && <Jobs overview={overview} onChange={setOverview} />}
+      </div>
     </main>
   );
 }
