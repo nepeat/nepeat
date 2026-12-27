@@ -189,12 +189,26 @@ describe('a picture', () => {
   ])('shows the file type message after %s on a phone', async (action, path, name, mimeType) => {
     await open(path());
     await page.getByText(action, { exact: true }).scrollIntoViewIfNeeded();
-    await page.getByLabel(action, { exact: true }).setInputFiles({ name, mimeType, buffer: Buffer.from(JPEG) });
+    await page.getByLabel(action, { exact: true }).setInputFiles({ name, mimeType, buffer: Buffer.from('Neither a photo nor a PDF') });
     const message = page.getByRole('alert').filter({ hasText: 'file type' });
     await message.waitFor({ timeout: 3000 });
     const box = (await message.boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height).toBeLessThan(PHONE.height);
+  });
+
+  it.each([
+    ['Add a photo', 'side.png', 'image/png', JPEG, 'image/jpeg'],
+    ['Add a receipt', 'invoice.jpg', 'image/jpeg', '\n\n%PDF-1.4 sample', 'application/pdf'],
+    ['Add a file', 'slip.pdf', 'application/pdf', JPEG, 'image/jpeg'],
+    ['Add a file', 'slip.pdf', 'application/pdf', '\ufeff\r\n%PDF-1.4 sample', 'application/pdf'],
+  ] as const)('%s takes %s for what is in it', async (action, name, mimeType, bytes, type) => {
+    const isOrder = action === 'Add a file';
+    await open(isOrder ? orderPage() : thingPage());
+    await page.getByLabel(action, { exact: true }).setInputFiles({ name, mimeType, buffer: Buffer.from(bytes) });
+    const { get, detail } = app.running;
+    const added = async () => (isOrder ? await get<Order>(`/api/orders/${order.id}`) : await detail(drill.code)).files.slice(3);
+    await expect.poll(added).toMatchObject([{ contentType: type }]);
   });
 });
 

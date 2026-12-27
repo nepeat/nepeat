@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
+import { withTrueType } from '../shared/file-types.js';
 import type { Product } from '../shared/types.js';
 import { api } from './api.js';
 import { useAction, useLoad } from './hooks.js';
 import { findIn, type Found, type OrderForm } from './order-draft.js';
-import { checkFileType, redrawPhoto } from './photos.js';
+import { redrawPhoto } from './photos.js';
 import { Notice, Problem, Questions, type Decision } from './ui.js';
 
 const LONGEST_SIDE = 2576;
@@ -13,11 +14,9 @@ export interface ReceiptFile {
   file: Blob;
 }
 
-export async function prepareReceipt(file: File): Promise<ReceiptFile> {
-  if (file.type === 'application/pdf') {
-    await checkFileType(file);
-    return { name: file.name, file };
-  }
+export async function prepareReceipt(chosen: File): Promise<ReceiptFile> {
+  const file = await withTrueType(chosen);
+  if (file.type === 'application/pdf') return { name: file.name, file };
   const redrawn = await redrawPhoto(file, LONGEST_SIDE);
   if (!redrawn) throw new Error(`This browser cannot open ${file.name}.`);
   return { name: `${file.name.replace(/\.\w+$/, '')}.jpg`, file: redrawn.photo };

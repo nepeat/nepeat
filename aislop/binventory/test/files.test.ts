@@ -24,6 +24,15 @@ it.each(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'im
   },
 );
 
+it.each(['\n', ' \r\n\r\n', '\ufeff', '\ufeff\n', '\0'])('attaches a PDF with %j in front, as it is', async (front) => {
+  const { code } = await app.add({ name: 'Lamp' });
+  const pdf = `${front}%PDF-1.7 sample`;
+  const response = await app.upload(code, 'application/pdf', pdf, 'receipt');
+  expect(response.status).toBe(201);
+  const { id } = (await response.json()) as { id: string };
+  expect(Buffer.from(await (await app.request(`/files/${id}`)).arrayBuffer())).toEqual(Buffer.from(pdf));
+});
+
 it('keeps a progressive JPEG receipt without the camera details or the motion clip', async () => {
   const { code } = await app.add({ name: 'Lamp' });
   const response = await app.upload(code, 'image/jpeg', withMetadata(PROGRESSIVE_JPEG), 'receipt');

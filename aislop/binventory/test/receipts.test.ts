@@ -128,6 +128,13 @@ describe('reading a receipt', () => {
     expect(claude.requests).toHaveLength(0);
   });
 
+  it('reads a PDF with an empty line in front', async () => {
+    const pdf = new Uint8Array(Buffer.from('\n%PDF-1.7 an invented receipt'));
+    expect((await send(open(), formOf(pdf))).status).toBe(200);
+    const [file] = claude.requests[0]!.body.messages[0]!.content;
+    expect(file).toMatchObject({ type: 'document', source: { media_type: 'application/pdf', data: Buffer.from(pdf).toString('base64') } });
+  });
+
   it('asks for JSON within the limits of the API', () => {
     const schema = JSON.stringify(RECEIPT_SCHEMA);
     expect(RECEIPT_SCHEMA.required).toEqual(Object.keys(EMPTY_RECEIPT));
