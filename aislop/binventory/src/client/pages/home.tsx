@@ -1,5 +1,6 @@
 import { countQueue } from '../../shared/count.js';
 import { SEARCH_LIMIT } from '../../shared/match.js';
+import { fullName } from '../../shared/names.js';
 import type { List, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useSearch } from '../finder.js';
@@ -96,7 +97,7 @@ function Overview() {
           <a class="next-count" href={`/count/${next.code}`}>
             <Icon name="count" />
             <span>
-              <b>Count {next.name} next</b>
+              <b>Count {fullName(next)} next</b>
               <small>{counted(next)}</small>
             </span>
             <Icon name="chevron" />
@@ -109,7 +110,7 @@ function Overview() {
                 <li key={place.code}>
                   <a href={`/count/${place.code}`}>
                     <span>
-                      <b>{place.name}</b>
+                      <b>{fullName(place)}</b>
                       <small>{counted(place)}</small>
                     </span>
                     <Icon name="chevron" />

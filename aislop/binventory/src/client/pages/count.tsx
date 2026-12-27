@@ -1,13 +1,14 @@
 import { useState } from 'preact/hooks';
 import { countQueue, difference, isExpectedIn, nextSighting, reviewedCount } from '../../shared/count.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
+import { fullName } from '../../shared/names.js';
 import type { CountResult, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
 import { ago, describeType } from '../format.js';
 import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks.js';
-import { Icon } from '../icons.js';
+import { Icon, iconOf } from '../icons.js';
 import { navigate } from '../router.js';
 import { Badges, Notice, Numbers, Path, Problem, Section, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 
@@ -24,11 +25,11 @@ export function CountQueuePage() {
       {next && (
         <div class="suggestion">
           <p class="eyebrow">Waited longest</p>
-          <h2>{next.name}</h2>
+          <h2>{fullName(next)}</h2>
           <Whereabouts thing={next} />
           <p>{waited(next)}</p>
           <a class="button primary wide" href={`/count/${next.code}`}>
-            Count {next.name}
+            Count {fullName(next)}
           </a>
         </div>
       )}
@@ -43,7 +44,7 @@ export function CountQueuePage() {
             {rest.map((place) => (
               <li key={place.code}>
                 <a class="row" href={`/count/${place.code}`}>
-                  <Icon name={place.type} label={describeType(place)} />
+                  <Icon name={iconOf(place)} label={describeType(place)} />
                   <span class="row-main">
                     <span class="row-title">{place.name}</span>
                     <Whereabouts thing={place} />
@@ -89,7 +90,7 @@ export function CountPage({ code }: { code: string }) {
   const { busy, error, run } = useAction();
   const save = useRepeatedSave('quick add');
   const place = data?.thing;
-  useTitle(place ? `Count ${place.name}` : 'Count');
+  useTitle(place ? `Count ${fullName(place)}` : 'Count');
   if (!data || !place) return <main>{loadError && <Problem text={loadError} />}</main>;
   if (result) return <Finished place={place} result={result} listed={data.contents} />;
   if (holderProblem(place)) {
@@ -97,7 +98,7 @@ export function CountPage({ code }: { code: string }) {
       <main>
         <p class="eyebrow">Counting</p>
         <h1>{place.name}</h1>
-        <HolderNotice holder={place} onAllowed={reload} />
+        <HolderNotice holder={place} onAllowed={reload} onLevel={(level) => navigate(`/count/${level.code}`)} />
       </main>
     );
   }
@@ -151,7 +152,7 @@ export function CountPage({ code }: { code: string }) {
     };
     return (
       <main>
-        <p class="eyebrow">Counting {place.name}</p>
+        <p class="eyebrow">Counting {fullName(place)}</p>
         <h1>Check the difference</h1>
         <p>
           <b>{confirmed.length}</b> confirmed here.
@@ -205,7 +206,7 @@ export function CountPage({ code }: { code: string }) {
   return (
     <main>
       <p class="eyebrow">Counting</p>
-      <h1>{place.name}</h1>
+      <h1>{fullName(place)}</h1>
       <p class="title-line">
         <Tag code={code} />
         <small>{waited(place)}</small>
@@ -220,7 +221,7 @@ export function CountPage({ code }: { code: string }) {
                 <input type="checkbox" checked={seen.has(thing.code)} onChange={() => toggle(thing)} />
                 <span class="row-main">
                   <span class="row-title">
-                    <Icon name={thing.type} label={describeType(thing)} />
+                    <Icon name={iconOf(thing)} label={describeType(thing)} />
                     {thing.name}
                   </span>
                   {thing.parent !== code && <Whereabouts thing={thing} />}
@@ -267,7 +268,7 @@ function Finished({ place, result, listed }: { place: Thing; result: CountResult
   const next = data && countQueue(data.places).find((other) => other.code !== place.code);
   return (
     <main>
-      <h1>{place.name} is counted</h1>
+      <h1>{fullName(place)} is counted</h1>
       <Notice tone="good">
         {result.confirmed} confirmed, {result.found.length} moved here, {result.missed.length} not seen.
       </Notice>
@@ -284,11 +285,11 @@ function Finished({ place, result, listed }: { place: Thing; result: CountResult
       )}
       <div class="buttons">
         <a class="button" href={`/${place.code}`}>
-          Open {place.name}
+          Open {fullName(place)}
         </a>
         {next && (
           <a class="button primary" href={`/count/${next.code}`}>
-            Count {next.name} next
+            Count {fullName(next)} next
           </a>
         )}
       </div>

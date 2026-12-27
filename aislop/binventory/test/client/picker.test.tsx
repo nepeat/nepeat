@@ -10,6 +10,8 @@ const thing = (code: string, name: string, more: Partial<Thing> = {}): Thing => 
   name,
   type: code.startsWith('BIN') ? 'bin' : 'asset',
   elevation: '',
+  tier: null,
+  look: null,
   portable: true,
   sighting: 'seen',
   description: '',

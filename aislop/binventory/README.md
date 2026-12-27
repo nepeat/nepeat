@@ -1,10 +1,12 @@
 # binventory
 
 A home inventory for one household. Everything has a place, and a place can be
-inside another place: house, basement, rack, shelf U20, plastic tote.
+inside another place: house, basement, metal rack, level 2, plastic tote.
 
 - **Locations and bins** are either stationary (a room, a rack, a shelf) or
   portable (a tote, a car). Moving one moves everything inside it.
+- **Shelves** have any number of levels, and level 1 is the lowest. Each level is a place with
+  its own code and label. See [Shelves and their levels](#shelves-and-their-levels).
 - **Assets** have a serial number, asset tag, purchase details, photos and
   receipts. Nothing goes into one until **Other things can go inside** is turned on
   for it, such as for a server with cards. It stays on while something is inside.
@@ -25,10 +27,31 @@ Something missing becomes unverified, and lost after a second miss.
 Serial numbers and asset tags are shown in full while counting, so that things with the
 same name can be told apart.
 
+## Shelves and their levels
+
+**Add** and **New item** offer a shelf wherever a location or a stationary bin can be added. One save adds the
+shelf with all of its levels, or several shelves that are the same, with a number each: `Metal rack` three times
+gives `Metal rack 1` to `Metal rack 3`. The numbers go on after the names that are taken. If anything fails,
+nothing is added.
+
+- **Things stand on a level**, never on the shelf itself. Scanning or choosing the shelf offers its
+  levels, with the highest on top. Counting goes level by level.
+- **Moving the shelf** takes everything along. A level cannot be moved or deleted alone.
+- **More levels** go on top at any time. Fewer are possible once the highest ones are empty. A level that comes back
+  gets its old code, so a label that is still on it is right.
+- **Deleting** a shelf deletes its levels. All of them have to be empty.
+- **A steel rack or a wire shelf** is only how it is drawn. One that is portable stands on wheels.
+- Alone in the history or on its label, a level names its shelf too: `Metal rack 1, Level 2`.
+
+In the database, a shelf is a bin with 0 in the column `tier`, and each level is a bin inside it with its number. The
+code says tier, because `level` there is how much is left of a consumable. The server keeps the rules, in
+`src/shared/move.ts` and `src/server/things.ts`. A rack position such as U20 is something else: a text on a bin or
+an asset in an IT rack, which sorts it.
+
 ## Moving a place by dragging it
 
 In the tree, on the Places page and next to the page, a location or bin can be dragged
-onto another place or onto **Top level**. With a finger, hold it still for a moment
+onto another place or onto **On its own**. With a finger, hold it still for a moment
 first. Everything in it moves along.
 
 - Places that it cannot go into are faded, and the reason follows the pointer.

@@ -2,15 +2,14 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { completeCode } from '../shared/codes.js';
 import { namedInFull, SEARCH_LIMIT, settle } from '../shared/match.js';
 import { holderProblem, type Problem as Refusal } from '../shared/move.js';
-import { OFFERS, type Offer } from '../shared/tree.js';
-import type { Thing } from '../shared/types.js';
+import { isTier, type Thing } from '../shared/types.js';
 import { isUnitNumberOf, plainNumber, unitKey } from '../shared/units.js';
 import { api } from './api.js';
 import { useAction, useLive } from './hooks.js';
 import { Icon } from './icons.js';
 import { ScanPanel } from './scanner.js';
 import { cleanCode } from './scanning/codes.js';
-import { CodeEntry, Notice, PickerEntry, Problem, ThingRow } from './ui.js';
+import { CodeEntry, Notice, PickerEntry, Problem, Section, ThingList, ThingRow } from './ui.js';
 
 const SHOWN = 8;
 
@@ -77,19 +76,35 @@ export interface Addition {
   run: () => unknown;
 }
 
+const levelsOf = async (shelf: Thing) => (await api.detail(shelf.code)).contents.filter(isTier);
+
+/** Nothing stands on a shelf itself, so this offers its levels, with the highest on top. */
+function LevelChoice({ shelf, onLevel }: { shelf: Thing; onLevel: (level: Thing) => unknown }) {
+  const { data, error } = useLive(() => levelsOf(shelf), [shelf.code]);
+  return (
+    <Section title="Which level?">
+      <Problem text={error} />
+      <ThingList things={data ?? []} showPath={false} onChoose={(level) => void onLevel(level)} />
+    </Section>
+  );
+}
+
 const allowThingsIn = (asset: Thing) => api.update(asset.code, { holdsThings: true });
 
 interface HolderProps {
   holder: Thing;
   /** For a page that does not load again by itself. */
   onAllowed?: (holder: Thing) => unknown;
+  /** What happens with the level that is chosen when the holder is a shelf. */
+  onLevel: (level: Thing) => unknown;
 }
 
 /** Says why nothing can go in here, and allows it on the spot where that is only a setting. */
-export function HolderNotice({ holder, onAllowed }: HolderProps) {
+export function HolderNotice({ holder, onAllowed, onLevel }: HolderProps) {
   const { busy, error, run } = useAction();
   const problem = holderProblem(holder);
   if (!problem) return null;
+  if (problem.tiers) return <LevelChoice shelf={holder} onLevel={onLevel} />;
   const allow = () =>
     run(async () => {
       const allowed = await allowThingsIn(holder);
@@ -133,7 +148,7 @@ export function ThingPicker({
   additions,
 }: PickerProps) {
   const [text, setText] = useState('');
-  const [answer, setAnswer] = useState<{ text: string; things: Thing[]; scanned: boolean }>();
+  const [answer, setAnswer] = useState<{ text: string; things: Thing[]; scanned: boolean; shelf?: Thing }>();
   const [showAll, setShowAll] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -152,13 +167,18 @@ export function ThingPicker({
   const found = isAsked && answer.scanned ? answer.things : (results ?? (isAsked ? answer.things : undefined));
   const problemOf = (thing: Thing) => check?.(thing) ?? null;
   const matches = [...(found ?? [])];
-  if (wanted && found && known) {
+  const shelf = isAsked ? answer.shelf : undefined;
+  if (wanted && found && known && !shelf) {
     const codes = new Set(found.map((thing) => thing.code));
     matches.push(...known.filter((place) => !codes.has(place.code) && isWithin(place, wanted)));
   }
-  const available = matches.filter((thing) => !problemOf(thing)).length;
-  const shown = showAll ? matches : matches.slice(0, SHOWN);
-  const browsed = wanted ? [] : (known ?? []).filter((place) => place.type !== 'asset' && !problemOf(place));
+  const canChoose = (thing: Thing) => {
+    const problem = problemOf(thing);
+    return !problem || problem.tiers !== undefined;
+  };
+  const available = matches.filter(canChoose).length;
+  const shown = showAll || shelf ? matches : matches.slice(0, SHOWN);
+  const browsed = wanted ? [] : (known ?? []).filter((place) => place.type !== 'asset' && !isTier(place) && canChoose(place));
   const added = wanted && found ? (additions?.(wanted, matches.length > 0) ?? []) : [];
 
   const change = (next: string) => {
@@ -180,6 +200,12 @@ export function ThingPicker({
       clear();
       await work();
     });
+  const showLevels = (shelf: Thing) =>
+    run(async () => {
+      const things = await levelsOf(shelf);
+      change(shelf.code);
+      setAnswer({ text: shelf.code, things, scanned: true, shelf });
+    });
   const allow = (asset: Thing) =>
     run(async () => {
       const allowed = await allowThingsIn(asset);
@@ -192,6 +218,7 @@ export function ThingPicker({
       if (!field.current || isPaused.current) return;
       const thing = settle(code, things, { scanned, prefer, host: location.host });
       const current = cleanCode(field.current.value);
+      const levels = thing && problemOf(thing)?.tiers ? await levelsOf(thing) : undefined;
       const isDone = current === code || current === answer?.text;
       if (thing && !problemOf(thing)) {
         if (isDone) clear();
@@ -203,7 +230,7 @@ export function ThingPicker({
       }
       if (scanned) change(code);
       else if (current !== code) return;
-      setAnswer({ text: code, things, scanned });
+      setAnswer(levels ? { text: code, things: levels, scanned: true, shelf: thing! } : { text: code, things, scanned });
       refocus();
     });
   const scan = (code: string) => lookUp(completeCode(code, location.host) ?? code, true);
@@ -235,8 +262,10 @@ export function ThingPicker({
       <Problem text={error ?? searchError ?? placesError} />
       <div class="matches">
         <p role="status" class={isAsked ? 'asked' : undefined}>
+          {shelf && `Choose a level of ${shelf.name}.`}
           {wanted &&
             found &&
+            !shelf &&
             describeMatches({
               text: wanted,
               matches,
@@ -248,16 +277,19 @@ export function ThingPicker({
         </p>
         {shown.length + browsed.length + added.length > 0 && (
           <ul class="rows" aria-label={wanted ? 'Matches' : 'Places'}>
-            {[...shown, ...browsed].map((thing) => (
-              <ThingRow
-                key={thing.code}
-                thing={thing}
-                note={wanted ? describeIdentifier(thing, wanted) : undefined}
-                problem={problemOf(thing)}
-                onChoose={() => choose(() => onPick(thing, 'list'))}
-                onAllow={allow}
-              />
-            ))}
+            {[...shown, ...browsed].map((thing) => {
+              const problem = problemOf(thing);
+              return (
+                <ThingRow
+                  key={thing.code}
+                  thing={thing}
+                  note={problem?.tiers ? 'Choose a level next' : wanted ? describeIdentifier(thing, wanted) : undefined}
+                  problem={problem?.tiers ? null : problem}
+                  onChoose={() => (problem?.tiers ? showLevels(thing) : choose(() => onPick(thing, 'list')))}
+                  onAllow={allow}
+                />
+              );
+            })}
             {matches.length > shown.length && (
               <li>
                 <button type="button" class="row" onClick={() => setShowAll(true)}>
@@ -279,9 +311,3 @@ export function ThingPicker({
     </div>
   );
 }
-
-/** What the form for adding calls this kind of thing. */
-export const offerOf = (thing: Pick<Thing, 'type' | 'portable'>) =>
-  (Object.keys(OFFERS) as Offer[]).find(
-    (offer) => OFFERS[offer].type === thing.type && OFFERS[offer].portable === thing.portable,
-  );

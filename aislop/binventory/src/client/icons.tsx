@@ -1,3 +1,5 @@
+import { isShelf, isTier, type Thing } from '../shared/types.js';
+
 const PATHS = {
   find: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5 21 21',
   home: 'M4 11l8-7 8 7M6 9.500V20h12V9.500M10 20v-6h4v6',
@@ -12,6 +14,8 @@ const PATHS = {
   count: 'M9 6h12M9 12h12M9 18h12M3 6l1.5 1.5L7 4.5M3 12l1.5 1.5L7 10.5M3 18l1.5 1.5L7 16.5',
   location: 'M12 21s7-6.3 7-11.5A7 7 0 0 0 5 9.500C5 14.700 12 21 12 21zM12 7.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
   bin: 'M3 5h18v4H3zM4.500 9l1.200 11h12.600L19.500 9M9.500 13h5',
+  shelf: 'M4.500 3v18M19.500 3v18M4.500 6h15M4.500 12h15M4.500 18h15',
+  level: 'M3 13v8M21 13v8M3 17h18M6 17V8h6.500v9M15 17v-5h3.500v5',
   asset: 'M4 5h16v11H4zM9 20h6M12 16v4',
   consumable: 'M12 3c4.400 0 8 1.300 8 3s-3.600 3-8 3-8-1.300-8-3 3.600-3 8-3zM4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6',
   portable: 'M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 8h18v11H3z',
@@ -28,6 +32,8 @@ const PATHS = {
 } as const;
 
 export type IconName = keyof typeof PATHS;
+
+export const iconOf = (thing: Pick<Thing, 'type' | 'tier'>): IconName => (isShelf(thing) ? 'shelf' : isTier(thing) ? 'level' : thing.type);
 
 export const Icon = ({ name, label }: { name: IconName; label?: string }) => (
   <svg class="icon" viewBox="0 0 24 24" role={label ? 'img' : undefined} aria-hidden={label ? undefined : 'true'}>

@@ -3,6 +3,8 @@ import type { ThingOrder } from './orders.js';
 export const PLACE_TYPES = ['location', 'bin'] as const;
 export const ITEM_TYPES = ['asset', 'consumable'] as const;
 export const THING_TYPES = [...PLACE_TYPES, ...ITEM_TYPES] as const;
+/** How a shelf is drawn. */
+export const LOOKS = ['steel', 'wire'] as const;
 export const LEVELS = ['plenty', 'low', 'out'] as const;
 export const GONE_STATES = ['sold', 'given_away', 'thrown_out'] as const;
 export const STATES = ['stored', 'in_use', 'for_sale', ...GONE_STATES] as const;
@@ -22,6 +24,7 @@ export const EVENT_TYPES = [
 ] as const;
 
 export type ThingType = (typeof THING_TYPES)[number];
+export type Look = (typeof LOOKS)[number];
 export type Level = (typeof LEVELS)[number];
 export type State = (typeof STATES)[number];
 export type FileKind = (typeof FILE_KINDS)[number];
@@ -30,6 +33,9 @@ export type EventType = (typeof EVENT_TYPES)[number];
 export type Sighting = 'seen' | 'unverified' | 'lost';
 
 export const isPlaceType = (type: ThingType) => type === 'location' || type === 'bin';
+/** A shelf is a bin that holds nothing but its tiers, and each tier is a bin of its own. */
+export const isShelf = ({ tier }: Pick<PathNode, 'tier'>) => tier === 0;
+export const isTier = ({ tier }: Pick<PathNode, 'tier'>) => (tier ?? 0) > 0;
 export const isGone = (state: State) => (GONE_STATES as readonly State[]).includes(state);
 
 export function sightingOf(misses: number): Sighting {
@@ -44,6 +50,8 @@ export interface PathNode {
   elevation: string;
   portable: boolean;
   sighting: Sighting;
+  /** 0 for a shelf, 1 and up for its tiers, counted from the lowest, and null for everything else. */
+  tier: number | null;
 }
 
 /** What an asset is one of. Many assets can share it. */
@@ -67,10 +75,13 @@ export interface Thing extends PathNode {
   state: State;
   lastSeenAt: number;
   lastCountedAt: number | null;
+  /** For a shelf, everything that stands on its tiers. */
   contentCount: number;
   countableCount: number;
   /** Always true for a location or bin and never for a consumable. For an asset, someone has to turn it on. */
   holdsThings: boolean;
+  /** Only a shelf has one. */
+  look: Look | null;
   product: Product | null;
   serialNumber: string;
   /** Other numbers that belong to this unit only, such as a MAC address. */
@@ -117,6 +128,8 @@ export interface EventDetail {
   confirmed?: number;
   found?: number;
   missed?: number;
+  /** A tier that a shelf got or lost later. */
+  tier?: number;
   /** What was known about a location or bin before it was moved, for putting it back. */
   before?: { sighting: Sighting; lastSeenAt: number };
 }

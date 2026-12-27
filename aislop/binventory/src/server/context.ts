@@ -29,7 +29,7 @@ export function actorFor(c: Context<AppEnv>, db: Database): Actor {
 
 export const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-export function changeOnce<T extends string | number | void>(
+export function changeOnce<T extends string | number | string[] | void>(
   actor: Actor,
   operation: readonly unknown[],
   work: (actor: Actor<Queries>) => Promise<T>,

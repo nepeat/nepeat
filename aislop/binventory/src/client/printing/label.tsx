@@ -4,7 +4,7 @@ import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useSaved } from '../hooks.js';
 import { Choice } from '../ui.js';
-import { drawLabel, loadFonts, readPicture, type LabelContent } from './picture.js';
+import { drawLabel, labelOf, loadFonts, readPicture, type LabelContent } from './picture.js';
 
 const LENGTH_NAMES = { 100: '100 mm', 75: '75 mm, for small bins', 42: '42 mm, code only' } as const;
 const SENT = 'sent-labels';
@@ -73,7 +73,7 @@ interface SendOptions {
 export async function sendLabel(thing: Thing, { publicUrl, length, request }: SendOptions): Promise<number> {
   const canvas = document.createElement('canvas');
   await loadFonts(length);
-  drawLabel(canvas, thing, publicUrl, length);
+  drawLabel(canvas, labelOf(thing), publicUrl, length);
   const { id } = await api.sendLabel({ request, thing: thing.code, length, picture: readPicture(canvas) });
   saveSent([...readSent(), id]);
   return id;

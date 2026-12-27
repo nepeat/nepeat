@@ -1,8 +1,12 @@
+import { fullName, nameOfPlace } from './names.js';
 import type { Thing } from './types.js';
-import { isGone, isPlaceType } from './types.js';
+import { isGone, isPlaceType, isShelf, isTier } from './types.js';
 
-/** `allow` is the code of an asset that nothing goes into until someone turns that on. */
-export type Problem = { text: string; open?: string; allow?: string };
+/**
+ * `allow` is the code of an asset that nothing goes into until someone turns that on, and `tiers` the code of a
+ * shelf that has a tier for it.
+ */
+export type Problem = { text: string; open?: string; allow?: string; tiers?: string };
 
 const isAtRest = (thing: Thing) =>
   (thing.state === 'stored' || thing.state === 'for_sale') && thing.sighting === 'seen';
@@ -10,7 +14,7 @@ const isAtRest = (thing: Thing) =>
 /** Only a stationary location needs confirmation. */
 export const moveQuestion = (source: Thing, destination: Thing | null): string | null =>
   source.type === 'location' && !source.portable
-    ? `${source.name} is stationary. Move it to ${destination?.name ?? 'the top level'}?`
+    ? `${source.name} is stationary. Move it ${destination ? `to ${fullName(destination)}` : `out of ${nameOfPlace(source.path) ?? 'where it is'}`}?`
     : null;
 
 export const confirmedMove = (source: Thing, destination: Thing | null) => ({
@@ -19,13 +23,23 @@ export const confirmedMove = (source: Thing, destination: Thing | null) => ({
   moveStationary: !source.portable,
 });
 
+/** A tier stays in its shelf, however it is asked to move. */
+export function tierProblem(source: Thing): Problem | null {
+  if (!isTier(source)) return null;
+  const shelf = source.path.at(-1)?.name ?? 'its shelf';
+  return { text: `${source.name} is a part of ${shelf}. Move the shelf instead.`, ...(source.parent && { open: source.parent }) };
+}
+
 /** Where nothing asks that question, as while stowing or counting. */
 export function sourceProblem(source: Thing): Problem | null {
+  const problem = tierProblem(source);
+  if (problem) return problem;
   if (source.portable) return null;
   return { text: `${source.name} is stationary. Open its page to move it on purpose.`, open: source.code };
 }
 
 export function holderProblem(holder: Thing): Problem | null {
+  if (isShelf(holder)) return { text: `Choose a level of ${holder.name}.`, tiers: holder.code };
   if (isPlaceType(holder.type)) return null;
   if (holder.type === 'consumable') return { text: `${holder.name} is a consumable and cannot hold anything.` };
   if (isGone(holder.state)) return { text: `${holder.name} is gone, so nothing can go in it.` };
@@ -34,25 +48,27 @@ export function holderProblem(holder: Thing): Problem | null {
 
 export function placementProblem(source: Pick<Thing, 'type' | 'name'>, destination: Thing): Problem | null {
   if (source.type === 'location' && destination.type !== 'location') {
-    const kind = destination.type === 'asset' ? 'an asset' : `a ${destination.type}`;
+    const kind = destination.type === 'asset' ? 'an asset' : isShelf(destination) || isTier(destination) ? 'a shelf' : `a ${destination.type}`;
     return { text: `${source.name} is a location and cannot go into ${kind}.` };
   }
   return holderProblem(destination);
 }
 
 export function destinationProblem(source: Thing, destination: Thing | null): Problem | null {
+  const stays = tierProblem(source);
+  if (stays) return stays;
   if (destination === null) {
-    if (!isPlaceType(source.type)) return { text: 'Only locations and bins can sit at the top level.' };
-    return source.parent === null ? { text: `${source.name} is already at the top level.` } : null;
+    if (!isPlaceType(source.type)) return { text: 'Only locations and bins can stand on their own.' };
+    return source.parent === null ? { text: `${source.name} already stands on its own.` } : null;
   }
   if (destination.code === source.code) return { text: `${source.name} cannot be moved into itself.` };
   if (destination.path.some((place) => place.code === source.code)) {
-    return { text: `${destination.name} is inside ${source.name}, so ${source.name} cannot go in it.` };
+    return { text: `${fullName(destination)} is inside ${source.name}, so ${source.name} cannot go in it.` };
   }
   const problem = placementProblem(source, destination);
   if (problem) return problem;
   if (source.parent === destination.code && isAtRest(source)) {
-    return { text: `${source.name} is already in ${destination.name}.` };
+    return { text: `${source.name} is already in ${fullName(destination)}.` };
   }
   return null;
 }
@@ -75,7 +91,9 @@ export function reportProblem(flow: MoveFlow, problem: Problem): MoveFlow {
 export function chooseThing(flow: MoveFlow, thing: Thing | null): MoveFlow {
   if (flow.step === 'ready') return flow;
   if (flow.step === 'source') {
-    return thing === null ? flow : { step: 'destination', source: thing, problem: null };
+    if (thing === null) return flow;
+    const problem = tierProblem(thing);
+    return problem ? { ...flow, problem } : { step: 'destination', source: thing, problem: null };
   }
   const problem = destinationProblem(flow.source, thing);
   return problem ? { ...flow, problem } : { step: 'ready', source: flow.source, destination: thing };

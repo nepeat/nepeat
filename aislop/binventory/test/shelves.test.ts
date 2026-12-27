@@ -1,11 +1,16 @@
 import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openPostgres } from '../src/server/postgres.js';
 import { openSqlite } from '../src/server/sqlite.js';
 import type { Queries } from '../src/server/storage.js';
-import { createStorage, SERVER } from './helpers.js';
+import type { ShelvesInput } from '../src/shared/inputs.js';
+import { chooseThing, destinationProblem, startMove } from '../src/shared/move.js';
+import { fullName, MAX_NAME, numberedNames } from '../src/shared/names.js';
+import { offeredTypes, movePlaces } from '../src/shared/tree.js';
+import { isShelf, isTier, type HistoryEvent, type Overview, type Thing } from '../src/shared/types.js';
+import { createStorage, names, SERVER, startApp, type TestApp } from './helpers.js';
 
 const MIGRATIONS = `migrations/${SERVER ? 'postgres' : 'sqlite'}`;
 
@@ -51,4 +56,264 @@ it('adds the tiers next to a version that does not know them', async () => {
   await Promise.all([before.close(), after.close()]);
   await storage.remove();
   rmSync(earlier, { recursive: true });
+});
+
+describe('several shelves at once are numbered', () => {
+  it.each([
+    ['Metal rack', 3, [], ['Metal rack 1', 'Metal rack 2', 'Metal rack 3']],
+    ['Metal rack', 1, ['Metal rack'], ['Metal rack']],
+    ['Metal rack', 2, ['metal rack 1', 'Metal rack 3'], ['Metal rack 2', 'Metal rack 4']],
+    ['Metal rack 4', 3, [], ['Metal rack 4', 'Metal rack 5', 'Metal rack 6']],
+    ['Rack B2', 2, [], ['Rack B2 1', 'Rack B2 2']],
+    ['', 2, [], ['', '']],
+  ])('%s, %i', (name, count, taken, expected) => {
+    expect(numberedNames(name, count, taken)).toEqual(expected);
+  });
+
+  it('also when the name is as long as it can be', () => {
+    const long = numberedNames('x'.repeat(MAX_NAME), 2, []);
+    expect(new Set(long).size).toBe(2);
+    for (const name of long) expect(name.length).toBeLessThanOrEqual(MAX_NAME);
+  });
+});
+
+describe('a shelf', () => {
+  let app: TestApp;
+  let basement: Thing;
+  let shelf: Thing;
+  /** From the top down, as they stand there. */
+  let tiers: Thing[];
+  let tote: Thing;
+
+  const addShelves = async (input: ShelvesInput): Promise<Thing[]> => {
+    const response = await app.send('POST', '/api/shelves', input);
+    expect(response.status).toBe(201);
+    return (await response.json()) as Thing[];
+  };
+  const refusal = async (response: Response) => {
+    expect(response.status).toBe(409);
+    return ((await response.json()) as { error: string }).error;
+  };
+  const change = (patch: object, thing = shelf) => app.send('PATCH', `/api/things/${thing.code}`, patch);
+  const count = async () => (await app.db.first<{ all: number }>('SELECT COUNT(*) AS "all" FROM things'))!.all;
+  const level = (number: number) => tiers.find(({ tier }) => tier === number)!;
+
+  beforeEach(async () => {
+    app = await startApp();
+    basement = await app.add({ type: 'location', name: 'Basement' });
+    [shelf, ...tiers] = (await addShelves({ name: 'Metal rack 1', parent: basement.code, tiers: 4 })) as [Thing, ...Thing[]];
+    tote = await app.add({ type: 'bin', name: 'Cable tote', parent: basement.code });
+  });
+  afterEach(() => app.close());
+
+  it('gets a code of its own and one for each level, with the highest on top', async () => {
+    expect(shelf).toMatchObject({ code: 'BIN-002', type: 'bin', tier: 0, look: 'steel', portable: false, contentCount: 0 });
+    expect(tiers.map(({ code, name, tier, look, portable }) => [code, name, tier, look, portable])).toEqual([
+      ['BIN-006', 'Level 4', 4, null, false],
+      ['BIN-005', 'Level 3', 3, null, false],
+      ['BIN-004', 'Level 2', 2, null, false],
+      ['BIN-003', 'Level 1', 1, null, false],
+    ]);
+    expect(names(level(2).path)).toEqual(['Basement', 'Metal rack 1']);
+    expect(fullName(level(2))).toBe('Metal rack 1, Level 2');
+    expect(names((await app.detail(shelf.code)).contents)).toEqual(['Level 4', 'Level 3', 'Level 2', 'Level 1']);
+    expect(names(await app.scan(level(2).code))).toEqual(['Level 2']);
+  });
+
+  it('is added three at a time, and a second batch goes on counting', async () => {
+    const wire = await addShelves({ name: 'Wire shelf', parent: basement.code, tiers: 5, count: 3, look: 'wire', portable: true });
+    expect(wire).toHaveLength(18);
+    expect(wire.filter(isShelf).map(({ name, look, portable }) => [name, look, portable])).toEqual(
+      [1, 2, 3].map((number) => [`Wire shelf ${number}`, 'wire', true]),
+    );
+    expect(new Set(wire.map(({ code }) => code)).size).toBe(18);
+    expect(names((await addShelves({ name: 'Wire shelf', tiers: 1, count: 2 })).filter(isShelf))).toEqual(['Wire shelf 4', 'Wire shelf 5']);
+    expect(names(await addShelves({ tiers: 1 }))).toEqual(['Shelf BIN-030', 'Level 1']);
+  });
+
+  it('is saved whole or not at all', async () => {
+    const before = await count();
+    await app.db.run(`INSERT INTO things (code, type, name, portable, last_seen_at, created_at) VALUES ('BIN-010', 'bin', 'In the way', 1, 1, 1)`);
+    expect((await app.send('POST', '/api/shelves', { name: 'Rack', tiers: 4, count: 2 })).status).toBe(500);
+    expect(await count()).toBe(before + 1);
+    for (const input of [{ tiers: 0 }, { tiers: 31 }, { tiers: 2.5 }, { tiers: 2, count: 21 }, { tiers: 2, look: 'wood' }, {}]) {
+      expect((await app.send('POST', '/api/shelves', { name: 'Rack', ...input })).status).toBe(400);
+    }
+    expect(await count()).toBe(before + 1);
+  });
+
+  it('is added once when the answer is lost', async () => {
+    const headers = { 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID() };
+    const add = async () => {
+      const response = await app.request('/api/shelves', { method: 'POST', headers, body: JSON.stringify({ name: 'Rack', tiers: 2, count: 2 }) });
+      return ((await response.json()) as Thing[]).map(({ code }) => code);
+    };
+    const first = await add();
+    const before = await count();
+    expect(await add()).toEqual(first);
+    expect(await count()).toBe(before);
+  });
+
+  it('takes nothing on itself, in any way there is', async () => {
+    const drill = await app.add({ name: 'Drill', parent: basement.code });
+    for (const { code } of [tote, drill]) {
+      expect(await refusal(await app.move(code, shelf.code))).toBe('Choose a level of Metal rack 1.');
+    }
+    expect(await refusal(await app.send('POST', '/api/things', { type: 'bin', name: 'Box', parent: shelf.code }))).toBe('Choose a level of Metal rack 1.');
+    expect(await refusal(await app.send('POST', '/api/shelves', { name: 'Small rack', parent: shelf.code, tiers: 2 }))).toBe('Choose a level of Metal rack 1.');
+    const counted = await app.send('POST', `/api/things/${shelf.code}/count`, { startedAt: Date.now(), seen: [drill.code] });
+    expect(await refusal(counted)).toBe('Choose a level of Metal rack 1.');
+    expect((await app.thing(shelf.code)).contentCount).toBe(0);
+  });
+
+  it('takes things on its levels, and counts all of them as its own', async () => {
+    expect((await app.move(tote.code, level(2).code)).status).toBe(200);
+    await app.add({ name: 'Drill', parent: level(4).code });
+    await app.add({ name: 'HDMI cable', parent: tote.code });
+    expect(names((await app.thing(tote.code)).path)).toEqual(['Basement', 'Metal rack 1', 'Level 2']);
+    expect((await app.thing(shelf.code)).contentCount).toBe(2);
+    expect((await app.thing(level(2).code)).contentCount).toBe(1);
+    expect((await app.thing(basement.code)).contentCount).toBe(1);
+  });
+
+  it('refuses a location on itself and on its levels', async () => {
+    const room = await app.add({ type: 'location', name: 'Room' });
+    for (const to of [shelf, level(1)]) {
+      expect(await refusal(await app.move(room.code, to.code, { moveStationary: true }))).toBe('Room is a location and cannot go into a shelf.');
+      expect((await app.send('POST', '/api/things', { type: 'location', name: 'Room', parent: to.code })).status).toBe(409);
+    }
+  });
+
+  it('takes its levels and everything on them along when it moves, and back', async () => {
+    const garage = await app.add({ type: 'location', name: 'Garage' });
+    await app.move(tote.code, level(2).code);
+    expect(await refusal(await app.move(shelf.code, garage.code))).toContain('Metal rack 1 is stationary.');
+    const moved = (await (await app.move(shelf.code, garage.code, { moveStationary: true })).json()) as Thing;
+    expect(names((await app.thing(tote.code)).path)).toEqual(['Garage', 'Metal rack 1', 'Level 2']);
+    await app.act(shelf.code, 'move/undo', { movedAt: moved.lastSeenAt });
+    expect(names((await app.thing(tote.code)).path)).toEqual(['Basement', 'Metal rack 1', 'Level 2']);
+  });
+
+  it('keeps its levels, whoever asks for them', async () => {
+    const other = await addShelves({ name: 'Other', tiers: 1 });
+    const problem = 'Level 2 is a part of Metal rack 1. Move the shelf instead.';
+    for (const to of [null, basement.code, tote.code, other[1]!.code]) {
+      expect(await refusal(await app.move(level(2).code, to, { moveStationary: true }))).toBe(problem);
+    }
+    const counted = await app.send('POST', `/api/things/${tote.code}/count`, { startedAt: Date.now(), seen: [level(2).code] });
+    expect(await refusal(counted)).toBe(problem);
+    expect(await refusal(await app.request(`/api/things/${level(2).code}`, { method: 'DELETE' }))).toBe(
+      'Level 2 is a part of Metal rack 1. Change how many levels the shelf has instead.',
+    );
+    expect((await change({ portable: true }, level(2))).status).toBe(200);
+    expect(await app.thing(level(2).code)).toMatchObject({ parent: shelf.code, portable: false, tier: 2 });
+    expect(chooseThing(startMove, level(2))).toMatchObject({ step: 'source', problem: { text: problem, open: shelf.code } });
+  });
+
+  it('stays a shelf, and nothing else becomes one', async () => {
+    for (const type of ['location', 'asset']) {
+      expect((await change({ type })).status).toBe(409);
+      expect((await change({ type }, level(1))).status).toBe(409);
+    }
+    expect(await refusal(await change({ tiers: 3 }, tote))).toBe('Cable tote is not a shelf');
+    expect(await refusal(await change({ look: 'wire' }, level(1)))).toBe('Level 1 is not a shelf');
+    expect((await app.thing(shelf.code)).tier).toBe(0);
+  });
+
+  it('gets more levels on top, and loses only empty ones', async () => {
+    const codes = tiers.map(({ code }) => code);
+    expect((await change({ tiers: 6 })).status).toBe(200);
+    const taller = (await app.detail(shelf.code)).contents;
+    expect(names(taller)).toEqual(['Level 6', 'Level 5', 'Level 4', 'Level 3', 'Level 2', 'Level 1']);
+    expect(taller.slice(2).map(({ code }) => code)).toEqual(codes);
+
+    await app.move(tote.code, taller[1]!.code);
+    const drill = await app.add({ name: 'Drill', parent: taller[2]!.code });
+    expect(await refusal(await change({ tiers: 3, name: 'Renamed' }))).toBe('Move everything off Level 4 and Level 5 first.');
+    expect(await app.thing(shelf.code)).toMatchObject({ name: 'Metal rack 1', contentCount: 2 });
+    expect((await app.detail(shelf.code)).contents).toHaveLength(6);
+
+    await app.move(tote.code, taller[4]!.code);
+    await app.move(drill.code, basement.code);
+    expect((await change({ tiers: 3 })).status).toBe(200);
+    const lower = (await app.detail(shelf.code)).contents;
+    expect(lower.map(({ code }) => code)).toEqual(codes.slice(1));
+    expect(await app.scan(codes[0]!)).toEqual([]);
+  });
+
+  it('gives a level that comes back the code that is still on its label', async () => {
+    const top = level(4);
+    await change({ name: 'Paint' }, top);
+    await change({ tiers: 3 });
+    await change({ tiers: 5 });
+    const [fifth, fourth] = (await app.detail(shelf.code)).contents;
+    expect(fourth).toMatchObject({ code: top.code, name: 'Paint', tier: 4, parent: shelf.code });
+    expect(fifth!.code).not.toBe(top.code);
+    const other = await addShelves({ name: 'Other', tiers: 3 });
+    await change({ tiers: 4 }, other[0]);
+    expect((await app.detail(other[0]!.code)).contents[0]!.code).not.toBe(top.code);
+  });
+
+  it('refuses a form that was opened before the number of levels or the look changed', async () => {
+    const { version } = await app.detail(shelf.code);
+    await change({ tiers: 5 });
+    expect((await change({ version, tiers: 4 })).status).toBe(409);
+    const next = (await app.detail(shelf.code)).version;
+    await change({ look: 'wire', portable: true });
+    expect(await app.thing(shelf.code)).toMatchObject({ look: 'wire', portable: true });
+    expect((await change({ version: next, look: 'steel' })).status).toBe(409);
+  });
+
+  it('is deleted with its levels once they are empty', async () => {
+    await app.move(tote.code, level(2).code);
+    const remove = () => app.request(`/api/things/${shelf.code}`, { method: 'DELETE' });
+    expect(await refusal(await remove())).toBe('Move everything out of Metal rack 1 first');
+    await app.move(tote.code, basement.code);
+    expect((await remove()).status).toBe(204);
+    for (const { code } of [shelf, ...tiers]) expect(await app.scan(code)).toEqual([]);
+    expect(names((await app.get<Overview>('/api/overview')).places)).toEqual(['Basement', 'Cable tote']);
+    expect((await app.add({ type: 'bin' })).code).toBe('BIN-008');
+  });
+
+  it('names the shelf wherever a level stands alone', async () => {
+    await app.move(tote.code, level(2).code);
+    await app.count(level(2).code, [tote.code]);
+    await change({ tiers: 5 });
+    await change({ tiers: 4 });
+    const history = await app.get<HistoryEvent[]>('/api/history');
+    expect(history.map(({ type, thing, from, to, detail }) => [type, thing.name, from?.name, to?.name, detail.tier])).toEqual([
+      ['removed', 'Level 5', 'Metal rack 1', undefined, 5],
+      ['added', 'Level 5', undefined, 'Metal rack 1', 5],
+      ['counted', 'Metal rack 1, Level 2', undefined, undefined, undefined],
+      ['moved', 'Cable tote', 'Basement', 'Metal rack 1, Level 2', undefined],
+      ['added', 'Cable tote', undefined, 'Basement', undefined],
+      ['added', 'Metal rack 1', undefined, 'Basement', undefined],
+      ['added', 'Basement', undefined, undefined, undefined],
+    ]);
+  });
+
+  it('is found by its name, and a level by the name of its shelf and its own', async () => {
+    await addShelves({ name: 'Metal rack 2', tiers: 2 });
+    await app.add({ name: 'Spare foot', description: 'For the metal rack 1' });
+    expect(names(await app.search('metal rack'))).toEqual(['Metal rack 1', 'Metal rack 2', 'Spare foot']);
+    for (const query of ['metal rack 2 level 1', 'Metal rack 2, Level 1']) {
+      const [first, ...others] = await app.search(query);
+      expect(fullName(first!)).toBe('Metal rack 2, Level 1');
+      expect(others.every(isTier)).toBe(true);
+    }
+    expect(fullName((await app.search('level 4'))[0]!)).toBe('Metal rack 1, Level 4');
+  });
+
+  it('is offered where a stationary bin is', () => {
+    for (const parent of [null, basement, tote, level(1)]) expect(offeredTypes(parent)).toContain('shelf');
+  });
+
+  it('shows a tote that is dragged onto a level before the server knows', async () => {
+    const { places } = await app.get<Overview>('/api/overview');
+    const moved = movePlaces(places, new Map([[tote.code, level(3).code]]));
+    const contents = (code: string) => moved.find((place) => place.code === code)!.contentCount;
+    expect([contents(basement.code), contents(shelf.code), contents(level(3).code)]).toEqual([1, 1, 1]);
+    expect(moved.filter(isTier).map(({ tier }) => tier)).toEqual([4, 3, 2, 1]);
+    expect(destinationProblem(tote, shelf)).toEqual({ text: 'Choose a level of Metal rack 1.', tiers: shelf.code });
+  });
 });

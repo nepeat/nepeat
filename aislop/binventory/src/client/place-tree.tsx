@@ -1,10 +1,11 @@
 import { render, type AnchorHTMLAttributes, type ComponentChildren } from 'preact';
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { placeAddress } from '../shared/addresses.js';
-import { destinationProblem, moveQuestion } from '../shared/move.js';
-import type { Thing } from '../shared/types.js';
+import { destinationProblem, moveQuestion, tierProblem } from '../shared/move.js';
+import { fullName } from '../shared/names.js';
+import { isTier, type Thing } from '../shared/types.js';
 import { watchDrags, type Point, type Spot } from './drag.js';
-import { Icon } from './icons.js';
+import { Icon, iconOf } from './icons.js';
 import { MoveQuestion } from './move-question.js';
 import { movePlace, tell, useMovedPlaces } from './moved.js';
 import { isPlace } from './ui.js';
@@ -34,7 +35,7 @@ function refuse(asset: Thing) {
 }
 
 /** What follows the pointer. It stands outside of the page, so that no pane covers it or cuts it off. */
-function carry({ type, name }: Thing, isTouch: boolean) {
+function carry(thing: Thing, isTouch: boolean) {
   const holder = document.createElement('div');
   holder.className = 'carried';
   holder.ariaHidden = 'true';
@@ -44,8 +45,8 @@ function carry({ type, name }: Thing, isTouch: boolean) {
       render(
         <div class={isRefused ? 'refused' : undefined}>
           <b>
-            <Icon name={type} />
-            {name}
+            <Icon name={iconOf(thing)} />
+            {thing.name}
           </b>
           <small>{hint}</small>
         </div>,
@@ -176,7 +177,7 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
       const isAway = spot === undefined || spot === source.code;
       const target = spot ? find(shown.current, spot)! : null;
       const problem = isAway ? null : destinationProblem(source, target);
-      const into = target ? `Into ${target.name}` : 'To the top level';
+      const into = target ? `${isTier(target) ? 'Onto' : 'Into'} ${fullName(target)}` : 'On its own';
       carried.say(isAway ? 'Let go to leave it where it is' : (problem?.text ?? into), isAway || problem !== null);
     };
     return watchDrags(tree.current!, {
@@ -185,6 +186,11 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
         if (!source) return false;
         if (!isPlace(source)) {
           refuse(source);
+          return false;
+        }
+        const problem = tierProblem(source);
+        if (problem) {
+          tell({ text: problem.text, tone: 'bad', link: { address: `/move?from=${source.parent}`, label: 'Move the shelf' } });
           return false;
         }
         const next: Drag = { source, spot: code, opened: new Set(), carried: carry(source, isTouch) };
@@ -234,7 +240,7 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
     <>
       {source && (
         <div class="top-level" data-drop={markOf(null)}>
-          <span>Top level</span>
+          <span>On its own</span>
         </div>
       )}
       {asked && (

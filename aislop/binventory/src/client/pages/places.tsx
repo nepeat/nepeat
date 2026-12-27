@@ -1,8 +1,9 @@
 import { useRef } from 'preact/hooks';
+import { isTier } from '../../shared/types.js';
 import { api } from '../api.js';
 import { describeContents, describeType } from '../format.js';
 import { useLive } from '../hooks.js';
-import { Icon } from '../icons.js';
+import { Icon, iconOf } from '../icons.js';
 import { PlaceTree } from '../place-tree.js';
 import { isPlace, Mobility, Problem, Tag, useTitle } from '../ui.js';
 
@@ -18,13 +19,13 @@ export function PlacesPage() {
         {(place) => (
           <>
             <span class="row-title">
-              <Icon name={place.type} label={describeType(place)} />
+              <Icon name={iconOf(place)} label={describeType(place)} />
               {place.elevation && <b class="elevation">{place.elevation}</b>}
               {place.name}
             </span>
             <span class="row-meta">
               <Tag code={place.code} />
-              {isPlace(place) && <Mobility portable={place.portable} />}
+              {isPlace(place) && !isTier(place) && <Mobility portable={place.portable} />}
               <small>{describeContents(place.contentCount)}</small>
             </span>
           </>

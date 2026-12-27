@@ -1,17 +1,18 @@
 import { useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
 import { holderProblem } from '../../shared/move.js';
+import { fullName, nameOfPlace } from '../../shared/names.js';
 import type { ThingOrder } from '../../shared/orders.js';
 import { otherNumbers, withoutVendor } from '../../shared/products.js';
+import { offerOf } from '../../shared/tree.js';
 import type { FileInfo, FileKind, Level, Product, State, Thing } from '../../shared/types.js';
-import { isGone, LEVELS } from '../../shared/types.js';
+import { isGone, isShelf, isTier, LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
 import { ask } from '../dialog.js';
-import { offerOf } from '../finder.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
-import { Icon } from '../icons.js';
+import { Icon, iconOf } from '../icons.js';
 import { shrinkPhoto } from '../photos.js';
 import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
@@ -27,9 +28,9 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
   const pick = useRepeatedSave('pick');
   const [isPrinting, setPrinting] = useState(false);
   const [isAdding, setAdding] = useDraft('adding', false);
-  const [added, setAdded] = useState<Thing>();
+  const [added, setAdded] = useState<Thing[]>([]);
   const thing = data?.thing;
-  useTitle(thing?.name ?? code);
+  useTitle(thing ? fullName(thing) : code);
   if (!thing) return <main>{loadError && <Problem text={loadError} />}</main>;
 
   const act: Act = (work) =>
@@ -37,7 +38,8 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
       await work();
       await reload();
     });
-  const holds = !holderProblem(thing);
+  const isRack = isShelf(thing);
+  const holds = isRack || !holderProblem(thing);
   const showContents = showInside && holds && (isPlace(thing) || data.contents.length > 0);
 
   return (
@@ -52,9 +54,9 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
         <Badges thing={thing} mobility={false} />
       </p>
       <p class="kind">
-        <Icon name={thing.type} />
+        <Icon name={iconOf(thing)} />
         {describeType(thing)}
-        {thing.parent && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
+        {thing.parent && !isTier(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
       <Sighting thing={thing} />
       {thing.description && <p class="description">{thing.description}</p>}
@@ -69,7 +71,7 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
             disabled={busy}
             onClick={() => act(() => api.move(code, { from: thing.parent, to: thing.parent }))}
           >
-            Put back in {thing.path.at(-1)?.name}
+            Put back in {nameOfPlace(thing.path)}
           </button>
         )}
         {holds && (
@@ -82,14 +84,16 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
             New item
           </button>
         )}
-        {holds && data.contents.length > 0 && (
+        {holds && (isRack ? thing.contentCount : data.contents.length) > 0 && (
           <a class="button" href={`/count/${code}`}>
             Count
           </a>
         )}
-        <a class="button" href={`/move?from=${code}`}>
-          Move
-        </a>
+        {!isTier(thing) && (
+          <a class="button" href={`/move?from=${code}`}>
+            Move
+          </a>
+        )}
         {!isGone(thing.state) && thing.type === 'asset' && thing.state !== 'in_use' && (
           <button type="button" disabled={busy} onClick={() => act(() => pick((key) => api.pick(code, { inUse: true }, key)))}>
             Mark in use
@@ -102,9 +106,15 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
           Edit
         </a>
       </div>
-      {added && (
+      {added.length > 0 && (
         <Notice tone="good">
-          <a href={`/${added.code}`}>{added.name}</a> <Tag code={added.code} /> is in here now.
+          {added.map(({ code, name }, index) => (
+            <span key={code}>
+              {index > 0 && ', '}
+              <a href={`/${code}`}>{name}</a> <Tag code={code} />
+            </span>
+          ))}{' '}
+          {added.length === 1 ? 'is' : 'are'} in here now.
         </Notice>
       )}
       <AddedLabels on={code} />
@@ -112,7 +122,10 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
       {thing.type === 'consumable' && !isGone(thing.state) && <Stock thing={thing} busy={busy} act={act} />}
 
       {showContents && (
-        <Section title="Inside" action={<small>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>}>
+        <Section
+          title={isRack ? 'Levels' : 'Inside'}
+          action={!isRack && <small>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>}
+        >
           {data.contents.length > 0 ? (
             <ThingList things={data.contents} showPath={false} open={(inside) => `/${inside.code}?in=${code}`} />
           ) : (
@@ -127,9 +140,9 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
       <Section title="History">
         <History events={data.history} about={code} />
       </Section>
-      {isPrinting && <PrintDialog thing={thing} onClose={() => setPrinting(false)} />}
+      {isPrinting && <PrintDialog thing={thing} levels={data.contents.filter(isTier)} onClose={() => setPrinting(false)} />}
       {isAdding && (
-        <AddDialog into={thing} offer={(added && offerOf(added)) ?? 'asset'} onAdded={setAdded} onClose={() => setAdding(false)} />
+        <AddDialog into={thing} offer={(added[0] && offerOf(added[0])) ?? 'asset'} onAdded={setAdded} onClose={() => setAdding(false)} />
       )}
     </main>
   );

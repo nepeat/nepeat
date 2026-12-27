@@ -1,4 +1,4 @@
-import type { PathNode, Thing } from './types.js';
+import { isShelf, isTier, type PathNode, type Thing } from './types.js';
 
 export interface TreeNode extends PathNode {
   parent: string | null;
@@ -12,8 +12,8 @@ export function pathTo(places: ReadonlyMap<string, TreeNode>, parent: string | n
     visited.add(current);
     const place = places.get(current);
     if (!place) break;
-    const { code, type, name, elevation, portable, sighting } = place;
-    path.unshift({ code, type, name, elevation, portable, sighting });
+    const { code, type, name, elevation, portable, sighting, tier } = place;
+    path.unshift({ code, type, name, elevation, portable, sighting, tier });
     current = place.parent;
   }
   return path;
@@ -21,7 +21,9 @@ export function pathTo(places: ReadonlyMap<string, TreeNode>, parent: string | n
 
 const position = (elevation: string) => Number(/\d+/.exec(elevation)?.[0] ?? Number.NaN);
 
+/** What is higher up comes first, as it stands there. */
 export function compareThings(a: PathNode, b: PathNode): number {
+  if (isTier(a) && isTier(b) && a.tier !== b.tier) return b.tier! - a.tier!;
   const [first, second] = [position(a.elevation), position(b.elevation)];
   if (first !== second && !Number.isNaN(first - second)) return second - first;
   return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
@@ -37,6 +39,8 @@ export function movePlaces(places: Thing[], moves: ReadonlyMap<string, string | 
     for (const [holder, change] of [[place.parent, -1], [parent, 1]] as const) {
       const found = holder === null ? undefined : moved.get(holder);
       if (found) found.contentCount += change;
+      const shelf = found && isTier(found) ? moved.get(found.parent!) : undefined;
+      if (shelf) shelf.contentCount += change;
     }
     place.parent = parent;
   }
@@ -45,6 +49,7 @@ export function movePlaces(places: Thing[], moves: ReadonlyMap<string, string | 
 
 export const OFFERS = {
   location: { type: 'location', portable: false },
+  shelf: { type: 'bin', portable: false },
   'stationary bin': { type: 'bin', portable: false },
   'portable bin': { type: 'bin', portable: true },
   asset: { type: 'asset', portable: true },
@@ -52,8 +57,16 @@ export const OFFERS = {
 } as const;
 export type Offer = keyof typeof OFFERS;
 
+/** What the form for adding calls this kind of thing. */
+export const offerOf = (thing: Pick<Thing, 'type' | 'portable' | 'tier'>) =>
+  isShelf(thing)
+    ? 'shelf'
+    : (Object.keys(OFFERS) as Offer[]).find(
+        (offer) => offer !== 'shelf' && OFFERS[offer].type === thing.type && OFFERS[offer].portable === thing.portable,
+      );
+
 export function offeredTypes(parent: Pick<PathNode, 'type' | 'portable'> | null): Offer[] {
   if (parent === null || (parent.type === 'location' && !parent.portable)) return Object.keys(OFFERS) as Offer[];
-  if (parent.type === 'bin') return ['stationary bin', 'portable bin', 'asset', 'consumable'];
+  if (parent.type === 'bin') return ['shelf', 'stationary bin', 'portable bin', 'asset', 'consumable'];
   return ['portable bin', 'asset', 'consumable'];
 }

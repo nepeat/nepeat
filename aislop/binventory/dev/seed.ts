@@ -2,10 +2,11 @@ import { recordCount } from '../src/server/counts.js';
 import type { Actor } from '../src/server/context.js';
 import type { Database } from '../src/server/storage.js';
 import { createOrder, receive } from '../src/server/orders.js';
-import { createThing, liquidateThing, moveThing, pickThing } from '../src/server/things.js';
+import { createShelves, createThing, liquidateThing, listShelves, moveThing, pickThing } from '../src/server/things.js';
 import { listUserIds } from '../src/server/users.js';
-import { liquidateInput, thingInput, type ThingInput } from '../src/shared/inputs.js';
+import { liquidateInput, shelvesInput, thingInput, type ShelvesInput, type ThingInput } from '../src/shared/inputs.js';
 import { orderInput, receiveInput } from '../src/shared/orders.js';
+import { isShelf } from '../src/shared/types.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -22,6 +23,11 @@ export async function seed(db: Database): Promise<void> {
     add(parent, { type: 'bin', portable: false, name, ...more });
   const tote = (parent: string, name: string, more: Partial<ThingInput> = {}) =>
     add(parent, { type: 'bin', name, ...more });
+  /** The codes of the levels of each shelf, from the lowest up. */
+  const shelves = async (input: ShelvesInput) => {
+    const parts = await listShelves(db, await createShelves(daysAgo(90), shelvesInput.parse(input)));
+    return parts.filter(isShelf).map(({ code }) => parts.filter(({ parent }) => parent === code).map(({ code }) => code).reverse());
+  };
   const asset = (parent: string | null, name: string, more: Partial<ThingInput> = {}) =>
     add(parent, { type: 'asset', name, ...more }, 60);
   const supply = (parent: string, name: string, more: Partial<ThingInput> = {}) =>
@@ -39,6 +45,8 @@ export async function seed(db: Database): Promise<void> {
   const top = await fixed(rack, 'Top shelf', { elevation: 'U30' });
   const middle = await fixed(rack, 'Middle shelf', { elevation: 'U20' });
   const low = await fixed(rack, 'Bottom shelf', { elevation: 'U5' });
+  const [paint, camping] = await shelves({ name: 'Metal rack', parent: basement, tiers: 4, count: 2 });
+  await shelves({ name: 'Wire shelf', parent: garage, tiers: 5, look: 'wire', portable: true });
   const pantry = await fixed(kitchen, 'Pantry shelf');
   const bench = await fixed(garage, 'Workbench drawer');
 
@@ -47,6 +55,14 @@ export async function seed(db: Database): Promise<void> {
   const winter = await tote(top, 'Winter gear');
   const pouch = await tote(cables, 'Adapter pouch');
   const roadside = await tote(car, 'Roadside tote', { description: 'Red tote behind the back seat' });
+
+  const brushes = await tote(paint![1]!, 'Brushes and rollers');
+  await fixed(paint![0]!, 'Paint cans');
+  await tote(camping![3]!, 'Sleeping bags');
+  await tote(camping![0]!, 'Tent');
+  await asset(camping![3]!, 'Camping stove');
+  await supply(brushes, 'Paint brushes', { quantity: 9 });
+  await supply(paint![1]!, 'Masking tape', { quantity: 4 });
 
   const server = await asset(low, 'Rack server', {
     serialNumber: 'SRV-123456789',

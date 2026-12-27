@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { useAction, useLive, useLoad, useSaved } from '../hooks.js';
 import { LabelPrinter } from '../printing/jobs.js';
+import { labelOf } from '../printing/picture.js';
 import { navigate } from '../router.js';
 import { Choice, Field, isPlace, Notice, Problem, Section, useTitle } from '../ui.js';
 
@@ -44,7 +45,7 @@ function Label({ thing, publicUrl, width, height }: { thing: Thing; publicUrl: s
       <QrCode data={data} size={size} label={thing.code} />
       <div>
         <strong>{thing.code}</strong>
-        <span>{thing.name}</span>
+        <span>{labelOf(thing).name}</span>
         {thing.assetTag && <small>{thing.assetTag}</small>}
       </div>
     </div>

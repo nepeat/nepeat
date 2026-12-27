@@ -1,7 +1,7 @@
 import { shortCode } from '../../shared/codes.js';
 import { encodeLabel, QUIET_MODULES } from '../../shared/label.js';
 import { CODE_ONLY_LENGTH, DOTS_PER_MM, PICTURE_WIDTH } from '../../shared/printing.js';
-import type { Thing } from '../../shared/types.js';
+import { isTier, type Thing } from '../../shared/types.js';
 import { isPlace } from '../ui.js';
 
 const LARGEST_SQUARE = 8;
@@ -24,6 +24,10 @@ type Pen = CanvasRenderingContext2D;
 /** What the printer page and the form know about a label, also before the thing exists. */
 export type LabelContent = Pick<Thing, 'code' | 'type' | 'name' | 'assetTag'>;
 
+/** A level says on its label which shelf it is in, and stands on a line of its own. */
+export const labelOf = (thing: Thing): LabelContent =>
+  isTier(thing) ? { ...thing, name: `${thing.path.at(-1)!.name}\n${thing.name}` } : thing;
+
 const useFont = (pen: Pen, weight: number, size: number, font = FONT) => (pen.font = `${weight} ${size}px ${font}`);
 
 function cut(pen: Pen, text: string, width: number): string {
@@ -43,6 +47,13 @@ function wrap(pen: Pen, text: string, width: number, most: number): string[] {
     lines.push(cut(pen, line, width));
   }
   return lines;
+}
+
+/** Each line of the text gets one at least, and the first one can go on over those that are left. */
+function wrapLines(pen: Pen, text: string, width: number, most: number): string[] {
+  const parts = text.split('\n');
+  if (most < parts.length) return wrap(pen, text, width, most);
+  return parts.flatMap((part, index) => wrap(pen, part, width, index === 0 ? most - parts.length + 1 : 1));
 }
 
 function drawSquares(pen: Pen, data: boolean[][], left: number, top: number, square: number) {
@@ -88,7 +99,7 @@ function drawCodeAndName(pen: Pen, { width, height }: HTMLCanvasElement, thing: 
   const tagSize = Math.round(nameSize * 0.75);
   const free = height - 2 * EDGE - codeSize * CAPITAL - (thing.assetTag ? tagSize * LINE : 0);
   useFont(pen, 600, nameSize);
-  const lines = wrap(pen, thing.name, room, Math.min(4, Math.floor((free - nameSize * 0.6) / (nameSize * LINE))));
+  const lines = wrapLines(pen, thing.name, room, Math.min(4, Math.floor((free - nameSize * 0.6) / (nameSize * LINE))));
 
   const total = height - 2 * EDGE - free + nameSize * (0.6 + lines.length * LINE);
   let y = (height - total) / 2 + codeSize * CAPITAL;

@@ -14,7 +14,7 @@ const DRAW_AFTER = 150;
 type Unsaved = Omit<LabelContent, 'code'> & { code: string | undefined };
 
 /** The checkbox for printing the label of something that is being added. This device remembers it for each kind of thing. */
-export function useLabelOption(thing: Unsaved) {
+export function useLabelOption(thing: Unsaved, count = 1) {
   const [wanted, save] = useSaved('print-added', NEVER);
   const [length, setLength] = useLabelLength();
   const isWanted = wanted[thing.type];
@@ -23,7 +23,7 @@ export function useLabelOption(thing: Unsaved) {
       <div class="ticks">
         <label>
           <input type="checkbox" checked={isWanted} onChange={() => save({ ...wanted, [thing.type]: !isWanted })} />
-          <span>Print its label</span>
+          <span>{count === 1 ? 'Print its label' : `Print all ${count} labels, also for the levels`}</span>
         </label>
       </div>
       {isWanted && <Design thing={thing} length={length} onLength={setLength} />}

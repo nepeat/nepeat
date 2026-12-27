@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DEFAULT_CURRENCY, isCurrency } from './money.js';
 import { MAX_NAME } from './names.js';
-import { GONE_STATES, LEVELS, STATES, THING_TYPES } from './types.js';
+import { GONE_STATES, LEVELS, LOOKS, STATES, THING_TYPES } from './types.js';
 
 /** The server fills in an empty one. */
 const name = z.string().trim().max(MAX_NAME);
@@ -35,6 +35,12 @@ const productChoice = z.union([
   productInput,
 ]);
 
+/** Far more than any shelf has, so that a slip of the finger does not make hundreds of places. */
+export const MAX_TIERS = 30;
+export const MAX_SHELVES = 20;
+const tiers = z.number().int().min(1, 'A shelf has at least one level').max(MAX_TIERS, `A shelf has at most ${MAX_TIERS} levels`);
+const look = z.enum(LOOKS);
+
 export const thingPatch = z
   .object({
     version: z.string().length(64),
@@ -55,9 +61,24 @@ export const thingPatch = z
     seller: short,
     quantity: quantity.nullable(),
     level: z.enum(LEVELS).nullable(),
+    /** Only for a shelf. More are added on top, and the highest ones go first. */
+    tiers,
+    look,
   })
   .partial();
-export const thingInput = thingPatch.omit({ version: true }).extend({ name: name.default(''), parent: code.nullable().default(null) });
+export const thingInput = thingPatch
+  .omit({ version: true, tiers: true, look: true })
+  .extend({ name: name.default(''), parent: code.nullable().default(null) });
+/** One or more shelves that are the same, each with all of its tiers. */
+export const shelvesInput = z.object({
+  name: name.default(''),
+  description: text.default(''),
+  parent: code.nullable().default(null),
+  portable: z.boolean().default(false),
+  look: look.default('steel'),
+  tiers,
+  count: z.number().int().min(1).max(MAX_SHELVES, `At most ${MAX_SHELVES} shelves at once`).default(1),
+});
 
 export const moveInput = z.object({
   from: code.nullable().optional(),
@@ -94,6 +115,7 @@ export type ProductInput = z.input<typeof productInput>;
 export type ProductChoice = z.input<typeof productChoice>;
 export type ThingInput = z.input<typeof thingInput>;
 export type ThingPatch = z.input<typeof thingPatch>;
+export type ShelvesInput = z.input<typeof shelvesInput>;
 export type MoveInput = z.input<typeof moveInput>;
 export type UndoMoveInput = z.input<typeof undoMoveInput>;
 export type PickInput = z.input<typeof pickInput>;
