@@ -116,7 +116,15 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
         <LengthChoice length={length} onLength={setLength} />
         <Problem text={sender.pairError} />
         {nests.length > 0 && (
-          <LabelChoice nests={nests} ticks={ticks} onChange={setChanged} share={sender.share} isFolded={!isBeside && listed.length > LONG} disabled={busy} />
+          <LabelChoice
+            nests={nests}
+            ticks={ticks}
+            onChange={setChanged}
+            share={sender.share}
+            bulk={sender.bulk}
+            isFolded={!isBeside && listed.length > LONG}
+            disabled={busy}
+          />
         )}
         <ThingPicker
           paused={busy}

@@ -888,7 +888,7 @@ backup was made stays deleted.
 
 **Print labels** sends QR labels to a label printer, see
 [Printing through an open computer](#printing-through-an-open-computer).
-They use the strongest QR error correction. In tests a label still
+Except for **Pole**, they use the strongest QR error correction. In tests a label still
 read with 15% of its QR code covered, but not with damage to one of its three
 corner squares. The code is printed next to it for that case. A label holds
 the address and the code. If the address changes later, the app's
@@ -925,8 +925,14 @@ labels of their levels, and **Choose which labels** opens the same list with che
 
 **Print** on the page of a thing opens the same choices in a dialog for this one label.
 
-**Label kind** starts at **QR code**. Choose from the list on either thing, or below
+**Label kind** starts at **QR code**. Choose from the list on either thing, or beside
 a ticked name on **Print labels**. The 42 mm label has no other kinds.
+
+Beside **All levels**, set **Label kind** once to change everything ticked
+inside the rack. It also applies to nested places and later ticks, but not to
+the rack itself. You can do the same inside any place with a list below it.
+Change one row to make an exception; the parent then shows **Mixed**.
+Shared bin and consumable labels stay together and the page says so.
 
 **Bin + item** puts a bin and one consumable directly inside it on a single
 100 or 75 mm label. Choose the other half by name and tag. The left

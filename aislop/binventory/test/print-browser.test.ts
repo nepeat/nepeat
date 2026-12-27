@@ -1059,6 +1059,87 @@ describe.concurrent('the page for several labels', () => {
     // 8 dots are a millimetre.
     for (const edge of edges) expect(edge).toBeGreaterThanOrEqual(19);
   });
+
+  it.for([CLOSED, { width: 669, height: 867 }, OPEN_ON_ITS_SIDE, { width: 1104, height: 840 }])(
+    'sets one label kind inside a rack, including later ticks and deeper bins, at $width px',
+    async (viewport, { onTestFinished }) => {
+      const { shelves, levels, tote, openPage } = await setUpBasement(onTestFinished);
+      const rack = shelves[0]!;
+      const { page, box } = await openPage(viewport, `/labels?in=${rack.code}`);
+      const inside = page.getByRole('combobox', { name: `Label kind inside ${rack.name}` });
+      const whole = page.getByRole('checkbox', { name: `All levels of ${rack.name}` });
+      const first = page.getByRole('combobox', { name: `Label kind for ${levels[0]!.name}` });
+      const poles = page.getByRole('img', { name: /^Pole label for/ });
+      expect(await inside.locator('option').allTextContents()).toEqual(['QR code', 'Pole']);
+      expect(Math.abs((await whole.boundingBox())!.y - (await inside.boundingBox())!.y)).toBeLessThan(12);
+      expect(Math.abs((await first.boundingBox())!.y - (await box(levels[0]!).boundingBox())!.y)).toBeLessThan(12);
+      await box(rack).check();
+      await box(levels[1]!).uncheck();
+      await inside.selectOption('pole');
+      expect(await poles.count()).toBe(3);
+      await whole.check();
+      await box(tote).check();
+      expect(await poles.count()).toBe(5);
+      expect(await page.getByRole('img', { name: `Label for ${rack.code}` }).count()).toBe(1);
+      expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+      await first.selectOption('');
+      expect(await inside.locator('option:checked').innerText()).toBe('Mixed');
+      expect(await poles.count()).toBe(4);
+      await inside.selectOption('pole');
+      await page.getByRole('radio', { name: /^75 mm/ }).check();
+      expect(await poles.count()).toBe(5);
+      await page.getByRole('radio', { name: /^42 mm/ }).check();
+      expect(await page.locator('.nests select').count()).toBe(0);
+      await page.getByRole('radio', { name: /^100 mm/ }).check();
+      expect([await inside.inputValue(), await poles.count()]).toEqual(['', 0]);
+    },
+  );
+
+  it('can make the kind of the only ticked level the default for the others', async ({ onTestFinished }) => {
+    const { shelves, levels, openPage } = await setUpBasement(onTestFinished);
+    const { page, box, button } = await openPage(CLOSED, `/labels?in=${shelves[0]!.code}`);
+    const rack = page.getByRole('combobox', { name: 'Label kind inside Metal rack 1' });
+    await button('None').click();
+    await box(levels[0]!).check();
+    await page.getByRole('combobox', { name: `Label kind for ${levels[0]!.name}` }).selectOption('pole');
+    expect(await rack.inputValue()).toBe('mixed');
+    await rack.selectOption('pole');
+    await page.getByRole('checkbox', { name: 'All levels of Metal rack 1' }).check();
+    expect(await page.getByRole('img', { name: /^Pole label for/ }).count()).toBe(4);
+  });
+
+  it('changes folded branches without unpairing a bin or changing a separate item', async ({ onTestFinished }) => {
+    const { basement, tote, running, openPage } = await setUpBasement(onTestFinished);
+    const item = await running.add({ type: 'consumable', name: 'Buttons', parent: tote.id });
+    const extra = await running.add({ type: 'asset', name: 'Sewing kit', parent: tote.id });
+    const { page, box, button } = await openPage(CLOSED, `/labels?in=${basement.code}&codes=${extra.code}`);
+    const all = page.getByRole('combobox', { name: 'Label kind inside Basement' });
+    const rack = page.getByRole('combobox', { name: 'Label kind inside Metal rack 1' });
+    const poles = page.getByRole('img', { name: /^Pole label for/ });
+    await all.selectOption('pole');
+    expect(await poles.count()).toBe(27);
+    await rack.selectOption('');
+    expect(await poles.count()).toBe(23);
+    expect(await all.inputValue()).toBe('mixed');
+    await button('Show what is in Metal rack 1').click();
+    await button('Show what is in Level 4').click();
+    await box(tote).check();
+    const kind = page.getByRole('combobox', { name: `Label kind for ${tote.name}` });
+    expect(await kind.inputValue()).toBe('');
+    await kind.selectOption(item.id);
+    await all.selectOption('pole');
+    expect(await poles.count()).toBe(27);
+    expect(await rack.inputValue()).toBe('mixed');
+    expect(await kind.inputValue()).toBe(item.id);
+    await page.getByText(/Paired labels kept their kind/).waitFor();
+    await page.getByRole('img', { name: `Label for ${tote.code} and ${item.code}` }).waitFor();
+    await page.getByRole('img', { name: `Label for ${extra.code}` }).waitFor();
+    await box(tote).uncheck();
+    await all.selectOption('');
+    await box(tote).check();
+    expect(await kind.inputValue()).toBe('');
+    expect(await poles.count()).toBe(0);
+  });
 });
 
 describe.concurrent('a computer that prints', () => {
