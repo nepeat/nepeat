@@ -489,6 +489,8 @@ use it too:
   open. A test opens its own context in it, closes that, and leaves the browser open.
 - `photoOf()` draws a photo of labels, and keeps it for the next test that asks for
   the same one.
+- A name with an `i`, `l` or `o` for what a test looks for on a page. IDs are random and
+  are on the page too, and they never contain those letters. One did contain "saw".
 - Wait for what should happen, not for a time. Only a test that something does *not*
   happen has to wait.
 

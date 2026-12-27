@@ -139,7 +139,7 @@ describe('the camera stays off until it is asked for', () => {
     await start();
     await page.getByRole('link', { name: 'Places' }).click();
     await expectOff();
-    await page.getByRole('link', { name: 'Scan' }).click();
+    await page.getByRole('link', { name: 'Scan', exact: true }).click();
     await page.getByRole('button', { name: 'Open camera' }).waitFor();
     await expectOff();
     expect(await camerasAsked()).toBe(3);

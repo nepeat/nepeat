@@ -78,7 +78,7 @@ describe('scanning with a scanner that types', () => {
   it('catches a scan from the moment the panel is on the page', async () => {
     await open('/move');
     await page.evaluate(SCAN_WHEN_PANEL_APPEARS);
-    await page.getByRole('link', { name: 'Scan' }).click();
+    await page.getByRole('link', { name: 'Scan', exact: true }).click();
     await page.getByText('Nothing matches “EARLY-1”.').waitFor({ timeout: 5000 });
   });
 
