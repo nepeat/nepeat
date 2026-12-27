@@ -115,7 +115,7 @@ jobs:
       matrix:
         # Pages get the same answers from both databases, so a change is only tried on the one that production uses.
         database: ${{ fromJSON(github.event_name == 'schedule' && '["PostgreSQL", "SQLite"]' || '["PostgreSQL"]') }}
-        slice: [1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
+        slice: [1/14, 2/14, 3/14, 4/14, 5/14, 6/14, 7/14, 8/14, 9/14, 10/14, 11/14, 12/14, 13/14, 14/14]
     env: *test_env
     defaults: *app_directory
     steps:
@@ -223,16 +223,25 @@ jobs:
 
   result:
     name: All tests passed
-    needs: [test, browser, image]
-    if: always()
     runs-on: ubuntu-slim
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      actions: read
     steps:
-      - env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+      # It runs next to the others, because a job that needs them would start several seconds after the last one.
+      - name: Wait for the other checks
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "$RESULTS"
-          for result in $RESULTS; do test "$result" = success; done
+          sleep 30
+          while :; do
+            sleep 2
+            jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '
+              .jobs[] | select(.name | test("^(Test|Build and test) ")) | "\(.conclusion // .status) \(.name)"')" || continue
+            grep -qE '^(queued|in_progress|waiting|pending|requested) ' <<<"$jobs" || break
+          done
+          sort <<<"$jobs"
+          grep -q '^success ' <<<"$jobs" && ! grep -v '^success ' <<<"$jobs"
 
   publish:
     name: Push the tested image
