@@ -47,15 +47,19 @@ export function safeValue(value: unknown): value is string {
 
 const get = (key: string) => `! U1 getvar "${key}"\r\n`;
 
+const SILENT_FOR = 3000;
+const LONGEST_ANSWER = 9000;
+
 export class LinkOS {
   constructor(private readonly link: PrinterLink) {}
 
   private async exchange(command: string, complete: (bytes: Buffer) => boolean, limit = 16_384) {
     await this.link.write(Buffer.from(command));
-    const deadline = Date.now() + 3000;
+    const end = Date.now() + LONGEST_ANSWER;
     let bytes: Buffer = Buffer.alloc(0);
-    while (Date.now() < deadline) {
-      const chunk = await this.link.read(Math.max(1, deadline - Date.now()));
+    // A slow printer may need long for all of it, but not for the next part.
+    for (let left = LONGEST_ANSWER; left > 0; left = end - Date.now()) {
+      const chunk = await this.link.read(Math.min(SILENT_FOR, left));
       if (!chunk.length || bytes.length + chunk.length > limit) break;
       bytes = Buffer.concat([bytes, chunk]);
       if (complete(bytes)) return bytes;

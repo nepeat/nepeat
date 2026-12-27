@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeAll, beforeEach, expect, it } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { LinkOS } from '../src/daemon/zebra-link.js';
 import { readProfiles, type ZebraConfig } from '../src/daemon/zebra-profiles.js';
@@ -121,6 +121,27 @@ it('accepts SAE only on a capable Plus, with a fixed wireless address and no cre
   await expect(configure(link, sae, store, restore)).rejects.toMatchObject({ problem: 'secret' });
   await configure(link, sae, store, restore, 'old demo secret');
   expect(printer.vars).toMatchObject({ 'wlan.security': 'wpa psk', 'wlan.essid': 'Previous' });
+});
+
+it('waits for a printer that answers slowly, but not for one that has stopped', async ({ onTestFinished }) => {
+  let now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+  onTestFinished(() => clock.mockRestore());
+  let wait = 1400;
+  const slow = new LinkOS({
+    write: (data) => printer.write(data),
+    async read(timeout) {
+      now += Math.min(timeout, wait);
+      return timeout < wait ? new Uint8Array() : printer.read();
+    },
+    close: () => printer.close(),
+  });
+  const inspect = { action: 'inspect', address: setup.address } as const;
+  expect(await configure(slow, config, store, inspect)).toMatchObject({ serial: setup.serial });
+  wait = Infinity;
+  const from = now;
+  await expect(configure(slow, config, store, inspect)).rejects.toMatchObject({ problem: 'offline' });
+  expect(now - from).toBe(3000);
 });
 
 it('rejects malformed host profiles and command delimiters before changing anything', async () => {
