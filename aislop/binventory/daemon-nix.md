@@ -120,8 +120,8 @@ loss, boot the internal disk after installation and allow unsigned UEFI boot.
    that path on the station with `nix-env -p /nix/var/nix/profiles/system --set
    "$system"` and run `"$system/bin/switch-to-configuration" boot` there before
    rebooting. The installed system has no `lsusb`; for a new printer read its
-   IDs with `udevadm info -a /dev/usb/lp0`. Keep the previous working generation and collect old generations
-   before flash fills up.
+   IDs with `udevadm info -a /dev/usb/lp0`. Keep the previous working
+   generation and collect old generations before flash fills up.
 
 ## Build and test without a printer
 
