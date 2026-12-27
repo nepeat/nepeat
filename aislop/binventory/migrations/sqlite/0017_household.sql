@@ -15,6 +15,7 @@ CREATE TABLE invalid_invite_codes (
   id         INTEGER PRIMARY KEY CHECK (id BETWEEN 1 AND 1000000),
   code       TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 9 AND code NOT GLOB '*[^A-Za-z0-9]*'),
   attempts   INTEGER NOT NULL DEFAULT 1,
+  over_limit INTEGER NOT NULL DEFAULT 0,
   first_at   INTEGER NOT NULL,
   last_at    INTEGER NOT NULL
 );
