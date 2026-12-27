@@ -374,6 +374,36 @@ A PDF opens in a new tab, and so does a picture that is clicked with Control or 
 `src/client/pictures.tsx` is the list of files and the viewer. The open picture has a history
 entry of its own, so Back leaves only the picture, and a reload shows it again.
 
+## Household pick lists
+
+Open **Pick lists** in More or the desktop sidebar. A list belongs to the household.
+Add an asset, a whole bin or a quantity of a counted consumable from its page, beside a
+Find result or with **Select items**. The last open list used on this device appears
+first. **New list** needs only a name. **Add** on a list also accepts a scan. A thing
+can be on several lists at once; this is not a reservation when it is added.
+
+Open lists appear on Home. Each list groups what is left by its current rack, level
+and bin. Tap the square or use **Scan an item**. A partial code still needs a choice.
+Tap the name to open the thing, gather fewer pieces, mark it **Not there** or remove
+it from the list. Neither gathering nor a miss changes inventory. Open **gathered**
+to see who ticked each entry and when. Tap the check to undo it.
+
+An unconfirmed tick waits on this device, even after a reload. It retries as the
+same user, with the same request ID. If someone else got there first, the server
+refuses the stale mark. A gathered piece cannot be gathered on another open list.
+
+**Finish** previews one action for the gathered entries, then **Confirm finish**
+applies it to all of them together. **Move** keeps nested things together. **Mark
+in use** takes the gathered quantity of a consumable, except when it would need a
+lot to be chosen. Moving stock or putting it on **To sell** requires the whole
+stock. **Leave inventory unchanged** finishes the errand without a stock change.
+Unticked entries and unfilled quantities stay open. **Undo finish** restores the
+marks and inventory together unless later changes would be overwritten.
+
+With nothing left, the list closes. **Edit list** can rename it or close it early
+when there are no ticks. Closed lists appear under Pick lists for 30 days and
+remain readable at their original addresses.
+
 ## Taking and stowing in the list
 
 In the list of what is in a place and in search results on Find and Scan, every consumable with a quantity

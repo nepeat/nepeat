@@ -82,6 +82,7 @@ export function usePendingMarks(list: number) {
     const refresh = () => set(pending());
     addEventListener(changed, refresh);
     addEventListener('storage', refresh);
+    refresh();
     return () => {
       removeEventListener(changed, refresh);
       removeEventListener('storage', refresh);

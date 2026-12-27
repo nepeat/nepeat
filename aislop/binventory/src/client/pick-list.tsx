@@ -2,10 +2,10 @@ import { useEffect, useState } from 'preact/hooks';
 import { settle } from '../shared/match.js';
 import type { PickEntry, PickList } from '../shared/picks.js';
 import type { Thing } from '../shared/types.js';
-import { AddPicksDialog, rememberPickList } from './add-to-picks.js';
+import { AddPicksDialog, canAddToPicks, rememberPickList } from './add-to-picks.js';
 import { api } from './api.js';
 import { ThingPicker } from './finder.js';
-import { ago } from './format.js';
+import { ago, STATE_NAMES } from './format.js';
 import { useAction, useLive } from './hooks.js';
 import { Icon } from './icons.js';
 import { FinishedPicks, FinishPicks } from './pick-finish.js';
@@ -109,9 +109,11 @@ export function PickListPage({ id }: { id: number }) {
       {pending.size > 0 && <p class="pick-sync" role="status">Waiting to sync {pending.size} {pending.size === 1 ? 'mark' : 'marks'}. Not confirmed yet.</p>}
       {other && (
         <Notice tone="warn">
-          <Name of={other} /> isn’t on this list.
+          <Name of={other} /> isn’t on this list.{' '}
+          {!canAddToPicks(other) && (other.state === 'stored' ? 'Choose an asset, whole bin or counted consumable.' : STATE_NAMES[other.state])}
+          {other.quantity === 0 && 'None left.'}
           <div class="buttons">
-            <button onClick={() => setAdding(other)}>Add to this list</button>
+            {canAddToPicks(other) && other.quantity !== 0 && <button onClick={() => setAdding(other)}>Add to this list</button>}
             <button onClick={close}>Dismiss</button>
           </div>
         </Notice>

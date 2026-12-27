@@ -55,7 +55,7 @@ export function HomePage({ query }: { query: string }) {
         <>
           {results && results.length > 0 && (
             <>
-              <div class="section-head"><SelectItems things={results} /></div>
+              <SelectItems things={results} />
               <ThingList things={results} query={query} canTake open={({ code }) => `/${code}?q=${encodeURIComponent(query.trim())}`} />
             </>
           )}

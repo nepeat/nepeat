@@ -61,6 +61,10 @@
   flex: 1;
 }
 
+.pick-progress:has(:nth-child(41)) {
+  gap: 0;
+}
+
 .pick-progress .filled {
   background: var(--label);
 }

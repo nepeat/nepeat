@@ -197,6 +197,9 @@ export const changePick = (actor: Actor, id: number, input: PickChange) =>
         await db.run('DELETE FROM pick_entries WHERE list_id = ? AND thing_id = ?', id, input.id);
       } else {
         const amount = input.quantity;
+        if (entry.gathered && amount !== null) {
+          throw fail(409, `${entry.markedBy} already gathered ${entry.name}. Undo the tick to change it.`);
+        }
         if (amount) {
           if (amount > entry.requested) throw fail(409, `Only ${entry.requested} requested.`);
           const thing = checkItem(await getThing(db, entry.id), amount);

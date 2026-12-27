@@ -91,6 +91,24 @@ it('keeps an unconfirmed tap across reload and retries with the same key after l
   expect(await page.getByText(/already marked/).count()).toBe(0);
 });
 
+it('keeps two offline taps distinct and reports a conflict rather than claiming a second pick', async () => {
+  await makeList();
+  await app.send('POST', '/api/picks', { target: { id: 1 }, items: [{ id: bin.id, quantity: 1 }] });
+  const page = await phone();
+  await page.goto('/picks/1');
+  await button(page, 'Gather Display cable').waitFor();
+  await page.context().setOffline(true);
+  await button(page, 'Gather Display cable').tap();
+  await button(page, 'Gather Blue tote').tap();
+  await page.getByText(/Waiting to sync 2 marks/).waitFor();
+  expect((await list()).entries.every((entry) => !entry.gathered)).toBe(true);
+  await app.send('POST', '/api/picks/1', { kind: 'mark', id: cable.id, quantity: 1, revision: 1 });
+  await page.context().setOffline(false);
+  await page.getByText(/already marked Display cable gathered/).waitFor();
+  await page.getByText('2 of 2').waitFor();
+  expect((await list()).revision).toBe(4);
+});
+
 it('adds a selection, remembers the list and asks before using a quantity across lists', async () => {
   const page = await phone();
   const clips = await app.add({ name: 'Display clips', type: 'consumable', quantity: 8, parent: bin.id });
