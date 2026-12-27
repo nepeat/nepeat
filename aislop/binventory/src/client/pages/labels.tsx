@@ -66,7 +66,9 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
   const things = listed.filter((thing) => isTicked(ticks, thing));
 
   const publicUrl = session?.publicUrl;
-  const sender = useLabelSender(things, publicUrl);
+  const sender = useLabelSender(things, publicUrl, (id) => {
+    if (things.some((thing) => thing.id === id)) setChanged((before) => ({ ...before, [id]: false }));
+  });
   const { overview, setOverview, loadError, length, setLength, send, stop, unsent, busy, sent, jobs: ids, error: sendError } = sender;
   const removal = useRemoval(things, (some, isWanted) => setChanged((before) => turn(before, some, isWanted)));
   const { error: actionError, run } = useAction();
@@ -86,6 +88,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
       show([...wanted, ...places.filter(isPlace).map((place) => place.code)]);
     });
   const clear = () => {
+    sender.clearPairs();
     setChanged({});
     navigate('/labels', { replace: true });
   };
@@ -111,8 +114,9 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
 
       <div class="labels-choice" inert={busy}>
         <LengthChoice length={length} onLength={setLength} />
+        <Problem text={sender.pairError} />
         {nests.length > 0 && (
-          <LabelChoice nests={nests} ticks={ticks} onChange={setChanged} isFolded={!isBeside && listed.length > LONG} disabled={busy} />
+          <LabelChoice nests={nests} ticks={ticks} onChange={setChanged} share={sender.share} isFolded={!isBeside && listed.length > LONG} disabled={busy} />
         )}
         <ThingPicker
           paused={busy}
@@ -142,7 +146,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
           ) : (!data && !error) || (things.length > 0 && !publicUrl) ? (
             <p role="status">Loading labels…</p>
           ) : things.length > 0 && publicUrl ? (
-            <Queue things={things} publicUrl={publicUrl} length={length} disabled={busy} removal={removal} />
+            <Queue things={things} publicUrl={publicUrl} length={length} pairFor={sender.pairFor} disabled={busy} removal={removal} />
           ) : (
             <p class="empty">{listed.length > 0 ? 'Nothing is chosen.' : 'Choose what to label.'}</p>
           )}
@@ -178,7 +182,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
                   Stop
                 </button>
               )}
-              <button type="button" class="primary" disabled={busy || !isCurrent} onClick={send}>
+              <button type="button" class="primary" disabled={busy || !isCurrent || sender.invalid} onClick={send}>
                 {busy ? `Sending ${sent} of ${things.length}` : canPrintNow(overview) ? `Send ${count} to the printer` : `Send ${count}, to print later`}
               </button>
             </div>

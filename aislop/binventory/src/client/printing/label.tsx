@@ -1,5 +1,6 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { DOTS_PER_MM, LABEL_LENGTHS, PICTURE_WIDTH, type LabelLength } from '../../shared/printing.js';
+import { DOTS_PER_MM, LABEL_LENGTHS, PICTURE_WIDTH, type LabelLength, type LabelPair } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useSaved } from '../hooks.js';
@@ -42,6 +43,7 @@ interface DesignProps {
   publicUrl: string | undefined;
   length: LabelLength;
   onLength: (length: LabelLength) => void;
+  children?: ComponentChildren;
 }
 
 export const LengthChoice = ({ length, onLength }: Pick<DesignProps, 'length' | 'onLength'>) => (
@@ -60,9 +62,10 @@ export const LengthChoice = ({ length, onLength }: Pick<DesignProps, 'length' | 
 );
 
 /** The length of the label, and how it will look. */
-export const LabelDesign = ({ label, publicUrl, length, onLength }: DesignProps) => (
+export const LabelDesign = ({ label, publicUrl, length, onLength, children }: DesignProps) => (
   <>
     <LengthChoice length={length} onLength={onLength} />
+    {children}
     {label && publicUrl && <LabelPicture label={label} publicUrl={publicUrl} length={length} />}
   </>
 );
@@ -78,7 +81,7 @@ interface PictureProps {
 /** The label as the printer gets it. */
 export function LabelPicture({ label, publicUrl, length, scale = 1 }: PictureProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const { code, name, assetTag } = label;
+  const { code, name, assetTag, consumable } = label;
   useEffect(() => {
     let isCurrent = true;
     void loadFonts(length).then(() => {
@@ -92,7 +95,7 @@ export function LabelPicture({ label, publicUrl, length, scale = 1 }: PicturePro
     return () => {
       isCurrent = false;
     };
-  }, [code, name, assetTag, publicUrl, length]);
+  }, [code, name, assetTag, consumable?.code, consumable?.name, publicUrl, length]);
   return (
     <canvas
       ref={canvas}
@@ -100,7 +103,7 @@ export function LabelPicture({ label, publicUrl, length, scale = 1 }: PicturePro
       width={length * DOTS_PER_MM * scale}
       height={PICTURE_WIDTH * scale}
       role="img"
-      aria-label={`Label for ${code}`}
+      aria-label={`Label for ${code}${consumable ? ` and ${consumable.code}` : ''}`}
     />
   );
 }
@@ -110,14 +113,17 @@ interface SendOptions {
   length: LabelLength;
   /** Sending the same request again after a lost answer does not make a second job. */
   request: string;
+  pair?: LabelPair;
 }
 
 /** Draws the label and hands it to the computer with the printer. Returns the number of the job. */
-export async function sendLabel(thing: Thing, { publicUrl, length, request }: SendOptions): Promise<number> {
+export async function sendLabel(thing: Thing, { publicUrl, length, request, pair }: SendOptions): Promise<number> {
   const canvas = document.createElement('canvas');
   await loadFonts(length);
-  drawLabel(canvas, labelOf(thing), publicUrl, length);
-  const { id } = await api.sendLabel({ request, thing: thing.id, length, picture: readPicture(canvas) });
+  drawLabel(canvas, labelOf(thing, pair), publicUrl, length);
+  const { id } = await api.sendLabel({
+    request, thing: pair?.bin.id ?? thing.id, consumable: pair?.consumable.id, length, picture: readPicture(canvas),
+  });
   saveSent([...readSent(), id]);
   return id;
 }

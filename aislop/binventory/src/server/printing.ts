@@ -5,10 +5,11 @@ import {
   type FromComputer,
   type JobForComputer,
   type JobState,
+  type LabelPair,
   type PrintOverview,
   type sendLabelInput,
 } from '../shared/printing.js';
-import { change, type Actor } from './context.js';
+import { change, fail, type Actor } from './context.js';
 import { readReference, referenceTo } from './history.js';
 import type { Database, Queries } from './storage.js';
 import { getThing } from './things.js';
@@ -34,16 +35,33 @@ export interface Connection {
 
 const attemptKey = (job: number, attempt: number) => `${job}/${attempt}`;
 
+const PAIRS = `FROM things b JOIN things i ON i.parent_id = b.id
+  WHERE b.type = 'bin' AND b.tier IS NULL AND b.removed_at IS NULL
+    AND i.type = 'consumable' AND i.removed_at IS NULL`;
+
+export async function labelPairs(db: Queries): Promise<LabelPair[]> {
+  const rows = await db.all<object>(
+    `SELECT ${referenceTo('b', 'bin')}, ${referenceTo('i', 'item')} ${PAIRS} ORDER BY lower(i.name), i.id`,
+  );
+  return rows.map((row) => ({ bin: readReference(row, 'bin')!, consumable: readReference(row, 'item')! }));
+}
+
 export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>): Promise<{ id: number }> {
   return change(actor, async ({ db, userId, now }) => {
-    await getThing(db, input.thing);
+    if (input.consumable) {
+      const previous = await db.first<{ id: number }>('SELECT id FROM print_jobs WHERE request = ?', input.request);
+      if (previous) return previous;
+      const pair = await db.first(`SELECT 1 ${PAIRS} AND b.id = ? AND i.id = ?`, input.thing, input.consumable);
+      if (!pair) throw fail(409, 'That consumable is not in this bin. Choose the label again.');
+    } else await getThing(db, input.thing);
     await db.run("DELETE FROM print_jobs WHERE state IN ('printed', 'cancelled') AND changed_at < ?", now - KEPT_FOR);
     await db.run(
-      `INSERT INTO print_jobs (request, thing_id, length, picture, sent_by, created_at, asked_at, changed_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?6)
+      `INSERT INTO print_jobs (request, thing_id, consumable_id, length, picture, sent_by, created_at, asked_at, changed_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7)
        ON CONFLICT (request) DO NOTHING`,
       input.request,
       input.thing,
+      input.consumable ?? null,
       input.length,
       input.picture,
       userId,
@@ -124,11 +142,12 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
        ORDER BY (state = 'unclear') DESC, (state IN ('printing', 'failed')) DESC, (state = 'waiting') DESC, id DESC
        LIMIT ${SHOWN_JOBS}
      )
-     SELECT j.id, j.attempt, ${referenceTo('t', 'thing')}, j.length, j.state, j.problem, u.name AS sent_by_name,
+     SELECT j.id, j.attempt, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}, j.length, j.state, j.problem, u.name AS sent_by_name,
             j.created_at, j.asked_at, c.name AS computer_name
      FROM print_jobs j
      JOIN shown ON shown.id = j.id
      JOIN things t ON t.id = j.thing_id
+     LEFT JOIN things i ON i.id = j.consumable_id
      JOIN users u ON u.id = j.sent_by
      LEFT JOIN print_computers c ON c.id = j.computer
      ORDER BY j.id DESC`,
@@ -153,6 +172,7 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
       id: row.id,
       attempt: row.attempt,
       thing: readReference(row, 'thing')!,
+      consumable: readReference(row, 'item') ?? undefined,
       length: row.length,
       state: row.state,
       isOld: row.state === 'waiting' && row.asked_at < now - FRESH_MILLISECONDS,
@@ -235,8 +255,9 @@ export async function takeJob(db: Database, { id, computer, page }: Connection, 
     );
     if (!isFree) return null;
     const row = await db.first<Omit<JobForComputer, 'code'>>(
-      `SELECT j.id AS job, j.attempt, j.length, j.picture, ${referenceTo('t', 'thing')}
+      `SELECT j.id AS job, j.attempt, j.length, j.picture, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}
        FROM print_jobs j JOIN things t ON t.id = j.thing_id
+       LEFT JOIN things i ON i.id = j.consumable_id
        WHERE j.id = (SELECT id FROM print_jobs WHERE ${isWaiting} ORDER BY id LIMIT 1)`,
       oldest,
     );
@@ -251,7 +272,9 @@ export async function takeJob(db: Database, { id, computer, page }: Connection, 
     );
     // The rest of a long batch does not get old while it is being printed.
     await db.run(`UPDATE print_jobs SET asked_at = ? WHERE ${isWaiting}`, now, oldest);
-    return { job, attempt, length, picture, code: readReference(row, 'thing')!.code };
+    const code = readReference(row, 'thing')!.code;
+    const item = readReference(row, 'item');
+    return { job, attempt, length, picture, code: item ? `${code} + ${item.code}` : code };
   });
 }
 

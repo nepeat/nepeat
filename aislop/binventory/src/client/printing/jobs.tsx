@@ -10,7 +10,8 @@ import { ago } from '../format.js';
 import { messageOf, useAction, useLoad } from '../hooks.js';
 import { Name, Names, Notice, Problem, Section } from '../ui.js';
 import { useComputer } from './computer.js';
-import { LabelDesign, readSent, saveSent, sendLabel, useLabelLength } from './label.js';
+import { LabelDesign, readSent, saveSent, sendLabel } from './label.js';
+import { usePairs } from './pairs.js';
 import { labelOf } from './picture.js';
 import { forgetNewLabel, sendNewLabel, useNewLabels, type NewLabel } from './new-label.js';
 
@@ -98,15 +99,22 @@ interface JobProps {
   isAlone?: boolean;
 }
 
+const JobName = ({ job }: { job: PrintJob }) => (
+  <>
+    <Name of={job.thing} />
+    {job.consumable && <> + <Name of={job.consumable} /></>}
+  </>
+);
+
 function Job({ job, busy, answer, isAlone = false }: JobProps) {
-  const { state, isOld, thing } = job;
+  const { state, isOld } = job;
   const needsAnswer = isStuck(job);
   return (
     <li class="job">
-      {!isAlone && (
+      {(!isAlone || job.consumable) && (
         <p>
           <b>
-            <Name of={thing} />
+            <JobName job={job} />
           </b>
         </p>
       )}
@@ -263,16 +271,20 @@ function SentLabel({ label }: { label: NewLabel }) {
 }
 
 /** Draws and sends labels one after the other, for the Print labels page and for the dialog of one thing. */
-export function useLabelSender(things: Thing[], publicUrl: string | undefined) {
+export function useLabelSender(things: Thing[], publicUrl: string | undefined, onCombine?: (id: string) => void) {
   const { overview, error: loadError, load, setOverview } = usePrinting();
   const { busy, error, run } = useAction();
-  const [length, setLength] = useLabelLength();
+  const pairs = usePairs(things, onCombine);
+  const { length, pairFor } = pairs;
   const [sent, setSent] = useState(0);
   const [jobs, setJobs] = useState<number[]>([]);
   /** Of the labels that are not all sent yet. The job is there once the server has it. */
   const requests = useRef(new Map<string, { request: string; job?: number }>());
   const isStopped = useRef(false);
-  const key = (thing: Thing) => `${thing.id}/${length}`;
+  const key = (thing: Thing) => {
+    const pair = pairFor(thing.id);
+    return `${pair?.bin.id ?? thing.id}/${pair?.consumable.id ?? ''}/${length}`;
+  };
 
   const send = () =>
     run(async () => {
@@ -284,7 +296,7 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined) {
           const label = requests.current.get(key(thing)) ?? { request: crypto.randomUUID() };
           if (label.job !== undefined) continue;
           requests.current.set(key(thing), label);
-          const job = await sendLabel(thing, { publicUrl: publicUrl!, length, request: label.request });
+          const job = await sendLabel(thing, { publicUrl: publicUrl!, length, request: label.request, pair: pairFor(thing.id) });
           label.job = job;
           setJobs((before) => [...before, job]);
         }
@@ -304,7 +316,7 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined) {
   /** After sending broke off in the middle, the labels that the server does not have. */
   const unsent = things.filter((thing) => requests.current.get(key(thing))?.job === undefined);
 
-  return { overview, setOverview, loadError, length, setLength, send, stop, unsent, busy, sent, jobs, error };
+  return { overview, setOverview, loadError, ...pairs, send, stop, unsent, busy, sent, jobs, error };
 }
 
 /** Prints the label of one thing without leaving its page. */
@@ -329,7 +341,8 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
   useContent({ isUnsaved: false, isSending });
   const top = useRef<HTMLDivElement>(null);
   const jobs = (overview?.jobs ?? []).filter(
-    ({ id, thing: { id: labelled }, state }) => labelled === thing.id && (sent.includes(id) || (state !== 'printed' && state !== 'cancelled')),
+    ({ id, thing: { id: labelled }, consumable, state }) =>
+      (labelled === thing.id || consumable?.id === thing.id) && (sent.includes(id) || (state !== 'printed' && state !== 'cancelled')),
   );
   useEffect(() => {
     if (sent.length > 0) top.current?.closest('dialog')?.scrollTo(0, 0);
@@ -347,14 +360,17 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
             </ul>
           </div>
         </div>
-        <LabelDesign label={labelOf(thing)} publicUrl={publicUrl} length={length} onLength={setLength} />
+        <LabelDesign label={labelOf(thing, sender.pairFor(thing.id))} publicUrl={publicUrl} length={length} onLength={setLength}>
+          {sender.share(thing.id)}
+          <Problem text={sender.pairError} />
+        </LabelDesign>
       </div>
       <Problem text={sessionError ?? error ?? answerError} />
       <div class="buttons sticky">
         <button type="button" disabled={isSending} onClick={close}>
           Close
         </button>
-        <button type="button" class="primary" disabled={!publicUrl} onClick={send}>
+        <button type="button" class="primary" disabled={!publicUrl || sender.invalid} onClick={send}>
           {busy ? 'Sending…' : canPrintNow(overview) ? 'Send to the printer' : 'Send, to print later'}
         </button>
       </div>
@@ -396,7 +412,7 @@ export function PrintCorner({ path, children }: { path: string; children?: Compo
       {stuck && path !== '/labels' && (
         <div role="alert">
           <a class="corner-bad" href="/labels">
-            <Name of={stuck.thing} />: {describeJob(stuck)}
+            <JobName job={stuck} />: {describeJob(stuck)}
           </a>
         </div>
       )}

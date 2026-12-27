@@ -1279,6 +1279,42 @@ html:has(.dialog[open]) {
   padding-inline: 0.7rem;
 }
 
+.share-label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.nests .share-label {
+  margin: 0 0 0.5rem 2.1rem;
+}
+
+.share-label select {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  text-overflow: ellipsis;
+}
+
+.share-label input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+@media screen and (width < 35rem) {
+  .print-parts:has(.share-label) .hint {
+    display: none;
+  }
+}
+
 .print-parts .job {
   display: flex;
   flex-wrap: wrap;
