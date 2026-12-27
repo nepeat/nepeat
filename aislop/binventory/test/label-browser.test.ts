@@ -141,6 +141,52 @@ it('uses a confirmed cover title as the one-off name, not a type', async () => {
   expect(await page.locator('.label-photos img').count()).toBe(0);
 });
 
+const HP_LABEL: typeof BOX = [['5CG0000ABC,1A2B3UC#ABA,HP EliteBook 640 G9', 0, 0, 'DataMatrix']];
+
+it('asks about all four values in an HP Data Matrix without sending the photo to Claude', async () => {
+  await open('/new?as=asset');
+  await takePhoto(HP_LABEL);
+  for (const about of ['Serial number 5CG0000ABC', 'Part number 1A2B3UC#ABA', 'Vendor HP', 'Name EliteBook 640 G9']) {
+    await answer('No', about).click();
+  }
+  expect(await field('Serial number').inputValue()).toBe('');
+  await answer('Yes', 'Serial number 5CG0000ABC').click();
+  await answer('Yes', 'Vendor HP').click();
+  await answer('Yes', 'Name EliteBook 640 G9').click();
+  expect(await page.getByLabel(/^Part numbers/).inputValue()).toBe('');
+  await answer('Yes', 'Part number 1A2B3UC#ABA').click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('heading', { name: 'EliteBook 640 G9' }).waitFor();
+  expect(await running.newest()).toMatchObject({
+    serialNumber: '5CG0000ABC',
+    product: { name: 'EliteBook 640 G9', vendor: 'HP', partNumbers: ['1A2B3UC#ABA'] },
+  });
+  expect(claude.requests).toHaveLength(0);
+});
+
+it('offers the existing HP type and keeps it when all the values are accepted', async () => {
+  const product = { name: 'EliteBook 640 G9', vendor: 'HP', partNumbers: ['1A2B3UC#ABA'] };
+  const first = await running.add({ product, serialNumber: '5CG0000XYZ' });
+  await open('/new?as=asset');
+  await takePhoto(HP_LABEL);
+  await answer('Yes', 'Same type as HP EliteBook 640 G9').waitFor();
+  await page.getByRole('button', { name: 'Yes to all 5' }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect.poll(async () => (await running.newest()).serialNumber).toBe('5CG0000ABC');
+  expect((await running.newest()).product?.id).toBe(first.product!.id);
+  expect(await running.get('/api/products')).toHaveLength(1);
+  expect(claude.requests).toHaveLength(0);
+});
+
+it('does not send a complete HP tag to Claude when it gives a warranty instead of a name', async () => {
+  await open('/new?as=asset');
+  await takePhoto([['5CD0000XYZ,B1CD2PA#ABJ,1y1y0y', 0, 0, 'DataMatrix']]);
+  await page.getByRole('button', { name: 'Yes to all 3' }).click();
+  expect(await field('Serial number').inputValue()).toBe('5CD0000XYZ');
+  expect(await page.getByLabel(/^Product/).inputValue()).toBe('');
+  expect(claude.requests).toHaveLength(0);
+});
+
 it('unticks that the serial number is unknown when one is confirmed from a photo', async () => {
   await open('/new?as=asset');
   const box = page.getByRole('checkbox', { name: 'Unknown' });

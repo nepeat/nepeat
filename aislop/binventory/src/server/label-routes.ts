@@ -17,7 +17,7 @@ import {
 import { isFactoryField, LABEL_FIELDS, REQUIRED_FIELDS, type LabelCode, type LabelField, type SourcedFinding } from '../shared/labels.js';
 import { findByNumbers } from '../shared/products.js';
 import type { CountedProduct, Thing } from '../shared/types.js';
-import { isSameUnitNumber, plainNumber, readMessage, readPpid, readSerialIn, readUbiquiti, unitKey } from '../shared/units.js';
+import { isSameUnitNumber, plainNumber, readHpTag, readMessage, readPpid, readSerialIn, readUbiquiti, unitKey } from '../shared/units.js';
 import { chooseCatalog, likeOthers } from './catalog.js';
 import { ClaudeError, type Claude, type ClaudeFailure, type ClaudeReading } from './claude.js';
 import { fail, type AppEnv } from './context.js';
@@ -216,6 +216,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       !findings.some(({ codes: from, value }) => from.includes(index) || plainNumber(value) === plainNumber(codes[index]!.text));
     const saysType = (field: string) => (field === 'vendor' ? known[0]?.vendor : field === 'partNumber' && known.length > 0);
     const missing = REQUIRED_FIELDS.filter((field) => !has(field) && !saysType(field));
+    const needsName = mode === 'ideas' && !has('name') && !codes.some(({ text }) => readHpTag(text));
 
     return c.json<LabelReading>({
       findings: findings.map((finding) => ({
@@ -235,7 +236,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       existing: await findExisting(db, findings),
       receiptPhotos: answer?.receiptPhotos ?? [],
       problems,
-      isIncomplete: missing.length > 0 || (mode === 'ideas' && !has('name')),
+      isIncomplete: missing.length > 0 || needsName,
     });
   });
   return app;

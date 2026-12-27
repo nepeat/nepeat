@@ -93,6 +93,20 @@ it('finds a device by its Ubiquiti tag, wherever its MAC address is', async () =
   expect(await finds(tag)).toEqual(isFound);
 });
 
+it('stores and finds only the HP unit with the scanned serial, not others of its type', async () => {
+  const tag = '5CG0000ABC,1A2B3UC#ABA,HP EliteBook 640 G9';
+  const product = { vendor: 'HP', name: 'EliteBook 640 G9', partNumbers: ['1A2B3UC#ABA'] };
+  const device = await app.add({ product, serialNumber: tag });
+  await app.add({ product: { id: device.product!.id }, serialNumber: '5CG0000XYZ' });
+  expect(device.serialNumber).toBe('5CG0000ABC');
+  for (const text of [tag, `${tag},1y1y0y`, '5CG0000ABC']) {
+    expect(codes(await app.scan(text))).toEqual([device.code]);
+    expect(codes(await app.search(text))).toEqual([device.code]);
+    expect(settle(text, await app.search(text), { scanned: true })?.code).toBe(device.code);
+  }
+  expect(await app.scan('1A2B3UC#ABA')).toEqual([]);
+});
+
 it('finds a server by its tag, and by the express service code of Dell', async () => {
   const forms: Record<string, [serialNumber: string, others: string[]]> = {
     '7BC1D23': ['https://qrl.dell.com/7BC1D23', ['15922823259', '159-228-232-59', '7bc1d23']],

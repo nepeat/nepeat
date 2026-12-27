@@ -582,7 +582,8 @@ photos and codes, does not attach photos and does not offer to write a script.
    `src/server/label-readers.ts` lists them in order. The built-in rules are in
    `src/shared/label-rules.ts`. Values on which readers disagree are all shown.
 2. **Claude** gets the photos when the readers did not find a serial number, a
-   part number and a vendor, or when the type is new and has no name yet. The
+   part number and a vendor, or when the type is new and has no name yet (except
+   for an HP tag with a warranty instead of a name). The
    person can also ask for it.
 
 An **asset tag** is a number that the owner of a thing gave it, often on a coloured sticker of its own. The built-in
@@ -615,6 +616,14 @@ What follows the MAC address is only for setting the device up, so it is never o
 as a number. In a photo, a MAC address alone is also the serial number when it is in
 one of Ubiquiti's blocks. The blocks are listed in `units.ts` and come from
 [IEEE](https://standards-oui.ieee.org/oui/oui.txt), so a new one has to be added there.
+
+An **HP Data Matrix** such as `5CG0000ABC,1A2B3UC#ABA,HP EliteBook 640 G9` gives
+the serial number, the full product number as a part number, the vendor `HP` and
+the name `EliteBook 640 G9`. The part number, including `#ABA`, suggests a known
+type. Scanning the same code finds the individual device by its serial number.
+[HP shows three forms](https://jp.ext.hp.com/v-ivr/note-pc/other/faq/37/):
+a warranty term such as `1y1y0y` can follow the name or take its place. The term
+is ignored. Without a name or warranty term, two numbers alone are not an HP tag.
 
 A tag on a server stands for its serial number in the same way. The functions are in
 `units.ts` too:

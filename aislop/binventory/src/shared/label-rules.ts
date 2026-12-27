@@ -1,7 +1,7 @@
 import { parseScan } from './codes.js';
 import { privateReading, type LabelReading } from './label-values.js';
 import { isFactoryField, type CodeGuess, type LabelCode, type LabelFinding, type LabelReader } from './labels.js';
-import { isUbiquitiMac, plainNumber, readDellLink, readMachineCode, readMessage, readPpid, readUbiquiti, type MachineCode } from './units.js';
+import { isUbiquitiMac, plainNumber, readDellLink, readHpTag, readMachineCode, readMessage, readPpid, readUbiquiti, type MachineCode } from './units.js';
 
 const NVIDIA_PART = /^\d{3}-[A-Z0-9]{5}-\d{4}-[A-Z0-9]{3}$/;
 const NVIDIA_BOX = /^NV\d{4}X\d{5}$/;
@@ -100,6 +100,15 @@ function readOne({ text }: LabelCode, hasMarks: boolean): Found[] {
     return [
       { field: 'serialNumber', value: serviceTag, note: 'Service tag, from the address' },
       { field: 'vendor', value: 'Dell', note: 'The address is at Dell' },
+    ];
+  }
+  const hp = readHpTag(text);
+  if (hp) {
+    return [
+      { field: 'serialNumber', value: hp.serialNumber },
+      { field: 'partNumber', value: hp.partNumber, note: 'HP product number' },
+      { field: 'vendor', value: 'HP' },
+      ...(hp.name ? [{ field: 'name' as const, value: hp.name }] : []),
     ];
   }
   const machine = readMachineCode(text);
