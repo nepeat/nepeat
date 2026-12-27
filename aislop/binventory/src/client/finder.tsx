@@ -102,6 +102,7 @@ export function HolderNotice({ holder, onAllowed, onLevel }: HolderProps) {
       <p>
         <Names text={problem.text} />
       </p>
+      {holder.loan && <a class="button" href={`/${holder.loan.root.code}`}>It is back</a>}
       {problem.allow && (
         <button type="button" disabled={busy} onClick={allow}>
           Allow it

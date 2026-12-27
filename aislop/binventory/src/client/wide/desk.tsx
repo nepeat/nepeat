@@ -10,7 +10,7 @@ import { LIST_ORDER } from '../pages/home.js';
 import { ListPage, LIST_TITLES } from '../pages/list.js';
 import { Problem } from '../ui.js';
 import { closeOpened, useKeys } from './keys.js';
-import { ContentsPane, HistoryPane, HomePane, ListPane, PlacePanes, QueuePane, SearchPane } from './panes.js';
+import { ContentsPane, HistoryPane, HomePane, ListPane, LoansPane, PlacePanes, QueuePane, SearchPane } from './panes.js';
 import { SearchField } from './search.js';
 import './wide.css';
 
@@ -61,6 +61,10 @@ function Side({ current, overview }: { current: string; overview: Overview | und
         ))}
       </nav>
       <nav aria-label="Lists">
+        <a href="/loans" aria-current={mark('/loans')}>
+          <span>Lent out</span>
+          {overview && <b>{overview.loans ?? 0}</b>}
+        </a>
         {LIST_ORDER.map((list) => (
           <a key={list} href={listAddress(list)} aria-current={mark(listAddress(list))}>
             <span>{LIST_TITLES[list]}</span>
@@ -83,6 +87,7 @@ function List({ url, view, overview }: { url: URL; view: View; overview: Overvie
         const activity = activityOf(url.searchParams.get('activity'));
         return <HistoryPane activity={activity} opened={view.opened} />;
       }
+      if (view.list === 'loans') return <LoansPane opened={view.opened} />;
       if (view.list === 'dates' && !view.opened) return <ListPage list={view.list} url={url} />;
       return <ListPane key={view.list} list={view.list} opened={view.opened} />;
     case 'queue':

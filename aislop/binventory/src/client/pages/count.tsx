@@ -144,7 +144,7 @@ export function CountPage({ code }: { code: string }) {
   const extras = progress.extras.filter((thing) => seen.has(thing.id) && !inside.has(thing.id));
   const everything = [...data.contents, ...extras];
   const listed = everything.filter((thing) => isExpectedIn(thing, place.id) || seen.has(thing.id));
-  const others = data.contents.filter((thing) => !listed.includes(thing) && thing.portable);
+  const others = data.contents.filter((thing) => !thing.loan && !listed.includes(thing) && thing.portable);
 
   const update = (id: string, checked: boolean, extra?: Thing) => {
     const current = latest.current;
@@ -166,7 +166,7 @@ export function CountPage({ code }: { code: string }) {
   };
   const problemOf = (thing: Thing) => {
     if (seen.has(thing.id)) return { text: 'Already ticked.' };
-    return thing.parent === place.id ? null : (sourceProblem(thing) ?? destinationProblem(thing, place));
+    return !thing.loan && thing.parent === place.id ? null : (sourceProblem(thing) ?? destinationProblem(thing, place));
   };
   const create = (name: string) =>
     run(async () => {

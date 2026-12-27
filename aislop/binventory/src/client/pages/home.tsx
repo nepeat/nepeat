@@ -101,6 +101,13 @@ export function HomeReminders({ overview }: { overview: Overview | undefined }) 
       <OpenPicks />
       <DateFlag dates={overview?.dates} />
       <ReturnAttention due={overview?.returns} />
+      {!!overview?.loans && (
+        <a href="/loans">
+          <Icon name="lend" />
+          <span><b>Lent out</b><span>{overview.loans} {overview.loans === 1 ? 'loan' : 'loans'}</span></span>
+          <Icon name="chevron" />
+        </a>
+      )}
     </div>
   );
 }

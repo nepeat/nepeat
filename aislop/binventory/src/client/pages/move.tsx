@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { settle } from '../../shared/match.js';
+import { loanProblem } from '../../shared/loans.js';
 import { chooseThing, confirmedMove, destinationProblem, movedSince, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../../shared/move.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -135,6 +136,7 @@ function Move({ from }: { from: string | null }) {
       {problem && (
         <Notice tone={bin ? 'warn' : 'bad'}>
           <Names text={problem.text} />
+          {problem.open && <a class="button" href={`/${problem.open}`}>Open it</a>}
           {bin && (
             <div class="buttons">
               <button type="button" class="primary" disabled={busy} onClick={chooseBin}>
@@ -163,7 +165,7 @@ function Move({ from }: { from: string | null }) {
           closeCameraAfter={moved}
           chooseAnother="Choose another place"
           label={flow.step === 'source' ? 'Code or name to move' : 'Code or name of the new place'}
-          check={(thing) => (flow.step === 'source' ? null : destinationProblem(flow.source, thing))}
+          check={(thing) => (flow.step === 'source' ? loanProblem(thing) : destinationProblem(flow.source, thing))}
           recheck={recheck}
           onPick={(thing) => run(() => choose(thing))}
         />

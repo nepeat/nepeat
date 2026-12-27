@@ -23,6 +23,7 @@ import { HistoryPage } from './pages/history.js';
 import { HomePage } from './pages/home.js';
 import { LabelsPage } from './pages/labels.js';
 import { ListPage } from './pages/list.js';
+import { LoansPage } from './pages/loans.js';
 import { MovePage } from './pages/move.js';
 import { OrderFormPage } from './pages/order-form.js';
 import { OrderPage } from './pages/order.js';
@@ -102,6 +103,8 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
       return second ? <ScriptPage key={url.pathname + url.search} id={Number(second) || null} thing={url.searchParams.get('for')} /> : <ScriptsPage />;
     case 'history':
       return <HistoryPage activity={activityOf(url.searchParams.get('activity'))} />;
+    case 'loans':
+      return <LoansPage />;
     case 'attributes':
       return <AttributesPage />;
     case 'types':

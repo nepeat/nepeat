@@ -1,4 +1,5 @@
 import { completeCode, isPartOfCode, parsePartialCode } from '../shared/codes.js';
+import { loanLabel } from '../shared/loans.js';
 import { lotLabel, totalOf } from '../shared/lots.js';
 import { DEFAULT_CURRENCY, formatMoney, parseMoney } from '../shared/money.js';
 import { tagged } from '../shared/names.js';
@@ -102,13 +103,14 @@ export const describeThing = (thing: Thing) =>
     describeStock(thing),
     thing.state !== 'stored' && STATE_NAMES[thing.state],
     thing.sighting !== 'seen' && thing.sighting,
-    thing.path.length > 0 && `in ${thing.path.map(tagged).join(', ')}`,
+    thing.loan ? loanLabel(thing.loan) : thing.path.length > 0 && `in ${thing.path.map(tagged).join(', ')}`,
   ]
     .filter(Boolean)
     .join(', ');
 
 export function describeStock(thing: Thing): string | null {
   if (thing.type !== 'consumable') return null;
+  if (thing.loan?.remaining) return `${thing.loan.remaining} lent`;
   if (thing.quantity !== null) return thing.quantity === 0 ? 'Out' : `${thing.quantity} left`;
   return { plenty: 'Plenty', low: 'Low', out: 'Out' }[thing.level ?? 'plenty'];
 }
@@ -140,6 +142,18 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
     return [`${action} ${detail.lot.quantity}`, lotLabel(detail.lot), `${detail.left} left in all`, where].filter(Boolean).join(' · ');
   }
   switch (type) {
+    case 'lent': {
+      const { borrower, quantity, note, due } = detail.loan!;
+      return [`Lent ${quantity ? `${quantity} ` : ''}to ${borrower}`, due && `Due ${formatDate(due)}`, note].filter(Boolean).join(' · ');
+    }
+    case 'returned': {
+      const who = detail.loan!.borrower;
+      const back = detail.add === 0 ? `None back from ${who}` : `${detail.add ? `${detail.add} back` : 'Back'} from ${who}`;
+      return [back, detail.add !== 0 && place, detail.remaining && `${detail.remaining} still lent`, detail.writtenOff && `${detail.writtenOff} kept`]
+        .filter(Boolean).join(' · ');
+    }
+    case 'loan_undone':
+      return `Undid loan to ${detail.loan!.borrower}`;
     case 'added': {
       const added = detail.binColor ? `Added ${detail.binColor} bin` : 'Added';
       return to ? `${added} to ${place}` : added;

@@ -1,0 +1,75 @@
+.loan-label,
+.row-loan {
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+
+.rows-dense .row .row-loan {
+  grid-column: where;
+  font-family: var(--condensed);
+  white-space: normal;
+}
+
+.rows-one-place .row .row-loan {
+  grid-row: 2;
+  grid-column: name / -1;
+  padding: 0 .5rem .2rem 2.5rem;
+}
+
+@container list (max-width: 46rem) {
+  .rows-dense .row .row-loan {
+    grid-column: name / -1;
+    grid-row: 3;
+    padding: 0 .5rem .2rem 2.5rem;
+  }
+}
+
+.loan-list {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
+.pane .loan-list {
+  padding-inline: 1rem;
+}
+
+.loan-list h2 {
+  margin: 1rem 0 .4rem;
+}
+
+.loan-list .lists a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .6rem;
+  min-height: 44px;
+}
+
+.loan-list .lists a > span:last-of-type {
+  font-size: .875rem;
+  text-align: end;
+}
+
+@container (min-width: 560px) {
+  .loan-list .lists a > span:first-of-type {
+    display: flex;
+    align-items: baseline;
+    gap: .8rem;
+  }
+}
+
+@container (max-width: 310px) {
+  .loan-list .lists a {
+    grid-template-columns: 1fr auto;
+    gap: 0;
+  }
+
+  .loan-list .lists a > .icon:first-child {
+    display: none;
+  }
+
+  .loan-list .lists a > span:last-of-type {
+    grid-row: 2;
+    text-align: start;
+  }
+}

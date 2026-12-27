@@ -19,6 +19,7 @@ const STOW: Entry = ['/stow', 'stow', 'Stow'];
 const OTHERS: readonly Entry[] = [
   ['/orders', 'orders', 'Orders'],
   ['/picks', 'picks', 'Pick lists'],
+  ['/loans', 'lend', 'Lent out'],
   ['/types', 'types', 'Types'],
   ['/attributes', 'attributes', 'Attributes'],
   ['/list/dates', 'dates', 'Lot dates'],
