@@ -1,4 +1,5 @@
 import { checkEasterEgg, cleanCode, codeIn } from '../shared/invite-code.js';
+import '../client/standalone.js';
 import { beforeLogin } from '../client/pairing.js';
 import { advanceDaydream, resizeDaydream } from './daydream.js';
 import { createPalettes, drawThing } from './drawing.js';
