@@ -134,7 +134,7 @@ export function watchDrags(tree: HTMLElement, handlers: DragHandlers): () => voi
   const start = (event: PointerEvent) => {
     // A second finger zooms.
     if (press) return press.state === 'waiting' ? end() : undefined;
-    const row = (event.target as Element).closest('.branch > a')?.parentElement;
+    const row = (event.target as Element).closest('.branch > a:not(.date-hint)')?.parentElement;
     if (!row?.dataset['place'] || !event.isPrimary || event.button !== 0 || event.ctrlKey) return;
     const at = pointOf(event);
     press = { id: event.pointerId, code: row.dataset['place'], isTouch: event.pointerType !== 'mouse', start: at, at, state: 'waiting' };

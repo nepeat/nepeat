@@ -106,6 +106,7 @@ export interface Thing extends PathNode {
   oneOffKind?: string;
   food?: boolean;
   lots?: Lot[];
+  directDates?: { code: string; date: string }[];
   serialNumber: string;
   /** Someone said that the serial number cannot be found out. Without that, an empty one was never filled in. */
   serialUnknown: boolean;
@@ -214,7 +215,7 @@ export interface Overview {
 }
 
 /** What a drawing shows of something that stands on a shelf. */
-export type Standing = PathNode & Pick<Thing, 'state' | 'contentCount'>;
+export type Standing = PathNode & Pick<Thing, 'state' | 'contentCount' | 'directDates'>;
 
 /** Something on a level. A shelf there comes with its own levels, so that it can be drawn too. An older server leaves them out. */
 export type OnLevel = Standing & { rack?: RackView };

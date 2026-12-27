@@ -6,6 +6,7 @@ import { destinationProblem, holderProblem, sourceProblem } from '../../shared/m
 import { fullName, nameWithShelf, tagged } from '../../shared/names.js';
 import type { CountResult, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
+import { DateHint } from '../date-hint.js';
 import { ask, DOUBLE_TAP } from '../dialog.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
 import { ago } from '../format.js';
@@ -32,7 +33,7 @@ export function CountQueuePage() {
             <Names text={fullName(next)} />
           </h2>
           <Whereabouts thing={next} />
-          <p>{waited(next)}</p>
+          <p>{waited(next)} <DateHint place={next} /></p>
           <a class="button primary wide" href={`/count/${next.code}`}>
             Count {nameWithShelf(next)}
           </a>
@@ -62,6 +63,7 @@ export function CountQueuePage() {
                   </span>
                   <Icon name="chevron" />
                 </a>
+                <DateHint place={place} />
               </li>
             ))}
           </ul>
@@ -247,6 +249,7 @@ export function CountPage({ code }: { code: string }) {
       <p class="title-line">
         <Tag code={place.code} />
         <small>{waited(place)}</small>
+        <DateHint place={place} />
       </p>
       {place.split ? <SlotLinks contents={data.contents} action="count" /> : <p>Tick or scan what is really in here. Check a bin by its label, without opening it.</p>}
 
@@ -268,6 +271,7 @@ export function CountPage({ code }: { code: string }) {
                   </span>
                 </span>
               </label>
+              <DateHint place={thing} />
             </li>
           ))}
         </ul>

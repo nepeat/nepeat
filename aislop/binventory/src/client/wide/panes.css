@@ -469,8 +469,8 @@
     grid-template-columns: 6rem 7.5rem;
   }
 
-  .lines .branch .row-meta:has(.date-badge) {
-    grid-template-columns: auto 6rem 7.5rem;
+  .lines .branch:has(.date-hint) .row-meta {
+    grid-template-columns: auto auto;
   }
 
   .lines .branch small {
@@ -643,12 +643,8 @@
 /* Only the symbol, as in a path, so that more of the name fits. */
 
 @media screen and (min-width: 40rem) and (width < 56rem) and (height > 30rem), screen and (min-width: 44rem) and (width < 56rem) {
-  .lines .branch .row-meta:has(.date-badge) {
-    grid-template-columns: auto 1rem 7.5rem;
-  }
-
   .lines .row .mobility,
-  .lines .branch .row-meta:has(.date-badge) .mobility {
+  .lines .branch:has(.date-hint) .mobility {
     gap: 0;
     min-width: 0;
     font-size: 0;

@@ -3,8 +3,9 @@ import { isSame } from '../shared/codes.js';
 import { plainText, tagged } from '../shared/names.js';
 import { slotsOf, type Split } from '../shared/slots.js';
 import type { BinColor, Thing } from '../shared/types.js';
+import { DateHint, DrawingHint } from './date-hint.js';
 import { describeCount } from './format.js';
-import { Choice, DateBadge, dateWarning, Name, ThingList, type DenseRows } from './ui.js';
+import { Choice, Name, ThingList, type DenseRows } from './ui.js';
 import './slots.css';
 
 export const SplitSketch = ({ split: { axis, cuts, steps } }: { split: Split }) => (
@@ -128,31 +129,31 @@ export function BinDrawing({ bin, contents, inside, marked, dense }: BinDrawingP
           const match = things.find(({ id }) => isSame(id, marked));
           const first = match ?? things[0];
           const name = plainText(tagged(slot));
-          const label = [slot.name !== position && position, name, describeCount(things.length), first && plainText(tagged(first)), dateWarning(slot)?.text]
+          const label = [slot.name !== position && position, name, describeCount(things.length), first && plainText(tagged(first))]
             .filter(Boolean)
             .join(', ');
           return (
-            <a
-              key={slot.id}
-              class={`bin-slot ${span === 1 ? 'slot-thin' : ''}`}
-              href={`/${slot.code}?in=${bin.code}`}
-              aria-current={match || isSame(slot.id, marked) ? 'location' : undefined}
-              aria-label={label}
-              title={label}
-            >
-              <b class="slot-name">
-                <Name of={slot} />
-              </b>
-              {first ? (
-                <span class="slot-stock" data-bin-color={first.binColor}>
-                  <Name of={first} />
-                  {things.length > 1 && <b>+{things.length - 1}</b>}
-                </span>
-              ) : (
-                <span class="slot-empty">Empty</span>
-              )}
-              <DateBadge thing={slot} mark />
-            </a>
+            <DrawingHint key={slot.id} place={slot}>
+              <a
+                class={`bin-slot ${span === 1 ? 'slot-thin' : ''}`}
+                href={`/${slot.code}?in=${bin.code}`}
+                aria-current={match || isSame(slot.id, marked) ? 'location' : undefined}
+                aria-label={label}
+                title={label}
+              >
+                <b class="slot-name">
+                  <Name of={slot} />
+                </b>
+                {first ? (
+                  <span class="slot-stock" data-bin-color={first.binColor}>
+                    <Name of={first} />
+                    {things.length > 1 && <b>+{things.length - 1}</b>}
+                  </span>
+                ) : (
+                  <span class="slot-empty">Empty</span>
+                )}
+              </a>
+            </DrawingHint>
           );
         })}
       </div>
@@ -160,7 +161,7 @@ export function BinDrawing({ bin, contents, inside, marked, dense }: BinDrawingP
         <section class="slot-contents" key={slot.id}>
           <h2>
             <a href={`/${slot.code}?in=${bin.code}`}><Name of={slot} /></a>
-            <DateBadge thing={slot} />
+            <DateHint place={slot} />
           </h2>
           <ThingList
             things={inside.filter((thing) => thing.parent === slot.id)}

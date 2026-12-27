@@ -32,8 +32,7 @@
 }
 
 .date-group h2 {
-  border-bottom: 2px solid;
-  color: var(--status);
+  border-bottom: 2px solid var(--line);
   padding: 0.25rem 0;
 }
 
@@ -101,6 +100,21 @@
 .date-actions > button:first-of-type {
   color: var(--bad);
   border-color: currentColor;
+}
+
+@container dates (min-width: 37rem) {
+  .date-row {
+    padding: 0.2rem 0;
+  }
+
+  .date-row > a {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.1rem 0.7rem;
+    padding-block: 0.55rem;
+    font-family: var(--condensed);
+  }
 }
 
 @container dates (max-width: 26rem) {

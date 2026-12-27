@@ -10,6 +10,7 @@ import { isGone, isPart, isShelf, LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { Attributes } from '../attributes.js';
 import { CurrencySelect } from '../currency.js';
+import { DateHint } from '../date-hint.js';
 import { ask } from '../dialog.js';
 import { FactoryLoginPanel } from '../factory-login.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
@@ -72,6 +73,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         <Tag code={thing.code} />
         {thing.oldCode && <small>Old code {thing.oldCode}</small>}
         <Badges thing={thing} mobility={false} />
+        <DateHint place={thing} />
       </p>
       <p class="kind">
         <ThingIcon thing={thing} decorative />

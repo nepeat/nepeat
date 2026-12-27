@@ -74,7 +74,7 @@ const EVENTS_SHOWN = 8;
 export function DateFlag({ dates }: { dates: Overview['dates'] }) {
   if (!dates || (!dates.past && !dates.soon)) return null;
   return (
-    <a class={`date-flag ${dates.past ? 'badge-bad' : 'badge-warn'}`} href="/list/dates">
+    <a class="date-flag" href="/list/dates">
       <Icon name="dates" />
       <span>
         <b>{LIST_TITLES.dates}</b>

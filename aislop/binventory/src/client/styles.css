@@ -434,11 +434,57 @@ a > .named > .words {
 
 .date-badge {
   max-width: 100%;
-  padding: 0.1rem 0.4rem;
-  border-radius: 0.4rem;
   font: 600 0.9rem/1.2 var(--condensed);
   white-space: normal;
   text-wrap: balance;
+}
+
+.date-hint,
+.branch a.date-hint {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 0 0.5rem;
+  color: var(--quiet);
+  font: 600 0.9rem/1.25 var(--condensed);
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+
+.date-hint:hover,
+.branch a.date-hint:hover {
+  color: var(--ink);
+  text-decoration-style: solid;
+}
+
+.title-line .date-hint {
+  padding: 0;
+}
+
+.rows:not(.rows-dense) > li:has(> .date-hint),
+.ticks > li:has(> .date-hint) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.rows:not(.rows-dense) > li:has(> .date-hint) > .row {
+  grid-column: 1;
+  grid-template-columns: max-content minmax(0, 3fr) minmax(0, 2fr) [more] fit-content(40%);
+  padding-right: 0;
+}
+
+.rows > li:has(> .date-hint) > .row > .icon:last-child {
+  display: none;
+}
+
+.rows:not(.rows-dense) > li:has(> .date-hint) > .date-hint {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.dated-box {
+  position: relative;
+  min-width: 0;
 }
 
 .date-mark {
@@ -458,16 +504,20 @@ a > .named > .words {
   background: var(--warn);
 }
 
-.date-mark.badge-warn .icon {
-  width: 1.25em;
-  height: 1.25em;
-  stroke: var(--surface);
-  stroke-width: 2.5;
+.dated-box > .date-mark {
+  width: 1.6em;
+  height: 1.6em;
+  background: var(--surface);
+  color: var(--quiet);
+  box-shadow: 0 0 0 1px var(--quiet);
+  pointer-events: auto;
 }
 
-:is(.slot-contents h2, .pane-title) .date-badge {
-  margin-left: 0.5rem;
-  vertical-align: middle;
+.date-mark .icon {
+  width: 1.2em;
+  height: 1.2em;
+  stroke: currentColor;
+  stroke-width: 2.5;
 }
 
 .path {
@@ -686,6 +736,20 @@ ol.path {
     grid-template-columns: max-content var(--result-name) minmax(0, 2fr) fit-content(38%);
   }
 
+  .rows-search .row-counted .row:has(.date-badge) {
+    grid-template-columns: max-content minmax(0, 3fr) minmax(0, 2fr) fit-content(52%);
+  }
+
+  .rows-search .row-counted .row .row-meta:has(.date-badge) {
+    gap: 0 0.35rem;
+    font-family: var(--condensed);
+  }
+
+  .rows-search .row-counted .row-meta:has(.date-badge) .badge {
+    padding: 0;
+    border: 0;
+  }
+
   .rows-search .row .row-main {
     display: contents;
   }
@@ -808,9 +872,8 @@ ol.path {
 }
 
 .date-flag {
-  border-left: 0.3rem solid;
-  background: color-mix(in srgb, currentcolor 8%, var(--surface));
-  font: 600 1.125rem/1.25 var(--condensed);
+  color: var(--quiet);
+  font: 600 1rem/1.25 var(--condensed);
 }
 
 .date-flag > span {
@@ -819,7 +882,6 @@ ol.path {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.15rem 0.8rem;
-  color: var(--ink);
 }
 
 .date-flag > span > span {
@@ -827,7 +889,8 @@ ol.path {
 }
 
 .date-flag b {
-  font-size: 1.25rem;
+  color: var(--ink);
+  font-size: 1.125rem;
 }
 
 .date-flag .icon:last-child {

@@ -7,6 +7,7 @@ import { holderProblem } from '../../shared/move.js';
 import { isGone, isShelf, isTier, type Overview, type Thing } from '../../shared/types.js';
 import { BinDrawing } from '../slots.js';
 import { api } from '../api.js';
+import { DateHint } from '../date-hint.js';
 import { ThingPicker } from '../finder.js';
 import { ago } from '../format.js';
 import { useLive } from '../hooks.js';
@@ -15,7 +16,7 @@ import { DateFlag, LIST_ORDER, searchCount } from '../pages/home.js';
 import { LIST_TITLES } from '../pages/list.js';
 import { navigate } from '../router.js';
 import { Drawings, drawsShelvesOf } from '../rack.js';
-import { DateBadge, History, Name, Path, Problem, ThingList, useTitle } from '../ui.js';
+import { History, Name, Path, Problem, ThingList, useTitle } from '../ui.js';
 import { takeFocus } from './keys.js';
 import { Tree } from './tree.js';
 import { useLayout } from './use-wide.js';
@@ -166,7 +167,6 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
     <>
       {place.elevation && <b class="elevation">{place.elevation}</b>}
       <Name of={place} />
-      <DateBadge thing={place} />
     </>
   );
   return (
@@ -175,7 +175,10 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
       name={place?.name ?? code}
       address={placeAddress(code)}
       above={place && place.path.length > 0 && <Path path={place.path} links />}
-      note={place && (isShelf(place) || place.split ? things(place.contentCount) : `${things(data.contents.length)}, ${counted(place)}`)}
+      note={place && <>
+        {isShelf(place) || place.split ? things(place.contentCount) : `${things(data.contents.length)}, ${counted(place)}`}
+        {!isSame(place.id, opened) && <DateHint place={place} />}
+      </>}
       opened={opened}
       isMain={false}
       shows={isSame(place?.id, code) ? data : undefined}

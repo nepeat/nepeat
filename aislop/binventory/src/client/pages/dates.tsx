@@ -62,14 +62,32 @@ function DateRow({ row: { item, lot }, busy, dispose }: { row: Row } & Actions) 
   );
 }
 
-function LotsByPlace({ rows, racks, past, ...actions }: { rows: Row[]; racks: RackView[]; past: boolean } & Actions) {
+function rackForLots(rack: RackView, rows: Row[]): RackView {
+  return {
+    shelf: rack.shelf,
+    levels: rack.levels.map(({ level, things }) => ({
+      level,
+      things: things.map(({ firstDate, directDates, rack, ...box }) => {
+        if (rack) return { ...box, rack: rackForLots(rack, rows) };
+        if (box.type === 'consumable') {
+          const row = rows.find(({ item }) => item.id === box.id);
+          return row ? { ...box, firstDate: row.lot } : box;
+        }
+        if (!rows[0]!.item.path.some((place) => place.id === box.id)) return box;
+        return { ...box, directDates: rows.map(({ item, lot }) => ({ code: item.code, date: lot.date })) };
+      }),
+    })),
+  };
+}
+
+function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; racks: RackView[]; past: boolean; scope: string | null } & Actions) {
   const groups = new Map<string | null, Row[]>();
   const scopes = new Map<string, Row[]>();
   for (const row of rows.sort(walk)) {
     const { parent, path } = row.item;
     if (!groups.has(parent)) groups.set(parent, []);
     groups.get(parent)!.push(row);
-    if (!past) continue;
+    if (!past || scope) continue;
     for (const place of path) {
       if (place.type !== 'bin' || isShelf(place) || place.slot) continue;
       if (!scopes.has(place.id)) scopes.set(place.id, []);
@@ -95,7 +113,7 @@ function LotsByPlace({ rows, racks, past, ...actions }: { rows: Row[]; racks: Ra
         return (
           <div key={id ?? ''} class="date-place">
             {id ? <Path path={item.path} links /> : <strong>No location recorded</strong>}
-            {rack && <Reach thing={item} rack={rack} />}
+            {rack && <Reach thing={item} rack={rackForLots(rack, inside)} />}
             <ul>
               {inside.map((row) => <DateRow key={`${row.item.id}:${lotKey(row.lot)}:${row.lot.quantity}`} row={row} {...actions} />)}
             </ul>
@@ -126,7 +144,7 @@ function Disposed() {
   );
 }
 
-export function DatesPage() {
+export function DatesPage({ url }: { url: URL }) {
   useTitle('Lot dates');
   const [history, setHistory] = useState(false);
   const { data, error, reload } = useLive(api.dates, []);
@@ -170,7 +188,15 @@ export function DatesPage() {
     });
   };
   const groups: Record<'past' | 'soon', Row[]> = { past: [], soon: [] };
+  const under = url.searchParams.get('under');
+  const scope = under || url.searchParams.get('in');
+  let place: PathNode | undefined;
   for (const item of data?.things ?? []) {
+    if (scope) {
+      const holder = under ? item.path.find((node) => node.code === scope) : item.path.at(-1);
+      if (holder?.code !== scope) continue;
+      place = holder;
+    }
     for (const lot of item.lots ?? []) {
       const status = lotStatus(lot);
       if (status) groups[status].push({ item, lot });
@@ -182,6 +208,10 @@ export function DatesPage() {
         <h1>Lot dates</h1>
         <button type="button" onClick={() => setHistory(!history)}>{history ? 'Show dates' : 'Disposed'}</button>
       </div>
+      {scope && !history && <p>
+        {place && <>{under ? 'Anywhere in' : 'Directly in'} <Name of={place} /> · </>}
+        <a href="/list/dates">All lot dates</a>
+      </p>}
       <Problem text={error} />
       {(undo || problem) && <div class="date-result">
         <Problem text={problem} />
@@ -190,7 +220,7 @@ export function DatesPage() {
         )}
       </div>}
       {history ? <Disposed /> : data && (['past', 'soon'] as const).map((status) => (
-        <LotsByPlace key={status} rows={groups[status]} past={status === 'past'}
+        <LotsByPlace key={status} rows={groups[status]} past={status === 'past'} scope={scope}
           racks={data.racks} busy={busy || Boolean(retry)} dispose={dispose} />
       ))}
     </main>

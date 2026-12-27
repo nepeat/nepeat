@@ -435,9 +435,10 @@ export async function listShelves(db: Queries, ids: string[], tiers: number): Pr
   });
 }
 
-const standing = ({ id, code, type, name, elevation, portable, sighting, tier, state, contentCount, split, binColor, firstDate }: Thing): Standing => ({
+const standing = ({ id, code, type, name, elevation, portable, sighting, tier, state, contentCount, split, binColor, firstDate, directDates }: Thing): Standing => ({
   id, code, type, name, elevation, portable, sighting, tier, state, contentCount,
   ...(split && { split }), ...(binColor && { binColor }), ...(firstDate && { firstDate }),
+  ...(directDates && { directDates }),
 });
 
 /** SQL for shelves with their tiers and what is on them, down through every shelf that stands on one of those. */
