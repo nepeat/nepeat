@@ -18,6 +18,8 @@ const Die = ({ side }: { side: number }) => (
 
 interface NameFieldProps {
   value: string;
+  label?: string;
+  maxLength?: number;
   /** What it will be called without a name. */
   unnamed: string;
   required?: boolean;
@@ -26,7 +28,7 @@ interface NameFieldProps {
 }
 
 /** The field for a name, with a die that rolls a random one. */
-export function NameField({ value, unnamed, required, onChange }: NameFieldProps) {
+export function NameField({ value, unnamed, required, label = 'Name', maxLength, onChange }: NameFieldProps) {
   const [{ rolls, side }, setDie] = useState({ rolls: 0, side: 5 });
   const [rolled, setRolled] = useState('');
 
@@ -40,10 +42,11 @@ export function NameField({ value, unnamed, required, onChange }: NameFieldProps
 
   return (
     <div class="name-field">
-      <Field label="Name">
+      <Field label={label}>
         <input
           type="text"
           name="name"
+          maxLength={maxLength}
           required={required}
           autocomplete="off"
           enterkeyhint="done"
