@@ -55,11 +55,12 @@ export function useHintSearch(query: string) {
     return () => clearTimeout(timer);
   }, [text]);
   const { data, error } = useLive(async () => ({ wanted, hits: wanted ? await api.hints(wanted) : [] }), [wanted]);
-  return { hits: data?.wanted === text ? data.hits : undefined, hintError: error };
+  return { hits: data?.wanted === text ? data.hits : undefined, unavailable: Boolean(error && wanted === text) };
 }
 
-export function HintResults({ hits, query }: { hits: HintMatch[]; query: string }) {
-  if (!hits.length) return null;
+export function HintResults({ hits, query, unavailable }: { hits: HintMatch[] | undefined; query: string; unavailable: boolean }) {
+  if (unavailable) return <p><small>Could not check photos and notes for “{query.trim()}”.</small></p>;
+  if (!hits?.length) return null;
   return (
     <section class="hint-results">
       <h2>Hints from photos and notes</h2>
