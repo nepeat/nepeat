@@ -321,6 +321,20 @@ describe('a connection that breaks while a label is printed', () => {
     expect(reloaded.jobs()[0]).toMatchObject({ job: unclear.id, attempt: 2 });
   });
 
+  it('does not call the printer ready while its computer waits for a decision', async () => {
+    const laptop = await connectComputer(app, first);
+    const job = await sendLabel();
+    await soon(() => laptop.jobs().length).toBe(1);
+    const printer = async () => (await app.get<PrintOverview>('/api/print')).printers[0];
+    expect(await printer()).toMatchObject({ online: true, problem: null });
+    laptop.send({ type: 'result', job, attempt: 1, outcome: 'unclear', problem: 'The connection broke' });
+    laptop.send({ type: 'status', problem: null });
+    await soon(async () => (await only()).state).toBe('unclear');
+    expect(await printer()).toMatchObject({ online: true, problem: `It waits for a decision about ${bin.code}` });
+    await answer('printed', await only());
+    expect(await printer()).toMatchObject({ problem: null });
+  });
+
   it('makes the job unclear when the computer stays away, and still takes a late result', async () => {
     const laptop = await connectComputer(app, first);
     const job = await sendLabel();

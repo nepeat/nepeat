@@ -217,19 +217,27 @@ export async function readPrinting(db: Queries, userId: number, now = Date.now()
         rows.findLast(({ state }) => state === 'waiting')?.id ?? Number.MAX_SAFE_INTEGER,
       )
     : [];
+  const decisionAbout = (row: object, key: string) => {
+    const label = readReference(row, key);
+    return label && `It waits for a decision about ${label.code}`;
+  };
+  const ready = computers.map((row) => ({ name: row.name, problem: row.problem ?? decisionAbout(row, 'unclear') }));
   const settings = await printerSettings(db, userId, now);
-  const browser = settings.printers.find((p) => p.id === BROWSER_PRINTER)!;
-  browser.online = computers.length > 0;
-  browser.problem = computers.some((c) => !c.problem) ? null : computers[0]?.problem ?? 'No computer is ready to print';
+  for (const printer of settings.printers) {
+    if (printer.id === BROWSER_PRINTER) {
+      printer.online = ready.length > 0;
+      printer.problem = ready.some(({ problem }) => !problem) ? null : ready[0]?.problem ?? 'No computer is ready to print';
+    } else {
+      const unclear = rows.findLast(({ state, printer_id }) => state === 'unclear' && printer_id === printer.id);
+      if (unclear) printer.problem ??= decisionAbout(unclear, 'thing') ?? 'It waits for a decision about a printer sticker';
+    }
+  }
   return {
     ...settings,
     ...(moreWaiting.length > 0 && {
       moreWaiting: moreWaiting.map(({ id, attempt, asked_at }) => ({ id, attempt, isOld: asked_at < now - FRESH_MILLISECONDS })),
     }),
-    computers: computers.map((row) => {
-      const unclear = readReference(row, 'unclear');
-      return { name: row.name, problem: row.problem ?? (unclear && `It waits for a decision about ${unclear.code}`) };
-    }),
+    computers: ready,
     jobs: rows.map((row) => ({
       id: row.id,
       attempt: row.attempt,
