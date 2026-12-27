@@ -204,7 +204,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     }
     if (!isPage(c)) throw fail(401, 'You are not signed in');
     const { pathname, search: query } = new URL(c.req.url);
-    if (pathname === '/') return splash.askToSignIn(c, { returnTo: pathname + query });
+    if (pathname === '/' || pathname === '/printer') return splash.askToSignIn(c, { returnTo: pathname + query });
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
   });
 

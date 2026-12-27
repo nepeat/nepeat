@@ -1,0 +1,47 @@
+.printer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  border-top: 1px solid var(--line);
+  padding-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.printer-row small,
+.fingerprint small {
+  display: block;
+  margin-top: 0.2rem;
+}
+
+.printer-ready {
+  color: var(--good);
+}
+
+.printer-row .buttons {
+  margin: 0;
+}
+
+.printer-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.9rem;
+  margin-bottom: 0.5rem;
+}
+
+.printer-options {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 0.65rem;
+}
+
+.fingerprint code {
+  overflow-wrap: anywhere;
+  color: var(--quiet);
+}
+
+.fingerprint b {
+  color: var(--ink);
+  font-size: 1.25rem;
+}

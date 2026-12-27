@@ -124,11 +124,11 @@ in
       wantedBy = [ "multi-user.target" ];
       after = [
         "network-online.target"
-        "time-sync.target"
+        "time-set.target"
       ];
       wants = [
         "network-online.target"
-        "time-sync.target"
+        "time-set.target"
       ];
       environment = {
         BINV_APP_URL = cfg.appUrl;
@@ -144,7 +144,6 @@ in
         BINV_ZEBRA_PROFILES_FILE = "%d/profiles";
       };
       serviceConfig = {
-        ExecStartPre = "${config.systemd.package}/lib/systemd/systemd-time-wait-sync";
         ExecStart = lib.getExe cfg.package;
         LoadCredential =
           lib.optional apiKey "key:${cfg.keyFile}"

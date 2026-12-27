@@ -51,6 +51,7 @@ export async function startZebra({ port = 9100, serialNumber = 'TESTZEBRA001', b
   const requests = [
     [STATUS, status],
     ['! U1 getvar "device.unique_id"\r\n', () => `"${state.serialNumber}"\r\n`],
+    ['! U1 getvar "power.relative_state_of_charge"\r\n', () => `"${state.battery ?? '?'}"\r\n`],
     ['! U1 getvar "power.percent_full"\r\n', () => `"${state.battery ?? '?'}"\r\n`],
     ['! U1 getvar "head.resolution.in_dpi"\r\n', () => `"${state.dpi}"\r\n`],
     ['! U1 getvar "odometer.total_label_count"\r\n', () => `"${labels.length}"\r\n`],

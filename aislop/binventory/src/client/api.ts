@@ -186,7 +186,10 @@ export const api = {
   },
   printing: () => get<PrintOverview>('/api/print'),
   savePrinter: (input: PrinterInput) => send<PrinterTarget>('POST', '/api/print/printers', input),
-  makeDaemon: (name: string) => send<{ id: number; key: string }>('POST', '/api/print/daemons', { name }),
+  makeDaemon: (name: string, id?: number) => send<{ id: number; key: string }>('POST', '/api/print/daemons', { name, id }),
+  checkPairing: (code: string) => send<{ fingerprint: string; expiresAt: number }>('POST', '/api/print/daemons/pairing', { code }),
+  pairDaemon: (code: string, fingerprint: string, name: string, id?: number) =>
+    send<{ id: number }>('POST', '/api/print/daemons/pair', { code, fingerprint, name, id }),
   revokeDaemon: (id: number) => remove(`/api/print/daemons/${id}`),
   labelPairs: () => get<LabelPair[]>('/api/print/pairs'),
   sendLabel: (input: SendLabelInput) => send<{ id: number }>('POST', '/api/print/jobs', input),

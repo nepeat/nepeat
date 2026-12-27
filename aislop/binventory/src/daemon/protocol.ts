@@ -27,7 +27,8 @@ async function ask(link: PrinterLink, question: string, complete: (answer: strin
   return '';
 }
 
-async function setting(link: PrinterLink, name: 'device.unique_id' | 'head.resolution.in_dpi' | 'power.percent_full' | 'odometer.total_label_count') {
+type Setting = 'device.unique_id' | 'head.resolution.in_dpi' | 'power.relative_state_of_charge' | 'power.percent_full' | 'odometer.total_label_count';
+async function setting(link: PrinterLink, name: Setting) {
   const answer = await ask(link, `! U1 getvar "${name}"\r\n`, (s) => /^\s*"[^"]*"\s*$/.test(s));
   return answer.slice(1, -1);
 }
@@ -68,10 +69,11 @@ export async function inspect(printer: PrinterTarget, link: PrinterLink) {
     return { serialNumber, battery: null, problem: 'A different Zebra answered. Check the address.' };
   }
   const dpi = await setting(link, 'head.resolution.in_dpi');
-  if (/^\d+$/.test(dpi) && Number(dpi) !== printer.dpi) {
+  if (/^\d+$/.test(dpi) && (dpi === '200' ? 203 : Number(dpi)) !== printer.dpi) {
     return { serialNumber, battery: null, problem: 'The resolution does not match. Check the printer’s dpi.' };
   }
-  const power = await setting(link, 'power.percent_full');
+  const charge = await setting(link, 'power.relative_state_of_charge');
+  const power = /^\d{1,3}$/.test(charge) ? charge : await setting(link, 'power.percent_full');
   const battery = /^\d{1,3}$/.test(power) && +power <= 100 ? +power : null;
   return { serialNumber, battery, problem: await zebraProblem(link) };
 }

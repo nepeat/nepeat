@@ -15,6 +15,7 @@ import {
   useComputer,
 } from '../printing/computer.js';
 import { Computers, Jobs, usePrinting } from '../printing/jobs.js';
+import { Printers } from '../printing/printers.js';
 import type { Result } from '../printing/print.js';
 import { Field, Notice, Problem, Section, useTitle } from '../ui.js';
 
@@ -205,13 +206,15 @@ function ThisComputer() {
 
 export function PrinterPage() {
   useTitle('Label printer');
-  const { overview, error, setOverview } = usePrinting();
+  const { overview, error, setOverview, load } = usePrinting();
   const { settings, printer, printing, isWaitingForTab } = useComputer();
   return (
     <main>
       <h1>Label printer</h1>
       <Problem text={error} />
-      {overview && !settings.takesJobs && <Computers overview={overview} waits="Labels wait until binventory is open on the computer with the label printer." />}
+      {overview && <Printers overview={overview} reload={load} />}
+      {overview && !settings.takesJobs && overview.computers.length > 0 &&
+        <Computers overview={overview} waits="WebUSB labels wait for an open computer." />}
       {canUsePrinter ? (
         <ThisComputer />
       ) : (

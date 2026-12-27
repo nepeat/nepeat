@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { placeAt } from '../shared/addresses.js';
 import { BackButton, UpdateButton } from './app-controls.js';
 import { Icon, type IconName } from './icons.js';
-import { canUsePrinter } from './printing/computer.js';
 import { useLongBar } from './wide/use-wide.js';
 
 type Entry = readonly [address: string, icon: IconName, label: string];
@@ -23,7 +22,7 @@ const OTHERS: readonly Entry[] = [
   ['/attributes', 'attributes', 'Attributes'],
   ['/list/dates', 'dates', 'Lot dates'],
   ['/labels', 'labels', 'Print labels'],
-  ...(canUsePrinter ? ([['/printer', 'printer', 'Label printer']] as const) : []),
+  ['/printer', 'printer', 'Label printer'],
   ['/scripts', 'scripts', 'Barcode scripts'],
   ['/history', 'history', 'History'],
   ['/account', 'account', 'Account'],

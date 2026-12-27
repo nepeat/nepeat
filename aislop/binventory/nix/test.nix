@@ -32,7 +32,6 @@ pkgs.testers.runNixOSTest {
     machine.start()
     machine.wait_for_unit("multi-user.target")
     machine.succeed(
-        "install -d /run/systemd/timesync && touch /run/systemd/timesync/synchronized",
         "umask 077; printf test-only >/run/test-key; printf '{}' >/run/test-profiles",
         "modprobe dummy_hcd",
         "modprobe g_printer idVendor=0xface idProduct=0x0101 iSerialNum=TEST-5",

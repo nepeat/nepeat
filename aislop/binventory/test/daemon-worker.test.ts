@@ -1,0 +1,159 @@
+import { once } from 'node:events';
+import { writeFileSync } from 'node:fs';
+import { connect as tcp } from 'node:net';
+import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import { expect, it } from 'vitest';
+import { connect, type DaemonApi } from '../src/daemon/api.js';
+import type { PrinterLink } from '../src/daemon/link.js';
+import { commands, readZebraStatus } from '../src/daemon/protocol.js';
+import { printPairing, worker } from '../src/daemon/worker.js';
+import type { PrinterTarget } from '../src/shared/printers.js';
+import type { PrintOverview } from '../src/shared/printing.js';
+import { zebraBytes } from '../src/shared/zpl.js';
+import { startApp } from './helpers.js';
+import { labelFor, startPod } from './printing.js';
+import { simulatePrinter } from './usb-printer.js';
+import { startZebra } from './zebra-printer.js';
+
+async function setup() {
+  const app = await startApp();
+  const pod = await startPod(app);
+  const login = await app.send('POST', '/api/print/daemons', { name: 'Station' });
+  const keyFile = join(app.directory, 'api-key');
+  const { key, id } = await login.json() as { key: string; id: number };
+  writeFileSync(keyFile, key, { mode: 0o600 });
+  const api = await connect(pod.address, keyFile);
+  const printer = async (kind: PrinterTarget['kind'], dpi: 203 | 300 = 203) => {
+    const zebra = kind === 'zebra';
+    const saved = await app.send('POST', '/api/print/printers', {
+      name: kind, kind, dpi, connection: zebra ? 'network' : 'usb', address: zebra ? '192.0.2.44' : null,
+      serialNumber: null, daemonId: id,
+    });
+    expect(saved.status).toBe(200);
+    return saved.json() as Promise<PrinterTarget>;
+  };
+  const item = await app.add({ type: 'bin', name: 'Needles' });
+  const queue = async ({ id, dpi, kind }: PrinterTarget) => {
+    const label = { ...labelFor(item.id), printerId: id };
+    const input = kind === 'zebra' ? { ...label, length: 25, picture: Buffer.alloc(zebraBytes(dpi), 255).toString('base64') } : label;
+    expect((await app.send('POST', '/api/print/jobs', input)).status).toBe(201);
+  };
+  return {
+    api, printer, queue, app, overview: () => app.get<PrintOverview>('/api/print'),
+    async close() { await pod.stop(); await app.close(); },
+  };
+}
+
+export async function localZebra(port: number): Promise<PrinterLink> {
+  const socket = tcp(port, '127.0.0.1');
+  await once(socket, 'connect');
+  return {
+    async write(data) { socket.write(data); },
+    async read(timeout) {
+      const available = socket.read();
+      if (available) return available;
+      await once(socket, 'readable', { signal: AbortSignal.timeout(timeout) });
+      return socket.read() ?? new Uint8Array();
+    },
+    async close() { socket.destroy(); },
+  };
+}
+
+interface FakeUSB {
+  open(): Promise<void>;
+  close(): Promise<void>;
+  transferOut(endpoint: number, data: Uint8Array): Promise<unknown>;
+  transferIn(): Promise<{ data: DataView }>;
+}
+
+async function signMaker(printed: string[], fault = 0): Promise<PrinterLink> {
+  const device: FakeUSB = await runInNewContext(`(${simulatePrinter.toString()})({ fault, printsFor: 120 }); navigator.usb.requestDevice()`, {
+    navigator: {}, localStorage: { setItem() {} }, EventTarget, setTimeout, btoa, labelPrinted: (s: string) => printed.push(s), fault,
+  });
+  await device.open();
+  return {
+    async write(data) { await device.transferOut(1, data); },
+    async read() { return new Uint8Array((await device.transferIn()).data.buffer); },
+    close: () => device.close(),
+  };
+}
+
+it('prints one TSPL2 label on the simulated SignMaker and only one boot notice on the first ready USB device', async ({ onTestFinished }) => {
+  const station = await setup();
+  onTestFinished(station.close);
+  const printer = await station.printer('signmaker');
+  const printed: string[] = [];
+  await station.queue(printer);
+  const unavailable = worker(station.api, () => signMaker(printed, 4));
+  expect(await unavailable()).toBe(false);
+  expect((await station.overview()).printers[1]?.problem).toContain('no label tape');
+  const poll = worker(station.api, () => signMaker(printed));
+  expect(await poll()).toBe(true);
+  expect((await station.overview()).jobs[0]?.state).toBe('printed');
+  let tried = 0;
+  await printPairing('https://inventory.example.com', { error: 'No connection' },
+    [printer, printer, printer], () => signMaker(printed, ++tried === 1 ? 1 : 0));
+  expect(tried).toBe(2);
+  expect(printed.map((s) => Buffer.from(s, 'base64').toString('latin1').endsWith('\r\nPRINT 1,1\r\n'))).toEqual([true, true]);
+  expect(() => commands(printer, 30, Buffer.alloc(12000).toString('base64'))).toThrow();
+});
+
+it.for([203, 300] as const)('checks the Zebra at %i dpi, reports battery, and retries a result but never the print', async (dpi, { onTestFinished }) => {
+  const station = await setup();
+  onTestFinished(station.close);
+  const printer = await station.printer('zebra', dpi);
+  const zebra = await startZebra({ port: 0, dpi });
+  onTestFinished(zebra.stop);
+  let reports = 0;
+  const loseAnswer: DaemonApi = async <T>(path: string, body: unknown) => {
+    const answer = await station.api<T>(path, body);
+    if (path === 'result' && ++reports === 1) throw new Error('Lost the response');
+    return answer;
+  };
+  const poll = worker(loseAnswer, () => localZebra(zebra.port));
+  await station.queue(printer);
+  zebra.paused = true;
+  expect(await poll()).toBe(false);
+  expect((await station.overview()).printers[1]).toMatchObject({ problem: 'The printer is paused', battery: 87 });
+  zebra.paused = false;
+  await expect(poll()).rejects.toThrow('Lost the response');
+  expect(await poll()).toBe(false);
+  expect(reports).toBe(2);
+  const status = await station.overview();
+  expect(status.printers[1]).toMatchObject({ serialNumber: zebra.serialNumber, problem: null });
+  expect(status.jobs[0]?.state).toBe('printed');
+  await station.queue(printer);
+  zebra.serialNumber = 'TESTDIFFERENT';
+  expect(await worker(station.api, () => localZebra(zebra.port))()).toBe(false);
+  expect((await station.overview()).jobs[0]?.state).toBe('waiting');
+  expect(zebra.labels).toHaveLength(1);
+  expect(zebra.errors).toEqual([]);
+});
+
+it('does not reissue a claim if its response disappeared before printing, even on restart', async ({ onTestFinished }) => {
+  const station = await setup();
+  onTestFinished(station.close);
+  const printer = await station.printer('signmaker');
+  await station.queue(printer);
+  const lost: DaemonApi = async <T>(path: string, body: unknown) => {
+    const answer = await station.api<T>(path, body);
+    if (path === 'status') throw new Error('Disconnected');
+    return answer;
+  };
+  const labels: string[] = [];
+  const open = () => signMaker(labels);
+  await expect(worker(lost, open)()).rejects.toThrow('Disconnected');
+  await station.app.db.run("UPDATE print_jobs SET changed_at = 0 WHERE state = 'printing'");
+  await worker(station.api, open)();
+  expect((await station.overview()).jobs[0]?.state).toBe('unclear');
+  expect(labels).toHaveLength(0);
+});
+
+it('reads three Zebra status lines without returning raw device data', () => {
+  const status = (out: number, open: number) =>
+    readZebraStatus(`\x02030,${out},0,0203,000,0,0,0,000,0,0,0\x03\r\n\x02000,0,${open},0,0,2,0,0,00000000,1,000\x03\r\n\x020000,0\x03`);
+  expect(status(1, 0)).toMatch(/out of labels/);
+  expect(status(0, 1)).toMatch(/head is open/);
+  expect(readZebraStatus('not status')).toMatch(/did not report/);
+});
