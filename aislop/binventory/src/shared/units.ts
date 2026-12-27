@@ -24,10 +24,22 @@ export function readPpid(text: string): Ppid | null {
   };
 }
 
-/** Gives a serial number the one form that is stored. */
-export const cleanUnitNumber = (text: string) => readPpid(text)?.serialNumber ?? text.trim();
+/** Stored as the serial number of something whose number nobody can find out. An empty one was only never filled in. */
+export const UNKNOWN_NUMBER = 'Unknown';
 
-export const unitKey = (text: string) => plainNumber(cleanUnitNumber(text));
+const isUnknown = (text: string) => text.trim().toLowerCase() === UNKNOWN_NUMBER.toLowerCase();
+
+/** Gives a serial number the one form that is stored. */
+export const cleanUnitNumber = (text: string) => readPpid(text)?.serialNumber ?? (isUnknown(text) ? UNKNOWN_NUMBER : text.trim());
+
+/** Takes a stored serial number apart, so that the word for an unknown one is never taken for a number. */
+export const readSerial = (stored: string) => ({ serialNumber: isUnknown(stored) ? '' : stored, serialUnknown: isUnknown(stored) });
+
+export const serialToStore = ({ serialNumber, serialUnknown }: { serialNumber: string; serialUnknown: boolean }) =>
+  serialUnknown ? UNKNOWN_NUMBER : serialNumber;
+
+/** Empty for what is not a number, which is the same as nothing. */
+export const unitKey = (text: string) => (isUnknown(text) ? '' : plainNumber(cleanUnitNumber(text)));
 
 export const isUnitNumberOf = (text: string, thing: { serialNumber: string; identifiers: string[] }) => {
   const key = unitKey(text);

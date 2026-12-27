@@ -220,7 +220,7 @@ const factsOfType = (product: Product): Fact[] => [
 
 const factsOf = (thing: Thing): Fact[] => [
   ...(thing.product ? factsOfType(thing.product) : []),
-  ['Serial number', thing.serialNumber],
+  ['Serial number', thing.serialNumber || (thing.serialUnknown && 'Unknown')],
   ['Other numbers', thing.identifiers.join(', ')],
   ['Asset tag', thing.assetTag],
   ['Barcode', thing.barcode],

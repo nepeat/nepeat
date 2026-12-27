@@ -27,6 +27,7 @@ const thing = (code: string, name: string, more: Partial<Thing> = {}): Thing => 
   holdsThings: !code.startsWith('itm'),
   product: null,
   serialNumber: '',
+  serialUnknown: false,
   identifiers: [],
   assetTag: '',
   barcode: '',

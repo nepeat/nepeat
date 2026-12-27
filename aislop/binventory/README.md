@@ -8,7 +8,8 @@ inside another place: house, basement, metal rack, level 2, plastic tote.
 - **Shelves** have any number of levels, and level 1 is the lowest. Each level is a place with
   its own ID and label. See [Shelves and their levels](#shelves-and-their-levels).
 - **Assets** have a serial number, asset tag, purchase details, photos and
-  receipts. Nothing goes into one until **Other things can go inside** is turned on
+  receipts. **Unknown** beside the serial number says that nobody can find it out, while an empty one is
+  only not filled in. It is saved as the word `Unknown` and is never compared or found as a number. Nothing goes into one until **Other things can go inside** is turned on
   for it, such as for a server with cards. It stays on while something is inside.
 - **Consumables** have a quantity, or just plenty, low or out.
 - **Names** are optional. Without one, an asset is called by the vendor and name of its

@@ -134,6 +134,17 @@ it.each([390, 1400])('adds the vendor, the type and the asset from one photo, at
   expect((await running.detail(card!.code)).files).toHaveLength(1);
 });
 
+it('unticks that the serial number is unknown when one is confirmed from a photo', async () => {
+  await open('/new?as=asset');
+  const box = page.getByRole('checkbox', { name: 'Unknown' });
+  await box.check();
+  await takePhoto(BOX.slice(1, 3));
+  await answer('Yes', `Serial number ${PPID}`).waitFor();
+  expect(await box.isChecked()).toBe(true);
+  await answer('Yes', `Serial number ${PPID}`).click();
+  expect([await box.isChecked(), await field('Serial number').inputValue()]).toEqual([false, PPID]);
+});
+
 it('knows the type the next time without asking Claude, and says when the thing is already there', async () => {
   const product = { vendor: 'NVIDIA', name: 'Network card', model: 'NC-2', partNumbers: ['0ABCDE'] };
   const first = await running.add({ name: 'Network card', product, serialNumber: PPID });

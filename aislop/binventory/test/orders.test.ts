@@ -44,6 +44,13 @@ const receiveUnit = async (to: Order, serialNumber: string, more = {}) =>
 const errorOf = async (response: Response) => [response.status, ((await response.json()) as { error: string }).error];
 const serial = (index: number) => `NC2-${String(index).padStart(4, '0')}`;
 
+it('receives several whose serial number is unknown, and tells them from one without a number', async () => {
+  const bought = await create();
+  for (const typed of ['unknown', 'Unknown', '']) await receiveUnit(bought, typed);
+  const { arrivals } = (await order(bought.id)).lines[0]!;
+  expect(arrivals.map(({ serialNumber, serialUnknown }) => [serialNumber, serialUnknown])).toEqual([['', true], ['', true], ['', false]]);
+});
+
 it('receives an order for 15 in two sittings, with one that was already there', async () => {
   const owned = await app.add({ name: 'My old card', serialNumber: serial(0), parent: shelf.id, seller: 'Someone', priceCents: 500 });
   const bought = await create();

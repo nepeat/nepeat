@@ -3,6 +3,7 @@ import type { Arrival, orderInput, Order, OrderLine, OrderSummary, receiveInput,
 import { isLineConsistent, lineAmounts } from '../shared/orders.js';
 import { codeOf } from '../shared/codes.js';
 import { tagged } from '../shared/names.js';
+import { readSerial } from '../shared/units.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { dropFile, dropFiles, sendFile, storeFile, type Upload } from './files.js';
 import { recordEvent } from './history.js';
@@ -49,13 +50,13 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
      FROM order_lines WHERE order_id = ? ORDER BY position`,
     id,
   );
-  const rows = await db.all<Omit<Arrival, 'code'> & { line: number }>(
+  const rows = await db.all<Omit<Arrival, 'code' | 'serialUnknown'> & { line: number }>(
     `SELECT a.line, t.id, t.name, t.type, t.serial_number AS "serialNumber", CAST(SUM(a.quantity) AS BIGINT) AS quantity
      ${ARRIVED} WHERE a.line IN (SELECT id FROM order_lines WHERE order_id = ?)
      GROUP BY a.line, t.id, t.name, t.type, t.serial_number ORDER BY MIN(a.id)`,
     id,
   );
-  const arrivals = rows.map((row) => ({ ...row, code: codeOf(row) }));
+  const arrivals = rows.map((row) => ({ ...row, ...readSerial(row.serialNumber), code: codeOf(row) }));
   const products = await selectProducts(db, 'p.id IN (SELECT product FROM order_lines WHERE order_id = ?)', id);
   const fees = await db.all<Order['fees'][number]>('SELECT name, amount_minor AS "amountMinor" FROM order_fees WHERE order_id = ? ORDER BY position', id);
   const files = await db.all<Order['files'][number]>(

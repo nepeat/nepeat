@@ -8,6 +8,7 @@ import { createFirstUser } from '../src/server/users.js';
 import { isShortId } from '../src/shared/codes.js';
 import { OUTDATED } from '../src/shared/inputs.js';
 import { offeredTypes } from '../src/shared/tree.js';
+import { isUnitNumberOf, unitKey } from '../src/shared/units.js';
 import type { Thing } from '../src/shared/types.js';
 import { createStorage, EMAIL, MAIN, names, startApp, type TestApp } from './helpers.js';
 
@@ -194,6 +195,38 @@ describe('search', () => {
     await app.add({ name: '555 timer' });
     await app.add({ name: 'Switch', serialNumber: '555' });
     expect(names(await app.search('555'))).toEqual(['Switch', '555 timer']);
+  });
+});
+
+describe('a serial number that nobody can find out', () => {
+  const unknown = { serialNumber: '', serialUnknown: true };
+
+  it('is something else than one that was never filled in, also where the word was typed before', async () => {
+    const [typed, old, empty] = [await app.add({ name: 'Saw', serialNumber: ' unknown' }), await app.add({ name: 'Vise' }), await app.add({ name: 'Drill' })];
+    await app.db.run("UPDATE things SET serial_number = 'UNKNOWN' WHERE id = ?", old.id);
+    for (const { code } of [typed, old]) {
+      expect(await app.thing(code)).toMatchObject(unknown);
+      await app.send('PATCH', `/api/things/${code}`, { version: (await app.detail(code)).version, description: 'Blue' });
+      expect(await app.thing(code)).toMatchObject({ ...unknown, description: 'Blue' });
+    }
+    expect(empty).toMatchObject({ serialNumber: '', serialUnknown: false });
+
+    await app.send('PATCH', `/api/things/${typed.code}`, { serialNumber: 'SN-9' });
+    expect(await app.thing(typed.code)).toMatchObject({ serialNumber: 'SN-9', serialUnknown: false });
+    await app.send('PATCH', `/api/things/${old.code}`, { serialNumber: '' });
+    expect(await app.thing(old.code)).toMatchObject({ serialNumber: '', serialUnknown: false });
+  });
+
+  it('is no number, so nothing finds it and nothing else has the same one', async () => {
+    const saw = await app.add({ name: 'Saw', serialNumber: 'Unknown', identifiers: ['unknown', 'MAC-1'] });
+    expect(saw).toMatchObject({ ...unknown, identifiers: ['MAC-1'] });
+    for (const query of ['Unknown', 'unknown', 'unkn']) {
+      expect([await app.scan(query), await app.search(query)]).toEqual([[], []]);
+    }
+    expect(names(await app.scan('mac1'))).toEqual(['Saw']);
+    expect([isUnitNumberOf('unknown', { serialNumber: 'Unknown', identifiers: ['Unknown'] }), unitKey('UNKNOWN')]).toEqual([false, '']);
+    const lamp = await app.add({ name: 'Unknown lamp' });
+    expect(names(await app.search('unknown'))).toEqual([lamp.name]);
   });
 });
 
