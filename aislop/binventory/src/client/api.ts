@@ -105,6 +105,8 @@ export const api = {
   history: (before?: number) => get<HistoryEvent[]>(`/api/history${before ? `?before=${before}` : ''}`),
   detail: (code: string) => get<ThingDetail>(`/api/things/${code}`),
   nextCodes: () => get<NextCodes>('/api/next-codes'),
+  /** The names of all places and things, also of those that are sold or thrown out. */
+  names: () => get<string[]>('/api/names'),
   create: (input: ThingInput, requestId: string) => send<Thing>('POST', '/api/things', input, requestId),
   /** Answers with each shelf, followed by its levels from the top down. */
   createShelves: (input: ShelvesInput, requestId: string) => send<Thing[]>('POST', '/api/shelves', input, requestId),

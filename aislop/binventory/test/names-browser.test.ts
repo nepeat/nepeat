@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 import { build } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { RANDOM_NAMES } from '../src/client/random-name.js';
 import type { Order, OrderInput } from '../src/shared/orders.js';
-import type { CountedProduct, Thing } from '../src/shared/types.js';
+import { isShelf, isTier, type CountedProduct, type Overview, type Thing } from '../src/shared/types.js';
 import { launchChromium, serveBrowserApp } from './browser-app.js';
 import { typeLikeScanner } from './scanner.js';
 
@@ -173,6 +174,199 @@ it.each([390, 1400])('names what arrives with an order, at %i px', async (width)
   await receive(3);
   await page.getByText('A consumable', { exact: true }).click();
   expect(await name().inputValue()).toBe('Access point EX-655');
+});
+
+type Size = [what: string, viewport: { width: number; height: number }, isTouch: boolean];
+const PHONE: Size = ['a closed phone', { width: 382, height: 580 }, true];
+const DESKTOP: Size = ['a desktop', { width: 1280, height: 860 }, false];
+const SIZES: Size[] = [PHONE, ['an open phone on its side', { width: 951, height: 585 }, true], DESKTOP];
+const die = () => page.getByRole('button', { name: 'Roll a random name', exact: true });
+const focusedOn = () => page.evaluate<string>("document.activeElement.name || document.activeElement.title || document.activeElement.tagName");
+const isRandom = (value: string) => RANDOM_NAMES.includes(value);
+
+async function openAt(path: string, [, viewport, isTouch]: Size, options: { reducedMotion?: 'reduce' } = {}) {
+  page = await (await browser.newContext({ baseURL: app.address, viewport, hasTouch: isTouch, isMobile: isTouch, ...options })).newPage();
+  page.setDefaultTimeout(8000);
+  await page.goto(path);
+}
+/** Rolls with a finger or the mouse, and waits for the new name. */
+async function roll([, , isTouch]: Size): Promise<string> {
+  const before = await name().inputValue();
+  await (isTouch ? die().tap() : die().click());
+  await expect.poll(() => name().inputValue()).not.toBe(before);
+  return name().inputValue();
+}
+
+it.each(SIZES)('rolls a name for everything that can be added, on %s', async (...size) => {
+  await openAt('/', size);
+  const offers = { Location: 'location', Shelf: 'bin', 'Stationary bin': 'bin', 'Portable bin': 'bin', Asset: 'asset', Consumable: 'consumable' };
+  for (const [offer, type] of Object.entries(offers)) {
+    await page.goto('/new');
+    await page.locator('.form').getByText(offer, { exact: true }).click();
+    const first = await roll(size);
+    const second = await roll(size);
+    expect([isRandom(first), isRandom(second), first === second]).toEqual([true, true, false]);
+    await page.getByRole('status').getByText(second, { exact: true }).waitFor({ state: 'attached' });
+    const [box, input] = [(await die().boundingBox())!, (await name().boundingBox())!];
+    expect([box.width >= 44, box.height >= (size[2] ? 44 : 40)]).toEqual([true, true]);
+    expect([box.y, box.y + box.height, box.x + box.width]).toEqual([input.y, input.y + input.height, input.x + input.width]);
+    expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
+    await button('Add').click();
+    await page.getByRole('heading', { name: second, level: 1 }).waitFor();
+    expect((await app.running.search(second)).find((each) => each.name === second)).toMatchObject({ name: second, type });
+  }
+});
+
+it.each(SIZES)('rolls another name for what is there, and saves it only with Save, on %s', async (...size) => {
+  const { running } = app;
+  const attic = await running.add({ type: 'location', name: 'Attic' });
+  const things = [
+    attic,
+    shelf,
+    ...((await (await running.send('POST', '/api/shelves', { name: 'Rack', parent: attic.code, tiers: 1 })).json()) as Thing[]),
+    await running.add({ name: 'Drill', parent: shelf.code }),
+    await running.add({ type: 'consumable', name: 'Tape', parent: shelf.code }),
+  ];
+  await openAt('/', size);
+  for (const { code, name: before } of things) {
+    await page.goto(`/${code}/edit`);
+    await roll(size);
+    await page.goto(`/${code}`);
+    expect((await running.thing(code)).name).toBe(before);
+    await page.goto(`/${code}/edit`);
+    expect(await name().inputValue()).toBe(before);
+    const rolled = await roll(size);
+    await button('Save').click();
+    await page.waitForURL(`**/${code}`);
+    expect((await running.thing(code)).name).toBe(rolled);
+  }
+});
+
+it('offers no name that a place or a thing has, and gives numbers to several shelves', async () => {
+  const [first, second, third, fourth, fifth] = RANDOM_NAMES as [string, string, string, string, string];
+  await app.running.add({ type: 'location', name: first.toUpperCase() });
+  const sold = await app.running.add({ name: second });
+  await app.running.send('POST', `/api/things/${sold.code}/liquidate`, { state: 'thrown_out' });
+  await app.running.add({ type: 'consumable', name: third });
+  await openAt('/new?as=shelf', PHONE);
+  await page.evaluate('Math.random = () => 0');
+  expect(await roll(PHONE)).toBe(fourth);
+  await button('More shelves').click();
+  await page.getByText(`${fourth} 1, ${fourth} 2`).waitFor();
+  await button('Add').click();
+  await page.waitForURL('**/places');
+  const { places } = await app.running.get<Overview>('/api/overview');
+  expect(places.filter(isShelf).map((each) => each.name).sort()).toEqual([`${fourth} 1`, `${fourth} 2`]);
+  expect(places.filter(isTier)).toHaveLength(8);
+  await page.goto('/new?as=asset');
+  await page.evaluate('Math.random = () => 0');
+  expect(await roll(PHONE)).toBe(fifth);
+});
+
+it.each(SIZES)('keeps a rolled name when the type changes, on %s', async (...size) => {
+  const { running } = app;
+  const { code } = await running.add({ product: RADIO, parent: shelf.code });
+  await running.send('POST', '/api/products', { vendor: 'Example', name: 'Switch', model: 'SW-8' });
+  const other = { label: 'Example Switch (SW-8)' };
+  const type = () => page.getByRole('combobox', { name: 'Type', exact: true });
+  await openAt(`/${code}/edit`, size);
+  const rolled = await roll(size);
+  await type().selectOption(other);
+  expect(await name().inputValue()).toBe(rolled);
+  await button('Save').click();
+  await page.waitForURL(`**/${code}`);
+  expect(await thing(code)).toMatchObject({ name: rolled, product: { name: 'Switch' } });
+
+  await page.goto('/new?as=asset');
+  const added = await roll(size);
+  await type().selectOption(other);
+  expect(await name().inputValue()).toBe(added);
+});
+
+it.each(SIZES)('asks before a rolled name is thrown away, on %s', async (...size) => {
+  await openAt(`/${shelf.code}`, size);
+  await button('New item').click();
+  const form = page.getByRole('dialog', { name: 'New item' });
+  const rolled = await roll(size);
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await button('Keep it').click();
+  expect(await name().inputValue()).toBe(rolled);
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await button('Discard').click();
+  await form.waitFor({ state: 'detached' });
+});
+
+it('leaves the focus where it was', async () => {
+  await openAt('/new?as=asset', PHONE);
+  await roll(PHONE);
+  expect(await focusedOn()).toBe('BODY');
+  await name().tap();
+  await roll(PHONE);
+  expect(await focusedOn()).toBe('name');
+  await page.context().close();
+
+  await openAt('/new?as=asset', DESKTOP);
+  await name().focus();
+  await page.keyboard.press('Tab');
+  expect(await focusedOn()).toBe('Roll a random name');
+  for (const key of ['Enter', 'Space']) {
+    const before = await name().inputValue();
+    await page.keyboard.press(key);
+    await expect.poll(() => name().inputValue()).not.toBe(before);
+    expect(await focusedOn()).toBe('Roll a random name');
+  }
+  expect(page.url()).toContain('/new');
+});
+
+it('turns the die, but not for someone who wants less motion', async () => {
+  const turns = () => die().evaluate((node) => (node as unknown as { getAnimations(options: object): unknown[] }).getAnimations({ subtree: true }).length);
+  const pips = () => die().locator('.pips').getAttribute('d');
+  for (const [options, expected] of [[{}, 1], [{ reducedMotion: 'reduce' }, 0]] as const) {
+    await openAt('/new?as=asset', PHONE, options);
+    expect(await turns()).toBe(0);
+    await page.route('**/api/names', async (route) => {
+      await page.waitForTimeout(100);
+      await route.continue();
+    });
+    for (let count = 0; count < 3; count++) {
+      const before = await pips();
+      await die().tap();
+      expect(await turns()).toBe(expected);
+      expect(await pips()).not.toBe(before);
+      await page.waitForTimeout(600);
+    }
+    await page.context().close();
+  }
+});
+
+it('keeps what was typed while the names were on their way, and says when they do not come', async () => {
+  await openAt('/new?as=asset', PHONE);
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => {
+    void page.route('**/api/names', async (route) => {
+      resolve();
+      await new Promise<void>((go) => (answer = go));
+      await route.continue();
+    });
+  });
+  await die().tap();
+  await asked;
+  await name().fill('Lamp');
+  const answered = page.waitForResponse('**/api/names');
+  answer();
+  await answered;
+  await page.waitForTimeout(200);
+  expect(await name().inputValue()).toBe('Lamp');
+
+  await page.unroute('**/api/names');
+  await page.route('**/api/names', (route) => route.abort());
+  await die().tap();
+  await page.getByRole('alert').getByText('No connection.').waitFor();
+  expect(await name().inputValue()).toBe('Lamp');
+  await page.unroute('**/api/names');
+  await die().tap();
+  await expect.poll(async () => isRandom(await name().inputValue())).toBe(true);
+  expect(await page.getByRole('alert').count()).toBe(0);
 });
 
 const RX = { vendor: 'Example', name: 'RX', model: 'RX-41-US' };

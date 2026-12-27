@@ -21,11 +21,11 @@ import type { ConfirmedLabel } from '../../shared/label-values.js';
 import { isUnitNumberOf } from '../../shared/units.js';
 import { addLine, linesOf, removeLine } from '../lines.js';
 import { MoveQuestion } from '../move-question.js';
+import { NameField } from '../name-field.js';
 import { useLabelOption } from '../printing/label-option.js';
 import { printNewLabels } from '../printing/new-label.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { RackSketch } from '../rack.js';
-import { randomName } from '../random-name.js';
 import { navigate } from '../router.js';
 import { Choice, Field, isPlace, Notice, Problem, Section, Stepper, useTitle, Whereabouts } from '../ui.js';
 import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
@@ -183,7 +183,7 @@ interface FormProps {
   /** Something is inside, so it cannot stop holding things. */
   isHolding?: boolean;
   submit: string;
-  /** Offers a random name for a bin, and to print the label. */
+  /** Offers to print the label. */
   isNew?: boolean;
   /** `print` is the length of the label to print, or null for none. */
   onSave: (
@@ -194,24 +194,6 @@ interface FormProps {
   ) => Promise<unknown>;
   /** More buttons next to the one that saves. */
   children?: ComponentChildren;
-}
-
-function RandomName({ current, onName }: { current: string; onName: (name: string) => void }) {
-  const taken = useRef<string[] | null>(null);
-  const { error, run } = useAction();
-  const choose = () =>
-    run(async () => {
-      taken.current ??= (await api.overview()).places.map(({ name }) => name);
-      onName(randomName([...taken.current, current]));
-    });
-  return (
-    <>
-      <button type="button" onClick={choose}>
-        Random name
-      </button>
-      <Problem text={error} />
-    </>
-  );
 }
 
 /** What is asked about a shelf only. */
@@ -323,29 +305,18 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable, isHold
         />
       )}
       {!isPlaceOffer(draft.offer) && label.panel}
-      <div class="beside">
-        <Field label="Name">
-          <input
-            type="text"
-            name="name"
-            autocomplete="off"
-            enterkeyhint="done"
-            placeholder={unnamed}
-            value={shownName}
-            onInput={(event) =>
-              setDraft({
-                ...draft,
-                name: event.currentTarget.value,
-                isNameTyped: saved !== undefined,
-                ...(type !== 'asset' && { readName: '' }),
-              })
-            }
-          />
-        </Field>
-        {isNew && type === 'bin' && !isRack && (
-          <RandomName current={draft.name} onName={(name) => setDraft((before) => ({ ...before, name }))} />
-        )}
-      </div>
+      <NameField
+        value={shownName}
+        unnamed={unnamed}
+        onChange={(name) =>
+          setDraft((before) => ({
+            ...before,
+            name,
+            isNameTyped: saved !== undefined,
+            ...(OFFERS[before.offer].type !== 'asset' && { readName: '' }),
+          }))
+        }
+      />
 
       {isRack && <ShelfFields draft={draft} names={names} isNew={isNew} portable={portable} onChange={(change) => setDraft({ ...draft, ...change })} />}
       {isPlaceOffer(draft.offer) && !isLevel && (

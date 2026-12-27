@@ -6,6 +6,7 @@ import type { Browser, BrowserContext, Locator, Page } from 'playwright-core';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
+import { RANDOM_NAMES } from '../src/client/random-name.js';
 import { openDirectory } from '../src/server/directory.js';
 import { saveLabelFont } from '../src/server/label-font.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
@@ -328,31 +329,32 @@ describe.concurrent('adding something', () => {
 
   it.for([PHONE, LAPTOP])('offers random names for a bin that no place has, at $width px', async (viewport, { onTestFinished }) => {
     const app = await setUp(onTestFinished);
-    await app.running.add({ type: 'location', name: 'brave alpaca' });
-    await app.running.add({ type: 'bin', name: 'Brave Bison' });
+    const [first, second, third, fourth] = RANDOM_NAMES as [string, string, string, string];
+    await app.running.add({ type: 'location', name: first.toLowerCase() });
+    await app.running.add({ type: 'bin', name: third });
     const context = await app.openContext(viewport);
     await context.addInitScript('Math.random = () => 0');
     const page = await context.newPage();
     await page.goto('/new?as=portable+bin');
-    const button = page.getByRole('button', { name: 'Random name' });
+    const button = page.getByRole('button', { name: 'Roll a random name' });
     await button.focus();
     await page.keyboard.press('Enter');
-    await until(async () => expect(await nameOf(page).inputValue()).toBe('Brave Badger'));
+    await until(async () => expect(await nameOf(page).inputValue()).toBe(second));
     await page.keyboard.press('Enter');
-    await until(async () => expect(await nameOf(page).inputValue()).toBe('Brave Camel'));
+    await until(async () => expect(await nameOf(page).inputValue()).toBe(fourth));
     expect(await printIt(page).isChecked()).toBe(false);
     await nameOf(page).press('End');
     await page.keyboard.type(' 2');
     await save(page);
-    await page.getByRole('heading', { name: 'Brave Camel 2', level: 1 }).waitFor();
-    expect(await placeNames(app)).toContain('Brave Camel 2');
+    await page.getByRole('heading', { name: `${fourth} 2`, level: 1 }).waitFor();
+    expect(await placeNames(app)).toContain(`${fourth} 2`);
     expect(await app.states()).toEqual([]);
 
     await page.goto('/new?as=stationary+bin');
     await button.waitFor();
-    for (const other of ['Location', 'Asset', 'Consumable']) {
+    for (const other of ['Location', 'Shelf', 'Asset', 'Consumable']) {
       await kind(page, other).click();
-      expect(await button.count()).toBe(0);
+      expect(await button.count()).toBe(1);
     }
   });
 
