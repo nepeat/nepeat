@@ -45,3 +45,13 @@
 .manual-matches:empty {
   display: none;
 }
+
+.manual-matches,
+.dialog:has(.manual-matches) .choice {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dialog:has(.manual-matches) .choice {
+  margin: 0.5rem 0 1rem;
+}

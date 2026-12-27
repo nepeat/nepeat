@@ -18,19 +18,19 @@ const target = (owner: Owner) => 'thing' in owner ? { thing: owner.thing.id } : 
 
 function LinkPicker({ start, close, finish, refresh }: Refresh & { start: Start; close: () => void; finish: () => void }) {
   const field = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState('');
-  const [scan, setScan] = useState('');
+  const [query, setQuery] = useState({ text: '', scanned: false });
+  const { text, scanned } = query;
   const [scope, setScope] = useState('one');
   const { busy, error, run } = useAction();
   useContent({ isSending: busy, isUnsaved: false });
   const fromManual = 'manual' in start;
   const product = 'thing' in start && start.thing.product;
-  const { results, error: searchError } = useSearch(text, !!scan, !fromManual);
+  const { results, error: searchError } = useSearch(text, scanned, !fromManual);
   const { data, error: typesError } = useLive(async () => fromManual ? api.products() : [], [fromManual]);
   const self = fromManual ? start.manual.id : 'thing' in start ? start.thing.id : null;
   const things = results?.filter((item) => item.id !== self && (fromManual || item.oneOffKind));
   const types = new Map<number, Product>();
-  if (fromManual && text.trim()) {
+  if (fromManual && things && text.trim()) {
     for (const { product } of findProducts({ name: text }, data ?? [])) types.set(product.id, product);
     for (const item of things ?? []) if (item.product) types.set(item.product.id, item.product);
   }
@@ -42,20 +42,17 @@ function LinkPicker({ start, close, finish, refresh }: Refresh & { start: Start;
   const choose = (thing: Thing) => fromManual
     ? link(start.manual, { thing })
     : link(thing, product && scope === 'all' ? { product } : start);
-  const change = (value: string) => {
-    setText(value);
-    setScan('');
-  };
+  const change = (text: string) => setQuery({ text, scanned: false });
   const numbers = numbersForSearch(text);
   return (
     <>
       {product && (
-        <Choice label="Which copies?" value={scope} onChange={setScope}
+        <Choice label="Link the manual to" value={scope} onChange={setScope}
           options={[['one', 'Just this one'], ['all', `Every ${describeProduct(product)}`]]} />
       )}
-      <PickerEntry.Provider value={{ field, text, onText: change, onEnter: change }}>
-        <ScanPanel inDialog paused={busy} closeCameraAfter={scan} label={fromManual ? 'Thing or type' : 'Name or code of a one-off'}
-          onCode={(code) => { setScan(code); setText(code); }} />
+      <PickerEntry.Provider value={{ field, text, onText: change, onEnter: change, onClear: () => { change(''); field.current?.focus(); } }}>
+        <ScanPanel inDialog paused={busy} closeCameraAfter={scanned && query} label={fromManual ? 'Thing or type' : 'Name or code of a one-off'}
+          onCode={(text) => setQuery({ text, scanned: true })} />
       </PickerEntry.Provider>
       <Problem text={error ?? searchError ?? typesError} />
       {things && text.trim() && !types.size && !things.length && (
@@ -122,12 +119,11 @@ function Paper({ item }: { item: Thing }) {
   );
 }
 
-const papers = ({ manuals = [], typeManuals = [] }: ManualLinks) =>
-  [...new Set([...manuals, ...typeManuals].map((m) => m.id))].map((id) => ({
-    item: [...manuals, ...typeManuals].find((m) => m.id === id)!,
-    direct: manuals.some((m) => m.id === id),
-    shared: typeManuals.some((m) => m.id === id),
-  }));
+function papers({ manuals = [], typeManuals = [] }: ManualLinks) {
+  const rows = new Map(manuals.map((item) => [item.id, { item, direct: true, shared: false }]));
+  for (const item of typeManuals) rows.set(item.id, { item, direct: rows.has(item.id), shared: true });
+  return [...rows.values()];
+}
 
 function Manuals({ owner, links, ...rest }: Refresh & { owner: Owner; links: ManualLinks }) {
   const product = 'thing' in owner && owner.thing.product;
@@ -154,7 +150,7 @@ export function ThingManuals({ data, ...rest }: Refresh & { data: ThingDetail })
   const belongs = forThings?.length || forTypes?.length;
   return (
     <>
-      {rest.refresh && (
+      {rest.refresh && (!hasManuals || (thing.oneOffKind && !belongs)) && (
         <div class="buttons">
           {thing.oneOffKind && !belongs && <LinkButton start={{ manual: thing }} {...rest} />}
           {!hasManuals && <LinkButton start={{ thing }} {...rest} />}
