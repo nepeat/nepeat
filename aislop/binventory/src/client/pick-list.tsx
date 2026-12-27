@@ -4,6 +4,7 @@ import type { PickEntry, PickList } from '../shared/picks.js';
 import type { Thing } from '../shared/types.js';
 import { AddPicksDialog, canAddToPicks, rememberPickList } from './add-to-picks.js';
 import { api } from './api.js';
+import { loanLabel, loanProblem } from '../shared/loans.js';
 import { ThingPicker } from './finder.js';
 import { ago, STATE_NAMES } from './format.js';
 import { useAction, useLive } from './hooks.js';
@@ -73,7 +74,7 @@ export function PickListPage({ id }: { id: number }) {
     const entry = list.entries.find((entry) => entry.id === thing.id);
     close();
     if (!entry) setOther(thing);
-    else if (entry.markedAt || entry.requested > 1 || pending.has(entry.id)) setDetails(entry);
+    else if (thing.loan || entry.markedAt || entry.requested > 1 || pending.has(entry.id)) setDetails({ ...entry, thing });
     else mark(entry, 1);
   };
   const scanning = !closed && (mode === 'scan' || mode === 'add');
@@ -110,9 +111,10 @@ export function PickListPage({ id }: { id: number }) {
       {other && (
         <Notice tone="warn">
           <Name of={other} /> isn’t on this list.{' '}
-          {!canAddToPicks(other) && (other.state === 'stored' ? 'Choose an asset, whole bin or counted consumable.' : STATE_NAMES[other.state])}
-          {other.quantity === 0 && 'None left.'}
+          {other.loan ? loanLabel(other.loan) : !canAddToPicks(other) && (other.state === 'stored' ? 'Choose an asset, whole bin or counted consumable.' : STATE_NAMES[other.state])}
+          {!other.loan && other.quantity === 0 && 'None left.'}
           <div class="buttons">
+            {other.loan && <a class="button" href={`/${other.loan.root.code}`}>It is back</a>}
             {canAddToPicks(other) && other.quantity !== 0 && <button onClick={() => setAdding(other)}>Add to this list</button>}
             <button onClick={close}>Dismiss</button>
           </div>
@@ -120,7 +122,7 @@ export function PickListPage({ id }: { id: number }) {
       )}
       {scanning ? (
         mode === 'scan' ? <GatherScan found={scan} /> :
-          <ThingPicker label="Find or scan a thing" camera paused={!!adding} onPick={setAdding} />
+          <ThingPicker label="Find or scan a thing" camera paused={!!adding} check={loanProblem} onPick={setAdding} />
       ) : (
         <>
           {!list.entries.length && !closed && (

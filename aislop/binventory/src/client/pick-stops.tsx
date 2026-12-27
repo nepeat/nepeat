@@ -23,7 +23,7 @@ function byPlace(a: PickEntry, b: PickEntry) {
 }
 
 function stop(entry: PickEntry) {
-  const path = entry.thing?.path ?? [];
+  const path = entry.thing?.loan ? [] : entry.thing?.path ?? [];
   const level = path.map(isTier).lastIndexOf(true);
   const end = level >= 0 ? level : Math.max(0, path.map((place) => place.type).lastIndexOf('location'));
   return { at: path[end], path: path.slice(0, end + 1), inside: path.slice(end + 1) };
@@ -113,12 +113,13 @@ export function PickDetails({ entry, readOnly, mark, remove, close }: ItemProps)
             <>
               <Whereabouts thing={thing} links />
               <Numbers thing={thing} />
-              <a class="button wide" href={`/${thing.code}`}>Open {thing.type === 'bin' ? 'bin' : 'item'} <Icon name="chevron" /></a>
+              {thing.loan ? <a class="button wide" href={`/${thing.loan.root.code}`}>It is back</a>
+                : <a class="button wide" href={`/${thing.code}`}>Open {thing.type === 'bin' ? 'bin' : 'item'} <Icon name="chevron" /></a>}
             </>
           )}
           {!readOnly && (
             <>
-              {!gathered && requested > 1 && most > 0 && (
+              {!thing?.loan && !gathered && requested > 1 && most > 0 && (
                 <>
                   <p>Gathered out of {requested} requested</p>
                   <Stepper label="Quantity gathered" value={quantity} most={most} onChange={setQuantity} />
@@ -129,8 +130,8 @@ export function PickDetails({ entry, readOnly, mark, remove, close }: ItemProps)
                   <button class="primary" onClick={() => mark(entry, quantity)}>Gather{requested > 1 && ` ${quantity}`}</button>
                 )}
                 {markedAt ? <button onClick={() => mark(entry, null)}>Undo mark</button> :
-                  <button onClick={() => mark(entry, 0)}>Not there</button>}
-                {!!thing && !markedAt && <small>“Not there” only marks this list.</small>}
+                  !thing?.loan && <button onClick={() => mark(entry, 0)}>Not there</button>}
+                {!!thing && !thing.loan && !markedAt && <small>“Not there” only marks this list.</small>}
               </div>
               {!gathered && <button class="link" onClick={remove}>Remove from list</button>}
             </>
