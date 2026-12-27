@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 const NEXT_STEP_WITHIN = 5000;
 
-/** Pages that belong to one flow share the first part of their address, such as /stow and /stow/BIN-001. */
+/** Pages that belong to one flow share the first part of their address, such as /stow and /stow/bin-k7f3qx. */
 const currentFlow = () => location.pathname.split('/')[1]!;
 
 let carriedOver: { flow: string; until: number } | undefined;

@@ -1,19 +1,18 @@
 import { useState } from 'preact/hooks';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
-import { fullName } from '../../shared/names.js';
+import { defaultName, fullName } from '../../shared/names.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
-import { useDefaultName } from '../default-name.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { AddedLabels } from '../printing/jobs.js';
 import { navigate } from '../router.js';
-import { Choice, Field, isPlace, Notice, Problem, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
+import { Choice, Field, isPlace, Name, Names, Notice, Problem, ThingList, useTitle, Whereabouts } from '../ui.js';
 import { AddDialog } from './edit.js';
 
 export function StowStartPage() {
   useTitle('Stow');
-  const [added, setAdded] = useDraft<Thing[]>('added', []);
+  const [added, setAdded] = useDraft<Thing[]>('added things', []);
   const [isAdding, setAdding] = useDraft('adding', false);
   return (
     <main>
@@ -55,7 +54,7 @@ const CODE_NAMES: Record<NewType, string> = { asset: 'serial number', consumable
 
 export function StowPage({ code }: { code: string }) {
   const { data, error: loadError } = useLive(() => api.detail(code), [code]);
-  const [stowed, setStowed] = useDraft<Thing[]>('stowed', []);
+  const [stowed, setStowed] = useDraft<Thing[]>('stowed things', []);
   const [type, setType] = useDraft<NewType>('new items', 'asset');
   const [isAdding, setAdding] = useDraft('adding', false);
   const [unknown, setUnknown] = useState<string>();
@@ -66,32 +65,31 @@ export function StowPage({ code }: { code: string }) {
   useTitle(place ? `Stow into ${fullName(place)}` : 'Stow');
 
   const finish = (...things: Thing[]) => {
-    const codes = things.map((thing) => thing.code);
-    setStowed((list) => [...things, ...list.filter((other) => !codes.includes(other.code))]);
+    const ids = things.map((thing) => thing.id);
+    setStowed((list) => [...things, ...list.filter((other) => !ids.includes(other.id))]);
     setUnknown(undefined);
     setAsking(undefined);
   };
-  const put = async (thing: Thing) => finish(await api.move(thing.code, { from: thing.parent, to: code }));
+  if (!place) return <main>{loadError && <Problem text={loadError} />}</main>;
+
+  const put = async (thing: Thing) => finish(await api.move(thing.id, { from: thing.parent, to: place.id }));
   const create = (name: string, scanned?: string) =>
     run(async () =>
       finish(
         await add((key) => api.create({
           type,
           name,
-          parent: code,
+          parent: place.id,
           ...(scanned && (type === 'asset' ? { serialNumber: scanned } : { barcode: scanned })),
         }, key)),
       ),
     );
-
-  if (!place) return <main>{loadError && <Problem text={loadError} />}</main>;
-
   const problemOf = (thing: Thing) => sourceProblem(thing) ?? destinationProblem(thing, place);
   const askName = (scanned: string) => {
     setAsking(undefined);
     setUnknown(scanned);
   };
-  const isOtherPlace = (thing: Thing) => isPlace(thing) && thing.code !== code;
+  const isOtherPlace = (thing: Thing) => isPlace(thing) && thing.id !== place.id;
   const pick = (thing: Thing, how: 'code' | 'list') =>
     run(async () => {
       setUnknown(undefined);
@@ -103,10 +101,11 @@ export function StowPage({ code }: { code: string }) {
     <main>
       <p class="eyebrow">Stowing into</p>
       <h1>
-        <a href={`/${code}`}>{place.name}</a>
+        <a href={`/${place.code}`}>
+          <Name of={place} />
+        </a>
       </h1>
       <p class="title-line">
-        <Tag code={code} />
         <a href="/stow">Change bin</a>
       </p>
       <Whereabouts thing={place} />
@@ -151,7 +150,11 @@ export function StowPage({ code }: { code: string }) {
       {asking && (
         <Notice tone="warn">
           <p>
-            You chose <b>{fullName(asking)}</b>.
+            You chose{' '}
+            <b>
+              <Names text={fullName(asking)} />
+            </b>
+            .
           </p>
           <div class="buttons">
             <a class="button" href={`/stow/${asking.code}`}>
@@ -159,7 +162,7 @@ export function StowPage({ code }: { code: string }) {
             </a>
             {!problemOf(asking) && (
               <button type="button" onClick={() => run(() => put(asking))}>
-                Put it in {fullName(place)}
+                Put it in <Names text={fullName(place)} />
               </button>
             )}
           </div>
@@ -185,7 +188,6 @@ interface NameUnknownProps {
 
 function NameUnknown({ code, type, onSave }: NameUnknownProps) {
   const [name, setName] = useState('');
-  const { unnamed } = useDefaultName(type, null);
   return (
     <form
       class="notice notice-warn"
@@ -201,7 +203,7 @@ function NameUnknown({ code, type, onSave }: NameUnknownProps) {
         <input
           type="text"
           value={name}
-          placeholder={unnamed}
+          placeholder={defaultName({ type, product: null })}
           autocomplete="off"
           enterkeyhint="done"
           onInput={(event) => setName(event.currentTarget.value)}

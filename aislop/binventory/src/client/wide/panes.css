@@ -408,17 +408,24 @@
   }
 
   .lines :is(.row-title, .path, .history li > *) {
+    --one-line: flex;
+
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 
+  .lines :is(.row-title, .path li):has(> .named-last) {
+    display: flex;
+    align-items: center;
+  }
+
   .lines .row-meta {
     display: grid;
-    grid-template-columns: minmax(5rem, max-content);
     grid-auto-flow: column;
     gap: 0.6rem;
+    justify-content: end;
     margin: 0;
     white-space: nowrap;
   }
@@ -455,11 +462,11 @@
 
   .lines .branch .row-meta {
     flex: none;
-    grid-template-columns: minmax(5rem, max-content) 6rem 7.5rem;
+    grid-template-columns: 6rem 7.5rem;
   }
 
   .lines .branch small {
-    grid-column: 3;
+    grid-column: 2;
     justify-self: end;
   }
 
@@ -467,7 +474,7 @@
 
   .lines .rows {
     display: grid;
-    grid-template-columns: [icon] max-content [name] minmax(0, 5fr) [where] minmax(0, 4fr) [code] fit-content(50%) [open] max-content;
+    grid-template-columns: [icon] max-content [name] minmax(0, 5fr) [where] minmax(0, 4fr) [more] fit-content(50%) [open] max-content;
   }
 
   .lines .rows > li,
@@ -492,7 +499,7 @@
   }
 
   .lines .row .row-meta {
-    grid-column: code;
+    grid-column: more;
   }
 
   .lines .row small {

@@ -1,7 +1,10 @@
 import { createContext, type ComponentChildren, type RefObject } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { isPlaceCode } from '../shared/addresses.js';
+import { isSame } from '../shared/codes.js';
 import type { Problem as Refusal } from '../shared/move.js';
-import { isTier, type HistoryEvent, type PathNode, type Thing } from '../shared/types.js';
+import { plainText, splitTags, tagged } from '../shared/names.js';
+import { isTier, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
 import { ago, describeCount, describeEvent, describeStock, describeThing, describeType, STATE_NAMES } from './format.js';
 import { reloadPage } from './hooks.js';
 import { Icon, iconOf } from './icons.js';
@@ -9,13 +12,30 @@ import { needsReload } from './parts.js';
 import { reveal } from './wide/kept-place.js';
 import { useWide } from './wide/use-wide.js';
 
+/** The code as it stands on a label, for where the two are compared. */
 export const Tag = ({ code }: { code: string }) => (
-  <span class={`tag ${code.startsWith('BIN') ? 'tag-bin' : 'tag-item'}`}>{code}</span>
+  <span class={`tag ${isPlaceCode(code) ? 'tag-bin' : 'tag-item'}`}>{code}</span>
 );
 
+/** Shows every tag in a text small and faded. Whatever shows a name goes through here. */
+export function Names({ text }: { text: string }) {
+  const parts = splitTags(text);
+  if (parts.length === 1) return <>{text}</>;
+  const endsWithTag = parts.length === 3 && parts[2] === '';
+  return (
+    <span class={endsWithTag ? 'named named-last' : 'named'}>
+      {parts.map((part, index) => part && <span key={index} class={index % 2 === 0 ? 'words' : 'name-tag'}>{part}</span>)}
+    </span>
+  );
+}
+
+/** A name with its tag, as in "Sleepy Walrus#k7f3qx". */
+export const Name = ({ of }: { of: Pick<Reference, 'name' | 'code'> }) => <Names text={tagged(of)} />;
+
 /** What stands on the thing itself. It tells things with the same name apart. */
-export const Numbers = ({ thing: { serialNumber, assetTag } }: { thing: Pick<Thing, 'serialNumber' | 'assetTag'> }) => (
+export const Numbers = ({ thing: { code, serialNumber, assetTag } }: { thing: Pick<Thing, 'code' | 'serialNumber' | 'assetTag'> }) => (
   <>
+    <Tag code={code} />
     {serialNumber && (
       <small class="number">
         Serial <b>{serialNumber}</b>
@@ -42,7 +62,7 @@ const PathStep = ({ node }: { node: PathNode }) => (
   <>
     {isPlace(node) && !isTier(node) && <Icon name={node.portable ? 'portable' : 'stationary'} label={node.portable ? 'portable' : 'stationary'} />}
     {node.elevation && <b>{node.elevation} </b>}
-    {node.name}
+    <Name of={node} />
     {node.sighting !== 'seen' && <em> ({node.sighting})</em>}
   </>
 );
@@ -50,13 +70,13 @@ const PathStep = ({ node }: { node: PathNode }) => (
 export const Path = ({ path, links = false }: { path: PathNode[]; links?: boolean }) => (
   <ol class="path" aria-label="Where it is">
     {path.map((node) => (
-      <li key={node.code}>{links ? <a href={`/${node.code}`}><PathStep node={node} /></a> : <PathStep node={node} />}</li>
+      <li key={node.id}>{links ? <a href={`/${node.code}`}><PathStep node={node} /></a> : <PathStep node={node} />}</li>
     ))}
   </ol>
 );
 
-const describeNode = ({ elevation, name, sighting }: PathNode) =>
-  [elevation, name, sighting !== 'seen' && `(${sighting})`].filter(Boolean).join(' ');
+const describeNode = (node: PathNode) =>
+  [node.elevation, tagged(node), node.sighting !== 'seen' && `(${node.sighting})`].filter(Boolean).join(' ');
 
 const noPlace = (thing: Thing) => {
   if (['sold', 'given_away', 'thrown_out'].includes(thing.state)) return STATE_NAMES[thing.state];
@@ -90,10 +110,11 @@ export function Badges({ thing, mobility = true, stock = true }: { thing: Thing;
 /** Rows of one line with columns on a wide screen. Where that does not fit, they are the rows of the phone. */
 export interface DenseRows {
   open: (thing: Thing) => string;
+  /** The code of the opened thing, from the address. */
   opened?: string | null;
   lookInside?: (thing: Thing) => string;
   date?: 'seen' | 'counted';
-  /** The one row that Tab stops at. The arrow keys reach the others. */
+  /** The ID of the one row that Tab stops at. The arrow keys reach the others. */
   tabStop?: string | undefined;
 }
 
@@ -116,11 +137,11 @@ interface RowProps {
 function ShortPath({ thing }: { thing: Thing }) {
   const names = thing.path.length > 0 ? thing.path.map(describeNode) : [noPlace(thing)];
   return (
-    <span class="row-path" title={names.join(' › ')}>
-      <span class="unseen">{names.join(', ')}</span>
+    <span class="row-path" title={plainText(names.join(' › '))}>
+      <span class="unseen">{plainText(names.join(', '))}</span>
       {[...names].reverse().map((name, index) => (
         <span key={index} aria-hidden="true">
-          {name}
+          <Names text={name} />
         </span>
       ))}
     </span>
@@ -153,16 +174,13 @@ const DenseRow = ({ thing, showPath, dense }: { thing: Thing; showPath: boolean;
     <a
       class="row"
       href={dense.open(thing)}
-      tabIndex={dense.tabStop === thing.code ? 0 : -1}
-      aria-current={dense.opened === thing.code ? 'true' : undefined}
+      tabIndex={dense.tabStop === thing.id ? 0 : -1}
+      aria-current={isSame(dense.opened, thing.id) ? 'true' : undefined}
     >
-      <span class="row-code">
-        <Tag code={thing.code} />
-      </span>
-      <span class="row-title" title={thing.name}>
+      <span class="row-title" title={plainText(tagged(thing))}>
         <Icon name={iconOf(thing)} label={describeType(thing)} />
         {thing.elevation && <b class="elevation">{thing.elevation}</b>}
-        {thing.name}
+        <Name of={thing} />
       </span>
       {showPath && <ShortPath thing={thing} />}
       <span class="row-stock">
@@ -198,18 +216,21 @@ export function ThingRow({ thing, showPath = true, showNumbers = false, note, pr
       <span class="row-main">
         <span class="row-title">
           {thing.elevation && <b class="elevation">{thing.elevation}</b>}
-          {thing.name}
+          {showNumbers ? thing.name : <Name of={thing} />}
         </span>
         {showPath && <Whereabouts thing={thing} />}
         <span class="row-meta">
-          <Tag code={thing.code} />
           {showNumbers && <Numbers thing={thing} />}
           {onChoose && !isTier(thing) && <small>{describeType(thing)}</small>}
           <Badges thing={thing} mobility={!onChoose} />
           {isTier(thing) && <small>{describeCount(thing.contentCount)}</small>}
           {note && <small>{note}</small>}
         </span>
-        {problem && <span class="row-problem">{problem.text}</span>}
+        {problem && (
+          <span class="row-problem">
+            <Names text={problem.text} />
+          </span>
+        )}
       </span>
       {!problem && <Icon name="chevron" />}
     </>
@@ -221,7 +242,7 @@ export function ThingRow({ thing, showPath = true, showNumbers = false, note, pr
           <button
             type="button"
             class="row"
-            aria-label={[describeThing(thing), note, problem && `Unavailable: ${problem.text}`].filter(Boolean).join('. ')}
+            aria-label={plainText([describeThing(thing), note, problem && `Unavailable: ${problem.text}`].filter(Boolean).join('. '))}
             aria-disabled={problem ? 'true' : undefined}
             onClick={() => problem || onChoose(thing)}
           >
@@ -229,7 +250,7 @@ export function ThingRow({ thing, showPath = true, showNumbers = false, note, pr
           </button>
           {problem?.open && (
             <a class="row-open" href={`/${problem.open}/edit`}>
-              Open {problem.open}
+              {problem.open === thing.code ? 'Open it' : 'Open the shelf'}
             </a>
           )}
           {onAllow && problem?.allow === thing.code && (
@@ -251,7 +272,6 @@ export function ThingRow({ thing, showPath = true, showNumbers = false, note, pr
 
 const DenseHead = ({ showPath, date }: { showPath: boolean; date: DenseRows['date'] }) => (
   <li class="rows-head" aria-hidden="true">
-    <span class="row-code">Code</span>
     <span class="row-title">Name</span>
     {showPath && <span class="row-path">Where</span>}
     <span class="row-stock">Qty</span>
@@ -267,25 +287,25 @@ export function ThingList({ things, dense, showPath = true, showNumbers, onChoos
       <ul class="rows">
         {things.map((thing) => (
           <ThingRow
-            key={thing.code}
+            key={thing.id}
             thing={thing}
             showPath={showPath}
             showNumbers={showNumbers}
             onChoose={onChoose}
             open={open ?? dense?.open}
-            isOpened={dense?.opened === thing.code}
+            isOpened={isSame(dense?.opened, thing.id)}
           />
         ))}
       </ul>
     );
   }
   const { opened, date } = dense;
-  const tabStop = things.some((thing) => thing.code === opened) ? opened : things[0]?.code;
+  const tabStop = (things.find((thing) => isSame(opened, thing.id)) ?? things[0])?.id;
   return (
     <ul class={`rows rows-dense rows-${date ?? 'seen'} ${showPath ? '' : 'rows-one-place'}`}>
       <DenseHead showPath={showPath} date={date} />
       {things.map((thing) => (
-        <ThingRow key={thing.code} thing={thing} showPath={showPath} dense={{ ...dense, tabStop: tabStop ?? undefined }} />
+        <ThingRow key={thing.id} thing={thing} showPath={showPath} dense={{ ...dense, tabStop }} />
       ))}
     </ul>
   );
@@ -310,7 +330,9 @@ export function Problem({ text, reveal = false }: { text: string | undefined; re
   }, [reveal, text]);
   return text ? (
     <Notice tone="bad">
-      <p ref={message}>{text}</p>
+      <p ref={message}>
+        <Names text={text} />
+      </p>
       {needsReload(text) && <ReloadButton />}
     </Notice>
   ) : null;
@@ -465,6 +487,7 @@ export function Stepper({ value, onChange, label, most = Infinity }: StepperProp
 
 interface HistoryProps {
   events: HistoryEvent[];
+  /** The ID of the thing whose page this is on. */
   about?: string;
   open?: (code: string) => string;
   opened?: string | null;
@@ -474,12 +497,14 @@ export const History = ({ events, about, open = (code) => `/${code}`, opened }: 
   <ol class="history">
     {events.map((event) => (
       <li key={event.id}>
-        {event.thing.code !== about && (
-          <a href={open(event.thing.code)} aria-current={event.thing.code === opened ? 'true' : undefined}>
-            {event.thing.name}
+        {event.thing.id !== about && (
+          <a href={open(event.thing.code)} aria-current={isSame(event.thing.id, opened) ? 'true' : undefined}>
+            <Name of={event.thing} />
           </a>
         )}
-        <span>{describeEvent(event)}</span>
+        <span>
+          <Names text={describeEvent(event)} />
+        </span>
         <small title={new Date(event.at).toLocaleString()}>
           <time>{ago(event.at)}</time> <b>by {event.actor}</b>
         </small>
@@ -537,6 +562,6 @@ export function CodeEntry({ label, button = 'Find', onCode }: CodeEntryProps) {
 
 export function useTitle(title: string) {
   useEffect(() => {
-    document.title = `${title} · binventory`;
+    document.title = `${plainText(title)} · binventory`;
   }, [title]);
 }

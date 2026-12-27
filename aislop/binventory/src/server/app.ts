@@ -23,8 +23,9 @@ import { FILE_KINDS, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
 import { announceChanges, changeRoutes } from './change-routes.js';
 import type { Claude } from './claude.js';
-import { actorFor, codeParam, fail, readBody, readUpload, type AppEnv } from './context.js';
+import { actorFor, fail, readBody, readUpload, type AppEnv } from './context.js';
 import { recordCount } from './counts.js';
+import { currentAddress } from './current-address.js';
 import { addFile, deleteFile, dropFiles, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
 import { readLabelFont } from './label-font.js';
@@ -53,16 +54,15 @@ import {
   getThing,
   liquidateThing,
   listContents,
-  listNames,
   listPlaces,
   listRacks,
   listShelves,
   listThings,
   moveThing,
-  nextCodes,
   pickThing,
   removeThing,
   restockThing,
+  thingParam,
   undoMove,
   updateThing,
 } from './things.js';
@@ -134,7 +134,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.get('/readyz', async (c) => {
     try {
-      await db.transaction((db) => db.first('SELECT code FROM things LIMIT 1'));
+      await db.transaction((db) => db.first('SELECT id FROM things LIMIT 1'));
       return c.json({ ok: true });
     } catch (error) {
       console.error('Readiness check failed:', error instanceof Error ? error.constructor.name : 'unknown error');
@@ -236,25 +236,22 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.json(await listThings(db, list));
   });
 
-  app.get('/api/next-codes', async (c) => c.json(await nextCodes(db)));
-  app.get('/api/names', async (c) => c.json(await listNames(db)));
-
   app.post('/api/things', async (c) => {
-    const code = await createThing(actor(c), await readBody(c, thingInput));
-    return c.json(await getThing(db, code), 201);
+    const id = await createThing(actor(c), await readBody(c, thingInput));
+    return c.json(await getThing(db, id), 201);
   });
 
   app.post('/api/shelves', async (c) => {
-    const codes = await createShelves(actor(c), await readBody(c, shelvesInput));
-    return c.json(await listShelves(db, codes), 201);
+    const ids = await createShelves(actor(c), await readBody(c, shelvesInput));
+    return c.json(await listShelves(db, ids), 201);
   });
 
-  app.get('/api/things/:code', async (c) => {
-    const code = codeParam(c);
+  app.get('/api/things/:thing', async (c) => {
+    const id = await thingParam(c, db);
     const now = Date.now();
-    const thing = await getThing(db, code);
-    const attachments = await listFiles(db, code);
-    const contents = await listContents(db, code);
+    const thing = await getThing(db, id);
+    const attachments = await listFiles(db, id);
+    const contents = await listContents(db, id);
     return c.json<ThingDetail>({
       now,
       thing,
@@ -262,54 +259,59 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       deleteVersion: deleteVersion(thing, attachments),
       contents,
       files: attachments,
-      history: await listHistory(db, { thing: code, limit: 20 }),
-      orders: await listOrdersOf(db, code),
+      history: await listHistory(db, { thing: id, limit: 20 }),
+      orders: await listOrdersOf(db, id),
       racks: await listRacks(db, thing, contents),
     });
   });
 
-  app.patch('/api/things/:code', async (c) => {
-    await updateThing(actor(c), codeParam(c), await readBody(c, thingPatch));
-    return c.json(await getThing(db, codeParam(c)));
+  app.patch('/api/things/:thing', async (c) => {
+    const id = await thingParam(c, db);
+    await updateThing(actor(c), id, await readBody(c, thingPatch));
+    return c.json(await getThing(db, id));
   });
 
-  app.delete('/api/things/:code', async (c) => {
-    await dropFiles(files, await removeThing(actor(c), codeParam(c), c.req.query('version')));
+  app.delete('/api/things/:thing', async (c) => {
+    await dropFiles(files, await removeThing(actor(c), await thingParam(c, db), c.req.query('version')));
     return c.body(null, 204);
   });
 
-  app.post('/api/things/:code/move', async (c) =>
-    c.json(await moveThing(actor(c), codeParam(c), await readBody(c, moveInput))),
+  app.post('/api/things/:thing/move', async (c) =>
+    c.json(await moveThing(actor(c), await thingParam(c, db), await readBody(c, moveInput))),
   );
 
-  app.post('/api/things/:code/move/undo', async (c) => {
-    await undoMove(actor(c), codeParam(c), await readBody(c, undoMoveInput));
-    return c.json(await getThing(db, codeParam(c)));
+  app.post('/api/things/:thing/move/undo', async (c) => {
+    const id = await thingParam(c, db);
+    await undoMove(actor(c), id, await readBody(c, undoMoveInput));
+    return c.json(await getThing(db, id));
   });
 
-  app.post('/api/things/:code/pick', async (c) => {
-    await pickThing(actor(c), codeParam(c), await readBody(c, pickInput));
-    return c.json(await getThing(db, codeParam(c)));
+  app.post('/api/things/:thing/pick', async (c) => {
+    const id = await thingParam(c, db);
+    await pickThing(actor(c), id, await readBody(c, pickInput));
+    return c.json(await getThing(db, id));
   });
 
-  app.post('/api/things/:code/restock', async (c) => {
-    await restockThing(actor(c), codeParam(c), await readBody(c, restockInput));
-    return c.json(await getThing(db, codeParam(c)));
+  app.post('/api/things/:thing/restock', async (c) => {
+    const id = await thingParam(c, db);
+    await restockThing(actor(c), id, await readBody(c, restockInput));
+    return c.json(await getThing(db, id));
   });
 
-  app.post('/api/things/:code/liquidate', async (c) => {
-    await liquidateThing(actor(c), codeParam(c), await readBody(c, liquidateInput));
-    return c.json(await getThing(db, codeParam(c)));
+  app.post('/api/things/:thing/liquidate', async (c) => {
+    const id = await thingParam(c, db);
+    await liquidateThing(actor(c), id, await readBody(c, liquidateInput));
+    return c.json(await getThing(db, id));
   });
 
-  app.post('/api/things/:code/count', async (c) =>
-    c.json(await recordCount(actor(c), codeParam(c), await readBody(c, countInput))),
+  app.post('/api/things/:thing/count', async (c) =>
+    c.json(await recordCount(actor(c), await thingParam(c, db), await readBody(c, countInput))),
   );
 
-  app.post('/api/things/:code/files', async (c) => {
+  app.post('/api/things/:thing/files', async (c) => {
     const kind = FILE_KINDS.find((name) => name === c.req.query('kind'));
     if (!kind) throw fail(400, 'Unknown file kind');
-    const id = await addFile(actor(c), files, codeParam(c), { kind, ...readUpload(c, kind) });
+    const id = await addFile(actor(c), files, await thingParam(c, db), { kind, ...readUpload(c, kind) });
     return c.json({ id }, 201);
   });
 
@@ -339,9 +341,10 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     },
   );
   app.get('*', serveStatic({ root: site }));
-  app.get('*', (c, next) => {
+  app.get('*', async (c, next) => {
     if (!isPage(c)) throw fail(404, 'Not found');
-    return next();
+    const current = await currentAddress(db, new URL(c.req.url));
+    return current ? c.redirect(current) : next();
   });
   app.get('*', serveStatic({ root: site, path: 'index.html' }));
 

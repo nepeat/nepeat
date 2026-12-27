@@ -1,4 +1,5 @@
 import { DEFAULT_CURRENCY, formatMoney, parseMoney } from '../shared/money.js';
+import { tagged } from '../shared/names.js';
 import { isPlaceType, isShelf, isTier, type HistoryEvent, type State, type Thing } from '../shared/types.js';
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -51,13 +52,12 @@ export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier'>): 
 
 export const describeThing = (thing: Thing) =>
   [
-    thing.name,
-    thing.code,
+    tagged(thing),
     describeType(thing),
     describeStock(thing),
     thing.state !== 'stored' && STATE_NAMES[thing.state],
     thing.sighting !== 'seen' && thing.sighting,
-    thing.path.length > 0 && `in ${thing.path.map((node) => node.name).join(', ')}`,
+    thing.path.length > 0 && `in ${thing.path.map(tagged).join(', ')}`,
   ]
     .filter(Boolean)
     .join(', ');
@@ -73,21 +73,21 @@ export const describeCount = (count: number) => (count === 0 ? 'Empty' : plural(
 export const describeContents = (count: number) => describeCount(count) + (count === 0 ? '' : ' inside');
 
 export function describeEvent({ type, from, to, detail }: HistoryEvent): string {
-  const place = to?.name;
+  const place = to && tagged(to);
   switch (type) {
     case 'added':
       return to ? `Added to ${place}` : 'Added';
     case 'stowed':
       return `Stowed in ${place}`;
     case 'moved':
-      if (!to) return from ? `Moved out of ${from.name}` : 'Moved';
-      return from ? `Moved from ${from.name} to ${place}` : `Moved to ${place}`;
+      if (!to) return from ? `Moved out of ${tagged(from)}` : 'Moved';
+      return from ? `Moved from ${tagged(from)} to ${place}` : `Moved to ${place}`;
     case 'found':
-      return from && from.code !== to?.code
-        ? `Found in ${place} during a count, was recorded in ${from.name}`
+      return from && from.id !== to?.id
+        ? `Found in ${place} during a count, was recorded in ${tagged(from)}`
         : `Found in ${place} during a count`;
     case 'missed':
-      return `Not seen when counting ${from?.name}, now ${detail.sighting}`;
+      return `Not seen when counting ${from && tagged(from)}, now ${detail.sighting}`;
     case 'counted':
       return `Counted: ${detail.confirmed} confirmed, ${detail.found} found, ${detail.missed} missing`;
     case 'picked':
@@ -101,6 +101,6 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
       if (detail.priceCents !== undefined) return `Sold for ${formatMoney(detail.priceCents, detail.currency ?? DEFAULT_CURRENCY)}`;
       return STATE_NAMES[detail.state ?? 'sold'];
     case 'removed':
-      return detail.tier && from ? `Taken off ${from.name}` : 'Deleted';
+      return detail.tier && from ? `Taken off ${tagged(from)}` : 'Deleted';
   }
 }

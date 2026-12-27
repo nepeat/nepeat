@@ -1,12 +1,14 @@
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { AnswerInput, PrintJob, PrintOverview } from '../../shared/printing.js';
+import { isSame } from '../../shared/codes.js';
+import { fullName, tagged } from '../../shared/names.js';
 import { isTier, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { Dialog, useContent } from '../dialog.js';
 import { ago } from '../format.js';
 import { messageOf, useAction, useLoad } from '../hooks.js';
-import { Notice, Problem, Section, Tag } from '../ui.js';
+import { Name, Names, Notice, Problem, Section } from '../ui.js';
 import { canUsePrinter, useComputer } from './computer.js';
 import { LabelDesign, readSent, saveSent, sendLabel, useLabelLength } from './label.js';
 import { labelOf } from './picture.js';
@@ -98,7 +100,9 @@ function Job({ job, busy, answer, isAlone = false }: JobProps) {
     <li class="job">
       {!isAlone && (
         <p>
-          <Tag code={thing.code} /> <b>{thing.name}</b>
+          <b>
+            <Name of={thing} />
+          </b>
         </p>
       )}
       <p class={`job-state ${TONES[state] ?? ''}`}>
@@ -167,10 +171,12 @@ export function Jobs({ overview, onChange }: { overview: PrintOverview; onChange
 }
 
 const isAbout = ({ things }: NewLabel, code: string) =>
-  things.some((thing) => thing.code === code || thing.parent === code || (isTier(thing.path.at(-1) ?? thing) && thing.path.at(-2)?.code === code));
+  things.some(({ id, tier, path }) =>
+    [id, path.at(-1)?.id, isTier(path.at(-1) ?? { tier }) ? path.at(-2)?.id : undefined].some((each) => isSame(each, code)),
+  );
 
 /** What a message is about: the label of one thing, or all that one save added. */
-const describeLabels = ({ things }: NewLabel) => (things.length === 1 ? `The label of ${things[0]!.code}` : `The ${things.length} labels`);
+const describeLabels = ({ things }: NewLabel) => (things.length === 1 ? `The label of ${fullName(things[0]!)}` : `The ${things.length} labels`);
 
 /**
  * What became of the labels of things that were just added: the last one, and every one that could not be sent. The
@@ -190,16 +196,15 @@ export function AddedLabels({ on }: { on?: string }) {
 
 function NewLabelNotice({ label }: { label: NewLabel }) {
   const { things, sent } = label;
-  const [thing] = things;
-  const { code } = thing!;
+  const name = fullName(things[0]!);
   const isOne = things.length === 1;
   if (label.job !== undefined) return <SentLabel key={label.job} label={label} />;
-  if (!label.problem) return <Notice tone="good">Sending {isOne ? `the label of ${code}` : `${things.length} labels`}…</Notice>;
+  if (!label.problem) return <Notice tone="good">Sending {isOne ? <Names text={`the label of ${name}`} /> : `${things.length} labels`}…</Notice>;
   return (
     <Notice tone="bad">
       <p>
         {isOne
-          ? `${code} is saved, but its label could not be sent.`
+          ? <Names text={`${name} is saved, but its label could not be sent.`} />
           : `Everything is saved, but ${things.length - sent} of ${things.length} labels could not be sent.`}{' '}
         {label.problem}
       </p>
@@ -219,7 +224,7 @@ function NewLabelNotice({ label }: { label: NewLabel }) {
 function SentLabel({ label }: { label: NewLabel }) {
   const { overview } = usePrinting();
   useEffect(() => () => forgetNewLabel(label), []);
-  const what = describeLabels(label);
+  const what = <Names text={describeLabels(label)} />;
   const [were, wait] = label.things.length === 1 ? ['was', 'waits'] : ['were', 'wait'];
   const job = overview?.jobs.find(({ id }) => id === label.job);
   if (!job) return <Notice tone="good">{what} {were} sent.</Notice>;
@@ -240,7 +245,7 @@ function useLabelSender(things: Thing[], publicUrl: string | undefined) {
 
   const send = () =>
     run(async () => {
-      const key = (thing: Thing) => `${thing.code}/${length}`;
+      const key = (thing: Thing) => `${thing.id}/${length}`;
       for (const [index, thing] of things.entries()) {
         setSent(index + 1);
         const label = requests.current.get(key(thing)) ?? { request: crypto.randomUUID(), sent: false };
@@ -308,7 +313,7 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
   useContent({ isUnsaved: false, isSending });
   const top = useRef<HTMLDivElement>(null);
   const jobs = (overview?.jobs ?? []).filter(
-    ({ id, thing: { code }, state }) => code === thing.code && (sent.includes(id) || (state !== 'printed' && state !== 'cancelled')),
+    ({ id, thing: { id: labelled }, state }) => labelled === thing.id && (sent.includes(id) || (state !== 'printed' && state !== 'cancelled')),
   );
   useEffect(() => {
     if (sent.length > 0) top.current?.closest('dialog')?.scrollTo(0, 0);
@@ -368,7 +373,7 @@ export function PrintCorner({ path, children }: { path: string; children?: Compo
       {stuck && path !== '/labels' && (
         <div role="alert">
           <a class="corner-bad" href="/labels">
-            {stuck.thing.code}: {describeJob(stuck)}
+            <Name of={stuck.thing} />: {describeJob(stuck)}
           </a>
         </div>
       )}
@@ -376,7 +381,7 @@ export function PrintCorner({ path, children }: { path: string; children?: Compo
         <div role="alert">
           <a class="corner-bad" href={`/${unsent.things[0]!.code}`}>
             {unsent.things.length === 1
-              ? `${unsent.things[0]!.code}: Its label could not be sent.`
+              ? <Names text={`${tagged(unsent.things[0]!)}: Its label could not be sent.`} />
               : `${unsent.things.length - unsent.sent} labels could not be sent.`}
           </a>
         </div>

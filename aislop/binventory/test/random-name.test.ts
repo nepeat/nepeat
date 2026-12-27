@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RANDOM_NAMES, randomName } from '../src/client/random-name.js';
 
 describe('a random name', () => {
@@ -8,16 +8,11 @@ describe('a random name', () => {
     for (const name of RANDOM_NAMES) expect(name).toMatch(/^[A-Z][a-z]{2,7} [A-Z][a-z]{1,7}$/);
   });
 
-  it('is never one that is in use, however that one is written', () => {
-    const [only, ...taken] = RANDOM_NAMES;
-    const written = taken.map((name, index) => (index % 2 ? name.toUpperCase() : ` ${name.toLowerCase()} `));
-    expect(randomName(written)).toBe(only);
-    expect(() => randomName(RANDOM_NAMES)).toThrow('Every random name is in use.');
-  });
-
-  it('is not one that several shelves have with a number after it', () => {
-    const [only, ...taken] = RANDOM_NAMES;
-    expect(randomName(taken.map((name, index) => `${name} ${index + 1}`))).toBe(only);
+  it('never comes up twice in a row', () => {
+    const [first, second] = RANDOM_NAMES as [string, string];
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    expect([randomName(''), randomName(first), randomName(second)]).toEqual([first, second, first]);
+    random.mockRestore();
   });
 
   it('comes from two lists without a word in common, and has a swear word about once in ten', () => {

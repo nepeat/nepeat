@@ -1,6 +1,8 @@
 import { createContext, render, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { plainText } from '../shared/names.js';
 import { holdBack } from './router.js';
+import { Names } from './ui.js';
 
 /** The second tap of a double tap comes within this time. */
 export const DOUBLE_TAP = 350;
@@ -90,7 +92,7 @@ export function Dialog({ class: look = '', title, action, focusNothing = false, 
     <dialog
       ref={dialog}
       class={`dialog ${look}`}
-      aria-label={title}
+      aria-label={plainText(title)}
       tabIndex={-1}
       onClose={tellClosed}
       onCancel={(event) => {
@@ -114,7 +116,9 @@ export function Dialog({ class: look = '', title, action, focusNothing = false, 
       }}
     >
       <header class="section-head">
-        <h2>{title}</h2>
+        <h2>
+          <Names text={title} />
+        </h2>
         {action}
       </header>
       <Around.Provider value={setContent}>{children(close, finish, isSending)}</Around.Provider>
@@ -138,7 +142,11 @@ export function Question({ question, note, yes, no = 'Cancel', isHarmless = fals
     <Dialog title={question} focusNothing onClose={() => onAnswer(isYes.current)}>
       {(close) => (
         <>
-          {note && <p>{note}</p>}
+          {note && (
+            <p>
+              <Names text={note} />
+            </p>
+          )}
           <div class="buttons sticky">
             <button type="button" onClick={close}>
               {no}

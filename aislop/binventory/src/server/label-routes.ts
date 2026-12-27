@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
+import { isNamedBy } from '../shared/codes.js';
 import { guessCode, isBoardCode } from '../shared/label-rules.js';
 import {
   isNumberField,
@@ -121,8 +122,11 @@ function findKnown(products: CountedProduct[], codes: LabelCode[], findings: Sou
 
 async function findExisting(db: Database, findings: SourcedFinding[]): Promise<Thing[]> {
   const numbers = findings.filter(({ field }) => field === 'serialNumber' || field === 'identifier');
-  const things = await Promise.all(numbers.map(({ value }) => scan(db, value)));
-  return [...new Map(things.flat().map((thing) => [thing.code, thing])).values()];
+  const things = await Promise.all(
+    // It is the number of a maker, even if it looks like one of our IDs.
+    numbers.map(async ({ value }) => (await scan(db, value)).filter((thing) => !isNamedBy(value.toLowerCase(), thing))),
+  );
+  return [...new Map(things.flat().map((thing) => [thing.id, thing])).values()];
 }
 
 interface LabelOptions {

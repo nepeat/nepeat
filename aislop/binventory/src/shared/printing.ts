@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { idInput } from './inputs.js';
 import type { Reference } from './types.js';
 
 /** Label lengths in mm that the label printer can be asked for. */
 export const LABEL_LENGTHS = [100, 75, 42] as const;
 export type LabelLength = (typeof LABEL_LENGTHS)[number];
-/** This one has only a QR code and the short code. */
+/** This one has only a QR code and the code. */
 export const CODE_ONLY_LENGTH = 42 satisfies LabelLength;
 
 /** A picture is one bit per dot, across the tape and then along it. A set bit stays white. */
@@ -50,7 +51,7 @@ export const sendLabelInput = z
   .object({
     /** Chosen by the sender, so that sending the same request twice makes one job. */
     request: z.uuid(),
-    thing: z.string().regex(/^(BIN|ITM)-\d+$/),
+    thing: idInput,
     length: z.literal(LABEL_LENGTHS),
     picture: z.base64(),
   })

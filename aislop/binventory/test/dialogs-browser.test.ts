@@ -6,6 +6,7 @@ import { build } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Thing } from '../src/shared/types.js';
 import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { shown } from './helpers.js';
 
 const OPEN_ON_ITS_SIDE = { width: 951, height: 585 };
 const OPEN = { width: 669, height: 867 };
@@ -47,10 +48,10 @@ beforeEach(async () => {
   app = await serveBrowserApp(directory);
   problems = [];
   hall = await app.running.add({ type: 'location', name: 'Hall' });
-  shelf = await app.running.add({ type: 'bin', name: 'Shelf', parent: hall.code });
-  tote = await app.running.add({ type: 'bin', name: 'Tote', parent: shelf.code, portable: true });
-  lamp = await app.running.add({ type: 'asset', name: 'Lamp', parent: tote.code, serialNumber: 'EX-1' });
-  for (let number = 1; number <= 12; number++) await app.running.add({ type: 'consumable', name: `Jar ${number}`, parent: tote.code });
+  shelf = await app.running.add({ type: 'bin', name: 'Shelf', parent: hall.id });
+  tote = await app.running.add({ type: 'bin', name: 'Tote', parent: shelf.id, portable: true });
+  lamp = await app.running.add({ type: 'asset', name: 'Lamp', parent: tote.id, serialNumber: 'EX-1' });
+  for (let number = 1; number <= 12; number++) await app.running.add({ type: 'consumable', name: `Jar ${number}`, parent: tote.id });
 });
 afterEach(async () => {
   await page?.context().close();
@@ -121,11 +122,11 @@ describe.each(EVERYWHERE)('a %s outside, on %s', (how, _, size) => {
 
   it('means no to a question', async () => {
     await open(`/${lamp.code}/edit`, size);
-    const question = dialog('Delete Lamp?');
-    await button('Delete Lamp').click();
+    const question = dialog(`Delete ${shown(lamp)}?`);
+    await button(`Delete ${shown(lamp)}`).click();
     await pressOutside(question, how);
     await isGone(question);
-    expect([address(), await focused()]).toEqual([`/${lamp.code}/edit`, 'Delete Lamp']);
+    expect([address(), await focused()]).toEqual([`/${lamp.code}/edit`, `Delete ${shown(lamp)}`]);
     expect((await app.running.thing(lamp.code)).name).toBe('Lamp');
   });
 
@@ -316,7 +317,7 @@ describe('leaving the form for something new', () => {
     await form().getByRole('textbox', { name: 'Serial number', exact: true }).fill('EX-1');
     const asked = dialog('Add another thing with the same number?');
     await button('Add', form()).click();
-    await asked.getByText(`Lamp (${lamp.code}) already has the number EX-1.`).waitFor();
+    await asked.getByText(`${shown(lamp)} already has the number EX-1.`).waitFor();
     await pressOutside(asked);
     await isGone(asked);
     expect([await form().count(), (await app.running.detail(tote.code)).contents.length]).toEqual([1, 13]);
@@ -373,7 +374,7 @@ it('takes a tap outside for a no when a stationary location would be moved', asy
   const field = page.getByRole('textbox', { name: 'Code or name of the new place' });
   await field.fill(hall.code);
   await field.press('Enter');
-  const question = dialog('Garage is stationary.');
+  const question = dialog(`${shown(garage)} is stationary.`);
   await pressOutside(question);
   await isGone(question);
   expect((await app.running.thing(garage.code)).parent).toBe(null);

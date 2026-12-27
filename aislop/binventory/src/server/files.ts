@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { shortIdOf } from '../shared/codes.js';
 import type { FileInfo, FileKind } from '../shared/types.js';
 import { fail, type Actor } from './context.js';
 import type { FileStore, Queries, StoredFile } from './storage.js';
@@ -41,31 +42,31 @@ export async function dropFiles(store: FileStore, files: readonly { id: string }
   }
 }
 
-export const listFiles = (db: Queries, code: string): Promise<FileInfo[]> =>
+export const listFiles = (db: Queries, thing: string): Promise<FileInfo[]> =>
   db.all<FileInfo>(
-    'SELECT id, kind, name, content_type AS "contentType", size FROM files WHERE thing = ? ORDER BY created_at, id',
-    code,
+    'SELECT id, kind, name, content_type AS "contentType", size FROM files WHERE thing_id = ? ORDER BY created_at, id',
+    thing,
   );
 
-export async function addFile({ db, now }: Actor, store: FileStore, code: string, upload: Upload): Promise<string> {
-  await getThing(db, code);
+export async function addFile({ db, now }: Actor, store: FileStore, thing: string, upload: Upload): Promise<string> {
+  await getThing(db, thing);
   const id = await storeFile(store, upload);
   const added = await db.transaction((db) =>
     db.first(
-      `INSERT INTO files (id, thing, kind, name, content_type, size, created_at)
-       SELECT ?, code, ?, ?, ?, ?, ? FROM things WHERE code = ? AND removed_at IS NULL RETURNING id`,
+      `INSERT INTO files (id, thing_id, kind, name, content_type, size, created_at)
+       SELECT ?, id, ?, ?, ?, ?, ? FROM things WHERE id = ? AND removed_at IS NULL RETURNING id`,
       id,
       upload.kind,
       upload.name.slice(0, 200),
       upload.contentType,
       upload.size,
       now,
-      code,
+      thing,
     ),
   );
   if (!added) {
     await dropFile(store, id);
-    throw fail(404, `${code} does not exist`);
+    throw fail(404, `#${shortIdOf(thing)} does not exist`);
   }
   return id;
 }

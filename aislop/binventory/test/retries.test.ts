@@ -26,27 +26,30 @@ afterEach(async () => {
   await app.close();
 });
 
-it('gives concurrent retries one code and still allows a second identical thing', async () => {
+it('gives concurrent retries one ID and still allows a second identical thing', async () => {
   const key = randomUUID();
   const input = { name: 'Drill', product: { name: 'Tool', another: true } };
   const add = (id: string) => save('/api/things', input, id);
   const responses = await Promise.all([add(key), add(key), add(key)]);
   expect(responses.map((response) => response.status)).toEqual([201, 201, 201]);
   const things = await Promise.all(responses.map((response) => response.json() as Promise<Thing>));
-  expect(things.map(({ code }) => code)).toEqual(['ITM-0001', 'ITM-0001', 'ITM-0001']);
-  expect((await app.detail('ITM-0001')).history).toHaveLength(1);
+  const [{ id }] = things as [Thing, ...Thing[]];
+  expect(things.map((thing) => thing.id)).toEqual([id, id, id]);
+  expect((await app.detail(id)).history).toHaveLength(1);
   expect(await app.get('/api/products')).toHaveLength(1);
   expect((await save('/api/things', { name: 'Saw' }, key)).status).toBe(409);
-  expect(await (await add(randomUUID())).json()).toMatchObject({ code: 'ITM-0002' });
+  expect(((await (await add(randomUUID())).json()) as Thing).id).not.toBe(id);
 });
 
 it('does not consume the key on a failed save or recreate a deleted thing', async () => {
   const key = randomUUID();
-  const add = () => save('/api/things', { name: 'Tape', parent: 'BIN-001' }, key);
-  expect((await add()).status).toBe(404);
-  await app.add({ name: 'Tote', type: 'bin' });
-  expect((await add()).status).toBe(201);
-  expect((await app.send('DELETE', '/api/things/ITM-0001')).status).toBe(204);
+  const holder = await app.add({ name: 'Toolbox' });
+  const add = () => save('/api/things', { name: 'Tape', parent: holder.id }, key);
+  expect((await add()).status).toBe(409);
+  await app.send('PATCH', `/api/things/${holder.code}`, { holdsThings: true });
+  const added = await add();
+  expect(added.status).toBe(201);
+  expect((await app.send('DELETE', `/api/things/${((await added.json()) as Thing).code}`)).status).toBe(204);
   expect((await add()).ok).toBe(false);
   expect(await app.search('Tape')).toEqual([]);
 });
@@ -78,9 +81,9 @@ it('creates and receives an order only once even when both responses go missing'
   expect(await app.get('/api/orders')).toHaveLength(1);
   const receipt = randomUUID();
   const receive = () => save(`/api/orders/${order.id}/lines/${order.lines[0]!.id}/receive`,
-    { as: 'asset', name: 'Drill', parent: into.code }, receipt);
+    { as: 'asset', name: 'Drill', parent: into.id }, receipt);
   expect((await receive()).status).toBe(201);
-  expect(await (await receive()).json()).toEqual({ code: 'ITM-0001' });
+  expect(await (await receive()).json()).toEqual((await app.search('Drill'))[0]);
   expect((await app.get<Order>(`/api/orders/${order.id}`)).lines[0]!.received).toBe(1);
   expect(await app.search('Drill')).toHaveLength(1);
 });

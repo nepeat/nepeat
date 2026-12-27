@@ -37,8 +37,8 @@ beforeEach(async () => {
   opened = [];
   running = await startApp();
   shelf = await running.add({ type: 'location', name: 'Shelf' });
-  bin = await running.add({ type: 'bin', name: 'Tote', parent: shelf.code });
-  flour = await running.add({ type: 'consumable', name: 'Flour', parent: bin.code, level: 'plenty' });
+  bin = await running.add({ type: 'bin', name: 'Tote', parent: shelf.id });
+  flour = await running.add({ type: 'consumable', name: 'Flour', parent: bin.id, level: 'plenty' });
 });
 afterEach(async () => {
   for (const { context, pod, db } of opened) {
@@ -103,7 +103,7 @@ describe('what is changed on the phone', () => {
 });
 
 describe('a page that was not reached', () => {
-  const newCrate = () => running.add({ type: 'bin', name: 'New crate', parent: shelf.code });
+  const newCrate = () => running.add({ type: 'bin', name: 'New crate', parent: shelf.id });
 
   it('makes up for what it missed without a connection', async () => {
     const desktop = await openBrowser(DESKTOP, '/places');
@@ -122,7 +122,7 @@ describe('a page that was not reached', () => {
     await newCrate();
     mine.pod = await startPod(running, { site: directory, db: mine.db }, mine.cookie, Number(new URL(mine.pod.address).port));
     await expect.poll(async () => (await desktop.locator('.pane-list').innerText()).includes('New crate'), { timeout: 15_000 }).toBe(true);
-    await running.add({ type: 'bin', name: 'Second crate', parent: shelf.code });
+    await running.add({ type: 'bin', name: 'Second crate', parent: shelf.id });
     await shows(desktop, 'Second crate', '.pane-list');
     expect(await desktop.getByRole('alert').count()).toBe(0);
   });
@@ -176,11 +176,11 @@ describe('a change that appears by itself', () => {
     await shows(page, '1', '.side nav a[href="/list/low"] b');
     expect(await page.getByLabel('Name', { exact: true }).inputValue()).toBe('Half finished');
 
-    const rice = await running.add({ type: 'asset', name: 'Rice', parent: bin.code });
+    const rice = await running.add({ type: 'asset', name: 'Rice', parent: bin.id });
     await page.goto(`/count/${bin.code}`);
     await page.getByRole('checkbox', { name: 'Flour' }).check();
     await page.getByLabel('Code or name of what is here').fill('Su');
-    await running.move(rice.code, shelf.code);
+    await running.move(rice.code, shelf.id);
     await settled(page);
     expect(await page.getByRole('checkbox', { name: 'Flour' }).isChecked()).toBe(true);
     expect(await page.getByRole('checkbox', { name: 'Rice' }).count()).toBe(1);
@@ -188,12 +188,12 @@ describe('a change that appears by itself', () => {
   });
 
   it.each([['a phone', PHONE, 'main'], ['a desktop', DESKTOP, '.pane-list']] as const)('keeps the line at the top of a long list, on %s', async (_, size, where) => {
-    for (let index = 0; index < 60; index++) await running.add({ type: 'consumable', name: `Jar ${index + 10}`, parent: bin.code, level: 'low' });
+    for (let index = 0; index < 60; index++) await running.add({ type: 'consumable', name: `Jar ${index + 10}`, parent: bin.id, level: 'low' });
     const page = await openBrowser(size, '/list/low');
     const row = await page.locator(`${where} .row`, { hasText: 'Jar 50' }).elementHandle();
     await row!.evaluate((element: { scrollIntoView(): void }) => element.scrollIntoView());
     const { y } = (await row!.boundingBox())!;
-    await running.add({ type: 'consumable', name: 'A first jar', parent: bin.code, level: 'low' });
+    await running.add({ type: 'consumable', name: 'A first jar', parent: bin.id, level: 'low' });
     await expect.poll(() => page.locator(`${where} .row`, { hasText: 'A first jar' }).count(), { timeout: 3000 }).toBe(1);
     await settled(page);
     expect(Math.abs((await row!.boundingBox())!.y - y)).toBeLessThan(2);
@@ -204,7 +204,7 @@ describe('a change that appears by itself', () => {
     await settled(page);
     let loads = 0;
     page.on('request', (request) => (loads += Number(request.url().endsWith('/api/overview'))));
-    for (let index = 1; index <= 40; index++) await running.add({ type: 'bin', name: `Crate ${index}`, parent: shelf.code });
+    for (let index = 1; index <= 40; index++) await running.add({ type: 'bin', name: `Crate ${index}`, parent: shelf.id });
     await shows(page, 'Crate 40', 'main');
     await settled(page);
     expect(loads).toBeLessThan(6);
@@ -215,33 +215,33 @@ describe('going to a page', () => {
   it('loads it again when it is pressed while it is open, or left and opened again, on a desktop', async () => {
     const desktop = await openBrowser(DESKTOP, '/places', withoutChanges);
     const side = (name: string) => desktop.locator('.side').getByRole('link', { name, exact: true });
-    await running.add({ type: 'bin', name: 'First crate', parent: shelf.code });
+    await running.add({ type: 'bin', name: 'First crate', parent: shelf.id });
     await side('Places').click();
     await shows(desktop, 'First crate', '.pane-list');
     await shows(desktop, 'First crate', '.pane-tree');
 
     await side('History').click();
     await shows(desktop, 'First crate', '.pane-list');
-    await running.add({ type: 'bin', name: 'Second crate', parent: shelf.code });
+    await running.add({ type: 'bin', name: 'Second crate', parent: shelf.id });
     await side('Places').click();
     await shows(desktop, 'Second crate', '.pane-list');
 
     await side('Count').click();
-    await running.add({ type: 'bin', name: 'Third crate', parent: shelf.code });
+    await running.add({ type: 'bin', name: 'Third crate', parent: shelf.id });
     await desktop.goBack();
     await shows(desktop, 'Third crate', '.pane-list');
   });
 
   it('loads it again when its tab is pressed while it is open, on a phone', async () => {
     const phone = await openBrowser(PHONE, '/places', withoutChanges);
-    await running.add({ type: 'bin', name: 'First crate', parent: shelf.code });
+    await running.add({ type: 'bin', name: 'First crate', parent: shelf.id });
     await phone.locator('.tabs').getByRole('link', { name: 'Places' }).click();
     await shows(phone, 'First crate', 'main');
   });
 
   it('loads it again when the focus comes back to the window', async () => {
     const desktop = await openBrowser(DESKTOP, '/places', withoutChanges);
-    await running.add({ type: 'bin', name: 'First crate', parent: shelf.code });
+    await running.add({ type: 'bin', name: 'First crate', parent: shelf.id });
     await desktop.evaluate("dispatchEvent(new Event('focus'))");
     await shows(desktop, 'First crate', '.pane-list');
   });

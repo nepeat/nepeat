@@ -26,8 +26,10 @@ import {
   testEdges,
   tote,
   undo,
+  withTags,
   type Pointer,
 } from './drag-browser-fixture.js';
+import { shown, tagOf } from './helpers.js';
 
 const mouse = async (): Promise<Pointer> => ({
   down: async (x, y) => {
@@ -58,7 +60,7 @@ describe('dragging with the mouse', () => {
 
     await lift(pointer, tote);
     await pointer.move(1300, 500);
-    await carried().getByText('Let go to leave it where it is').waitFor();
+    await carried().getByText(withTags('Let go to leave it where it is')).waitFor();
     await pointer.up();
     await carried().waitFor({ state: 'detached' });
     expect([await notice().count(), await pathOf(tote), address()]).toEqual([0, ['House', 'Garage'], kitchenPage()]);
@@ -74,13 +76,13 @@ describe('dragging with the mouse', () => {
     await row(crate).waitFor();
     await over(pointer, kitchen);
     await pointer.up();
-    await notice().getByText('Tote moved from Garage to Kitchen.').waitFor();
+    await notice().getByText(withTags('Tote moved from Garage to Kitchen.')).waitFor();
     expect(await row(crate).count()).toBe(0);
 
     await lift(pointer, tote);
     await over(pointer, shelf);
     await pointer.up();
-    await notice().getByText('Tote moved from Kitchen to Shelf.').waitFor();
+    await notice().getByText(withTags('Tote moved from Kitchen to Shelf.')).waitFor();
     expect(await shownIn(tote)).toEqual(['House', 'Garage', 'Shelf']);
   });
 
@@ -92,7 +94,7 @@ describe('dragging with the mouse', () => {
     await lift(pointer, kitchen);
     expect(await row(garage).getAttribute('data-drop')).toBeNull();
     await over(pointer, tote);
-    await carried().getByText('Kitchen is a location and cannot go into a bin.').waitFor();
+    await carried().getByText(withTags('Kitchen is a location and cannot go into a bin.')).waitFor();
     expect(await row(tote).getAttribute('data-drop')).toBe('refused');
     await pointer.up();
     await carried().waitFor({ state: 'detached' });
@@ -105,7 +107,7 @@ describe('dragging with the mouse', () => {
     await lift(pointer, garage);
     await overTopLevel(pointer);
     await pointer.up();
-    const asked = question('Garage is stationary. Move it out of House?');
+    const asked = question(withTags('Garage is stationary. Move it out of House?'));
     await asked.waitFor();
     // As from a scanner that types. Nothing has the focus, so this is no answer.
     await page.keyboard.press('Enter');
@@ -120,7 +122,7 @@ describe('dragging with the mouse', () => {
     await page.locator('main').getByRole('link', { name: 'Move', exact: true }).click();
     await page.getByRole('button', { name: 'Move something else' }).waitFor();
     const field = page.getByRole('textbox', { name: 'Code or name of the new place' });
-    const asked = question('Garage is stationary. Move it to Kitchen?');
+    const asked = question(withTags('Garage is stationary. Move it to Kitchen?'));
     for (const answer of ['Cancel', 'Move']) {
       await field.fill(kitchen.code);
       await field.press('Enter');
@@ -152,7 +154,7 @@ describe('dragging with the mouse', () => {
       await page.getByRole('button', { name: 'Move it' }).click();
       if (source.type === 'location') {
         await page.getByRole('button', { name: 'Let it stand on its own' }).click();
-        await question(`${source.name} is stationary. Move it out of House?`).getByText('Cancel').click();
+        await question(withTags(`${source.name} is stationary. Move it out of House?`)).getByText('Cancel').click();
         expect(await pathOf(source)).toEqual(before);
       }
 
@@ -160,13 +162,13 @@ describe('dragging with the mouse', () => {
       await field.fill(target.code);
       await field.press('Enter');
       if (source.type === 'location') {
-        const asked = question(`${source.name} is stationary. Move it to ${target.name}?`);
+        const asked = question(withTags(`${source.name} is stationary. Move it to ${target.name}?`));
         await asked.waitFor();
         expect(await pathOf(source)).toEqual(before);
         await asked.getByRole('button', { name: 'Move', exact: true }).click();
       }
       await page.waitForURL(`**/${source.code}`);
-      expect(await app.running.thing(source.code)).toMatchObject({ parent: target.code, portable: false });
+      expect(await app.running.thing(source.code)).toMatchObject({ parent: target.id, portable: false });
     }
   });
 
@@ -176,22 +178,22 @@ describe('dragging with the mouse', () => {
     await lift(pointer, garage);
     await over(pointer, kitchen);
     await pointer.up();
-    const asked = question('Garage is stationary. Move it to Kitchen?');
+    const asked = question(withTags('Garage is stationary. Move it to Kitchen?'));
     await asked.waitFor();
-    await app.running.move(garage.code, car.code, { moveStationary: true });
+    await app.running.move(garage.code, car.id, { moveStationary: true });
     await expect.poll(() => shownIn(garage)).toEqual(['Car']);
     await asked.getByRole('button', { name: 'Move', exact: true }).click();
-    await notice().getByText(/Garage has moved since then/).waitFor();
+    await notice().getByText(withTags('Garage has moved since then')).waitFor();
     expect(await pathOf(garage)).toEqual(['Car']);
   });
 
   it('leaves an asset that holds something to the Move page', async () => {
-    const server = await app.running.add({ name: 'Server', parent: garage.code });
-    await app.running.db.run('UPDATE things SET parent = ? WHERE code = ?', server.code, tote.code);
+    const server = await app.running.add({ name: 'Server', parent: garage.id });
+    await app.running.db.run('UPDATE things SET parent_id = ? WHERE id = ?', server.id, tote.id);
     await open('/places', DESKTOP);
     const pointer = await mouse();
     await pointer.down(...(await middle(server)));
-    await notice().getByText('Server is an asset. Only locations and bins can be dragged.').waitFor();
+    await notice().getByText(`${shown(server)} is an asset. Only locations and bins can be dragged.`).waitFor();
     await pointer.up();
     await notice().getByRole('link', { name: 'Move it' }).click();
     await page.getByRole('button', { name: 'Move something else' }).waitFor();
@@ -204,7 +206,7 @@ describe('dragging with the mouse', () => {
     await over(pointer, kitchen);
     await app.running.request(`/api/things/${kitchen.code}`, { method: 'DELETE' });
     await pointer.up();
-    await notice().getByText(`Tote was not moved. ${kitchen.code} does not exist`).waitFor();
+    await notice().getByText(`${shown(tote)} was not moved. ${tagOf(kitchen)} does not exist`).waitFor();
     await expect.poll(() => row(kitchen).count()).toBe(0);
     expect(await shownIn(tote)).toEqual(['House', 'Garage']);
   });
@@ -223,7 +225,7 @@ describe('dragging with the mouse', () => {
     await expect.poll(() => shownIn(tote)).toEqual(['House', 'Kitchen']);
     expect([await notice().count(), await pathOf(tote)]).toEqual([0, ['House', 'Garage']]);
     fail();
-    await notice().getByText('Tote was not moved. No connection.').waitFor();
+    await notice().getByText(withTags('Tote was not moved. No connection.')).waitFor();
     expect(await shownIn(tote)).toEqual(['House', 'Garage']);
   });
 
@@ -233,11 +235,11 @@ describe('dragging with the mouse', () => {
     await lift(pointer, tote);
     await over(pointer, kitchen);
     await pointer.up();
-    await notice().getByText('Tote moved from Garage to Kitchen.').waitFor();
+    await notice().getByText(withTags('Tote moved from Garage to Kitchen.')).waitFor();
     await page.getByRole('link', { name: 'History' }).click();
-    await app.running.move(tote.code, car.code);
+    await app.running.move(tote.code, car.id);
     await undo().click();
-    await notice().getByText('Tote was not put back. Tote was moved or counted again since then.').waitFor();
+    await notice().getByText(withTags('Tote was not put back. Tote was moved or counted again since then.')).waitFor();
     expect(await pathOf(tote)).toEqual(['Car']);
   });
 });
@@ -247,7 +249,7 @@ it('keeps a move made after a count was reviewed, and lets the person start over
   await page.locator('main').getByRole('link', { name: 'Count' }).click();
   await page.getByRole('checkbox', { name: /Pouch/ }).check();
   await page.getByRole('button', { name: 'Compare (1 ticked)' }).click();
-  await app.running.move(pouch.code, car.code);
+  await app.running.move(pouch.code, car.id);
   await page.getByRole('button', { name: 'Save count' }).click();
   await page.getByText(/What is recorded has changed/).waitFor();
   expect(await pathOf(pouch)).toEqual(['Car']);

@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
-import { normalizeCode } from '../shared/codes.js';
+import { OUTDATED } from '../shared/inputs.js';
 import type { ActiveSession } from './sessions.js';
 import type { Database, Queries } from './storage.js';
 
@@ -59,12 +59,6 @@ export function changeOnce<T extends string | number | string[] | void>(
   });
 }
 
-export function codeParam(c: Context): string {
-  const code = normalizeCode(c.req.param('code') ?? '');
-  if (!code) throw fail(404, 'Not found');
-  return code;
-}
-
 /** The body is the file itself, and the address says its name. */
 export function readUpload(c: Context, fallback: string) {
   if (!c.req.raw.body) throw fail(400, 'The file is empty');
@@ -83,6 +77,7 @@ export async function readBody<T extends z.ZodType>(c: Context, schema: T): Prom
   const result = schema.safeParse(json);
   if (!result.success) {
     const issue = result.error.issues[0];
+    if (issue?.message === OUTDATED) throw fail(409, OUTDATED);
     throw fail(400, issue ? `${issue.path.join('.')}: ${issue.message}` : 'Invalid request');
   }
   return result.data;

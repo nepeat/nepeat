@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { listAddress, markedAt, placeAddress, searchAddress, type ListName } from '../../shared/addresses.js';
 import { countQueue } from '../../shared/count.js';
+import { isSame } from '../../shared/codes.js';
 import { holderProblem } from '../../shared/move.js';
 import { isGone, isShelf, isTier, type Overview, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -13,7 +14,7 @@ import { LIST_ORDER, searchCount } from '../pages/home.js';
 import { LIST_TITLES } from '../pages/list.js';
 import { navigate } from '../router.js';
 import { Drawings, drawsShelvesOf } from '../rack.js';
-import { History, Path, Problem, ThingList, useTitle } from '../ui.js';
+import { History, Name, Path, Problem, ThingList, useTitle } from '../ui.js';
 import { takeFocus } from './keys.js';
 import { Tree } from './tree.js';
 import { useLayout } from './use-wide.js';
@@ -29,7 +30,7 @@ interface PaneProps {
   address: string;
   note?: ComponentChildren;
   above?: ComponentChildren;
-  /** The opened thing, undefined when the list has the page to itself. */
+  /** The code of the opened thing, undefined when the list has the page to itself. */
   opened: string | null | undefined;
   isMain?: boolean;
   /** What the rows were made from, undefined until it belongs to this address. */
@@ -160,7 +161,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
   const title = place && (
     <>
       {place.elevation && <b class="elevation">{place.elevation}</b>}
-      {place.name}
+      <Name of={place} />
     </>
   );
   return (
@@ -172,7 +173,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
       note={place && (isShelf(place) ? things(place.contentCount) : `${things(data.contents.length)}, ${counted(place)}`)}
       opened={opened}
       isMain={false}
-      shows={place?.code === code ? data : undefined}
+      shows={isSame(place?.id, code) ? data : undefined}
     >
       <Problem text={error} />
       {place && <Drawings thing={place} racks={data.racks} marked={marked ?? opened ?? undefined} />}
@@ -203,14 +204,14 @@ interface PlacePanesProps {
 export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
   const item = place === null ? opened : null;
   const { data: found } = useLive(async () => (item ? (await api.detail(item)).thing : null), [item]);
-  const shown = place ?? (found?.code === item ? found?.parent : null);
+  const shown = place ?? (isSame(found?.id, item) ? (found?.path.at(-1)?.code ?? null) : null);
   const isPair = useLayout() === 'pair';
   const isPlaceOpened = shown !== null && shown === opened;
   // A level says little without its shelf, which is in the list.
   const all = overview?.places.filter((each) => !isTier(each));
 
   useEffect(() => {
-    if (found && found.code === item && found.parent === null) {
+    if (found && isSame(found.id, item) && found.parent === null) {
       navigate(`${url.pathname}?list=${listOf(found)}`, { replace: true });
     }
   }, [found]);

@@ -3,7 +3,7 @@ import WebSocket from 'ws';
 import { SIGNED_OUT, SOCKET_PATH, type PrintJob, type PrintOverview } from '../src/shared/printing.js';
 import { labelCommands, readStatus } from '../src/shared/tspl.js';
 import type { Thing } from '../src/shared/types.js';
-import { SERVER, startApp, type TestApp } from './helpers.js';
+import { NOTHING, SERVER, startApp, type TestApp } from './helpers.js';
 import { connectComputer, labelFor, readJobs, startPod, type Pod } from './printing.js';
 
 const MINUTE = 60_000;
@@ -27,7 +27,7 @@ afterEach(async () => {
   await app.close();
 });
 
-const sendLabel = async (input = labelFor(bin.code)) => {
+const sendLabel = async (input = labelFor(bin.id)) => {
   const response = await app.send('POST', '/api/print/jobs', input);
   expect(response.status).toBe(201);
   return ((await response.json()) as { id: number }).id;
@@ -61,15 +61,15 @@ describe('sending a label', () => {
   });
 
   it('makes one job when the same request comes twice', async () => {
-    const label = labelFor(bin.code);
+    const label = labelFor(bin.id);
     expect(await sendLabel(label)).toBe(await sendLabel(label));
     await only();
   });
 
   it('refuses a picture of another size and a thing that does not exist', async () => {
-    const wrong = { ...labelFor(bin.code, 100), length: 75 };
+    const wrong = { ...labelFor(bin.id, 100), length: 75 };
     expect((await app.send('POST', '/api/print/jobs', wrong)).status).toBe(400);
-    expect((await app.send('POST', '/api/print/jobs', labelFor('BIN-999'))).status).toBe(404);
+    expect((await app.send('POST', '/api/print/jobs', labelFor(NOTHING))).status).toBe(404);
     expect(await readJobs(app)).toEqual([]);
   });
 });
@@ -133,15 +133,15 @@ describe('a job', () => {
   });
 
   it('keeps the decision that blocks a printer visible behind a large batch', async () => {
-    const job = await sendLabel(labelFor(bin.code, 42));
+    const job = await sendLabel(labelFor(bin.id, 42));
     const laptop = await connectComputer(app, first);
     await soon(() => laptop.jobs().length).toBe(1);
     laptop.send({ type: 'result', job, attempt: 1, outcome: 'unclear', problem: 'Lost contact' });
     await soon(async () => (await only()).state).toBe('unclear');
     await app.db.run(
       `WITH RECURSIVE batch(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM batch WHERE n < 500)
-       INSERT INTO print_jobs (request, thing, length, picture, sent_by, created_at, asked_at, changed_at)
-       SELECT 'batch-' || n, thing, length, picture, sent_by, created_at, asked_at, changed_at
+       INSERT INTO print_jobs (request, thing_id, length, picture, sent_by, created_at, asked_at, changed_at)
+       SELECT 'batch-' || n, thing_id, length, picture, sent_by, created_at, asked_at, changed_at
        FROM batch CROSS JOIN print_jobs WHERE id = ?`,
       job,
     );

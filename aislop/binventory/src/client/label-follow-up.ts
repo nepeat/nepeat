@@ -1,7 +1,9 @@
+import { isSame } from '../shared/codes.js';
 import type { ConfirmedLabel } from '../shared/label-values.js';
 import type { ScriptProposal } from '../shared/scripts.js';
 
 interface FollowUp {
+  /** A code or an ID. */
   thing: string;
   label: ConfirmedLabel;
   proposal?: ScriptProposal;
@@ -14,7 +16,7 @@ let fallback: FollowUp | null | undefined;
 function read(thing: string | null): FollowUp | undefined {
   try {
     const last = fallback === undefined ? JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as FollowUp | null : fallback;
-    return last && last.thing === thing ? last : undefined;
+    return last && isSame(last.thing, thing) ? last : undefined;
   } catch {
     return undefined;
   }

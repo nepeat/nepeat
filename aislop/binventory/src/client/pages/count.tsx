@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { countQueue, difference, isExpectedIn, nextSighting, reviewedCount } from '../../shared/count.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
-import { fullName } from '../../shared/names.js';
+import { fullName, nameWithShelf, tagged } from '../../shared/names.js';
 import type { CountResult, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
@@ -10,7 +10,7 @@ import { ago, describeType } from '../format.js';
 import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks.js';
 import { Icon, iconOf } from '../icons.js';
 import { navigate } from '../router.js';
-import { Badges, Notice, Numbers, Path, Problem, Section, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
+import { Badges, Name, Names, Notice, Numbers, Path, Problem, Section, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 
 const waited = (place: Thing) => (place.lastCountedAt ? `Counted ${ago(place.lastCountedAt)}` : 'Never counted');
 
@@ -25,11 +25,13 @@ export function CountQueuePage() {
       {next && (
         <div class="suggestion">
           <p class="eyebrow">Waited longest</p>
-          <h2>{fullName(next)}</h2>
+          <h2>
+            <Names text={fullName(next)} />
+          </h2>
           <Whereabouts thing={next} />
           <p>{waited(next)}</p>
           <a class="button primary wide" href={`/count/${next.code}`}>
-            Count {fullName(next)}
+            Count {nameWithShelf(next)}
           </a>
         </div>
       )}
@@ -42,14 +44,15 @@ export function CountQueuePage() {
         <Section title="Then">
           <ul class="rows">
             {rest.map((place) => (
-              <li key={place.code}>
+              <li key={place.id}>
                 <a class="row" href={`/count/${place.code}`}>
                   <Icon name={iconOf(place)} label={describeType(place)} />
                   <span class="row-main">
-                    <span class="row-title">{place.name}</span>
+                    <span class="row-title">
+                      <Name of={place} />
+                    </span>
                     <Whereabouts thing={place} />
                     <span class="row-meta">
-                      <Tag code={place.code} />
                       <Badges thing={place} />
                       <small>{waited(place)}</small>
                     </span>
@@ -69,13 +72,13 @@ export function CountQueuePage() {
 const Marks = ({ thing }: { thing: Thing | undefined }) =>
   thing ? (
     <div class="row-meta">
-      <Tag code={thing.code} />
       <Numbers thing={thing} />
     </div>
   ) : null;
 
 interface Progress {
   startedAt: number;
+  /** IDs. */
   seen: string[];
   extras: Thing[];
 }
@@ -97,7 +100,9 @@ export function CountPage({ code }: { code: string }) {
     return (
       <main>
         <p class="eyebrow">Counting</p>
-        <h1>{place.name}</h1>
+        <h1>
+          <Name of={place} />
+        </h1>
         <HolderNotice holder={place} onAllowed={reload} onLevel={(level) => navigate(`/count/${level.code}`)} />
       </main>
     );
@@ -105,43 +110,43 @@ export function CountPage({ code }: { code: string }) {
 
   const startedAt = progress.startedAt || data.now;
   const seen = new Set(progress.seen);
-  const inside = new Set(data.contents.map((thing) => thing.code));
-  const extras = progress.extras.filter((thing) => seen.has(thing.code) && !inside.has(thing.code));
+  const inside = new Set(data.contents.map((thing) => thing.id));
+  const extras = progress.extras.filter((thing) => seen.has(thing.id) && !inside.has(thing.id));
   const everything = [...data.contents, ...extras];
-  const listed = everything.filter((thing) => isExpectedIn(thing, code) || seen.has(thing.code));
+  const listed = everything.filter((thing) => isExpectedIn(thing, place.id) || seen.has(thing.id));
   const others = data.contents.filter((thing) => !listed.includes(thing) && thing.portable);
 
   const update = (next: Partial<Progress>) => saveProgress({ ...progress, startedAt, ...next });
   const toggle = (thing: Thing) => {
     setMessage(undefined);
-    update({ seen: seen.has(thing.code) ? progress.seen.filter((other) => other !== thing.code) : [...progress.seen, thing.code] });
+    update({ seen: seen.has(thing.id) ? progress.seen.filter((other) => other !== thing.id) : [...progress.seen, thing.id] });
   };
   const add = (thing: Thing) => {
-    setMessage(`Ticked ${thing.name}.`);
+    setMessage(`Ticked ${tagged(thing)}.`);
     update({
-      seen: [...progress.seen, thing.code],
-      extras: inside.has(thing.code) ? extras : [...extras, thing],
+      seen: [...progress.seen, thing.id],
+      extras: inside.has(thing.id) ? extras : [...extras, thing],
     });
   };
   const problemOf = (thing: Thing) => {
-    if (seen.has(thing.code)) return { text: 'Already ticked.' };
-    return thing.parent === code ? null : (sourceProblem(thing) ?? destinationProblem(thing, place));
+    if (seen.has(thing.id)) return { text: 'Already ticked.' };
+    return thing.parent === place.id ? null : (sourceProblem(thing) ?? destinationProblem(thing, place));
   };
   const create = (name: string) =>
     run(async () => {
-      const created = await save((key) => api.create({ name, parent: code }, key));
-      update({ seen: [...progress.seen, created.code] });
-      setMessage(`Added ${name}.`);
+      const created = await save((key) => api.create({ name, parent: place.id }, key));
+      update({ seen: [...progress.seen, created.id] });
+      setMessage(`Added ${tagged(created)}.`);
       await reload();
     });
 
   if (reviewing) {
-    const changes = difference(everything, seen, code, startedAt);
+    const changes = difference(everything, seen, place.id, startedAt);
     const { confirmed, found, missed } = changes;
     const incomplete = confirmed.length + found.length !== seen.size;
     const submit = () =>
       run(async () => {
-        setResult(await api.count(code, { startedAt, seen: progress.seen, reviewed: reviewedCount(changes) }));
+        setResult(await api.count(place.id, { startedAt, seen: progress.seen, reviewed: reviewedCount(changes) }));
         localStorage.removeItem(`count:${code}`);
         scrollTo(0, 0);
       });
@@ -152,7 +157,9 @@ export function CountPage({ code }: { code: string }) {
     };
     return (
       <main>
-        <p class="eyebrow">Counting {fullName(place)}</p>
+        <p class="eyebrow">
+          Counting <Names text={fullName(place)} />
+        </p>
         <h1>Check the difference</h1>
         <p>
           <b>{confirmed.length}</b> confirmed here.
@@ -161,7 +168,7 @@ export function CountPage({ code }: { code: string }) {
           <Section title={`Will be moved here (${found.length})`}>
             <ul class="changes">
               {found.map((thing) => (
-                <li key={thing.code}>
+                <li key={thing.id}>
                   <b>{thing.name}</b>
                   <Marks thing={thing} />
                   <span>Recorded in:</span>
@@ -175,7 +182,7 @@ export function CountPage({ code }: { code: string }) {
           <Section title={`Not seen (${missed.length})`}>
             <ul class="changes">
               {missed.map((thing) => (
-                <li key={thing.code}>
+                <li key={thing.id}>
                   <b>{thing.name}</b>
                   <Marks thing={thing} />
                   <span>
@@ -206,9 +213,9 @@ export function CountPage({ code }: { code: string }) {
   return (
     <main>
       <p class="eyebrow">Counting</p>
-      <h1>{fullName(place)}</h1>
+      <h1>{nameWithShelf(place)}</h1>
       <p class="title-line">
-        <Tag code={code} />
+        <Tag code={place.code} />
         <small>{waited(place)}</small>
       </p>
       <p>Tick or scan what is really in here. Check a bin by its label, without opening it.</p>
@@ -216,17 +223,16 @@ export function CountPage({ code }: { code: string }) {
       {listed.length > 0 && (
         <ul class="ticks">
           {listed.map((thing) => (
-            <li key={thing.code}>
+            <li key={thing.id}>
               <label>
-                <input type="checkbox" checked={seen.has(thing.code)} onChange={() => toggle(thing)} />
+                <input type="checkbox" checked={seen.has(thing.id)} onChange={() => toggle(thing)} />
                 <span class="row-main">
                   <span class="row-title">
                     <Icon name={iconOf(thing)} label={describeType(thing)} />
                     {thing.name}
                   </span>
-                  {thing.parent !== code && <Whereabouts thing={thing} />}
+                  {thing.parent !== place.id && <Whereabouts thing={thing} />}
                   <span class="row-meta">
-                    <Tag code={thing.code} />
                     <Numbers thing={thing} />
                     <Badges thing={thing} />
                   </span>
@@ -242,12 +248,16 @@ export function CountPage({ code }: { code: string }) {
         camera
         label="Code or name of what is here"
         check={problemOf}
-        prefer={(thing) => thing.parent === code && !seen.has(thing.code)}
+        prefer={(thing) => thing.parent === place.id && !seen.has(thing.id)}
         onPick={add}
         additions={(text) => [{ label: `Add “${text}” as new`, run: () => create(text) }]}
       />
       <Problem text={error} />
-      {message && !error && <Notice tone="good">{message}</Notice>}
+      {message && !error && (
+        <Notice tone="good">
+          <Names text={message} />
+        </Notice>
+      )}
       {others.length > 0 && (
         <details>
           <summary>In use, lost or not expected ({others.length})</summary>
@@ -265,19 +275,21 @@ export function CountPage({ code }: { code: string }) {
 
 function Finished({ place, result, listed }: { place: Thing; result: CountResult; listed: Thing[] }) {
   const { data } = useLive(api.overview, []);
-  const next = data && countQueue(data.places).find((other) => other.code !== place.code);
+  const next = data && countQueue(data.places).find((other) => other.id !== place.id);
   return (
     <main>
-      <h1>{fullName(place)} is counted</h1>
+      <h1>
+        <Names text={`${fullName(place)} is counted`} />
+      </h1>
       <Notice tone="good">
         {result.confirmed} confirmed, {result.found.length} moved here, {result.missed.length} not seen.
       </Notice>
       {result.missed.length > 0 && (
         <ul class="changes">
-          {result.missed.map(({ code, name, sighting }) => (
-            <li key={code}>
+          {result.missed.map(({ id, code, name, sighting }) => (
+            <li key={id}>
               <a href={`/${code}`}>{name}</a>
-              <Marks thing={listed.find((thing) => thing.code === code)} />
+              <Marks thing={listed.find((thing) => thing.id === id)} />
               <span>Now {sighting}</span>
             </li>
           ))}
@@ -285,11 +297,11 @@ function Finished({ place, result, listed }: { place: Thing; result: CountResult
       )}
       <div class="buttons">
         <a class="button" href={`/${place.code}`}>
-          Open {fullName(place)}
+          Open <Names text={fullName(place)} />
         </a>
         {next && (
           <a class="button primary" href={`/count/${next.code}`}>
-            Count {fullName(next)} next
+            Count <Names text={fullName(next)} /> next
           </a>
         )}
       </div>

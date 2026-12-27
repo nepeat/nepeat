@@ -2,11 +2,21 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seed } from '../dev/seed.js';
+import { randomId } from '../src/server/ids.js';
 import { listPlaces } from '../src/server/things.js';
 import { createFirstUser } from '../src/server/users.js';
+import { isShortId } from '../src/shared/codes.js';
+import { OUTDATED } from '../src/shared/inputs.js';
 import { offeredTypes } from '../src/shared/tree.js';
 import type { Thing } from '../src/shared/types.js';
 import { createStorage, EMAIL, MAIN, names, startApp, type TestApp } from './helpers.js';
+
+/** IDs that come up next instead of random ones. */
+const planned = vi.hoisted((): string[] => []);
+vi.mock('../src/server/ids.js', async (original) => {
+  const ids = await original<typeof import('../src/server/ids.js')>();
+  return { ...ids, randomId: () => planned.shift() ?? ids.randomId() };
+});
 
 let app: TestApp;
 let basement: Thing;
@@ -15,53 +25,120 @@ let tote: Thing;
 beforeEach(async () => {
   app = await startApp();
   const house = await app.add({ type: 'location', name: 'House' });
-  basement = await app.add({ type: 'location', name: 'Basement', parent: house.code });
-  tote = await app.add({ type: 'bin', name: 'Hardware tote', parent: basement.code });
+  basement = await app.add({ type: 'location', name: 'Basement', parent: house.id });
+  tote = await app.add({ type: 'bin', name: 'Hardware tote', parent: basement.id });
 });
 afterEach(() => app.close());
 
 describe('codes', () => {
-  it('numbers places and items separately and never reuses a code', async () => {
-    const drill = await app.add({ name: 'Drill', parent: tote.code });
-    expect([tote.code, drill.code]).toEqual(['BIN-003', 'ITM-0001']);
+  it('are the same long random kind of ID for everything, with a prefix that says what it is', async () => {
+    const shelves = (await (await app.send('POST', '/api/shelves', { name: 'Rack', parent: basement.id, tiers: 1 })).json()) as Thing[];
+    const items = [await app.add({ name: 'Drill' }), await app.add({ type: 'consumable', name: 'Tape' })];
+    const things = [basement, ...shelves, tote, ...items];
+    expect(things.map(({ code }) => code.slice(0, 4))).toEqual(['loc-', 'loc-', 'loc-', 'bin-', 'itm-', 'itm-']);
+    for (const { id, code, oldCode } of things) {
+      expect(id).toMatch(/^[a-hjkmnp-z2-9]{26}$/);
+      expect([code.slice(4), oldCode]).toEqual([id.slice(0, 6), null]);
+    }
+  });
 
+  it('keep the ID when the kind changes, and the old prefix still finds it', async () => {
+    const { id, code } = await app.add({ type: 'bin', name: 'Corner' });
+    const turned = (await (await app.send('PATCH', `/api/things/${code}`, { type: 'location' })).json()) as Thing;
+    expect(turned).toMatchObject({ id, code: `loc-${id.slice(0, 6)}` });
+    expect((await app.thing(code)).id).toBe(id);
+    expect(names(await app.scan(code))).toEqual(['Corner']);
+  });
+
+  it('never start like one that was given out before, also not after a deletion', async () => {
+    const { id, code } = await app.add({ type: 'bin', name: 'Crate' });
+    expect((await app.send('DELETE', `/api/things/${code}`)).status).toBe(204);
+    expect((await app.request(`/api/things/${code}`)).status).toBe(404);
+    const [taken, free] = [id.slice(0, 6), 'k7f3qx'].map((start) => start.padEnd(26, 'z')) as [string, string];
+    planned.push(taken, taken, free);
+    expect((await app.add({ type: 'bin', name: 'New crate' })).id).toBe(free);
+    expect(planned).toEqual([]);
+  });
+
+  it('never read like a word, a number or an old short code', () => {
+    for (const start of ['walrus', '234567', 'b23456', 'k7f3q', 'k7f3qxy', 'k0f3qx', 'kif3qx']) expect([start, isShortId(start)]).toEqual([start, false]);
+    for (let index = 0; index < 2000; index++) expect(isShortId(randomId().slice(0, 6))).toBe(true);
+  });
+
+  it('refuse to delete what still holds something', async () => {
+    const drill = await app.add({ name: 'Drill', parent: tote.id });
     expect((await app.send('DELETE', `/api/things/${tote.code}`)).status).toBe(409);
-    await app.move(drill.code, basement.code);
+    await app.move(drill.code, basement.id);
     expect((await app.send('DELETE', `/api/things/${tote.code}`)).status).toBe(204);
-    expect((await app.request(`/api/things/${tote.code}`)).status).toBe(404);
-    expect((await app.add({ type: 'bin', name: 'New tote' })).code).toBe('BIN-004');
   });
 
-  it('says which codes come next without reserving them', async () => {
-    const next = { place: 'BIN-004', item: 'ITM-0001' };
-    expect(await app.get('/api/next-codes')).toEqual(next);
-    expect(await app.get('/api/next-codes')).toEqual(next);
-    expect((await app.add({ type: 'location', name: 'Attic' })).code).toBe(next.place);
-    expect((await app.add({ type: 'consumable', name: 'Tape' })).code).toBe(next.item);
-    expect(await app.get('/api/next-codes')).toEqual({ place: 'BIN-005', item: 'ITM-0002' });
+  it('open labels printed from any address, with any prefix or the whole ID', async () => {
+    const { id, code } = await app.add({ name: 'Drill' });
+    const short = id.slice(0, 6);
+    for (const label of [
+      `https://binventory.example.com/${code}`,
+      `http://127.0.0.1:8791/${code}`,
+      `HTTPS://OLD-HOST.TAILNET.TS.NET:8443/${code.toUpperCase()}/`,
+      `HTTPS://BINVENTORY.EXAMPLE.COM/BIN-${short.toUpperCase()}`,
+      `https://binventory.example.com/${id}`,
+      code,
+      ` ${code.toUpperCase()} `,
+      `loc-${short}`,
+      `bin-${id}`,
+      short,
+      short.toUpperCase(),
+      id,
+    ]) {
+      expect([label, (await app.scan(label)).map((thing) => thing.code)]).toEqual([label, [code]]);
+    }
   });
 
-  it('tells every name in use, also of what is gone, but not of what was deleted', async () => {
-    const drill = await app.add({ name: 'Drill' });
-    await app.add({ type: 'consumable', name: 'Drill' });
-    const saw = await app.add({ name: 'Saw' });
-    const sold = await app.send('POST', `/api/things/${drill.code}/liquidate`, { state: 'thrown_out' });
-    expect(sold.ok).toBe(true);
-    expect((await app.send('DELETE', `/api/things/${saw.code}`)).status).toBe(204);
-    expect(await app.get('/api/names')).toEqual(['Basement', 'Drill', 'Hardware tote', 'House']);
-  });
-
-  it('opens labels printed from any address', async () => {
-    const drill = await app.add({ name: 'Drill' });
+  it('open labels from before the IDs for good', async () => {
+    const drill = await app.addOld('ITM-0001', 'Drill');
+    expect(drill).toMatchObject({ oldCode: 'ITM-0001', code: `itm-${drill.id.slice(0, 6)}` });
     for (const label of [
       'https://binventory.example.com/ITM-0001',
       'http://127.0.0.1:8791/ITM-0001',
       'HTTPS://OLD-HOST.TAILNET.TS.NET:8443/itm-0001/',
+      'HTTPS://BINVENTORY.EXAMPLE.COM/I1',
       'itm-1',
       ' ITM0001 ',
     ]) {
       expect((await app.scan(label)).map((thing) => thing.code)).toEqual([drill.code]);
     }
+  });
+
+  it.each([
+    ['/{old}', '/{code}'],
+    ['/i7', '/{code}'],
+    ['/itm-7', '/{code}'],
+    ['/{CODE}', '/{code}'],
+    ['/loc-{short}', '/{code}'],
+    ['/{short}', '/{code}'],
+    ['/{id}', '/{code}'],
+    ['/i7/edit?list=low', '/{code}/edit?list=low'],
+    ['/labels?codes={old},{tote}', '/labels?codes={code}%2C{tote}'],
+    ['/count/b999', null],
+    ['/{code}', null],
+    ['/?q={old}', null],
+    ['/list/low', null],
+  ])('in the address %s lead to %s', async (asked, expected) => {
+    const drill = await app.addOld('ITM-0007', 'Drill');
+    const values: Record<string, string> = {
+      old: 'ITM-0007', code: drill.code, CODE: drill.code.toUpperCase(), short: drill.id.slice(0, 6), id: drill.id, tote: tote.code,
+    };
+    const fill = (text: string) => text.replace(/\{(\w+)\}/g, (_, name: string) => values[name]!);
+    const response = await app.request(fill(asked), { headers: { accept: 'text/html' } });
+    expect(response.headers.get('location')).toBe(expected && fill(expected));
+    expect(response.status).toBe(expected ? 302 : 200);
+  });
+
+  it('that a page from before the IDs still sends change nothing, and it is told to reload', async () => {
+    await app.addOld('ITM-0001', 'Drill');
+    const response = await app.send('POST', '/api/things', { name: 'Saw', parent: 'BIN-001' });
+    expect([response.status, await response.json()]).toEqual([409, { error: OUTDATED }]);
+    expect((await app.move('ITM-0001', 'BIN-001')).status).toBe(409);
+    expect((await app.thing('ITM-0001')).parent).toBeNull();
   });
 
   it('matches a whole serial number, asset tag or barcode', async () => {
@@ -74,7 +151,7 @@ describe('codes', () => {
 describe('search', () => {
   it('does not even need a name to add an item', async () => {
     expect(await app.add({ name: 'Mystery box' })).toMatchObject({ type: 'asset', parent: null });
-    expect(await app.add({ name: ' ' })).toMatchObject({ type: 'asset', parent: null, name: 'Asset ITM-0002' });
+    expect(await app.add({ name: ' ' })).toMatchObject({ type: 'asset', parent: null, name: 'Asset' });
     expect((await app.send('POST', '/api/things', { name: 'x'.repeat(201) })).status).toBe(400);
   });
 
@@ -86,23 +163,24 @@ describe('search', () => {
     ['words from the description', 'cordless brushless'],
     ['words in another order', 'drill cordless'],
     ['a quoted phrase', '"impact drill"'],
-    ['the item code', 'itm-0001'],
   ])('finds an item by %s and shows the full path', async (_, query) => {
     await app.add({
       name: 'Impact drill',
       description: 'Brushless, cordless',
       serialNumber: '123-456-789',
       assetTag: 'TAG-77',
-      parent: tote.code,
+      parent: tote.id,
     });
-    await app.add({ type: 'consumable', name: 'Cat food', parent: basement.code });
+    await app.add({ type: 'consumable', name: 'Cat food', parent: basement.id });
     const results = await app.search(query);
     expect(names(results)).toEqual(['Impact drill']);
     expect(names(results[0]!.path)).toEqual(['House', 'Basement', 'Hardware tote']);
   });
 
   it('finds bins by code and name', async () => {
-    expect(names(await app.search('BIN-003'))).toEqual(['Hardware tote']);
+    for (const query of [tote.code, tote.code.toUpperCase(), tote.id, `Hardware tote#${tote.id.slice(0, 6)}`]) {
+      expect(names(await app.search(query))).toEqual(['Hardware tote']);
+    }
     expect(names(await app.search('hardware'))).toEqual(['Hardware tote']);
   });
 
@@ -138,7 +216,7 @@ describe('consumables', () => {
   });
 
   it('takes some, never goes below zero, and can be restocked', async () => {
-    const { code } = await app.add({ type: 'consumable', name: 'Batteries', quantity: 8, parent: tote.code });
+    const { code } = await app.add({ type: 'consumable', name: 'Batteries', quantity: 8, parent: tote.id });
     expect((await app.act(code, 'pick', { take: 3 })).quantity).toBe(5);
     expect((await app.act(code, 'pick', { take: 9 })).quantity).toBe(0);
     expect(names(await app.get<Thing[]>('/api/things?list=low'))).toEqual(['Batteries']);
@@ -172,21 +250,21 @@ describe('stow, pick and liquidate', () => {
   });
 
   it('sells an item for a price and takes it out of its bin', async () => {
-    const { code } = await app.add({ name: 'Lamp', parent: tote.code });
+    const { code } = await app.add({ name: 'Lamp', parent: tote.id });
     const offered = await app.act(code, 'liquidate', { state: 'for_sale' });
-    expect(offered).toMatchObject({ state: 'for_sale', parent: tote.code });
+    expect(offered).toMatchObject({ state: 'for_sale', parent: tote.id });
     const sold = await app.act(code, 'liquidate', { state: 'sold', priceCents: 1500, on: '2026-12-20' });
     expect(sold).toMatchObject({ state: 'sold', parent: null, soldPriceCents: 1500, disposedOn: '2026-12-20' });
-    const back = await app.act(code, 'move', { to: tote.code });
+    const back = await app.act(code, 'move', { to: tote.id });
     expect(back).toMatchObject({ state: 'stored', soldPriceCents: null, disposedOn: null });
   });
 
   it('keeps a history of every step', async () => {
     const { code } = await app.add({ name: 'Lamp' });
-    await app.act(code, 'move', { to: tote.code });
-    await app.act(code, 'move', { to: basement.code });
+    await app.act(code, 'move', { to: tote.id });
+    await app.act(code, 'move', { to: basement.id });
     await app.act(code, 'pick', { inUse: true });
-    await app.act(code, 'move', { to: tote.code });
+    await app.act(code, 'move', { to: tote.id });
     await app.act(code, 'liquidate', { state: 'thrown_out' });
     const { history } = await app.detail(code);
     expect(history.map((event) => event.type)).toEqual([
@@ -302,7 +380,7 @@ describe('vehicles', () => {
     expect(car).toMatchObject({ type: 'location', portable: true, parent: null });
     const inside = places.filter((place) => place.path.some((node) => node.code === car.code));
     expect(inside.map(({ name, type, portable, parent }) => ({ name, type, portable, parent }))).toEqual([
-      { name: 'Roadside tote', type: 'bin', portable: true, parent: car.code },
+      { name: 'Roadside tote', type: 'bin', portable: true, parent: car.id },
     ]);
     await db.close();
     await storage.remove();

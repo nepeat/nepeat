@@ -8,10 +8,10 @@ import { launchChromium } from './browser-app.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'binventory-navigation-'));
 const shelf = {
-  code: 'BIN-001', name: 'Workbench'.repeat(12), type: 'location', portable: false, path: [], parent: null,
+  id: 'w4bnch'.padEnd(26, 'a'), code: 'loc-w4bnch', oldCode: null, name: 'Workbench'.repeat(12), type: 'location', portable: false, path: [], parent: null,
   contentCount: 1, countableCount: 1, sighting: 'seen', state: 'stored', holdsThings: true, lastCountedAt: null, lastSeenAt: 1,
 };
-const bin = { ...shelf, code: 'BIN-002', name: 'Tools', type: 'bin', parent: shelf.code, path: [shelf] };
+const bin = { ...shelf, id: 't7ks22'.padEnd(26, 'a'), code: 'bin-t7ks22', name: 'Tools', type: 'bin', parent: shelf.id, path: [shelf] };
 const overview = { places: [shelf, bin], lists: { low: 0, missing: 0, for_sale: 0, in_use: 0, unplaced: 0, gone: 0 } };
 const history = [{ id: 1, at: 1, actor: 'Demo', type: 'added', thing: shelf, detail: {} }];
 let browser: Browser;
@@ -123,7 +123,7 @@ it('wraps long place names in the count queue and recent history', async () => {
 it('does not undo the camera scroll when a live update arrives during opening', async () => {
   await page.setViewportSize({ width: 951, height: 585 });
   const contents = Array.from({ length: 24 }, (_, i) => ({
-    ...bin, code: `ITM-${String(i + 1).padStart(4, '0')}`, name: `Jar ${i + 1}`, type: 'asset', portable: true, parent: bin.code,
+    ...bin, id: `j${i + 22}rs2`.padEnd(26, 'a'), code: `itm-j${i + 22}rs2`, name: `Jar ${i + 1}`, type: 'asset', portable: true, parent: bin.id,
   }));
   await page.route(`**/api/things/${bin.code}`, (route) => route.fulfill({ json: { thing: bin, contents, now: 1 } }));
   await page.goto(`/count/${bin.code}`);

@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { linkInput, orderInput, receiveInput } from '../shared/orders.js';
-import { actorFor, codeParam, readBody, readUpload, type AppEnv } from './context.js';
+import { actorFor, readBody, readUpload, type AppEnv } from './context.js';
 import {
   addOrderFile,
   createOrder,
@@ -15,6 +15,7 @@ import {
   updateOrder,
 } from './orders.js';
 import type { Database, FileStore } from './storage.js';
+import { getThing, thingParam } from './things.js';
 
 /** Purchase orders and receipts. Only the answers of these routes hold the addresses on them. */
 export function orderRoutes({ db, files }: { db: Database; files: FileStore }): Hono<AppEnv> {
@@ -33,15 +34,15 @@ export function orderRoutes({ db, files }: { db: Database; files: FileStore }): 
   });
 
   app.post('/:id/lines/:line/receive', async (c) =>
-    c.json({ code: await receive(actor(c), id(c), line(c), await readBody(c, receiveInput)) }, 201),
+    c.json(await getThing(db, await receive(actor(c), id(c), line(c), await readBody(c, receiveInput))), 201),
   );
   app.post('/:id/lines/:line/things', async (c) => {
     await linkThing(actor(c), id(c), line(c), (await readBody(c, linkInput)).thing);
     return c.json(await getOrder(db, id(c)), 201);
   });
-  app.delete('/:id/lines/:line/things/:code', async (c) => {
+  app.delete('/:id/lines/:line/things/:thing', async (c) => {
     const quantity = c.req.query('quantity');
-    await unlinkThing(actor(c), id(c), line(c), codeParam(c), quantity === undefined ? undefined : Number(quantity));
+    await unlinkThing(actor(c), id(c), line(c), await thingParam(c, db), quantity === undefined ? undefined : Number(quantity));
     return c.json(await getOrder(db, id(c)));
   });
 

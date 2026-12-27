@@ -14,7 +14,7 @@ import { openClaude } from '../src/server/claude.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import type { Thing } from '../src/shared/types.js';
 import { toBmp } from './camera-feed.js';
-import { startApp, type TestApp } from './helpers.js';
+import { startApp, tagOf, type TestApp } from './helpers.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'binventory-labels-'));
 const site = join(directory, 'site');
@@ -125,7 +125,7 @@ it.each([390, 1400])('adds the vendor, the type and the asset from one photo, at
   const [card] = await things();
   expect(card).toMatchObject({
     name: 'NVIDIA Network card',
-    parent: house.code,
+    parent: house.id,
     serialNumber: PPID,
     identifiers: [],
     description: '',
@@ -150,7 +150,7 @@ it('knows the type the next time without asking Claude, and says when the thing 
   const add = async (reply: 'Cancel' | 'Add another') => {
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     const question = page.getByRole('dialog', { name: 'Add another thing with the same number?' });
-    await question.getByText(first.code).waitFor();
+    await question.getByText(tagOf(first)).waitFor();
     await question.getByRole('button', { name: reply }).click();
     await question.waitFor({ state: 'detached' });
   };
@@ -227,8 +227,8 @@ it('gives a confirmed name to a consumable itself, whichever is confirmed first'
   await answer('No', 'Name Zip ties').click();
   await answer('Yes', 'Name Zip ties').click();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await page.waitForURL(/ITM-0001/);
-  expect(await running.thing('ITM-0001')).toMatchObject({ type: 'consumable', name: 'Zip ties', product: null });
+  await page.waitForURL(/\/itm-/);
+  expect(await running.newest()).toMatchObject({ type: 'consumable', name: 'Zip ties', product: null });
 });
 
 it.each(['asset', 'consumable'])('leaves a rolled name as it is, whatever is confirmed from a photo (%s)', async (type) => {
@@ -244,8 +244,8 @@ it.each(['asset', 'consumable'])('leaves a rolled name as it is, whatever is con
     expect(await name()).toBe(rolled);
   }
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await page.waitForURL(/ITM-0001/);
-  expect(await running.thing('ITM-0001')).toMatchObject({ type, name: rolled });
+  await page.waitForURL(/\/itm-/);
+  expect(await running.newest()).toMatchObject({ type, name: rolled });
 });
 
 it('gives a confirmed name to the type of what arrives with an order', async () => {
@@ -268,7 +268,7 @@ it('gives a confirmed name to the type of what arrives with an order', async () 
   await field('Name').fill('');
   await page.getByRole('button', { name: 'It has no serial number' }).click();
   await page.getByRole('heading', { name: 'Number 2 of 2' }).waitFor();
-  expect(await running.thing('ITM-0001')).toMatchObject({ name: 'NVIDIA Network card', product: { vendor: 'NVIDIA', name: 'Network card' } });
+  expect(await running.newest()).toMatchObject({ name: 'NVIDIA Network card', product: { vendor: 'NVIDIA', name: 'Network card' } });
 });
 
 it('opens the type that a photo shows when it is there already', async () => {

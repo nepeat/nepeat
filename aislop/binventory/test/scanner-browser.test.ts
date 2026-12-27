@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { launchChromium } from './browser-app.js';
 import { fakeCamera, openScanner, serveScanApp, visitScanner } from './scan-browser-fixture.js';
 import { typeLikeScanner } from './scanner.js';
+import { tagOf } from './helpers.js';
 
 const site = mkdtempSync(join(tmpdir(), 'binventory-scanner-'));
 let browser: Browser;
@@ -88,7 +89,7 @@ describe('scanning with a scanner that types', () => {
     await typeByHand('cable');
     await page.keyboard.press('ArrowLeft');
     await scan('HOME-0042\n');
-    await expect.poll(() => parentOf(drill.code)).toBe(app.bin.code);
+    await expect.poll(() => parentOf(drill.code)).toBe(app.bin.id);
     expect(await field.inputValue()).toBe('cable');
     expect(await page.evaluate('document.activeElement.selectionStart')).toBe(4);
     expect((await app.running.detail(app.bin.code)).contents.map(({ name }) => name)).toEqual(['Drill']);
@@ -101,9 +102,9 @@ describe('scanning with a scanner that types', () => {
     const field = page.getByRole('textbox', { name: 'What are you putting in?' });
     await field.click();
     await scan('HOME-0042');
-    await expect.poll(() => parentOf(first.code)).toBe(app.bin.code);
+    await expect.poll(() => parentOf(first.code)).toBe(app.bin.id);
     await scan('HOME-0043\n', 40);
-    await expect.poll(() => parentOf(second.code)).toBe(app.bin.code);
+    await expect.poll(() => parentOf(second.code)).toBe(app.bin.id);
     expect(await field.inputValue()).toBe('');
   });
 
@@ -134,7 +135,7 @@ describe('scanning with a scanner that types', () => {
   });
 
   it('takes the scan and not the match that has the focus', async () => {
-    const other = await app.running.add({ type: 'bin', name: 'Other tote', parent: app.shelf.code });
+    const other = await app.running.add({ type: 'bin', name: 'Other tote', parent: app.shelf.id });
     await open('/move');
     const field = page.getByRole('textbox', { name: 'Code or name to move' });
     await field.click();
@@ -143,14 +144,14 @@ describe('scanning with a scanner that types', () => {
     await page.keyboard.press('ArrowDown');
     await scan(`${other.code}\n`);
     await page.getByText('Move something else').waitFor();
-    expect(await page.locator('.moving .tag').innerText()).toBe(other.code);
+    expect(await page.locator('.moving .name-tag').first().innerText()).toBe(tagOf(other));
     expect(await page.getByRole('textbox', { name: 'Code or name of the new place' }).inputValue()).toBe('');
   });
 
   it('loses no scan while the page is still busy with the last one', async () => {
     const tools = await Promise.all(
       ['A', 'B', 'C', 'D'].map((name) =>
-        app.running.add({ type: 'asset', name, parent: app.bin.code, assetTag: `HOME-100${name}` }),
+        app.running.add({ type: 'asset', name, parent: app.bin.id, assetTag: `HOME-100${name}` }),
       ),
     );
     await open(`/count/${app.bin.code}`);

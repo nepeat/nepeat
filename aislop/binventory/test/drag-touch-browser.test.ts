@@ -71,7 +71,7 @@ describe('dragging with a finger', () => {
   });
 
   it('scrolls without picking anything up', async () => {
-    for (let number = 1; number <= 20; number++) await app.running.add({ type: 'bin', name: `Box ${number}`, parent: house.code });
+    for (let number = 1; number <= 20; number++) await app.running.add({ type: 'bin', name: `Box ${number}`, parent: house.id });
     await open('/places', PHONE);
     const pointer = await finger();
     await pointer.down(180, 400);

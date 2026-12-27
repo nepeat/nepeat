@@ -1,16 +1,14 @@
-import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openPostgres } from '../src/server/postgres.js';
 import { openSqlite } from '../src/server/sqlite.js';
 import type { Queries } from '../src/server/storage.js';
 import { chooseThing, startMove } from '../src/shared/move.js';
+import { tagged } from '../src/shared/names.js';
 import type { Order } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
-import { createStorage, names, SERVER, startApp, type TestApp } from './helpers.js';
-
-const MIGRATIONS = `migrations/${SERVER ? 'postgres' : 'sqlite'}`;
+import { createStorage, migrationsBefore, names, SERVER, startApp, type TestApp } from './helpers.js';
 
 /** Writes only the columns that the version before the setting knows. */
 const insert = (db: Queries, code: string, type: string, parent: string | null = null) =>
@@ -25,8 +23,7 @@ const insert = (db: Queries, code: string, type: string, parent: string | null =
 
 it('lets the assets that already hold something keep doing so, and no others', async () => {
   const storage = await createStorage();
-  const earlier = mkdtempSync(join(tmpdir(), 'binventory-migrations-'));
-  for (const name of readdirSync(MIGRATIONS).filter((name) => name < '0006')) cpSync(join(MIGRATIONS, name), join(earlier, name));
+  const [earlier, later] = ['0006', '0007'].map((next) => migrationsBefore(next)) as [string, string];
   const open = (migrations: string) =>
     SERVER ? openPostgres(storage.env['DATABASE_URL']!, migrations) : openSqlite(join(storage.directory, 'binventory.db'), migrations);
 
@@ -37,7 +34,7 @@ it('lets the assets that already hold something keep doing so, and no others', a
   await insert(before, 'ITM-0003', 'asset', 'BIN-001');
   await insert(before, 'ITM-0004', 'consumable', 'ITM-0003');
 
-  const after = open(MIGRATIONS);
+  const after = open(later);
   const holding = async () =>
     (await after.all<{ code: string }>('SELECT code FROM things WHERE holds_things = 1 ORDER BY code')).map(({ code }) => code);
   expect(await holding()).toEqual(['ITM-0001', 'ITM-0003']);
@@ -47,7 +44,7 @@ it('lets the assets that already hold something keep doing so, and no others', a
 
   await Promise.all([before.close(), after.close()]);
   await storage.remove();
-  rmSync(earlier, { recursive: true });
+  for (const directory of [earlier, later]) rmSync(directory, { recursive: true });
 });
 
 describe('an asset', () => {
@@ -60,8 +57,8 @@ describe('an asset', () => {
   beforeEach(async () => {
     app = await startApp();
     shelf = await app.add({ type: 'bin', name: 'Shelf' });
-    server = await app.add({ name: 'Server', parent: shelf.code });
-    card = await app.add({ name: 'Card', parent: shelf.code });
+    server = await app.add({ name: 'Server', parent: shelf.id });
+    card = await app.add({ name: 'Card', parent: shelf.id });
     const response = await app.send('POST', '/api/orders', {
       seller: null,
       orderNumber: null,
@@ -87,12 +84,12 @@ describe('an asset', () => {
 
   /** Every request that can put something into the server. */
   const WAYS: Record<string, () => Promise<Response>> = {
-    adding: () => app.send('POST', '/api/things', { name: 'New card', parent: server.code }),
-    moving: () => app.move(card.code, server.code),
-    counting: () => app.send('POST', `/api/things/${server.code}/count`, { startedAt: Date.now(), seen: [card.code] }),
-    'receiving an asset': () => app.send('POST', `${line}/receive`, { as: 'asset', name: 'Ordered card', parent: server.code }),
+    adding: () => app.send('POST', '/api/things', { name: 'New card', parent: server.id }),
+    moving: () => app.move(card.code, server.id),
+    counting: () => app.send('POST', `/api/things/${server.code}/count`, { startedAt: Date.now(), seen: [card.id] }),
+    'receiving an asset': () => app.send('POST', `${line}/receive`, { as: 'asset', name: 'Ordered card', parent: server.id }),
     'receiving a consumable': () =>
-      app.send('POST', `${line}/receive`, { as: 'consumable', name: 'Screws', parent: server.code, quantity: 2 }),
+      app.send('POST', `${line}/receive`, { as: 'consumable', name: 'Screws', parent: server.id, quantity: 2 }),
   };
 
   it('holds nothing unless that is turned on, unlike a place, and a consumable never does', async () => {
@@ -106,9 +103,9 @@ describe('an asset', () => {
   it.each(Object.keys(WAYS))('refuses %s, saves nothing, and takes it once that is allowed', async (way) => {
     const refused = await WAYS[way]!();
     expect(refused.status).toBe(409);
-    expect(await errorOf(refused)).toBe('Nothing goes into Server unless you allow it.');
+    expect(await errorOf(refused)).toBe(`Nothing goes into ${tagged(server)} unless you allow it.`);
     expect(await inside()).toEqual([]);
-    expect((await app.thing(card.code)).parent).toBe(shelf.code);
+    expect((await app.thing(card.code)).parent).toBe(shelf.id);
     expect((await app.get<Order>(line.split('/lines/')[0]!)).lines[0]!.received).toBe(0);
 
     expect((await set(true)).status).toBe(200);
@@ -118,18 +115,18 @@ describe('an asset', () => {
 
   it('stays allowed while something is inside, and can be closed after that', async () => {
     await set(true);
-    await app.move(card.code, server.code);
+    await app.move(card.code, server.id);
     const refused = await set(false);
     expect(refused.status).toBe(409);
     expect(await errorOf(refused)).toBe(
-      'Something is inside Server. Move everything out before you turn off that things can go in it.',
+      `Something is inside ${tagged(server)}. Move everything out before you turn off that things can go in it.`,
     );
     expect(await app.thing(server.code)).toMatchObject({ holdsThings: true, contentCount: 1 });
 
-    await app.move(card.code, shelf.code);
+    await app.move(card.code, shelf.id);
     expect((await app.thing(server.code)).holdsThings).toBe(true);
     expect((await set(false)).status).toBe(200);
-    expect((await app.move(card.code, server.code)).status).toBe(409);
+    expect((await app.move(card.code, server.id)).status).toBe(409);
   });
 
   it('keeps the setting when something else about it is changed', async () => {
@@ -138,10 +135,10 @@ describe('an asset', () => {
     expect(await app.thing(server.code)).toMatchObject({ name: 'Rack server', holdsThings: true });
   });
 
-  it('counts as allowed when the version before the setting put something in', async () => {
-    await insert(app.db, 'ITM-0900', 'asset', server.code);
+  it('counts as allowed when something was put in without asking', async () => {
+    await app.addOld('ITM-0900', 'Card', { parent_id: server.id });
     expect((await app.thing(server.code)).holdsThings).toBe(true);
-    expect((await app.move(card.code, server.code)).status).toBe(200);
+    expect((await app.move(card.code, server.id)).status).toBe(200);
     expect((await set(false)).status).toBe(409);
   });
 

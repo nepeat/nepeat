@@ -51,7 +51,7 @@ describe('/ without a session', () => {
   it('says nothing about the people or the things', async () => {
     await running.add({ name: 'Secret drill' });
     const page = await (await visit('/')).text();
-    for (const secret of ['Secret drill', 'ITM-', 'demo', EMAIL, SECOND]) expect(page).not.toContain(secret);
+    for (const secret of ['Secret drill', 'itm-', 'demo', EMAIL, SECOND]) expect(page).not.toContain(secret);
   });
 
   it('comes back to a search, and cannot be made to run what is in it', async () => {

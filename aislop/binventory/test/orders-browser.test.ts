@@ -15,6 +15,7 @@ import type { Order, OrderInput } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
 import { launchChromium, serveBrowserApp } from './browser-app.js';
 import { toBmp } from './camera-feed.js';
+import { shown } from './helpers.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'binventory-orders-'));
 const CARD = { vendor: 'Example', name: 'Network card', model: 'NC-2', partNumbers: ['0ABCDE'] };
@@ -414,7 +415,7 @@ it.each([390, 1400])('receives cards one after another and continues later, at %
   const { lines } = await order(bought.id);
   expect(lines[0]!.arrivals.map(({ serialNumber }) => serialNumber)).toEqual(['A-0001', PPID, '', 'B-0009']);
   const { thing, files, orders } = await app.running.detail(lines[0]!.arrivals[1]!.code);
-  expect(thing).toMatchObject({ name: 'Example Network card', parent: shelf.code, product: CARD });
+  expect(thing).toMatchObject({ name: 'Example Network card', parent: shelf.id, product: CARD });
   expect(files).toHaveLength(1);
   expect(orders).toHaveLength(1);
 
@@ -424,7 +425,7 @@ it.each([390, 1400])('receives cards one after another and continues later, at %
   await page.getByRole('dialog', { name: 'Unlink ' }).getByRole('button', { name: 'Unlink' }).click();
   await page.getByRole('link', { name: 'Link to an order' }).click();
   await page.getByRole('link', { name: /NC-2 card/ }).click();
-  await button(`Link ${owned.code} here`).click();
+  await button(`Link ${shown(owned)} here`).click();
   await text('4 of 4 arrived').waitFor();
 });
 
@@ -495,11 +496,11 @@ it.each([390, 1400])('adds a consumable, and more of it later, at %i px', async 
   await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, width);
   await text('A consumable').click();
   await field('amount').fill('8');
-  await button('Add 8 to Shelf').click();
+  await button(`Add 8 to ${shown(shelf)}`).click();
   await text('8 of 20 arrived').waitFor();
   await noSidewaysScroll();
-  await button('Add 12 to Batteries').click();
+  await button(`Add 12 to ${shown(await app.running.newest())}`).click();
   await page.getByText('Everything on this line has arrived.').waitFor();
   const [batteries] = await app.running.search('batteries');
-  expect(batteries).toMatchObject({ type: 'consumable', quantity: 20, parent: shelf.code });
+  expect(batteries).toMatchObject({ type: 'consumable', quantity: 20, parent: shelf.id });
 });

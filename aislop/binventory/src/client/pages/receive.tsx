@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { holderProblem } from '../../shared/move.js';
-import { defaultName, MAX_NAME } from '../../shared/names.js';
+import { defaultName, MAX_NAME, tagged } from '../../shared/names.js';
 import type { Order, OrderLine } from '../../shared/orders.js';
-import type { Product, Thing } from '../../shared/types.js';
+import { isSame } from '../../shared/codes.js';
+import type { Product, Reference, Thing } from '../../shared/types.js';
 import { isUnitNumberOf, plainNumber } from '../../shared/units.js';
 import { api } from '../api.js';
-import { useDefaultName } from '../default-name.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { useAction, useDraft, useLive } from '../hooks.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal } from '../label-photos.js';
@@ -14,7 +14,7 @@ import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { RETURNED } from '../returns.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
-import { Arrived, Choice, Field, Notice, PickerEntry, Problem, Section, Stepper, Tag, ThingRow, useTitle, Whereabouts } from '../ui.js';
+import { Arrived, Choice, Field, Name, Names, Notice, PickerEntry, Problem, Section, Stepper, ThingRow, useTitle, Whereabouts } from '../ui.js';
 
 interface PageProps {
   id: number;
@@ -29,7 +29,7 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
   const { data: into, error: placeError } = useLive(async () => (place ? (await api.detail(place)).thing : null), [place]);
   const [chosen, setChosen] = useDraft<OrderLine['arrivals'][number]['type'] | undefined>('type', undefined);
   const [name, setName] = useDraft<string | undefined>('name', undefined);
-  const [done, setDone] = useState<{ code: string; note: string }[]>([]);
+  const [done, setDone] = useState<{ thing: Reference; note: string }[]>([]);
   const [finishing, setFinishing] = useState(false);
   const line = order?.lines.find((line) => line.id === lineId);
   const title = line?.product?.name ?? line?.description ?? 'Receive';
@@ -39,13 +39,13 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
   }
 
   const type = chosen ?? line.arrivals[0]?.type ?? 'asset';
-  const finish = async (code: string, note: string) => {
+  const finish = async (thing: Reference, note: string) => {
     setFinishing(true);
     await reload();
-    setDone((before) => [{ code, note }, ...before.filter((each) => each.code !== code)]);
+    setDone((before) => [{ thing, note }, ...before.filter((each) => each.thing.id !== thing.id)]);
     setFinishing(false);
   };
-  const destination = into?.code === place ? into : null;
+  const destination = into && isSame(into.id, place) ? into : null;
   const shared = { order, line, into: destination, typed: name, suggested: title.slice(0, MAX_NAME), onName: setName, onDone: finish };
   return (
     <main>
@@ -89,13 +89,14 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
       {done.length > 0 && (
         <Section
           title={`Received just now (${done.length})`}
-          action={<a href={`/labels?codes=${done.map(({ code }) => code).join(',')}`}>Print labels</a>}
+          action={<a href={`/labels?codes=${done.map(({ thing }) => thing.code).join(',')}`}>Print labels</a>}
         >
           <ul class="arrivals">
-            {done.map(({ code, note }) => (
-              <li key={code}>
-                <a href={`/${code}`}>
-                  <Tag code={code} /> {note}
+            {done.map(({ thing, note }) => (
+              <li key={thing.id}>
+                <a href={`/${thing.code}`}>
+                  <Name of={thing} />
+                  <small>{note}</small>
                 </a>
               </li>
             ))}
@@ -154,7 +155,7 @@ interface StepProps {
   typed: string | undefined;
   suggested: string;
   onName: (name: string) => void;
-  onDone: (code: string, note: string) => Promise<void>;
+  onDone: (thing: Reference, note: string) => Promise<void>;
 }
 
 interface UnitDraft {
@@ -202,7 +203,7 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
   const field = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const { busy, error, run } = useAction();
-  const { unnamed } = useDefaultName('asset', typeOf({ ...draft, name }));
+  const unnamed = defaultName({ type: 'asset', product: typeOf({ ...draft, name }) });
   const change = (next: Partial<UnitDraft>) => setDraft((before) => ({ ...before, ...next }));
   const label = useLabelPhotos({
     fields: line.product ? UNIT_FIELDS : [...UNIT_FIELDS, ...TYPE_FIELDS],
@@ -232,8 +233,8 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
 
   const link = (thing: Thing) =>
     run(async () => {
-      await api.link(order.id, line.id, thing.code);
-      await onDone(thing.code, `${thing.name}, was already here`);
+      await api.link(order.id, line.id, thing.id);
+      await onDone(thing, 'Was already here');
     });
   const receive = (serialNumber: string, isAnother = false) =>
     run(async () => {
@@ -246,19 +247,19 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
         }
       }
       checked.current = numbers;
-      const { code } = await api.receive(order.id, line.id, {
+      const received = await api.receive(order.id, line.id, {
         as: 'asset',
         name,
-        parent: into.code,
+        parent: into.id,
         serialNumber,
         identifiers: linesOf(draft.identifiers),
         product: typeToSave({ ...draft, name }),
       }, requestId);
-      await keepPhotos(code, label.photos);
-      await onDone(code, serialNumber || 'No serial number');
+      await keepPhotos(received.id, label.photos);
+      await onDone(received, serialNumber || 'No serial number');
     });
 
-  const isHere = taken && line.arrivals.some(({ code }) => code === taken.code);
+  const isHere = taken && line.arrivals.some(({ id }) => id === taken.id);
   return (
     <div class="unit" ref={root}>
       <h2>
@@ -323,15 +324,11 @@ function Supply({ order, line, into, typed, suggested, onName, onDone }: StepPro
   const open = line.quantity - line.received;
   const [amount, setAmount] = useDraft('amount', open);
   const [requestId] = useDraft('supply request', crypto.randomUUID());
-  const [target, setTarget] = useState<{ code: string; name: string } | undefined>(line.arrivals.find(({ type }) => type === 'consumable'));
+  const [target, setTarget] = useState<Reference | undefined>(line.arrivals.find(({ type }) => type === 'consumable'));
   const { busy, error, run } = useAction();
-  const { unnamed } = useDefaultName('consumable', null);
   const quantity = Math.min(amount, open);
-  const receive = (input: Parameters<typeof api.receive>[2], to: string) =>
-    run(async () => {
-      const { code } = await api.receive(order.id, line.id, input, requestId);
-      await onDone(code, `${quantity} added to ${to.trim() || defaultName({ type: 'consumable', code, product: null })}`);
-    });
+  const receive = (input: Parameters<typeof api.receive>[2]) =>
+    run(async () => onDone(await api.receive(order.id, line.id, input, requestId), `${quantity} added`));
   return (
     <>
       <Section title="How many arrived?">
@@ -343,9 +340,9 @@ function Supply({ order, line, into, typed, suggested, onName, onDone }: StepPro
             type="button"
             class="primary"
             disabled={busy}
-            onClick={() => receive({ as: 'restock', thing: target.code, quantity }, target.name)}
+            onClick={() => receive({ as: 'restock', thing: target.id, quantity })}
           >
-            Add {quantity} to {target.name}
+            Add {quantity} to <Name of={target} />
           </button>
           <button type="button" onClick={() => setTarget(undefined)}>
             Add to something else
@@ -363,15 +360,15 @@ function Supply({ order, line, into, typed, suggested, onName, onDone }: StepPro
           </Section>
           <Section title="Or start a new one">
             <Field label="Name">
-              <input type="text" autocomplete="off" placeholder={unnamed} value={name} onInput={(event) => onName(event.currentTarget.value)} />
+              <input type="text" autocomplete="off" placeholder={defaultName({ type: 'consumable', product: null })} value={name} onInput={(event) => onName(event.currentTarget.value)} />
             </Field>
             <button
               type="button"
               class="primary wide"
               disabled={busy || !into}
-              onClick={() => into && receive({ as: 'consumable', name, parent: into.code, quantity }, name)}
+              onClick={() => into && receive({ as: 'consumable', name, parent: into.id, quantity })}
             >
-              {into ? `Add ${quantity} to ${into.name}` : 'Choose a place first'}
+              {into ? <Names text={`Add ${quantity} to ${tagged(into)}`} /> : 'Choose a place first'}
             </button>
           </Section>
         </>

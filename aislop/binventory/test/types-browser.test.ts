@@ -89,9 +89,10 @@ it.each([390, 1400])('finds a type while an asset is added, and uses it with one
   expect(await field('Name').inputValue()).toBe('');
   expect(await field('Name').getAttribute('placeholder')).toBe('Example AP');
   await button('Add').click();
-  await page.waitForURL(/ITM-0001/);
-  expect((await app.running.thing('ITM-0001')).name).toBe('Example AP');
-  expect((await app.running.thing('ITM-0001')).product).toMatchObject({ id: known.id, partNumbers: ['EX-655-RW', 'Q1A38A', 'X-9'] });
+  await page.waitForURL(/\/itm-/);
+  const added = await app.running.newest();
+  expect(added.name).toBe('Example AP');
+  expect(added.product).toMatchObject({ id: known.id, partNumbers: ['EX-655-RW', 'Q1A38A', 'X-9'] });
   expect(await types()).toHaveLength(2);
   const facts = page.locator('.facts');
   await facts.getByText('Vendor').waitFor();
@@ -107,8 +108,8 @@ it.each([390, 1400])('adds another type with the same name to an asset, at %i px
   await field('Model').fill('EX-655-RW');
   await page.getByText('You already have a type with the part number EX-655-RW.').waitFor();
   await button('Add').click();
-  await page.waitForURL(/ITM-0001/);
-  const { product } = await app.running.thing('ITM-0001');
+  await page.waitForURL(/\/itm-/);
+  const { product } = await app.running.newest();
   expect(product).toMatchObject({ vendor: 'Example', name: 'Example AP', model: 'EX-655-RW', partNumbers: [] });
   expect(product!.id).not.toBe(known.id);
   expect(await types()).toHaveLength(3);

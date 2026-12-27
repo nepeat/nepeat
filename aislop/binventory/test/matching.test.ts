@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { completeCode, readShortCode, shortCode } from '../src/shared/codes.js';
+import { completeCode, readAddressed } from '../src/shared/codes.js';
 import { SEARCH_LIMIT, settle } from '../src/shared/match.js';
+import type { Thing } from '../src/shared/types.js';
 import { names, startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
@@ -11,20 +12,10 @@ beforeEach(async () => {
 afterEach(() => app.close());
 
 const put = (code: string, name: string, { serial = '', tag = '', barcode = '', state = 'stored' } = {}) =>
-  app.db.run(
-    `INSERT INTO things (code, type, name, portable, serial_number, asset_tag, barcode, state, last_seen_at, created_at)
-     VALUES (?, ?, ?, 1, ?, ?, ?, ?, 1, 1)`,
-    code,
-    code.startsWith('BIN') ? 'bin' : 'asset',
-    name,
-    serial,
-    tag,
-    barcode,
-    state,
-  );
-const codes = async (query: string) => (await app.search(query)).map((thing) => thing.code);
+  app.addOld(code, name, { serial_number: serial, asset_tag: tag, barcode, state });
+const codes = async (query: string) => (await app.search(query)).map((thing) => thing.oldCode);
 
-describe('part of a code', () => {
+describe('part of an old code', () => {
   it.each(['14', '014', '0014', 'bin14', 'BIN14', 'bin 14', 'bin-14', 'bin-01', 'BIN-0', '1', 'BIN-014'])(
     'finds BIN-014 from %s',
     async (typed) => {
@@ -75,7 +66,7 @@ describe('part of a code', () => {
     expect(await codes('CRÈME BRÛLÉE')).toEqual(['ITM-0002']);
     expect(await codes('éclair')).toEqual(['ITM-0003']);
     expect(await codes('screws')).toEqual(['ITM-0004', 'ITM-0001']);
-    expect((await app.scan('GRÖßE-1')).map((thing) => thing.code)).toEqual(['ITM-0001']);
+    expect((await app.scan('GRÖßE-1')).map((thing) => thing.oldCode)).toEqual(['ITM-0001']);
     expect((await app.send('POST', '/api/things', { name: 'Copy', assetTag: 'größe-1' })).status).toBe(409);
   });
 
@@ -101,7 +92,7 @@ describe('part of a code', () => {
   });
 });
 
-describe('a complete code', () => {
+describe('a complete old code', () => {
   it.each([
     ['BIN-014', 'BIN-014'],
     [' bin014 ', 'BIN-014'],
@@ -116,7 +107,7 @@ describe('a complete code', () => {
   ])('%s is %s', (typed, code) => expect(completeCode(typed)).toBe(code));
 });
 
-describe('a short code', () => {
+describe('an old short code', () => {
   const host = 'binventory.example.com';
   const APP = `HTTPS://${host.toUpperCase()}`;
 
@@ -125,9 +116,8 @@ describe('a short code', () => {
     ['BIN-001', 'b1'],
     ['BIN-1234', 'b1234'],
     ['ITM-123456789', 'i123456789'],
-  ])('writes %s as %s, and back', (code, short) => {
-    expect(shortCode(code)).toBe(short);
-    expect([readShortCode(short), readShortCode(short.toUpperCase())]).toEqual([code, code]);
+  ])('is read as %s from %s in an address', (code, short) => {
+    expect([readAddressed(short), readAddressed(short.toUpperCase())]).toEqual([code, code]);
   });
 
   it.each([
@@ -143,14 +133,14 @@ describe('a short code', () => {
   it('is found when it is scanned as an address of the app, and not when it is a bare barcode', async () => {
     await put('BIN-1234', 'Winter gear');
     await put('ITM-0001', 'Drill');
-    const scanned = async (text: string) => (await app.scan(text)).map((thing) => thing.code);
+    const scanned = async (text: string) => (await app.scan(text)).map((thing) => thing.oldCode);
     expect(await scanned(`${APP}/B1234`)).toEqual(['BIN-1234']);
     expect(await scanned(`${APP}/I1`)).toEqual(['ITM-0001']);
     expect(await scanned('https://other.example.com/B1234')).toEqual([]);
     expect(await scanned('B1234')).toEqual([]);
 
     const search = async (text: string) =>
-      (await app.get<{ code: string }[]>(`/api/search?q=${encodeURIComponent(text)}&scanned`)).map(({ code }) => code);
+      (await app.get<Thing[]>(`/api/search?q=${encodeURIComponent(text)}&scanned`)).map(({ oldCode }) => oldCode);
     expect(await search('B1234')).toEqual([]);
     expect(await search('I1')).toEqual([]);
     expect(await search(`${APP}/B1234`)).toEqual(['BIN-1234']);
@@ -160,7 +150,7 @@ describe('a short code', () => {
     await put('BIN-1234', 'Winter gear');
     await put('ITM-0009', 'Drill', { serial: 'B1234' });
     const things = await app.search('B1234');
-    expect(settle('B1234', things, { scanned: true, host })?.code).toBe('ITM-0009');
+    expect(settle('B1234', things, { scanned: true, host })?.oldCode).toBe('ITM-0009');
     expect(settle('B1234', things, { host })).toBeNull();
   });
 
@@ -178,7 +168,7 @@ describe('a short code', () => {
 });
 
 describe('what goes straight through', () => {
-  const decide = async (text: string, options = {}) => settle(text, await app.search(text), options)?.code ?? null;
+  const decide = async (text: string, options = {}) => settle(text, await app.search(text), options)?.oldCode ?? null;
 
   it('takes a complete code, serial number, asset tag or barcode', async () => {
     await put('BIN-014', 'Winter gear');
@@ -206,7 +196,7 @@ describe('what goes straight through', () => {
     await put('ITM-0001', 'Cat food, pantry', { barcode: '012345678905' });
     await put('ITM-0002', 'Cat food, basement', { barcode: '012345678905' });
     expect(await decide('012345678905', { scanned: true })).toBeNull();
-    const prefer = (thing: { code: string }) => thing.code === 'ITM-0002';
+    const prefer = (thing: Thing) => thing.oldCode === 'ITM-0002';
     expect(await decide('012345678905', { scanned: true, prefer })).toBe('ITM-0002');
   });
 

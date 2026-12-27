@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { Order, OrderInput } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
 import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { shown, tagOf } from './helpers.js';
 
 const SIZES = [
   ['a closed phone', { width: 382, height: 580 }],
@@ -37,9 +38,9 @@ afterAll(async () => {
 beforeEach(async () => {
   app = await serveBrowserApp(directory);
   shelf = await app.running.add({ type: 'location', name: 'Shelf' });
-  bin = await app.running.add({ type: 'bin', name: 'Tote', parent: shelf.code });
+  bin = await app.running.add({ type: 'bin', name: 'Tote', parent: shelf.id });
   items = [];
-  for (const name of ['Flour', 'Rice', 'Sugar']) items.push(await app.running.add({ type: 'asset', name, parent: bin.code }));
+  for (const name of ['Flour', 'Rice', 'Sugar']) items.push(await app.running.add({ type: 'asset', name, parent: bin.id }));
 });
 afterEach(async () => {
   await context?.close();
@@ -62,7 +63,7 @@ async function count(on: Page) {
   await on.getByRole('button', { name: 'Save count' }).click();
   await on.getByText('2 confirmed, 0 moved here, 1 not seen.').waitFor();
 }
-const countElsewhere = () => app.running.count(bin.code, items.slice(0, 2).map(({ code }) => code));
+const countElsewhere = () => app.running.count(bin.code, items.slice(0, 2).map(({ id }) => id));
 
 /** What happens when the person looks at another app and comes back. */
 const comeBack = () =>
@@ -130,13 +131,13 @@ describe('coming back to a page', () => {
   it('shows what was moved, in the lists too', async () => {
     const garage = await app.running.add({ type: 'location', name: 'Garage' });
     await open(`/${items[0]!.code}`, SIZES[2][1]);
-    await app.running.move(items[0]!.code, garage.code);
+    await app.running.move(items[0]!.code, garage.id);
     await comeBack();
     await page.locator('main .path').getByText('Garage').waitFor();
 
     await page.goto('/places');
     await page.waitForLoadState('networkidle');
-    await app.running.add({ type: 'bin', name: 'New crate', parent: garage.code });
+    await app.running.add({ type: 'bin', name: 'New crate', parent: garage.id });
     await comeBack();
     await page.locator('.pane-list').getByText('New crate').waitFor();
   });
@@ -172,7 +173,7 @@ describe('coming back to a page', () => {
     await page.goto(`/count/${bin.code}`);
     await page.getByRole('checkbox', { name: 'Rice' }).check();
     await page.getByLabel('Code or name of what is here').fill('Su');
-    await app.running.move(items[1]!.code, shelf.code);
+    await app.running.move(items[1]!.code, shelf.id);
     await comeBack();
     await settled();
     expect(await page.getByRole('checkbox', { name: 'Rice' }).isChecked()).toBe(true);
@@ -199,7 +200,7 @@ describe('coming back to a page', () => {
     const line = `/api/orders/${order.id}/lines/${order.lines[0]!.id}/receive`;
     await open(`/orders/${order.id}/receive/${order.lines[0]!.id}?in=${bin.code}`);
     await page.getByLabel('Serial number', { exact: true }).fill('SN-2 half');
-    const received = await app.running.send('POST', line, { as: 'asset', name: 'Example card', parent: bin.code, serialNumber: 'SN-1', identifiers: [], product: null });
+    const received = await app.running.send('POST', line, { as: 'asset', name: 'Example card', parent: bin.id, serialNumber: 'SN-1', identifiers: [], product: null });
     expect(received.ok).toBe(true);
     await comeBack();
     await page.getByText('Number 2 of 3').waitFor();
@@ -207,7 +208,7 @@ describe('coming back to a page', () => {
   });
 
   it('keeps the older history that is open, and the line at the top', async () => {
-    for (let index = 0; index < 60; index++) await app.running.move(items[2]!.code, index % 2 ? bin.code : shelf.code);
+    for (let index = 0; index < 60; index++) await app.running.move(items[2]!.code, index % 2 ? bin.id : shelf.id);
     await open('/history');
     await page.getByRole('button', { name: 'Show older' }).click();
     const rows = page.locator('.history li');
@@ -216,7 +217,7 @@ describe('coming back to a page', () => {
     const row = await rows.nth(52).elementHandle();
     await page.evaluate(`scrollBy(0, document.querySelectorAll('.history li')[52].getBoundingClientRect().top - 20)`);
     const { y } = (await row!.boundingBox())!;
-    await app.running.move(items[0]!.code, shelf.code);
+    await app.running.move(items[0]!.code, shelf.id);
     await comeBack();
     await expect.poll(() => rows.count()).toBe(before + 1);
     await settled();
@@ -240,8 +241,8 @@ describe('adding on the page of a place', () => {
     await nameOf().fill('Top board');
     await save();
     await dialog().waitFor({ state: 'detached' });
-    await page.getByRole('status').getByText('BIN-003').waitFor();
-    await page.locator('.row', { hasText: 'BIN-003' }).first().waitFor();
+    await page.getByRole('status').getByText('Top board').waitFor();
+    await page.locator('.row', { hasText: tagOf(await app.running.newest()) }).first().waitFor();
 
     expect(await page.evaluate('document.activeElement.textContent')).toBe('New item');
     await page.keyboard.press('Enter');
@@ -249,8 +250,8 @@ describe('adding on the page of a place', () => {
     expect(await dialog().getByRole('radio', { name: 'Stationary bin' }).isChecked()).toBe(true);
     await nameOf().fill('Bottom board');
     await save();
-    await page.getByRole('status').getByText('BIN-004').waitFor();
-    await page.locator('.row', { hasText: 'BIN-004' }).first().waitFor();
+    await page.getByRole('status').getByText('Bottom board').waitFor();
+    await page.locator('.row', { hasText: tagOf(await app.running.newest()) }).first().waitFor();
     expect(new URL(page.url()).pathname).toBe(`/${shelf.code}`);
     const { contents } = await app.running.detail(shelf.code);
     expect(contents.map(({ name, portable }) => [name, portable])).toEqual([['Bottom board', false], ['Top board', false], ['Tote', true]]);
@@ -267,11 +268,13 @@ describe('adding on the page of a place', () => {
     await nameOf().fill('Salt');
     await dialog().getByRole('checkbox', { name: 'Print its label' }).check();
     await save();
-    await page.getByText('ITM-0004 is saved, but its label could not be sent.').waitFor();
-    expect(await page.locator('.corner').getByText('ITM-0004').count()).toBe(0);
+    await page.getByText(/is saved, but its label could not be sent\.$/).last().waitFor();
+    const salt = shown(await app.running.newest());
+    await page.getByText(`${salt} is saved, but its label could not be sent.`).waitFor();
+    expect(await page.locator('.corner').getByText(salt).count()).toBe(0);
     await page.unroute('**/api/print/jobs');
     await page.getByRole('button', { name: 'Try again' }).click();
-    await page.getByText('The label of ITM-0004 waits until a computer').waitFor();
+    await page.getByText(`The label of ${salt} waits until a computer`).waitFor();
     expect(new URL(page.url()).pathname).toBe(`/${bin.code}`);
   });
 });

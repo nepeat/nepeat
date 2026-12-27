@@ -3,8 +3,8 @@ import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import './styles.css';
 import { render } from 'preact';
-import { isListOnly, longAddress, markedAt, viewOf } from '../shared/addresses.js';
-import { normalizeCode } from '../shared/codes.js';
+import { isListOnly, markedAt, viewOf } from '../shared/addresses.js';
+import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
 import { MovedNotice } from './moved.js';
 import { AccountPage } from './pages/account.js';
@@ -38,11 +38,11 @@ import './wide/panes.css';
 
 function Page({ url, showInside }: { url: URL; showInside: boolean }) {
   const [first = '', second = '', third = '', fourth = ''] = url.pathname.split('/').filter(Boolean);
-  const code = normalizeCode(first);
+  const code = readAddressed(first);
   if (code && second === 'edit') return <EditPage key={code} code={code} />;
   if (code) return <ThingPage key={code} code={code} showInside={showInside} marked={markedAt(url)} />;
 
-  const target = normalizeCode(second);
+  const target = readAddressed(second);
   switch (first) {
     case '':
       return <HomePage query={url.searchParams.get('q') ?? ''} />;
@@ -59,13 +59,13 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
     case 'new':
       return <NewPage key={url.search} parent={url.searchParams.get('in')} offer={url.searchParams.get('as')} />;
     case 'orders': {
-      const link = normalizeCode(url.searchParams.get('link') ?? '');
+      const link = readAddressed(url.searchParams.get('link') ?? '');
       if (!second) return <OrdersPage link={link} />;
       if (second === 'new') return <OrderFormPage key="new" id={null} />;
       const id = Number(second);
       if (third === 'edit') return <OrderFormPage key={id} id={id} />;
       if (third === 'receive') {
-        const place = normalizeCode(url.searchParams.get('in') ?? '');
+        const place = readAddressed(url.searchParams.get('in') ?? '');
         return <ReceivePage key={fourth} id={id} lineId={Number(fourth)} place={place} />;
       }
       return <OrderPage key={id} id={id} link={link} />;
@@ -120,8 +120,6 @@ function App() {
   );
 }
 
-const long = longAddress(new URL(location.href));
-if (long) history.replaceState(null, '', long);
 resumePrinting();
 watchReturns();
 render(<App />, document.getElementById('app')!);

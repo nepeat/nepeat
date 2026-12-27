@@ -11,18 +11,17 @@ import { createStorage, SERVER, startApp } from './helpers.js';
 import { startProxy } from './proxy.js';
 
 const MIGRATIONS = 'migrations/postgres';
-/** The IDs come here one version before the code that uses them. SQLite never runs two versions at once, so it gets both together. */
+/** What the version before the IDs reads and writes. SQLite never runs two versions at once, so nothing of it is left there. */
 const ONLY_HERE = [
-  'arrivals.thing_id',
-  'events.from_id or null',
-  'events.thing_id',
-  'events.to_id or null',
-  'files.thing_id',
-  'identifiers.thing_id',
-  'print_jobs.thing_id',
-  'things.id',
-  'things.old_code or null',
-  'things.parent_id or null',
+  'arrivals.thing',
+  'events.from_place or null',
+  'events.thing',
+  'events.to_place or null',
+  'files.thing',
+  'identifiers.thing',
+  'print_jobs.thing',
+  'things.code',
+  'things.parent or null',
 ];
 const ID = /^[a-hjkmnp-z2-9]{26}$/;
 

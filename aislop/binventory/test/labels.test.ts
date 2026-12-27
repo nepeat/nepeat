@@ -4,7 +4,7 @@ import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { encodeLabel, layOut, SMALLEST_MODULE_MM } from '../src/shared/label.js';
 
-const ADDRESS = 'https://inventory.example.com';
+const ADDRESS = 'HTTPS://INVENTORY.EXAMPLE.COM';
 const SIZES = [
   [62, 29],
   [57, 32],
@@ -53,8 +53,8 @@ describe('labels', () => {
   it.each(SIZES)('are readable at %i × %i mm with the strongest correction', async (width, height) => {
     const { codeSize } = layOut(width, height);
     for (const [code, isPlace] of [
-      ['BIN-014', true],
-      ['ITM-0007', false],
+      ['BIN-K7F3QX', true],
+      ['ITM-T8BNC3', false],
     ] as const) {
       const label = encodeLabel(`${ADDRESS}/${code}`, codeSize, isPlace);
       expect(label.level).toBe('H');
@@ -64,23 +64,23 @@ describe('labels', () => {
   });
 
   it('keep four blank modules around the code', () => {
-    const { data, size } = encodeLabel(`${ADDRESS}/BIN-014`, 26, true);
+    const { data, size } = encodeLabel(`${ADDRESS}/BIN-K7F3QX`, 26, true);
     const isEdge = (index: number) => index < 4 || index >= size - 4;
     expect(data.every((row, y) => row.every((dark, x) => !dark || !(isEdge(x) || isEdge(y))))).toBe(true);
     expect(data[4]![4]).toBe(true);
   });
 
   it('weaken the correction of an item before its code gets too small, and never that of a bin', () => {
-    const levels = [18, 16, 14, 5].map((size) => encodeLabel(`${ADDRESS}/ITM-0007`, size, false).level);
+    const levels = [16, 14, 12, 5].map((size) => encodeLabel(`${ADDRESS}/ITM-T8BNC3`, size, false).level);
     expect(levels).toEqual(['H', 'Q', 'M', 'M']);
-    expect(encodeLabel(`${ADDRESS}/BIN-014`, 5, true).level).toBe('H');
+    expect(encodeLabel(`${ADDRESS}/BIN-K7F3QX`, 5, true).level).toBe('H');
   });
 
   it('still read a bin label with 15% of the code covered', async () => {
-    const label = encodeLabel(`${ADDRESS}/BIN-014`, 26, true);
+    const label = encodeLabel(`${ADDRESS}/BIN-K7F3QX`, 26, true);
     const modules = label.size - 8;
     const side = Math.round(Math.sqrt(modules * modules * 0.15));
     const middle = 4 + Math.floor((modules - side) / 2);
-    expect(await read(label, { left: middle, top: middle, width: side, height: side })).toBe(`${ADDRESS}/BIN-014`);
+    expect(await read(label, { left: middle, top: middle, width: side, height: side })).toBe(`${ADDRESS}/BIN-K7F3QX`);
   });
 });

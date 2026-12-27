@@ -1,16 +1,19 @@
-import { completeCode, isPartOfCode, parsePartialCode } from './codes.js';
+import { completeCode, isNamedBy, isPartOfCode, parsePartialCode, readId } from './codes.js';
 import type { Thing } from './types.js';
 import { isUnitNumberOf } from './units.js';
 
 export const SEARCH_LIMIT = 60;
 
+/** An ID without its prefix can also be the number that a maker gave to something, so that counts as much. */
 export function namedInFull(text: string, things: readonly Thing[], host?: string): Thing[] {
   const code = completeCode(text, host);
-  const byCode = things.filter((thing) => thing.code === code);
+  const byCode = things.filter((thing) => code !== null && isNamedBy(code, thing));
   if (byCode.length > 0) return byCode;
+  const id = readId(text);
   const wanted = text.trim().toLowerCase();
   return things.filter(
     (thing) =>
+      (id !== null && isNamedBy(id, thing)) ||
       isUnitNumberOf(text, thing) ||
       [thing.assetTag, thing.barcode].some((value) => value !== '' && value.toLowerCase() === wanted),
   );
@@ -31,7 +34,8 @@ export function settle(
   const named = namedInFull(text, things, host);
   const candidates = prefer && named.length > 1 ? named.filter(prefer) : named;
   const only = candidates.length === 1 ? candidates[0]! : null;
-  if (!only || scanned || only.code === completeCode(text, host)) return only;
+  const code = completeCode(text, host);
+  if (!only || scanned || (code !== null && isNamedBy(code, only))) return only;
   const part = parsePartialCode(text);
-  return part && things.some((thing) => thing !== only && isPartOfCode(part, thing.code)) ? null : only;
+  return part && things.some((thing) => thing !== only && isPartOfCode(part, thing)) ? null : only;
 }

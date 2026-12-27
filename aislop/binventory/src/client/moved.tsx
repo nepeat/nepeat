@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { confirmedMove } from '../shared/move.js';
 import { movePlaces } from '../shared/tree.js';
-import { fullName, nameOfPlace } from '../shared/names.js';
+import { fullName, nameOfPlace, tagged } from '../shared/names.js';
 import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { messageOf } from './hooks.js';
 import { Icon } from './icons.js';
 import { RETURNED } from './returns.js';
-import { Notice } from './ui.js';
+import { Names, Notice } from './ui.js';
 
 /** Long enough to notice a move that was a mistake. */
 const SHOWN_FOR = 20_000;
@@ -15,7 +15,7 @@ const CHANGED = 'binventory:moved';
 
 /** Counts only as long as a list still has the place as it was before. The first newer list knows better. */
 interface Move {
-  code: string;
+  id: string;
   from: string | null;
   lastSeenAt: number;
   to: string | null;
@@ -31,12 +31,12 @@ interface Message {
 }
 
 interface Moves {
-  byCode: ReadonlyMap<string, Move>;
+  byId: ReadonlyMap<string, Move>;
   latest: Move | undefined;
   message: Message | undefined;
 }
 
-let moves: Moves = { byCode: new Map(), latest: undefined, message: undefined };
+let moves: Moves = { byId: new Map(), latest: undefined, message: undefined };
 let queue: Promise<void> = Promise.resolve();
 
 function update(next: Partial<Moves>) {
@@ -48,15 +48,15 @@ export const tell = (message: Message | undefined) => update({ message });
 
 /** Shows the move at once and saves it after the ones before it. */
 function relocate(thing: Thing, to: string | null, save: () => Promise<Message>, failed: string) {
-  const move: Move = { code: thing.code, from: thing.parent, lastSeenAt: thing.lastSeenAt, to };
-  update({ byCode: new Map(moves.byCode).set(thing.code, move), latest: move, message: undefined });
+  const move: Move = { id: thing.id, from: thing.parent, lastSeenAt: thing.lastSeenAt, to };
+  update({ byId: new Map(moves.byId).set(thing.id, move), latest: move, message: undefined });
   queue = queue.then(async () => {
     try {
       tell(await save());
     } catch (failure) {
-      const byCode = new Map(moves.byCode);
-      if (byCode.get(thing.code) === move) byCode.delete(thing.code);
-      update({ byCode, message: { text: `${failed} ${messageOf(failure)}`, tone: 'bad', stays: true } });
+      const byId = new Map(moves.byId);
+      if (byId.get(thing.id) === move) byId.delete(thing.id);
+      update({ byId, message: { text: `${failed} ${messageOf(failure)}`, tone: 'bad', stays: true } });
       // It was refused because something is different from what this page shows.
       dispatchEvent(new Event(RETURNED));
     }
@@ -68,23 +68,23 @@ export function movePlace(thing: Thing, to: Thing | null) {
   const from = nameOfPlace(thing.path);
   const way = to ? `${from ? `from ${from} ` : ''}to ${fullName(to)}` : `out of ${from}`;
   const save = async (): Promise<Message> => {
-    const moved = await api.move(thing.code, confirmedMove(thing, to));
+    const moved = await api.move(thing.id, confirmedMove(thing, to));
     return {
       tone: 'good',
-      text: `${thing.name} moved ${way}.`,
+      text: `${tagged(thing)} moved ${way}.`,
       undo: () => putBack(moved, thing),
     };
   };
-  relocate(thing, to?.code ?? null, save, `${thing.name} was not moved.`);
+  relocate(thing, to?.id ?? null, save, `${tagged(thing)} was not moved.`);
 }
 
 function putBack(moved: Thing, { path, parent }: Thing) {
   const from = nameOfPlace(path);
   const save = async (): Promise<Message> => {
-    await api.undoMove(moved.code, { movedAt: moved.lastSeenAt });
-    return { tone: 'good', text: `${moved.name} ${from ? `is back in ${from}` : 'stands on its own again'}.` };
+    await api.undoMove(moved.id, { movedAt: moved.lastSeenAt });
+    return { tone: 'good', text: `${tagged(moved)} ${from ? `is back in ${from}` : 'stands on its own again'}.` };
   };
-  relocate(moved, parent, save, `${moved.name} was not put back.`);
+  relocate(moved, parent, save, `${tagged(moved)} was not put back.`);
 }
 
 function useMoves(): Moves {
@@ -100,14 +100,14 @@ function useMoves(): Moves {
 
 /** The places with every move that the list does not know about yet, and the last move that was made on this page. */
 export function useMovedPlaces(places: Thing[]) {
-  const { byCode, latest } = useMoves();
+  const { byId, latest } = useMoves();
   const moved = useMemo(() => {
-    const isNews = ({ code, parent, lastSeenAt }: Thing) => {
-      const move = byCode.get(code);
+    const isNews = ({ id, parent, lastSeenAt }: Thing) => {
+      const move = byId.get(id);
       return move !== undefined && move.from === parent && move.lastSeenAt === lastSeenAt;
     };
-    return movePlaces(places, new Map(places.filter(isNews).map(({ code }) => [code, byCode.get(code)!.to])));
-  }, [places, byCode]);
+    return movePlaces(places, new Map(places.filter(isNews).map(({ id }) => [id, byId.get(id)!.to])));
+  }, [places, byId]);
   return { places: moved, latest };
 }
 
@@ -132,7 +132,9 @@ export function MovedNotice() {
       onFocusOut={() => setInUse(false)}
     >
       <Notice tone={tone}>
-        <p>{text}</p>
+        <p>
+          <Names text={text} />
+        </p>
         {undo && (
           <button type="button" class="primary" onClick={undo}>
             Undo

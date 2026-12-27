@@ -8,7 +8,7 @@ import { ago } from '../format.js';
 import { useLive } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { navigate } from '../router.js';
-import { History, Problem, Section, ThingList, useTitle } from '../ui.js';
+import { History, Names, Problem, Section, ThingList, useTitle } from '../ui.js';
 import { useRoomy } from '../wide/use-wide.js';
 import { useHistory } from './history.js';
 import { LIST_TITLES } from './list.js';
@@ -97,7 +97,9 @@ function Overview() {
           <a class="next-count" href={`/count/${next.code}`}>
             <Icon name="count" />
             <span>
-              <b>Count {fullName(next)} next</b>
+              <b>
+                Count <Names text={fullName(next)} /> next
+              </b>
               <small>{counted(next)}</small>
             </span>
             <Icon name="chevron" />
@@ -107,10 +109,12 @@ function Overview() {
           <Section title="Count next" action={<a href="/count">All {queue.length}</a>}>
             <ul class="lists">
               {queue.slice(0, COUNTS_SHOWN).map((place) => (
-                <li key={place.code}>
+                <li key={place.id}>
                   <a href={`/count/${place.code}`}>
                     <span>
-                      <b>{fullName(place)}</b>
+                      <b>
+                        <Names text={fullName(place)} />
+                      </b>
                       <small>{counted(place)}</small>
                     </span>
                     <Icon name="chevron" />

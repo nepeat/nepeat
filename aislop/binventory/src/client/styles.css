@@ -320,6 +320,37 @@ button:disabled {
   background: #ffffff;
 }
 
+/* The start of the ID behind a name. It fades whatever color the name has, and where that is faded already, it is only smaller. */
+.name-tag {
+  color: color-mix(in srgb, currentColor 70%, transparent);
+  font-size: 0.75em;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+:is(small, .path, .row-path, .danger) .name-tag {
+  color: inherit;
+}
+
+/*
+ * A line that gets cut off sets --one-line to flex. The tag then goes first and as a whole, because it moves to a second
+ * line that nobody sees. Anywhere else, name and tag run on as text does.
+ */
+.named-last {
+  display: var(--one-line, inline);
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+  height: 1lh;
+  overflow: hidden;
+}
+
+.named-last > .words {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .elevation {
   margin-right: 0.45rem;
   padding: 0 0.35rem;
@@ -527,7 +558,7 @@ ol.path {
   text-decoration: none;
 }
 
-.next-count span {
+.next-count > span {
   flex: 1;
 }
 
@@ -1284,7 +1315,7 @@ summary {
 }
 
 .history a,
-.history span,
+.history li > span,
 .history small {
   display: block;
 }

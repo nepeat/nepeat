@@ -6,9 +6,11 @@ import { holderProblem, sourceProblem } from '../../src/shared/move.js';
 import type { Thing } from '../../src/shared/types.js';
 
 const thing = (code: string, name: string, more: Partial<Thing> = {}): Thing => ({
+  id: code.slice(4).padEnd(26, 'z'),
   code,
+  oldCode: null,
   name,
-  type: code.startsWith('BIN') ? 'bin' : 'asset',
+  type: code.startsWith('bin') ? 'bin' : code.startsWith('loc') ? 'location' : 'asset',
   elevation: '',
   tier: null,
   look: null,
@@ -22,7 +24,7 @@ const thing = (code: string, name: string, more: Partial<Thing> = {}): Thing => 
   lastCountedAt: null,
   contentCount: 0,
   countableCount: 0,
-  holdsThings: code.startsWith('BIN'),
+  holdsThings: !code.startsWith('itm'),
   product: null,
   serialNumber: '',
   identifiers: [],
@@ -41,9 +43,9 @@ const thing = (code: string, name: string, more: Partial<Thing> = {}): Thing => 
   ...more,
 });
 
-const gear = thing('BIN-014', 'Winter gear', { path: [thing('BIN-001', 'House'), thing('BIN-004', 'Garage')] });
-const tent = thing('ITM-0014', 'Tent');
-const shelf = thing('BIN-003', 'Shelf', { portable: false });
+const gear = thing('bin-k7f3qx', 'Winter gear', { path: [thing('loc-h2ge7r', 'House'), thing('loc-t8bnc3', 'Garage')] });
+const tent = thing('itm-k7fw9a', 'Tent');
+const shelf = thing('bin-m4xw9a', 'Shelf', { portable: false });
 
 let found: Thing[];
 const onPick = vi.fn();
@@ -87,12 +89,12 @@ const press = (key: string) =>
 describe('pressing Enter', () => {
   it('never chooses for you, even with one match', async () => {
     found = [gear];
-    type('14');
+    type('k7f');
     for (let time = 0; time < 3; time++) await pressEnter();
     expect(onPick).not.toHaveBeenCalled();
     expect(onAdd).not.toHaveBeenCalled();
-    expect(field().value).toBe('14');
-    expect(status()).toBe('Only one thing matches “14”. Choose it if it is the right one.');
+    expect(field().value).toBe('k7f');
+    expect(status()).toBe('Only one thing matches “k7f”. Choose it if it is the right one.');
 
     rows()[0]!.click();
     await settled();
@@ -103,19 +105,19 @@ describe('pressing Enter', () => {
   it('leaves alone what is typed while a code is looked up', async () => {
     let answer = (_: Response) => {};
     vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (answer = resolve)));
-    type('BIN-014');
+    type('bin-k7f3qx');
     await pressEnter();
-    type('BIN-0');
+    type('bin-k7');
     answer(Response.json([gear]));
     await settled();
     expect(onPick).toHaveBeenCalledExactlyOnceWith(gear, 'code');
-    expect(field().value).toBe('BIN-0');
+    expect(field().value).toBe('bin-k7');
   });
 
   it.each(['leaving', 'pausing'])('does not act on a late lookup after %s the picker', async (action) => {
     let reply!: (response: Response) => void;
     vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (reply = resolve)));
-    type('BIN-014');
+    type('bin-k7f3qx');
     await pressEnter();
     render(action === 'leaving' ? null : <ThingPicker label="Code or name to move" paused onPick={onPick} />, document.body);
     reply(Response.json([gear]));
@@ -125,13 +127,20 @@ describe('pressing Enter', () => {
 
   it('goes straight through with a complete code', async () => {
     found = [gear];
-    type('bin-014');
+    type('BIN-K7F3QX');
     await pressEnter();
     expect(onPick).toHaveBeenCalledExactlyOnceWith(gear, 'code');
   });
 
+  it('goes straight through with a code from before the IDs', async () => {
+    found = [thing('bin-k7f3qx', 'Winter gear', { oldCode: 'BIN-014' })];
+    type('bin-014');
+    await pressEnter();
+    expect(onPick).toHaveBeenCalledExactlyOnceWith(found[0], 'code');
+  });
+
   it('gives a typed product number the same form as a scanned one', async () => {
-    const food = thing('ITM-0018', 'Cat food', { barcode: '036000291452' });
+    const food = thing('itm-v5kj2y', 'Cat food', { barcode: '036000291452' });
     const asked: string[] = [];
     vi.stubGlobal('fetch', async (path: string) => {
       asked.push(new URL(path, 'http://localhost').searchParams.get('q')!);
@@ -144,17 +153,17 @@ describe('pressing Enter', () => {
   });
 
   it('keeps the text and adds nothing when there is no match', async () => {
-    type('BIN-999');
+    type('bin-z9z9z9');
     await pressEnter();
-    expect(status()).toBe('Nothing matches “BIN-999”.');
-    expect(field().value).toBe('BIN-999');
+    expect(status()).toBe('Nothing matches “bin-z9z9z9”.');
+    expect(field().value).toBe('bin-z9z9z9');
     expect(onPick).not.toHaveBeenCalled();
     expect(onAdd).not.toHaveBeenCalled();
   });
 });
 
 describe('an asset that nothing goes into', () => {
-  const server = thing('ITM-0007', 'Server');
+  const server = thing('itm-w6pd4z', 'Server');
   const asked: [string, unknown][] = [];
 
   beforeEach(() => {
@@ -169,12 +178,12 @@ describe('an asset that nothing goes into', () => {
   });
 
   it('is not chosen by its code, and one tap allows and chooses it', async () => {
-    type('ITM-0007');
+    type('itm-w6pd4z');
     await pressEnter();
     expect(onPick).not.toHaveBeenCalled();
     const [row] = rows();
     expect(row!.getAttribute('aria-disabled')).toBe('true');
-    expect(row!.textContent).toContain('Nothing goes into Server unless you allow it.');
+    expect(row!.textContent).toContain('Nothing goes into Server#w6pd4z unless you allow it.');
     expect(status()).toBe('1 match.');
     row!.click();
     await settled();
@@ -182,12 +191,12 @@ describe('an asset that nothing goes into', () => {
 
     document.querySelector<HTMLButtonElement>('button[aria-label="Allow it for Server"]')!.click();
     await settled();
-    expect(asked).toEqual([['/api/things/ITM-0007', { holdsThings: true }]]);
+    expect(asked).toEqual([[`/api/things/${server.id}`, { holdsThings: true }]]);
     expect(onPick).toHaveBeenCalledExactlyOnceWith({ ...server, holdsThings: true }, 'list');
   });
 
   it('stays in the list when allowing it fails', async () => {
-    type('ITM-0007');
+    type('itm-w6pd4z');
     await pressEnter();
     vi.stubGlobal('fetch', async (_: string, init: RequestInit) =>
       init.method === 'PATCH' ? Response.json({ error: 'Not now' }, { status: 503 }) : Response.json([server]),
@@ -195,7 +204,7 @@ describe('an asset that nothing goes into', () => {
     document.querySelector<HTMLButtonElement>('button[aria-label="Allow it for Server"]')!.click();
     await settled();
     expect(document.querySelector('[role="alert"]')!.textContent).toBe('Not now');
-    expect(field().value).toBe('ITM-0007');
+    expect(field().value).toBe('itm-w6pd4z');
     expect(rows()).toHaveLength(1);
     expect(onPick).not.toHaveBeenCalled();
   });
@@ -204,7 +213,7 @@ describe('an asset that nothing goes into', () => {
 describe('the list', () => {
   it('stops offering the previous matches while looking up new text', async () => {
     found = [gear];
-    type('14');
+    type('k7f');
     await pressEnter();
     expect(rows()[0]!.textContent).toContain(gear.name);
     type('tent');
@@ -215,7 +224,7 @@ describe('the list', () => {
 
   it('is reached with the arrow keys', async () => {
     found = [gear, tent];
-    type('14');
+    type('k7f');
     await pressEnter();
     field().focus();
     press('ArrowDown');
@@ -229,19 +238,19 @@ describe('the list', () => {
 
   it('names each match in full for a screen reader', async () => {
     found = [gear];
-    type('14');
+    type('k7f');
     await pressEnter();
-    expect(rows()[0]!.getAttribute('aria-label')).toBe('Winter gear, BIN-014, Bin, portable, in House, Garage');
+    expect(rows()[0]!.getAttribute('aria-label')).toBe('Winter gear#k7f3qx, Bin, portable, in House#h2ge7r, Garage#t8bnc3');
   });
 
   it('shows what cannot be chosen, says why, and refuses it', async () => {
     found = [shelf];
-    for (const text of ['3', 'BIN-003']) {
+    for (const text of ['m4x', 'bin-m4xw9a']) {
       type(text);
       await pressEnter();
       const [row] = rows();
       expect(row!.getAttribute('aria-disabled')).toBe('true');
-      expect(row!.textContent).toContain('Shelf is stationary.');
+      expect(row!.textContent).toContain('Shelf#m4xw9a is stationary.');
       row!.click();
       await settled();
       expect(onPick).not.toHaveBeenCalled();
@@ -250,7 +259,7 @@ describe('the list', () => {
   });
 
   it('says when there are more matches than it shows', async () => {
-    found = Array.from({ length: 11 }, (_, index) => thing(`BIN-1${10 + index}`, `Tote ${index}`));
+    found = Array.from({ length: 11 }, (_, index) => thing(`bin-tt22t${'abcdefghjkm'[index]}`, `Tote ${index}`));
     type('tote');
     await pressEnter();
     expect(status()).toBe('11 things match “tote”. Choose one. Showing the closest 8.');

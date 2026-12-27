@@ -1,4 +1,5 @@
 import { backup, DatabaseSync } from 'node:sqlite';
+import { randomId } from './ids.js';
 import { pendingMigrations } from './migrations.js';
 import { storable, type Database, type Queries, type SqlValue } from './storage.js';
 
@@ -20,6 +21,7 @@ function addPostgresFunctions(sqlite: DatabaseSync): void {
   const options = { deterministic: true };
   sqlite.function('lower', options, (text) => (typeof text === 'string' ? text.toLowerCase() : text));
   sqlite.function('strpos', options, (text, part) => String(text).indexOf(String(part)) + 1);
+  sqlite.function('new_thing_id', randomId);
 }
 
 export interface SqliteDatabase extends Database {

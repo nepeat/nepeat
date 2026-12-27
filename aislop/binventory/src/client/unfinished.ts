@@ -6,7 +6,7 @@ type Values = Map<string, unknown>;
 
 const KEY = 'unfinished';
 /** What a reload can keep. A photo cannot be written down. */
-const TYPED = ['thing', 'portable', 'place', 'addRequest'] as const;
+const TYPED = ['thing', 'portable', 'where', 'addRequest'] as const;
 
 /**
  * The form for a new thing that was left without saving. It is kept until it is saved or the page is loaded again,
@@ -61,7 +61,7 @@ export function openUnfinished(search: string, isFilledIn: (values: Values) => b
   const isSame = left?.search === search || !(wanted.has('serial') || wanted.has('as'));
   const isContinued = left !== undefined && isSame && isFilledIn(left.values);
   if (!isContinued) forgetUnfinished();
-  else if (left!.search !== search && wanted.has('in')) left!.values.delete('place');
+  else if (left!.search !== search && wanted.has('in')) left!.values.delete('where');
   left = { search, values: left?.values ?? new Map() };
   return { values: left.values, isContinued };
 }

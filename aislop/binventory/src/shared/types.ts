@@ -44,6 +44,9 @@ export function sightingOf(misses: number): Sighting {
 }
 
 export interface PathNode {
+  /** The long random ID. Everything that refers to a thing uses it. */
+  id: string;
+  /** What people see, scan and type: a prefix for the kind and the start of the ID. It is not stored. */
   code: string;
   type: ThingType;
   name: string;
@@ -70,6 +73,8 @@ export type ProductDetail = CountedProduct & { named?: { name: string; things: n
 
 export interface Thing extends PathNode {
   description: string;
+  /** The running number from before the IDs, such as BIN-008. It still finds the thing. */
+  oldCode: string | null;
   parent: string | null;
   path: PathNode[];
   state: State;
@@ -101,12 +106,6 @@ export interface Thing extends PathNode {
   createdAt: number;
 }
 
-/** What the next place and the next item will most likely get. Saving decides. */
-export interface NextCodes {
-  place: string;
-  item: string;
-}
-
 export interface FileInfo {
   id: string;
   kind: FileKind;
@@ -135,6 +134,7 @@ export interface EventDetail {
 }
 
 export interface Reference {
+  id: string;
   code: string;
   name: string;
 }
