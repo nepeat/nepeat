@@ -246,7 +246,7 @@ export const goodbye = (db: Queries, { id, computer }: Connection) =>
 /** Gives the next job to this computer and to no other. After an unclear job, someone has to look at the printer first. */
 export async function takeJob(db: Database, { id, computer, page }: Connection, now = Date.now()) {
   const oldest = now - FRESH_MILLISECONDS;
-  const isWaiting = "state = 'waiting' AND asked_at >= ?";
+  const isWaiting = "printer_id = 1 AND sticker_id IS NULL AND state = 'waiting' AND asked_at >= ?";
   if (!(await db.first(`SELECT id FROM print_jobs WHERE ${isWaiting} LIMIT 1`, oldest))) return null;
   return db.transaction(async (db): Promise<JobForComputer | null> => {
     const isFree = await db.first(

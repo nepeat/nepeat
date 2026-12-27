@@ -19,7 +19,7 @@ const ONLY_HERE = [
   'events.to_place or null',
   'files.thing',
   'identifiers.thing',
-  'print_jobs.thing',
+  'print_jobs.thing or null',
   'things.code',
   'things.parent or null',
 ];
