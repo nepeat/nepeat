@@ -5,6 +5,12 @@ The app's README describes the settings and commands. The namespace, the
 ServiceAccount, the Vault access and the rule that lets Traefik reach the app
 are in megarepo.
 
+`TRUST_TRAEFIK=1` enables per-visitor invite limits behind the tunnel. The
+`cloudflare-realip` middleware replaces `X-Real-IP` with the address supplied
+by Cloudflare. The Traefik policy allows only cloudflared on the HTTPS port;
+the app policy allows only that Traefik on 8080. Do not expose the app port
+directly with this setting enabled.
+
 ## Settings in Vault
 
 Every key at `secret/app/binventory` becomes an environment variable. A change
