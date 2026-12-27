@@ -2478,7 +2478,11 @@ small.kind .icon {
   cursor: pointer;
 }
 
-.nest .nest-levels {
+.nests .nest-levels {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  white-space: nowrap;
   flex: none;
   gap: 0.4rem;
   min-height: 2.25rem;
@@ -2488,7 +2492,7 @@ small.kind .icon {
   background: var(--surface);
 }
 
-.nest input {
+.nests input {
   flex: none;
   width: 1.5rem;
   min-height: 0;
@@ -2500,6 +2504,58 @@ small.kind .icon {
 .nest-levels input {
   width: 1.25rem;
   height: 1.25rem;
+}
+
+.nests li:has(> .compact) {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.4rem;
+}
+
+.nests li > :is(ul, .nest-group) {
+  grid-column: 1 / -1;
+}
+
+.nest-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin: 0 0 0.3rem 1.65rem;
+}
+
+.nest-group small {
+  flex-basis: 100%;
+}
+
+.nest-group .share-label,
+.nests .share-label.compact {
+  min-width: 0;
+  min-height: 2.25rem;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.nest-group .share-label {
+  flex: 1 1 11rem;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.nest-group .share-label select {
+  flex: 0 1 6rem;
+}
+
+.nests .share-label.compact {
+  grid-column: 2;
+  width: 6rem;
+}
+
+.nest-group .share-label select,
+.compact.share-label select {
+  min-height: 2.25rem;
+  padding: 0.25rem 0.35rem;
 }
 
 .nest .elevation {
