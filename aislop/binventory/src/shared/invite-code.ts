@@ -8,4 +8,10 @@ export function checkEasterEgg(value: string) {
   return seed >>> 0 === 663686050;
 }
 
+/** What was typed or pasted: a code, with or without the spaces that the app shows in it, or a text with the link in it. */
+export function codeIn(text: string, origin: string): string {
+  const [, linked] = text.split(`${origin}/auth/invite#`);
+  return linked === undefined ? text.replace(/\s/g, '') : linked.slice(0, 9);
+}
+
 export const cleanCode = (text: string) => text.replace(/[^a-zA-Z0-9]/g, '').slice(0, 9);
