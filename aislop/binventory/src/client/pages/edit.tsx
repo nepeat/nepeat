@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, moveQuestion } from '../../shared/move.js';
 import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
@@ -19,7 +19,7 @@ import { rememberLabel } from '../label-follow-up.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
 import type { ConfirmedLabel } from '../../shared/label-values.js';
 import { isUnitNumberOf, serialToStore } from '../../shared/units.js';
-import { addLine, linesOf, removeLine } from '../lines.js';
+import { decideLine, linesOf } from '../lines.js';
 import { MoveQuestion } from '../move-question.js';
 import { NameField } from '../name-field.js';
 import { useLabelOption } from '../printing/label-option.js';
@@ -125,9 +125,11 @@ function contentOf(draft: Draft, field: ConfirmField): string | null {
   switch (field) {
     case 'product':
     case 'kind':
-    case 'partNumber':
-    case 'identifier':
       return '';
+    case 'partNumber':
+      return draft.partNumbers;
+    case 'identifier':
+      return draft.identifiers;
     case 'serialNumber':
       return draft.serialUnknown ? '' : draft.serialNumber;
     case 'name':
@@ -142,18 +144,18 @@ function contentOf(draft: Draft, field: ConfirmField): string | null {
 }
 
 /** Puts a confirmed value into the form. If it is still there, it can be taken out again, and what it replaced comes back. */
-function applyProposal(draft: Draft, { field, value, product, before = '' }: Proposal, isWanted: boolean): Draft {
+function applyProposal(draft: Draft, { field, value, product, before = '', previousProduct, unknownSerial }: Proposal, isWanted: boolean): Draft {
   if (isFactoryField(field)) return draft;
   switch (field) {
     case 'product':
-      if (!isWanted) return { ...draft, product: null };
-      return { ...draft, product: product! };
+      if (!isWanted && draft.product?.id !== product?.id) return draft;
+      return { ...draft, product: isWanted ? product! : previousProduct ?? null };
     case 'kind':
       return { ...draft, offer: isWanted ? 'consumable' : 'asset' };
     case 'partNumber':
     case 'identifier': {
       const key = field === 'partNumber' ? 'partNumbers' : 'identifiers';
-      return { ...draft, [key]: (isWanted ? addLine : removeLine)(draft[key], value) };
+      return { ...draft, [key]: decideLine(draft[key], value, before, isWanted) };
     }
     case 'name':
       if (isWanted) return { ...draft, readName: value, typeName: value };
@@ -164,7 +166,8 @@ function applyProposal(draft: Draft, { field, value, product, before = '' }: Pro
       };
     case 'serialNumber':
       if (isWanted) return { ...draft, serialNumber: value, serialUnknown: false };
-      return draft.serialNumber === value ? { ...draft, serialNumber: before } : draft;
+      if (draft.serialNumber !== value || draft.serialUnknown) return draft;
+      return { ...draft, serialNumber: unknownSerial ?? before, serialUnknown: unknownSerial !== undefined };
     default:
       return isWanted || draft[field] === value ? { ...draft, [field]: isWanted ? value : before } : draft;
   }
@@ -317,6 +320,7 @@ interface ShelfFieldsProps {
 
 function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial, (kept) => readDraft(initial, kept));
+  if (isNew && !offers.includes(draft.offer)) setDraft({ ...draft, offer: initial.offer });
   const [isPortable, setPortable] = useKeptDraft('portable', initiallyPortable);
   const portable = isPortable ?? OFFERS[draft.offer].portable;
   const { busy, error, run } = useAction();
@@ -324,6 +328,8 @@ function ThingForm({ saved, hasFactoryLogin, initial, offers, portable: initiall
   const login = useFactoryFields(hasFactoryLogin ? saved?.id : undefined);
   const label = useLabelPhotos({
     login: type === 'asset' ? login : undefined,
+    product: draft.product,
+    unknownSerial: draft.serialUnknown ? draft.serialNumber : undefined,
     fields: CONFIRMED[draft.offer] ?? [],
     contentOf: (field) => contentOf(draft, field),
     onDecide: (proposal, isWanted) => setDraft((before) => applyProposal(before, proposal, isWanted)),
@@ -523,7 +529,7 @@ interface AddProps {
 }
 
 function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onAdded, children }: AddProps) {
-  const [requestId] = useKeptDraft('addRequest', crypto.randomUUID());
+  const [pending, setPending] = useKeptDraft<string | null>('addRequest', null);
   const checked = useRef<string>(undefined);
   const [place, setPlace] = useKeptDraft<Thing | undefined>('where', undefined);
   const [choosing, setChoosing] = useState(false);
@@ -534,9 +540,6 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
   const opening = readOpening(offer);
   const wanted = opening && offers.includes(opening.offer) ? opening.offer : 'asset';
   const portable = opening?.offer === wanted && opening.portable !== OFFERS[wanted].portable ? opening.portable : null;
-  const values = useContext(Kept);
-  const draft = values?.get('thing') as Draft | undefined;
-  if (draft && !offers.some((name) => name === readOpening(draft.offer)?.offer)) values!.set('thing', { ...draft, offer: wanted });
 
   return (
     <>
@@ -571,13 +574,14 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
         )}
       </Section>
       <ThingForm
-        key={offers.join()}
         initial={{ ...EMPTY, serialNumber, offer: wanted }}
         offers={offers}
         portable={portable}
         submit="Add"
         isNew
         onSave={async ({ shelves, ...patch }, photos, label, print) => {
+          const requestId = pending ?? crypto.randomUUID();
+          setPending(requestId);
           const into = target?.id ?? null;
           if (shelves !== undefined) {
             const { name, description = '', portable = false, look = 'steel', tiers = 1 } = patch;
@@ -606,7 +610,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
 const isWorthKeeping = (values: ReadonlyMap<string, unknown>) => {
   const draft = values.get('thing') as Draft | undefined;
   const photos = (values.get('photos') ?? []) as TakenPhoto[];
-  return photos.length > 0 || (draft !== undefined && isFilledIn(draft));
+  return values.get('addRequest') != null || photos.length > 0 || (draft !== undefined && isFilledIn(draft));
 };
 
 /** Pressing another tab by mistake loses nothing. The next visit goes on with what was filled in. */
@@ -626,7 +630,7 @@ export function NewPage({ parent, offer }: { parent: string | null; offer: strin
       <h1>Add something</h1>
       {isContinued && (
         <Notice tone="good">
-          <p>You filled this in before and did not save it.</p>
+          <p>{values.get('addRequest') ? 'Try Add again to check whether the last save went through.' : 'You filled this in before and did not save it.'}</p>
           <button type="button" class="link" onClick={startOver}>
             Start over
           </button>

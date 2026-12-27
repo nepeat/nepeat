@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { useAction, useDraft, useLoad } from './hooks.js';
 import { useLabelPhotos, type ConfirmField, type Proposal } from './label-photos.js';
-import { addLine, linesOf, removeLine } from './lines.js';
+import { decideLine, linesOf } from './lines.js';
 import { NewProductFields, type NewProduct } from './product-fields.js';
 import { Problem } from './ui.js';
 
@@ -16,7 +16,7 @@ const keyOf = (field: ConfirmField) => (field === 'name' ? 'typeName' : field ==
 
 function apply(draft: NewProduct, { field, value, before = '' }: Proposal, isWanted: boolean): NewProduct {
   if (field === 'partNumber') {
-    return { ...draft, partNumbers: (isWanted ? addLine : removeLine)(draft.partNumbers, value) };
+    return { ...draft, partNumbers: decideLine(draft.partNumbers, value, before, isWanted) };
   }
   const key = keyOf(field);
   if (!key || (!isWanted && draft[key] !== value)) return draft;
@@ -46,6 +46,7 @@ export function TypeForm({ initial, submit, onSave, onUse, action, note, childre
   const label = useLabelPhotos({
     fields: onUse ? ['product', ...FIELDS] : FIELDS,
     contentOf: (field) => {
+      if (field === 'partNumber') return draft.partNumbers;
       const key = keyOf(field);
       return key ? draft[key] : '';
     },

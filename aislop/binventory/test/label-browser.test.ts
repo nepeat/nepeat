@@ -135,6 +135,38 @@ it('unticks that the serial number is unknown when one is confirmed from a photo
   expect([await box.isChecked(), await field('Serial number').inputValue()]).toEqual([false, PPID]);
 });
 
+it('restores Unknown and the number behind it when a serial from a photo is undone', async () => {
+  await open('/new?as=asset');
+  await field('Serial number').fill('PENDING-3');
+  const box = page.getByRole('checkbox', { name: 'Unknown' });
+  await box.check();
+  await takePhoto(BOX.slice(1, 3));
+  const confirmation = answer('Yes', `Serial number ${PPID}`);
+  await confirmation.click();
+  expect(await box.isChecked()).toBe(false);
+  await confirmation.click();
+  expect(await box.isChecked()).toBe(true);
+  await box.uncheck();
+  expect(await field('Serial number').inputValue()).toBe('PENDING-3');
+});
+
+it('keeps the type and other number that were there before accepting and undoing a photo', async () => {
+  const product = { vendor: 'NVIDIA', name: 'Network card', model: 'NC-2', partNumbers: ['0ABCDE'] };
+  const card = await running.add({ name: 'Card', product, identifiers: ['NV99-01X00001'] });
+  await open(`/${card.code}/edit`);
+  await takePhoto();
+  const type = answer('Yes', 'Same type as NVIDIA Network card');
+  await type.click();
+  await type.click();
+  expect(await page.getByRole('combobox', { name: 'Type', exact: true }).inputValue()).toBe(String(card.product!.id));
+  const identifier = answer('Yes', 'Other number NV9901X00001');
+  await identifier.click();
+  await identifier.click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForURL(`**/${card.code}`);
+  expect(await running.thing(card.code)).toMatchObject({ product: { id: card.product!.id }, identifiers: ['NV99-01X00001'] });
+});
+
 it('asks Claude about a photo that was chosen before the page knew that there is one', async () => {
   await open('/');
   const known = Promise.withResolvers<void>();

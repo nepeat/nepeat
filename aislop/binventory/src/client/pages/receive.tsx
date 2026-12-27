@@ -6,12 +6,13 @@ import { isSame } from '../../shared/codes.js';
 import type { Product, Reference, Thing } from '../../shared/types.js';
 import { isUnitNumberOf, plainNumber } from '../../shared/units.js';
 import { api } from '../api.js';
+import { Dialog } from '../dialog.js';
 import { useFactoryFields } from '../factory-login.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { describeSerial } from '../format.js';
 import { useAction, useDraft, useLive } from '../hooks.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal } from '../label-photos.js';
-import { addLine, linesOf, removeLine } from '../lines.js';
+import { decideLine, linesOf } from '../lines.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { RETURNED } from '../returns.js';
 import { navigate } from '../router.js';
@@ -33,6 +34,8 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
   const [name, setName] = useDraft<string | undefined>('name', undefined);
   const [done, setDone] = useState<{ thing: Reference; note: string }[]>([]);
   const [finishing, setFinishing] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const action = useAction();
   const line = order?.lines.find((line) => line.id === lineId);
   const title = line?.product?.name ?? line?.description ?? 'Receive';
   useTitle(`Receive ${title}`);
@@ -48,7 +51,10 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
     setFinishing(false);
   };
   const destination = into && isSame(into.id, place) ? into : null;
-  const shared = { order, line, into: destination, typed: name, suggested: title.slice(0, MAX_NAME), onName: setName, onDone: finish };
+  const shared = {
+    order, line, into: choosing ? null : destination, action,
+    typed: name, suggested: title.slice(0, MAX_NAME), onName: setName, onDone: finish,
+  };
   return (
     <main>
       <p class="eyebrow">Receiving</p>
@@ -67,7 +73,7 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
       ) : line.received >= line.quantity ? (
         <Notice tone="good">Everything on this line has arrived.</Notice>
       ) : (
-        <>
+        <fieldset disabled={action.busy} style={{ display: 'contents' }}>
           {line.arrivals.length === 0 && (
             <Choice
               label="What are they?"
@@ -79,14 +85,12 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
               onChange={setChosen}
             />
           )}
-          <Where id={id} lineId={lineId} into={destination} />
+          <Where id={id} lineId={lineId} into={destination} choosing={choosing} onChoose={setChoosing} />
           <Problem text={placeError} />
-          {type === 'consumable' ? (
-            <Supply {...shared} />
-          ) : (
-            into && <Unit {...shared} />
-          )}
-        </>
+          <fieldset disabled={choosing} style={{ display: 'contents' }}>
+            {type === 'consumable' ? <Supply {...shared} /> : into && <Unit {...shared} />}
+          </fieldset>
+        </fieldset>
       )}
       {done.length > 0 && (
         <Section
@@ -109,16 +113,23 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
   );
 }
 
+interface WhereProps {
+  id: number;
+  lineId: number;
+  into: Thing | null;
+  choosing: boolean;
+  onChoose: (choosing: boolean) => void;
+}
+
 /** The place is part of the address, so a reload keeps it. */
-function Where({ id, lineId, into }: { id: number; lineId: number; into: Thing | null }) {
-  const [choosing, setChoosing] = useState(false);
+function Where({ id, lineId, into, choosing, onChoose }: WhereProps) {
   const isAsking = choosing || !into;
   return (
     <Section
       title="Where do they go?"
       action={
         into && (
-          <button type="button" class="link" onClick={() => setChoosing(!choosing)}>
+          <button type="button" class="link" onClick={() => onChoose(!choosing)}>
             {choosing ? 'Cancel' : 'Change'}
           </button>
         )
@@ -140,7 +151,7 @@ function Where({ id, lineId, into }: { id: number; lineId: number; into: Thing |
           label="Code or name of the place"
           check={holderProblem}
           onPick={(place) => {
-            setChoosing(false);
+            onChoose(false);
             navigate(`/orders/${id}/receive/${lineId}?in=${place.code}`, { replace: true });
           }}
         />
@@ -153,6 +164,7 @@ interface StepProps {
   order: Order;
   line: OrderLine;
   into: Thing | null;
+  action: ReturnType<typeof useAction>;
   /** The name, once someone has changed it. */
   typed: string | undefined;
   suggested: string;
@@ -187,6 +199,10 @@ const TYPE_FIELDS: readonly ConfirmField[] = ['product', 'name', 'vendor', 'mode
 /** What a confirmed value would replace. Null when a type is chosen, because then the form does not ask for its details. */
 function contentOf(draft: UnitDraft, field: ConfirmField): string | null {
   switch (field) {
+    case 'identifier':
+      return draft.identifiers;
+    case 'partNumber':
+      return draft.partNumbers;
     case 'serialNumber':
     case 'assetTag':
       return draft[field];
@@ -199,14 +215,15 @@ function contentOf(draft: UnitDraft, field: ConfirmField): string | null {
   return '';
 }
 
-function apply(draft: UnitDraft, { field, value, product, before = '' }: Proposal, isWanted: boolean): UnitDraft {
+function apply(draft: UnitDraft, { field, value, product, before = '', previousProduct }: Proposal, isWanted: boolean): UnitDraft {
   switch (field) {
     case 'product':
-      return { ...draft, product: isWanted ? product! : null };
+      if (!isWanted && draft.product?.id !== product?.id) return draft;
+      return { ...draft, product: isWanted ? product! : previousProduct ?? null };
     case 'identifier':
-      return { ...draft, identifiers: (isWanted ? addLine : removeLine)(draft.identifiers, value) };
+      return { ...draft, identifiers: decideLine(draft.identifiers, value, before, isWanted) };
     case 'partNumber':
-      return { ...draft, partNumbers: (isWanted ? addLine : removeLine)(draft.partNumbers, value) };
+      return { ...draft, partNumbers: decideLine(draft.partNumbers, value, before, isWanted) };
     case 'name':
     case 'serialNumber':
     case 'assetTag':
@@ -219,22 +236,30 @@ function apply(draft: UnitDraft, { field, value, product, before = '' }: Proposa
   return draft;
 }
 
+interface ScannedNumbers {
+  serialNumber: string[];
+  assetTag: string[];
+}
+
 /** One asset. The next one starts with a new copy of this. */
-function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps) {
-  const [draft, setDraft] = useDraft<UnitDraft>('unit', { ...EMPTY, product: line.product });
+function Unit({ order, line, into, action, typed, suggested, onName, onDone }: StepProps) {
+  const [unit, setDraft] = useDraft<UnitDraft>('unit', EMPTY);
+  const draft = line.product ? { ...unit, product: line.product, partNumbers: '' } : unit;
   // Once the type has a name, that says more than the text on the receipt.
   const name = typed ?? (draft.product || draft.typeName.trim() ? '' : suggested);
   const [requestId] = useDraft('unit request', crypto.randomUUID());
   const checked = useRef<string>(undefined);
   const [taken, setTaken] = useState<Thing>();
   const [hint, setHint] = useState<string>();
+  const [options, setOptions] = useState<ScannedNumbers>();
   const field = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const { busy, error, run } = useAction();
+  const { busy, error, run } = action;
   const unnamed = defaultName({ type: 'asset', product: typeOf({ ...draft, name }) });
   const change = (next: Partial<UnitDraft>) => setDraft((before) => ({ ...before, ...next }));
   const login = useFactoryFields();
   const label = useLabelPhotos({
+    product: draft.product,
     login,
     fields: line.product ? UNIT_FIELDS : [...UNIT_FIELDS, ...TYPE_FIELDS],
     contentOf: (field) => contentOf(draft, field),
@@ -247,23 +272,33 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
     if (!isTouch()) field.current?.focus();
   }, []);
 
+  const fill = (numbers: ScannedNumbers) => {
+    if (numbers.serialNumber.length > 1 || numbers.assetTag.length > 1) return setOptions(numbers);
+    const [serialNumber] = numbers.serialNumber;
+    const [assetTag] = numbers.assetTag;
+    change({ ...(serialNumber && { serialNumber }), ...(assetTag && { assetTag }) });
+    if (!serialNumber) return setHint(`${assetTag} is the asset tag. Scan the serial number.`);
+    root.current?.querySelector<HTMLElement>('.entry button')?.focus();
+  };
+
   /** The same readers as for a photo say what the barcode is. */
   const scanned = async (code: string) => {
     setTaken(undefined);
+    setHint(undefined);
     const box = { x: 0, y: 0, width: 0, height: 0 };
     const { findings } = await api.readLabel('detect', [{ text: code, format: '', box }]).catch(() => ({ findings: [] }));
-    const [serial, tag] = (['serialNumber', 'assetTag'] as const).map((field) => findings.find((finding) => finding.field === field)?.value);
-    const isPart = [...(line.product?.partNumbers ?? []), ...findings.flatMap((each) => (each.field === 'partNumber' ? [each.value] : []))].some(
-      (value) => plainNumber(value) === plainNumber(code),
-    );
-    if (!serial && isPart) return setHint(`${code} is the part number, which every unit shares. Scan the serial number.`);
-    if (!serial && tag) {
-      change({ assetTag: tag });
-      return setHint(`${tag} is the asset tag. Scan the serial number.`);
+    if (!field.current?.matches(':enabled')) return;
+    const values = (field: 'serialNumber' | 'assetTag' | 'partNumber') => findings.flatMap((each) => (each.field === field ? [each.value] : []));
+    const serialNumber = values('serialNumber');
+    const assetTag = values('assetTag');
+    if (!serialNumber.length && !assetTag.length) {
+      const parts = [...(line.product?.partNumbers ?? []), ...values('partNumber')];
+      if (parts.some((part) => plainNumber(part) === plainNumber(code))) {
+        return setHint(`${code} is the part number, which every unit shares. Scan the serial number.`);
+      }
+      serialNumber.push(code);
     }
-    setHint(undefined);
-    change({ serialNumber: serial ?? code });
-    root.current?.querySelector<HTMLElement>('.entry button')?.focus();
+    fill({ serialNumber, assetTag });
   };
 
   const link = (thing: Thing) =>
@@ -297,6 +332,7 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
     });
 
   const isHere = taken && line.arrivals.some(({ id }) => id === taken.id);
+  const multiple = options && (options.serialNumber.length > 1 ? 'serialNumber' : 'assetTag');
   return (
     <div class="unit" ref={root}>
       <h2>
@@ -314,8 +350,39 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
           onEnter: (serialNumber) => void receive(serialNumber),
         }}
       >
-        <ScanPanel label="Serial number" button="Receive" onCode={scanned} />
+        <ScanPanel label="Serial number" button="Receive" paused={busy || !into || !!options} closeCameraAfter={options} onCode={scanned} />
       </PickerEntry.Provider>
+      {options && multiple && (
+        <Dialog
+          key={multiple}
+          title={multiple === 'serialNumber' ? 'Choose the serial number' : 'Choose the asset tag'}
+          focusNothing
+          onClose={() => setOptions(undefined)}
+        >
+          {(close, finish) => (
+            <>
+              <div class="buttons">
+                {options[multiple].map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    style={{ overflowWrap: 'anywhere' }}
+                    onClick={() => {
+                      finish();
+                      fill({ ...options, [multiple]: [value] });
+                    }}
+                  >
+                    {value}
+                  </button>
+                ))}
+              </div>
+              <div class="buttons sticky">
+                <button type="button" onClick={close}>Cancel</button>
+              </div>
+            </>
+          )}
+        </Dialog>
+      )}
       {hint && <Notice tone="warn">{hint}</Notice>}
       <Problem text={error} />
       {taken && (
@@ -369,13 +436,13 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
 }
 
 /** Adds to a consumable that is here, or starts a new one. */
-function Supply({ order, line, into, typed, suggested, onName, onDone }: StepProps) {
+function Supply({ order, line, into, action, typed, suggested, onName, onDone }: StepProps) {
   const name = typed ?? suggested;
   const open = line.quantity - line.received;
   const [amount, setAmount] = useDraft('amount', open);
   const [requestId] = useDraft('supply request', crypto.randomUUID());
   const [target, setTarget] = useState<Reference | undefined>(line.arrivals.find(({ type }) => type === 'consumable'));
-  const { busy, error, run } = useAction();
+  const { busy, error, run } = action;
   const quantity = Math.min(amount, open);
   const receive = (input: Parameters<typeof api.receive>[2]) =>
     run(async () => onDone(await api.receive(order.id, line.id, input, requestId), `${quantity} added`));
@@ -402,7 +469,8 @@ function Supply({ order, line, into, typed, suggested, onName, onDone }: StepPro
         <>
           <Section title="Add to one you have">
             <ThingPicker
-              camera
+              camera={!!into}
+              paused={busy}
               label="Name, code or barcode"
               check={(thing) => (thing.type === 'consumable' ? null : { text: 'Only a consumable has a quantity.' })}
               onPick={setTarget}

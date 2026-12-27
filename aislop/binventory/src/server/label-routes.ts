@@ -2,7 +2,6 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
-import { isNamedBy } from '../shared/codes.js';
 import { guessCode, isBoardCode, isCode39, readFactoryLabel } from '../shared/label-rules.js';
 import {
   isNumberField,
@@ -28,7 +27,7 @@ import { limitCalls, limitReaderUploads } from './limit-calls.js';
 import type { Metrics } from './metrics.js';
 import { listProducts, listVendors } from './products.js';
 import type { ScriptRunner } from './script-runner.js';
-import { scan } from './search.js';
+import { scanNumber } from './search.js';
 import type { Database } from './storage.js';
 
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
@@ -138,7 +137,7 @@ async function findExisting(db: Database, findings: SourcedFinding[]): Promise<T
   const numbers = findings.filter(({ field }) => isUnitField(field));
   const things = await Promise.all(
     // It is the number of a maker, even if it looks like one of our IDs.
-    numbers.map(async ({ value }) => (await scan(db, value)).filter((thing) => !isNamedBy(value.toLowerCase(), thing))),
+    numbers.map(({ value }) => scanNumber(db, value)),
   );
   return [...new Map(things.flat().map((thing) => [thing.id, thing])).values()];
 }

@@ -5,6 +5,7 @@ import { serve, type ServerType } from '@hono/node-server';
 import type { Browser, Page } from 'playwright-core';
 import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
+import { typeLikeScanner } from './scanner.js';
 import { CLEAR, type Placed } from '../bench/scene.js';
 import { createTestClaude, EMPTY_RECEIPT, refuse, reply, TEST_KEY } from '../dev/claude.js';
 import { openClaude } from '../src/server/claude.js';
@@ -368,6 +369,23 @@ it('does not receive into the previous place while loading the new one', async (
   expect((await app.running.thing(other.code)).contentCount).toBe(1);
 });
 
+it('takes a scan for the new place without replacing the serial number', async () => {
+  const bought = await addOrder(2);
+  const other = await app.running.add({ type: 'bin', name: 'Other place' });
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 951);
+  const serial = field('Serial number');
+  await serial.fill('Example number');
+  await button('Change').click();
+  const blocked = await button('Receive').isDisabled();
+  await typeLikeScanner(page, `${other.code}\n`);
+  await expect.poll(async () => [new URL(page.url()).searchParams.get('in'), await serial.inputValue()]).toEqual([other.code, 'Example number']);
+  expect(blocked).toBe(true);
+  await button('Change').waitFor();
+  await button('Receive').click();
+  await page.getByText('Received just now (1)').waitFor();
+  expect(await app.running.newest()).toMatchObject({ parent: other.id, serialNumber: 'Example number' });
+});
+
 it.each([390, 1400])('receives cards one after another and continues later, at %i px', async (width) => {
   const bought = await addOrder(4);
   await open(`/orders/${bought.id}`, width);
@@ -424,24 +442,91 @@ it('accepts the next unit only after the previous one has finished saving', asyn
   await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 390);
   const serial = field('Serial number');
   await serial.fill('First');
+  const receive = `**/api/orders/${bought.id}/lines/*/receive`;
+  const save = Promise.withResolvers<void>();
+  await page.route(receive, async (route) => {
+    await save.promise;
+    await route.continue();
+  });
+  let scans = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/labels')) scans++;
+  });
   const pause = Promise.withResolvers<void>();
   await page.route(`**/api/orders/${bought.id}`, async (route) => {
     await pause.promise;
     await route.continue();
   });
   try {
+    const saving = page.waitForRequest(receive);
     await button('Receive').click();
+    await saving;
+    expect(await serial.isDisabled()).toBe(true);
+    expect(await button('Receive').isDisabled()).toBe(true);
+    await typeLikeScanner(page, 'Next-002\n');
+    expect(await serial.inputValue()).toBe('First');
+    save.resolve();
     await page.getByText('Updating the order…').waitFor();
     expect(await serial.count()).toBe(0);
     expect(await page.getByText('Received just now (1)').count()).toBe(0);
   } finally {
+    save.resolve();
     pause.resolve();
   }
   await page.getByText('Received just now (1)').waitFor();
+  expect(scans).toBe(0);
+  expect(await app.running.newest()).toMatchObject({ serialNumber: 'First' });
   expect(await serial.inputValue()).toBe('');
   await serial.fill('Next');
   await page.getByRole('heading', { name: 'Number 2 of 2' }).waitFor();
   expect(await serial.inputValue()).toBe('Next');
+});
+
+it('asks which serial number on a scanned label belongs to this unit', async () => {
+  const bought = await addOrder(1);
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 390);
+  const serial = field('Serial number');
+  await serial.fill('Draft');
+  await typeLikeScanner(page, '[)> 06 SJ0AB12C SJ0AB12D\n');
+  await expect.poll(async () => [await serial.inputValue(), await button(/J0AB12C/).count()]).toEqual(['Draft', 1]);
+  await button('Cancel').click();
+  expect(await serial.inputValue()).toBe('Draft');
+  await typeLikeScanner(page, '[)> 06 SJ0AB12C SJ0AB12D\n');
+  await button(/J0AB12D/).click();
+  expect(await serial.inputValue()).toBe('J0AB12D');
+  await button('Receive').click();
+  await text('Everything on this line has arrived.').waitFor();
+  expect(await app.running.newest()).toMatchObject({ serialNumber: 'J0AB12D' });
+});
+
+it('asks which of the asset tags to use when a script finds more than one', async () => {
+  const source = 'return { serialNumber: ["EX-008", "EX-009"], assetTag: ["TAG-A", "TAG-B"] };';
+  await app.running.send('POST', '/api/scripts', { name: 'Two tags', source, enabled: true });
+  const bought = await addOrder(1);
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 390);
+  await field('Serial number').waitFor();
+  await typeLikeScanner(page, 'COMBINED-008\n');
+  await button(/EX-008/).click();
+  const tag = page.getByLabel(/^Asset tag/);
+  await expect.poll(async () => [await tag.inputValue(), await button(/TAG-A/).count()]).toEqual(['', 1]);
+  await button(/TAG-B/).click();
+  await button('Receive').click();
+  await text('Everything on this line has arrived.').waitFor();
+  expect(await app.running.newest()).toMatchObject({ serialNumber: 'EX-008', assetTag: 'TAG-B' });
+});
+
+it('keeps both the serial number and the asset tag from one scan', async () => {
+  const source = 'return { serialNumber: "EX-007", assetTag: "TAG-007" };';
+  await app.running.send('POST', '/api/scripts', { name: 'Combined sticker', source, enabled: true });
+  const bought = await addOrder(1);
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 1400);
+  await field('Serial number').waitFor();
+  await typeLikeScanner(page, 'COMBINED-007\n');
+  await expect.poll(() => field('Serial number').inputValue()).toBe('EX-007');
+  expect(await page.getByLabel(/^Asset tag/).inputValue()).toBe('TAG-007');
+  await button('Receive').click();
+  await text('Everything on this line has arrived.').waitFor();
+  expect(await app.running.newest()).toMatchObject({ serialNumber: 'EX-007', assetTag: 'TAG-007' });
 });
 
 it('fills in the serial number from a scanner, and refuses the part number', async () => {
