@@ -6,8 +6,8 @@ import { isSame } from '../../shared/codes.js';
 import { fullName, tagged } from '../../shared/names.js';
 import { isPart, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
-import { Dialog, useContent } from '../dialog.js';
-import { ago } from '../format.js';
+import { ask, Dialog, useContent } from '../dialog.js';
+import { ago, countLabels } from '../format.js';
 import { messageOf, useAction, useLoad } from '../hooks.js';
 import { Name, Names, Notice, Problem, Section } from '../ui.js';
 import { useComputer } from './computer.js';
@@ -19,6 +19,7 @@ import { forgetNewLabel, sendNewLabel, useNewLabels, type NewLabel } from './new
 import { Reroute } from './reroute.js';
 
 const LOOK_EVERY = 1_500;
+const REPEAT_WITHIN = 8_000;
 
 /** Asks the server again and again while the page can be seen. */
 function usePrinting(isNeeded: () => boolean = () => true) {
@@ -315,6 +316,7 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
   const [jobs, setJobs] = useState<number[]>([]);
   /** Of the labels that are not all sent yet. The job is there once the server has it. */
   const requests = useRef(new Map<string, { request: string; job?: number }>());
+  const last = useRef<{ batch: string; at: number }>(undefined);
   const isStopped = useRef(false);
   const key = (thing: Thing) => {
     const design = designFor(thing.id);
@@ -322,9 +324,20 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
     return `${printer?.id}/${content}/${printer?.kind === 'zebra' ? 25 : length}`;
   };
 
-  const send = () =>
-    run(async () => {
-      if (!printer || !publicUrl || designs.invalid) return;
+  const send = async () => {
+    if (busy || !printer || !publicUrl || designs.invalid) return;
+    const batch = things.map(key).join(',');
+    if (last.current?.batch === batch && Date.now() - last.current.at < REPEAT_WITHIN) {
+      const again = await ask({
+        question: 'Send another copy?',
+        note: `Just sent ${countLabels(things.length)} to ${printer.name}.`,
+        yes: 'Send again',
+        isHarmless: true,
+      });
+      if (!again) return;
+    }
+    await run(async () => {
+      last.current = undefined;
       isStopped.current = false;
       try {
         for (const [index, thing] of things.entries()) {
@@ -344,9 +357,10 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
       if (isStopped.current) {
         const attempted = things.flatMap((thing) => requests.current.get(key(thing))?.request ?? []);
         for (const batch of batches(attempted)) setOverview(await api.answerJobs({ answer: 'stop', requests: batch }));
-      }
+      } else last.current = { batch, at: Date.now() };
       for (const thing of things) requests.current.delete(key(thing));
     });
+  };
 
   /** Sends no more, and cancels those that wait. */
   const stop = () => void (isStopped.current = true);
