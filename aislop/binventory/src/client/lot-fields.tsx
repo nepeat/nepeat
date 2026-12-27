@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { PackageField } from '../shared/label-values.js';
-import { DATE_LABELS, totalOf, wholeYear, type DateKind, type Lot } from '../shared/lots.js';
+import { DATE_LABELS, lotKey, totalOf, wholeYear, type DateKind, type Lot } from '../shared/lots.js';
 import { Field } from './ui.js';
 import './lot-fields.css';
 
@@ -110,10 +110,14 @@ interface LotsProps {
 }
 
 export function LotEditor({ lots, food, onChange }: LotsProps) {
+  const first = new Map<string, number>();
   return (
     <div class="lot-editor">
       {lots.map((lot, index) => {
         const change = (next: Lot) => onChange(lots.map((each, i) => i === index ? next : each));
+        const key = lotKey({ ...lot, number: lot.number.trim() });
+        const same = first.get(key);
+        if (same === undefined) first.set(key, index);
         return (
           <fieldset key={index}>
             <legend>Lot {index + 1}</legend>
@@ -126,6 +130,15 @@ export function LotEditor({ lots, food, onChange }: LotsProps) {
               <LotQuantity lot={lot} onChange={change} />
               <LotFields lot={lot} onChange={change} />
             </div>
+            {same !== undefined && (
+              <button type="button" class="wide" onClick={(event) => {
+                if (!event.currentTarget.form?.reportValidity()) return;
+                onChange(lots.map((each, i) => i === same ? { ...each, quantity: each.quantity + lot.quantity } : each)
+                  .filter((_, i) => i !== index));
+              }}>
+                Combine lots {same + 1} and {index + 1} · {lots[same]!.quantity + lot.quantity} total
+              </button>
+            )}
           </fieldset>
         );
       })}

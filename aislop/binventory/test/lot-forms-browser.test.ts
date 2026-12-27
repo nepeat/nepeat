@@ -71,6 +71,28 @@ it('adds food with different printed dates and keeps all the lots through a chan
   await page.getByRole('dialog').waitFor({ state: 'detached' });
 });
 
+it('combines matching lots on request, keeping the total and leaving similar printed dates apart', async () => {
+  const item = await app.running.add({
+    type: 'consumable', name: 'Tea', food: true,
+    lots: [{ number: 'T-1', date: '2028-02', kind: 'best_by', quantity: 3 }],
+  });
+  await page.goto(`/${item.code}/edit`);
+  await button('Add lot').click();
+  await field('Lot number', 2).fill('T-1 ');
+  await field('Quantity', 2).fill('4');
+  await field('Date', 2).fill('2028-02-29');
+  const combine = button('Combine lots 1 and 2 · 7 total');
+  expect(await combine.count()).toBe(0);
+  await dateType(2).selectOption('use_by');
+  await field('Month only', 2).check();
+  expect(await combine.count()).toBe(0);
+  await dateType(2).selectOption('best_by');
+  await combine.click();
+  expect(await lot(2).count()).toBe(0);
+  expect(await field('Quantity').inputValue()).toBe('7');
+  expect((await submit('Save')).lots).toEqual([{ number: 'T-1', date: '2028-02', kind: 'best_by', quantity: 7 }]);
+});
+
 it('moves the existing quantity into the first lot, keeps an undated lot and can remove another', async () => {
   const thing = await app.running.add({ type: 'consumable', name: 'Glue', quantity: 7 });
   await page.goto(`/${thing.code}/edit`);
