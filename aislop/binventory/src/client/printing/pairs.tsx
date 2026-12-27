@@ -30,12 +30,13 @@ function byThing(pairs: LabelPair[]) {
   return choices;
 }
 
-export function useDesigns(things: Thing[], onCombine?: (id: string) => void) {
+export function useDesigns(things: Thing[], tape: boolean, onCombine?: (id: string) => void) {
   const [length, saveLength] = useLabelLength();
+  const simple = !tape || length === CODE_ONLY_LENGTH;
   const [selected, select] = useDraft<Record<string, string>>('paired-labels', {});
   const [defaults, setDefaults] = useDraft<Record<string, string>>('label-kinds-inside', {});
   const [skipped, setSkipped] = useState<string>();
-  const eligible = things.some((thing) => thing.type === 'bin' || thing.type === 'consumable');
+  const eligible = !simple && things.some((thing) => thing.type === 'bin' || thing.type === 'consumable');
   const { data, error } = useLive(() => eligible ? api.labelPairs() : Promise.resolve([]), [eligible]);
   const choices = useMemo(() => byThing(data ?? []), [data]);
   const inherited = ({ type, path }: Labelled) => {
@@ -46,7 +47,7 @@ export function useDesigns(things: Thing[], onCombine?: (id: string) => void) {
     return value;
   };
   const kinds = new Map(things.map((thing) => [thing.id, selected[thing.id] ?? inherited(thing)]));
-  const kind = (id: string) => length === CODE_ONLY_LENGTH ? undefined : kinds.get(id);
+  const kind = (id: string) => simple ? undefined : kinds.get(id);
   const designFor = (id: string): LabelDesign =>
     kind(id) === 'pole' ? 'pole' : choices.get(id)?.find((pair) => other(pair, id).id === kind(id));
   const invalid = things.some(({ id }) => kind(id) && !designFor(id));
@@ -111,7 +112,7 @@ export function useDesigns(things: Thing[], onCombine?: (id: string) => void) {
         </div>
       );
     }
-    if (length === CODE_ONLY_LENGTH) return null;
+    if (simple) return null;
     return (
       <label class={name ? 'share-label compact' : 'share-label'}>
         <span class={name ? 'unseen' : undefined}>{name ? `Label kind for ${plainText(name)}` : 'Label kind'}</span>
@@ -129,5 +130,5 @@ export function useDesigns(things: Thing[], onCombine?: (id: string) => void) {
       </label>
     );
   };
-  return { length, setLength, designFor, share, bulk: length === CODE_ONLY_LENGTH ? undefined : bulk, invalid, pairError: error, clearPairs };
+  return { length, setLength, designFor, share, bulk: simple ? undefined : bulk, invalid, pairError: simple ? undefined : error, clearPairs };
 }

@@ -9,9 +9,9 @@ import { countLabels, describeTape } from '../format.js';
 import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { isTicked, LabelChoice, turn, type Ticks } from '../printing/choice.js';
-import { canUsePrinter } from '../printing/computer.js';
 import { canPrintNow, Computers, describeJobs, extraJobs, Jobs, needsSomeone, useLabelSender } from '../printing/jobs.js';
 import { LengthChoice } from '../printing/label.js';
+import { PrinterPicker } from '../printing/picker.js';
 import { Queue, useRemoval } from '../printing/queue.js';
 import { navigate } from '../router.js';
 import { isPlace, Problem, Section, useTitle } from '../ui.js';
@@ -70,6 +70,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
     if (things.some((thing) => thing.id === id)) setChanged((before) => ({ ...before, [id]: false }));
   });
   const { overview, setOverview, loadError, length, setLength, send, stop, unsent, busy, sent, jobs: ids, error: sendError } = sender;
+  const { printer } = sender.picker;
   const removal = useRemoval(things, (some, isWanted) => setChanged((before) => turn(before, some, isWanted)));
   const { error: actionError, run } = useAction();
 
@@ -103,9 +104,9 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
       <div class="labels-head">
         <header class="section-head">
           <h1>Print labels</h1>
-          {canUsePrinter && <a href="/printer">Printer on this computer</a>}
+          <a href="/printer">Manage printers</a>
         </header>
-        {overview ? <Computers overview={overview} waits="The labels will wait for one." /> : <Problem text={loadError} />}
+        <Problem text={loadError} />
         <Problem text={error ?? actionError} />
         {isCurrent && !data.listed && (
           <Problem text="A label could not be matched. Clear the selection and choose the things to print." />
@@ -113,7 +114,9 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
       </div>
 
       <div class="labels-choice" inert={busy}>
-        <LengthChoice length={length} onLength={setLength} />
+        <PrinterPicker {...sender.picker} />
+        {overview && printer?.connection === 'browser' && <Computers overview={overview} waits="The labels will wait for one." />}
+        {printer?.media === 'tape' && <LengthChoice length={length} onLength={setLength} />}
         <Problem text={sender.pairError} />
         {nests.length > 0 && (
           <LabelChoice
@@ -153,8 +156,10 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
             </>
           ) : (!data && !error) || (things.length > 0 && !publicUrl) ? (
             <p role="status">Loading labels…</p>
-          ) : things.length > 0 && publicUrl ? (
-            <Queue things={things} publicUrl={publicUrl} length={length} designFor={sender.designFor} disabled={busy} removal={removal} />
+          ) : things.length > 0 && !printer ? (
+            <p class="empty">Choose a printer to preview the labels.</p>
+          ) : things.length > 0 && publicUrl && printer ? (
+            <Queue printer={printer} things={things} publicUrl={publicUrl} length={length} designFor={sender.designFor} disabled={busy} removal={removal} />
           ) : (
             <p class="empty">{listed.length > 0 ? 'Nothing is chosen.' : 'Choose what to label.'}</p>
           )}
@@ -177,12 +182,21 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
               ))}
           </div>
           <Problem text={sendError} />
-          {things.length > 0 && publicUrl && (
+          {printer && overview && overview.printers.length > 1 && things.length > 0 && (
+            <small class="send-target">Printer: {printer.name}</small>
+          )}
+          {things.length > 0 && publicUrl && printer && (
             <div class="buttons">
               <p>
                 <small>
-                  {unsent.length < things.length && !busy ? `${countLabels(unsent.length)} left, about` : 'About'}{' '}
-                  {describeTape((busy ? things : unsent).length * length)}
+                  {printer.media === '2x1' ? (
+                    <>{unsent.length < things.length && !busy && `${countLabels(unsent.length)} left · `}2 × 1 in</>
+                  ) : (
+                    <>
+                      {unsent.length < things.length && !busy ? `${countLabels(unsent.length)} left, about` : 'About'}{' '}
+                      {describeTape((busy ? things : unsent).length * length)}
+                    </>
+                  )}
                 </small>
               </p>
               {busy && (
@@ -191,7 +205,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
                 </button>
               )}
               <button type="button" class="primary" disabled={busy || !isCurrent || sender.invalid} onClick={send}>
-                {busy ? `Sending ${sent} of ${things.length}` : canPrintNow(overview) ? `Send ${count} to the printer` : `Send ${count}, to print later`}
+                {busy ? `Sending ${sent} of ${things.length}` : canPrintNow(printer) ? `Send ${count} to the printer` : `Send ${count}, to print later`}
               </button>
             </div>
           )}

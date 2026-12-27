@@ -19,6 +19,7 @@ interface Target {
   into: Reference;
   version: string;
   print: LabelLength | null;
+  printerId?: number;
 }
 
 export interface Draft extends Target {
@@ -42,12 +43,13 @@ type Job = { key: string } & (
   | { kind: 'save'; draft: Draft; input: FlowInput }
   | { kind: 'undo'; receipt: string }
   | { kind: 'bin'; name: string; parent: string | null; binColor: BinColor | null }
-  | { kind: 'print'; thing: Reference; length: LabelLength }
+  | { kind: 'print'; thing: Reference; length: LabelLength; printerId?: number }
 );
 
 export interface Flow {
   bin: Reference | null;
   print: LabelLength | null;
+  printerId?: number;
   next: number | null;
   jobs: Job[];
   checks: Draft[];
@@ -67,7 +69,9 @@ export function chooseBin(flow: Flow, bin: Thing) {
   flow.note = '';
 }
 
-export const target = (flow: Flow, order: Order): Target => ({ into: flow.bin!, version: order.version!, print: flow.print });
+export const target = (flow: Flow, order: Order): Target => ({
+  into: flow.bin!, version: order.version!, print: flow.print, printerId: flow.printerId,
+});
 
 function matching(lines: OrderLine[], parts: string[]) {
   const numbers = parts.map(plainNumber).filter(Boolean);
@@ -192,7 +196,7 @@ async function perform(job: Job, order: Order): Promise<Edit> {
         }
         const later = flow.jobs;
         flow.jobs = [];
-        found(flow, order, units, { into: job.into, version: job.version, print: job.print });
+        found(flow, order, units, { into: job.into, version: job.version, print: job.print, printerId: job.printerId });
         flow.jobs.push(...later);
       };
     }
@@ -209,9 +213,11 @@ async function perform(job: Job, order: Order): Promise<Edit> {
         flow.note = 'Receipt undone.';
       };
     case 'print': {
-      const [{ thing }, { publicUrl }] = await Promise.all([api.detail(job.thing.id), api.session()]);
-      await sendLabel(thing, { publicUrl, length: job.length, request: job.key });
-      return (flow) => { flow.note = `Label sent for ${tagged(job.thing)}.`; };
+      const [{ thing }, { publicUrl }, { printers }] = await Promise.all([api.detail(job.thing.id), api.session(), api.printing()]);
+      const printer = printers.find(({ id }) => id === job.printerId);
+      if (!printer) throw new Error('Printer not found. Choose another under Labels, then try again.');
+      await sendLabel(thing, { printer, publicUrl, length: job.length, request: job.key });
+      return (flow) => { flow.note = `Label sent for ${tagged(job.thing)} to ${printer.name}.`; };
     }
     case 'save': {
       const result = await api.receiveInFlow(order.id, job.input, job.key);
@@ -223,7 +229,9 @@ async function perform(job: Job, order: Order): Promise<Edit> {
         } else {
           flow.done.unshift({ ...result, key: job.key, line: job.input.line });
           flow.note = '';
-          if (job.draft.print) flow.jobs.push({ kind: 'print', thing: result.thing, length: job.draft.print, key: key() });
+          if (job.draft.print) {
+            flow.jobs.push({ kind: 'print', thing: result.thing, length: job.draft.print, printerId: job.draft.printerId, key: key() });
+          }
         }
       };
     }

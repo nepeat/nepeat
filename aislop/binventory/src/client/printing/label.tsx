@@ -1,12 +1,14 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { printerCode, type PrinterTarget } from '../../shared/printers.js';
 import { DOTS_PER_MM, LABEL_LENGTHS, PICTURE_WIDTH, type LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
+import { zebraWidth } from '../../shared/zpl.js';
 import { api } from '../api.js';
 import { forAccount } from '../account-storage.js';
 import { useSaved } from '../hooks.js';
 import { Choice, Problem } from '../ui.js';
-import { drawLabel, labelOf, loadFonts, readPicture, type LabelContent, type LabelDesign as Design } from './picture.js';
+import { drawLabel, drawZebra, labelOf, loadFonts, readPicture, readZebra, type LabelContent, type LabelDesign as Design } from './picture.js';
 
 const LENGTH_HINTS = { 100: '', 75: ', for small bins', 42: ', code only' } as const;
 const SENT = forAccount('sent-labels');
@@ -39,6 +41,7 @@ export function useLabelLength() {
 }
 
 interface DesignProps {
+  printer: PrinterTarget;
   /** Undefined until it is known what the label says. */
   label: LabelContent | undefined;
   publicUrl: string | undefined;
@@ -64,15 +67,16 @@ export const LengthChoice = ({ length, onLength }: Pick<DesignProps, 'length' | 
 );
 
 /** The length of the label, and how it will look. */
-export const LabelDesign = ({ label, publicUrl, length, onLength, children, pole }: DesignProps) => (
+export const LabelDesign = ({ printer, label, publicUrl, length, onLength, children, pole }: DesignProps) => (
   <>
-    <LengthChoice length={length} onLength={onLength} />
+    {printer.media === 'tape' && <LengthChoice length={length} onLength={onLength} />}
     {children}
-    {label && publicUrl && <LabelPicture label={label} publicUrl={publicUrl} length={length} pole={pole} />}
+    {label && publicUrl && <LabelPicture printer={printer} label={label} publicUrl={publicUrl} length={length} pole={pole} />}
   </>
 );
 
 interface PictureProps {
+  printer: PrinterTarget;
   label: LabelContent;
   publicUrl: string;
   length: LabelLength;
@@ -81,26 +85,32 @@ interface PictureProps {
   pole?: boolean;
 }
 
-async function prepareLabel(length: number, poleCode?: string) {
+async function prepareLabel({ printer, label, length, publicUrl, pole }: PictureProps) {
+  if (printer.kind === 'zebra') {
+    if (pole || label.consumable) throw new Error('This label needs a tape printer.');
+    await loadFonts(25);
+    return (canvas: HTMLCanvasElement) => drawZebra(canvas, label, publicUrl, printer.dpi);
+  }
   await loadFonts(length);
-  if (poleCode) return (await import('./bars.js')).barsOf(poleCode);
-  return undefined;
+  const bars = pole ? await (await import('./bars.js')).barsOf(label.code) : undefined;
+  return (canvas: HTMLCanvasElement) => drawLabel(canvas, label, publicUrl, length, bars);
 }
 
 /** The label as the printer gets it. */
-export function LabelPicture({ label, publicUrl, length, scale = 1, pole = false }: PictureProps) {
+export function LabelPicture({ printer, label, publicUrl, length, scale = 1, pole = false }: PictureProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string>();
-  const { code, name, assetTag, consumable, slotMap } = label;
+  const { code, name, assetTag, consumable, slotMap, printerCode } = label;
+  const zebra = printer.kind === 'zebra';
   useEffect(() => {
     let isCurrent = true;
     setError(undefined);
-    void prepareLabel(length, pole ? code : undefined).then((bars) => {
+    void prepareLabel({ printer, label, publicUrl, length, pole }).then((draw) => {
       if (!isCurrent) return;
       const shown = canvas.current!;
-      if (scale === 1) return drawLabel(shown, label, publicUrl, length, bars);
+      if (scale === 1) return draw(shown);
       const whole = document.createElement('canvas');
-      drawLabel(whole, label, publicUrl, length, bars);
+      draw(whole);
       shown.getContext('2d')!.drawImage(whole, 0, 0, shown.width, shown.height);
     }).catch(() => {
       if (isCurrent) setError('Could not draw the label. Reload and try again.');
@@ -108,15 +118,15 @@ export function LabelPicture({ label, publicUrl, length, scale = 1, pole = false
     return () => {
       isCurrent = false;
     };
-  }, [code, name, assetTag, consumable?.code, consumable?.name, slotMap?.position, slotMap?.split, publicUrl, length, pole]);
+  }, [code, name, assetTag, consumable?.code, consumable?.name, slotMap?.position, slotMap?.split, printerCode, publicUrl, length, pole, zebra, printer.dpi, scale]);
   return (
     <>
       <canvas
         key={pole ? 'pole' : 'qr'}
         ref={canvas}
         class="label-preview"
-        width={length * DOTS_PER_MM * scale}
-        height={PICTURE_WIDTH * scale}
+        width={(zebra ? zebraWidth(printer.dpi) : length * DOTS_PER_MM) * scale}
+        height={Math.round((zebra ? printer.dpi : PICTURE_WIDTH) * scale)}
         role="img"
         aria-label={`${pole ? 'Pole label' : 'Label'} for ${code}${consumable ? ` and ${consumable.code}` : ''}`}
       />
@@ -126,6 +136,7 @@ export function LabelPicture({ label, publicUrl, length, scale = 1, pole = false
 }
 
 interface SendOptions {
+  printer: PrinterTarget;
   publicUrl: string;
   length: LabelLength;
   /** Sending the same request again after a lost answer does not make a second job. */
@@ -133,16 +144,30 @@ interface SendOptions {
   design?: Design;
 }
 
-/** Draws the label and hands it to the computer with the printer. Returns the number of the job. */
-export async function sendLabel(thing: Thing, { publicUrl, length, request, design }: SendOptions): Promise<number> {
+export async function pictureFor(options: PictureProps) {
   const canvas = document.createElement('canvas');
+  const draw = await prepareLabel(options);
+  draw(canvas);
+  if (options.printer.kind === 'zebra') return { length: 25 as const, picture: readZebra(canvas) };
+  return { length: options.length, picture: readPicture(canvas) };
+}
+
+async function send(thing: string, label: LabelContent, { printer, publicUrl, length, request, design }: SendOptions) {
   const pole = design === 'pole';
   const pair = pole ? undefined : design;
-  const bars = await prepareLabel(length, pole ? thing.code : undefined);
-  drawLabel(canvas, labelOf(thing, design), publicUrl, length, bars);
   const { id } = await api.sendLabel({
-    request, thing: pair?.bin.id ?? thing.id, consumable: pair?.consumable.id, pole, length, picture: readPicture(canvas),
+    request, thing: pair?.bin.id ?? thing, consumable: pair?.consumable.id, pole, printerId: printer.id,
+    ...await pictureFor({ printer, label, publicUrl, length, pole }),
   });
   saveSent([...readSent(), id]);
   return id;
 }
+
+export const sendLabel = (thing: Thing, options: SendOptions) => send(thing.id, labelOf(thing, options.design), options);
+
+export const stickerOf = (source: PrinterTarget): LabelContent => ({
+  code: printerCode(source), name: source.name, assetTag: '', printerCode: printerCode(source),
+});
+
+export const sendSticker = (source: PrinterTarget, printer: PrinterTarget, publicUrl: string, request: string) =>
+  send(`prn-${source.id}`, stickerOf(source), { printer, publicUrl, request, length: 75 });

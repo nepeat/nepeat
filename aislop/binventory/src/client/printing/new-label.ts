@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import type { PrinterTarget } from '../../shared/printers.js';
 import type { LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { api, NoConnection } from '../api.js';
@@ -10,6 +11,7 @@ export interface NewLabel {
   /** What one save added: a thing, or shelves with their levels. */
   things: readonly Thing[];
   length: LabelLength;
+  printer: PrinterTarget;
   /** One for each thing. */
   requests: readonly string[];
   /** How many of them are sent. */
@@ -32,14 +34,14 @@ function replace(label: NewLabel, next: readonly NewLabel[]) {
 }
 
 export async function sendNewLabel(label: NewLabel): Promise<void> {
-  const { things, requests, length } = label;
+  const { things, requests, length, printer } = label;
   let { sent } = label;
   replace(label, [{ ...label, isSending: true }]);
   try {
     const { publicUrl } = await api.session();
     let job = 0;
     for (; sent < things.length; sent++) {
-      job = await sendLabel(things[sent]!, { length, request: requests[sent]!, publicUrl });
+      job = await sendLabel(things[sent]!, { printer, length, request: requests[sent]!, publicUrl });
     }
     replace(label, [{ ...label, sent, isSending: false, problem: undefined, job }]);
   } catch (failure) {
@@ -48,8 +50,8 @@ export async function sendNewLabel(label: NewLabel): Promise<void> {
   }
 }
 
-export const printNewLabels = (things: readonly Thing[], length: LabelLength) =>
-  sendNewLabel({ things, length, requests: things.map(() => crypto.randomUUID()), sent: 0, isSending: true });
+export const printNewLabels = (things: readonly Thing[], length: LabelLength, printer: PrinterTarget) =>
+  sendNewLabel({ things, length, printer, requests: things.map(() => crypto.randomUUID()), sent: 0, isSending: true });
 
 export const forgetNewLabel = (label: NewLabel) => replace(label, []);
 

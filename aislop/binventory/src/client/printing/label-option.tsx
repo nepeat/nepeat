@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import type { PrinterTarget } from '../../shared/printers.js';
 import type { LabelLength } from '../../shared/printing.js';
 import { codeOf } from '../../shared/codes.js';
 import { defaultName } from '../../shared/names.js';
@@ -12,6 +13,7 @@ import { useKeptDraft } from '../unfinished.js';
 import { isTicked, LabelChoice, type Ticks } from './choice.js';
 import { LabelDesign, useLabelLength } from './label.js';
 import { printNewLabels } from './new-label.js';
+import { PrinterPicker, usePrinter } from './picker.js';
 import type { LabelContent } from './picture.js';
 
 const NEVER: Record<ThingType, boolean> = { location: false, bin: false, asset: false, consumable: false };
@@ -46,18 +48,21 @@ const nestsOf = ({ names, tiers, portable }: NewShelves): Nest[] =>
  * The checkbox for printing the label of something that is being added. This device remembers it for each kind of thing.
  * For shelves it is about the labels of their levels, and any of them can be left out.
  */
-export function useLabelOption(thing: Unsaved, shelves?: NewShelves, split = false) {
+export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, split: boolean, offered: boolean) {
   const [wanted, save] = useSaved('print-added', NEVER);
   const [length, setLength] = useLabelLength();
   const [ticks, setTicks] = useKeptDraft<Ticks>('labels', {});
   const [isChoosing, setChoosing] = useState(false);
   const [printBin, setPrintBin] = useState(false);
-  const isWanted = split ? printBin : wanted[thing.type];
+  const isWanted = offered && (split ? printBin : wanted[thing.type]);
   const nests = shelves ? nestsOf(shelves) : [];
   const parts = nests.flatMap(placesOf);
   const chosen = parts.filter((part) => isTicked(ticks, part));
   const isEachLevel = parts.every((part) => isTicked(ticks, part) === isTier(part));
   const [first] = chosen;
+  const printing = isWanted && (!shelves || !!first);
+  const { data, error, reload } = useLoad(() => printing ? api.printing() : Promise.resolve(undefined), [printing]);
+  const picker = usePrinter(data, { reload });
   const shelf = nests.find((nest) => placesOf(nest).some((part) => part === first))?.place;
   const shown = first && shelf ? { ...thing, tier: first.tier, name: first === shelf ? first.name : `${shelf.name}\n${first.name}` } : thing;
   const panel = (
@@ -74,7 +79,13 @@ export function useLabelOption(thing: Unsaved, shelves?: NewShelves, split = fal
         </button>
       )}
       {isWanted && isChoosing && <LabelChoice nests={nests} ticks={ticks} onChange={setTicks} />}
-      {isWanted && (!shelves || first) && <Design thing={shown} length={length} onLength={setLength} />}
+      {printing && (
+        <>
+          {(!error || data) && <PrinterPicker {...picker} />}
+          {error && <><Problem text={error} /><button type="button" onClick={reload}>Try again</button></>}
+          {picker.printer && <Design printer={picker.printer} thing={shown} length={length} onLength={setLength} />}
+        </>
+      )}
     </>
   );
   /** Of the shelves that were saved, each followed by its levels, those whose label is wanted. */
@@ -87,24 +98,25 @@ export function useLabelOption(thing: Unsaved, shelves?: NewShelves, split = fal
   };
   const print = (added: readonly Thing[]) => {
     const things = shelves ? choose(added) : added;
-    if (things.length > 0) void printNewLabels(things, length);
+    if (things.length > 0 && picker.printer) void printNewLabels(things, length, picker.printer);
   };
-  return { panel, print: isWanted ? print : undefined };
+  return { panel, print: printing ? print : undefined, unavailable: printing && !picker.printer };
 }
 
 interface DesignProps {
+  printer: PrinterTarget;
   thing: Unsaved;
   length: LabelLength;
   onLength: (length: LabelLength) => void;
 }
 
-function Design({ thing, length, onLength }: DesignProps) {
+function Design({ printer, thing, length, onLength }: DesignProps) {
   const { data, error } = useLoad(api.session, []);
   const text = useSettled(thing.name, thing.assetTag);
   const label = { ...text, code: codeOf({ ...thing, id: EXAMPLE }) };
   return (
     <>
-      <LabelDesign label={label} publicUrl={data?.publicUrl} length={length} onLength={onLength} />
+      <LabelDesign printer={printer} label={label} publicUrl={data?.publicUrl} length={length} onLength={onLength} />
       <p>
         <small>{label.code} is an example. The real code is made on saving.</small>
       </p>
