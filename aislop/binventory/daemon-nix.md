@@ -1,0 +1,118 @@
+# A binventory print station
+
+The station makes outbound connections to binventory. It has no print server
+to expose and no local job queue. The server keeps the jobs. A label in doubt
+after a power cut needs a person to check it, not an automatic reprint.
+
+## Existing NixOS host
+
+Import `nix/module.nix` directly. These USB IDs and addresses are examples.
+
+```nix
+{
+  imports = [ ./nix/module.nix ];
+  services.binventory-printer = {
+    enable = true;
+    appUrl = "https://inventory.example.org";
+    printerNetworks = [ "192.168.50.12/32" ];
+    usbBindings = {
+      tape = { kind = "signmaker"; vid = "face"; pid = "0101"; };
+      labels = { kind = "zebra"; vid = "face"; pid = "0102"; dpi = 203; };
+    };
+  };
+}
+```
+
+- Use `lsusb` on the station to find each printer's four-digit lower-case
+  vendor and product IDs. Use `udevadm info -a /dev/usb/lp0` to check the
+  USB serial and IDs together. Linux `usblp` must own a bidirectional
+  printer-class interface. Do not also give it to CUPS or a browser. The
+  service has its own unprivileged account and udev grants group access
+  only to matching printer nodes. Replug after changing rules.
+- An alias such as `labels` can serve the only configured printer of that
+  kind. For more than one of a kind, use numeric binventory printer IDs as
+  the attribute names. For identical hardware, also set `serial`, for example
+  `"7" = { kind = "zebra"; vid = "face"; pid = "0102"; serial = "TEST-7"; dpi = 300; };`.
+  `dpi` defaults to 203. An ambiguous match, wrong kind, wrong resolution
+  or wrong USB serial is refused. The app cannot select a USB path. Its Zebra
+  serial is checked separately against the printer's `device.unique_id`.
+- Network printers must have a literal IPv4 address and use TCP port 9100.
+  No DNS, IPv6 or alternate ports. `printerNetworks` replaces the three
+  default RFC 1918 networks. Prefer individual `/32` hosts. `[]` disables
+  network printing. Only canonical private or loopback subnets are accepted;
+  loopback requires explicit opt-in, e.g. `[ "127.0.0.1/32" ]` for a simulator.
+  Invalid lists fail closed. This policy is local, independent of the app.
+- Pairing is the default. `StateDirectory` holds the station's private identity
+  and Zebra state in `/var/lib/binventory-printer`, mode 0700. Keep it across
+  reboots; never clone a paired disk. For explicit API-key mode set `keyFile`
+  to an absolute path **string** outside the Nix store. `zebraProfilesFile`
+  can likewise name a local profiles file. Both use `LoadCredential`; restart
+  after replacement. Neither file belongs in the repository.
+
+## Blank x86-64 thin client
+
+`nix/thin-client.nix` is a complete, unregistered example for a wired,
+UEFI-booting machine with 2–4 GB RAM and 8–32 GB flash. It enables only USB
+printing, DHCP, time sync and key-only SSH. The ext4 journal protects the
+root filesystem, `/tmp` and the 16 MiB system journal are volatile, and
+local Nix builds are disabled. Configure the firmware to power on after AC
+loss, boot the internal disk after installation and allow unsigned UEFI boot.
+
+1. Boot a current minimal NixOS x86-64 installer from USB. Plug in Ethernet
+   and the printers. Check `ip -br addr`, `lsusb` and `lsblk -o NAME,MODEL,SIZE,TRAN`.
+   Add your **public** SSH key to the installer's `nixos` account, start
+   `sshd` and verify its host key at the console. Replace the two invented
+   USB IDs in a local copy of `nix/thin-client.nix`.
+2. **Only on a confirmed blank internal disk**, create a GPT with a 512 MiB
+   EFI system partition (FAT32, label `BINV-BOOT`) and the rest ext4
+   (`BINV-ROOT`). Formatting erases data. Mount `BINV-ROOT` at `/mnt` and
+   `BINV-BOOT` at `/mnt/boot`. Check `findmnt -R /mnt`.
+3. From `aislop/binventory` on a separate x86-64 Linux Nix builder, set
+   `INSTALLER` to the installer's IP address and use your actual site and
+   public key. Stream the closure straight to the mounted flash, not the
+   installer's RAM disk:
+
+   ```sh
+   system=$(nix-build ./nix/thin-client.nix \
+     --argstr appUrl https://inventory.example.org \
+     --argstr sshKey "$(cat ~/.ssh/id_ed25519.pub)")
+   nix path-info -Sh "$system"
+   nix-store --export $(nix-store -qR "$system") |
+     ssh "nixos@$INSTALLER" 'sudo nix-store --store /mnt --import'
+   ssh "nixos@$INSTALLER" \
+     "sudo nixos-install --system '$system' --no-channel-copy --no-root-passwd"
+   ```
+
+4. Reboot without the USB stick. Verify the new host key, then SSH as root
+   and run `journalctl -fu binventory-printer`. The daemon waits for the
+   clock to sync. Approve the pairing code from the first ready printer or
+   the journal in binventory. Add the printers to this daemon, matching each
+   kind, resolution and media. Send one test label and check its print status.
+   For an offline station check `timedatectl`, DNS for the app and outbound
+   HTTPS before pairing again.
+5. Build updates on the same builder. Copy the new system with
+   `nix-copy-closure --to root@STATION "$system"`, set the system profile to
+   that path on the station with `nix-env -p /nix/var/nix/profiles/system --set
+   "$system"` and run `"$system/bin/switch-to-configuration" boot` there before
+   rebooting. Keep the previous working generation and collect old generations
+   before flash fills up.
+
+## Build and test without a printer
+
+```sh
+nix-build -E 'with import <nixpkgs> {}; callPackage ./nix/package.nix {}'
+nix-build --no-out-link -E 'import ./nix/test.nix { pkgs = import <nixpkgs> {}; }'
+```
+
+The package bundles the daemon and pinned `jose` and `uqr` with esbuild for
+Node 24 slim. It needs no runtime TypeScript loader or npm installation.
+The VM substitutes a probe for the app loop, with a kernel USB printer
+gadget and loopback TCP simulator. No physical device is passed through.
+
+When running `result/bin/binventory-printer` without the module, provide
+`BINV_APP_URL`, a private persistent `BINV_STATE_DIR` and, optionally,
+`BINV_KEY_FILE`, `BINV_ZEBRA_PROFILES_FILE` and `BINV_ZEBRA_STATE_DIR`.
+`BINV_PRINTER_NETWORKS` takes comma-separated CIDRs (empty disables TCP).
+`BINV_USB_BINDINGS` takes the `usbBindings` object as JSON, for example
+`{"tape":{"kind":"signmaker","vid":"face","pid":"0101"}}`. Without bindings
+USB stays off. The account must already have access to its printer nodes.
