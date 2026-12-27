@@ -175,7 +175,7 @@ the bins, not every slot and item inside them. Changing the color appears in His
 does not count as seeing the bin.
 
 `POST /api/things` and `PATCH /api/things/:thing` accept `binColor` on a bin: `yellow`, `blue`,
-`red`, `green`, `black`, `stone`, `clear`, `orange`, `white`, `gray` or `purple`. On edit, omit
+`red`, `green`, `black`, `stone`, `clear`, `brown`, `white`, `gray` or `orange`. On edit, omit
 the field to leave it alone, or send `null` to take the color off. `clear` is transparent
 plastic. Use `version` from the detail response to check for simultaneous edits. The field is
 absent on an uncolored bin. On a slot it is read-only.
