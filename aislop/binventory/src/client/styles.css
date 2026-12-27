@@ -556,7 +556,7 @@ ol.path {
   text-overflow: ellipsis;
 }
 
-.rows-search :is(.row-title, .path li):has(> .named-last) {
+.rows-search .path li:has(> .named-last) {
   display: flex;
   align-items: center;
 }
@@ -583,8 +583,14 @@ ol.path {
 }
 
 @container search (width < 36rem) {
-  .rows-search .row-title .words {
-    display: -webkit-box;
+  .rows-search .row-title .named-last {
+    display: inline;
+  }
+
+  .rows-search .row-title .named-last > .words {
+    display: -webkit-inline-box;
+    max-width: calc(100% - 4.75em);
+    vertical-align: top;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     white-space: normal;
@@ -627,6 +633,11 @@ ol.path {
 
   .rows-search .row .row-title {
     font-family: var(--condensed);
+  }
+
+  .rows-search .row-title:has(> .named-last) {
+    display: flex;
+    align-items: center;
   }
 
   .rows-search .row .path {
