@@ -459,7 +459,7 @@ describe.concurrent('adding something', () => {
     await page.goto('/new?as=asset');
     await page.getByRole('img', { name: 'Label for itm-k7f3qx' }).waitFor();
     expect(await page.getByRole('radio', { name: '75 mm, for small bins' }).isChecked()).toBe(true);
-    await kind(page, 'Portable bin').click();
+    await kind(page, 'Bin').click();
     expect(await printIt(page).isChecked()).toBe(false);
   });
 });

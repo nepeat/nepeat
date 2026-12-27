@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, moveQuestion } from '../../shared/move.js';
-import { offeredTypes, OFFERS, type Offer } from '../../shared/tree.js';
+import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../../shared/names.js';
 import type { Level, Look, Product, Thing } from '../../shared/types.js';
@@ -12,7 +12,7 @@ import { CurrencySelect } from '../currency.js';
 import { ask, Dialog, useContent } from '../dialog.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
-import { useAction, useLoad } from '../hooks.js';
+import { fillIn, useAction, useLoad } from '../hooks.js';
 import { rememberLabel } from '../label-follow-up.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
 import type { ConfirmedLabel } from '../../shared/label-values.js';
@@ -88,13 +88,17 @@ const EMPTY: Omit<Draft, 'offer'> = {
   shelves: 1,
 };
 
+const readDraft = (initial: Draft, kept: Draft): Draft => ({
+  ...fillIn(initial, kept),
+  offer: readOpening(kept.offer)?.offer ?? initial.offer,
+});
+
 const isFilledIn = (draft: Draft) => Object.entries(EMPTY).some(([key, empty]) => draft[key as keyof Draft] !== empty);
 
 const OFFER_NAMES: Record<Offer, string> = {
   location: 'Location',
   shelf: 'Shelf',
-  'stationary bin': 'Stationary bin',
-  'portable bin': 'Portable bin',
+  bin: 'Bin',
   asset: 'Asset',
   consumable: 'Consumable',
 };
@@ -176,7 +180,8 @@ interface FormProps {
   saved?: Thing;
   initial: Draft;
   offers: readonly Offer[];
-  portable?: boolean;
+  /** Null leaves it to what kind of thing it is, until someone answers. */
+  portable?: boolean | null;
   /** Something is inside, so it cannot stop holding things. */
   isHolding?: boolean;
   submit: string;
@@ -239,9 +244,10 @@ interface ShelfFieldsProps {
   onChange: (change: Partial<Draft>) => void;
 }
 
-function ThingForm({ saved, initial, offers, portable: initiallyPortable, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
-  const [draft, setDraft] = useKeptDraft('thing', initial);
-  const [portable, setPortable] = useKeptDraft('portable', initiallyPortable ?? OFFERS[initial.offer].portable);
+function ThingForm({ saved, initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
+  const [draft, setDraft] = useKeptDraft('thing', initial, (kept) => readDraft(initial, kept));
+  const [isPortable, setPortable] = useKeptDraft('portable', initiallyPortable);
+  const portable = isPortable ?? OFFERS[draft.offer].portable;
   const { busy, error, run } = useAction();
   const { type } = OFFERS[draft.offer];
   const label = useLabelPhotos({
@@ -276,10 +282,17 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable, isHold
       onInput={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })}
     />
   );
-  const chooseOffer = (offer: Offer) => {
-    setDraft({ ...draft, offer });
-    setPortable(OFFERS[offer].portable);
-  };
+  const mobility = isPlaceOffer(draft.offer) && !isLevel && (
+    <Choice
+      label={isRack ? 'Is it on wheels?' : 'Does it move?'}
+      value={portable ? 'portable' : 'stationary'}
+      options={[
+        ['stationary', isRack ? 'No' : 'Stationary'],
+        ['portable', isRack ? 'Yes' : 'Portable'],
+      ]}
+      onChange={(value) => setPortable(value === 'portable')}
+    />
+  );
 
   return (
     <form
@@ -299,9 +312,10 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable, isHold
           label="What is it?"
           value={draft.offer}
           options={offers.map((offer) => [offer, OFFER_NAMES[offer]] as const)}
-          onChange={chooseOffer}
+          onChange={(offer) => setDraft({ ...draft, offer })}
         />
       )}
+      {isNew && mobility}
       {!isPlaceOffer(draft.offer) && label.panel}
       <NameField
         value={shownName}
@@ -317,17 +331,7 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable, isHold
       />
 
       {isRack && <ShelfFields draft={draft} names={names} isNew={isNew} portable={portable} onChange={(change) => setDraft({ ...draft, ...change })} />}
-      {isPlaceOffer(draft.offer) && !isLevel && (
-        <Choice
-          label={isRack ? 'Is it on wheels?' : 'Does it move?'}
-          value={portable ? 'portable' : 'stationary'}
-          options={[
-            ['stationary', isRack ? 'No' : 'Stationary'],
-            ['portable', isRack ? 'Yes' : 'Portable'],
-          ]}
-          onChange={(value) => setPortable(value === 'portable')}
-        />
-      )}
+      {!isNew && mobility}
       {type === 'consumable' && (
         <>
           <Field label="Quantity" hint="Leave empty to track plenty, low or out instead.">
@@ -445,13 +449,12 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
   const isSettled = isPlaceSettled && !(parent && isShelf(parent));
   const target = isSettled ? parent : (place ?? parent);
   const offers = offeredTypes(target);
-  const wanted = offers.find((name) => name === offer) ?? 'asset';
+  const opening = readOpening(offer);
+  const wanted = opening && offers.includes(opening.offer) ? opening.offer : 'asset';
+  const portable = opening?.offer === wanted && opening.portable !== OFFERS[wanted].portable ? opening.portable : null;
   const values = useContext(Kept);
   const draft = values?.get('thing') as Draft | undefined;
-  if (draft && !offers.includes(draft.offer)) {
-    values!.set('thing', { ...draft, offer: wanted });
-    values!.set('portable', OFFERS[wanted].portable);
-  }
+  if (draft && !offers.some((name) => name === readOpening(draft.offer)?.offer)) values!.set('thing', { ...draft, offer: wanted });
 
   return (
     <>
@@ -489,6 +492,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
         key={offers.join()}
         initial={{ ...EMPTY, serialNumber, offer: wanted }}
         offers={offers}
+        portable={portable}
         submit="Add"
         isNew
         onSave={async ({ shelves, ...patch }, photos, label, print) => {
@@ -599,9 +603,9 @@ export function AddDialog({ into, offer, onAdded, onClose }: AddDialogProps) {
 }
 
 function toDraft(thing: Thing, contents: Thing[]): Draft {
-  const offer = isShelf(thing) ? 'shelf' : isPlace(thing) ? (thing.type === 'location' ? 'location' : 'portable bin') : thing.type;
+  const offer: Offer = isShelf(thing) ? 'shelf' : thing.type;
   return {
-    offer: offer as Offer,
+    offer,
     name: thing.name,
     isNameTyped: false,
     readName: '',

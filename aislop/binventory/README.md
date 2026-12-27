@@ -59,7 +59,7 @@ The rules are in `src/shared/codes.ts`, and `src/server/ids.ts` makes the IDs.
 
 ## Shelves and their levels
 
-**Add** and **New item** offer a shelf wherever a location or a stationary bin can be added. One save adds the
+**Add** and **New item** offer a shelf on its own, in every location that does not move and in a bin. One save adds the
 shelf with all of its levels, or several shelves that are the same, with a number each: `Metal rack` three times
 gives `Metal rack 1` to `Metal rack 3`. The numbers go on after the names that are taken. If anything fails,
 nothing is added.

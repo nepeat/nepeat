@@ -52,7 +52,7 @@ const types = () => app.running.get<CountedProduct[]>('/api/products');
 it.each([390, 1400])('shows what something without a name will be called, and saves that, at %i px', async (width) => {
   await open(`/new?as=asset&in=${shelf.code}`, width);
   await placeholder('Asset');
-  await page.getByText('Portable bin', { exact: true }).click();
+  await page.getByText('Bin', { exact: true }).click();
   await placeholder('Bin');
   await page.getByText('Asset', { exact: true }).click();
   await field('Vendor').fill('Example');
@@ -200,7 +200,7 @@ async function roll([, , isTouch]: Size): Promise<string> {
 
 it.each(SIZES)('rolls a name for everything that can be added, on %s', async (...size) => {
   await openAt('/', size);
-  const offers = { Location: 'location', Shelf: 'bin', 'Stationary bin': 'bin', 'Portable bin': 'bin', Asset: 'asset', Consumable: 'consumable' };
+  const offers = { Location: 'location', Shelf: 'bin', Bin: 'bin', Asset: 'asset', Consumable: 'consumable' };
   for (const [offer, type] of Object.entries(offers)) {
     await page.goto('/new');
     await page.locator('.form').getByText(offer, { exact: true }).click();
