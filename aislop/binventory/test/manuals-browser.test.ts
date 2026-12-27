@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
 import { openChromium, serveBrowserApp } from './browser-app.js';
+import { typeLikeScanner } from './scanner.js';
 
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let context: BrowserContext;
@@ -51,9 +52,8 @@ it('scans a machine from a booklet, offers the type separately and unlinks the t
   const guide = await app.running.add({ name: 'Oil guide', oneOffKind: 'Manual' });
   await page.goto(`/${guide.code}/edit`);
   await button('Link to a thing or type').click();
-  await dialog().getByRole('textbox').focus();
-  await page.keyboard.type(machine.code, { delay: 2 });
-  await page.keyboard.press('Enter');
+  await dialog().getByRole('button', { name: 'Open camera' }).focus();
+  await typeLikeScanner(page, `]Q3https://bins.example.com/${machine.code}\n`);
   await dialog().getByRole('button', { name: /Office press/ }).waitFor();
   expect((await app.running.detail(machine.code)).manuals).toBeUndefined();
   await button(/Every Orbit/).click();

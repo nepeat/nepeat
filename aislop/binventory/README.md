@@ -55,6 +55,21 @@ send `null` to switch back). `GET /api/kinds` suggests Manual, Paper and the
 kinds in use. Capitalization, extra spaces and simple plurals reuse the same
 spelling. A kind is not a separate record.
 
+### Manuals
+
+On a thing, choose **Edit → Link a manual**. Search for a one-off by name or scan
+its label, then tap it. Choose **Just this one** or **Every …** for a thing with
+a type. On the type itself, **Link a manual** applies to every copy, including
+ones added later. Links are saved immediately, separately from the edit form.
+
+From the paper, choose **Edit → Link to a thing or type** instead. Scanning a
+machine offers both the machine and its type. **Belongs to** shows the links
+back. Tap **Unlink** on either end to remove just that link. A manual shared
+through a type has a link to the type, where it can be unlinked for every copy.
+
+**Manuals** shows the paper's current recorded place. **Sell or get rid of it**
+points out the papers still in the inventory. It never moves or sells them.
+
 ## Food and lot dates
 
 Choose **Food** on Add, New item or Edit. For other supplies, such as hand gel, choose
