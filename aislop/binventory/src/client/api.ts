@@ -17,6 +17,7 @@ import type {
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { today, type LotChange } from '../shared/lots.js';
 import { accountId } from './account-storage.js';
+import type { ZebraFleet, ZebraRequest, ZebraStatus } from '../shared/zebra.js';
 import type { Attribute, AttributeType } from '../shared/attributes.js';
 import type { FlowInput, FlowResult } from '../shared/flow.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
@@ -119,6 +120,9 @@ const upload = (path: string, file: Blob) =>
   call<{ id: string }>('POST', path, file, file.type || 'application/octet-stream');
 
 export const api = {
+  zebras: () => get<ZebraFleet>('/api/print/zebra'),
+  setupZebra: (daemonId: number, request: ZebraRequest, sealed: string | null = null) =>
+    send<ZebraStatus>('POST', '/api/print/zebra', { daemonId, request, sealed }),
   session: () => get<Session>('/api/session'),
   signOut: () => call<void>('POST', '/auth/sign-out'),
   account: () => get<OwnAccount>('/api/account'),

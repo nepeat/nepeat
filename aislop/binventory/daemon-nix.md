@@ -37,7 +37,7 @@ Import `nix/module.nix` directly. These USB IDs and addresses are examples.
   or wrong USB serial is refused. The app cannot select a USB path. Its Zebra
   serial is checked separately against the printer's `device.unique_id`.
 - Network printers must have a literal IPv4 address and use TCP port 9100.
-  No DNS, IPv6 or alternate ports. `printerNetworks` replaces the three
+  No app-supplied hostnames, IPv6 or alternate ports. `printerNetworks` replaces the three
   default RFC 1918 networks. Prefer individual `/32` hosts. `[]` disables
   network printing. Only canonical private or loopback subnets are accepted;
   loopback requires explicit opt-in, e.g. `[ "127.0.0.1/32" ]` for a simulator.
@@ -47,7 +47,8 @@ Import `nix/module.nix` directly. These USB IDs and addresses are examples.
   reboots; never clone a paired disk. For explicit API-key mode set `keyFile`
   to an absolute path **string** outside the Nix store. `zebraProfilesFile`
   can likewise name a local profiles file. Both use `LoadCredential`; restart
-  after replacement. Neither file belongs in the repository.
+  after replacement. Neither file belongs in the repository. See [Mobile Zebra setup](zebra.md)
+  for the JSON profile format and optional, host-controlled DHCP DNS updates.
 
 ## Blank x86-64 thin client
 
