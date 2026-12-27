@@ -39,7 +39,7 @@ body {
 main {
   max-width: 40rem;
   margin: 0 auto;
-  padding: max(1rem, env(safe-area-inset-top)) 1rem calc(6.5rem + env(safe-area-inset-bottom));
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(6.5rem + env(safe-area-inset-bottom), var(--keyboard, 0px));
 }
 
 h1,
@@ -269,6 +269,7 @@ button:disabled {
 }
 
 .danger {
+  max-width: 100%;
   background: var(--bad);
   color: var(--ground);
 }
@@ -599,8 +600,14 @@ ol.path {
 
 @container search (min-width: 36rem) {
   .rows-search {
+    --result-name: minmax(0, 3fr);
     display: grid;
-    grid-template-columns: max-content minmax(0, 3fr) minmax(0, 2fr) [more] fit-content(42%) [open] max-content;
+    grid-template-columns: max-content var(--result-name) minmax(0, 2fr) [more] fit-content(42%) [open] max-content;
+  }
+
+  .rows-search:has(> .row-counted) {
+    --result-name: 32cqi;
+    column-gap: 0.45rem;
   }
 
   .rows-search > li {
@@ -624,7 +631,7 @@ ol.path {
   }
 
   .rows-search .row-counted .row {
-    grid-template-columns: max-content minmax(0, 3fr) minmax(0, 2fr) fit-content(38%);
+    grid-template-columns: max-content var(--result-name) minmax(0, 2fr) fit-content(38%);
   }
 
   .rows-search .row .row-main {
@@ -684,6 +691,17 @@ ol.path {
 }
 
 .description,
+.eyebrow,
+.notice,
+.suggestion,
+.changes,
+.order-lines,
+.files,
+.product,
+.field > small,
+.danger:not(:has(.named)),
+.danger .named,
+.buttons .named,
 .empty,
 .next-count,
 .lists a,
@@ -754,6 +772,10 @@ ol.path {
   gap: 1rem;
   padding: 0.85rem;
   text-decoration: none;
+}
+
+.lists a > b {
+  flex: none;
 }
 
 .section-head {
@@ -1180,15 +1202,19 @@ ol.path {
 }
 
 .dialog {
-  width: min(34rem, calc(100vw - 1.5rem));
-  max-height: calc(100dvh - 1.5rem);
-  padding: 1.25rem 1.25rem 0;
+  width: min(34rem, calc(100vw - 1.5rem - var(--inset-left) - var(--inset-right)));
+  max-height: calc(100dvh - 1.5rem - var(--inset-top) - var(--inset-bottom));
+  padding: 1.25rem 1.25rem var(--keyboard, 0px);
   border: 0;
   border-radius: var(--radius);
   background: var(--ground);
   color: var(--ink);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.dialog:not(.viewer) {
+  inset: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
 }
 
 .dialog:focus {
@@ -1377,6 +1403,10 @@ html:has(.dialog[open]) {
 .choice input:focus-visible + span {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
+}
+
+[inert] .choice label > span {
+  opacity: 0.55;
 }
 
 .stock {

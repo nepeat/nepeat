@@ -11,7 +11,7 @@ import { ago, describeType } from '../format.js';
 import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks.js';
 import { Icon, iconOf } from '../icons.js';
 import { navigate } from '../router.js';
-import { Badges, Name, Names, Notice, Numbers, Path, Problem, Section, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
+import { Badges, Name, Names, Notice, Numbers, Path, PendingPage, Problem, Section, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 import { scrollerOf } from '../wide/kept-place.js';
 
 const waited = (place: Thing) => (place.lastCountedAt ? `Counted ${ago(place.lastCountedAt)}` : 'Never counted');
@@ -120,7 +120,7 @@ export function CountPage({ code }: { code: string }) {
   const save = useRepeatedSave('quick add');
   const place = data?.thing;
   useTitle(place ? `Count ${fullName(place)}` : 'Count');
-  if (!data || !place) return <main>{loadError && <Problem text={loadError} />}</main>;
+  if (!data || !place) return <PendingPage error={loadError} />;
   if (result) return <Finished place={place} result={result} listed={data.contents} />;
   if (holderProblem(place)) {
     return (

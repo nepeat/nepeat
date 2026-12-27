@@ -1,16 +1,15 @@
 import type { ComponentChildren } from 'preact';
 import type { ProductInput } from '../shared/inputs.js';
-import type { CountedProduct, Product } from '../shared/types.js';
+import type { Product } from '../shared/types.js';
 import { api } from './api.js';
 import { Dialog, useContent } from './dialog.js';
-import { useAction, useDraft, useLoad } from './hooks.js';
+import { useAction, useDraft } from './hooks.js';
 import { useLabelPhotos, type ConfirmField, type Proposal } from './label-photos.js';
 import { decideLine, linesOf } from './lines.js';
-import { NewProductFields, type NewProduct } from './product-fields.js';
+import { NewProductFields, useKnownTypes, type NewProduct } from './product-fields.js';
 import { Problem } from './ui.js';
 
 const FIELDS = ['name', 'vendor', 'model', 'partNumber'] as const;
-const NONE: CountedProduct[] = [];
 
 const keyOf = (field: ConfirmField) => (field === 'name' ? 'typeName' : field === 'vendor' || field === 'model' ? field : null);
 
@@ -42,7 +41,7 @@ export function TypeForm({ initial, submit, onSave, onUse, action, note, childre
   const [draft, setDraft] = useDraft('new type', initial);
   const [requestId] = useDraft('type request', crypto.randomUUID());
   const { busy, error, run } = useAction();
-  const { data: products = NONE } = useLoad(async () => (onUse ? api.products() : NONE), []);
+  const { products, problem } = useKnownTypes(!!onUse);
   const label = useLabelPhotos({
     fields: onUse ? ['product', ...FIELDS] : FIELDS,
     contentOf: (field) => {
@@ -68,6 +67,7 @@ export function TypeForm({ initial, submit, onSave, onUse, action, note, childre
       }}
     >
       {label.panel}
+      {problem}
       <NewProductFields
         draft={draft}
         onChange={(change) => setDraft({ ...draft, ...change })}

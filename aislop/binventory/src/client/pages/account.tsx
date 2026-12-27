@@ -3,7 +3,7 @@ import { api, leaveAfter } from '../api.js';
 import { ask } from '../dialog.js';
 import { ago } from '../format.js';
 import { useAction, useLive } from '../hooks.js';
-import { Notice, Problem, Section, useTitle } from '../ui.js';
+import { Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 
 const NOTICES: Record<string, string> = {
   added: 'The login was added. You can use it from now on.',
@@ -16,7 +16,7 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
   const { data: account, error, reload } = useLive(api.account, []);
   const { busy, error: actionError, run } = useAction();
   const notice = outcome && NOTICES[outcome];
-  if (!account) return <main>{error && <Problem text={error} />}</main>;
+  if (!account) return <PendingPage error={error} />;
 
   const add = (provider: string) => run(async () => location.assign((await api.addLogin(provider)).location));
   const remove = async (login: OwnAccount['logins'][number]) => {

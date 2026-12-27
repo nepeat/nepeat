@@ -1,5 +1,5 @@
 import { createContext, type ComponentChildren, type RefObject } from 'preact';
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isPlaceCode } from '../shared/addresses.js';
 import { isSame } from '../shared/codes.js';
 import type { Problem as Refusal } from '../shared/move.js';
@@ -399,6 +399,10 @@ export function Problem({ text, reveal = false }: { text: string | undefined; re
   ) : null;
 }
 
+export const PendingPage = ({ error }: { error: string | undefined }) => (
+  <main>{error ? <Problem text={error} /> : <p role="status">Loading…</p>}</main>
+);
+
 export const Section = ({ title, action, children }: { title: string; action?: ComponentChildren; children: ComponentChildren }) => (
   <section>
     <header class="section-head">
@@ -527,19 +531,22 @@ interface ChoiceProps<T extends string> {
   onChange: (value: T) => void;
 }
 
-export const Choice = <T extends string>({ label, value, options, onChange }: ChoiceProps<T>) => (
-  <fieldset class="choice">
-    <legend>{label}</legend>
-    <div>
-      {options.map(([option, text]) => (
-        <label key={option}>
-          <input type="radio" checked={option === value} onChange={() => onChange(option)} />
-          <span>{text}</span>
-        </label>
-      ))}
-    </div>
-  </fieldset>
-);
+export function Choice<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
+  const group = useId();
+  return (
+    <fieldset class="choice">
+      <legend>{label}</legend>
+      <div>
+        {options.map(([option, text]) => (
+          <label key={option}>
+            <input type="radio" name={group} checked={option === value} onChange={() => onChange(option)} />
+            <span>{text}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 interface StepperProps {
   value: number;

@@ -7,7 +7,7 @@ import { forgetLabel, proposalFor } from '../label-follow-up.js';
 import { loadPart } from '../parts.js';
 import { navigate } from '../router.js';
 import type { Mistake } from '../script-check.js';
-import { Field, Notice, Problem, Section, useTitle } from '../ui.js';
+import { Field, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 
 const EXAMPLE = {
   name: '',
@@ -70,7 +70,7 @@ export function ScriptPage({ id, thing }: { id: number | null; thing: string | n
     return { ...script, ScriptEditor };
   }, [id]);
   useTitle(id ? `Script ${data?.name ?? ''}` : 'New script');
-  if (!data) return <main>{error && <Problem text={error} />}</main>;
+  if (!data) return <PendingPage error={error} />;
   const { ScriptEditor, ...initial } = data;
   return <Editor id={id} initial={initial} writtenFor={proposal ? thing : null} ScriptEditor={ScriptEditor} />;
 }

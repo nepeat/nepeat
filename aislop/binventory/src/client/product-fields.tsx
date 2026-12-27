@@ -7,7 +7,7 @@ import { api } from './api.js';
 import { useLoad } from './hooks.js';
 import { linesOf } from './lines.js';
 import { SimilarTypes } from './similar-types.js';
-import { Field } from './ui.js';
+import { Field, Notice } from './ui.js';
 
 const MOST_SIMILAR = 5;
 
@@ -117,15 +117,27 @@ const withoutStartsOf = ({ model, partNumbers }: Product, typed: string) =>
 
 const NONE: CountedProduct[] = [];
 
+export function useKnownTypes(enabled = true) {
+  const { data: products = NONE, error, reload } = useLoad(async () => (enabled ? api.products() : NONE), [enabled]);
+  const problem = error && (
+    <Notice tone="bad">
+      <p>Could not check existing types. {error}</p>
+      <button type="button" onClick={reload}>Try again</button>
+    </Notice>
+  );
+  return { products, problem };
+}
+
 /** Chooses the type of an asset, or describes a new one. */
 export function ProductFields({ draft, onChange }: { draft: Draft; onChange: (change: Partial<Draft>) => void }) {
-  const { data: products = NONE } = useLoad(api.products, []);
+  const { products, problem } = useKnownTypes();
   const { product, name } = draft;
   const known = product && !products.some(({ id }) => id === product.id) ? [product, ...products] : products;
   const choose = (chosen: Product) => onChange({ product: chosen, partNumbers: withoutStartsOf(chosen, draft.partNumbers) });
   return (
     <fieldset class="product">
       <legend>Type</legend>
+      {problem}
       {known.length > 0 && (
         <select
           aria-label="Type"

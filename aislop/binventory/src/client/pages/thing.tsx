@@ -21,7 +21,7 @@ import { Drawings, drawsShelvesOf, Reach } from '../rack.js';
 import { ScriptOffer } from '../script-offer.js';
 import { isUnsaved, tryAgain, useTally } from '../tally.js';
 import { AddDialog } from './edit.js';
-import { Badges, Choice, Facts, Field, History, isPlace, Name, Names, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
+import { Badges, Choice, Facts, Field, History, isPlace, Name, Names, Notice, PendingPage, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
@@ -41,7 +41,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const [added, setAdded] = useState<Thing[]>([]);
   const { thing, tally } = useTally(data?.thing);
   useTitle(thing ? fullName(thing) : code);
-  if (!data || !thing) return <main>{loadError && <Problem text={loadError} />}</main>;
+  if (!data || !thing) return <PendingPage error={loadError} />;
 
   const act: Act = (work) =>
     run(async () => {
