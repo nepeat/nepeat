@@ -384,8 +384,9 @@ visited within the app, or goes home from a link opened directly.
 
 On a new build, **Update** appears above **More**, or beside the search on a computer.
 Choose **Update binventory** and then **Reload** when ready. Finish a form or delivery
-first, then update from **Find** or **Home**. Unsent stock changes and photos left in
-**Add** also wait for you. An update never reloads a page on its own.
+first, then update from **Find** or **Home**. Unsent stock changes, photos left in
+**Add**, and photos and labels that are still being sent also wait. An update never
+reloads a page on its own.
 
 ## On a folding phone and other sizes
 

@@ -152,6 +152,44 @@ it('does not reload over unsaved stock', async () => {
   expect(await button('Reload').count()).toBe(0);
 });
 
+it('waits for a photo and a label that are still on their way from a page that was left', async () => {
+  const box = await app.running.add({ type: 'asset', name: 'Oil lamp' });
+  const photo = await photoOf({ width: 600, height: 400, seed: 4, placed: [], conditions: CLEAR });
+  const held: (() => void)[] = [];
+  await page.route(/\/files\?|\/print\/jobs$/, async (route) => {
+    await new Promise<void>((resolve) => held.push(resolve));
+    await route.continue();
+  });
+  const waitsFor = async (reason: RegExp) => {
+    await tab('Find').click();
+    await update();
+    await page.getByText(reason).waitFor();
+    expect(await button('Reload').count()).toBe(0);
+    await button('Keep working').click();
+    held.pop()!();
+    const close = page.getByRole('button', { name: /^(Later|Keep working)$/ });
+    await expect.poll(async () => {
+      await update();
+      const answer = await close.innerText();
+      await close.click();
+      return answer;
+    }).toBe('Later');
+  };
+  await page.goto(`/${box.code}`);
+  await rollOut();
+  await page.getByLabel('Add a photo').setInputFiles(photo);
+  await expect.poll(() => held.length).toBe(1);
+  await waitsFor(/still being saved/);
+  expect((await app.running.detail(box.code)).files).toHaveLength(1);
+
+  await tab('Add').click();
+  await page.getByLabel('Name', { exact: true }).fill('Oil can');
+  await page.getByLabel('Print its label').check();
+  await button('Add').click();
+  await expect.poll(() => held.length).toBe(1);
+  await waitsFor(/until the labels are sent/);
+});
+
 it('waits for photos in an unfinished Add, even after leaving the form', async () => {
   await page.goto('/new');
   const photo = await photoOf({ width: 600, height: 400, seed: 3, placed: [], conditions: CLEAR });

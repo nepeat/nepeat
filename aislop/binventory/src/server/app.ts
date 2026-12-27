@@ -35,7 +35,7 @@ import { ASSET_CACHE, readKeptAsset } from './assets.js';
 import { createAttribute, listAttributes, removeAttribute, renameAttribute, thingAttributes } from './attributes.js';
 import { announceChanges, changeRoutes } from './change-routes.js';
 import type { Claude } from './claude.js';
-import { actorFor, fail, readBody, readUpload, type AppEnv } from './context.js';
+import { actorFor, fail, readBody, readUpload, requireSameAccount, type AppEnv } from './context.js';
 import { recordCount } from './counts.js';
 import { currentAddress } from './current-address.js';
 import { factoryLogin, loginRevision } from './factory-login.js';
@@ -195,8 +195,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.use(async (c, next) => {
     const session = await readSession(c, db, providers);
     if (session) {
-      const account = c.req.header('x-binventory-user') ?? (c.req.header(PAGE_HEADER) ? '1' : undefined);
-      if (account !== undefined && account !== String(session.userId)) throw fail(401, 'The account has changed.');
+      requireSameAccount(c, session);
       c.set('session', session);
       return next();
     }

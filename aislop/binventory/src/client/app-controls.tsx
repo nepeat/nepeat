@@ -1,7 +1,8 @@
 import { isListOnly, viewOf } from '../shared/addresses.js';
 import { Dialog } from './dialog.js';
-import { reloadPage } from './hooks.js';
+import { isBusy, reloadPage } from './hooks.js';
 import { Icon } from './icons.js';
+import { hasUnsentLabels } from './printing/new-label.js';
 import { canGoBack, goBack } from './router.js';
 import { hasUnsavedTaps } from './tally.js';
 import { hasUnfinishedPhotos } from './unfinished.js';
@@ -24,6 +25,8 @@ function reasonToWait() {
   }
   if (hasUnfinishedPhotos()) return 'Finish adding the photos in Add first. They would be lost on reload.';
   if (hasUnsavedTaps()) return 'Wait for Take and Stow to save. If a save failed, try it again first.';
+  if (hasUnsentLabels()) return 'Wait until the labels are sent. If that failed, try it again or forget them first.';
+  if (isBusy()) return 'Something is still being saved. Open this again when it is done.';
   return null;
 }
 

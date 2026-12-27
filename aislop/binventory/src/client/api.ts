@@ -61,6 +61,13 @@ export async function leaveAfter(work: () => Promise<void>): Promise<void> {
   location.assign('/');
 }
 
+/** After the server has ended this session. In another window, the same person may have signed in again. */
+export async function checkSession(): Promise<void> {
+  isLeaving = true;
+  await api.session().catch(() => undefined);
+  isLeaving = false;
+}
+
 /** The request may still have arrived, if only its answer was lost. */
 export class NoConnection extends Error {}
 export class Refused extends Error {}
