@@ -10,6 +10,7 @@ import { ThingPicker } from '../finder.js';
 import { describeSerial, formatDate } from '../format.js';
 import { useAction, useLive, useLoad } from '../hooks.js';
 import { prepareReceipt } from '../receipt-reader.js';
+import { CheckedArrivals, Deadline } from '../return-checks.js';
 import { FileList } from '../pictures.js';
 import { navigate } from '../router.js';
 import { Arrived, Facts, Name, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
@@ -58,6 +59,7 @@ export function OrderPage({ id, link: wanted }: { id: number; link: string | nul
           ['Order number', order.orderNumber],
           ['Bought', order.purchaseDate && formatDate(order.purchaseDate)],
           ['Paid', order.paymentDate && formatDate(order.paymentDate)],
+          ['Return by', order.returnBy && <Deadline date={order.returnBy} checks={order.checks} />],
           ['Shipping address', order.shippingAddress && <span class="address">{order.shippingAddress}</span>],
           ['Billing address', order.billingAddress && <span class="address">{order.billingAddress}</span>],
         ]}
@@ -167,7 +169,9 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
           <LinkPicker check={problemOf} connect={connect} />
         </>
       )}
-      {arrivals.length > 0 && (
+      {order.returnBy && order.checks ? (
+        <CheckedArrivals order={order} line={id} busy={busy} unlink={unlink} />
+      ) : arrivals.length > 0 && (
         <ul class="arrivals" aria-label="Arrived">
           {arrivals.map((arrival) => (
             <li key={arrival.id}>

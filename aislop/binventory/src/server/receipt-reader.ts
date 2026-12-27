@@ -6,6 +6,7 @@ import { findByNumbers } from '../shared/products.js';
 import type { CountedProduct, Product } from '../shared/types.js';
 import { CATALOG_RULES, chooseCatalog, describeCatalog, likeOthers } from './catalog.js';
 import { ClaudeError, KNOWN_PRODUCT, line, list, listOf, orNull, pastDate, position, record, text, type Claude } from './claude.js';
+import { returnDeadline, returnFields } from './return-terms.js';
 
 export interface Receipt {
   type: 'application/pdf' | 'image/jpeg';
@@ -27,6 +28,8 @@ Use null or an empty list for everything the document does not show or that you 
 - tax is the tax on the whole order. Add up several taxes. When the prices already include the tax, it is still the tax that is printed.
 - Everything else that was added to or taken off the total is a fee, each one on its own. A discount, coupon or credit has an amount below zero. Leave out amounts that are zero, subtotals, and payments.
 - purchaseDate is when it was ordered or bought. paymentDate is when it was paid, only when the document gives a date for the payment itself.
+- Never calculate a return date. Copy the last day for returns into returnBy only if the document gives that exact date for this order. Otherwise give one returnWindow only if it states the period, the event it runs from and the actual date of that event.
+- Leave both empty for ambiguous or conflicting terms, different rules for different items, estimates, business days, warranties or refund processing times. Never assume a store policy, the order of day and month, a missing year or which date starts the period.
 - An address goes under billing or shipping only when the document says which one it is. The address of the seller is neither. When the document says that both are the same, use it for both.
 - Never put an email address, or a number of a card, bank account or PayPal payment, into any field.
 
@@ -37,6 +40,7 @@ const FIELDS = {
   orderNumber: orNull('string', 'The number of the order, or else of the invoice or receipt, exactly as printed.'),
   purchaseDate: orNull('string', 'YYYY-MM-DD'),
   paymentDate: orNull('string', 'YYYY-MM-DD'),
+  ...returnFields,
   billingAddress: orNull('string', 'With the name of the person, and line breaks as printed.'),
   shippingAddress: orNull('string', 'With the name of the person, and line breaks as printed.'),
   currency: orNull('string', 'The ISO 4217 code of the prices, such as USD. When a sign such as $ stands for several currencies, the country of the seller or buyer decides. null when that is not clear.'),
@@ -139,6 +143,7 @@ export async function readReceipt(
   };
   return {
     ...read,
+    ...returnDeadline(json, read),
     currency,
     taxMinor: minor(tax),
     shippingMinor: minor(shipping),

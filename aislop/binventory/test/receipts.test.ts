@@ -200,6 +200,52 @@ describe('reading a receipt', () => {
   });
 });
 
+describe('the last day to return an order', () => {
+  const window = { period: '30 days', after: 'purchase', date: ORDER.purchaseDate };
+
+  it('copies a printed deadline, even in the future and without a purchase date', async () => {
+    const draft = await read({ purchaseDate: null, returnBy: '2099-01-15' });
+    expect(draft.returnBy).toBe('2099-01-15');
+    expect(draft).not.toHaveProperty('returnByNote');
+  });
+
+  it('counts calendar days or weeks from the stated event and explains the result', async () => {
+    expect(await read({ returnWindow: [window] })).toMatchObject({
+      returnBy: '2025-07-02', returnByNote: '30 days after purchase on Jun 2, 2025.',
+    });
+    expect(await read({ returnWindow: [{ period: '1 day', after: 'payment', date: ORDER.paymentDate }] })).toMatchObject({
+      returnBy: '2025-06-04', returnByNote: '1 day after payment on Jun 3, 2025.',
+    });
+    expect(await read({ purchaseDate: '2024-02-15', returnWindow: [{ period: '14 calendar days', after: 'delivery', date: '2024-02-29' }] })).toMatchObject({
+      returnBy: '2024-03-14', returnByNote: '14 calendar days after delivery on Feb 29, 2024.',
+    });
+    expect(await read({ returnWindow: [{ period: '2-week', after: 'shipment', date: '2025-12-26' }] })).toMatchObject({
+      returnBy: '2026-01-09', returnByNote: '2 weeks after shipment on Dec 26, 2025.',
+    });
+  });
+
+  it('ignores unclear or conflicting terms without losing the rest of the receipt', async () => {
+    for (const terms of [
+      { returnBy: '2025-02-29' },
+      { returnBy: '07/08/25' },
+      { returnBy: '2025-05-31' },
+      { returnBy: '2025-06-25', returnWindow: [window] },
+      { returnWindow: [window, { ...window, period: '14 days' }] },
+      { purchaseDate: null, returnWindow: [window] },
+      { returnWindow: [{ ...window, after: 'payment' }] },
+      { returnWindow: [{ ...window, after: 'delivery', date: '' }] },
+      { returnWindow: [{ ...window, after: 'delivery', date: '2999-01-01' }] },
+      { returnWindow: [{ ...window, after: '' }] },
+      ...['30', '30 business days', '1 month', '2.5 days', '0 days', '14–30 days'].map((period) => ({ returnWindow: [{ ...window, period }] })),
+    ]) {
+      const draft = await read(terms);
+      expect(draft.seller).toBe(ORDER.seller);
+      expect(draft).not.toHaveProperty('returnBy');
+      expect(draft).not.toHaveProperty('returnByNote');
+    }
+  });
+});
+
 describe('the type of a line', () => {
   const typeOf = async (description: string) => (await read({ lines: [{ ...LINE, description }] })).lines[0]!.productId;
 

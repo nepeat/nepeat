@@ -3,6 +3,7 @@ import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
 import { holderProblem } from '../../shared/move.js';
 import { fullName, nameOfPlace, tagged } from '../../shared/names.js';
 import type { ThingOrder } from '../../shared/orders.js';
+import { CheckSummary, Deadline } from '../return-checks.js';
 import { otherNumbers, withoutVendor } from '../../shared/products.js';
 import { openingOf } from '../../shared/tree.js';
 import type { FileInfo, FileKind, Level, Product, State, Thing, ThingDetail } from '../../shared/types.js';
@@ -284,6 +285,8 @@ function Orders({ thing, orders, busy, act }: { thing: Thing; orders: ThingOrder
               ['Order', <a href={`/orders/${order.id}`}>{order.orderNumber ?? 'Without a number'}</a>],
               ['Seller', order.seller],
               ['Bought', order.purchaseDate && formatDate(order.purchaseDate)],
+              ['Return by', order.check && <Deadline date={order.check.returnBy} />],
+              ['Test result', order.check && <CheckSummary check={order.check} />],
               ['Price', order.unitMinor !== null && order.currency && formatMoney(order.unitMinor, order.currency)],
             ]}
           />

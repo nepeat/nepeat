@@ -1118,6 +1118,26 @@ Every price keeps its currency, and nothing is converted. Amounts are stored as
 whole numbers of the smallest unit, such as cents. Prices from before there was a
 choice are in US dollars.
 
+### Testing before the return date
+
+In **Add an order** or **Edit**, tap either date, then **…** beside **Paid on**
+to add **Return by**. The reader can offer a printed deadline, or work it out
+when the receipt gives both a period in whole days or weeks and the actual date
+it runs from. It shows the calculation. Answer **Yes** to use it, then change
+it if necessary. No store policies or expected delivery dates are assumed.
+
+Only a dated order shows checks. Mark each received unit **Passed** or
+**Problem**. A problem takes a short note and puts the seller, order number,
+receipt and photos together. Nothing is sent to the seller. Tap **Untested**
+to take a result back. A result records who set it and when; it does not move,
+count or put anything up for sale.
+
+Quantities received on the same line share one result. Receiving more reopens
+a passed line, but does not clear a problem. **Return checks** on Home lists
+what still needs attention, earliest first, through the last day in the
+browser's local time. Results stay on the order and the item after that.
+Removing the date hides them again; unlinking an arrival removes its result.
+
 ### Receiving a delivery
 
 1. Open the order, tap **Receive** and scan a bin, choose one or tap **New bin**.

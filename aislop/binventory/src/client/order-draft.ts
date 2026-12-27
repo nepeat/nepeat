@@ -31,6 +31,7 @@ export interface OrderForm {
   orderNumber: string;
   purchaseDate: string;
   paymentDate: string;
+  returnBy?: string;
   billingAddress: string;
   shippingAddress: string;
   currency: string;
@@ -71,6 +72,7 @@ export function toForm(order: Order): OrderForm {
     orderNumber: order.orderNumber ?? '',
     purchaseDate: order.purchaseDate ?? '',
     paymentDate: order.paymentDate ?? '',
+    ...(order.returnBy && { returnBy: order.returnBy }),
     billingAddress: order.billingAddress ?? '',
     shippingAddress: order.shippingAddress ?? '',
     currency,
@@ -116,6 +118,7 @@ export function toInput(form: OrderForm): OrderInput {
     orderNumber: form.orderNumber,
     purchaseDate: form.purchaseDate || null,
     paymentDate: form.paymentDate || null,
+    ...(form.returnBy !== undefined && { returnBy: form.returnBy || null }),
     billingAddress: form.billingAddress,
     shippingAddress: form.shippingAddress,
     currency: form.currency || null,
@@ -179,7 +182,7 @@ export interface Found {
   value: string;
   note?: string;
   check?: boolean;
-  current?: (form: OrderForm) => string;
+  current?: (form: OrderForm) => string | undefined;
   raw?: string;
   pricedIn?: string | null;
   put: (form: OrderForm) => OrderForm;
@@ -194,11 +197,11 @@ export const currencyInUse = (form: OrderForm) =>
     ? form.currency : '';
 
 export function findIn(reading: OrderDraft, products: readonly Product[]): Found[] {
-  const { currency } = reading;
+  const { currency, returnBy } = reading;
   const text = (minor: number | null) => moneyText(minor, currency ?? DEFAULT_CURRENCY);
   const show = (minor: number) => formatMoney(minor, currency ?? DEFAULT_CURRENCY);
-  type Key = { [Name in keyof OrderForm]-?: OrderForm[Name] extends string ? Name : never }[keyof OrderForm];
-  const field = (key: Key, label: string, value: string | null, shown = value): Found[] =>
+  type Key = { [Name in keyof OrderForm]-?: OrderForm[Name] extends string ? Name : never }[keyof OrderForm] | 'returnBy';
+  const field = (key: Key, label: string, value: string | null, shown = value, note?: string): Found[] =>
     value === null
       ? []
       : [
@@ -206,10 +209,11 @@ export function findIn(reading: OrderDraft, products: readonly Product[]): Found
             key,
             label,
             value: shown!,
+            ...(note && { note }),
             raw: value,
             current: (form) => key === 'currency' ? currencyInUse(form) : form[key],
             put: (form) => ({ ...form, [key]: value, ...(key === 'currency' && { currencyChosen: true }) }),
-            take: (form, before = '') => (form[key] === value ? { ...form, [key]: before } : form),
+            take: (form, before = key === 'returnBy' ? undefined : '') => (form[key] === value ? { ...form, [key]: before } : form),
           },
         ];
   const priced = (found: Found): Found => ({
@@ -277,6 +281,7 @@ export function findIn(reading: OrderDraft, products: readonly Product[]): Found
     ...field('orderNumber', 'Order number', reading.orderNumber),
     ...field('purchaseDate', 'Bought on', reading.purchaseDate, reading.purchaseDate && formatDate(reading.purchaseDate)),
     ...field('paymentDate', 'Paid on', reading.paymentDate, reading.paymentDate && formatDate(reading.paymentDate)),
+    ...field('returnBy', 'Return by', returnBy || null, returnBy && formatDate(returnBy), reading.returnByNote),
     ...field('billingAddress', 'Billing address', reading.billingAddress),
     ...field('shippingAddress', 'Shipping address', reading.shippingAddress),
     ...field('currency', 'Currency', currency),
