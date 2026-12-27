@@ -1,4 +1,6 @@
 import type { z } from 'zod';
+import { BROWSER_PRINTER, pictureBytes, STICKER_CODE, type PrinterTarget } from '../shared/printers.js';
+import { zebraBytes } from '../shared/zpl.js';
 import {
   FRESH_MILLISECONDS,
   type answerInput,
@@ -11,6 +13,7 @@ import {
 } from '../shared/printing.js';
 import { change, fail, type Actor } from './context.js';
 import { readReference, referenceTo } from './history.js';
+import { getPrinter, printerSettings } from './printers.js';
 import type { Database, Queries } from './storage.js';
 import { getThing } from './things.js';
 
@@ -48,28 +51,48 @@ export async function labelPairs(db: Queries): Promise<LabelPair[]> {
 
 export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>): Promise<{ id: number }> {
   return change(actor, async ({ db, userId, now }) => {
-    if (input.consumable) {
-      const previous = await db.first<{ id: number }>('SELECT id FROM print_jobs WHERE request = ?', input.request);
-      if (previous) return previous;
+    const previous = await db.first<{ id: number; sent_by: number }>('SELECT id, sent_by FROM print_jobs WHERE request = ?', input.request);
+    if (previous) {
+      if (previous.sent_by !== userId) throw fail(409, 'This label request was already used.');
+      return { id: previous.id };
+    }
+    const printer = await getPrinter(db, input.printerId ?? BROWSER_PRINTER);
+    checkPicture(printer, input.length, input.picture);
+    const sticker = STICKER_CODE.test(input.thing) ? Number(input.thing.slice(4)) : null;
+    if (sticker) await getPrinter(db, sticker);
+    else if (input.consumable) {
       const pair = await db.first(`SELECT 1 ${PAIRS} AND b.id = ? AND i.id = ?`, input.thing, input.consumable);
       if (!pair) throw fail(409, 'That consumable is not in this bin. Choose the label again.');
     } else await getThing(db, input.thing);
     await db.run("DELETE FROM print_jobs WHERE state IN ('printed', 'cancelled') AND changed_at < ?", now - KEPT_FOR);
     await db.run(
-      `INSERT INTO print_jobs (request, thing_id, consumable_id, pole, length, picture, sent_by, created_at, asked_at, changed_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8)
-       ON CONFLICT (request) DO NOTHING`,
+      `INSERT INTO print_jobs (request, thing_id, consumable_id, pole, length, picture, sent_by, created_at, asked_at, changed_at, printer_id, sticker_id)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8, ?9, ?10)`,
       input.request,
-      input.thing,
+      sticker ? null : input.thing,
       input.consumable ?? null,
       input.pole ? 1 : 0,
       input.length,
       input.picture,
       userId,
       now,
+      printer.id,
+      sticker,
     );
+    await remember(db, userId, printer.id);
     return (await db.first<{ id: number }>('SELECT id FROM print_jobs WHERE request = ?', input.request))!;
   });
+}
+
+const remember = (db: Queries, userId: number, printerId: number) =>
+  db.run('UPDATE users SET last_printer_id = ?1 WHERE id = ?2 AND COALESCE(last_printer_id, 1) <> ?1', printerId, userId);
+
+function checkPicture(printer: PrinterTarget, length: number, picture: string) {
+  const zebra = printer.kind === 'zebra';
+  const bytes = zebra ? zebraBytes(printer.dpi) : pictureBytes(length);
+  if (zebra !== (length === 25) || Buffer.byteLength(picture, 'base64') !== bytes) {
+    throw fail(400, 'The label does not fit this printer. Check the size and resolution.');
+  }
 }
 
 const ANSWERS = {
@@ -92,6 +115,29 @@ export function answerJobs(actor: Actor, input: z.output<typeof answerInput>): P
       );
     }
     const { answer, jobs } = input;
+    if (input.printerId !== undefined) {
+      if (answer !== 'print' || jobs.length !== 1) throw fail(400, 'Move one label at a time.');
+      const { id, state, attempt } = jobs[0]!;
+      const job = await db.first<{ length: number; picture: string; pole: number; consumable_id: string | null }>(
+        `SELECT length, picture, pole, consumable_id FROM print_jobs
+         WHERE id = ? AND attempt = ? AND state = ? AND state IN ('waiting', 'failed', 'unclear')`,
+        id, attempt, state ?? null,
+      );
+      if (!job) throw fail(409, 'This job changed. Check the queue before trying again.');
+      const printer = await getPrinter(db, input.printerId);
+      const length = input.length ?? job.length;
+      if ((job.pole || job.consumable_id) && (length !== job.length || input.picture !== undefined)) {
+        throw fail(400, 'Keep this label on tape of the same length.');
+      }
+      const picture = input.picture ?? job.picture;
+      checkPicture(printer, length, picture);
+      await db.run(
+        `UPDATE print_jobs SET printer_id = ?, length = ?, picture = ?, attempt = attempt + 1, state = 'waiting',
+         problem = NULL, page = NULL, computer = NULL, asked_at = ?, changed_at = ? WHERE id = ?`,
+        printer.id, length, picture, now, now, id,
+      );
+      return remember(db, userId, printer.id);
+    }
     const { from, to } = ANSWERS[answer];
     for (const { id, attempt, state } of jobs) {
       await db.run(
@@ -111,6 +157,9 @@ export function answerJobs(actor: Actor, input: z.output<typeof answerInput>): P
 
 interface JobRow {
   id: number;
+  printer_id: number;
+  sticker_id: number | null;
+  sticker_name: string | null;
   pole: number;
   attempt: number;
   length: number;
@@ -122,7 +171,8 @@ interface JobRow {
   computer_name: string | null;
 }
 
-export async function readPrinting(db: Queries, now = Date.now()): Promise<PrintOverview> {
+export async function readPrinting(db: Queries, userId: number, now = Date.now()): Promise<PrintOverview> {
+  await expireClaims(db, now);
   await db.run(
     `UPDATE print_jobs
      SET state = 'unclear', problem = 'The computer went away while it was printing', changed_at = ?
@@ -144,11 +194,12 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
        ORDER BY (state = 'unclear') DESC, (state IN ('printing', 'failed')) DESC, (state = 'waiting') DESC, id DESC
        LIMIT ${SHOWN_JOBS}
      )
-     SELECT j.id, j.attempt, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}, j.pole, j.length, j.state, j.problem, u.name AS sent_by_name,
+     SELECT j.id, j.printer_id, j.sticker_id, s.name AS sticker_name, j.attempt, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}, j.pole, j.length, j.state, j.problem, u.name AS sent_by_name,
             j.created_at, j.asked_at, c.name AS computer_name
      FROM print_jobs j
      JOIN shown ON shown.id = j.id
-     JOIN things t ON t.id = j.thing_id
+     LEFT JOIN things t ON t.id = j.thing_id
+     LEFT JOIN printers s ON s.id = j.sticker_id
      LEFT JOIN things i ON i.id = j.consumable_id
      JOIN users u ON u.id = j.sent_by
      LEFT JOIN print_computers c ON c.id = j.computer
@@ -162,7 +213,12 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
         rows.findLast(({ state }) => state === 'waiting')?.id ?? Number.MAX_SAFE_INTEGER,
       )
     : [];
+  const settings = await printerSettings(db, userId, now);
+  const browser = settings.printers.find((p) => p.id === BROWSER_PRINTER)!;
+  browser.online = computers.length > 0;
+  browser.problem = computers.some((c) => !c.problem) ? null : computers[0]?.problem ?? 'No computer is ready to print';
   return {
+    ...settings,
     ...(moreWaiting.length > 0 && {
       moreWaiting: moreWaiting.map(({ id, attempt, asked_at }) => ({ id, attempt, isOld: asked_at < now - FRESH_MILLISECONDS })),
     }),
@@ -173,7 +229,9 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
     jobs: rows.map((row) => ({
       id: row.id,
       attempt: row.attempt,
-      thing: readReference(row, 'thing')!,
+      printerId: row.printer_id,
+      ...(row.sticker_id && { stickerId: row.sticker_id }),
+      thing: readReference(row, 'thing') ?? { id: `prn-${row.sticker_id}`, code: `prn-${row.sticker_id}`, name: row.sticker_name! },
       consumable: readReference(row, 'item') ?? undefined,
       ...(row.pole === 1 && { pole: true }),
       length: row.length,
@@ -182,10 +240,16 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
       problem: row.problem,
       sentBy: row.sent_by_name,
       createdAt: row.created_at,
-      computer: row.computer_name,
+      computer: row.computer_name ?? settings.printers.find((p) => p.id === row.printer_id)?.name ?? null,
     })),
   };
 }
+
+export const expireClaims = (db: Queries, now: number) => db.run(
+  `UPDATE print_jobs SET state = 'unclear', problem = 'The daemon did not confirm this label', changed_at = ?
+   WHERE state = 'printing' AND printer_id <> 1 AND changed_at < ?`,
+  now, now - 2 * GONE_AFTER,
+);
 
 /** Takes over from an older connection of the same computer and settles what that one left behind. */
 export function welcome(db: Database, id: string, hello: Hello, now = Date.now()): Promise<Connection> {
@@ -246,7 +310,7 @@ export const goodbye = (db: Queries, { id, computer }: Connection) =>
 /** Gives the next job to this computer and to no other. After an unclear job, someone has to look at the printer first. */
 export async function takeJob(db: Database, { id, computer, page }: Connection, now = Date.now()) {
   const oldest = now - FRESH_MILLISECONDS;
-  const isWaiting = "printer_id = 1 AND sticker_id IS NULL AND state = 'waiting' AND asked_at >= ?";
+  const isWaiting = "printer_id = 1 AND state = 'waiting' AND asked_at >= ?";
   if (!(await db.first(`SELECT id FROM print_jobs WHERE ${isWaiting} LIMIT 1`, oldest))) return null;
   return db.transaction(async (db): Promise<JobForComputer | null> => {
     const isFree = await db.first(
@@ -257,9 +321,9 @@ export async function takeJob(db: Database, { id, computer, page }: Connection, 
       id,
     );
     if (!isFree) return null;
-    const row = await db.first<Omit<JobForComputer, 'code'>>(
-      `SELECT j.id AS job, j.attempt, j.length, j.picture, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}
-       FROM print_jobs j JOIN things t ON t.id = j.thing_id
+    const row = await db.first<Omit<JobForComputer, 'code'> & { sticker_id: number | null }>(
+      `SELECT j.id AS job, j.attempt, j.length, j.picture, j.sticker_id, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}
+       FROM print_jobs j LEFT JOIN things t ON t.id = j.thing_id
        LEFT JOIN things i ON i.id = j.consumable_id
        WHERE j.id = (SELECT id FROM print_jobs WHERE ${isWaiting} ORDER BY id LIMIT 1)`,
       oldest,
@@ -275,7 +339,7 @@ export async function takeJob(db: Database, { id, computer, page }: Connection, 
     );
     // The rest of a long batch does not get old while it is being printed.
     await db.run(`UPDATE print_jobs SET asked_at = ? WHERE ${isWaiting}`, now, oldest);
-    const code = readReference(row, 'thing')!.code;
+    const code = readReference(row, 'thing')?.code ?? `prn-${row.sticker_id}`;
     const item = readReference(row, 'item');
     return { job, attempt, length, picture, code: item ? `${code} + ${item.code}` : code };
   });
@@ -290,7 +354,7 @@ export const saveResult = (db: Database, { id, computer, page }: Connection, res
     if (!(await db.first('SELECT id FROM print_computers WHERE id = ? AND connection = ?', computer, id))) return false;
     await db.run(
       `UPDATE print_jobs SET state = ?, problem = ?, changed_at = ?
-       WHERE id = ? AND attempt = ? AND page = ? AND state IN ('printing', 'unclear')`,
+       WHERE id = ? AND attempt = ? AND page = ? AND printer_id = 1 AND state IN ('printing', 'unclear')`,
       result.outcome === 'returned' ? 'waiting' : result.outcome,
       result.outcome === 'returned' ? null : result.problem,
       now,

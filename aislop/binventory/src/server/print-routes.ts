@@ -25,6 +25,7 @@ import {
   type Connection,
 } from './printing.js';
 import { isActive } from './sessions.js';
+import { printerRoutes } from './printers.js';
 import { PING_EVERY, POLICY_VIOLATION, SERVER_ERROR, SILENT_FOR } from './sockets.js';
 import type { Database } from './storage.js';
 
@@ -130,7 +131,7 @@ export function printRoutes(db: Database) {
   };
 
   const app = new Hono<AppEnv>();
-  app.get('/', async (c) => c.json(await readPrinting(db)));
+  app.get('/', async (c) => c.json(await readPrinting(db, c.get('session').userId)));
   app.get('/pairs', async (c) => c.json(await labelPairs(db)));
   app.get('/socket', upgradeWebSocket((c) => serveComputer((c.get('session') as AppEnv['Variables']['session']).id)));
 
@@ -143,7 +144,8 @@ export function printRoutes(db: Database) {
   app.post('/answers', async (c) => {
     await answerJobs(actor(c.get('session').userId), await readBody(c, answerInput));
     offerJobs();
-    return c.json(await readPrinting(db));
+    return c.json(await readPrinting(db, c.get('session').userId));
   });
+  app.route('/', printerRoutes(db));
   return app;
 }

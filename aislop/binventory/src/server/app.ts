@@ -38,6 +38,7 @@ import type { Claude } from './claude.js';
 import { actorFor, fail, readBody, readUpload, requireSameAccount, type AppEnv } from './context.js';
 import { recordCount } from './counts.js';
 import { currentAddress } from './current-address.js';
+import { daemonRoutes } from './daemon.js';
 import { factoryLogin, loginRevision } from './factory-login.js';
 import { addFile, listFiles, readFile } from './files.js';
 import { listHistory } from './history.js';
@@ -189,6 +190,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   }
   app.use('/auth/*', bodyLimit({ maxSize: 4096 }));
   app.route('/auth', signInRoutes({ db, settings: signIn, splash, onFailure: metrics.signInFailed, fetch: signInFetch }));
+  app.use('/api/daemon/*', bodyLimit({ maxSize: 16 * 1024 }));
+  app.route('/api/daemon', daemonRoutes(db, publicUrl));
 
   for (const path of [SOCKET_PATH, CHANGES_PATH]) app.use(path, requireOwnSocket(publicUrl));
 
