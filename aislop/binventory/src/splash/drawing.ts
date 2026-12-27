@@ -340,23 +340,25 @@ function drawLeaf(ctx: Context, colors: Palette) {
   }
 }
 
-function drawTreat(ctx: Context, colors: Palette, order: number, time: number) {
-  if (order < 0) {
+type Treat = 'chip' | 'mushroom' | 'pizza' | 'donut' | 'lamp';
+
+function drawTreat(ctx: Context, colors: Palette, kind: Treat, time: number) {
+  if (kind === 'chip') {
     ctx.scale(2.2, 2.2);
     outline(ctx, [CHIP], '#ffbe43', colors.ink);
     for (const x of [-5, -2, 3]) oval(ctx, x, Math.sin(x) * 4, .85, .85, '#c05121');
-  } else if (order % 4 === 3) {
+  } else if (kind === 'mushroom') {
     outline(ctx, [shape('M-8-5L-13 17Q-15 26 0 26T13 17L8-5Z')], '#fff2d4', colors.ink);
     outline(ctx, [shape('M-27-4Q0-56 27-4Q33 7 0 6T-27-4Z')], '#f67678', colors.ink);
     for (const x of [-15, 0, 13]) oval(ctx, x, x === 0 ? -17 : -5, 5, 5, colors.paper);
     for (const x of [-5, 5]) oval(ctx, x, 14, 1.5, 2.5, colors.ink);
     lines(ctx, shape('M-2 17q2 3 4 0'), colors.ink, 1.4);
-  } else if (order % 4 === 0) {
+  } else if (kind === 'pizza') {
     outline(ctx, [shape('M-24-16Q0-30 24-16L0 30Z')], '#ffdb61', colors.ink);
     lines(ctx, shape('M-23-17Q0-30 23-17'), colors.ink, 12);
     lines(ctx, shape('M-23-17Q0-30 23-17'), '#eb9954', 7);
     for (const x of [-10, 8, 0]) oval(ctx, x, x ? -7 : 8, 5, 5, '#e94e4c');
-  } else if (order % 4 === 1) {
+  } else if (kind === 'donut') {
     const ring = shape('M-17 0A17 17 0 1 0 17 0A17 17 0 1 0-17 0');
     lines(ctx, ring, colors.ink, 21);
     lines(ctx, ring, '#eaa56c', 16);
@@ -514,6 +516,16 @@ const drawSwimmer: Draw = (ctx, colors, coat, mood) => {
     limb(-17 + offset, 8, paddle(offset), 21, 9),
     limb(22 + offset, 8, paddle(offset + 2.4), 21, 9),
   ];
+  if (mood.temper === 'mellow') {
+    const arch = 14 * Math.sin(mood.time);
+    const body = tail([{ x: -124, y: -3 }, { x: -35, y: 30 + arch }, { x: 20, y: -32 - arch }, { x: 108, y: 0 }], 31);
+    const toes = [-112, -92, 82, 102].map((x) => limb(x, 2, paddle(x), 23, 10));
+    outline(ctx, [tail(tailCurve(110, -1, -.8, 45, swish(mood)), 10)], colors[coat.mark], colors.ink);
+    outline(ctx, [...toes, body], colors[coat.fur], colors.ink);
+    lines(ctx, body, colors[coat.belly], 5);
+    drawHead(ctx, colors, coat, mood, -125, -10, -.07);
+    return;
+  }
   outline(ctx, legs(7), colors[coat.mark], colors.ink);
   outline(ctx, [tail(tailCurve(33, -4, -0.7, 38, swish(mood) - 0.3), fluff(mood))], colors[coat.mark], colors.ink);
   outline(ctx, [...legs(0), LONG_BODY], colors[coat.fur], colors.ink);
@@ -620,24 +632,72 @@ export function drawThing(ctx: Context, thing: Thing, colors: Palette, world: Wo
   const scale = (thing.size / 100) * (1 + thing.lift * 0.16);
   ctx.save();
   ctx.translate(thing.x, thing.y);
-  const mellow = world.temper === 'mellow';
-  const snack = thing.kind === 'box';
-  const leaf = thing.kind === 'tote' || thing.kind === 'house';
-  ctx.rotate(mellow && !snack && !leaf ? Math.sin(world.time + thing.phase) * .24 : thing.angle);
+  ctx.rotate(thing.angle);
   ctx.scale(scale, scale);
-  if (mellow && leaf) {
-    drawLeaf(ctx, colors);
-  } else if (mellow && snack) {
-    drawTreat(ctx, colors, thing.order, world.time);
-  } else {
-    if (mellow && thing.kind === 'loaf') {
-      ctx.save();
-      ctx.translate(0, 16);
-      outline(ctx, [CLOUD], '#fffdf0', colors.snore);
-      ctx.restore();
-    }
-    if (mellow && thing.kind === 'swimmer') ctx.scale(1.5 + .2 * Math.sin(world.time), 1);
-    DRAWINGS[thing.kind](ctx, colors, COATS[thing.look % COATS.length]!, moodOf(thing, world), thing.look);
-  }
+  DRAWINGS[thing.kind](ctx, colors, COATS[thing.look % COATS.length]!, moodOf(thing, world), thing.look);
   ctx.restore();
+}
+
+function drawBong(ctx: Context, colors: Palette) {
+  const glass = shape('M-6-32H6V-4C25 13 22 29 0 29S-25 13-6-4Z');
+  outline(ctx, [glass], '#adf7f1', colors.ink);
+  flat(ctx, shape('M-14 10Q-5 6 3 10T15 10C21 32-23 33-14 10Z'), '#31a5cc');
+  lines(ctx, shape('M-10 29H10M-7-32H7M9 14L23-4'), colors.ink, 7);
+  lines(ctx, shape('M-10 29H10M-7-32H7M9 14L23-4'), '#65d5c5', 3);
+  outline(ctx, [shape('M17-8H29L25-2H21Z')], '#fd995f', colors.ink);
+  lines(ctx, shape('M-2-26V-5M-10 7l-2 4'), '#fff', 2.4);
+  for (const x of [-6, 0, 3]) oval(ctx, x, 15 - x, 2, 2, '#fff');
+}
+
+export function drawDaydream(ctx: Context, world: World, colors: Palette, box: DOMRect) {
+  const { width, height, time } = world;
+  const unit = Math.min(width / 4.5, height / 5.5, 160);
+  const wide = width > height * 1.15;
+  const place = (x: number, y: number, size: number, tilt: number, draw: () => void) => {
+    const phase = time + x * 12 + y * 8;
+    ctx.save();
+    ctx.translate(width * x + unit * .06 * Math.sin(phase), height * y + unit * .07 * Math.cos(phase));
+    ctx.rotate(tilt + .11 * Math.sin(phase * .8));
+    ctx.scale(size / 100, size / 100);
+    draw();
+    ctx.restore();
+  };
+  const cat = (draw: Draw, look: number) => draw(ctx, colors, COATS[look]!, {
+    temper: 'mellow', time, lookX: 0, lookY: 0, alarm: 0, open: .5,
+  }, look);
+  const treat = (kind: Treat, x: number, y: number, size: number, tilt: number) =>
+    place(x, y, size * unit, tilt, () => drawTreat(ctx, colors, kind, time));
+  place(.5, .095, Math.min(width * .22, height * .17), -.05, () => cat(drawSwimmer, 0));
+  place(.12, .89, unit, .05, () => {
+    ctx.save();
+    ctx.translate(0, 16);
+    outline(ctx, [CLOUD], '#fffdf0', colors.snore);
+    ctx.restore();
+    cat(drawLoaf, 2);
+  });
+  place(.88, .9, unit, .05, () => cat(drawPeeker, 3));
+  place(.12, .27, unit * .85, time * .28, () => drawLeaf(ctx, colors));
+  place(.9, .48, unit * .9, .55 - time * .25, () => drawLeaf(ctx, colors));
+  treat('lamp', .9, .22, 1.05, .15);
+  treat('mushroom', .12, .51, .8, -.18);
+  treat('donut', .37, .91, .8, -.1);
+  treat('pizza', .62, .91, .82, .28);
+  treat('chip', .095, .71, .6, .23);
+  treat('chip', .92, .7, .65, -.66);
+  if (wide) {
+    place(.265, .45, unit, .1, () => cat(drawSplat, 1));
+    place(.76, .35, unit * .92, -.1, () => cat(drawEmma, 0));
+    place(.73, .73, unit * 1.2, -.2, () => drawBong(ctx, colors));
+    place(.27, .76, unit, time * .32, () => drawLeaf(ctx, colors));
+  }
+  place((box.x + box.width / 2) / width, (box.y + box.height * .55) / height, box.width * .89, 0, () => {
+    cat(drawEmmaInBin, 0);
+    ctx.translate(-26, 19);
+    ctx.scale(.72, .72);
+    drawBong(ctx, colors);
+    for (const side of [-1, 1]) {
+      oval(ctx, 16 * side, 11, 8.5, 7.5, colors.ink);
+      oval(ctx, 16 * side, 11, 6.3, 5.3, colors.emma);
+    }
+  });
 }
