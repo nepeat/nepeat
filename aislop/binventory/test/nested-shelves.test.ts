@@ -68,3 +68,15 @@ it('leaves out a shelf that was moved away, and draws it where it went', async (
   expect(names((await app.detail(garage.code)).contents.filter(isShelf))).toEqual(['Tower']);
   expect((await racksOf(garage)).map(drawn)).toEqual([{ Tower: [[], [], []] }]);
 });
+
+it('keeps the levels in their order, whatever they and the things on them are called', async () => {
+  const [tall, ...levels] = await addShelf('Tall shelf', rack[1]!, 8);
+  for (const [index, name] of ['M', 'B', 'X', 'D', 'R', 'A', 'Z', 'K'].entries()) {
+    await app.send('PATCH', `/api/things/${levels[index]!.code}`, { name });
+    for (const thing of ['C', 'L', 'S', 'Y']) await app.add({ type: 'bin', name: `${thing}${index}`, parent: levels[index]!.id });
+  }
+  const [{ levels: drawnLevels }] = (await racksOf(rack[0]))[0]!.levels[1]!.things.map(({ rack }) => rack!) as [RackView];
+  expect(drawnLevels.map(({ level }) => level.tier)).toEqual([8, 7, 6, 5, 4, 3, 2, 1]);
+  expect(names(drawnLevels[0]!.things)).toEqual(['C7', 'L7', 'S7', 'Y7']);
+  expect((await racksOf(tall))[0]!.levels).toEqual(drawnLevels);
+});
