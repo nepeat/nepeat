@@ -4,6 +4,7 @@ import { encodeLabel, labelAddress, QUIET_MODULES } from '../../shared/label.js'
 import { CODE_ONLY_LENGTH, DOTS_PER_MM, PICTURE_WIDTH, type LabelPair } from '../../shared/printing.js';
 import { slotsOf, type Split } from '../../shared/slots.js';
 import { isPart, type Reference, type Thing } from '../../shared/types.js';
+import { zebraWidth } from '../../shared/zpl.js';
 
 const LARGEST_SQUARE = 8;
 const LARGEST_ALONE = 9;
@@ -35,7 +36,11 @@ interface SlotMap {
 }
 
 /** What the printer page and the form know about a label, also before the thing exists. */
-export type LabelContent = Pick<Thing, 'code' | 'name' | 'assetTag'> & { consumable?: Reference; slotMap?: SlotMap };
+export type LabelContent = Pick<Thing, 'code' | 'name' | 'assetTag'> & {
+  consumable?: Reference;
+  slotMap?: SlotMap;
+  printerCode?: string;
+};
 export type LabelDesign = LabelPair | 'pole' | undefined;
 
 export function labelOf(thing: Thing, design?: LabelDesign): LabelContent {
@@ -91,9 +96,12 @@ function heightOf(pen: Pen) {
   return { ascent, total: ascent + descent };
 }
 
+const qrOf = (thing: LabelContent, publicUrl: string) => encodeLabel(thing.printerCode ?? labelAddress(publicUrl, thing.code));
+
 /** The QR code with the code below it. */
-function drawCode(pen: Pen, { width, height }: HTMLCanvasElement, code: string, publicUrl: string) {
-  const { data, size } = encodeLabel(labelAddress(publicUrl, code));
+function drawCode(pen: Pen, { width, height }: HTMLCanvasElement, thing: LabelContent, publicUrl: string) {
+  const { code } = thing;
+  const { data, size } = qrOf(thing, publicUrl);
   const inner = size - 2 * QUIET_MODULES;
   const square = Math.min(
     LARGEST_ALONE,
@@ -115,7 +123,7 @@ function drawCode(pen: Pen, { width, height }: HTMLCanvasElement, code: string, 
 }
 
 function drawCodeAndName(pen: Pen, { width, height }: HTMLCanvasElement, thing: LabelContent, publicUrl: string) {
-  const { data, size } = encodeLabel(labelAddress(publicUrl, thing.code));
+  const { data, size } = qrOf(thing, publicUrl);
   const square = Math.min(LARGEST_SQUARE, Math.floor(height / size));
   drawSquares(pen, data, MARGIN, Math.floor((height - size * square) / 2), square);
 
@@ -303,44 +311,83 @@ export async function loadFonts(length: number) {
   if (length === CODE_ONLY_LENGTH) await document.fonts.load(`700 60px ${CODE_FONT}`).catch(() => undefined);
 }
 
-/** Draws the label as it is read, with the text along the tape. Every dot is black or white. */
-export function drawLabel(canvas: HTMLCanvasElement, thing: LabelContent, publicUrl: string, length: number, bars?: Uint8ClampedArray) {
-  const width = length * DOTS_PER_MM;
-  const height = PICTURE_WIDTH;
+function startPicture(canvas: HTMLCanvasElement, width: number, height: number) {
   canvas.width = width;
   canvas.height = height;
   const pen = canvas.getContext('2d', { willReadFrequently: true })!;
   pen.fillStyle = '#ffffff';
   pen.fillRect(0, 0, width, height);
   pen.fillStyle = '#000000';
-  if (bars) drawPole(pen, thing, publicUrl, bars);
-  else if (thing.consumable && length !== CODE_ONLY_LENGTH) {
-    pen.fillRect(width / 2 - 1, PAIR_EDGE, 2, height - 2 * PAIR_EDGE);
-    drawHalf(pen, width / 4, 'BIN', thing, publicUrl, thing.slotMap);
-    drawHalf(pen, 3 * width / 4, 'ITEM', thing.consumable, publicUrl);
-  } else if (length === CODE_ONLY_LENGTH) drawCode(pen, canvas, thing.code, publicUrl);
-  else if (thing.slotMap) drawSlotLabel(pen, thing.code, thing.slotMap, publicUrl);
-  else drawCodeAndName(pen, canvas, thing, publicUrl);
+  return pen;
+}
 
-  const image = pen.getImageData(0, 0, width, height);
+function blackAndWhite(pen: Pen) {
+  const image = pen.getImageData(0, 0, pen.canvas.width, pen.canvas.height);
   const { data } = image;
   for (let at = 0; at < data.length; at += 4) data[at] = data[at + 1] = data[at + 2] = data[at]! < 128 ? 0 : 255;
   pen.putImageData(image, 0, 0);
 }
 
-/** Turns the drawing by 90 degrees for the printer, which prints across the tape, and packs it into bits. */
-export function readPicture(canvas: HTMLCanvasElement): string {
+/** Draws the label as it is read, with the text along the tape. Every dot is black or white. */
+export function drawLabel(canvas: HTMLCanvasElement, thing: LabelContent, publicUrl: string, length: number, bars?: Uint8ClampedArray) {
+  const width = length * DOTS_PER_MM;
+  const height = PICTURE_WIDTH;
+  const pen = startPicture(canvas, width, height);
+  if (bars) drawPole(pen, thing, publicUrl, bars);
+  else if (thing.consumable && length !== CODE_ONLY_LENGTH) {
+    pen.fillRect(width / 2 - 1, PAIR_EDGE, 2, height - 2 * PAIR_EDGE);
+    drawHalf(pen, width / 4, 'BIN', thing, publicUrl, thing.slotMap);
+    drawHalf(pen, 3 * width / 4, 'ITEM', thing.consumable, publicUrl);
+  } else if (length === CODE_ONLY_LENGTH) drawCode(pen, canvas, thing, publicUrl);
+  else if (thing.slotMap) drawSlotLabel(pen, thing.code, thing.slotMap, publicUrl);
+  else drawCodeAndName(pen, canvas, thing, publicUrl);
+  blackAndWhite(pen);
+}
+
+export function drawZebra(canvas: HTMLCanvasElement, thing: LabelContent, publicUrl: string, dpi: 203 | 300): void {
+  const width = zebraWidth(dpi);
+  const pen = startPicture(canvas, width, dpi);
+  const { data, size } = qrOf(thing, publicUrl);
+  const square = Math.floor(dpi / size);
+  const side = size * square;
+  const x = Math.floor((dpi - side) / 4);
+  drawSquares(pen, data, x, Math.floor((dpi - side) / 2), square);
+
+  const left = x + side;
+  const gap = Math.round(dpi / 12);
+  const room = width - left - gap;
+  useFont(pen, 700, dpi);
+  const codeSize = Math.floor(dpi * Math.min(0.25, room / pen.measureText(thing.code).width));
+  useFont(pen, 700, codeSize);
+  const { ascent, total } = heightOf(pen);
+  const nameSize = Math.round(dpi * 0.15);
+  useFont(pen, 600, nameSize);
+  const lines = wrapLines(pen, thing.name, room, 3);
+  const step = Math.round(nameSize * LINE);
+  const top = Math.round((dpi - total - (lines.length ? gap + lines.length * step : 0)) / 2);
+  lines.forEach((line, i) => pen.fillText(line, left, top + total + gap + i * step + Math.round(nameSize * CAPITAL)));
+  useFont(pen, 700, codeSize);
+  pen.fillText(thing.code, left, top + ascent);
+  blackAndWhite(pen);
+}
+
+function pack(canvas: HTMLCanvasElement, rotate: boolean): string {
   const { width, height } = canvas;
   const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
   const picture = new Uint8Array((width * height) / 8);
-  for (let row = 0; row < width; row++) {
-    const x = width - 1 - row;
-    for (let column = 0; column < height; column++) {
-      const isWhite = data[(column * width + x) * 4]! >= 128;
-      if (isWhite) picture[(row * height + column) >> 3]! |= 0x80 >> (column & 7);
+  const rows = rotate ? width : height;
+  const columns = rotate ? height : width;
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const pixel = rotate ? column * width + width - 1 - row : row * width + column;
+      if (data[pixel * 4]! >= 128) picture[(row * columns + column) >> 3]! |= 0x80 >> (column & 7);
     }
   }
   let text = '';
   for (let at = 0; at < picture.length; at += 0x3000) text += btoa(String.fromCharCode(...picture.subarray(at, at + 0x3000)));
   return text;
 }
+
+/** Turns the drawing by 90 degrees for the printer, which prints across the tape, and packs it into bits. */
+export const readPicture = (canvas: HTMLCanvasElement): string => pack(canvas, true);
+export const readZebra = (canvas: HTMLCanvasElement): string => pack(canvas, false);
