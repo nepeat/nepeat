@@ -35,7 +35,7 @@ import { TypePage, TypesPage } from './pages/types.js';
 import { AttributesPage } from './pages/attributes.js';
 import { resumePrinting } from './printing/computer.js';
 import { PrintCorner } from './printing/jobs.js';
-import { watchReturns } from './returns.js';
+import { watchReturns, type Connection } from './returns.js';
 import { useUrl } from './router.js';
 import { Tabs } from './tabs.js';
 import { useKeptPlace } from './wide/kept-place.js';
@@ -109,11 +109,12 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
 }
 
 function App() {
+  const [connection, setConnection] = useState<Connection>('online');
   const [version, setVersion] = useState<'current' | 'available' | 'asking'>('current');
   const update = version === 'current' ? undefined : () => setVersion('asking');
   useEffect(() => watchReturns((available) => {
     setVersion((shown) => available ? (shown === 'current' ? 'available' : shown) : 'current');
-  }), []);
+  }, setConnection), []);
   const url = useUrl();
   const layout = useLayout();
   const isWide = layout === 'wide';
@@ -128,6 +129,11 @@ function App() {
       {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} />}
       {(isWide || isPair) && <DeskEnd key="end" url={url} />}
       {!isWide && <Tabs key="tabs" url={url} update={update} />}
+      {connection !== 'online' && (
+        <div class="connection-note" role="status">
+          {connection === 'offline' ? 'Offline · Stay here. Save when back online.' : 'Live updates paused · Reconnecting…'}
+        </div>
+      )}
       {version === 'asking' && <UpdateDialog onClose={() => setVersion('available')} />}
       <PrintCorner key="corner" path={url.pathname}>
         <MovedNotice />
