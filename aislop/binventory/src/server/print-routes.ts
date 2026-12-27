@@ -15,6 +15,7 @@ import { readBody, type Actor, type AppEnv } from './context.js';
 import {
   answerJobs,
   goodbye,
+  labelPairs,
   readPrinting,
   reportStatus,
   saveResult,
@@ -124,6 +125,7 @@ export function printRoutes(db: Database) {
 
   const app = new Hono<AppEnv>();
   app.get('/', async (c) => c.json(await readPrinting(db)));
+  app.get('/pairs', async (c) => c.json(await labelPairs(db)));
   app.get('/socket', upgradeWebSocket((c) => serveComputer((c.get('session') as AppEnv['Variables']['session']).id)));
 
   const actor = (userId: number): Actor => ({ db, userId, now: Date.now() });

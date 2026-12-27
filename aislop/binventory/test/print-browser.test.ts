@@ -5,6 +5,8 @@ import type { Browser, BrowserContext, Locator, Page } from 'playwright-core';
 import { beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { RANDOM_NAMES } from '../src/client/random-name.js';
+import { createChooser } from '../src/client/scanning/aim.js';
+import { readCodes } from '../src/client/scanning/read.js';
 import { openDirectory } from '../src/server/directory.js';
 import { saveLabelFont } from '../src/server/label-font.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
@@ -13,6 +15,7 @@ import type { Overview, Thing } from '../src/shared/types.js';
 import { openChromium } from './browser-app.js';
 import { shown, startApp, tagOf } from './helpers.js';
 import { labelFor, queue500More, readJobs, startPod } from './printing.js';
+import { flatLabel, onBin } from './label-camera.js';
 import { typeLikeScanner } from './scanner.js';
 import { simulatePrinter, type SimulatedPrinter } from './usb-printer.js';
 
@@ -119,6 +122,76 @@ async function readLabel(label: Buffer) {
 }
 
 describe.concurrent('a label sent from a phone', () => {
+  it.for([75, 100] as const)('reads both halves of a %i mm label, also after trimming, bending and glare', async (length, { onTestFinished }) => {
+    const { running, openContext, printed, openLaptop } = await setUp(onTestFinished);
+    const bin = '7x4j8v'.padEnd(26, 'd');
+    const item = 'a5r8pz'.padEnd(26, 'd');
+    await running.db.run(
+      `INSERT INTO things (id, type, name, parent_id, quantity, portable, last_seen_at, created_at)
+       VALUES (?, 'bin', ?, NULL, NULL, 1, 1, 1), (?, 'consumable', ?, ?, 8, 1, 1, 1)`,
+      bin, 'Cold weather camping equipment', item, 'Waterproof storm matches for camping '.repeat(5), bin,
+    );
+    const url = 'https://gear.example.org';
+    const page = await (await openContext(CLOSED)).newPage();
+    await page.route('**/api/session', (route) => route.fulfill({ json: { publicUrl: url, name: 'Demo' } }));
+    await page.goto('/itm-a5r8pz');
+    await page.getByRole('button', { name: 'Print', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('radio', { name: new RegExp(`^${length} mm`) }).check();
+    await dialog.getByRole('checkbox', { name: /Share label with Cold weather/ }).check();
+    await dialog.getByRole('img', { name: 'Label for bin-7x4j8v and itm-a5r8pz' }).waitFor();
+    await dialog.getByRole('button', { name: 'Send, to print later' }).click();
+    await dialog.getByText(`Label of ${length} mm: Waiting`).waitFor();
+    const [job] = await readJobs(running);
+    expect(job).toMatchObject({ thing: { id: bin }, consumable: { id: item }, length });
+    await running.db.run("UPDATE print_jobs SET state = 'failed', problem = 'Tape' WHERE id = ?", job!.id);
+    await page.goto('/bin-7x4j8v');
+    await page.getByRole('button', { name: 'Print', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Print it again' }).click();
+    await openLaptop();
+    await untilPrinted(printed, 1);
+    const label = printed[0]!;
+    const expected = ['BIN-7X4J8V', 'ITM-A5R8PZ'].map((code) => `${url.toUpperCase()}/${code}`);
+    const { height, codes } = await readLabel(label);
+    expect(height).toBe(length * 8);
+    expect(codes.map(({ text }) => text).sort()).toEqual(expected);
+    expect(codes.map(({ ecLevel }) => ecLevel)).toEqual(['H', 'H']);
+    const flat = flatLabel(label);
+    expect(flat.data.indexOf(0)).toBeGreaterThanOrEqual(36 * flat.width * 4);
+    expect(flat.data.lastIndexOf(0)).toBeLessThan(364 * flat.width * 4);
+    for (const [i, want] of expected.entries()) {
+      for (const bent of [false, true]) {
+        const frame = onBin(flat, i, bent);
+        const found = await readCodes(frame);
+        expect(found.map(({ raw }) => raw).sort(), `aim ${i}, bent ${bent}`).toEqual(expected);
+        expect(createChooser()(found, frame.width, frame.height, 0)).toMatchObject({ isNew: true, picked: { raw: want } });
+      }
+    }
+  });
+
+  it('chooses one item for a bin in the queue, removes and restores the pair, and counts one piece of tape', async ({ onTestFinished }) => {
+    const { running, bin, openPhone } = await setUp(onTestFinished);
+    const first = await running.add({ type: 'consumable', name: 'Nuts', parent: bin.id });
+    const second = await running.add({ type: 'consumable', name: 'Bolts', parent: bin.id });
+    const { page, send, job } = await openPhone();
+    await page.goto(`/labels?codes=${bin.code},${first.code}`);
+    const share = page.getByRole('combobox', { name: 'Share label with' });
+    await share.selectOption(first.id);
+    await page.getByRole('img', { name: `Label for ${bin.code} and ${first.code}` }).waitFor();
+    expect(await page.locator('.labels canvas').count()).toBe(1);
+    await share.selectOption(second.id);
+    await page.getByRole('button', { name: /Do not print the label/ }).click();
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.getByRole('img', { name: `Label for ${bin.code} and ${second.code}` }).waitFor();
+    await page.getByText('About 10 cm').waitFor();
+    await send();
+    await job.getByText(/Bolts/).waitFor();
+    expect(await job.innerText()).toContain(bin.name);
+    await page.getByRole('radio', { name: /^42 mm/ }).check();
+    expect(await share.count()).toBe(0);
+    await page.getByRole('img', { name: `Label for ${bin.code}`, exact: true }).waitFor();
+  });
+
   it('requires a choice for an incomplete or shared code in the label list', async ({ onTestFinished }) => {
     const { running, bin, openPhone } = await setUp(onTestFinished);
     for (const name of ['Red spool', 'Blue spool']) await running.add({ type: 'consumable', name, barcode: 'SPOOL' });

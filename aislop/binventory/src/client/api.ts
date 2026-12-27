@@ -15,7 +15,7 @@ import type {
 import { ATTRIBUTE_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import type { Attribute, AttributeType } from '../shared/attributes.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
-import type { AnswerInput, PrintOverview, SendLabelInput } from '../shared/printing.js';
+import type { AnswerInput, LabelPair, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { ConfirmedInput, Script, ScriptInput, ScriptProposal, Trial, TrialInput } from '../shared/scripts.js';
 import { MAX_CODES, type ConfirmedLabel, type LabelMode, type LabelReading, type PhotoService } from '../shared/label-values.js';
 import type { LabelCode } from '../shared/labels.js';
@@ -148,6 +148,7 @@ export const api = {
     return call<OrderDraft>('POST', '/api/receipt-reading', form);
   },
   printing: () => get<PrintOverview>('/api/print'),
+  labelPairs: () => get<LabelPair[]>('/api/print/pairs'),
   sendLabel: (input: SendLabelInput) => send<{ id: number }>('POST', '/api/print/jobs', input),
   answerJobs: (input: AnswerInput) => send<PrintOverview>('POST', '/api/print/answers', input),
   scripts: () => get<Script[]>('/api/scripts'),

@@ -892,6 +892,15 @@ labels of their levels, and **Choose which labels** opens the same list with che
 
 **Print** on the page of a thing opens the same choices in a dialog for this one label.
 
+**Share label with** puts a bin and one consumable directly inside it on a single
+100 or 75 mm label. Choose it from either thing, or below a ticked name on **Print
+labels**. If there is more than one consumable, choose one by name and tag. The left
+QR opens the bin; the right one opens the consumable for Take or Stow. Aim at the
+half you want. Both keep the full address, four quiet squares and level H correction.
+The names wrap to two lines, and very long ones end in an ellipsis. The middle
+41 mm of the tape holds everything, so the white edges can be trimmed for a shallow
+bin front. On the 100 mm label, 4 mm can come off each end too.
+
 **New item** on the pages for stowing and on the page of a location or bin opens that form
 over the page. After saving, the new thing is listed there, and the next one can be added.
 The camera and a scanner pause while the form is open, so that they do not stow or open
@@ -925,6 +934,7 @@ is probably a rebadged TSC TX200.
 | Length | What is on it |
 | --- | --- |
 | 100 mm, 75 mm | QR code, code, name and asset tag |
+| 100 mm, 75 mm, shared | Bin and consumable, each with a QR code, code and name |
 | 42 mm | QR code with the code below it |
 
 That code can have a font of its own that is not in this repository or the

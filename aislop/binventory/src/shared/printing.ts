@@ -8,6 +8,11 @@ export type LabelLength = (typeof LABEL_LENGTHS)[number];
 /** This one has only a QR code and the code. */
 export const CODE_ONLY_LENGTH = 42 satisfies LabelLength;
 
+export interface LabelPair {
+  bin: Reference;
+  consumable: Reference;
+}
+
 /** A picture is one bit per dot, across the tape and then along it. A set bit stays white. */
 export const DOTS_PER_MM = 8;
 export const PICTURE_WIDTH = 400;
@@ -24,6 +29,7 @@ export interface PrintJob {
   /** Goes up each time someone asks for the label again. */
   attempt: number;
   thing: Reference;
+  consumable?: Reference;
   length: number;
   state: JobState;
   /** Waited too long and needs a confirmation. */
@@ -53,8 +59,13 @@ export const sendLabelInput = z
     /** Chosen by the sender, so that sending the same request twice makes one job. */
     request: z.uuid(),
     thing: idInput,
+    consumable: idInput.optional(),
     length: z.literal(LABEL_LENGTHS),
     picture: z.base64(),
+  })
+  .refine(({ length, consumable }) => !consumable || length !== CODE_ONLY_LENGTH, {
+    message: 'Two codes need a 75 or 100 mm label',
+    path: ['length'],
   })
   .refine(({ length, picture }) => picture.length === base64Length(pictureBytes(length)), {
     message: 'The picture does not have the size of the label',

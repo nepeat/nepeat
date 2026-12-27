@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { nameWithShelf } from '../../shared/names.js';
 import { placesOf, type Labelled, type Nest } from '../../shared/tree.js';
@@ -22,6 +23,7 @@ interface BranchProps {
   onChange: (ticks: Ticks) => void;
   /** What is in a place at first shows only after a tap. */
   isFolded?: boolean;
+  share?: (id: string) => ComponentChildren;
 }
 
 interface ChoiceProps extends BranchProps {
@@ -30,7 +32,7 @@ interface ChoiceProps extends BranchProps {
 }
 
 /** Which labels to print. Each checkbox is for one label. */
-export function LabelChoice({ nests, ticks, onChange, isFolded = false, disabled = false }: ChoiceProps) {
+export function LabelChoice({ nests, ticks, onChange, share, isFolded = false, disabled = false }: ChoiceProps) {
   const turnAll = (isWanted: boolean) => onChange(turn(ticks, nests.flatMap(placesOf), isWanted));
   return (
     <fieldset class="nests" disabled={disabled} aria-label="Labels to print">
@@ -44,14 +46,14 @@ export function LabelChoice({ nests, ticks, onChange, isFolded = false, disabled
       </div>
       <ul>
         {nests.map((nest) => (
-          <Branch key={nest.place.id} nest={nest} ticks={ticks} onChange={onChange} isFolded={isFolded} isTop />
+          <Branch key={nest.place.id} nest={nest} ticks={ticks} onChange={onChange} share={share} isFolded={isFolded} isTop />
         ))}
       </ul>
     </fieldset>
   );
 }
 
-function Branch({ nest: { place, inside }, ticks, onChange, isFolded = false, isTop = false }: BranchProps & { nest: Nest; isTop?: boolean }) {
+function Branch({ nest: { place, inside }, ticks, onChange, share, isFolded = false, isTop = false }: BranchProps & { nest: Nest; isTop?: boolean }) {
   const [turned, setTurned] = useState(false);
   const isOpen = isTop || !isFolded || turned;
   const levels = inside.map((each) => each.place).filter(isTier);
@@ -89,10 +91,11 @@ function Branch({ nest: { place, inside }, ticks, onChange, isFolded = false, is
           </label>
         )}
       </div>
+      {isTicked(ticks, place) && share?.(place.id)}
       {isOpen && inside.length > 0 && (
         <ul>
           {inside.map((each) => (
-            <Branch key={each.place.id} nest={each} ticks={ticks} onChange={onChange} isFolded={isFolded} />
+            <Branch key={each.place.id} nest={each} ticks={ticks} onChange={onChange} share={share} isFolded={isFolded} />
           ))}
         </ul>
       )}

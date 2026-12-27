@@ -1,7 +1,7 @@
 import { ID_CHARACTERS } from '../../shared/codes.js';
 import { encodeLabel, labelAddress, QUIET_MODULES } from '../../shared/label.js';
-import { CODE_ONLY_LENGTH, DOTS_PER_MM, PICTURE_WIDTH } from '../../shared/printing.js';
-import { isTier, type Thing } from '../../shared/types.js';
+import { CODE_ONLY_LENGTH, DOTS_PER_MM, PICTURE_WIDTH, type LabelPair } from '../../shared/printing.js';
+import { isTier, type Reference, type Thing } from '../../shared/types.js';
 
 const LARGEST_SQUARE = 8;
 const LARGEST_ALONE = 9;
@@ -11,6 +11,9 @@ const MARGIN = 12;
 /** Kept white at both edges of the tape, because the tape may run a little to one side. */
 const EDGE = 24;
 const GAP = 8;
+const PAIR_EDGE = 5 * DOTS_PER_MM;
+const PAIR_HEADING = 38;
+const PAIR_NAME = 60;
 /** A letter can reach this far past its measure, depending on how the browser rounds its shape to dots. */
 const SPARE = 1;
 const FONT = '"Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
@@ -23,11 +26,13 @@ const LINE = 1.08;
 type Pen = CanvasRenderingContext2D;
 
 /** What the printer page and the form know about a label, also before the thing exists. */
-export type LabelContent = Pick<Thing, 'code' | 'name' | 'assetTag'>;
+export type LabelContent = Pick<Thing, 'code' | 'name' | 'assetTag'> & { consumable?: Reference };
 
 /** A level says on its label which shelf it is in, and stands on a line of its own. */
-export const labelOf = (thing: Thing): LabelContent =>
-  isTier(thing) ? { ...thing, name: `${thing.path.at(-1)!.name}\n${thing.name}` } : thing;
+export function labelOf(thing: Thing, pair?: LabelPair): LabelContent {
+  if (pair) return { ...pair.bin, assetTag: '', consumable: pair.consumable };
+  return isTier(thing) ? { ...thing, name: `${thing.path.at(-1)!.name}\n${thing.name}` } : thing;
+}
 
 const useFont = (pen: Pen, weight: number, size: number, font = FONT) => (pen.font = `${weight} ${size}px ${font}`);
 
@@ -123,6 +128,63 @@ function drawCodeAndName(pen: Pen, { width, height }: HTMLCanvasElement, thing: 
   }
 }
 
+function pairedLines(pen: Pen, name: string, width: number) {
+  const text = name.trim().replace(/\s+/g, ' ');
+  for (const size of [57, 50, 44, 39, 34, 30]) {
+    useFont(pen, 700, size);
+    if (pen.measureText(text).width <= width) return [text];
+  }
+  const letters = [...text];
+  let end = 1;
+  while (end < letters.length && pen.measureText(letters.slice(0, end + 1).join('')).width <= width) end++;
+  const fit = letters.slice(0, end).join('');
+  const space = fit.lastIndexOf(' ');
+  const first = letters[end] === ' ' || space < 0 ? fit : fit.slice(0, space);
+  return [first, cut(pen, text.slice(first.length).trimStart(), width)];
+}
+
+function drawHalf(pen: Pen, centre: number, role: 'BIN' | 'ITEM', { code, name }: LabelContent | Reference, publicUrl: string) {
+  const width = Math.min(40 * DOTS_PER_MM, pen.canvas.width / 2 - 2 * (MARGIN + GAP));
+  const badge = 72;
+  const badgeFont = 30;
+  const codeRoom = width - badge - 2 * GAP;
+  useFont(pen, 700, 42);
+  const font = Math.floor(42 * Math.min(1, codeRoom / pen.measureText(code).width, PAIR_HEADING / heightOf(pen).total));
+  useFont(pen, 700, font);
+  const left = Math.round(centre - (badge + 2 * GAP + pen.measureText(code).width) / 2);
+  const { ascent, total } = heightOf(pen);
+  pen.fillText(code, left + badge + 2 * GAP, PAIR_EDGE + (PAIR_HEADING - total) / 2 + ascent);
+  pen.fillRect(left, PAIR_EDGE, badge, PAIR_HEADING);
+  pen.fillStyle = '#ffffff';
+  if (role === 'ITEM') {
+    pen.fillRect(left + 3, PAIR_EDGE + 3, badge - 6, PAIR_HEADING - 6);
+    pen.fillStyle = '#000000';
+  }
+  useFont(pen, 700, badgeFont);
+  pen.textAlign = 'center';
+  pen.fillText(role, left + badge / 2, PAIR_EDGE + (PAIR_HEADING + badgeFont * CAPITAL) / 2, badge - 12);
+  pen.fillStyle = '#000000';
+
+  const { data, size } = encodeLabel(labelAddress(publicUrl, code));
+  const space = PICTURE_WIDTH - 2 * PAIR_EDGE - PAIR_HEADING - PAIR_NAME;
+  const square = Math.floor(space / size);
+  drawSquares(pen, data, Math.floor(centre - size * square / 2), PAIR_EDGE + PAIR_HEADING + Math.floor((space - size * square) / 2), square);
+
+  const lines = pairedLines(pen, name, width);
+  const metrics = pen.measureText(lines.join(''));
+  const above = metrics.actualBoundingBoxAscent;
+  const lineHeight = PAIR_NAME / lines.length;
+  pen.save();
+  pen.translate(centre, PICTURE_WIDTH - PAIR_EDGE - PAIR_NAME);
+  const height = above + metrics.actualBoundingBoxDescent;
+  const scale = Math.min(1, lineHeight / (height || 1));
+  pen.scale(1, scale);
+  const y = (lineHeight / scale - height) / 2 + above;
+  lines.forEach((line, at) => pen.fillText(line, 0, y + at * lineHeight / scale));
+  pen.restore();
+  pen.textAlign = 'start';
+}
+
 /** Has to finish before a label of this length is drawn. */
 export async function loadFonts(length: number) {
   await Promise.all([600, 700].map((weight) => document.fonts.load(`${weight} 60px ${FONT}`)));
@@ -139,7 +201,11 @@ export function drawLabel(canvas: HTMLCanvasElement, thing: LabelContent, public
   pen.fillStyle = '#ffffff';
   pen.fillRect(0, 0, width, height);
   pen.fillStyle = '#000000';
-  if (length === CODE_ONLY_LENGTH) drawCode(pen, canvas, thing.code, publicUrl);
+  if (thing.consumable && length !== CODE_ONLY_LENGTH) {
+    pen.fillRect(width / 2 - 1, PAIR_EDGE, 2, height - 2 * PAIR_EDGE);
+    drawHalf(pen, width / 4, 'BIN', thing, publicUrl);
+    drawHalf(pen, 3 * width / 4, 'ITEM', thing.consumable, publicUrl);
+  } else if (length === CODE_ONLY_LENGTH) drawCode(pen, canvas, thing.code, publicUrl);
   else drawCodeAndName(pen, canvas, thing, publicUrl);
 
   const image = pen.getImageData(0, 0, width, height);

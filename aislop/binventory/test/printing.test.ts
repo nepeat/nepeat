@@ -66,6 +66,25 @@ describe('sending a label', () => {
     await only();
   });
 
+  it('offers only direct pairs, checks them at send time and keeps a sent pair after a move', async () => {
+    const inside = await app.add({ type: 'bin', name: 'Inner box', parent: bin.id });
+    const item = await app.add({ type: 'consumable', name: 'Fuses', parent: inside.id, quantity: 0 });
+    const asset = await app.add({ name: 'Tester', parent: inside.id });
+    const place = await app.add({ type: 'location', name: 'Garage' });
+    await app.add({ type: 'consumable', name: 'Tape', parent: place.id });
+    expect(await app.get('/api/print/pairs')).toMatchObject([{ bin: { id: inside.id }, consumable: { id: item.id } }]);
+    const paired = { ...labelFor(inside.id), consumable: item.id };
+    for (const wrong of [{ thing: bin.id }, { consumable: asset.id }]) {
+      expect((await app.send('POST', '/api/print/jobs', { ...paired, ...wrong })).status).toBe(409);
+    }
+    expect((await app.send('POST', '/api/print/jobs', { ...labelFor(inside.id, 42), consumable: item.id })).status).toBe(400);
+    const id = await sendLabel(paired);
+    expect((await app.move(item.id, bin.id)).ok).toBe(true);
+    expect(await sendLabel(paired)).toBe(id);
+    expect((await app.send('POST', '/api/print/jobs', { ...labelFor(inside.id), consumable: item.id })).status).toBe(409);
+    expect(await only()).toMatchObject({ thing: { id: inside.id }, consumable: { id: item.id } });
+  });
+
   it('stops only the original waiting attempts of the requests that were sent', async () => {
     const original = labelFor(bin.id);
     const pending = labelFor(bin.id);

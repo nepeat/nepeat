@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { fullName, plainText } from '../../shared/names.js';
-import type { LabelLength } from '../../shared/printing.js';
+import type { LabelLength, LabelPair } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { countLabels } from '../format.js';
 import { Icon } from '../icons.js';
@@ -67,16 +67,17 @@ interface QueueProps {
   things: readonly Thing[];
   publicUrl: string;
   length: LabelLength;
+  pairFor: (id: string) => LabelPair | undefined;
   disabled: boolean;
   removal: Pick<ReturnType<typeof useRemoval>, 'queue' | 'remove'>;
 }
 
 /** Every label as it will be printed, in the order in which they come out. */
-export const Queue = ({ things, publicUrl, length, disabled, removal: { queue, remove } }: QueueProps) => (
+export const Queue = ({ things, publicUrl, length, pairFor, disabled, removal: { queue, remove } }: QueueProps) => (
   <ul class="labels" ref={queue}>
     {things.map((thing) => (
       <li key={thing.id} data-label={thing.id}>
-        <LabelPicture label={labelOf(thing)} publicUrl={publicUrl} length={length} scale={0.5} />
+        <LabelPicture label={labelOf(thing, pairFor(thing.id))} publicUrl={publicUrl} length={length} scale={0.5} />
         <button
           type="button"
           class="leave-out"
