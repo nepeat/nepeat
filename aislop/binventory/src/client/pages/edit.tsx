@@ -118,7 +118,8 @@ const readDraft = (initial: Draft, kept: Draft): Draft => ({
   offer: readOpening(kept.offer)?.offer ?? initial.offer,
 });
 
-const isFilledIn = (draft: Draft) => Object.entries(EMPTY).some(([key, empty]) => key !== 'oneOffKind' && draft[key as keyof Draft] !== empty);
+const isFilledIn = (draft: Draft, preset: Product | null = null) =>
+  Object.entries(EMPTY).some(([key, empty]) => key !== 'oneOffKind' && draft[key as keyof Draft] !== (key === 'product' ? preset : empty));
 
 const OFFER_NAMES: Record<Offer, string> = {
   location: 'Location',
@@ -299,11 +300,13 @@ interface FormProps {
   submit: string;
   /** Offers to print the label. */
   isNew?: boolean;
+  last?: Thing | undefined;
   /** `print` is there when the labels of what was added are wanted. */
   onSave: (
     patch: NamedPatch,
     photos: TakenPhoto[],
     label: ConfirmedLabel,
+    repeat: boolean,
     print?: (added: readonly Thing[]) => void,
   ) => Promise<unknown>;
   /** More buttons next to the one that saves. */
@@ -446,7 +449,7 @@ export function BinColors({ value, onChange }: { value: BinColor | null; onChang
   );
 }
 
-function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, onSave, children }: FormProps) {
+function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, last, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial, (kept) => readDraft(initial, kept));
   if (isNew && !offers.includes(draft.offer)) setDraft({ ...draft, offer: initial.offer });
   const [isPortable, setPortable] = useKeptDraft('portable', initiallyPortable);
@@ -469,7 +472,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
     onDecide: (proposal, isWanted) => setDraft((before) => applyProposal(before, proposal, isWanted)),
     submit,
   });
-  useContent({ isUnsaved: login.changed || label.hasPhotos || isFilledIn(draft) || extra.changed, isSending: busy || extra.busy });
+  useContent({ isUnsaved: login.changed || label.hasPhotos || isFilledIn(draft, initial.product) || extra.changed, isSending: busy || extra.busy });
   const chosen = draft.offer === 'asset' ? typeOf(draft) : null;
   const isRack = draft.offer === 'shelf';
   const fixed = saved !== undefined && isPart(saved);
@@ -488,6 +491,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
     draft.offer === 'bin' && Boolean(draft.split),
     isNew && !oneOff,
   );
+  const disabled = busy || label.isReading || (item && extra.defining) || print.unavailable;
 
   const input = (key: 'quantity' | 'barcode' | 'assetTag' | 'purchaseDate' | 'price' | 'seller' | 'elevation', attributes: Record<string, unknown> = {}) => (
     <input
@@ -526,7 +530,8 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
           ...(type === 'asset' && login.patch),
           ...(item && extra.patch.length > 0 && { attributes: extra.patch }),
         };
-        void run(() => onSave(patch, label.photos, label.confirmed, print.print));
+        const repeat = event.submitter?.getAttribute('value') === 'next';
+        void run(() => onSave(patch, label.photos, label.confirmed, repeat, print.print));
       }}
     >
       {offers.length > 1 && (
@@ -604,6 +609,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       )}
       {draft.offer === 'asset' && (
         <>
+          {last?.product && <p role="status" class="added-one-off">Added <a href={`/${last.code}`}><Name of={last} /></a> {last.serialNumber}</p>}
           <SerialField
             draft={draft}
             saved={saved?.serialNumber}
@@ -679,9 +685,10 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       <Problem text={error} reveal />
       <div class="buttons sticky">
         {children}
-        <button type="submit" class="primary wide" disabled={busy || label.isReading || (item && extra.defining) || print.unavailable}>
+        <button type="submit" class="primary" disabled={disabled}>
           {label.isReading ? 'Reading the photo…' : item && extra.defining ? 'Finish the new attribute first' : submit}
         </button>
+        {isNew && chosen && <button type="submit" value="next" disabled={disabled}>Add &amp; next</button>}
       </div>
     </form>
   );
@@ -727,7 +734,10 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
   const [last, setLast] = useState<Thing>();
   const form = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (last) form.current?.querySelector<HTMLInputElement>('input[name=name]')?.focus();
+    if (!last) return;
+    const field = form.current?.querySelector<HTMLInputElement>(last.product ? '.serial input' : 'input[name=name]');
+    field?.focus();
+    if (last.product) field?.scrollIntoView({ block: 'center' });
   }, [last]);
   const checked = useRef<string>(undefined);
   const [place, setPlace] = useKeptDraft<Thing | undefined>('where', undefined);
@@ -774,12 +784,15 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
       </Section>
       <ThingForm
         key={last?.id}
-        initial={last ? { ...EMPTY, offer: 'one-off', oneOffKind: last.oneOffKind! } : withOffer({ ...EMPTY, serialNumber }, wanted)}
+        last={last}
+        initial={last?.oneOffKind ? { ...EMPTY, offer: 'one-off', oneOffKind: last.oneOffKind }
+          : last?.product ? { ...EMPTY, offer: 'asset', product: last.product }
+            : withOffer({ ...EMPTY, serialNumber }, wanted)}
         offers={offers}
         portable={portable}
         submit="Add"
         isNew
-        onSave={async ({ shelves, ...patch }, photos, label, print) => {
+        onSave={async ({ shelves, ...patch }, photos, label, repeat, print) => {
           const requestId = pending ?? crypto.randomUUID();
           setPending(requestId);
           const into = target?.id ?? null;
@@ -798,11 +811,14 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
           print?.([created]);
           rememberLabel(created.id, label);
           await keepPhotos(created.id, photos);
-          if (created.oneOffKind) {
+          if (created.oneOffKind || (repeat && created.product)) {
             if (values) {
               for (const photo of photos) URL.revokeObjectURL(photo.preview);
               values.clear();
+              values.set('preset', created.product);
             }
+            checked.current = undefined;
+            setPlace(target ?? undefined);
             setPending(null);
             setLast(created);
             onRepeat(created);
@@ -813,7 +829,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
       >
         {children}
       </ThingForm>
-      {last && <p role="status" class="added-one-off">Added <a href={`/${last.code}`}><Name of={last} /></a></p>}
+      {last?.oneOffKind && <p role="status" class="added-one-off">Added <a href={`/${last.code}`}><Name of={last} /></a></p>}
     </div>
   );
 }
@@ -821,7 +837,8 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
 const isWorthKeeping = (values: ReadonlyMap<string, unknown>) => {
   const draft = values.get('thing') as Draft | undefined;
   const photos = (values.get('photos') ?? []) as TakenPhoto[];
-  return values.get('addRequest') != null || photos.length > 0 || hasAttributeDraft(values) || (draft !== undefined && isFilledIn(draft));
+  const preset = values.get('preset') as Product | undefined;
+  return values.get('addRequest') != null || photos.length > 0 || hasAttributeDraft(values) || (draft !== undefined && isFilledIn(draft, preset));
 };
 
 /** Pressing another tab by mistake loses nothing. The next visit goes on with what was filled in. */
