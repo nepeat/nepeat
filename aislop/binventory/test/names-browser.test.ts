@@ -117,6 +117,14 @@ it('does not save at the Enter of a scanner before it is known what this is', as
   expect(await app.running.newest()).toMatchObject({ name: 'Example Access point EX-655', serialNumber: 'SN-5512' });
 });
 
+it.each(['add', 'edit'])('keeps the two stickers together in the tab order on %s', async (form) => {
+  const item = await app.running.add({ name: 'Switch', serialNumber: 'DEMO-001', assetTag: 'LAB-001' });
+  await open(form === 'add' ? '/new' : `/${item.code}/edit`, 382);
+  await page.getByLabel('Serial number', { exact: true }).press('Tab');
+  await page.keyboard.press('Tab');
+  expect(await page.getByLabel(/^Asset tag/).evaluate((input) => input.matches(':focus'))).toBe(true);
+});
+
 it('stows something unknown without asking for more than its code', async () => {
   await open(`/stow/${shelf.code}`, 390);
   await page.getByRole('textbox', { name: 'What are you putting in?' }).fill('SN-5512');

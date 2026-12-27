@@ -513,6 +513,12 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       onChange={(value) => setPortable(value === 'portable')}
     />
   );
+  const tag = type === 'asset' && login.editor(
+    <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
+      {input('assetTag', { autocapitalize: 'characters', spellcheck: false })}
+    </Field>,
+    label.sticker,
+  );
 
   return (
     <form
@@ -615,6 +621,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
             saved={saved?.serialNumber}
             onChange={(change) => setDraft({ ...draft, ...change })}
           />
+          {tag}
           <Field label="Other numbers of this unit" hint="One per line, such as a second serial number or a MAC address. Each of them finds it.">
             <textarea
               rows={Math.max(1, linesOf(draft.identifiers).length)}
@@ -631,12 +638,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
         {oneOff && extra.editor}
         {type === 'asset' && (
           <>
-            {login.editor(
-              <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
-                {input('assetTag', { autocapitalize: 'characters', spellcheck: false })}
-              </Field>,
-              label.sticker,
-            )}
+            {oneOff && tag}
             <div class="pair">
               <Field label="Bought on">{input('purchaseDate', { type: 'date' })}</Field>
               <div class="money">

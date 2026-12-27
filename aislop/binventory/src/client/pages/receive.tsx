@@ -410,15 +410,6 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
       <Field label="Name">
         <input type="text" autocomplete="off" placeholder={unnamed} value={name} onInput={(event) => onName(event.currentTarget.value)} />
       </Field>
-      <Field label="Other numbers of this unit" hint="One per line, such as a MAC address.">
-        <textarea
-          rows={Math.max(1, linesOf(draft.identifiers).length)}
-          spellcheck={false}
-          value={draft.identifiers}
-          onInput={(event) => change({ identifiers: event.currentTarget.value })}
-        />
-      </Field>
-      {!line.product && <ProductFields draft={{ ...draft, name }} onChange={change} />}
       {login.editor(
         <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
           <input
@@ -432,6 +423,15 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
         </Field>,
         label.sticker,
       )}
+      <Field label="Other numbers of this unit" hint="One per line, such as a MAC address.">
+        <textarea
+          rows={Math.max(1, linesOf(draft.identifiers).length)}
+          spellcheck={false}
+          value={draft.identifiers}
+          onInput={(event) => change({ identifiers: event.currentTarget.value })}
+        />
+      </Field>
+      {!line.product && <ProductFields draft={{ ...draft, name }} onChange={change} />}
     </div>
   );
 }
