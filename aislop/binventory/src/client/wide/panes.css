@@ -59,6 +59,23 @@
   }
 }
 
+@media screen and (22rem <= width < 35rem) and (height <= 40rem) {
+  .more-pages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: calc(100vw - 1rem - var(--inset-left) - var(--inset-right));
+  }
+
+  .more-pages li:has(.update) {
+    grid-column: 1 / -1;
+  }
+
+  .more-pages a {
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+    font-size: 1.05rem;
+  }
+}
+
 /* Links in a text can be tapped on 44 pixels. The margin takes back what the padding adds, so nothing moves. */
 
 @media screen and (min-width: 35rem) and (width < 69rem) {

@@ -146,7 +146,7 @@ it('keeps navigation and the update inside the safe area as the phone opens and 
     await page.setViewportSize({ width, height });
     await page.addStyleTag({ content: `:root { --inset-top: ${top}px; --inset-left: ${side}px; --inset-right: ${side}px; --inset-bottom: ${bottom}px }` });
     await page.locator('.update-mark').click();
-    const parts = page.locator('.tabs > a, .tabs > .back, .more > button, .more-pages');
+    const parts = page.locator('.tabs > a, .tabs > .back, .more > button, .more-pages, .more-pages a, .more-pages .update');
     for (const part of await parts.all()) {
       const box = (await part.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(top);
