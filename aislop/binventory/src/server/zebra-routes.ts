@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { PRINTER_PORT, printerAddress, ZEBRA_SERIAL } from '../shared/printers.js';
 import {
@@ -62,7 +63,7 @@ interface Pending {
   id: string;
   request: ZebraRequest;
   take: () => ZebraTask | null;
-  finish: (result: ZebraResult) => void;
+  finish: (result: ZebraResult | { conflict: string }) => void;
 }
 
 async function record(tx: Queries, daemonId: number, data: ZebraStatus, request?: ZebraRequest) {
@@ -72,10 +73,15 @@ async function record(tx: Queries, daemonId: number, data: ZebraStatus, request?
   const matches = await tx.all<PrinterRow>(
     'SELECT * FROM printers WHERE serial_number = ? OR address = ?', data.serial, data.address,
   );
-  const printer = matches[0];
   const canEnroll = request?.action === 'inspect';
-  if (matches.length > 1 || (printer && (printer.daemon_id !== daemonId || printer.connection !== 'network' ||
-      printer.dpi !== 203 || (printer.serial_number !== data.serial && (!canEnroll || printer.serial_number !== null)))) ||
+  const known = matches.find((row) => row.serial_number === data.serial);
+  // The first check of a printer that was added by its address only.
+  const printer = known ?? matches.find((row) => canEnroll && row.serial_number === null);
+  const holder = matches.find((row) => row !== printer);
+  if (!known && holder) {
+    throw fail(409, `${data.address} is still listed for ${holder.name}. Enter the new address of ${holder.name} here first, or change it on the Label printer page.`);
+  }
+  if ((printer && (printer.daemon_id !== daemonId || printer.connection !== 'network' || printer.dpi !== 203)) ||
       (!canEnroll && !printer?.zebra_state)) throw fail(409, zebraProblems.conflict);
   const name = request?.action === 'apply' ? request.name : printer?.name ?? `ZQ-${data.serial.slice(-8)}`;
   const seenAt = Date.now();
@@ -146,9 +152,9 @@ export function zebraRoutes(db: Database) {
     )) throw fail(409, 'Choose a different printer name.');
     if (pending.has(daemonId)) throw fail(409, 'Another setup is in progress on this host.');
     const id = randomUUID();
-    const result = await new Promise<ZebraResult>((resolve) => {
+    const result = await new Promise<Parameters<Pending['finish']>[0]>((resolve) => {
       const timer = setTimeout(() => finish({ problem: 'expired' }), 35_000);
-      const finish = (outcome: ZebraResult) => {
+      const finish: Pending['finish'] = (outcome) => {
         if (pending.get(daemonId)?.id !== id) return;
         clearTimeout(timer);
         pending.delete(daemonId);
@@ -163,6 +169,7 @@ export function zebraRoutes(db: Database) {
       };
       pending.set(daemonId, active);
     });
+    if ('conflict' in result) throw fail(409, result.conflict);
     if ('problem' in result) throw fail(409, zebraProblems[result.problem]);
     return c.json(result.status);
   });
@@ -189,7 +196,7 @@ export function zebraRoutes(db: Database) {
         if ('status' in result) await record(tx, daemonId, result.status, active?.request);
       });
     } catch (error) {
-      active?.finish({ problem: 'conflict' });
+      active?.finish(error instanceof HTTPException ? { conflict: error.message } : { problem: 'conflict' });
       throw error;
     }
     active?.finish(result);
