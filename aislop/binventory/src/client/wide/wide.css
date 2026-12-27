@@ -251,7 +251,7 @@
     filter: brightness(0.94);
   }
 
-  .choice label span {
+  .choice label > span {
     min-height: var(--control);
     padding: 0.2rem 0.8rem;
   }

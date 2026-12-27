@@ -105,7 +105,7 @@ describe('dragging with the mouse', () => {
     await lift(pointer, garage);
     await overTopLevel(pointer);
     await pointer.up();
-    const asked = question('Garage is stationary. Move it to the top level?');
+    const asked = question('Garage is stationary. Move it out of House?');
     await asked.waitFor();
     // As from a scanner that types. Nothing has the focus, so this is no answer.
     await page.keyboard.press('Enter');
@@ -151,8 +151,8 @@ describe('dragging with the mouse', () => {
       const before = await pathOf(source);
       await page.getByRole('button', { name: 'Move it' }).click();
       if (source.type === 'location') {
-        await page.getByRole('button', { name: 'Move to the top level' }).click();
-        await question(`${source.name} is stationary. Move it to the top level?`).getByText('Cancel').click();
+        await page.getByRole('button', { name: 'Let it stand on its own' }).click();
+        await question(`${source.name} is stationary. Move it out of House?`).getByText('Cancel').click();
         expect(await pathOf(source)).toEqual(before);
       }
 

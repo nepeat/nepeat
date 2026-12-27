@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { confirmedMove } from '../shared/move.js';
 import { movePlaces } from '../shared/tree.js';
-import type { PathNode, Thing } from '../shared/types.js';
+import { fullName, nameOfPlace } from '../shared/names.js';
+import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { messageOf } from './hooks.js';
 import { Icon } from './icons.js';
@@ -45,8 +46,6 @@ function update(next: Partial<Moves>) {
 
 export const tell = (message: Message | undefined) => update({ message });
 
-const nameOf = (place: PathNode | null | undefined) => place?.name ?? 'the top level';
-
 /** Shows the move at once and saves it after the ones before it. */
 function relocate(thing: Thing, to: string | null, save: () => Promise<Message>, failed: string) {
   const move: Move = { code: thing.code, from: thing.parent, lastSeenAt: thing.lastSeenAt, to };
@@ -66,24 +65,26 @@ function relocate(thing: Thing, to: string | null, save: () => Promise<Message>,
 
 /** Whoever calls this for a stationary location has asked the question. */
 export function movePlace(thing: Thing, to: Thing | null) {
-  const from = thing.path.at(-1);
+  const from = nameOfPlace(thing.path);
+  const way = to ? `${from ? `from ${from} ` : ''}to ${fullName(to)}` : `out of ${from}`;
   const save = async (): Promise<Message> => {
     const moved = await api.move(thing.code, confirmedMove(thing, to));
     return {
       tone: 'good',
-      text: `${thing.name} moved from ${nameOf(from)} to ${nameOf(to)}.`,
-      undo: () => putBack(moved, from),
+      text: `${thing.name} moved ${way}.`,
+      undo: () => putBack(moved, thing),
     };
   };
   relocate(thing, to?.code ?? null, save, `${thing.name} was not moved.`);
 }
 
-function putBack(moved: Thing, to: PathNode | undefined) {
+function putBack(moved: Thing, { path, parent }: Thing) {
+  const from = nameOfPlace(path);
   const save = async (): Promise<Message> => {
     await api.undoMove(moved.code, { movedAt: moved.lastSeenAt });
-    return { tone: 'good', text: `${moved.name} is back ${to ? `in ${to.name}` : 'at the top level'}.` };
+    return { tone: 'good', text: `${moved.name} ${from ? `is back in ${from}` : 'stands on its own again'}.` };
   };
-  relocate(moved, to?.code ?? null, save, `${moved.name} was not put back.`);
+  relocate(moved, parent, save, `${moved.name} was not put back.`);
 }
 
 function useMoves(): Moves {

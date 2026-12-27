@@ -61,7 +61,7 @@ function Move({ from }: { from: string | null }) {
       {moved && flow.step === 'source' && (
         <Notice tone="good">
           <b>{moved.name}</b> is now here:
-          {moved.path.length > 0 ? <Path path={moved.path} links /> : <p>Top level</p>}
+          {moved.path.length > 0 ? <Path path={moved.path} links /> : <p>On its own</p>}
         </Notice>
       )}
       {flow.step !== 'source' && (
@@ -93,7 +93,7 @@ function Move({ from }: { from: string | null }) {
       />
       {flow.step === 'destination' && isPlace(flow.source) && flow.source.parent !== null && (
         <button type="button" class="wide" disabled={busy} onClick={() => run(() => choose(null))}>
-          Move to the top level
+          Let it stand on its own
         </button>
       )}
     </main>

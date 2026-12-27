@@ -23,6 +23,10 @@ export async function recordEvent({ db, userId, now }: Actor<Queries>, event: Ne
   );
 }
 
+/** SQL for what `fullName` says. A level that was taken off no longer knows its shelf. */
+export const fullNameOf = (thing: string) =>
+  `CASE WHEN ${thing}.tier > 0 THEN COALESCE((SELECT s.name || ', ' FROM things s WHERE s.code = ${thing}.parent), '') ELSE '' END || ${thing}.name`;
+
 interface EventRow {
   id: number;
   at: number;
@@ -50,7 +54,7 @@ export async function listHistory(
   { thing, before = Number.MAX_SAFE_INTEGER, limit = 50 }: HistoryFilter = {},
 ): Promise<HistoryEvent[]> {
   const rows = await db.all<EventRow>(
-    `SELECT e.*, u.name AS actor_name, t.name AS thing_name, f.name AS from_name, d.name AS to_name
+    `SELECT e.*, u.name AS actor_name, ${fullNameOf('t')} AS thing_name, ${fullNameOf('f')} AS from_name, ${fullNameOf('d')} AS to_name
      FROM events e
      JOIN users u ON u.id = e.actor
      JOIN things t ON t.code = e.thing

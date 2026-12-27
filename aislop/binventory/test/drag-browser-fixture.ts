@@ -166,9 +166,9 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
     const pointer = await take();
     await lift(pointer, tote);
     await overTopLevel(pointer);
-    await carried().getByText('To the top level').waitFor();
+    await carried().getByText('On its own').waitFor();
     await pointer.up();
-    await notice().getByText('Tote moved from Garage to the top level.').waitFor();
+    await notice().getByText('Tote moved out of Garage.').waitFor();
     expect([await shownIn(tote), await pathOf(tote)]).toEqual([[], []]);
     await undo().click();
     await notice().getByText('Tote is back in Garage.').waitFor();

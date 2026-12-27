@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { AnswerInput, PrintJob, PrintOverview } from '../../shared/printing.js';
-import type { Thing } from '../../shared/types.js';
+import { isTier, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { Dialog, useContent } from '../dialog.js';
 import { ago } from '../format.js';
@@ -9,6 +9,7 @@ import { messageOf, useAction, useLoad } from '../hooks.js';
 import { Notice, Problem, Section, Tag } from '../ui.js';
 import { canUsePrinter, useComputer } from './computer.js';
 import { LabelDesign, readSent, saveSent, sendLabel, useLabelLength } from './label.js';
+import { labelOf } from './picture.js';
 import { forgetNewLabel, sendNewLabel, useNewLabels, type NewLabel } from './new-label.js';
 
 const LOOK_EVERY = 1_500;
@@ -165,7 +166,11 @@ export function Jobs({ overview, onChange }: { overview: PrintOverview; onChange
   );
 }
 
-const isAbout = ({ thing }: NewLabel, code: string) => thing.code === code || thing.parent === code;
+const isAbout = ({ things }: NewLabel, code: string) =>
+  things.some((thing) => thing.code === code || thing.parent === code || (isTier(thing.path.at(-1) ?? thing) && thing.path.at(-2)?.code === code));
+
+/** What a message is about: the label of one thing, or all that one save added. */
+const describeLabels = ({ things }: NewLabel) => (things.length === 1 ? `The label of ${things[0]!.code}` : `The ${things.length} labels`);
 
 /**
  * What became of the labels of things that were just added: the last one, and every one that could not be sent. The
@@ -177,20 +182,26 @@ export function AddedLabels({ on }: { on?: string }) {
   return (
     <>
       {shown.map((label) => (
-        <NewLabelNotice key={label.request} label={label} />
+        <NewLabelNotice key={label.requests[0]} label={label} />
       ))}
     </>
   );
 }
 
 function NewLabelNotice({ label }: { label: NewLabel }) {
-  const { code } = label.thing;
+  const { things, sent } = label;
+  const [thing] = things;
+  const { code } = thing!;
+  const isOne = things.length === 1;
   if (label.job !== undefined) return <SentLabel key={label.job} label={label} />;
-  if (!label.problem) return <Notice tone="good">Sending the label of {code}…</Notice>;
+  if (!label.problem) return <Notice tone="good">Sending {isOne ? `the label of ${code}` : `${things.length} labels`}…</Notice>;
   return (
     <Notice tone="bad">
       <p>
-        {code} is saved, but its label could not be sent. {label.problem}
+        {isOne
+          ? `${code} is saved, but its label could not be sent.`
+          : `Everything is saved, but ${things.length - sent} of ${things.length} labels could not be sent.`}{' '}
+        {label.problem}
       </p>
       <div class="buttons">
         <button type="button" class="primary" onClick={() => label.isSending || void sendNewLabel(label)}>
@@ -208,13 +219,14 @@ function NewLabelNotice({ label }: { label: NewLabel }) {
 function SentLabel({ label }: { label: NewLabel }) {
   const { overview } = usePrinting();
   useEffect(() => () => forgetNewLabel(label), []);
-  const { code } = label.thing;
+  const what = describeLabels(label);
+  const [were, wait] = label.things.length === 1 ? ['was', 'waits'] : ['were', 'wait'];
   const job = overview?.jobs.find(({ id }) => id === label.job);
-  if (!job) return <Notice tone="good">The label of {code} was sent.</Notice>;
+  if (!job) return <Notice tone="good">{what} {were} sent.</Notice>;
   if (isStuck(job)) return null;
-  if (job.state !== 'waiting') return <Notice tone="good">The label of {code}: {describeJob(job)}.</Notice>;
-  if (canPrintNow(overview)) return <Notice tone="good">The label of {code} was sent to the printer.</Notice>;
-  return <Notice tone="warn">The label of {code} waits until a computer with the label printer is ready.</Notice>;
+  if (job.state !== 'waiting') return <Notice tone="good">{what}: {describeJob(job)}.</Notice>;
+  if (canPrintNow(overview)) return <Notice tone="good">{what} {were} sent to the printer.</Notice>;
+  return <Notice tone="warn">{what} {wait} until a computer with the label printer is ready.</Notice>;
 }
 
 /** Draws and sends labels, for the Print labels page and for the dialog of one thing. */
@@ -242,7 +254,7 @@ function useLabelSender(things: Thing[], publicUrl: string | undefined) {
       await load();
     });
 
-  const design = <LabelDesign label={things[0]} publicUrl={publicUrl} length={length} onLength={setLength} />;
+  const design = <LabelDesign label={things[0] && labelOf(things[0])} publicUrl={publicUrl} length={length} onLength={setLength} />;
   return { overview, setOverview, loadError, design, send, busy, sent, jobs, error };
 }
 
@@ -272,8 +284,17 @@ export function LabelPrinter({ things, publicUrl }: { things: Thing[]; publicUrl
 }
 
 /** Prints the label of one thing without leaving its page. */
-export const PrintDialog = ({ thing, onClose }: { thing: Thing; onClose: () => void }) => (
-  <Dialog title="Print the label" action={<a href={`/labels?codes=${thing.code}`}>Print several</a>} focusNothing onClose={onClose}>
+export const PrintDialog = ({ thing, levels, onClose }: { thing: Thing; levels: Thing[]; onClose: () => void }) => (
+  <Dialog
+    title="Print the label"
+    action={
+      <a href={`/labels?codes=${[thing, ...levels].map(({ code }) => code).join(',')}`}>
+        {levels.length > 0 ? 'Print its levels too' : 'Print several'}
+      </a>
+    }
+    focusNothing
+    onClose={onClose}
+  >
     {(close) => <OneLabel thing={thing} close={close} />}
   </Dialog>
 );
@@ -339,7 +360,7 @@ export function PrintCorner({ path, children }: { path: string; children?: Compo
 
   const stuck = jobs.find(isStuck);
   const isShownOnPage = (label: NewLabel) => isAbout(label, path.slice(1)) || path.startsWith('/stow');
-  const unsent = useNewLabels().find((label) => label.problem && !isShownOnPage(label))?.thing.code;
+  const unsent = useNewLabels().find((label) => label.problem && !isShownOnPage(label));
   const isPrintingHere = computer.settings.takesJobs;
   const isWell = isPrintingHere && computer.isOnline && !computer.problem;
   return (
@@ -353,8 +374,10 @@ export function PrintCorner({ path, children }: { path: string; children?: Compo
       )}
       {unsent && (
         <div role="alert">
-          <a class="corner-bad" href={`/${unsent}`}>
-            {unsent}: Its label could not be sent.
+          <a class="corner-bad" href={`/${unsent.things[0]!.code}`}>
+            {unsent.things.length === 1
+              ? `${unsent.things[0]!.code}: Its label could not be sent.`
+              : `${unsent.things.length - unsent.sent} labels could not be sent.`}
           </a>
         </div>
       )}

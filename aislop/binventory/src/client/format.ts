@@ -1,5 +1,5 @@
 import { DEFAULT_CURRENCY, formatMoney, parseMoney } from '../shared/money.js';
-import type { HistoryEvent, State, Thing } from '../shared/types.js';
+import { isPlaceType, isShelf, isTier, type HistoryEvent, type State, type Thing } from '../shared/types.js';
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 const calendar = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
@@ -43,10 +43,11 @@ export const STATE_NAMES: Record<State, string> = {
 
 const TYPE_NAMES = { location: 'Location', bin: 'Bin', asset: 'Asset', consumable: 'Consumable' } as const;
 
-export const describeType = (thing: Pick<Thing, 'type' | 'portable'>) =>
-  thing.type === 'location' || thing.type === 'bin'
-    ? `${TYPE_NAMES[thing.type]}, ${thing.portable ? 'portable' : 'stationary'}`
-    : TYPE_NAMES[thing.type];
+export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier'>): string {
+  if (isTier(thing)) return 'Level of a shelf';
+  const name = isShelf(thing) ? 'Shelf' : TYPE_NAMES[thing.type];
+  return isPlaceType(thing.type) ? `${name}, ${thing.portable ? 'portable' : 'stationary'}` : name;
+}
 
 export const describeThing = (thing: Thing) =>
   [
@@ -68,17 +69,19 @@ export function describeStock(thing: Thing): string | null {
 }
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
-export const describeContents = (count: number) => (count === 0 ? 'Empty' : plural(count, 'thing') + ' inside');
+export const describeCount = (count: number) => (count === 0 ? 'Empty' : plural(count, 'thing'));
+export const describeContents = (count: number) => describeCount(count) + (count === 0 ? '' : ' inside');
 
 export function describeEvent({ type, from, to, detail }: HistoryEvent): string {
-  const place = to ? to.name : 'the top level';
+  const place = to?.name;
   switch (type) {
     case 'added':
-      return to ? `Added to ${to.name}` : 'Added';
+      return to ? `Added to ${place}` : 'Added';
     case 'stowed':
       return `Stowed in ${place}`;
     case 'moved':
-      return `Moved from ${from ? from.name : 'the top level'} to ${place}`;
+      if (!to) return from ? `Moved out of ${from.name}` : 'Moved';
+      return from ? `Moved from ${from.name} to ${place}` : `Moved to ${place}`;
     case 'found':
       return from && from.code !== to?.code
         ? `Found in ${place} during a count, was recorded in ${from.name}`
@@ -98,6 +101,6 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
       if (detail.priceCents !== undefined) return `Sold for ${formatMoney(detail.priceCents, detail.currency ?? DEFAULT_CURRENCY)}`;
       return STATE_NAMES[detail.state ?? 'sold'];
     case 'removed':
-      return 'Deleted';
+      return detail.tier && from ? `Taken off ${from.name}` : 'Deleted';
   }
 }

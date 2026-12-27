@@ -1,10 +1,10 @@
 import { createContext, type ComponentChildren, type RefObject } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Problem as Refusal } from '../shared/move.js';
-import type { HistoryEvent, PathNode, Thing } from '../shared/types.js';
-import { ago, describeEvent, describeStock, describeThing, describeType, STATE_NAMES } from './format.js';
+import { isTier, type HistoryEvent, type PathNode, type Thing } from '../shared/types.js';
+import { ago, describeCount, describeEvent, describeStock, describeThing, describeType, STATE_NAMES } from './format.js';
 import { reloadPage } from './hooks.js';
-import { Icon } from './icons.js';
+import { Icon, iconOf } from './icons.js';
 import { needsReload } from './parts.js';
 import { reveal } from './wide/kept-place.js';
 import { useWide } from './wide/use-wide.js';
@@ -40,7 +40,7 @@ export const isPlace = (node: Pick<PathNode, 'type'>) => node.type === 'location
 
 const PathStep = ({ node }: { node: PathNode }) => (
   <>
-    {isPlace(node) && <Icon name={node.portable ? 'portable' : 'stationary'} label={node.portable ? 'portable' : 'stationary'} />}
+    {isPlace(node) && !isTier(node) && <Icon name={node.portable ? 'portable' : 'stationary'} label={node.portable ? 'portable' : 'stationary'} />}
     {node.elevation && <b>{node.elevation} </b>}
     {node.name}
     {node.sighting !== 'seen' && <em> ({node.sighting})</em>}
@@ -60,7 +60,7 @@ const describeNode = ({ elevation, name, sighting }: PathNode) =>
 
 const noPlace = (thing: Thing) => {
   if (['sold', 'given_away', 'thrown_out'].includes(thing.state)) return STATE_NAMES[thing.state];
-  return isPlace(thing) ? 'Top level' : 'No location recorded';
+  return isPlace(thing) ? 'On its own' : 'No location recorded';
 };
 
 export const Whereabouts = ({ thing, links = false }: { thing: Thing; links?: boolean }) =>
@@ -75,7 +75,7 @@ function Stock({ thing }: { thing: Thing }) {
 export function Badges({ thing, mobility = true, stock = true }: { thing: Thing; mobility?: boolean; stock?: boolean }) {
   return (
     <>
-      {mobility && isPlace(thing) && <Mobility portable={thing.portable} />}
+      {mobility && isPlace(thing) && !isTier(thing) && <Mobility portable={thing.portable} />}
       {stock && <Stock thing={thing} />}
       {thing.state !== 'stored' && <span class="badge">{STATE_NAMES[thing.state]}</span>}
       {thing.sighting !== 'seen' && (
@@ -160,7 +160,7 @@ const DenseRow = ({ thing, showPath, dense }: { thing: Thing; showPath: boolean;
         <Tag code={thing.code} />
       </span>
       <span class="row-title" title={thing.name}>
-        <Icon name={thing.type} label={describeType(thing)} />
+        <Icon name={iconOf(thing)} label={describeType(thing)} />
         {thing.elevation && <b class="elevation">{thing.elevation}</b>}
         {thing.name}
       </span>
@@ -194,7 +194,7 @@ export function ThingRow({ thing, showPath = true, showNumbers = false, note, pr
   if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} />;
   const body = (
     <>
-      <Icon name={thing.type} label={describeType(thing)} />
+      <Icon name={iconOf(thing)} label={describeType(thing)} />
       <span class="row-main">
         <span class="row-title">
           {thing.elevation && <b class="elevation">{thing.elevation}</b>}
@@ -204,8 +204,9 @@ export function ThingRow({ thing, showPath = true, showNumbers = false, note, pr
         <span class="row-meta">
           <Tag code={thing.code} />
           {showNumbers && <Numbers thing={thing} />}
-          {onChoose && <small>{describeType(thing)}</small>}
+          {onChoose && !isTier(thing) && <small>{describeType(thing)}</small>}
           <Badges thing={thing} mobility={!onChoose} />
+          {isTier(thing) && <small>{describeCount(thing.contentCount)}</small>}
           {note && <small>{note}</small>}
         </span>
         {problem && <span class="row-problem">{problem.text}</span>}
@@ -408,7 +409,7 @@ export const Arrived = ({ received, quantity }: { received: number; quantity: nu
 interface ChoiceProps<T extends string> {
   label: string;
   value: T;
-  options: readonly (readonly [T, string])[];
+  options: readonly (readonly [T, ComponentChildren])[];
   onChange: (value: T) => void;
 }
 
@@ -426,21 +427,36 @@ export const Choice = <T extends string>({ label, value, options, onChange }: Ch
   </fieldset>
 );
 
-export function Stepper({ value, onChange, label }: { value: number; onChange: (value: number) => void; label: string }) {
+interface StepperProps {
+  value: number;
+  onChange: (value: number) => void;
+  label: string;
+  most?: number;
+}
+
+export function Stepper({ value, onChange, label, most = Infinity }: StepperProps) {
+  /** What stands in the field while someone types, which can be empty for a moment. */
+  const [typed, setTyped] = useState<string>();
+  const change = (next: number) => onChange(Math.min(most, Math.max(1, next)));
   return (
     <div class="stepper">
-      <button type="button" aria-label={`Less ${label}`} onClick={() => onChange(Math.max(1, value - 1))}>
+      <button type="button" aria-label={`Less ${label}`} onClick={() => change(value - 1)}>
         −
       </button>
       <input
         type="number"
         inputMode="numeric"
         min={1}
+        max={most === Infinity ? undefined : most}
         aria-label={label}
-        value={value}
-        onInput={(event) => onChange(Math.max(1, Math.round(Number(event.currentTarget.value)) || 1))}
+        value={typed ?? value}
+        onInput={(event) => {
+          setTyped(event.currentTarget.value);
+          change(Math.round(Number(event.currentTarget.value)) || 1);
+        }}
+        onBlur={() => setTyped(undefined)}
       />
-      <button type="button" aria-label={`More ${label}`} onClick={() => onChange(value + 1)}>
+      <button type="button" aria-label={`More ${label}`} onClick={() => change(value + 1)}>
         +
       </button>
     </div>

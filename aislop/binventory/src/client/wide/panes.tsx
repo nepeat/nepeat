@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { listAddress, placeAddress, searchAddress, type ListName } from '../../shared/addresses.js';
 import { countQueue } from '../../shared/count.js';
 import { holderProblem } from '../../shared/move.js';
-import { isGone, type Overview, type Thing } from '../../shared/types.js';
+import { isGone, isShelf, isTier, type Overview, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { ago } from '../format.js';
@@ -160,7 +160,7 @@ export function ContentsPane({ code, opened }: { code: string; opened: string | 
       name={place?.name ?? code}
       address={placeAddress(code)}
       above={place && place.path.length > 0 && <Path path={place.path} links />}
-      note={place && `${things(data.contents.length)}, ${counted(place)}`}
+      note={place && (isShelf(place) ? things(place.contentCount) : `${things(data.contents.length)}, ${counted(place)}`)}
       opened={opened}
       isMain={false}
       shows={place?.code === code ? data : undefined}
@@ -196,6 +196,8 @@ export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
   const shown = place ?? (found?.code === item ? found?.parent : null);
   const isPair = useLayout() === 'pair';
   const isPlaceOpened = shown !== null && shown === opened;
+  // A level says little without its shelf, which is in the list.
+  const all = overview?.places.filter((each) => !isTier(each));
 
   useEffect(() => {
     if (found && found.code === item && found.parent === null) {
@@ -209,8 +211,8 @@ export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
       {shown && !(isPair && isPlaceOpened) && <ContentsPane key={shown} code={shown} opened={opened} />}
       {!shown && opened && <section class="pane pane-list" />}
       {!opened && (
-        <Pane title="All places" name="Places" address="/places" note={overview && `${overview.places.length} places`} opened={null} shows={overview}>
-          <ThingList things={overview?.places ?? []} dense={{ open: ({ code }) => placeAddress(code), date: 'counted' }} />
+        <Pane title="All places" name="Places" address="/places" note={all && `${all.length} places`} opened={null} shows={overview}>
+          <ThingList things={all ?? []} dense={{ open: ({ code }) => placeAddress(code), date: 'counted' }} />
         </Pane>
       )}
     </>

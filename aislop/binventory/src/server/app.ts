@@ -12,6 +12,7 @@ import {
   pickInput,
   productInput,
   restockInput,
+  shelvesInput,
   thingInput,
   thingPatch,
   undoMoveInput,
@@ -45,6 +46,7 @@ import { openSplash } from './splash.js';
 import { DatabaseUnavailable, type Database, type FileStore } from './storage.js';
 import {
   countLists,
+  createShelves,
   createThing,
   deleteVersion,
   editVersion,
@@ -52,6 +54,7 @@ import {
   liquidateThing,
   listContents,
   listPlaces,
+  listShelves,
   listThings,
   moveThing,
   nextCodes,
@@ -238,17 +241,23 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.json(await getThing(db, code), 201);
   });
 
+  app.post('/api/shelves', async (c) => {
+    const codes = await createShelves(actor(c), await readBody(c, shelvesInput));
+    return c.json(await listShelves(db, codes), 201);
+  });
+
   app.get('/api/things/:code', async (c) => {
     const code = codeParam(c);
     const now = Date.now();
     const thing = await getThing(db, code);
     const attachments = await listFiles(db, code);
+    const contents = await listContents(db, code);
     return c.json<ThingDetail>({
       now,
       thing,
-      version: editVersion(thing),
+      version: editVersion(thing, contents),
       deleteVersion: deleteVersion(thing, attachments),
-      contents: await listContents(db, code),
+      contents,
       files: attachments,
       history: await listHistory(db, { thing: code, limit: 20 }),
       orders: await listOrdersOf(db, code),
@@ -256,7 +265,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.patch('/api/things/:code', async (c) => {
-    await updateThing(db, codeParam(c), await readBody(c, thingPatch));
+    await updateThing(actor(c), codeParam(c), await readBody(c, thingPatch));
     return c.json(await getThing(db, codeParam(c)));
   });
 

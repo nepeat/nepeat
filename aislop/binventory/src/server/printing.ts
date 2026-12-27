@@ -9,6 +9,7 @@ import {
   type sendLabelInput,
 } from '../shared/printing.js';
 import { change, type Actor } from './context.js';
+import { fullNameOf } from './history.js';
 import type { Database, Queries } from './storage.js';
 import { getThing } from './things.js';
 
@@ -112,7 +113,7 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
        WHERE state IN ('waiting', 'printing', 'failed', 'unclear') OR changed_at >= ?
        ORDER BY (state = 'unclear') DESC, id DESC LIMIT 500
      )
-     SELECT j.id, j.attempt, j.thing, t.name AS thing_name, j.length, j.state, j.problem, u.name AS sent_by_name,
+     SELECT j.id, j.attempt, j.thing, ${fullNameOf('t')} AS thing_name, j.length, j.state, j.problem, u.name AS sent_by_name,
             j.created_at, j.asked_at, c.name AS computer_name
      FROM print_jobs j
      JOIN shown ON shown.id = j.id

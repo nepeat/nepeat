@@ -5,6 +5,8 @@ import { unitKey } from '../shared/units.js';
 import type { Queries } from './storage.js';
 import { findThings } from './things.js';
 
+/** A level is found by the name of its shelf too, but only together with something of its own, such as "rack 1 level 2". */
+const SHELF_NAME = `CASE WHEN t.tier > 0 THEN (SELECT lower(s.name) || ', ' FROM things s WHERE s.code = t.parent) ELSE '' END`;
 const GONE = "t.state IN ('sold', 'given_away', 'thrown_out')";
 const HAYSTACK = `lower(t.code || ' ' || t.name || ' ' || t.description || ' ' || t.elevation
   || ' ' || t.serial_number || ' ' || replace(t.serial_number, '-', '')
@@ -50,19 +52,22 @@ export async function search(db: Queries, query: string, { scanned, host }: Circ
   const sameNumber = `ltrim(${NUMBER}, '0') = ltrim(${digits}, '0')`;
   const isPartOfCode = `(${digits} <> '' AND substr(t.code, 1, length(${prefix})) = ${prefix}
     AND (${sameNumber} OR strpos(${NUMBER}, ${digits}) > 0))`;
-  const hasWords = words.map((_, index) => `strpos(${HAYSTACK}, ?${index + 1}) > 0`).join(' AND ');
+  const own = words.map((_, index) => `strpos(${HAYSTACK}, ?${index + 1}) > 0`);
+  const withShelf = own.map((isOwn, index) => `(${isOwn} OR strpos(${SHELF_NAME}, ?${index + 1}) > 0)`);
+  const hasWords = `((${own.join(' AND ')}) OR (t.tier > 0 AND (${own.join(' OR ')}) AND ${withShelf.join(' AND ')}))`;
   const distance = `CASE
     WHEN ${unit} OR ${whole} IN (lower(t.asset_tag), lower(t.barcode)) THEN 0
     WHEN (${isPartOfCode} AND ${sameNumber}) OR lower(t.name) = ${whole} THEN 1
     WHEN ${isPartOfCode} AND 1 IN (strpos(${NUMBER}, ${digits}), strpos(ltrim(${NUMBER}, '0'), ${digits})) THEN 2
     WHEN strpos(lower(t.name), ${whole}) = 1 THEN 3
     WHEN strpos(lower(t.name), ${whole}) > 0 THEN 4
+    WHEN t.tier > 0 AND strpos(replace(${SHELF_NAME} || lower(t.name), ',', ''), replace(${whole}, ',', '')) > 0 THEN 4
     WHEN ${isPartOfCode} THEN 5
     ELSE 6 END`;
 
   return findThings(
     db,
-    `(${isPartOfCode} OR ${unit} OR (${hasWords}))`,
+    `(${isPartOfCode} OR ${unit} OR ${hasWords})`,
     [...words, phrase, part?.prefix ?? '', part?.digits ?? '', unitKey(phrase)],
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfCode} THEN t.code END NULLS FIRST, lower(t.name), t.created_at, t.code

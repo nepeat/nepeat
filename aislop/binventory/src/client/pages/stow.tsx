@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
+import { fullName } from '../../shared/names.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useDefaultName } from '../default-name.js';
@@ -41,7 +42,7 @@ export function StowStartPage() {
         <AddDialog
           into={null}
           offer="asset"
-          onAdded={(thing) => setAdded((before) => [thing, ...before])}
+          onAdded={(things) => setAdded((before) => [...things, ...before])}
           onClose={() => setAdding(false)}
         />
       )}
@@ -62,10 +63,11 @@ export function StowPage({ code }: { code: string }) {
   const { error, run } = useAction();
   const add = useRepeatedSave('quick add');
   const place = data?.thing;
-  useTitle(place ? `Stow into ${place.name}` : 'Stow');
+  useTitle(place ? `Stow into ${fullName(place)}` : 'Stow');
 
-  const finish = (thing: Thing) => {
-    setStowed((list) => [thing, ...list.filter((other) => other.code !== thing.code)]);
+  const finish = (...things: Thing[]) => {
+    const codes = things.map((thing) => thing.code);
+    setStowed((list) => [...things, ...list.filter((other) => !codes.includes(other.code))]);
     setUnknown(undefined);
     setAsking(undefined);
   };
@@ -108,7 +110,7 @@ export function StowPage({ code }: { code: string }) {
         <a href="/stow">Change bin</a>
       </p>
       <Whereabouts thing={place} />
-      <HolderNotice holder={place} />
+      <HolderNotice holder={place} onLevel={(level) => navigate(`/stow/${level.code}`)} />
 
       {!holderProblem(place) && (
         <>
@@ -149,7 +151,7 @@ export function StowPage({ code }: { code: string }) {
       {asking && (
         <Notice tone="warn">
           <p>
-            You chose <b>{asking.name}</b>.
+            You chose <b>{fullName(asking)}</b>.
           </p>
           <div class="buttons">
             <a class="button" href={`/stow/${asking.code}`}>
@@ -157,7 +159,7 @@ export function StowPage({ code }: { code: string }) {
             </a>
             {!problemOf(asking) && (
               <button type="button" onClick={() => run(() => put(asking))}>
-                Put it in {place.name}
+                Put it in {fullName(place)}
               </button>
             )}
           </div>
@@ -170,7 +172,7 @@ export function StowPage({ code }: { code: string }) {
           <ThingList things={stowed} showPath={false} />
         </>
       )}
-      {isAdding && <AddDialog into={place} offer={type} onAdded={finish} onClose={() => setAdding(false)} />}
+      {isAdding && <AddDialog into={place} offer={type} onAdded={(things) => finish(...things)} onClose={() => setAdding(false)} />}
     </main>
   );
 }

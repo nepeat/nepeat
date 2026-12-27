@@ -5,6 +5,7 @@ import type {
   PickInput,
   ProductInput,
   RestockInput,
+  ShelvesInput,
   ThingInput,
   ThingPatch,
   UndoMoveInput,
@@ -105,6 +106,8 @@ export const api = {
   detail: (code: string) => get<ThingDetail>(`/api/things/${code}`),
   nextCodes: () => get<NextCodes>('/api/next-codes'),
   create: (input: ThingInput, requestId: string) => send<Thing>('POST', '/api/things', input, requestId),
+  /** Answers with each shelf, followed by its levels from the top down. */
+  createShelves: (input: ShelvesInput, requestId: string) => send<Thing[]>('POST', '/api/shelves', input, requestId),
   update: (code: string, patch: ThingPatch) => send<Thing>('PATCH', `/api/things/${code}`, patch),
   remove: (code: string, version?: string) => remove(`/api/things/${code}`, version),
   move: (code: string, input: MoveInput) => send<Thing>('POST', `/api/things/${code}/move`, input),

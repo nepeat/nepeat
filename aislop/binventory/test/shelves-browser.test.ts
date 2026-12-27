@@ -1,0 +1,281 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Browser, Page } from 'playwright-core';
+import { build } from 'vite';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PrintOverview } from '../src/shared/printing.js';
+import { isShelf, isTier, type Overview, type Thing } from '../src/shared/types.js';
+import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { names } from './helpers.js';
+
+const CLOSED = { width: 382, height: 580 };
+const OPEN_ON_ITS_SIDE = { width: 951, height: 585 };
+const DESKTOP = { width: 1104, height: 800 };
+const SIZES = [
+  ['a closed phone', CLOSED],
+  ['an open phone on its side', OPEN_ON_ITS_SIDE],
+  ['a desktop', DESKTOP],
+] as const;
+
+const directory = mkdtempSync(join(tmpdir(), 'binventory-shelves-'));
+let browser: Browser;
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+let basement: Thing;
+let tote: Thing;
+let problems: string[];
+
+vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
+
+beforeAll(async () => {
+  await build({ logLevel: 'error', build: { outDir: directory } });
+  browser = await launchChromium();
+});
+afterAll(async () => {
+  await browser?.close();
+  rmSync(directory, { recursive: true });
+});
+beforeEach(async () => {
+  app = await serveBrowserApp(directory);
+  problems = [];
+  basement = await app.running.add({ type: 'location', name: 'Basement' });
+  tote = await app.running.add({ type: 'bin', name: 'Cable tote', parent: basement.code });
+});
+afterEach(async () => {
+  await page?.context().close();
+  await app?.close();
+  expect(problems).toEqual([]);
+});
+
+async function open(path: string, viewport: { width: number; height: number } = CLOSED) {
+  await page?.context().close();
+  const context = await browser.newContext({ baseURL: app.address, viewport, hasTouch: true });
+  page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  page.on('pageerror', (error) => problems.push(error.message));
+  await page.goto(path);
+}
+/** A shelf with its levels from the lowest up. */
+async function addShelf(tiers = 4, name = 'Metal rack'): Promise<[Thing, ...Thing[]]> {
+  const response = await app.running.send('POST', '/api/shelves', { name, parent: basement.code, tiers });
+  const [shelf, ...levels] = (await response.json()) as [Thing, ...Thing[]];
+  return [shelf, ...levels.reverse()];
+}
+const button = (name: string) => page.getByRole('button', { name, exact: true });
+const nameField = () => page.getByRole('textbox', { name: 'Name', exact: true });
+const pathOf = async ({ code }: Thing) => names((await app.running.thing(code)).path);
+const places = async () => (await app.running.get<Overview>('/api/overview')).places;
+const main = () => page.locator('main');
+async function find(label: string, code: string) {
+  await page.getByLabel(label).fill(code);
+  await page.keyboard.press('Enter');
+}
+
+describe('adding shelves', () => {
+  it.each(SIZES)('adds three with all of their levels and labels at once, on %s', async (_, size) => {
+    await open(`/${basement.code}`, size);
+    await button('New item').click();
+    await page.getByRole('dialog').getByText('Shelf', { exact: true }).click();
+    await nameField().fill('Metal rack');
+    expect(await page.getByLabel('levels', { exact: true }).inputValue()).toBe('4');
+    await button('More levels').click();
+    await button('More shelves').click();
+    await button('More shelves').click();
+    await page.getByText('Metal rack 1, Metal rack 2, Metal rack 3').waitFor();
+    await page.getByText('Wire shelf').click();
+    await page.getByRole('checkbox', { name: 'Print all 18 labels' }).check();
+    await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+
+    await page.getByText('are in here now.').waitFor();
+    await page.getByText('The 18 labels wait until a computer').waitFor();
+    const shelves = (await app.running.detail(basement.code)).contents.filter(isShelf);
+    expect(shelves.map(({ name, look, portable }) => [name, look, portable])).toEqual(
+      [1, 2, 3].map((number) => [`Metal rack ${number}`, 'wire', false]),
+    );
+    expect((await places()).filter(isTier)).toHaveLength(15);
+    const { jobs } = await app.running.get<PrintOverview>('/api/print');
+    expect(jobs).toHaveLength(18);
+    expect(names(jobs.map(({ thing }) => thing)).slice(-6)).toEqual([
+      ...[1, 2, 3, 4, 5].map((number) => `Metal rack 1, Level ${number}`),
+      'Metal rack 1',
+    ]);
+  });
+
+  it('shows where they are after the page for adding', async () => {
+    await open(`/new?in=${basement.code}&as=shelf`);
+    await nameField().fill('Metal rack');
+    await button('Add').click();
+    await main().getByRole('heading', { name: 'Metal rack', exact: true }).waitFor();
+    await open(`/new?in=${basement.code}&as=shelf`);
+    await nameField().fill('Metal rack');
+    await button('More shelves').click();
+    await button('Add').click();
+    await main().getByRole('heading', { name: 'Basement' }).waitFor();
+    expect(names((await places()).filter(isShelf))).toEqual(['Metal rack', 'Metal rack 1', 'Metal rack 2']);
+  });
+
+  it('adds nothing twice when the answer is lost', async () => {
+    await open(`/new?in=${basement.code}&as=shelf`);
+    await nameField().fill('Metal rack');
+    await button('More shelves').click();
+    await page.route('**/api/shelves', async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    await button('Add').click();
+    await page.getByText('No connection. Try this save again').waitFor();
+    await page.unroute('**/api/shelves');
+    await button('Add').click();
+    await main().getByRole('heading', { name: 'Basement' }).waitFor();
+    expect(names((await places()).filter(isShelf))).toEqual(['Metal rack 1', 'Metal rack 2']);
+  });
+
+  it('takes a number that is typed after the old one was deleted', async () => {
+    await open(`/new?in=${basement.code}&as=shelf`);
+    const levels = page.getByLabel('levels', { exact: true });
+    await levels.press('ControlOrMeta+a');
+    await levels.press('Backspace');
+    await levels.pressSequentially('7');
+    await nameField().fill('Tall rack');
+    expect(await levels.inputValue()).toBe('7');
+    await button('Add').click();
+    await main().getByRole('heading', { name: 'Tall rack' }).waitFor();
+    expect((await places()).filter(isTier)).toHaveLength(7);
+  });
+});
+
+describe('stowing on a shelf', () => {
+  it.each(SIZES)('offers its levels when the shelf itself is scanned, on %s', async (_, size) => {
+    const [shelf, first, second] = await addShelf();
+    await open('/stow', size);
+    await find('Code or name of the bin', shelf.code);
+    await page.getByText('Choose a level of Metal rack.').waitFor();
+    const rows = page.locator('.matches .row');
+    expect(await rows.count()).toBe(4);
+    expect(await rows.first().innerText()).toContain('Level 4');
+    await rows.filter({ hasText: second!.code }).click();
+    await page.waitForURL(`**/stow/${second!.code}`);
+    await find('What are you putting in?', tote.code);
+    await button('Put it in Metal rack, Level 2').click();
+    await expect.poll(() => pathOf(tote)).toEqual(['Basement', 'Metal rack', 'Level 2']);
+
+    await page.goto('/stow');
+    await find('Code or name of the bin', first!.code);
+    await page.waitForURL(`**/stow/${first!.code}`);
+  });
+
+  it('offers them on the page of the shelf, for stowing, adding and counting', async () => {
+    const [shelf, , , third] = await addShelf();
+    await app.running.add({ name: 'Drill', parent: third!.code });
+    await open(`/${shelf.code}`);
+    await page.getByRole('link', { name: 'Stow here' }).click();
+    await page.getByRole('heading', { name: 'Which level?' }).waitFor();
+    await page.locator('.row').filter({ hasText: third!.code }).click();
+    await page.waitForURL(`**/stow/${third!.code}`);
+
+    await page.goto(`/${shelf.code}`);
+    await page.getByRole('link', { name: 'Count' }).click();
+    await page.locator('.row').filter({ hasText: third!.code }).click();
+    await main().getByRole('heading', { name: 'Metal rack, Level 3' }).waitFor();
+    await page.getByRole('checkbox', { name: /Drill/ }).check();
+    await button('Compare (1 ticked)').click();
+    await button('Save count').click();
+    await page.getByText('Metal rack, Level 3 is counted').waitFor();
+
+    await page.goto(`/${shelf.code}`);
+    await button('New item').click();
+    await page.getByRole('dialog').locator('.row').filter({ hasText: third!.code }).click();
+    await nameField().fill('Hammer');
+    await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    expect(names((await app.running.detail(third!.code)).contents)).toEqual(['Drill', 'Hammer']);
+  });
+});
+
+describe('moving', () => {
+  it('goes to a level through the shelf, and never moves a level', async () => {
+    const [shelf, first] = await addShelf();
+    await open(`/move?from=${first!.code}`);
+    await page.getByText('Level 1 is a part of Metal rack. Move the shelf instead.').waitFor();
+    await find('Code or name to move', tote.code);
+    await page.getByText('Move something else').waitFor();
+    await page.getByLabel('Code or name of the new place').fill('metal rack');
+    await page.locator('.matches .row').filter({ hasText: shelf.code }).click();
+    await page.getByText('Choose a level of Metal rack.').waitFor();
+    await page.locator('.matches .row').filter({ hasText: first!.code }).click();
+    await page.getByText('is now here:').waitFor();
+    expect(await pathOf(tote)).toEqual(['Basement', 'Metal rack', 'Level 1']);
+  });
+
+  it('drags a tote onto a level, but not onto the shelf, and leaves a level where it is', async () => {
+    const [shelf, , , , fourth] = await addShelf();
+    await open('/places', OPEN_ON_ITS_SIDE);
+    const row = ({ code }: Thing) => page.locator(`.branch[data-place="${code}"]`);
+    const middle = async (thing: Thing): Promise<[number, number]> => {
+      const { x, y, width, height } = (await row(thing).boundingBox())!;
+      return [x + width / 2, y + height / 2];
+    };
+    await row(tote).waitFor();
+    await page.mouse.move(...(await middle(tote)));
+    await page.mouse.down();
+    await page.mouse.move(...(await middle(shelf)), { steps: 8 });
+    await page.locator('.carried').getByText('Choose a level of Metal rack.').waitFor();
+    await row(fourth!).waitFor();
+    await page.mouse.move(...(await middle(fourth!)), { steps: 8 });
+    await page.locator('.carried').getByText('Onto Metal rack, Level 4').waitFor();
+    await page.mouse.up();
+    await page.getByText('Cable tote moved from Basement to Metal rack, Level 4.').waitFor();
+    expect(await pathOf(tote)).toEqual(['Basement', 'Metal rack', 'Level 4']);
+
+    await page.mouse.move(...(await middle(fourth!)));
+    await page.mouse.down();
+    await page.mouse.move(...(await middle(basement)), { steps: 8 });
+    await page.mouse.up();
+    await page.getByText('Level 4 is a part of Metal rack. Move the shelf instead.').waitFor();
+    expect(await pathOf(fourth!)).toEqual(['Basement', 'Metal rack']);
+  });
+});
+
+describe('editing', () => {
+  it('changes how many levels there are, and says which one is not empty', async () => {
+    const [shelf, , , , fourth] = await addShelf();
+    await app.running.move(tote.code, fourth!.code);
+    await open(`/${shelf.code}/edit`);
+    await button('Less levels').click();
+    await button('Save').click();
+    await page.getByText('Move everything off Level 4 first.').waitFor();
+    await button('More levels').click();
+    await button('More levels').click();
+    await page.getByText('Wire shelf').click();
+    await page.getByText('Yes', { exact: true }).click();
+    await button('Save').click();
+    await main().getByRole('heading', { name: 'Metal rack' }).waitFor();
+    expect(await app.running.thing(shelf.code)).toMatchObject({ look: 'wire', portable: true });
+    expect(names((await app.running.detail(shelf.code)).contents)).toEqual(['Level 5', 'Level 4', 'Level 3', 'Level 2', 'Level 1']);
+  });
+
+  it('leaves a level in its shelf', async () => {
+    const [shelf, first] = await addShelf();
+    await open(`/${first!.code}`);
+    await page.getByRole('link', { name: 'Edit' }).waitFor();
+    expect(await page.getByRole('link', { name: 'Move', exact: true }).and(page.locator('main a')).count()).toBe(0);
+    await page.goto(`/${first!.code}/edit`);
+    await nameField().fill('Heavy things');
+    expect(await button('Move it').count()).toBe(0);
+    expect(await page.getByRole('button', { name: /Delete/ }).count()).toBe(0);
+    await button('Save').click();
+    await main().getByRole('heading', { name: 'Heavy things' }).waitFor();
+    expect(await app.running.thing(first!.code)).toMatchObject({ name: 'Heavy things', tier: 1, parent: shelf.code });
+  });
+
+  it('deletes an empty shelf with its levels', async () => {
+    const [shelf] = await addShelf();
+    await open(`/${shelf.code}/edit`);
+    await button('Delete Metal rack').click();
+    await page.getByText('Its levels are deleted too.').waitFor();
+    await button('Delete').click();
+    await main().getByRole('heading', { name: 'Basement' }).waitFor();
+    expect(names(await places())).toEqual(['Basement', 'Cable tote']);
+  });
+});

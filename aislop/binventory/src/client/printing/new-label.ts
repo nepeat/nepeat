@@ -5,14 +5,19 @@ import { api, NoConnection } from '../api.js';
 import { messageOf } from '../hooks.js';
 import { sendLabel } from './label.js';
 
-/** The label of a thing that was just added. It is sent while the person goes on, so it belongs to no page. */
+/** The labels of what was just added. They are sent while the person goes on, so they belong to no page. */
 export interface NewLabel {
-  thing: Thing;
+  /** What one save added: a thing, or shelves with their levels. */
+  things: readonly Thing[];
   length: LabelLength;
-  request: string;
+  /** One for each thing. */
+  requests: readonly string[];
+  /** How many of them are sent. */
+  sent: number;
   isSending: boolean;
-  /** Why it could not be sent. The thing itself is saved. */
+  /** Why the next one could not be sent. The things themselves are saved. */
   problem?: string | undefined;
+  /** The job of the last one, once all of them are sent. */
   job?: number;
 }
 
@@ -21,25 +26,30 @@ let labels: readonly NewLabel[] = [];
 
 /** Keeps the order in which the things were added. */
 function replace(label: NewLabel, next: readonly NewLabel[]) {
-  const isKnown = labels.some(({ request }) => request === label.request);
-  labels = isKnown ? labels.flatMap((each) => (each.request === label.request ? next : [each])) : [...labels, ...next];
+  const isSame = ({ requests }: NewLabel) => requests[0] === label.requests[0];
+  labels = labels.some(isSame) ? labels.flatMap((each) => (isSame(each) ? next : [each])) : [...labels, ...next];
   dispatchEvent(new Event(CHANGED));
 }
 
 export async function sendNewLabel(label: NewLabel): Promise<void> {
+  const { things, requests, length } = label;
+  let { sent } = label;
   replace(label, [{ ...label, isSending: true }]);
   try {
     const { publicUrl } = await api.session();
-    const job = await sendLabel(label.thing, { ...label, publicUrl });
-    replace(label, [{ ...label, isSending: false, problem: undefined, job }]);
+    let job = 0;
+    for (; sent < things.length; sent++) {
+      job = await sendLabel(things[sent]!, { length, request: requests[sent]!, publicUrl });
+    }
+    replace(label, [{ ...label, sent, isSending: false, problem: undefined, job }]);
   } catch (failure) {
     const problem = failure instanceof NoConnection ? 'There is no connection.' : messageOf(failure);
-    replace(label, [{ ...label, isSending: false, problem }]);
+    replace(label, [{ ...label, sent, isSending: false, problem }]);
   }
 }
 
-export const printNewLabel = (thing: Thing, length: LabelLength) =>
-  sendNewLabel({ thing, length, request: crypto.randomUUID(), isSending: true });
+export const printNewLabels = (things: readonly Thing[], length: LabelLength) =>
+  sendNewLabel({ things, length, requests: things.map(() => crypto.randomUUID()), sent: 0, isSending: true });
 
 export const forgetNewLabel = (label: NewLabel) => replace(label, []);
 

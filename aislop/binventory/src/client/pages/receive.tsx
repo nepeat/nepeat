@@ -124,7 +124,10 @@ function Where({ id, lineId, into }: { id: number; lineId: number; into: Thing |
       {into && !choosing && (
         <>
           <Whereabouts thing={{ ...into, path: [...into.path, into] }} />
-          <HolderNotice holder={into} />
+          <HolderNotice
+            holder={into}
+            onLevel={(level) => navigate(`/orders/${id}/receive/${lineId}?in=${level.code}`, { replace: true })}
+          />
         </>
       )}
       {isAsking && (
