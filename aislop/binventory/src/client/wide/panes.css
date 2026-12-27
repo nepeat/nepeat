@@ -15,23 +15,6 @@
   --inset-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Safari fills the space next to the page with the colour of the page, and a bar in another colour would end there. */
-
-@media screen and (min-width: 380px) and (max-width: 35rem) and (min-aspect-ratio: 3/5) {
-  .tabs {
-    border-top-color: transparent;
-    background: var(--ground);
-  }
-
-  .tabs::before {
-    position: absolute;
-    inset: -1px 1rem auto;
-    height: 1px;
-    background: var(--line);
-    content: '';
-  }
-}
-
 @media screen and (width < 69rem) {
   main {
     padding-top: max(1rem, var(--inset-top));
@@ -51,6 +34,32 @@
   .flow-bin,
   .date-result {
     top: var(--inset-top);
+  }
+}
+
+/* Safari fills the space next to the page with the colour of the page, and a bar in another colour would end there. */
+
+@media screen and (min-width: 380px) and (width < 35rem) and (min-aspect-ratio: 3/5) {
+  .tabs {
+    --start: max(1rem, var(--inset-left));
+    --end: max(1rem, var(--inset-right));
+    padding-inline: var(--start) var(--end);
+    border-top-color: transparent;
+    background: var(--ground);
+    box-shadow: 0 -0.3rem var(--ground);
+  }
+
+  .tabs::before {
+    position: absolute;
+    inset: -1px var(--end) auto var(--start);
+    height: 1px;
+    background: var(--line);
+    content: '';
+  }
+
+  .tabs .more-pages {
+    right: 0;
+    max-width: calc(100vw - var(--start) - var(--end));
   }
 }
 
