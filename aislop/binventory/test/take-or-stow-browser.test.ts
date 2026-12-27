@@ -113,6 +113,22 @@ it('counts in the list of the desktop and on the page beside it, and saves after
   expect(new URL(page.url()).pathname).toBe(`/${straps.code}`);
 });
 
+it('counts what two devices take at the same time, and both show what is left', async () => {
+  await open(`/${bin.code}`, CLOSED);
+  const other = await browser.newPage({ baseURL: app.address, viewport: DESKTOP });
+  await other.goto(`/${bin.code}`);
+  const takeThere = other.getByRole('button', { name: /^Take one Straps/ });
+  await takeThere.click();
+  await take().tap();
+  await takeThere.click();
+  await takeThere.click();
+  await expect.poll(left, { timeout: 5000 }).toBe(4);
+  await button('Take one Straps, 4 left').waitFor();
+  await other.getByRole('button', { name: 'Take one Straps, 4 left' }).waitFor();
+  await other.close();
+  expect((await changes()).toSorted()).toEqual([['picked', 1], ['picked', 3]]);
+});
+
 it.each([['an open phone', OPEN], ['a desktop', DESKTOP]])('takes nothing twice when an answer was lost, on %s', async (_, size) => {
   await open(`/${bin.code}`, size);
   const nameWidth = async () => (await row('Straps').locator('.row-title').boundingBox())!.width;
