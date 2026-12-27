@@ -17,6 +17,7 @@ import type {
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { today, type LotChange } from '../shared/lots.js';
 import type { Attribute, AttributeType } from '../shared/attributes.js';
+import type { FlowInput, FlowResult } from '../shared/flow.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
 import type { AnswerInput, LabelPair, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { ConfirmedInput, Script, ScriptInput, ScriptProposal, Trial, TrialInput } from '../shared/scripts.js';
@@ -58,7 +59,8 @@ export async function leaveAfter(work: () => Promise<void>): Promise<void> {
 
 /** The request may still have arrived, if only its answer was lost. */
 export class NoConnection extends Error {}
-export class NotFound extends Error {}
+export class Refused extends Error {}
+export class NotFound extends Refused {}
 
 /** With `keepalive`, a small request still arrives when the page is closed right after it. */
 async function call<T>(method: string, path: string, body?: BodyInit, contentType?: string, requestId?: string, keepalive = false): Promise<T> {
@@ -90,6 +92,7 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
   if (response.status === 204) return undefined as T;
   const json = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
   if (response.status === 404 && json?.error) throw new NotFound(json.error);
+  if (response.status >= 400 && response.status < 500 && json?.error) throw new Refused(json.error);
   if (!response.ok || !json) throw new Error(json?.error ?? 'The server did not answer as expected.');
   return json;
 }
@@ -148,6 +151,10 @@ export const api = {
   removeOrder: (id: number, version?: string) => remove(`/api/orders/${id}`, version),
   receive: (id: number, line: number, input: ReceiveInput, requestId: string) =>
     send<Thing>('POST', `/api/orders/${id}/lines/${line}/receive`, input, requestId),
+  receiveInFlow: (id: number, input: FlowInput, requestId: string) =>
+    send<FlowResult>('POST', `/api/orders/${id}/flow`, input, requestId, true),
+  undoReceipt: (id: number, requestId: string, key: string) =>
+    send<void>('POST', `/api/orders/${id}/flow/undo`, { requestId }, key, true),
   link: (id: number, line: number, thing: string) => send<Order>('POST', `/api/orders/${id}/lines/${line}/things`, { thing }),
   unlink: (id: number, line: number, thing: string, quantity: number) =>
     call<Order>('DELETE', `/api/orders/${id}/lines/${line}/things/${thing}?quantity=${quantity}`),

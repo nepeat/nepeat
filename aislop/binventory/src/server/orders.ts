@@ -202,12 +202,16 @@ async function requireLine(db: Queries, order: number, id: number): Promise<Orde
 }
 
 /** Adds what is linked to a line. Nothing can be on two orders, except something that was bought again. */
-async function arrive({ db, now }: Actor<Queries>, line: OrderLine, thing: string, quantity: number): Promise<void> {
+export async function arrive({ db, now }: Actor<Queries>, line: OrderLine, thing: string, quantity: number): Promise<number> {
   const open = line.quantity - line.received;
   if (quantity > open) {
     throw fail(409, open === 0 ? `All ${line.quantity} have already arrived` : `Only ${open} of ${line.quantity} are still expected`);
   }
-  await db.run('INSERT INTO arrivals (line, thing_id, quantity, created_at) VALUES (?, ?, ?, ?)', line.id, thing, quantity, now);
+  const arrival = await db.first<{ id: number }>(
+    'INSERT INTO arrivals (line, thing_id, quantity, created_at) VALUES (?, ?, ?, ?) RETURNING id',
+    line.id, thing, quantity, now,
+  );
+  return arrival!.id;
 }
 
 /** Turns expected items into real ones, and returns the ID of the thing that they became or were added to. */

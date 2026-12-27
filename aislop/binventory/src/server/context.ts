@@ -29,10 +29,11 @@ export function actorFor(c: Context<AppEnv>, db: Database): Actor {
 
 export const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-export function changeOnce<T extends string | number | string[] | number[] | void>(
+export function changeOnce<T extends string | number | string[] | number[] | Record<string, unknown> | void>(
   actor: Actor,
   operation: readonly unknown[],
   work: (actor: Actor<Queries>) => Promise<T>,
+  shouldSave?: (result: T) => boolean,
 ): Promise<T> {
   return change(actor, async (current) => {
     const { db, userId, requestId } = current;
@@ -48,6 +49,7 @@ export function changeOnce<T extends string | number | string[] | number[] | voi
       return JSON.parse(saved.result) as T;
     }
     const result = await work(current);
+    if (shouldSave && !shouldSave(result)) return result;
     await db.run(
       'INSERT INTO saved_requests (actor, request_id, fingerprint, result) VALUES (?, ?, ?, ?)',
       userId,

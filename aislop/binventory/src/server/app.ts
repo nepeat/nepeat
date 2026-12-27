@@ -206,7 +206,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return font;
   });
   app.route('/api/print', printRoutes(db));
-  app.route('/api/orders', orderRoutes({ db, files }));
+  app.route('/api/orders', orderRoutes({ db, files, host }));
 
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
 

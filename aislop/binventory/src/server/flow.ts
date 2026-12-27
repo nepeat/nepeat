@@ -1,0 +1,132 @@
+import { parseScan } from '../shared/codes.js';
+import type { FlowInput, FlowResult } from '../shared/flow.js';
+import { isBoardCode, isNvidiaPart, isProductCode } from '../shared/label-rules.js';
+import { holderProblem } from '../shared/move.js';
+import { MAX_NAME, nameFromType, nameWithShelf, tagged } from '../shared/names.js';
+import type { OrderLine } from '../shared/orders.js';
+import type { Thing } from '../shared/types.js';
+import { plainNumber, readSerialIn, unitKey } from '../shared/units.js';
+import { thingAttributes } from './attributes.js';
+import { changeOnce, fail, fingerprint, type Actor } from './context.js';
+import { loginRevision } from './factory-login.js';
+import { listFiles } from './files.js';
+import { arrive, getOrder } from './orders.js';
+import { scan } from './search.js';
+import type { Queries } from './storage.js';
+import { addThing, deleteVersion, findThings, getThing, markRemoved } from './things.js';
+
+type Receipt = {
+  status: 'received' | 'linked';
+  thing: string;
+  arrival: number;
+  flow: string;
+  version: string;
+};
+type Outcome = Receipt | { status: 'existing' | 'duplicate'; thing: string };
+
+const operation = (order: number, digest: string) => ['flow', order, digest];
+
+async function receiptVersion(db: Queries, thing: Thing) {
+  const files = await listFiles(db, thing.id);
+  const attributes = await thingAttributes(db, thing);
+  const login = thing.type === 'asset' ? await loginRevision(db, thing.id) : undefined;
+  const version = await deleteVersion(db, thing, files, attributes, login);
+  const latest = await db.first('SELECT MAX(id) AS event FROM events WHERE thing_id = ?', thing.id);
+  return fingerprint([version, latest]);
+}
+
+async function receiptThing(db: Queries, receipt: Receipt) {
+  const [thing] = await findThings(db,
+    't.id = ? AND EXISTS (SELECT 1 FROM arrivals WHERE id = ? AND thing_id = t.id)',
+    [receipt.thing, receipt.arrival],
+  );
+  if (!thing) throw fail(409, 'That receipt is no longer on the order.');
+  return thing;
+}
+
+async function matchingAsset(db: Queries, line: OrderLine, input: Extract<FlowInput, { as: 'asset' }>, host: string) {
+  const numbers = [...new Set([input.serialNumber, ...input.identifiers])];
+  const keys = numbers.map(unitKey);
+  if (keys.some(isProductCode) || keys.includes(plainNumber(line.product?.model ?? '')) ||
+      numbers.some((text) => isNvidiaPart(text.toUpperCase()) || isBoardCode(text.toUpperCase())) ||
+      await db.first(`SELECT 1 FROM part_numbers WHERE plain IN (${keys.map(() => '?').join(', ')})`, ...keys)) {
+    throw fail(409, 'That number identifies a product, not one unit. Scan the serial number instead.');
+  }
+  let match: Thing | undefined;
+  for (const text of numbers) {
+    const label = 'code' in parseScan(text, host);
+    if (!label && text.includes('://') && !readSerialIn(text)) throw fail(409, 'That link does not identify a unit. Scan its serial number.');
+    const found = await scan(db, text, host);
+    if (!found.length && label) throw fail(409, 'That inventory label does not match a current item.');
+    for (const thing of found) {
+      if (match && match.id !== thing.id) throw fail(409, 'These numbers match more than one item. Check the labels.');
+      if (thing.type !== 'asset') throw fail(409, `${tagged(thing)} is not an asset.`);
+      match = thing;
+    }
+  }
+  if (input.link && input.link !== match?.id) throw fail(409, 'The asset no longer matches. Scan it again.');
+  return match;
+}
+
+export async function receiveFlow(actor: Actor, order: number, input: FlowInput, host: string): Promise<FlowResult> {
+  const flow = fingerprint(input);
+  const quantity = input.as === 'asset' ? 1 : input.quantity;
+  const outcome = await changeOnce<Outcome>(actor, operation(order, flow), async (actor) => {
+    const { db } = actor;
+    const current = await getOrder(db, order);
+    const line = current.lines.find(({ id }) => id === input.line);
+    if (!line || input.version !== current.version) throw fail(409, 'The order changed. Open it again before receiving more.');
+    if (line.arrivals.some(({ type }) => type !== input.as)) {
+      throw fail(409, 'This line already has a different kind of item. Check the order before receiving more.');
+    }
+    const match = input.as === 'asset' ? await matchingAsset(db, line, input, host) : undefined;
+    if (match) {
+      const problem = holderProblem(await getThing(db, input.parent));
+      if (problem) throw fail(409, problem.text);
+      if (await db.first('SELECT 1 FROM arrivals WHERE thing_id = ?', match.id)) return { status: 'duplicate', thing: match.id };
+      if (line.received >= line.quantity) throw fail(409, `All ${line.quantity} have already arrived`);
+      if (line.product && match.product && match.product.id !== line.product.id) {
+        throw fail(409, `${tagged(match)} is a different type from this line.`);
+      }
+      if (input.as === 'asset' && !input.link) return { status: 'existing', thing: match.id };
+    }
+    const id = match?.id ?? await addThing(actor, {
+      type: input.as,
+      parent: input.parent,
+      name: line.product ? nameFromType(line.product) : line.description.slice(0, MAX_NAME).trim(),
+      product: input.as === 'asset' && line.product ? { id: line.product.id, partNumbers: [] } : null,
+      ...(input.as === 'asset' ? { serialNumber: input.serialNumber, identifiers: input.identifiers } : { quantity }),
+    });
+    const arrival = await arrive(actor, line, id, quantity);
+    const version = await receiptVersion(db, match ?? await getThing(db, id));
+    return { status: match ? 'linked' : 'received', thing: id, arrival, flow, version };
+  }, (outcome) => 'arrival' in outcome);
+
+  const thing = 'arrival' in outcome ? await receiptThing(actor.db, outcome) : await getThing(actor.db, outcome.thing);
+  const parent = thing.path.at(-1);
+  return {
+    status: outcome.status,
+    thing: { id: thing.id, code: thing.code, name: thing.name },
+    parent: parent ? { id: parent.id, code: parent.code, name: nameWithShelf({ ...parent, path: thing.path.slice(0, -1) }) } : null,
+    serialNumber: thing.serialNumber,
+    quantity,
+  };
+}
+
+export const undoFlow = (actor: Actor, order: number, requestId: string): Promise<void> =>
+  changeOnce(actor, ['undo flow', order, requestId], async (actor) => {
+    const { db } = actor;
+    const saved = await db.first<{ fingerprint: string; result: string }>(
+      'SELECT fingerprint, result FROM saved_requests WHERE actor = ? AND request_id = ?',
+      actor.userId, requestId,
+    );
+    const receipt = saved && JSON.parse(saved.result) as Receipt | null;
+    if (!receipt || (receipt.status !== 'received' && receipt.status !== 'linked') ||
+        saved.fingerprint !== fingerprint(operation(order, receipt.flow))) {
+      throw fail(409, 'That request did not receive anything on this order.');
+    }
+    const thing = await receiptThing(db, receipt);
+    if (await receiptVersion(db, thing) !== receipt.version) throw fail(409, 'This item changed since it arrived. Check it before unlinking it.');
+    await db.run('DELETE FROM arrivals WHERE id = ?', receipt.arrival);
+    if (receipt.status === 'received') await markRemoved(actor, thing);
+  });

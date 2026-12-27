@@ -849,9 +849,17 @@ export function liquidateThing(
   });
 }
 
+export async function markRemoved(actor: Actor<Queries>, thing: Thing) {
+  await actor.db.run(
+    'UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND (tier > 0 OR slot IS NOT NULL))',
+    actor.now, thing.id,
+  );
+  await recordEvent(actor, { type: 'removed', thing: thing.id, from: thing.parent });
+}
+
 export function removeThing(actor: Actor, id: string, version?: string): Promise<{ id: string }[]> {
   return change(actor, async (actor) => {
-    const { db, now } = actor;
+    const { db } = actor;
     const thing = await getThing(db, id);
     if (thing.slot) throw fail(409, 'Change the split on the bin instead of deleting a slot.');
     if (isTier(thing)) {
@@ -866,8 +874,7 @@ export function removeThing(actor: Actor, id: string, version?: string): Promise
     await queueRemovals(db, files);
     if (login) await saveFactoryLogin(db, id, thing.type, null);
     await db.run('DELETE FROM thing_attributes WHERE thing_id = ?', id);
-    await db.run('UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND (tier > 0 OR slot IS NOT NULL))', now, id);
-    await recordEvent(actor, { type: 'removed', thing: id, from: thing.parent });
+    await markRemoved(actor, thing);
     return files;
   });
 }

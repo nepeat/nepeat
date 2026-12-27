@@ -2,6 +2,7 @@ import type { Picture } from './types.js';
 
 const LONGEST_FRAME_SIDE = 1280;
 const LONGEST_PHOTO_SIDE = 3000;
+const MAX_CANVAS_PIXELS = 16_000_000;
 
 interface Area {
   left: number;
@@ -11,7 +12,9 @@ interface Area {
 }
 
 function draw(source: CanvasImageSource, area: Area, longest: number, canvas: HTMLCanvasElement): Picture {
-  const scale = Math.min(1, longest / Math.max(area.width, area.height));
+  const scale = Math.min(
+    1, longest / Math.max(area.width, area.height), Math.sqrt(MAX_CANVAS_PIXELS / (area.width * area.height)),
+  );
   canvas.width = Math.round(area.width * scale);
   canvas.height = Math.round(area.height * scale);
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -41,12 +44,10 @@ export function grabFrame(video: HTMLVideoElement, canvas: HTMLCanvasElement): P
 
 export async function openPhoto(photo: Blob, longest = LONGEST_PHOTO_SIDE): Promise<Picture> {
   const image = await createImageBitmap(photo);
-  const picture = draw(
-    image,
-    { left: 0, top: 0, width: image.width, height: image.height },
-    longest,
-    document.createElement('canvas'),
-  );
-  image.close();
-  return picture;
+  try {
+    const area = { left: 0, top: 0, width: image.width, height: image.height };
+    return draw(image, area, longest, document.createElement('canvas'));
+  } finally {
+    image.close();
+  }
 }

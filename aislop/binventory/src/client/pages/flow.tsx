@@ -1,0 +1,409 @@
+import { useEffect, useState } from 'preact/hooks';
+import { completeCode, isNamedBy, readAddressed } from '../../shared/codes.js';
+import { isNvidiaBox } from '../../shared/label-rules.js';
+import { holderProblem } from '../../shared/move.js';
+import { MAX_NAME } from '../../shared/names.js';
+import type { Order, OrderLine } from '../../shared/orders.js';
+import type { BinColor, Reference, Thing } from '../../shared/types.js';
+import { readPpid, unitKey } from '../../shared/units.js';
+import { api } from '../api.js';
+import { ThingPicker } from '../finder.js';
+import { groupFlowUnits } from '../flow-photos.js';
+import { useLive } from '../hooks.js';
+import { Icon, ThingIcon } from '../icons.js';
+import { LengthChoice, useLabelLength } from '../printing/label.js';
+import { chooseBin, found, key, reference, scan, startFlow, submit, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
+import { navigate } from '../router.js';
+import { ScanPanel } from '../scanner.js';
+import { Field, Name, Names, Notice, PendingPage, useTitle } from '../ui.js';
+import { BinColors } from './edit.js';
+import './flow.css';
+
+const title = (line: OrderLine) => line.product?.name || line.description;
+const counted = (line: OrderLine) => line.arrivals[0]?.type === 'consumable';
+const left = (line: OrderLine) => line.quantity - line.received;
+const sum = (receipts: Receipt[]) => receipts.reduce((n, entry) => n + entry.quantity, 0);
+
+export function FlowPage({ id }: { id: number }) {
+  const { data: order, error, reload } = useLive(() => api.order(id), [id]);
+  useTitle(`Receive · ${order?.seller ?? 'Order'}`);
+  if (!order) return <PendingPage error={error} />;
+  return <Receiving order={order} refresh={reload} />;
+}
+
+interface Props {
+  order: Order;
+  flow: Flow;
+  update: Update;
+}
+
+function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<void> }) {
+  const { flow, update, storageError, failure, retry } = useReceiving(order);
+  const { data: overview } = useLive(api.overview, []);
+  const [changing, setChanging] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const where = flow?.bin;
+  const path = `/orders/${order.id}`;
+  useEffect(() => {
+    if (flow) navigate(`${path}/receive${where ? `?in=${where.code}` : ''}`, { replace: true });
+  }, [where?.code, !!flow]);
+  if (!flow) return <PendingPage error={storageError} />;
+  const props = { order, flow, update };
+  const place = overview?.places.find((place) => place.id === where?.id);
+  const current = flow.jobs[0];
+  const addingBin = flow.jobs.some((job) => job.kind === 'bin');
+  const done = () => {
+    if (!flow.jobs.length && !flow.checks.length) setFinished(true);
+  };
+  const pick = async (bin: Thing) => {
+    await update((flow) => chooseBin(flow, bin));
+    setChanging(false);
+  };
+  const enter = async (code: string) => {
+    const id = completeCode(code, location.host) ?? readAddressed(code);
+    const named = id && overview?.places.find((place) => isNamedBy(id, place));
+    if (named && named.type !== 'asset') {
+      const issue = holderProblem(named);
+      if (issue) {
+        setChanging(true);
+        return update((flow) => { flow.note = issue.text; });
+      }
+      return pick(named);
+    }
+    if (id && /^(bin|loc)-/i.test(id)) {
+      setChanging(true);
+      return update((flow) => { flow.note = 'Choose the new bin before scanning more.'; });
+    }
+    await update(await scan(order, completeCode(code, location.host) ?? code));
+  };
+  return (
+    <main class="flow">
+      <header class="flow-head">
+        <a href={path}>{order.seller ?? 'Order'} · {order.orderNumber ?? order.id}</a>
+        {where && !finished && (
+          <button type="button" disabled={!!current || !!flow.checks.length} onClick={done}>Finish</button>
+        )}
+      </header>
+      {storageError && (
+        <Notice tone="bad">{storageError} <button type="button" onClick={() => void update()}>Try again</button></Notice>
+      )}
+      {finished ? (
+        <>
+          <h1>Received this time · {sum(flow.done)}</h1>
+          <Progress {...props} />
+          <Summary {...props} />
+          <div class="buttons">
+            <button type="button" onClick={() => setFinished(false)}>Keep receiving</button>
+            <button type="button" class="primary" disabled={!!current} onClick={async () => {
+              await update((state) => {
+                if (!state.jobs.length && !state.checks.length) Object.assign(state, startFlow());
+              });
+              navigate(path);
+            }}>Back to order</button>
+          </div>
+        </>
+      ) : !where || changing || addingBin ? (
+        <Destination {...props} onPick={pick} onCancel={() => setChanging(false)} adding={addingBin} />
+      ) : (
+        <>
+          <div class="flow-bin">
+            {place ? <ThingIcon thing={place} decorative /> : <Icon name="bin" />}
+            <div>
+              <small>Receiving into</small>
+              <h1><Name of={place ? reference(place) : where} /></h1>
+            </div>
+            <button type="button" onClick={() => setChanging(true)}>Change bin</button>
+          </div>
+          <Progress {...props} />
+          <Capture {...props} enter={enter} />
+        </>
+      )}
+      {current && (
+        <Notice tone={failure ? 'warn' : 'good'}>
+          {failure ? (
+            <>
+              <p>{failure} Still on this device.</p>
+              <button type="button" onClick={() => { retry(); void refresh(); }}>Try again</button>
+              {(current.kind === 'photo' || current.kind === 'print') && (
+                <button type="button" onClick={async () => {
+                  await update((state) => { state.jobs = state.jobs.filter((job) => job.key !== current.key); });
+                  retry();
+                }}>Skip {current.kind === 'photo' ? 'photo' : 'label'}</button>
+              )}
+            </>
+          ) : current.kind === 'photo' ? 'Reading labels on this device…' : `Saving… ${flow.jobs.length} pending`}
+        </Notice>
+      )}
+      {flow.note && <p role="status" class="flow-note"><Names text={flow.note} /></p>}
+      {flow.checks.length > 0 && (
+        <section>
+          <h2>Check before receiving · {flow.checks.length}</h2>
+          {flow.checks.map((draft) => <Review key={draft.key} {...props} draft={draft} />)}
+        </section>
+      )}
+      {!finished && where && !changing && (
+        <>
+          {flow.done.length > 0 && <Recent {...props} entries={flow.done} />}
+          <Printing {...props} />
+        </>
+      )}
+    </main>
+  );
+}
+
+function Destination({ flow, update, adding, onPick, onCancel }: Props & {
+  adding: boolean;
+  onPick: (thing: Thing) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState<BinColor | null>(null);
+  const [inside, setInside] = useState<Reference | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  return (
+    <>
+      <header class="section-head">
+        <h1>{creating ? 'New bin' : 'Receive into which bin?'}</h1>
+        {!creating && !adding && <button type="button" onClick={() => setCreating(true)}><Icon name="add" />New bin</button>}
+      </header>
+      {flow.bin && <p>Current bin: <Name of={flow.bin} /> {!adding && <button type="button" class="link" onClick={onCancel}>Cancel</button>}</p>}
+      {!adding && (creating ? (
+        <>
+          <Field label="Bin name">
+            <input type="text" value={name} maxLength={MAX_NAME} onInput={(event) => setName(event.currentTarget.value)} />
+          </Field>
+          <BinColors value={color} onChange={setColor} />
+          <p>{inside ? <>In <Name of={inside} /></> : 'On its own'} · <button type="button" class="link" onClick={() => setChoosing(!choosing)}>
+            {choosing ? 'Cancel' : 'Choose a place'}
+          </button></p>
+          {choosing && <ThingPicker places camera label="Place for the new bin" check={holderProblem} onPick={(place) => {
+            setInside(reference(place));
+            setChoosing(false);
+          }} />}
+          <div class="buttons">
+            <button type="button" onClick={() => setCreating(false)}>Choose an existing bin</button>
+            <button type="button" class="primary" disabled={choosing} onClick={() => {
+              void update((flow) => {
+                if (!flow.jobs.some((job) => job.kind === 'bin')) flow.jobs.push({ kind: 'bin', name, parent: inside?.id ?? null, binColor: color, key: key() });
+              });
+              onCancel();
+            }}>Create and use bin</button>
+          </div>
+        </>
+      ) : <ThingPicker places camera label="Code or name of the bin" check={holderProblem} onPick={onPick} />)}
+    </>
+  );
+}
+
+function Progress({ order, flow }: Props) {
+  const lines = order.lines.map((line) => (
+    <li key={line.id}>
+      <div class="flow-count">
+        <strong>{line.description}</strong>
+        <span>{line.received} of {line.quantity} in · <b>{left(line)} left</b></span>
+      </div>
+      <progress value={line.received} max={line.quantity} aria-label={line.description} />
+    </li>
+  ));
+  const list = <ul class="flow-lines" aria-label="Order progress">{lines}</ul>;
+  if (lines.length <= 2) return list;
+  const last = order.lines.find(({ id }) => id === flow.done[0]?.line);
+  return (
+    <details>
+      <summary>{last ? `${title(last)} · ${last.received} in · ${left(last)} left` : `${lines.length} lines · ${order.lines.reduce((n, line) => n + left(line), 0)} left`}</summary>
+      {list}
+    </details>
+  );
+}
+
+function Capture({ order, flow, update, enter }: Props & { enter: (text: string) => Promise<void> }) {
+  const [amount, setAmount] = useState('');
+  const [selected, setSelected] = useState(0);
+  const [byQuantity, setByQuantity] = useState(false);
+  const lines = order.lines.filter((line) => line.arrivals[0]?.type !== 'asset' && left(line) > 0);
+  const quantity = lines.length > 0 && (byQuantity || order.lines.every((line) => counted(line) || !left(line)));
+  const single = lines.length === 1 ? lines[0] : lines.find((line) => line.id === selected);
+  const valid = Number.isSafeInteger(Number(amount)) && Number(amount) > 0 && single && Number(amount) <= left(single);
+  if (quantity) return (
+    <form class="flow-quantity" onSubmit={(event) => {
+      event.preventDefault();
+      if (!valid || !single) return;
+      void update((state) => submit(state, {
+        ...target(flow, order), line: single.id, key: key(), serial: '', extra: '', quantity: Number(amount),
+      }));
+      setAmount('');
+    }}>
+      {lines.length > 1 && <LinePicker lines={lines} line={selected} choose={setSelected} />}
+      <Field label={`Quantity${single ? ` · ${title(single)}` : ''}`}>
+        <input type="number" min="1" inputMode="numeric" value={amount} onInput={(e) => setAmount(e.currentTarget.value)} />
+      </Field>
+      {single && Number(amount) > left(single) && <Notice tone="warn">Only {left(single)} left. Check the quantity.</Notice>}
+      <div class="buttons">
+        <button class="primary" type="submit" disabled={!valid || !!flow.jobs.length}>Receive quantity</button>
+        {byQuantity && <button type="button" onClick={() => setByQuantity(false)}>Back to scanning</button>}
+      </div>
+    </form>
+  );
+  return (
+    <div class="flow-capture">
+      <ScanPanel label="Serial number or bin code" button="Receive" onCode={async (code, sightings) => {
+        if (!sightings || (!readPpid(code) && !isNvidiaBox(code))) return enter(code);
+        const units = await groupFlowUnits(sightings);
+        const unit = units.find(({ serialNumber, identifiers }) => unitKey(code) === unitKey(serialNumber) || identifiers.includes(code));
+        if (!unit) return enter(code);
+        await update((state) => found(state, order, [unit], target(flow, order)));
+      }} />
+      <label class="button flow-photo">
+        Photos
+        <input type="file" multiple accept="image/*" aria-label="Photos of labels" onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = '';
+          void update((state) => {
+            state.next = null;
+            for (const file of files) state.jobs.push({ kind: 'photo', key: key(), file, ...target(flow, order) });
+          });
+        }} />
+      </label>
+      {lines.length > 0 && <button type="button" class="link" onClick={() => setByQuantity(true)}>Receive by quantity</button>}
+    </div>
+  );
+}
+
+function LinePicker({ lines, line, choose }: { lines: OrderLine[]; line: number | null; choose: (id: number) => void }) {
+  return (
+    <Field label="Order line">
+      <select aria-label="Order line" value={line ?? 0} onChange={(event) => choose(Number(event.currentTarget.value))}>
+        <option value="0">Choose a line</option>
+        {lines.map((each, index) => (
+          <option key={each.id} value={each.id}>{index + 1}. {each.description} · {left(each)} left</option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+function Review({ order, flow, update, draft }: Props & { draft: Draft }) {
+  const { existing } = draft;
+  const patch = (change: Partial<Draft>) => update((state) => {
+    const item = state.checks.find((item) => item.key === draft.key);
+    if (item) Object.assign(item, change);
+  });
+  const line = order.lines.find(({ id }) => id === draft.line);
+  const valid = line && (draft.quantity === null ? draft.serial.trim() && !counted(line) : line.arrivals[0]?.type !== 'asset' && draft.quantity > 0 && Number.isInteger(draft.quantity))
+    && (draft.quantity ?? 1) <= left(line);
+  const decide = (receive: boolean) => update((state) => {
+    const index = state.checks.findIndex((item) => item.key === draft.key);
+    if (index === -1) return;
+    const [item] = state.checks.splice(index, 1);
+    if (receive) submit(state, { ...item!, version: order.version! }, existing?.thing.id);
+  });
+  return (
+    <div class="flow-review">
+      {existing ? (
+        <p><Name of={existing.thing} /> is already here. Link it without moving it{existing.parent && <> from <Name of={existing.parent} /></>}?</p>
+      ) : (
+        <>
+          <p><Names text={draft.problem ?? 'Check the numbers.'} /></p>
+          <small>Into <Name of={draft.into} /></small>
+          {flow.bin && flow.bin.id !== draft.into.id && (
+            <button type="button" class="link" onClick={() => void patch({ into: flow.bin! })}>Use current bin</button>
+          )}
+        </>
+      )}
+      {(order.lines.length > 1 || !line) && <LinePicker lines={order.lines} line={draft.line} choose={(line) => void patch({ line })} />}
+      {draft.quantity === null ? (
+        existing ? <p>{existing.serialNumber || draft.serial}</p> : (
+          <>
+            <Field label="Serial number">
+              <input defaultValue={draft.serial} onInput={(event) => void patch({ serial: event.currentTarget.value })} />
+            </Field>
+            <Field label="Other numbers · one per line">
+              <textarea rows={1} defaultValue={draft.extra} onInput={(event) => void patch({ extra: event.currentTarget.value })} />
+            </Field>
+          </>
+        )
+      ) : (
+        <Field label="Quantity">
+          <input type="number" min={1} defaultValue={draft.quantity} onInput={(event) => void patch({ quantity: Number(event.currentTarget.value) })} />
+        </Field>
+      )}
+      {line && !left(line) && <p>Nothing left on this line. <a href={`/orders/${order.id}/edit`}>Check the order</a></p>}
+      <div class="buttons">
+        <button type="button" class="primary" disabled={!valid} onClick={() => void decide(true)}>{existing ? 'Link to order' : 'Confirm and receive'}</button>
+        <button type="button" onClick={() => void decide(false)}>Skip</button>
+      </div>
+    </div>
+  );
+}
+
+function Recent({ entries, flow, update, summary }: Props & { entries: Receipt[]; summary?: boolean }) {
+  return (
+    <section>
+      {!summary && <h2>Received this time · {sum(entries)}</h2>}
+      <ul class="arrivals">
+        {entries.map(({ key: request, serialNumber, quantity, parent, thing, status }) => (
+          <li key={request}>
+            <a href={`/${thing.code}`}>
+              {serialNumber || <><Name of={thing} /> × {quantity}</>}
+              <small>
+                {status === 'linked' ? 'Linked' : 'Received'}
+                {summary && serialNumber && <> · <Name of={thing} /></>}
+                {!summary && parent && <> · <Name of={parent} /></>}
+              </small>
+            </a>
+            <button type="button" class="link" disabled={flow.jobs.some((job) => job.kind === 'undo' && job.receipt === request)}
+              onClick={() => void update((state) => {
+                if (state.done.some((entry) => entry.key === request) && !state.jobs.some((job) => job.kind === 'undo' && job.receipt === request)) {
+                  state.jobs.push({ kind: 'undo', receipt: request, key: key() });
+                }
+              })}>Undo</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Summary(props: Props) {
+  const { done } = props.flow;
+  const bins = new Map(done.map(({ parent }) => [parent?.id, parent]));
+  return (
+    <>
+      {[...bins].map(([id, bin]) => {
+        const entries = done.filter((receipt) => receipt.parent?.id === id);
+        return (
+          <section key={id} class="flow-group">
+            <h2>{bin ? <Name of={bin} /> : 'Not in a bin'} · {sum(entries)}</h2>
+            <Recent {...props} entries={entries} summary />
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+function Printing({ flow, update }: Props) {
+  const [length, setLength] = useLabelLength();
+  const printed = flow.jobs.some((job) => job.kind === 'print' && job.thing.id === flow.bin!.id);
+  return (
+    <details>
+      <summary>Labels · {flow.print ? `${flow.print} mm for each item` : 'Off'}</summary>
+      <LengthChoice length={length} onLength={(value) => {
+        setLength(value);
+        void update((flow) => { if (flow.print) flow.print = value; });
+      }} />
+      <div class="ticks">
+        <label>
+          <input type="checkbox" checked={!!flow.print} onChange={() => void update((flow) => { flow.print = flow.print ? null : length; })} />
+          Print a label for each item I receive
+        </label>
+      </div>
+      <button type="button" disabled={printed} onClick={() => void update((state) => {
+        if (!state.jobs.some((job) => job.kind === 'print' && job.thing.id === flow.bin!.id)) {
+          state.jobs.push({ kind: 'print', key: key(), thing: flow.bin!, length });
+        }
+      })}>Print bin label</button>
+    </details>
+  );
+}

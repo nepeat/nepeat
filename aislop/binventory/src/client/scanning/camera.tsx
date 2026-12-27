@@ -86,7 +86,7 @@ export function Camera({ report, onClose }: CameraProps) {
           if (picked && isNew) {
             navigator.vibrate?.(60);
             setHits((count) => count + 1);
-            report([picked.code]);
+            report([picked.code], sightings);
           }
         }
         await pause(startedAt + FRAME_INTERVAL - performance.now());
