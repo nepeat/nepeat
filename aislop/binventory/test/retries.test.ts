@@ -67,6 +67,30 @@ it('applies each stock adjustment once and returns the current quantity on retry
   expect((await app.detail(code)).history).toHaveLength(3);
 });
 
+it.each([true, false])('finishes two bursts on exit even when the earlier request arrives first: %s', async (first) => {
+  const { code } = await app.add({ type: 'consumable', name: 'Tape', quantity: 0 });
+  const path = `/api/things/${code}`;
+  const key = randomUUID();
+  const both = [{ by: 1, key }, { by: -1, key: randomUUID() }];
+  const add = () => save(`${path}/restock`, { add: 1 }, key);
+  const flush = () => save(`${path}/stock`, both, randomUUID());
+  expect((await (first ? add() : flush())).status).toBe(200);
+  expect((await (first ? flush() : add())).status).toBe(200);
+  expect(await (await flush()).json()).toMatchObject({ quantity: 0 });
+  const { history } = await app.detail(code);
+  expect(history.map(({ type }) => type)).toEqual(['picked', 'restocked', 'added']);
+});
+
+it('does not return a partial batch when a saved shelf has been deleted or resized', async () => {
+  const key = randomUUID();
+  const replay = () => save('/api/shelves', { count: 2, tiers: 2, name: 'Test rack' }, key);
+  const [rack] = (await (await replay()).json()) as Thing[];
+  expect((await app.send('PATCH', `/api/things/${rack!.code}`, { tiers: 3 })).status).toBe(200);
+  expect((await replay()).status).toBe(409);
+  expect((await app.send('DELETE', `/api/things/${rack!.code}`)).status).toBe(204);
+  expect((await replay()).status).toBe(409);
+});
+
 it('creates and receives an order only once even when both responses go missing', async () => {
   const into = await app.add({ name: 'Tote', type: 'bin' });
   const input = {

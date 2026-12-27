@@ -5,6 +5,7 @@ import { serve, type ServerType } from '@hono/node-server';
 import type { Browser, Page } from 'playwright-core';
 import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
+import { typeLikeScanner } from './scanner.js';
 import { CLEAR, type Placed } from '../bench/scene.js';
 import { createTestClaude, EMPTY_RECEIPT, refuse, reply, TEST_KEY } from '../dev/claude.js';
 import { openClaude } from '../src/server/claude.js';
@@ -108,6 +109,32 @@ function photoWith(...codes: string[]) {
   }));
   return photoOf({ width: 1500, height: 1000, seed: 5, placed, conditions: CLEAR });
 }
+
+it('only links a scan to the open order line', async () => {
+  const bought = await addOrder(2);
+  const first = bought.lines[0]!;
+  const response = await app.running.send('PUT', `/api/orders/${bought.id}`, {
+    ...bought,
+    lines: [
+      { ...first, productId: first.product!.id },
+      { description: 'Spare', quantity: 1, unitMinor: null, lineMinor: null, productId: null },
+    ],
+  });
+  expect(response.status).toBe(200);
+  const spare = await app.running.add({ name: 'Spare card' });
+  await open(`/orders/${bought.id}`, 390);
+  const lines = page.locator('.order-lines > li');
+  await lines.nth(1).waitFor();
+  expect(await lines.locator('.scan-panel').count()).toBe(0);
+  await lines.first().locator('summary').click();
+  await lines.first().locator('.scan-panel').waitFor();
+  await lines.nth(1).locator('summary').click();
+  await lines.nth(1).locator('.scan-panel').waitFor();
+  await expect.poll(() => lines.locator('.scan-panel').count()).toBe(1);
+  await typeLikeScanner(page, `${spare.code}\n`);
+  await lines.nth(1).getByText(spare.name, { exact: false }).first().waitFor();
+  expect((await app.running.get<Order>(`/api/orders/${bought.id}`)).lines.map(({ received }) => received)).toEqual([0, 1]);
+});
 
 it.each([390, 1400])('adds an order by hand and edits it, at %i px', async (width) => {
   await open('/orders', width);

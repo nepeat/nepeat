@@ -112,6 +112,7 @@ function SaveCount({ disabled, submit }: { disabled: boolean; submit: () => void
 export function CountPage({ code }: { code: string }) {
   const { data, error: loadError, reload } = useLoad(() => api.detail(code), [code]);
   const [progress, saveProgress] = useSaved<Progress>(`count:${code}`, NOTHING);
+  const latest = useRef(progress);
   const [reviewing, setReviewing] = useState(false);
   const [message, setMessage] = useState<string>();
   const [result, setResult] = useState<CountResult>();
@@ -141,17 +142,23 @@ export function CountPage({ code }: { code: string }) {
   const listed = everything.filter((thing) => isExpectedIn(thing, place.id) || seen.has(thing.id));
   const others = data.contents.filter((thing) => !listed.includes(thing) && thing.portable);
 
-  const update = (next: Partial<Progress>) => saveProgress({ ...progress, startedAt, ...next });
-  const toggle = (thing: Thing) => {
+  const update = (id: string, checked: boolean, extra?: Thing) => {
+    const current = latest.current;
+    const ids = new Set(current.seen);
+    if (checked) ids.add(id);
+    else ids.delete(id);
+    const extras = current.extras.filter((thing) => thing.id !== id && ids.has(thing.id) && !inside.has(thing.id));
+    if (extra) extras.push(extra);
+    latest.current = { startedAt: current.startedAt || data.now, seen: [...ids], extras };
+    saveProgress(latest.current);
+  };
+  const toggle = (thing: Thing, checked: boolean) => {
     setMessage(undefined);
-    update({ seen: seen.has(thing.id) ? progress.seen.filter((other) => other !== thing.id) : [...progress.seen, thing.id] });
+    update(thing.id, checked);
   };
   const add = (thing: Thing) => {
     setMessage(`Ticked ${tagged(thing)}.`);
-    update({
-      seen: [...progress.seen, thing.id],
-      extras: inside.has(thing.id) ? extras : [...extras, thing],
-    });
+    update(thing.id, true, inside.has(thing.id) ? undefined : thing);
   };
   const problemOf = (thing: Thing) => {
     if (seen.has(thing.id)) return { text: 'Already ticked.' };
@@ -160,7 +167,7 @@ export function CountPage({ code }: { code: string }) {
   const create = (name: string) =>
     run(async () => {
       const created = await save((key) => api.create({ name, parent: place.id }, key));
-      update({ seen: [...progress.seen, created.id] });
+      update(created.id, true);
       setMessage(`Added ${tagged(created)}.`);
       await reload();
     });
@@ -247,7 +254,7 @@ export function CountPage({ code }: { code: string }) {
           {listed.map((thing) => (
             <li key={thing.id}>
               <label>
-                <input type="checkbox" checked={seen.has(thing.id)} onChange={() => toggle(thing)} />
+                <input type="checkbox" checked={seen.has(thing.id)} onChange={(event) => toggle(thing, event.currentTarget.checked)} />
                 <span class="row-main">
                   <span class="row-title">
                     <Icon name={iconOf(thing)} label={describeType(thing)} />

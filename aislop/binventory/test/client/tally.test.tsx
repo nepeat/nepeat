@@ -112,6 +112,36 @@ it('counts taps during a save, and saves them after it', async () => {
   expect(sent[1]!.body).toEqual({ take: 2 });
 });
 
+it('never shows a negative balance when another device used the last piece during a save', async () => {
+  await show({ quantity: 2 });
+  await press('Take');
+  await wait(1500);
+  await press('Take');
+  await answer({ left: 0, at: 200 });
+  expect(badge()).toBe('Out');
+  expect(buttons()[0]!.disabled).toBe(true);
+});
+
+it('sends both keyed changes in order on page exit without waiting for the first reply', async () => {
+  await show({ quantity: 0 });
+  await press('Stow');
+  await wait(1500);
+  await press('Take');
+  await act(() => render(null, list));
+  await act(() => void dispatchEvent(new Event('pagehide')));
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toMatchObject({
+    path: `/api/things/${thing.id}/stock`,
+    body: [{ by: 1, key: sent[0]!.key }, { by: -1, key: expect.any(String) }],
+  });
+  await answer('lost');
+  await answer({ left: 0, at: 200 });
+  await show({ quantity: 0 });
+  expect(badge()).toBe('Out');
+  expect(list.querySelector('[role=alert]')).toBeNull();
+  expect(sent).toHaveLength(2);
+});
+
 it('stops taking at zero, and goes on stowing', async () => {
   await show({ quantity: 1 });
   await press('Take');

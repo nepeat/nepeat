@@ -231,6 +231,14 @@ describe('a serial number that nobody can find out', () => {
 });
 
 describe('consumables', () => {
+  it('allows editing a total larger than one delivery', async () => {
+    const { code } = await app.add({ type: 'consumable', quantity: 1_000_000 });
+    const { quantity } = await app.act(code, 'restock', { add: 1 });
+    expect(quantity).toBe(1_000_001);
+    expect((await app.send('PATCH', `/api/things/${code}`, { quantity, name: 'Screws' })).status).toBe(200);
+    expect(await app.thing(code)).toMatchObject({ quantity, name: 'Screws' });
+  });
+
   it('refuses an open edit form that would overwrite a later pick', async () => {
     const { code } = await app.add({ type: 'consumable', name: 'Tape', quantity: 4 });
     const { version } = await app.detail(code);
@@ -273,6 +281,15 @@ describe('consumables', () => {
 });
 
 describe('stow, pick and liquidate', () => {
+  it('does not undo a sale from a stale move even if there was no place before the sale', async () => {
+    const unplaced = await app.add({ name: 'Lamp' });
+    const sold = await app.act(unplaced.id, 'liquidate', { state: 'sold', priceCents: 1200 });
+    const move = (source: Thing) => app.move(source.id, tote.id, { from: source.parent, fromState: source.state });
+    expect((await move(unplaced)).status).toBe(409);
+    expect(await app.thing(unplaced.id)).toMatchObject({ state: 'sold', soldPriceCents: 1200, parent: null });
+    expect((await move(sold)).status).toBe(200);
+  });
+
   it('does not overwrite a completed sale with a stale action', async () => {
     const { code } = await app.add({ name: 'Lamp' });
     await app.act(code, 'liquidate', { state: 'sold', priceCents: 1200 });

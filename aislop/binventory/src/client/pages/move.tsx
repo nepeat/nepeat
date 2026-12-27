@@ -17,10 +17,16 @@ function Move({ from }: { from: string | null }) {
   useTitle('Move');
   const [flow, setFlow] = useState<MoveFlow>(startMove);
   const [moved, setMoved] = useState<Thing>();
+  const revision = useRef(0);
+  const picker = revision.current;
   const result = useRef<HTMLDivElement>(null);
   const { busy, run } = useAction();
   const problem = flow.step === 'ready' ? null : flow.problem;
 
+  const reset = () => {
+    revision.current++;
+    setFlow(startMove);
+  };
   const save = async (ready: MoveFlow & { step: 'ready' }) => {
     const { source, destination } = ready;
     try {
@@ -32,7 +38,7 @@ function Move({ from }: { from: string | null }) {
   };
   const choose = async (thing: Thing | null) => {
     // The question is still open, and a scan is no answer to it.
-    if (flow.step === 'ready') return;
+    if (flow.step === 'ready' || picker !== revision.current) return;
     const next = chooseThing(flow, thing);
     if (next.step === 'ready' && !moveQuestion(next.source, next.destination)) return save(next);
     if (next.step === 'destination' && flow.step === 'source') setMoved(undefined);
@@ -81,7 +87,7 @@ function Move({ from }: { from: string | null }) {
           <ul class="rows">
             <ThingRow thing={flow.source} />
           </ul>
-          <button type="button" class="link" onClick={() => setFlow(startMove)}>
+          <button type="button" class="link" disabled={busy} onClick={reset}>
             Move something else
           </button>
         </div>
@@ -101,6 +107,7 @@ function Move({ from }: { from: string | null }) {
         />
       )}
       <ThingPicker
+        key={picker}
         camera
         paused={flow.step === 'ready'}
         closeCameraAfter={moved}

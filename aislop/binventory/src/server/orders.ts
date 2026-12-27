@@ -215,9 +215,11 @@ export const receive = (actor: Actor, order: number, lineId: number, input: z.ou
     const { db } = actor;
     const line = await requireLine(db, order, lineId);
     if (input.as === 'asset') {
-      const id = await addThing(actor, { ...input, type: 'asset' });
+      const chosen = input.product ?? (line.product && { id: line.product.id, partNumbers: [] });
+      const id = await addThing(actor, { ...input, product: chosen, type: 'asset' });
       await arrive(actor, line, id, 1);
       const { product } = await getThing(db, id);
+      if (line.product && line.product.id !== product?.id) throw fail(409, 'The type on this line changed. Check it before receiving another unit.');
       if (product && !line.product) await db.run('UPDATE order_lines SET product = ? WHERE id = ?', product.id, line.id);
       return id;
     }

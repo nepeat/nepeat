@@ -155,8 +155,20 @@ export async function findThings(
   values: SqlValue[] = [],
   order = BY_NAME,
 ): Promise<Thing[]> {
-  const places = new Map((await listPlaces(db)).map((place) => [place.id, place]));
   const rows = await db.all<ThingRow>(`${SELECT_THINGS} AND ${where} ORDER BY ${order}`, ...values);
+  const parents = [...new Set(rows.map(({ parent_id }) => parent_id).filter((id) => id !== null))];
+  if (!parents.length) return rows.map(toThing);
+  const ancestors = await db.all<ThingRow>(
+    `${SELECT_THINGS} AND t.id IN (
+      WITH RECURSIVE path(id, parent_id) AS (
+        SELECT id, parent_id FROM things WHERE id IN (${parents.map(() => '?').join(', ')})
+        UNION
+        SELECT p.id, p.parent_id FROM things p JOIN path ON p.id = path.parent_id
+      )
+      SELECT id FROM path)`,
+    ...parents,
+  );
+  const places = new Map(ancestors.map((row) => [row.id, toThing(row)]));
   return rows.map((row) => ({ ...toThing(row), path: pathTo(places, row.parent_id) }));
 }
 
@@ -351,13 +363,15 @@ export const createShelves = (actor: Actor, input: z.output<typeof shelvesInput>
   });
 
 /** Each shelf, followed by its tiers from the top down. */
-export async function listShelves(db: Queries, ids: string[]): Promise<Thing[]> {
+export async function listShelves(db: Queries, ids: string[], tiers: number): Promise<Thing[]> {
   const list = ids.map(() => '?').join(', ');
   const parts = await findThings(db, `(t.id IN (${list}) OR (t.tier > 0 AND t.parent_id IN (${list})))`, [...ids, ...ids]);
-  return ids.flatMap((id) => [
-    ...parts.filter((part) => part.id === id),
-    ...parts.filter((part) => part.parent === id).sort(compareThings),
-  ]);
+  return ids.flatMap((id) => {
+    const shelf = parts.find((part) => part.id === id);
+    const levels = parts.filter((part) => part.parent === id && isTier(part));
+    if (!shelf || levels.length !== tiers) throw fail(409, 'These shelves were saved and then changed. Check them before printing.');
+    return [shelf, ...levels.sort(compareThings)];
+  });
 }
 
 const standing = ({ id, code, type, name, elevation, portable, sighting, tier, state, contentCount }: Thing): Standing => ({
@@ -436,8 +450,12 @@ export const editVersion = (thing: Thing, contents: Thing[], login?: string) => 
   ...(login ? [login] : []),
 ]);
 
-export const deleteVersion = (thing: Thing, files: { id: string }[], login?: string) =>
-  fingerprint([thing, files.map(({ id }) => id).sort(), ...(login ? [login] : [])]);
+export async function deleteVersion(db: Queries, thing: Thing, files: { id: string }[], login?: string) {
+  const dependents = isShelf(thing)
+    ? await db.all('SELECT id, tier, name, description, elevation, last_counted_at FROM things WHERE parent_id = ? AND tier > 0 ORDER BY id', thing.id)
+    : isPlaceType(thing.type) ? [] : await db.all('SELECT id, line, quantity FROM arrivals WHERE thing_id = ? ORDER BY id', thing.id);
+  return fingerprint([thing, files.map(({ id }) => id).sort(), ...(login ? [login] : []), ...dependents]);
+}
 
 export function updateThing(actor: Actor, id: string, patch: z.output<typeof thingPatch>): Promise<void> {
   return change(actor, async (actor) => {
@@ -538,6 +556,9 @@ export function moveThing(actor: Actor, id: string, input: z.output<typeof moveI
     if (input.from !== undefined && input.from !== source.parent) {
       throw fail(409, `${tagged(source)} has moved since then. Check where it is and try again.`);
     }
+    if (input.fromState !== undefined && input.fromState !== source.state) {
+      throw fail(409, `${tagged(source)} has changed since then. Check its history before moving it.`);
+    }
     const destination = input.to === null ? null : await getThing(db, input.to);
     const problem = (input.moveStationary ? null : sourceProblem(source)) ?? destinationProblem(source, destination);
     if (problem) throw fail(409, problem.text);
@@ -604,19 +625,21 @@ export async function requirePresentItem(db: Queries, id: string): Promise<Thing
 type Adjustment = { by: number } | { level: Level };
 
 export async function adjustStock(db: Queries, thing: Thing, change: Adjustment, now: number): Promise<number | null> {
+  const seenAt = Math.max(now, thing.lastSeenAt + 1);
   if ('level' in change) {
     if (thing.level === null) throw fail(409, `${tagged(thing)} does not have a stock level`);
     await db.run(
       'UPDATE things SET level = ?, misses = 0, last_seen_at = ? WHERE id = ?',
       change.level,
-      now,
+      seenAt,
       thing.id,
     );
     return null;
   }
   if (thing.quantity === null) throw fail(409, `${tagged(thing)} does not have a quantity`);
   const left = Math.max(0, thing.quantity + change.by);
-  await db.run('UPDATE things SET quantity = ?, misses = 0, last_seen_at = ? WHERE id = ?', left, now, thing.id);
+  if (!Number.isSafeInteger(left)) throw fail(409, 'The new quantity would be too large.');
+  await db.run('UPDATE things SET quantity = ?, misses = 0, last_seen_at = ? WHERE id = ?', left, seenAt, thing.id);
   return left;
 }
 
@@ -698,7 +721,7 @@ export function removeThing(actor: Actor, id: string, version?: string): Promise
     if (thing.contentCount > 0) throw fail(409, `Move everything out of ${tagged(thing)} first`);
     const files = await db.all<{ id: string }>('DELETE FROM files WHERE thing_id = ? RETURNING id', id);
     const login = thing.type === 'asset' ? await loginRevision(db, id) : undefined;
-    if (version !== undefined && version !== deleteVersion(thing, files, login)) throw fail(409, 'This changed. Check it before deleting it.');
+    if (version !== undefined && version !== (await deleteVersion(db, thing, files, login))) throw fail(409, 'This changed. Check it before deleting it.');
     await queueRemovals(db, files);
     if (login) await saveFactoryLogin(db, id, thing.type, null);
     await db.run('UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND tier > 0)', now, id);

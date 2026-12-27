@@ -164,7 +164,9 @@ it, such as on Move and Stow, shows the same numbers but has no buttons to chang
 - The difference is what is sent, never the new total, so two devices can take from the same bin at the same time.
   The answer says what is really left.
 - If it is not saved, the number goes back, the row says why, and **Try again** takes the place of both buttons. It
-  repeats the same request, see below, because the first one may have arrived.
+  repeats the same request, see below, because the first one may have arrived. The page of the consumable
+  waits for the list to save and offers the same retry. If the page closes while a second group of taps
+  waits for the first reply, the app sends both groups in order with their own keys.
 
 `src/client/tally.ts` counts the taps, and `src/client/take-or-stow.tsx` draws the buttons.
 

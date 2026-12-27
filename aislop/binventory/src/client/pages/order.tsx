@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import type { Thing } from '../../shared/types.js';
 import { formatMoney } from '../../shared/money.js';
 import { checkTotal, landedUnitMinor, type Order, type OrderLine } from '../../shared/orders.js';
@@ -101,6 +102,16 @@ interface LineProps {
   show: (minor: number | null) => string | null;
 }
 
+function LinkPicker({ check, connect }: { check: (thing: Thing) => { text: string } | null; connect: (id: string) => Promise<void> }) {
+  const [linking, setLinking] = useState(false);
+  return (
+    <details name="link-order-line" onToggle={(event) => setLinking(event.currentTarget.open)}>
+      <summary>Link something you already have</summary>
+      {linking && <ThingPicker camera label="Code, name or serial number" check={check} onPick={(thing) => connect(thing.id)} />}
+    </details>
+  );
+}
+
 function Line({ order, line, link, busy, act, show }: LineProps) {
   const { id, description, quantity, product, received, arrivals } = line;
   const isOpen = received < quantity;
@@ -146,10 +157,7 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
               Receive
             </a>
           </div>
-          <details>
-            <summary>Link something you already have</summary>
-            <ThingPicker camera label="Code, name or serial number" check={problemOf} onPick={(thing) => connect(thing.id)} />
-          </details>
+          <LinkPicker check={problemOf} connect={connect} />
         </>
       )}
       {arrivals.length > 0 && (

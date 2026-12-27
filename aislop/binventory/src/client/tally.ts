@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import type { StockChanges } from '../shared/inputs.js';
 import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { messageOf } from './hooks.js';
@@ -14,7 +15,8 @@ export interface Tally {
   tapped: number;
   timer?: ReturnType<typeof setTimeout> | undefined;
   /** Sent, and not known to be saved. It keeps its key, so that the server never counts it twice. */
-  sent?: { by: number; key: string } | undefined;
+  sent?: StockChanges[number] | undefined;
+  earlier?: StockChanges | undefined;
   isSending?: boolean;
   /** Why the last answer was not a good one. */
   problem?: string | undefined;
@@ -29,11 +31,14 @@ const tell = () => {
   for (const redraw of watchers) redraw();
 };
 
-const isUnsaved = ({ tapped, sent }: Tally) => tapped !== 0 || sent !== undefined;
+export const isUnsaved = ({ tapped, sent }: Tally) => tapped !== 0 || sent !== undefined;
 
 function leftOf(thing: Thing): number {
   const tally = tallies.get(thing.id);
-  if (tally && isUnsaved(tally) && !tally.problem) return tally.from + (tally.sent?.by ?? 0) + tally.tapped;
+  if (tally && isUnsaved(tally) && !tally.problem) {
+    const from = tally.earlier?.reduce((left, { by }) => Math.max(0, left + by), tally.from) ?? tally.from;
+    return Math.max(0, Math.max(0, from + (tally.sent?.by ?? 0)) + tally.tapped);
+  }
   const isNewer = tally?.saved && tally.saved.lastSeenAt > thing.lastSeenAt;
   return (isNewer ? tally.saved!.quantity : thing.quantity)!;
 }
@@ -46,11 +51,20 @@ async function send(id: string, tally: Tally) {
   }
   tally.isSending = true;
   tell();
-  const { by, key } = tally.sent;
+  const sent = tally.sent;
+  const { by, key } = sent;
   try {
-    const thing = by < 0 ? await api.pick(id, { take: -by }, key) : await api.restock(id, { add: by }, key);
-    Object.assign(tally, { from: thing.quantity, saved: thing, sent: undefined, problem: undefined });
+    const thing = tally.earlier
+      ? await api.saveTaps(id, [...tally.earlier, sent])
+      : by < 0 ? await api.pick(id, { take: -by }, key) : await api.restock(id, { add: by }, key);
+    if (sent !== tally.sent) return;
+    tally.from = thing.quantity ?? 0;
+    tally.saved = { quantity: thing.quantity, lastSeenAt: thing.lastSeenAt };
+    tally.sent = undefined;
+    tally.earlier = undefined;
+    tally.problem = undefined;
   } catch (failure) {
+    if (sent !== tally.sent) return;
     tally.problem = messageOf(failure);
   }
   tally.isSending = false;
@@ -58,8 +72,21 @@ async function send(id: string, tally: Tally) {
   if (tally.timer === undefined) saveTaps(id);
 }
 
+function leavePage() {
+  for (const [id, tally] of tallies) {
+    if (!tally.tapped || tally.problem) continue;
+    if (tally.sent) {
+      tally.earlier = [...(tally.earlier ?? []), tally.sent];
+      tally.sent = undefined;
+      tally.isSending = false;
+    }
+    saveTaps(id);
+  }
+}
+
 /** Takes one away, or puts one back. */
 export function tap(thing: Thing, by: 1 | -1) {
+  if (!tallies.size) addEventListener('pagehide', leavePage);
   const tally = tallies.get(thing.id) ?? { from: 0, tapped: 0 };
   if (!isUnsaved(tally)) tally.from = leftOf(thing);
   tally.tapped += by;

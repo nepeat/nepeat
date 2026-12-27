@@ -13,6 +13,7 @@ import {
   productInput,
   restockInput,
   shelvesInput,
+  stockChanges,
   thingInput,
   thingPatch,
   undoMoveInput,
@@ -20,7 +21,7 @@ import {
 import { CHANGES_PATH } from '../shared/changes.js';
 import { SOCKET_PATH } from '../shared/printing.js';
 import { nestsIn } from '../shared/tree.js';
-import { FILE_KINDS, LISTS } from '../shared/types.js';
+import { FILE_KINDS, isPlaceType, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
 import { announceChanges, changeRoutes } from './change-routes.js';
 import type { Claude } from './claude.js';
@@ -245,8 +246,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.post('/api/shelves', async (c) => {
-    const ids = await createShelves(actor(c), await readBody(c, shelvesInput));
-    return c.json(await listShelves(db, ids), 201);
+    const input = await readBody(c, shelvesInput);
+    const ids = await createShelves(actor(c), input);
+    return c.json(await listShelves(db, ids, input.tiers), 201);
   });
 
   app.get('/api/things/:thing', async (c) => {
@@ -260,14 +262,15 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       now,
       thing,
       version: editVersion(thing, contents, login),
-      deleteVersion: deleteVersion(thing, attachments, login),
+      deleteVersion: await deleteVersion(db, thing, attachments, login),
       hasFactoryLogin: Boolean(login),
       contents,
       files: attachments,
       history: await listHistory(db, { thing: id, limit: 20 }),
       orders: await listOrdersOf(db, id),
       racks: await listRacks(db, thing, contents),
-      hasPlaces: nestsIn(await listPlaces(db), id).length > 0,
+      hasPlaces: isPlaceType(thing.type) && (contents.some((item) => isPlaceType(item.type)) ||
+        (contents.some((item) => item.contentCount > 0) && nestsIn(await listPlaces(db), id).length > 0)),
     });
   });
 
@@ -302,6 +305,17 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.post('/api/things/:thing/pick', async (c) => {
     const id = await thingParam(c, db);
     await pickThing(actor(c), id, await readBody(c, pickInput));
+    return c.json(await getThing(db, id));
+  });
+
+  app.post('/api/things/:thing/stock', async (c) => {
+    const id = await thingParam(c, db);
+    const current = actor(c);
+    for (const { by, key } of await readBody(c, stockChanges)) {
+      const action = { ...current, requestId: key };
+      if (by < 0) await pickThing(action, id, { take: -by });
+      else await restockThing(action, id, { add: by });
+    }
     return c.json(await getThing(db, id));
   });
 

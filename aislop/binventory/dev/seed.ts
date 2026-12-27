@@ -25,7 +25,7 @@ export async function seed(db: Database): Promise<void> {
     add(parent, { type: 'bin', name, ...more });
   /** The IDs of the levels of each shelf, from the lowest up. */
   const shelves = async (input: ShelvesInput) => {
-    const parts = await listShelves(db, await createShelves(daysAgo(90), shelvesInput.parse(input)));
+    const parts = await listShelves(db, await createShelves(daysAgo(90), shelvesInput.parse(input)), input.tiers);
     return parts.filter(isShelf).map(({ id }) => parts.filter(({ parent }) => parent === id).map(({ id }) => id).reverse());
   };
   const asset = (parent: string | null, name: string, more: Partial<ThingInput> = {}) =>

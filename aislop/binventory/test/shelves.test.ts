@@ -163,6 +163,19 @@ describe('a shelf', () => {
     expect(await count()).toBe(before);
   });
 
+  it('does not delete a shelf whose levels changed on another device', async () => {
+    const version = async () => (await app.detail(shelf.code)).deleteVersion;
+    const remove = (version: string) => app.send('DELETE', `/api/things/${shelf.code}?version=${version}`);
+    const before = await version();
+    expect((await change({ name: 'Chargers' }, level(3))).status).toBe(200);
+    expect((await remove(before)).status).toBe(409);
+    const renamed = await version();
+    expect((await change({ tiers: 5 })).status).toBe(200);
+    expect((await remove(renamed)).status).toBe(409);
+    expect((await app.detail(shelf.code)).contents).toHaveLength(5);
+    expect((await remove(await version())).status).toBe(204);
+  });
+
   it('takes nothing on itself, in any way there is', async () => {
     const drill = await app.add({ name: 'Drill', parent: basement.id });
     for (const { code } of [tote, drill]) {

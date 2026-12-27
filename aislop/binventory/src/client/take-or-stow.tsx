@@ -13,10 +13,8 @@ export function TakeOrStow({ thing, tally }: TakeOrStowProps) {
   const { id, name } = thing;
   useEffect(() => {
     const leave = () => saveTaps(id);
-    addEventListener('pagehide', leave);
     document.addEventListener('visibilitychange', leave);
     return () => {
-      removeEventListener('pagehide', leave);
       document.removeEventListener('visibilitychange', leave);
       leave();
     };
