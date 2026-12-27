@@ -32,6 +32,7 @@ it('adds a divided bin in one save without printing and opens each slot from the
   await button('New item').click();
   await choose('Bin');
   await nameField().fill('Fasteners');
+  await button('Split bin').click();
   await choose('Left to right');
   await choose('⅓ + ⅔');
   expect(await dialog().getByLabel('Print its label').isChecked()).toBe(false);

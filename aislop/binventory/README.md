@@ -164,7 +164,7 @@ an asset in an IT rack, which sorts it.
 
 ## Splitting a bin
 
-1. Choose **Bin** on **Add**, or open a bin and tap **Split bin**.
+1. Choose **Bin** on **Add**, or open a bin. Tap **Split bin**. It starts with left and right halves.
 2. Pick **Left to right** for dividers that run from front to back, or **Front to back** for dividers across
    the bin. In the drawing the front is at the bottom. The dividers need not be in place yet.
 3. Choose **Halves**, **Thirds**, **⅓ + ⅔** or **⅔ + ⅓**. For a narrow slot on the left, for example, use
