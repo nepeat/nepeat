@@ -31,10 +31,11 @@ function lastPickList() {
   }
 }
 
-export const canAddToPicks = (thing: Thing) => !isGone(thing.state) &&
+export const canAddToPicks = (thing: Thing) => !thing.loan && !isGone(thing.state) &&
   (isBin(thing) || thing.type === 'asset' || (thing.type === 'consumable' && thing.quantity !== null));
 
 function unavailable(thing: Thing) {
+  if (thing.loan) return `Lent to ${thing.loan.borrower}`;
   if (isGone(thing.state)) return STATE_NAMES[thing.state];
   if (!canAddToPicks(thing)) return 'Choose a bin, asset or counted consumable';
   if (thing.quantity === 0) return 'None left';

@@ -4,6 +4,7 @@ import type { PickAddition, PickChange, PickEntry, PickFinish, PickList, PickSum
 import { isBin, isGone, type Thing } from '../shared/types.js';
 import { changeOnce, fail, type Actor } from './context.js';
 import { finishGather, previewGather, undoGather, type GatherReceipt } from './gather.js';
+import { requireAvailable } from './loan-items.js';
 import type { Queries } from './storage.js';
 import { findThings, getThing } from './things.js';
 
@@ -75,6 +76,7 @@ export async function pickList(db: Queries, id: number): Promise<PickList> {
 
 function checkItem(thing: Thing | undefined, amount: number) {
   if (!thing) throw fail(409, 'An item was removed. Check the list.');
+  requireAvailable(thing);
   if (isGone(thing.state)) throw fail(409, `${tagged(thing)} is ${thing.state.replace('_', ' ')}.`);
   if (thing.type === 'location' || (thing.type === 'bin' && !isBin(thing))) {
     throw fail(409, 'Choose an item or a whole bin.');
