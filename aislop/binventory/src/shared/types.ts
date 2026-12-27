@@ -169,6 +169,15 @@ export interface Overview {
   lists: Record<List, number>;
 }
 
+/** What a drawing shows of something that stands on a shelf. */
+export type Standing = PathNode & Pick<Thing, 'state' | 'contentCount'>;
+
+/** A shelf as it stands there, with the highest level first. */
+export interface RackView {
+  shelf: Standing & { look: Look };
+  levels: { level: Standing; things: Standing[] }[];
+}
+
 export interface ThingDetail {
   now: number;
   version: string;
@@ -178,6 +187,8 @@ export interface ThingDetail {
   files: FileInfo[];
   history: HistoryEvent[];
   orders: ThingOrder[];
+  /** This shelf, the shelves in this place, or the shelf that this stands on. An older server leaves it out. */
+  racks?: RackView[];
 }
 
 export interface CountResult {

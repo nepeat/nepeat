@@ -54,6 +54,7 @@ import {
   liquidateThing,
   listContents,
   listPlaces,
+  listRacks,
   listShelves,
   listThings,
   moveThing,
@@ -261,6 +262,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       files: attachments,
       history: await listHistory(db, { thing: code, limit: 20 }),
       orders: await listOrdersOf(db, code),
+      racks: await listRacks(db, thing, contents),
     });
   });
 

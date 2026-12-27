@@ -11,6 +11,7 @@ import { names } from './helpers.js';
 
 const CLOSED = { width: 382, height: 580 };
 const OPEN_ON_ITS_SIDE = { width: 951, height: 585 };
+const OPEN = { width: 669, height: 867 };
 const DESKTOP = { width: 1104, height: 800 };
 const SIZES = [
   ['a closed phone', CLOSED],
@@ -277,5 +278,131 @@ describe('editing', () => {
     await button('Delete').click();
     await main().getByRole('heading', { name: 'Basement' }).waitFor();
     expect(names(await places())).toEqual(['Basement', 'Cable tote']);
+  });
+});
+
+describe('the drawing of a shelf', () => {
+  const drawing = () => page.locator('.rack-full');
+  const box = (thing: Thing) => drawing().locator('.box').filter({ hasText: thing.code });
+  const fill = async (level: Thing, count: number, type: 'bin' | 'consumable' = 'bin') => {
+    const added: Thing[] = [];
+    for (let number = 1; number <= count; number++) added.push(await app.running.add({ type, name: `Thing ${number}`, parent: level.code }));
+    return added;
+  };
+
+  it.each([...SIZES, ['an open phone', OPEN] as const])('has the levels in their order with the things on them, on %s', async (_, size) => {
+    const [shelf, first, second, , fourth] = await addShelf();
+    await app.running.move(tote.code, fourth!.code);
+    await fill(second!, 14);
+    const [jar] = await fill(first!, 1, 'consumable');
+    await open(`/${shelf.code}`, size);
+    await drawing().waitFor();
+    expect(await drawing().locator('.rack-plate').allInnerTexts()).toEqual(
+      [4, 3, 2, 1].map((number) => expect.stringContaining(`Level ${number}`)),
+    );
+    const top = async (thing: Thing) => (await box(thing).boundingBox())!;
+    expect((await top(tote)).y).toBeLessThan((await top(jar!)).y);
+    const shown = await drawing().locator('.rack-level').nth(2).locator('.box').count();
+    expect(shown).toBeGreaterThan(1);
+    await drawing().getByText(`+${14 - shown}`, { exact: true }).waitFor();
+    const within = await page.evaluate<boolean>(`(() => {
+      const { left, right } = document.querySelector('.rack-full').getBoundingClientRect();
+      return [...document.querySelectorAll('.rack-full .rack-things > li')].every((item) => {
+        const box = item.getBoundingClientRect();
+        return box.left >= left && box.right <= right;
+      }) && document.documentElement.scrollWidth <= innerWidth;
+    })()`);
+    expect(within).toBe(true);
+
+    await box(tote).click();
+    await page.waitForURL(`**/${tote.code}?in=${fourth!.code}`);
+  });
+
+  it('opens a level from its free part, and stows from an empty one', async () => {
+    const [shelf, first, second] = await addShelf();
+    await app.running.move(tote.code, first!.code);
+    await open(`/${shelf.code}`);
+    const level = drawing().locator('.rack-level').filter({ hasText: first!.code });
+    await level.scrollIntoViewIfNeeded();
+    const { width } = (await level.boundingBox())!;
+    await level.click({ position: { x: width - 40, y: 40 } });
+    await page.waitForURL(`**/${first!.code}`);
+    await page.goto(`/${shelf.code}`);
+    await page.getByRole('link', { name: 'Stow on Level 2' }).click();
+    await page.waitForURL(`**/stow/${second!.code}`);
+  });
+
+  it('works with the keyboard', async () => {
+    const [shelf, , , , fourth] = await addShelf();
+    await app.running.move(tote.code, fourth!.code);
+    await open(`/${shelf.code}`);
+    await drawing().getByRole('link', { name: `Level 4, ${fourth!.code}, 1 thing` }).focus();
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate('document.activeElement.textContent')).toContain(tote.code);
+    await page.keyboard.press('Enter');
+    await page.waitForURL(`**/${tote.code}?in=${fourth!.code}`);
+  });
+
+  it.each([1, 10])('draws %i levels', async (tiers) => {
+    const [shelf] = await addShelf(tiers);
+    await open(`/${shelf.code}`);
+    await drawing().waitFor();
+    expect(await drawing().locator('.rack-level').count()).toBe(tiers);
+  });
+
+  it('stands on wheels only when it is portable', async () => {
+    const [shelf] = await addShelf();
+    await open(`/${shelf.code}`);
+    await drawing().waitFor();
+    expect(await page.locator('.rack-full.rack-rolling').count()).toBe(0);
+    await app.running.send('PATCH', `/api/things/${shelf.code}`, { portable: true, look: 'wire' });
+    await page.reload();
+    await page.locator('.rack-full.rack-rolling.rack-wire').waitFor();
+  });
+
+  it.each(SIZES)('shows the shelves of a place beside each other on one floor, on %s', async (_, size) => {
+    const [short] = await addShelf(4, 'Short rack');
+    const [tall, , second] = await addShelf(5, 'Tall rack');
+    await fill(second!, 30);
+    await open(`/${basement.code}`, size);
+    const racks = page.locator('.racks > li');
+    await expect.poll(() => racks.count()).toBe(2);
+    const floors = await racks.locator('.rack').evaluateAll((each) => each.map((rack) => Math.round(rack.getBoundingClientRect().bottom)));
+    expect(floors[0]).toBe(floors[1]);
+    const inside = await racks.nth(1).evaluate((item) => {
+      const rack = item.querySelector('.rack')!.getBoundingClientRect();
+      return [...item.querySelectorAll('.box, .rack-more')].every((box) => box.getBoundingClientRect().right <= rack.right);
+    });
+    expect(inside).toBe(true);
+    const row = (code: string) => page.locator('a.row').filter({ hasText: code });
+    await row(tote.code).waitFor();
+    for (const { code } of [short, tall]) expect(await row(code).count()).toBe(0);
+    await page.getByRole('link', { name: 'Tall rack' }).and(racks.locator('a')).click();
+    await page.waitForURL(`**/${tall.code}`);
+    await drawing().waitFor();
+  });
+
+  it('shows where to reach for something that was searched, also inside a tote', async () => {
+    const [shelf, , second] = await addShelf(5);
+    await app.running.move(tote.code, second!.code);
+    const cable = await app.running.add({ name: 'HDMI cable', parent: tote.code });
+    await open('/?q=hdmi');
+    await page.getByRole('link', { name: /HDMI cable/ }).click();
+    const reach = page.locator('.reach');
+    await reach.waitFor();
+    expect(await reach.innerText()).toMatch(/Level 2\s+Metal rack/);
+    expect(await reach.locator('.rack-level').evaluateAll((levels) => levels.map((level) => level.classList.contains('rack-marked')))).toEqual(
+      [false, false, false, true, false],
+    );
+    expect((await app.running.thing(cable.code)).parent).toBe(tote.code);
+    await reach.click();
+    await page.waitForURL(`**/${shelf.code}?at=${tote.code}`);
+    await page.locator('.rack-full .box-marked').waitFor();
+    await expect
+      .poll(async () => {
+        const { y, height } = (await box(tote).boundingBox())!;
+        return y >= 0 && y + height <= (await page.locator('.tabs').boundingBox())!.y;
+      })
+      .toBe(true);
   });
 });

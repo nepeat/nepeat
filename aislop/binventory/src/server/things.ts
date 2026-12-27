@@ -13,7 +13,18 @@ import type {
   thingPatch,
   undoMoveInput,
 } from '../shared/inputs.js';
-import type { EventDetail, EventType, Level, List, NextCodes, State, Thing, ThingType } from '../shared/types.js';
+import type {
+  EventDetail,
+  EventType,
+  Level,
+  List,
+  NextCodes,
+  RackView,
+  Standing,
+  State,
+  Thing,
+  ThingType,
+} from '../shared/types.js';
 import { isGone, isPlaceType, isShelf, isTier, LOOKS, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, plainNumber, unitKey } from '../shared/units.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
@@ -317,6 +328,27 @@ export async function listShelves(db: Queries, codes: string[]): Promise<Thing[]
     ...parts.filter((part) => part.code === code),
     ...parts.filter((part) => part.parent === code).sort(compareThings),
   ]);
+}
+
+const standing = ({ code, type, name, elevation, portable, sighting, tier, state, contentCount }: Thing): Standing => ({
+  code, type, name, elevation, portable, sighting, tier, state, contentCount,
+});
+
+/** What there is to draw for a thing: itself, the shelves right in it, or the shelf around it. */
+export async function listRacks(db: Queries, thing: Thing, contents: Thing[]): Promise<RackView[]> {
+  const inside = isShelf(thing) ? [thing] : contents.filter(isShelf);
+  const shown = inside.length > 0 ? inside : thing.path.filter(isShelf).slice(-1);
+  if (shown.length === 0) return [];
+  const parts = await listShelves(db, shown.map(({ code }) => code));
+  const tiers = parts.filter(isTier);
+  const things = await findThings(db, `t.parent IN (${tiers.map(() => '?').join(', ')})`, tiers.map(({ code }) => code));
+  things.sort(compareThings);
+  return parts.filter(isShelf).map((shelf) => ({
+    shelf: { ...standing(shelf), look: shelf.look! },
+    levels: tiers
+      .filter(({ parent }) => parent === shelf.code)
+      .map((level) => ({ level: standing(level), things: things.filter(({ parent }) => parent === level.code).map(standing) })),
+  }));
 }
 
 /** Tiers come and go at the top, so those that stay keep their number and their code. */

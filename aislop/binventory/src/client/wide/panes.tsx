@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { listAddress, placeAddress, searchAddress, type ListName } from '../../shared/addresses.js';
+import { listAddress, markedAt, placeAddress, searchAddress, type ListName } from '../../shared/addresses.js';
 import { countQueue } from '../../shared/count.js';
 import { holderProblem } from '../../shared/move.js';
 import { isGone, isShelf, isTier, type Overview, type Thing } from '../../shared/types.js';
@@ -12,6 +12,7 @@ import { useHistory } from '../pages/history.js';
 import { LIST_ORDER, searchCount } from '../pages/home.js';
 import { LIST_TITLES } from '../pages/list.js';
 import { navigate } from '../router.js';
+import { Drawings, drawsShelvesOf } from '../rack.js';
 import { History, Path, Problem, ThingList, useTitle } from '../ui.js';
 import { takeFocus } from './keys.js';
 import { Tree } from './tree.js';
@@ -145,9 +146,17 @@ export function QueuePane({ overview, opened }: { overview: Overview | undefined
   );
 }
 
-export function ContentsPane({ code, opened }: { code: string; opened: string | null | undefined }) {
+interface ContentsPaneProps {
+  code: string;
+  opened: string | null | undefined;
+  marked?: string | undefined;
+}
+
+export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
   const { data, error } = useLive(() => api.detail(code), [code]);
   const place = data?.thing;
+  const isDrawn = place !== undefined && drawsShelvesOf(place, data?.racks);
+  const contents = data?.contents.filter((inside) => !isDrawn || !isShelf(inside));
   const title = place && (
     <>
       {place.elevation && <b class="elevation">{place.elevation}</b>}
@@ -166,9 +175,10 @@ export function ContentsPane({ code, opened }: { code: string; opened: string | 
       shows={place?.code === code ? data : undefined}
     >
       <Problem text={error} />
-      {data && data.contents.length > 0 && (
+      {place && <Drawings thing={place} racks={data.racks} marked={marked ?? opened ?? undefined} />}
+      {contents && contents.length > 0 && (
         <ThingList
-          things={data.contents}
+          things={contents}
           showPath={false}
           dense={{ open: (thing) => `/${thing.code}?in=${code}`, opened: opened ?? null, lookInside: (thing) => placeAddress(thing.code) }}
         />
@@ -208,7 +218,7 @@ export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
   return (
     <>
       {(!isPair || isPlaceOpened) && <Tree places={overview?.places ?? []} current={shown} />}
-      {shown && !(isPair && isPlaceOpened) && <ContentsPane key={shown} code={shown} opened={opened} />}
+      {shown && !(isPair && isPlaceOpened) && <ContentsPane key={shown} code={shown} opened={opened} marked={markedAt(url)} />}
       {!shown && opened && <section class="pane pane-list" />}
       {!opened && (
         <Pane title="All places" name="Places" address="/places" note={all && `${all.length} places`} opened={null} shows={overview}>

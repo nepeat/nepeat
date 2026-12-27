@@ -304,6 +304,23 @@ describe('a shelf', () => {
     expect(fullName((await app.search('level 4'))[0]!)).toBe('Metal rack 1, Level 4');
   });
 
+  it('says what a drawing needs: on its own page, for the place it stands in, and for what stands on it', async () => {
+    await addShelves({ name: 'Metal rack 2', parent: basement.code, tiers: 1, look: 'wire' });
+    await app.move(tote.code, level(2).code);
+    const cable = await app.add({ name: 'HDMI cable', parent: tote.code });
+    const drill = await app.add({ name: 'Drill', parent: level(2).code });
+    const drawn = async ({ code }: Thing) =>
+      (await app.detail(code)).racks!.map(({ shelf, levels }) => [
+        shelf.name,
+        shelf.look,
+        levels.map(({ level, things }) => [level.tier, ...names(things)]),
+      ]);
+    const first = ['Metal rack 1', 'steel', [[4], [3], [2, 'Cable tote', 'Drill'], [1]]];
+    expect(await drawn(basement)).toEqual([first, ['Metal rack 2', 'wire', [[1]]]]);
+    for (const thing of [shelf, level(2), tote, cable, drill]) expect(await drawn(thing)).toEqual([first]);
+    expect(await drawn(await app.add({ type: 'location', name: 'Garage' }))).toEqual([]);
+  });
+
   it('is offered where a stationary bin is', () => {
     for (const parent of [null, basement, tote, level(1)]) expect(offeredTypes(parent)).toContain('shelf');
   });
