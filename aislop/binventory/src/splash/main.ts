@@ -1,5 +1,5 @@
 import { checkEasterEgg, cleanCode } from '../shared/invite-code.js';
-import { createPalettes, drawThing } from './drawing.js';
+import { createPalettes, drawDaydream, drawThing } from './drawing.js';
 import { advance, createWorld, isCalm, resizeWorld, type Temper } from './motion.js';
 
 const MOST_PIXELS = 7_000_000;
@@ -36,7 +36,6 @@ if (code?.form) {
     const body = new URLSearchParams({ code: code.value });
     code.value = '';
     world.temper = 'mellow';
-    world.things = [];
     main.className = 'mellow';
     const portrait = document.createElement('div');
     portrait.className = 'portrait';
@@ -67,16 +66,10 @@ function draw() {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, world.width, world.height);
   ctx.lineCap = ctx.lineJoin = 'round';
-  for (const thing of world.things) drawThing(ctx, thing, palettes[thing.depth]!, world);
   if (world.temper === 'mellow') {
-    const box = main.querySelector('.portrait')!.getBoundingClientRect();
-    const hero = { ...world.things[0]!, x: box.x + box.width / 2, y: box.y + box.height * .6, angle: 0, size: box.width * .94 };
-    drawThing(ctx, { ...hero, kind: 'emmaInBin' }, palettes.at(-1)!, world);
-    for (const side of [-1, 1]) drawThing(ctx, {
-      ...hero, kind: 'box', order: -1, x: hero.x + side * box.width * .4, y: hero.y + box.width * .22,
-      size: box.width * .27, angle: side * .5 + world.time,
-    }, palettes.at(-1)!, world);
+    return drawDaydream(ctx, world, palettes.at(-1)!, main.querySelector('.portrait')!.getBoundingClientRect());
   }
+  for (const thing of world.things) drawThing(ctx, thing, palettes[thing.depth]!, world);
 }
 
 function followPointer(seconds: number) {
@@ -101,8 +94,11 @@ function animate(now: number) {
   if (passed < (isCalm(world) && !pointer.isNear ? CALM_FRAME : LIVELY_FRAME)) return;
   drawnAt = now;
   const seconds = Math.min(passed, 50) / 1000;
-  followPointer(seconds);
-  advance(world, world.temper === 'mellow' ? seconds * .2 : seconds);
+  if (world.temper === 'mellow') world.time += seconds * .45;
+  else {
+    followPointer(seconds);
+    advance(world, seconds);
+  }
   draw();
 }
 
