@@ -61,7 +61,7 @@ async function create(onTestFinished: (clean: () => Promise<void>) => void) {
 
 it('passes only the encrypted override, follows a registered lease after restart and checks identity before refreshing files', async ({ onTestFinished }) => {
   const host = await create(onTestFinished);
-  const device = { ...printer };
+  const device = { ...printer, pending: true };
   const first = host.manager();
   await first.poll(host.api, [], host.open);
   host.queue(apply, 'single use');
