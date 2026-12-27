@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import type { Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it, vi } from 'vitest';
+import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { CLEAR } from '../bench/scene.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
 import { photoOf } from './photo.js';
@@ -51,16 +54,17 @@ it('offers the same install before and after sign-in and publishes only the inst
       await button('Login with Main').waitFor();
     }
     expect(await page.locator('link[rel=manifest]').getAttribute('href')).toBe('/manifest.webmanifest');
-    expect(await page.locator('link[rel=apple-touch-icon]').getAttribute('href')).toBe('/apple-touch-icon.png');
-    expect(await page.locator('link[rel=icon]').getAttribute('href')).toBe('/icon.svg');
+    expect(await page.locator('link[rel=apple-touch-icon]').getAttribute('href')).toBe('/apple-touch-icon.png?v=emma');
+    expect(await page.locator('link[rel=icon]').getAttribute('href')).toBe('/icon.svg?v=emma');
   }
   const response = await server.request('/manifest.webmanifest');
   expect(response.headers.get('content-type')).toContain('application/manifest+json');
   expect(await response.json()).toMatchObject({
     id: '/', scope: '/', start_url: '/', display: 'standalone', name: 'binventory',
     icons: expect.arrayContaining([
-      expect.objectContaining({ src: '/icon.svg', sizes: '192x192' }),
-      expect.objectContaining({ src: '/apple-touch-icon.png', sizes: '512x512', purpose: 'maskable' }),
+      expect.objectContaining({ src: '/icon.svg?v=emma', sizes: '192x192' }),
+      expect.objectContaining({ src: '/apple-touch-icon.png?v=emma', sizes: '512x512' }),
+      expect.objectContaining({ src: '/apple-touch-icon.png?v=emma', sizes: '512x512', purpose: 'maskable' }),
     ]),
   });
   expect(await page.evaluate(`Promise.all(['/icon.svg', '/apple-touch-icon.png'].map(async src => {
@@ -69,6 +73,33 @@ it('offers the same install before and after sign-in and publishes only the inst
     await image.decode();
     return [image.naturalWidth, image.naturalHeight];
   }))`)).toEqual([[192, 192], [512, 512]]);
+});
+
+it('reads the label on Emma’s bin from both finished icons, even with a home screen mask', async () => {
+  const path = createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm');
+  const wasmBinary = new Uint8Array(readFileSync(path)).buffer;
+  await prepareZXingModule({ overrides: { wasmBinary }, fireImmediately: true });
+  await page.goto('/');
+  for (const rel of ['icon', 'apple-touch-icon']) {
+    for (const size of [512, 180]) {
+      for (const [mask, radius] of Object.entries({ plain: 0, rounded: 0.23, round: 0.5 })) {
+        const png = await page.evaluate<string>(`(async () => {
+          const image = new Image();
+          image.src = document.querySelector('link[rel="${rel}"]').href;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          const side = canvas.width = canvas.height = ${size};
+          const ctx = canvas.getContext('2d', { alpha: false });
+          ctx.roundRect(0, 0, side, side, side * ${radius});
+          ctx.clip();
+          ctx.drawImage(image, 0, 0, side, side);
+          return canvas.toDataURL().split(',')[1];
+        })()`);
+        const codes = await readBarcodes(Buffer.from(png, 'base64'), { formats: ['QRCode'] });
+        expect(codes, `${rel} at ${size}, ${mask}`).toMatchObject([{ text: 'HTTPS://EMMA.PET', ecLevel: 'Q', version: '1' }]);
+      }
+    }
+  }
 });
 
 it('goes back through app pages and never past the first one, including a direct link', async () => {
