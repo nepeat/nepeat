@@ -2,13 +2,58 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openDirectory } from '../src/server/directory.js';
 import { listFiles } from '../src/server/files.js';
 import { startApp, type TestApp } from './helpers.js';
-import { JPEG } from './photos.js';
+import { ANIMATED_GIF, HEIC, JPEG, PROGRESSIVE_JPEG, withMetadata } from './photos.js';
 
 let app: TestApp;
 beforeEach(async () => {
   app = await startApp();
 });
 afterEach(() => app.close());
+
+it.each(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'application/pdf'])(
+  'checks the file header before attaching a file marked %s',
+  async (type) => {
+    const { code } = await app.add({ name: 'Lamp' });
+    const response = await app.upload(code, type, type === 'image/jpeg' ? '%PDF-1.7 sample' : JPEG);
+    expect(response.status).toBe(415);
+    expect(await response.json()).toEqual({ error: expect.stringContaining('file type') });
+    expect((await app.detail(code)).files).toEqual([]);
+    expect(await app.db.all('SELECT * FROM pending_files')).toEqual([]);
+    expect(await openDirectory(app.directory).list('files/')).toEqual([]);
+  },
+);
+
+it('keeps a progressive JPEG receipt without the camera details or the motion clip', async () => {
+  const { code } = await app.add({ name: 'Lamp' });
+  const response = await app.upload(code, 'image/jpeg', withMetadata(PROGRESSIVE_JPEG), 'receipt');
+  const { id } = (await response.json()) as { id: string };
+  expect((await app.detail(code)).files).toMatchObject([{ id, size: PROGRESSIVE_JPEG.length }]);
+  expect(await (await app.request(`/files/${id}`)).bytes()).toEqual(PROGRESSIVE_JPEG);
+});
+
+it.each(['image/heic', 'image/heif'])('keeps the color, rotation, mirror and compressed image for %s', async (type) => {
+  const { code } = await app.add({ name: 'Lamp' });
+  const source = Buffer.from(HEIC);
+  if (type === 'image/heif') source.write('mif1', 8);
+  const response = await app.upload(code, type, source);
+  expect(response.status).toBe(201);
+  const { id } = (await response.json()) as { id: string };
+  const saved = await app.request(`/files/${id}`);
+  expect(saved.headers.get('content-type')).toBe(type);
+  const bytes = Buffer.from(await saved.arrayBuffer());
+  for (const field of ['Demo camera', '2027:04:10', 'Cityville', Buffer.from('88250004', 'hex')]) expect(bytes.includes(field)).toBe(false);
+  const header = source.indexOf('mdat') + 4;
+  const picture = source.indexOf("<?xpacket end='w'?>") + "<?xpacket end='w'?>".length;
+  expect(bytes.subarray(0, header)).toEqual(source.subarray(0, header));
+  expect(bytes.subarray(picture)).toEqual(source.subarray(picture));
+});
+
+it('keeps a GIF animation without the comments', async () => {
+  const { code } = await app.add({ name: 'Lamp' });
+  const { id } = (await (await app.upload(code, 'image/gif', ANIMATED_GIF)).json()) as { id: string };
+  const saved = Buffer.from(await (await app.request(`/files/${id}`)).arrayBuffer());
+  expect(saved.toString('latin1')).toBe(Buffer.from(ANIMATED_GIF).toString('latin1').replaceAll('!\xfe\x0bDemo camera\0', ''));
+});
 
 it('discards an upload if the item was removed while the photo was being stored', async () => {
   const { code } = await app.add({ name: 'Lamp' });

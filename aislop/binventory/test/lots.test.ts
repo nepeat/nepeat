@@ -3,6 +3,7 @@ import { DAY_HEADER, PAGE_HEADER } from '../src/shared/changes.js';
 import { daysLeft, lastDay, lotStatus, type Lot } from '../src/shared/lots.js';
 import type { HistoryEvent, Overview, RackView, Thing } from '../src/shared/types.js';
 import { startApp, type TestApp } from './helpers.js';
+import { JPEG } from './photos.js';
 
 let app: TestApp;
 beforeEach(async () => {
@@ -38,7 +39,7 @@ it('keeps printed dates through the entire last local day and counts soon from t
 
 it('converts in place and back, preserving the tag, quantity, photos and history', async () => {
   const item = await app.add({ type: 'consumable', name: 'Apricots', barcode: 'AP-DEMO', quantity: 3 });
-  await app.upload(item.code, 'image/jpeg', 'photo');
+  expect((await app.upload(item.code, 'image/jpeg', JPEG)).status).toBe(201);
   const url = `/api/things/${item.code}`;
   const { files, version } = await app.detail(item.code);
   const key = crypto.randomUUID();

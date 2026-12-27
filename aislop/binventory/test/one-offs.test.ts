@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { SEARCH_LIMIT } from '../src/shared/match.js';
 import { startApp, type TestApp } from './helpers.js';
+import { JPEG } from './photos.js';
 
 let app: TestApp;
 beforeEach(async () => {
@@ -52,7 +53,7 @@ it('finds the kind and title together, and still moves, counts and sells an asse
 it('round trips just the kind, preserving the same ID, numbers, purchase and files', async () => {
   const before = await app.add({ name: 'Wire guide', serialNumber: 'DEMO-1', identifiers: ['DEMO-2'], assetTag: 'LAB-A', priceCents: 200, seller: 'Studio' });
   const url = `/api/things/${before.code}`;
-  await app.upload(before.code, 'image/jpeg', 'photo');
+  expect((await app.upload(before.code, 'image/jpeg', JPEG)).status).toBe(201);
   const { version, files } = await app.detail(before.code);
   expect((await app.send('PATCH', url, { oneOffKind: 'Paper', version })).ok).toBe(true);
   expect(await app.thing(before.code)).toEqual({ ...before, oneOffKind: 'Paper' });

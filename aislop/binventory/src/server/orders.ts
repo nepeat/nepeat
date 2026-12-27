@@ -284,14 +284,14 @@ export const unlinkThing = (actor: Actor, order: number, lineId: number, id: str
 
 export async function addOrderFile({ db, now }: Actor, store: FileStore, order: number, upload: Omit<Upload, 'kind'>): Promise<string> {
   await getOrder(db, order);
-  return storeFile(db, store, upload, 'That order does not exist', (tx, id) =>
+  return storeFile(db, store, upload, 'That order does not exist', (tx, id, size) =>
     tx.first(
       `INSERT INTO order_files (id, order_id, name, content_type, size, created_at)
        SELECT ?, id, ?, ?, ?, ? FROM orders WHERE id = ? RETURNING id`,
       id,
       upload.name.slice(0, 200),
       upload.contentType,
-      upload.size,
+      size,
       now,
       order,
     ),

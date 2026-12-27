@@ -477,6 +477,15 @@ describe('reading a photo', () => {
     expect(JSON.stringify(body)).not.toContain('IMG_1');
   });
 
+  it('checks the file type before reading the labels', async () => {
+    const form = formOf(JPEG);
+    form.append('photo', new File([JPEG], 'label.png', { type: 'image/png' }));
+    const response = await suggest(open(), form);
+    expect(response.status).toBe(415);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining('file type') });
+    expect(claude.requests).toHaveLength(0);
+  });
+
   it('asks for JSON within the limits of the API', () => {
     const fields = Object.values(ANSWER_SCHEMA.properties) as Record<string, unknown>[];
     expect(ANSWER_SCHEMA.required).toEqual(Object.keys(EMPTY_ANSWER));

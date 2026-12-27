@@ -83,7 +83,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {!drawBin && reach}
       <Sighting thing={thing} />
       {thing.description && <p class="description">{thing.description}</p>}
-      <Problem text={error} />
+      <Problem text={error} reveal />
       <ScriptOffer thing={thing.code} />
 
       <div class="buttons">
