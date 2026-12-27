@@ -1,5 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { connect } from './api.js';
+import { connect, NeedsSomeone } from './api.js';
 import { isAllowedAddress, openPrinter, pairingPrinters } from './link.js';
 import { type Manager, printPairing, worker } from './worker.js';
 import { ZebraManager } from './zebra-manager.js';
@@ -15,6 +15,7 @@ const manager: Manager = {
   follow: (...args) => zebras.follow(...args).catch(() => { report(); return false; }),
 };
 let retry = 3000;
+let told: string | undefined;
 for (;;) {
   try {
     if (!poll) {
@@ -26,11 +27,16 @@ for (;;) {
       poll = worker(api, openPrinter, manager);
     }
     const printed = await poll();
-    if (retry > 3000) console.info('Reconnected to binventory.');
+    if (told) console.info('Reconnected to binventory.');
+    told = undefined;
     retry = 3000;
     if (!printed) await pause(3000);
-  } catch {
-    if (retry === 3000) console.error('Cannot contact binventory. Check the service address and daemon access. Retrying.');
+  } catch (error) {
+    const problem = error instanceof NeedsSomeone
+      ? `${error.message}.`
+      : 'Cannot contact binventory. Check the service address and daemon access. Retrying.';
+    if (problem !== told) console.error(problem);
+    told = problem;
     await pause(retry);
     retry = Math.min(60_000, retry * 2);
   }
