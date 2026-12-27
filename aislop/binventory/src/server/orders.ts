@@ -5,8 +5,9 @@ import { codeOf } from '../shared/codes.js';
 import { tagged } from '../shared/names.js';
 import { readSerial } from '../shared/units.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
-import { dropFile, dropFiles, sendFile, storeFile, type Upload } from './files.js';
+import { sendFile, storeFile, type Upload } from './files.js';
 import { recordEvent } from './history.js';
+import { deleteFile, dropFiles, queueRemovals } from './pending-files.js';
 import { selectProducts } from './products.js';
 import type { Database, FileStore, Queries } from './storage.js';
 import { addStock, addThing, getThing, requirePresentItem } from './things.js';
@@ -187,9 +188,10 @@ export async function removeOrder(db: Database, store: FileStore, id: number, ve
     const current = await getOrder(db, id);
     if (version !== undefined && current.deleteVersion !== version) throw fail(409, 'This order changed. Check it before deleting it.');
     await db.run('DELETE FROM orders WHERE id = ?', id);
+    await queueRemovals(db, current.files);
     return current.files;
   });
-  await dropFiles(store, files);
+  await dropFiles(db, store, files);
 }
 
 async function requireLine(db: Queries, order: number, id: number): Promise<OrderLine> {
@@ -264,9 +266,8 @@ export const unlinkThing = (actor: Actor, order: number, lineId: number, id: str
 
 export async function addOrderFile({ db, now }: Actor, store: FileStore, order: number, upload: Omit<Upload, 'kind'>): Promise<string> {
   await getOrder(db, order);
-  const id = await storeFile(store, upload);
-  const saved = await db.transaction((db) =>
-    db.first(
+  return storeFile(db, store, upload, 'That order does not exist', (tx, id) =>
+    tx.first(
       `INSERT INTO order_files (id, order_id, name, content_type, size, created_at)
        SELECT ?, id, ?, ?, ?, ? FROM orders WHERE id = ? RETURNING id`,
       id,
@@ -277,11 +278,6 @@ export async function addOrderFile({ db, now }: Actor, store: FileStore, order: 
       order,
     ),
   );
-  if (!saved) {
-    await dropFile(store, id);
-    throw fail(404, 'That order does not exist');
-  }
-  return id;
 }
 
 export async function readOrderFile(db: Queries, store: FileStore, order: number, id: string): Promise<Response> {
@@ -293,10 +289,5 @@ export async function readOrderFile(db: Queries, store: FileStore, order: number
   return sendFile(store, id, row);
 }
 
-export async function deleteOrderFile(db: Queries, store: FileStore, order: number, id: string): Promise<void> {
-  if (!(await db.first('SELECT 1 FROM order_files WHERE id = ? AND order_id = ?', id, order))) {
-    throw fail(404, 'That file does not exist');
-  }
-  await dropFile(store, id);
-  await db.run('DELETE FROM order_files WHERE id = ?', id);
-}
+export const deleteOrderFile = (db: Database, store: FileStore, order: number, id: string) =>
+  deleteFile(db, store, id, order);

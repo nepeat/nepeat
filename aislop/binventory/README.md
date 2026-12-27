@@ -178,6 +178,19 @@ even through another server. Changing the request after it went through gives a
 conflict instead. Starting a new form is a new request, even for identical items.
 Photos and printing are separate steps after a successful save.
 
+### Interrupted attachments
+
+The database keeps a short list of unfinished changes to photos and receipts in `pending_files`.
+At startup and hourly the app checks only those IDs, never everything in the bucket.
+
+- It records a new upload before writing the file. Attaching it clears that record in the same
+  transaction. After 24 hours an upload that never finished can no longer attach, and the app removes
+  the unreferenced file and any partial copy.
+- Deleting a thing or an order records the files to remove in the transaction that removes their
+  references. If the file store is unavailable or the server stops, the next check tries again.
+- When deleting just one attachment, a refused deletion leaves it in place. If the file was removed
+  but the server stopped before it could clear the reference, the next check finishes that step.
+
 ## On a folding phone and other sizes
 
 Only the space decides, never the device. The widths are for the usual text size.
