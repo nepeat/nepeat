@@ -51,6 +51,29 @@ const title = () => page.locator('main h1').innerText();
 const scan = (thing: Thing) => typeLikeScanner(page, `https://bins.example.com/${thing.code}\n`);
 
 describe('the wide layout', () => {
+  it('filters places including folded bins, without changing which branches were open', async () => {
+    const kit = await app.running.add({ name: 'Travel kit', type: 'bin', parent: bin.id, binColor: 'green' });
+    const cable = await app.running.add({ name: 'Cables', type: 'bin', parent: kit.id, binColor: 'blue' });
+    for (const width of [382, 1104]) {
+      await page.setViewportSize({ width, height: 580 });
+      await open('/places');
+      const filter = page.getByLabel('Filter places');
+      const hidden = page.locator(`.tree [data-place="${cable.id}"]`);
+      await filter.fill('travel blue');
+      const result = page.locator('.row');
+      await result.getByText('Cables', { exact: true }).waitFor();
+      expect(await result.count()).toBe(1);
+      await filter.fill('green');
+      await result.getByText('Travel kit', { exact: true }).waitFor();
+      await filter.fill(`#${cable.id.slice(0, 5)}`);
+      await result.getByText('Cables', { exact: true }).waitFor();
+      expect(new URL(page.url()).pathname).toBe('/places');
+      await page.getByRole('button', { name: 'Clear', exact: true }).click();
+      await page.locator('.tree .branch').first().waitFor();
+      expect(await hidden.count()).toBe(0);
+    }
+  });
+
   it('starts above the width of an upright tablet, and keeps a form when the tablet is turned', async () => {
     await page.setViewportSize(UPRIGHT_TABLET);
     await open('/new');

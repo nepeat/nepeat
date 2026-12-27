@@ -14,6 +14,7 @@ import { useLive } from '../hooks.js';
 import { useHistory } from '../pages/history.js';
 import { HomeReminders, LIST_ORDER, searchCount } from '../pages/home.js';
 import { LIST_TITLES } from '../pages/list.js';
+import { usePlaceFilter } from '../pages/places.js';
 import { navigate } from '../router.js';
 import { Drawings, drawsShelvesOf } from '../rack.js';
 import { History, Name, Path, Problem, ThingList, useTitle } from '../ui.js';
@@ -218,8 +219,6 @@ export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
   const shown = place ?? (isSame(found?.id, item) ? (found?.path.at(-1)?.code ?? null) : null);
   const isPair = useLayout() === 'pair';
   const isPlaceOpened = shown !== null && shown === opened;
-  // A level says little without its shelf, which is in the list.
-  const all = overview?.places.filter((each) => !isTier(each));
 
   useEffect(() => {
     if (found && isSame(found.id, item) && found.parent === null) {
@@ -232,12 +231,21 @@ export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
       {(!isPair || isPlaceOpened) && <Tree places={overview?.places ?? []} current={shown} />}
       {shown && !(isPair && isPlaceOpened) && <ContentsPane key={shown} code={shown} opened={opened} marked={markedAt(url)} />}
       {!shown && opened && <section class="pane pane-list" />}
-      {!opened && (
-        <Pane title="All places" name="Places" address="/places" note={all && `${all.length} places`} opened={null} shows={overview}>
-          <ThingList things={all ?? []} dense={{ open: ({ code }) => placeAddress(code), date: 'counted' }} />
-        </Pane>
-      )}
+      {!opened && <AllPlaces places={overview?.places} />}
     </>
+  );
+}
+
+function AllPlaces({ places }: { places: Thing[] | undefined }) {
+  const { input, matches } = usePlaceFilter(places);
+  const all = matches ?? places?.filter((each) => !isTier(each));
+  const count = all && `${all.length} ${all.length === 1 ? 'place' : 'places'}`;
+  return (
+    <Pane title="All places" name="Places" address="/places" note={count} above={input} opened={null} shows={places}>
+      {matches?.length === 0 ? <p class="empty" role="status">No matching places.</p> : (
+        <ThingList things={all ?? []} dense={{ open: ({ code }) => placeAddress(code), date: 'counted' }} />
+      )}
+    </Pane>
   );
 }
 
