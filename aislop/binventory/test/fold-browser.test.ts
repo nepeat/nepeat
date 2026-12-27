@@ -166,9 +166,11 @@ describe('each pose', () => {
     for (const side of ['left', 'right']) {
       await page.evaluate(`document.documentElement.style = '--inset-${side}: 84px'`);
       await page.locator('.action').last().click({ trial: true });
-      const [add, tabs] = [await box(page.locator('.action').last()), await box(page.getByRole('navigation', { name: 'Main' }))];
       const [from, to] = side === 'left' ? [84 + 72, 678] : [72, 678 - 84];
-      expect([tabs.width, add.x > from, add.x + add.width <= to]).toEqual([from, true, true]);
+      await expect.poll(async () => {
+        const [add, tabs] = [await box(page.locator('.action').last()), await box(page.getByRole('navigation', { name: 'Main' }))];
+        return [tabs.width, add.x > from, add.x + add.width <= to];
+      }).toEqual([from, true, true]);
       expect(await page.locator('.home-parts > div').evaluate((part) => part.scrollWidth > part.clientWidth)).toBe(false);
     }
   });
