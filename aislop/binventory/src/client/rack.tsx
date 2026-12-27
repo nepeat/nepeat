@@ -1,19 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { isPlaceType, isShelf, isTier, type Look, type PathNode, type RackView, type Standing, type Thing } from '../shared/types.js';
+import { isPlaceType, isShelf, isTier, type Look, type OnLevel, type PathNode, type RackView, type Standing, type Thing } from '../shared/types.js';
 import { isSame } from '../shared/codes.js';
-import { plainText, tagged } from '../shared/names.js';
+import { fullName, plainText, tagged } from '../shared/names.js';
 import { describeCount } from './format.js';
 import { Icon, iconOf } from './icons.js';
-import { Name, Section } from './ui.js';
+import { Name, Names, Section } from './ui.js';
 import './rack.css';
 
 /** The frame of a shelf. One that moves stands on wheels. */
 const frameOf = ({ look, portable }: { look: Look; portable: boolean }) =>
   `rack rack-${look} ${portable ? 'rack-rolling' : ''}`;
 
+/** How wide a small one with nothing on it is, in the size of its letters. */
+const SKETCH = 13;
+
 /** A small one with nothing on it. */
-export const RackSketch = (props: { look: Look; portable: boolean }) => (
-  <span class={`${frameOf(props)} rack-sketch`} aria-hidden="true">
+export const RackSketch = ({ size, ...props }: { look: Look; portable: boolean; size?: string }) => (
+  <span class={`${frameOf(props)} rack-sketch`} style={{ fontSize: size }} aria-hidden="true">
     {[4, 3, 2, 1].map((tier) => (
       <i key={tier} class="rack-level" />
     ))}
@@ -25,39 +28,106 @@ const isAway = ({ state, sighting }: Standing) => state === 'in_use' || sighting
 
 const kindOf = ({ type, portable }: Standing) => (!isPlaceType(type) ? 'loose' : portable ? 'tote' : 'fixed');
 
-/** Bins stand beside each other. Loose things are smaller, so two of them stand on top of each other. */
-function columnsOf(things: readonly Standing[]): Standing[][] {
+/**
+ * Shelves come first, so that they are the last to be left out, and then bins beside each other. Loose things are
+ * smaller, so two of them stand on top of each other.
+ */
+function columnsOf(things: readonly OnLevel[]): OnLevel[][] {
   const loose = things.filter((thing) => kindOf(thing) === 'loose');
   const pairs = loose.flatMap((_, index) => (index % 2 === 0 ? [loose.slice(index, index + 2)] : []));
-  return [...things.filter((thing) => kindOf(thing) !== 'loose').map((thing) => [thing]), ...pairs];
+  const bins = things.filter((thing) => kindOf(thing) !== 'loose');
+  return [...[...bins.filter(isShelf), ...bins.filter((bin) => !isShelf(bin))].map((bin) => [bin]), ...pairs];
 }
 
-/** The columns that there is room for, and how many things are left out. What is marked is never left out. */
-export function fit(things: readonly Standing[], room: number, marked?: string): { columns: Standing[][]; more: number } {
-  const columns = columnsOf(things);
-  if (columns.length <= room) return { columns, more: 0 };
-  const shown = columns.slice(0, Math.max(0, room - 1));
-  const wanted = columns.find((column) => column.some(({ id }) => isSame(id, marked)));
-  if (wanted && !shown.includes(wanted)) shown.splice(0, 1, wanted);
-  return { columns: shown, more: things.length - shown.flat().length };
+const hasShelf = ([first]: readonly OnLevel[]) => isShelf(first!);
+
+/** Whether it is the one that is marked, or a shelf with that one on it, however far up. */
+const holds = ({ id, rack }: OnLevel, marked: string | undefined): boolean =>
+  isSame(id, marked) || (rack?.levels ?? []).some(({ level, things }) => holds(level, marked) || things.some((each) => holds(each, marked)));
+
+/**
+ * The columns that there is room for, how many things are left out, and how many columns wide each shelf is, which is
+ * as much as the others leave to it. What is marked is never left out.
+ */
+export function fit(
+  things: readonly OnLevel[],
+  room: number,
+  marked?: string,
+  [least, most]: readonly [number, number] = [1, 1],
+): { columns: OnLevel[][]; more: number; shelf: number } {
+  const all = columnsOf(things);
+  const widthOf = (column: OnLevel[]) => (hasShelf(column) ? least : 1);
+  let columns = all;
+  if (all.reduce((sum, column) => sum + widthOf(column), 0) > room) {
+    let left = room - 1;
+    columns = all.slice(0, all.findIndex((column) => (left -= widthOf(column)) < 0));
+    const wanted = all.find((column) => column.some((thing) => holds(thing, marked)));
+    if (wanted && !columns.includes(wanted)) columns.splice(columns.findIndex((column) => !hasShelf(column)), 1, wanted);
+  }
+  const more = things.length - columns.flat().length;
+  const shelves = columns.filter(hasShelf).length;
+  const free = room - (more > 0 ? 1 : 0) - (columns.length - shelves);
+  return { columns, more, shelf: Math.max(least, Math.min(most, free / shelves)) };
 }
 
-/** How many columns of this width, in em, fit between the posts, which take `around`. */
-function useRoom<T extends HTMLElement>(column: number, around: number) {
+interface Size {
+  /** From one side to the other, in the size of its letters. */
+  wide: number;
+  /** The size of its letters in pixels. Everything about a shelf follows it. */
+  em: number;
+  /** Whether the names of the things on it can be read. */
+  isNamed: boolean;
+}
+
+/** All in the size of the letters: a column, the posts, and the least and the most that a shelf takes of a level. */
+const NAMED = { column: 6.4, posts: 2.6, least: 6.4, most: 14 };
+const UNNAMED = { column: 3.5, posts: 2.5, least: 5, most: 10 };
+
+/** A name needs a box of this many pixels, and a shelf on a level has names from this size of its letters. */
+const NAME = 64;
+const NAMED_FROM = 7;
+/** With smaller letters, nobody can tell what is on a level. */
+const SEEN_FROM = 1;
+
+/** A shelf on a level is half as large as the one below it, and smaller where it would not be this wide. */
+const HALF = 0.5;
+const WIDE = 20;
+
+/** What is drawn of a level, and how large the shelves on it are. */
+function layOut({ level, things }: RackView['levels'][number], { wide, em, isNamed }: Size, marked?: string) {
+  const { posts, least, most, ...rest } = isNamed ? NAMED : UNNAMED;
+  const column = isNamed ? Math.max(rest.column, NAME / em) : rest.column;
+  const { columns, more, shelf } = fit(things, Math.max(1, (wide - posts) / column), marked, [least / column, most / column]);
+  const width = shelf * column;
+  const scale = Math.min(HALF, width / WIDE);
+  const size: Size = { wide: width / scale, em: em * scale, isNamed: isNamed && em * scale >= NAMED_FROM };
+  const isSeen = size.em >= SEEN_FROM;
+  const isHere = (each: OnLevel) => (each.rack && isSeen ? isSame(each.id, marked) : holds(each, marked));
+  const isMarked = isHere(level) || things.some(isHere);
+  return { columns, more, shelf: { width, scale, size, isSeen }, isMarked };
+}
+
+type Layout = ReturnType<typeof layOut>;
+
+/** Measures the drawing, which decides how much of everything is drawn. */
+function useSize<T extends HTMLElement>(isNamed: boolean) {
   const place = useRef<T>(null);
-  const [room, setRoom] = useState(3);
+  const [size, setSize] = useState<Size>();
   useLayoutEffect(() => {
     const measure = () => {
       const em = parseFloat(getComputedStyle(place.current!).fontSize);
-      setRoom(Math.max(1, Math.floor((place.current!.clientWidth / em - around) / column)));
+      const wide = place.current!.clientWidth / em;
+      setSize((last) => (last?.em === em && last.wide === wide ? last : { wide, em, isNamed }));
     };
     measure();
     const watching = new ResizeObserver(measure);
     watching.observe(place.current!);
     return () => watching.disconnect();
-  }, [column, around]);
-  return { place, room };
+  }, [isNamed]);
+  return { place, size };
 }
+
+const levelClass = (isMarked: boolean) => `rack-level ${isMarked ? 'rack-marked' : ''}`;
 
 const boxClass = (thing: Standing, marked?: string) =>
   `box box-${kindOf(thing)} ${isAway(thing) ? 'box-away' : ''} ${isSame(thing.id, marked) ? 'box-marked' : ''}`;
@@ -68,84 +138,143 @@ interface DrawingProps {
   marked?: string | undefined;
 }
 
-const isMarked = ({ level, things }: RackView['levels'][number], marked: string | undefined) =>
-  [level, ...things].some(({ id }) => isSame(id, marked));
+/** On its own page, everything is a link. On a shelf that stands on a level there, only a tap opens it. In a list, nothing does. */
+type Opening = 'link' | 'tap' | 'nothing';
 
-/** The shelf from the front. A box opens the thing, and everything around it the level. */
-export function RackDrawing({ rack, marked }: DrawingProps) {
-  const { shelf, levels } = rack;
-  const { place, room } = useRoom<HTMLOListElement>(6.4, 2.6);
-  useEffect(() => {
-    if (marked) place.current?.querySelector('.rack-marked')?.scrollIntoView({ block: 'nearest' });
-  }, [marked]);
+interface OnLevelProps extends Pick<DrawingProps, 'marked'> {
+  level: Standing;
+  layout: Layout;
+  size: Size;
+  opening: Opening;
+}
+
+/** What stands on a level. */
+function Things({ level, layout: { columns, more, shelf }, size, marked, opening }: OnLevelProps) {
+  const isPage = opening === 'link';
+  const [List, Item] = isPage ? (['ul', 'li'] as const) : (['span', 'span'] as const);
+  const Box = opening === 'nothing' ? 'i' : 'a';
+  const opened = ({ code }: Standing) =>
+    opening === 'nothing' ? {} : { href: `/${code}?in=${level.code}`, ...(opening === 'tap' && { tabIndex: -1 }) };
   return (
-    <ol class={`${frameOf(shelf)} rack-full`} aria-label={`${shelf.name} from the front`} ref={place}>
-      {levels.map((each) => {
-        const { level, things } = each;
-        const { columns, more } = fit(things, room, marked);
+    <List class="rack-things" {...(isPage && { 'aria-label': `On ${level.name}` })}>
+      {columns.map((column) => {
+        const [first] = column;
+        if (hasShelf(column)) {
+          const look = `rack-on-level ${isAway(first!) ? 'box-away' : ''} ${isSame(first!.id, marked) ? 'box-marked' : ''}`;
+          return (
+            <Item key={first!.id} class={look} style={{ flexBasis: `${shelf.width}em` }}>
+              {opening !== 'nothing' && <a class="rack-free" {...opened(first!)} {...(isPage && { 'aria-label': describeShelf(first!) })} />}
+              <ShelfOnLevel thing={first!} {...shelf} marked={marked} opening={isPage ? 'tap' : opening} isSigned={isPage || size.isNamed} />
+            </Item>
+          );
+        }
         return (
-          <li key={level.id} class={`rack-level ${isMarked(each, marked) ? 'rack-marked' : ''}`}>
-            <a class="rack-free" href={`/${level.code}`} aria-label={`${plainText(tagged(level))}, ${describeCount(things.length)}`}>
-              <span class="rack-plate">
-                <Name of={level} />
-              </span>
-            </a>
-            {things.length === 0 ? (
-              <a class="rack-empty" href={`/stow/${level.code}`} aria-label={`Stow on ${level.name}`}>
-                <Icon name="add" />
-                Stow here
-              </a>
-            ) : (
-              <ul class="rack-things" aria-label={`On ${level.name}`}>
-                {columns.map((column) => (
-                  <li key={column[0]!.id} class="rack-column">
-                    {column.map((thing) => (
-                      <a key={thing.id} class={boxClass(thing, marked)} href={`/${thing.code}?in=${level.code}`}>
-                        <span class="box-name" title={plainText(tagged(thing))}>
-                          <Name of={thing} />
-                        </span>
-                      </a>
-                    ))}
-                  </li>
-                ))}
-                {more > 0 && (
-                  <li>
-                    <a class="rack-more" href={`/${level.code}`} aria-label={`${more} more on ${level.name}`}>
-                      +{more}
-                    </a>
-                  </li>
+          <Item key={first!.id} class="rack-column">
+            {column.map((thing) => (
+              <Box key={thing.id} class={boxClass(thing, marked)} {...opened(thing)}>
+                {size.isNamed && (
+                  <span class="box-name" title={plainText(tagged(thing))}>
+                    <Name of={thing} />
+                  </span>
                 )}
-              </ul>
-            )}
-          </li>
+              </Box>
+            ))}
+          </Item>
         );
       })}
+      {more > 0 &&
+        (isPage ? (
+          <Item>
+            <a class="rack-more" href={`/${level.code}`} aria-label={`${more} more on ${level.name}`}>
+              +{more}
+            </a>
+          </Item>
+        ) : (
+          <b class="rack-more">+{more}</b>
+        ))}
+    </List>
+  );
+}
+
+const describeShelf = (thing: OnLevel) => {
+  const levels = thing.rack?.levels.length;
+  const shelf = levels ? `shelf with ${levels} ${levels === 1 ? 'level' : 'levels'}` : 'shelf';
+  return `${plainText(tagged(thing))}, ${shelf}, ${describeCount(thing.contentCount)}`;
+};
+
+type ShelfOnLevelProps = Layout['shelf'] & Pick<OnLevelProps, 'marked' | 'opening'> & { thing: OnLevel; isSigned: boolean };
+
+/** A shelf on a level of another one. Where nothing on it could be told apart, a plain one stands in. */
+function ShelfOnLevel({ thing, width, scale, size, isSeen, isSigned, ...rest }: ShelfOnLevelProps) {
+  const { rack, portable } = thing;
+  if (!rack || !isSeen) return <RackSketch look={rack?.shelf.look ?? 'steel'} portable={portable} size={`${width / SKETCH}em`} />;
+  return (
+    <span class={`${frameOf(rack.shelf)} ${size.isNamed ? '' : 'rack-small'}`} style={{ fontSize: `${scale}em` }} aria-hidden="true">
+      <Levels rack={rack} size={size} {...rest} sign={isSigned ? thing : undefined} />
+    </span>
+  );
+}
+
+/** The levels of a shelf that is only a part of a page. Its name hangs from the highest beam. */
+const Levels = ({ rack, size, marked, opening, sign }: DrawingProps & Pick<OnLevelProps, 'size' | 'opening'> & { sign?: Standing | undefined }) => (
+  <>
+    {rack.levels.map((each, index) => {
+      const layout = layOut(each, size, marked);
+      return (
+        <span key={each.level.id} class={levelClass(layout.isMarked)}>
+          {sign && index === 0 && (
+            <span class="rack-plate">
+              <Name of={sign} />
+            </span>
+          )}
+          <Things level={each.level} layout={layout} size={size} marked={marked} opening={opening} />
+        </span>
+      );
+    })}
+  </>
+);
+
+/** The shelf from the front. A box opens the thing, and everything around it the level. */
+export function RackDrawing({ rack: { shelf, levels }, marked }: DrawingProps) {
+  const { place, size } = useSize<HTMLOListElement>(true);
+  const isMeasured = size !== undefined;
+  useEffect(() => {
+    if (marked && isMeasured) place.current?.querySelector('.rack-marked')?.scrollIntoView({ block: 'nearest' });
+  }, [marked, isMeasured]);
+  return (
+    <ol class={`${frameOf(shelf)} rack-full`} aria-label={`${shelf.name} from the front`} ref={place}>
+      {size &&
+        levels.map((each) => {
+          const { level, things } = each;
+          const layout = layOut(each, size, marked);
+          return (
+            <li key={level.id} class={levelClass(layout.isMarked)}>
+              <a class="rack-free" href={`/${level.code}`} aria-label={`${plainText(tagged(level))}, ${describeCount(things.length)}`}>
+                <span class="rack-plate">
+                  <Name of={level} />
+                </span>
+              </a>
+              {things.length === 0 ? (
+                <a class="rack-empty" href={`/stow/${level.code}`} aria-label={`Stow on ${level.name}`}>
+                  <Icon name="add" />
+                  Stow here
+                </a>
+              ) : (
+                <Things level={level} layout={layout} size={size} marked={marked} opening="link" />
+              )}
+            </li>
+          );
+        })}
     </ol>
   );
 }
 
 /** The same without names, for seeing at a glance where there is room, or where to reach. */
-function SmallRack({ rack: { shelf, levels }, marked }: DrawingProps) {
-  const { place, room } = useRoom<HTMLSpanElement>(3.5, 2.5);
+function SmallRack({ rack, marked, letters }: DrawingProps & { letters?: string }) {
+  const { place, size } = useSize<HTMLSpanElement>(false);
   return (
-    <span class={`${frameOf(shelf)} rack-small`} style={{ '--levels': levels.length }} aria-hidden="true" ref={place}>
-      {levels.map((each) => {
-        const { columns, more } = fit(each.things, room, marked);
-        return (
-          <span key={each.level.id} class={`rack-level ${isMarked(each, marked) ? 'rack-marked' : ''}`}>
-            <span class="rack-things">
-              {columns.map((column) => (
-                <span key={column[0]!.id} class="rack-column">
-                  {column.map((thing) => (
-                    <i key={thing.id} class={boxClass(thing, marked)} />
-                  ))}
-                </span>
-              ))}
-              {more > 0 && <b class="rack-more">+{more}</b>}
-            </span>
-          </span>
-        );
-      })}
+    <span class={`${frameOf(rack.shelf)} rack-small`} style={{ fontSize: letters }} aria-hidden="true" ref={place}>
+      {size && <Levels rack={rack} size={size} marked={marked} opening="nothing" />}
     </span>
   );
 }
@@ -173,6 +302,17 @@ export const Racks = ({ racks }: { racks: RackView[] }) => (
   </Section>
 );
 
+/** How high a small drawing is, in levels with nothing high on them. */
+const heightOf = ({ levels }: RackView): number =>
+  levels.reduce((sum, { things }) => sum + Math.max(1, ...things.map(({ rack }) => (rack ? heightOf(rack) * HALF + 0.35 : 0))), 0);
+
+/**
+ * How large the letters of the drawing of where to reach are, in rem. However many levels there are, the buttons below
+ * it stay in sight, unless that made the level on the highest of several shelves too small to see.
+ */
+const lettersOf = (rack: RackView, shelvesBelow: number) =>
+  Math.min(0.36, Math.max(1.9 / heightOf(rack), (SEEN_FROM / 16) * (1 / HALF) ** shelvesBelow));
+
 /** Where to reach for something that stands on a shelf, also when it is in a bin there. */
 export function Reach({ thing, rack }: { thing: Thing; rack: RackView }) {
   const around: PathNode[] = [...thing.path, thing];
@@ -180,16 +320,23 @@ export function Reach({ thing, rack }: { thing: Thing; rack: RackView }) {
   const level = around[at];
   if (!level) return null;
   const box = around[at + 1] ?? level;
+  const floor = around.findIndex(({ id }) => id === rack.shelf.id);
+  const shelves = around.slice(floor, at).filter(isShelf);
   return (
     <a class="reach" href={`/${rack.shelf.code}?at=${box.code}`}>
-      <SmallRack rack={rack} marked={box.code} />
+      <SmallRack rack={rack} marked={box.code} letters={`${lettersOf(rack, shelves.length - 1)}rem`} />
       <span>
         <b>
           <Name of={level} />
         </b>
         <small>
-          <Name of={rack.shelf} />
+          <Name of={shelves.at(-1)!} />
         </small>
+        {shelves.length > 1 && (
+          <small>
+            <Names text={`on ${fullName({ ...around[floor + 1]!, path: [rack.shelf] })}`} />
+          </small>
+        )}
       </span>
     </a>
   );

@@ -23,10 +23,10 @@ export async function seed(db: Database): Promise<void> {
     add(parent, { type: 'bin', portable: false, name, ...more });
   const tote = (parent: string, name: string, more: Partial<ThingInput> = {}) =>
     add(parent, { type: 'bin', name, ...more });
-  /** The codes of the levels of each shelf, from the lowest up. */
+  /** The IDs of the levels of each shelf, from the lowest up. */
   const shelves = async (input: ShelvesInput) => {
     const parts = await listShelves(db, await createShelves(daysAgo(90), shelvesInput.parse(input)));
-    return parts.filter(isShelf).map(({ code }) => parts.filter(({ parent }) => parent === code).map(({ code }) => code).reverse());
+    return parts.filter(isShelf).map(({ id }) => parts.filter(({ parent }) => parent === id).map(({ id }) => id).reverse());
   };
   const asset = (parent: string | null, name: string, more: Partial<ThingInput> = {}) =>
     add(parent, { type: 'asset', name, ...more }, 60);
@@ -61,6 +61,9 @@ export async function seed(db: Database): Promise<void> {
   await tote(camping![3]!, 'Sleeping bags');
   await tote(camping![0]!, 'Tent');
   await asset(camping![3]!, 'Camping stove');
+  const [tower] = await shelves({ name: 'Tower', parent: paint![3]!, tiers: 10, look: 'wire' });
+  await tote(tower![9]!, 'Kites');
+  await tote(tower![4]!, 'Model trains');
   await supply(brushes, 'Paint brushes', { quantity: 9 });
   await supply(paint![1]!, 'Masking tape', { quantity: 4 });
 

@@ -1,8 +1,17 @@
 /*
  * A shelf from the front. Each level draws the posts beside it, the deck and the beam that it stands on. The posts end
- * at the highest beam, so what stands on top stands in the open. All sizes follow the font size.
+ * at the highest beam, so what stands on top stands in the open. All sizes follow the font size, so a shelf that stands
+ * on a level of another one only has a smaller one. What is on a level is measured in units, which are 1rem on the page
+ * of a shelf. They are worked out once for each shelf, because a box has a font size of its own.
  */
+@property --unit {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 16px;
+}
+
 .rack {
+  --unit: calc(1em / 0.95);
   --post: 1em;
   --beam: 0.95em;
   --metal: light-dark(#2c3437, #56656b);
@@ -22,7 +31,9 @@
 
 .rack-level {
   position: relative;
-  display: block;
+  display: flex;
+  align-items: flex-end;
+  min-height: calc(6.6 * var(--unit));
   padding: 0 var(--post) var(--beam);
   background-repeat: repeat-y;
   background-position:
@@ -136,11 +147,11 @@
 }
 
 .rack-sketch .rack-level {
-  height: 2.9em;
+  min-height: 2.9em;
 }
 
 .rack-sketch .rack-level:first-child {
-  height: 1.5em;
+  min-height: 1.5em;
 }
 
 .choice label .rack-sketch {
@@ -164,10 +175,6 @@
 .rack-full {
   margin: 1.25rem 0 0;
   font-size: 0.95rem;
-}
-
-.rack-full > .rack-level {
-  height: 6.6rem;
 }
 
 .rack-free {
@@ -197,15 +204,16 @@
   z-index: 2;
   display: flex;
   align-items: flex-end;
-  gap: 0.35rem;
-  height: 100%;
-  padding: 0 0.4rem;
+  flex: 1;
+  gap: calc(0.35 * var(--unit));
+  min-width: 0;
+  padding: 0 calc(0.4 * var(--unit));
   pointer-events: none;
 }
 
 .rack-column {
   display: flex;
-  flex: 0 1 9rem;
+  flex: 0 1 calc(9 * var(--unit));
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -216,9 +224,9 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.15rem;
+  gap: calc(0.15 * var(--unit));
   min-width: 0;
-  padding: 0.3rem 0.45rem;
+  padding: calc(0.3 * var(--unit)) calc(0.45 * var(--unit));
   border: 1.5px solid var(--box-edge);
   background: var(--box);
   color: var(--ink);
@@ -247,8 +255,8 @@
 
 /* A tote has a lid that stands over, and gets narrower to the bottom. */
 .box-tote {
-  height: 4.3rem;
-  padding-top: 0.75rem;
+  height: calc(4.3 * var(--unit));
+  padding-top: calc(0.75 * var(--unit));
   border: 0;
   background: none;
   --box: light-dark(#c9d8de, #33505c);
@@ -258,7 +266,7 @@
 .box-tote::before {
   position: absolute;
   z-index: -1;
-  inset: 0.3rem 0 0;
+  inset: calc(0.3 * var(--unit)) 0 0;
   background: var(--box);
   clip-path: polygon(0 0, 100% 0, 95% 100%, 5% 100%);
   content: '';
@@ -267,28 +275,28 @@
 .box-tote::after {
   position: absolute;
   top: 0;
-  right: -0.1rem;
-  left: -0.1rem;
-  height: 0.5rem;
-  border-radius: 0.2rem;
+  right: calc(-0.1 * var(--unit));
+  left: calc(-0.1 * var(--unit));
+  height: calc(0.5 * var(--unit));
+  border-radius: min(0.2rem, 0.56em);
   background: var(--box-edge);
   content: '';
 }
 
 /* A bin that stays has the front of a drawer, with a handle. */
 .box-fixed {
-  height: 4.6rem;
-  padding-top: 0.7rem;
-  border-radius: 0.15rem;
+  height: calc(4.6 * var(--unit));
+  padding-top: calc(0.7 * var(--unit));
+  border-radius: min(0.15rem, 0.42em);
   --box: light-dark(#dcdfe0, #2b3235);
 }
 
 .box-fixed::before {
   position: absolute;
-  top: 0.25rem;
+  top: calc(0.25 * var(--unit));
   left: 50%;
-  width: 1.8rem;
-  height: 0.22rem;
+  width: calc(1.8 * var(--unit));
+  height: calc(0.22 * var(--unit));
   border-radius: 0.2rem;
   background: var(--box-edge);
   translate: -50%;
@@ -297,10 +305,10 @@
 
 /* Anything without a bin around it is a small box of cardboard. */
 .box-loose {
-  height: 2.45rem;
+  height: calc(2.45 * var(--unit));
   gap: 0;
-  padding: 0.1rem 0.4rem;
-  border-radius: 0.15rem;
+  padding: calc(0.1 * var(--unit)) calc(0.4 * var(--unit));
+  border-radius: min(0.15rem, 0.42em);
   --box: light-dark(#efdfc0, #4a4130);
   --box-edge: light-dark(#c2a570, #8b7850);
 }
@@ -366,6 +374,71 @@
   }
 }
 
+/* A shelf on a level is as wide as the drawing says, and what stands beside it makes room. */
+.rack-on-level {
+  position: relative;
+  min-width: 0;
+}
+
+.rack-on-level ~ .rack-column {
+  flex-shrink: 20;
+}
+
+.rack-on-level > .rack-free {
+  pointer-events: auto;
+}
+
+.rack-on-level > .rack-sketch {
+  width: 100%;
+}
+
+/* However small the shelf is, its name can be read. It hangs from the highest beam, and only its words are ever cut. */
+.rack-on-level .rack-plate {
+  top: calc(100% - 0.75 * var(--unit));
+  bottom: auto;
+  left: calc(1.2 * var(--unit));
+  z-index: 3;
+  max-width: calc(100% - 2.4 * var(--unit));
+  padding: 0 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  --one-line: flex;
+}
+
+.rack-on-level .rack-on-level .rack-plate {
+  font-size: 0.66rem;
+}
+
+.rack-on-level .rack-plate .named {
+  flex-wrap: nowrap;
+  overflow: visible;
+}
+
+.rack-on-level .rack-plate .name-tag {
+  flex: none;
+}
+
+/* What is right below the name leaves room for it: the next level, or the feet of a shelf with only one. */
+.rack-level:has(> .rack-plate) + .rack-level {
+  padding-top: 0.65rem;
+}
+
+.rack:has(> .rack-level:only-child > .rack-plate)::after {
+  min-height: 0.65rem;
+}
+
+.rack-on-level .box {
+  padding-inline: 0.2rem;
+  font-size: 0.66rem;
+}
+
+.rack-on-level .rack-more {
+  height: calc(2.45 * var(--unit));
+  padding: 0 0.15rem;
+  font-size: 0.7rem;
+}
+
 /* The room above and below keeps it clear of the tabs when it is scrolled into view. */
 .rack-marked {
   --edge: var(--label);
@@ -381,7 +454,7 @@
 }
 
 .rack-small .rack-level {
-  height: 6em;
+  min-height: 6em;
 }
 
 .rack-small .rack-things {
@@ -497,11 +570,9 @@
   text-decoration: none;
 }
 
-/* However many levels there are, the buttons below stay in sight. */
-.reach .rack {
+.reach > .rack {
   flex: none;
   width: 8rem;
-  font-size: min(0.36rem, 1.9rem / var(--levels));
 }
 
 .reach small {
