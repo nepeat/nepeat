@@ -170,7 +170,7 @@ export const api = {
     const form = new FormData();
     form.append('input', JSON.stringify(input));
     if (photo) form.append('photo', photo, 'photo.jpg');
-    return call<void>('POST', `/api/things/${thing}/hint`, form, undefined, requestId);
+    return call<void>('POST', `/api/things/${thing}/hint`, form, undefined, { requestId });
   },
   attributes: () => get<Attribute[]>('/api/attributes'),
   addAttribute: (name: string, type: AttributeType, requestId: string) => send<Attribute>('POST', '/api/attributes', { name, type }, requestId),
