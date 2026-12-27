@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { readAddressed } from '../shared/codes.js';
 import type { FlowInput, FlowResult } from '../shared/flow.js';
-import { builtInRules, guessCode, isProductCode } from '../shared/label-rules.js';
+import { builtInRules, guessCode, isNvidiaPart, isProductCode } from '../shared/label-rules.js';
 import { nameWithShelf, tagged } from '../shared/names.js';
 import type { Order, OrderLine } from '../shared/orders.js';
 import type { LabelLength } from '../shared/printing.js';
@@ -76,6 +76,27 @@ function matching(lines: OrderLine[], parts: string[]) {
   });
 }
 
+/** Makers whose part numbers have a form of their own, so that two of them can be compared. */
+const makerOf = (part: string) => isNvidiaPart(part.toUpperCase()) ? 'NVIDIA' : /^0[A-Z0-9]{5}$/i.test(part) ? 'Dell' : null;
+
+/** What to ask when a part number on the label says that this is something else than what the line has. */
+function contradiction({ product }: OrderLine, parts: string[]) {
+  for (const part of parts) {
+    const maker = makerOf(part);
+    const known = maker ? product?.partNumbers.filter((number) => makerOf(number) === maker) : [];
+    if (known?.length) return `The label says ${part}, but this line is for ${known.join(' or ')}. Check the line.`;
+  }
+  return null;
+}
+
+/** A part number that was scanned chooses the line of the next unit only. */
+export function takeNext(flow: Flow) {
+  const { next } = flow;
+  flow.next = null;
+  if (next) flow.note = '';
+  return next;
+}
+
 export function submit(flow: Flow, draft: Draft, link?: string) {
   const { line, into, version, quantity, serial, extra } = draft;
   if (!line) return;
@@ -87,15 +108,18 @@ export function submit(flow: Flow, draft: Draft, link?: string) {
 }
 
 export function found(flow: Flow, order: Order, units: FlowUnit[], to: Target, suggested: number | null = null) {
-  const drafts = units.map(({ serialNumber, identifiers, partNumbers, review }) => {
+  const drafts = units.map(({ serialNumber, identifiers, partNumbers, review, question }) => {
     const matches = matching(order.lines, partNumbers);
     const only = order.lines.length === 1 ? order.lines[0]!.id : null;
     const line = matches.length === 1 ? matches[0]!.id : matches.length ? null : suggested ?? only;
+    const supposed = matches.length ? undefined : order.lines.find(({ id }) => id === line);
+    const doubt = supposed && contradiction(supposed, partNumbers);
     const draft: Draft = {
       ...to, key: key(), serial: serialNumber, extra: identifiers.join('\n'), quantity: null, line,
     };
     if (to.version !== order.version) draft.problem = 'The order changed. Check the line.';
-    else if (review) draft.problem = 'Check which numbers belong together.';
+    else if (doubt) draft.problem = doubt;
+    else if (review) draft.problem = question ?? 'Check which numbers belong together.';
     else if (!line) draft.problem = 'Which line does this belong to?';
     return draft;
   });
@@ -124,8 +148,7 @@ export async function scan(order: Order, code: string): Promise<Edit> {
   const extra = values('identifier');
   return (flow) => {
     if (!flow.bin) return;
-    const next = flow.next;
-    flow.next = null;
+    const next = takeNext(flow);
     if (serials.length === 0 && (matches.length || parts.length || isProductCode(code))) {
       flow.next = matches.length === 1 ? matches[0]!.id : null;
       flow.note = `${matches.length === 1 ? matches[0]!.description : 'That identifies a type, not one unit'}. Scan the serial number.`;

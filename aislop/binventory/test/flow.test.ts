@@ -150,6 +150,42 @@ it('requires the exact current match to link, reports its actual place, and only
   expect((await current()).lines[0]!.received).toBe(1);
 });
 
+it('asks before it adds a unit whose number only differs by the S that a barcode has in front', async () => {
+  const key = randomUUID();
+  expect((await post(asset('SAB12CD'), key)).status).toBe(201);
+  const refused = await post(asset('AB12CD', ['MAC-1']));
+  expect(refused.status).toBe(409);
+  expect(await refused.text()).toContain('SAB12CD, and barcodes can put an S in front');
+  expect((await undo(key)).status).toBe(204);
+  expect((await post(asset('AB12CD'))).status).toBe(201);
+  expect((await post(asset('SAB12CD'))).status).toBe(409);
+  await app.add({ name: 'Tagged', assetTag: '1234' });
+  expect((await post(asset('S1234'))).status).toBe(201);
+  expect((await current()).lines[0]!.received).toBe(2);
+});
+
+it('does not take something that is gone for something that is here', async () => {
+  const card = await app.add({ name: 'Sold card', serialNumber: 'Old-1', parent: bin.id });
+  await app.act(card.id, 'liquidate', { state: 'sold' });
+  const refused = await post(asset('Old-1'));
+  expect(refused.status).toBe(409);
+  expect(await refused.text()).toContain('is recorded as gone');
+  await app.move(card.id, bin.id);
+  expect(await read(await post(asset('Old-1')))).toMatchObject({ status: 'existing', thing: { id: card.id } });
+});
+
+it('undoes a receipt after its bin was moved and its type got another part number', async () => {
+  const product = await read<{ id: number }>(await app.send('POST', '/api/products', PRODUCT));
+  order = await create(ORDER.lines.map((line) => ({ ...line, productId: product.id })));
+  const key = randomUUID();
+  const { thing } = await read(await post(asset(PPID), key));
+  await app.move(bin.id, (await app.add({ type: 'location', name: 'Lab' })).id);
+  await app.add({ name: 'Other card', product: { id: product.id, partNumbers: ['NC-12-B'] } });
+  expect((await app.thing(thing.id)).product!.partNumbers).toContain('NC-12-B');
+  expect((await undo(key)).status).toBe(204);
+  expect(await app.scan(PPID)).toEqual([]);
+});
+
 it('refuses stale and mismatched lines and rolls back overages including simultaneous last units', async () => {
   const old = asset('First');
   const lines = [{ ...LINE, id: old.line, quantity: 1 }];

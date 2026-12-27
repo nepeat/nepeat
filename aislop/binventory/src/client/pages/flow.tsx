@@ -12,7 +12,7 @@ import { groupFlowUnits } from '../flow-photos.js';
 import { useLive } from '../hooks.js';
 import { Icon, ThingIcon } from '../icons.js';
 import { LengthChoice, useLabelLength } from '../printing/label.js';
-import { chooseBin, found, key, reference, scan, startFlow, submit, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
+import { chooseBin, found, key, reference, scan, startFlow, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
 import { Field, Name, Names, Notice, PendingPage, useTitle } from '../ui.js';
@@ -73,6 +73,11 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
     if (id && /^(bin|loc)-/i.test(id)) {
       setChanging(true);
       return update((flow) => { flow.note = 'Choose the new bin before scanning more.'; });
+    }
+    const typed = code.trim().toLowerCase();
+    if (overview?.places.some(({ type, name }) => type !== 'asset' && name.toLowerCase() === typed)) {
+      setChanging(true);
+      return update((flow) => { flow.note = `${code.trim()} is the name of a place. Choose it in the list or scan its label.`; });
     }
     await update(await scan(order, completeCode(code, location.host) ?? code));
   };
@@ -248,11 +253,13 @@ function Capture({ order, flow, update, enter }: Props & { enter: (text: string)
   return (
     <div class="flow-capture">
       <ScanPanel label="Serial number or bin code" button="Receive" onCode={async (code, sightings) => {
-        if (!sightings || (!readPpid(code) && !isNvidiaBox(code))) return enter(code);
+        const isKnown = readPpid(code) !== null || isNvidiaBox(code);
+        if (!sightings || (!isKnown && !/^S.{2}/.test(code))) return enter(code);
         const units = await groupFlowUnits(sightings);
-        const unit = units.find(({ serialNumber, identifiers }) => unitKey(code) === unitKey(serialNumber) || identifiers.includes(code));
+        const unit = units.find(({ serialNumber, identifiers }) =>
+          isKnown ? unitKey(code) === unitKey(serialNumber) || identifiers.includes(code) : code === `S${serialNumber}`);
         if (!unit) return enter(code);
-        await update((state) => found(state, order, [unit], target(flow, order)));
+        await update((state) => found(state, order, [unit], target(flow, order), takeNext(state)));
       }} />
       <label class="button flow-photo">
         Photos
@@ -260,7 +267,7 @@ function Capture({ order, flow, update, enter }: Props & { enter: (text: string)
           const files = Array.from(event.currentTarget.files ?? []);
           event.currentTarget.value = '';
           void update((state) => {
-            state.next = null;
+            takeNext(state);
             for (const file of files) state.jobs.push({ kind: 'photo', key: key(), file, ...target(flow, order) });
           });
         }} />

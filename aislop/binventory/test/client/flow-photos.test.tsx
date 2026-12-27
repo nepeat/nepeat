@@ -73,6 +73,14 @@ it('keeps factory logins, board codes, retail codes and common part numbers out 
   ]);
 });
 
+it('takes the S in front of a serial number off only when a part number on the same label has a mark too', async () => {
+  const photo = [code('1PWS-24T', 100, 60), code('SAB1234CD', 100, 100), code('S4AB0X123456', 700, 500)];
+  expect(await groupFlowUnits(photo)).toEqual([
+    { serialNumber: 'AB1234CD', identifiers: [], partNumbers: ['WS-24T'], review: false },
+    { serialNumber: 'S4AB0X123456', identifiers: [], partNumbers: [], review: true, question: expect.stringContaining('The S in front') },
+  ]);
+});
+
 it('combines complementary reads at different scales in the coordinates of the larger picture', async () => {
   vi.spyOn(pictures, 'openPhoto').mockImplementation(async (_, size = 3000) => ({
     width: size, height: size / 2, data: new Uint8ClampedArray(),

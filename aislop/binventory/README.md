@@ -894,7 +894,8 @@ choice are in US dollars.
    a new counted item for the batch. Dates and lots can be added later in Edit.
 3. Scan another bin label or tap **Change bin**. Only the next items go there.
    Earlier scans, including ones waiting for the network, keep their own destination.
-4. **Undo** beside a receipt takes it back if the item is unchanged. **Finish**
+4. **Undo** beside a receipt takes it back if the item is unchanged, also after its bin
+   was moved. **Finish**
    groups the receipts by bin. **Back to order** from there clears this delivery
    on this device; leaving without finishing keeps it for the next visit.
 
@@ -903,7 +904,9 @@ is for the next serial number, not an extra item. For a Dell box, the PPID is
 the serial number. A maker number on the same label goes in Other numbers. The
 browser compares barcode positions and directions, including on rotated boxes.
 Numbers that cannot be paired safely, an unclear line, or too many units need
-a decision. Correct the fields or skip the entry. Check the count against the
+a decision. So does a Dell or NVIDIA part number that the type of the line does not
+have, and a serial number that differs from a known one only by an S in front, which
+many labels put before it. Correct the fields or skip the entry. Check the count against the
 boxes: turn or photograph unreadable labels again. A repeat does not count twice.
 Linking an existing asset leaves it where it is; undoing that only unlinks it.
 
