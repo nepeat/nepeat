@@ -224,12 +224,13 @@ function Progress({ order, flow }: Props) {
 }
 
 function Capture({ order, flow, update, enter, paused }: Props & { enter: (text: string) => Promise<void>; paused: boolean }) {
-  const [amount, setAmount] = useState('');
+  const [entered, setEntered] = useState<{ line: number; amount: string }>();
   const [selected, setSelected] = useState(0);
   const [byQuantity, setByQuantity] = useState(false);
   const lines = order.lines.filter((line) => line.arrivals[0]?.type !== 'asset' && left(line) > 0);
   const quantity = lines.length > 0 && (byQuantity || order.lines.every((line) => counted(line) || !left(line)));
   const single = lines.length === 1 ? lines[0] : lines.find((line) => line.id === selected);
+  const amount = entered && entered.line === single?.id ? entered.amount : '';
   const valid = Number.isSafeInteger(Number(amount)) && Number(amount) > 0 && single && Number(amount) <= left(single);
   if (quantity) return (
     <form class="flow-quantity" onSubmit={(event) => {
@@ -238,12 +239,20 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
       void update((state) => submit(state, {
         ...target(flow, order), line: single.id, key: key(), serial: '', extra: '', quantity: Number(amount),
       }));
-      setAmount('');
+      setEntered(undefined);
     }}>
       {lines.length > 1 && <LinePicker lines={lines} line={selected} choose={setSelected} />}
-      <Field label={`Quantity${single ? ` · ${title(single)}` : ''}`}>
-        <input type="number" min="1" inputMode="numeric" value={amount} onInput={(e) => setAmount(e.currentTarget.value)} />
-      </Field>
+      <div class="beside">
+        <Field label={`Quantity${single ? ` · ${title(single)}` : ''}`}>
+          <input type="number" min="1" inputMode="numeric" value={amount} disabled={!single}
+            onInput={(e) => single && setEntered({ line: single.id, amount: e.currentTarget.value })} />
+        </Field>
+        {single && (
+          <button type="button" onClick={() => setEntered({ line: single.id, amount: String(left(single)) })}>
+            All {left(single)}
+          </button>
+        )}
+      </div>
       {single && Number(amount) > left(single) && <Notice tone="warn">Only {left(single)} left. Check the quantity.</Notice>}
       <div class="buttons">
         <button class="primary" type="submit" disabled={!valid || !!flow.jobs.length}>Receive quantity</button>

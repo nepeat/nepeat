@@ -230,6 +230,29 @@ it('creates a bin in place, receives consumables by quantity and checks the rema
   await count('0 of 15 in · 15 left');
 });
 
+it('fills just the remaining quantity on the selected line without receiving it or carrying it to another line', async () => {
+  await start(12, true);
+  await button('Receive by quantity').click();
+  const line = field('Order line');
+  await line.selectOption(String(order.lines[0]!.id));
+  await button('All 12').click();
+  expect(await field('Quantity · Network card').inputValue()).toBe('12');
+  expect((await saved()).lines[0]!.received).toBe(0);
+  await line.selectOption(String(order.lines[1]!.id));
+  const quantity = field('Quantity · Spare cables');
+  expect(await quantity.inputValue()).toBe('');
+  expect(await button('Receive quantity').isDisabled()).toBe(true);
+  await quantity.fill('5');
+  await button('Receive quantity').click();
+  await count('5 of 12 in · 7 left');
+  await button('All 7').press('Enter');
+  expect(await quantity.inputValue()).toBe('7');
+  await button('Receive quantity').click();
+  await count('12 of 12 in · 0 left');
+  expect((await saved()).lines.map(({ received }) => received)).toEqual([0, 12]);
+  expect(await field('Quantity · Network card').inputValue()).toBe('');
+});
+
 it('sends labels to the queue only when explicitly requested', async () => {
   const requests: string[] = [];
   await page.route('**/api/print/jobs', (route) => {
