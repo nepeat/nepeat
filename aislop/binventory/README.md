@@ -921,14 +921,29 @@ labels of their levels, and **Choose which labels** opens the same list with che
 
 **Print** on the page of a thing opens the same choices in a dialog for this one label.
 
-**Share label with** puts a bin and one consumable directly inside it on a single
-100 or 75 mm label. Choose it from either thing, or below a ticked name on **Print
-labels**. If there is more than one consumable, choose one by name and tag. The left
+**Label kind** starts at **QR code**. Choose from the list on either thing, or below
+a ticked name on **Print labels**. The 42 mm label has no other kinds.
+
+**Bin + item** puts a bin and one consumable directly inside it on a single
+100 or 75 mm label. Choose the other half by name and tag. The left
 QR opens the bin; the right one opens the consumable for Take or Stow. Aim at the
 half you want. Both keep the full address, four quiet squares and level H correction.
 The names wrap to two lines, and very long ones end in an ellipsis. The middle
 41 mm of the tape holds everything, so the white edges can be trimmed for a shallow
 bin front. On the 100 mm label, 4 mm can come off each end too.
+
+**Pole** is for a round upright about 25 mm across. Stick the label lengthwise
+with the name facing you. Above and below the name, the same Code 128 barcode
+runs along the upright. It holds the full code, such as `LOC-Q6R4PJ`, not the
+address or a bare ID. The 100 mm label has wider bars and works better from
+farther away. When that code is also a known maker number, a scan asks you
+to choose. Scanning the QR address still goes straight to the place.
+
+For the phone's own camera, three smaller QR codes repeat the full address
+around the pole. Aim straight at the nearest square, about 15 cm away, and
+avoid reflections. With a 35-character address they are 25 squares across
+at error correction M and 4 dots per square. This leaves less room for damage
+than on the ordinary QR label but keeps the sides from curving out of view.
 
 **New item** on the pages for stowing and on the page of a location or bin opens that form
 over the page. After saving, the new thing is listed there, and the next one can be added.
@@ -964,6 +979,7 @@ is probably a rebadged TSC TX200.
 | --- | --- |
 | 100 mm, 75 mm | QR code, code, name and asset tag |
 | 100 mm, 75 mm, shared | Bin and consumable, each with a QR code, code and name |
+| 100 mm, 75 mm, Pole | Repeated small QR codes, Code 128 bars, code and name |
 | 42 mm | QR code with the code below it |
 
 That code can have a font of its own that is not in this repository or the

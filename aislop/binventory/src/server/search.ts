@@ -1,4 +1,4 @@
-import { completeCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
+import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
 import type { Thing } from '../shared/types.js';
 import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
@@ -45,14 +45,15 @@ export async function scanNumber(db: Queries, raw: string): Promise<Thing[]> {
  */
 export async function scan(db: Queries, raw: string, host?: string): Promise<Thing[]> {
   const parsed = parseScan(raw, host);
-  if ('code' in parsed) {
+  if ('code' in parsed && !isPrintedCode(raw)) {
     const [where, value] = named(parsed.code);
     return findThings(db, where, [value]);
   }
-  const id = readId(parsed.text);
-  if (!id) return scanNumber(db, parsed.text);
+  const text = raw.trim();
+  const id = 'code' in parsed ? parsed.code : readId(text);
+  if (!id) return scanNumber(db, text);
   const [isNamed, name] = named(id, '?4');
-  return findThings(db, `(${BY_NUMBER} OR ${isNamed})`, [...numberValues(parsed.text), name], SCAN_ORDER);
+  return findThings(db, `(${BY_NUMBER} OR ${isNamed})`, [...numberValues(text), name], SCAN_ORDER);
 }
 
 const NUMBER = 'substr(t.old_code, 5)';

@@ -44,6 +44,14 @@ const soon = <T>(read: () => T) => expect.poll(read, { timeout: 5_000 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 1500));
 
 describe('sending a label', () => {
+  it('does not put Pole on a code-only or paired label', async () => {
+    const consumable = await app.add({ type: 'consumable', name: 'Fuses', parent: bin.id });
+    for (const label of [labelFor(bin.id, 42), { ...labelFor(bin.id), consumable: consumable.id }]) {
+      expect((await app.send('POST', '/api/print/jobs', { ...label, pole: true })).status).toBe(400);
+    }
+    expect(await readJobs(app)).toEqual([]);
+  });
+
   it('keeps the job until a computer is ready, also when it is on another server', async () => {
     const id = await sendLabel();
     expect(await only()).toMatchObject({ id, state: 'waiting', isOld: false, thing: { code: bin.code, name: 'Cables' } });

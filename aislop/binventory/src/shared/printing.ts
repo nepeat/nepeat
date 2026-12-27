@@ -30,6 +30,7 @@ export interface PrintJob {
   attempt: number;
   thing: Reference;
   consumable?: Reference;
+  pole?: boolean;
   length: number;
   state: JobState;
   /** Waited too long and needs a confirmation. */
@@ -60,12 +61,17 @@ export const sendLabelInput = z
     request: z.uuid(),
     thing: idInput,
     consumable: idInput.optional(),
+    pole: z.boolean().optional(),
     length: z.literal(LABEL_LENGTHS),
     picture: z.base64(),
   })
-  .refine(({ length, consumable }) => !consumable || length !== CODE_ONLY_LENGTH, {
-    message: 'Two codes need a 75 or 100 mm label',
+  .refine(({ length, consumable, pole }) => (!consumable && !pole) || length !== CODE_ONLY_LENGTH, {
+    message: 'Extra codes need a 75 or 100 mm label',
     path: ['length'],
+  })
+  .refine(({ consumable, pole }) => !(consumable && pole), {
+    message: 'A pole label holds one thing',
+    path: ['consumable'],
   })
   .refine(({ length, picture }) => picture.length === base64Length(pictureBytes(length)), {
     message: 'The picture does not have the size of the label',

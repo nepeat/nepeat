@@ -206,6 +206,12 @@ it('uses the letters that mark a value only when the label is known to have them
   ]);
 });
 
+it('recognizes both symbols on a pole instead of proposing a maker serial', async () => {
+  const codes = ['LOC-Q6R4PJ', 'HTTPS://GEAR.EXAMPLE.ORG/LOC-Q6R4PJ'];
+  expect(codes.map((text) => guessCode({ text })[0]!.text)).toEqual(['A binventory label', 'A binventory label']);
+  expect(await values(...codes)).toEqual([]);
+});
+
 it('takes a short code for one of ours only in an address of the app', async () => {
   const host = 'binventory.example.com';
   const guess = (text: string) => guessCode({ text }, host)[0]!.text;

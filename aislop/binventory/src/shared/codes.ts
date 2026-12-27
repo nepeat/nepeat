@@ -39,6 +39,8 @@ export const isShortId = (text: string) =>
 
 export const isWholeId = (text: string) => WHOLE_ID.test(text) && isShortId(text.slice(0, SHORT_LENGTH));
 
+export const isPrintedCode = (raw: string) => isShortId(CODE.exec(raw.trim().toLowerCase())?.[2] ?? '');
+
 /** Reads an ID or the start of one that stands alone. Numbers of other makers can look the same. */
 export function readId(text: string): string | null {
   const id = text.trim().toLowerCase();

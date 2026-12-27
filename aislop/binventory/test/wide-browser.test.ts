@@ -168,6 +168,19 @@ describe('a scanner that types, on a wide screen', () => {
     }
   });
 
+  it('opens the Pole barcode from desktop search and asks if a maker used the same code', async () => {
+    await open('/places');
+    await page.getByRole('searchbox').waitFor();
+    const code = bin.code.toUpperCase();
+    await typeLikeScanner(page, `]C0${code}\n`);
+    await page.waitForURL(`**/${bin.code}`);
+    await app.running.add({ name: 'Drill', serialNumber: code });
+    await typeLikeScanner(page, `]C0${code}\n`);
+    await page.waitForURL(`**/?q=${code}`);
+    await typeLikeScanner(page, `HTTPS://GEAR.EXAMPLE.ORG/${code}\n`);
+    await page.waitForURL(`**/${bin.code}`);
+  });
+
   it('opens a short address of the app, and not a bare barcode that looks like one', async () => {
     const { code } = await app.running.addOld('BIN-1234', 'Crate');
     await open('/places');

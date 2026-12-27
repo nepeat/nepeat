@@ -44,6 +44,30 @@ const parentOf = async (code: string) => (await app.running.thing(code)).parent;
 const camerasAsked = () => page.evaluate<number>('camera.asked');
 
 describe('scanning with a scanner that types', () => {
+  it('accepts Pole Code 128 from a typing scanner in Scan, Move, Count and Stow', async () => {
+    const item = await app.running.add({ type: 'consumable', quantity: 12, name: 'Bolts' });
+    const read = (thing: { code: string }) => scan(`]C0${thing.code.toUpperCase()}\n`);
+    await open('/scan');
+    await read(item);
+    await page.waitForURL(`${app.address}/${item.code}`);
+    await page.getByRole('button', { name: 'Take 1', exact: true }).click();
+    await expect.poll(async () => (await app.running.thing(item.code)).quantity).toBe(11);
+    await page.goto(`${app.address}/move`);
+    await page.getByRole('textbox', { name: 'Code or name to move' }).waitFor();
+    await read(item);
+    await read(app.bin);
+    await expect.poll(() => parentOf(item.code)).toBe(app.bin.id);
+    await page.goto(`${app.address}/count/${app.bin.code}`);
+    await page.getByText('Compare (0 ticked)').waitFor();
+    await read(item);
+    await page.getByText('Compare (1 ticked)').waitFor();
+    const part = await app.running.add({ name: 'Driver' });
+    await page.goto(`${app.address}/stow/${app.bin.code}`);
+    await page.getByRole('textbox', { name: 'What are you putting in?' }).waitFor();
+    await read(part);
+    await expect.poll(() => parentOf(part.code)).toBe(app.bin.id);
+  });
+
   it('needs no selected field and no camera', async () => {
     const decoderRequests = await open('/scan');
     await scan(`https://bins.example.com/${app.bin.code}\n`);

@@ -146,7 +146,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
           ) : (!data && !error) || (things.length > 0 && !publicUrl) ? (
             <p role="status">Loading labels…</p>
           ) : things.length > 0 && publicUrl ? (
-            <Queue things={things} publicUrl={publicUrl} length={length} pairFor={sender.pairFor} disabled={busy} removal={removal} />
+            <Queue things={things} publicUrl={publicUrl} length={length} designFor={sender.designFor} disabled={busy} removal={removal} />
           ) : (
             <p class="empty">{listed.length > 0 ? 'Nothing is chosen.' : 'Choose what to label.'}</p>
           )}

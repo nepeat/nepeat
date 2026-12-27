@@ -167,6 +167,18 @@ describe('the centre rule', () => {
     expect(choose([square('4006381333948', 540, 405, 100, 'EAN13')], WIDTH, HEIGHT, 50).isNew).toBe(false);
     expect(choose([square('4006381333948', 540, 405, 100, 'EAN13')], WIDTH, HEIGHT, 100).isNew).toBe(true);
   });
+
+  it('treats the barcode and the QR on a pole as one sighting whichever is read first', () => {
+    const qr = square('HTTPS://GEAR.EXAMPLE.ORG/LOC-Q6R4PJ', 540, 405);
+    const bars = square('LOC-Q6R4PJ', 540, 405, 100, 'Code128');
+    for (const [first, second] of [[qr, bars], [bars, qr]] as const) {
+      const choose = createChooser();
+      const take = (s: Sighting, at: number) => choose([s], WIDTH, HEIGHT, at).isNew;
+      expect([take(first, 0), take(first, 100)].filter(Boolean)).toHaveLength(1);
+      expect([take(second, 250), take(second, 400), take(second, 2150)]).toEqual([false, false, false]);
+      expect([take(second, 4500), take(second, 4600)].filter(Boolean)).toHaveLength(1);
+    }
+  });
 });
 
 describe('one form for each code', () => {

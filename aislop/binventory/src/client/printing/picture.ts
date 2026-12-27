@@ -1,3 +1,4 @@
+import { encode } from 'uqr';
 import { ID_CHARACTERS } from '../../shared/codes.js';
 import { encodeLabel, labelAddress, QUIET_MODULES } from '../../shared/label.js';
 import { CODE_ONLY_LENGTH, DOTS_PER_MM, PICTURE_WIDTH, type LabelPair } from '../../shared/printing.js';
@@ -27,9 +28,10 @@ type Pen = CanvasRenderingContext2D;
 
 /** What the printer page and the form know about a label, also before the thing exists. */
 export type LabelContent = Pick<Thing, 'code' | 'name' | 'assetTag'> & { consumable?: Reference };
+export type LabelDesign = LabelPair | 'pole' | undefined;
 
-export function labelOf(thing: Thing, pair?: LabelPair): LabelContent {
-  if (pair) return { ...pair.bin, assetTag: '', consumable: pair.consumable };
+export function labelOf(thing: Thing, design?: LabelDesign): LabelContent {
+  if (design && design !== 'pole') return { ...design.bin, assetTag: '', consumable: design.consumable };
   return isPart(thing) ? { ...thing, name: `${thing.path.at(-1)!.name}\n${thing.name}` } : thing;
 }
 
@@ -184,14 +186,48 @@ function drawHalf(pen: Pen, centre: number, role: 'BIN' | 'ITEM', { code, name }
   pen.textAlign = 'start';
 }
 
-/** Has to finish before a label of this length is drawn. */
+function drawPole(pen: Pen, { code, name }: LabelContent, publicUrl: string, bars: Uint8ClampedArray) {
+  const { width, height } = pen.canvas;
+  const qr = encode(labelAddress(publicUrl, code), { ecc: 'M', border: QUIET_MODULES });
+  const inner = qr.size - 2 * QUIET_MODULES;
+  const dot = Math.min(4, Math.floor((height - 2 * EDGE) / (inner * 3 + 2 * QUIET_MODULES)));
+  if (dot < 1) throw new Error('The address is too long for a pole label.');
+  const step = (inner + QUIET_MODULES) * dot;
+  const top = Math.floor((height - qr.size * dot) / 2);
+  for (const offset of [-step, 0, step]) drawSquares(pen, qr.data, MARGIN, top + offset, dot);
+
+  const qrEnd = MARGIN + (qr.size - QUIET_MODULES) * dot;
+  const module = Math.floor((width - qrEnd - MARGIN) / (bars.length + 20));
+  const left = Math.floor((width - MARGIN + qrEnd - bars.length * module) / 2);
+  const band = 92;
+  const barHeight = (height - band) / 2 - EDGE;
+  for (const [index, pixel] of bars.entries()) {
+    if (pixel !== 0) continue;
+    const x = left + index * module;
+    pen.fillRect(x, EDGE, module, barHeight);
+    pen.fillRect(x, height - EDGE - barHeight, module, barHeight);
+  }
+  const x = qrEnd + QUIET_MODULES * dot + GAP;
+  const room = width - MARGIN - x;
+  const codeRoom = room * 0.45;
+  useFont(pen, 700, 60);
+  useFont(pen, 700, Math.floor(60 * Math.min(1, codeRoom / pen.measureText(code).width)));
+  const { ascent, total } = heightOf(pen);
+  pen.fillText(code, x, (height - total) / 2 + ascent);
+  const start = x + codeRoom + 2 * GAP;
+  const nameRoom = width - MARGIN - start;
+  useFont(pen, 600, 38);
+  const lines = wrapLines(pen, name, nameRoom, 2);
+  lines.forEach((line, i) => pen.fillText(line, start, height / 2 + 12 + (i - (lines.length - 1) / 2) * 39));
+}
+
 export async function loadFonts(length: number) {
   await Promise.all([600, 700].map((weight) => document.fonts.load(`${weight} 60px ${FONT}`)));
   if (length === CODE_ONLY_LENGTH) await document.fonts.load(`700 60px ${CODE_FONT}`).catch(() => undefined);
 }
 
 /** Draws the label as it is read, with the text along the tape. Every dot is black or white. */
-export function drawLabel(canvas: HTMLCanvasElement, thing: LabelContent, publicUrl: string, length: number) {
+export function drawLabel(canvas: HTMLCanvasElement, thing: LabelContent, publicUrl: string, length: number, bars?: Uint8ClampedArray) {
   const width = length * DOTS_PER_MM;
   const height = PICTURE_WIDTH;
   canvas.width = width;
@@ -200,7 +236,8 @@ export function drawLabel(canvas: HTMLCanvasElement, thing: LabelContent, public
   pen.fillStyle = '#ffffff';
   pen.fillRect(0, 0, width, height);
   pen.fillStyle = '#000000';
-  if (thing.consumable && length !== CODE_ONLY_LENGTH) {
+  if (bars) drawPole(pen, thing, publicUrl, bars);
+  else if (thing.consumable && length !== CODE_ONLY_LENGTH) {
     pen.fillRect(width / 2 - 1, PAIR_EDGE, 2, height - 2 * PAIR_EDGE);
     drawHalf(pen, width / 4, 'BIN', thing, publicUrl);
     drawHalf(pen, 3 * width / 4, 'ITEM', thing.consumable, publicUrl);
