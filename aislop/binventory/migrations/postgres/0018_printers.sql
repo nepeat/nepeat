@@ -14,6 +14,7 @@ CREATE TABLE printers (
   address       TEXT UNIQUE,
   port          INTEGER,
   serial_number TEXT UNIQUE,
+  zebra_state   TEXT,
   dpi           INTEGER NOT NULL CHECK (dpi IN (203, 300)),
   media         TEXT NOT NULL CHECK (media IN ('tape', '2x1')),
   problem       TEXT,
