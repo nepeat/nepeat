@@ -1,0 +1,79 @@
+.printer-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  min-width: 0;
+  margin-top: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.printer-picker label {
+  display: flex;
+  align-items: center;
+  flex: 1 1 12rem;
+  min-width: 0;
+  gap: 0.6rem;
+}
+
+.printer-picker select {
+  min-width: 0;
+  min-height: 2.75rem;
+  flex: 1;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+}
+
+.printer-picker .link {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+}
+
+.printer-picker > :is(small, [role="alert"]) {
+  flex-basis: 100%;
+  margin-top: 0.25rem;
+}
+
+.job-target {
+  overflow-wrap: anywhere;
+}
+
+.send-target {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 0.25rem;
+}
+
+@media screen and (height <= 40rem) {
+  .print-state .printer-picker {
+    margin-top: 0.25rem;
+  }
+
+  .print-state .printer-picker label {
+    flex-basis: 0;
+  }
+
+  .print-state .printer-picker .link {
+    padding-inline: 0;
+    font-size: 1rem;
+  }
+
+  .print-state .printer-picker label > span,
+  .print-state .printer-picker .icon {
+    display: none;
+  }
+
+  .print-state .printer-picker + .notice {
+    margin-top: 0.5rem;
+    padding: 0.4rem 0.5rem;
+  }
+
+  .print-parts > .choice,
+  .print-parts ~ .sticky {
+    margin-top: 0.5rem;
+  }
+}

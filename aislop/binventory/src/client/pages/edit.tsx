@@ -486,6 +486,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
     { type, tier, name: names[0] || unnamed, assetTag: type === 'asset' ? draft.assetTag : '' },
     isRack ? { names: names.map((each) => each || unnamed), tiers: draft.tiers, portable } : undefined,
     draft.offer === 'bin' && Boolean(draft.split),
+    isNew && !oneOff,
   );
 
   const input = (key: 'quantity' | 'barcode' | 'assetTag' | 'purchaseDate' | 'price' | 'seller' | 'elevation', attributes: Record<string, unknown> = {}) => (
@@ -519,13 +520,13 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        if (item && extra.defining) return;
+        if ((item && extra.defining) || print.unavailable) return;
         const patch = {
           ...toPatch(draft, portable, saved),
           ...(type === 'asset' && login.patch),
           ...(item && extra.patch.length > 0 && { attributes: extra.patch }),
         };
-        void run(() => onSave(patch, label.photos, label.confirmed, isNew && !oneOff ? print.print : undefined));
+        void run(() => onSave(patch, label.photos, label.confirmed, print.print));
       }}
     >
       {offers.length > 1 && (
@@ -678,7 +679,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       <Problem text={error} reveal />
       <div class="buttons sticky">
         {children}
-        <button type="submit" class="primary wide" disabled={busy || label.isReading || (item && extra.defining)}>
+        <button type="submit" class="primary wide" disabled={busy || label.isReading || (item && extra.defining) || print.unavailable}>
           {label.isReading ? 'Reading the photo…' : item && extra.defining ? 'Finish the new attribute first' : submit}
         </button>
       </div>

@@ -1,0 +1,228 @@
+// @vitest-environment happy-dom
+import { render } from 'preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../../src/client/api.js';
+import { Jobs, useLabelSender } from '../../src/client/printing/jobs.js';
+import { sendLabel, sendSticker } from '../../src/client/printing/label.js';
+import { useLabelOption } from '../../src/client/printing/label-option.js';
+import { PrinterPicker, usePrinter } from '../../src/client/printing/picker.js';
+import { drawLabel, drawZebra } from '../../src/client/printing/picture.js';
+import { reroute } from '../../src/client/printing/reroute.js';
+import { ScanPanel } from '../../src/client/scanner.js';
+import type { PrinterTarget } from '../../src/shared/printers.js';
+import type { PrintJob, PrintOverview } from '../../src/shared/printing.js';
+import type { Thing } from '../../src/shared/types.js';
+
+vi.mock('../../src/client/printing/printers.js', () => ({
+  AddPrinter: ({ address }: { address: string }) => <p>Add {address}</p>,
+}));
+vi.mock('../../src/client/printing/picture.js', async (original) => ({
+  ...await original<typeof import('../../src/client/printing/picture.js')>(),
+  loadFonts: vi.fn(),
+  drawLabel: vi.fn(),
+  drawZebra: vi.fn(),
+  readPicture: () => 'tape',
+  readZebra: () => 'zebra',
+}));
+
+const browser: PrinterTarget = {
+  id: 1, name: 'Browser tape', kind: 'signmaker', connection: 'browser', daemonId: null, address: null, port: null,
+  serialNumber: null, dpi: 203, media: 'tape', problem: null, battery: null, online: false,
+};
+const zebra: PrinterTarget = {
+  ...browser, id: 2, name: 'Desk', kind: 'zebra', connection: 'network', daemonId: 1, address: '192.0.2.40',
+  port: 9100, dpi: 300, media: '2x1', online: true,
+};
+const mobile: PrinterTarget = { ...zebra, id: 3, name: 'Cart', address: '192.0.2.41', dpi: 203, battery: 58 };
+const overview: PrintOverview = {
+  printers: [browser, zebra, mobile], lastPrinterId: zebra.id, daemons: [], isAdmin: false, computers: [], jobs: [],
+};
+const thing = { id: 'k7f3qx'.padEnd(26, 'z'), name: 'Tape measure', code: 'itm-k7f3qx', type: 'asset', assetTag: '', tier: null } as Thing;
+const job: PrintJob = {
+  id: 40, printerId: zebra.id, attempt: 3, thing, length: 25, state: 'failed', isOld: false, problem: 'Out of labels',
+  sentBy: 'June', createdAt: 100, computer: null,
+};
+const publicUrl = 'https://example.org';
+const root = document.body.appendChild(document.createElement('div'));
+const select = () => document.querySelector<HTMLSelectElement>('select[aria-label="Printer"]')!;
+const button = (text: string) => [...document.querySelectorAll('button')].find((button) => button.textContent.includes(text))!;
+const type = async (code: string) => {
+  button('Scan or enter IP').click();
+  await expect.poll(() => document.querySelector('dialog[open]')).not.toBeNull();
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="Printer code or IP address"]')!;
+  input.value = code;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await Promise.resolve();
+  input.form!.requestSubmit();
+};
+
+beforeEach(() => {
+  vi.spyOn(api, 'sendLabel').mockResolvedValue({ id: 5 });
+  vi.spyOn(api, 'session').mockResolvedValue({ publicUrl, name: 'June' });
+  vi.spyOn(api, 'answerJobs').mockResolvedValue(overview);
+  vi.spyOn(api, 'detail').mockResolvedValue({
+    thing, now: 10, version: 'v1', deleteVersion: 'v1', hasFactoryLogin: false, attributes: [], contents: [], history: [], files: [], orders: [],
+  });
+});
+
+afterEach(() => {
+  render(null, root);
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  localStorage.clear();
+});
+
+function Pick({ data, tapeOnly }: { data?: PrintOverview; tapeOnly?: boolean }) {
+  const picker = usePrinter(data, { tapeOnly });
+  return <PrinterPicker {...picker} />;
+}
+
+describe('choosing a printer', () => {
+  it('takes the server default once and never falls back to a different printer', async () => {
+    render(<Pick />, root);
+    expect(select()).toBeNull();
+    render(<Pick data={overview} />, root);
+    expect(select().value).toBe('2');
+    render(<Pick data={{ ...overview, lastPrinterId: browser.id }} />, root);
+    expect(select().value).toBe('2');
+    await type(mobile.address!);
+    await expect.poll(() => select().value).toBe('3');
+    expect(root.textContent).toContain('58% battery');
+    render(<Pick data={{ ...overview, printers: [browser] }} />, root);
+    expect(select().value).toBe('');
+    expect(root.textContent).toContain('Printer not found');
+    await type('PRN-1');
+    await expect.poll(() => select().value).toBe('1');
+  });
+
+  it.each([true, false])('offers to add an unknown IP only to an administrator (admin: %s)', async (isAdmin) => {
+    render(<Pick data={{ ...overview, isAdmin }} />, root);
+    await type('192.0.2.54');
+    await expect.poll(() => document.body.textContent).toContain(isAdmin ? 'Add 192.0.2.54' : 'Ask an administrator');
+    expect(document.body.textContent.includes('Add 192.0.2.54')).toBe(isAdmin);
+    expect(select().value).toBe('2');
+  });
+
+  it('does not accept a Zebra for a tape-only label, even by IP', async () => {
+    render(<Pick data={{ ...overview, lastPrinterId: browser.id }} tapeOnly />, root);
+    expect(select().options[1]!.disabled).toBe(true);
+    await type(zebra.address!);
+    await expect.poll(() => document.body.textContent).toContain('needs a tape printer');
+    expect(select().value).toBe('1');
+  });
+
+  it('takes a wedge scan only in the printer dialog, not in the inventory scanner behind it', async () => {
+    const receive = vi.fn();
+    render(<><ScanPanel label="Serial number" onCode={receive} /><Pick data={overview} /></>, root);
+    button('Scan or enter IP').click();
+    await expect.poll(() => document.querySelector('dialog[open]')).not.toBeNull();
+    const dialog = document.querySelector('dialog[open]')!;
+    for (const key of [...']Q3PRN-3', 'Enter']) {
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    }
+    await expect.poll(() => select().value).toBe('3');
+    expect(receive).not.toHaveBeenCalled();
+    expect(document.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('will not send while the printer list is unavailable, then uses the chosen target for every label', async () => {
+    let finish!: (data: PrintOverview) => void;
+    vi.spyOn(api, 'printing').mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    function Batch() {
+      const sender = useLabelSender([thing, { ...thing, id: 'x'.repeat(26), code: 'itm-xxxxxx' }], publicUrl);
+      return <><PrinterPicker {...sender.picker} /><button type="button" onClick={sender.send}>Send</button></>;
+    }
+    render(<Batch />, root);
+    button('Send').click();
+    await expect.poll(() => api.printing).toHaveBeenCalled();
+    expect(api.sendLabel).not.toHaveBeenCalled();
+    finish(overview);
+    await expect.poll(select).not.toBeNull();
+    select().value = '3';
+    select().dispatchEvent(new Event('change', { bubbles: true }));
+    await expect.poll(() => root.textContent).toContain('58% battery');
+    button('Send').click();
+    await expect.poll(() => vi.mocked(api.sendLabel).mock.calls).toHaveLength(2);
+    for (const [input] of vi.mocked(api.sendLabel).mock.calls) expect(input).toMatchObject({ printerId: 3, length: 25, picture: 'zebra' });
+  });
+
+  it('requires a printer before saving with labels and sends all new shelf levels to the selected one', async () => {
+    vi.spyOn(api, 'printing').mockResolvedValue({ ...overview, lastPrinterId: 99 });
+    const shelf = { ...thing, type: 'bin' as const, name: 'Storage rack', tier: 0 };
+    const levels = [2, 1].map((tier) => ({ ...shelf, id: `tier-${tier}`, tier, name: `Level ${tier}`, path: [shelf] }));
+    function ShelfForm() {
+      const labels = useLabelOption(shelf, { names: [shelf.name], tiers: 2, portable: false }, false, true);
+      return (
+        <form>
+          {labels.panel}
+          <button type="button" disabled={labels.unavailable} onClick={() => labels.print?.([shelf, ...levels])}>Save</button>
+        </form>
+      );
+    }
+    render(<ShelfForm />, root);
+    root.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    await expect.poll(select).not.toBeNull();
+    expect(button('Save').disabled).toBe(true);
+    await type(zebra.address!);
+    await expect.poll(() => button('Save').disabled).toBe(false);
+    button('Save').click();
+    await expect.poll(() => vi.mocked(api.sendLabel).mock.calls).toHaveLength(2);
+    expect(vi.mocked(api.sendLabel).mock.calls.map(([input]) => [input.thing, input.printerId, input.length])).toEqual([
+      ['tier-2', zebra.id, 25], ['tier-1', zebra.id, 25],
+    ]);
+  });
+});
+
+describe('label delivery and retries', () => {
+  it('draws a sticker with the source IP and sends it to a different printer on 75 mm tape', async () => {
+    await sendSticker(zebra, browser, publicUrl, 'sticker');
+    expect(drawLabel).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ printerCode: zebra.address }), publicUrl, 75, undefined);
+    expect(api.sendLabel).toHaveBeenCalledWith(expect.objectContaining({ thing: 'prn-2', printerId: 1, length: 75, picture: 'tape' }));
+    await sendLabel(thing, { printer: zebra, length: 100, publicUrl, request: 'asset' });
+    expect(drawZebra).toHaveBeenCalledWith(expect.anything(), thing, publicUrl, 300);
+    expect(api.sendLabel).toHaveBeenCalledWith(expect.objectContaining({ thing: thing.id, printerId: 2, length: 25, picture: 'zebra' }));
+  });
+
+  it('changes printer using the original attempt and a fresh image when the DPI changes', async () => {
+    const onChange = vi.fn();
+    render(<Jobs overview={{ ...overview, jobs: [job] }} onChange={onChange} />, root);
+    expect(root.querySelector('.job-target')?.textContent).toContain('Desk');
+    button('Change printer').click();
+    await expect.poll(select).not.toBeNull();
+    expect(button('Send to this printer').disabled).toBe(true);
+    select().value = '3';
+    select().dispatchEvent(new Event('change', { bubbles: true }));
+    await expect.poll(() => button('Send to this printer').disabled).toBe(false);
+    button('Send to this printer').click();
+    await expect.poll(() => onChange).toHaveBeenCalledWith(overview);
+    expect(api.detail).toHaveBeenCalledWith(thing.id);
+    expect(drawZebra).toHaveBeenCalledWith(expect.anything(), thing, publicUrl, 203);
+    expect(api.answerJobs).toHaveBeenCalledWith({
+      answer: 'print', jobs: [{ id: 40, attempt: 3, state: 'failed' }], printerId: 3, length: 25, picture: 'zebra',
+    });
+  });
+
+  it('keeps the original bits between matching printers and refuses tape-only labels on Zebra', async () => {
+    await reroute(job, { ...mobile, dpi: 300 }, overview);
+    expect(api.answerJobs).toHaveBeenCalledWith({ answer: 'print', jobs: [{ id: 40, attempt: 3, state: 'failed' }], printerId: 3 });
+    await expect(reroute({ ...job, pole: true }, mobile, overview)).rejects.toThrow('tape printer');
+    await expect(reroute({ ...job, consumable: thing }, mobile, overview)).rejects.toThrow('tape printer');
+    expect(api.answerJobs).toHaveBeenCalledTimes(1);
+    expect(api.detail).not.toHaveBeenCalled();
+  });
+
+  it.each([{ pole: true }, { consumable: thing }])('keeps the picture and length when sending %o to another tape printer', async (design) => {
+    const tape = { ...browser, id: 4, connection: 'usb' as const };
+    await reroute({ ...job, ...design, length: 100, printerId: 1 }, tape, { ...overview, printers: [browser, tape] });
+    expect(api.answerJobs).toHaveBeenCalledWith({ answer: 'print', jobs: [{ id: 40, attempt: 3, state: 'failed' }], printerId: 4 });
+    expect(api.detail).not.toHaveBeenCalled();
+  });
+
+  it('redraws a printer sticker without trying to fetch a thing for its synthetic code', async () => {
+    const sticker = { ...job, stickerId: mobile.id, thing: { name: mobile.name, code: 'prn-3', id: 'prn-3' } };
+    await reroute(sticker, browser, overview);
+    expect(api.detail).not.toHaveBeenCalled();
+    expect(drawLabel).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ printerCode: mobile.address }), publicUrl, 75, undefined);
+    expect(api.answerJobs).toHaveBeenCalledWith(expect.objectContaining({ printerId: 1, length: 75, picture: 'tape' }));
+  });
+});

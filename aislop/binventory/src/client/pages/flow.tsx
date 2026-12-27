@@ -9,13 +9,14 @@ import { readPpid, unitKey } from '../../shared/units.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { groupFlowUnits } from '../flow-photos.js';
-import { useLive } from '../hooks.js';
+import { useLive, useLoad } from '../hooks.js';
 import { Icon, ThingIcon } from '../icons.js';
 import { LengthChoice, useLabelLength } from '../printing/label.js';
+import { PrinterPicker, usePrinter } from '../printing/picker.js';
 import { chooseBin, found, key, reference, scan, startFlow, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
-import { Field, Name, Names, Notice, PendingPage, useTitle } from '../ui.js';
+import { Field, Name, Names, Notice, PendingPage, Problem, useTitle } from '../ui.js';
 import { BinColors } from './edit.js';
 import './flow.css';
 
@@ -41,6 +42,7 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
   const { flow, update, storageError, failure, retry } = useReceiving(order);
   const { data: overview } = useLive(api.overview, []);
   const [changing, setChanging] = useState(false);
+  const [scanningPrinter, setScanningPrinter] = useState(false);
   const [finished, setFinished] = useState(false);
   const where = flow?.bin;
   const path = `/orders/${order.id}`;
@@ -120,7 +122,7 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
             <button type="button" onClick={() => setChanging(true)}>Change bin</button>
           </div>
           <Progress {...props} />
-          <Capture {...props} enter={enter} />
+          <Capture {...props} enter={enter} paused={scanningPrinter} />
         </>
       )}
       {current && (
@@ -149,7 +151,7 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
       {!finished && where && !changing && (
         <>
           {flow.done.length > 0 && <Recent {...props} entries={flow.done} />}
-          <Printing {...props} />
+          <Printing {...props} onScanning={setScanningPrinter} />
         </>
       )}
     </main>
@@ -222,7 +224,7 @@ function Progress({ order, flow }: Props) {
   );
 }
 
-function Capture({ order, flow, update, enter }: Props & { enter: (text: string) => Promise<void> }) {
+function Capture({ order, flow, update, enter, paused }: Props & { enter: (text: string) => Promise<void>; paused: boolean }) {
   const [amount, setAmount] = useState('');
   const [selected, setSelected] = useState(0);
   const [byQuantity, setByQuantity] = useState(false);
@@ -252,7 +254,7 @@ function Capture({ order, flow, update, enter }: Props & { enter: (text: string)
   );
   return (
     <div class="flow-capture">
-      <ScanPanel label="Serial number or bin code" button="Receive" onCode={async (code, sightings) => {
+      <ScanPanel paused={paused} label="Serial number or bin code" button="Receive" onCode={async (code, sightings) => {
         const isKnown = readPpid(code) !== null || isNvidiaBox(code);
         if (!sightings || (!isKnown && !/^S.{2}/.test(code))) return enter(code);
         const units = await groupFlowUnits(sightings);
@@ -390,25 +392,45 @@ function Summary(props: Props) {
   );
 }
 
-function Printing({ flow, update }: Props) {
-  const [length, setLength] = useLabelLength();
+function Printing({ flow, update, onScanning }: Props & { onScanning: (active: boolean) => void }) {
+  const [savedLength, setLength] = useLabelLength();
+  const length = flow.print ?? savedLength;
+  const [open, setOpen] = useState(false);
+  const active = open || !!flow.print;
+  const { data, error, reload } = useLoad(() => active ? api.printing() : Promise.resolve(undefined), [active]);
+  const picker = usePrinter(data, {
+    reload,
+    initialId: flow.printerId ?? (flow.print ? 0 : undefined),
+    onChoose: (printer) => void update((state) => {
+      state.printerId = printer.id;
+      const job = state.jobs[0];
+      if (job?.kind === 'print' && !data?.printers.some(({ id }) => id === job.printerId)) job.printerId = printer.id;
+    }),
+  });
+  const { printer } = picker;
+  const media = printer?.media === '2x1' ? '2 × 1 in' : `${length} mm`;
   const printed = flow.jobs.some((job) => job.kind === 'print' && job.thing.id === flow.bin!.id);
   return (
-    <details>
-      <summary>Labels · {flow.print ? `${flow.print} mm for each item` : 'Off'}</summary>
-      <LengthChoice length={length} onLength={(value) => {
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Labels · {flow.print ? printer ? `${media} for each item · ${printer.name}` : 'Choose a printer' : 'Off'}</summary>
+      {(!error || data) && <PrinterPicker {...picker} onScanning={onScanning} />}
+      {error && <><Problem text={error} /><button type="button" onClick={reload}>Try again</button></>}
+      {printer?.media === 'tape' && <LengthChoice length={length} onLength={(value) => {
         setLength(value);
         void update((flow) => { if (flow.print) flow.print = value; });
-      }} />
+      }} />}
       <div class="ticks">
         <label>
-          <input type="checkbox" checked={!!flow.print} onChange={() => void update((flow) => { flow.print = flow.print ? null : length; })} />
+          <input type="checkbox" checked={!!flow.print} disabled={!flow.print && !printer} onChange={() => void update((flow) => {
+            flow.print = flow.print ? null : length;
+            if (printer) flow.printerId = printer.id;
+          })} />
           Print a label for each item I receive
         </label>
       </div>
-      <button type="button" disabled={printed} onClick={() => void update((state) => {
-        if (!state.jobs.some((job) => job.kind === 'print' && job.thing.id === flow.bin!.id)) {
-          state.jobs.push({ kind: 'print', key: key(), thing: flow.bin!, length });
+      <button type="button" disabled={printed || !printer} onClick={() => void update((state) => {
+        if (printer && !state.jobs.some((job) => job.kind === 'print' && job.thing.id === flow.bin!.id)) {
+          state.jobs.push({ kind: 'print', key: key(), thing: flow.bin!, length, printerId: printer.id });
         }
       })}>Print bin label</button>
     </details>
