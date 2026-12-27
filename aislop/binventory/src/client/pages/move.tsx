@@ -111,6 +111,7 @@ function Move({ from }: { from: string | null }) {
         camera
         paused={flow.step === 'ready'}
         closeCameraAfter={moved}
+        chooseAnother="Choose another place"
         label={flow.step === 'source' ? 'Code or name to move' : 'Code or name of the new place'}
         check={(thing) => (flow.step === 'source' ? null : destinationProblem(flow.source, thing))}
         onPick={(thing) => run(() => choose(thing))}

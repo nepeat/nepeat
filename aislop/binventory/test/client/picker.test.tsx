@@ -255,7 +255,8 @@ describe('the list', () => {
       row!.click();
       await settled();
       expect(onPick).not.toHaveBeenCalled();
-      expect(status()).toBe(`Nothing that matches “${text}” can be chosen here.`);
+      expect(status()).toBe('1 match.');
+      expect(document.querySelector('.row-problem')!.textContent).toContain('Shelf#m4xw9a is stationary.');
     }
   });
 

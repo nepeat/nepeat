@@ -6,7 +6,7 @@ import { isGone, isPlaceType, isShelf, isTier } from './types.js';
  * `allow` is the code of an asset that nothing goes into until someone turns that on, and `tiers` the code of a
  * shelf that has a tier for it.
  */
-export type Problem = { text: string; open?: string; allow?: string; tiers?: string };
+export type Problem = { text: string; open?: string; allow?: string; tiers?: string; alreadyThere?: true };
 
 const isAtRest = (thing: Thing) =>
   (thing.state === 'stored' || thing.state === 'for_sale') && thing.sighting === 'seen';
@@ -72,7 +72,7 @@ export function destinationProblem(source: Thing, destination: Thing | null): Pr
   const problem = placementProblem(source, destination);
   if (problem) return problem;
   if (source.parent === destination.id && isAtRest(source)) {
-    return { text: `${tagged(source)} is already in ${fullName(destination)}.` };
+    return { text: `${tagged(source)} is already in ${fullName(destination)}.`, alreadyThere: true };
   }
   return null;
 }

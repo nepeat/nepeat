@@ -34,18 +34,15 @@ interface Matches {
   matches: Thing[];
   available: number;
   shown: number;
-  /** None can be chosen yet, but one tap would change that. */
-  isUpToThem: boolean;
   isAsked: boolean;
 }
 
-function describeMatches({ text, matches, available, shown, isUpToThem, isAsked }: Matches): string {
+function describeMatches({ text, matches, available, shown, isAsked }: Matches): string {
   const total = matches.length;
   if (total === 0) return `Nothing matches “${text}”.`;
   const count = `${total >= SEARCH_LIMIT ? 'At least ' : ''}${total}`;
   const closest = total > shown ? ` Showing the closest ${shown}.` : '';
-  if (!isAsked || isUpToThem) return `${count} ${total === 1 ? 'match' : 'matches'}.${closest}`;
-  if (available === 0) return `Nothing that matches “${text}” can be chosen here.${closest}`;
+  if (!isAsked || available === 0) return `${count} ${total === 1 ? 'match' : 'matches'}.${closest}`;
   if (total === 1) return `Only one thing matches “${text}”. Choose it if it is the right one.`;
   const named = namedInFull(text, matches, location.host).length;
   return named > 1
@@ -125,6 +122,7 @@ interface PickerProps {
   /** Turns the camera off when this changes, such as to what was just saved. */
   closeCameraAfter?: unknown;
   check?: (thing: Thing) => Refusal | null;
+  chooseAnother?: string;
   prefer?: (thing: Thing) => boolean;
   onPick: (thing: Thing, how: 'code' | 'list') => unknown;
   onUnknownScan?: (code: string) => unknown;
@@ -139,12 +137,14 @@ export function ThingPicker({
   paused = false,
   closeCameraAfter,
   check,
+  chooseAnother,
   prefer,
   onPick,
   onUnknownScan,
   additions,
 }: PickerProps) {
   const [text, setText] = useState('');
+  const [alreadyThere, setAlreadyThere] = useState<string>();
   const [answer, setAnswer] = useState<{ text: string; things: Thing[]; scanned: boolean; shelf?: Thing }>();
   const [showAll, setShowAll] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -181,6 +181,7 @@ export function ThingPicker({
 
   const change = (next: string) => {
     setText(next);
+    setAlreadyThere(undefined);
     setAnswer(undefined);
     setShowAll(false);
   };
@@ -212,13 +213,21 @@ export function ThingPicker({
     });
   const lookUp = (code: string, scanned: boolean) =>
     run(async () => {
+      setAlreadyThere(undefined);
       const things = await api.search(code, scanned);
       if (!field.current || isPaused.current) return;
       const thing = settle(code, things, { scanned, prefer, host: location.host });
       const current = cleanCode(field.current.value);
-      const levels = thing && problemOf(thing)?.tiers ? await levelsOf(thing) : undefined;
+      const problem = thing && problemOf(thing);
+      const levels = thing && problem?.tiers ? await levelsOf(thing) : undefined;
       const isDone = current === code || current === answer?.text;
-      if (thing && !problemOf(thing)) {
+      if (problem?.alreadyThere) {
+        if (!scanned && !isDone) return;
+        clear();
+        setAlreadyThere(problem.text);
+        return;
+      }
+      if (thing && !problem) {
         if (isDone) clear();
         return onPick(thing, 'code');
       }
@@ -234,8 +243,8 @@ export function ThingPicker({
   const scan = (code: string) => lookUp(completeCode(code, location.host) ?? code, true);
 
   useEffect(() => {
-    if (answer) root.current?.querySelector('.matches')?.scrollIntoView({ block: 'nearest' });
-  }, [answer]);
+    if (answer || alreadyThere) root.current?.querySelector('.matches')?.scrollIntoView({ block: 'nearest' });
+  }, [answer, alreadyThere]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -259,6 +268,19 @@ export function ThingPicker({
       </PickerEntry.Provider>
       <Problem text={error ?? searchError ?? placesError} />
       <div class="matches">
+        {alreadyThere && (
+          <Notice tone="good">
+            <p><Names text={alreadyThere} /> No move needed.</p>
+            {chooseAnother && (
+              <button type="button" onClick={() => {
+                change('');
+                field.current?.focus();
+              }}>
+                {chooseAnother}
+              </button>
+            )}
+          </Notice>
+        )}
         <p role="status" class={isAsked ? 'asked' : undefined}>
           {shelf && <Names text={`Choose a level of ${tagged(shelf)}.`} />}
           {wanted &&
@@ -269,7 +291,6 @@ export function ThingPicker({
               matches,
               available,
               shown: shown.length,
-              isUpToThem: available === 0 && matches.some((thing) => problemOf(thing)?.allow),
               isAsked,
             })}
         </p>
