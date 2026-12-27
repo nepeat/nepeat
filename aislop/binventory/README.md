@@ -265,7 +265,10 @@ them against VersityGW. The scanning tests need Chrome, or the Chromium from
 `pnpm exec playwright-core install chromium`.
 
 The tests use SQLite, or PostgreSQL if `TEST_DATABASE_URL` names a server where
-they may create databases. The workflow runs them on both.
+they may create databases. For a change, the workflow runs those without a browser on
+both and those with one on PostgreSQL, spread over several computers. Every night it
+runs all of them on both. Its last check, "All tests passed", is green only if every
+other one is.
 
 ```sh
 docker run --rm --detach --name binventory-test-database \
