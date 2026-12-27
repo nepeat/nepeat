@@ -49,13 +49,8 @@
   }
 
   .flow-bin,
-  .date-result,
-  .labels-choice {
+  .date-result {
     top: var(--inset-top);
-  }
-
-  .labels-choice {
-    max-height: calc(100dvh - var(--inset-top) - var(--inset-bottom));
   }
 }
 
@@ -298,6 +293,11 @@
 
   .alone-page > .labels-page {
     grid-template-columns: calc(50vw - var(--rail) - 2rem) minmax(0, 1fr);
+  }
+
+  .labels-choice {
+    top: var(--inset-top);
+    max-height: calc(100dvh - var(--inset-top) - var(--inset-bottom));
   }
 
   .panes {
