@@ -24,6 +24,7 @@ function Move({ from }: { from: string | null }) {
   const { busy, run } = useAction();
   const problem = flow.step === 'ready' ? null : flow.problem;
   const bin = problem?.moveBin;
+  const destination = moved?.path.at(-1);
 
   const reset = () => {
     revision.current++;
@@ -98,6 +99,11 @@ function Move({ from }: { from: string | null }) {
             </p>
             {moved.path.length > 0 ? <Path path={moved.path} links /> : <p>On its own</p>}
           </Notice>
+        </div>
+      )}
+      {destination && flow.step === 'source' && (
+        <div class="buttons">
+          <a class="button" href={`/stow/${destination.code}`}>Stow more here</a>
         </div>
       )}
       {flow.step !== 'source' && (
