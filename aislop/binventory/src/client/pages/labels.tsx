@@ -1,4 +1,5 @@
-import { encodeLabel, layOut, SMALLEST_MODULE_MM } from '../../shared/label.js';
+import { isSame } from '../../shared/codes.js';
+import { encodeLabel, labelAddress, layOut, SMALLEST_MODULE_MM } from '../../shared/label.js';
 import { settle } from '../../shared/match.js';
 import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -23,7 +24,7 @@ const LARGEST = 200;
 const DEFAULTS = { width: 62, height: 29, paper: 'roll' as 'roll' | 'sheet' };
 
 const encodeThing = (thing: Thing, publicUrl: string, codeSize: number) =>
-  encodeLabel(`${publicUrl}/${thing.code}`, codeSize, isPlace(thing));
+  encodeLabel(labelAddress(publicUrl, thing.code), codeSize, isPlace(thing));
 
 function QrCode({ data, size, label }: { data: boolean[][]; size: number; label: string }) {
   const path = data.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ''))).join('');
@@ -77,7 +78,7 @@ export function LabelsPage({ codes }: { codes: string | null }) {
   const chooseAll = () =>
     run(async () => {
       const { places } = await api.overview();
-      choose([...wanted, ...places.filter((place) => place.code.startsWith('BIN')).map((place) => place.code)]);
+      choose([...wanted, ...places.filter(isPlace).map((place) => place.code)]);
     });
   const page = paper === 'roll' ? `size: ${width}mm ${height}mm; margin: 0` : 'margin: 10mm';
 
@@ -88,7 +89,7 @@ export function LabelsPage({ codes }: { codes: string | null }) {
         <h1>Print labels</h1>
         <ThingPicker
           label="Code or name to label"
-          check={(thing) => (wanted.includes(thing.code) ? { text: 'Already chosen.' } : null)}
+          check={(thing) => (wanted.some((code) => isSame(code, thing.id)) ? { text: 'Already chosen.' } : null)}
           onPick={(thing) => choose([...wanted, thing.code])}
         />
         <div class="buttons">
@@ -153,7 +154,7 @@ export function LabelsPage({ codes }: { codes: string | null }) {
         <>
           <div class={`labels labels-${paper}`}>
             {things.map((thing) => (
-              <Label key={thing.code} thing={thing} publicUrl={session.publicUrl} width={width} height={height} />
+              <Label key={thing.id} thing={thing} publicUrl={session.publicUrl} width={width} height={height} />
             ))}
           </div>
           <div class="buttons no-print">

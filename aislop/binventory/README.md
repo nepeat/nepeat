@@ -6,26 +6,55 @@ inside another place: house, basement, metal rack, level 2, plastic tote.
 - **Locations and bins** are either stationary (a room, a rack, a shelf) or
   portable (a tote, a car). Moving one moves everything inside it.
 - **Shelves** have any number of levels, and level 1 is the lowest. Each level is a place with
-  its own code and label. See [Shelves and their levels](#shelves-and-their-levels).
+  its own ID and label. See [Shelves and their levels](#shelves-and-their-levels).
 - **Assets** have a serial number, asset tag, purchase details, photos and
   receipts. Nothing goes into one until **Other things can go inside** is turned on
   for it, such as for a server with cards. It stays on while something is inside.
 - **Consumables** have a quantity, or just plenty, low or out.
 - **Names** are optional. Without one, an asset is called by the vendor and name of its
-  type, and everything else by its kind and code, such as `Bin BIN-014`. A type name that
+  type, and everything else by its kind, such as `Bin`. A type name that
   only repeats how the model begins, such as `RX` for `RX-41-US`, gives way to it: `RX-41`.
   Emptying a name gives the default again. When the type changes, the names that only said
   what it said change too. Names that someone typed stay. The rules are in `src/shared/names.ts`.
+  Several things can have the same name, because the start of the ID is behind it: `Sleepy Walrus#k7f3qx`.
 - **Orders** are optional. A purchase order or a receipt lists what was bought.
   What is on it is not in the house until it is received.
-- Everything gets a permanent code, `BIN-014` or `ITM-0007`, that never says
-  where it is. A printed label stays right after a move.
+- Everything gets a permanent random ID that never says where it is. A printed label
+  stays right after a move. See [IDs and codes](#ids-and-codes).
 
 A recorded place means "last seen here". Counting a bin compares what is
 recorded with what is really in it. Something found there is moved there.
 Something missing becomes unverified, and lost after a second miss.
 Serial numbers and asset tags are shown in full while counting, so that things with the
 same name can be told apart.
+
+## IDs and codes
+
+Everything has one long random ID of 26 small letters and digits, whatever kind of thing it is. Characters that
+look like others are left out: 0 and o, 1, i and l. The database and the API use the whole ID wherever something
+refers to a thing.
+
+People see its first six characters, and no two things share those, also not after one was deleted:
+
+- **As a tag** behind every name, small and faded: `Sleepy Walrus#k7f3qx`. It is not a part of the name.
+  `Name` and `Names` in `src/client/ui.tsx` draw it everywhere. Where a line has no room, the tag goes before the name does.
+- **As a code** on labels, in addresses, on the page of a thing and while counting: `loc-k7f3qx` for a location, a
+  shelf or a level, `bin-k7f3qx` for a bin, `itm-k7f3qx` for an asset or a consumable. The prefix is only for people.
+  It is made from the kind and not stored, so it changes when the kind does.
+
+The six characters alone say which thing it is. Every page, address and scan takes them with any prefix or without one,
+in small letters or capitals, and the whole ID too. An address then changes to the code of today. Typing a part, such as
+`k7f`, lists what matches.
+
+**A scan without a prefix or our address** counts as an ID only if something here has it. A serial number or asset
+tag from a maker can look the same. Then both things are found, and a person chooses. A number that was read from a photo
+of a label is never taken for an ID.
+
+**Things from before the IDs** also have a running number, such as `BIN-014` or `ITM-0007`. Those numbers, the
+short forms `b14` and `i7`, and their addresses find them for good, so old labels keep working. The number is shown on
+the page of the thing. Nothing new gets one.
+
+The rules are in `src/shared/codes.ts`, and `src/server/ids.ts` makes the IDs.
 
 ## Shelves and their levels
 
@@ -38,7 +67,7 @@ nothing is added.
   levels, with the highest on top. Counting goes level by level.
 - **Moving the shelf** takes everything along. A level cannot be moved or deleted alone.
 - **More levels** go on top at any time. Fewer are possible once the highest ones are empty. A level that comes back
-  gets its old code, so a label that is still on it is right.
+  gets its old ID, so a label that is still on it is right.
 - **Deleting** a shelf deletes its levels. All of them have to be empty.
 - **A steel rack or a wire shelf** is only how it is drawn. One that is portable stands on wheels.
 - Alone in the history or on its label, a level names its shelf too: `Metal rack 1, Level 2`.
@@ -95,8 +124,8 @@ entry of its own, so Back leaves only the picture, and a reload shows it again.
 
 Try the same save again without starting over. Adding a thing, type or order,
 receiving a delivery and changing stock each send an `Idempotency-Key`. The
-server records the key, a fingerprint of the request and the resulting ID or
-code in the same transaction as the change. A retry gets the same ID or code,
+server records the key, a fingerprint of the request and the resulting ID
+in the same transaction as the change. A retry gets the same ID,
 even through another server. Changing the request after it went through gives a
 conflict instead. Starting a new form is a new request, even for identical items.
 Photos and printing are separate steps after a successful save.
@@ -120,7 +149,7 @@ filled in on the next visit, until the page is loaded again. The app's own **Rel
 button keeps what is typed in it, but not its photos.
 
 Lists and the tree of places always stand in one column, so that they read from top to
-bottom. Where a line has no room for a whole name, its end is cut off.
+bottom. Where a line has no room for a whole name, first its tag is left out and then its end is cut off.
 
 A tap or click outside closes every dialog, question and menu, like its own Close or Cancel: it
 asks before typed text or a photo is lost, means no to a question, and waits while something is
@@ -135,7 +164,7 @@ open camera. `test/fold-browser.test.ts` checks that. The rules are in
 
 From 1104 pixels wide, lists stay open next to the thing you opened, and the tabs
 become a side bar. The address says which list is shown, as in
-`/ITM-0007?list=low`, so a link, a reload and the back button keep it.
+`/itm-k7f3qx?list=low`, so a link, a reload and the back button keep it.
 
 | Key | What it does |
 | --- | --- |
@@ -233,10 +262,11 @@ column only in a later release than the one that stops using it.
 A version does not start on a database with a migration that it does not know. To
 be able to go back, release the migration first, and what uses it one version later.
 
-`0009_ids.sql` is only in `migrations/postgres` until the code uses the IDs. It gives
-everything a random ID, and triggers keep the old key and the IDs the same whichever
-version writes. SQLite never runs two versions at once, so it gets its IDs together
-with that code.
+`0009_ids.sql` gives everything its random ID. On PostgreSQL it only adds: the old key
+(`things.code`) and the columns that refer to it stay, unused, and triggers keep them and
+the IDs the same whichever version writes. So the version before the IDs still runs on the
+database, and a new thing has a hidden running number for it. SQLite never runs two
+versions at once, so there the IDs replace the old key.
 
 ## Run the container
 
@@ -629,23 +659,24 @@ backup was made stays deleted.
 **Print labels** makes QR labels in any size through the browser's print dialog.
 Bins and locations use the strongest QR error correction. In tests a label still
 read with 15% of its QR code covered, but not with damage to one of its three
-corner squares. The short code is printed next to it for that case. A label holds
+corner squares. The code is printed next to it for that case. A label holds
 the address and the code. If the address changes later, the app's
 own scanner still reads old labels, because it looks only at the code. The
 phone's normal camera app follows the old address.
 
-The smallest label of the [label printer](#printing-through-an-open-computer) has
-a short code: `i1` for `ITM-0001` and `b12` for `BIN-012`. Its QR code holds the
-address in capitals, such as `HTTPS://BINVENTORY.EXAMPLE.COM/I1`. Everywhere else
-the app shows the full code. A short code opens the thing only in an address at
-`PUBLIC_URL`, so these labels must be printed again if the address changes. A
-scanned barcode that is just `B1234` is never taken for one, because other makers'
-numbers look the same. Someone who types it gets the list, with that number first.
+The QR code holds the address in capitals, such as
+`HTTPS://BINVENTORY.EXAMPLE.COM/BIN-K7F3QX`, because capitals need fewer squares. With
+up to 35 characters it has 29 x 29 squares at the strongest correction, so it is worth
+keeping `PUBLIC_URL` short. Labels from before the IDs hold other addresses and still work.
+The smallest ones have only a short form, such as `b12` for `BIN-012`, which opens the
+thing only in an address at `PUBLIC_URL`. A scanned barcode that is just `B1234` is never
+taken for one, because other makers' numbers look the same. Someone who types it gets the
+list, with that number first.
 
 The page can also send labels to a label printer, see
 [Printing through an open computer](#printing-through-an-open-computer). So can the
 form for adding something, with **Print its label**. It shows the label while the
-name is typed, with the code the thing will most likely get. The printed label is
+name is typed, with an example of a code. The printed label is
 drawn after saving, with the code it really got. If it cannot be sent, the page of
 the new thing says so and offers to try again. Each device remembers for locations,
 bins, assets and consumables separately whether the box was ticked.
@@ -658,12 +689,12 @@ The camera and a scanner pause while the form is open, so that they do not stow 
 what is in front of them.
 
 The die in the **Name** field of that form, and of the form for editing, rolls a name
-such as "Sleepy Walrus" that nothing else has. About one in ten has a swear word. The
+such as "Sleepy Walrus". Something else may have the same one. About one in ten has a swear word. The
 words are in `src/client/random-name.ts`.
 
 Every page that asks for a thing has one field for all of it: a code, a name, a
 serial number, an asset tag or a barcode. A complete code goes straight through.
-For anything less, such as `14` or `bin-01` for `BIN-014`, Enter only lists the
+For anything less, such as `k7f` for `bin-k7f3qx`, Enter only lists the
 matches, even when there is one. Choose with a tap, or with the arrow keys and
 Enter. The list is `ThingPicker` in `src/client/finder.tsx`.
 
@@ -683,9 +714,9 @@ is probably a rebadged TSC TX200.
 | Length | What is on it |
 | --- | --- |
 | 100 mm, 75 mm | QR code, code, name and asset tag |
-| 42 mm | QR code with the short code below it |
+| 42 mm | QR code with the code below it |
 
-The short code can have a font of its own that is not in this repository or the
+That code can have a font of its own that is not in this repository or the
 image, for example because its license does not allow that. It is kept with the
 photos in the bucket or `FILES_DIR`, and only signed-in people can load it. Without
 it, the label uses the same font as the others. The file must be WOFF2, with the

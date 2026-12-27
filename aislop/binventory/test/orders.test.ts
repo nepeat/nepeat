@@ -2,9 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openDirectory } from '../src/server/directory.js';
 import { addOrderFile, removeOrder } from '../src/server/orders.js';
 import { parseMoney } from '../src/shared/money.js';
+import { tagged } from '../src/shared/names.js';
 import { checkTotal, landedUnitMinor, lineAmounts, sumOf, type Order, type OrderInput, type OrderSummary } from '../src/shared/orders.js';
 import type { CountedProduct, Overview, Thing } from '../src/shared/types.js';
-import { startApp, type TestApp } from './helpers.js';
+import { NOTHING, startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
 let shelf: Thing;
@@ -39,26 +40,26 @@ const order = (id: number) => app.get<Order>(`/api/orders/${id}`);
 const pathOf = ({ id, lines }: Order, line = 0) => `/api/orders/${id}/lines/${lines[line]!.id}`;
 const receive = (to: Order, body: object, line = 0) => app.send('POST', `${pathOf(to, line)}/receive`, body);
 const receiveUnit = async (to: Order, serialNumber: string, more = {}) =>
-  (await read<{ code: string }>(await receive(to, { as: 'asset', name: 'Network card', parent: shelf.code, serialNumber, ...more }))).code;
+  (await read<{ code: string }>(await receive(to, { as: 'asset', name: 'Network card', parent: shelf.id, serialNumber, ...more }))).code;
 const errorOf = async (response: Response) => [response.status, ((await response.json()) as { error: string }).error];
 const serial = (index: number) => `NC2-${String(index).padStart(4, '0')}`;
 
 it('receives an order for 15 in two sittings, with one that was already there', async () => {
-  const owned = await app.add({ name: 'My old card', serialNumber: serial(0), parent: shelf.code, seller: 'Someone', priceCents: 500 });
+  const owned = await app.add({ name: 'My old card', serialNumber: serial(0), parent: shelf.id, seller: 'Someone', priceCents: 500 });
   const bought = await create();
   expect(bought.lines).toMatchObject([{ quantity: 15, unitMinor: 8000, lineMinor: 120_000, received: 0, arrivals: [] }]);
 
   for (let index = 1; index <= 6; index += 1) await receiveUnit(bought, serial(index), index === 1 ? { product: CARD } : {});
   expect((await order(bought.id)).lines[0]).toMatchObject({ received: 6, product: CARD });
 
-  await read(await app.send('POST', `${pathOf(bought)}/things`, { thing: owned.code }));
+  await read(await app.send('POST', `${pathOf(bought)}/things`, { thing: owned.id }));
   expect((await order(bought.id)).lines[0]!.received).toBe(7);
 
   for (let index = 7; index <= 14; index += 1) await receiveUnit(bought, serial(index));
   const [line] = (await order(bought.id)).lines;
   expect(line!.received).toBe(15);
   expect(line!.arrivals.map(({ serialNumber }) => serialNumber).sort()).toEqual(Array.from({ length: 15 }, (_, index) => serial(index)));
-  expect(await errorOf(await receive(bought, { as: 'asset', name: 'Card', parent: shelf.code }))).toEqual([409, 'All 15 have already arrived']);
+  expect(await errorOf(await receive(bought, { as: 'asset', name: 'Card', parent: shelf.id }))).toEqual([409, 'All 15 have already arrived']);
   expect(await app.search('card')).toHaveLength(15);
   expect((await app.thing(shelf.code)).contentCount).toBe(15);
 
@@ -92,19 +93,20 @@ it('does not count what is expected as something in the house', async () => {
 it('adds nothing when a unit is one too many', async () => {
   const bought = await create({ lines: [{ ...ORDER.lines[0]!, quantity: 1 }] });
   await receiveUnit(bought, 'A-1');
-  expect((await receive(bought, { as: 'asset', name: 'Card', parent: shelf.code, serialNumber: 'A-2' })).status).toBe(409);
+  expect((await receive(bought, { as: 'asset', name: 'Card', parent: shelf.id, serialNumber: 'A-2' })).status).toBe(409);
   expect(await app.scan('A-2')).toEqual([]);
   expect((await receive(bought, { as: 'asset', name: 'Card', serialNumber: 'A-2' })).status).toBe(400);
 });
 
 it('links an asset to one line only, and lets go of it again', async () => {
   const bought = await create();
-  const { code } = await app.add({ name: 'Card' });
+  const card = await app.add({ name: 'Card' });
+  const { id, code } = card;
   const link = (thing: string) => app.send('POST', `${pathOf(bought)}/things`, { thing });
-  expect((await link(code)).status).toBe(201);
-  expect(await errorOf(await link(code))).toEqual([409, 'Card already belongs to an order']);
-  expect(await errorOf(await link(shelf.code))).toEqual([409, 'Shelf is not an asset']);
-  expect((await link('ITM-0404')).status).toBe(404);
+  expect((await link(id)).status).toBe(201);
+  expect(await errorOf(await link(id))).toEqual([409, `${tagged(card)} already belongs to an order`]);
+  expect(await errorOf(await link(shelf.id))).toEqual([409, `${tagged(shelf)} is not an asset`]);
+  expect((await link(NOTHING)).status).toBe(404);
 
   expect((await app.send('DELETE', `${pathOf(bought)}/things/${code}`)).status).toBe(200);
   expect((await app.detail(code)).orders).toEqual([]);
@@ -124,12 +126,12 @@ it('forgets a thing that was deleted as a mistake, and keeps one that was sold',
 
 it('adds consumables to the quantity, and takes them out again', async () => {
   const bought = await create({ lines: [{ description: 'Batteries', quantity: 20, unitMinor: 50, lineMinor: null, productId: null }] });
-  const { code } = await read<{ code: string }>(await receive(bought, { as: 'consumable', name: 'Batteries', parent: shelf.code, quantity: 8 }));
-  expect(await app.thing(code)).toMatchObject({ type: 'consumable', quantity: 8, parent: shelf.code });
-  await read(await receive(bought, { as: 'restock', thing: code, quantity: 10 }));
+  const { id, code } = await read<Thing>(await receive(bought, { as: 'consumable', name: 'Batteries', parent: shelf.id, quantity: 8 }));
+  expect(await app.thing(code)).toMatchObject({ type: 'consumable', quantity: 8, parent: shelf.id });
+  await read(await receive(bought, { as: 'restock', thing: id, quantity: 10 }));
   expect((await app.thing(code)).quantity).toBe(18);
   expect((await order(bought.id)).lines[0]).toMatchObject({ received: 18, arrivals: [{ code, quantity: 18 }] });
-  expect(await errorOf(await receive(bought, { as: 'restock', thing: code, quantity: 3 }))).toEqual([409, 'Only 2 of 20 are still expected']);
+  expect(await errorOf(await receive(bought, { as: 'restock', thing: id, quantity: 3 }))).toEqual([409, 'Only 2 of 20 are still expected']);
   expect((await app.thing(code)).quantity).toBe(18);
 
   await app.act(code, 'pick', { take: 5 });
@@ -138,15 +140,15 @@ it('adds consumables to the quantity, and takes them out again', async () => {
   expect((await order(bought.id)).lines[0]!.received).toBe(0);
 
   const tape = await app.add({ type: 'consumable', name: 'Tape', level: 'low' });
-  await read(await receive(bought, { as: 'restock', thing: tape.code, quantity: 1 }));
+  await read(await receive(bought, { as: 'restock', thing: tape.id, quantity: 1 }));
   expect((await app.thing(tape.code)).level).toBe('plenty');
-  expect((await receive(bought, { as: 'restock', thing: shelf.code, quantity: 1 })).status).toBe(409);
+  expect((await receive(bought, { as: 'restock', thing: shelf.id, quantity: 1 })).status).toBe(409);
 });
 
 it('corrects the quantity without counting an unlink as a sighting', async () => {
   const bought = await create();
-  const { code } = await app.add({ type: 'consumable', name: 'Clips', quantity: 4, parent: shelf.code });
-  await read(await receive(bought, { as: 'restock', thing: code, quantity: 3 }));
+  const { id, code } = await app.add({ type: 'consumable', name: 'Clips', quantity: 4, parent: shelf.id });
+  await read(await receive(bought, { as: 'restock', thing: id, quantity: 3 }));
   await app.count(shelf.code, []);
   const before = await app.thing(code);
   expect(before.sighting).toBe('unverified');
@@ -233,8 +235,8 @@ it('keeps both files if one was uploaded after the order was opened for deletion
 
 it('never subtracts an arrival that was not shown when unlinking', async () => {
   const bought = await create();
-  const { code } = await app.add({ type: 'consumable', name: 'Clips', quantity: 4 });
-  const stock = () => receive(bought, { as: 'restock', thing: code, quantity: 3 });
+  const { id, code } = await app.add({ type: 'consumable', name: 'Clips', quantity: 4 });
+  const stock = () => receive(bought, { as: 'restock', thing: id, quantity: 3 });
   await read(await stock());
   const before = await order(bought.id);
   await read(await stock());

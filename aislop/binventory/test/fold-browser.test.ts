@@ -12,6 +12,7 @@ import type { Thing } from '../src/shared/types.js';
 import { launchChromium } from './browser-app.js';
 import { toBmp } from './camera-feed.js';
 import { fakeCamera, openScanner, serveScanApp } from './scan-browser-fixture.js';
+import { shown, tagOf } from './helpers.js';
 
 /** The page sizes of a folding phone in Safari, with its bars showing. */
 const CLOSED = { width: 382, height: 580 };
@@ -44,7 +45,7 @@ beforeEach(async () => {
   problems = [];
   items = [];
   for (let number = 1; number <= 24; number++) {
-    items.push(await app.running.add({ type: 'consumable', name: `Jar ${number}`, level: 'low', parent: app.bin.code }));
+    items.push(await app.running.add({ type: 'consumable', name: `Jar ${number}`, level: 'low', parent: app.bin.id }));
   }
 });
 afterEach(async () => {
@@ -101,7 +102,7 @@ describe('each pose', () => {
 
   it('shows recent activity and what to count next on the home page when it is open', async () => {
     await open('/');
-    await page.getByText('Count Shelf next').waitFor();
+    await page.getByText(`Count ${shown(app.shelf)} next`).waitFor();
     expect(await page.getByRole('heading', { name: 'Recent activity' }).count()).toBe(0);
     for (const size of [OPEN, OPEN_ON_ITS_SIDE]) {
       await page.setViewportSize(size);
@@ -112,15 +113,15 @@ describe('each pose', () => {
   });
 
   it.each([
-    ['the places', '/places', '.tree .branch', '.tag'],
+    ['the places', '/places', '.tree .branch', '.row-meta'],
     ['the history', '/history', '.history li', 'time'],
-    ['a list', '/list/low', '.rows > li', '.tag'],
-    ['the search results', '/?q=Jar', '.rows > li', '.tag'],
-    ['what to count next', '/count', 'section .rows > li', '.tag'],
+    ['a list', '/list/low', '.rows > li', '.path'],
+    ['the search results', '/?q=Jar', '.rows > li', '.path'],
+    ['what to count next', '/count', 'section .rows > li', '.path'],
   ])('shows %s in one column, with one line for each entry when it is open', async (_, path, entry, column) => {
-    let parent = (await app.running.add({ type: 'location', name: 'A room with a name that is much too long for one line of any phone' })).code;
+    let parent = (await app.running.add({ type: 'location', name: 'A room with a name that is much too long for one line of any phone' })).id;
     for (const name of ['Rack', 'Drawer', 'Case', 'Pouch with a name that is much too long for one line, even at the top level']) {
-      parent = (await app.running.add({ type: 'bin', name, parent })).code;
+      parent = (await app.running.add({ type: 'bin', name, parent })).id;
       await app.running.add({ type: 'consumable', name: `Jar from the ${name}`, level: 'low', parent });
     }
     await open(path);
@@ -183,18 +184,18 @@ describe('each pose', () => {
   it('shows the list next to what was opened from it, also when it was opened on the closed phone', async () => {
     const jar = items[3]!;
     await open('/list/low');
-    await page.getByRole('link', { name: jar.name, exact: false }).filter({ hasText: jar.code }).click();
+    await page.getByRole('link', { name: jar.name, exact: false }).filter({ hasText: tagOf(jar) }).click();
     await page.getByRole('heading', { name: jar.name }).waitFor();
     expect(await page.locator('.pane').count()).toBe(0);
 
     await page.setViewportSize(OPEN_ON_ITS_SIDE);
     const list = page.getByRole('region', { name: 'Running low or out' });
-    await list.getByText(jar.code).waitFor();
+    await list.getByText(tagOf(jar)).waitFor();
     const [left, right] = [await box(list), await box(page.locator('main'))];
     expect([Math.round(left.x + left.width), Math.round(right.x)]).toEqual([476, 476]);
-    expect(await list.locator('[aria-current]').innerText()).toContain(jar.code);
+    expect(await list.locator('[aria-current]').innerText()).toContain(tagOf(jar));
 
-    await list.getByText(items[4]!.code).click();
+    await list.getByText(tagOf(items[4]!)).click();
     await page.getByRole('heading', { name: items[4]!.name }).waitFor();
     await button('Close').click();
     await page.waitForURL('**/list/low');
@@ -204,9 +205,9 @@ describe('each pose', () => {
     await open(`/${app.bin.code}`, OPEN_ON_ITS_SIDE);
     const tree = page.getByRole('navigation', { name: 'Places' });
     await tree.locator('[aria-current]').filter({ hasText: 'Tote' }).waitFor();
-    await page.locator('main').getByText(items[0]!.code).click();
+    await page.locator('main').getByText(tagOf(items[0]!)).click();
     await page.getByRole('heading', { name: items[0]!.name, exact: true }).waitFor();
-    await page.getByRole('region', { name: 'Tote' }).getByText(items[1]!.code).waitFor();
+    await page.getByRole('region', { name: 'Tote' }).getByText(tagOf(items[1]!)).waitFor();
     expect(await tree.count()).toBe(0);
   });
 });
@@ -222,12 +223,12 @@ describe('adding something from the tabs', () => {
     await page.waitForURL(`**/new?in=${app.bin.code}`);
     await page.locator('main .path').getByText(app.bin.name).waitFor();
     await button('Change').click();
-    await page.getByRole('list', { name: 'Places' }).getByText(app.shelf.code).click();
+    await page.getByRole('list', { name: 'Places' }).getByText(tagOf(app.shelf)).first().click();
     await field('Name').fill('Bulb');
     await button('Add').click();
     await page.getByRole('heading', { name: 'Bulb' }).waitFor();
     const [bulb] = await app.running.search('Bulb');
-    expect(bulb!.parent).toBe(app.shelf.code);
+    expect(bulb!.parent).toBe(app.shelf.id);
   });
 
   it('keeps what was filled in when another tab is pressed, with the photo, until it is saved', async () => {
@@ -261,7 +262,7 @@ describe('adding something from the tabs', () => {
     await open('/new?as=location');
     await field('Name').fill('Attic');
     await tab('Places').click();
-    await page.locator('.tree').getByText(app.bin.code).click();
+    await page.locator('.tree').getByText(tagOf(app.bin)).click();
     await page.getByRole('heading', { name: app.bin.name, exact: true }).waitFor();
     await tab('Add').click();
     await field('Name').waitFor();
@@ -465,7 +466,7 @@ describe('opening, closing and turning the phone', () => {
   it('tells things with the same name apart by their whole serial number and asset tag, while counting and after it', async () => {
     const shelf = await app.running.add({ type: 'bin', name: 'Radio shelf' });
     const serials = ['EX51000004711', `EXAMPLE-${'0'.repeat(60)}-4712`];
-    const add = (more: object) => app.running.add({ name: 'Access point', parent: shelf.code, ...more });
+    const add = (more: object) => app.running.add({ name: 'Access point', parent: shelf.id, ...more });
     const [first, second, bare] = [await add({ serialNumber: serials[0], assetTag: 'HOME-0021' }), await add({ serialNumber: serials[1] }), await add({})];
     const numbersOf = async (list: string) =>
       Object.fromEntries(await Promise.all([first, second, bare].map(async ({ code }) =>
@@ -485,7 +486,7 @@ describe('opening, closing and turning the phone', () => {
     await page.getByRole('heading', { name: 'Not seen (3)' }).waitFor();
     await fold(async () => expect(await numbersOf('.changes')).toEqual(expected));
     await button('Save count').click();
-    await page.getByRole('heading', { name: 'Radio shelf is counted' }).waitFor();
+    await page.getByRole('heading', { name: `${shown(shelf)} is counted` }).waitFor();
     expect(await numbersOf('.changes')).toEqual(expected);
   });
 
@@ -567,7 +568,7 @@ describe('opening, closing and turning the phone', () => {
 
   it('keeps the same row at the top of a list', async () => {
     await open('/list/low');
-    const row = page.locator('.row', { hasText: items[17]!.code });
+    const row = page.locator('.row', { hasText: tagOf(items[17]!) });
     await row.waitFor();
     const { y: start } = await box(row);
     await page.evaluate(`scrollBy(0, ${start - 20})`);

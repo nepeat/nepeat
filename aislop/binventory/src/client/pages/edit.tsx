@@ -4,13 +4,12 @@ import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, moveQuestion } from '../../shared/move.js';
 import { offeredTypes, OFFERS, type Offer } from '../../shared/tree.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
-import { isDefaultName, numberedNames } from '../../shared/names.js';
+import { defaultName, isDefaultName, numberedNames, tagged } from '../../shared/names.js';
 import type { LabelLength } from '../../shared/printing.js';
 import type { Level, Look, Product, Thing } from '../../shared/types.js';
 import { isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
-import { useDefaultName } from '../default-name.js';
 import { ask, Dialog, useContent } from '../dialog.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
@@ -27,7 +26,7 @@ import { printNewLabels } from '../printing/new-label.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { RackSketch } from '../rack.js';
 import { navigate } from '../router.js';
-import { Choice, Field, isPlace, Notice, Problem, Section, Stepper, useTitle, Whereabouts } from '../ui.js';
+import { Choice, Field, isPlace, Name, Notice, Problem, Section, Stepper, useTitle, Whereabouts } from '../ui.js';
 import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
 
 export interface Draft {
@@ -212,7 +211,7 @@ function ShelfFields({ draft, names, isNew, portable, onChange }: ShelfFieldsPro
           <Stepper label="shelves" most={MAX_SHELVES} value={draft.shelves} onChange={(shelves) => onChange({ shelves })} />
           {draft.shelves > 1 && (
             <small>
-              {!last ? 'Each is called by its code.' : names.length > 3 ? `${names[0]} to ${last}` : names.join(', ')}
+              {!last ? 'Each is called Shelf, and its ID tells it apart.' : names.length > 3 ? `${names[0]} to ${last}` : names.join(', ')}
             </small>
           )}
         </div>
@@ -256,7 +255,8 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable, isHold
   const chosen = type === 'asset' ? typeOf(draft) : null;
   const isRack = draft.offer === 'shelf';
   const isLevel = saved !== undefined && isTier(saved);
-  const { code, unnamed } = useDefaultName(type, chosen, saved?.code, saved?.tier ?? (isRack ? 0 : null));
+  const tier = saved?.tier ?? (isRack ? 0 : null);
+  const unnamed = defaultName({ type, product: chosen, tier });
   const shownName = nameOf(draft, saved);
   const name = shownName.trim();
   const { data: taken } = useLoad(
@@ -265,7 +265,7 @@ function ThingForm({ saved, initial, offers, portable: initiallyPortable, isHold
   );
   const names = isRack ? numberedNames(name, draft.shelves, taken ?? []) : [name];
   const print = useLabelOption(
-    { type, code, name: names[0] || unnamed, assetTag: type === 'asset' ? draft.assetTag : '' },
+    { type, tier, name: names[0] || unnamed, assetTag: type === 'asset' ? draft.assetTag : '' },
     isRack ? draft.shelves * (draft.tiers + 1) : 1,
   );
 
@@ -421,7 +421,7 @@ async function isMeantToBeAnother({ serialNumber, identifiers = [] }: ThingPatch
     if (!number.trim()) continue;
     const taken = (await api.scan(number)).find((thing) => isUnitNumberOf(number, thing));
     if (!taken) continue;
-    const note = `${taken.name} (${taken.code}) already has the number ${number}.`;
+    const note = `${tagged(taken)} already has the number ${number}.`;
     return ask({ question: 'Add another thing with the same number?', note, yes: 'Add another', isHarmless: true });
   }
   return true;
@@ -441,7 +441,7 @@ interface AddProps {
 function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onAdded, children }: AddProps) {
   const [requestId] = useKeptDraft('addRequest', crypto.randomUUID());
   const checked = useRef<string>(undefined);
-  const [place, setPlace] = useKeptDraft<Thing | undefined>('place', undefined);
+  const [place, setPlace] = useKeptDraft<Thing | undefined>('where', undefined);
   const [choosing, setChoosing] = useState(false);
   // Nothing stands on a shelf itself, so its level is still to be chosen.
   const isSettled = isPlaceSettled && !(parent && isShelf(parent));
@@ -494,7 +494,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
         submit="Add"
         isNew
         onSave={async ({ shelves, ...patch }, photos, label, print) => {
-          const into = target?.code ?? null;
+          const into = target?.id ?? null;
           if (shelves !== undefined) {
             const { name, description = '', portable = false, look = 'steel', tiers = 1 } = patch;
             const input = { name, description, portable, look, tiers, count: shelves, parent: into };
@@ -508,8 +508,8 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', onA
           checked.current = numbers;
           const created = await api.create({ ...patch, parent: into }, requestId);
           if (print) void printNewLabels([created], print);
-          rememberLabel(created.code, label);
-          await keepPhotos(created.code, photos);
+          rememberLabel(created.id, label);
+          await keepPhotos(created.id, photos);
           onAdded([created]);
         }}
       >
@@ -556,7 +556,8 @@ export function NewPage({ parent, offer }: { parent: string | null; offer: strin
           serialNumber={new URLSearchParams(location.search).get('serial') ?? ''}
           onAdded={([first, ...more]) => {
             forgetUnfinished();
-            navigate(more.length === 0 ? `/${first!.code}` : first!.parent ? `/${first!.parent}` : '/places', { replace: true });
+            const parent = first!.path.at(-1);
+            navigate(more.length === 0 ? `/${first!.code}` : parent ? `/${parent.code}` : '/places', { replace: true });
           }}
         />
       </Kept.Provider>
@@ -636,27 +637,30 @@ export function EditPage({ code }: { code: string }) {
   const [asked, setAsked] = useState<Thing | null>();
   const { busy, error: actionError, run } = useAction();
   const thing = data?.thing;
-  useTitle(`Edit ${thing?.name ?? code}`);
+  useTitle(`Edit ${thing ? tagged(thing) : code}`);
   if (!thing) return <main>{error && <Problem text={error} />}</main>;
 
+  const parent = thing.path.at(-1);
   const moveTo = (to: Thing | null) =>
     run(async () => {
-      await api.move(code, confirmedMove(thing, to));
-      navigate(`/${code}`);
+      await api.move(thing.id, confirmedMove(thing, to));
+      navigate(`/${thing.code}`);
     });
   const choose = (to: Thing | null) => moveQuestion(thing, to) ? setAsked(to) : moveTo(to);
   const remove = async () => {
     const note = isShelf(thing) ? 'Its levels are deleted too.' : 'Its photos and receipts are deleted too.';
-    if (!(await ask({ question: `Delete ${thing.name}?`, note, yes: 'Delete' }))) return;
+    if (!(await ask({ question: `Delete ${tagged(thing)}?`, note, yes: 'Delete' }))) return;
     void run(async () => {
-      await api.remove(code, data.deleteVersion);
-      navigate(thing.parent ? `/${thing.parent}` : '/', { replace: true });
+      await api.remove(thing.id, data.deleteVersion);
+      navigate(parent ? `/${parent.code}` : '/', { replace: true });
     });
   };
 
   return (
     <main>
-      <h1>Edit {thing.name}</h1>
+      <h1>
+        Edit <Name of={thing} />
+      </h1>
       <ThingForm
         saved={thing}
         initial={{ ...toDraft(thing, data.contents), version: data.version }}
@@ -666,10 +670,10 @@ export function EditPage({ code }: { code: string }) {
         submit="Save"
         onSave={async ({ holdsThings, shelves: _, ...patch }, photos, label) => {
           // Someone may have allowed it elsewhere since this form was opened.
-          await api.update(code, holdsThings === thing.holdsThings ? patch : { ...patch, holdsThings });
-          rememberLabel(code, label);
-          await keepPhotos(code, photos);
-          navigate(`/${code}`, { replace: true });
+          const saved = await api.update(thing.id, holdsThings === thing.holdsThings ? patch : { ...patch, holdsThings });
+          rememberLabel(thing.id, label);
+          await keepPhotos(thing.id, photos);
+          navigate(`/${saved.code}`, { replace: true });
         }}
       />
       <Problem text={actionError} />
@@ -677,7 +681,7 @@ export function EditPage({ code }: { code: string }) {
         <Section title="Where it is">
           <Whereabouts thing={thing} links />
           <p>
-            It stays in its shelf. <a href={`/${thing.parent}/edit`}>Edit the shelf</a> to change how many levels it has.
+            It stays in its shelf. <a href={`/${parent?.code}/edit`}>Edit the shelf</a> to change how many levels it has.
           </p>
         </Section>
       )}
@@ -722,7 +726,7 @@ export function EditPage({ code }: { code: string }) {
         <Section title="Delete">
           <p>For mistakes. If you sold it or threw it out, record that on its page instead.</p>
           <button type="button" class="danger" disabled={busy || thing.contentCount > 0} onClick={remove}>
-            Delete {thing.name}
+            Delete <Name of={thing} />
           </button>
           {thing.contentCount > 0 && <p>Move everything out of it first.</p>}
         </Section>

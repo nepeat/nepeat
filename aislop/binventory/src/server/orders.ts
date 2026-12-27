@@ -1,6 +1,8 @@
 import type { z } from 'zod';
-import type { orderInput, Order, OrderLine, OrderSummary, receiveInput, ThingOrder } from '../shared/orders.js';
+import type { Arrival, orderInput, Order, OrderLine, OrderSummary, receiveInput, ThingOrder } from '../shared/orders.js';
 import { isLineConsistent, lineAmounts } from '../shared/orders.js';
+import { codeOf } from '../shared/codes.js';
+import { tagged } from '../shared/names.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { dropFile, dropFiles, sendFile, storeFile, type Upload } from './files.js';
 import { recordEvent } from './history.js';
@@ -15,7 +17,7 @@ const FIELDS = `seller, order_number AS "orderNumber", purchase_date AS "purchas
   tax_minor AS "taxMinor", shipping_minor AS "shippingMinor", total_minor AS "totalMinor"`;
 
 /** Things deleted as a mistake never arrived. Things that were sold or thrown out later did. */
-const ARRIVED = 'FROM arrivals a JOIN things t ON t.code = a.thing AND t.removed_at IS NULL';
+const ARRIVED = 'FROM arrivals a JOIN things t ON t.id = a.thing_id AND t.removed_at IS NULL';
 
 export const listOrders = (db: Queries): Promise<OrderSummary[]> =>
   db.all<OrderSummary>(
@@ -47,12 +49,13 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
      FROM order_lines WHERE order_id = ? ORDER BY position`,
     id,
   );
-  const arrivals = await db.all<OrderLine['arrivals'][number] & { line: number }>(
-    `SELECT a.line, t.code, t.name, t.type, t.serial_number AS "serialNumber", CAST(SUM(a.quantity) AS BIGINT) AS quantity
+  const rows = await db.all<Omit<Arrival, 'code'> & { line: number }>(
+    `SELECT a.line, t.id, t.name, t.type, t.serial_number AS "serialNumber", CAST(SUM(a.quantity) AS BIGINT) AS quantity
      ${ARRIVED} WHERE a.line IN (SELECT id FROM order_lines WHERE order_id = ?)
-     GROUP BY a.line, t.code ORDER BY MIN(a.id)`,
+     GROUP BY a.line, t.id, t.name, t.type, t.serial_number ORDER BY MIN(a.id)`,
     id,
   );
+  const arrivals = rows.map((row) => ({ ...row, code: codeOf(row) }));
   const products = await selectProducts(db, 'p.id IN (SELECT product FROM order_lines WHERE order_id = ?)', id);
   const fees = await db.all<Order['fees'][number]>('SELECT name, amount_minor AS "amountMinor" FROM order_fees WHERE order_id = ? ORDER BY position', id);
   const files = await db.all<Order['files'][number]>(
@@ -83,7 +86,7 @@ export const listOrdersOf = async (db: Queries, thing: string): Promise<ThingOrd
     `SELECT o.id, l.id AS line, o.seller, o.order_number AS "orderNumber", o.purchase_date AS "purchaseDate", o.currency,
             l.quantity, l.unit_minor AS "unitMinor", l.line_minor AS "lineMinor"
      FROM orders o JOIN order_lines l ON l.order_id = o.id
-     WHERE l.id IN (SELECT line FROM arrivals WHERE thing = ?)
+     WHERE l.id IN (SELECT line FROM arrivals WHERE thing_id = ?)
      ORDER BY COALESCE(o.purchase_date, '') DESC, o.id DESC`,
     thing,
   );
@@ -200,62 +203,62 @@ async function arrive({ db, now }: Actor<Queries>, line: OrderLine, thing: strin
   if (quantity > open) {
     throw fail(409, open === 0 ? `All ${line.quantity} have already arrived` : `Only ${open} of ${line.quantity} are still expected`);
   }
-  await db.run('INSERT INTO arrivals (line, thing, quantity, created_at) VALUES (?, ?, ?, ?)', line.id, thing, quantity, now);
+  await db.run('INSERT INTO arrivals (line, thing_id, quantity, created_at) VALUES (?, ?, ?, ?)', line.id, thing, quantity, now);
 }
 
-/** Turns expected items into real ones, and returns the code of the thing that they became or were added to. */
+/** Turns expected items into real ones, and returns the ID of the thing that they became or were added to. */
 export const receive = (actor: Actor, order: number, lineId: number, input: z.output<typeof receiveInput>): Promise<string> =>
   changeOnce(actor, ['receive', order, lineId, input], async (actor) => {
     const { db } = actor;
     const line = await requireLine(db, order, lineId);
     if (input.as === 'asset') {
-      const code = await addThing(actor, { ...input, type: 'asset' });
-      await arrive(actor, line, code, 1);
-      const { product } = await getThing(db, code);
+      const id = await addThing(actor, { ...input, type: 'asset' });
+      await arrive(actor, line, id, 1);
+      const { product } = await getThing(db, id);
       if (product && !line.product) await db.run('UPDATE order_lines SET product = ? WHERE id = ?', product.id, line.id);
-      return code;
+      return id;
     }
     const { quantity } = input;
     if (input.as === 'consumable') {
       const { name, parent } = input;
-      const code = await addThing(actor, { type: 'consumable', name, parent, quantity });
-      await arrive(actor, line, code, quantity);
-      return code;
+      const id = await addThing(actor, { type: 'consumable', name, parent, quantity });
+      await arrive(actor, line, id, quantity);
+      return id;
     }
     const thing = await requirePresentItem(db, input.thing);
-    if (thing.type !== 'consumable') throw fail(409, `${thing.name} is not a consumable`);
-    await addStock(actor, thing.code, thing.quantity === null ? { level: 'plenty' } : { add: quantity });
-    await arrive(actor, line, thing.code, quantity);
-    return thing.code;
+    if (thing.type !== 'consumable') throw fail(409, `${tagged(thing)} is not a consumable`);
+    await addStock(actor, thing.id, thing.quantity === null ? { level: 'plenty' } : { add: quantity });
+    await arrive(actor, line, thing.id, quantity);
+    return thing.id;
   });
 
-export const linkThing = (actor: Actor, order: number, lineId: number, code: string): Promise<void> =>
+export const linkThing = (actor: Actor, order: number, lineId: number, id: string): Promise<void> =>
   change(actor, async (actor) => {
     const { db } = actor;
     const line = await requireLine(db, order, lineId);
-    const thing = await getThing(db, code);
-    if (thing.type !== 'asset') throw fail(409, `${thing.name} is not an asset`);
-    if (await db.first('SELECT 1 FROM arrivals WHERE thing = ?', code)) throw fail(409, `${thing.name} already belongs to an order`);
-    await arrive(actor, line, code, 1);
+    const thing = await getThing(db, id);
+    if (thing.type !== 'asset') throw fail(409, `${tagged(thing)} is not an asset`);
+    if (await db.first('SELECT 1 FROM arrivals WHERE thing_id = ?', id)) throw fail(409, `${tagged(thing)} already belongs to an order`);
+    await arrive(actor, line, id, 1);
   });
 
 /** An asset only loses its order. What was added to a consumable is taken out again. */
-export const unlinkThing = (actor: Actor, order: number, lineId: number, code: string, expected?: number): Promise<void> =>
+export const unlinkThing = (actor: Actor, order: number, lineId: number, id: string, expected?: number): Promise<void> =>
   change(actor, async (actor) => {
     const { db } = actor;
-    const arrival = (await requireLine(db, order, lineId)).arrivals.find((arrival) => arrival.code === code);
+    const arrival = (await requireLine(db, order, lineId)).arrivals.find((arrival) => arrival.id === id);
     if (!arrival) throw fail(404, 'That is not linked to this line');
     if (expected !== undefined && expected !== arrival.quantity) {
       throw fail(409, 'The quantity received has changed. Check the order before unlinking it.');
     }
-    await db.run('DELETE FROM arrivals WHERE line = ? AND thing = ?', lineId, code);
+    await db.run('DELETE FROM arrivals WHERE line = ? AND thing_id = ?', lineId, id);
     if (arrival.type !== 'consumable') return;
-    const thing = await getThing(db, code);
+    const thing = await getThing(db, id);
     if (thing.quantity === null || thing.quantity === 0) return;
     const take = Math.min(thing.quantity, arrival.quantity);
     const left = thing.quantity - take;
-    await db.run('UPDATE things SET quantity = ? WHERE code = ?', left, code);
-    await recordEvent(actor, { type: 'picked', thing: code, from: thing.parent, detail: { take, left } });
+    await db.run('UPDATE things SET quantity = ? WHERE id = ?', left, id);
+    await recordEvent(actor, { type: 'picked', thing: id, from: thing.parent, detail: { take, left } });
   });
 
 export async function addOrderFile({ db, now }: Actor, store: FileStore, order: number, upload: Omit<Upload, 'kind'>): Promise<string> {

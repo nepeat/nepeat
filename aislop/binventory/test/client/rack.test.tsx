@@ -4,6 +4,7 @@ import { fit } from '../../src/client/rack.js';
 import type { Standing, ThingType } from '../../src/shared/types.js';
 
 const standing = (name: string, type: ThingType): Standing => ({
+  id: name,
   code: name,
   type,
   name,

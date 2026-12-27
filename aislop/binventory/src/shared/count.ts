@@ -9,8 +9,8 @@ export interface Difference {
 
 export const reviewedCount = ({ confirmed, found, missed }: Difference) =>
   Object.fromEntries(
-    [...confirmed, ...found, ...missed].map(({ code, parent, state, sighting, lastSeenAt }) => [
-      code, { parent, state, sighting, lastSeenAt },
+    [...confirmed, ...found, ...missed].map(({ id, parent, state, sighting, lastSeenAt }) => [
+      id, { parent, state, sighting, lastSeenAt },
     ] as const),
   );
 
@@ -30,7 +30,7 @@ export function difference(
 ): Difference {
   const result: Difference = { confirmed: [], found: [], missed: [] };
   for (const thing of things) {
-    if (seen.has(thing.code)) (isRecordedIn(thing, place) ? result.confirmed : result.found).push(thing);
+    if (seen.has(thing.id)) (isRecordedIn(thing, place) ? result.confirmed : result.found).push(thing);
     else if (isExpectedIn(thing, place) && thing.lastSeenAt < startedAt) result.missed.push(thing);
   }
   return result;

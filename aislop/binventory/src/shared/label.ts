@@ -4,6 +4,9 @@ export const SMALLEST_MODULE_MM = 0.375;
 export const QUIET_MODULES = 4;
 const CODE_SHARE = 0.9;
 
+/** What the QR code of a label holds. In capitals, so that it takes the fewest squares: 35 characters are the most for 29 x 29 at level H. */
+export const labelAddress = (publicUrl: string, code: string) => `${publicUrl}/${code}`.toUpperCase();
+
 export function layOut(width: number, height: number) {
   const tall = width < height * 1.3;
   const unit = tall ? Math.min(width / 1.3, height / 2) : Math.min(height, width / 2);

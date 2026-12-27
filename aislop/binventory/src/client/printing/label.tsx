@@ -74,7 +74,7 @@ export async function sendLabel(thing: Thing, { publicUrl, length, request }: Se
   const canvas = document.createElement('canvas');
   await loadFonts(length);
   drawLabel(canvas, labelOf(thing), publicUrl, length);
-  const { id } = await api.sendLabel({ request, thing: thing.code, length, picture: readPicture(canvas) });
+  const { id } = await api.sendLabel({ request, thing: thing.id, length, picture: readPicture(canvas) });
   saveSent([...readSent(), id]);
   return id;
 }

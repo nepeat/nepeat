@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { codeInput, currencyInput, nameInput, quantityInput, thingInput } from './inputs.js';
+import { currencyInput, idInput, nameInput, quantityInput, thingInput } from './inputs.js';
 import type { FileInfo, Product } from './types.js';
 
 const optionalText = (max: number) =>
@@ -63,11 +63,11 @@ export const orderInput = z
   });
 
 export const receiveInput = z.discriminatedUnion('as', [
-  thingInput.extend({ as: z.literal('asset'), parent: codeInput }),
-  z.object({ as: z.literal('consumable'), name: nameInput.default(''), parent: codeInput, quantity: units }),
-  z.object({ as: z.literal('restock'), thing: codeInput, quantity: units }),
+  thingInput.extend({ as: z.literal('asset'), parent: idInput }),
+  z.object({ as: z.literal('consumable'), name: nameInput.default(''), parent: idInput, quantity: units }),
+  z.object({ as: z.literal('restock'), thing: idInput, quantity: units }),
 ]);
-export const linkInput = z.object({ thing: codeInput });
+export const linkInput = z.object({ thing: idInput });
 
 export type OrderInput = z.input<typeof orderInput>;
 export type ReceiveInput = z.input<typeof receiveInput>;
@@ -100,6 +100,7 @@ export type OrderDraft = OrderFields & {
 
 /** Something that arrived for a line, or was there already and was linked to it. */
 export interface Arrival {
+  id: string;
   code: string;
   name: string;
   type: 'asset' | 'consumable';

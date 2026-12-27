@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { settle } from '../src/shared/match.js';
 import { findByNumbers } from '../src/shared/products.js';
 import type { CountedProduct } from '../src/shared/types.js';
-import { startApp, type TestApp } from './helpers.js';
+import { NOTHING, startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
 beforeEach(async () => {
@@ -37,7 +37,7 @@ it('adds another type with the same name when it is asked to', async () => {
 });
 
 it('adds nothing when the asset cannot be saved', async () => {
-  const response = await app.send('POST', '/api/things', { name: 'Card', product: CARD, parent: 'BIN-404' });
+  const response = await app.send('POST', '/api/things', { name: 'Card', product: CARD, parent: NOTHING });
   expect(response.status).toBe(404);
   await app.add({ name: 'Drill', assetTag: 'A-1' });
   expect((await app.send('POST', '/api/things', { name: 'Card', product: CARD, assetTag: 'A-1' })).status).toBe(409);

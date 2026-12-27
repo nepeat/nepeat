@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { completeCode } from '../shared/codes.js';
+import { tagged } from '../shared/names.js';
 import { namedInFull, SEARCH_LIMIT, settle } from '../shared/match.js';
 import { holderProblem, type Problem as Refusal } from '../shared/move.js';
 import { isTier, type Thing } from '../shared/types.js';
@@ -9,7 +10,7 @@ import { useAction, useLive } from './hooks.js';
 import { Icon } from './icons.js';
 import { ScanPanel } from './scanner.js';
 import { cleanCode } from './scanning/codes.js';
-import { CodeEntry, Notice, PickerEntry, Problem, Section, ThingList, ThingRow } from './ui.js';
+import { CodeEntry, Names, Notice, PickerEntry, Problem, Section, ThingList, ThingRow } from './ui.js';
 
 const SHOWN = 8;
 
@@ -58,6 +59,7 @@ function describeIdentifier(thing: Thing, text: string): string | undefined {
     ...thing.identifiers.map((value) => ['Number', value] as const),
     ['Asset tag', thing.assetTag],
     ['Barcode', thing.barcode],
+    ['Old code', thing.oldCode ?? ''],
   ] as const;
   const same = isUnitNumberOf(text, thing) && identifiers.find(([, value]) => unitKey(value) === unitKey(text));
   return (same || identifiers.find(([, value]) => `${value} ${plainNumber(value)}`.toLowerCase().includes(wanted)))?.join(' ');
@@ -76,11 +78,11 @@ export interface Addition {
   run: () => unknown;
 }
 
-const levelsOf = async (shelf: Thing) => (await api.detail(shelf.code)).contents.filter(isTier);
+const levelsOf = async (shelf: Thing) => (await api.detail(shelf.id)).contents.filter(isTier);
 
 /** Nothing stands on a shelf itself, so this offers its levels, with the highest on top. */
 function LevelChoice({ shelf, onLevel }: { shelf: Thing; onLevel: (level: Thing) => unknown }) {
-  const { data, error } = useLive(() => levelsOf(shelf), [shelf.code]);
+  const { data, error } = useLive(() => levelsOf(shelf), [shelf.id]);
   return (
     <Section title="Which level?">
       <Problem text={error} />
@@ -89,7 +91,7 @@ function LevelChoice({ shelf, onLevel }: { shelf: Thing; onLevel: (level: Thing)
   );
 }
 
-const allowThingsIn = (asset: Thing) => api.update(asset.code, { holdsThings: true });
+const allowThingsIn = (asset: Thing) => api.update(asset.id, { holdsThings: true });
 
 interface HolderProps {
   holder: Thing;
@@ -112,7 +114,9 @@ export function HolderNotice({ holder, onAllowed, onLevel }: HolderProps) {
     });
   return (
     <Notice tone="warn">
-      <p>{problem.text}</p>
+      <p>
+        <Names text={problem.text} />
+      </p>
       {problem.allow && (
         <button type="button" disabled={busy} onClick={allow}>
           Allow it
@@ -163,14 +167,14 @@ export function ThingPicker({
   const { error, run } = useAction();
 
   const isAsked = answer?.text === wanted;
-  // Looked up as typed text, a scanned barcode could match one of our short codes.
+  // Looked up as typed text, a scanned barcode could match a part of one of our codes.
   const found = isAsked && answer.scanned ? answer.things : (results ?? (isAsked ? answer.things : undefined));
   const problemOf = (thing: Thing) => check?.(thing) ?? null;
   const matches = [...(found ?? [])];
   const shelf = isAsked ? answer.shelf : undefined;
   if (wanted && found && known && !shelf) {
-    const codes = new Set(found.map((thing) => thing.code));
-    matches.push(...known.filter((place) => !codes.has(place.code) && isWithin(place, wanted)));
+    const ids = new Set(found.map((thing) => thing.id));
+    matches.push(...known.filter((place) => !ids.has(place.id) && isWithin(place, wanted)));
   }
   const canChoose = (thing: Thing) => {
     const problem = problemOf(thing);
@@ -262,7 +266,7 @@ export function ThingPicker({
       <Problem text={error ?? searchError ?? placesError} />
       <div class="matches">
         <p role="status" class={isAsked ? 'asked' : undefined}>
-          {shelf && `Choose a level of ${shelf.name}.`}
+          {shelf && <Names text={`Choose a level of ${tagged(shelf)}.`} />}
           {wanted &&
             found &&
             !shelf &&
@@ -281,7 +285,7 @@ export function ThingPicker({
               const problem = problemOf(thing);
               return (
                 <ThingRow
-                  key={thing.code}
+                  key={thing.id}
                   thing={thing}
                   note={problem?.tiers ? 'Choose a level next' : wanted ? describeIdentifier(thing, wanted) : undefined}
                   problem={problem?.tiers ? null : problem}

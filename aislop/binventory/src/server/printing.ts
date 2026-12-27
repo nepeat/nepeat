@@ -9,7 +9,7 @@ import {
   type sendLabelInput,
 } from '../shared/printing.js';
 import { change, type Actor } from './context.js';
-import { fullNameOf } from './history.js';
+import { readReference, referenceTo } from './history.js';
 import type { Database, Queries } from './storage.js';
 import { getThing } from './things.js';
 
@@ -38,7 +38,7 @@ export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>):
     await getThing(db, input.thing);
     await db.run("DELETE FROM print_jobs WHERE state IN ('printed', 'cancelled') AND changed_at < ?", now - KEPT_FOR);
     await db.run(
-      `INSERT INTO print_jobs (request, thing, length, picture, sent_by, created_at, asked_at, changed_at)
+      `INSERT INTO print_jobs (request, thing_id, length, picture, sent_by, created_at, asked_at, changed_at)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?6)
        ON CONFLICT (request) DO NOTHING`,
       input.request,
@@ -80,8 +80,6 @@ export function answerJobs(actor: Actor, { answer, jobs }: z.output<typeof answe
 interface JobRow {
   id: number;
   attempt: number;
-  thing: string;
-  thing_name: string;
   length: number;
   state: JobState;
   problem: string | null;
@@ -100,10 +98,9 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
     now - GONE_AFTER,
   );
   const computers = await db.all<{ name: string; problem: string | null }>(
-    `SELECT c.name,
-            COALESCE(c.problem, (SELECT 'It waits for a decision about ' || MIN(j.thing) FROM print_jobs j
-                                 WHERE j.state = 'unclear' AND j.computer = c.id)) AS problem
+    `SELECT c.name, c.problem, ${referenceTo('t', 'unclear')}
      FROM print_computers c
+     LEFT JOIN things t ON t.id = (SELECT j.thing_id FROM print_jobs j WHERE j.state = 'unclear' AND j.computer = c.id ORDER BY j.id LIMIT 1)
      WHERE c.connection IS NOT NULL AND c.last_seen_at >= ? ORDER BY c.name`,
     now - READY_WITHIN,
   );
@@ -113,22 +110,25 @@ export async function readPrinting(db: Queries, now = Date.now()): Promise<Print
        WHERE state IN ('waiting', 'printing', 'failed', 'unclear') OR changed_at >= ?
        ORDER BY (state = 'unclear') DESC, id DESC LIMIT 500
      )
-     SELECT j.id, j.attempt, j.thing, ${fullNameOf('t')} AS thing_name, j.length, j.state, j.problem, u.name AS sent_by_name,
+     SELECT j.id, j.attempt, ${referenceTo('t', 'thing')}, j.length, j.state, j.problem, u.name AS sent_by_name,
             j.created_at, j.asked_at, c.name AS computer_name
      FROM print_jobs j
      JOIN shown ON shown.id = j.id
-     JOIN things t ON t.code = j.thing
+     JOIN things t ON t.id = j.thing_id
      JOIN users u ON u.id = j.sent_by
      LEFT JOIN print_computers c ON c.id = j.computer
      ORDER BY j.id DESC`,
     now - SHOWN_FOR,
   );
   return {
-    computers,
+    computers: computers.map((row) => {
+      const unclear = readReference(row, 'unclear');
+      return { name: row.name, problem: row.problem ?? (unclear && `It waits for a decision about ${unclear.code}`) };
+    }),
     jobs: rows.map((row) => ({
       id: row.id,
       attempt: row.attempt,
-      thing: { code: row.thing, name: row.thing_name },
+      thing: readReference(row, 'thing')!,
       length: row.length,
       state: row.state,
       isOld: row.state === 'waiting' && row.asked_at < now - FRESH_MILLISECONDS,
@@ -210,21 +210,24 @@ export async function takeJob(db: Database, { id, computer, page }: Connection, 
       id,
     );
     if (!isFree) return null;
-    const job = await db.first<JobForComputer>(
-      `SELECT id AS job, attempt, thing AS code, length, picture FROM print_jobs WHERE ${isWaiting} ORDER BY id LIMIT 1`,
+    const row = await db.first<Omit<JobForComputer, 'code'>>(
+      `SELECT j.id AS job, j.attempt, j.length, j.picture, ${referenceTo('t', 'thing')}
+       FROM print_jobs j JOIN things t ON t.id = j.thing_id
+       WHERE j.id = (SELECT id FROM print_jobs WHERE ${isWaiting} ORDER BY id LIMIT 1)`,
       oldest,
     );
-    if (!job) return null;
+    if (!row) return null;
+    const { job, attempt, length, picture } = row;
     await db.run(
       "UPDATE print_jobs SET state = 'printing', problem = NULL, computer = ?, page = ?, changed_at = ? WHERE id = ?",
       computer,
       page,
       now,
-      job.job,
+      job,
     );
     // The rest of a long batch does not get old while it is being printed.
     await db.run(`UPDATE print_jobs SET asked_at = ? WHERE ${isWaiting}`, now, oldest);
-    return job;
+    return { job, attempt, length, picture, code: readReference(row, 'thing')!.code };
   });
 }
 

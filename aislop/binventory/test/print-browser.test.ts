@@ -13,7 +13,7 @@ import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { PICTURE_WIDTH } from '../src/shared/printing.js';
 import type { Overview } from '../src/shared/types.js';
 import { launchChromium } from './browser-app.js';
-import { startApp } from './helpers.js';
+import { shown, startApp } from './helpers.js';
 import { readJobs, startPod } from './printing.js';
 import { typeLikeScanner } from './scanner.js';
 import { simulatePrinter, type SimulatedPrinter } from './usb-printer.js';
@@ -126,10 +126,10 @@ async function readLabel(label: Buffer) {
 
 describe.concurrent('a label sent from a phone', () => {
   it('requires a choice for an incomplete or shared code in the label list', async ({ onTestFinished }) => {
-    const { running, openPhone } = await setUp(onTestFinished);
+    const { running, bin, openPhone } = await setUp(onTestFinished);
     for (const name of ['Red spool', 'Blue spool']) await running.add({ type: 'consumable', name, barcode: 'SPOOL' });
     const { page } = await openPhone();
-    for (const text of ['bin-1', 'SPOOL']) {
+    for (const text of [bin.code.slice(0, -1), 'SPOOL']) {
       await page.goto(`/labels?codes=${text}`);
       await page.getByText('A label could not be matched.').waitFor();
       expect(await page.locator('.labels').count()).toBe(0);
@@ -155,7 +155,7 @@ describe.concurrent('a label sent from a phone', () => {
     await page.goto(`/labels?codes=${bin.code},${second.code}`);
     const send = page.getByRole('button', { name: /^Send 2 labels/ });
     await page.route('**/api/print/jobs', async (route) => {
-      if (route.request().postDataJSON().thing !== second.code) return route.continue();
+      if (route.request().postDataJSON().thing !== second.id) return route.continue();
       await route.fetch();
       await route.abort();
     });
@@ -184,7 +184,7 @@ describe.concurrent('a label sent from a phone', () => {
     expect(printed).toHaveLength(1);
     expect(await readLabel(printed[0]!)).toMatchObject({
       height: 800,
-      codes: [{ text: `${pod.address}/${bin.code}`, ecLevel: 'H' }],
+      codes: [{ text: `${pod.address}/${bin.code}`.toUpperCase(), ecLevel: 'H' }],
     });
     await laptop.page.goto('/');
     await laptop.page.getByText('Label printer: ready').waitFor();
@@ -201,26 +201,18 @@ describe.concurrent('a label sent from a phone', () => {
     expect(printed[2]!.equals(printed[1]!)).toBe(false);
   });
 
-  it('can have only a QR code and a short code, which open the thing', async ({ onTestFinished }) => {
-    const { running, pod, printed, openLaptop, openPhone } = await setUp(onTestFinished);
-    for (const [code, name] of [['ITM-0001', 'Drill'], ['BIN-1234', 'Tote'], ['ITM-123456789', 'Lamp']] as const) {
-      await running.db.run(
-        'INSERT INTO things (code, type, name, portable, last_seen_at, created_at) VALUES (?, ?, ?, 1, 1, 1)',
-        code,
-        code.startsWith('BIN') ? 'bin' : 'asset',
-        name,
-      );
-    }
+  it('can have only a QR code and the code, which open the thing', async ({ onTestFinished }) => {
+    const { running, pod, bin, printed, openLaptop, openPhone } = await setUp(onTestFinished);
+    const things = [bin, await running.add({ type: 'location', name: 'Hall' }), await running.add({ name: 'Drill' })];
     await openLaptop();
     const { page, send } = await openPhone();
     await page.getByText('42 mm, code only').click();
-    const labels = [['ITM-0001', 'I1'], ['BIN-1234', 'B1234'], ['ITM-123456789', 'I123456789']] as const;
-    for (const [index, [code, short]] of labels.entries()) {
+    for (const [index, { code }] of things.entries()) {
       await page.goto(`/labels?codes=${code}`);
       await page.getByRole('img', { name: `Label for ${code}` }).waitFor();
       await send();
       await untilPrinted(printed, index + 1);
-      const text = `${pod.address}/${short}`.toUpperCase();
+      const text = `${pod.address}/${code}`.toUpperCase();
       expect(await readLabel(printed[index]!)).toEqual({
         height: 336,
         edge: 24,
@@ -235,6 +227,23 @@ describe.concurrent('a label sent from a phone', () => {
       await typeLikeScanner(page, `${text}\n`);
       await page.waitForURL(`${pod.address}/${code}`);
     }
+  });
+
+  it('opens a thing by its label from before the IDs', async ({ onTestFinished }) => {
+    const { running, pod, openPhone } = await setUp(onTestFinished);
+    const { page } = await openPhone();
+    for (const [old, short] of [['ITM-0001', 'I1'], ['BIN-1234', 'B1234'], ['ITM-123456789', 'I123456789']] as const) {
+      const { code } = await running.addOld(old, `Old ${old}`);
+      for (const text of [`${pod.address}/${old}`, `${pod.address}/${short}`.toUpperCase()]) {
+        await page.goto(text);
+        await page.waitForURL(`${pod.address}/${code}`);
+        await page.locator('main').getByText(`Old code ${old}`).waitFor();
+        await page.goto('/scan');
+        await page.getByPlaceholder('Code, name or serial').waitFor();
+        await typeLikeScanner(page, `${text}\n`);
+        await page.waitForURL(`${pod.address}/${code}`);
+      }
+    }
 
     await page.goto('/scan');
     await page.getByPlaceholder('Code, name or serial').waitFor();
@@ -244,11 +253,11 @@ describe.concurrent('a label sent from a phone', () => {
     await page.getByPlaceholder('Code, name or serial').fill('i1');
     await page.keyboard.press('Enter');
     await page.getByText('things match “i1”. Choose one.').waitFor();
-    expect(await page.locator('.matches .row').first().innerText()).toContain('ITM-0001');
+    expect(await page.locator('.matches .row').first().innerText()).toContain('Old ITM-0001');
     expect(new URL(page.url()).pathname).toBe('/scan');
   });
 
-  it('can write the short code in a private font', async ({ onTestFinished }) => {
+  it('can write the code in a private font', async ({ onTestFinished }) => {
     const { running, bin, printed, openLaptop, openPhone } = await setUp(onTestFinished);
     await openLaptop();
     const { page, send } = await openPhone();
@@ -310,7 +319,7 @@ describe.concurrent('a label sent from a phone', () => {
     expect(printed).toHaveLength(0);
 
     await phone.page.goto('/');
-    await phone.page.getByText(`${bin.code}: Failed.`).click();
+    await phone.page.getByText(`${shown(bin)}: Failed.`).click();
     await phone.job.getByRole('button', { name: 'Print it again' }).click();
     await phone.job.getByText('Printed', { exact: true }).waitFor();
     expect(printed).toHaveLength(1);
@@ -327,11 +336,10 @@ describe.concurrent('adding something', () => {
   const until = (check: () => Promise<void>) => vi.waitFor(check, { timeout: 10_000 });
   const drawing = (page: Page) => page.locator('canvas').evaluate((canvas) => (canvas as unknown as { toDataURL(): string }).toDataURL());
 
-  it.for([PHONE, LAPTOP])('offers random names for a bin that no place has, at $width px', async (viewport, { onTestFinished }) => {
+  it.for([PHONE, LAPTOP])('rolls random names for a bin, also one that a place has, at $width px', async (viewport, { onTestFinished }) => {
     const app = await setUp(onTestFinished);
-    const [first, second, third, fourth] = RANDOM_NAMES as [string, string, string, string];
-    await app.running.add({ type: 'location', name: first.toLowerCase() });
-    await app.running.add({ type: 'bin', name: third });
+    const [first, second] = RANDOM_NAMES as [string, string];
+    await app.running.add({ type: 'location', name: first });
     const context = await app.openContext(viewport);
     await context.addInitScript('Math.random = () => 0');
     const page = await context.newPage();
@@ -339,15 +347,15 @@ describe.concurrent('adding something', () => {
     const button = page.getByRole('button', { name: 'Roll a random name' });
     await button.focus();
     await page.keyboard.press('Enter');
-    await until(async () => expect(await nameOf(page).inputValue()).toBe(second));
+    await until(async () => expect(await nameOf(page).inputValue()).toBe(first));
     await page.keyboard.press('Enter');
-    await until(async () => expect(await nameOf(page).inputValue()).toBe(fourth));
+    await until(async () => expect(await nameOf(page).inputValue()).toBe(second));
     expect(await printIt(page).isChecked()).toBe(false);
     await nameOf(page).press('End');
     await page.keyboard.type(' 2');
     await save(page);
-    await page.getByRole('heading', { name: `${fourth} 2`, level: 1 }).waitFor();
-    expect(await placeNames(app)).toContain(`${fourth} 2`);
+    await page.getByRole('heading', { name: `${second} 2`, level: 1 }).waitFor();
+    expect(await placeNames(app)).toContain(`${second} 2`);
     expect(await app.states()).toEqual([]);
 
     await page.goto('/new?as=stationary+bin');
@@ -358,23 +366,24 @@ describe.concurrent('adding something', () => {
     }
   });
 
-  it('prints the label with the code it got, also when someone else got the expected one', async ({ onTestFinished }) => {
+  it('prints the label with the code it got, and not the example', async ({ onTestFinished }) => {
     const { running, pod, printed, openLaptop, openContext } = await setUp(onTestFinished);
     const page = await (await openContext(PHONE)).newPage();
     await page.goto('/new?as=portable+bin');
     await nameOf(page).fill('Tarps');
     await printIt(page).press('Space');
-    await page.getByRole('img', { name: 'Label for BIN-002' }).waitFor();
-    await page.getByText('BIN-002 is a guess. The final code is set on saving.').waitFor();
-    await running.add({ type: 'bin', name: 'From someone else' });
+    await page.getByRole('img', { name: 'Label for bin-k7f3qx' }).waitFor();
+    await page.getByText('bin-k7f3qx is an example. The real code is made on saving.').waitFor();
     await save(page);
-    await page.waitForURL('**/BIN-003');
-    await page.getByText('The label of BIN-003 waits until a computer with the label printer is ready.').waitFor();
+    await page.waitForURL(/\/bin-/);
+    const tarps = await running.newest();
+    expect(page.url()).toBe(`${pod.address}/${tarps.code}`);
+    await page.getByText(`The label of ${shown(tarps)} waits until a computer with the label printer is ready.`).waitFor();
     await openLaptop();
-    await page.getByText('The label of BIN-003: Printed.').waitFor();
-    expect((await readLabel(printed[0]!)).codes).toMatchObject([{ text: `${pod.address}/BIN-003` }]);
+    await page.getByText(`The label of ${shown(tarps)}: Printed.`).waitFor();
+    expect((await readLabel(printed[0]!)).codes).toMatchObject([{ text: `${pod.address}/${tarps.code}`.toUpperCase() }]);
 
-    await page.goto('/labels?codes=BIN-003');
+    await page.goto(`/labels?codes=${tarps.code}`);
     await page.getByRole('button', { name: 'Send 1 label to the printer' }).click();
     await untilPrinted(printed, 2);
     expect(printed[1]!.equals(printed[0]!)).toBe(true);
@@ -392,7 +401,9 @@ describe.concurrent('adding something', () => {
     await nameOf(page).fill('Tarps');
     await printIt(page).check();
     await save(page);
-    const notice = page.getByText('BIN-002 is saved, but its label could not be sent. There is no connection.');
+    await page.getByText(/is saved, but its label could not be sent/).waitFor();
+    const tarps = shown(await app.running.newest());
+    const notice = page.getByText(`${tarps} is saved, but its label could not be sent. There is no connection.`);
     await notice.waitFor();
     expect(await app.states()).toEqual([]);
 
@@ -405,10 +416,10 @@ describe.concurrent('adding something', () => {
     await page.unroute('**/api/print/jobs');
 
     await page.getByRole('link', { name: 'Places' }).click();
-    await page.getByText('BIN-002: Its label could not be sent.').click();
+    await page.getByText(`${tarps}: Its label could not be sent.`).click();
     await notice.waitFor();
     await again.click();
-    await page.getByText('The label of BIN-002 waits until a computer').waitFor();
+    await page.getByText(`The label of ${tarps} waits until a computer`).waitFor();
     expect(await app.states()).toEqual(['waiting']);
     expect(await placeNames(app)).toEqual(['Tarps', app.bin.name]);
     await page.getByRole('link', { name: 'Places' }).click();
@@ -421,7 +432,7 @@ describe.concurrent('adding something', () => {
     const page = await (await openContext(PHONE)).newPage();
     await page.goto('/new?as=asset');
     await printIt(page).check();
-    await page.getByRole('img', { name: 'Label for ITM-0001' }).waitFor();
+    await page.getByRole('img', { name: 'Label for itm-k7f3qx' }).waitFor();
     const seen = new Set<string>();
     const steps = [
       () => nameOf(page).fill('Lamp'),
@@ -439,7 +450,7 @@ describe.concurrent('adding something', () => {
     await kind(page, 'Location').click();
     expect([await printIt(page).isChecked(), await page.locator('canvas').count()]).toEqual([false, 0]);
     await page.goto('/new?as=asset');
-    await page.getByRole('img', { name: 'Label for ITM-0001' }).waitFor();
+    await page.getByRole('img', { name: 'Label for itm-k7f3qx' }).waitFor();
     expect(await page.getByRole('radio', { name: '75 mm, for small bins' }).isChecked()).toBe(true);
     await kind(page, 'Portable bin').click();
     expect(await printIt(page).isChecked()).toBe(false);
@@ -474,7 +485,7 @@ describe.concurrent('the print dialog of a thing', () => {
     await page.keyboard.press('Enter');
     await dialog.getByText('Label of 75 mm: Printed', { exact: true }).waitFor();
     expect(await isFocused(send)).toBe(true);
-    expect(await readLabel(printed[0]!)).toMatchObject({ height: 600, codes: [{ text: `${pod.address}/${bin.code}` }] });
+    expect(await readLabel(printed[0]!)).toMatchObject({ height: 600, codes: [{ text: `${pod.address}/${bin.code}`.toUpperCase() }] });
     await dialog.getByRole('button', { name: 'Close' }).click();
     await print.click();
     await dialog.getByRole('img').waitFor();
@@ -491,7 +502,7 @@ describe.concurrent('the print dialog of a thing', () => {
       await route.fetch();
       await route.abort();
     });
-    const rice = await running.add({ type: 'consumable', name: 'Rice', parent: bin.code });
+    const rice = await running.add({ type: 'consumable', name: 'Rice', parent: bin.id });
     await page.goto(`/${rice.code}`);
     await page.getByRole('button', { name: 'Print', exact: true }).click();
     const dialog = dialogOf(page);

@@ -102,8 +102,8 @@ describe('adding a login', () => {
     const elsewhere = await openBrowser(running);
     await elsewhere.signIn(SECOND);
     expect((await accountOf(elsewhere)).name).toBe('demo');
-    await elsewhere.call('POST', '/api/things', { name: 'Drill' });
-    expect((await running.detail('ITM-0001')).history[0]).toMatchObject({ actor: 'demo' });
+    const { code } = (await (await elsewhere.call('POST', '/api/things', { name: 'Drill' })).json()) as { code: string };
+    expect((await running.detail(code)).history[0]).toMatchObject({ actor: 'demo' });
   });
 
   it('uses up an approval for the same address', async () => {

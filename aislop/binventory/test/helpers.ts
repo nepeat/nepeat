@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
@@ -11,11 +11,16 @@ import { openDatabase } from '../src/server/open.js';
 import { createScriptRunner } from '../src/server/script-runner.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { readDatabaseSettings, type Provider, type SignInSettings } from '../src/server/settings.js';
+import type { SqlValue } from '../src/server/storage.js';
 import { createFirstUser, recognizeLogin } from '../src/server/users.js';
 import type { ThingInput } from '../src/shared/inputs.js';
+import { plainText, tagged } from '../src/shared/names.js';
 import type { CountResult, Thing, ThingDetail } from '../src/shared/types.js';
 
 export const EMAIL = 'demo@example.com';
+
+/** An ID that nothing has. */
+export const NOTHING = 'n4th2ng'.padEnd(26, 'z');
 
 export const MAIN: Provider = {
   id: 'main',
@@ -54,6 +59,13 @@ async function onServer(sql: string, url = SERVER): Promise<void> {
   } finally {
     await client.end();
   }
+}
+
+/** A new directory with only the migrations that come before this one. */
+export function migrationsBefore(next: string): string {
+  const [from, to] = [`migrations/${SERVER ? 'postgres' : 'sqlite'}`, mkdtempSync(join(tmpdir(), 'binventory-migrations-'))];
+  for (const name of readdirSync(from).filter((name) => name < next)) cpSync(join(from, name), join(to, name));
+  return to;
 }
 
 const storageName = () => `binventory_${randomUUID().replaceAll('-', '')}`;
@@ -156,6 +168,22 @@ export async function startApp() {
     send,
     get,
     add: async (input: ThingInput) => read<Thing>(await send('POST', '/api/things', input)),
+    /** Adds something from before the IDs. Its running number is on its label and finds it for good. */
+    addOld: async (oldCode: string, name: string, more: Record<string, SqlValue> = {}) => {
+      const columns = Object.entries({
+        old_code: oldCode, type: oldCode.startsWith('BIN') ? 'bin' : 'asset', name, portable: 1, last_seen_at: 1, created_at: 1, ...more,
+      });
+      await db.run(
+        `INSERT INTO things (id, ${columns.map(([column]) => column).join(', ')}) VALUES (new_thing_id(), ${columns.map(() => '?').join(', ')})`,
+        ...columns.map(([, value]) => value),
+      );
+      return (await get<ThingDetail>(`/api/things/${oldCode}`)).thing;
+    },
+    /** What was added last. */
+    newest: async () => {
+      const row = await db.first<{ thing: string }>("SELECT thing_id AS thing FROM events WHERE type = 'added' ORDER BY id DESC LIMIT 1");
+      return (await get<ThingDetail>(`/api/things/${row!.thing}`)).thing;
+    },
     detail: (code: string) => get<ThingDetail>(`/api/things/${code}`),
     thing: async (code: string) => (await get<ThingDetail>(`/api/things/${code}`)).thing,
     scan: (code: string) => get<Thing[]>(`/api/scan?code=${encodeURIComponent(code)}`),
@@ -181,4 +209,7 @@ export async function startApp() {
 }
 
 export type TestApp = Awaited<ReturnType<typeof startApp>>;
+/** How a page shows a name: with the start of the ID behind it. */
+export const shown = (thing: Pick<Thing, 'name' | 'code'>) => plainText(tagged(thing));
+export const tagOf = ({ code }: Pick<Thing, 'code'>) => `#${code.slice(4)}`;
 export const names = (nodes: { name: string }[]) => nodes.map((node) => node.name);

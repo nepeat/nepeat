@@ -1,23 +1,25 @@
 import type { Thing } from '../../shared/types.js';
 import { formatMoney } from '../../shared/money.js';
 import { checkTotal, landedUnitMinor, type Order, type OrderLine } from '../../shared/orders.js';
+import { tagged } from '../../shared/names.js';
 import { describeProduct } from '../../shared/products.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { ThingPicker } from '../finder.js';
 import { formatDate } from '../format.js';
-import { useAction, useLive } from '../hooks.js';
+import { useAction, useLive, useLoad } from '../hooks.js';
 import { prepareReceipt } from '../receipt-reader.js';
 import { FileList } from '../pictures.js';
 import { navigate } from '../router.js';
-import { Arrived, Facts, Notice, Problem, Section, Tag, useTitle } from '../ui.js';
+import { Arrived, Facts, Name, Notice, Problem, Section, useTitle } from '../ui.js';
 import { WrongTotal } from './order-form.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
 /** With a thing, asks which line it belongs to. */
-export function OrderPage({ id, link }: { id: number; link: string | null }) {
+export function OrderPage({ id, link: wanted }: { id: number; link: string | null }) {
   const { data: order, error: loadError, reload } = useLive(() => api.order(id), [id]);
+  const { data: link, error: linkError } = useLoad(async () => (wanted ? (await api.detail(wanted)).thing : null), [wanted]);
   const { busy, error, run } = useAction();
   const title = order?.seller ?? 'Order';
   useTitle(title);
@@ -52,8 +54,12 @@ export function OrderPage({ id, link }: { id: number; link: string | null }) {
           ['Billing address', order.billingAddress && <span class="address">{order.billingAddress}</span>],
         ]}
       />
-      <Problem text={error} />
-      {link && <Notice tone="warn">Which line does {link} belong to?</Notice>}
+      <Problem text={error ?? linkError} />
+      {link && (
+        <Notice tone="warn">
+          Which line does <Name of={link} /> belong to?
+        </Notice>
+      )}
       <Section title="Lines">
         <ul class="order-lines">
           {order.lines.map((line) => (
@@ -88,7 +94,8 @@ export function OrderPage({ id, link }: { id: number; link: string | null }) {
 interface LineProps {
   order: Order;
   line: OrderLine;
-  link: string | null;
+  /** What to link to one of the lines. */
+  link: Thing | null | undefined;
   busy: boolean;
   act: Act;
   show: (minor: number | null) => string | null;
@@ -106,11 +113,12 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
     });
   const problemOf = (thing: Thing) => {
     if (thing.type !== 'asset') return { text: 'Only an asset can be linked.' };
-    return arrivals.some(({ code }) => code === thing.code) ? { text: 'It is already linked to this line.' } : null;
+    return arrivals.some(({ id }) => id === thing.id) ? { text: 'It is already linked to this line.' } : null;
   };
-  const unlink = async ({ code, name, type, quantity: added }: OrderLine['arrivals'][number]) => {
-    const question = type === 'consumable' ? `Take the ${added} that arrived out of ${name} again?` : `Unlink ${name} (${code}) from this order?`;
-    if (await ask({ question, yes: type === 'consumable' ? 'Take out' : 'Unlink' })) void act(() => api.unlink(order.id, id, code, added));
+  const unlink = async (arrival: OrderLine['arrivals'][number]) => {
+    const { type, quantity: added } = arrival;
+    const question = type === 'consumable' ? `Take the ${added} that arrived out of ${tagged(arrival)} again?` : `Unlink ${tagged(arrival)} from this order?`;
+    if (await ask({ question, yes: type === 'consumable' ? 'Take out' : 'Unlink' })) void act(() => api.unlink(order.id, id, arrival.id, added));
   };
   return (
     <li>
@@ -127,8 +135,8 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
       </p>
       <Arrived received={received} quantity={quantity} />
       {isOpen && link && (
-        <button type="button" class="primary wide" disabled={busy} onClick={() => connect(link)}>
-          Link {link} here
+        <button type="button" class="primary wide" disabled={busy} onClick={() => connect(link.id)}>
+          Link <Name of={link} /> here
         </button>
       )}
       {isOpen && !link && (
@@ -140,19 +148,19 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
           </div>
           <details>
             <summary>Link something you already have</summary>
-            <ThingPicker camera label="Code, name or serial number" check={problemOf} onPick={(thing) => connect(thing.code)} />
+            <ThingPicker camera label="Code, name or serial number" check={problemOf} onPick={(thing) => connect(thing.id)} />
           </details>
         </>
       )}
       {arrivals.length > 0 && (
         <ul class="arrivals" aria-label="Arrived">
           {arrivals.map((arrival) => (
-            <li key={arrival.code}>
+            <li key={arrival.id}>
               <a href={`/${arrival.code}`}>
-                <Tag code={arrival.code} /> {arrival.name}
+                <Name of={arrival} />
                 <small>{arrival.type === 'consumable' ? `${arrival.quantity} added` : arrival.serialNumber || 'No serial number'}</small>
               </a>
-              <button type="button" class="link" disabled={busy} aria-label={`Unlink ${arrival.code}`} onClick={() => unlink(arrival)}>
+              <button type="button" class="link" disabled={busy} aria-label={`Unlink ${arrival.name}`} onClick={() => unlink(arrival)}>
                 Unlink
               </button>
             </li>

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { ThingInput } from '../src/shared/inputs.js';
-import { defaultName, nameFromType } from '../src/shared/names.js';
+import { defaultName, nameFromType, plainText, splitTags, tagged } from '../src/shared/names.js';
 import type { Order, OrderInput } from '../src/shared/orders.js';
 import type { CountedProduct, ProductDetail, Thing } from '../src/shared/types.js';
 import { names, startApp, type TestApp } from './helpers.js';
@@ -22,10 +22,10 @@ it.each<[string, ThingInput, string]>([
   ['the vendor and the type', { product: RADIO }, 'Example Access point EX-655'],
   ['the vendor once, also when the type starts with it', { product: { ...RADIO, name: 'EXAMPLE access point' } }, 'Example access point'],
   ['the type alone when no vendor is known', { product: { name: 'Access point' } }, 'Access point'],
-  ['the kind and the code of an asset', { serialNumber: 'A-1' }, 'Asset ITM-0001'],
-  ['the kind and the code of a consumable', { type: 'consumable', name: '  ' }, 'Consumable ITM-0001'],
-  ['the kind and the code of a bin', { type: 'bin' }, 'Bin BIN-002'],
-  ['the kind and the code of a location', { type: 'location', name: '' }, 'Location BIN-002'],
+  ['its kind, as an asset', { serialNumber: 'A-1' }, 'Asset'],
+  ['its kind, as a consumable', { type: 'consumable', name: '  ' }, 'Consumable'],
+  ['its kind, as a bin', { type: 'bin' }, 'Bin'],
+  ['its kind, as a location', { type: 'location', name: '' }, 'Location'],
 ])('without a name, it is called by %s', async (_, input, name) => {
   const added = await app.add(input);
   expect(added.name).toBe(name);
@@ -34,7 +34,7 @@ it.each<[string, ThingInput, string]>([
 
 it('keeps a default name within the length of any other name', () => {
   const product = { vendor: 'V'.repeat(150), name: 'n'.repeat(150), model: '' };
-  expect(defaultName({ type: 'asset', code: 'ITM-0001', product })).toHaveLength(200);
+  expect(defaultName({ type: 'asset', product })).toHaveLength(200);
 });
 
 it.each([
@@ -72,19 +72,19 @@ it('gives the default name again when the name is emptied, and leaves every othe
   await patch(code, { product: null });
   expect(await nameOf(code)).toBe('Sample Switch');
   await patch(code, { name: '' });
-  expect(await nameOf(code)).toBe(`Asset ${code}`);
+  expect(await nameOf(code)).toBe('Asset');
   await patch(code, { name: '', type: 'consumable' });
-  expect(await nameOf(code)).toBe(`Consumable ${code}`);
+  expect(await nameOf(code)).toBe('Consumable');
   await patch(shelf.code, { name: '' });
-  expect(await nameOf(shelf.code)).toBe(`Bin ${shelf.code}`);
+  expect(await nameOf(shelf.code)).toBe('Bin');
 });
 
 it('still says what is wrong when there is no name to say it with', async () => {
-  const inBin = await app.send('POST', '/api/things', { type: 'location', parent: shelf.code });
+  const inBin = await app.send('POST', '/api/things', { type: 'location', parent: shelf.id });
   expect([inBin.status, await inBin.json()]).toEqual([409, { error: 'This is a location and cannot go into a bin.' }]);
-  const inner = await app.add({ type: 'bin', name: 'Inner', parent: shelf.code });
+  const inner = await app.add({ type: 'bin', name: 'Inner', parent: shelf.id });
   const turned = await patch(inner.code, { name: '', type: 'location' });
-  expect([turned.status, await turned.json()]).toEqual([409, { error: 'Inner is a location and cannot go into a bin.' }]);
+  expect([turned.status, await turned.json()]).toEqual([409, { error: `${tagged(inner)} is a location and cannot go into a bin.` }]);
   expect(await nameOf(inner.code)).toBe('Inner');
 });
 
@@ -98,7 +98,7 @@ it('gives a repeated request without a name the same thing', async () => {
   const headers = { 'content-type': 'application/json', 'idempotency-key': randomUUID() };
   const add = () => app.request('/api/things', { method: 'POST', headers, body: JSON.stringify({ type: 'bin' }) }).then((answer) => answer.json());
   const first = await add();
-  expect(first).toMatchObject({ code: 'BIN-002', name: 'Bin BIN-002' });
+  expect(first).toMatchObject({ type: 'bin', name: 'Bin' });
   expect(await add()).toEqual(first);
 });
 
@@ -110,12 +110,12 @@ it('names what arrives with an order in the same way', async () => {
   };
   const { id, lines } = (await (await app.send('POST', '/api/orders', order)).json()) as Order;
   const receive = async (index: number, body: object) => {
-    const answer = await app.send('POST', `/api/orders/${id}/lines/${lines[index]!.id}/receive`, { parent: shelf.code, ...body });
+    const answer = await app.send('POST', `/api/orders/${id}/lines/${lines[index]!.id}/receive`, { parent: shelf.id, ...body });
     return nameOf(((await answer.json()) as { code: string }).code);
   };
-  expect(await receive(0, { as: 'asset', serialNumber: 'A-1' })).toBe('Asset ITM-0001');
+  expect(await receive(0, { as: 'asset', serialNumber: 'A-1' })).toBe('Asset');
   expect(await receive(0, { as: 'asset', name: '', serialNumber: 'A-2', product: RADIO })).toBe('Example Access point EX-655');
-  expect(await receive(1, { as: 'consumable', name: '', quantity: 5 })).toBe('Consumable ITM-0003');
+  expect(await receive(1, { as: 'consumable', name: '', quantity: 5 })).toBe('Consumable');
 });
 
 const RX = { vendor: 'Example', name: 'RX', model: 'RX-41-US', partNumbers: ['0ABCDE'] };
@@ -179,4 +179,19 @@ it('renames an asset that gets another type, unless someone named it', async () 
   const unknown = await app.add({ serialNumber: 'A-1' });
   await patch(unknown.code, { product: RX });
   expect(await nameOf(unknown.code)).toBe('Example RX-41');
+});
+
+it('follows the type too where the name has the running number from before the IDs', async () => {
+  const drill = await app.addOld('ITM-0007', 'Asset ITM-0007');
+  await patch(drill.code, { product: RX });
+  expect(await nameOf(drill.code)).toBe('Example RX-41');
+  const typed = await app.addOld('ITM-0008', 'Asset ITM-0007');
+  await patch(typed.code, { product: RX });
+  expect(await nameOf(typed.code)).toBe('Asset ITM-0007');
+});
+
+it('has a tag behind it that is told apart from a # that someone typed', () => {
+  const text = `${tagged({ name: 'Bin #2 #abc234', code: 'bin-k7f3qx' })} moved to ${tagged({ name: 'Hall', code: 'loc-m4xw9a' })}.`;
+  expect(splitTags(text)).toEqual(['Bin #2 #abc234', '#k7f3qx', ' moved to Hall', '#m4xw9a', '.']);
+  expect(plainText(text)).toBe('Bin #2 #abc234#k7f3qx moved to Hall#m4xw9a.');
 });

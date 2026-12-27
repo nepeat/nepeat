@@ -18,7 +18,7 @@ export async function serveScanApp(site: string) {
   const app = await serveBrowserApp(site);
   try {
     const shelf = await app.running.add({ type: 'location', name: 'Shelf' });
-    const bin = await app.running.add({ type: 'bin', name: 'Tote', parent: shelf.code });
+    const bin = await app.running.add({ type: 'bin', name: 'Tote', parent: shelf.id });
     return { ...app, shelf, bin };
   } catch (error) {
     await app.close();

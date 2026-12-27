@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { LabelLength } from '../../shared/printing.js';
+import { codeOf } from '../../shared/codes.js';
 import type { ThingType } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useLoad, useSaved } from '../hooks.js';
@@ -10,8 +11,10 @@ import type { LabelContent } from './picture.js';
 const NEVER: Record<ThingType, boolean> = { location: false, bin: false, asset: false, consumable: false };
 const DRAW_AFTER = 150;
 
-/** The code is a guess, and missing until there is one. */
-type Unsaved = Omit<LabelContent, 'code'> & { code: string | undefined };
+/** The server makes the ID while it saves, so the picture shows this one. */
+const EXAMPLE = 'k7f3qx';
+
+type Unsaved = Omit<LabelContent, 'code'> & { tier: number | null };
 
 /** The checkbox for printing the label of something that is being added. This device remembers it for each kind of thing. */
 export function useLabelOption(thing: Unsaved, count = 1) {
@@ -41,15 +44,13 @@ interface DesignProps {
 function Design({ thing, length, onLength }: DesignProps) {
   const { data, error } = useLoad(api.session, []);
   const text = useSettled(thing.name, thing.assetTag);
-  const label = thing.code ? { ...text, type: thing.type, code: thing.code } : undefined;
+  const label = { ...text, type: thing.type, code: codeOf({ ...thing, id: EXAMPLE }) };
   return (
     <>
       <LabelDesign label={label} publicUrl={data?.publicUrl} length={length} onLength={onLength} />
-      {label && (
-        <p>
-          <small>{label.code} is a guess. The final code is set on saving.</small>
-        </p>
-      )}
+      <p>
+        <small>{label.code} is an example. The real code is made on saving.</small>
+      </p>
       <Problem text={error} />
     </>
   );

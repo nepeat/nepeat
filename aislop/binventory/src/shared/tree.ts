@@ -12,8 +12,8 @@ export function pathTo(places: ReadonlyMap<string, TreeNode>, parent: string | n
     visited.add(current);
     const place = places.get(current);
     if (!place) break;
-    const { code, type, name, elevation, portable, sighting, tier } = place;
-    path.unshift({ code, type, name, elevation, portable, sighting, tier });
+    const { id, code, type, name, elevation, portable, sighting, tier } = place;
+    path.unshift({ id, code, type, name, elevation, portable, sighting, tier });
     current = place.parent;
   }
   return path;
@@ -32,9 +32,9 @@ export function compareThings(a: PathNode, b: PathNode): number {
 /** The same list of places after some of them were moved. `moves` has the new parent of each. */
 export function movePlaces(places: Thing[], moves: ReadonlyMap<string, string | null>): Thing[] {
   if (moves.size === 0) return places;
-  const moved = new Map(places.map((place) => [place.code, { ...place }]));
-  for (const [code, parent] of moves) {
-    const place = moved.get(code);
+  const moved = new Map(places.map((place) => [place.id, { ...place }]));
+  for (const [id, parent] of moves) {
+    const place = moved.get(id);
     if (!place) continue;
     for (const [holder, change] of [[place.parent, -1], [parent, 1]] as const) {
       const found = holder === null ? undefined : moved.get(holder);

@@ -15,15 +15,15 @@ export interface Point {
   y: number;
 }
 
-/** The code of the place under the pointer, null for the top level, undefined outside of the tree. */
+/** The ID of the place under the pointer, null for the top level, undefined outside of the tree. */
 export type Spot = string | null | undefined;
 
 export interface DragHandlers {
   /** Returns false if this place stays where it is. */
-  onLift: (code: string, isTouch: boolean) => boolean;
+  onLift: (id: string, isTouch: boolean) => boolean;
   /** Called for every frame, also when only the tree has moved. */
   onMove: (point: Point, spot: Spot) => void;
-  onRest: (code: string) => void;
+  onRest: (id: string) => void;
   /** Without a spot, the drag was given up. */
   onDrop: (spot: Spot) => void;
 }

@@ -1,8 +1,6 @@
-import { useRef, useState } from 'preact/hooks';
-import { api } from './api.js';
-import { useAction } from './hooks.js';
+import { useState } from 'preact/hooks';
 import { randomName } from './random-name.js';
-import { Field, Problem } from './ui.js';
+import { Field } from './ui.js';
 
 const SIDES = 6;
 const CENTER = [12, 12] as const;
@@ -26,55 +24,46 @@ interface NameFieldProps {
   onChange: (name: string) => void;
 }
 
-/** The field for a name, with a die that rolls a random one that nothing else has. */
+/** The field for a name, with a die that rolls a random one. */
 export function NameField({ value, unnamed, onChange }: NameFieldProps) {
   const [{ rolls, side }, setDie] = useState({ rolls: 0, side: 5 });
   const [rolled, setRolled] = useState('');
-  const { error, run } = useAction();
-  const latest = useRef(value);
-  latest.current = value;
 
-  const roll = () =>
-    run(async () => {
-      // One of the five other sides, so that every roll can be seen.
-      setDie({ rolls: rolls + 1, side: ((side + Math.floor(Math.random() * (SIDES - 1))) % SIDES) + 1 });
-      const name = randomName([...(await api.names()), value]);
-      // What was typed in the meantime stays.
-      if (latest.current !== value) return;
-      setRolled(name);
-      onChange(name);
-    });
+  const roll = () => {
+    // One of the five other sides, so that every roll can be seen.
+    setDie({ rolls: rolls + 1, side: ((side + Math.floor(Math.random() * (SIDES - 1))) % SIDES) + 1 });
+    const name = randomName(value);
+    setRolled(name);
+    onChange(name);
+  };
 
   return (
-    <>
-      <div class="name-field">
-        <Field label="Name">
-          <input
-            type="text"
-            name="name"
-            autocomplete="off"
-            enterkeyhint="done"
-            placeholder={unnamed}
-            value={value}
-            onInput={(event) => onChange(event.currentTarget.value)}
-          />
-        </Field>
-        <button
-          type="button"
-          class={`die ${rolls > 0 ? 'die-rolled' : ''}`}
-          title="Roll a random name"
-          // The focus stays where it is, so the keyboard of a phone neither opens nor closes.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={roll}
-        >
-          <Die key={rolls} side={side} />
-          <span class="unseen">Roll a random name</span>
-        </button>
-        <span class="unseen" role="status">
-          {rolled === value && rolled}
-        </span>
-      </div>
-      <Problem text={error} />
-    </>
+    <div class="name-field">
+      <Field label="Name">
+        <input
+          type="text"
+          name="name"
+          autocomplete="off"
+          enterkeyhint="done"
+          placeholder={unnamed}
+          value={value}
+          onInput={(event) => onChange(event.currentTarget.value)}
+        />
+      </Field>
+      <button
+        type="button"
+        class={`die ${rolls > 0 ? 'die-rolled' : ''}`}
+        title="Roll a random name"
+        // The focus stays where it is, so the keyboard of a phone neither opens nor closes.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={roll}
+      >
+        <Die key={rolls} side={side} />
+        <span class="unseen">Roll a random name</span>
+      </button>
+      <span class="unseen" role="status">
+        {rolled === value && rolled}
+      </span>
+    </div>
   );
 }

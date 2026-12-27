@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { PrintOverview } from '../src/shared/printing.js';
 import { isShelf, isTier, type Overview, type Thing } from '../src/shared/types.js';
 import { launchChromium, serveBrowserApp } from './browser-app.js';
-import { names } from './helpers.js';
+import { names, shown, tagOf } from './helpers.js';
 
 const CLOSED = { width: 382, height: 580 };
 const OPEN_ON_ITS_SIDE = { width: 951, height: 585 };
@@ -41,7 +41,7 @@ beforeEach(async () => {
   app = await serveBrowserApp(directory);
   problems = [];
   basement = await app.running.add({ type: 'location', name: 'Basement' });
-  tote = await app.running.add({ type: 'bin', name: 'Cable tote', parent: basement.code });
+  tote = await app.running.add({ type: 'bin', name: 'Cable tote', parent: basement.id });
 });
 afterEach(async () => {
   await page?.context().close();
@@ -59,7 +59,7 @@ async function open(path: string, viewport: { width: number; height: number } = 
 }
 /** A shelf with its levels from the lowest up. */
 async function addShelf(tiers = 4, name = 'Metal rack'): Promise<[Thing, ...Thing[]]> {
-  const response = await app.running.send('POST', '/api/shelves', { name, parent: basement.code, tiers });
+  const response = await app.running.send('POST', '/api/shelves', { name, parent: basement.id, tiers });
   const [shelf, ...levels] = (await response.json()) as [Thing, ...Thing[]];
   return [shelf, ...levels.reverse()];
 }
@@ -151,14 +151,14 @@ describe('stowing on a shelf', () => {
     const [shelf, first, second] = await addShelf();
     await open('/stow', size);
     await find('Code or name of the bin', shelf.code);
-    await page.getByText('Choose a level of Metal rack.').waitFor();
+    await page.getByText(`Choose a level of ${shown(shelf)}.`).waitFor();
     const rows = page.locator('.matches .row');
     expect(await rows.count()).toBe(4);
     expect(await rows.first().innerText()).toContain('Level 4');
-    await rows.filter({ hasText: second!.code }).click();
+    await rows.filter({ hasText: tagOf(second!) }).click();
     await page.waitForURL(`**/stow/${second!.code}`);
     await find('What are you putting in?', tote.code);
-    await button('Put it in Metal rack, Level 2').click();
+    await button(`Put it in Metal rack, ${shown(second!)}`).click();
     await expect.poll(() => pathOf(tote)).toEqual(['Basement', 'Metal rack', 'Level 2']);
 
     await page.goto('/stow');
@@ -168,25 +168,25 @@ describe('stowing on a shelf', () => {
 
   it('offers them on the page of the shelf, for stowing, adding and counting', async () => {
     const [shelf, , , third] = await addShelf();
-    await app.running.add({ name: 'Drill', parent: third!.code });
+    await app.running.add({ name: 'Drill', parent: third!.id });
     await open(`/${shelf.code}`);
     await page.getByRole('link', { name: 'Stow here' }).click();
     await page.getByRole('heading', { name: 'Which level?' }).waitFor();
-    await page.locator('.row').filter({ hasText: third!.code }).click();
+    await page.locator('.row').filter({ hasText: tagOf(third!) }).click();
     await page.waitForURL(`**/stow/${third!.code}`);
 
     await page.goto(`/${shelf.code}`);
     await page.getByRole('link', { name: 'Count' }).click();
-    await page.locator('.row').filter({ hasText: third!.code }).click();
+    await page.locator('.row').filter({ hasText: tagOf(third!) }).click();
     await main().getByRole('heading', { name: 'Metal rack, Level 3' }).waitFor();
     await page.getByRole('checkbox', { name: /Drill/ }).check();
     await button('Compare (1 ticked)').click();
     await button('Save count').click();
-    await page.getByText('Metal rack, Level 3 is counted').waitFor();
+    await page.getByText(`Metal rack, ${shown(third!)} is counted`).waitFor();
 
     await page.goto(`/${shelf.code}`);
     await button('New item').click();
-    await page.getByRole('dialog').locator('.row').filter({ hasText: third!.code }).click();
+    await page.getByRole('dialog').locator('.row').filter({ hasText: tagOf(third!) }).click();
     await nameField().fill('Hammer');
     await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('dialog').waitFor({ state: 'detached' });
@@ -198,13 +198,13 @@ describe('moving', () => {
   it('goes to a level through the shelf, and never moves a level', async () => {
     const [shelf, first] = await addShelf();
     await open(`/move?from=${first!.code}`);
-    await page.getByText('Level 1 is a part of Metal rack. Move the shelf instead.').waitFor();
+    await page.getByText(`${shown(first!)} is a part of ${shown(shelf)}. Move the shelf instead.`).waitFor();
     await find('Code or name to move', tote.code);
     await page.getByText('Move something else').waitFor();
     await page.getByLabel('Code or name of the new place').fill('metal rack');
-    await page.locator('.matches .row').filter({ hasText: shelf.code }).click();
-    await page.getByText('Choose a level of Metal rack.').waitFor();
-    await page.locator('.matches .row').filter({ hasText: first!.code }).click();
+    await page.locator('.matches .row').filter({ hasText: tagOf(shelf) }).click();
+    await page.getByText(`Choose a level of ${shown(shelf)}.`).waitFor();
+    await page.locator('.matches .row').filter({ hasText: tagOf(first!) }).click();
     await page.getByText('is now here:').waitFor();
     expect(await pathOf(tote)).toEqual(['Basement', 'Metal rack', 'Level 1']);
   });
@@ -212,7 +212,7 @@ describe('moving', () => {
   it('drags a tote onto a level, but not onto the shelf, and leaves a level where it is', async () => {
     const [shelf, , , , fourth] = await addShelf();
     await open('/places', OPEN_ON_ITS_SIDE);
-    const row = ({ code }: Thing) => page.locator(`.branch[data-place="${code}"]`);
+    const row = ({ id }: Thing) => page.locator(`.branch[data-place="${id}"]`);
     const middle = async (thing: Thing): Promise<[number, number]> => {
       const { x, y, width, height } = (await row(thing).boundingBox())!;
       return [x + width / 2, y + height / 2];
@@ -221,19 +221,19 @@ describe('moving', () => {
     await page.mouse.move(...(await middle(tote)));
     await page.mouse.down();
     await page.mouse.move(...(await middle(shelf)), { steps: 8 });
-    await page.locator('.carried').getByText('Choose a level of Metal rack.').waitFor();
+    await page.locator('.carried').getByText(`Choose a level of ${shown(shelf)}.`).waitFor();
     await row(fourth!).waitFor();
     await page.mouse.move(...(await middle(fourth!)), { steps: 8 });
     await page.locator('.carried').getByText('Onto Metal rack, Level 4').waitFor();
     await page.mouse.up();
-    await page.getByText('Cable tote moved from Basement to Metal rack, Level 4.').waitFor();
+    await page.getByText(`${shown(tote)} moved from ${shown(basement)} to Metal rack, ${shown(fourth!)}.`).waitFor();
     expect(await pathOf(tote)).toEqual(['Basement', 'Metal rack', 'Level 4']);
 
     await page.mouse.move(...(await middle(fourth!)));
     await page.mouse.down();
     await page.mouse.move(...(await middle(basement)), { steps: 8 });
     await page.mouse.up();
-    await page.getByText('Level 4 is a part of Metal rack. Move the shelf instead.').waitFor();
+    await page.getByText(`${shown(fourth!)} is a part of ${shown(shelf)}. Move the shelf instead.`).waitFor();
     expect(await pathOf(fourth!)).toEqual(['Basement', 'Metal rack']);
   });
 });
@@ -241,11 +241,11 @@ describe('moving', () => {
 describe('editing', () => {
   it('changes how many levels there are, and says which one is not empty', async () => {
     const [shelf, , , , fourth] = await addShelf();
-    await app.running.move(tote.code, fourth!.code);
+    await app.running.move(tote.code, fourth!.id);
     await open(`/${shelf.code}/edit`);
     await button('Less levels').click();
     await button('Save').click();
-    await page.getByText('Move everything off Level 4 first.').waitFor();
+    await page.getByText(`Move everything off ${shown(fourth!)} first.`).waitFor();
     await button('More levels').click();
     await button('More levels').click();
     await page.getByText('Wire shelf').click();
@@ -267,13 +267,13 @@ describe('editing', () => {
     expect(await page.getByRole('button', { name: /Delete/ }).count()).toBe(0);
     await button('Save').click();
     await main().getByRole('heading', { name: 'Heavy things' }).waitFor();
-    expect(await app.running.thing(first!.code)).toMatchObject({ name: 'Heavy things', tier: 1, parent: shelf.code });
+    expect(await app.running.thing(first!.code)).toMatchObject({ name: 'Heavy things', tier: 1, parent: shelf.id });
   });
 
   it('deletes an empty shelf with its levels', async () => {
     const [shelf] = await addShelf();
     await open(`/${shelf.code}/edit`);
-    await button('Delete Metal rack').click();
+    await button(`Delete ${shown(shelf)}`).click();
     await page.getByText('Its levels are deleted too.').waitFor();
     await button('Delete').click();
     await main().getByRole('heading', { name: 'Basement' }).waitFor();
@@ -283,16 +283,16 @@ describe('editing', () => {
 
 describe('the drawing of a shelf', () => {
   const drawing = () => page.locator('.rack-full');
-  const box = (thing: Thing) => drawing().locator('.box').filter({ hasText: thing.code });
+  const box = (thing: Thing) => drawing().locator('.box').filter({ hasText: tagOf(thing) });
   const fill = async (level: Thing, count: number, type: 'bin' | 'consumable' = 'bin') => {
     const added: Thing[] = [];
-    for (let number = 1; number <= count; number++) added.push(await app.running.add({ type, name: `Thing ${number}`, parent: level.code }));
+    for (let number = 1; number <= count; number++) added.push(await app.running.add({ type, name: `Thing ${number}`, parent: level.id }));
     return added;
   };
 
   it.each([...SIZES, ['an open phone', OPEN] as const])('has the levels in their order with the things on them, on %s', async (_, size) => {
     const [shelf, first, second, , fourth] = await addShelf();
-    await app.running.move(tote.code, fourth!.code);
+    await app.running.move(tote.code, fourth!.id);
     await fill(second!, 14);
     const [jar] = await fill(first!, 1, 'consumable');
     await open(`/${shelf.code}`, size);
@@ -302,9 +302,9 @@ describe('the drawing of a shelf', () => {
     );
     const top = async (thing: Thing) => (await box(thing).boundingBox())!;
     expect((await top(tote)).y).toBeLessThan((await top(jar!)).y);
-    const shown = await drawing().locator('.rack-level').nth(2).locator('.box').count();
-    expect(shown).toBeGreaterThan(1);
-    await drawing().getByText(`+${14 - shown}`, { exact: true }).waitFor();
+    const drawn = await drawing().locator('.rack-level').nth(2).locator('.box').count();
+    expect(drawn).toBeGreaterThan(1);
+    await drawing().getByText(`+${14 - drawn}`, { exact: true }).waitFor();
     const within = await page.evaluate<boolean>(`(() => {
       const { left, right } = document.querySelector('.rack-full').getBoundingClientRect();
       return [...document.querySelectorAll('.rack-full .rack-things > li')].every((item) => {
@@ -320,9 +320,9 @@ describe('the drawing of a shelf', () => {
 
   it('opens a level from its free part, and stows from an empty one', async () => {
     const [shelf, first, second] = await addShelf();
-    await app.running.move(tote.code, first!.code);
+    await app.running.move(tote.code, first!.id);
     await open(`/${shelf.code}`);
-    const level = drawing().locator('.rack-level').filter({ hasText: first!.code });
+    const level = drawing().locator('.rack-level').filter({ hasText: tagOf(first!) });
     await level.scrollIntoViewIfNeeded();
     const { width } = (await level.boundingBox())!;
     await level.click({ position: { x: width - 40, y: 40 } });
@@ -334,11 +334,11 @@ describe('the drawing of a shelf', () => {
 
   it('works with the keyboard', async () => {
     const [shelf, , , , fourth] = await addShelf();
-    await app.running.move(tote.code, fourth!.code);
+    await app.running.move(tote.code, fourth!.id);
     await open(`/${shelf.code}`);
-    await drawing().getByRole('link', { name: `Level 4, ${fourth!.code}, 1 thing` }).focus();
+    await drawing().getByRole('link', { name: `${shown(fourth!)}, 1 thing` }).focus();
     await page.keyboard.press('Tab');
-    expect(await page.evaluate('document.activeElement.textContent')).toContain(tote.code);
+    expect(await page.evaluate('document.activeElement.textContent')).toContain(tagOf(tote));
     await page.keyboard.press('Enter');
     await page.waitForURL(`**/${tote.code}?in=${fourth!.code}`);
   });
@@ -374,9 +374,9 @@ describe('the drawing of a shelf', () => {
       return [...item.querySelectorAll('.box, .rack-more')].every((box) => box.getBoundingClientRect().right <= rack.right);
     });
     expect(inside).toBe(true);
-    const row = (code: string) => page.locator('a.row').filter({ hasText: code });
-    await row(tote.code).waitFor();
-    for (const { code } of [short, tall]) expect(await row(code).count()).toBe(0);
+    const row = (thing: Thing) => page.locator('a.row').filter({ hasText: tagOf(thing) });
+    await row(tote).waitFor();
+    for (const rack of [short, tall]) expect(await row(rack).count()).toBe(0);
     await page.getByRole('link', { name: 'Tall rack' }).and(racks.locator('a')).click();
     await page.waitForURL(`**/${tall.code}`);
     await drawing().waitFor();
@@ -384,17 +384,17 @@ describe('the drawing of a shelf', () => {
 
   it('shows where to reach for something that was searched, also inside a tote', async () => {
     const [shelf, , second] = await addShelf(5);
-    await app.running.move(tote.code, second!.code);
-    const cable = await app.running.add({ name: 'HDMI cable', parent: tote.code });
+    await app.running.move(tote.code, second!.id);
+    const cable = await app.running.add({ name: 'HDMI cable', parent: tote.id });
     await open('/?q=hdmi');
     await page.getByRole('link', { name: /HDMI cable/ }).click();
     const reach = page.locator('.reach');
     await reach.waitFor();
-    expect(await reach.innerText()).toMatch(/Level 2\s+Metal rack/);
+    expect(await reach.innerText()).toMatch(/Level 2#\w+\s+Metal rack/);
     expect(await reach.locator('.rack-level').evaluateAll((levels) => levels.map((level) => level.classList.contains('rack-marked')))).toEqual(
       [false, false, false, true, false],
     );
-    expect((await app.running.thing(cable.code)).parent).toBe(tote.code);
+    expect((await app.running.thing(cable.code)).parent).toBe(tote.id);
     await reach.click();
     await page.waitForURL(`**/${shelf.code}?at=${tote.code}`);
     await page.locator('.rack-full .box-marked').waitFor();

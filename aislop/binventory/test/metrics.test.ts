@@ -15,11 +15,11 @@ it('labels requests by route and never by code, search text or email address', a
   const drill = await app.add({ name: 'Secret drill' });
   await app.detail(drill.code);
   await app.search('secret words');
-  await app.request('/ITM-0001');
+  await app.request(`/${drill.code}`);
   await app.request('/api/nothing/here');
   await app.open().request('/files/private-file');
   const text = await app.metrics();
-  expect(text).toContain('binventory_http_requests_total{method="GET",route="/api/things/:code",status="200"} 1');
+  expect(text).toContain('binventory_http_requests_total{method="GET",route="/api/things/:thing",status="200"} 1');
   expect(text).toContain('binventory_http_requests_total{method="GET",route="/files/:id",status="401"} 1');
   expect(text).toContain('binventory_http_request_duration_seconds_bucket{le="0.005",method="GET",route="/api/search"');
   expect(text).not.toMatch(/ITM-|secret|private-file|nothing|example\.com/i);
@@ -27,7 +27,7 @@ it('labels requests by route and never by code, search text or email address', a
 
 it('reports the build, the database and the inventory by state', async () => {
   const tote = await app.add({ type: 'bin', name: 'Tote' });
-  const drill = await app.add({ name: 'Drill', parent: tote.code });
+  const drill = await app.add({ name: 'Drill', parent: tote.id });
   await app.add({ name: 'Saw' });
   await app.count(tote.code, []);
   const text = await app.metrics();
@@ -41,7 +41,7 @@ it('reports the build, the database and the inventory by state', async () => {
   expect(text.includes('binventory_last_backup_timestamp_seconds 0')).toBe(app.db.kind === 'sqlite');
   expect(text).toMatch(/process_resident_memory_bytes \d+/);
 
-  await app.count(tote.code, [drill.code]);
+  await app.count(tote.code, [drill.id]);
   expect(await app.metrics()).toContain('binventory_items{type="asset",state="unverified"} 0');
 });
 

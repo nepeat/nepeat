@@ -5,7 +5,7 @@ import { describeContents, describeType } from '../format.js';
 import { useLive } from '../hooks.js';
 import { Icon, iconOf } from '../icons.js';
 import { PlaceTree } from '../place-tree.js';
-import { isPlace, Mobility, Problem, Tag, useTitle } from '../ui.js';
+import { isPlace, Mobility, Name, Problem, useTitle } from '../ui.js';
 
 export function PlacesPage() {
   useTitle('Places');
@@ -21,10 +21,9 @@ export function PlacesPage() {
             <span class="row-title">
               <Icon name={iconOf(place)} label={describeType(place)} />
               {place.elevation && <b class="elevation">{place.elevation}</b>}
-              {place.name}
+              <Name of={place} />
             </span>
             <span class="row-meta">
-              <Tag code={place.code} />
               {isPlace(place) && !isTier(place) && <Mobility portable={place.portable} />}
               <small>{describeContents(place.contentCount)}</small>
             </span>

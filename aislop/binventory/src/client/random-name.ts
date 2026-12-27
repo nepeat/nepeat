@@ -67,13 +67,10 @@ const SECOND = [
 export const RANDOM_NAMES = FIRST.flatMap((first) => SECOND.map((second) => `${first} ${second}`));
 
 /**
- * Two short words that are easy to say and to read on a label, such as "Sleepy Walrus". Several shelves that were added
- * at once have a number after them, so "Sleepy Walrus 2" takes that name too.
+ * Two short words that are easy to say and to read on a label, such as "Sleepy Walrus". Something else may have the
+ * same name, because the tag behind it tells them apart. Only the one that is there already never comes up again.
  */
-export function randomName(taken: readonly string[]): string {
-  const used = new Set(taken.map((name) => name.trim().replace(/\s+\d+$/, '').toLowerCase()));
-  const free = RANDOM_NAMES.filter((name) => !used.has(name.toLowerCase()));
-  const name = free[Math.floor(Math.random() * free.length)];
-  if (!name) throw new Error('Every random name is in use.');
-  return name;
+export function randomName(current: string): string {
+  const others = RANDOM_NAMES.filter((name) => name !== current);
+  return others[Math.floor(Math.random() * others.length)]!;
 }

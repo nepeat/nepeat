@@ -1,4 +1,5 @@
-import type { EventDetail, EventType, HistoryEvent } from '../shared/types.js';
+import { codeOf } from '../shared/codes.js';
+import type { EventDetail, EventType, HistoryEvent, Reference, ThingType } from '../shared/types.js';
 import type { Actor } from './context.js';
 import type { Queries } from './storage.js';
 
@@ -12,7 +13,7 @@ interface NewEvent {
 
 export async function recordEvent({ db, userId, now }: Actor<Queries>, event: NewEvent): Promise<void> {
   await db.run(
-    'INSERT INTO events (at, actor, type, thing, from_place, to_place, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO events (at, actor, type, thing_id, from_id, to_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
     now,
     userId,
     event.type,
@@ -25,19 +26,26 @@ export async function recordEvent({ db, userId, now }: Actor<Queries>, event: Ne
 
 /** SQL for what `fullName` says. A level that was taken off no longer knows its shelf. */
 export const fullNameOf = (thing: string) =>
-  `CASE WHEN ${thing}.tier > 0 THEN COALESCE((SELECT s.name || ', ' FROM things s WHERE s.code = ${thing}.parent), '') ELSE '' END || ${thing}.name`;
+  `CASE WHEN ${thing}.tier > 0 THEN COALESCE((SELECT s.name || ', ' FROM things s WHERE s.id = ${thing}.parent_id), '') ELSE '' END || ${thing}.name`;
+
+/** SQL for everything that a reference needs, with the start of its column names. */
+export const referenceTo = (thing: string, start: string) =>
+  `${thing}.id AS ${start}_id, ${thing}.type AS ${start}_type, ${thing}.tier AS ${start}_tier, ${fullNameOf(thing)} AS ${start}_name`;
+
+/** Reads what `referenceTo` selected, or null where nothing was joined. */
+export function readReference(row: object, start: string): Reference | null {
+  const columns = row as Record<string, unknown>;
+  const id = columns[`${start}_id`] as string | null;
+  if (id === null) return null;
+  const kind = { type: columns[`${start}_type`] as ThingType, tier: columns[`${start}_tier`] as number | null };
+  return { id, code: codeOf({ id, ...kind }), name: columns[`${start}_name`] as string };
+}
 
 interface EventRow {
   id: number;
   at: number;
   actor_name: string;
   type: EventType;
-  thing: string;
-  thing_name: string;
-  from_place: string | null;
-  from_name: string | null;
-  to_place: string | null;
-  to_name: string | null;
   detail: string;
 }
 
@@ -47,20 +55,18 @@ export interface HistoryFilter {
   limit?: number;
 }
 
-const reference = (code: string | null, name: string | null) => (code === null ? null : { code, name: name ?? '' });
-
 export async function listHistory(
   db: Queries,
   { thing, before = Number.MAX_SAFE_INTEGER, limit = 50 }: HistoryFilter = {},
 ): Promise<HistoryEvent[]> {
   const rows = await db.all<EventRow>(
-    `SELECT e.*, u.name AS actor_name, ${fullNameOf('t')} AS thing_name, ${fullNameOf('f')} AS from_name, ${fullNameOf('d')} AS to_name
+    `SELECT e.id, e.at, e.type, e.detail, u.name AS actor_name, ${referenceTo('t', 'thing')}, ${referenceTo('f', 'from')}, ${referenceTo('d', 'to')}
      FROM events e
      JOIN users u ON u.id = e.actor
-     JOIN things t ON t.code = e.thing
-     LEFT JOIN things f ON f.code = e.from_place
-     LEFT JOIN things d ON d.code = e.to_place
-     WHERE e.id < ?1 ${thing ? 'AND (e.thing = ?3 OR e.from_place = ?3 OR e.to_place = ?3)' : ''}
+     JOIN things t ON t.id = e.thing_id
+     LEFT JOIN things f ON f.id = e.from_id
+     LEFT JOIN things d ON d.id = e.to_id
+     WHERE e.id < ?1 ${thing ? 'AND (e.thing_id = ?3 OR e.from_id = ?3 OR e.to_id = ?3)' : ''}
      ORDER BY e.id DESC
      LIMIT ?2`,
     before,
@@ -72,9 +78,9 @@ export async function listHistory(
     at: row.at,
     actor: row.actor_name,
     type: row.type,
-    thing: { code: row.thing, name: row.thing_name },
-    from: reference(row.from_place, row.from_name),
-    to: reference(row.to_place, row.to_name),
+    thing: readReference(row, 'thing')!,
+    from: readReference(row, 'from'),
+    to: readReference(row, 'to'),
     detail: JSON.parse(row.detail) as EventDetail,
   }));
 }

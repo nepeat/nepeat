@@ -31,12 +31,12 @@ const together = <T>(times: number, work: (index: number) => Promise<T>) =>
 const statuses = (responses: Response[]) => responses.map((response) => response.status).sort();
 
 describe('changes at the same moment', () => {
-  it('give every new thing its own code', async () => {
+  it('give every new thing its own ID', async () => {
     const created = await together(30, async (index) => {
       const response = await send('POST', '/api/things', { name: `Thing ${index}` });
       return ((await response.json()) as Thing).code;
     });
-    expect(created.sort()).toEqual(Array.from({ length: 30 }, (_, index) => `ITM-${String(index + 1).padStart(4, '0')}`));
+    expect(new Set(created).size).toBe(30);
   });
 
   it('never put two bins inside each other', async () => {
@@ -45,7 +45,7 @@ describe('changes at the same moment', () => {
       const second = await app.add({ type: 'bin', name: 'Second' });
       const moves = await together(2, (index) => {
         const [from, to] = index ? [second, first] : [first, second];
-        return send('POST', `/api/things/${from.code}/move`, { to: to.code });
+        return send('POST', `/api/things/${from.code}/move`, { to: to.id });
       });
       expect(statuses(moves)).toEqual([200, 409]);
     }
@@ -63,12 +63,12 @@ describe('changes at the same moment', () => {
     const bins = await Promise.all(['Tote', 'Drawer'].map((name) => app.add({ type: 'bin', name })));
     const drill = await app.add({ name: 'Drill' });
     const counts = await together(2, (index) =>
-      send('POST', `/api/things/${bins[index]!.code}/count`, { startedAt: Date.now(), seen: [drill.code] }),
+      send('POST', `/api/things/${bins[index]!.code}/count`, { startedAt: Date.now(), seen: [drill.id] }),
     );
     expect(statuses(counts)).toEqual([200, 200]);
     const { thing, history } = await app.detail(drill.code);
     const [last, earlier] = history.filter((event) => event.type === 'found');
-    expect(last!.to!.code).toBe(thing.parent);
+    expect(last!.to!.id).toBe(thing.parent);
     expect(last!.from!.code).toBe(earlier!.to!.code);
   });
 

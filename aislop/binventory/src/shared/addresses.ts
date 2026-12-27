@@ -1,4 +1,4 @@
-import { normalizeCode, readShortCode } from './codes.js';
+import { isSame, readAddressed } from './codes.js';
 import { LISTS, type List } from './types.js';
 
 export type ListName = List | 'history';
@@ -12,7 +12,7 @@ export type View =
   | { name: 'work'; place: string | null }
   | { name: 'page' };
 
-const isPlaceCode = (code: string) => code.startsWith('BIN');
+export const isPlaceCode = (code: string) => /^(loc|bin)-/i.test(code);
 const segments = (url: URL) => url.pathname.split('/').filter(Boolean);
 const listNamed = (name: string | null): ListName | undefined =>
   name === 'history' ? name : LISTS.find((list) => list === name);
@@ -21,16 +21,16 @@ const listNamed = (name: string | null): ListName | undefined =>
 export function viewOf(url: URL): View {
   const [first = '', second = '', third = ''] = segments(url);
   const query = url.searchParams.get('q')?.trim() ?? '';
-  const opened = normalizeCode(first);
+  const opened = readAddressed(first);
   if (opened) {
     const list = listNamed(url.searchParams.get('list'));
     if (query) return { name: 'search', query, opened };
     if (list) return { name: 'list', list, opened };
-    const place = normalizeCode(url.searchParams.get('in') ?? '');
+    const place = readAddressed(url.searchParams.get('in') ?? '');
     return { name: 'place', place: place ?? (isPlaceCode(opened) ? opened : null), opened };
   }
 
-  const target = normalizeCode(second);
+  const target = readAddressed(second);
   switch (first) {
     case '':
       return query ? { name: 'search', query, opened: null } : { name: 'home' };
@@ -48,7 +48,7 @@ export function viewOf(url: URL): View {
       return { name: 'work', place: target };
     case 'orders':
       if (third !== 'receive') return { name: 'page' };
-      return { name: 'work', place: normalizeCode(url.searchParams.get('in') ?? '') };
+      return { name: 'work', place: readAddressed(url.searchParams.get('in') ?? '') };
     case 'scan':
     case 'move':
     case 'new':
@@ -65,7 +65,7 @@ export function placeAt(url: URL): string | null {
 }
 
 /** What to mark on the shelf that is open. */
-export const markedAt = (url: URL): string | undefined => normalizeCode(url.searchParams.get('at') ?? '') ?? undefined;
+export const markedAt = (url: URL): string | undefined => readAddressed(url.searchParams.get('at') ?? '') ?? undefined;
 
 /** True when a wide screen shows only lists for this address, and no page of its own. */
 export const isListOnly = (view: View) => view.name === 'home' || ('opened' in view && view.opened === null);
@@ -73,7 +73,7 @@ export const isListOnly = (view: View) => view.name === 'home' || ('opened' in v
 /** True where a scan cannot be meant for the page, because it has no form and no code field. */
 export const isBrowsing = (url: URL) =>
   (isListOnly(viewOf(url)) && viewOf(url).name !== 'queue') ||
-  (normalizeCode(segments(url)[0] ?? '') !== null && segments(url).length === 1);
+  (readAddressed(segments(url)[0] ?? '') !== null && segments(url).length === 1);
 
 export const listAddress = (list: ListName) => (list === 'history' ? '/history' : `/list/${list}`);
 export const searchAddress = (query: string) => (query.trim() ? `/?q=${encodeURIComponent(query.trim())}` : '/');
@@ -81,20 +81,13 @@ export const searchAddress = (query: string) => (query.trim() ? `/?q=${encodeURI
 /** Opens a place with its own contents next to it. */
 export const placeAddress = (code: string) => (isPlaceCode(code) ? `/${code}` : `/${code}?in=${code}`);
 
-/** The same address with the code in full, or null when there is no short code in it. */
-export function longAddress({ pathname, search }: URL): string | null {
-  const [first = '', ...rest] = pathname.split('/').filter(Boolean);
-  const code = readShortCode(first);
-  return code && `/${[code, ...rest].join('/')}${search}`;
-}
-
-const THING_PAGE = /^\/([a-z]+-\d+)(\/edit)?$/i;
+const THING_PAGE = /^\/([a-z]+-[a-z\d]+)(\/edit)?$/i;
 
 /** Going to the edit page of a thing and back keeps the list it was opened from. */
 export function keepList(from: URL, to: string): string {
   const target = new URL(to, from);
   const [, here, editing] = THING_PAGE.exec(from.pathname) ?? [];
   const [, there, editsNext] = THING_PAGE.exec(target.pathname) ?? [];
-  const isSameThing = here !== undefined && here === there && editing !== editsNext;
+  const isSameThing = isSame(here, there) && editing !== editsNext;
   return isSameThing && !target.search ? target.pathname + from.search : to;
 }

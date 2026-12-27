@@ -69,7 +69,7 @@ describe('an open page', () => {
     await wait(1100);
     expect((await phone.add('x'.repeat(201))).status).toBe(400);
     expect((await phone.send('/api/overview', { method: 'GET' })).status).toBe(200);
-    expect((await phone.send('/api/print/jobs', { body: JSON.stringify(labelFor(bin.code)) })).status).toBe(201);
+    expect((await phone.send('/api/print/jobs', { body: JSON.stringify(labelFor(bin.id)) })).status).toBe(201);
     await wait(200);
     expect(desktop.heard).toEqual(['changed']);
   });

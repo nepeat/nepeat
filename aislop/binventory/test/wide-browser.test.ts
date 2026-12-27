@@ -8,6 +8,7 @@ import type { ThingInput } from '../src/shared/inputs.js';
 import type { Thing } from '../src/shared/types.js';
 import { launchChromium, serveBrowserApp } from './browser-app.js';
 import { typeLikeScanner } from './scanner.js';
+import { shown, tagOf } from './helpers.js';
 
 const WIDE = { width: 1440, height: 900 };
 const UPRIGHT_TABLET = { width: 1032, height: 1376 };
@@ -35,10 +36,10 @@ beforeEach(async () => {
   app = await serveBrowserApp(site);
   const { running } = app;
   const shelf = await running.add({ type: 'location', name: 'Shelf' });
-  bin = await running.add({ type: 'bin', name: 'Tote', parent: shelf.code });
+  bin = await running.add({ type: 'bin', name: 'Tote', parent: shelf.id });
   items = [];
   for (const name of ['Flour', 'Rice', 'Sugar']) {
-    items.push(await running.add({ type: 'consumable', name, level: 'low', parent: bin.code }));
+    items.push(await running.add({ type: 'consumable', name, level: 'low', parent: bin.id }));
   }
   page = await browser.newPage({
     baseURL: app.address,
@@ -55,7 +56,7 @@ const address = () => {
   const { pathname, search } = new URL(page.url());
   return pathname + search;
 };
-const row = (thing: Thing) => page.locator('.pane-list .row', { hasText: thing.code });
+const row = (thing: Thing) => page.locator('.pane-list .row', { hasText: tagOf(thing) });
 const title = () => page.locator('main h1').innerText();
 const scan = (thing: Thing) => typeLikeScanner(page, `https://bins.example.com/${thing.code}\n`);
 
@@ -95,16 +96,16 @@ describe('the wide layout', () => {
 
   it('counts every asset as one, and says what is stored', async () => {
     const { running } = app;
-    const add = (input: ThingInput) => running.add({ parent: bin.code, ...input });
+    const add = (input: ThingInput) => running.add({ parent: bin.id, ...input });
     const server = await add({ name: 'Server', holdsThings: true });
-    await add({ name: 'Card', parent: server.code });
+    await add({ name: 'Card', parent: server.id });
     await add({ type: 'consumable', name: 'Tape', quantity: 4 });
     await add({ type: 'bin', name: 'Pouch' });
     const [sale, used, missing] = [await add({ name: 'Old lamp' }), await add({ name: 'Drill' }), await add({ name: 'Saw' })];
     await running.act(sale.code, 'liquidate', { state: 'for_sale' });
     await running.act(used.code, 'pick', { inUse: true });
-    const seen = (await running.detail(bin.code)).contents.filter(({ code }) => code !== missing.code && code !== used.code);
-    await running.count(bin.code, seen.map(({ code }) => code));
+    const seen = (await running.detail(bin.code)).contents.filter(({ id }) => id !== missing.id && id !== used.id);
+    await running.count(bin.code, seen.map(({ id }) => id));
 
     await open(`/${bin.code}`);
     const line = (name: string) => page.locator('.rows-dense > li', { has: page.locator('.row-title', { hasText: name }) });
@@ -128,7 +129,7 @@ describe('the wide layout', () => {
     await open(`/${flour.code}`);
     await page.locator('.pane-list .pane-title').filter({ hasText: 'Tote' }).waitFor();
     await page.locator('.pane-tree [aria-current]').filter({ hasText: 'Tote' }).waitFor();
-    expect([await title(), await page.locator('.pane-list .pane-title').innerText()]).toEqual(['Flour', 'Tote']);
+    expect([await title(), await page.locator('.pane-list .pane-title').innerText()]).toEqual(['Flour', shown(bin)]);
     expect(await page.locator('.pane-tree [aria-current]').innerText()).toContain('Tote');
   });
 
@@ -149,16 +150,17 @@ describe('the wide layout', () => {
 });
 
 describe('a scanner that types, on a wide screen', () => {
-  it('lists partial and short codes on Enter, even with a single match', async () => {
+  it('lists what has a part of a code on Enter, even with a single match', async () => {
+    const old = await app.running.addOld('BIN-002', 'Crate');
     await open('/places');
     const search = page.getByRole('searchbox');
-    for (const text of ['bin-2', 'b2', '002']) {
+    for (const [text, thing] of [['bin-2', old], ['b2', old], ['002', old], [`#${bin.id.slice(0, 5)}`, bin], [`bin-${bin.id.slice(0, 5)}`, bin]] as const) {
       const before = address();
       await search.fill(text);
       await search.press('Enter');
       await expect.poll(address).not.toBe(before);
-      expect(address()).toBe(`/?q=${text}`);
-      await row(bin).waitFor();
+      expect(address()).toBe(`/?q=${encodeURIComponent(text)}`);
+      await row(thing).waitFor();
     }
     await search.fill(bin.code);
     await search.press('Enter');
@@ -177,15 +179,13 @@ describe('a scanner that types, on a wide screen', () => {
   });
 
   it('opens a short address of the app, and not a bare barcode that looks like one', async () => {
-    await app.running.db.run(
-      "INSERT INTO things (code, type, name, portable, last_seen_at, created_at) VALUES ('BIN-1234', 'bin', 'Crate', 1, 1, 1)",
-    );
+    const { code } = await app.running.addOld('BIN-1234', 'Crate');
     await open('/places');
     await page.getByRole('searchbox').waitFor();
     await typeLikeScanner(page, 'B1234\n');
     await page.waitForURL('**/?q=B1234');
     await typeLikeScanner(page, 'HTTPS://BINVENTORY.EXAMPLE.COM/B1234\n');
-    await page.waitForURL('**/BIN-1234');
+    await page.waitForURL(`**/${code}`);
   });
 
   it('starts counting a bin, and then ticks what is in it', async () => {

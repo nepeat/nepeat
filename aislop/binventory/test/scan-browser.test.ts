@@ -11,6 +11,7 @@ import { launchChromium } from './browser-app.js';
 import { toBmp, writeFeed } from './camera-feed.js';
 import { fakeCamera, openScanner, serveScanApp, visitScanner } from './scan-browser-fixture.js';
 import { typeLikeScanner } from './scanner.js';
+import { shown } from './helpers.js';
 
 const WIDTH = 720;
 const HEIGHT = 1280;
@@ -163,7 +164,7 @@ describe('scanning with the camera', () => {
       { placed: [qr(garage.code)], seconds: 4 },
     ]);
     await tapCamera();
-    await expect.poll(async () => (await app.running.thing(app.bin.code)).parent, { timeout: 10_000 }).toBe(garage.code);
+    await expect.poll(async () => (await app.running.thing(app.bin.code)).parent, { timeout: 10_000 }).toBe(garage.id);
     expect(await camerasAsked()).toBe(1);
   });
 
@@ -206,7 +207,7 @@ describe('scanning with the camera', () => {
 
     await page.getByText('Stowed just now (2)').waitFor();
     await dialog.waitFor({ state: 'detached' });
-    await page.getByText('The label of ITM-0002 waits until a computer').waitFor();
+    await page.getByText(`The label of ${shown(await app.running.newest())} waits until a computer`).waitFor();
     await expect.poll(camerasLive).toBe(1);
     expect(await page.getByRole('textbox', { name: 'What are you putting in?' }).inputValue()).toBe('left behind');
     expect(await page.getByText('SN-5512 is new').count()).toBe(0);
@@ -218,7 +219,7 @@ describe('scanning with the camera', () => {
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect.poll(camerasLive).toBe(1);
     expect(await page.getByText('Stowed just now (2)').count()).toBe(1);
-    expect((await app.running.thing(drill.code)).parent).toBe(app.bin.code);
+    expect((await app.running.thing(drill.code)).parent).toBe(app.bin.id);
   });
 
   it('adds something new before a bin is chosen, and still asks for the bin', async () => {
@@ -229,7 +230,7 @@ describe('scanning with the camera', () => {
     await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Lamp');
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByText('Added just now (1)').waitFor();
-    expect((await app.running.thing('ITM-0001')).parent).toBe(null);
+    expect((await app.running.newest()).parent).toBe(null);
     await page.getByRole('button', { name: /Tote/ }).click();
     await page.waitForURL(`${app.address}/stow/${app.bin.code}`);
   });

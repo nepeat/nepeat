@@ -1,18 +1,23 @@
 import { z } from 'zod';
+import { isWholeId } from './codes.js';
 import { DEFAULT_CURRENCY, isCurrency } from './money.js';
 import { MAX_NAME } from './names.js';
 import { GONE_STATES, LEVELS, LOOKS, STATES, THING_TYPES } from './types.js';
+
+/** A page that was open during an update shows this, with a button that reloads it and keeps what is typed. */
+export const OUTDATED = 'Binventory was updated while this page was open. Reload it to go on.';
 
 /** The server fills in an empty one. */
 const name = z.string().trim().max(MAX_NAME);
 const text = z.string().trim().max(4000);
 const short = z.string().trim().max(200);
-const code = z.string().regex(/^(BIN|ITM)-\d+$/);
+/** Pages from before the IDs send something else. */
+const id = z.string().refine(isWholeId, OUTDATED);
 const cents = z.number().int().min(0).max(1_000_000_000);
 const quantity = z.number().int().min(0).max(1_000_000);
 const date = z.iso.date();
 const currency = z.string().trim().toUpperCase().refine(isCurrency, 'That currency is not known');
-export { code as codeInput, currency as currencyInput, name as nameInput, quantity as quantityInput };
+export { currency as currencyInput, id as idInput, name as nameInput, quantity as quantityInput };
 
 const line = short.transform((text) => text.replace(/\s+/g, ' '));
 const numbers = z
@@ -68,12 +73,12 @@ export const thingPatch = z
   .partial();
 export const thingInput = thingPatch
   .omit({ version: true, tiers: true, look: true })
-  .extend({ name: name.default(''), parent: code.nullable().default(null) });
+  .extend({ name: name.default(''), parent: id.nullable().default(null) });
 /** One or more shelves that are the same, each with all of its tiers. */
 export const shelvesInput = z.object({
   name: name.default(''),
   description: text.default(''),
-  parent: code.nullable().default(null),
+  parent: id.nullable().default(null),
   portable: z.boolean().default(false),
   look: look.default('steel'),
   tiers,
@@ -81,8 +86,8 @@ export const shelvesInput = z.object({
 });
 
 export const moveInput = z.object({
-  from: code.nullable().optional(),
-  to: code.nullable(),
+  from: id.nullable().optional(),
+  to: id.nullable(),
   moveStationary: z.boolean().default(false),
 });
 /** Names the move by its time, which is when the place was last seen according to the answer to that move. */
@@ -100,15 +105,15 @@ export const liquidateInput = z.object({
   on: date.nullable().default(null),
 });
 const reviewedThing = z.object({
-  parent: code.nullable(),
+  parent: id.nullable(),
   state: z.enum(STATES),
   sighting: z.enum(['seen', 'unverified', 'lost']),
   lastSeenAt: z.number().int(),
 });
 export const countInput = z.object({
   startedAt: z.number().int().positive(),
-  seen: z.array(code).max(2000),
-  reviewed: z.record(code, reviewedThing).optional(),
+  seen: z.array(id).max(2000),
+  reviewed: z.record(id, reviewedThing).optional(),
 });
 
 export type ProductInput = z.input<typeof productInput>;

@@ -276,7 +276,7 @@ export function useLabelPhotos({ fields, onDecide, submit, needs }: LabelPhotosO
           <p>One of these numbers is already in binventory.</p>
           <ul class="rows">
             {reading.existing.map((thing) => (
-              <ThingRow key={thing.code} thing={thing} />
+              <ThingRow key={thing.id} thing={thing} />
             ))}
           </ul>
           {reading.existing.length === 1 && (

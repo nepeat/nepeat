@@ -70,7 +70,7 @@ beforeEach(async () => {
   readLabel.mockReset();
   ask.mockReset();
   app = await serveBrowserApp(before, { claude: { host: 'claude.example.com', ask, readLabel } });
-  shelf = await app.running.add({ type: 'location', name: 'Shelf' });
+  shelf = await app.running.addOld('BIN-001', 'Shelf', { type: 'location', portable: 0 });
   page = await (await browser.newContext({ baseURL: app.address, viewport: { width: 390, height: 844 } })).newPage();
   page.setDefaultTimeout(8000);
 });

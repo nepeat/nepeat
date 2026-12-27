@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isPlaceType, isShelf, isTier, type Look, type PathNode, type RackView, type Standing, type Thing } from '../shared/types.js';
+import { isSame } from '../shared/codes.js';
+import { plainText, tagged } from '../shared/names.js';
 import { describeCount } from './format.js';
 import { Icon, iconOf } from './icons.js';
-import { Section, Tag } from './ui.js';
+import { Name, Section } from './ui.js';
 import './rack.css';
 
 /** The frame of a shelf. One that moves stands on wheels. */
@@ -35,7 +37,7 @@ export function fit(things: readonly Standing[], room: number, marked?: string):
   const columns = columnsOf(things);
   if (columns.length <= room) return { columns, more: 0 };
   const shown = columns.slice(0, Math.max(0, room - 1));
-  const wanted = columns.find((column) => column.some(({ code }) => code === marked));
+  const wanted = columns.find((column) => column.some(({ id }) => isSame(id, marked)));
   if (wanted && !shown.includes(wanted)) shown.splice(0, 1, wanted);
   return { columns: shown, more: things.length - shown.flat().length };
 }
@@ -58,16 +60,16 @@ function useRoom<T extends HTMLElement>(column: number, around: number) {
 }
 
 const boxClass = (thing: Standing, marked?: string) =>
-  `box box-${kindOf(thing)} ${isAway(thing) ? 'box-away' : ''} ${thing.code === marked ? 'box-marked' : ''}`;
+  `box box-${kindOf(thing)} ${isAway(thing) ? 'box-away' : ''} ${isSame(thing.id, marked) ? 'box-marked' : ''}`;
 
 interface DrawingProps {
   rack: RackView;
-  /** The code of a thing on it, or of a level, to find at once. */
+  /** What names a thing on it, or a level, to find at once. */
   marked?: string | undefined;
 }
 
 const isMarked = ({ level, things }: RackView['levels'][number], marked: string | undefined) =>
-  marked !== undefined && (level.code === marked || things.some(({ code }) => code === marked));
+  [level, ...things].some(({ id }) => isSame(id, marked));
 
 /** The shelf from the front. A box opens the thing, and everything around it the level. */
 export function RackDrawing({ rack, marked }: DrawingProps) {
@@ -82,11 +84,10 @@ export function RackDrawing({ rack, marked }: DrawingProps) {
         const { level, things } = each;
         const { columns, more } = fit(things, room, marked);
         return (
-          <li key={level.code} class={`rack-level ${isMarked(each, marked) ? 'rack-marked' : ''}`}>
-            <a class="rack-free" href={`/${level.code}`} aria-label={`${level.name}, ${level.code}, ${describeCount(things.length)}`}>
+          <li key={level.id} class={`rack-level ${isMarked(each, marked) ? 'rack-marked' : ''}`}>
+            <a class="rack-free" href={`/${level.code}`} aria-label={`${plainText(tagged(level))}, ${describeCount(things.length)}`}>
               <span class="rack-plate">
-                <Tag code={level.code} />
-                {level.name}
+                <Name of={level} />
               </span>
             </a>
             {things.length === 0 ? (
@@ -97,11 +98,12 @@ export function RackDrawing({ rack, marked }: DrawingProps) {
             ) : (
               <ul class="rack-things" aria-label={`On ${level.name}`}>
                 {columns.map((column) => (
-                  <li key={column[0]!.code} class="rack-column">
+                  <li key={column[0]!.id} class="rack-column">
                     {column.map((thing) => (
-                      <a key={thing.code} class={boxClass(thing, marked)} href={`/${thing.code}?in=${level.code}`} title={thing.name}>
-                        <span class="box-name">{thing.name}</span>
-                        <Tag code={thing.code} />
+                      <a key={thing.id} class={boxClass(thing, marked)} href={`/${thing.code}?in=${level.code}`} title={plainText(tagged(thing))}>
+                        <span class="box-name">
+                          <Name of={thing} />
+                        </span>
                       </a>
                     ))}
                   </li>
@@ -130,12 +132,12 @@ function SmallRack({ rack: { shelf, levels }, marked }: DrawingProps) {
       {levels.map((each) => {
         const { columns, more } = fit(each.things, room, marked);
         return (
-          <span key={each.level.code} class={`rack-level ${isMarked(each, marked) ? 'rack-marked' : ''}`}>
+          <span key={each.level.id} class={`rack-level ${isMarked(each, marked) ? 'rack-marked' : ''}`}>
             <span class="rack-things">
               {columns.map((column) => (
-                <span key={column[0]!.code} class="rack-column">
+                <span key={column[0]!.id} class="rack-column">
                   {column.map((thing) => (
-                    <i key={thing.code} class={boxClass(thing, marked)} />
+                    <i key={thing.id} class={boxClass(thing, marked)} />
                   ))}
                 </span>
               ))}
@@ -153,12 +155,13 @@ export const Racks = ({ racks }: { racks: RackView[] }) => (
   <Section title="Shelves">
     <ul class="racks">
       {racks.map((rack) => (
-        <li key={rack.shelf.code}>
+        <li key={rack.shelf.id}>
           <a href={`/${rack.shelf.code}`}>
             <SmallRack rack={rack} />
             <span class="rack-name">
-              <b>{rack.shelf.name}</b>
-              <Tag code={rack.shelf.code} />
+              <b>
+                <Name of={rack.shelf} />
+              </b>
               <span class="unseen">
                 {rack.levels.map(({ level, things }) => `${level.name}: ${describeCount(things.length)}`).join(', ')}
               </span>
@@ -181,8 +184,12 @@ export function Reach({ thing, rack }: { thing: Thing; rack: RackView }) {
     <a class="reach" href={`/${rack.shelf.code}?at=${box.code}`}>
       <SmallRack rack={rack} marked={box.code} />
       <span>
-        <b>{level.name}</b>
-        <small>{rack.shelf.name}</small>
+        <b>
+          <Name of={level} />
+        </b>
+        <small>
+          <Name of={rack.shelf} />
+        </small>
       </span>
     </a>
   );
@@ -196,4 +203,4 @@ export function Drawings({ thing, racks = [], marked }: { thing: Thing; racks?: 
 
 /** Whether the shelves are inside this place, and not around it. */
 export const drawsShelvesOf = (thing: Thing, racks: RackView[] = []) =>
-  racks.length > 0 && !isShelf(thing) && !thing.path.some(({ code }) => code === racks[0]!.shelf.code);
+  racks.length > 0 && !isShelf(thing) && !thing.path.some(({ id }) => id === racks[0]!.shelf.id);

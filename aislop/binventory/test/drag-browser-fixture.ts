@@ -6,7 +6,7 @@ import { build } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { Thing } from '../src/shared/types.js';
 import { launchChromium, serveBrowserApp } from './browser-app.js';
-import { names } from './helpers.js';
+import { names, shown } from './helpers.js';
 
 export const PHONE = { width: 382, height: 580 };
 export const PHONE_ON_ITS_SIDE = { width: 594, height: 368 };
@@ -44,12 +44,12 @@ beforeEach(async () => {
   problems = [];
   const { add } = app.running;
   house = await add({ type: 'location', name: 'House' });
-  garage = await add({ type: 'location', name: 'Garage', parent: house.code });
-  shelf = await add({ type: 'bin', portable: false, name: 'Shelf', parent: garage.code });
-  crate = await add({ type: 'bin', name: 'Crate', parent: shelf.code });
-  tote = await add({ type: 'bin', name: 'Tote', parent: garage.code });
-  pouch = await add({ type: 'bin', name: 'Pouch', parent: tote.code });
-  kitchen = await add({ type: 'location', name: 'Kitchen', parent: house.code });
+  garage = await add({ type: 'location', name: 'Garage', parent: house.id });
+  shelf = await add({ type: 'bin', portable: false, name: 'Shelf', parent: garage.id });
+  crate = await add({ type: 'bin', name: 'Crate', parent: shelf.id });
+  tote = await add({ type: 'bin', name: 'Tote', parent: garage.id });
+  pouch = await add({ type: 'bin', name: 'Pouch', parent: tote.id });
+  kitchen = await add({ type: 'location', name: 'Kitchen', parent: house.id });
   car = await add({ type: 'location', portable: true, name: 'Car' });
 });
 afterEach(async () => {
@@ -67,11 +67,14 @@ export async function open(path: string, viewport: { width: number; height: numb
   await row(house).waitFor();
 }
 
-export const row = ({ code }: Thing) => page.locator(`.branch[data-place="${code}"]`);
+export const row = ({ id }: Thing) => page.locator(`.branch[data-place="${id}"]`);
 export const carried = () => page.locator('.carried');
 export const notice = () => page.locator('.moved');
 export const undo = () => notice().getByRole('button', { name: 'Undo' });
 export const question = (text: string) => page.getByRole('dialog', { name: text });
+/** The same sentence with the tag behind every name in it. */
+export const withTags = (text: string) =>
+  [house, garage, shelf, crate, tote, pouch, kitchen, car].reduce((text, thing) => text.replaceAll(new RegExp(`\\b${thing.name}\\b`, 'g'), shown(thing)), text);
 export const address = () => new URL(page.url()).pathname;
 /** The names of the places around it, as they are saved. */
 export const pathOf = async ({ code }: Thing) => names((await app.running.thing(code)).path);
@@ -80,7 +83,7 @@ export const shownIn = (thing: Thing) =>
   row(thing).evaluate((line) => {
     const around: string[] = [];
     for (let item = line.closest('li')!.parentElement!.closest('li'); item; item = item.parentElement!.closest('li')) {
-      around.unshift(item.querySelector('a')!.innerText.split('\n')[0]!.trim());
+      around.unshift(item.querySelector('a .words')!.textContent);
     }
     return around;
   });
@@ -132,17 +135,17 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
     const pointer = await take();
     await lift(pointer, tote);
     await over(pointer, kitchen);
-    await carried().getByText('Into Kitchen').waitFor();
+    await carried().getByText(withTags('Into Kitchen')).waitFor();
     expect(await row(kitchen).getAttribute('data-drop')).toBe('here');
     await pointer.up();
 
-    await notice().getByText('Tote moved from Garage to Kitchen.').waitFor();
+    await notice().getByText(withTags('Tote moved from Garage to Kitchen.')).waitFor();
     expect(await shownIn(tote)).toEqual(['House', 'Kitchen']);
     expect(await pathOf(pouch)).toEqual(['House', 'Kitchen', 'Tote']);
     expect([address(), await carried().count()]).toEqual([before, 0]);
 
     await undo().click();
-    await notice().getByText('Tote is back in Garage.').waitFor();
+    await notice().getByText(withTags('Tote is back in Garage.')).waitFor();
     expect(await shownIn(tote)).toEqual(['House', 'Garage']);
     expect(await pathOf(pouch)).toEqual(['House', 'Garage', 'Tote']);
   });
@@ -156,7 +159,7 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
     await row(crate).waitFor();
     await over(pointer, crate);
     await pointer.up();
-    await notice().getByText('Tote moved from Garage to Crate.').waitFor();
+    await notice().getByText(withTags('Tote moved from Garage to Crate.')).waitFor();
     expect(await shownIn(tote)).toEqual(['House', 'Garage', 'Shelf', 'Crate']);
     expect(await pathOf(tote)).toEqual(['House', 'Garage', 'Shelf', 'Crate']);
   });
@@ -166,12 +169,12 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
     const pointer = await take();
     await lift(pointer, tote);
     await overTopLevel(pointer);
-    await carried().getByText('On its own').waitFor();
+    await carried().getByText(withTags('On its own')).waitFor();
     await pointer.up();
-    await notice().getByText('Tote moved out of Garage.').waitFor();
+    await notice().getByText(withTags('Tote moved out of Garage.')).waitFor();
     expect([await shownIn(tote), await pathOf(tote)]).toEqual([[], []]);
     await undo().click();
-    await notice().getByText('Tote is back in Garage.').waitFor();
+    await notice().getByText(withTags('Tote is back in Garage.')).waitFor();
     expect([await shownIn(tote), await pathOf(tote)]).toEqual([['House', 'Garage'], ['House', 'Garage']]);
   });
 
@@ -185,9 +188,9 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
     ] as const) {
       await lift(pointer, tote);
       const refused = await page.locator('[data-drop="refused"]').evaluateAll((rows) => rows.map((each) => each.getAttribute('data-place')));
-      expect(refused.sort()).toEqual([garage.code, tote.code, pouch.code].sort());
+      expect(refused.sort()).toEqual([garage.id, tote.id, pouch.id].sort());
       await over(pointer, target);
-      await carried().getByText(reason).waitFor();
+      await carried().getByText(withTags(reason)).waitFor();
       await pointer.up();
       await carried().waitFor({ state: 'detached' });
     }
@@ -197,11 +200,11 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
   it('asks before it moves a stationary place, which then moves like any other', async () => {
     await open('/places', PHONE);
     const pointer = await take();
-    const asked = question('Garage is stationary. Move it to Kitchen?');
+    const asked = question(withTags('Garage is stationary. Move it to Kitchen?'));
     const drop = async () => {
       await lift(pointer, garage);
       await over(pointer, kitchen);
-      await carried().getByText('Into Kitchen').waitFor();
+      await carried().getByText(withTags('Into Kitchen')).waitFor();
       await pointer.up();
       await asked.waitFor();
       expect([address(), await pathOf(garage), await notice().count()]).toEqual(['/places', ['House'], 0]);
@@ -213,11 +216,11 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
 
     await drop();
     await asked.getByRole('button', { name: 'Move', exact: true }).click();
-    await notice().getByText('Garage moved from House to Kitchen.').waitFor();
+    await notice().getByText(withTags('Garage moved from House to Kitchen.')).waitFor();
     expect([await shownIn(garage), await pathOf(shelf)]).toEqual([['House', 'Kitchen'], ['House', 'Kitchen', 'Garage']]);
     expect((await app.running.thing(garage.code)).portable).toBe(false);
     await undo().click();
-    await notice().getByText('Garage is back in House.').waitFor();
+    await notice().getByText(withTags('Garage is back in House.')).waitFor();
     expect([await shownIn(garage), await pathOf(shelf)]).toEqual([['House'], ['House', 'Garage']]);
   });
 
@@ -226,15 +229,15 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
     const pointer = await take();
     await lift(pointer, shelf);
     const refused = await page.locator('[data-drop="refused"]').evaluateAll((rows) => rows.map((each) => each.getAttribute('data-place')));
-    expect(refused.sort()).toEqual([garage.code, shelf.code].sort());
+    expect(refused.sort()).toEqual([garage.id, shelf.id].sort());
     await over(pointer, kitchen);
     await pointer.up();
-    await notice().getByText('Shelf moved from Garage to Kitchen.').waitFor();
+    await notice().getByText(withTags('Shelf moved from Garage to Kitchen.')).waitFor();
     expect(await page.getByRole('dialog').count()).toBe(0);
     expect([await shownIn(shelf), await pathOf(crate)]).toEqual([['House', 'Kitchen'], ['House', 'Kitchen', 'Shelf']]);
     expect((await app.running.thing(shelf.code)).portable).toBe(false);
     await undo().click();
-    await notice().getByText('Shelf is back in Garage.').waitFor();
+    await notice().getByText(withTags('Shelf is back in Garage.')).waitFor();
     expect([await shownIn(shelf), await pathOf(crate)]).toEqual([['House', 'Garage'], ['House', 'Garage', 'Shelf']]);
   });
 
@@ -243,15 +246,15 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
     const pointer = await take();
     await lift(pointer, tote);
     await over(pointer, kitchen);
-    const cellar = await app.running.add({ type: 'location', name: 'Cellar', parent: house.code });
-    await app.running.move(car.code, garage.code);
+    const cellar = await app.running.add({ type: 'location', name: 'Cellar', parent: house.id });
+    await app.running.move(car.code, garage.id);
     const loaded = page.waitForResponse('**/api/overview');
     await comeBack();
     await loaded;
     await page.waitForTimeout(200);
     expect([await row(cellar).count(), await row(kitchen).getAttribute('data-drop'), await carried().count()]).toEqual([0, 'here', 1]);
     await pointer.up();
-    await notice().getByText('Tote moved from Garage to Kitchen.').waitFor();
+    await notice().getByText(withTags('Tote moved from Garage to Kitchen.')).waitFor();
     await row(cellar).waitFor();
     expect([await shownIn(tote), await shownIn(car)]).toEqual([['House', 'Kitchen'], ['House', 'Garage']]);
   });
@@ -259,7 +262,7 @@ export function testDragging(take: () => Promise<Pointer>, layouts: [name: strin
 
 /** Scrolls down and up by holding a place near the edges, and stops in between. */
 export async function testEdges(take: () => Promise<Pointer>, path: string, size: typeof PHONE) {
-  for (let number = 1; number <= 20; number++) await app.running.add({ type: 'location', name: `Room ${number}`, parent: house.code });
+  for (let number = 1; number <= 20; number++) await app.running.add({ type: 'location', name: `Room ${number}`, parent: house.id });
   await open(path, size);
   const top = () => page.evaluate<number>("(document.querySelector('.pane-tree') ?? document.scrollingElement).scrollTop");
   const floor = await page.evaluate<number>("document.querySelector('.tabs')?.getBoundingClientRect().top || innerHeight");

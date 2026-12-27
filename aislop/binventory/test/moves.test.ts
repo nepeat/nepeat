@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseThing, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../src/shared/move.js';
+import { tagged } from '../src/shared/names.js';
 import { movePlaces } from '../src/shared/tree.js';
 import type { Thing } from '../src/shared/types.js';
-import { names, startApp, type TestApp } from './helpers.js';
+import { names, NOTHING, startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
 let house: Thing;
@@ -15,11 +16,11 @@ let server: Thing;
 beforeEach(async () => {
   app = await startApp();
   house = await app.add({ type: 'location', name: 'House' });
-  garage = await app.add({ type: 'location', name: 'Garage', parent: house.code });
-  shelf = await app.add({ type: 'bin', portable: false, name: 'Shelf', parent: garage.code, elevation: 'U20' });
-  tote = await app.add({ type: 'bin', name: 'Tote', parent: shelf.code });
+  garage = await app.add({ type: 'location', name: 'Garage', parent: house.id });
+  shelf = await app.add({ type: 'bin', portable: false, name: 'Shelf', parent: garage.id, elevation: 'U20' });
+  tote = await app.add({ type: 'bin', name: 'Tote', parent: shelf.id });
   car = await app.add({ type: 'location', portable: true, name: 'Car' });
-  server = await app.add({ name: 'Server', parent: shelf.code, holdsThings: true });
+  server = await app.add({ name: 'Server', parent: shelf.id, holdsThings: true });
 });
 afterEach(() => app.close());
 
@@ -31,27 +32,27 @@ describe('portable and stationary', () => {
   });
 
   it('moves a portable bin with everything inside it', async () => {
-    const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: tote.code });
-    const cable = await app.add({ name: 'Cable', parent: pouch.code });
+    const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: tote.id });
+    const cable = await app.add({ name: 'Cable', parent: pouch.id });
     expect(await pathOf(cable.code)).toEqual(['House', 'Garage', 'Shelf', 'Tote', 'Pouch']);
-    expect((await app.move(tote.code, house.code)).status).toBe(200);
+    expect((await app.move(tote.code, house.id)).status).toBe(200);
     expect(await pathOf(cable.code)).toEqual(['House', 'Tote', 'Pouch']);
   });
 
   it('refuses a stationary bin unless it is moved on purpose', async () => {
-    const refused = await app.move(shelf.code, house.code);
+    const refused = await app.move(shelf.code, house.id);
     expect(refused.status).toBe(409);
     expect(await pathOf(shelf.code)).toEqual(['House', 'Garage']);
-    expect((await app.move(shelf.code, house.code, { moveStationary: true })).status).toBe(200);
+    expect((await app.move(shelf.code, house.id, { moveStationary: true })).status).toBe(200);
     expect(await pathOf(tote.code)).toEqual(['House', 'Shelf']);
   });
 
   it('moves a car with its contents into the garage and back to the top level', async () => {
-    const roadside = await app.add({ type: 'bin', name: 'Roadside tote', parent: car.code });
-    const flares = await app.add({ type: 'consumable', name: 'Flares', parent: roadside.code });
+    const roadside = await app.add({ type: 'bin', name: 'Roadside tote', parent: car.id });
+    const flares = await app.add({ type: 'consumable', name: 'Flares', parent: roadside.id });
     expect(await pathOf(flares.code)).toEqual(['Car', 'Roadside tote']);
 
-    expect((await app.move(car.code, garage.code)).status).toBe(200);
+    expect((await app.move(car.code, garage.id)).status).toBe(200);
     expect(await pathOf(flares.code)).toEqual(['House', 'Garage', 'Car', 'Roadside tote']);
 
     expect((await app.move(car.code, null)).status).toBe(200);
@@ -59,36 +60,36 @@ describe('portable and stationary', () => {
   });
 
   it('accepts a car as the destination', async () => {
-    expect((await app.move(tote.code, car.code)).status).toBe(200);
+    expect((await app.move(tote.code, car.id)).status).toBe(200);
     expect(await pathOf(tote.code)).toEqual(['Car']);
   });
 });
 
 describe('assets that hold things', () => {
   it('holds an asset and a portable bin, and takes them along', async () => {
-    const drive = await app.add({ name: 'Drive', parent: tote.code, serialNumber: 'ZX8-000451' });
-    expect((await app.move(drive.code, server.code)).status).toBe(200);
-    expect((await app.move(tote.code, server.code)).status).toBe(200);
+    const drive = await app.add({ name: 'Drive', parent: tote.id, serialNumber: 'ZX8-000451' });
+    expect((await app.move(drive.code, server.id)).status).toBe(200);
+    expect((await app.move(tote.code, server.id)).status).toBe(200);
     expect(await pathOf(drive.code)).toEqual(['House', 'Garage', 'Shelf', 'Server']);
 
-    await app.move(server.code, car.code);
+    await app.move(server.code, car.id);
     expect(await pathOf(drive.code)).toEqual(['Car', 'Server']);
     expect(names((await app.search('000451'))[0]!.path)).toEqual(['Car', 'Server']);
   });
 
   it('refuses a consumable or something sold as the destination', async () => {
-    const tape = await app.add({ type: 'consumable', name: 'Tape', parent: tote.code });
-    expect((await app.move(server.code, tape.code)).status).toBe(409);
+    const tape = await app.add({ type: 'consumable', name: 'Tape', parent: tote.id });
+    expect((await app.move(server.code, tape.id)).status).toBe(409);
     const lamp = await app.add({ name: 'Lamp' });
     await app.act(lamp.code, 'liquidate', { state: 'sold' });
-    expect((await app.move(tote.code, lamp.code)).status).toBe(409);
+    expect((await app.move(tote.code, lamp.id)).status).toBe(409);
   });
 
   it('refuses to sell or remove an asset while something is inside', async () => {
-    const drive = await app.add({ name: 'Drive', parent: server.code });
+    const drive = await app.add({ name: 'Drive', parent: server.id });
     expect((await app.send('POST', `/api/things/${server.code}/liquidate`, { state: 'sold' })).status).toBe(409);
     expect((await app.send('DELETE', `/api/things/${server.code}`)).status).toBe(409);
-    expect((await app.thing(drive.code)).parent).toBe(server.code);
+    expect((await app.thing(drive.code)).parent).toBe(server.id);
   });
 });
 
@@ -96,9 +97,9 @@ describe('moves that are refused', () => {
   it('keeps a location out of a bin or asset when adding or changing a type', async () => {
     const changeType = (thing: Thing, type: string) => app.send('PATCH', `/api/things/${thing.code}`, { type });
     for (const parent of [tote, server]) {
-      const response = await app.send('POST', '/api/things', { type: 'location', name: 'Room', parent: parent.code });
+      const response = await app.send('POST', '/api/things', { type: 'location', name: 'Room', parent: parent.id });
       expect(response.status).toBe(409);
-      const bin = await app.add({ type: 'bin', name: 'Crate', parent: parent.code });
+      const bin = await app.add({ type: 'bin', name: 'Crate', parent: parent.id });
       expect((await changeType(bin, 'location')).status).toBe(409);
       expect((await app.thing(bin.code)).type).toBe('bin');
     }
@@ -108,49 +109,49 @@ describe('moves that are refused', () => {
   });
 
   it('does not move a place from a different parent than the one shown', async () => {
-    await app.move(tote.code, car.code);
-    expect((await app.move(tote.code, garage.code, { from: shelf.code })).status).toBe(409);
+    await app.move(tote.code, car.id);
+    expect((await app.move(tote.code, garage.id, { from: shelf.id })).status).toBe(409);
     expect(await pathOf(tote.code)).toEqual(['Car']);
-    expect((await app.move(tote.code, null, { from: car.code })).status).toBe(200);
-    expect((await app.move(tote.code, house.code, { from: null })).status).toBe(200);
+    expect((await app.move(tote.code, null, { from: car.id })).status).toBe(200);
+    expect((await app.move(tote.code, house.id, { from: null })).status).toBe(200);
   });
 
   it('refuses a move into itself or its own contents', async () => {
-    const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: tote.code });
-    const drive = await app.add({ name: 'Drive', parent: server.code });
+    const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: tote.id });
+    const drive = await app.add({ name: 'Drive', parent: server.id });
     for (const [source, target] of [
       [tote, tote],
       [tote, pouch],
       [server, drive],
       [car, car],
     ] as const) {
-      expect((await app.move(source.code, target.code)).status).toBe(409);
+      expect((await app.move(source.code, target.id)).status).toBe(409);
     }
-    expect((await app.move(house.code, pouch.code, { moveStationary: true })).status).toBe(409);
+    expect((await app.move(house.code, pouch.id, { moveStationary: true })).status).toBe(409);
     expect(await pathOf(pouch.code)).toEqual(['House', 'Garage', 'Shelf', 'Tote']);
   });
 
   it('keeps a location out of a bin and an asset, also when it is moved on purpose', async () => {
     const crate = await app.add({ type: 'bin', name: 'Crate' });
     const rack = await app.add({ name: 'Rack', holdsThings: true });
-    for (const [source, target, reason] of [
-      [garage, crate, 'Garage is a location and cannot go into a bin.'],
-      [garage, rack, 'Garage is a location and cannot go into an asset.'],
-      [car, crate, 'Car is a location and cannot go into a bin.'],
-      [car, rack, 'Car is a location and cannot go into an asset.'],
+    for (const [source, target, kind] of [
+      [garage, crate, 'a bin'],
+      [garage, rack, 'an asset'],
+      [car, crate, 'a bin'],
+      [car, rack, 'an asset'],
     ] as const) {
-      const response = await app.move(source.code, target.code, { moveStationary: true });
-      expect([response.status, await response.json()]).toEqual([409, { error: reason }]);
+      const response = await app.move(source.code, target.id, { moveStationary: true });
+      expect([response.status, await response.json()]).toEqual([409, { error: `${tagged(source)} is a location and cannot go into ${kind}.` }]);
     }
     expect([await pathOf(garage.code), await pathOf(car.code)]).toEqual([['House'], []]);
-    expect((await app.move(garage.code, car.code, { moveStationary: true })).status).toBe(200);
+    expect((await app.move(garage.code, car.id, { moveStationary: true })).status).toBe(200);
   });
 
   it('says so and changes nothing when it is already there', async () => {
     const before = await app.detail(tote.code);
-    const response = await app.move(tote.code, shelf.code);
+    const response = await app.move(tote.code, shelf.id);
     expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: 'Tote is already in Shelf.' });
+    expect(await response.json()).toEqual({ error: `${tagged(tote)} is already in ${tagged(shelf)}.` });
     const after = await app.detail(tote.code);
     expect(after.thing).toEqual(before.thing);
     expect(after.history).toEqual(before.history);
@@ -158,9 +159,9 @@ describe('moves that are refused', () => {
   });
 
   it('confirms a bin that was missing when it is moved to its recorded place', async () => {
-    await app.count(shelf.code, [server.code]);
+    await app.count(shelf.code, [server.id]);
     expect((await app.thing(tote.code)).sighting).toBe('unverified');
-    expect((await app.move(tote.code, shelf.code)).status).toBe(200);
+    expect((await app.move(tote.code, shelf.id)).status).toBe(200);
     expect((await app.thing(tote.code)).sighting).toBe('seen');
   });
 
@@ -169,13 +170,13 @@ describe('moves that are refused', () => {
   });
 
   it('refuses codes that do not exist', async () => {
-    expect((await app.move('BIN-999', house.code)).status).toBe(404);
-    expect((await app.move(tote.code, 'BIN-999')).status).toBe(404);
-    expect((await app.thing(tote.code)).parent).toBe(shelf.code);
+    for (const code of ['BIN-999', NOTHING, 'bin-n4th2n']) expect((await app.move(code, house.id)).status).toBe(404);
+    expect((await app.move(tote.code, NOTHING)).status).toBe(404);
+    expect((await app.thing(tote.code)).parent).toBe(shelf.id);
   });
 
   it('records where it came from and where it went', async () => {
-    await app.move(tote.code, car.code);
+    await app.move(tote.code, car.id);
     expect((await app.detail(tote.code)).history[0]).toMatchObject({
       type: 'moved',
       actor: 'demo',
@@ -190,8 +191,8 @@ describe('putting a place back after a move', () => {
   const moveAt = async (code: string, to: string | null) => ((await (await app.move(code, to)).json()) as Thing).lastSeenAt;
 
   it('puts it back with everything in it, as unverified as it was, and tells the history', async () => {
-    const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: tote.code });
-    await app.count(shelf.code, [server.code]);
+    const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: tote.id });
+    await app.count(shelf.code, [server.id]);
     const before = await app.thing(tote.code);
     expect(before.sighting).toBe('unverified');
 
@@ -215,20 +216,20 @@ describe('putting a place back after a move', () => {
   });
 
   it('puts a place back at the top level', async () => {
-    const movedAt = await moveAt(car.code, garage.code);
+    const movedAt = await moveAt(car.code, garage.id);
     expect((await undo(car.code, movedAt)).status).toBe(200);
     expect((await app.thing(car.code)).parent).toBeNull();
   });
 
   it('undoes a sighting in the same place, but never over a later confirmation', async () => {
-    await app.count(shelf.code, [server.code]);
+    await app.count(shelf.code, [server.id]);
     const before = await app.thing(tote.code);
-    const confirmed = await moveAt(tote.code, shelf.code);
+    const confirmed = await moveAt(tote.code, shelf.id);
     expect((await undo(tote.code, confirmed)).status).toBe(200);
     expect(await app.thing(tote.code)).toEqual(before);
 
-    const moved = await moveAt(tote.code, car.code);
-    await app.count(car.code, [tote.code]);
+    const moved = await moveAt(tote.code, car.id);
+    await app.count(car.code, [tote.id]);
     expect((await undo(tote.code, moved)).status).toBe(409);
     expect(await pathOf(tote.code)).toEqual(['Car']);
   });
@@ -236,10 +237,10 @@ describe('putting a place back after a move', () => {
   it('distinguishes moves and confirmations made in the same millisecond', async () => {
     const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
     try {
-      const first = await moveAt(tote.code, car.code);
-      const second = await moveAt(tote.code, garage.code);
+      const first = await moveAt(tote.code, car.id);
+      const second = await moveAt(tote.code, garage.id);
       expect((await undo(tote.code, first)).status).toBe(409);
-      await app.count(garage.code, [tote.code]);
+      await app.count(garage.code, [tote.id]);
       expect((await undo(tote.code, second)).status).toBe(409);
     } finally {
       time.mockRestore();
@@ -247,51 +248,51 @@ describe('putting a place back after a move', () => {
   });
 
   it('puts a place back into an asset that allows nothing new', async () => {
-    await app.db.run('UPDATE things SET parent = ? WHERE code = ?', server.code, tote.code);
-    await app.db.run('UPDATE things SET holds_things = 0 WHERE code = ?', server.code);
-    const movedAt = await moveAt(tote.code, car.code);
-    expect((await app.move(tote.code, server.code)).status).toBe(409);
+    await app.db.run('UPDATE things SET parent_id = ? WHERE id = ?', server.id, tote.id);
+    await app.db.run('UPDATE things SET holds_things = 0 WHERE id = ?', server.id);
+    const movedAt = await moveAt(tote.code, car.id);
+    expect((await app.move(tote.code, server.id)).status).toBe(409);
     expect((await undo(tote.code, movedAt)).status).toBe(200);
     expect(await pathOf(tote.code)).toEqual(['House', 'Garage', 'Shelf', 'Server']);
   });
 
   it('is refused a second time, for another move and after a count', async () => {
-    const first = await moveAt(tote.code, car.code);
+    const first = await moveAt(tote.code, car.id);
     expect((await undo(tote.code, first + 1)).status).toBe(409);
     expect((await undo(tote.code, first)).status).toBe(200);
     expect((await undo(tote.code, first)).status).toBe(409);
 
-    const second = await moveAt(tote.code, car.code);
+    const second = await moveAt(tote.code, car.id);
     await app.count(car.code, []);
     const refused = await undo(tote.code, second);
-    expect(await refused.json()).toEqual({ error: 'Tote was moved or counted again since then.' });
+    expect(await refused.json()).toEqual({ error: `${tagged(tote)} was moved or counted again since then.` });
     expect(await pathOf(tote.code)).toEqual(['Car']);
   });
 
   it('is refused when its old place is gone, or inside of it by now', async () => {
-    const crate = await app.add({ type: 'bin', name: 'Crate', parent: garage.code });
-    const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: crate.code });
-    const movedAt = await moveAt(pouch.code, car.code);
-    await app.move(crate.code, pouch.code);
+    const crate = await app.add({ type: 'bin', name: 'Crate', parent: garage.id });
+    const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: crate.id });
+    const movedAt = await moveAt(pouch.code, car.id);
+    await app.move(crate.code, pouch.id);
     expect((await undo(pouch.code, movedAt)).status).toBe(409);
-    await app.move(crate.code, garage.code);
+    await app.move(crate.code, garage.id);
     await app.request(`/api/things/${crate.code}`, { method: 'DELETE' });
     expect((await undo(pouch.code, movedAt)).status).toBe(404);
     expect(await pathOf(pouch.code)).toEqual(['Car']);
   });
 
   it('is only for locations and bins', async () => {
-    const movedAt = await moveAt(server.code, car.code);
+    const movedAt = await moveAt(server.code, car.id);
     expect((await undo(server.code, movedAt)).status).toBe(409);
   });
 });
 
 describe('a list of places after a move that is not saved yet', () => {
   it('is the list that the server gives after it', async () => {
-    await app.add({ type: 'bin', name: 'Pouch', parent: tote.code });
+    await app.add({ type: 'bin', name: 'Pouch', parent: tote.id });
     const places = async () => (await app.get<{ places: Thing[] }>('/api/overview')).places;
-    for (const [thing, to] of [[tote, car.code], [car, garage.code], [tote, null]] as const) {
-      const expected = movePlaces(await places(), new Map([[thing.code, to]]));
+    for (const [thing, to] of [[tote, car.id], [car, garage.id], [tote, null]] as const) {
+      const expected = movePlaces(await places(), new Map([[thing.id, to]]));
       await app.move(thing.code, to);
       const shown = (list: Thing[]) => list.map(({ code, path, contentCount }) => [code, names(path), contentCount]);
       expect(shown(expected)).toEqual(shown(await places()));
@@ -328,8 +329,8 @@ describe('the Move flow', () => {
   it('takes a stationary source, and has a question for it before it moves', async () => {
     const flow = await scan(await scan(startMove, shelf.code), house.code);
     expect(flow).toMatchObject({ step: 'ready', source: { code: shelf.code }, destination: { code: house.code } });
-    expect(moveQuestion(garage, car)).toBe('Garage is stationary. Move it to Car?');
-    expect(moveQuestion(garage, null)).toBe('Garage is stationary. Move it out of House?');
+    expect(moveQuestion(garage, car)).toBe(`${tagged(garage)} is stationary. Move it to ${tagged(car)}?`);
+    expect(moveQuestion(garage, null)).toBe(`${tagged(garage)} is stationary. Move it out of ${tagged(house)}?`);
     expect(moveQuestion(shelf, house)).toBeNull();
     expect(moveQuestion(shelf, null)).toBeNull();
     expect(moveQuestion(car, garage)).toBeNull();
@@ -346,7 +347,7 @@ describe('the Move flow', () => {
   });
 
   it('lets a car go to the top level but not a loose item', async () => {
-    await app.move(car.code, garage.code);
+    await app.move(car.code, garage.id);
     expect(chooseThing(await scan(startMove, car.code), null)).toMatchObject({ step: 'ready', destination: null });
     expect(chooseThing(await scan(startMove, server.code), null)).toMatchObject({ step: 'destination' });
   });

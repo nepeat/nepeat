@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
 import { holderProblem } from '../../shared/move.js';
-import { fullName, nameOfPlace } from '../../shared/names.js';
+import { fullName, nameOfPlace, tagged } from '../../shared/names.js';
 import type { ThingOrder } from '../../shared/orders.js';
 import { otherNumbers, withoutVendor } from '../../shared/products.js';
 import { offerOf } from '../../shared/tree.js';
@@ -19,14 +19,14 @@ import { AddedLabels, PrintDialog } from '../printing/jobs.js';
 import { Drawings, drawsShelvesOf, Reach } from '../rack.js';
 import { ScriptOffer } from '../script-offer.js';
 import { AddDialog } from './edit.js';
-import { Badges, Choice, Facts, Field, History, isPlace, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
+import { Badges, Choice, Facts, Field, History, isPlace, Name, Names, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
 interface ThingPageProps {
   code: string;
   showInside?: boolean;
-  /** The code of what to mark on a shelf. */
+  /** Names what to mark on a shelf. */
   marked?: string | undefined;
 }
 
@@ -60,7 +60,8 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         {thing.name}
       </h1>
       <p class="title-line">
-        <Tag code={code} />
+        <Tag code={thing.code} />
+        {thing.oldCode && <small>Old code {thing.oldCode}</small>}
         <Badges thing={thing} mobility={false} />
       </p>
       <p class="kind">
@@ -72,7 +73,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       <Sighting thing={thing} />
       {thing.description && <p class="description">{thing.description}</p>}
       <Problem text={error} />
-      <ScriptOffer thing={code} />
+      <ScriptOffer thing={thing.code} />
 
       <div class="buttons">
         {thing.state === 'in_use' && thing.parent && (
@@ -80,13 +81,13 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
             type="button"
             class="primary"
             disabled={busy}
-            onClick={() => act(() => api.move(code, { from: thing.parent, to: thing.parent }))}
+            onClick={() => act(() => api.move(thing.id, { from: thing.parent, to: thing.parent }))}
           >
-            Put back in {nameOfPlace(thing.path)}
+            Put back in <Names text={nameOfPlace(thing.path)!} />
           </button>
         )}
         {holds && (
-          <a class={`button ${isPlace(thing) ? 'primary' : ''}`} href={`/stow/${code}`}>
+          <a class={`button ${isPlace(thing) ? 'primary' : ''}`} href={`/stow/${thing.code}`}>
             {isPlace(thing) ? 'Stow here' : 'Put something in it'}
           </a>
         )}
@@ -96,39 +97,41 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           </button>
         )}
         {holds && (isRack ? thing.contentCount : data.contents.length) > 0 && (
-          <a class="button" href={`/count/${code}`}>
+          <a class="button" href={`/count/${thing.code}`}>
             Count
           </a>
         )}
         {!isTier(thing) && (
-          <a class="button" href={`/move?from=${code}`}>
+          <a class="button" href={`/move?from=${thing.code}`}>
             Move
           </a>
         )}
         {!isGone(thing.state) && thing.type === 'asset' && thing.state !== 'in_use' && (
-          <button type="button" disabled={busy} onClick={() => act(() => pick((key) => api.pick(code, { inUse: true }, key)))}>
+          <button type="button" disabled={busy} onClick={() => act(() => pick((key) => api.pick(thing.id, { inUse: true }, key)))}>
             Mark in use
           </button>
         )}
         <button type="button" onClick={() => setPrinting(true)}>
           Print
         </button>
-        <a class="button" href={`/${code}/edit`}>
+        <a class="button" href={`/${thing.code}/edit`}>
           Edit
         </a>
       </div>
       {added.length > 0 && (
         <Notice tone="good">
-          {added.map(({ code, name }, index) => (
-            <span key={code}>
+          {added.map((each, index) => (
+            <span key={each.id}>
               {index > 0 && ', '}
-              <a href={`/${code}`}>{name}</a> <Tag code={code} />
+              <a href={`/${each.code}`}>
+                <Name of={each} />
+              </a>
             </span>
           ))}{' '}
           {added.length === 1 ? 'is' : 'are'} in here now.
         </Notice>
       )}
-      <AddedLabels on={code} />
+      <AddedLabels on={thing.id} />
 
       {thing.type === 'consumable' && !isGone(thing.state) && <Stock thing={thing} busy={busy} act={act} />}
 
@@ -139,7 +142,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           action={!isRack && <small>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>}
         >
           {contents.length > 0 ? (
-            <ThingList things={contents} showPath={false} open={(inside) => `/${inside.code}?in=${code}`} />
+            <ThingList things={contents} showPath={false} open={(inside) => `/${inside.code}?in=${thing.code}`} />
           ) : (
             <p class="empty">Nothing in here yet.</p>
           )}
@@ -147,10 +150,10 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       )}
       {!isPlace(thing) && <Facts facts={factsOf(thing)} />}
       {!isPlace(thing) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
-      {!isPlace(thing) && <Files code={code} files={data.files} busy={busy} act={act} />}
+      {!isPlace(thing) && <Files id={thing.id} files={data.files} busy={busy} act={act} />}
       {!isPlace(thing) && <Liquidate thing={thing} busy={busy} act={act} />}
       <Section title="History">
-        <History events={data.history} about={code} />
+        <History events={data.history} about={thing.id} />
       </Section>
       {isPrinting && <PrintDialog thing={thing} levels={data.contents.filter(isTier)} onClose={() => setPrinting(false)} />}
       {isAdding && (
@@ -180,7 +183,7 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
     const order = (level: Level) => LEVELS.indexOf(level);
     const change = (level: Level) =>
       act(() => save((key) =>
-        order(level) < order(thing.level!) ? api.restock(thing.code, { level }, key) : api.pick(thing.code, { level }, key),
+        order(level) < order(thing.level!) ? api.restock(thing.id, { level }, key) : api.pick(thing.id, { level }, key),
       ));
     return (
       <Choice
@@ -194,10 +197,10 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
   return (
     <div class="stock">
       <Stepper label="amount" value={amount} onChange={setAmount} />
-      <button type="button" class="primary" disabled={busy || thing.quantity === 0} onClick={() => act(() => save((key) => api.pick(thing.code, { take: amount }, key)))}>
+      <button type="button" class="primary" disabled={busy || thing.quantity === 0} onClick={() => act(() => save((key) => api.pick(thing.id, { take: amount }, key)))}>
         Take {amount}
       </button>
-      <button type="button" disabled={busy} onClick={() => act(() => save((key) => api.restock(thing.code, { add: amount }, key)))}>
+      <button type="button" disabled={busy} onClick={() => act(() => save((key) => api.restock(thing.id, { add: amount }, key)))}>
         Add {amount}
       </button>
     </div>
@@ -232,7 +235,7 @@ function Orders({ thing, orders, busy, act }: { thing: Thing; orders: ThingOrder
     ) : null;
   }
   const unlink = async ({ id, line }: ThingOrder) => {
-    if (await ask({ question: `Unlink ${thing.name} from its order?`, yes: 'Unlink' })) void act(() => api.unlink(id, line, thing.code, 1));
+    if (await ask({ question: `Unlink ${tagged(thing)} from its order?`, yes: 'Unlink' })) void act(() => api.unlink(id, line, thing.id, 1));
   };
   return (
     <Section title={orders.length === 1 ? 'Order' : 'Orders'}>
@@ -258,18 +261,19 @@ function Orders({ thing, orders, busy, act }: { thing: Thing; orders: ThingOrder
 }
 
 interface FilesProps {
-  code: string;
+  /** Of the thing. */
+  id: string;
   files: FileInfo[];
   busy: boolean;
   act: Act;
 }
 
-function Files({ code, files, busy, act }: FilesProps) {
+function Files({ id, files, busy, act }: FilesProps) {
   const attach = (kind: FileKind) => async (event: Event & { currentTarget: HTMLInputElement }) => {
     const input = event.currentTarget;
     const chosen = [...(input.files ?? [])];
     await act(async () => {
-      for (const file of chosen) await api.attach(code, kind, file.name, await shrinkPhoto(file));
+      for (const file of chosen) await api.attach(id, kind, file.name, await shrinkPhoto(file));
     });
     input.value = '';
   };
@@ -303,7 +307,7 @@ function Liquidate({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act
   const [date, setDate] = useState(today());
   const finish = (state: Exclude<State, 'in_use'>) =>
     act(() =>
-      api.liquidate(thing.code, { state, priceCents: state === 'sold' ? parsePrice(price, currency) : null, currency, on: date }),
+      api.liquidate(thing.id, { state, priceCents: state === 'sold' ? parsePrice(price, currency) : null, currency, on: date }),
     );
 
   if (isGone(thing.state)) {

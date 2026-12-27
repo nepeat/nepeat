@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { Order } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
 import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { shown } from './helpers.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'binventory-holding-'));
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
@@ -30,15 +31,15 @@ afterAll(async () => {
 beforeEach(async () => {
   app = await serveBrowserApp(directory);
   shelf = await app.running.add({ type: 'bin', name: 'Shelf' });
-  server = await app.running.add({ name: 'Rack server', parent: shelf.code });
-  card = await app.running.add({ name: 'Network card', parent: shelf.code });
+  server = await app.running.add({ name: 'Rack server', parent: shelf.id });
+  card = await app.running.add({ name: 'Network card', parent: shelf.id });
 });
 afterEach(async () => {
   await context?.close();
   await app?.close();
 });
 
-const REFUSAL = 'Nothing goes into Rack server unless you allow it.';
+const refusal = () => `Nothing goes into ${shown(server)} unless you allow it.`;
 const main = () => page.locator('main').first();
 const button = (name: string) => main().getByRole('button', { name, exact: true });
 const box = () => main().getByRole('checkbox', { name: /^Other things can go inside/ });
@@ -78,7 +79,7 @@ describe.each([
 
   it('cannot be closed while something is inside, and the form says why', async () => {
     await app.running.send('PATCH', `/api/things/${server.code}`, { holdsThings: true });
-    await app.running.move(card.code, server.code);
+    await app.running.move(card.code, server.id);
     await open(`/${server.code}/edit`);
     expect(await box().isChecked()).toBe(true);
     expect(await box().isDisabled()).toBe(true);
@@ -89,7 +90,7 @@ describe.each([
     await open(`/${server.code}/edit`);
     await main().getByLabel('Name', { exact: true }).fill('Old server');
     await app.running.send('PATCH', `/api/things/${server.code}`, { holdsThings: true });
-    await app.running.move(card.code, server.code);
+    await app.running.move(card.code, server.id);
     await button('Save').click();
     await main().getByRole('heading', { name: 'Old server' }).waitFor();
     expect(await app.running.thing(server.code)).toMatchObject({ name: 'Old server', holdsThings: true, contentCount: 1 });
@@ -98,11 +99,11 @@ describe.each([
   it('is allowed on the spot while moving, and the move goes on', async () => {
     await open(`/move?from=${card.code}`);
     await enter('Code or name of the new place', server.code);
-    await main().getByText(REFUSAL).waitFor();
-    expect(await placeOf(card.code)).toBe(shelf.code);
+    await main().getByText(refusal()).waitFor();
+    expect(await placeOf(card.code)).toBe(shelf.id);
     await button('Allow it for Rack server').click();
     await main().getByText('is now here:').waitFor();
-    expect(await placeOf(card.code)).toBe(server.code);
+    expect(await placeOf(card.code)).toBe(server.id);
   });
 
   it('is allowed on the spot while choosing where to stow', async () => {
@@ -111,7 +112,7 @@ describe.each([
     await button('Allow it for Rack server').click();
     await enter('What are you putting in?', card.code);
     await main().getByText('Stowed just now (1)').waitFor();
-    expect(await placeOf(card.code)).toBe(server.code);
+    expect(await placeOf(card.code)).toBe(server.id);
   });
 
   it('is allowed on its page for stowing and its page for counting', async () => {
@@ -121,12 +122,12 @@ describe.each([
     ] as const) {
       await app.running.send('PATCH', `/api/things/${server.code}`, { holdsThings: false });
       await open(path);
-      await main().getByText(REFUSAL).waitFor();
+      await main().getByText(refusal()).waitFor();
       const field = main().getByLabel(label, { exact: true });
       expect(await field.count()).toBe(0);
       await button('Allow it').click();
       await field.waitFor();
-      expect(await main().getByText(REFUSAL).count()).toBe(0);
+      expect(await main().getByText(refusal()).count()).toBe(0);
       await context.close();
     }
   });
@@ -135,7 +136,7 @@ describe.each([
     await open(`/new?in=${server.code}`);
     await main().getByLabel('Name', { exact: true }).fill('Fan');
     await button('Add').click();
-    await expect.poll(() => main().getByText(REFUSAL).count()).toBe(2);
+    await expect.poll(() => main().getByText(refusal()).count()).toBe(2);
     await button('Allow it').click();
     await expect.poll(isAllowed).toBe(true);
     expect(await main().getByLabel('Name', { exact: true }).inputValue()).toBe('Fan');
@@ -163,7 +164,7 @@ describe.each([
     await open(`/orders/${id}/receive/${lines[0]!.id}?in=${server.code}`);
     await main().getByLabel('Serial number', { exact: true }).fill('NC2-0001');
     await button('Allow it').click();
-    await expect.poll(() => main().getByText(REFUSAL).count()).toBe(0);
+    await expect.poll(() => main().getByText(refusal()).count()).toBe(0);
     expect(await main().getByLabel('Serial number', { exact: true }).inputValue()).toBe('NC2-0001');
     await button('Receive').click();
     await main().getByText('Received just now (1)').waitFor();

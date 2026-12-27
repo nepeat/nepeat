@@ -192,10 +192,6 @@
   font: 600 0.9rem/1.4 var(--condensed);
 }
 
-.rack-plate .tag {
-  font-size: 0.8rem;
-}
-
 .rack-things {
   position: relative;
   z-index: 2;
@@ -230,13 +226,6 @@
   text-decoration: none;
   pointer-events: auto;
   --box-edge: light-dark(#a8b3b5, #5b6a70);
-}
-
-.box .tag {
-  align-self: flex-start;
-  padding: 0 0.3rem;
-  border-width: 1px;
-  font-size: 0.72rem;
 }
 
 .box-name {
@@ -309,10 +298,6 @@
 
 .box-loose .box-name {
   -webkit-line-clamp: 1;
-}
-
-.box-loose .tag {
-  font-size: 0.65rem;
 }
 
 .box-away {

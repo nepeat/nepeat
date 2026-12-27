@@ -1,19 +1,18 @@
-import { shortCode } from '../../shared/codes.js';
-import { encodeLabel, QUIET_MODULES } from '../../shared/label.js';
+import { encodeLabel, labelAddress, QUIET_MODULES } from '../../shared/label.js';
 import { CODE_ONLY_LENGTH, DOTS_PER_MM, PICTURE_WIDTH } from '../../shared/printing.js';
 import { isTier, type Thing } from '../../shared/types.js';
 import { isPlace } from '../ui.js';
 
 const LARGEST_SQUARE = 8;
 const LARGEST_ALONE = 9;
-/** Height that is always left for the short code, in dots. */
+/** Height that is always left for the code below, in dots. */
 const SMALLEST_CODE = 55;
 const MARGIN = 12;
 /** Kept white at both edges of the tape, because the tape may run a little to one side. */
 const EDGE = 24;
 const GAP = 8;
 const FONT = '"Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
-/** The server may have a private font for the short code. Without it, the next one in the list is used. */
+/** The server may have a private font for the code on the smallest label. Without it, the next one in the list is used. */
 const CODE_FONT = '"Label code"';
 /** Height of a capital letter in the label font. */
 const CAPITAL = 0.7;
@@ -62,10 +61,15 @@ function drawSquares(pen: Pen, data: boolean[][], left: number, top: number, squ
   );
 }
 
-/** The QR code with the short code below it. The address is in capitals, which take less room in a QR code. */
+/** How high a code gets, with the letters that reach the furthest up and down, so that all codes stand on one line. */
+function heightOf(pen: Pen) {
+  const { actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent } = pen.measureText('bj');
+  return { ascent, total: ascent + descent };
+}
+
+/** The QR code with the code below it. */
 function drawCode(pen: Pen, { width, height }: HTMLCanvasElement, code: string, publicUrl: string) {
-  const text = shortCode(code);
-  const { data, size } = encodeLabel(`${publicUrl}/${text}`.toUpperCase(), height / DOTS_PER_MM, true);
+  const { data, size } = encodeLabel(labelAddress(publicUrl, code), height / DOTS_PER_MM, true);
   const inner = size - 2 * QUIET_MODULES;
   const square = Math.min(
     LARGEST_ALONE,
@@ -79,15 +83,15 @@ function drawCode(pen: Pen, { width, height }: HTMLCanvasElement, code: string, 
   const room = height - EDGE - top;
   const font = `${CODE_FONT}, ${FONT}`;
   useFont(pen, 700, 100, font);
-  const measured = pen.measureText(text);
-  const widest = (100 * (width - 2 * EDGE)) / measured.width;
-  useFont(pen, 700, Math.floor(Math.min((100 * room) / measured.actualBoundingBoxAscent, widest)), font);
-  const { width: textWidth, actualBoundingBoxAscent: ascent } = pen.measureText(text);
-  pen.fillText(text, (width - textWidth) / 2, top + (room + ascent) / 2);
+  const highest = (100 * room) / heightOf(pen).total;
+  const widest = (100 * (width - 2 * EDGE)) / pen.measureText(code).width;
+  useFont(pen, 700, Math.floor(Math.min(highest, widest)), font);
+  const { ascent, total } = heightOf(pen);
+  pen.fillText(code, (width - pen.measureText(code).width) / 2, top + (room - total) / 2 + ascent);
 }
 
 function drawCodeAndName(pen: Pen, { width, height }: HTMLCanvasElement, thing: LabelContent, publicUrl: string) {
-  const { data, size } = encodeLabel(`${publicUrl}/${thing.code}`, height / DOTS_PER_MM, isPlace(thing));
+  const { data, size } = encodeLabel(labelAddress(publicUrl, thing.code), height / DOTS_PER_MM, isPlace(thing));
   const square = Math.min(LARGEST_SQUARE, Math.floor(height / size));
   drawSquares(pen, data, MARGIN, Math.floor((height - size * square) / 2), square);
 

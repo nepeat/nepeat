@@ -2,13 +2,13 @@ import { render, type AnchorHTMLAttributes, type ComponentChildren } from 'preac
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { placeAddress } from '../shared/addresses.js';
 import { destinationProblem, moveQuestion, tierProblem } from '../shared/move.js';
-import { fullName } from '../shared/names.js';
+import { fullName, tagged } from '../shared/names.js';
 import { isTier, type Thing } from '../shared/types.js';
 import { watchDrags, type Point, type Spot } from './drag.js';
 import { Icon, iconOf } from './icons.js';
 import { MoveQuestion } from './move-question.js';
 import { movePlace, tell, useMovedPlaces } from './moved.js';
-import { isPlace } from './ui.js';
+import { isPlace, Name, Names } from './ui.js';
 
 const DEEPEST_OPEN = 2;
 const FROM_EDGE = 8;
@@ -23,12 +23,12 @@ interface Drag {
   carried: ReturnType<typeof carry>;
 }
 
-const find = (places: Thing[], code: string) => places.find((place) => place.code === code);
+const find = (places: Thing[], id: string) => places.find((place) => place.id === id);
 
 /** An asset that holds something is in the tree too, but an item can have a state that Undo would not bring back. */
 function refuse(asset: Thing) {
   tell({
-    text: `${asset.name} is an asset. Only locations and bins can be dragged.`,
+    text: `${tagged(asset)} is an asset. Only locations and bins can be dragged.`,
     tone: 'bad',
     link: { address: `/move?from=${asset.code}`, label: 'Move it' },
   });
@@ -46,9 +46,11 @@ function carry(thing: Thing, isTouch: boolean) {
         <div class={isRefused ? 'refused' : undefined}>
           <b>
             <Icon name={iconOf(thing)} />
-            {thing.name}
+            <Name of={thing} />
           </b>
-          <small>{hint}</small>
+          <small>
+            <Names text={hint} />
+          </small>
         </div>,
         holder,
       ),
@@ -70,8 +72,8 @@ interface BranchProps {
   place: Thing;
   depth: number;
   inside: ReadonlyMap<string | null, Thing[]>;
-  isOpen: (code: string, depth: number) => boolean;
-  onTurn: (code: string, open: boolean) => void;
+  isOpen: (id: string, depth: number) => boolean;
+  onTurn: (id: string, open: boolean) => void;
   markOf: (place: Thing) => 'here' | 'refused' | undefined;
   lifted: string | undefined;
   landed: string | undefined;
@@ -81,18 +83,18 @@ interface BranchProps {
 }
 
 function Branch({ place, depth, ...tree }: BranchProps) {
-  const { code, name } = place;
-  const children = tree.inside.get(code) ?? [];
-  const open = tree.isOpen(code, depth);
+  const { id, code, name } = place;
+  const children = tree.inside.get(id) ?? [];
+  const open = tree.isOpen(id, depth);
   const isKeyed = tree.tabStop !== undefined;
   return (
     <li>
       <div
         class="branch"
-        data-place={code}
+        data-place={id}
         data-drop={tree.markOf(place)}
-        data-lifted={code === tree.lifted || undefined}
-        data-landed={code === tree.landed || undefined}
+        data-lifted={id === tree.lifted || undefined}
+        data-landed={id === tree.landed || undefined}
       >
         {children.length > 0 ? (
           <button
@@ -101,21 +103,21 @@ function Branch({ place, depth, ...tree }: BranchProps) {
             tabIndex={isKeyed ? -1 : undefined}
             aria-expanded={open}
             aria-label={`Show what is in ${name}`}
-            onClick={() => tree.onTurn(code, !open)}
+            onClick={() => tree.onTurn(id, !open)}
           >
             <Icon name="chevron" />
           </button>
         ) : (
           <span class="fold" />
         )}
-        <a href={placeAddress(code)} tabIndex={isKeyed ? (code === tree.tabStop ? 0 : -1) : undefined} {...tree.link?.(place)}>
+        <a href={placeAddress(code)} tabIndex={isKeyed ? (id === tree.tabStop ? 0 : -1) : undefined} {...tree.link?.(place)}>
           {tree.line(place)}
         </a>
       </div>
       {open && children.length > 0 && (
         <ul>
           {children.map((child) => (
-            <Branch key={child.code} place={child} depth={depth + 1} {...tree} />
+            <Branch key={child.id} place={child} depth={depth + 1} {...tree} />
           ))}
         </ul>
       )}
@@ -127,7 +129,7 @@ interface PlaceTreeProps {
   places: Thing[];
   /** The places that were folded or unfolded, and are not as the depth says. */
   turned: Map<string, boolean>;
-  /** With it, Tab stops only there, and the arrow keys reach the other places. */
+  /** An ID. With it, Tab stops only there, and the arrow keys reach the other places. */
   tabStop?: string | undefined;
   link?: (place: Thing) => Pick<AnchorHTMLAttributes, 'title' | 'aria-current'>;
   /** What the line of a place says. */
@@ -151,7 +153,7 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
   const inside = useMemo(() => {
     const groups = new Map<string | null, Thing[]>();
     for (const place of places) {
-      const parent = place.path.at(-1)?.code ?? null;
+      const parent = place.path.at(-1)?.id ?? null;
       groups.set(parent, [...(groups.get(parent) ?? []), place]);
     }
     return groups;
@@ -161,9 +163,9 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
   const followed = useRef(latest);
   if (latest !== followed.current) {
     followed.current = latest;
-    for (const { code } of (latest && find(places, latest.code)?.path) ?? []) turned.set(code, true);
+    for (const { id } of (latest && find(places, latest.id)?.path) ?? []) turned.set(id, true);
   }
-  const landed = latest === before.current ? undefined : latest?.code;
+  const landed = latest === before.current ? undefined : latest?.id;
   useEffect(() => {
     if (landed) tree.current?.querySelector(`[data-place="${landed}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [latest]);
@@ -174,15 +176,15 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
       redraw((count) => count + 1);
     };
     const say = ({ source, spot, carried }: Drag) => {
-      const isAway = spot === undefined || spot === source.code;
+      const isAway = spot === undefined || spot === source.id;
       const target = spot ? find(shown.current, spot)! : null;
       const problem = isAway ? null : destinationProblem(source, target);
       const into = target ? `${isTier(target) ? 'Onto' : 'Into'} ${fullName(target)}` : 'On its own';
       carried.say(isAway ? 'Let go to leave it where it is' : (problem?.text ?? into), isAway || problem !== null);
     };
     return watchDrags(tree.current!, {
-      onLift: (code, isTouch) => {
-        const source = find(shown.current, code);
+      onLift: (id, isTouch) => {
+        const source = find(shown.current, id);
         if (!source) return false;
         if (!isPlace(source)) {
           refuse(source);
@@ -190,10 +192,10 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
         }
         const problem = tierProblem(source);
         if (problem) {
-          tell({ text: problem.text, tone: 'bad', link: { address: `/move?from=${source.parent}`, label: 'Move the shelf' } });
+          tell({ text: problem.text, tone: 'bad', link: { address: `/move?from=${source.path.at(-1)?.code}`, label: 'Move the shelf' } });
           return false;
         }
-        const next: Drag = { source, spot: code, opened: new Set(), carried: carry(source, isTouch) };
+        const next: Drag = { source, spot: id, opened: new Set(), carried: carry(source, isTouch) };
         say(next);
         change(next);
         return true;
@@ -207,9 +209,9 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
         }
         carried.moveTo(point);
       },
-      onRest: (code) => {
+      onRest: (id) => {
         const { opened, ...now } = drag.current!;
-        if (code !== now.source.code) change({ ...now, opened: new Set(opened).add(code) });
+        if (id !== now.source.id) change({ ...now, opened: new Set(opened).add(id) });
       },
       onDrop: (spot) => {
         const { source, carried } = drag.current!;
@@ -218,9 +220,9 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
         if (spot === undefined) return;
         const to = spot === null ? null : find(shown.current, spot)!;
         if (destinationProblem(source, to)) return;
-        const thing = find(newest.current, source.code) ?? source;
+        const thing = find(newest.current, source.id) ?? source;
         if (thing.parent !== source.parent) {
-          tell({ tone: 'bad', text: `${thing.name} moved during the drag. Check where it is and try again.` });
+          tell({ tone: 'bad', text: `${tagged(thing)} moved during the drag. Check where it is and try again.` });
           return;
         }
         if (moveQuestion(thing, to)) setAsked({ thing, to });
@@ -233,7 +235,7 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
   const markOf = (place: Thing | null) => {
     if (!source) return undefined;
     if (destinationProblem(source, place)) return 'refused';
-    return spot === (place?.code ?? null) ? 'here' : undefined;
+    return spot === (place?.id ?? null) ? 'here' : undefined;
   };
 
   return (
@@ -258,17 +260,17 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
       <ul class="tree" aria-describedby={hint} ref={tree}>
         {inside.get(null)?.map((place) => (
           <Branch
-            key={place.code}
+            key={place.id}
             place={place}
             depth={0}
             inside={inside}
-            isOpen={(code, depth) => opened?.has(code) || (turned.get(code) ?? depth < DEEPEST_OPEN)}
-            onTurn={(code, open) => {
-              turned.set(code, open);
+            isOpen={(id, depth) => opened?.has(id) || (turned.get(id) ?? depth < DEEPEST_OPEN)}
+            onTurn={(id, open) => {
+              turned.set(id, open);
               redraw((count) => count + 1);
             }}
             markOf={markOf}
-            lifted={source?.code}
+            lifted={source?.id}
             landed={landed}
             tabStop={tabStop}
             link={link}

@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { messageOf, useAction } from '../hooks.js';
 import { MoveQuestion } from '../move-question.js';
-import { isPlace, Notice, Path, ThingRow, useTitle } from '../ui.js';
+import { isPlace, Name, Names, Notice, Path, ThingRow, useTitle } from '../ui.js';
 
 export function MovePage({ from }: { from: string | null }) {
   return <Move key={from ?? ''} from={from} />;
@@ -22,7 +22,7 @@ function Move({ from }: { from: string | null }) {
   const save = async (ready: MoveFlow & { step: 'ready' }) => {
     const { source, destination } = ready;
     try {
-      setMoved(await api.move(source.code, confirmedMove(source, destination)));
+      setMoved(await api.move(source.id, confirmedMove(source, destination)));
       setFlow(startMove);
     } catch (failure) {
       setFlow(reportProblem(ready, { text: messageOf(failure) }));
@@ -60,7 +60,10 @@ function Move({ from }: { from: string | null }) {
       </ol>
       {moved && flow.step === 'source' && (
         <Notice tone="good">
-          <b>{moved.name}</b> is now here:
+          <b>
+            <Name of={moved} />
+          </b>{' '}
+          is now here:
           {moved.path.length > 0 ? <Path path={moved.path} links /> : <p>On its own</p>}
         </Notice>
       )}
@@ -74,7 +77,11 @@ function Move({ from }: { from: string | null }) {
           </button>
         </div>
       )}
-      {problem && <Notice tone="bad">{problem.text}</Notice>}
+      {problem && (
+        <Notice tone="bad">
+          <Names text={problem.text} />
+        </Notice>
+      )}
       {flow.step === 'ready' && (
         <MoveQuestion
           thing={flow.source}
