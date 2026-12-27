@@ -410,15 +410,6 @@
   font-size: 0.66rem;
 }
 
-.rack-on-level .rack-plate .named {
-  flex-wrap: nowrap;
-  overflow: visible;
-}
-
-.rack-on-level .rack-plate .name-tag {
-  flex: none;
-}
-
 /* What is right below the name leaves room for it: the next level, or the feet of a shelf with only one. */
 .rack-level:has(> .rack-plate) + .rack-level {
   padding-top: 0.65rem;
@@ -431,6 +422,15 @@
 .rack-on-level .box {
   padding-inline: 0.2rem;
   font-size: 0.66rem;
+}
+
+/* A box there has room for two lines, the name and its tag, and a small one for the name. */
+.rack-on-level .words {
+  -webkit-line-clamp: 1;
+}
+
+.rack-on-level .box-loose .name-tag {
+  display: none;
 }
 
 .rack-on-level .rack-more {
