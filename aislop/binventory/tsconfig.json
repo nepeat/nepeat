@@ -13,5 +13,5 @@
     "resolveJsonModule": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src/shared/**/*.ts", "src/server/**/*.ts", "dev/**/*.ts", "test/**/*.ts", "*.config.ts"]
+  "include": ["src/shared/**/*.ts", "src/server/**/*.ts", "src/daemon/**/*.ts", "dev/**/*.ts", "test/**/*.ts", "*.config.ts"]
 }
