@@ -74,6 +74,7 @@ async function withPlaces(db: Queries, received: Row[][], evidence: boolean): Pr
       const quantity = (units.get(id)?.quantity ?? 0) + row.quantity;
       units.set(id, {
         id, name, code, type, serialNumber, serialUnknown, oneOffKind, path, state, quantity,
+        ...(thing.loan && { loan: thing.loan }),
         ...(result.result === 'problem' && evidence && { files: files.filter((file) => file.thing === id) }),
       });
     }
