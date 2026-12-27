@@ -4,6 +4,8 @@ export interface SimulatedPrinter {
   fault: number;
   /** How long one label takes, or longer if nobody has asked for the status in that time. */
   printsFor: number;
+  /** Pauses of this many milliseconds end at once in the page, so that a test can print many labels. */
+  skipsPausesOf: number;
   isPluggedIn: boolean;
   /** Does what the real one may do while its own menu is running. */
   ignoresJobs: boolean;
@@ -27,6 +29,7 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
   const printer: SimulatedPrinter = {
     fault: 0,
     printsFor: 600,
+    skipsPausesOf: 0,
     isPluggedIn: true,
     ignoresJobs: false,
     shortWrite: false,
@@ -38,7 +41,9 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
     sent: [],
     ...start,
   };
-  Object.assign(globalThis, { printer });
+  const wait = setTimeout;
+  const hurry = (run: () => void, milliseconds?: number) => wait(run, milliseconds === printer.skipsPausesOf ? 0 : milliseconds);
+  Object.assign(globalThis, { printer, setTimeout: hurry });
 
   const CHOSEN = 'simulated-printer-chosen';
   const PRINT = '\r\nPRINT 1,1\r\n';
