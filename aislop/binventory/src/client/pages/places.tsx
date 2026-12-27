@@ -1,5 +1,5 @@
 import { useRef } from 'preact/hooks';
-import { isTier } from '../../shared/types.js';
+import { isPart } from '../../shared/types.js';
 import { api } from '../api.js';
 import { describeContents, describeType } from '../format.js';
 import { useLive } from '../hooks.js';
@@ -24,7 +24,7 @@ export function PlacesPage() {
               <Name of={place} />
             </span>
             <span class="row-meta">
-              {isPlace(place) && !isTier(place) && <Mobility portable={place.portable} />}
+              {isPlace(place) && !isPart(place) && <Mobility portable={place.portable} />}
               <small>{describeContents(place.contentCount)}</small>
             </span>
           </>

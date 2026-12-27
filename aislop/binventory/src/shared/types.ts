@@ -1,5 +1,6 @@
 import type { AttributeEdit, AttributeValue } from './attributes.js';
 import type { ThingOrder } from './orders.js';
+import type { Split } from './slots.js';
 
 export const PLACE_TYPES = ['location', 'bin'] as const;
 export const ITEM_TYPES = ['asset', 'consumable'] as const;
@@ -38,6 +39,7 @@ export const isPlaceType = (type: ThingType) => type === 'location' || type === 
 /** A shelf is a bin that holds nothing but its tiers, and each tier is a bin of its own. */
 export const isShelf = ({ tier }: Pick<PathNode, 'tier'>) => tier === 0;
 export const isTier = ({ tier }: Pick<PathNode, 'tier'>) => (tier ?? 0) > 0;
+export const isPart = (thing: Pick<PathNode, 'tier' | 'slot'>) => isTier(thing) || Boolean(thing.slot);
 export const isGone = (state: State) => (GONE_STATES as readonly State[]).includes(state);
 
 export function sightingOf(misses: number): Sighting {
@@ -57,6 +59,8 @@ export interface PathNode {
   sighting: Sighting;
   /** 0 for a shelf, 1 and up for its tiers, counted from the lowest, and null for everything else. */
   tier: number | null;
+  slot?: string;
+  split?: Split;
 }
 
 /** What an asset is one of. Many assets can share it. */
@@ -195,6 +199,8 @@ export interface ThingDetail {
   thing: Thing;
   attributes: AttributeValue[];
   contents: Thing[];
+  slotContents?: Thing[];
+  splitVersion?: string;
   files: FileInfo[];
   history: HistoryEvent[];
   orders: ThingOrder[];

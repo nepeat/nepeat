@@ -1,7 +1,7 @@
 import { render, type AnchorHTMLAttributes, type ComponentChildren } from 'preact';
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { placeAddress } from '../shared/addresses.js';
-import { destinationProblem, moveQuestion, tierProblem } from '../shared/move.js';
+import { destinationProblem, moveQuestion, partProblem } from '../shared/move.js';
 import { fullName, tagged } from '../shared/names.js';
 import { compareThings } from '../shared/tree.js';
 import { isTier, type Thing } from '../shared/types.js';
@@ -192,7 +192,7 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
           refuse(source);
           return false;
         }
-        const problem = tierProblem(source);
+        const problem = partProblem(source);
         if (problem) {
           tell({ text: problem.text, tone: 'bad', link: { address: `/move?from=${source.path.at(-1)?.code}`, label: 'Move the shelf' } });
           return false;

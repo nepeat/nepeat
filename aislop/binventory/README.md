@@ -7,6 +7,7 @@ inside another place: house, basement, metal rack, level 2, plastic tote.
   portable (a tote, a car). Moving one moves everything inside it.
 - **Shelves** have any number of levels, and level 1 is the lowest. Each level is a place with
   its own ID and label. See [Shelves and their levels](#shelves-and-their-levels).
+- **Bins** can have slots of different sizes. Each is a place too. See [Splitting a bin](#splitting-a-bin).
 - **Assets** have a serial number, asset tag, purchase details, photos and
   receipts. **Unknown** beside the serial number says that nobody can find it out, while an empty one is
   only not filled in. It is saved as the word `Unknown` and is never compared or found as a number. Nothing goes into one until **Other things can go inside** is turned on
@@ -105,7 +106,7 @@ People see its first six characters, and no two things share those, also not aft
   `Name` and `Names` in `src/client/ui.tsx` draw it everywhere. Where a line has no room, the name is cut and the tag stays.
   Only the tree beside a page shows names without tags, because it is narrow.
 - **As a code** on labels, in addresses, on the page of a thing and while counting: `loc-k7f3qx` for a location, a
-  shelf or a level, `bin-k7f3qx` for a bin, `itm-k7f3qx` for an asset or a consumable. The prefix is only for people.
+  shelf or a level, `bin-k7f3qx` for a bin or slot, `itm-k7f3qx` for an asset or a consumable. The prefix is only for people.
   It is made from the kind and not stored, so it changes when the kind does.
 
 The six characters alone say which thing it is. Every page, address and scan takes them with any prefix or without one,
@@ -160,6 +161,34 @@ In the database, a shelf is a bin with 0 in the column `tier`, and each level is
 code says tier, because `level` there is how much is left of a consumable. The server keeps the rules, in
 `src/shared/move.ts` and `src/server/things.ts`. A rack position such as U20 is something else: a text on a bin or
 an asset in an IT rack, which sorts it.
+
+## Splitting a bin
+
+1. Choose **Bin** on **Add**, or open a bin and tap **Split bin**.
+2. Pick **Left to right** for dividers that run from front to back, or **Front to back** for dividers across
+   the bin. In the drawing the front is at the bottom. The dividers need not be in place yet.
+3. Choose **Halves**, **Thirds**, **⅓ + ⅔** or **⅔ + ⅓**. For a narrow slot on the left, for example, use
+   **Left to right** and **⅓ + ⅔**. **More sizes** also offers combinations of the three divider positions.
+   For a bin with six positions across its depth, choose **Front to back**, **More sizes**, **Sevenths**
+   and turn off the dividers you do not want, numbered from the front.
+4. If there are things in the bin already, leave them loose or choose the slot for all of them.
+   Tap **Add** for a new bin or **Save split** for an existing one.
+
+Tap a slot to open it, stow something, count it or print its label. **Edit** there changes its name;
+empty it to get the position back. Slots start unticked in **Print inside**. Splitting prints nothing.
+The bin still takes loose things, and moving it takes everything along.
+
+**Change split** says what will move before it is saved. A position that stays keeps its name,
+code and contents. Anything in a slot that goes away becomes loose in the bin, including when
+choosing **No split** and **Remove split**. A code stops finding that slot until the same
+position comes back in the same bin. Move or delete the whole bin, never a slot on its own.
+
+`POST /api/things` takes `split`, for example `{ "axis": "across", "cuts": [2] }`. Cuts are in sixths
+from the left (`across`) or front (`deep`); choose from 2, 3 and 4 in order. With `deep`, `steps: 7`
+allows positions 1 through 6 in sevenths instead. `POST /api/things/:thing/split` takes `split`
+(or `null` to remove it), `version` from the detail's `splitVersion`, and optionally `into` such as
+`Left` for the loose things. It saves the layout, the child bins and any moves together. `split` is
+on the bin in the database; `slot` is the child's position, independent of its editable name.
 
 ## Moving a place by dragging it
 

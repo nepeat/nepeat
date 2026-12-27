@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { MAX_ANSWER_JOBS, type AnswerInput, type PrintJob, type PrintOverview } from '../../shared/printing.js';
 import { isSame } from '../../shared/codes.js';
 import { fullName, tagged } from '../../shared/names.js';
-import { isTier, type Thing } from '../../shared/types.js';
+import { isPart, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { Dialog, useContent } from '../dialog.js';
 import { ago } from '../format.js';
@@ -208,7 +208,7 @@ export function Jobs({ overview, onChange }: { overview: PrintOverview; onChange
 const isAbout = ({ things }: NewLabel, code: string) =>
   things.some((thing) => {
     const [around, next] = [...thing.path].reverse();
-    return [thing, around, around && [thing, around].some(isTier) ? next : undefined].some((each) => isSame(each?.id, code));
+    return [thing, around, around && [thing, around].some(isPart) ? next : undefined].some((each) => isSame(each?.id, code));
   });
 
 /** What a message is about: the label of one thing, or all that one save added. */

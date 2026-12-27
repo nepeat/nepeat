@@ -249,6 +249,34 @@
   -webkit-line-clamp: 2;
 }
 
+.box:has(.box-name + .split-sketch) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+}
+
+.box:has(.split-sketch) .box-name,
+.box:has(.split-sketch) .named {
+  display: contents;
+}
+
+.box:has(.split-sketch) .words {
+  grid-column: span 2;
+}
+
+.box .split-sketch {
+  justify-self: end;
+  align-self: center;
+  width: min(100%, 1.6em);
+  height: 1em;
+}
+
+.rack-small .box .split-sketch {
+  width: 2.1em;
+  height: 1.6em;
+}
+
 /* A tote has a lid that stands over, and gets narrower to the bottom. */
 .box-tote {
   height: calc(4.3 * var(--unit));

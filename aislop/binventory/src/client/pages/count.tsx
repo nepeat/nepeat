@@ -11,7 +11,7 @@ import { ago, describeType } from '../format.js';
 import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks.js';
 import { Icon, iconOf } from '../icons.js';
 import { navigate } from '../router.js';
-import { Badges, Name, Names, Notice, Numbers, Path, PendingPage, Problem, Section, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
+import { Badges, Name, Names, Notice, Numbers, Path, PendingPage, Problem, Section, SlotLinks, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 import { scrollerOf } from '../wide/kept-place.js';
 
 const waited = (place: Thing) => (place.lastCountedAt ? `Counted ${ago(place.lastCountedAt)}` : 'Never counted');
@@ -247,7 +247,7 @@ export function CountPage({ code }: { code: string }) {
         <Tag code={place.code} />
         <small>{waited(place)}</small>
       </p>
-      <p>Tick or scan what is really in here. Check a bin by its label, without opening it.</p>
+      {place.split ? <SlotLinks contents={data.contents} action="count" /> : <p>Tick or scan what is really in here. Check a bin by its label, without opening it.</p>}
 
       {listed.length > 0 && (
         <ul class="ticks">
@@ -271,7 +271,7 @@ export function CountPage({ code }: { code: string }) {
           ))}
         </ul>
       )}
-      {listed.length === 0 && <p class="empty">Nothing is recorded in here.</p>}
+      {listed.length === 0 && <p class="empty">{place.split ? 'Nothing is loose in this bin.' : 'Nothing is recorded in here.'}</p>}
 
       <ThingPicker
         camera

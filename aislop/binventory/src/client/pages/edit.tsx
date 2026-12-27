@@ -5,11 +5,13 @@ import type { AttributeValue } from '../../shared/attributes.js';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, moveQuestion } from '../../shared/move.js';
 import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
+import type { Split } from '../../shared/slots.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
 import { isFactoryField } from '../../shared/labels.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../../shared/names.js';
 import type { Level, Look, Product, Thing } from '../../shared/types.js';
-import { isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
+import { isPart, isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
+import { SplitPicker } from '../slots.js';
 import { api } from '../api.js';
 import { hasAttributeDraft, useAttributes } from '../attributes.js';
 import { CurrencySelect } from '../currency.js';
@@ -66,6 +68,7 @@ export interface Draft {
   look: Look;
   /** How many levels a shelf has. */
   tiers: number;
+  split: Split | null;
   /** How many shelves like this one are added at once. */
   shelves: number;
 }
@@ -96,6 +99,7 @@ const EMPTY: Omit<Draft, 'offer'> = {
   level: 'plenty',
   look: 'steel',
   tiers: 4,
+  split: null,
   shelves: 1,
 };
 
@@ -203,7 +207,9 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
     ...(oneOff ? { oneOffKind: draft.oneOffKind } : saved?.oneOffKind && { oneOffKind: null }),
   };
   if (draft.offer === 'shelf') return { ...shared, portable, look: draft.look, tiers: draft.tiers, shelves: draft.shelves };
-  if (type === 'location' || type === 'bin') return { ...shared, elevation: draft.elevation, portable };
+  if (type === 'location' || type === 'bin') {
+    return { ...shared, elevation: draft.elevation, portable, ...(!saved && type === 'bin' && draft.split && { split: draft.split }) };
+  }
   if (type === 'consumable') {
     return { ...shared, barcode: draft.barcode, quantity, level: quantity === null ? draft.level : null };
   }
@@ -221,7 +227,7 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
 }
 
 /** `shelves` is there only for a shelf, and says how many to add. */
-type NamedPatch = ThingPatch & { name: string; shelves?: number };
+type NamedPatch = ThingPatch & { name: string; shelves?: number; split?: Split };
 
 interface FormProps {
   /** The thing that is edited. */
@@ -388,9 +394,9 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
   useContent({ isUnsaved: login.changed || label.hasPhotos || isFilledIn(draft) || extra.changed, isSending: busy || extra.busy });
   const chosen = draft.offer === 'asset' ? typeOf(draft) : null;
   const isRack = draft.offer === 'shelf';
-  const isLevel = saved !== undefined && isTier(saved);
+  const fixed = saved !== undefined && isPart(saved);
   const tier = saved?.tier ?? (isRack ? 0 : null);
-  const unnamed = defaultName({ type, product: chosen, tier });
+  const unnamed = saved?.slot ?? defaultName({ type, product: chosen, tier });
   const shownName = nameOf(draft, saved);
   const name = shownName.trim();
   const { data: taken } = useLoad(
@@ -401,9 +407,10 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
   const print = useLabelOption(
     { type, tier, name: names[0] || unnamed, assetTag: type === 'asset' ? draft.assetTag : '' },
     isRack ? { names: names.map((each) => each || unnamed), tiers: draft.tiers, portable } : undefined,
+    draft.offer === 'bin' && Boolean(draft.split),
   );
 
-  const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings' | 'serialUnknown' | 'isNameTyped' | 'tiers' | 'shelves'>, attributes: Record<string, unknown> = {}) => (
+  const input = (key: Exclude<keyof Draft, 'product' | 'holdsThings' | 'serialUnknown' | 'isNameTyped' | 'tiers' | 'shelves' | 'split'>, attributes: Record<string, unknown> = {}) => (
     <input
       type="text"
       autocomplete="off"
@@ -412,7 +419,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       onInput={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })}
     />
   );
-  const mobility = isPlaceOffer(draft.offer) && !isLevel && (
+  const mobility = isPlaceOffer(draft.offer) && !fixed && (
     <Choice
       label={isRack ? 'Is it on wheels?' : 'Does it move?'}
       value={portable ? 'portable' : 'stationary'}
@@ -474,6 +481,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       )}
 
       {isRack && <ShelfFields draft={draft} names={names} isNew={isNew} portable={portable} onChange={(change) => setDraft({ ...draft, ...change })} />}
+      {isNew && draft.offer === 'bin' && <SplitPicker value={draft.split} onChange={(split) => setDraft({ ...draft, split })} />}
       {!isNew && mobility}
       {type === 'consumable' && (
         <>
@@ -530,7 +538,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
             <Field label="Seller">{input('seller')}</Field>
           </>
         )}
-        {type !== 'consumable' && type !== 'location' && !isRack && !isLevel && (
+        {type !== 'consumable' && type !== 'location' && !isRack && !fixed && (
           <Field label="Rack position" hint="Such as U20, for a shelf or something mounted in a rack.">
             {input('elevation')}
           </Field>
@@ -823,6 +831,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
     level: thing.level ?? 'plenty',
     look: thing.look ?? 'steel',
     tiers: Math.max(1, contents.filter(isTier).length),
+    split: null,
     shelves: 1,
   };
 }
@@ -844,7 +853,7 @@ export function EditPage({ code }: { code: string }) {
     });
   const choose = (to: Thing | null) => moveQuestion(thing, to) ? setAsked(to) : moveTo(to);
   const remove = async () => {
-    const note = isShelf(thing) ? 'Its levels are deleted too.' : 'Its photos and receipts are deleted too.';
+    const note = isShelf(thing) ? 'Its levels are deleted too.' : thing.split ? 'Its slots are deleted too.' : 'Its photos and receipts are deleted too.';
     if (!(await ask({ question: `Delete ${tagged(thing)}?`, note, yes: 'Delete' }))) return;
     void run(async () => {
       await api.remove(thing.id, data.deleteVersion);
@@ -883,7 +892,13 @@ export function EditPage({ code }: { code: string }) {
           </p>
         </Section>
       )}
-      {isPlace(thing) && !isTier(thing) && (
+      {thing.slot && (
+        <Section title="Where it is">
+          <Whereabouts thing={thing} links />
+          <p>This slot stays in its bin. <a href={`/${parent?.code}`}>Open the bin</a> to change the split.</p>
+        </Section>
+      )}
+      {isPlace(thing) && !isPart(thing) && (
         <Section
           title="Where it is"
           action={
@@ -920,7 +935,7 @@ export function EditPage({ code }: { code: string }) {
           )}
         </Section>
       )}
-      {!isTier(thing) && (
+      {!isPart(thing) && (
         <Section title="Delete">
           <p>For mistakes. If you sold it or threw it out, record that on its page instead.</p>
           <button type="button" class="danger" disabled={busy || thing.contentCount > 0} onClick={remove}>
