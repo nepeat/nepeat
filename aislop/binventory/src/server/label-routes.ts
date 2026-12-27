@@ -3,18 +3,19 @@ import { bodyLimit } from 'hono/body-limit';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import { isNamedBy } from '../shared/codes.js';
-import { guessCode, isBoardCode } from '../shared/label-rules.js';
+import { guessCode, isBoardCode, isCode39, readFactoryLabel } from '../shared/label-rules.js';
 import {
   isNumberField,
   isUnitField,
   matchToCodes,
   MAX_CODES,
   MAX_PHOTOS,
+  privateReading,
   type KnownProduct,
   type LabelReading,
   type PhotoService,
 } from '../shared/label-values.js';
-import { LABEL_FIELDS, REQUIRED_FIELDS, type LabelCode, type LabelField, type SourcedFinding } from '../shared/labels.js';
+import { isFactoryField, LABEL_FIELDS, REQUIRED_FIELDS, type LabelCode, type LabelField, type SourcedFinding } from '../shared/labels.js';
 import { findByNumbers } from '../shared/products.js';
 import type { CountedProduct, Thing } from '../shared/types.js';
 import { isSameUnitNumber, plainNumber, readMessage, readPpid, readSerialIn, readUbiquiti, unitKey } from '../shared/units.js';
@@ -168,6 +169,9 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       throw fail(400, 'The photos could not be read');
     });
     const { mode, codes, confirmed } = readRequest(form);
+    const login = readFactoryLabel(codes, confirmed);
+    if (login) return c.json(login);
+
     const [{ findings: found, problems }, products, vendors] = await Promise.all([
       labelReaders(db, runner).then((readers) => runReaders(readers, codes)),
       listProducts(db),
@@ -184,7 +188,10 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       const start = performance.now();
       const done = (result: ClaudeFailure | 'ok') => metrics.aiCalled(result, (performance.now() - start) / 1000);
       try {
-        const question = { photos, codes, found: found.filter((each) => !isCorrected(each)), confirmed, mode, catalog };
+        const context = codes.some(({ format }) => isCode39(format))
+          ? { codes: [], found: [], confirmed: [] }
+          : { codes, found: found.filter((each) => !isCorrected(each)), confirmed };
+        const question = { photos, ...context, mode, catalog };
         const reading = await claude.readLabel(question, c.req.raw.signal);
         done('ok');
         return rename(reading, found, vendors);
@@ -198,6 +205,11 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
     const answer =
       form.has('photo') && claude ? await limited(c.get('session').userId, () => askClaude(claude)) : null;
 
+    const credentials = answer?.findings.filter(({ field }) => isFactoryField(field));
+    if (credentials?.length) {
+      const sources = [{ id: 'claude', name: 'Claude' }];
+      return c.json(privateReading(credentials.map(({ field, value }) => ({ field, value, codes: [], sources, check: true }))));
+    }
     const findings = joinFindings([...found, ...(answer ? checkClaude(answer, codes) : [])]);
     const has = (field: string) => findings.some((finding) => finding.field === field);
     const known = findKnown(products, codes, findings, answer?.product);

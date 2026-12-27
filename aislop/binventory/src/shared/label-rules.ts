@@ -1,5 +1,6 @@
 import { parseScan } from './codes.js';
-import type { CodeGuess, LabelCode, LabelFinding, LabelReader } from './labels.js';
+import { privateReading, type LabelReading } from './label-values.js';
+import { isFactoryField, type CodeGuess, type LabelCode, type LabelFinding, type LabelReader } from './labels.js';
 import { isUbiquitiMac, plainNumber, readDellLink, readMachineCode, readMessage, readPpid, readUbiquiti, type MachineCode } from './units.js';
 
 const NVIDIA_PART = /^\d{3}-[A-Z0-9]{5}-\d{4}-[A-Z0-9]{3}$/;
@@ -111,10 +112,45 @@ function readOne({ text }: LabelCode, hasMarks: boolean): Found[] {
   return marked ? [marked] : [];
 }
 
+const ILO_HOST = /^ILO[A-Z0-9]{8,12}$/i;
+export const isCode39 = (format: string) => /^Code ?39(?:Std|Ext)?$/i.test(format);
+
+export function readFactoryLabel(
+  codes: readonly Pick<LabelCode, 'text' | 'format'>[],
+  confirmed: readonly Pick<LabelFinding, 'field'>[] = [],
+): LabelReading | null {
+  if (confirmed.some(({ field }) => isFactoryField(field))) return privateReading([]);
+  const host = codes.find(({ text }) => ILO_HOST.test(text))?.text;
+  if (!host) return null;
+  const serial = host.slice(3);
+  const indexes = (value: string) => codes.flatMap(({ text }, index) => text.toUpperCase() === value.toUpperCase() ? [index] : []);
+  const dns = indexes(host);
+  const serialCodes = indexes(serial);
+  const others = codes.filter((_, index) => !dns.includes(index) && !serialCodes.includes(index));
+  if (others.some(({ text }) => ILO_HOST.test(text))) return privateReading([]);
+  const sources = [{ id: builtInRules.id, name: builtInRules.name }];
+  const findings: LabelReading['findings'] = [
+    { field: 'serialNumber', value: serial, codes: [...serialCodes, ...dns], sources, check: false, note: 'From the iLO DNS name' },
+    { field: 'factoryHostname', value: host, codes: dns, sources, check: false },
+    { field: 'factoryUsername', value: 'Administrator', codes: [], sources, check: true, note: 'Guess: the usual iLO name. Check the sticker' },
+  ];
+  const candidates = others.filter(({ text }) => !/^[A-Z0-9]{6}-[A-Z0-9]{3}$/i.test(text));
+  const [candidate] = candidates;
+  if (candidate && isCode39(candidate.format) && candidates.every(({ text }) => text === candidate.text)) {
+    findings.push({
+      field: 'factoryPassword', value: candidate.text, codes: indexes(candidate.text), sources, check: true,
+      note: 'Possible match. Check every character',
+    });
+  }
+  return privateReading(findings);
+}
+
 export const builtInRules: LabelReader = {
   id: 'rules',
   name: 'Built-in rules',
   read: async (codes) => {
+    const login = readFactoryLabel(codes);
+    if (login) return login.findings;
     // "S" and "P" are ordinary first letters, unless another code on the label has an unmistakable mark.
     const hasMarks = codes.some(({ text }) => /^(31P|1P)./.test(text) || readMachineCode(text) !== null);
     return codes.flatMap((code, index) =>

@@ -353,6 +353,7 @@ it.each([382, 1400])('accepts a value for what a person says it is, and takes th
   await takePhoto([...SWITCH, ['EX-S48P', 0, 500]]);
   expect(await kindsOf('8840217365')).toEqual([
     'Serial number', 'Asset tag', 'Another number of this unit', 'Part number', 'Vendor', 'Name', 'Model',
+    'Factory user name', 'Factory password', 'Factory host name',
   ]);
   await say('8840217365', 'Asset tag');
   expect(await numbers()).toEqual(['', '8840217365', '']);
@@ -399,6 +400,7 @@ it('shows what is in the form before it is replaced, and gives it back', async (
   // The type is chosen, so the form has no field for these.
   expect(await kindsOf('8840217365')).toEqual([
     'Serial number', 'Asset tag', 'Another number of this unit', 'Part number',
+    'Factory user name', 'Factory password', 'Factory host name',
   ]);
 
   await say('8840217365', 'Asset tag');

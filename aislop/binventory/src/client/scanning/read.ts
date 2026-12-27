@@ -46,8 +46,13 @@ export async function readCodes(picture: Picture, isThorough = false): Promise<S
   const stripes = findStripes(picture).sort((a, b) => fromCentre(a) - fromCentre(b));
   const sightings: Sighting[] = [];
   for (const area of isThorough ? stripes : stripes.slice(0, MOST_STRIPES)) {
-    const strip = straighten(picture, area);
-    for (const result of await readWith(strip.picture, LINEAR)) sightings.push(toSighting(result, strip.locate));
+    const offsets = isThorough && area.length > 1.5 * area.depth ? [0, -Math.PI / 18, Math.PI / 18] : [0];
+    for (const offset of offsets) {
+      const strip = straighten(picture, { ...area, angle: area.angle + offset });
+      const results = await readWith(strip.picture, LINEAR);
+      for (const result of results) sightings.push(toSighting(result, strip.locate));
+      if (results.length) break;
+    }
   }
   for (const result of await readWith(picture, { ...MATRIX, tryInvert: isThorough }))
     sightings.push(toSighting(result));

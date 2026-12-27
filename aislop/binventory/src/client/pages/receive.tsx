@@ -6,6 +6,7 @@ import { isSame } from '../../shared/codes.js';
 import type { Product, Reference, Thing } from '../../shared/types.js';
 import { isUnitNumberOf, plainNumber } from '../../shared/units.js';
 import { api } from '../api.js';
+import { useFactoryFields } from '../factory-login.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { describeSerial } from '../format.js';
 import { useAction, useDraft, useLive } from '../hooks.js';
@@ -232,7 +233,9 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
   const { busy, error, run } = useAction();
   const unnamed = defaultName({ type: 'asset', product: typeOf({ ...draft, name }) });
   const change = (next: Partial<UnitDraft>) => setDraft((before) => ({ ...before, ...next }));
+  const login = useFactoryFields();
   const label = useLabelPhotos({
+    login,
     fields: line.product ? UNIT_FIELDS : [...UNIT_FIELDS, ...TYPE_FIELDS],
     contentOf: (field) => contentOf(draft, field),
     onDecide: (proposal, isWanted) => setDraft((before) => apply(before, proposal, isWanted)),
@@ -285,6 +288,7 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
         parent: into.id,
         serialNumber,
         assetTag: draft.assetTag,
+        ...login.patch,
         identifiers: linesOf(draft.identifiers),
         product: typeToSave({ ...draft, name }),
       }, requestId);
@@ -347,16 +351,19 @@ function Unit({ order, line, into, typed, suggested, onName, onDone }: StepProps
         />
       </Field>
       {!line.product && <ProductFields draft={{ ...draft, name }} onChange={change} />}
-      <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
-        <input
-          type="text"
-          autocomplete="off"
-          autocapitalize="characters"
-          spellcheck={false}
-          value={draft.assetTag}
-          onInput={(event) => change({ assetTag: event.currentTarget.value })}
-        />
-      </Field>
+      {login.editor(
+        <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
+          <input
+            type="text"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck={false}
+            value={draft.assetTag}
+            onInput={(event) => change({ assetTag: event.currentTarget.value })}
+          />
+        </Field>,
+        label.sticker,
+      )}
     </div>
   );
 }

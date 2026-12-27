@@ -1,5 +1,6 @@
 import type { z } from 'zod';
-import type { LabelFinding, LabelReader } from '../shared/labels.js';
+import { readFactoryLabel } from '../shared/label-rules.js';
+import type { LabelReader } from '../shared/labels.js';
 import { MAX_SCRIPTS, readFindings, type Script, type ScriptCode, type scriptInput, type Trial } from '../shared/scripts.js';
 import { fail } from './context.js';
 import type { ScriptRunner } from './script-runner.js';
@@ -86,7 +87,8 @@ export class ScriptError extends Error {
 }
 
 
-export async function runScript(runner: ScriptRunner, source: string, codes: ScriptCode[]): Promise<LabelFinding[]> {
+export async function runScript(runner: ScriptRunner, source: string, codes: ScriptCode[]) {
+  if (readFactoryLabel(codes)) return [];
   const plain = codes.map(({ text, format }) => ({ text, format }));
   const outcome = await runner.run({ source, codes: plain });
   if (!outcome.ok) throw new ScriptError(outcome.error, outcome.line);
