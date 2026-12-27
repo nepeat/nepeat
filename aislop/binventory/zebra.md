@@ -109,8 +109,9 @@ Example file with invented settings:
 5. Once the first printer has moved to Wi-Fi, dock the next one. The last
    profile is preselected on this page; a one-time password never carries over.
    **Check** reads current settings. **Send again** compares the saved setup and
-   fixes differences for one printer or all managed printers. Offline units
-   aren't given a delayed command.
+   fixes differences for one printer or all managed printers. It sends the host
+   password again when a printer was not seen on its Wi-Fi within two minutes.
+   Offline units aren't given a delayed command.
 
 If Wi-Fi does not appear, check DNS or enter the displayed address, then
 redock and check the profile, radio and password. **Restore** puts back the
