@@ -41,18 +41,17 @@
 
 .split-sketch {
   width: 2.4rem;
-  height: 1.75rem;
+  height: auto;
 }
 
 .bin-plan {
   --rim: light-dark(#a8b3b5, #5b6a70);
   --floor: light-dark(#dcdfe0, #2b3235);
   --depth: light-dark(#879497, #151a1d);
-  position: relative;
   display: grid;
   container: bin-plan / inline-size;
   margin-top: 1.25rem;
-  padding: 0.32rem 0.32rem 1.12rem;
+  padding: 0.32rem;
   border: 1px solid var(--depth);
   border-radius: 0.9rem;
   background: var(--rim);
@@ -83,20 +82,6 @@
   --rim: light-dark(#8ba5af, #5d8494);
   --floor: light-dark(#d6e4e9, #294550);
   --depth: light-dark(#647f8b, #16282e);
-}
-
-.bin-front {
-  position: absolute;
-  bottom: -0.15rem;
-  left: 50%;
-  translate: -50%;
-  padding: 0 1.2rem;
-  border: 1px solid var(--depth);
-  border-radius: 0.2rem 0.2rem 0.45rem 0.45rem;
-  background: var(--floor);
-  font: 700 0.7rem/1.35 var(--condensed);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 .bin-slot {

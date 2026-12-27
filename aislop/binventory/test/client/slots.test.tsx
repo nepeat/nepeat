@@ -70,6 +70,8 @@ it('puts the front at the bottom, even after renaming, and shows the marked thin
   const nuts = thing('itm-a2th7y', 'Nuts', { parent: front.id });
   render(<BinDrawing bin={bin} contents={[front, loose, back]} inside={[screws, nuts]} marked={nuts.code} />, document.body);
   const plan = document.querySelector<HTMLElement>('[role="group"]')!;
+  expect(plan.getAttribute('aria-label')).toContain('front at the bottom');
+  expect(plan.textContent).not.toContain('Front');
   expect(plan.style.gridTemplateRows).toMatch(/4fr.*2fr/);
   const links = [...plan.querySelectorAll('a')];
   expect(links.map((link) => link.getAttribute('href'))).toEqual([`/${back.code}?in=${bin.code}`, `/${front.code}?in=${bin.code}`]);

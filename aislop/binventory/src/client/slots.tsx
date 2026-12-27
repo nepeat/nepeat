@@ -8,12 +8,11 @@ import { Choice, Name, ThingList, type DenseRows } from './ui.js';
 import './slots.css';
 
 export const SplitSketch = ({ split: { axis, cuts, steps } }: { split: Split }) => (
-  <svg class="split-sketch" viewBox="-1 -1 38 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+  <svg class="split-sketch" viewBox="-1 -1 38 26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
     <rect width="36" height="24" rx="3" />
     {cuts.map((cut) => (
       <path key={cut} d={axis === 'across' ? `M${cut * 6} 0v24` : `M0 ${24 - (cut * 24) / (steps ?? 6)}h36`} />
     ))}
-    <path d="M12 26h12" />
   </svg>
 );
 
@@ -151,7 +150,6 @@ export function BinDrawing({ bin, contents, inside, marked, dense }: BinDrawingP
             </a>
           );
         })}
-        <span class="bin-front" aria-hidden="true">Front</span>
       </div>
       {contents.filter((thing) => thing.slot && thing.contentCount).map((slot) => (
         <section class="slot-contents" key={slot.id}>
