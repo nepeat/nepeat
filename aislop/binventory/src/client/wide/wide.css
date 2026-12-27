@@ -15,6 +15,7 @@
     grid-template-columns: 13.5rem minmax(0, 1fr);
     grid-auto-flow: column;
     height: 100dvh;
+    padding: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
   }
 
   .desk-split {
@@ -96,7 +97,8 @@
   }
 
   .corner {
-    bottom: 1rem;
+    right: max(1rem, var(--inset-right));
+    bottom: calc(1rem + var(--inset-bottom));
   }
 
   .close {

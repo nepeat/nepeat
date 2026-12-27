@@ -47,6 +47,16 @@
   .corner {
     right: max(1rem, var(--inset-right));
   }
+
+  .flow-bin,
+  .date-result,
+  .labels-choice {
+    top: var(--inset-top);
+  }
+
+  .labels-choice {
+    max-height: calc(100dvh - var(--inset-top) - var(--inset-bottom));
+  }
 }
 
 /* Links in a text can be tapped on 44 pixels. The margin takes back what the padding adds, so nothing moves. */
@@ -125,7 +135,7 @@
     background: var(--ground);
   }
 
-  .tabs > a,
+  .tabs > :is(a, .back),
   .more {
     flex: 1 1 0;
     min-height: 2.75rem;
@@ -133,7 +143,7 @@
     max-height: 5.25rem;
   }
 
-  .tabs > a,
+  .tabs > :is(a, .back),
   .more > button {
     justify-content: center;
     padding: 0.2rem 4px 0.2rem 0;
@@ -153,6 +163,7 @@
     right: auto;
     bottom: 0.5rem;
     left: calc(100% + 0.5rem);
+    max-width: calc(100vw - var(--rail) - 1rem - var(--inset-right));
     max-height: calc(100dvh - 1rem - var(--inset-top) - var(--inset-bottom));
   }
 
@@ -245,7 +256,7 @@
 
   :is(main, .unit) > :is(.picker, .scan-panel):has(.camera) {
     position: sticky;
-    top: 0.6rem;
+    top: max(0.6rem, var(--inset-top));
     grid-row: 1 / 14;
     grid-column: 1;
     align-self: start;

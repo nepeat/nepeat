@@ -12,6 +12,9 @@ const LONG_BAR = matchMedia(
   'screen and (56rem <= width < 69rem) and (height >= 22.75rem), screen and (35rem <= width < 69rem) and (22.75rem <= height <= 30rem)',
 );
 const PRINT = matchMedia('print');
+const STANDALONE = matchMedia('(display-mode: standalone)');
+const EIGHT_TABS = matchMedia('(min-height: 26rem)');
+const standalone = () => STANDALONE.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 function useScreen<T>(look: () => T): T {
   const [seen, setSeen] = useState(look);
@@ -20,7 +23,7 @@ function useScreen<T>(look: () => T): T {
       if (!PRINT.matches) setSeen(look);
     };
     update();
-    const all = [PAIR, WIDE, ROOMY, LONG_BAR, PRINT];
+    const all = [PAIR, WIDE, ROOMY, LONG_BAR, PRINT, STANDALONE, EIGHT_TABS];
     for (const each of all) each.addEventListener('change', update);
     return () => {
       for (const each of all) each.removeEventListener('change', update);
@@ -35,4 +38,5 @@ export const useLayout = () => useScreen(layout);
 export const useWide = () => useLayout() === 'wide';
 /** True when two columns fit on one page. */
 export const useRoomy = () => useScreen(() => ROOMY.matches);
-export const useLongBar = () => useScreen(() => LONG_BAR.matches);
+export const useStandalone = () => useScreen(standalone);
+export const useLongBar = () => useScreen(() => LONG_BAR.matches && (!standalone() || EIGHT_TABS.matches));

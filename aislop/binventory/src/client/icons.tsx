@@ -3,6 +3,8 @@ import { describeType } from './format.js';
 import './bin-colors.css';
 
 const PATHS = {
+  back: 'M20 12H4m7-7-7 7 7 7',
+  update: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6',
   find: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5 21 21',
   home: 'M4 11l8-7 8 7M6 9.500V20h12V9.500M10 20v-6h4v6',
   labels: 'M4 5h16v14H4zM7 8h4v4H7zM14 9h3M14 12h3M7 16h10',

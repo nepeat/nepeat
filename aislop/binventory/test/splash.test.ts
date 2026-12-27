@@ -63,7 +63,7 @@ describe('/ without a session', () => {
   });
 
   it('opens nothing else', async () => {
-    for (const path of ['/assets/app.js', '/assets/font.woff2', '/api/session', '/api/print/font', '/icon.svg', '/splash/nothing.js']) {
+    for (const path of ['/assets/app.js', '/assets/font.woff2', '/api/session', '/api/print/font', '/assets/icon.svg', '/splash/nothing.js']) {
       expect((await visit(path, { accept: '*/*' })).status).toBe(401);
     }
     for (const path of ['/BIN-014', '/i1', '/account', '/index.html', '/splash/index.html', '/splash/main.ts']) {
