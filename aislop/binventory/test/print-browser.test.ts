@@ -788,7 +788,8 @@ describe.concurrent('the page for several labels', () => {
 
   it('prints in the order of the queue, and a fault in the middle repeats none', { timeout: 120_000 }, async ({ onTestFinished }) => {
     const { pod, levels, printed, codes, openLaptop, openPage } = await setUpBasement(onTestFinished);
-    const laptop = await openLaptop();
+    // The page would ask for the status of each label every 250 milliseconds.
+    const laptop = await openLaptop({ skipsPausesOf: 250 });
     const { page, button, send } = await openPage();
     await page.getByText('is ready to print.').waitFor();
     await send();

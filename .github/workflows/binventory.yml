@@ -115,7 +115,7 @@ jobs:
       matrix:
         # Pages get the same answers from both databases, so a change is only tried on the one that production uses.
         database: ${{ fromJSON(github.event_name == 'schedule' && '["PostgreSQL", "SQLite"]' || '["PostgreSQL"]') }}
-        slice: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
+        slice: [1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
     env: *test_env
     defaults: *app_directory
     steps:
@@ -124,6 +124,10 @@ jobs:
       - *setup_node
       - *install_pnpm
       - *install_packages
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ hashFiles('aislop/binventory/package.json') }}
       - name: Install Chromium
         run: pnpm exec playwright-core install --only-shell chromium
       - *wait_for_test_database
