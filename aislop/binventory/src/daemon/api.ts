@@ -11,15 +11,18 @@ type Session = { paired: true; token: string; expiresAt: number; serverTime: num
 type Login = Session | { paired: false; pending: boolean };
 type Boot = { bootId: string; status: 'offline' | 'requested' | 'paired' };
 
+/** Something that a person has to put right. The message holds nothing from the network. */
+export class NeedsSomeone extends Error {}
+
 const invalid = () => new Error('Unexpected response from binventory');
 const digest = /^[\w-]{43}$/;
 
 function site(appUrl: string) {
   const url = new URL(appUrl);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) {
-    throw new Error('Use the HTTPS address of binventory');
+    throw new NeedsSomeone('Use the HTTPS address of binventory');
   }
-  if (url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('Use the site origin');
+  if (url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new NeedsSomeone('Use the site origin');
   return (path: string) => {
     if (!/^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/.test(path)) throw new Error('Invalid daemon endpoint');
     return `${url.origin}/api/daemon/${path}`;
@@ -40,20 +43,20 @@ async function post<T>(url: string, body: unknown, headers: Record<string, strin
 
 function signingKey(directory: string) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  if (statSync(directory).mode & 0o022) throw new Error('Only the daemon should be able to write to BINV_STATE_DIR');
+  if (statSync(directory).mode & 0o022) throw new NeedsSomeone('Only the daemon should be able to write to BINV_STATE_DIR');
   const path = join(directory, 'daemon.pem');
   if (!existsSync(path)) {
     const { privateKey } = generateKeyPairSync('ed25519');
     writeFileSync(path, privateKey.export({ format: 'pem', type: 'pkcs8' }), { flag: 'wx', mode: 0o600 });
   }
   const stat = lstatSync(path);
-  if (!stat.isFile() || (stat.mode & 0o777) !== 0o600) throw new Error('The daemon private key needs mode 0600');
+  if (!stat.isFile() || (stat.mode & 0o777) !== 0o600) throw new NeedsSomeone('The daemon private key needs mode 0600');
   const key = createPrivateKey(readFileSync(path));
-  if (key.asymmetricKeyType !== 'ed25519') throw new Error('The daemon private key must be Ed25519');
+  if (key.asymmetricKeyType !== 'ed25519') throw new NeedsSomeone('The daemon private key must be Ed25519');
   return key;
 }
 
-const reboot = () => new Error('Restart the computer to request a new pairing code');
+const reboot = () => new NeedsSomeone('Restart the computer to request a new pairing code');
 
 async function firstLogin(
   directory: string, fingerprint: string, login: () => Promise<Login>,
@@ -108,12 +111,12 @@ async function firstLogin(
 export async function connect(appUrl: string, keyFile?: string, onPairing?: Notify): Promise<DaemonApi> {
   const endpoint = site(appUrl);
   if (keyFile !== undefined) {
-    const key = readFileSync(keyFile, 'utf8').trim();
-    if (!/^bpd_[\w-]{43}$/.test(key)) throw new Error('Check the print daemon key file');
+    const key = existsSync(keyFile) ? readFileSync(keyFile, 'utf8').trim() : '';
+    if (!/^bpd_[\w-]{43}$/.test(key)) throw new NeedsSomeone('Check the print daemon key file');
     return async <T>(path: string, body: unknown) => post<T>(endpoint(path), body, { authorization: `Bearer ${key}` });
   }
   const directory = process.env['BINV_STATE_DIR'];
-  if (!directory) throw new Error('Set BINV_STATE_DIR for the daemon private key');
+  if (!directory) throw new NeedsSomeone('Set BINV_STATE_DIR for the daemon private key');
   const key = signingKey(directory);
   const jwk = createPublicKey(key).export({ format: 'jwk' });
   const fingerprint = await calculateJwkThumbprint(jwk);
