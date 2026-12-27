@@ -12,10 +12,11 @@ CREATE TABLE invites (
 );
 
 CREATE TABLE invalid_invite_codes (
-  normalized TEXT PRIMARY KEY,
-  code       TEXT NOT NULL CHECK (length(code) <= 120),
+  id         INTEGER PRIMARY KEY CHECK (id BETWEEN 1 AND 1000000),
+  code       TEXT NOT NULL CHECK (code ~ '^[A-Za-z0-9]{1,8}$'),
   attempts   BIGINT NOT NULL DEFAULT 1,
   first_at   BIGINT NOT NULL,
   last_at    BIGINT NOT NULL
 );
-CREATE INDEX idx_invalid_invite_codes_eviction ON invalid_invite_codes(attempts, last_at);
+CREATE UNIQUE INDEX idx_invalid_invite_code ON invalid_invite_codes(lower(code));
+CREATE INDEX idx_invalid_invite_recent ON invalid_invite_codes(last_at, id);
