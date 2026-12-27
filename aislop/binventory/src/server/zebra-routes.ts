@@ -197,6 +197,8 @@ export function zebraRoutes(db: Database) {
       });
     } catch (error) {
       active?.finish(error instanceof HTTPException ? { conflict: error.message } : { problem: 'conflict' });
+      // The other printer can belong to another station.
+      if (error instanceof HTTPException && error.status === 409) throw fail(409, zebraProblems.conflict);
       throw error;
     }
     active?.finish(result);
