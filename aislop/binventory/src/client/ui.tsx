@@ -5,6 +5,7 @@ import { isSame } from '../shared/codes.js';
 import type { Problem as Refusal } from '../shared/move.js';
 import { plainText, splitTags, tagged } from '../shared/names.js';
 import { isGone, isPart, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
+import { AddToPicks, canAddToPicks } from './add-to-picks.js';
 import { DateBadge, DateHint, dateHint, dateWarning } from './date-hint.js';
 import { ago, describeCount, describeEvent, describeStock, describeThing, describeType, labelNumbers, numbersForSearch, STATE_NAMES, type LabelNumber } from './format.js';
 import { reloadPage } from './hooks.js';
@@ -168,6 +169,7 @@ interface RowProps {
   dense?: DenseRows;
   /** Puts Take and Stow beside each consumable that is counted. */
   canTake?: boolean;
+  canPick?: boolean;
 }
 
 /** The path on one line. When it does not fit, the outer places are left out and the closest one stays. */
@@ -280,7 +282,13 @@ export const ThingRow = ({ canTake, ...props }: RowProps) =>
     : <PlainRow {...props} />;
 
 function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
-  const { thing, showPath = true, showNumbers, numbers = [], note, problem, onChoose, onAllow, open, isOpened, dense, beside } = props;
+  const { thing, showPath = true, showNumbers, numbers = [], note, problem, onChoose, onAllow, open, isOpened, dense } = props;
+  const beside = props.canPick && canAddToPicks(thing) ? (
+    <div class="row-picks">
+      {props.beside}
+      <AddToPicks things={[thing]} compact />
+    </div>
+  ) : props.beside;
   if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} beside={beside} numbers={numbers} />;
   const showKind = onChoose && !isPart(thing) && (!props.numbers || isPlace(thing) || (thing.type === 'asset' && !numbers.length));
   const body = (
@@ -398,6 +406,7 @@ export function ThingList({ things, dense, showPath = true, showNumbers, onChoos
             open={open ?? dense?.open}
             isOpened={isSame(dense?.opened, thing.id)}
             canTake={canTake}
+            canPick={!!query}
           />
         ))}
       </ul>
@@ -411,7 +420,7 @@ export function ThingList({ things, dense, showPath = true, showNumbers, onChoos
     <ul class={`rows rows-dense rows-${date ?? 'seen'} ${query ? 'rows-search' : showPath ? '' : 'rows-one-place'}`}>
       <DenseHead showPath={showPath} dense={dense} columns={columns} />
       {things.map((thing, index) => (
-        <ThingRow key={thing.id} thing={thing} showPath={showPath} dense={{ ...dense, tabStop }} canTake={canTake} numbers={labels[index]} />
+        <ThingRow key={thing.id} thing={thing} showPath={showPath} dense={{ ...dense, tabStop }} canTake={canTake} canPick={!!query} numbers={labels[index]} />
       ))}
     </ul>
   );

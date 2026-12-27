@@ -53,6 +53,7 @@ import { lookupRoutes } from './lookup-routes.js';
 import { changeLot, dateCounts, discard, restore } from './lots.js';
 import type { Metrics } from './metrics.js';
 import { orderRoutes } from './order-routes.js';
+import { pickRoutes } from './pick-routes.js';
 import { listOrdersOf } from './orders.js';
 import { deleteFile, dropFiles } from './pending-files.js';
 import { printRoutes } from './print-routes.js';
@@ -242,6 +243,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.route('/api/print/zebra', zebra.admin);
   app.route('/api/print', printRoutes(db));
   app.route('/api/orders', orderRoutes({ db, files, host }));
+  app.route('/api/picks', pickRoutes(db));
 
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
 

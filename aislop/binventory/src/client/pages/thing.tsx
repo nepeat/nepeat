@@ -7,6 +7,7 @@ import { otherNumbers, withoutVendor } from '../../shared/products.js';
 import { openingOf } from '../../shared/tree.js';
 import type { FileInfo, FileKind, Level, Product, State, Thing, ThingDetail } from '../../shared/types.js';
 import { isGone, isPart, isShelf, LEVELS } from '../../shared/types.js';
+import { AddToPicks } from '../add-to-picks.js';
 import { api } from '../api.js';
 import { Attributes } from '../attributes.js';
 import { CurrencySelect } from '../currency.js';
@@ -136,6 +137,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
             Mark in use
           </button>
         )}
+        <AddToPicks things={[thing]} />
         <button type="button" onClick={() => setPrinting(true)}>
           Print
         </button>

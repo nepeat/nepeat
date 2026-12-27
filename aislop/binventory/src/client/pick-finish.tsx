@@ -1,0 +1,126 @@
+import { useState } from 'preact/hooks';
+import type { GatherAction } from '../shared/gather.js';
+import { holderProblem } from '../shared/move.js';
+import { fullName } from '../shared/names.js';
+import type { PickList } from '../shared/picks.js';
+import type { Thing } from '../shared/types.js';
+import { api } from './api.js';
+import { ThingPicker } from './finder.js';
+import { useAction, useLoad } from './hooks.js';
+import { Icon } from './icons.js';
+import { Names, Notice, Problem } from './ui.js';
+
+export const actions = {
+  move: 'Move to a place',
+  in_use: 'Mark in use',
+  for_sale: 'Put on “To sell”',
+  nothing: 'Leave inventory unchanged',
+};
+
+interface Props {
+  list: PickList;
+  close: () => void;
+}
+
+function Review({ list, action, back, close }: Props & { action: GatherAction; back: () => void }) {
+  const { data, error } = useLoad(() => api.previewPicks(list.id, list.revision, action), []);
+  const save = useAction();
+  const [key] = useState(() => crypto.randomUUID());
+  const left = list.entries.filter((entry) => entry.requested > entry.gathered).length;
+  return (
+    <>
+      <Problem text={error ?? save.error} />
+      {data && (
+        <>
+          <ul class="pick-review">
+            {data.lines.map((line) => <li key={line}><Names text={line} /></li>)}
+          </ul>
+          <p>{left ? `${left} ${left === 1 ? 'entry stays' : 'entries stay'} on the list.` : 'This closes the list.'} You can undo this step.</p>
+        </>
+      )}
+      <div class="buttons sticky">
+        <button disabled={save.busy} onClick={back}>Change action</button>
+        {data && (
+          <button class="primary" disabled={save.busy} onClick={() => void save.run(async () => {
+            await api.changePick(list.id, { kind: 'finish', action, revision: list.revision, version: data.version }, key);
+            close();
+          })}>Confirm finish</button>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function FinishPicks({ list, close }: Props) {
+  const [kind, setKind] = useState<GatherAction['kind']>();
+  const [place, setPlace] = useState<Thing>();
+  const count = list.entries.filter((entry) => entry.gathered).length;
+  const action: GatherAction | undefined = kind === 'move' ? place && { kind, to: place.id } : kind && { kind };
+  return (
+    <main class="picks">
+      <div class="section-head">
+        <small>{list.name}</small>
+        <button class="link" onClick={close}>Cancel</button>
+      </div>
+      <h1>Finish {count} gathered {count === 1 ? 'entry' : 'entries'}</h1>
+      {!kind && (
+        <>
+          <p>Nothing has changed in inventory yet. Choose an action to review.</p>
+          <div class="pick-actions">
+            {(['move', 'in_use', 'for_sale', 'nothing'] as const).map((choice) => (
+              <button key={choice} onClick={() => setKind(choice)}>{actions[choice]} <Icon name="chevron" /></button>
+            ))}
+          </div>
+        </>
+      )}
+      {kind && <h2>{place ? <>Move to <Names text={fullName(place)} /></> : actions[kind]}</h2>}
+      {kind === 'move' && !place && (
+        <>
+          <ThingPicker label="Find a place" camera places check={(thing) => {
+            const problem = holderProblem(thing);
+            return problem?.allow ? { text: problem.text } : problem;
+          }} onPick={setPlace} />
+          <button class="wide" onClick={() => setKind(undefined)}>Change action</button>
+        </>
+      )}
+      {action && <Review list={list} action={action} back={() => { setKind(undefined); setPlace(undefined); }} close={close} />}
+    </main>
+  );
+}
+
+export function FinishedPicks({ list }: { list: PickList }) {
+  const { run, busy, error } = useAction();
+  const [key, setKey] = useState(() => crypto.randomUUID());
+  if (!list.finishes.length) return null;
+  return (
+    <section>
+      <h2>Finished</h2>
+      <Problem text={error} />
+      {list.finishes.map(({ action, lines, marks, actor, at }, index) => (
+        <div class="pick-finished" key={at}>
+          <Notice tone="good">
+            <b>{actions[action.kind]}</b>
+            <small>{actor} · {new Date(at).toLocaleString()}</small>
+            {index === 0 && (
+              <button disabled={busy} onClick={() => void run(async () => {
+                await api.changePick(list.id, { kind: 'undo', revision: list.revision }, key);
+                setKey(crypto.randomUUID());
+              })}>Undo finish</button>
+            )}
+          </Notice>
+          <details open={list.closedAt !== null}>
+            <summary>{marks.length} gathered</summary>
+            <ul class="pick-review">
+              {marks.map((mark, i) => (
+                <li key={mark.code}>
+                  <Names text={lines[i] ?? mark.name} />
+                  <small>{mark.quantity} gathered by {mark.by} · {new Date(mark.at).toLocaleString()}</small>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      ))}
+    </section>
+  );
+}

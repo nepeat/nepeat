@@ -8,6 +8,7 @@ import { ago } from '../format.js';
 import { HintResults, useHintSearch } from '../hints.js';
 import { useLive } from '../hooks.js';
 import { Icon } from '../icons.js';
+import { OpenPicks } from '../pick-lists.js';
 import { navigate } from '../router.js';
 import { History, Names, Problem, Section, ThingList, useTitle } from '../ui.js';
 import { useRoomy } from '../wide/use-wide.js';
@@ -92,6 +93,7 @@ export function DateFlag({ dates }: { dates: Overview['dates'] }) {
 export function HomeReminders({ overview }: { overview: Overview | undefined }) {
   return (
     <div class="home-reminders" role="group" aria-label="Reminders">
+      <OpenPicks />
       <DateFlag dates={overview?.dates} />
     </div>
   );
