@@ -27,7 +27,15 @@ const STAND_IN = `<!doctype html><style>html, body { height: 100%; margin: 0; ba
   sound.set(new TextEncoder().encode('data'), 36);
   const audio = new Audio(URL.createObjectURL(new Blob([sound], { type: 'audio/wav' })));
   const say = (text) => { document.querySelector('p').textContent = text; };
-  const start = () => audio.play().then(() => say('playing'), (error) => say(error.name));
+  let listener;
+  let state = -1;
+  const tell = () => listener?.source.postMessage(JSON.stringify({ event: 'infoDelivery', info: { playerState: state } }), listener.origin);
+  addEventListener('message', (event) => {
+    if (JSON.parse(event.data).event !== 'listening') return;
+    listener = event;
+    tell();
+  });
+  const start = () => audio.play().then(() => { state = 1; say('playing'); }, (error) => say(error.name)).then(tell);
   if (new URLSearchParams(location.search).get('autoplay') === '1') start();
   addEventListener('click', start);
 </script>`;
@@ -91,6 +99,7 @@ it.each(['tap', 'enter'] as const)('starts with sound from the %s that sends the
   const [, video] = /^\/embed\/([\w-]{11})$/.exec(url.pathname)!;
   expect(Object.fromEntries(url.searchParams)).toEqual({
     autoplay: '1', controls: '0', disablekb: '1', playsinline: '1', loop: '1', playlist: video,
+    rel: '0', enablejsapi: '1', origin: app.address,
   });
   const files = readdirSync(inject('splash')).filter((name) => /\.(js|html)$/.test(name));
   expect(files.length).toBeGreaterThan(1);
@@ -120,27 +129,54 @@ it('waits for a tap with reduced motion', async () => {
   await says('playing');
 });
 
-it('is in full view, large and uncovered at every size', async () => {
+/** Where the player is, with its tilt, and whether anything lies on it. */
+const player = () => page.evaluate(`(() => {
+  const frame = document.querySelector('iframe');
+  const { x, y, width, height } = frame.getBoundingClientRect();
+  const isFree = [0.1, 0.5, 0.9].every((across) => [0.1, 0.5, 0.9].every((down) =>
+    document.elementFromPoint(x + width * across, y + height * down) === frame));
+  return { x, y, width, height, isFree, page: [document.documentElement.scrollWidth, document.documentElement.scrollHeight] };
+})()`) as Promise<{ x: number; y: number; width: number; height: number; isFree: boolean; page: number[] }>;
+
+it('is small, in full view and uncovered at every size', async () => {
   await open(AFTER_A_TAP);
   await find();
+  await says('playing');
   for (const size of SIZES) {
     await page.setViewportSize(size);
-    const box = (await page.locator('iframe').boundingBox())!;
-    expect(box.width / size.width).toBeGreaterThan(0.7);
-    expect(box.height).toBeGreaterThanOrEqual(200);
-    expect(box.width / box.height).toBeCloseTo(16 / 9, 1);
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
-    expect(box.y + box.height).toBeLessThanOrEqual(size.height);
-    expect(await page.evaluate(`[document.documentElement.scrollWidth, document.documentElement.scrollHeight]`)).toEqual([size.width, size.height]);
-    expect(await page.evaluate(`(() => {
-      const frame = document.querySelector('iframe');
-      const { x, y, width, height } = frame.getBoundingClientRect();
-      return [0.02, 0.25, 0.5, 0.75, 0.98].flatMap((across) => [0.02, 0.5, 0.98].map((down) =>
-        document.elementFromPoint(x + width * across, y + height * down) === frame)).every(Boolean);
-    })()`)).toBe(true);
+    await expect.poll(async () => (await player()).page).toEqual([size.width, size.height]);
+    await page.mouse.move(size.width * 0.3, size.height * 0.9, { steps: 5 });
+    await page.mouse.move(size.width * 0.7, size.height * 0.4, { steps: 15 });
+    const box = await player();
+    expect(box.isFree).toBe(true);
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(200);
+    expect(box.width * box.height).toBeLessThan(size.width * size.height * 0.3);
+    expect(Math.min(box.x, box.y)).toBeGreaterThanOrEqual(-1);
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
   }
+});
+
+it('stays in one place until it plays, and while the pointer is on it', async () => {
+  await open(AFTER_A_TAP_ON_THE_PLAYER);
+  await find();
+  await says('NotAllowedError');
+  const moved = async (milliseconds: number) => {
+    const before = await player();
+    await page.waitForTimeout(milliseconds);
+    const after = await player();
+    return Math.hypot(after.x - before.x, after.y - before.y);
+  };
+  expect(await moved(1000)).toBe(0);
+  await tapPlayer();
+  await says('playing');
+  await expect.poll(() => moved(500)).toBeGreaterThan(1);
+  await page.mouse.move(2, 2);
+  await tapPlayer();
+  await page.waitForTimeout(1500);
+  expect(await moved(1000)).toBeLessThan(1);
+  await page.mouse.move(2, 2);
+  await expect.poll(() => moved(500)).toBeGreaterThan(1);
 });
 
 it('leaves the cats alone when the video cannot be loaded', async () => {
