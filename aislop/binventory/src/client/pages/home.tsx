@@ -8,6 +8,7 @@ import { ago } from '../format.js';
 import { HintResults, useHintSearch } from '../hints.js';
 import { useLive } from '../hooks.js';
 import { Icon } from '../icons.js';
+import { SelectItems } from '../item-actions.js';
 import { OpenPicks } from '../pick-lists.js';
 import { navigate } from '../router.js';
 import { History, Names, Problem, Section, ThingList, useTitle } from '../ui.js';
@@ -53,7 +54,10 @@ export function HomePage({ query }: { query: string }) {
       {query.trim() ? (
         <>
           {results && results.length > 0 && (
-            <ThingList things={results} query={query} canTake open={({ code }) => `/${code}?q=${encodeURIComponent(query.trim())}`} />
+            <>
+              <div class="section-head"><SelectItems things={results} /></div>
+              <ThingList things={results} query={query} canTake open={({ code }) => `/${code}?q=${encodeURIComponent(query.trim())}`} />
+            </>
           )}
           {results && <HintResults hits={hits} unavailable={unavailable} query={query} />}
           {results?.length === 0 && hits?.length === 0 && (
