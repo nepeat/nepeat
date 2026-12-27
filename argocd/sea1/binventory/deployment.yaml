@@ -38,6 +38,8 @@ spec:
           env:
             - name: PUBLIC_URL
               value: https://inventory.owo.me
+            - name: TRUST_TRAEFIK
+              value: "1"
             - name: DATABASE_URI
               valueFrom:
                 secretKeyRef:
