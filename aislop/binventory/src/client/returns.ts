@@ -12,6 +12,9 @@ const CONNECT_WITHIN = 10_000;
 const SILENT_FOR = 50_000;
 const FIRST_RETRY = 500;
 const SLOWEST_RETRY = 15_000;
+const SHOW_AFTER = 3_000;
+
+export type Connection = 'online' | 'offline' | 'reconnecting';
 
 const isSeen = () => document.visibilityState === 'visible';
 
@@ -19,12 +22,23 @@ const isSeen = () => document.visibilityState === 'visible';
  * Hears from the server that something was saved on another device, while the page is seen. Whatever was missed
  * without a connection is made up for by telling the page once after each time it connects.
  */
-function followServer(tell: () => void, showUpdate: (available: boolean) => void) {
+function followServer(tell: () => void, showUpdate: (available: boolean) => void, showConnection: (state: Connection) => void) {
   const build = import.meta.env.VITE_BUILD || 'local';
   const address = `${location.origin.replace(/^http/, 'ws')}${CHANGES_PATH}?page=${PAGE}&build=${encodeURIComponent(build)}`;
   let socket: WebSocket | undefined;
   let retryIn = FIRST_RETRY;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let interrupted: ReturnType<typeof setTimeout> | undefined;
+
+  const report = (connected = false) => {
+    if (isSeen() && navigator.onLine && socket?.readyState !== WebSocket.OPEN) {
+      interrupted ??= setTimeout(() => showConnection('reconnecting'), SHOW_AFTER);
+      return;
+    }
+    clearTimeout(interrupted);
+    interrupted = undefined;
+    showConnection(connected || navigator.onLine ? 'online' : 'offline');
+  };
 
   const leave = () => {
     clearTimeout(timer);
@@ -36,9 +50,11 @@ function followServer(tell: () => void, showUpdate: (available: boolean) => void
     leave();
     const opened = new WebSocket(address);
     socket = opened;
+    report();
     const lose = () => {
       if (socket !== opened) return;
       leave();
+      report();
       timer = setTimeout(connect, retryIn * (0.75 + Math.random() / 2));
       retryIn = Math.min(retryIn * 2, SLOWEST_RETRY);
     };
@@ -49,6 +65,7 @@ function followServer(tell: () => void, showUpdate: (available: boolean) => void
     expectMore(CONNECT_WITHIN);
     opened.onopen = () => {
       if (socket !== opened) return;
+      report(true);
       expectMore(SILENT_FOR);
       tell();
     };
@@ -71,16 +88,20 @@ function followServer(tell: () => void, showUpdate: (available: boolean) => void
   const follow = () => {
     retryIn = FIRST_RETRY;
     if (isSeen()) connect();
-    else leave();
+    else {
+      leave();
+      report();
+    }
   };
   document.addEventListener('visibilitychange', follow);
+  addEventListener('offline', () => report());
   addEventListener('online', follow);
   addEventListener('pagehide', leave);
   addEventListener('pageshow', (event) => event.persisted && follow());
   follow();
 }
 
-export function watchReturns(showUpdate: (available: boolean) => void) {
+export function watchReturns(showUpdate: (available: boolean) => void, showConnection: (state: Connection) => void) {
   let waiting: ReturnType<typeof setTimeout> | undefined;
   let usedAt = Date.now();
 
@@ -121,5 +142,5 @@ export function watchReturns(showUpdate: (available: boolean) => void) {
   for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
     addEventListener(type, use, { capture: true, passive: true });
   }
-  followServer(tell, showUpdate);
+  followServer(tell, showUpdate, showConnection);
 }

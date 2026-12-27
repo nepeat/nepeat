@@ -56,6 +56,50 @@ async function openBrowser(viewport: typeof PHONE, path: string, prepare = async
 const withoutChanges = async (context: BrowserContext) => {
   await context.routeWebSocket(/api\/changes/, (socket) => void socket.close());
 };
+
+it.for([PHONE, OPEN_PHONE, DESKTOP])('keeps what is typed and warns while offline at $width px', async (viewport) => {
+  const page = await openBrowser(viewport, '/new?as=bin');
+  const field = page.getByRole('textbox', { name: 'Name', exact: true });
+  await field.fill('Patch leads');
+  await page.context().setOffline(true);
+  const note = page.getByText(/^Offline ·/);
+  await note.waitFor();
+  const { y, height } = (await note.boundingBox())!;
+  expect(y + height).toBe(viewport.height);
+  const save = page.getByRole('button', { name: 'Add', exact: true });
+  await save.click({ trial: true });
+  const button = (await save.boundingBox())!;
+  expect(button.y + button.height).toBeLessThanOrEqual(y);
+  await page.context().setOffline(false);
+  await note.waitFor({ state: 'detached' });
+  expect(await field.inputValue()).toBe('Patch leads');
+  expect(await running.search('Patch leads')).toEqual([]);
+  await save.click();
+  await expect.poll(async () => (await running.search('Patch leads')).length).toBe(1);
+});
+
+it('distinguishes interrupted live updates from being offline', async () => {
+  let connected = false;
+  const page = await openBrowser(PHONE, '/places', async (context) => {
+    await context.routeWebSocket(/api\/changes/, (socket) => {
+      if (connected) socket.connectToServer();
+      else void socket.close();
+    });
+  });
+  const paused = page.getByText(/^Live updates paused/);
+  await paused.waitFor();
+  expect(await page.getByText(/^Offline ·/).count()).toBe(0);
+  connected = true;
+  await page.evaluate('dispatchEvent(new Event("online"))');
+  await paused.waitFor({ state: 'detached' });
+});
+
+it('trusts a working connection even if the browser starts with no network interface', async () => {
+  const page = await openBrowser(PHONE, '/places', async (context) => {
+    await context.addInitScript('Object.defineProperty(navigator, "onLine", { value: false })');
+  });
+  expect(await page.locator('.connection-note').count()).toBe(0);
+});
 /** Seen without a click, a move of the pointer or the focus. */
 const shows = (page: Page, text: string, where = 'body') =>
   expect.poll(async () => (await page.locator(where).allInnerTexts()).join().includes(text), { timeout: 3000 }).toBe(true);
