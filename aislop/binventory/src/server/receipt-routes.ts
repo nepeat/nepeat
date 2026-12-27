@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { matchesFileType, WRONG_FILE_TYPE } from '../shared/file-types.js';
 import type { OrderDraft } from '../shared/orders.js';
 import { ClaudeError, type Claude, type ClaudeFailure } from './claude.js';
 import { fail, type AppEnv } from './context.js';
@@ -27,12 +28,14 @@ async function readFile(form: FormData): Promise<Receipt> {
   const [file, ...more] = form.getAll('file');
   if (!(file instanceof File) || more.length > 0) throw fail(400, 'Choose one PDF or photo');
   const bytes = Buffer.from(await file.arrayBuffer());
-  if (bytes.subarray(0, 1024).includes('%PDF-')) {
+  const pdf = matchesFileType('application/pdf', bytes);
+  if (file.type !== 'application/octet-stream' && file.type !== (pdf ? 'application/pdf' : 'image/jpeg')) throw fail(415, WRONG_FILE_TYPE);
+  if (pdf) {
     if (bytes.length > MAX_PDF_BYTES) throw fail(413, 'A PDF can be at most 15 MB');
     return { type: 'application/pdf', bytes };
   }
   const photo = stripJpeg(bytes);
-  if (!photo) throw fail(415, 'That file is neither a PDF nor a JPEG');
+  if (!photo) throw fail(415, WRONG_FILE_TYPE);
   if (photo.bytes.length > MAX_PHOTO_BYTES || Math.max(photo.width, photo.height) > LONGEST_SIDE) {
     throw fail(413, 'That photo is too large');
   }

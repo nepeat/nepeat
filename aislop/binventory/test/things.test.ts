@@ -11,6 +11,7 @@ import { offeredTypes } from '../src/shared/tree.js';
 import { isUnitNumberOf, unitKey } from '../src/shared/units.js';
 import type { Thing } from '../src/shared/types.js';
 import { createStorage, EMAIL, MAIN, names, startApp, type TestApp } from './helpers.js';
+import { JPEG } from './photos.js';
 
 /** IDs that come up next instead of random ones. */
 const planned = vi.hoisted((): string[] => []);
@@ -371,7 +372,7 @@ describe('files', () => {
   it('does not remove a new attachment from an old delete confirmation', async () => {
     const { code } = await app.add({ name: 'Lamp' });
     const { deleteVersion } = await app.detail(code);
-    await app.upload(code, 'image/jpeg', 'fake image');
+    await app.upload(code, 'image/jpeg', JPEG);
     const remove = (version: string) => app.send('DELETE', `/api/things/${code}?version=${version}`);
     expect((await remove(deleteVersion)).status).toBe(409);
     expect((await app.detail(code)).files).toHaveLength(1);
@@ -382,7 +383,7 @@ describe('files', () => {
 
   it('deletes the files together with the item', async () => {
     const { code } = await app.add({ name: 'Drill' });
-    expect((await app.upload(code, 'image/jpeg', 'fake image')).status).toBe(201);
+    expect((await app.upload(code, 'image/jpeg', JPEG)).status).toBe(201);
     expect(stored()).toHaveLength(1);
     expect((await app.send('DELETE', `/api/things/${code}`)).status).toBe(204);
     expect(stored()).toEqual([]);

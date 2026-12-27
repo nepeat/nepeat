@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } fr
 import type { Order, OrderInput } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
+import { HEIC, JPEG } from './photos.js';
 
 const PHONE = { width: 382, height: 580 };
 const OPEN_PHONE = { width: 669, height: 867 };
@@ -175,11 +176,25 @@ describe('a picture', () => {
   });
 
   it('says so when the browser cannot show it, and offers the file', async () => {
-    await app.running.upload(drill.code, 'image/heic', 'not a picture');
+    await app.running.upload(drill.code, 'image/heic', HEIC);
     await open(thingPage());
     await thumbnail('photo').click();
     await page.locator('.viewer').getByText('This browser cannot show this picture.').waitFor();
     expect(await page.locator('.viewer').getByRole('link', { name: 'Open the file' }).getAttribute('target')).toBe('_blank');
+  });
+
+  it.each([
+    ['Add a file', orderPage, 'receipt.pdf', 'application/pdf'],
+    ['Add a photo', thingPage, 'side.png', 'image/png'],
+  ])('shows the file type message after %s on a phone', async (action, path, name, mimeType) => {
+    await open(path());
+    await page.getByText(action, { exact: true }).scrollIntoViewIfNeeded();
+    await page.getByLabel(action, { exact: true }).setInputFiles({ name, mimeType, buffer: Buffer.from(JPEG) });
+    const message = page.getByRole('alert').filter({ hasText: 'file type' });
+    await message.waitFor({ timeout: 3000 });
+    const box = (await message.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThan(PHONE.height);
   });
 });
 

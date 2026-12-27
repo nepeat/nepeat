@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { startApp, type TestApp } from './helpers.js';
+import { JPEG } from './photos.js';
 
 let app: TestApp;
 
@@ -50,7 +51,7 @@ it('counts file store errors', async () => {
   const failing = async () => Promise.reject(new Error('offline'));
   const broken = app.open({ files: { put: failing, get: failing, delete: failing, list: failing } });
   const drill = await app.add({ name: 'Drill' });
-  const { id } = (await (await app.upload(drill.code, 'image/jpeg', 'fake')).json()) as { id: string };
+  const { id } = (await (await app.upload(drill.code, 'image/jpeg', JPEG)).json()) as { id: string };
   expect((await app.request(`/files/${id}`, {}, broken)).status).toBe(500);
   expect((await app.request(`/api/files/${id}`, { method: 'DELETE' }, broken)).status).toBe(500);
   expect((await app.detail(drill.code)).files).toHaveLength(1);

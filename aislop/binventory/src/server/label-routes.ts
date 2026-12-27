@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
+import { WRONG_FILE_TYPE } from '../shared/file-types.js';
 import { guessCode, isBoardCode, isCode39, readFactoryLabel } from '../shared/label-rules.js';
 import {
   isNumberField,
@@ -74,14 +75,15 @@ function readRequest(form: FormData) {
 }
 
 async function readPhotos(form: FormData): Promise<Buffer[]> {
-  const files = form.getAll('photo').filter((entry) => entry instanceof File);
+  const files = form.getAll('photo');
   if (files.length > MAX_PHOTOS) throw fail(400, `Choose at most ${MAX_PHOTOS} photos`);
 
   const photos: Buffer[] = [];
   for (const file of files) {
+    if (!(file instanceof File) || !['image/jpeg', 'application/octet-stream'].includes(file.type)) throw fail(415, WRONG_FILE_TYPE);
     if (file.size > MAX_PHOTO_BYTES) throw fail(413, 'That photo is too large');
     const photo = stripJpeg(await file.bytes());
-    if (!photo) throw fail(415, 'That photo is not a JPEG');
+    if (!photo) throw fail(415, WRONG_FILE_TYPE);
     if (Math.max(photo.width, photo.height) > LONGEST_SIDE) throw fail(413, 'That photo is too large');
     photos.push(photo.bytes);
   }
@@ -173,6 +175,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       throw fail(400, 'The photos could not be read');
     });
     const { mode, codes, confirmed } = readRequest(form);
+    const photos = await readPhotos(form);
     const login = readFactoryLabel(codes, confirmed);
     if (login) return c.json(login);
 
@@ -183,7 +186,6 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
     ]);
 
     const askClaude = async (claude: Claude) => {
-      const photos = await readPhotos(form);
       const [vendor] = valuesOf(found, 'vendor');
       const texts = [...valuesOf(found, 'partNumber'), ...codes.map(({ text }) => text)];
       const catalog = chooseCatalog({ ...(vendor && { vendor }), partNumbers: texts }, products, vendors);

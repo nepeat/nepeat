@@ -1,21 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { shortIdOf } from '../shared/codes.js';
+import { isAttachmentType } from '../shared/file-types.js';
 import type { FileInfo, FileKind } from '../shared/types.js';
+import { prepareAttachment } from './attachments.js';
 import { fail, type Actor } from './context.js';
 import { dropFiles, keyOf, queueRemovals } from './pending-files.js';
 import type { Database, FileStore, Queries, StoredFile } from './storage.js';
 import { getThing } from './things.js';
 
 export const MAX_FILE_BYTES = 15 * 1024 * 1024;
-const CONTENT_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/heic',
-  'image/heif',
-  'application/pdf',
-]);
 
 export interface Upload extends StoredFile {
   kind: FileKind;
@@ -28,18 +21,19 @@ export async function storeFile(
   store: FileStore,
   upload: Omit<Upload, 'kind'>,
   missing: string,
-  attach: (tx: Queries, id: string) => Promise<{ id: string } | undefined>,
+  attach: (tx: Queries, id: string, size: number) => Promise<{ id: string } | undefined>,
 ): Promise<string> {
-  if (!CONTENT_TYPES.has(upload.contentType)) throw fail(415, 'Only photos and PDF files can be attached');
+  if (!isAttachmentType(upload.contentType)) throw fail(415, 'Only photos and PDF files can be attached');
   if (!Number.isSafeInteger(upload.size)) throw fail(411, 'The size of the file is missing');
   if (upload.size <= 0) throw fail(400, 'The file is empty');
   if (upload.size > MAX_FILE_BYTES) throw fail(413, 'Files can be at most 15 MB');
+  const file = await prepareAttachment(upload);
   const id = randomUUID();
   await db.run("INSERT INTO pending_files (id, operation, started_at) VALUES (?, 'upload', ?)", id, Date.now());
-  await store.put(keyOf(id), upload);
+  await store.put(keyOf(id), file);
   const added = await db.transaction(async (tx) => {
     const active = await tx.first("DELETE FROM pending_files WHERE id = ? AND operation = 'upload' RETURNING id", id);
-    if (active && (await attach(tx, id))) return true;
+    if (active && (await attach(tx, id, file.size))) return true;
     await queueRemovals(tx, [{ id }]);
     return false;
   });
@@ -58,7 +52,7 @@ export const listFiles = (db: Queries, thing: string): Promise<FileInfo[]> =>
 
 export async function addFile({ db, now }: Actor, store: FileStore, thing: string, upload: Upload): Promise<string> {
   await getThing(db, thing);
-  return storeFile(db, store, upload, `#${shortIdOf(thing)} does not exist`, (tx, id) =>
+  return storeFile(db, store, upload, `#${shortIdOf(thing)} does not exist`, (tx, id, size) =>
     tx.first(
       `INSERT INTO files (id, thing_id, kind, name, content_type, size, created_at)
        SELECT ?, id, ?, ?, ?, ?, ? FROM things WHERE id = ? AND removed_at IS NULL RETURNING id`,
@@ -66,7 +60,7 @@ export async function addFile({ db, now }: Actor, store: FileStore, thing: strin
       upload.kind,
       upload.name.slice(0, 200),
       upload.contentType,
-      upload.size,
+      size,
       now,
       thing,
     ),

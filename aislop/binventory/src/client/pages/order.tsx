@@ -62,7 +62,7 @@ export function OrderPage({ id, link: wanted }: { id: number; link: string | nul
           ['Billing address', order.billingAddress && <span class="address">{order.billingAddress}</span>],
         ]}
       />
-      <Problem text={error ?? linkError} />
+      <Problem text={error ?? linkError} reveal />
       {link && (
         <Notice tone="warn">
           Which line does <Name of={link} /> belong to?

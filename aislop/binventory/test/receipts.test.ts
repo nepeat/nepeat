@@ -117,6 +117,17 @@ describe('reading a receipt', () => {
     for (const secret of SECRETS) expect(Buffer.from(file.source.data, 'base64').includes(secret)).toBe(false);
   });
 
+  it('checks the file type before reading the receipt', async () => {
+    for (const [type, bytes] of [['image/jpeg', PDF], ['application/pdf', JPEG], ['application/pdf', 'Example: %PDF-1.7']] as const) {
+      const form = new FormData();
+      form.append('file', new File([bytes], 'receipt', { type }));
+      const response = await send(open(), form);
+      expect(response.status).toBe(415);
+      expect(await response.json()).toMatchObject({ error: expect.stringContaining('file type') });
+    }
+    expect(claude.requests).toHaveLength(0);
+  });
+
   it('asks for JSON within the limits of the API', () => {
     const schema = JSON.stringify(RECEIPT_SCHEMA);
     expect(RECEIPT_SCHEMA.required).toEqual(Object.keys(EMPTY_RECEIPT));

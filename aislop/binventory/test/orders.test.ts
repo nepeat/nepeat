@@ -6,6 +6,7 @@ import { tagged } from '../src/shared/names.js';
 import { checkTotal, landedUnitMinor, lineAmounts, sumOf, type Order, type OrderInput, type OrderSummary } from '../src/shared/orders.js';
 import type { CountedProduct, Overview, Thing } from '../src/shared/types.js';
 import { NOTHING, startApp, type TestApp } from './helpers.js';
+import { JPEG, withMetadata } from './photos.js';
 
 let app: TestApp;
 let shelf: Thing;
@@ -249,6 +250,21 @@ const receipt = () => {
   const file = new Blob(['%PDF-1.7 invented']);
   return { name: 'receipt.pdf', contentType: 'application/pdf', size: file.size, body: file.stream() };
 };
+
+it('checks the file type of an order receipt and records the size of the saved photo', async () => {
+  const { id } = await create();
+  const path = `/api/orders/${id}/files`;
+  const body = withMetadata(JPEG);
+  const send = (type: string) => app.request(path, {
+    method: 'POST', headers: { 'content-type': type, 'content-length': String(body.length) }, body,
+  });
+  expect((await send('application/pdf')).status).toBe(415);
+  const file = await read<{ id: string }>(await send('image/jpeg'));
+  expect((await order(id)).files).toMatchObject([{ id: file.id, size: JPEG.length }]);
+  const saved = await app.request(`${path}/${file.id}`);
+  expect(saved.headers.get('content-length')).toBe(String(JPEG.length));
+  expect(await saved.bytes()).toEqual(JPEG);
+});
 
 it('drops a file whose order disappeared during the upload', async () => {
   const { id } = await create();
