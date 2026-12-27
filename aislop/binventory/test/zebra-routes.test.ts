@@ -52,6 +52,25 @@ it('routes one check to one host, follows the same serial and never saves the ha
   expect(await app.get('/api/history')).toEqual([]);
 });
 
+it('names the printer that still has the address of the next one, and lets two known ones trade theirs', async () => {
+  const check = async (status: ZebraStatus) => {
+    const request = app.send('POST', path, { ...inspect, request: { action: 'inspect', address: status.address } });
+    let task: ZebraTask | null;
+    await expect.poll(async () => (task = await poll(1))).not.toBeNull();
+    await post(1, 'result', { id: task!.id, result: { status } });
+    return request;
+  };
+  const addresses = async () => (await app.get<ZebraFleet>(path)).printers.map(({ serial, address }) => [serial, address]);
+  const next = { ...result, serial: 'DEMO02' };
+  expect((await check(result)).status).toBe(200);
+  const refused = await check(next);
+  expect(refused.status).toBe(409);
+  expect((await refused.json() as { error: string }).error).toContain('192.0.2.15 is still listed for ZQ-DEMO01');
+  expect((await check({ ...next, address: '192.0.2.16' })).status).toBe(200);
+  expect((await post(1, 'result', { id: null, result: { status: next } })).status).toBe(200);
+  expect(await addresses()).toEqual([['DEMO01', '192.0.2.16'], ['DEMO02', '192.0.2.15']]);
+});
+
 it('never trusts unsolicited enrollments, raw settings, plain passwords or replies from revoked daemons', async () => {
   expect((await app.send('POST', '/api/daemon/zebra/poll', hello)).status).toBe(401);
   expect((await app.send('POST', path, { ...inspect, password: 'test only' })).status).toBe(400);

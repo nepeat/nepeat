@@ -77,6 +77,49 @@ it('rejects a wrong raster, a non-printer address and tape-only designs on a Zeb
   expect((await overview()).jobs).toHaveLength(0);
 });
 
+it('lets two Zebras trade addresses, and names the printer that holds one', async () => {
+  const home = await daemon(app, 'House');
+  const other = await daemon(app, 'Workshop');
+  const blue = { ...zebra(home.id), name: 'Blue', address: '192.0.2.50', serialNumber: 'BLUE01' };
+  const green = { ...blue, name: 'Green', address: '192.0.2.51', serialNumber: 'GREEN01' };
+  expect((await add(blue)).ok && (await add(green)).ok).toBe(true);
+  const refusal = async (input: PrinterInput) => {
+    const response = await add(input);
+    expect(response.status).toBe(409);
+    return (await response.json() as { error: string }).error;
+  };
+  expect(await refusal({ ...blue, name: 'Red', serialNumber: 'RED01' })).toContain('192.0.2.50 is still listed for Blue');
+  expect(await refusal({ ...blue, name: 'Red', address: '192.0.2.52' })).toContain('already listed as Blue');
+  await enqueue(2, 'prn-1');
+  expect((await add({ ...blue, id: 2, address: green.address })).ok).toBe(true);
+  const addresses = async () => (await overview()).printers.slice(1).map(({ name, address }) => [name, address]);
+  expect(await addresses()).toEqual([['Blue', '192.0.2.51'], ['Green', '192.0.2.50']]);
+  const visit = (id: number, address: string, serialNumber: string) => home.api<{ job: object | null }>('status', {
+    id, address, serialNumber, dpi: 203, battery: null, problem: null, take: true,
+  });
+  expect((await visit(3, '192.0.2.50', 'GREEN01')).job).toBeNull();
+  expect((await visit(2, '192.0.2.51', 'BLUE01')).job).not.toBeNull();
+  await add({ ...blue, name: 'Shed', daemonId: other.id, address: '192.0.2.60', serialNumber: 'SHED01' });
+  expect(await refusal({ ...blue, id: 2, address: '192.0.2.60' })).toContain('still listed for Shed');
+  expect(await addresses()).toEqual([['Blue', '192.0.2.51'], ['Green', '192.0.2.50'], ['Shed', '192.0.2.60']]);
+});
+
+it('says at the printer that an unclear label holds up its queue', async () => {
+  const home = await daemon(app, 'House');
+  await add(zebra(home.id));
+  const bin = await app.add({ type: 'bin', name: 'Paper' });
+  await enqueue(2, bin.id);
+  const status = { id: 2, address: '192.0.2.55', serialNumber: 'TESTZEBRA001', dpi: 203, battery: null, problem: null, take: true };
+  const { job } = await home.api<{ job: { job: number; attempt: number; claim: string } }>('status', status);
+  expect((await overview()).printers[1]?.problem).toBeNull();
+  const { job: id, attempt, claim } = job;
+  await home.api('result', { id: 2, job: id, attempt, claim, outcome: 'unclear', problem: 'The paper ran out' });
+  await home.api('status', { ...status, take: false });
+  expect((await overview()).printers[1]?.problem).toBe(`It waits for a decision about ${bin.code}`);
+  await app.send('POST', '/api/print/answers', { answer: 'printed', jobs: [{ id, attempt, state: 'unclear' }] });
+  expect((await overview()).printers[1]?.problem).toBeNull();
+});
+
 it('never claims across daemons, old addresses, mismatched serials, or a revoked session', async () => {
   const home = await daemon(app, 'House');
   const other = await daemon(app, 'Workshop');

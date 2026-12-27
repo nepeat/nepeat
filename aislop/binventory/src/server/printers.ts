@@ -63,9 +63,32 @@ export async function printerSettings(db: Queries, userId: number, now: number) 
   };
 }
 
+interface Listed {
+  id: number;
+  name: string;
+  daemon_id: number | null;
+  address: string | null;
+  serial_number: string | null;
+}
+
+/**
+ * Two Zebras of one daemon can trade addresses, as they do when the router gives them out again. The other one gets the
+ * old address of this one. No label goes to the wrong printer, because each is asked for its serial number first.
+ */
 async function checkAddress(db: Queries, id: number, address: string | null, serial: string | null) {
-  const other = await db.first('SELECT 1 FROM printers WHERE id <> ? AND (address = ? OR serial_number = ?)', id, address, serial);
-  if (other) throw fail(409, 'This printer is already listed. Edit its address instead.');
+  const others = await db.all<Listed>(
+    'SELECT id, name, daemon_id, address, serial_number FROM printers WHERE id <> ? AND (address = ? OR serial_number = ?)', id, address, serial,
+  );
+  const same = others.find((other) => serial !== null && other.serial_number === serial);
+  if (same) throw fail(409, `This printer is already listed as ${same.name}. Change that one instead.`);
+  const [holder] = others;
+  if (!holder) return;
+  const own = await db.first<Listed>('SELECT id, name, daemon_id, address, serial_number FROM printers WHERE id = ?', id);
+  if (!own?.address || !own.serial_number || own.serial_number !== serial || !holder.serial_number || own.daemon_id !== holder.daemon_id) {
+    throw fail(409, `${address} is still listed for ${holder.name}. Give ${holder.name} its new address first.`);
+  }
+  await db.run('UPDATE printers SET address = ? WHERE id = ?', `moving from ${own.address}`, id);
+  await db.run('UPDATE printers SET address = ?, last_seen_at = NULL, problem = NULL WHERE id = ?', own.address, holder.id);
 }
 
 export async function setPrinterAddress(db: Database, daemonId: number, id: number, serial: string, address: string) {
