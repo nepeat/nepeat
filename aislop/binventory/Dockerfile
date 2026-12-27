@@ -15,6 +15,7 @@ ENV NODE_ENV=production \
     METRICS_PORT=9090 \
     DATA_DIR=/data
 COPY migrations ./migrations
+COPY src/server/exifless/LICENSE ./licenses/exifless
 COPY --from=build /app/dist ./dist
 RUN mkdir /data && chown node:node /data
 VOLUME /data
