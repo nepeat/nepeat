@@ -179,7 +179,9 @@ describe('scanning with the camera', () => {
 
   it('closes the camera once the move is saved, shows where it went, and starts the camera again for the next one', async () => {
     const garage = await app.running.add({ type: 'location', name: 'Garage' });
+    // Each time the camera is opened it begins with an empty picture, or the next move would take the place of the last.
     await open('/move', [
+      { placed: [], seconds: 1 },
       { placed: [qr(app.bin.code)], seconds: 2 },
       { placed: [qr(garage.code)], seconds: 6 },
     ]);
