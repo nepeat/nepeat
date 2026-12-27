@@ -24,5 +24,6 @@ export async function currentAddress(db: Queries, { pathname, searchParams }: UR
     const named = query.get(name);
     if (named) query.set(name, (await Promise.all(named.split(',').map(update))).join(','));
   }
-  return isOld ? path.join('/') + (query.size > 0 ? `?${query}` : '') : null;
+  const local = path.join('/') + (query.size > 0 ? `?${query}` : '');
+  return isOld && !local.startsWith('//') ? local : null;
 }

@@ -100,8 +100,9 @@ const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-const securityHeaders = createMiddleware(async (c, next) => {
+const securityHeaders = (publicUrl?: string) => createMiddleware(async (c, next) => {
   await next();
+  if (publicUrl === 'https://inventory.owo.me') c.header('strict-transport-security', 'max-age=31536000');
   c.header('x-content-type-options', 'nosniff');
   c.header('referrer-policy', c.req.path === '/auth/invite' ? 'no-referrer' : 'same-origin');
   c.header('permissions-policy', 'camera=(self), usb=(self), microphone=(), geolocation=()');
@@ -151,13 +152,13 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.json({ error: 'Something went wrong' }, 500);
   });
 
-  app.use(metrics.measureRequests, securityHeaders);
+  app.use(metrics.measureRequests, securityHeaders(signIn?.publicUrl));
 
   app.get('/healthz', (c) => c.json({ ok: true }));
 
   app.get('/readyz', async (c) => {
     try {
-      await db.transaction((db) => db.first('SELECT id FROM things LIMIT 1'));
+      await db.first('SELECT id FROM things LIMIT 1');
       return c.json({ ok: true });
     } catch (error) {
       console.error('Readiness check failed:', error instanceof Error ? error.constructor.name : 'unknown error');
