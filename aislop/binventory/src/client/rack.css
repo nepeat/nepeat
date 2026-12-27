@@ -228,12 +228,21 @@
   --box-edge: light-dark(#a8b3b5, #5b6a70);
 }
 
-.box-name {
+/* The tag has a line of its own, so every box has one, however long the name is. */
+.box-name .named {
+  display: grid;
+}
+
+.box-name .words {
   display: -webkit-box;
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.box-name .name-tag {
+  margin-left: 0;
 }
 
 /* A tote has a lid that stands over, and gets narrower to the bottom. */
@@ -296,7 +305,7 @@
   --box-edge: light-dark(#c2a570, #8b7850);
 }
 
-.box-loose .box-name {
+.box-loose .words {
   -webkit-line-clamp: 1;
 }
 
