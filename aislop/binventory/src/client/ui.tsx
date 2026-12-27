@@ -4,7 +4,7 @@ import { isPlaceCode } from '../shared/addresses.js';
 import { isSame } from '../shared/codes.js';
 import type { Problem as Refusal } from '../shared/move.js';
 import { plainText, splitTags, tagged } from '../shared/names.js';
-import { isGone, isTier, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
+import { isGone, isPart, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
 import { ago, describeCount, describeEvent, describeStock, describeThing, describeType, labelNumbers, numbersForSearch, STATE_NAMES, type LabelNumber } from './format.js';
 import { reloadPage } from './hooks.js';
 import { Icon, iconOf } from './icons.js';
@@ -73,8 +73,9 @@ export const isPlace = (node: Pick<PathNode, 'type'>) => node.type === 'location
 
 const PathStep = ({ node }: { node: PathNode }) => (
   <>
-    {isPlace(node) && !isTier(node) && <Icon name={node.portable ? 'portable' : 'stationary'} label={node.portable ? 'portable' : 'stationary'} />}
+    {isPlace(node) && !isPart(node) && <Icon name={node.portable ? 'portable' : 'stationary'} label={node.portable ? 'portable' : 'stationary'} />}
     {node.elevation && <b>{node.elevation} </b>}
+    {node.slot && node.name !== node.slot && `${node.slot}: `}
     <Name of={node} />
     {node.sighting !== 'seen' && <em> ({node.sighting})</em>}
   </>
@@ -89,7 +90,20 @@ export const Path = ({ path, links = false }: { path: PathNode[]; links?: boolea
 );
 
 const describeNode = (node: PathNode) =>
-  [node.elevation, tagged(node), node.sighting !== 'seen' && `(${node.sighting})`].filter(Boolean).join(' ');
+  [node.elevation, node.slot && node.name !== node.slot && `${node.slot}:`, tagged(node), node.sighting !== 'seen' && `(${node.sighting})`].filter(Boolean).join(' ');
+
+export function SlotLinks({ contents, action }: { contents: Thing[]; action: 'stow' | 'count' }) {
+  const slots = contents.filter((thing) => thing.slot);
+  if (!slots.length) return null;
+  return (
+    <>
+      <p>{action === 'stow' ? 'Stow loose in the bin below, or choose a slot:' : 'Count loose things below, or count a slot:'}</p>
+      <div class="buttons">
+        {slots.map((slot) => <a key={slot.id} class="button" href={`/${action}/${slot.code}`}><Name of={slot} /></a>)}
+      </div>
+    </>
+  );
+}
 
 const noPlace = (thing: Thing) => {
   if (['sold', 'given_away', 'thrown_out'].includes(thing.state)) return STATE_NAMES[thing.state];
@@ -108,7 +122,7 @@ function Stock({ thing }: { thing: Thing }) {
 export function Badges({ thing, mobility = true, stock = true }: { thing: Thing; mobility?: boolean; stock?: boolean }) {
   return (
     <>
-      {mobility && isPlace(thing) && !isTier(thing) && <Mobility portable={thing.portable} />}
+      {mobility && isPlace(thing) && !isPart(thing) && <Mobility portable={thing.portable} />}
       {stock && <Stock thing={thing} />}
       {thing.state !== 'stored' && <span class="badge">{STATE_NAMES[thing.state]}</span>}
       {thing.sighting !== 'seen' && (
@@ -248,7 +262,7 @@ export const ThingRow = ({ canTake, ...props }: RowProps) =>
 function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
   const { thing, showPath = true, showNumbers, numbers = [], note, problem, onChoose, onAllow, open, isOpened, dense, beside } = props;
   if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} beside={beside} numbers={numbers} />;
-  const showKind = onChoose && !isTier(thing) && (!props.numbers || isPlace(thing) || (thing.type === 'asset' && !numbers.length));
+  const showKind = onChoose && !isPart(thing) && (!props.numbers || isPlace(thing) || (thing.type === 'asset' && !numbers.length));
   const body = (
     <>
       <Icon name={iconOf(thing)} label={describeType(thing)} />
@@ -263,7 +277,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
           {numbers.length > 0 && <Labels numbers={numbers} />}
           {thing.oneOffKind ? <small class="row-kind">{thing.oneOffKind}</small> : showKind && <small>{describeType(thing)}</small>}
           <Badges thing={thing} mobility={!onChoose} />
-          {isTier(thing) && <small>{describeCount(thing.contentCount)}</small>}
+          {isPart(thing) && <small>{describeCount(thing.contentCount)}</small>}
           {note && <small>{note}</small>}
         </span>
         {problem && (

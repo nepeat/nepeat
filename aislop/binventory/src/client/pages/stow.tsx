@@ -7,7 +7,7 @@ import { HolderNotice, ThingPicker } from '../finder.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { AddedLabels } from '../printing/jobs.js';
 import { navigate } from '../router.js';
-import { Choice, Field, isPlace, Name, Names, Notice, PendingPage, Problem, ThingList, useTitle, Whereabouts } from '../ui.js';
+import { Choice, Field, isPlace, Name, Names, Notice, PendingPage, Problem, SlotLinks, ThingList, useTitle, Whereabouts } from '../ui.js';
 import { AddDialog } from './edit.js';
 
 export function StowStartPage() {
@@ -109,6 +109,7 @@ export function StowPage({ code }: { code: string }) {
         <a href="/stow">Change bin</a>
       </p>
       <Whereabouts thing={place} />
+      {data && place.split && <SlotLinks contents={data.contents} action="stow" />}
       <HolderNotice holder={place} onLevel={(level) => navigate(`/stow/${level.code}`)} />
 
       {!holderProblem(place) && (

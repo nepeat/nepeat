@@ -18,11 +18,13 @@ import {
   shelvesInput,
   stockChanges,
   thingInput,
+  splitInput,
   thingPatch,
   undoMoveInput,
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, PAGE_HEADER } from '../shared/changes.js';
 import { SOCKET_PATH } from '../shared/printing.js';
+import { canSplit } from '../shared/slots.js';
 import { nestsIn } from '../shared/tree.js';
 import { FILE_KINDS, isPlaceType, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
@@ -62,6 +64,8 @@ import {
   getThing,
   liquidateThing,
   listContents,
+  splitBin,
+  splitDetails,
   listKinds,
   listPlaces,
   listRacks,
@@ -282,6 +286,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       now,
       thing,
       attributes,
+      ...(canSplit(thing) && await splitDetails(db, thing, contents)),
       version: editVersion(thing, contents, attributes, login),
       deleteVersion: await deleteVersion(db, thing, attachments, attributes, login),
       hasFactoryLogin: Boolean(login),
@@ -300,6 +305,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const login = await factoryLogin(db, await thingParam(c, db));
     if (!login) throw fail(404, 'There is no factory login.');
     return c.json(login);
+  });
+
+  app.post('/api/things/:thing/split', async (c) => {
+    await splitBin(actor(c), await thingParam(c, db), await readBody(c, splitInput));
+    return c.body(null, 204);
   });
 
   app.patch('/api/things/:thing', async (c) => {

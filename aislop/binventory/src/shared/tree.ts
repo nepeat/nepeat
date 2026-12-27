@@ -1,4 +1,5 @@
-import { isPlaceType, isShelf, isTier, type PathNode, type Thing } from './types.js';
+import { slotOrder } from './slots.js';
+import { isPart, isPlaceType, isShelf, isTier, type PathNode, type Thing } from './types.js';
 
 export interface TreeNode extends PathNode {
   parent: string | null;
@@ -13,7 +14,7 @@ export function pathTo(places: ReadonlyMap<string, TreeNode>, parent: string | n
     const place = places.get(current);
     if (!place) break;
     const { id, code, type, name, elevation, portable, sighting, tier } = place;
-    path.unshift({ id, code, type, name, elevation, portable, sighting, tier });
+    path.unshift({ id, code, type, name, elevation, portable, sighting, tier, ...(place.slot && { slot: place.slot }), ...(place.split && { split: place.split }) });
     current = place.parent;
   }
   return path;
@@ -23,6 +24,7 @@ const position = (elevation: string) => Number(/\d+/.exec(elevation)?.[0] ?? Num
 
 /** What is higher up comes first, as it stands there. Only things in the same place have a clear order, because levels go by number and all else by name. */
 export function compareThings(a: PathNode, b: PathNode): number {
+  if (a.slot || b.slot) return slotOrder(a.slot) - slotOrder(b.slot);
   if (isTier(a) && isTier(b) && a.tier !== b.tier) return b.tier! - a.tier!;
   const [first, second] = [position(a.elevation), position(b.elevation)];
   if (first !== second && !Number.isNaN(first - second)) return second - first;
@@ -62,8 +64,8 @@ export function movePlaces(places: Thing[], moves: ReadonlyMap<string, string | 
     for (const [holder, change] of [[place.parent, -1], [parent, 1]] as const) {
       const found = holder === null ? undefined : moved.get(holder);
       if (found) found.contentCount += change;
-      const shelf = found && isTier(found) ? moved.get(found.parent!) : undefined;
-      if (shelf) shelf.contentCount += change;
+      const owner = found && isPart(found) ? moved.get(found.parent!) : undefined;
+      if (owner) owner.contentCount += change;
     }
     place.parent = parent;
   }

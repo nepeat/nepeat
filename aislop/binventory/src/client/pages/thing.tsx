@@ -5,8 +5,8 @@ import { fullName, nameOfPlace, tagged } from '../../shared/names.js';
 import type { ThingOrder } from '../../shared/orders.js';
 import { otherNumbers, withoutVendor } from '../../shared/products.js';
 import { openingOf } from '../../shared/tree.js';
-import type { FileInfo, FileKind, Level, Product, State, Thing } from '../../shared/types.js';
-import { isGone, isShelf, isTier, LEVELS } from '../../shared/types.js';
+import type { FileInfo, FileKind, Level, Product, State, Thing, ThingDetail } from '../../shared/types.js';
+import { isGone, isPart, isShelf, LEVELS } from '../../shared/types.js';
 import { api } from '../api.js';
 import { Attributes } from '../attributes.js';
 import { CurrencySelect } from '../currency.js';
@@ -19,6 +19,8 @@ import { shrinkPhoto } from '../photos.js';
 import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
 import { Drawings, drawsShelvesOf, Reach } from '../rack.js';
+import { BinDrawing } from '../slots.js';
+import { SplitDialog } from '../split-dialog.js';
 import { ScriptOffer } from '../script-offer.js';
 import { isUnsaved, tryAgain, useTally } from '../tally.js';
 import { AddDialog } from './edit.js';
@@ -38,6 +40,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const { busy, error, run } = useAction();
   const pick = useRepeatedSave('pick');
   const [isPrinting, setPrinting] = useState(false);
+  const [splitting, setSplitting] = useState<ThingDetail>();
   const [isAdding, setAdding] = useDraft('adding', false);
   const [added, setAdded] = useState<Thing[]>([]);
   const { thing, tally } = useTally(data?.thing);
@@ -52,8 +55,10 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const isRack = isShelf(thing);
   const holds = isRack || !holderProblem(thing);
   const isDrawn = drawsShelvesOf(thing, data.racks);
-  const contents = isDrawn ? data.contents.filter((inside) => !isShelf(inside)) : data.contents;
-  const showContents = showInside && holds && (contents.length > 0 || (isPlace(thing) && !isDrawn));
+  const reach = data.racks?.[0] && !isRack && !isDrawn && <Reach thing={thing} rack={data.racks[0]} />;
+  const drawBin = showInside && thing.split;
+  const contents = data.contents.filter((inside) => !inside.slot && (!isDrawn || !isShelf(inside)));
+  const showContents = showInside && holds && (contents.length > 0 || (isPlace(thing) && !isDrawn && !thing.split));
 
   return (
     <main>
@@ -70,9 +75,9 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       <p class="kind">
         <Icon name={iconOf(thing)} />
         {describeType(thing)}
-        {thing.parent && !isTier(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
+        {thing.parent && !isPart(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
-      {data.racks?.[0] && !isRack && !isDrawn && <Reach thing={thing} rack={data.racks[0]} />}
+      {!drawBin && reach}
       <Sighting thing={thing} />
       {thing.description && <p class="description">{thing.description}</p>}
       <Problem text={error} />
@@ -99,12 +104,15 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
             New item
           </button>
         )}
-        {holds && (isRack ? thing.contentCount : data.contents.length) > 0 && (
+        {holds && thing.contentCount > 0 && (
           <a class="button" href={`/count/${thing.code}`}>
             Count
           </a>
         )}
-        {!isTier(thing) && (
+        {data.splitVersion && (
+          <button type="button" onClick={() => setSplitting(data)}>{thing.split ? 'Change split' : 'Split bin'}</button>
+        )}
+        {!isPart(thing) && (
           <a class="button" href={`/move?from=${thing.code}`}>
             Move
           </a>
@@ -153,10 +161,11 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         </>
       )}
 
+      {drawBin && <BinDrawing bin={thing} contents={data.contents} inside={data.slotContents ?? []} marked={marked} />}
       {showInside && <Drawings thing={thing} racks={data.racks} marked={marked} />}
       {showContents && (
         <Section
-          title={isRack ? 'Levels' : 'Inside'}
+          title={isRack ? 'Levels' : thing.split ? 'Loose in the bin' : 'Inside'}
           action={!isRack && <small>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>}
         >
           {contents.length > 0 ? (
@@ -166,6 +175,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           )}
         </Section>
       )}
+      {drawBin && reach}
       {!isPlace(thing) && <Facts facts={factsOf(thing)} />}
       {!isPlace(thing) && data.attributes && <Attributes thing={thing} values={data.attributes} version={data.version} refresh={reload} />}
       {data.hasFactoryLogin && <FactoryLoginPanel key={data.version} id={thing.id} />}
@@ -176,6 +186,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         <History events={data.history} about={thing.id} />
       </Section>
       {isPrinting && <PrintDialog thing={thing} onClose={() => setPrinting(false)} />}
+      {splitting && <SplitDialog data={splitting} onClose={() => setSplitting(undefined)} />}
       {isAdding && (
         <AddDialog into={thing} offer={(added[0] && openingOf(added[0])) ?? 'asset'} onAdded={setAdded} onClose={() => setAdding(false)} />
       )}

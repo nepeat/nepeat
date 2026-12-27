@@ -4,6 +4,7 @@ import { isSame } from '../shared/codes.js';
 import { fullName, plainText, tagged } from '../shared/names.js';
 import { describeCount } from './format.js';
 import { Icon, iconOf } from './icons.js';
+import { SplitSketch } from './slots.js';
 import { Name, Names, Section } from './ui.js';
 import './rack.css';
 
@@ -176,6 +177,16 @@ function Things({ level, layout: { columns, more, shelf }, size, marked, opening
                   <span class="box-name" title={plainText(tagged(thing))}>
                     <Name of={thing} />
                   </span>
+                )}
+                {thing.split && (
+                  <>
+                    <SplitSketch split={thing.split} />
+                    {size.isNamed && (
+                      <span class="unseen">
+                        , {thing.split.cuts.length + 1} slots {thing.split.axis === 'deep' ? 'front to back' : 'left to right'}
+                      </span>
+                    )}
+                  </>
                 )}
               </Box>
             ))}

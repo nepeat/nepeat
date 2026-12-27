@@ -24,8 +24,11 @@ export const confirmedMove = (source: Thing, destination: Thing | null) => ({
   moveStationary: !source.portable,
 });
 
-/** A tier stays in its shelf, however it is asked to move. */
-export function tierProblem(source: Thing): Problem | null {
+export function partProblem(source: Thing): Problem | null {
+  if (source.slot) {
+    const bin = source.path.at(-1)!;
+    return { text: `${tagged(source)} is a slot in ${tagged(bin)}. Move the bin instead.`, open: bin.code };
+  }
   if (!isTier(source)) return null;
   const shelf = source.path.at(-1);
   if (!shelf) return { text: `${tagged(source)} is a part of its shelf. Move the shelf instead.` };
@@ -34,7 +37,7 @@ export function tierProblem(source: Thing): Problem | null {
 
 /** Where nothing asks that question, as while stowing or counting. */
 export function sourceProblem(source: Thing): Problem | null {
-  const problem = tierProblem(source);
+  const problem = partProblem(source);
   if (problem) return problem;
   if (source.portable) return null;
   return { text: `${tagged(source)} is stationary. Open its page to move it on purpose.`, open: source.code };
@@ -59,7 +62,7 @@ export function placementProblem(source: Pick<Thing, 'type' | 'name'> & { code?:
 }
 
 export function destinationProblem(source: Thing, destination: Thing | null): Problem | null {
-  const stays = tierProblem(source);
+  const stays = partProblem(source);
   if (stays) return stays;
   if (destination === null) {
     if (!isPlaceType(source.type)) return { text: 'Only locations and bins can stand on their own.' };
@@ -96,7 +99,7 @@ export function chooseThing(flow: MoveFlow, thing: Thing | null): MoveFlow {
   if (flow.step === 'ready') return flow;
   if (flow.step === 'source') {
     if (thing === null) return flow;
-    const problem = tierProblem(thing);
+    const problem = partProblem(thing);
     return problem ? { ...flow, problem } : { step: 'destination', source: thing, problem: null };
   }
   const problem = destinationProblem(flow.source, thing);

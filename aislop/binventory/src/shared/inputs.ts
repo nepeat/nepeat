@@ -92,9 +92,20 @@ export const thingPatch = z
     look,
   })
   .partial();
+const layout = z.object({
+  axis: z.enum(['across', 'deep']),
+  steps: z.literal(7).optional(),
+  cuts: z.array(z.number().int().min(1).max(6)).min(1).max(6)
+    .refine((cuts) => cuts.every((cut, index) => index === 0 || cut > cuts[index - 1]!), 'Choose each divider once, in order.'),
+}).refine(({ steps, axis, cuts }) => steps === 7 ? axis === 'deep' : cuts.every((cut) => cut >= 2 && cut <= 4), 'Choose a valid split.');
+export const splitInput = z.object({
+  version: z.string().length(64),
+  split: layout.nullable(),
+  into: z.string().optional(),
+});
 export const thingInput = thingPatch
   .omit({ version: true, tiers: true, look: true })
-  .extend({ name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional() });
+  .extend({ name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional(), split: layout.optional() });
 /** One or more shelves that are the same, each with all of its tiers. */
 export const shelvesInput = z.object({
   name: name.default(''),
@@ -146,6 +157,7 @@ export const countInput = z.object({
 export type ProductInput = z.input<typeof productInput>;
 export type ProductChoice = z.input<typeof productChoice>;
 export type ThingInput = z.input<typeof thingInput>;
+export type SplitInput = z.input<typeof splitInput>;
 export type ThingPatch = z.input<typeof thingPatch>;
 export type ShelvesInput = z.input<typeof shelvesInput>;
 export type MoveInput = z.input<typeof moveInput>;

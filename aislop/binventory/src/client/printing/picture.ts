@@ -1,7 +1,7 @@
 import { ID_CHARACTERS } from '../../shared/codes.js';
 import { encodeLabel, labelAddress, QUIET_MODULES } from '../../shared/label.js';
 import { CODE_ONLY_LENGTH, DOTS_PER_MM, PICTURE_WIDTH, type LabelPair } from '../../shared/printing.js';
-import { isTier, type Reference, type Thing } from '../../shared/types.js';
+import { isPart, type Reference, type Thing } from '../../shared/types.js';
 
 const LARGEST_SQUARE = 8;
 const LARGEST_ALONE = 9;
@@ -28,10 +28,9 @@ type Pen = CanvasRenderingContext2D;
 /** What the printer page and the form know about a label, also before the thing exists. */
 export type LabelContent = Pick<Thing, 'code' | 'name' | 'assetTag'> & { consumable?: Reference };
 
-/** A level says on its label which shelf it is in, and stands on a line of its own. */
 export function labelOf(thing: Thing, pair?: LabelPair): LabelContent {
   if (pair) return { ...pair.bin, assetTag: '', consumable: pair.consumable };
-  return isTier(thing) ? { ...thing, name: `${thing.path.at(-1)!.name}\n${thing.name}` } : thing;
+  return isPart(thing) ? { ...thing, name: `${thing.path.at(-1)!.name}\n${thing.name}` } : thing;
 }
 
 const useFont = (pen: Pen, weight: number, size: number, font = FONT) => (pen.font = `${weight} ${size}px ${font}`);

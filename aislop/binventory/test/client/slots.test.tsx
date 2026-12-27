@@ -1,0 +1,80 @@
+// @vitest-environment happy-dom
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, expect, it } from 'vitest';
+import { labelOf } from '../../src/client/printing/picture.js';
+import { isTicked } from '../../src/client/printing/choice.js';
+import { BinDrawing, SplitPicker } from '../../src/client/slots.js';
+import type { Split } from '../../src/shared/slots.js';
+import type { Thing } from '../../src/shared/types.js';
+
+afterEach(() => render(null, document.body));
+
+const controls = () => [...document.querySelectorAll('label')];
+const choose = (name: string) => {
+  const input = controls().find((label) => label.textContent === name)!.querySelector('input')!;
+  act(() => input.click());
+};
+
+function picker(initial: Split | null) {
+  let split = initial;
+  function show(next: Split | null) {
+    split = next;
+    render(<SplitPicker value={split} onChange={show} />, document.body);
+  }
+  show(initial);
+  return () => split;
+}
+
+it('keeps the slot sizes when changing direction and can remove the split', () => {
+  const split = picker(null);
+  choose('Left to right');
+  expect(split()).toEqual({ axis: 'across', cuts: [3] });
+  choose('⅓ + ⅔');
+  choose('Front to back');
+  expect(split()).toEqual({ axis: 'deep', cuts: [2] });
+  choose('No split');
+  expect(split()).toBeNull();
+});
+
+it('toggles the six divider positions in order, only from front to back', () => {
+  const split = picker({ axis: 'deep', cuts: [3] });
+  act(() => document.querySelector('button')!.click());
+  choose('Sevenths');
+  expect(split()).toEqual({ axis: 'deep', steps: 7, cuts: [1, 2, 3, 4, 5, 6] });
+  choose('2');
+  choose('4');
+  choose('2');
+  expect(split()).toEqual({ axis: 'deep', steps: 7, cuts: [1, 2, 3, 5, 6] });
+  choose('Left to right');
+  expect(split()).toEqual({ axis: 'across', cuts: [3] });
+  expect(controls().some((label) => label.textContent === 'Sevenths')).toBe(false);
+});
+
+const thing = (code: string, name: string, extra: Partial<Thing> = {}) =>
+  ({ code, name, id: code.slice(4).padEnd(26, 'z'), ...extra }) as Thing;
+
+it('leaves a slot unticked and puts the bin on its label when requested', () => {
+  const bin = thing('bin-k7f3qx', 'Parts');
+  const slot = thing('bin-h2ge7r', 'Small', { type: 'bin', tier: null, slot: 'Left', path: [bin] });
+  expect(isTicked({}, slot)).toBe(false);
+  expect(labelOf(slot)).toMatchObject({ code: slot.code, name: 'Parts\nSmall' });
+});
+
+it('puts the front at the bottom, even after renaming, and shows the marked thing in its slot', () => {
+  const bin = thing('bin-k7f3qx', 'Parts', { split: { axis: 'deep', cuts: [2] } });
+  const front = thing('bin-h2ge7r', 'Small', { slot: 'Front' });
+  const back = thing('bin-t8bnc3', 'Large', { slot: 'Back' });
+  const loose = thing('itm-d7f3qx', 'Tape', { parent: bin.id });
+  const screws = thing('itm-r3gt9x', 'Screws', { parent: front.id });
+  const nuts = thing('itm-a2th7y', 'Nuts', { parent: front.id });
+  render(<BinDrawing bin={bin} contents={[front, loose, back]} inside={[screws, nuts]} marked={nuts.code} />, document.body);
+  const plan = document.querySelector<HTMLElement>('[role="group"]')!;
+  expect(plan.style.gridTemplateRows).toMatch(/4fr.*2fr/);
+  const links = [...plan.querySelectorAll('a')];
+  expect(links.map((link) => link.getAttribute('href'))).toEqual([`/${back.code}?in=${bin.code}`, `/${front.code}?in=${bin.code}`]);
+  expect(links[0]!.textContent).toContain('Empty');
+  expect(links[1]!.textContent).toMatch(/Small.*Nuts.*\+1/);
+  expect(links[1]!.getAttribute('aria-current')).toBe('location');
+  expect(plan.textContent).not.toContain('Tape');
+});

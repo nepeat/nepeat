@@ -5,8 +5,8 @@ import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
 import type { Queries } from './storage.js';
 import { findThings, named, SHORT_ID } from './things.js';
 
-/** A level is found by the name of its shelf too, but only together with something of its own, such as "rack 1 level 2". */
-const SHELF_NAME = `CASE WHEN t.tier > 0 THEN (SELECT lower(s.name) || ', ' FROM things s WHERE s.id = t.parent_id) ELSE '' END`;
+const PART = '(t.tier > 0 OR t.slot IS NOT NULL)';
+const PARENT_NAME = `CASE WHEN ${PART} THEN (SELECT lower(s.name) || ', ' FROM things s WHERE s.id = t.parent_id) ELSE '' END`;
 const GONE = "t.state IN ('sold', 'given_away', 'thrown_out')";
 /** Without the word that stands for an unknown one, because that is not a number. */
 const SERIAL = `CASE lower(t.serial_number) WHEN '${UNKNOWN_NUMBER.toLowerCase()}' THEN '' ELSE t.serial_number END`;
@@ -14,6 +14,7 @@ const HAYSTACK = `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || t.de
   || ' ' || ${SERIAL} || ' ' || replace(${SERIAL}, '-', '')
   || ' ' || t.asset_tag || ' ' || t.barcode || ' ' || t.seller
   || ' ' || COALESCE(t.one_off_kind, '')
+  || ' ' || COALESCE(t.slot, '')
   || ' ' || COALESCE((SELECT f.hostname FROM factory_logins f WHERE f.thing_id = t.id AND t.type = 'asset'), '')
   || ' ' || COALESCE((SELECT string_agg(x.value, ' ') FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
                        WHERE x.thing_id = t.id AND a.type = 'text'), '')
@@ -83,15 +84,15 @@ export async function search(db: Queries, query: string, { scanned, host }: Circ
     const isIn = (texts: string) => `strpos(${texts}, ?${index + 1}) > 0`;
     return word.includes('#') ? `(${isIn(HAYSTACK)} OR ${isIn(TAGGED)})` : isIn(HAYSTACK);
   });
-  const withShelf = own.map((isOwn, index) => `(${isOwn} OR strpos(${SHELF_NAME}, ?${index + 1}) > 0)`);
-  const hasWords = `((${own.join(' AND ')}) OR (t.tier > 0 AND (${own.join(' OR ')}) AND ${withShelf.join(' AND ')}))`;
+  const withParent = own.map((isOwn, index) => `(${isOwn} OR strpos(${PARENT_NAME}, ?${index + 1}) > 0)`);
+  const hasWords = `((${own.join(' AND ')}) OR (${PART} AND (${own.join(' OR ')}) AND ${withParent.join(' AND ')}))`;
   const distance = `CASE
     WHEN ${unit} OR ${whole} IN (lower(t.asset_tag), lower(t.barcode)) THEN 0
     WHEN ${isNamed} OR (${isPartOfNumber} AND ${sameNumber}) OR ${whole} IN (lower(t.name), ${TAGGED}) THEN 1
     WHEN ${isPartOfNumber} AND 1 IN (strpos(${NUMBER}, ${digits}), strpos(ltrim(${NUMBER}, '0'), ${digits})) THEN 2
     WHEN strpos(lower(t.name), ${whole}) = 1 THEN 3
     WHEN strpos(lower(t.name), ${whole}) > 0 THEN 4
-    WHEN t.tier > 0 AND strpos(replace(${SHELF_NAME} || lower(t.name), ',', ''), replace(${whole}, ',', '')) > 0 THEN 4
+    WHEN ${PART} AND strpos(replace(${PARENT_NAME} || lower(t.name), ',', ''), replace(${whole}, ',', '')) > 0 THEN 4
     WHEN ${isPartOfNumber} OR ${isPartOfId} THEN 5
     ELSE 6 END`;
 

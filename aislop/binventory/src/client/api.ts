@@ -9,6 +9,7 @@ import type {
   ShelvesInput,
   StockChanges,
   ThingInput,
+  SplitInput,
   ThingPatch,
   UndoMoveInput,
 } from '../shared/inputs.js';
@@ -118,6 +119,7 @@ export const api = {
   /** Answers with each shelf, followed by its levels from the top down. */
   createShelves: (input: ShelvesInput, requestId: string) => send<Thing[]>('POST', '/api/shelves', input, requestId),
   update: (thing: string, patch: ThingPatch) => send<Thing>('PATCH', `/api/things/${thing}`, patch),
+  split: (thing: string, input: SplitInput, requestId: string) => send<void>('POST', `/api/things/${thing}/split`, input, requestId),
   remove: (thing: string, version?: string) => remove(`/api/things/${thing}`, version),
   move: (thing: string, input: MoveInput) => send<Thing>('POST', `/api/things/${thing}/move`, input),
   undoMove: (thing: string, input: UndoMoveInput) => send<Thing>('POST', `/api/things/${thing}/move/undo`, input),

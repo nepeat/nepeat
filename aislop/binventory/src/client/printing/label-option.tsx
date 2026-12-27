@@ -46,12 +46,13 @@ const nestsOf = ({ names, tiers, portable }: NewShelves): Nest[] =>
  * The checkbox for printing the label of something that is being added. This device remembers it for each kind of thing.
  * For shelves it is about the labels of their levels, and any of them can be left out.
  */
-export function useLabelOption(thing: Unsaved, shelves?: NewShelves) {
+export function useLabelOption(thing: Unsaved, shelves?: NewShelves, split = false) {
   const [wanted, save] = useSaved('print-added', NEVER);
   const [length, setLength] = useLabelLength();
   const [ticks, setTicks] = useKeptDraft<Ticks>('labels', {});
   const [isChoosing, setChoosing] = useState(false);
-  const isWanted = wanted[thing.type];
+  const [printBin, setPrintBin] = useState(false);
+  const isWanted = split ? printBin : wanted[thing.type];
   const nests = shelves ? nestsOf(shelves) : [];
   const parts = nests.flatMap(placesOf);
   const chosen = parts.filter((part) => isTicked(ticks, part));
@@ -63,7 +64,7 @@ export function useLabelOption(thing: Unsaved, shelves?: NewShelves) {
     <>
       <div class="ticks">
         <label>
-          <input type="checkbox" checked={isWanted} onChange={() => save({ ...wanted, [thing.type]: !isWanted })} />
+          <input type="checkbox" checked={isWanted} onChange={() => split ? setPrintBin(!isWanted) : save({ ...wanted, [thing.type]: !isWanted })} />
           <span>{shelves ? `Print ${countLabels(chosen.length)}${isEachLevel ? ', one for each level' : ''}` : 'Print its label'}</span>
         </label>
       </div>

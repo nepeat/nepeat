@@ -6,6 +6,7 @@ import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
 import { destinationProblem, placementProblem, sourceProblem } from '../shared/move.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../shared/names.js';
+import { canSplit, splitPlan, type Split } from '../shared/slots.js';
 import { compareThings, pathTo } from '../shared/tree.js';
 import type {
   liquidateInput,
@@ -13,6 +14,7 @@ import type {
   pickInput,
   restockInput,
   shelvesInput,
+  splitInput,
   thingInput,
   thingPatch,
   undoMoveInput,
@@ -29,7 +31,7 @@ import type {
   Thing,
   ThingType,
 } from '../shared/types.js';
-import { isGone, isPlaceType, isShelf, isTier, LOOKS, sightingOf } from '../shared/types.js';
+import { isGone, isPart, isPlaceType, isShelf, isTier, LOOKS, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, readSerial, serialToStore, unitKey } from '../shared/units.js';
 import { saveAttributes, thingAttributes } from './attributes.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
@@ -70,6 +72,8 @@ interface ThingRow {
   countable_count: number;
   holds_things: number;
   tier: number | null;
+  split: string | null;
+  slot: string | null;
   look: string | null;
   product: number | null;
   one_off_kind: string | null;
@@ -84,8 +88,10 @@ const SELECT_THINGS = `
   SELECT t.*, p.name AS product_name, p.model AS product_model, COALESCE(v.name, '') AS product_vendor,
     ${PART_NUMBERS} AS part_numbers,
     (SELECT string_agg(i.value, '\n' ORDER BY i.value) FROM identifiers i WHERE i.thing_id = t.id) AS identifiers,
-    (SELECT COUNT(*) FROM things c WHERE c.parent_id = t.id AND (c.tier IS NULL OR c.tier = 0))
-      + CASE WHEN t.tier = 0 THEN (SELECT COUNT(*) FROM things c JOIN things s ON s.id = c.parent_id WHERE s.parent_id = t.id)
+    (SELECT COUNT(*) FROM things c WHERE c.parent_id = t.id AND (c.tier IS NULL OR c.tier = 0) AND c.slot IS NULL)
+      + CASE WHEN t.tier = 0 OR t.split IS NOT NULL THEN
+               (SELECT COUNT(*) FROM things c JOIN things s ON s.id = c.parent_id
+                WHERE s.parent_id = t.id AND (s.tier > 0 OR s.slot IS NOT NULL))
              ELSE 0 END AS content_count,
     (SELECT COUNT(*) FROM things c
       WHERE c.parent_id = t.id AND c.portable = 1 AND c.type <> 'location'
@@ -107,6 +113,8 @@ const toThing = (row: ThingRow): Thing => ({
   portable: row.portable === 1,
   elevation: row.elevation,
   tier: row.tier,
+  ...(row.slot && { slot: row.slot }),
+  ...(row.split && { split: JSON.parse(row.split) as Split }),
   // A look that this version does not know can come from a later one.
   look: row.tier === 0 ? (LOOKS.find((look) => look === row.look) ?? LOOKS[0]) : null,
   state: row.state,
@@ -300,6 +308,7 @@ export const createThing = (actor: Actor, input: z.output<typeof thingInput>): P
 export async function addThing(actor: Actor<Queries>, input: z.output<typeof thingInput>): Promise<string> {
   const { db, now } = actor;
   const type = input.type ?? 'asset';
+  if (input.split && type !== 'bin') throw fail(409, 'Only a bin can be split.');
   if (input.parent !== null) {
     const problem = placementProblem({ type, name: input.name || 'This' }, await getThing(db, input.parent));
     if (problem) throw fail(409, problem.text);
@@ -340,17 +349,17 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   if (input.factoryLogin) await saveFactoryLogin(db, id, type, input.factoryLogin);
   await recordEvent(actor, { type: 'added', thing: id, to: input.parent });
   if (input.attributes) await saveAttributes(actor, { id, type }, input.attributes);
+  if (input.split) await applySplit(actor, id, [], [], input.split);
   return id;
 }
 
-type NewPart = Pick<Thing, 'name' | 'description' | 'parent' | 'portable' | 'look'> & { tier: number };
+type NewPart = Pick<Thing, 'name' | 'description' | 'parent' | 'portable' | 'look' | 'tier' | 'slot'>;
 
-/** Adds a shelf, which has the number 0, or one of its tiers. */
 async function addPart({ db, now }: Actor<Queries>, part: NewPart): Promise<string> {
   const id = await newId(db);
   await db.run(
-    `INSERT INTO things (id, type, name, description, parent_id, portable, tier, look, last_seen_at, created_at)
-     VALUES (?1, 'bin', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)`,
+    `INSERT INTO things (id, type, name, description, parent_id, portable, tier, look, slot, last_seen_at, created_at)
+     VALUES (?1, 'bin', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)`,
     id,
     part.name || (await nameFor(db, 'bin', null, part.tier)),
     part.description,
@@ -358,6 +367,7 @@ async function addPart({ db, now }: Actor<Queries>, part: NewPart): Promise<stri
     Number(part.portable),
     part.tier,
     part.look,
+    part.slot ?? null,
     now,
   );
   return id;
@@ -398,8 +408,8 @@ export async function listShelves(db: Queries, ids: string[], tiers: number): Pr
   });
 }
 
-const standing = ({ id, code, type, name, elevation, portable, sighting, tier, state, contentCount }: Thing): Standing => ({
-  id, code, type, name, elevation, portable, sighting, tier, state, contentCount,
+const standing = ({ id, code, type, name, elevation, portable, sighting, tier, state, contentCount, split }: Thing): Standing => ({
+  id, code, type, name, elevation, portable, sighting, tier, state, contentCount, ...(split && { split }),
 });
 
 /** SQL for shelves with their tiers and what is on them, down through every shelf that stands on one of those. */
@@ -448,22 +458,66 @@ async function setTiers(actor: Actor<Queries>, shelf: Thing, wanted: number): Pr
     await recordEvent(actor, { type: 'removed', thing: id, from: shelf.id, detail: { tier: tier! } });
   }
   for (let tier = tiers.length + 1; tier <= wanted; tier++) {
-    const id = (await bringBackTier(actor, shelf.id, tier)) ?? (await addTier(actor, shelf.id, tier));
+    const id = (await bringBackPart(actor, shelf.id, tier)) ?? (await addTier(actor, shelf.id, tier));
     await recordEvent(actor, { type: 'added', thing: id, to: shelf.id, detail: { tier } });
   }
 }
 
-/** A tier that this shelf had before gets its old ID again, so that a label that is still on it is right. */
-async function bringBackTier({ db, now }: Actor<Queries>, shelf: string, tier: number): Promise<string | undefined> {
+async function bringBackPart({ db, now }: Actor<Queries>, owner: string, position: number | string): Promise<string | undefined> {
   const old = await db.first<{ id: string }>(
     `SELECT t.id FROM things t JOIN events e ON e.thing_id = t.id
-     WHERE t.tier = ? AND t.removed_at IS NOT NULL AND e.type = 'removed' AND e.from_id = ?
+     WHERE t.${typeof position === 'number' ? 'tier' : 'slot'} = ? AND t.removed_at IS NOT NULL AND e.type = 'removed' AND e.from_id = ?
      ORDER BY e.id DESC LIMIT 1`,
-    tier,
-    shelf,
+    position,
+    owner,
   );
-  if (old) await db.run('UPDATE things SET removed_at = NULL, parent_id = ?, last_seen_at = ? WHERE id = ?', shelf, now, old.id);
+  if (old) await db.run('UPDATE things SET removed_at = NULL, parent_id = ?, last_seen_at = ? WHERE id = ?', owner, now, old.id);
   return old?.id;
+}
+
+export async function splitDetails(db: Queries, bin: Thing, contents: Thing[]) {
+  const slotContents = bin.split
+    ? await findThings(db, 't.parent_id IN (SELECT id FROM things WHERE parent_id = ? AND slot IS NOT NULL)', [bin.id])
+    : [];
+  const places = [...contents, ...slotContents].map(({ id, parent, name, slot }) => [id, parent, name, slot]);
+  return { slotContents, splitVersion: fingerprint([bin.id, bin.split, places]) };
+}
+
+async function applySplit(actor: Actor<Queries>, bin: string, contents: Thing[], inside: Thing[], split: Split | null, into?: string) {
+  const { db, now } = actor;
+  const { wanted, loose, leaving, keeping } = splitPlan(contents, split);
+  if (into !== undefined && !wanted.includes(into)) throw fail(400, 'Choose a slot in the new split.');
+  const places = new Map(keeping.map((thing) => [thing.slot!, thing.id]));
+  for (const slot of wanted) {
+    if (places.has(slot)) continue;
+    const id = (await bringBackPart(actor, bin, slot)) ?? (await addPart(actor, {
+      name: slot, slot, parent: bin, portable: false, tier: null, look: null, description: '',
+    }));
+    places.set(slot, id);
+    await recordEvent(actor, { type: 'added', thing: id, to: bin });
+  }
+  const rehome = async (thing: Thing, to: string) => {
+    await db.run('UPDATE things SET parent_id = ? WHERE id = ?', to, thing.id);
+    await recordEvent(actor, { type: 'moved', thing: thing.id, from: thing.parent, to });
+  };
+  if (into) for (const thing of loose) await rehome(thing, places.get(into)!);
+  for (const { id } of leaving) {
+    for (const thing of inside) if (thing.parent === id) await rehome(thing, bin);
+    await db.run('UPDATE things SET removed_at = ?, parent_id = NULL WHERE id = ?', now, id);
+    await recordEvent(actor, { type: 'removed', thing: id, from: bin });
+  }
+  await db.run('UPDATE things SET split = ? WHERE id = ?', split ? JSON.stringify(split) : null, bin);
+}
+
+export function splitBin(actor: Actor, id: string, input: z.output<typeof splitInput>) {
+  return changeOnce(actor, ['split', id, input], async (actor) => {
+    const bin = await getThing(actor.db, id);
+    if (!canSplit(bin)) throw fail(409, 'Only a bin can be split.');
+    const contents = await listContents(actor.db, id);
+    const { slotContents, splitVersion } = await splitDetails(actor.db, bin, contents);
+    if (input.version !== splitVersion) throw fail(409, 'This bin changed. Close the split and open it again to see what is inside.');
+    await applySplit(actor, id, contents, slotContents, input.split, input.into);
+  });
 }
 
 export const editVersion = (thing: Thing, contents: Thing[], attributes: AttributeValue[], login?: string) => fingerprint([
@@ -477,8 +531,8 @@ export const editVersion = (thing: Thing, contents: Thing[], attributes: Attribu
 ]);
 
 export async function deleteVersion(db: Queries, thing: Thing, files: { id: string }[], attributes: AttributeValue[], login?: string) {
-  const dependents = isShelf(thing)
-    ? await db.all('SELECT id, tier, name, description, elevation, last_counted_at FROM things WHERE parent_id = ? AND tier > 0 ORDER BY id', thing.id)
+  const dependents = isShelf(thing) || thing.split
+    ? await db.all('SELECT id, tier, slot, name, description, elevation, last_counted_at FROM things WHERE parent_id = ? AND (tier > 0 OR slot IS NOT NULL) ORDER BY id', thing.id)
     : isPlaceType(thing.type) ? [] : await db.all('SELECT id, line, quantity FROM arrivals WHERE thing_id = ? ORDER BY id', thing.id);
   return fingerprint([thing, files.map(({ id }) => id).sort(), ...attributes, ...(login ? [login] : []), ...dependents]);
 }
@@ -504,6 +558,7 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
     if (next.type !== current.type && current.tier !== null) {
       throw fail(409, 'A shelf and its levels cannot become anything else');
     }
+    if (next.type !== current.type && (current.slot || current.split)) throw fail(409, 'A split bin and its slots cannot become anything else.');
     if ((tiers !== undefined || patch.look !== undefined) && !isShelf(current)) throw fail(409, `${tagged(current)} is not a shelf`);
     if (next.type === 'location' && current.type === 'bin' && current.parent !== null) {
       const problem = placementProblem(next, await getThing(db, current.parent));
@@ -522,7 +577,7 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
     if (patch.holdsThings === false && current.type === 'asset' && current.contentCount > 0) {
       throw fail(409, `Something is inside ${tagged(current)}. Move everything out before you turn off that things can go in it.`);
     }
-    const portable = isPlaceType(next.type) ? next.portable && !isTier(current) : true;
+    const portable = isPlaceType(next.type) ? next.portable && !isPart(current) : true;
     const switchedToLevel = Boolean(patch.level) && patch.quantity === undefined;
     const stock = stockFor(next.type, switchedToLevel ? null : next.quantity, next.level);
     if (next.type !== current.type || (stock.quantity === null) !== (current.quantity === null)) {
@@ -541,7 +596,7 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
        WHERE id = ?`,
       product,
       next.type,
-      isUnnamed ? await nameFor(db, next.type, product, current.tier) : next.name,
+      isUnnamed ? current.slot ?? await nameFor(db, next.type, product, current.tier) : next.name,
       next.description,
       Number(portable),
       next.elevation,
@@ -743,6 +798,7 @@ export function removeThing(actor: Actor, id: string, version?: string): Promise
   return change(actor, async (actor) => {
     const { db, now } = actor;
     const thing = await getThing(db, id);
+    if (thing.slot) throw fail(409, 'Change the split on the bin instead of deleting a slot.');
     if (isTier(thing)) {
       throw fail(409, `${tagged(thing)} is a part of ${tagged(thing.path.at(-1)!)}. Change how many levels the shelf has instead.`);
     }
@@ -755,7 +811,7 @@ export function removeThing(actor: Actor, id: string, version?: string): Promise
     await queueRemovals(db, files);
     if (login) await saveFactoryLogin(db, id, thing.type, null);
     await db.run('DELETE FROM thing_attributes WHERE thing_id = ?', id);
-    await db.run('UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND tier > 0)', now, id);
+    await db.run('UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND (tier > 0 OR slot IS NOT NULL))', now, id);
     await recordEvent(actor, { type: 'removed', thing: id, from: thing.parent });
     return files;
   });

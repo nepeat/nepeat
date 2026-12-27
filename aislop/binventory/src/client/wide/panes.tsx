@@ -5,6 +5,7 @@ import { countQueue } from '../../shared/count.js';
 import { isSame } from '../../shared/codes.js';
 import { holderProblem } from '../../shared/move.js';
 import { isGone, isShelf, isTier, type Overview, type Thing } from '../../shared/types.js';
+import { BinDrawing } from '../slots.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { ago } from '../format.js';
@@ -159,7 +160,8 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
   const { data, error } = useLive(() => api.detail(code), [code]);
   const place = data?.thing;
   const isDrawn = place !== undefined && drawsShelvesOf(place, data?.racks);
-  const contents = data?.contents.filter((inside) => !isDrawn || !isShelf(inside));
+  const contents = data?.contents.filter((inside) => !inside.slot && (!isDrawn || !isShelf(inside)));
+  const dense = { open: (thing: Thing) => `/${thing.code}?in=${code}`, opened: opened ?? null, lookInside: (thing: Thing) => placeAddress(thing.code) };
   const title = place && (
     <>
       {place.elevation && <b class="elevation">{place.elevation}</b>}
@@ -172,19 +174,21 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
       name={place?.name ?? code}
       address={placeAddress(code)}
       above={place && place.path.length > 0 && <Path path={place.path} links />}
-      note={place && (isShelf(place) ? things(place.contentCount) : `${things(data.contents.length)}, ${counted(place)}`)}
+      note={place && (isShelf(place) || place.split ? things(place.contentCount) : `${things(data.contents.length)}, ${counted(place)}`)}
       opened={opened}
       isMain={false}
       shows={isSame(place?.id, code) ? data : undefined}
     >
       <Problem text={error} />
       {place && <Drawings thing={place} racks={data.racks} marked={marked ?? opened ?? undefined} />}
+      {data && place?.split && <BinDrawing bin={place} contents={data.contents} inside={data.slotContents ?? []} marked={marked ?? opened ?? undefined} dense={dense} />}
+      {place?.split && contents && contents.length > 0 && <h2 class="loose-heading">Loose in the bin</h2>}
       {contents && contents.length > 0 && (
         <ThingList
           things={contents}
           showPath={false}
           canTake
-          dense={{ open: (thing) => `/${thing.code}?in=${code}`, opened: opened ?? null, lookInside: (thing) => placeAddress(thing.code) }}
+          dense={dense}
         />
       )}
       {data?.contents.length === 0 && <p class="empty">Nothing in here yet.</p>}

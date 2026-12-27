@@ -1,6 +1,6 @@
 import { shortIdOf } from './codes.js';
 import { productName, productTitle } from './products.js';
-import { isTier, type PathNode, type Product, type Reference, type Thing, type ThingType } from './types.js';
+import { isPart, isTier, type PathNode, type Product, type Reference, type Thing, type ThingType } from './types.js';
 
 export const MAX_NAME = 200;
 
@@ -10,6 +10,7 @@ interface Unnamed {
   type: ThingType;
   product: Named | null;
   tier?: number | null;
+  slot?: string;
 }
 
 const shorten = (name: string) => name.slice(0, MAX_NAME).trim();
@@ -30,18 +31,18 @@ export const plainText = (text: string) => text.replaceAll(MARK, '');
 export const nameFromType = (product: Named) => shorten(productTitle(product));
 
 /** What a thing is called when nobody gave it a name. Its tag tells it apart from the others. */
-export function defaultName({ type, product, tier = null }: Unnamed): string {
+export function defaultName({ type, product, tier = null, slot }: Unnamed): string {
+  if (slot) return slot;
   if (type === 'asset' && product) return nameFromType(product);
   if (isTier({ tier })) return `Level ${tier}`;
   const kind = tier === 0 ? 'shelf' : type;
   return `${kind[0]!.toUpperCase()}${kind.slice(1)}`;
 }
 
-/** A tier is called like those of every other shelf, so on its own it needs the name of its shelf too. */
-export const nameWithShelf = ({ name, tier, path }: Pick<Thing, 'name' | 'tier' | 'path'>) =>
-  isTier({ tier }) && path.length > 0 ? `${path.at(-1)!.name}, ${name}` : name;
+export const nameWithShelf = (thing: Pick<Thing, 'name' | 'tier' | 'path' | 'slot'>) =>
+  isPart(thing) && thing.path.length > 0 ? `${thing.path.at(-1)!.name}, ${thing.name}` : thing.name;
 
-export const fullName = (thing: Pick<Thing, 'name' | 'code' | 'tier' | 'path'>) =>
+export const fullName = (thing: Pick<Thing, 'name' | 'code' | 'tier' | 'path' | 'slot'>) =>
   tagged({ name: nameWithShelf(thing), code: thing.code });
 
 /** The full name of the last place of a path, or undefined for something that is in no place. */
