@@ -7,8 +7,11 @@ import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { createSocketServer } from '../src/server/sockets.js';
 import { SETTINGS, startApp } from './helpers.js';
 
-export const launchChromium = (args: string[] = []) =>
-  chromium.launch({ args }).catch(() => chromium.launch({ args, channel: 'chrome' }));
+export async function launchChromium(args: string[] = []): Promise<Browser> {
+  const browser = await chromium.launch({ args }).catch(() => chromium.launch({ args, channel: 'chrome' }));
+  // Less than a test may take, so that the error says which step hangs.
+  return browser.on('context', (context) => context.setDefaultTimeout(20_000));
+}
 
 /** Outside of this module, because each test file has its own copy of it. */
 const shared = globalThis as { openedBrowsers?: Map<string, Promise<Browser>> };

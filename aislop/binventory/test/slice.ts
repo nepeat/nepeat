@@ -2,14 +2,15 @@ import { inject, TestRunner, vi, type RunnerTestCase, type RunnerTestFile, type 
 
 declare module 'vitest' {
   interface ProvidedContext {
-    /** Which tests of each file run here: every `of`-th one, beginning with number `number`. */
-    slice: { number: number; of: number };
+    /** Which tests of each long file run here: every `of`-th one, beginning with number `number`. */
+    slice: { number: number; of: number; long: string[] };
   }
 }
 
-/** Leaves only the tests of this slice in a file. The other slices have the rest of them. */
+/** Leaves only the tests of this slice in a long file. The other slices have the rest of them. */
 function cut(file: RunnerTestFile) {
-  const { number, of } = inject('slice');
+  const { number, of, long } = inject('slice');
+  if (!long.some((path) => file.filepath.endsWith(path))) return;
   // Files that are cut unevenly must not all give the longest piece to the same slice.
   let next = [...file.name].reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
   const keep = (suite: RunnerTestSuite) => {
