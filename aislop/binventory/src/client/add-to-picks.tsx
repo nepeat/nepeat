@@ -47,7 +47,7 @@ interface Selection {
 
 const ADD = 'Add to pick list';
 
-export function AddToPicks({ things, compact, added }: Selection & { compact?: boolean }) {
+export function AddToPicks({ things, compact }: { things: Thing[]; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const eligible = things.filter(canAddToPicks);
   if (!eligible.length) return null;
@@ -67,7 +67,7 @@ export function AddToPicks({ things, compact, added }: Selection & { compact?: b
           </svg>
         ) : ADD}
       </button>
-      {open && <AddPicksDialog things={things} added={added} close={() => setOpen(false)} />}
+      {open && <AddPicksDialog things={things} close={() => setOpen(false)} />}
     </>
   );
 }
@@ -204,7 +204,7 @@ function PickForm({ things, lists, listId, cancel, added }: FormProps) {
       <Problem text={error} reveal />
       <div class="sticky buttons">
         <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
-        {list && !items.length && !retry ? (
+        {list && !listId && !items.length && !retry ? (
           <a class="button" href={`/picks/${list.id}`}>Open list</a>
         ) : (
           <button type="submit" class="primary" disabled={!ready || busy}>

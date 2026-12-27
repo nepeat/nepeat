@@ -78,7 +78,7 @@ export function PickStops({ entries, closed, pending, mark, open }: Props) {
                   <span>
                     <b>{thing ? <Name of={thing} /> : name}{requested > 1 && ` × ${requested}`}</b>
                     {note && <small>{note}</small>}
-                    {markedAt && <small class="pick-who">{picked ? `${gathered < requested ? `${gathered} of ${requested} ` : ''}Gathered` : 'Not there'} · {markedBy} · {time(markedAt)}</small>}
+                    {markedAt && <small class="pick-who">{picked ? `Gathered${gathered < requested ? ` ${gathered} of ${requested}` : ''}` : 'Not there'} · {markedBy} · {time(markedAt)}</small>}
                   </span>
                   <Icon name="chevron" />
                 </button>
@@ -107,6 +107,7 @@ export function PickDetails({ entry, readOnly, mark, remove, close }: ItemProps)
     <Dialog title={thing ? tagged(thing) : entry.name} onClose={close} focusNothing>
       {(cancel) => (
         <>
+          {markedAt && <p>{gathered ? `Gathered ${gathered} of ${requested}` : 'Not there'} · {entry.markedBy} · {time(markedAt)}</p>}
           {thing && (
             <>
               <Whereabouts thing={thing} links />
@@ -116,14 +117,14 @@ export function PickDetails({ entry, readOnly, mark, remove, close }: ItemProps)
           )}
           {!readOnly && (
             <>
-              {requested > 1 && most > 0 && (
+              {!gathered && requested > 1 && most > 0 && (
                 <>
                   <p>Gathered out of {requested} requested</p>
                   <Stepper label="Quantity gathered" value={quantity} most={most} onChange={setQuantity} />
                 </>
               )}
               <div class="buttons">
-                {thing && !isGone(thing.state) && most > 0 && (
+                {!gathered && thing && !isGone(thing.state) && most > 0 && (
                   <button class="primary" onClick={() => mark(entry, quantity)}>Gather{requested > 1 && ` ${quantity}`}</button>
                 )}
                 {markedAt ? <button onClick={() => mark(entry, null)}>Undo mark</button> :

@@ -29,7 +29,8 @@ export function OpenPicks() {
   );
 }
 
-export function ListDialog({ list, close }: { list?: PickList; close: () => void }) {
+export function ListDialog({ list: current, close }: { list?: PickList; close: () => void }) {
+  const [list] = useState(current);
   const [name, setName] = useState(list?.name ?? '');
   const [key] = useState(() => crypto.randomUUID());
   const { busy, run, error } = useAction();

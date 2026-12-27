@@ -3,7 +3,7 @@ import { placeAddress } from '../shared/addresses.js';
 import { canMoveTogether, destinationProblem, nestedSelection } from '../shared/move.js';
 import { fullName, nameOfPlace } from '../shared/names.js';
 import type { Thing } from '../shared/types.js';
-import { AddToPicks, canAddToPicks } from './add-to-picks.js';
+import { AddPicksDialog, canAddToPicks } from './add-to-picks.js';
 import { api } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { ThingPicker } from './finder.js';
@@ -16,19 +16,29 @@ import './item-actions.css';
 export function SelectItems({ things }: { things: Thing[] | undefined }) {
   const [choices, setChoices] = useState<Thing[]>();
   const [moving, setMoving] = useState(false);
+  const [picking, setPicking] = useState<Thing[]>();
+  const [ticked, setTicked] = useState(new Set<string>());
   const available = things?.filter((thing) => canMoveTogether(thing) || canAddToPicks(thing));
   const dismiss = () => {
     setChoices(undefined);
     setMoving(false);
+    setPicking(undefined);
+    setTicked(new Set());
   };
   return (
     <>
       {available && available.length > 1 && (
         <button type="button" class="select-items" onClick={() => setChoices(available)}>Select items</button>
       )}
-      {choices && (
+      {picking ? (
+        <AddPicksDialog things={picking} close={() => setPicking(undefined)} added={(id) => {
+          tell({ tone: 'good', text: 'Added to pick list.', link: { address: `/picks/${id}`, label: 'Open list' } });
+          dismiss();
+        }} />
+      ) : choices && (
         <Dialog title={moving ? 'Move selected items' : 'Select items'} class="item-actions" onClose={dismiss}>
-          {(close, finish) => <ItemActions choices={choices} moving={moving} setMoving={setMoving} close={close} finish={finish} />}
+          {(close, finish) => <ItemActions choices={choices} moving={moving} setMoving={setMoving} close={close} finish={finish}
+            ticked={ticked} setTicked={setTicked} pick={setPicking} />}
         </Dialog>
       )}
     </>
@@ -49,14 +59,16 @@ function ItemLine({ item }: { item: Thing }) {
 
 interface ActionsProps {
   choices: Thing[];
+  ticked: Set<string>;
+  setTicked: (ids: Set<string>) => void;
+  pick: (items: Thing[]) => void;
   moving: boolean;
   setMoving: (moving: boolean) => void;
   close: () => void;
   finish: () => void;
 }
 
-function ItemActions({ choices, moving, setMoving, close, finish }: ActionsProps) {
-  const [ticked, setTicked] = useState(new Set<string>());
+function ItemActions({ choices, moving, setMoving, close, finish, ticked, setTicked, pick }: ActionsProps) {
   const saving = useAction();
   const selected = choices.filter(({ id }) => ticked.has(id));
   const problem = selected.length > 300 ? 'Move up to 300 items at once.' :
@@ -89,10 +101,7 @@ function ItemActions({ choices, moving, setMoving, close, finish }: ActionsProps
         <Problem text={problem ?? undefined} />
         <div class="buttons">
           <button type="button" onClick={close}>Cancel</button>
-          <AddToPicks things={selected} added={(id) => {
-            tell({ tone: 'good', text: 'Added to pick list.', link: { address: `/picks/${id}`, label: 'Open list' } });
-            finish();
-          }} />
+          <button type="button" disabled={!selected.some(canAddToPicks)} onClick={() => pick(selected)}>Add to pick list</button>
           <button type="button" class="primary" disabled={!selected.length || !!problem} onClick={() => setMoving(true)}>
             Move ({selected.length})
           </button>
