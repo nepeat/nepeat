@@ -131,6 +131,21 @@ A PDF opens in a new tab, and so does a picture that is clicked with Control or 
 `src/client/pictures.tsx` is the list of files and the viewer. The open picture has a history
 entry of its own, so Back leaves only the picture, and a reload shows it again.
 
+## Taking and stowing in the list
+
+In the list of what is in a place, every consumable with a quantity has **Take** and **Stow** beside the number
+that is left. One tap is one piece, and the number changes at once. A larger amount is for the page of the
+consumable, which the rest of the row opens. A consumable that is only plenty, low or out has no buttons.
+
+- Taps with less than 1.5 seconds between them are saved together, as one difference with one line in the
+  history. Taking one and putting it back in that time saves nothing. Leaving the list or the page saves at once.
+- The difference is what is sent, never the new total, so two devices can take from the same bin at the same time.
+  The answer says what is really left.
+- If it is not saved, the number goes back, the row says why, and **Try again** takes the place of both buttons. It
+  repeats the same request, see below, because the first one may have arrived.
+
+`src/client/tally.ts` counts the taps, and `src/client/take-or-stow.tsx` draws the buttons.
+
 ## If a save loses its answer
 
 Try the same save again without starting over. Adding a thing, type or order,
@@ -149,7 +164,7 @@ Only the space decides, never the device. The widths are for the usual text size
 | --- | --- |
 | Phone held upright | One page, with the tabs at the bottom |
 | 560 pixels wide and at most 480 high, such as a phone on its side | One page, with the tabs at the side. An open camera stays next to the rest |
-| 640 wide and higher than 480, such as an open folding phone held upright | One page. The home page also shows recent activity and what to count next. Places, History, search results and the other lists have one line for each entry |
+| 640 wide and higher than 480, such as an open folding phone held upright | One page. The home page also shows recent activity and what to count next. Places, History, search results, what is in a place and the other lists have one line for each entry |
 | 896 wide, such as an open folding phone on its side | The same pages, with the list or tree next to the opened thing. The two meet in the middle, where the phone bends |
 | 1104 wide | The desktop layout below |
 

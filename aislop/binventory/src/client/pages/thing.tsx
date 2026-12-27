@@ -18,6 +18,7 @@ import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
 import { Drawings, drawsShelvesOf, Reach } from '../rack.js';
 import { ScriptOffer } from '../script-offer.js';
+import { useTally } from '../tally.js';
 import { AddDialog } from './edit.js';
 import { Badges, Choice, Facts, Field, History, isPlace, Name, Names, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
 
@@ -37,9 +38,9 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const [isPrinting, setPrinting] = useState(false);
   const [isAdding, setAdding] = useDraft('adding', false);
   const [added, setAdded] = useState<Thing[]>([]);
-  const thing = data?.thing;
+  const { thing } = useTally(data?.thing);
   useTitle(thing ? fullName(thing) : code);
-  if (!thing) return <main>{loadError && <Problem text={loadError} />}</main>;
+  if (!data || !thing) return <main>{loadError && <Problem text={loadError} />}</main>;
 
   const act: Act = (work) =>
     run(async () => {
@@ -147,7 +148,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           action={!isRack && <small>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>}
         >
           {contents.length > 0 ? (
-            <ThingList things={contents} showPath={false} open={(inside) => `/${inside.code}?in=${thing.code}`} />
+            <ThingList things={contents} showPath={false} canTake open={(inside) => `/${inside.code}?in=${thing.code}`} />
           ) : (
             <p class="empty">Nothing in here yet.</p>
           )}

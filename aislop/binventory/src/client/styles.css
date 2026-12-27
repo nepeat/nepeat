@@ -833,6 +833,44 @@ ol.path {
   padding: 0 0.9rem 0.8rem 3.05rem;
 }
 
+/* Take and Stow stand beside the link of a consumable, so a tap that misses them opens nothing. */
+.row-counted {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+}
+
+.row-counted > .row {
+  padding-right: 0.3rem;
+}
+
+.take-or-stow {
+  display: flex;
+  padding-right: 0.5rem;
+}
+
+/* The border can be tapped too. */
+.take-or-stow button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  border: 0.25rem solid transparent;
+  background: color-mix(in srgb, var(--ink) 12%, transparent) padding-box;
+  font-size: 1rem;
+}
+
+.take-or-stow button:focus-visible {
+  outline-offset: -3px;
+}
+
+.unsaved {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0 0.9rem 0.8rem;
+  color: var(--warn);
+  font-weight: 600;
+}
+
 .field {
   display: block;
   margin-top: 1rem;

@@ -53,12 +53,14 @@ export async function leaveAfter(work: () => Promise<void>): Promise<void> {
 export class NoConnection extends Error {}
 export class NotFound extends Error {}
 
-async function call<T>(method: string, path: string, body?: BodyInit, contentType?: string, requestId?: string): Promise<T> {
+/** With `keepalive`, a small request still arrives when the page is closed right after it. */
+async function call<T>(method: string, path: string, body?: BodyInit, contentType?: string, requestId?: string, keepalive = false): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
       method,
       body: body ?? null,
+      keepalive,
       headers: {
         'x-requested-with': 'XMLHttpRequest',
         [PAGE_HEADER]: PAGE,
@@ -85,8 +87,8 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
 const get = <T>(path: string) => call<T>('GET', path);
 const remove = (path: string, version?: string) =>
   call<void>('DELETE', version ? `${path}?version=${encodeURIComponent(version)}` : path);
-const send = <T>(method: string, path: string, body: unknown, requestId?: string) =>
-  call<T>(method, path, JSON.stringify(body), 'application/json', requestId);
+const send = <T>(method: string, path: string, body: unknown, requestId?: string, keepalive?: boolean) =>
+  call<T>(method, path, JSON.stringify(body), 'application/json', requestId, keepalive);
 const upload = (path: string, file: Blob) =>
   call<{ id: string }>('POST', path, file, file.type || 'application/octet-stream');
 
@@ -110,8 +112,8 @@ export const api = {
   remove: (thing: string, version?: string) => remove(`/api/things/${thing}`, version),
   move: (thing: string, input: MoveInput) => send<Thing>('POST', `/api/things/${thing}/move`, input),
   undoMove: (thing: string, input: UndoMoveInput) => send<Thing>('POST', `/api/things/${thing}/move/undo`, input),
-  pick: (thing: string, input: PickInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/pick`, input, requestId),
-  restock: (thing: string, input: RestockInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/restock`, input, requestId),
+  pick: (thing: string, input: PickInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/pick`, input, requestId, true),
+  restock: (thing: string, input: RestockInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/restock`, input, requestId, true),
   liquidate: (thing: string, input: LiquidateInput) => send<Thing>('POST', `/api/things/${thing}/liquidate`, input),
   count: (thing: string, input: CountInput) => send<CountResult>('POST', `/api/things/${thing}/count`, input),
   attach: (thing: string, kind: FileKind, name: string, file: Blob) =>

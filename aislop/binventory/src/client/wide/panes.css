@@ -343,6 +343,10 @@
     padding-inline: 1rem;
   }
 
+  .panes .row-counted:has(> [aria-current]) {
+    background: var(--fill);
+  }
+
   .panes .row[aria-current],
   .panes .tree a[aria-current],
   .panes .history li:has([aria-current]) {
@@ -515,6 +519,40 @@
     grid-column: name / -1;
   }
 
+  /* What is in a place, on its own page */
+
+  main .rows-inside .row {
+    min-height: 2.75rem;
+    padding-block: 0.35rem;
+  }
+
+  main .rows-inside .row-main {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+  }
+
+  main .rows-inside .row-title {
+    --one-line: flex;
+
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  main .rows-inside .row-title:has(> .named-last) {
+    display: flex;
+    align-items: center;
+  }
+
+  main .rows-inside .row-meta {
+    flex: none;
+    margin: 0;
+    white-space: nowrap;
+  }
+
   /* When the path does not fit, the outer places are left out and the closest one stays. */
 
   .lines .row .path {
@@ -566,6 +604,15 @@
     display: grid;
     grid-column: span 2;
     grid-template-columns: subgrid;
+  }
+}
+
+/* Half of the screen. Without the frame around the number, more of the name fits. */
+
+@media screen and (min-width: 56rem) and (width < 69rem) {
+  main .rows-inside .row-counted .badge:not(.badge-warn, .badge-bad) {
+    padding: 0;
+    border: 0;
   }
 }
 
