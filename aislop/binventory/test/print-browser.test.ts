@@ -292,6 +292,28 @@ describe.concurrent('a label sent from a phone', () => {
     expect(await page.locator('.labels').count()).toBe(0);
   });
 
+  it('stops when the queue fills and sends just the rest on retry', async ({ onTestFinished }) => {
+    const { running, bin, openPhone } = await setUp(onTestFinished);
+    const second = await running.add({ type: 'bin', name: 'Pencils' });
+    await running.send('POST', '/api/print/jobs', labelFor(bin.id, 42));
+    await queue500More(running, (await readJobs(running))[0]!.id);
+    await running.db.run("UPDATE print_jobs SET state = 'printed' WHERE request IN ('batch-1', 'batch-2')");
+    const { page } = await openPhone();
+    await page.goto(`/labels?codes=${bin.code},${second.code}`);
+    const send = page.getByRole('button', { name: /^Send 2 labels/ });
+    const response = page.waitForResponse((r) => r.url().endsWith('/api/print/jobs') && r.request().postDataJSON().thing === second.id);
+    await send.click();
+    expect((await response).status()).toBe(409);
+    await page.getByRole('alert').filter({ hasText: '500 labels are waiting' }).waitFor();
+    await page.getByText(/1 label left/).waitFor();
+    await running.db.run("UPDATE print_jobs SET state = 'printed' WHERE request = 'batch-3'");
+    await send.click();
+    await send.waitFor();
+    const latest = await running.db.all('SELECT thing_id FROM print_jobs ORDER BY id DESC LIMIT 2');
+    expect(latest).toEqual([{ thing_id: second.id }, { thing_id: bin.id }]);
+    expect(await running.db.first('SELECT count(*) AS n FROM print_jobs')).toEqual({ n: 503 });
+  });
+
   it('retries a batch after a lost reply without repeating the labels already sent', async ({ onTestFinished }) => {
     const { bin, running, openPhone } = await setUp(onTestFinished);
     const second = await running.add({ type: 'bin', name: 'Crate' });

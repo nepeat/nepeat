@@ -6,7 +6,7 @@ import type { PrinterInput, PrinterTarget } from '../src/shared/printers.js';
 import type { PrintOverview } from '../src/shared/printing.js';
 import { zebraBytes } from '../src/shared/zpl.js';
 import { startApp, type TestApp } from './helpers.js';
-import { labelFor } from './printing.js';
+import { labelFor, queue500More } from './printing.js';
 
 let app: TestApp;
 const overview = () => app.get<PrintOverview>('/api/print');
@@ -36,6 +36,25 @@ async function daemon(app: TestApp, name: string) {
 
 beforeEach(async () => { app = await startApp(); });
 afterEach(async () => app.close());
+
+it('moves and settles existing jobs even when 500 other labels are waiting', async () => {
+  await add(zebra((await daemon(app, 'Home')).id));
+  const bin = await app.add({ type: 'bin', name: 'Clips' });
+  const { id } = await (await enqueue(2, bin.id)).json() as { id: number };
+  await app.db.run("UPDATE print_jobs SET state = 'unclear' WHERE id = ?", id);
+  const first = await app.send('POST', '/api/print/jobs', labelFor(bin.id, 42));
+  const job = (await first.json() as { id: number }).id;
+  await queue500More(app, job);
+  await app.db.run("UPDATE print_jobs SET state = 'printed' WHERE id = ?", job);
+  expect((await enqueue(2, bin.id)).status).toBe(409);
+  const { length, picture } = labelFor(bin.id);
+  const moved = await app.send('POST', '/api/print/answers', {
+    answer: 'print', jobs: [{ id, attempt: 1, state: 'unclear' }], printerId: 1, length, picture,
+  });
+  expect(moved.status).toBe(200);
+  expect(await app.db.first('SELECT state, printer_id, attempt FROM print_jobs WHERE id = ?', id))
+    .toEqual({ state: 'waiting', printer_id: 1, attempt: 2 });
+});
 
 it('limits setup and keys to admins, with independent last destinations even on the same device', async () => {
   const owner = await daemon(app, 'House');

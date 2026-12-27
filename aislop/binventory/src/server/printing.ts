@@ -25,6 +25,7 @@ const GONE_AFTER = 60 * SECOND;
 const KEPT_FOR = 7 * DAY;
 const SHOWN_FOR = 60 * 60 * SECOND;
 const SHOWN_JOBS = 500;
+const MAX_WAITING = 500;
 
 type Hello = Extract<FromComputer, { type: 'hello' }>;
 type Result = Extract<FromComputer, { type: 'result' }>;
@@ -55,6 +56,9 @@ export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>):
     if (previous) {
       if (previous.sent_by !== userId) throw fail(409, 'This label request was already used.');
       return { id: previous.id };
+    }
+    if (await db.first("SELECT 1 FROM print_jobs WHERE state = 'waiting' LIMIT 1 OFFSET ?", MAX_WAITING - 1)) {
+      throw fail(409, `At least ${MAX_WAITING} labels are waiting. Print or cancel some under Sent labels, then try again.`);
     }
     const printer = await getPrinter(db, input.printerId ?? BROWSER_PRINTER);
     checkPicture(printer, input.length, input.picture);
