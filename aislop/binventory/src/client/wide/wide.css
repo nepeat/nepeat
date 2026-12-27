@@ -681,6 +681,51 @@
     grid-column: match;
   }
 
+  .rows-one-place:has(.row-numbers) {
+    grid-template-columns:
+      [name] minmax(0, 1fr) [serial] fit-content(24%) [asset-tag] fit-content(19%)
+      [stock] max-content [take] max-content [status] max-content [date] max-content;
+  }
+
+  .rows-one-place .row:not(:has(.row-numbers)) .row-title {
+    grid-column: name / stock;
+  }
+
+  .rows-one-place .row-numbers > * {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rows-one-place .number {
+    font: 0.95rem var(--condensed);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rows-one-place .column-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  @container list (width < 40rem) {
+    .rows-one-place:has(.row-numbers) .row-title {
+      font-family: var(--condensed);
+      font-size: 1rem;
+    }
+
+    .rows-one-place .row-numbers > * {
+      padding-inline: 0.25rem;
+    }
+
+    .rows-one-place:has(.take-or-stow, .date-badge, .row-inside) .row-numbers {
+      display: none;
+    }
+  }
+
   @container list (width > 46rem) {
     .row-numbers .column-label {
       position: absolute;

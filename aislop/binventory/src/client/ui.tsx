@@ -47,7 +47,7 @@ const column = (label: LabelNumber[0]) => label === 'Serial' ? 'serial' : label 
 const Labels = ({ numbers }: { numbers: LabelNumber[] }) => (
   <>
     {numbers.map(([label, value]) => (
-      <small key={label} class={`number number-${column(label)}`}>
+      <small key={label} class={`number number-${column(label)}`} title={value}>
         <span class={label === 'Barcode' || label === 'Old code' ? undefined : 'column-label'}>{label} </span>
         <b>{value}</b>
       </small>
@@ -392,7 +392,7 @@ export function ThingList({ things, dense, showPath = true, showNumbers, onChoos
   }
   const { opened, date } = dense;
   const tabStop = (things.find((thing) => isSame(opened, thing.id)) ?? things[0])?.id;
-  const labels = numbers ? things.map(numbers) : [];
+  const labels = numbers ? things.map(numbers) : !showPath ? things.map(labelNumbers) : [];
   const columns = new Set(labels.flatMap((row) => row.map(([label]) => column(label))));
   return (
     <ul class={`rows rows-dense rows-${date ?? 'seen'} ${query ? 'rows-search' : showPath ? '' : 'rows-one-place'}`}>
