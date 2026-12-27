@@ -1,6 +1,8 @@
+import { completeCode, isPartOfCode, parsePartialCode } from '../shared/codes.js';
 import { DEFAULT_CURRENCY, formatMoney, parseMoney } from '../shared/money.js';
 import { tagged } from '../shared/names.js';
 import { isPlaceType, isShelf, isTier, type HistoryEvent, type State, type Thing } from '../shared/types.js';
+import { plainNumber, unitKeys } from '../shared/units.js';
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 const calendar = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
@@ -45,6 +47,44 @@ export const STATE_NAMES: Record<State, string> = {
 /** For where nothing else says that this is about the serial number. */
 export const describeSerial = ({ serialNumber, serialUnknown }: Pick<Thing, 'serialNumber' | 'serialUnknown'>) =>
   serialNumber || (serialUnknown ? 'Serial number unknown' : 'No serial number');
+
+export type LabelNumber = readonly [label: 'Serial' | 'Asset tag' | 'Number' | 'Barcode' | 'Old code', value: string];
+
+export function labelNumbers({ serialNumber, assetTag }: Pick<Thing, 'serialNumber' | 'assetTag'>): LabelNumber[] {
+  const numbers: LabelNumber[] = [];
+  if (serialNumber) numbers.push(['Serial', serialNumber]);
+  if (assetTag) numbers.push(['Asset tag', assetTag]);
+  return numbers;
+}
+
+export function numbersForSearch(query: string) {
+  const text = (completeCode(query, location.host) ?? query).replace(/["“”]/g, ' ').trim().replace(/\s+/g, ' ');
+  const phrase = text.toLowerCase();
+  const keys = unitKeys(text).filter(Boolean);
+  const part = parsePartialCode(phrase);
+  const words = phrase.split(' ').slice(0, 10);
+
+  return (thing: Thing) => {
+    const numbers = labelNumbers(thing);
+    const { identifiers = [], barcode, oldCode } = thing;
+    if (!phrase || (!identifiers.length && !barcode && !oldCode)) return numbers;
+    const other: LabelNumber[] = identifiers.map((value) => ['Number', value]);
+    if (barcode) other.push(['Barcode', barcode]);
+    if (oldCode) other.push(['Old code', oldCode]);
+    const shown = `${thing.name} ${thing.serialNumber} ${thing.assetTag}`.toLowerCase();
+    const unexplained = words.filter((word) => !shown.includes(word));
+    const contains = ([label, value]: LabelNumber, word: string) =>
+      value.toLowerCase().includes(word) || (label === 'Number' && plainNumber(value).includes(word));
+    const match =
+      other.find(([, value]) => value.toLowerCase() === phrase) ??
+      other.find(([label, value]) => label === 'Number' && keys.includes(plainNumber(value))) ??
+      other.find(([label]) => label === 'Old code' && part?.digits && isPartOfCode({ ...part, id: '' }, thing)) ??
+      other.find((entry) => unexplained.length > 1 && unexplained.every((word) => contains(entry, word))) ??
+      other.find((entry) => unexplained.some((word) => contains(entry, word)));
+    if (match && !numbers.some(([, value]) => plainNumber(value) === plainNumber(match[1]))) numbers.push(match);
+    return numbers;
+  };
+}
 
 const TYPE_NAMES = { location: 'Location', bin: 'Bin', asset: 'Asset', consumable: 'Consumable' } as const;
 

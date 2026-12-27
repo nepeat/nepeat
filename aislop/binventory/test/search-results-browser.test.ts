@@ -1,0 +1,152 @@
+import type { Page } from 'playwright-core';
+import { afterEach, beforeEach, expect, inject, it } from 'vitest';
+import type { Thing } from '../src/shared/types.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
+import { tagOf } from './helpers.js';
+
+const site = inject('site');
+const closed = { width: 382, height: 580 };
+const open = { width: 669, height: 867 };
+const side = { width: 951, height: 585 };
+const desk = { width: 1104, height: 800 };
+const mac = '02:00:5E:10:2A:03';
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+let bin: Thing;
+let first: Thing;
+let cable: Thing;
+
+beforeEach(async () => {
+  app = await serveBrowserApp(site);
+  const { add } = app.running;
+  bin = await add({ type: 'bin', name: 'Patch kit' });
+  first = await add({
+    name: 'Network switch',
+    serialNumber: 'SW-7141',
+    assetTag: 'LAB-013',
+    identifiers: ['02:00:5E:10:2A:01', mac],
+    parent: bin.id,
+  });
+  await add({ name: first.name, serialNumber: 'SW-7142', parent: bin.id });
+  cable = await add({ type: 'consumable', name: 'Network cable', quantity: 8, barcode: 'ROLL-42', parent: bin.id });
+  page = await (await openChromium()).newPage({ baseURL: app.address, viewport: open, hasTouch: true });
+});
+
+afterEach(async () => {
+  await page?.close();
+  await app?.close();
+});
+
+const row = (thing: Thing) => page.locator('.rows-search > li', { hasText: tagOf(thing) });
+const take = () => row(cable).getByRole('button', { name: /^Take one/ });
+const stow = () => row(cable).getByRole('button', { name: /^Stow one/ });
+
+it('shows only the numbers on the label and the other number that explains the match', async () => {
+  const old = await app.running.addOld('ITM-0042', 'Tool roll');
+  for (const [query, expected] of [
+    ['switch', ['SW-7141', 'LAB-013']],
+    ['LAB-013', ['SW-7141', 'LAB-013']],
+    ['SW7141', ['SW-7141', 'LAB-013']],
+    ['02-00-5e-10-2a-03', ['SW-7141', 'LAB-013', mac]],
+    ['switch 102a03', ['SW-7141', 'LAB-013', mac]],
+  ] as const) {
+    await page.goto(`/?q=${encodeURIComponent(query)}`);
+    await row(first).waitFor();
+    expect(await row(first).locator('.number b').allTextContents()).toEqual(expected);
+  }
+  await page.goto('/?q=roll-42');
+  await row(cable).getByText('Barcode ROLL-42').waitFor();
+  await page.goto('/?q=i42');
+  await row(old).getByText('Old code ITM-0042').waitFor();
+});
+
+it.each(['/move', '/stow', '/count'])('keeps the numbers in the choice and never offers a stock change at %s', async (path) => {
+  await page.goto(path === '/stow' ? `/stow/${bin.code}` : path);
+  await page.locator('.picker input[type=text]').first().fill('network');
+  await row(cable).waitFor();
+  const choice = row(first).getByRole('button', { name: /Serial SW-7141.*Asset tag LAB-013/ });
+  await choice.waitFor();
+  expect(await choice.locator('.number b').allTextContents()).toEqual(['SW-7141', 'LAB-013']);
+  expect(await page.locator('.matches .take-or-stow').count()).toBe(0);
+  if (path === '/move') {
+    await choice.tap();
+    await page.getByRole('textbox', { name: 'Code or name of the new place' }).waitFor();
+  }
+});
+
+it('offers Take and Stow in Scan, where the row opens the thing', async () => {
+  await page.goto('/scan');
+  await page.locator('.picker input[type=text]').first().fill('network');
+  await take().tap();
+  await stow().tap();
+  await row(cable).locator('.row').tap();
+  await page.waitForURL(`**/${cable.code}`);
+  expect((await app.running.detail(cable.code)).history.map(({ type }) => type)).toEqual(['added']);
+});
+
+it('saves taps together when the query changes and keeps the same retry after a lost answer', async () => {
+  await page.goto('/?q=network');
+  await page.route('**/pick', async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  await take().tap();
+  await take().tap();
+  expect(await row(cable).innerText()).toContain('6 left');
+  expect(new URL(page.url()).pathname).toBe('/');
+  const search = page.getByRole('searchbox');
+  await search.fill('switch');
+  await row(first).waitFor();
+  await search.fill('network');
+  await row(cable).getByRole('alert').waitFor();
+  await row(cable).getByRole('button', { name: /Try again: Take 2/ }).tap();
+  await take().waitFor();
+  expect(await row(cable).innerText()).toContain('6 left');
+  const { history, thing } = await app.running.detail(cable.code);
+  expect(thing.quantity).toBe(6);
+  expect(history.map(({ type }) => type)).toEqual(['picked', 'added']);
+});
+
+it('only changes counted stock that is still here, and only from search', async () => {
+  const empty = await app.running.add({ name: 'Network ties', type: 'consumable', quantity: 0 });
+  const gone = await app.running.add({ name: 'Network labels', type: 'consumable', quantity: 8 });
+  await app.running.act(gone.code, 'liquidate', { state: 'thrown_out' });
+  await app.running.add({ name: 'Network tape', type: 'consumable', level: 'low' });
+  await page.goto('/?q=network');
+  await row(gone).waitFor();
+  expect(await page.locator('.take-or-stow').count()).toBe(2);
+  expect(await row(empty).getByRole('button', { name: /^Take one/ }).isDisabled()).toBe(true);
+  await row(empty).getByRole('button', { name: /^Stow one/ }).tap();
+  expect(await row(empty).innerText()).toContain('1 left');
+  await page.goto('/list/low');
+  await page.getByText('Network tape').waitFor();
+  expect(await page.locator('.take-or-stow').count()).toBe(0);
+});
+
+it.each([closed, open, side, desk])('keeps long names clear of the numbers and taps at $width px', async (size) => {
+  const long = 'Network switch '.repeat(12);
+  const unit = await app.running.add({ name: long, serialNumber: 'SW24-B7141', assetTag: 'LAB-028', parent: bin.id });
+  const spool = await app.running.add({ name: long, type: 'consumable', quantity: 1250, parent: bin.id });
+  await page.setViewportSize(size);
+  await page.goto('/?q=network');
+  await row(spool).waitFor();
+  await page.evaluate('document.fonts.ready');
+  for (const thing of [unit, spool]) {
+    const bounds = (await row(thing).boundingBox())!;
+    if (size.width > closed.width) expect(bounds.height).toBeLessThanOrEqual(48);
+    const details = await row(thing).locator('.number, .take-or-stow button').all();
+    expect(details).toHaveLength(2);
+    for (const part of details) {
+      const { x, width, height } = (await part.boundingBox())!;
+      expect(x + width).toBeLessThanOrEqual(Math.min(bounds.x + bounds.width, size.width) + 1);
+      expect(await part.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      if (thing === spool) expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+    }
+  }
+  if (size.width < side.width) return;
+  await row(cable).locator('a.row').tap();
+  await page.locator('.title-line').waitFor();
+  await take().tap();
+  expect(await page.locator('.title-line').innerText()).toContain('7 left');
+  expect(await row(unit).locator('.number b').allTextContents()).toEqual(['SW24-B7141', 'LAB-028']);
+});

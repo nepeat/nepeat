@@ -78,6 +78,8 @@ export function SearchPane({ query, opened }: { query: string; opened: string | 
       {results && results.length > 0 && (
         <ThingList
           things={results}
+          query={query}
+          canTake
           dense={{ open: ({ code }) => `/${code}?q=${encodeURIComponent(query)}`, opened, lookInside: ({ code }) => placeAddress(code) }}
         />
       )}

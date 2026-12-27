@@ -52,8 +52,8 @@ export function LabelChoice({ nests, ticks, onChange, isFolded = false, disabled
 }
 
 function Branch({ nest: { place, inside }, ticks, onChange, isFolded = false, isTop = false }: BranchProps & { nest: Nest; isTop?: boolean }) {
-  const [turned, setTurned] = useState<boolean>();
-  const isOpen = isTop || (turned ?? !isFolded);
+  const [turned, setTurned] = useState(false);
+  const isOpen = isTop || !isFolded || turned;
   const levels = inside.map((each) => each.place).filter(isTier);
   const ticked = levels.filter((level) => isTicked(ticks, level)).length;
   // Without its shelf above it, a level needs the name of that too.

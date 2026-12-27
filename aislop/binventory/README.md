@@ -26,8 +26,10 @@ inside another place: house, basement, metal rack, level 2, plastic tote.
 A recorded place means "last seen here". Counting a bin compares what is
 recorded with what is really in it. Something found there is moved there.
 Something missing becomes unverified, and lost after a second miss.
-Serial numbers and asset tags are shown in full while counting, so that things with the
-same name can be told apart.
+Serial numbers and asset tags are shown in full while counting and in search results,
+so that things with the same name can be told apart. A search also shows the other
+number it found, such as a MAC address. On a wide screen, only the columns with
+numbers in them appear. On a narrow one, the numbers wrap instead of being cut off.
 
 ## Factory login
 
@@ -151,9 +153,11 @@ entry of its own, so Back leaves only the picture, and a reload shows it again.
 
 ## Taking and stowing in the list
 
-In the list of what is in a place, every consumable with a quantity has **Take** and **Stow** beside the number
-that is left. One tap is one piece, and the number changes at once. A larger amount is for the page of the
-consumable, which the rest of the row opens. A consumable that is only plenty, low or out has no buttons.
+In the list of what is in a place and in search results on Find and Scan, every consumable with a quantity
+that is still here has **Take** and **Stow** beside the number that is left. One tap is one piece, and the
+number changes at once. A larger amount is for the page of the consumable, which the rest of the row opens.
+A consumable that is only plenty, low or out has no buttons. A search that chooses a thing instead of opening
+it, such as on Move and Stow, shows the same numbers but has no buttons to change stock.
 
 - Taps with less than 1.5 seconds between them are saved together, as one difference with one line in the
   history. Taking one and putting it back in that time saves nothing. Leaving the list or the page saves at once.
