@@ -206,6 +206,30 @@ it('waits for photos in an unfinished Add, even after leaving the form', async (
   expect(await keep.isChecked()).toBe(true);
 });
 
+it('lines up the tabs, their rule and More with the page beside a status strip', async () => {
+  await page.setViewportSize({ width: 408, height: 594 });
+  await page.goto('/');
+  await page.addStyleTag({ content: ':root { --inset-right: 48px; --inset-bottom: 14px }' });
+  await button('More').tap();
+  const search = (await page.locator('main .search').boundingBox())!;
+  const start = search.x;
+  const end = start + search.width;
+  const rule = await page.evaluate(`(() => {
+    const style = getComputedStyle(document.querySelector('.tabs'), '::before');
+    return [parseFloat(style.left), innerWidth - parseFloat(style.right)];
+  })()`);
+  expect(rule).toEqual([start, end]);
+  expect((await button('Back').boundingBox())!.x).toBe(start);
+  for (const part of [button('More'), page.locator('.more-pages')]) {
+    const { x, width } = (await part.boundingBox())!;
+    expect(x).toBeGreaterThanOrEqual(start);
+    expect(x + width).toBeCloseTo(end, 0);
+  }
+  for (const part of await page.locator('.tabs > a, .tabs > .back, .more > button').all()) {
+    expect((await part.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  }
+});
+
 it('keeps navigation and the update inside the safe area as the phone opens and turns', async () => {
   await page.goto('/places');
   await rollOut();
