@@ -3,7 +3,7 @@ import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import './styles.css';
 import { render } from 'preact';
-import { isListOnly, longAddress, viewOf } from '../shared/addresses.js';
+import { isListOnly, longAddress, markedAt, viewOf } from '../shared/addresses.js';
 import { normalizeCode } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
 import { MovedNotice } from './moved.js';
@@ -40,7 +40,7 @@ function Page({ url, showInside }: { url: URL; showInside: boolean }) {
   const [first = '', second = '', third = '', fourth = ''] = url.pathname.split('/').filter(Boolean);
   const code = normalizeCode(first);
   if (code && second === 'edit') return <EditPage key={code} code={code} />;
-  if (code) return <ThingPage key={code} code={code} showInside={showInside} />;
+  if (code) return <ThingPage key={code} code={code} showInside={showInside} marked={markedAt(url)} />;
 
   const target = normalizeCode(second);
   switch (first) {

@@ -43,6 +43,16 @@ nothing is added.
 - **A steel rack or a wire shelf** is only how it is drawn. One that is portable stands on wheels.
 - Alone in the history or on its label, a level names its shelf too: `Metal rack 1, Level 2`.
 
+The page of a shelf draws it from the front, with everything where it stands. A box opens the thing, and the free part
+of a level opens the level. A tote is a tub with a lid, a stationary bin has the front of a drawer, and
+anything without a bin is a small box. What does not fit is a number, such as `+5`. The page of a place shows its
+shelves small and beside each other, and lists only what stands there without a shelf. The page of
+something on a shelf shows where to reach, also when it is inside a tote.
+
+`src/client/rack.tsx` and `src/client/rack.css` draw all of them from the same data, with nothing but styles, so they
+are sharp at any size. The server sends what they need as `racks` with the page of a thing. For another look, add
+it to `LOOKS` in `src/shared/types.ts` and to `LOOK_NAMES` in the form, and draw it in `rack.css`.
+
 In the database, a shelf is a bin with 0 in the column `tier`, and each level is a bin inside it with its number. The
 code says tier, because `level` there is how much is left of a consumable. The server keeps the rules, in
 `src/shared/move.ts` and `src/server/things.ts`. A rack position such as U20 is something else: a text on a bin or

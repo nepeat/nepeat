@@ -64,6 +64,9 @@ export function placeAt(url: URL): string | null {
   return view.name === 'place' || view.name === 'work' ? view.place : null;
 }
 
+/** What to mark on the shelf that is open. */
+export const markedAt = (url: URL): string | undefined => normalizeCode(url.searchParams.get('at') ?? '') ?? undefined;
+
 /** True when a wide screen shows only lists for this address, and no page of its own. */
 export const isListOnly = (view: View) => view.name === 'home' || ('opened' in view && view.opened === null);
 

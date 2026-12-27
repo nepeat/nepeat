@@ -16,13 +16,21 @@ import { Icon, iconOf } from '../icons.js';
 import { shrinkPhoto } from '../photos.js';
 import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
+import { Drawings, drawsShelvesOf, Reach } from '../rack.js';
 import { ScriptOffer } from '../script-offer.js';
 import { AddDialog } from './edit.js';
 import { Badges, Choice, Facts, Field, History, isPlace, Notice, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
-export function ThingPage({ code, showInside = true }: { code: string; showInside?: boolean }) {
+interface ThingPageProps {
+  code: string;
+  showInside?: boolean;
+  /** The code of what to mark on a shelf. */
+  marked?: string | undefined;
+}
+
+export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const { data, error: loadError, reload } = useLive(() => api.detail(code), [code]);
   const { busy, error, run } = useAction();
   const pick = useRepeatedSave('pick');
@@ -40,7 +48,9 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
     });
   const isRack = isShelf(thing);
   const holds = isRack || !holderProblem(thing);
-  const showContents = showInside && holds && (isPlace(thing) || data.contents.length > 0);
+  const isDrawn = drawsShelvesOf(thing, data.racks);
+  const contents = isDrawn ? data.contents.filter((inside) => !isShelf(inside)) : data.contents;
+  const showContents = showInside && holds && (contents.length > 0 || (isPlace(thing) && !isDrawn));
 
   return (
     <main>
@@ -58,6 +68,7 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
         {describeType(thing)}
         {thing.parent && !isTier(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
+      {data.racks?.[0] && !isRack && !isDrawn && <Reach thing={thing} rack={data.racks[0]} />}
       <Sighting thing={thing} />
       {thing.description && <p class="description">{thing.description}</p>}
       <Problem text={error} />
@@ -121,13 +132,14 @@ export function ThingPage({ code, showInside = true }: { code: string; showInsid
 
       {thing.type === 'consumable' && !isGone(thing.state) && <Stock thing={thing} busy={busy} act={act} />}
 
+      {showInside && <Drawings thing={thing} racks={data.racks} marked={marked} />}
       {showContents && (
         <Section
           title={isRack ? 'Levels' : 'Inside'}
           action={!isRack && <small>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>}
         >
-          {data.contents.length > 0 ? (
-            <ThingList things={data.contents} showPath={false} open={(inside) => `/${inside.code}?in=${code}`} />
+          {contents.length > 0 ? (
+            <ThingList things={contents} showPath={false} open={(inside) => `/${inside.code}?in=${code}`} />
           ) : (
             <p class="empty">Nothing in here yet.</p>
           )}

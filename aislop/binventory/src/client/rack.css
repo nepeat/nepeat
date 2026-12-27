@@ -159,3 +159,357 @@
     color-scheme: dark;
   }
 }
+
+/* The shelf with everything on it, on its own page. */
+.rack-full {
+  margin: 1.25rem 0 0;
+  font-size: 0.95rem;
+}
+
+.rack-full > .rack-level {
+  height: 6.6rem;
+}
+
+.rack-free {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+}
+
+/* Hangs from the beam like the holder of a price. */
+.rack-plate {
+  position: absolute;
+  bottom: calc(var(--beam) - 1.45rem);
+  left: calc(var(--post) + 0.4rem);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-right: 0.45rem;
+  border-radius: 0.2rem;
+  background: var(--ground);
+  color: var(--ink);
+  font: 600 0.9rem/1.4 var(--condensed);
+}
+
+.rack-plate .tag {
+  font-size: 0.8rem;
+}
+
+.rack-things {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.35rem;
+  height: 100%;
+  padding: 0 0.4rem;
+  pointer-events: none;
+}
+
+.rack-column {
+  display: flex;
+  flex: 0 1 9rem;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.3rem 0.45rem;
+  border: 1.5px solid var(--box-edge);
+  background: var(--box);
+  color: var(--ink);
+  font: 600 0.85rem/1.15 var(--condensed);
+  text-decoration: none;
+  pointer-events: auto;
+  --box-edge: light-dark(#a8b3b5, #5b6a70);
+}
+
+.box .tag {
+  align-self: flex-start;
+  padding: 0 0.3rem;
+  border-width: 1px;
+  font-size: 0.72rem;
+}
+
+.box-name {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A tote has a lid that stands over, and gets narrower to the bottom. */
+.box-tote {
+  height: 4.3rem;
+  padding-top: 0.75rem;
+  border: 0;
+  background: none;
+  --box: light-dark(#c9d8de, #33505c);
+  --box-edge: light-dark(#8ba5af, #5d8494);
+}
+
+.box-tote::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0.3rem 0 0;
+  background: var(--box);
+  clip-path: polygon(0 0, 100% 0, 95% 100%, 5% 100%);
+  content: '';
+}
+
+.box-tote::after {
+  position: absolute;
+  top: 0;
+  right: -0.1rem;
+  left: -0.1rem;
+  height: 0.5rem;
+  border-radius: 0.2rem;
+  background: var(--box-edge);
+  content: '';
+}
+
+/* A bin that stays has the front of a drawer, with a handle. */
+.box-fixed {
+  height: 4.6rem;
+  padding-top: 0.7rem;
+  border-radius: 0.15rem;
+  --box: light-dark(#dcdfe0, #2b3235);
+}
+
+.box-fixed::before {
+  position: absolute;
+  top: 0.25rem;
+  left: 50%;
+  width: 1.8rem;
+  height: 0.22rem;
+  border-radius: 0.2rem;
+  background: var(--box-edge);
+  translate: -50%;
+  content: '';
+}
+
+/* Anything without a bin around it is a small box of cardboard. */
+.box-loose {
+  height: 2.45rem;
+  gap: 0;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.15rem;
+  --box: light-dark(#efdfc0, #4a4130);
+  --box-edge: light-dark(#c2a570, #8b7850);
+}
+
+.box-loose .box-name {
+  -webkit-line-clamp: 1;
+}
+
+.box-loose .tag {
+  font-size: 0.65rem;
+}
+
+.box-away {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+.box-marked {
+  outline: 3px solid var(--label);
+  outline-offset: 2px;
+}
+
+.rack-more {
+  display: flex;
+  align-items: center;
+  align-self: flex-end;
+  height: 2.45rem;
+  padding: 0 0.5rem;
+  color: var(--ink);
+  font: 700 1rem var(--condensed);
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+.rack-empty {
+  position: absolute;
+  bottom: calc(var(--beam) + 1.2rem);
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius);
+  color: var(--quiet);
+  font: 600 0.95rem var(--condensed);
+  text-decoration: none;
+  translate: -50%;
+}
+
+.rack-empty .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+@media (hover: hover) {
+  .rack-free:hover {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+
+  .rack-empty:hover,
+  .rack-full .box:hover {
+    color: var(--ink);
+    filter: brightness(1.12);
+  }
+}
+
+/* The room above and below keeps it clear of the tabs when it is scrolled into view. */
+.rack-marked {
+  --edge: var(--label);
+  scroll-margin-block: 7rem;
+  background-color: color-mix(in srgb, var(--label) 14%, transparent);
+}
+
+/* Without names, beside others or beside the thing that stands on it. */
+.rack-small {
+  width: 100%;
+  min-width: 0;
+  font-size: 0.42rem;
+}
+
+.rack-small .rack-level {
+  height: 6em;
+}
+
+.rack-small .rack-things {
+  gap: 0.35em;
+  padding: 0 0.25em;
+}
+
+.rack-small .rack-column {
+  flex: none;
+  gap: 1px;
+  width: 3.15em;
+}
+
+.rack-small .box {
+  height: 1.75em;
+  padding: 0;
+  border-width: 1px;
+  font-size: 1em;
+}
+
+.rack-small .box-tote,
+.rack-small .box-fixed {
+  height: 3.3em;
+}
+
+.rack-small .box-tote {
+  border: 0;
+}
+
+.rack-small .box-tote::before {
+  inset: 0.25em 0 0;
+}
+
+.rack-small .box-tote::after {
+  right: 0;
+  left: 0;
+  height: 0.55em;
+}
+
+.rack-small .box-fixed::before {
+  top: 0.5em;
+  width: 1.2em;
+  height: 0.3em;
+}
+
+.rack-small .box-marked {
+  background: var(--label);
+  outline: 0;
+  --box: var(--label);
+  --box-edge: var(--label);
+}
+
+.rack-small .rack-more {
+  height: auto;
+  padding: 0 0.2em;
+  font-size: 1.9em;
+}
+
+.racks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0 1.1rem;
+  margin-top: 0.75rem;
+}
+
+/* All of them stand on one floor, however high they are and however long their names. */
+.racks > li,
+.racks > li > a {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+}
+
+.racks > li > a {
+  align-items: end;
+  min-width: 0;
+  text-decoration: none;
+}
+
+.racks > li {
+  min-width: 0;
+}
+
+.racks .rack {
+  max-width: 15rem;
+}
+
+.rack-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: start;
+  gap: 0.2rem 0.5rem;
+  margin: 0.35rem 0 1.4rem;
+  overflow-wrap: anywhere;
+}
+
+/* The lists of a pane go up to its edges. */
+.pane-list > .rack-full {
+  margin: 1rem 1.25rem;
+}
+
+.pane-list > section {
+  margin: 1rem 1.25rem 0;
+}
+
+.reach {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: fit-content;
+  margin-top: 0.9rem;
+  text-decoration: none;
+}
+
+/* However many levels there are, the buttons below stay in sight. */
+.reach .rack {
+  flex: none;
+  width: 8rem;
+  font-size: min(0.36rem, 1.9rem / var(--levels));
+}
+
+.reach small {
+  display: block;
+}
