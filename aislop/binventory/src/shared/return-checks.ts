@@ -19,7 +19,7 @@ export interface TestResult {
   at: number | null;
 }
 
-export type TestUnit = Arrival & Pick<Thing, 'path' | 'state'> & {
+export type TestUnit = Arrival & Pick<Thing, 'path' | 'state' | 'loan'> & {
   files?: FileInfo[];
 };
 

@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { loanLabel } from '../shared/loans.js';
 import { daysLeft } from '../shared/lots.js';
 import type { Arrival, Order } from '../shared/orders.js';
 import type { ReturnCheck, ReturnCheckInput, TestResult, TestUnit } from '../shared/return-checks.js';
@@ -83,7 +84,7 @@ function Unit({ unit }: { unit: TestUnit }) {
     <div class="check-unit">
       <a href={`/${unit.code}`}><Name of={unit} /></a>
       <strong>{unit.type === 'consumable' ? `${unit.quantity} added` : unit.serialNumber || unit.oneOffKind || describeSerial(unit)}</strong>
-      {unit.path.length ? <Path path={unit.path} links /> :
+      {unit.loan ? <small>{loanLabel(unit.loan)}</small> : unit.path.length ? <Path path={unit.path} links /> :
         <small>{isGone(unit.state) ? STATE_NAMES[unit.state] : 'No location recorded'}</small>}
     </div>
   );
