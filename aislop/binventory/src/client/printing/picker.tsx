@@ -23,7 +23,7 @@ export function usePrinter(overview: PrintOverview | undefined, { initialId, tap
   const printer = overview?.printers.find(({ id }) => id === (selected ?? first.current));
   const choose = (next: PrinterTarget) => {
     setSelected(next.id);
-    if (!overview?.printers.some(({ id }) => id === next.id)) reload?.();
+    if (!overview?.printers.some((p) => p.id === next.id && p.address === next.address && p.dpi === next.dpi)) reload?.();
     onChoose?.(next);
   };
   return { overview, printer: tapeOnly && printer?.media !== 'tape' ? undefined : printer, choose, tapeOnly };

@@ -1095,8 +1095,7 @@ backup was made stays deleted.
 
 ## Labels and scanning
 
-**Print labels** sends QR labels to a label printer, see
-[Printing through an open computer](#printing-through-an-open-computer).
+**Print labels** sends QR labels to a [chosen printer](#choosing-a-printer).
 Except for **Pole**, they use the strongest QR error correction. In tests a label still
 read with 15% of its QR code covered, but not with damage to one of its three
 corner squares. The code is printed next to it for that case. A label holds
@@ -1190,6 +1189,71 @@ device. On the Move page it stays on until the move is saved, and then closes, b
 comes next is to see where the thing went, or to open it with a tap on its name. While stowing and counting it stays on,
 because many things are scanned in a row. [Scanning](src/client/scanning/README.md) describes the parts, the
 settings for a Zebra handheld and the benchmark.
+
+## Choosing a printer
+
+**SignMaker · WebUSB** is the initial choice. Keep using it until the new
+station has printed a real test label. The printer menu on Print, Print labels,
+Add and Receive starts on the last destination this account sent a job to.
+The preview and the available designs change with the printer. The tape
+length setting stays separate.
+
+Choose **Scan or enter IP** and scan with the camera, a keyboard scanner, or
+enter a literal IPv4 address. The Zebra screen or a printed sticker can supply
+the address. A USB printer uses `prn-` followed by its number. Only the printer
+picker treats an address as a printer. **Label printer → Print sticker** makes a
+code without adding an inventory item. Replace an IP sticker if the address changes.
+
+**Sent labels** shows the destination and what happened. Use **Change printer**
+to move a waiting, failed or uncertain label. Check the original printer first
+if the result is unclear. Changing media or resolution redraws the label with
+current details; a combined or Pole label needs tape. A printer cannot take a job
+that has waited ten minutes without confirmation. A lost answer is not permission
+to print again.
+
+### A print station at home
+
+See [the NixOS package, module and thin-client installation](daemon-nix.md).
+The service connects out to this site over HTTPS. It needs no inbound port,
+browser, user password or inventory access.
+
+1. An admin opens **Label printer → Add daemon**. By default a new station
+   prints its one-hour code, fingerprint prefix and QR on the first ready
+   configured USB printer. Scan that QR or enter the code from the journal.
+   Compare the fingerprint before confirming. Reboot the computer for a new
+   code if it expires. Restarting the service does not print another.
+2. Alternatively choose **API key**. Store the key shown once in the file
+   named by `keyFile`. **Revoke** cuts off access. **Replace access** can
+   pair another machine or change methods without replacing printer records.
+3. Choose **Add printer** or enter an unlisted IP in the picker. Select the
+   daemon, name and model family. A SignMaker uses 203 dpi continuous tape
+   over USB. Zebra uses USB or raw TCP 9100, and 2 × 1 inch labels with one QR,
+   name and short code. For ZQ610 choose 203 dpi. Its 48 mm print head and
+   the 203 dpi ZD411 use a 384 × 203 dot image. The 300 dpi ZD411 uses 600 × 300.
+4. For a Zebra, enter its serial number or let the station learn it on the
+   first successful contact. Verify that first address before sending anything.
+   After moving a unit from its Ethernet cradle to Wi-Fi, **Edit** its address
+   instead of adding another printer. Jobs belong to the printer, not its IP.
+   The station checks the serial on the same connection before taking a job.
+
+Pairing uses an Ed25519 key kept on the station, a one-use server challenge
+and a signed JWT assertion. The five-minute access token needs a fresh DPoP
+proof per request. Five minutes limits a session while avoiding a new login
+on every three-second poll. The station uses the server's time for proofs;
+HTTPS certificate validation still needs a plausible system clock. The app
+stores hashes of API keys, pairing codes, nonces and tokens. A daemon cannot
+use a browser session to take a job.
+
+The app sends a bounded bitmap, not arbitrary printer commands. The daemon
+builds TSPL2 or hex ZPL locally. For Zebra it reads status and the label
+counter; without confirmation a label stays unclear. Some firmware is silent
+with the head open or media out, so check the printer if no detail is available.
+The app commits the claim before sending it. A missed result can be reported
+again, but a claimed job is never handed out automatically after a restart.
+The server marks an abandoned claim unclear after two minutes.
+
+The tests run against a simulated USB SignMaker and a loopback Zebra
+(`test/zebra-printer.ts`, port 9100 by default; tests request a free port).
 
 ## Printing through an open computer
 

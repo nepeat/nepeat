@@ -18,7 +18,7 @@ const picture = (dpi: 203 | 300 = 203) => Buffer.alloc(zebraBytes(dpi), 0xff).to
 const enqueue = (printerId: number, thing: string, request = randomUUID()) =>
   app.send('POST', '/api/print/jobs', { request, thing, printerId, length: 25, picture: picture() });
 
-export async function daemon(app: TestApp, name: string) {
+async function daemon(app: TestApp, name: string) {
   const response = await app.send('POST', '/api/print/daemons', { name });
   expect(response.status).toBe(200);
   const { id, key } = await response.json() as { id: number; key: string };
