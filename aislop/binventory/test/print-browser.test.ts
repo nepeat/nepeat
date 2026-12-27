@@ -368,6 +368,31 @@ describe.concurrent('a label sent from a phone', () => {
     await page.getByText(`${shown(second)}: Failed. Out of tape`).waitFor();
   });
 
+  it('keeps unfinished jobs above the folded history on both printing pages', async ({ onTestFinished }) => {
+    const { running, bin, openPhone } = await setUp(onTestFinished);
+    const pending = await running.add({ type: 'bin', name: 'Waiting crate' });
+    const failed = await running.add({ type: 'bin', name: 'Failed crate' });
+    for (const thing of [failed, pending, bin, bin, bin, bin, bin]) {
+      await running.send('POST', '/api/print/jobs', labelFor(thing.id, 42));
+    }
+    await running.db.run("UPDATE print_jobs SET state = 'failed', problem = 'Tape' WHERE thing_id = ?", failed.id);
+    await running.db.run("UPDATE print_jobs SET state = 'printed' WHERE thing_id = ?", bin.id);
+    const { page } = await openPhone();
+    for (const path of ['/labels', '/printer']) {
+      await page.goto(path);
+      const jobs = page.locator('.job');
+      const more = page.getByRole('button', { name: 'Show 2 more' });
+      await more.waitFor();
+      expect(await jobs.count()).toBe(5);
+      expect(await jobs.first().innerText()).toContain('Failed crate');
+      expect(await jobs.nth(1).innerText()).toContain('Waiting crate');
+      await more.press('Enter');
+      expect(await jobs.count()).toBe(7);
+      await page.getByRole('button', { name: 'Show fewer' }).click();
+      expect(await jobs.count()).toBe(5);
+    }
+  });
+
   it('cancels all 501 waiting labels, including the one outside the recent jobs', async ({ onTestFinished }) => {
     const { bin, running, openPhone } = await setUp(onTestFinished);
     await running.send('POST', '/api/print/jobs', labelFor(bin.id, 42));
