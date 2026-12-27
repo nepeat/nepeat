@@ -23,7 +23,8 @@ export function useDelivery(onCode: (code: string, frame?: Sighting[]) => unknow
     isBusy.current = true;
     for (let next = waiting.current.shift(); next; next = waiting.current.shift()) {
       try {
-        await latest.current(next.code, next.frame);
+        if (next.frame) await latest.current(next.code, next.frame);
+        else await latest.current(next.code);
       } catch (error) {
         console.error(error);
       }
