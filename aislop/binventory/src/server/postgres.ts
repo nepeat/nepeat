@@ -64,19 +64,24 @@ async function hearOthers(url: string, hear: (page: string | null) => void, sign
       connectionTimeoutMillis: 5 * SECOND,
       query_timeout: 10 * SECOND,
     });
-    const lost = new Promise<void>((resolve) => client.on('error', () => resolve()));
-    client.on('notification', ({ payload = '' }) => hear(payload));
+    const lost = new AbortController();
+    const untilLost = AbortSignal.any([signal, lost.signal]);
+    client.on('error', (error) => lost.abort(error));
+    client.on('notification', ({ payload = '' }) => {
+      if (!untilLost.aborted) hear(payload);
+    });
     try {
       await client.connect();
       await client.query(`LISTEN ${CHANNEL}`);
+      untilLost.throwIfAborted();
       isLost = false;
       hear(null);
       for (;;) {
-        await Promise.race([lost, sleep(CHECK_EVERY, undefined, { signal, ref: false })]);
+        await sleep(CHECK_EVERY, undefined, { signal: untilLost, ref: false });
         await client.query('SELECT 1');
       }
     } catch (error) {
-      if (!isLost && !signal.aborted) console.error('Changes made elsewhere are not heard right now:', reason(error));
+      if (!isLost && !signal.aborted) console.error('Changes made elsewhere are not heard right now:', reason(lost.signal.reason ?? error));
       isLost = true;
     }
     const ended = client.end().catch(() => undefined);
@@ -143,8 +148,8 @@ export function openPostgres(url: string, migrations: string): Database {
     }));
 
   const listeners = new Set<(page: string | null) => void>();
-  const closing = new AbortController();
-  let hearing: Promise<void> | undefined;
+  let listening: AbortController | undefined;
+  let hearing = Promise.resolve();
 
   const queries = queriesOn(pool);
   return {
@@ -159,11 +164,20 @@ export function openPostgres(url: string, migrations: string): Database {
       }),
     listen: (hear) => {
       listeners.add(hear);
-      hearing ??= hearOthers(url, (page) => listeners.forEach((each) => each(page)), closing.signal);
-      return () => listeners.delete(hear);
+      if (!listening) {
+        const { signal } = (listening = new AbortController());
+        hearing = hearing.then(() => hearOthers(url, (page) => listeners.forEach((each) => each(page)), signal));
+      }
+      return () => {
+        listeners.delete(hear);
+        if (!listeners.size) {
+          listening?.abort();
+          listening = undefined;
+        }
+      };
     },
     close: async () => {
-      closing.abort();
+      listening?.abort();
       await Promise.all([hearing, pool.end()]);
     },
   };
