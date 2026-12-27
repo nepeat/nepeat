@@ -117,6 +117,7 @@ interface PickerProps {
   canTake?: boolean;
   camera?: boolean;
   places?: boolean;
+  lastStow?: string | null;
   /** Turns the camera off for as long as something else is in front. */
   paused?: boolean;
   /** Turns the camera off when this changes, such as to what was just saved. */
@@ -136,6 +137,7 @@ export function ThingPicker({
   canTake = false,
   camera = false,
   places = false,
+  lastStow,
   paused = false,
   closeCameraAfter,
   check,
@@ -177,7 +179,9 @@ export function ThingPicker({
   };
   const available = matches.filter(canChoose).length;
   const shown = showAll || shelf ? matches : matches.slice(0, SHOWN);
-  const browsed = wanted ? [] : (known ?? []).filter((place) => place.type !== 'asset' && !isTier(place) && canChoose(place));
+  const recent = !wanted && lastStow ? known?.find((place) => place.id === lastStow && !problemOf(place)) : undefined;
+  const browsed = wanted ? [] : (known ?? []).filter((place) => place !== recent && place.type !== 'asset' && !isTier(place) && canChoose(place));
+  if (recent) browsed.unshift(recent);
   const added = wanted && found ? (additions?.(wanted, matches.length > 0) ?? []) : [];
   const numbers = wanted && shown.length && !shelf ? numbersForSearch(wanted) : undefined;
 
@@ -307,7 +311,7 @@ export function ThingPicker({
                   thing={thing}
                   numbers={numbers?.(thing)}
                   canTake={canTake}
-                  note={problem?.tiers ? 'Choose a level next' : undefined}
+                  note={thing === recent ? 'Last stow' : problem?.tiers ? 'Choose a level next' : undefined}
                   problem={problem?.tiers ? null : problem}
                   onChoose={() => (problem?.tiers ? showLevels(thing) : choose(() => onPick(thing, 'list')))}
                   onAllow={allow}
