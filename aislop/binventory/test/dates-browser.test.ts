@@ -111,3 +111,72 @@ it('recovers the undo for a quick disposal whose reply was lost', async () => {
   await on('Throw out 3').waitFor();
   expect((await app.running.detail(food.id)).history.map((event) => event.type)).toEqual(['restored', 'discarded', 'added']);
 });
+
+it.each([669, 1104])('passes the lot count down the visible branches and opens the affected things at %i px', async (width) => {
+  await page.setViewportSize({ width, height: 867 });
+  const [pantry, shelf, level, box] = food.path;
+  const tea = await app.running.add({
+    type: 'consumable', name: 'Iced tea', parent: pantry!.id,
+    lots: [{ number: 'Mint', date: '2028-02-28', kind: 'expires', quantity: 8 }],
+  });
+  await page.goto('/places');
+  const branch = (id: string) => page.locator(`.branch[data-place="${id}"]`);
+  const hints = () => page.locator('.tree .date-hint').evaluateAll((links) => links.map((link) => link.getAttribute('aria-label')!.split(' in ')[0]));
+  const fold = (id: string) => branch(id).locator('button.fold').click();
+  await branch(level!.id).waitFor();
+  expect(await hints()).toEqual(['1 past date', '2 past dates · 1 soon']);
+  expect(await page.locator('.tree .date-badge, .tree .date-mark').count()).toBe(0);
+  await fold(pantry!.id);
+  expect(await hints()).toEqual(['3 past dates · 1 soon']);
+  await fold(pantry!.id);
+  await fold(shelf!.id);
+  expect(await branch(shelf!.id).locator('.date-hint').getAttribute('aria-label')).toBe('2 past dates · 1 soon in Dry goods');
+  await fold(shelf!.id);
+  await fold(level!.id);
+  expect(await branch(level!.id).locator('.date-hint').count()).toBe(0);
+  await branch(box!.id).getByRole('link', { name: '2 past dates · 1 soon in Snacks' }).click();
+  await page.locator('.date-row', { hasText: 'Oat bites' }).waitFor();
+  expect(await page.locator('.date-row').count()).toBe(3);
+  expect(await page.getByText('Iced tea', { exact: true }).count()).toBe(0);
+  await page.getByRole('link', { name: 'All lot dates' }).click();
+  await page.locator('.date-row', { hasText: 'Iced tea' }).waitFor();
+  expect(await page.locator('.date-row').count()).toBe(4);
+  await page.goto('/places');
+  await branch(pantry!.id).getByRole('link', { name: '1 past date in Pantry' }).click();
+  await page.locator('h1', { hasText: tea.name }).waitFor();
+  expect(await page.locator('.title-line .date-badge').innerText()).toBe('Expired Feb 28, 2028');
+});
+
+it('points from the bin on the shelf straight to the one item, not the level or the bin', async () => {
+  const [, shelf, level, box] = food.path;
+  await app.running.act(food.code, 'lot', { action: 'take', lot: food.lots![0], amount: 3 });
+  await page.goto(`/${shelf!.code}`);
+  const mark = page.locator('.rack-full .date-mark');
+  await mark.waitFor();
+  expect(await mark.getAttribute('aria-label')).toBe('1 past date · 1 soon in Snacks');
+  expect(await page.locator('.rack-plate .date-badge, .rack-free .date-mark').count()).toBe(0);
+  expect(await page.locator(`.rack-free[href="/${level!.code}"]`).getAttribute('aria-label')).not.toContain('date');
+  await mark.click();
+  await page.locator('h1', { hasText: 'Supplies' }).waitFor();
+  await page.goto(`/${box!.code}`);
+  expect(await page.locator('.title-line .date-hint').innerText()).toBe('1 past date · 1 soon');
+  expect(await page.locator('.title-line .date-badge').count()).toBe(0);
+  await page.locator('.title-line .date-hint').click();
+  await page.locator('h1', { hasText: 'Supplies' }).waitFor();
+});
+
+it('opens a closed branch’s lots without including a different place or offering a partial bulk discard', async () => {
+  const [, , level] = food.path;
+  await app.running.add({
+    type: 'consumable', name: 'Oil', parent: null,
+    lots: [{ number: '', date: '2020-02', kind: 'use_by', quantity: 2 }],
+  });
+  await page.goto('/places');
+  await page.locator(`.branch[data-place="${level!.id}"] .date-hint`).click();
+  await page.locator('.date-row', { hasText: 'Oat bites' }).waitFor();
+  expect(await page.locator('.date-row').count()).toBe(3);
+  expect(await page.getByRole('button', { name: /Throw out all/ }).count()).toBe(0);
+  await page.getByRole('link', { name: 'All lot dates' }).click();
+  await page.locator('.date-row', { hasText: 'Oil' }).waitFor();
+  expect(await page.locator('.date-row').count()).toBe(4);
+});

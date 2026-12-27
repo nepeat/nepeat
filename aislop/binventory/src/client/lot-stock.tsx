@@ -4,6 +4,7 @@ import { dateLabel, lotKey, lotLabel, lotStatus, type Lot, type LotChange } from
 import { tagged } from '../shared/names.js';
 import type { Thing } from '../shared/types.js';
 import { api, NoConnection } from './api.js';
+import { lotWarning } from './date-hint.js';
 import { Dialog, useContent } from './dialog.js';
 import { useAction, useRepeatedSave } from './hooks.js';
 import { useLabelPhotos } from './label-photos.js';
@@ -58,13 +59,12 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
           {!lots.length && <p class="empty">No lots yet. Stow some to add a lot.</p>}
           <ul class="lot-stock">
             {lots.map((lot) => {
-              const status = lotStatus(lot);
+              const warning = lotWarning(lot);
               return (
                 <li key={lotKey(lot)}>
                   <div>
-                    <b>{lot.quantity} left</b> · {dateLabel(lot)}
+                    <b>{lot.quantity} left</b> · {warning ? <strong class={`lot-${warning.status}`}>{warning.text}</strong> : dateLabel(lot)}
                     {lot.number && <small>Lot {lot.number}</small>}
-                    {status && <strong class={`lot-${status}`}>{status === 'past' ? PAST[lot.kind] : 'Soon'}</strong>}
                   </div>
                   <div class="lot-stock-actions">
                     <button

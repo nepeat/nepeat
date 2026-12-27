@@ -79,6 +79,12 @@ from **More** or the sidebar. It lists past dates first, then today through the 
 the last day of the month, on the device looking at it. A best-by date is not a safety
 judgment. The counts on this page and on the start page are lots, not individual pieces.
 
+Only an item shows its date in red or amber. A place that holds it shows a quiet count
+instead. Tap the count to open the item, or, for several items, their rows on **Lot dates**.
+A folded branch in **Places** counts everything inside. Open it and each place counts
+only the lots it holds directly. **All lot dates** brings back the whole list, including
+the option to discard past-date lots together.
+
 Follow the locations and shelf drawings to the right bin. **Throw out** takes the whole
 lot off the count immediately. **Some** lets you set a smaller amount. To discard all
 past-date lots in one bin or on a level, check the total and confirm. **Undo** is available

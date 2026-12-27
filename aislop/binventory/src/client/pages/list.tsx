@@ -15,8 +15,8 @@ export const LIST_TITLES: Record<List, string> = {
   gone: 'Sold, given away or thrown out',
 };
 
-export function ListPage({ list }: { list: List }) {
-  return list === 'dates' ? <DatesPage /> : <ThingsPage list={list} />;
+export function ListPage({ list, url }: { list: List; url: URL }) {
+  return list === 'dates' ? <DatesPage url={url} /> : <ThingsPage list={list} />;
 }
 
 function ThingsPage({ list }: { list: Exclude<List, 'dates'> }) {

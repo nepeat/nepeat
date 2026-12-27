@@ -26,7 +26,7 @@ it('identifies food and keeps the wording and precision of a past best-by date i
   render(<ThingList things={[food]} />, document.body);
   expect(document.querySelector('.icon title')?.textContent).toBe('Food');
   expect(document.querySelector('.row-kind')?.textContent).toBe('Food');
-  expect(document.querySelector('.date-badge')?.textContent).toBe('Past · Best by Apr 2028');
+  expect(document.querySelector('.date-badge.badge-bad')?.textContent).toBe('Past best-by: Apr 2028');
 });
 
 it('warns about today and the next two weeks, not later, empty or undated lots', () => {
@@ -34,8 +34,8 @@ it('warns about today and the next two weeks, not later, empty or undated lots',
     render(<Badges thing={{ ...food, firstDate: { ...lot, kind: 'expires', date, quantity } }} />, document.body);
     return document.querySelector('.date-badge')?.textContent;
   };
-  expect(warning('2028-05-01')).toBe('Soon · Expires May 1, 2028');
-  expect(warning('2028-05-15')).toBe('Soon · Expires May 15, 2028');
+  expect(warning('2028-05-01')).toBe('Expires May 1, 2028 (soon)');
+  expect(warning('2028-05-15')).toBe('Expires May 15, 2028 (soon)');
   expect(warning('2028-05-16')).toBeUndefined();
   expect(warning('2028-04-30', 0)).toBeUndefined();
   expect(warning('')).toBeUndefined();
@@ -43,14 +43,36 @@ it('warns about today and the next two weeks, not later, empty or undated lots',
 
 it('marks a slot even if the first thing shown is not the one with a date', () => {
   const bin = thing('bin-qcry36', 'Caddy', { type: 'bin', split: { axis: 'across', cuts: [3] } });
-  const slot = thing('bin-qcry46', 'Left', { type: 'bin', slot: 'Left', contentCount: 2, firstDate: lot });
+  const slot = thing('bin-qcry46', 'Left', {
+    type: 'bin', slot: 'Left', contentCount: 2, firstDate: lot, directDates: [{ code: food.code, date: lot.date }],
+  });
   const spoon = thing('itm-qcry56', 'Spoon', { type: 'asset', parent: slot.id });
   render(<BinDrawing bin={bin} contents={[slot]} inside={[spoon, { ...food, parent: slot.id }]} />, document.body);
   const link = document.querySelector('.bin-slot')!;
   expect(link.textContent).toContain('Spoon');
-  expect(link.getAttribute('aria-label')).toContain('Past · Best by Apr 2028');
-  expect(link.querySelector('.date-mark')).not.toBeNull();
-  expect(document.querySelector('.slot-contents h2 .date-badge')?.textContent).toBe('Past · Best by Apr 2028');
+  expect(link.getAttribute('aria-label')).not.toContain('Apr 2028');
+  const mark = document.querySelector('.bin-plan .date-mark')!;
+  expect(mark.getAttribute('aria-label')).toBe('1 past date in Left');
+  expect(mark.getAttribute('href')).toBe(`/${food.code}`);
+  expect(document.querySelector('.slot-contents h2 .date-hint')?.textContent).toBe('1 past date');
+  expect(document.querySelectorAll('.date-badge')).toHaveLength(1);
+  expect(document.querySelector('.row .date-badge')?.textContent).toBe('Past best-by: Apr 2028');
+});
+
+it('keeps date kinds distinct and separates an item link from the place picker', () => {
+  for (const [kind, text] of [['best_by', 'Past best-by:'], ['use_by', 'Past use-by:'], ['expires', 'Expired']] as const) {
+    const item = { ...food, firstDate: { ...lot, kind } };
+    const place = thing('bin-qcry36', 'Caddy', { type: 'bin', firstDate: lot, directDates: [
+      { code: item.code, date: lot.date }, { code: item.code, date: '2028-05-15' }, { code: 'itm-qcry37', date: '2028-09' },
+    ] });
+    render(<ThingList things={[place, item]} onChoose={() => {}} />, document.body);
+    const [choose, pick] = document.querySelectorAll('button.row');
+    expect(choose!.getAttribute('aria-label')).not.toContain('Apr 2028');
+    expect(choose!.querySelector('a')).toBeNull();
+    expect(pick!.getAttribute('aria-label')).toContain(`${text} Apr 2028`);
+    expect(document.querySelector('.date-hint')?.getAttribute('href')).toBe(`/${food.code}`);
+    expect(document.querySelector('.date-hint')?.textContent).toBe('1 past date · 1 soon');
+  }
 });
 
 it('links both counts to the dates page only when a lot needs attention', () => {

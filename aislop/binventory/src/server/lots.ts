@@ -1,3 +1,4 @@
+import { codeOf } from '../shared/codes.js';
 import type { Disposal, ThingPatch } from '../shared/inputs.js';
 import { lastDay, lotKey, lotStatus, totalOf, type Lot, type LotChange } from '../shared/lots.js';
 import { isGone, type EventDetail, type Thing, type ThingType } from '../shared/types.js';
@@ -44,19 +45,26 @@ export function readLots(row: { stock_lots: string | null; food: number; state: 
 
 export async function markPlaces(db: Queries, things: Thing[]) {
   if (!things.some((thing) => thing.holdsThings)) return;
-  const rows = await db.all<{ id: string; stock_lots: string }>(
+  const rows = await db.all<{ id: string; item: string; parent_id: string; stock_lots: string }>(
     `WITH RECURSIVE inside(id, item) AS (
        SELECT parent_id, id FROM things WHERE ${ACTIVE} AND parent_id IS NOT NULL
        UNION
        SELECT t.parent_id, i.item FROM inside i JOIN things t ON t.id = i.id WHERE t.parent_id IS NOT NULL
-     ) SELECT i.id, t.stock_lots FROM inside i JOIN things t ON i.item = t.id`,
+     ) SELECT i.id, i.item, t.parent_id, t.stock_lots FROM inside i JOIN things t ON i.item = t.id`,
   );
   const places = new Map(things.map((thing) => [thing.id, thing]));
   for (const row of rows) {
     const place = places.get(row.id);
     if (!place) continue;
-    const first = (JSON.parse(row.stock_lots) as Lot[]).find((lot) => lot.quantity && lot.date);
+    const lots = JSON.parse(row.stock_lots) as Lot[];
+    const first = lots.find((lot) => lot.quantity && lot.date);
     if (first && (!place.firstDate || byDate(first, place.firstDate) < 0)) place.firstDate = first;
+    if (row.id === row.parent_id && first) {
+      const code = codeOf({ type: 'consumable', id: row.item });
+      for (const lot of lots) {
+        if (lot.quantity && lot.date) (place.directDates ??= []).push({ code, date: lot.date });
+      }
+    }
   }
 }
 

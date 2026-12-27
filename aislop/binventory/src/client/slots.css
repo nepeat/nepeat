@@ -116,18 +116,22 @@
   overflow-wrap: anywhere;
 }
 
-.bin-slot .date-mark {
+.bin-plan > .dated-box {
+  display: grid;
+}
+
+.bin-plan .date-mark {
   position: absolute;
-  top: 0.1rem;
-  right: 0.1rem;
+  top: 0.25rem;
+  right: 0.25rem;
 }
 
-.bin-across .bin-slot:has(.date-mark) {
-  padding-top: 1.2rem;
+.bin-across .dated-box .bin-slot {
+  padding-top: 1.65rem;
 }
 
-.bin-deep .bin-slot:has(.date-mark) {
-  padding-right: 1.4rem;
+.bin-deep .dated-box .bin-slot {
+  padding-right: 1.8rem;
 }
 
 .bin-slot[aria-current] {
@@ -257,7 +261,7 @@
     padding: 0.4rem 0.1rem;
   }
 
-  .bin-across .slot-thin > :not(.date-mark) {
+  .bin-across .slot-thin > * {
     justify-self: center;
     max-height: 8.2rem;
     writing-mode: vertical-rl;

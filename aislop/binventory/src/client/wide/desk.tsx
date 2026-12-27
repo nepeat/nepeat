@@ -77,7 +77,7 @@ function List({ url, view, overview }: { url: URL; view: View; overview: Overvie
       return <SearchPane key={view.query} query={view.query} opened={view.opened} />;
     case 'list':
       if (view.list === 'history') return <HistoryPane opened={view.opened} />;
-      if (view.list === 'dates' && !view.opened) return <ListPage list={view.list} />;
+      if (view.list === 'dates' && !view.opened) return <ListPage list={view.list} url={url} />;
       return <ListPane key={view.list} list={view.list} opened={view.opened} />;
     case 'queue':
       return <QueuePane overview={overview} opened={view.opened} />;

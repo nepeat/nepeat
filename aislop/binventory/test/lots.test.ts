@@ -69,11 +69,16 @@ it('finds dated lots and carries their first date through a slot, bin, shelf lev
   expect(await app.search('food jb-07')).toMatchObject([{ id: item.id, firstDate: early }]);
   expect((await app.search('Jams')).find((thing) => thing.id === bin.id)?.firstDate).toEqual(early);
   for (const place of [slot, bin, level!, shelf!, kitchen]) expect((await app.thing(place.id)).firstDate).toEqual(early);
+  const places = (await local<Overview>('/api/overview')).places;
+  expect(places.filter((place) => place.directDates).map((place) => place.id)).toEqual([slot.id]);
+  expect((await app.thing(slot.id)).directDates).toEqual([early, later].map(({ date }) => ({ code: item.code, date })));
   expect((await local<{ racks: RackView[] }>('/api/dates')).racks[0]!.levels[0]!.things[0]!.firstDate).toEqual(early);
   await app.act(item.code, 'lot', { action: 'take', lot: early, amount: 3 });
   expect((await app.thing(bin.id)).firstDate).toEqual(later);
+  expect((await app.thing(slot.id)).directDates).toEqual([{ code: item.code, date: later.date }]);
   await app.act(item.code, 'liquidate', { state: 'thrown_out' });
   expect((await app.thing(kitchen.id)).firstDate).toBeUndefined();
+  expect((await app.thing(slot.id)).directDates).toBeUndefined();
   expect((await local<Overview>('/api/overview')).dates).toEqual({ past: 0, soon: 0 });
   expect(await local('/api/things?list=dates')).toEqual([]);
 });
