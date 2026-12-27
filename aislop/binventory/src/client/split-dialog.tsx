@@ -35,7 +35,7 @@ function SplitForm({ data, onClose }: SplitProps) {
   });
   return (
     <div class="form">
-      <SplitPicker value={split} onChange={(next) => { setSplit(next); setInto(''); }} />
+      <SplitPicker value={split} color={thing.binColor} onChange={(next) => { setSplit(next); setInto(''); }} />
       {!thing.split && split && loose.length > 0 && (
         <Choice
           label="Where should everything in the bin go?"

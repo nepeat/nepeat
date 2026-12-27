@@ -2,8 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { isSame } from '../../shared/codes.js';
 import { plainText, tagged } from '../../shared/names.js';
 import { isShelf, type Thing } from '../../shared/types.js';
-import { describeType } from '../format.js';
-import { Icon, iconOf } from '../icons.js';
+import { ThingIcon } from '../icons.js';
 import { PlaceTree } from '../place-tree.js';
 import { Name } from '../ui.js';
 import { useWide } from './use-wide.js';
@@ -42,7 +41,7 @@ export function Tree({ places, current }: { places: Thing[]; current: string | n
       >
         {(place) => (
           <>
-            {(place.type !== 'bin' || isShelf(place)) && <Icon name={iconOf(place)} label={describeType(place)} />}
+            {(place.type !== 'bin' || isShelf(place) || place.binColor) && <ThingIcon thing={place} />}
             {place.elevation && <b class="elevation">{place.elevation}</b>}
             <span title={plainText(tagged(place))}>
               <Name of={place} />

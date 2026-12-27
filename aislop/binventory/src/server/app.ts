@@ -24,9 +24,8 @@ import {
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, PAGE_HEADER } from '../shared/changes.js';
 import { SOCKET_PATH } from '../shared/printing.js';
-import { canSplit } from '../shared/slots.js';
 import { nestsIn } from '../shared/tree.js';
-import { FILE_KINDS, isPlaceType, LISTS } from '../shared/types.js';
+import { FILE_KINDS, isBin, isPlaceType, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
 import { createAttribute, listAttributes, removeAttribute, renameAttribute, thingAttributes } from './attributes.js';
 import { announceChanges, changeRoutes } from './change-routes.js';
@@ -286,7 +285,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       now,
       thing,
       attributes,
-      ...(canSplit(thing) && await splitDetails(db, thing, contents)),
+      ...(isBin(thing) && await splitDetails(db, thing, contents)),
       version: editVersion(thing, contents, attributes, login),
       deleteVersion: await deleteVersion(db, thing, attachments, attributes, login),
       hasFactoryLogin: Boolean(login),

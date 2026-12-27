@@ -7,7 +7,7 @@ import { plainText, splitTags, tagged } from '../shared/names.js';
 import { isGone, isPart, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
 import { ago, describeCount, describeEvent, describeStock, describeThing, describeType, labelNumbers, numbersForSearch, STATE_NAMES, type LabelNumber } from './format.js';
 import { reloadPage } from './hooks.js';
-import { Icon, iconOf } from './icons.js';
+import { Icon, ThingIcon } from './icons.js';
 import { needsReload } from './parts.js';
 import { TakeOrStow } from './take-or-stow.js';
 import { useTally } from './tally.js';
@@ -73,7 +73,8 @@ export const isPlace = (node: Pick<PathNode, 'type'>) => node.type === 'location
 
 const PathStep = ({ node }: { node: PathNode }) => (
   <>
-    {isPlace(node) && !isPart(node) && <Icon name={node.portable ? 'portable' : 'stationary'} label={node.portable ? 'portable' : 'stationary'} />}
+    {isPlace(node) && !isPart(node) && (node.binColor ? <ThingIcon thing={node} /> :
+      <Icon name={node.portable ? 'portable' : 'stationary'} label={node.portable ? 'portable' : 'stationary'} />)}
     {node.elevation && <b>{node.elevation} </b>}
     {node.slot && node.name !== node.slot && `${node.slot}: `}
     <Name of={node} />
@@ -216,7 +217,7 @@ const DenseRow = ({ thing, showPath, dense, beside, numbers }: DenseRowProps) =>
       aria-current={isSame(dense.opened, thing.id) ? 'true' : undefined}
     >
       <span class="row-title" title={plainText(tagged(thing))}>
-        <Icon name={iconOf(thing)} label={describeType(thing)} />
+        <ThingIcon thing={thing} />
         {thing.elevation && <b class="elevation">{thing.elevation}</b>}
         <Name of={thing} />
         {thing.oneOffKind && <small class="row-kind">{thing.oneOffKind}</small>}
@@ -265,7 +266,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
   const showKind = onChoose && !isPart(thing) && (!props.numbers || isPlace(thing) || (thing.type === 'asset' && !numbers.length));
   const body = (
     <>
-      <Icon name={iconOf(thing)} label={describeType(thing)} />
+      <ThingIcon thing={thing} />
       <span class="row-main">
         <span class="row-title">
           {thing.elevation && <b class="elevation">{thing.elevation}</b>}

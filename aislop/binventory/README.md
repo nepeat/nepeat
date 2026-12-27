@@ -162,6 +162,24 @@ code says tier, because `level` there is how much is left of a consumable. The s
 `src/shared/move.ts` and `src/server/things.ts`. A rack position such as U20 is something else: a text on a bin or
 an asset in an IT rack, which sorts it.
 
+## Bin colors
+
+On **Add → Bin** or **Edit**, tap the color of the bin, or **None** to leave it uncolored.
+Stationary and portable bins have the same choices. A slot shows its bin's color, but another
+bin inside it has its own. Shelves and levels do not have bin colors. On a shelf with colored
+bins, a triangle points to the one you are looking for, even if the bin itself is yellow.
+The printed labels stay black.
+
+Search for a color, such as `blue`, on its own or together with part of the name. This finds
+the bins, not every slot and item inside them. Changing the color appears in History but
+does not count as seeing the bin.
+
+`POST /api/things` and `PATCH /api/things/:thing` accept `binColor` on a bin: `yellow`, `blue`,
+`red`, `green`, `black`, `stone`, `clear`, `orange`, `white`, `gray` or `purple`. On edit, omit
+the field to leave it alone, or send `null` to take the color off. `clear` is transparent
+plastic. Use `version` from the detail response to check for simultaneous edits. The field is
+absent on an uncolored bin. On a slot it is read-only.
+
 ## Splitting a bin
 
 1. Choose **Bin** on **Add**, or open a bin. Tap **Split bin**. It starts with left and right halves.

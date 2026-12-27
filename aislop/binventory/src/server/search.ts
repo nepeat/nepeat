@@ -14,6 +14,7 @@ const HAYSTACK = `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || t.de
   || ' ' || ${SERIAL} || ' ' || replace(${SERIAL}, '-', '')
   || ' ' || t.asset_tag || ' ' || t.barcode || ' ' || t.seller
   || ' ' || COALESCE(t.one_off_kind, '')
+  || ' ' || COALESCE('bin ' || t.bin_color, '')
   || ' ' || COALESCE(t.slot, '')
   || ' ' || COALESCE((SELECT f.hostname FROM factory_logins f WHERE f.thing_id = t.id AND t.type = 'asset'), '')
   || ' ' || COALESCE((SELECT string_agg(x.value, ' ') FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id

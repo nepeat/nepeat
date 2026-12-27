@@ -28,8 +28,6 @@ export const slotOrder = (slot?: string) => {
   return slot === 'Inner right' ? 3 : Number(slot);
 };
 
-export const canSplit = (thing: Thing) => thing.type === 'bin' && thing.tier === null && !thing.slot;
-
 export function splitPlan(contents: Thing[], split: Split | null) {
   const wanted = slotsOf(split).map(({ position }) => position);
   const slots = contents.filter((thing) => thing.slot);

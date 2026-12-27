@@ -4,7 +4,7 @@ import { isWholeId } from './codes.js';
 import { MAX_KIND } from './kinds.js';
 import { DEFAULT_CURRENCY, isCurrency } from './money.js';
 import { MAX_NAME } from './names.js';
-import { GONE_STATES, LEVELS, LOOKS, STATES, THING_TYPES } from './types.js';
+import { BIN_COLORS, GONE_STATES, LEVELS, LOOKS, STATES, THING_TYPES } from './types.js';
 
 /** A page that was open during an update shows this, with a button that reloads it and keeps what is typed. */
 export const OUTDATED = 'Binventory was updated while this page was open. Reload it to go on.';
@@ -71,6 +71,7 @@ export const thingPatch = z
     name,
     description: text,
     portable: z.boolean(),
+    binColor: z.enum(BIN_COLORS).nullable(),
     elevation: short,
     holdsThings: z.boolean(),
     product: productChoice.nullable(),

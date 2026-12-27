@@ -14,7 +14,7 @@ import { ask } from '../dialog.js';
 import { FactoryLoginPanel } from '../factory-login.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
-import { Icon, iconOf } from '../icons.js';
+import { ThingIcon } from '../icons.js';
 import { shrinkPhoto } from '../photos.js';
 import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
@@ -73,7 +73,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         <Badges thing={thing} mobility={false} />
       </p>
       <p class="kind">
-        <Icon name={iconOf(thing)} />
+        <ThingIcon thing={thing} decorative />
         {describeType(thing)}
         {thing.parent && !isPart(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
