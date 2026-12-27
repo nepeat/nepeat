@@ -111,11 +111,13 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
         {isCurrent && !data.listed && (
           <Problem text="A label could not be matched. Clear the selection and choose the things to print." />
         )}
+        <div inert={busy}>
+          <PrinterPicker {...sender.picker} />
+          {overview && printer?.connection === 'browser' && <Computers overview={overview} waits="The labels will wait for one." />}
+        </div>
       </div>
 
       <div class="labels-choice" inert={busy}>
-        <PrinterPicker {...sender.picker} />
-        {overview && printer?.connection === 'browser' && <Computers overview={overview} waits="The labels will wait for one." />}
         {printer?.media === 'tape' && <LengthChoice length={length} onLength={setLength} />}
         <Problem text={sender.pairError} />
         {nests.length > 0 && (

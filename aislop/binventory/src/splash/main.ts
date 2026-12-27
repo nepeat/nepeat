@@ -1,4 +1,5 @@
 import { checkEasterEgg, cleanCode, codeIn } from '../shared/invite-code.js';
+import { beforeLogin } from '../client/pairing.js';
 import { advanceDaydream, resizeDaydream } from './daydream.js';
 import { createPalettes, drawThing } from './drawing.js';
 import { advance, createWorld, isCalm, resizeWorld, type Temper } from './motion.js';
@@ -19,6 +20,7 @@ const centerOf = () => ({ width: main.offsetWidth, height: main.offsetHeight });
 const pointer = { x: 0, y: 0, isNear: false };
 const temper = document.querySelector<HTMLElement>('[data-temper]')?.dataset['temper'] as Temper;
 const world = createWorld(innerWidth, innerHeight, centerOf(), Math.random, temper);
+beforeLogin();
 const code = document.querySelector<HTMLInputElement>('#code');
 
 let player: HTMLIFrameElement | undefined;

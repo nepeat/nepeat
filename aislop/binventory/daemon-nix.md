@@ -62,7 +62,9 @@ loss, boot the internal disk after installation and allow unsigned UEFI boot.
    and the printers. Check `ip -br addr`, `lsusb` and `lsblk -o NAME,MODEL,SIZE,TRAN`.
    Add your **public** SSH key to the installer's `nixos` account, start
    `sshd` and verify its host key at the console. Replace the two invented
-   USB IDs in a local copy of `nix/thin-client.nix`.
+   USB IDs in a local copy of `nix/thin-client.nix`. Set `printerNetworks`
+   there to the IP ranges for your Ethernet cradle and Wi-Fi printers, ideally
+   one `/32` each. The example keeps TCP printing off until you do this.
 2. **Only on a confirmed blank internal disk**, create a GPT with a 512 MiB
    EFI system partition (FAT32, label `BINV-BOOT`) and the rest ext4
    (`BINV-ROOT`). Formatting erases data. Mount `BINV-ROOT` at `/mnt` and
@@ -84,9 +86,13 @@ loss, boot the internal disk after installation and allow unsigned UEFI boot.
    ```
 
 4. Reboot without the USB stick. Verify the new host key, then SSH as root
-   and run `journalctl -fu binventory-printer`. The daemon waits for the
-   clock to sync. Approve the pairing code from the first ready printer or
-   the journal in binventory. Add the printers to this daemon, matching each
+   and run `journalctl -fu binventory-printer`. Scan the QR on the first
+   ready printer or enter its code under **Label printer → Add daemon**.
+   Check the fingerprint, give the station a name and confirm. The code
+   lasts an hour. A reboot (not a service restart) gets another if unpaired.
+   If the first contact fails, a single diagnostic label shows the local IP
+   instead. After connectivity returns, check the journal for the code.
+   Add the printers to this daemon, matching each
    kind, resolution and media. Send one test label and check its print status.
    For an offline station check `timedatectl`, DNS for the app and outbound
    HTTPS before pairing again.

@@ -128,7 +128,7 @@ function Job({ job, overview, onChange, busy, answer, isAlone = false }: JobProp
       <small class="job-target">{target?.name ?? `Printer ${job.printerId}`}{job.length === 25 && ' · 2 × 1 in'}</small>
       <p class={`job-state ${TONES[state] ?? ''}`}>
         {job.pole ? `Pole · ${job.length} mm: ` : isAlone && job.length !== 25 && `Label of ${job.length} mm: `}
-        {describeJob(job)}
+        {describeJob(job)}{state === 'waiting' && target?.connection !== 'browser' && target?.problem && ` · ${target.problem}`}
       </p>
       {(needsAnswer || state === 'waiting') && (
         <div class="buttons">

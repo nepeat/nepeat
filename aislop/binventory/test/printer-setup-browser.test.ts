@@ -1,0 +1,91 @@
+import { join } from 'node:path';
+import { expect, inject, it, vi } from 'vitest';
+import { connect } from '../src/daemon/api.js';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
+import type { PrintOverview } from '../src/shared/printing.js';
+import { openChromium } from './browser-app.js';
+import { startApp } from './helpers.js';
+import { readJobs, startPod } from './printing.js';
+import { typeLikeScanner } from './scanner.js';
+
+async function setup() {
+  const app = await startApp();
+  const cookie = sessionCookie(await createSession(app.db, app.loginId));
+  const pod = await startPod(app, { site: inject('site'), splash: inject('splash') }, cookie);
+  const browser = await openChromium();
+  const page = await browser.newPage({ baseURL: pod.address, viewport: { width: 382, height: 580 } });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const overview = () => app.get<PrintOverview>('/api/print');
+  const close = async () => {
+    await page.close();
+    await pod.stop();
+    await app.close();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  };
+  return { app, pod, page, button, overview, close };
+}
+
+it('pairs from a fragment, confirms the fingerprint, and cuts an active connection off', async ({ onTestFinished }) => {
+  const { app, pod, page, button, overview, close } = await setup();
+  onTestFinished(close);
+  vi.stubEnv('BINV_STATE_DIR', join(app.directory, 'daemon'));
+  vi.spyOn(console, 'info').mockImplementation(() => {});
+  const api = await connect(pod.address, undefined, async (notice) => {
+    if ('error' in notice) throw new Error(notice.error);
+    await page.goto(`/printer#pair=${notice.code}`);
+    await page.getByText(notice.fingerprint.slice(0, 8), { exact: true }).waitFor();
+    expect(page.url()).toBe(`${pod.address}/printer`);
+    await page.getByLabel('Daemon name').fill('Workroom');
+    await button('Confirm and pair').click();
+    await page.getByText('Workroom', { exact: true }).waitFor();
+  });
+  expect(await api('poll', {})).toEqual([]);
+  expect((await overview()).daemons[0]).toMatchObject({ name: 'Workroom', method: 'paired', online: true });
+  await button('Revoke').click();
+  await button('Revoke access').click();
+  await page.getByText('Paired · Revoked').waitFor();
+  await expect(api('poll', {})).rejects.toThrow('401');
+});
+
+it('scans a new IP, remembers the Zebra, moves its job to tape and prints a sticker without creating a thing', async ({ onTestFinished }) => {
+  const { app, page, button, overview, close } = await setup();
+  onTestFinished(close);
+  const bin = await app.add({ name: 'New supplies', type: 'bin' });
+  await page.goto('/printer');
+  await button('Add daemon').click();
+  await page.getByLabel('Sign in with').selectOption('key');
+  await page.getByLabel('Daemon name').fill('Workshop');
+  await button('Create API key').click();
+  const key = page.getByLabel('API key', { exact: true });
+  await key.waitFor();
+  expect((await key.inputValue()).startsWith('bpd_')).toBe(true);
+  await button('Done').click();
+  await page.goto(`/labels?codes=${bin.code}`);
+  const printer = page.getByRole('combobox', { name: 'Printer', exact: true });
+  await button('Scan or enter IP').click();
+  await page.getByLabel('Printer code or IP address').waitFor();
+  await typeLikeScanner(page, '192.0.2.18\n');
+  await page.getByLabel('Printer name').fill('Mobile cart');
+  await button('Add printer').click();
+  await expect.poll(() => printer.inputValue()).toBe('2');
+  expect(await page.getByText('Length', { exact: true }).count()).toBe(0);
+  await button('Send 1 label, to print later').click();
+  await expect.poll(() => readJobs(app)).toMatchObject([{ printerId: 2, length: 25, state: 'waiting' }]);
+  await page.reload();
+  await expect.poll(() => printer.inputValue()).toBe('2');
+  await button('Change printer').click();
+  const dialog = page.getByRole('dialog', { name: 'Change printer' });
+  await dialog.getByText('Scan or enter IP').click();
+  await page.getByLabel('Printer code or IP address').waitFor();
+  await typeLikeScanner(page, 'prn-1\n');
+  await button('Send to this printer').click();
+  await expect.poll(() => readJobs(app)).toMatchObject([{ printerId: 1, length: 75, attempt: 2 }]);
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByRole('link', { name: 'Manage printers' }).click();
+  await page.locator('.printer-row', { hasText: 'Mobile cart' }).getByText('Print sticker').click();
+  await button('Send sticker').click();
+  await expect.poll(async () => (await overview()).jobs[0]).toMatchObject({ stickerId: 2, printerId: 1, state: 'waiting' });
+  expect(await app.db.first('SELECT count(*) AS total FROM things')).toEqual({ total: 1 });
+  expect(await app.db.first('SELECT count(*) AS total FROM events')).toEqual({ total: 1 });
+});
