@@ -643,6 +643,10 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     if (next.type !== 'asset' && login && factoryLogin !== null) {
       throw fail(409, 'Remove the factory login before making this a consumable.');
     }
+    if (current.oneOffKind && !next.oneOffKind && await db.first(
+      `SELECT 1 FROM thing_manuals m JOIN things t ON m.thing_id = t.id WHERE m.manual_id = ? AND t.removed_at IS NULL
+       UNION ALL SELECT 1 FROM product_manuals WHERE manual_id = ? LIMIT 1`, id, id,
+    )) throw fail(409, 'Unlink what this manual belongs to before changing it from a one-off.');
     if (patch.holdsThings === false && current.type === 'asset' && current.contentCount > 0) {
       throw fail(409, `Something is inside ${tagged(current)}. Move everything out before you turn off that things can go in it.`);
     }

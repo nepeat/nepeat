@@ -15,7 +15,7 @@ import { CodeEntry, Names, Notice, PickerEntry, Problem, Section, ThingList, Thi
 const SHOWN = 8;
 export const SEARCH_AFTER = 100;
 
-export function useSearch(query: string, scanned = false) {
+export function useSearch(query: string, scanned = false, oneOffs = false) {
   const [settled, setSettled] = useState(query);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(query), SEARCH_AFTER);
@@ -23,8 +23,8 @@ export function useSearch(query: string, scanned = false) {
   }, [query]);
   const wanted = settled.trim();
   const { data, error } = useLive(
-    async () => ({ query: wanted, scanned, things: wanted ? await api.search(wanted, scanned) : [] }),
-    [wanted, scanned],
+    async () => ({ query: wanted, scanned, things: wanted ? await api.search(wanted, scanned, oneOffs) : [] }),
+    [wanted, scanned, oneOffs],
   );
   return { results: data?.query === query.trim() && data.scanned === scanned ? data.things : undefined, error };
 }

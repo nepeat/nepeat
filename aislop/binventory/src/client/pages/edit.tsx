@@ -30,6 +30,7 @@ import { cleanUnitNumber, isUnitNumberOf, readSerialIn, serialToStore } from '..
 import { decideLine, linesOf } from '../lines.js';
 import { Lookup } from '../lookup.js';
 import { fillPackage, LotEditor, newLot, packageValue } from '../lot-fields.js';
+import { ThingManuals } from '../manuals.js';
 import { MoveQuestion } from '../move-question.js';
 import { NameField } from '../name-field.js';
 import { cleanScannerCode } from '../scanning/codes.js';
@@ -1013,6 +1014,7 @@ export function EditPage({ code }: { code: string }) {
       <h1>
         Edit <Name of={thing} />
       </h1>
+      <ThingManuals data={data} refresh={reload} />
       <ThingForm
         saved={thing}
         hasFactoryLogin={data.hasFactoryLogin}

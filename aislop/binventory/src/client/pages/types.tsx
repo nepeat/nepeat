@@ -5,6 +5,7 @@ import type { ProductDetail } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
+import { TypeManuals } from '../manuals.js';
 import type { NewProduct } from '../product-fields.js';
 import { navigate } from '../router.js';
 import { TypeForm } from '../type-form.js';
@@ -98,6 +99,7 @@ function EditType({ product }: { product: ProductDetail | null }) {
   return (
     <main>
       <h1>{product ? `Edit ${product.name}` : 'Add a type'}</h1>
+      {product && <TypeManuals product={product} />}
       <TypeForm
         initial={{
           typeName: product?.name ?? '',

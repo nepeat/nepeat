@@ -66,10 +66,11 @@ const NUMBER = 'substr(t.old_code, 5)';
 
 interface Circumstances {
   scanned?: boolean;
+  oneOffs?: boolean;
   host?: string;
 }
 
-export async function search(db: Database, query: string, { scanned, host }: Circumstances = {}): Promise<Thing[]> {
+export async function search(db: Database, query: string, { scanned, oneOffs, host }: Circumstances = {}): Promise<Thing[]> {
   if (scanned && STICKER_CODE.test(query.trim())) return [];
   const text = completeCode(query, host) ?? query;
   const typed = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -107,7 +108,7 @@ export async function search(db: Database, query: string, { scanned, host }: Cir
 
   return findThings(
     db,
-    `(${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${hasWords})`,
+    `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}(${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${hasWords})`,
     [...words, phrase, part?.prefix ?? '', part?.digits ?? '', ...unitKeys(typed), part?.id ?? '', name],
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id

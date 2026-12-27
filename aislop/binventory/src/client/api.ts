@@ -161,8 +161,8 @@ export const api = {
     send<void>('POST', `/api/picks/${id}`, change, requestId, true),
   previewPicks: (id: number, revision: number, action: GatherAction) =>
     get<GatherPreview>(`/api/picks/${id}/preview?${new URLSearchParams({ ...action, revision: String(revision) })}`),
-  search: (query: string, scanned = false) =>
-    get<Thing[]>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}`),
+  search: (query: string, scanned = false, oneOffs = false) =>
+    get<Thing[]>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}${oneOffs ? '&oneOffs' : ''}`),
   scan: (code: string) => get<Thing[]>(`/api/scan?code=${encodeURIComponent(code)}`),
   list: (list: List) => get<Thing[]>(`/api/things?list=${list}`),
   history: (before?: number, activity: Activity = 'all') => {
@@ -183,6 +183,9 @@ export const api = {
     if (photo) form.append('photo', photo, 'photo.jpg');
     return call<void>('POST', `/api/things/${thing}/hint`, form, undefined, { requestId });
   },
+  productManuals: (id: number) => get<Thing[]>(`/api/products/${id}/manuals`),
+  setManual: (manual: string, target: { thing: string } | { product: number }, add: boolean, requestId: string) =>
+    send<void>(add ? 'PUT' : 'DELETE', '/api/manuals', { manual, ...target }, requestId),
   attributes: () => get<Attribute[]>('/api/attributes'),
   addAttribute: (name: string, type: AttributeType, requestId: string) => send<Attribute>('POST', '/api/attributes', { name, type }, requestId),
   renameAttribute: (id: number, name: string) => send<Attribute>('PATCH', `/api/attributes/${id}`, { name }),
