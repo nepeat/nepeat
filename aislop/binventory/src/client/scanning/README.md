@@ -11,7 +11,7 @@ never starts the camera.
 
 | Source | File | Works |
 | --- | --- | --- |
-| Camera | `camera.tsx` | After a tap on **Open camera**. Nothing for it loads before that. It stops when it is closed, when the tab is hidden and when the page is left, and stays on into the next step of the same flow. |
+| Camera | `camera.tsx` | After a tap on **Open camera**. Nothing for it loads before that. It stops when it is closed, when the tab is hidden and when the page is left, and stays on into the next step of the same flow. A page that is done after one thing passes `closeCameraAfter`, as the Move page does. |
 | Hardware scanner | `keys.ts` | Whenever the panel is on the page. No field has to be selected. |
 | Typing | `CodeEntry` in `../ui.tsx` | Always |
 

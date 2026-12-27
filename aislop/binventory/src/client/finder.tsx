@@ -133,6 +133,8 @@ interface PickerProps {
   places?: boolean;
   /** Turns the camera off for as long as something else is in front. */
   paused?: boolean;
+  /** Turns the camera off when this changes, such as to what was just saved. */
+  closeCameraAfter?: unknown;
   check?: (thing: Thing) => Refusal | null;
   prefer?: (thing: Thing) => boolean;
   onPick: (thing: Thing, how: 'code' | 'list') => unknown;
@@ -145,6 +147,7 @@ export function ThingPicker({
   camera = false,
   places = false,
   paused = false,
+  closeCameraAfter,
   check,
   prefer,
   onPick,
@@ -261,7 +264,7 @@ export function ThingPicker({
   return (
     <div class="picker" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       <PickerEntry.Provider value={{ field, text, onText: change, onEnter: (typed) => lookUp(cleanCode(typed), false) }}>
-        {camera ? <ScanPanel label={label} paused={paused} onCode={scan} /> : <CodeEntry label={label} onCode={scan} />}
+        {camera ? <ScanPanel label={label} paused={paused} closeCameraAfter={closeCameraAfter} onCode={scan} /> : <CodeEntry label={label} onCode={scan} />}
       </PickerEntry.Provider>
       <Problem text={error ?? searchError ?? placesError} />
       <div class="matches">

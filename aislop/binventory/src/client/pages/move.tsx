@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { settle } from '../../shared/match.js';
 import { chooseThing, confirmedMove, destinationProblem, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../../shared/move.js';
 import type { Thing } from '../../shared/types.js';
@@ -6,7 +6,8 @@ import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { messageOf, useAction } from '../hooks.js';
 import { MoveQuestion } from '../move-question.js';
-import { isPlace, Name, Names, Notice, Path, ThingRow, useTitle } from '../ui.js';
+import { isPlace, NameLink, Names, Notice, Path, ThingRow, useTitle } from '../ui.js';
+import { reveal } from '../wide/kept-place.js';
 
 export function MovePage({ from }: { from: string | null }) {
   return <Move key={from ?? ''} from={from} />;
@@ -16,6 +17,7 @@ function Move({ from }: { from: string | null }) {
   useTitle('Move');
   const [flow, setFlow] = useState<MoveFlow>(startMove);
   const [moved, setMoved] = useState<Thing>();
+  const result = useRef<HTMLDivElement>(null);
   const { busy, run } = useAction();
   const problem = flow.step === 'ready' ? null : flow.problem;
 
@@ -50,6 +52,9 @@ function Move({ from }: { from: string | null }) {
       }
     });
   }, [from]);
+  useEffect(() => {
+    if (moved && result.current) reveal(result.current);
+  }, [moved]);
 
   return (
     <main>
@@ -59,13 +64,17 @@ function Move({ from }: { from: string | null }) {
         <li aria-current={flow.step !== 'source' ? 'step' : undefined}>Where to?</li>
       </ol>
       {moved && flow.step === 'source' && (
-        <Notice tone="good">
-          <b>
-            <Name of={moved} />
-          </b>{' '}
-          is now here:
-          {moved.path.length > 0 ? <Path path={moved.path} links /> : <p>On its own</p>}
-        </Notice>
+        <div ref={result}>
+          <Notice tone="good">
+            <p>
+              <b>
+                <NameLink of={moved} />
+              </b>{' '}
+              is now here:
+            </p>
+            {moved.path.length > 0 ? <Path path={moved.path} links /> : <p>On its own</p>}
+          </Notice>
+        </div>
       )}
       {flow.step !== 'source' && (
         <div class="moving">
@@ -94,6 +103,7 @@ function Move({ from }: { from: string | null }) {
       <ThingPicker
         camera
         paused={flow.step === 'ready'}
+        closeCameraAfter={moved}
         label={flow.step === 'source' ? 'Code or name to move' : 'Code or name of the new place'}
         check={(thing) => (flow.step === 'source' ? null : destinationProblem(flow.source, thing))}
         onPick={(thing) => run(() => choose(thing))}

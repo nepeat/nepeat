@@ -6,17 +6,18 @@ const untilRendered = () => new Promise((resolve) => setTimeout(resolve));
 /**
  * Hands codes to a page one at a time. The next code waits until the page has
  * dealt with the last one and has drawn the result, so fast scans are not lost
- * while the page is busy.
+ * while the page is busy. `forget` drops the codes that still wait.
  */
-export function useDelivery(onCode: (code: string) => unknown): Report {
+export function useDelivery(onCode: (code: string) => unknown): readonly [report: Report, forget: () => void] {
   const latest = useRef(onCode);
   latest.current = onCode;
   const waiting = useRef<string[]>([]);
   const isBusy = useRef(false);
 
-  useEffect(() => () => void (waiting.current = []), []);
+  const forget = useCallback(() => void (waiting.current = []), []);
+  useEffect(() => forget, []);
 
-  return useCallback(async (codes) => {
+  const report = useCallback<Report>(async (codes) => {
     waiting.current.push(...codes);
     if (isBusy.current) return;
     isBusy.current = true;
@@ -30,4 +31,5 @@ export function useDelivery(onCode: (code: string) => unknown): Report {
     }
     isBusy.current = false;
   }, []);
+  return [report, forget];
 }

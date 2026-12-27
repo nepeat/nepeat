@@ -7,7 +7,7 @@ import { api } from './api.js';
 import { messageOf } from './hooks.js';
 import { Icon } from './icons.js';
 import { RETURNED } from './returns.js';
-import { Names, Notice } from './ui.js';
+import { NameLink, Names, Notice } from './ui.js';
 
 /** Long enough to notice a move that was a mistake. */
 const SHOWN_FOR = 20_000;
@@ -22,6 +22,8 @@ interface Move {
 }
 
 interface Message {
+  /** What moved. The text goes on after its name. */
+  about?: Thing;
   text: string;
   tone: 'good' | 'bad';
   /** Until someone closes it. */
@@ -71,7 +73,8 @@ export function movePlace(thing: Thing, to: Thing | null) {
     const moved = await api.move(thing.id, confirmedMove(thing, to));
     return {
       tone: 'good',
-      text: `${tagged(thing)} moved ${way}.`,
+      about: moved,
+      text: ` moved ${way}.`,
       undo: () => putBack(moved, thing),
     };
   };
@@ -82,7 +85,7 @@ function putBack(moved: Thing, { path, parent }: Thing) {
   const from = nameOfPlace(path);
   const save = async (): Promise<Message> => {
     await api.undoMove(moved.id, { movedAt: moved.lastSeenAt });
-    return { tone: 'good', text: `${tagged(moved)} ${from ? `is back in ${from}` : 'stands on its own again'}.` };
+    return { tone: 'good', about: moved, text: from ? ` is back in ${from}.` : ' stands on its own again.' };
   };
   relocate(moved, parent, save, `${tagged(moved)} was not put back.`);
 }
@@ -122,17 +125,21 @@ export function MovedNotice() {
     return () => clearTimeout(timer);
   }, [message, isInUse]);
   if (!message) return null;
-  const { text, tone, undo, link } = message;
+  const { about, text, tone, undo, link } = message;
   return (
     <div
       class="moved"
       onPointerEnter={() => setInUse(true)}
       onPointerLeave={() => setInUse(false)}
-      onFocusIn={() => setInUse(true)}
+      onFocusIn={(event) => {
+        // A tap leaves the focus on the link, and nobody is there any more once the next page is open.
+        if ((event.target as Element).matches(':focus-visible')) setInUse(true);
+      }}
       onFocusOut={() => setInUse(false)}
     >
       <Notice tone={tone}>
         <p>
+          {about && <NameLink of={about} />}
           <Names text={text} />
         </p>
         {undo && (

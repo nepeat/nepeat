@@ -18,6 +18,8 @@ interface ScanPanelProps {
   button?: string;
   /** Turns the camera off for as long as something else is in front. */
   paused?: boolean;
+  /** Turns the camera off when this changes, such as to what was just saved. The next tap on the button starts it again. */
+  closeCameraAfter?: unknown;
   /** May return a promise. The next code then waits until it settles. */
   onCode: (code: string) => unknown;
 }
@@ -27,8 +29,8 @@ interface ScanPanelProps {
  * typing. The scanner works whenever the panel is on the page. The camera and
  * the barcode reader load only after a tap.
  */
-export function ScanPanel({ label, button, paused = false, onCode }: ScanPanelProps) {
-  const report = useDelivery(onCode);
+export function ScanPanel({ label, button, paused = false, closeCameraAfter, onCode }: ScanPanelProps) {
+  const [report, forget] = useDelivery(onCode);
   const [isCameraOn, setCameraOn] = useCameraSwitch(paused);
   const panel = useRef<HTMLDivElement>(null);
 
@@ -40,6 +42,13 @@ export function ScanPanel({ label, button, paused = false, onCode }: ScanPanelPr
       }),
     [report],
   );
+
+  useLayoutEffect(() => {
+    if (!closeCameraAfter || !isCameraOn) return;
+    setCameraOn(false);
+    // The camera saw these while the last code was dealt with. A scanner that types has turned the camera off before.
+    forget();
+  }, [closeCameraAfter]);
 
   useEffect(() => {
     if (isCameraOn && TIGHT.matches) reveal(panel.current!);
