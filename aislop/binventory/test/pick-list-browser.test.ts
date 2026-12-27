@@ -91,6 +91,30 @@ it('keeps an unconfirmed tap across reload and retries with the same key after l
   expect(await page.getByText(/already marked/).count()).toBe(0);
 });
 
+it('adds a selection, remembers the list and asks before using a quantity across lists', async () => {
+  const page = await phone();
+  const clips = await app.add({ name: 'Display clips', type: 'consumable', quantity: 8, parent: bin.id });
+  await page.goto('/?q=Display');
+  await button(page, 'Select items').click();
+  await button(page, 'Select all 2').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Add to pick list' }).click();
+  await page.getByLabel('New list name').fill('For Jo');
+  await page.getByRole('spinbutton').fill('4');
+  await button(page, 'Create and add').click();
+  await page.getByRole('link', { name: 'Open list' }).click();
+  await button(page, 'Gather Display clips').click();
+  await page.getByRole('spinbutton').fill('2');
+  await button(page, 'Gather 2').click();
+  await page.getByText('1 of 2').waitFor();
+  const rows = (await list()).entries;
+  expect(rows.find((row) => row.id === clips.id)).toMatchObject({ requested: 4, gathered: 2 });
+  await page.goto(`/${clips.code}`);
+  await button(page, 'Add to pick list').click();
+  await page.getByText(/Already on this list/).waitFor();
+  await button(page, 'New list').click();
+  await page.getByText('Already on: For Jo').waitFor();
+});
+
 it('offers a choice for a partial code, offers to add another item, then previews a move and can undo it', async () => {
   await makeList();
   const page = await phone();

@@ -3,6 +3,7 @@ import { placeAddress } from '../shared/addresses.js';
 import { canMoveTogether, destinationProblem, nestedSelection } from '../shared/move.js';
 import { fullName, nameOfPlace } from '../shared/names.js';
 import type { Thing } from '../shared/types.js';
+import { AddToPicks, canAddToPicks } from './add-to-picks.js';
 import { api } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { ThingPicker } from './finder.js';
@@ -15,7 +16,7 @@ import './item-actions.css';
 export function SelectItems({ things }: { things: Thing[] | undefined }) {
   const [choices, setChoices] = useState<Thing[]>();
   const [moving, setMoving] = useState(false);
-  const available = things?.filter(canMoveTogether);
+  const available = things?.filter((thing) => canMoveTogether(thing) || canAddToPicks(thing));
   const dismiss = () => {
     setChoices(undefined);
     setMoving(false);
@@ -58,7 +59,8 @@ function ItemActions({ choices, moving, setMoving, close, finish }: ActionsProps
   const [ticked, setTicked] = useState(new Set<string>());
   const saving = useAction();
   const selected = choices.filter(({ id }) => ticked.has(id));
-  const problem = selected.length > 300 ? 'Choose up to 300 items at once.' : nestedSelection(selected);
+  const problem = selected.length > 300 ? 'Move up to 300 items at once.' :
+    selected.every(canMoveTogether) ? nestedSelection(selected) : 'Stationary bins cannot move with a selection.';
   useContent({ isUnsaved: false, isSending: saving.busy });
   if (moving) return <MoveSelection items={selected} back={() => setMoving(false)} finish={finish} saving={saving} />;
   const all = selected.length === choices.length;
@@ -87,6 +89,10 @@ function ItemActions({ choices, moving, setMoving, close, finish }: ActionsProps
         <Problem text={problem ?? undefined} />
         <div class="buttons">
           <button type="button" onClick={close}>Cancel</button>
+          <AddToPicks things={selected} added={(id) => {
+            tell({ tone: 'good', text: 'Added to pick list.', link: { address: `/picks/${id}`, label: 'Open list' } });
+            finish();
+          }} />
           <button type="button" class="primary" disabled={!selected.length || !!problem} onClick={() => setMoving(true)}>
             Move ({selected.length})
           </button>
