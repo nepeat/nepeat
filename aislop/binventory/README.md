@@ -605,6 +605,9 @@ Safari needs an HTTPS address, because it does not keep secure cookies from plai
 HTTP. The data is fake and is kept in `.data/`, in SQLite. A small test identity
 provider in `dev/` replaces Google.
 
+For a copy that is signed in already, on a free port and with its data in a temporary
+directory, run `pnpm exec tsx dev/local.ts up`, and `down` when done.
+
 To run the production image with the test identity provider and a local S3
 server instead:
 
@@ -626,6 +629,10 @@ to an HTTPS address that forwards `/` to port 8791 and `/test-idp` to
 pnpm run lint
 pnpm test
 ```
+
+`pnpm exec tsx dev/check.ts` runs only what a change is likely to break and prints only what
+fails, and `pnpm exec tsx dev/shots.ts` makes pictures of it before and after. Both explain
+themselves with `--help`.
 
 `pnpm run lint` runs `pnpm typecheck` (TypeScript 7), then ESLint. The linter
 uses Microsoft's side-by-side TypeScript 6 API until typescript-eslint supports 7.
