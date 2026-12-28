@@ -177,9 +177,11 @@ function drawCodeAndName(pen: Pen, { width, height }: PictureCanvas, thing: Labe
   }
 }
 
-function pairedLines(pen: Pen, name: string, width: number) {
+function pairedLines(pen: Pen, name: string, width: number, shared: boolean) {
   const text = name.trim().replace(/\s+/g, ' ');
-  for (const size of [57, 50, 44, 39, 34, 30]) {
+  const sizes = [57, 50, 44, 39, 34, 30];
+  if (shared) sizes.unshift(66);
+  for (const size of sizes) {
     useFont(pen, 700, size);
     if (pen.measureText(text).width <= width) return [text];
   }
@@ -213,8 +215,8 @@ function drawSlotMap(pen: Pen, { split, position }: SlotMap, x: number, y: numbe
   pen.fillStyle = '#000000';
 }
 
-function drawSlot(pen: Pen, slot: SlotMap, x: number, y: number, width: number, side: number) {
-  const room = width - side - 2 * GAP;
+function drawSlot(pen: Pen, slot: SlotMap, x: number, y: number, width: number, side: number, centred = false) {
+  const room = width - (centred ? 2 : 1) * (side + 2 * GAP);
   const size = Math.round(side * 0.66);
   useFont(pen, 700, size);
   const fitted = Math.max(30, Math.floor(size * Math.min(1, room / Math.max(1, pen.measureText(slot.name).width))));
@@ -226,10 +228,12 @@ function drawSlot(pen: Pen, slot: SlotMap, x: number, y: number, width: number, 
   const { actualBoundingBoxAscent: top, actualBoundingBoxDescent: bottom, width: slotWidth } = pen.measureText(slot.name);
   const start = x + Math.round(Math.max(0, room - Math.max(binWidth, slotWidth)) / 2);
   drawSlotMap(pen, slot, start, y, side);
-  const left = start + side + 2 * GAP;
-  pen.fillText(cut(pen, slot.name, room * 1.35), left, y + (side * 0.6 + top - bottom) / 2, room);
+  const anchor = centred ? x + width / 2 : start + side + 2 * GAP;
+  if (centred) pen.textAlign = 'center';
+  pen.fillText(cut(pen, slot.name, room * 1.35), anchor, y + (side * 0.6 + top - bottom) / 2, room);
   useFont(pen, 600, binSize);
-  pen.fillText(cut(pen, slot.bin, room), left, y + side * 0.91);
+  pen.fillText(cut(pen, slot.bin, room), anchor, y + side * 0.91);
+  pen.textAlign = 'start';
 }
 
 function drawSlotLabel(pen: Pen, code: string, slot: SlotMap, publicUrl: string) {
@@ -249,8 +253,7 @@ function drawSlotLabel(pen: Pen, code: string, slot: SlotMap, publicUrl: string)
   drawSlot(pen, slot, start, top + total + 3 * GAP, room, side);
 }
 
-function drawHalf(pen: Pen, centre: number, role: 'BIN' | 'ITEM', { code, name }: LabelContent | Reference, publicUrl: string, slot?: SlotMap) {
-  const width = Math.min(40 * DOTS_PER_MM, pen.canvas.width / 2 - 2 * (MARGIN + GAP));
+function drawPairCode(pen: Pen, centre: number, width: number, role: 'BIN' | 'SLOT' | 'ITEM', code: string, publicUrl: string) {
   const badge = 72;
   const badgeFont = 30;
   const codeRoom = width - badge - 2 * GAP;
@@ -268,31 +271,50 @@ function drawHalf(pen: Pen, centre: number, role: 'BIN' | 'ITEM', { code, name }
   }
   useFont(pen, 700, badgeFont);
   pen.textAlign = 'center';
-  pen.fillText(slot ? 'SLOT' : role, left + badge / 2, PAIR_EDGE + (PAIR_HEADING + badgeFont * CAPITAL) / 2, badge - 12);
+  pen.fillText(role, left + badge / 2, PAIR_EDGE + (PAIR_HEADING + badgeFont * CAPITAL) / 2, badge - 12);
+  pen.textAlign = 'start';
   pen.fillStyle = '#000000';
 
   const { data, size } = encodeLabel(labelAddress(publicUrl, code));
   const space = PICTURE_WIDTH - 2 * PAIR_EDGE - PAIR_HEADING - PAIR_NAME;
   const square = Math.floor(space / size);
   drawSquares(pen, data, Math.floor(centre - size * square / 2), PAIR_EDGE + PAIR_HEADING + Math.floor((space - size * square) / 2), square);
+}
 
-  if (slot) {
-    pen.textAlign = 'start';
-    return drawSlot(pen, slot, centre - width / 2, PICTURE_WIDTH - PAIR_EDGE - PAIR_NAME, width, PAIR_NAME);
-  }
-  const lines = pairedLines(pen, name, width);
+function drawPairName(pen: Pen, centre: number, width: number, name: string, slot?: SlotMap, shared = false) {
+  const top = PICTURE_WIDTH - PAIR_EDGE - PAIR_NAME;
+  if (slot) return drawSlot(pen, slot, centre - width / 2, top, width, PAIR_NAME, shared);
+  const lines = pairedLines(pen, name, width, shared);
   const metrics = pen.measureText(lines.join(''));
   const above = metrics.actualBoundingBoxAscent;
   const lineHeight = PAIR_NAME / lines.length;
   pen.save();
-  pen.translate(centre, PICTURE_WIDTH - PAIR_EDGE - PAIR_NAME);
+  pen.textAlign = 'center';
+  pen.translate(centre, top);
   const height = above + metrics.actualBoundingBoxDescent;
   const scale = Math.min(1, lineHeight / (height || 1));
   pen.scale(1, scale);
   const y = (lineHeight / scale - height) / 2 + above;
   lines.forEach((line, at) => pen.fillText(line, 0, y + at * lineHeight / scale));
   pen.restore();
-  pen.textAlign = 'start';
+}
+
+const nameKey = (name: string) => name.replace(/\s/g, '').toLowerCase();
+
+function drawPair(pen: Pen, bin: LabelContent, item: Reference, publicUrl: string) {
+  const { width, height } = pen.canvas;
+  const half = Math.min(40 * DOTS_PER_MM, width / 2 - 2 * (MARGIN + GAP));
+  const shared = nameKey(bin.name) === nameKey(item.name);
+  pen.fillRect(width / 2 - 1, PAIR_EDGE, 2, height - 2 * PAIR_EDGE - (shared ? PAIR_NAME + GAP : 0));
+  drawPairCode(pen, width / 4, half, bin.slotMap ? 'SLOT' : 'BIN', bin.code, publicUrl);
+  drawPairCode(pen, 3 * width / 4, half, 'ITEM', item.code, publicUrl);
+  if (shared) {
+    const margin = width === 100 * DOTS_PER_MM ? PAIR_EDGE : MARGIN + GAP;
+    drawPairName(pen, width / 2, width - 2 * margin, bin.name, bin.slotMap, true);
+  } else {
+    drawPairName(pen, width / 4, half, bin.name, bin.slotMap);
+    drawPairName(pen, 3 * width / 4, half, item.name);
+  }
 }
 
 function drawPole(pen: Pen, { code, name }: LabelContent, publicUrl: string, bars: Uint8ClampedArray) {
@@ -353,11 +375,8 @@ export function drawLabel(canvas: PictureCanvas, thing: LabelContent, publicUrl:
   const height = PICTURE_WIDTH;
   const pen = startPicture(canvas, width, height);
   if (bars) drawPole(pen, thing, publicUrl, bars);
-  else if (thing.consumable && length !== CODE_ONLY_LENGTH) {
-    pen.fillRect(width / 2 - 1, PAIR_EDGE, 2, height - 2 * PAIR_EDGE);
-    drawHalf(pen, width / 4, 'BIN', thing, publicUrl, thing.slotMap);
-    drawHalf(pen, 3 * width / 4, 'ITEM', thing.consumable, publicUrl);
-  } else if (length === CODE_ONLY_LENGTH) drawCode(pen, canvas, thing, publicUrl);
+  else if (thing.consumable && length !== CODE_ONLY_LENGTH) drawPair(pen, thing, thing.consumable, publicUrl);
+  else if (length === CODE_ONLY_LENGTH) drawCode(pen, canvas, thing, publicUrl);
   else if (thing.slotMap) drawSlotLabel(pen, thing.code, thing.slotMap, publicUrl);
   else drawCodeAndName(pen, canvas, thing, publicUrl);
   blackAndWhite(pen);

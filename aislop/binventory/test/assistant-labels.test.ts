@@ -50,8 +50,35 @@ async function read(png: string, length: number) {
   pen.drawImage(image, 0, 0);
   const pixels = pen.getImageData(0, 0, image.width, image.height);
   const hits = await readBarcodes(pixels, { formats: ['QRCode', 'Code128'] });
-  return { codes: hits.map(({ text }) => text), picture: readPicture(canvas) };
+  return { codes: hits.map(({ text }) => text), picture: readPicture(canvas), pixels };
 }
+
+it.each([75, 100])('centres one matching name below two readable codes at %i mm', async (length) => {
+  const bin = await app.add({ type: 'bin', name: 'Dye Bags' });
+  const item = await app.add({ type: 'consumable', name: 'dyebags', parent: bin.id });
+  const args = { length, labels: [{ code: bin.code, consumable: item.code }] };
+  const preview = async () => read((await run(args)).images![0]!, length);
+  const { codes, pixels, picture } = await preview();
+  expect(codes.sort()).toEqual([bin, item].map(({ code }) => labelAddress(SETTINGS.publicUrl, code)));
+  const { width, data } = pixels;
+  const divider = (y: number) => 4 * (y * width + width / 2);
+  expect(data[divider(280)]).toBe(0);
+  expect(data[divider(296)]).toBe(255);
+  const columns = new Set<number>();
+  for (let dot = 300 * width; dot < 360 * width; dot++) {
+    if (data[4 * dot] === 0) columns.add(dot % width);
+  }
+  expect(Math.min(...columns)).toBeGreaterThan(width / 4);
+  expect(Math.max(...columns)).toBeLessThan(3 * width / 4);
+  expect(Math.abs(Math.min(...columns) + Math.max(...columns) - width)).toBeLessThan(8);
+  expect(data.lastIndexOf(0)).toBeLessThan(360 * width * 4);
+
+  const rename = (name: string) => app.send('PATCH', `/api/things/${item.code}`, { name });
+  expect((await rename(bin.name)).ok).toBe(true);
+  expect((await preview()).picture === picture).toBe(true);
+  expect((await rename('Dye-Bags')).ok).toBe(true);
+  expect((await preview()).pixels.data[divider(296)]).toBe(0);
+});
 
 it.each([42, 75, 100])('queues exactly the dots in the %i mm preview', async (length) => {
   const { code } = await app.add({ name: 'Test lamp', type: 'asset', factoryLogin: { username: 'not-on-label' } });
