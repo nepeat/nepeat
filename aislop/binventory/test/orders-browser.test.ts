@@ -696,6 +696,20 @@ it('receives a Transparency label with details and never offers another copy', a
   await noSidewaysScroll();
 });
 
+it('takes the barcode of a line that only has an ASIN, and a typed serial number with a check digit', async () => {
+  const bought = await addOrder(1, { description: 'Network card B0TEST1234' });
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 382);
+  await field('Serial number').waitFor();
+  await typeLikeScanner(page, 'B0TEST9999\n');
+  await text('Check the order line. B0TEST9999 does not match.').waitFor();
+  await typeLikeScanner(page, '087654321095\n');
+  await text('Product · 087654321095').waitFor();
+  await field('Serial number').fill('12345670');
+  await field('Serial number').press('Enter');
+  await text('Everything on this line has arrived.').waitFor();
+  expect(await app.running.newest()).toMatchObject({ serialNumber: '12345670' });
+});
+
 it('fills in the serial number from a scanner, and refuses the part number', async () => {
   const bought = await addOrder(2);
   await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 1400);

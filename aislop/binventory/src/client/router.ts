@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { keepList, viewOf } from '../shared/addresses.js';
-import { asin, pieceLabel } from '../shared/amazon.js';
+import { clearAsin, pieceLabel } from '../shared/amazon.js';
 import { privateSearch } from '../shared/pairing.js';
 import { accountId, householdId, multipleHomes, withoutHousehold } from './account-storage.js';
 
@@ -40,7 +40,7 @@ export function searchLink(text: string, path = '/') {
 
 export function addFromScan(text: string) {
   const label = pieceLabel(text);
-  return label ? searchLink(label.identifier, '/new') : `/new?serial=${encodeURIComponent(asin(text) ?? text)}`;
+  return label ? searchLink(label.identifier, '/new') : `/new?serial=${encodeURIComponent(clearAsin(text) ?? text)}`;
 }
 
 let visit = 0;

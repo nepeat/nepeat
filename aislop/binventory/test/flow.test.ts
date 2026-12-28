@@ -118,6 +118,13 @@ it('receives a piece without inventing a maker serial and rejects product number
   expect((await current()).lines[0]!.received).toBe(2);
 });
 
+it('compares a piece only with the barcodes of its line, and takes a serial number that could be an ISBN', async () => {
+  const product = await read<{ id: number }>(await app.send('POST', '/api/products', { ...PRODUCT, partNumbers: ['0123456045'] }));
+  order = await create([{ ...LINE, productId: product.id }]);
+  expect(await read(await post(asset('', ['(01)00087654321095(21)TESTUNIT89'])))).toMatchObject({ status: 'received' });
+  expect(await read(await post(asset('0123456142')))).toMatchObject({ status: 'received', serialNumber: '0123456142' });
+});
+
 it('recognizes device links without storing setup codes and never saves an unknown URL as a unit', async () => {
   const link = 'https://qr.ui.com/A1B2/1/02AB34CD56EFK2MDRX0M6';
   expect((await post(asset(`${SETTINGS.publicUrl}/orders`))).status).toBe(409);

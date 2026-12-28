@@ -30,6 +30,9 @@ export function asin(text: string): string | null {
   return isbn.length === 10 && !/^(\d)\1+$/.test(isbn) && isbnCheck(isbn.slice(0, 9)) === isbn[9] ? isbn : null;
 }
 
+/** One in eleven ordinary numbers of ten digits passes the check of an ISBN-10, so none of them is changed or moved for it. */
+export const clearAsin = (text: string) => /^[\d -]+X?$/i.test(text.trim()) ? null : asin(text);
+
 export function retailKey(text: string): string {
   if (isGtin(text)) return text.padStart(14, '0');
   const number = asin(text);
@@ -66,5 +69,5 @@ export function pieceLabel(text: string): PieceLabel | null {
   return { gtin, identifier: `(01)${gtin}(21)${match[3]}` };
 }
 
-export const containsPieceLabel = (text: string) =>
-  /(?:AZ|ZA)\s*:|(?:\(01\)|01)\s*\d{14}[\s\x1d]*(?:\(21\)|21)/i.test(text);
+export const containsPieceLabel = (text: string) => pieceLabel(text) !== null ||
+  /(?<![A-Z\d])(?:AZ|ZA)\s*:\s*(?:[A-Z\d]{20}|(?=[A-Z]*\d)[A-Z\d]{8})|(?<!\d)(?:\(01\)|01)\s*\d{14}[\s\x1d]*(?:\(21\)|21)\s*[^\s\x1d]/i.test(text);

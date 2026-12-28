@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { asin, containsPieceLabel, isGtin } from './amazon.js';
+import { asin, clearAsin, containsPieceLabel, isGtin } from './amazon.js';
 import { currencyInput, idInput, nameInput, quantityInput, thingInput } from './inputs.js';
 import type { ReturnCheck, TestResult } from './return-checks.js';
 import type { FileInfo, Product } from './types.js';
@@ -21,7 +21,7 @@ const unquote = (word: string) => word.replace(/^[(["',]+|[)\]"',.;:]+$/g, '');
 export function orderDescription(text: string) {
   return text.replace(/\S+/g, (word) => {
     const bare = unquote(word);
-    const number = asin(bare);
+    const number = clearAsin(bare);
     return number ? word.replace(bare, number) : word;
   });
 }

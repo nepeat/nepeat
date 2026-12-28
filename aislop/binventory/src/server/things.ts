@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import { asin, containsPieceLabel, isFnsku, pieceLabel } from '../shared/amazon.js';
 import { SCANNED, type AttributeValue } from '../shared/attributes.js';
 import { codeOf, isNamedBy, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
-import { drawerSize, looseDrawers, type DrawerRow } from '../shared/drawers.js';
+import { drawerSize, fitsDrawer, looseDrawers, type DrawerRow } from '../shared/drawers.js';
 import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { lotStatus, today } from '../shared/lots.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
@@ -643,8 +643,8 @@ export async function placeDrawer(db: Queries, bin: Thing, parent: string, drawe
   requireAvailable(owner);
   const size = drawerSize(owner.organizer, drawer);
   if (!isBin(bin) || !size) throw fail(409, `Choose a bin and a drawer position in ${tagged(owner)}.`);
-  if (bin.drawerSize && size !== bin.drawerSize) throw fail(409, `${tagged(bin)} does not fit at ${drawer}.`);
-  if (await db.first('SELECT id FROM things WHERE parent_id = ? AND drawer_owner = parent_id AND drawer = ?', parent, drawer)) {
+  if (!fitsDrawer(bin, owner.organizer, drawer)) throw fail(409, `${tagged(bin)} does not fit at ${drawer}.`);
+  if (await db.first('SELECT id FROM things WHERE parent_id = ? AND drawer_owner = parent_id AND drawer = ? AND id <> ?', parent, drawer, bin.id)) {
     throw fail(409, `There is already a drawer at ${drawer}.`);
   }
   await db.run('UPDATE things SET drawer = ?, drawer_owner = ?, drawer_size = ? WHERE id = ?', drawer, parent, size, bin.id);
@@ -662,7 +662,7 @@ export function arrangeDrawers(actor: Actor, id: string, input: z.output<typeof 
     }
     for (const child of looseDrawers(contents, input.organizer)) {
       requireAvailable(child);
-      await db.run('UPDATE things SET drawer = NULL, drawer_owner = NULL WHERE id = ?', child.id);
+      await db.run('UPDATE things SET drawer = NULL, drawer_owner = NULL, drawer_size = NULL WHERE id = ?', child.id);
       await recordEvent(actor, { type: 'moved', thing: child.id, from: id, to: id, detail: { fromDrawer: child.drawer! } });
     }
     await db.run('UPDATE things SET organizer = ? WHERE id = ?', input.organizer && JSON.stringify(input.organizer), id);
@@ -907,6 +907,7 @@ export async function moveTo(actor: Actor<Queries>, source: Thing, to: string | 
   if (drawer === undefined && source.parent === to) drawer = source.drawer;
   await relocate(actor.db, source.id, to, now);
   if (drawer && to) await placeDrawer(actor.db, source, to, drawer);
+  else if (drawer === null && source.parent === to) await actor.db.run('UPDATE things SET drawer_size = NULL WHERE id = ?', source.id);
   const wasAway = source.parent === null || source.state === 'in_use' || source.sighting !== 'seen';
   await recordEvent({ ...actor, now }, {
     type: !isPlaceType(source.type) && wasAway ? 'stowed' : 'moved',
@@ -1016,7 +1017,7 @@ export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMo
         'UPDATE things SET parent_id = ?, misses = ?, last_seen_at = ?, drawer_size = ? WHERE id = ?',
         to, MISSES[before.sighting], before.lastSeenAt, before.drawerSize ?? null, thing.id,
       );
-      if (fromDrawer && to) await placeDrawer(db, thing, to, fromDrawer);
+      if (fromDrawer && to) await placeDrawer(db, await getThing(db, thing.id), to, fromDrawer);
       await recordEvent(actor, { type: 'moved', thing: thing.id, from: thing.parent, to,
         detail: { ...(thing.drawer && { fromDrawer: thing.drawer }), ...(fromDrawer && { toDrawer: fromDrawer }) } });
     }

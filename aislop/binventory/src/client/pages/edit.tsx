@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { asin, pieceLabel } from '../../shared/amazon.js';
+import { asin, clearAsin, pieceLabel } from '../../shared/amazon.js';
 import { isProductCode } from '../../shared/label-rules.js';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { knownKind, MAX_KIND, STARTER_KINDS } from '../../shared/kinds.js';
@@ -452,9 +452,11 @@ interface SerialFieldProps {
 function SerialField({ draft, saved, onChange }: SerialFieldProps) {
   const { serialNumber, serialUnknown } = draft;
   const label = useId();
-  const finish = (text: string) => {
+  const typedAt = useRef(-Infinity);
+  /** One in ten numbers has the check digit of a retail barcode, so one that was typed stays where it is. */
+  const finish = (text: string, isScan = false) => {
     const code = cleanScannerCode(text);
-    const assigned = assignScan(code, draft);
+    const assigned = (isScan || pieceLabel(code) || clearAsin(code)) && assignScan(code, draft);
     if (assigned) {
       onChange(assigned);
       return true;
@@ -478,7 +480,10 @@ function SerialField({ draft, saved, onChange }: SerialFieldProps) {
           onInput={(event) => onChange({ serialNumber: event.currentTarget.value })}
           onBlur={(event) => finish(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && finish(event.currentTarget.value)) event.preventDefault();
+            const isScan = event.timeStamp - typedAt.current < SCANNER_GAP;
+            if (event.key.length === 1) typedAt.current = event.timeStamp;
+            if (event.key === 'Tab' && isScan) finish(event.currentTarget.value, isScan);
+            if (event.key === 'Enter' && finish(event.currentTarget.value, isScan)) event.preventDefault();
           }}
         />
       </label>

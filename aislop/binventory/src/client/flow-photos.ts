@@ -1,4 +1,4 @@
-import { asin, isFnsku, isGtin, pieceLabel, retailKey, type PieceLabel } from '../shared/amazon.js';
+import { clearAsin, isFnsku, isGtin, pieceLabel, retailKey, type PieceLabel } from '../shared/amazon.js';
 import { builtInRules, guessCode, isCode39, readFactoryLabel } from '../shared/label-rules.js';
 import type { LabelField } from '../shared/labels.js';
 import { plainNumber, readPpid } from '../shared/units.js';
@@ -16,7 +16,7 @@ export interface FlowUnit {
   question?: string;
 }
 
-export const productCode = (text: string) => asin(text) ?? (isGtin(text) ? text : null);
+export const productCode = (text: string) => clearAsin(text) ?? (isGtin(text) ? text : null);
 
 export function labelledPiece(piece: PieceLabel, product?: string): FlowUnit {
   const number = piece.gtin ?? product;
