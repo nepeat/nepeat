@@ -268,8 +268,9 @@ export function createShip(tools: Tools, options: Options = {}) {
   const problems = () => look().then(({ cluster, app: own }) => [...cluster, ...own]);
 
   async function counts() {
-    const text = await app('exec', 'service/binventory-db-rw', '-c', 'postgres', '--', 'psql', 'binventory', '-qAt', '-F', ' ',
+    const text = await app('exec', 'service/binventory-db-rw', '-c', 'postgres', '--', 'psql', 'binventory', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-F', ' ',
       '-c', 'SET default_transaction_read_only = on',
+      '-c', 'SET search_path = binventory, public',
       '-c', 'SELECT (SELECT count(*) FROM things), (SELECT count(*) FROM events), (SELECT count(*) FROM migrations)');
     const [things, events, migrations] = text.trim().split(' ').map(Number);
     return { things: things!, events: events!, migrations: migrations! };

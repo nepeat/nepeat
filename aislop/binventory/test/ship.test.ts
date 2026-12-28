@@ -160,7 +160,7 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
       archivedAt = clock + 4000;
       return `${WAL[2]}\nt\n`;
     }],
-    [/^kubectl .* psql/, () => `10 20 ${migrated.length}\n`],
+    [/^kubectl .* psql .*SET default_transaction_read_only = on .*SET search_path = binventory, public .*FROM things.*FROM events.*FROM migrations/, () => `10 20 ${migrated.length}\n`],
   ];
 
   const tools: Tools = {
