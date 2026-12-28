@@ -564,9 +564,9 @@ function realTools(): { tools: Tools; close: () => void } {
   return { tools, close: () => rmSync(own, { recursive: true, force: true }) };
 }
 
-/** Prints what a detached ship has said since the last look, for as long as one command may take. */
+/** Waits for a detached ship, but not longer than one command may take. Prints all that it said once it has ended. */
 async function follow(name: string, seconds: number): Promise<number> {
-  const [log, seen, result] = ['log', 'seen', 'result'].map((kind) => join(STATE, `${name}.${kind}`));
+  const [log, result] = ['log', 'result'].map((kind) => join(STATE, `${name}.${kind}`));
   if (!existsSync(log!)) throw new Stop(`Nothing was started for ${name}`);
   const end = Date.now() + seconds * 1000;
   let ended = existsSync(result!);
@@ -575,16 +575,22 @@ async function follow(name: string, seconds: number): Promise<number> {
     ended = existsSync(result!);
   }
   const text = readFileSync(log!, 'utf8');
-  const from = existsSync(seen!) ? Number(readFileSync(seen!, 'utf8')) : 0;
-  writeFileSync(seen!, String(text.length));
-  process.stdout.write(text.slice(from));
   if (!ended) {
-    console.log('STILL RUNNING');
+    console.log(`${text.trim().split('\n').at(-1)}\nSTILL RUNNING`);
     return 0;
   }
+  process.stdout.write(text);
   const code = Number(readFileSync(result!, 'utf8'));
   console.log(`ENDED with exit code ${code}`);
   return code;
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
 }
 
 async function main(args: string[]): Promise<number> {
@@ -599,11 +605,18 @@ async function main(args: string[]): Promise<number> {
   if (what === 'follow') return follow(more ?? '', Number(flags.find((flag) => flag.startsWith('--for='))?.slice(6) ?? 50));
   if (flags.includes('--detach')) {
     mkdirSync(STATE, { recursive: true, mode: 0o700 });
-    for (const kind of ['seen', 'result']) rmSync(join(STATE, `${what}.${kind}`), { force: true });
+    const note = join(STATE, `${what}.pid`);
+    if (existsSync(note) && !existsSync(join(STATE, `${what}.result`)) && isRunning(Number(readFileSync(note, 'utf8')))) {
+      console.log(`runs already, read it with: node dev/ship.ts follow ${what}`);
+      return 0;
+    }
+    rmSync(join(STATE, `${what}.result`), { force: true });
     const log = openSync(join(STATE, `${what}.log`), 'w', 0o600);
     const rest = args.filter((arg) => arg !== '--detach');
     const script = 'node "$@"; echo $? > "$RESULT"';
-    spawn('sh', ['-c', script, 'ship', import.meta.filename, ...rest], { detached: true, stdio: ['ignore', log, log], env: { ...process.env, RESULT: join(STATE, `${what}.result`) } }).unref();
+    const child = spawn('sh', ['-c', script, 'ship', import.meta.filename, ...rest], { detached: true, stdio: ['ignore', log, log], env: { ...process.env, RESULT: join(STATE, `${what}.result`) } });
+    child.unref();
+    writeFileSync(note, String(child.pid));
     console.log(`started, read it with: node dev/ship.ts follow ${what}`);
     return 0;
   }
