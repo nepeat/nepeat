@@ -28,6 +28,8 @@ Another identity provider or AI service also needs its host in
 
 ## Database
 
+For disaster recovery, a point in time or an individual upload, see [Recovery](RECOVERY.md).
+
 `database.yaml` runs PostgreSQL 18 with CloudNativePG: a primary and a replica on
 different nodes. Only the app can connect. To open a prompt on the primary:
 

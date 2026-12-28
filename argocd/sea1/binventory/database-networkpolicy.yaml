@@ -10,6 +10,13 @@ spec:
   ingress:
     - fromEndpoints:
         - matchLabels:
+            backup.binventory/replication: "true"
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
             app: binventory
       toPorts:
         - ports:
