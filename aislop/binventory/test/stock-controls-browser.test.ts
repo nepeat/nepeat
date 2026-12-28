@@ -2,6 +2,40 @@ import { expect, inject, it } from 'vitest';
 import type { Thing } from '../src/shared/types.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
 
+it.each(['quantity', 'level'])('can retry the same %s change even when the item now shows Out', async (kind) => {
+  const app = await serveBrowserApp(inject('site'));
+  const page = await (await openChromium()).newPage({ baseURL: app.address });
+  try {
+    const counted = kind === 'quantity';
+    const item = await app.running.add({ name: 'Clips', type: 'consumable', ...(counted && { quantity: 10 }) });
+    await page.goto(`/${item.code}`);
+    await page.route('**/pick', async (route) => {
+      await route.fetch();
+      await route.abort();
+    }, { times: 1 });
+    if (counted) {
+      await page.getByLabel('amount', { exact: true }).fill('10');
+      await page.getByRole('button', { name: 'Take 10' }).click();
+    } else {
+      await page.getByText('Out', { exact: true }).click();
+    }
+    await page.getByText(/^No connection/).waitFor();
+    await page.evaluate(() => dispatchEvent(new Event('online')));
+    await page.locator('.title-line').getByText('Out', { exact: true }).waitFor();
+    const retry = page.getByRole('button', { name: counted ? 'Try again: Take 10' : 'Try again: Out' });
+    expect(await retry.isVisible()).toBe(true);
+    await retry.click();
+    if (counted) await page.getByRole('button', { name: 'Add 10' }).click();
+    else await page.getByText('Low', { exact: true }).click();
+    await expect.poll(async () => (await app.running.detail(item.id)).history.map((event) => event.type))
+      .toEqual(['restocked', 'picked', 'added']);
+    expect(await app.running.thing(item.id)).toMatchObject(counted ? { quantity: 10 } : { level: 'low' });
+  } finally {
+    await page.close();
+    await app.close();
+  }
+});
+
 it('can take stock from the first screen of a label deep inside a rack', async () => {
   const app = await serveBrowserApp(inject('site'));
   const page = await (await openChromium()).newPage({ baseURL: app.address, viewport: { width: 382, height: 580 }, hasTouch: true });
