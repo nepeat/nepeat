@@ -435,15 +435,23 @@
 
 /* The chosen one stands on the opposite of the page's own ground. */
 @media (prefers-color-scheme: dark) {
-  .choice input:checked + span .rack-sketch {
+  :root:not([data-theme='light']) .choice input:checked + span .rack-sketch {
     color-scheme: light;
   }
 }
 
 @media (prefers-color-scheme: light) {
-  .choice input:checked + span .rack-sketch {
+  :root:not([data-theme='dark']) .choice input:checked + span .rack-sketch {
     color-scheme: dark;
   }
+}
+
+[data-theme='dark'] .choice input:checked + span .rack-sketch {
+  color-scheme: light;
+}
+
+[data-theme='light'] .choice input:checked + span .rack-sketch {
+  color-scheme: dark;
 }
 
 /* The shelf with everything on it, on its own page. */

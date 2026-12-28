@@ -47,10 +47,10 @@
   min-width: 0;
 }
 
-.lot-editor .lot-entry input[type='number'],
-.lot-fields .lot-date select,
-.lot-fields .lot-date input {
-  padding-inline: 0.4rem;
+@container (width < 19rem) {
+  .lot-fields .lot-date :is(select, input) {
+    padding-inline: 0.4rem;
+  }
 }
 
 @container (width < 17rem) {

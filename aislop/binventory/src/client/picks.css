@@ -22,6 +22,10 @@
   flex: 1;
 }
 
+.pick-stop h2 {
+  min-height: 2.75rem;
+}
+
 .pick-nav a,
 .pick-stop h2 a {
   min-height: 2.75rem;
@@ -190,6 +194,11 @@
   background: var(--surface);
   justify-content: space-between;
   min-height: 3.5rem;
+}
+
+.pick-actions .icon {
+  width: 1rem;
+  color: var(--quiet);
 }
 
 .pick-finished button,

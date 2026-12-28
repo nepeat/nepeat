@@ -94,6 +94,10 @@
   margin-top: 0;
 }
 
+.ux-block > .home > .rows {
+  margin-top: 0;
+}
+
 .ux-block main {
   max-width: none;
   padding: 0;
@@ -179,6 +183,7 @@
 
 /* A dialog that is a part of the page, with all of it in sight. */
 .ux-dialog {
+  margin-top: 0.5rem;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) + 1px);
@@ -218,7 +223,7 @@
 }
 
 .ux-corner {
-  height: 17rem;
+  height: 19rem;
 }
 
 .ux-tabs {
@@ -243,22 +248,11 @@
   --inset-bottom: var(--device-bottom);
 }
 
-/* The build turns light-dark() into something that only follows a color-scheme in the styles. */
-:root[data-theme='light'] {
-  color-scheme: light;
-}
-
-:root[data-theme='dark'] {
-  color-scheme: dark;
-}
-
-/* rack.css asks for the theme of the system here, and this page can have the other one. */
-[data-theme='light'] .ux-preview .choice input:checked + span .rack-sketch {
-  color-scheme: dark;
-}
-
-[data-theme='dark'] .ux-preview .choice input:checked + span .rack-sketch {
-  color-scheme: light;
+/* Here the tabs stand below each other at the side. */
+@media (35rem <= width < 69rem) and (height <= 42rem), (56rem <= width < 69rem) {
+  .ux-tabs {
+    height: 34rem;
+  }
 }
 
 @media (min-width: 40rem) {

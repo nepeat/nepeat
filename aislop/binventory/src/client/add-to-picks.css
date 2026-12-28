@@ -67,6 +67,11 @@
   width: 10.5rem;
 }
 
+/* As wide in every row, so that the steppers stand below each other. */
+.pick-amount small {
+  min-width: 4rem;
+}
+
 .row-picks {
   display: grid;
   grid-template-columns: auto auto;
@@ -103,10 +108,6 @@
   grid-column: take;
   grid-row: 1;
   justify-self: end;
-}
-
-.rows-search:not(.rows-dense) > li:has(> .date-hint):has(> .row-picks) {
-  grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
 @container search (width < 29rem) {

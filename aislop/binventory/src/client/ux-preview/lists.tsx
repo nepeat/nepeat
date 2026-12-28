@@ -81,7 +81,7 @@ export const Lists = () => (
     )}
     <Block name="Things in a place, to take" wide><ThingList things={things.slice(0, 5)} showPath={false} canTake /></Block>
     <Block name="Things to choose from" wide><ThingList things={things.slice(0, 4)} showNumbers onChoose={nothing} /></Block>
-    <Block name="Found by a number" wide><ThingList things={things.slice(0, 3)} query="HOME" /></Block>
+    <Block name="Found by a number" wide><div class="home pane-list"><ThingList things={things.slice(0, 3)} query="HOME" dense={marks} /></div></Block>
     <Block name="Choices that do not fit" wide>
       <ul class="rows">
         <ThingRow thing={drill} onChoose={nothing} onAllow={nothing} problem={{ text: 'Cordless drill does not hold things.', allow: drill.code, open: drill.code }} />
@@ -100,7 +100,7 @@ export const Lists = () => (
     <Block name="Lent out" wide><LoanList loans={[lent, lentPart]} opened={null} /></Block>
     <Block name="Pick list" wide><PickStops entries={ENTRIES} closed={false} pending={new Set([screws.id])} mark={nothing} open={nothing} /></Block>
     <Block name="Sent labels" wide><Jobs overview={overview} onChange={nothing} /></Block>
-    <Block name="Arrivals to check" wide><CheckedArrivals order={ORDER} line={1} busy={false} unlink={later} /></Block>
+    <Block name="Arrivals to check" wide><ul class="order-lines"><li><h3>{drill.name}</h3><CheckedArrivals order={ORDER} line={1} busy={false} unlink={later} /></li></ul></Block>
     <Block name="Invites" wide><InviteList rows={INVITES.rows} total={9} limit={4} setLimit={nothing} reload={nothing} revoke={later} /></Block>
     <Block name="Hints that match" wide><HintResults query="trackball" hits={[{ thing: cables, hint: HINT }]} unavailable={false} more={undefined} /></Block>
     <Block name="Pictures and files">

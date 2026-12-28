@@ -222,6 +222,7 @@
   /* Controls sized for a mouse */
 
   input,
+  select,
   textarea {
     min-height: calc(var(--control) + 0.25rem);
     padding: 0.35rem 0.7rem;
@@ -958,9 +959,9 @@
   }
 
   .pane-tree .branch a.date-hint {
-    max-width: 4rem;
-    padding: 0 0.35rem;
+    padding: 0 0.75rem 0 0.35rem;
     font-size: 0.825rem;
+    white-space: nowrap;
   }
 
   .pane-tree .branch:has(.date-hint) small {
@@ -988,6 +989,10 @@
   main .ticks label {
     align-items: center;
     padding: 0.45rem 0.8rem;
+  }
+
+  main .rows:not(.rows-dense) > li {
+    --row-end: 0.45rem;
   }
 
   main .rows:not(.rows-dense) .row-main,

@@ -104,8 +104,3 @@
   z-index: 1;
   border-right: 0;
 }
-
-[data-scan-flow] > .notice-bad > p:last-child,
-[data-scan-flow] + .notice-bad > p:last-child {
-  margin-bottom: 0;
-}

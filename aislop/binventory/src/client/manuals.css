@@ -31,10 +31,15 @@
   margin: 0;
 }
 
+.notice li:last-child > .manual-paper {
+  padding-bottom: 0;
+}
+
 .manual-list a:not(.manual-paper) {
   display: flex;
   align-items: center;
   min-height: 2.75rem;
+  padding-block: 0.35rem;
 }
 
 .manual-list .manual-paper + a {
