@@ -176,7 +176,7 @@ export const OPEN = [
 /** Tried below in a way of their own. */
 export const APART = [
   'GET /admin-land', 'GET /admin-land/households', 'GET /admin-land/people', 'GET /admin-land/invite-codes',
-  'GET /api/admin-land', 'GET /api/admin-land/people', 'GET /api/admin-land/invites',
+  'GET /api/admin-land', 'GET /api/admin-land/build', 'GET /api/admin-land/people', 'GET /api/admin-land/invites',
   'GET /api/admin-land/invalid-codes', 'POST /api/admin-land/invites',
   'DELETE /api/admin-land/invites/:id', 'PUT /api/admin-land/homes/:id/premium', 'PUT /api/admin-land/homes/:id',
   'ALL /mcp', 'GET /api/changes', 'GET /api/print/socket', 'POST /api/daemon/poll', 'POST /api/daemon/status',

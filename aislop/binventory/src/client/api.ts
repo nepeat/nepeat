@@ -56,7 +56,6 @@ import type {
   Thing,
   ThingDetail,
 } from '../shared/types.js';
-
 import { sending } from './reload.js';
 
 export const SAVED = 'binventory:saved';
@@ -99,7 +98,8 @@ interface RequestOptions {
 function call<T>(method: string, path: string, body?: BodyInit, contentType?: string, options: RequestOptions = {}): Promise<T> {
   const result = request<T>(method, path, body, contentType, options);
   if (method === 'GET' || /^\/api\/(lookup|scripts\/(try|offer))\b/.test(path)) return result;
-  const what = path.includes('/files?') ? 'your file'
+  const what = path.includes('/files?kind=photo') ? 'your photo'
+    : path.includes('/files?') ? 'your file'
     : path === '/api/print/jobs' ? 'your labels'
     : /\/(pick|restock|stock)$/.test(path) ? 'your Take and Stow changes'
     : path === '/api/labels' || path === '/api/receipt-reading' ? 'your request'
