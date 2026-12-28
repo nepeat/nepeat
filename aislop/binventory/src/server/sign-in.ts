@@ -256,12 +256,11 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
   });
 
   app.get('/invite', async (c) => {
-    if (await readSession(c, db, providers)) return c.redirect('/#');
+    if (!c.req.header('accept')?.includes('text/html') && await readSession(c, db, providers)) return c.redirect('/#');
     return splash.enterInvite(c);
   });
 
   app.post('/invite', async (c) => {
-    if (await readSession(c, db, providers)) return c.redirect('/', 303);
     const body = c.req.header('content-type')?.startsWith('application/json')
       ? await c.req.json<Record<string, unknown>>().catch(() => null)
       : Object.fromEntries(new URLSearchParams(await c.req.text()));
@@ -275,7 +274,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       if (body?.['join'] !== '1' || !start.success) return splash.offerHousehold(c, invite.inviter, code);
       return c.redirect(await begin(c, providers[0]!, '/', null, { id: invite.id, codeHash: codeHash(code), start: start.data }), 303);
     }
-    if (body?.['join'] !== '1') return splash.offerInvite(c, invite.inviter, code);
+    if (body?.['join'] !== '1') return splash.offerInvite(c, invite.inviter, invite.household, code);
     return c.redirect(await begin(c, providers[0]!, '/', null, { id: invite.id, codeHash: codeHash(code) }), 303);
   });
 

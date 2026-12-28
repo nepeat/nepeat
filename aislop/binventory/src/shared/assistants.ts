@@ -11,6 +11,8 @@ export interface AssistantQuestion {
   name: string;
   redirectUri: string;
   person: string;
+  households: { id: number; name: string }[];
+  current: number;
 }
 
 export interface AssistantToken extends AssistantInput {

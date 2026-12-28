@@ -229,8 +229,14 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       c.set('session', session);
       return next();
     }
-    if (!isPage(c)) throw fail(401, 'You are not signed in');
+    if (!isPage(c)) {
+      if (c.req.header('x-binventory-household')) c.header('x-binventory-access', 'ended');
+      throw fail(401, 'You are not signed in');
+    }
     const { pathname, search: query } = new URL(c.req.url);
+    if (pathname === '/' && c.req.query('ended')) return splash.askToSignIn(c, {
+      returnTo: '/', notice: { status: 403, reason: 'Your access has ended', detail: 'Sign in again or ask a household owner for an invite.' },
+    });
     if (pathname === '/' || pathname === '/printer') return splash.askToSignIn(c, { returnTo: pathname + query });
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
   });
@@ -248,11 +254,19 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const { userId } = c.get('session');
     const households = await membershipsOf(db, userId);
     const household = await chooseHousehold(c, db, households, isPage(c));
-    if (!household && await isOperator(db, userId)) {
+    if (!household && !households.length && await isOperator(db, userId)) {
       if (isPage(c)) return c.redirect(LAND);
       if (c.req.method === 'GET' && c.req.path.startsWith('/assets/')) return next();
     }
-    if (!household) throw fail(403, 'You are not in a household. Ask for an invite.');
+    if (!household) {
+      if (!isPage(c)) throw fail(403, 'You are not in a household. Ask for an invite.');
+      const notice = {
+        status: 403 as const, reason: 'This household is no longer available',
+        detail: 'It may have closed, or you may no longer be a member.',
+      };
+      return households.length ? splash.sendBack(c, notice, { href: '/', text: 'Open my inventory' })
+        : splash.askToSignIn(c, { returnTo: '/', notice });
+    }
     const now = Date.now();
     if ((isPage(c) || c.req.path.startsWith('/api/')) && now - (usedAt.get(household.id) ?? 0) >= 60_000) {
       await db.run(
@@ -296,7 +310,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
 
-  app.get('/api/session', (c) => c.json<Session>({ name: c.get('session').userName, publicUrl }));
+  app.get('/api/session', (c) => c.json<Session>({ name: c.get('session').userName, publicUrl, households: c.get('memberships') }));
   app.route('/api/household', householdRoutes(db, publicUrl));
   app.route('/api/assistants', assistantRoutes(db));
   app.get('/api/account', async (c) => {
@@ -324,6 +338,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const day = localDay(c);
     const dates = await dateCounts(db, day);
     return c.json<Overview>({
+      empty: !(await db.first('SELECT 1 FROM things LIMIT 1')),
       places: await listPlaces(db), lists: await countLists(db, dates.past), dates,
       ...await returnAttention(db, day), loans: await loanCount(db),
     });
@@ -564,7 +579,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.get('*', async (c, next) => {
     await next();
     if (!c.res.headers.get('content-type')?.startsWith('text/html')) return;
-    const page = (await c.res.text()).replace('<html ', `<html data-user="${c.get('session').userId}" data-household="${c.get('household').id}" `);
+    const multiple = c.get('memberships').length > 1 ? ' data-multiple' : '';
+    const page = (await c.res.text()).replace('<html ', `<html data-user="${c.get('session').userId}" data-household="${c.get('household').id}"${multiple} `);
     c.res = new Response(page, { headers: { 'content-type': 'text/html; charset=UTF-8' } });
     c.res.headers.delete('content-length');
   });

@@ -1,6 +1,7 @@
 import { codeOf } from '../shared/codes.js';
 
 type Event =
+  | { event: 'rename' | 'promote' | 'handover' | 'leave'; household: number; target?: number }
   | { event: 'signed-in' | 'login-added' | 'login-removed' }
   | { event: 'assistant-created' | 'assistant-revoked'; assistant: number }
   | { event: 'invite-created' | 'invite-canceled' | 'invite-used'; invite: number }
@@ -14,6 +15,7 @@ export function securityEvent(person: number, event: Event) {
   let line = `security event=${event.event} person=${person}`;
   if ('household' in event) line += ` household=${event.household}`;
   if ('account' in event) line += ` account=${event.account}`;
+  if ('target' in event) line += ` target=${event.target}`;
   if ('removed' in event) line += ` removed=${event.removed}`;
   if ('invite' in event) line += ` invite=${event.invite}`;
   if ('station' in event) line += ` station=${event.station}`;

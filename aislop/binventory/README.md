@@ -885,7 +885,8 @@ HTTP MCP client. In Capy use **Settings → MCP & plugins → MCP server → Onl
 **Sign in** and **Connect**. In Claude use **Connectors → Add → Add custom
 connector** and automatic registration. Sign in to binventory, check the destination
 host and full return address; the assistant supplies its own name, which binventory
-does not verify. Set **Name** (shown in history), choose **Read only** or
+does not verify. Check the household or choose another one you belong to. Set **Name**
+(shown in history), choose **Read only** or
 **Read/Write**, then select **Allow**.
 
 Each connection acts as you. **Account → Connected assistants** shows access
@@ -924,28 +925,42 @@ Invites to start a household are off unless `ALLOW_NEW_HOUSEHOLDS=true` on
 PostgreSQL. Only the operator can make one. The invited person chooses a name
 and country and becomes the owner of a new, empty household after signing in.
 
+### Households
+
+In **Account**, open **People and settings**. Owners can edit the name and
+country, set up printers, invite or remove people and make another person an
+owner. **Hand over ownership** makes you a member instead. Members can leave
+at any time; the last owner must hand over or close the household first.
+Closing requires the exact name. Everyone loses access immediately; the site
+operator can reopen it for 14 days. Unused invites and assistant access end.
+
+For people in more than one household, **More** (the sidebar on a wide screen)
+lists them. A switch affects only that tab. Opening or scanning a label opens
+its own household if you belong to it. A draft or queued save stays with its
+original household. Come back to that household to finish it.
+
 ### Inviting a household member
 
 Open **Account → Household → Create invite**. Copy the link or the nine-character
 code, or use **Share link** on a device with a share sheet. Copy it before leaving
 the page: only its hash is saved. Anyone with it can join once, for seven days or
-until you cancel it. Only admins can invite or remove people.
-Everyone can see and edit the whole inventory, including factory logins.
+until you cancel it. Only owners can invite or remove people. Everyone can
+see and edit the whole inventory, including factory logins where available.
 
 The link carries the code after `#`, out of HTTP requests and referrers. The
 splash removes that fragment and posts the code. Without JavaScript, paste the
 whole link or enter the code. The spaces in it do not matter, and a message with
-the link in it works too. Going back from Google shows the invitation again. The first verified sign-in with a new account
-claims it, not a preview, a login already recognised or an abandoned sign-in.
+the link in it works too. Going back from Google shows the invitation again. The first verified sign-in by a person outside that household
+claims it, not a preview, a current member or an abandoned sign-in.
 The primary provider supplies the verified email; the part before `@`, with a
 number if needed, is the name in History. The signed, ten-minute sign-in cookie
 binds the invitation number and code hash to one OpenID Connect attempt.
 
-Users without an incoming invitation are admins: the existing users at upgrade
-or the first user on a fresh installation. Removing an invited user deletes
-their logins, sessions and any pending approvals, not their name or history.
+The first user owns the first household. Removing someone ends access only
+to that household. When an ordinary user leaves their last household, their
+logins, sessions and pending approvals go away, not their name or history.
 The invite record stays, including after removal. Local drafts, counts, printer
-settings and receiving queues are separate per account. The original user
+settings and receiving queues are separate per account and household. The original user
 keeps the pre-invite storage keys. This is not isolation from someone who can
 inspect the browser's storage; use separate browser profiles for that.
 
@@ -1540,7 +1555,7 @@ See [the NixOS package, module and thin-client installation](daemon-nix.md).
 The service connects out to this site over HTTPS. It needs no inbound port,
 browser, user password or inventory access.
 
-1. An admin opens **Label printer → Add daemon**. By default a new station
+1. A household owner opens **Label printer → Add daemon**. By default a new station
    prints its one-hour code, fingerprint prefix and QR on the first ready
    configured USB printer. Scan that QR or enter the code from the journal.
    Compare the fingerprint before confirming. Reboot the computer for a new
@@ -1584,7 +1599,7 @@ The tests run against a simulated USB SignMaker and a loopback Zebra
 
 ### Setting up a mobile Zebra
 
-With a print host connected, an admin can use **Label printer → Mobile Zebras**
+With a print host connected, a household owner can use **Label printer → Mobile Zebras**
 to read a ZQ610 in an Ethernet cradle, set its name, labels, IPBarcode button
 and Wi-Fi profile, and check that it reappears on Wi-Fi. See [Mobile Zebra
 setup](zebra.md) for the host file, security limits, recovery steps and what

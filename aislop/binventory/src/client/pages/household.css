@@ -44,3 +44,106 @@
 .attempts {
   text-align: right;
 }
+
+.household-link,
+.people li,
+.household-end {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.household-link,
+.people {
+  margin-top: 0.65rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.household-link {
+  text-decoration: none;
+  margin-bottom: 0.65rem;
+}
+
+.household-link span,
+.people li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.household-link span {
+  font-weight: 600;
+}
+
+.household-link small,
+.people small {
+  display: block;
+  font-weight: 400;
+}
+
+.people li {
+  min-height: 2.9rem;
+}
+
+.people li + li {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.household-end {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 1.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.household-danger {
+  color: var(--bad);
+}
+
+.household-list {
+  margin-bottom: 0.4rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.household-list small {
+  display: block;
+  padding: 0.5rem 1rem;
+  font: 0.85rem system-ui, sans-serif;
+}
+
+.household-list bdi {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.household-list .icon {
+  flex: none;
+}
+
+.more-pages .household-list {
+  max-width: min(16rem, 70vw);
+}
+
+.more-pages .household-list a {
+  padding-block: 0.5rem;
+}
+
+@media screen and (22rem <= width < 35rem) and (height <= 40rem),
+       screen and (35rem <= width < 69rem) and (height <= 42rem) {
+  .more-pages .household-list {
+    display: grid;
+    max-width: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .more-pages .household-list small {
+    grid-column: 1 / -1;
+    padding-inline: 0.5rem;
+  }
+}

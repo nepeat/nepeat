@@ -268,7 +268,7 @@ export function Printers({ overview, reload }: Page) {
         ))}
       </Section>
       {isAdmin ? <Daemons overview={overview} reload={reload} initial={code ?? undefined} /> :
-        code && <Notice tone="warn">Only an admin can pair a print daemon.</Notice>}
+        code && <Notice tone="warn">Only an owner can pair a print daemon.</Notice>}
       {editing && <Dialog title={editing === 'new' ? 'Add printer' : 'Edit printer'} onClose={() => setEditing(undefined)}>
         {(close, finish) => <>
           <AddPrinter printer={editing === 'new' ? undefined : editing} overview={overview} onAdded={() => { reload(); finish(); }} />

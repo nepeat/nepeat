@@ -113,7 +113,7 @@ const request = z.object({
   resource: z.string(), scope: z.literal('mcp').optional(),
 });
 const question = z.strictObject({ ticket: z.string().regex(/^[\w-]{43}$/) });
-const decision = question.extend({ allow: assistantInput.nullable() });
+const decision = question.extend({ allow: assistantInput.nullable(), household: z.int().positive().optional() });
 const expired = () => fail(400, 'This request ended. Connect again from your assistant.');
 
 export function consentRoutes(db: Database, issuer: string) {
@@ -138,7 +138,8 @@ export function consentRoutes(db: Database, issuer: string) {
       return true;
     });
     if (!ok) return c.json({ error: 'invalid_request' }, 400);
-    return c.redirect(`/connect#${ticket}`);
+    const choice = c.get('memberships').length > 1 ? `?household=${requireHousehold()}` : '';
+    return c.redirect(`/connect${choice}#${ticket}`);
   });
   app.use(bodyLimit({ maxSize: 4096 }), async (c, next) => {
     if (c.req.header('origin') !== issuer) throw fail(403, 'Open this request in binventory.');
@@ -146,25 +147,29 @@ export function consentRoutes(db: Database, issuer: string) {
   });
   app.post('/question', async (c) => {
     const { ticket } = await readBody(c, question);
-    const row = await db.first<Omit<AssistantQuestion, 'person'>>(
+    const row = await db.first<Pick<AssistantQuestion, 'name' | 'redirectUri'>>(
       `SELECT c.name, a.redirect_uri AS "redirectUri" FROM assistant_authorizations a JOIN assistant_clients c ON c.id = a.client_id
        WHERE a.digest = ? AND a.session_hash = ? AND a.access IS NULL AND a.expires_at > ? AND a.household_id = ?`,
       hash(ticket), c.get('session').id, Date.now(), requireHousehold(),
     );
     if (!row) throw expired();
-    return c.json({ ...row, person: c.get('session').userName });
+    return c.json<AssistantQuestion>({
+      ...row, person: c.get('session').userName, current: requireHousehold(),
+      households: c.get('memberships').map(({ id, name }) => ({ id, name })),
+    });
   });
   app.post('/answer', async (c) => {
-    const { ticket, allow } = await readBody(c, decision);
+    const { ticket, allow, household = requireHousehold() } = await readBody(c, decision);
+    if (!c.get('memberships').some(({ id }) => id === household)) throw expired();
     const code = secret();
     const row = await db.transaction((tx) => {
       const where = `WHERE digest = ? AND session_hash = ? AND access IS NULL AND expires_at > ? AND household_id = ? RETURNING redirect_uri, state`;
       const now = Date.now();
       const args = [hash(ticket), c.get('session').id, now, requireHousehold()];
       return tx.first<{ redirect_uri: string; state: string | null }>(
-        allow ? `UPDATE assistant_authorizations SET digest = ?, name = ?, access = ?, expires_at = ? ${where}`
+        allow ? `UPDATE assistant_authorizations SET digest = ?, name = ?, access = ?, expires_at = ?, household_id = ? ${where}`
           : `DELETE FROM assistant_authorizations ${where}`,
-        ...(allow ? [hash(code), allow.name, allow.access, now + minute, ...args] : args),
+        ...(allow ? [hash(code), allow.name, allow.access, now + minute, household, ...args] : args),
       );
     });
     if (!row) throw expired();

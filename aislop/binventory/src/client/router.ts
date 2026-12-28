@@ -1,5 +1,19 @@
 import { useEffect, useState } from 'preact/hooks';
 import { keepList, viewOf } from '../shared/addresses.js';
+import { householdId, multipleHomes } from './account-storage.js';
+
+function tabAddress(address: string) {
+  if (!multipleHomes || !householdId) return address;
+  const url = new URL(address, location.href);
+  url.searchParams.set('household', householdId);
+  return url.pathname + url.search + url.hash;
+}
+
+function pageUrl() {
+  const url = new URL(location.href);
+  if (multipleHomes) url.searchParams.delete('household');
+  return url;
+}
 
 const CHANGED = 'binventory:navigate';
 export const LEAVING = 'binventory:leaving';
@@ -10,7 +24,7 @@ export const currentVisit = () => visit;
 
 const hasPreviousPage = () => (history.state as { previousPage?: boolean } | null)?.previousPage === true;
 
-export const canGoBack = () => hasPreviousPage() || location.pathname + location.search !== '/';
+export const canGoBack = () => hasPreviousPage() || pageUrl().pathname + pageUrl().search !== '/';
 
 export function goBack() {
   if (hasPreviousPage()) history.back();
@@ -18,7 +32,7 @@ export function goBack() {
 }
 
 export function navigate(address: string, { replace = false } = {}) {
-  const to = keepList(new URL(location.href), address);
+  const to = tabAddress(keepList(pageUrl(), address));
   if (to !== location.pathname + location.search) {
     const previousPage = !replace || isOnTop() || hasPreviousPage();
     if (!replace && !isOnTop()) dispatchEvent(new Event(LEAVING));
@@ -73,9 +87,12 @@ export function holdBack(onBack: () => boolean): () => void {
 export const isPlainClick = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey;
 
 export function useUrl(): URL {
-  const [{ href }, setPlace] = useState({ href: location.href, visit });
+  const [{ href }, setPlace] = useState(() => {
+    if (multipleHomes) history.replaceState(history.state, '', tabAddress(location.href));
+    return { href: pageUrl().href, visit };
+  });
   useEffect(() => {
-    const update = () => setPlace({ href: location.href, visit });
+    const update = () => setPlace({ href: pageUrl().href, visit });
     const goBack = () => {
       visit++;
       update();

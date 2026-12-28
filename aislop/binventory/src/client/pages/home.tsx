@@ -92,6 +92,8 @@ export function DateFlag({ dates }: { dates: Overview['dates'] }) {
   );
 }
 
+export const FirstPlace = () => <p class="empty">Start by <a href="/new?as=location">adding a room</a> or <a href="/new?as=bin">a bin</a>.</p>;
+
 export function HomeReminders({ overview }: { overview: Overview | undefined }) {
   return (
     <div class="home-reminders" role="group" aria-label="Reminders">
@@ -133,6 +135,7 @@ function Overview() {
           </a>
         </div>
         <Problem text={error} />
+        {data?.empty && <FirstPlace />}
         <HomeReminders overview={data} />
         {next && !isRoomy && (
           <a class="next-count" href={`/count/${next.code}`}>

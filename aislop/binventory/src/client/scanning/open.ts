@@ -2,12 +2,21 @@ import { searchAddress } from '../../shared/addresses.js';
 import { completeCode, isPartOfCode, parsePartialCode, readId } from '../../shared/codes.js';
 import { settle } from '../../shared/match.js';
 import type { Thing } from '../../shared/types.js';
+import { multipleHomes } from '../account-storage.js';
 import { api } from '../api.js';
 
 interface Destination {
   address: string;
   /** The one thing that was meant, the best that was found, the things that share a code, or what a search finds. */
   shows: 'thing' | 'best' | 'choice' | 'search';
+}
+
+export function openLabel(wanted: string) {
+  if (!multipleHomes) return false;
+  const code = completeCode(wanted, location.host) ?? readId(wanted);
+  if (!code) return false;
+  location.assign(`/${code}`);
+  return true;
 }
 
 const first = (matches: Thing[]): Thing | undefined => matches[0];

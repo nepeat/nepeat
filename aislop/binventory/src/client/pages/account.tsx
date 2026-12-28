@@ -39,7 +39,7 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
       {account.service && <a class="button wide" target="_self" href={account.service}>Admin land</a>}
       {notice && <Notice tone="good">{notice}</Notice>}
       <Problem text={actionError} />
-      {account.admin && <HouseholdSection />}
+      <HouseholdSection />
       <Section title="Logins">
         <ul class="logins">
           {account.logins.map((login) => (

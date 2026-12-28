@@ -20,6 +20,7 @@ import type {
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { today, type LotChange } from '../shared/lots.js';
 import type { AdminLand, HouseholdAction } from '../shared/operator.js';
+import type { HouseholdChange } from '../shared/households.js';
 import { accountId, householdId } from './account-storage.js';
 import type { ZebraFleet, ZebraRequest, ZebraStatus } from '../shared/zebra.js';
 import type { Attribute, AttributeType } from '../shared/attributes.js';
@@ -76,9 +77,7 @@ export async function leaveAfter(work: () => Promise<void>): Promise<void> {
 
 /** After the server has ended this session. In another window, the same person may have signed in again. */
 export async function checkSession(): Promise<void> {
-  isLeaving = true;
   await api.session().catch(() => undefined);
-  isLeaving = false;
 }
 
 /** The request may still have arrived, if only its answer was lost. */
@@ -122,12 +121,16 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
   } catch {
     throw new NoConnection(requestId ? 'No connection. Try this save again to check whether it went through.' : 'No connection.');
   }
+  if (response.headers.get('x-binventory-access') === 'ended') {
+    location.replace(isLeaving ? '/' : response.status === 403 ? `/?ended=1&household=${householdId}` : '/?ended=1');
+    return new Promise<never>(() => undefined);
+  }
   if (response.status === 401) {
     if (isLeaving) location.assign('/');
     else location.reload();
     return new Promise<never>(() => undefined);
   }
-  if (response.ok && method !== 'GET' && !path.startsWith('/api/print') && !lookup) dispatchEvent(new Event(SAVED));
+  if (!isLeaving && response.ok && method !== 'GET' && !path.startsWith('/api/print') && !lookup) dispatchEvent(new Event(SAVED));
   if (response.status === 204) return undefined as T;
   const json = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
   if (response.status === 404 && json?.error) throw new NotFound(json.error);
@@ -168,12 +171,14 @@ export const api = {
   account: () => get<OwnAccount>('/api/account'),
   assistants: () => get<AssistantToken[]>('/api/assistants'),
   assistantQuestion: (ticket: string) => send<AssistantQuestion>('POST', '/oauth/question', { ticket }),
-  answerAssistant: (ticket: string, allow: AssistantInput | null) => send<{ location: string }>('POST', '/oauth/answer', { ticket, allow }),
+  answerAssistant: (ticket: string, allow: AssistantInput | null, household: number) =>
+    send<{ location: string }>('POST', '/oauth/answer', { ticket, allow, household }),
   revokeAssistant: (id: number) => remove(`/api/assistants/${id}`),
-  household: () => get<Household>('/api/household'),
+  household: () => get<Household>('/api/household/people'),
+  changeHousehold: (input: HouseholdChange) => send<void>('POST', '/api/household', input, crypto.randomUUID()),
   invite: () => call<NewInvite>('POST', '/api/household/invites'),
   cancelInvite: (id: number) => remove(`/api/household/invites/${id}`),
-  removePerson: (id: number) => remove(`/api/household/people/${id}`),
+  removePerson: (id: number) => call<void>('DELETE', `/api/household/people/${id}`, undefined, undefined, { requestId: crypto.randomUUID() }),
   invalidCodes: (before: string) => get<InvalidCodes>(`${service()}/invalid-codes${before ? `?before=${encodeURIComponent(before)}` : ''}`),
   addLogin: (provider: string) => send<{ location: string }>('POST', '/auth/add-login', { provider }),
   removeLogin: (id: number) => call<void>('DELETE', `/api/logins/${id}`),

@@ -153,7 +153,7 @@ async function savePrinter(db: Queries, input: z.output<typeof printerInput>) {
 export function printerRoutes(db: Database) {
   const app = new Hono<AppEnv>();
   app.use('*', async (c, next) => {
-    if (!(await isAdmin(db, c.get('session').userId))) throw fail(403, 'Only admins can set up printers.');
+    if (!(await isAdmin(db, c.get('session').userId))) throw fail(403, 'Only owners can set up printers.');
     return next();
   });
   app.route('/daemons', daemonAdmin(db));

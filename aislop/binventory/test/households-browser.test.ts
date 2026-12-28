@@ -1,0 +1,163 @@
+import type { Page } from 'playwright-core';
+import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
+import { startHousehold } from '../src/server/households.js';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
+import type { Thing, ThingDetail } from '../src/shared/types.js';
+import { begin, callback, exchange, metadata } from './assistant-login.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
+import { ask, newLogin } from './crossing-data.js';
+import { SERVER, SETTINGS } from './helpers.js';
+import { JPEG } from './photos.js';
+
+const site = inject('site');
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+beforeEach(async () => {
+  app = await serveBrowserApp(site);
+  const context = await (await openChromium()).newContext({ baseURL: app.address, viewport: { width: 382, height: 580 } });
+  page = await context.newPage();
+});
+afterEach(async () => {
+  await page.context().close();
+  await app.close();
+});
+
+const button = (name: string) => page.getByRole('button', { name, exact: true });
+const heading = (name: string) => page.getByRole('heading', { name, exact: true });
+const switchTo = async (name: string) => {
+  await button('More').click();
+  await page.getByRole('group', { name: 'Households' }).getByRole('link', { name }).click();
+  await page.waitForLoadState();
+};
+
+it('starts with one suggestion, no switcher, and requires the exact name to close', async () => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'adding a room' }).waitFor();
+  await button('More').click();
+  expect(await page.getByRole('group', { name: 'Households' }).count()).toBe(0);
+  await page.getByRole('link', { name: 'Account' }).click();
+  await page.getByRole('link', { name: /People and settings/ }).click();
+  await button('Edit').click();
+  await page.getByLabel('Household name').fill('The Workshop');
+  await button('Save').click();
+  await heading('The Workshop').waitFor();
+  await button('Close household').click();
+  const close = page.getByRole('dialog').getByRole('button', { name: 'Close household' });
+  await page.getByLabel('Type “The Workshop”').fill('Workshop');
+  expect(await close.isDisabled()).toBe(true);
+  await page.getByLabel('Type “The Workshop”').fill('The Workshop');
+  await close.click();
+  await button('Restore').click();
+  await page.getByText('Active', { exact: true }).waitFor();
+  await page.goto('/account/household');
+  await heading('The Workshop').waitFor();
+});
+
+describe.skipIf(!SERVER)('Two households', () => {
+  let second: number;
+  let owner: string;
+  beforeEach(async () => {
+    const { running } = app;
+    const friend = await newLogin(running, 'River');
+    second = await startHousehold(running.db, 'Elm Street', friend.userId);
+    owner = sessionCookie(await createSession(running.db, friend.loginId));
+    await running.db.run("INSERT INTO members (household_id, user_id, role, joined_at) VALUES (?, 1, 'member', ?)", second, Date.now());
+  });
+
+  it('keeps two tabs on their own household through edits, scans, a reload and removal', async () => {
+    const { running } = app;
+    const old = await running.addOld('BIN-001', 'Blue toolbox');
+    const other = await page.context().newPage();
+    await other.goto(`/${old.code}/edit`);
+    const description = other.getByLabel('Description', { exact: true });
+    await description.fill('Old steel toolbox');
+    await page.goto('/');
+    await switchTo('Elm Street');
+    await page.getByRole('link', { name: 'adding a room' }).waitFor();
+    await other.getByRole('button', { name: 'Save', exact: true }).click();
+    await other.getByText('Old steel toolbox').waitFor();
+    await other.reload();
+    await other.getByText('Old steel toolbox').waitFor();
+    await page.getByRole('link', { name: 'Scan', exact: true }).click();
+    const code = page.getByLabel('Code, name or serial', { exact: true });
+    await code.fill('BIN-001');
+    await code.press('Enter');
+    await page.getByText('Old steel toolbox').waitFor();
+    await switchTo('Elm Street');
+    await page.goto(`/account/household?household=${second}`);
+    await heading('Elm Street').waitFor();
+    await button('Leave household').waitFor();
+    expect(await button('Create invite').count()).toBe(0);
+    expect((await ask(running.open(), owner, 'DELETE', '/api/household/people/1')).status).toBe(204);
+    await heading('This household is no longer available').waitFor();
+    await page.getByRole('link', { name: 'Open my inventory' }).click();
+    await page.getByRole('searchbox').waitFor();
+    expect(await other.getByText('Old steel toolbox').isVisible()).toBe(true);
+  });
+
+  it('keeps a queued offline photo and note at home through a switch and leaving the other household', async () => {
+    const bin = await app.running.add({ type: 'bin', name: 'Red box' });
+    const context = page.context();
+    const requests: string[] = [];
+    context.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/hint')) requests.push(request.headers()['x-binventory-household']!);
+    });
+    await page.goto(`/hint/${bin.code}`);
+    const field = page.getByLabel('What’s in here?');
+    await field.waitFor();
+    await context.setOffline(true);
+    await page.locator('.hint-capture input').setInputFiles({ name: 'parts.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(JPEG) });
+    await page.locator('.hint-capture img').waitFor();
+    await field.fill('Spare hinges');
+    await button('Save').click();
+    await button('Try again').waitFor();
+    await page.close();
+    await context.setOffline(false);
+    page = await context.newPage();
+    await page.goto(`/account/household?household=${second}`);
+    await button('Leave household').click();
+    await button('Leave').click();
+    await page.getByRole('searchbox').waitFor();
+    await expect.poll(async () => (await app.running.get<ThingDetail>(`/api/things/${bin.code}`)).hint)
+      .toMatchObject({ note: 'Spare hinges', photo: { actor: 'demo' } });
+    expect(requests.length).toBeGreaterThan(0);
+    expect(new Set(requests)).toEqual(new Set(['1']));
+  });
+
+  it('never retries an offline save in the remaining household after removal', async () => {
+    const { running } = app;
+    const site = running.open();
+    const bin = await (await ask(site, owner, 'POST', '/api/things', { type: 'bin', name: 'Packing box' })).json() as Thing;
+    const context = page.context();
+    const destinations: string[] = [];
+    context.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/hint')) destinations.push(request.headers()['x-binventory-household']!);
+    });
+    await page.goto(`/hint/${bin.code}`);
+    const field = page.getByLabel('What’s in here?');
+    await field.waitFor();
+    await context.setOffline(true);
+    await field.fill('Books for the attic');
+    await button('Save').click();
+    await button('Try again').waitFor();
+    expect((await ask(site, owner, 'DELETE', '/api/household/people/1')).status).toBe(204);
+    await context.setOffline(false);
+    await heading('This household is no longer available').waitFor();
+    await page.getByRole('link', { name: 'Open my inventory' }).click();
+    await page.getByRole('searchbox').waitFor();
+    expect(new Set(destinations)).toEqual(new Set([String(second)]));
+    expect(await (await ask(site, owner, 'GET', `/api/things/${bin.code}`)).json()).toMatchObject({ hint: null });
+  });
+
+  it('binds the assistant to the household chosen on the question, not to the tab', async () => {
+    const { url, form } = await begin(app.address, metadata, callback, SETTINGS.publicUrl + '/mcp');
+    await page.route(callback + '**', (route) => route.fulfill({ body: 'Done' }));
+    await page.goto(url);
+    await page.getByRole('combobox', { name: 'Household' }).selectOption({ label: 'Elm Street' });
+    await button('Allow').click();
+    await page.waitForURL(callback + '**');
+    expect((await exchange(app.address, { ...form, code: new URL(page.url()).searchParams.get('code')! })).status).toBe(200);
+    expect(await app.running.get('/api/assistants')).toEqual([]);
+    expect(await app.running.get(`/api/assistants?household=${second}`)).toMatchObject([{ name: metadata.client_name }]);
+  });
+});

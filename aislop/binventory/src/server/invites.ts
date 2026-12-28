@@ -1,8 +1,9 @@
 import { randomInt } from 'node:crypto';
 import { Hono } from 'hono';
+import { householdChange, type HouseholdChange } from '../shared/households.js';
 import { ID_CHARACTERS } from '../shared/codes.js';
 import type { Household, InvalidCodes, NewInvite } from '../shared/types.js';
-import { fail, type AppEnv } from './context.js';
+import { actorFor, changeOnce, fail, readBody, type AppEnv } from './context.js';
 import { requireHousehold } from './households.js';
 import { securityEvent } from './security-events.js';
 import { hash } from './sessions.js';
@@ -16,6 +17,7 @@ export const codeHash = (code: string) => hash(code.toLowerCase());
 export interface Invite {
   id: number;
   inviter: string;
+  household: string;
   expires_at: number;
   canceled_at: number | null;
   accepted_by: number | null;
@@ -25,7 +27,7 @@ export interface Invite {
 
 export const findInvite = (db: Queries, hash: string) =>
   db.first<Invite>(
-    `SELECT i.id, u.name AS inviter, i.expires_at, i.canceled_at, i.accepted_by, i.household_id, i.created_by
+    `SELECT i.id, u.name AS inviter, COALESCE(h.name, '') AS household, i.expires_at, i.canceled_at, i.accepted_by, i.household_id, i.created_by
      FROM invites i JOIN users u ON u.id = i.created_by LEFT JOIN households h ON h.id = i.household_id
      WHERE i.code_hash = ? AND h.closed_at IS NULL`,
     hash,
@@ -40,7 +42,7 @@ export function problemWith(invite: Invite | undefined) {
 }
 
 export const isAdmin = async (db: Queries, userId: number) =>
-  Boolean(await db.first("SELECT 1 FROM members WHERE household_id = ? AND user_id = ? AND role = 'owner'", requireHousehold(), userId));
+  Boolean(await db.first("SELECT 1 FROM members m JOIN households h ON h.id = m.household_id WHERE h.id = ? AND h.closed_at IS NULL AND m.user_id = ? AND m.role = 'owner'", requireHousehold(), userId));
 
 export async function makeInvite(db: Queries, userId: number, publicUrl: string, home: number | null = requireHousehold()): Promise<NewInvite> {
   for (;;) {
@@ -55,23 +57,25 @@ export async function makeInvite(db: Queries, userId: number, publicUrl: string,
   }
 }
 
-async function household(db: Queries): Promise<Household> {
+async function household(db: Queries, { name, role }: Pick<Household, 'name' | 'role'>): Promise<Household> {
   const id = requireHousehold();
   const users = await db.all<{ id: number; name: string; role: string }>(
     'SELECT u.id, u.name, m.role FROM members m JOIN users u ON u.id = m.user_id WHERE m.household_id = ? ORDER BY u.id', id,
   );
-  const logins = await db.all<{ user_id: number; email: string }>(
+  const logins = role === 'owner' ? await db.all<{ user_id: number; email: string }>(
     'SELECT l.user_id, l.email FROM logins l JOIN members m ON m.user_id = l.user_id WHERE m.household_id = ? ORDER BY l.id', id,
-  );
+  ) : [];
   return {
+    name, role,
+    country: (await db.first<{ country: string }>('SELECT country FROM households WHERE id = ?', id))!.country,
     people: users.map(({ id, name, role }) => ({
       id, name, admin: role === 'owner', emails: logins.filter((login) => login.user_id === id).map(({ email }) => email),
     })),
-    invites: await db.all(
+    invites: role === 'owner' ? await db.all(
       `SELECT id, expires_at AS "expiresAt" FROM invites
        WHERE household_id = ? AND canceled_at IS NULL AND accepted_by IS NULL AND expires_at > ? ORDER BY id DESC`,
       id, Date.now(),
-    ),
+    ) : [],
   };
 }
 
@@ -90,50 +94,128 @@ export async function invalidCodes(db: Queries, before: string | undefined): Pro
   return { codes, next: more && last ? `${last.lastAt}:${last.id}` : null };
 }
 
+async function checkOwner(db: Queries, userId: number) {
+  if (!await isAdmin(db, userId)) throw fail(403, 'Only owners can manage the household.');
+}
+
+async function cancelOpenInvites(db: Queries, userId?: number) {
+  await db.run(
+    `UPDATE invites SET canceled_at = ? WHERE household_id = ? AND accepted_by IS NULL AND canceled_at IS NULL
+     ${userId === undefined ? '' : 'AND created_by = ?'}`, Date.now(), requireHousehold(), ...(userId === undefined ? [] : [userId]),
+  );
+}
+
+async function removePerson(db: Queries, id: number, leaving: boolean) {
+  const home = requireHousehold();
+  if (leaving && !await db.first("SELECT 1 FROM members WHERE household_id = ? AND user_id <> ? AND role = 'owner'", home, id)) {
+    throw fail(409, 'Hand over ownership or close the household first.');
+  }
+  const removed = await db.first('DELETE FROM members WHERE household_id = ? AND user_id = ? RETURNING user_id', home, id);
+  if (!removed) throw fail(409, 'This person is not in the household.');
+  await cancelOpenInvites(db, id);
+  const invite = await db.first<{ id: number }>(
+    'UPDATE invites SET removed_at = ? WHERE household_id = ? AND accepted_by = ? AND removed_at IS NULL RETURNING id',
+    Date.now(), home, id,
+  );
+  await db.run(
+    `DELETE FROM assistant_authorizations WHERE household_id = ? AND session_hash IN
+     (SELECT s.token_hash FROM sessions s JOIN logins l ON l.id = s.login_id WHERE l.user_id = ?)`, home, id,
+  );
+  await db.run(
+    `UPDATE assistant_tokens SET revoked_at = ? WHERE household_id = ? AND revoked_at IS NULL
+     AND login_id IN (SELECT id FROM logins WHERE user_id = ?)`, Date.now(), home, id,
+  );
+  if (!(await db.first('SELECT 1 FROM members WHERE user_id = ?', id)) &&
+      !(await db.first('SELECT 1 FROM users WHERE id = ? AND is_operator = 1', id))) {
+    await db.run('DELETE FROM approvals WHERE user_id = ?', id);
+    await db.run('DELETE FROM logins WHERE user_id = ?', id);
+  }
+  return invite?.id ?? 0;
+}
+
+async function manage(db: Queries, userId: number, input: HouseholdChange) {
+  const home = requireHousehold();
+  if (input.action === 'leave') {
+    await removePerson(db, userId, true);
+    return;
+  }
+  await checkOwner(db, userId);
+  switch (input.action) {
+    case 'rename':
+      await db.run('UPDATE households SET name = ?, country = ? WHERE id = ? AND closed_at IS NULL', input.name, input.country, home);
+      break;
+    case 'close': {
+      const closed = await db.first(
+        'UPDATE households SET closed_at = ? WHERE id = ? AND name = ? AND closed_at IS NULL RETURNING id',
+        Date.now(), home, input.name,
+      );
+      if (!closed) throw fail(409, 'The household name does not match.');
+      await cancelOpenInvites(db);
+      await db.run('DELETE FROM assistant_authorizations WHERE household_id = ?', home);
+      await db.run('UPDATE assistant_tokens SET revoked_at = ? WHERE household_id = ? AND revoked_at IS NULL', Date.now(), home);
+      break;
+    }
+    case 'promote':
+    case 'handover': {
+      if (input.person === userId) throw fail(409, 'Choose another person.');
+      const promoted = await db.first(
+        "UPDATE members SET role = 'owner' WHERE household_id = ? AND user_id = ? RETURNING user_id", home, input.person,
+      );
+      if (!promoted) throw fail(409, 'This person is not in the household.');
+      if (input.action === 'handover') {
+        await db.run("UPDATE members SET role = 'member' WHERE household_id = ? AND user_id = ?", home, userId);
+        await cancelOpenInvites(db, userId);
+      }
+    }
+  }
+}
+
 export function householdRoutes(db: Database, publicUrl: string) {
   const app = new Hono<AppEnv>();
+  app.get('/people', async (c) => c.json(await household(db, c.get('household'))));
+  app.post('/', async (c) => {
+    const input = await readBody(c, householdChange);
+    const actor = actorFor(c, db);
+    await changeOnce(actor, ['household', input], ({ db, userId }) => manage(db, userId, input));
+    securityEvent(actor.userId, { event: input.action, household: requireHousehold(), ...('person' in input && { target: input.person }) });
+    return c.body(null, 204);
+  });
   app.use(async (c, next) => {
-    if (!(await isAdmin(db, c.get('session').userId))) throw fail(403, 'Only admins can manage the household.');
+    await checkOwner(db, c.get('session').userId);
     return next();
   });
-  app.get('/', async (c) => c.json(await household(db)));
+  app.get('/', async (c) => c.json(await household(db, c.get('household'))));
   app.post('/invites', async (c) => {
     const person = c.get('session').userId;
-    const invite = await db.transaction((tx) => makeInvite(tx, person, publicUrl));
+    const invite = await db.transaction(async (tx) => {
+      await checkOwner(tx, person);
+      return makeInvite(tx, person, publicUrl);
+    });
     securityEvent(person, { event: 'invite-created', invite: invite.id });
     return c.json(invite, 201);
   });
   app.delete('/invites/:id', async (c) => {
-    const canceled = await db.transaction((tx) => tx.first<{ id: number }>(
-      `UPDATE invites SET canceled_at = ?1 WHERE id = ?2 AND household_id = ?3 AND accepted_by IS NULL
-       AND canceled_at IS NULL AND expires_at > ?1 RETURNING id`,
-      Date.now(), Number(c.req.param('id')), requireHousehold(),
-    ));
+    const canceled = await db.transaction(async (tx) => {
+      await checkOwner(tx, c.get('session').userId);
+      return tx.first<{ id: number }>(
+        `UPDATE invites SET canceled_at = ?1 WHERE id = ?2 AND household_id = ?3 AND accepted_by IS NULL
+         AND canceled_at IS NULL AND expires_at > ?1 RETURNING id`,
+        Date.now(), Number(c.req.param('id')), requireHousehold(),
+      );
+    });
     if (!canceled) throw fail(409, 'That invite is no longer open.');
     securityEvent(c.get('session').userId, { event: 'invite-canceled', invite: canceled.id });
     return c.body(null, 204);
   });
   app.delete('/people/:id', async (c) => {
     const id = Number(c.req.param('id'));
-    const invite = await db.transaction(async (tx) => {
-      const household = requireHousehold();
-      const removed = await tx.first("DELETE FROM members WHERE household_id = ? AND user_id = ? AND role = 'member' RETURNING user_id", household, id);
-      if (!removed) throw fail(409, 'Only invited people can be removed.');
-      const invite = await tx.first<{ id: number }>(
-        'UPDATE invites SET removed_at = ? WHERE household_id = ? AND accepted_by = ? AND removed_at IS NULL RETURNING id',
-        Date.now(), household, id,
-      );
-      await tx.run(
-        `UPDATE assistant_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE household_id = ?
-         AND login_id IN (SELECT id FROM logins WHERE user_id = ?)`, Date.now(), household, id,
-      );
-      if (!(await tx.first('SELECT 1 FROM members WHERE user_id = ?', id))) {
-        await tx.run('DELETE FROM approvals WHERE user_id = ?', id);
-        await tx.run('DELETE FROM logins WHERE user_id = ?', id);
-      }
-      return invite?.id ?? 0;
+    const actor = actorFor(c, db);
+    if (actor.userId === id) throw fail(409, 'Choose Leave household instead.');
+    const invite = await changeOnce(actor, ['remove-person', id], async ({ db, userId }) => {
+      await checkOwner(db, userId);
+      return removePerson(db, id, false);
     });
-    securityEvent(c.get('session').userId, { event: 'person-removed', removed: id, invite });
+    securityEvent(actor.userId, { event: 'person-removed', removed: id, invite });
     return c.body(null, 204);
   });
   return app;
