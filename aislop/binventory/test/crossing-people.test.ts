@@ -105,7 +105,8 @@ describe.skipIf(!SERVER)('A person in two households', () => {
     for (const { home, id, receipt } of made) {
       const other = home === FIRST ? second : FIRST;
       for (const path of [`/orders/${id}`, `/orders/${id}/edit`, `/picks/${id}`, `/types/${id}`, `/scripts/${id}`]) {
-        expect(await page(opened(other), path), path).toEqual({ household: String(home), kept: true });
+        expect(await page(opened(other), path), path).toEqual({ household: String(home), kept: false });
+        expect(await page(opened(other), `${path}?household=${home}`), path).toEqual({ household: String(home), kept: false });
         expect(await page(opened(home), path), path).toEqual({ household: String(home), kept: false });
       }
       expect(await page(opened(other), '/orders')).toEqual({ household: String(other), kept: false });

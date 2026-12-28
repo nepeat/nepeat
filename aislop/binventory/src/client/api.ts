@@ -191,6 +191,7 @@ export const api = {
   setupZebra: (daemonId: number, request: ZebraRequest, sealed: string | null = null) =>
     send<ZebraStatus>('POST', '/api/print/zebra', { daemonId, request, sealed }),
   session: () => get<Session>('/api/session'),
+  switchHousehold: (id: number) => call<void>('PUT', `/api/session/household/${id}`),
   signOut: () => call<void>('POST', '/auth/sign-out'),
   account: () => get<OwnAccount>('/api/account'),
   assistants: () => get<AssistantToken[]>('/api/assistants'),

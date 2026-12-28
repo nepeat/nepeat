@@ -51,7 +51,7 @@ import { factoryLogin, loginRevision } from './factory-login.js';
 import { addFile, hasFile, listFiles, MAX_FILE_BYTES, readFile } from './files.js';
 import { getHint, saveHint, searchHints } from './hints.js';
 import { listHistory } from './history.js';
-import { asMember, chooseHousehold, FIRST, inHousehold, membershipsOf } from './households.js';
+import { asMember, chooseHousehold, FIRST, inHousehold, keepHousehold, membershipsOf } from './households.js';
 import { loanRoutes } from './loan-routes.js';
 import { lendingDetails, loanCount } from './loans.js';
 import { householdRoutes, isAdmin } from './invites.js';
@@ -321,6 +321,12 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
 
   app.get('/api/session', (c) => c.json<Session>({ name: c.get('session').userName, publicUrl, households: c.get('memberships') }));
+  app.put('/api/session/household/:id', (c) => {
+    const home = c.get('memberships').find(({ id }) => String(id) === c.req.param('id'));
+    if (!home) throw fail(403, 'You are not in this household.');
+    keepHousehold(c, home.id);
+    return c.body(null, 204);
+  });
   app.route('/api/household', householdRoutes(db, publicUrl, providers[0]!.clientSecret));
   app.route('/api/assistants', assistantRoutes(db));
   app.get('/api/account', async (c) => {
@@ -603,7 +609,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.get('*', async (c, next) => {
     await next();
     if (!c.res.headers.get('content-type')?.startsWith('text/html')) return;
-    const multiple = c.get('memberships').length > 1 ? ' data-multiple' : '';
+    const homes = c.get('memberships');
+    const multiple = homes.length > 1 ? ` data-multiple="${encodeURIComponent(JSON.stringify(homes))}"` : '';
     const page = (await c.res.text()).replace('<html ', `<html data-user="${c.get('session').userId}" data-household="${c.get('household').id}"${multiple} `);
     c.res = new Response(page, { headers: { 'content-type': 'text/html; charset=UTF-8' } });
     c.res.headers.delete('content-length');

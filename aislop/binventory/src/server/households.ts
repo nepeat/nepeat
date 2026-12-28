@@ -87,14 +87,12 @@ export async function chooseHousehold(c: Context, db: Queries, own: Membership[]
     }
     return found;
   }
-  const last = own.find(({ id }) => String(id) === getCookie(c, HOUSEHOLD_COOKIE)) ?? own[0];
+  const last = own.find(({ id }) => String(id) === getCookie(c, HOUSEHOLD_COOKIE)) ?? own.find(({ role }) => role === 'owner') ?? own[0];
   const picked = isPage ? c.req.query('household') : undefined;
   const selected = picked === undefined ? last : own.find(({ id }) => String(id) === picked);
   if (!selected) return undefined;
   const named = own.length > 1 ? await householdOf(db, c.req.path) : undefined;
-  const opened = own.find(({ id }) => id === named) ?? selected;
-  if (isPage && (opened !== last || picked !== undefined)) keepHousehold(c, opened.id);
-  return opened;
+  return own.find(({ id }) => id === named) ?? selected;
 }
 
 export const keepHousehold = (c: Context, id: number) =>

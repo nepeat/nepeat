@@ -989,8 +989,9 @@ limits at 90% and five or more different mistyped codes in the last 24 hours.
 
 **Households** shows owners, counts and usage, never the contents of a home. With
 premium, the cost of Claude stands next to the household’s limit for the month.
-The operator can switch premium on or off for each household. The original
-household starts with premium and new ones start without it. Joining, leaving
+Check the household number and owner sign-in addresses before confirming a
+premium change, pause or closure. The original household starts with premium
+and new ones start without it. Joining, leaving
 or handing over ownership does not change it. Pause blocks access until you
 resume; close cancels open invites and allows 14 days to restore.
 
@@ -1014,12 +1015,13 @@ Whatever is still being sent when somebody leaves is not saved. Closing
 requires the exact name. Everyone loses access immediately; the site
 operator can reopen it for 14 days. Unused invites and assistant access end.
 
-For people in more than one household, **More** (the sidebar on a wide screen)
-lists them. A switch affects only that tab. Opening or scanning a label opens
-its own household if you belong to it. A draft or queued save stays with its
-original household. Come back to that household to finish it. A label opens the
-household it belongs to, and so does a link to an order, a pick list, a type or a
-script.
+If you belong to several households, the current name stays at the top of the
+page. A new device opens a household you own first. Choose another in **More**
+(the sidebar on a wide screen) to use it for this tab and future visits on this
+device. Other tabs keep their household, even on reload. A label or a link to a
+thing, order, pick list, type or script opens its household in this tab only.
+A draft or queued save stays with its original household. Come back to that
+household to finish it.
 
 ### Household limits
 

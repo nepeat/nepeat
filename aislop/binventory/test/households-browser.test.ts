@@ -27,6 +27,7 @@ const heading = (name: string) => page.getByRole('heading', { name, exact: true 
 const switchTo = async (name: string) => {
   await button('More').click();
   await page.getByRole('group', { name: 'Households' }).getByRole('link', { name }).click();
+  await page.getByRole('link', { name: `Current household: ${name}` }).waitFor();
   await page.waitForLoadState();
 };
 

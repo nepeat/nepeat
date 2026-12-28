@@ -1,7 +1,20 @@
 import { useEffect, useState } from 'preact/hooks';
 import { keepList, viewOf } from '../shared/addresses.js';
 import { privateSearch } from '../shared/pairing.js';
-import { householdId, multipleHomes } from './account-storage.js';
+import { accountId, householdId, multipleHomes } from './account-storage.js';
+
+const tab = { accountId, householdId };
+
+export function restoreTab() {
+  if (!householdId) return;
+  const saved = (history.state as { tab?: typeof tab } | null)?.tab;
+  const url = new URL(location.href);
+  if (saved?.householdId && saved.accountId === accountId && saved.householdId !== householdId && !url.searchParams.has('household')) {
+    url.searchParams.set('household', saved.householdId);
+    return url;
+  }
+  history.replaceState({ ...history.state, tab }, '');
+}
 
 function tabAddress(address: string) {
   if (!multipleHomes || !householdId) return address;
@@ -49,7 +62,7 @@ export function navigate(address: string, { replace = false } = {}) {
     const pages = (history.state as { pages?: Record<string, number> } | null)?.pages;
     const view = viewOf(new URL(to, location.href));
     const beside = pages && (view.name === 'list' || view.name === 'search') && view.opened;
-    history[replace || isOnTop() ? 'replaceState' : 'pushState']({ previousPage, ...(beside && { pages }) }, '', to);
+    history[replace || isOnTop() ? 'replaceState' : 'pushState']({ tab, previousPage, ...(beside && { pages }) }, '', to);
   }
   if (!replace) visit++;
   dispatchEvent(new Event(CHANGED));
@@ -57,7 +70,7 @@ export function navigate(address: string, { replace = false } = {}) {
 }
 
 const isOnTop = () => (history.state as { isOnTop?: true } | null)?.isOnTop === true;
-const putOnTop = () => history.pushState({ isOnTop: true }, '');
+const putOnTop = () => history.pushState({ tab, isOnTop: true }, '');
 let leaving: Promise<unknown> = Promise.resolve();
 const dialogs = new Set<() => boolean>();
 

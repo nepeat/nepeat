@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { adminPages, type AdminLand, type HouseholdAction, type ManagedHousehold } from '../../shared/operator.js';
+import { adminPages, type HouseholdAction, type ManagedHousehold, type ManagedPerson } from '../../shared/operator.js';
 import { api } from '../api.js';
 import { UpdateButton } from '../app-controls.js';
 import { ask } from '../dialog.js';
@@ -16,6 +16,17 @@ const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle
 const cost = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const size = (bytes: number) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB`
   : bytes > 0 && bytes < 1e6 ? '<1 MB' : `${Math.round(bytes / 1e6)} MB`;
+
+const addresses = (people: ManagedPerson[], id: number) => people
+  .filter(({ homes }) => homes.some((home) => home.id === id && home.role === 'owner'))
+  .flatMap(({ emails }) => emails).join(', ') || 'No sign-in address';
+
+type Home = ManagedHousehold & { ownerEmails: string };
+
+async function overview() {
+  const [data, people] = await Promise.all([api.service(), api.servicePeople()]);
+  return { ...data, households: data.households.map((home) => ({ ...home, ownerEmails: addresses(people, home.id) })) };
+}
 
 const pages: [string, IconName, string][] = [
   [adminPages.dashboard, 'types', 'Dashboard'],
@@ -76,7 +87,7 @@ export function ServicePage() {
   );
 }
 
-function Dashboard({ data }: { data: AdminLand }) {
+function Dashboard({ data }: { data: Awaited<ReturnType<typeof overview>> }) {
   const { households, sharedDollars, sharedLimit, readingLimit, recentMistypes } = data;
   const count = (state: ManagedHousehold['state']) => households.filter((home) => home.state === state).length;
   const total = (field: 'things' | 'bytes' | 'readings' | 'dollars') => households.reduce((sum, home) => sum + home[field], 0);
@@ -84,11 +95,12 @@ function Dashboard({ data }: { data: AdminLand }) {
   if (sharedDollars >= sharedLimit * .9) warnings.push(`${cost.format(sharedLimit - sharedDollars)} left in the shared budget`);
   for (const home of households) {
     if (home.state !== 'open') continue;
-    if (home.readings >= readingLimit * .9) warnings.push(`${home.name}: ${home.readings} of ${readingLimit} readings`);
+    const who = `#${home.id} · ${home.ownerEmails} · ${home.name}`;
+    if (home.readings >= readingLimit * .9) warnings.push(`${who}: ${home.readings} of ${readingLimit} readings`);
     if (home.budget && home.budget.dollars >= home.budget.limit * .9) {
-      warnings.push(`${home.name}: ${cost.format(home.budget.dollars)} of $${home.budget.limit}`);
+      warnings.push(`${who}: ${cost.format(home.budget.dollars)} of $${home.budget.limit}`);
     }
-    if (home.storageLimit && home.bytes >= home.storageLimit * .9) warnings.push(`${home.name}: ${size(home.bytes)} of ${size(home.storageLimit)} used`);
+    if (home.storageLimit && home.bytes >= home.storageLimit * .9) warnings.push(`${who}: ${size(home.bytes)} of ${size(home.storageLimit)} used`);
   }
   const attention = warnings.length > 0 || recentMistypes >= 5;
   return (
@@ -142,7 +154,8 @@ function People() {
           <ul class="service-roles">
             {homes.map((home) => (
               <li class="service-line" key={home.id}>
-                <bdi>{home.name}</bdi><small>{home.role === 'owner' ? 'Owner' : 'Member'}</small>
+                <div>#{home.id} · <bdi>{home.name}</bdi><small>Owned by {addresses(data, home.id)}</small></div>
+                <small>{home.role === 'owner' ? 'Owner' : 'Member'}</small>
               </li>
             ))}
             {!homes.length && <li>No household</li>}
@@ -178,7 +191,7 @@ function InvalidEntries() {
 }
 
 function Household({ home, busy, change, toggle }: {
-  home: ManagedHousehold;
+  home: Home;
   busy: boolean;
   change: (action: HouseholdAction) => void;
   toggle: () => void;
@@ -188,10 +201,11 @@ function Household({ home, busy, change, toggle }: {
   return (
     <li class="service-panel managed-home">
       <div class="service-line">
-        <h2>{home.name}</h2>
+        <h2>#{home.id} · <bdi>{home.name}</bdi></h2>
         <span class={state}>{state === 'open' ? 'Active' : state === 'paused' ? 'Paused' : 'Closed'}</span>
       </div>
       <div>
+        <bdi>{home.ownerEmails}</bdi>
         <small>{home.owners.join(', ')} · {home.people} {home.people === 1 ? 'person' : 'people'}</small>
         <small>{restoreUntil !== null
           ? canRestore ? `Restore by ${when.format(restoreUntil)}` : 'The 14 days are up.'
@@ -204,7 +218,7 @@ function Household({ home, busy, change, toggle }: {
           ? `${cost.format(home.budget.dollars)} / $${home.budget.limit}` : cost.format(home.dollars)}</dd></div>
       </dl>
       <div class="service-line home-actions">
-        <button type="button" role="switch" aria-checked={home.premium} aria-label={`Premium for ${home.name}`}
+        <button type="button" role="switch" aria-checked={home.premium} aria-label={`Premium for ${home.name}, #${home.id}, ${home.ownerEmails}`}
           disabled={busy} onClick={toggle}>
           {home.premium ? 'Premium on' : 'Premium off'}
         </button>
@@ -218,19 +232,26 @@ function Household({ home, busy, change, toggle }: {
 }
 
 function Overview({ dashboard }: { dashboard: boolean }) {
-  const { data, error } = useLive(api.service, []);
+  const { data, error } = useLive(overview, []);
   const { busy, run, error: problem } = useAction();
   if (!data) return <Problem text={error} />;
   if (dashboard) return <Dashboard data={data} />;
-  const change = async ({ id, name }: ManagedHousehold, action: HouseholdAction) => {
+  const toggle = async (home: Home) => {
+    const yes = home.premium ? 'Turn off' : 'Turn on';
+    if (await ask({
+      question: `Turn premium ${home.premium ? 'off' : 'on'} for #${home.id} · ${home.name}?`,
+      note: home.ownerEmails, yes, isHarmless: true,
+    })) void run(() => api.setPremium(home.id, !home.premium));
+  };
+  const change = async (home: Home, action: HouseholdAction) => {
     const closing = action === 'close';
     if ((closing || action === 'pause') && !await ask({
-      question: `${closing ? 'Close' : 'Pause'} ${name}?`,
-      note: closing ? 'Everyone loses access and open invites are canceled. You can restore the household for 14 days.'
-        : 'Nobody can get in until you resume. Everything stays in place.',
+      question: `${closing ? 'Close' : 'Pause'} #${home.id} · ${home.name}?`,
+      note: `${home.ownerEmails} · ` + (closing ? 'Everyone loses access and open invites are canceled. You can restore the household for 14 days.'
+        : 'Nobody can get in until you resume. Everything stays in place.'),
       yes: closing ? 'Close household' : 'Pause household',
     })) return;
-    void run(() => api.manageHome(id, action));
+    void run(() => api.manageHome(home.id, action));
   };
   return (
     <>
@@ -238,7 +259,7 @@ function Overview({ dashboard }: { dashboard: boolean }) {
       <ul class="service-list managed-homes">
         {data.households.map((home) =>
           <Household key={home.id} home={home} busy={busy} change={(action) => change(home, action)}
-            toggle={() => run(() => api.setPremium(home.id, !home.premium))} />)}
+            toggle={() => toggle(home)} />)}
       </ul>
     </>
   );
