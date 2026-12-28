@@ -97,7 +97,7 @@ async function savedBarcode(db: Queries, query: LookupQuery): Promise<LookupResu
          JOIN attributes a ON a.id = v.attribute_id
        WHERE t.one_off_kind IS NOT NULL AND t.removed_at IS NULL AND a.name_key = 'barcode'
      ) known WHERE replace(replace(lower(barcode), '-', ''), ' ', '') IN (${choices})
-     ORDER BY name LIMIT 10`, ...keys,
+     ORDER BY name, food, barcode, one_off_kind`, ...keys,
   );
   if (!products.length && !stock.length) return null;
   const facts: LookupFact[] = [];

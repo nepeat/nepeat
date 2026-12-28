@@ -191,7 +191,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
           )}
         </div>
         <div class="labels-sent" ref={sentLabels.section} tabIndex={-1}>
-          {overview && <Jobs overview={overview} onChange={setOverview} onCancelAll={stop} />}
+          {overview && <Jobs overview={overview} onChange={setOverview} onCancelAll={stop} moreJobs={sender.moreJobs} />}
         </div>
       </div>
     </main>

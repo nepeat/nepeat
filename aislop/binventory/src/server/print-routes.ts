@@ -11,7 +11,7 @@ import {
   type FromComputer,
   type ToComputer,
 } from '../shared/printing.js';
-import { readBody, type Actor, type AppEnv } from './context.js';
+import { listLimit, readBody, type Actor, type AppEnv } from './context.js';
 import {
   answerJobs,
   goodbye,
@@ -131,7 +131,7 @@ export function printRoutes(db: Database) {
   };
 
   const app = new Hono<AppEnv>();
-  app.get('/', async (c) => c.json(await readPrinting(db, c.get('session').userId)));
+  app.get('/', async (c) => c.json(await readPrinting(db, c.get('session').userId, listLimit(c))));
   app.get('/pairs', async (c) => c.json(await labelPairs(db)));
   app.get('/socket', upgradeWebSocket((c) => serveComputer((c.get('session') as AppEnv['Variables']['session']).id)));
 

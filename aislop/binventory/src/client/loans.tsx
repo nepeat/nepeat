@@ -11,6 +11,7 @@ import { ThingPicker } from './finder.js';
 import { describeContents, formatDate, today } from './format.js';
 import { useAction, useLoad, useRepeatedSave } from './hooks.js';
 import { RETURNED } from './returns.js';
+import { usePortion } from './pages.js';
 import { Choice, Field, isPlace, Name, Names, Problem } from './ui.js';
 import './loans.css';
 
@@ -23,6 +24,7 @@ export function BorrowerField({ value, onChange }: BorrowerProps) {
   const { data = [] } = useLoad(api.borrowers, []);
   const typed = value.trim().toLowerCase();
   const matches = data.filter((name) => name.toLowerCase().includes(typed));
+  const { rows, more } = usePortion(typed, matches, 3);
   return (
     <>
       <Field label="Lend to">
@@ -38,9 +40,10 @@ export function BorrowerField({ value, onChange }: BorrowerProps) {
       </Field>
       {matches.length > 0 && !matches.includes(value) && (
         <div class="buttons loan-names">
-          {matches.slice(0, 3).map((name) => (
+          {rows.map((name) => (
             <button key={name} type="button" onClick={() => onChange(name)}>{name}</button>
           ))}
+          {more}
         </div>
       )}
     </>

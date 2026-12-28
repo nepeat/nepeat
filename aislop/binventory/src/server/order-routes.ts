@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { flowInput, undoFlowInput } from '../shared/flow.js';
 import { linkInput, orderInput, receiveInput } from '../shared/orders.js';
-import { actorFor, fail, readBody, readUpload, type AppEnv } from './context.js';
+import { actorFor, fail, listLimit, listResponse, readBody, readUpload, type AppEnv } from './context.js';
 import { receiveFlow, undoFlow } from './flow.js';
 import {
   addOrderFile,
@@ -31,7 +31,7 @@ export function orderRoutes({ db, files, host }: { db: Database; files: FileStor
   const id = (c: Context) => Number(c.req.param('id'));
   const line = (c: Context) => Number(c.req.param('line'));
 
-  app.get('/', async (c) => c.json(await listOrders(db)));
+  app.get('/', async (c) => listResponse(c, await listOrders(db, listLimit(c))));
   app.post('/', async (c) => c.json(await createOrder(actor(c), await readBody(c, orderInput)), 201));
   app.get('/:id', async (c) => c.json(await getOrder(db, id(c))));
   app.put('/:id', async (c) => c.json(await updateOrder(db, id(c), await readBody(c, orderInput))));

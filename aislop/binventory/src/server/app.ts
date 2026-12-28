@@ -37,7 +37,7 @@ import { ASSET_CACHE, readKeptAsset } from './assets.js';
 import { createAttribute, listAttributes, removeAttribute, renameAttribute, thingAttributes } from './attributes.js';
 import { announceChanges, changeRoutes } from './change-routes.js';
 import type { Claude } from './claude.js';
-import { actorFor, fail, readBody, readUpload, requireSameAccount, type AppEnv } from './context.js';
+import { actorFor, fail, listLimit, listResponse, readBody, readUpload, requireSameAccount, type AppEnv } from './context.js';
 import { recordCount } from './counts.js';
 import { currentAddress } from './current-address.js';
 import { daemonRoutes } from './daemon.js';
@@ -284,12 +284,13 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     });
   });
   app.get('/api/search', async (c) =>
-    c.json(await search(db, c.req.query('q') ?? '', {
+    listResponse(c, await search(db, c.req.query('q') ?? '', {
       scanned: c.req.query('scanned') !== undefined, oneOffs: c.req.query('oneOffs') !== undefined, host,
+      places: c.req.query('places') !== undefined, except: c.req.query('except'), limit: listLimit(c),
     })),
   );
   app.get('/api/scan', async (c) => c.json(await scan(db, c.req.query('code') ?? '', host)));
-  app.get('/api/hints', async (c) => c.json(await searchHints(db, c.req.query('q') ?? '')));
+  app.get('/api/hints', async (c) => listResponse(c, await searchHints(db, c.req.query('q') ?? '', listLimit(c))));
 
   const historySupport = (c: Context) => ({
     olderPage: Boolean(c.req.header(PAGE_HEADER) && !c.req.header(ATTRIBUTE_HISTORY_HEADER)),
@@ -297,13 +298,13 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
   app.get('/api/history', async (c) => {
     const before = Number(c.req.query('before'));
-    return c.json(await listHistory(db, {
+    return c.json((await listHistory(db, {
       ...(before > 0 && { before }),
       ...historySupport(c),
       disposals: c.req.query('disposals') === '1',
       activity: activityOf(c.req.query('activity')),
       userId: c.get('session').userId,
-    }));
+    })).rows);
   });
   app.post('/api/disposals', async (c) => c.json(await discard(actor(c), await readBody(c, disposal))));
   app.get('/api/dates', async (c) => c.json(await datedThings(db, localDay(c))));
@@ -351,7 +352,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.get('/api/things', async (c) => {
     const list = LISTS.find((name) => name === c.req.query('list'));
     if (!list) throw fail(400, 'Unknown list');
-    return c.json(await listThings(db, list, localDay(c)));
+    return listResponse(c, await listThings(db, list, localDay(c), listLimit(c)));
   });
 
   app.post('/api/things', async (c) => {
@@ -373,6 +374,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const contents = await listContents(db, id);
     const attributes = await thingAttributes(db, thing);
     const login = thing.type === 'asset' ? await loginRevision(db, id) : undefined;
+    const limit = listLimit(c);
+    const history = await listHistory(db, { thing: id, limit: limit ?? 20, ...historySupport(c) });
     return c.json<ThingDetail>({
       now,
       thing,
@@ -386,7 +389,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       hasFactoryLogin: Boolean(login),
       contents,
       files: attachments,
-      history: await listHistory(db, { thing: id, limit: 20, ...historySupport(c) }),
+      history: history.rows,
+      ...(limit && { historyTotal: history.total }),
       orders: await listOrdersOf(db, id),
       racks: await listRacks(db, thing, contents),
       hasPlaces: isPlaceType(thing.type) && (contents.some((item) => isPlaceType(item.type)) ||

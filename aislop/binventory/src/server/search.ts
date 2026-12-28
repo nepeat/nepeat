@@ -1,10 +1,11 @@
 import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
+import type { Page } from '../shared/pages.js';
 import { STICKER_CODE } from '../shared/printers.js';
 import type { Thing } from '../shared/types.js';
 import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
 import type { Database, Queries } from './storage.js';
-import { findThings, named, SHORT_ID } from './things.js';
+import { findThings, listPlaces, matchingThings, named, SHORT_ID } from './things.js';
 
 const PART = '(t.tier > 0 OR t.slot IS NOT NULL)';
 const PARENT_NAME = `CASE WHEN ${PART} THEN (SELECT lower(s.name) || ', ' FROM things s WHERE s.id = t.parent_id) ELSE '' END`;
@@ -37,7 +38,7 @@ const isUnit = (key: string, alternate: string) => `(${hasNumber(key)} OR ${hasN
 
 const BY_NUMBER = `(?1 IN (lower(t.asset_tag), lower(t.barcode)) OR ${isUnit('?2', '?3')})`;
 const numberValues = (text: string) => [text.toLowerCase(), ...unitKeys(text)];
-const SCAN_ORDER = `${GONE}, t.last_seen_at DESC, t.id LIMIT 20`;
+const SCAN_ORDER = `${GONE}, t.last_seen_at DESC, t.id`;
 
 export async function scanNumber(db: Queries, raw: string): Promise<Thing[]> {
   const text = raw.trim();
@@ -68,14 +69,17 @@ interface Circumstances {
   scanned?: boolean;
   oneOffs?: boolean;
   host?: string;
+  places?: boolean;
+  except?: string | undefined;
+  limit?: number | undefined;
 }
 
-export async function search(db: Database, query: string, { scanned, oneOffs, host }: Circumstances = {}): Promise<Thing[]> {
-  if (scanned && STICKER_CODE.test(query.trim())) return [];
+export async function search(db: Database, query: string, { scanned, oneOffs, host, places, except, limit }: Circumstances = {}): Promise<Page<Thing>> {
+  if (scanned && STICKER_CODE.test(query.trim())) return { rows: [], total: 0 };
   const text = completeCode(query, host) ?? query;
   const typed = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim();
   const phrase = typed.toLowerCase();
-  if (!phrase) return [];
+  if (!phrase) return { rows: [], total: 0 };
   const words = phrase.split(' ').slice(0, 10);
   const part = parsePartialCode(phrase, { scanned });
   const [isNamed, name] = named(completeCode(query, host) ?? readId(phrase) ?? '', `?${words.length + 7}`);
@@ -106,13 +110,22 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
     WHEN ${isPartOfNumber} OR ${isPartOfId} THEN 5
     ELSE 6 END`;
 
-  return findThings(
+  const include = places ? async (matches: Set<string>) => {
+    const parts = query.trim().toLowerCase().split(/\s+/);
+    for (const place of await listPlaces(db)) {
+      const path = [place, ...place.path].map((node) => `${node.name} ${node.elevation}`).join(' ').toLowerCase();
+      if (parts.every((word) => path.includes(word))) matches.add(place.id);
+    }
+  } : undefined;
+  const legacy = limit === undefined ? `LIMIT CASE WHEN EXISTS (SELECT 1 FROM things WHERE removed_at IS NULL AND lower(one_off_kind) = ${whole})
+    THEN (SELECT count(*) FROM things) ELSE ${SEARCH_LIMIT} END` : '';
+  return matchingThings(
     db,
-    `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}(${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${hasWords})`,
-    [...words, phrase, part?.prefix ?? '', part?.digits ?? '', ...unitKeys(typed), part?.id ?? '', name],
+    `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}${except ? `t.id <> ?${words.length + 8} AND ` : ''}
+     (${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${hasWords})`,
+    [...words, phrase, part?.prefix ?? '', part?.digits ?? '', ...unitKeys(typed), part?.id ?? '', name, ...(except ? [except] : [])],
     `${distance} <= 1 DESC, ${GONE}, ${distance},
-     CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id
-     LIMIT CASE WHEN EXISTS (SELECT 1 FROM things WHERE removed_at IS NULL AND lower(one_off_kind) = ${whole})
-                THEN (SELECT count(*) FROM things) ELSE ${SEARCH_LIMIT} END`,
+     CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id ${legacy}`,
+    limit ?? Infinity, include,
   );
 }

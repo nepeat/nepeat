@@ -9,12 +9,13 @@ import { isGone, isShelf, isTier, type List, type Overview, type Thing } from '.
 import { BinDrawing } from '../slots.js';
 import { api } from '../api.js';
 import { DateHint } from '../date-hint.js';
-import { ThingPicker } from '../finder.js';
+import { searchKey, ThingPicker } from '../finder.js';
 import { ago } from '../format.js';
 import { SelectItems } from '../item-actions.js';
 import { useLive } from '../hooks.js';
 import { ActivityFilter, activityAddress, useHistory } from '../pages/history.js';
-import { HomeReminders, LIST_ORDER, searchCount } from '../pages/home.js';
+import { HomeReminders, LIST_ORDER } from '../pages/home.js';
+import { usePaged } from '../pages.js';
 import { HintResults, useHintSearch } from '../hints.js';
 import { LIST_TITLES } from '../pages/list.js';
 import { LoanList } from '../pages/loans.js';
@@ -39,6 +40,7 @@ interface PaneProps {
   note?: ComponentChildren;
   above?: ComponentChildren;
   items?: Thing[] | undefined;
+  total?: number | undefined;
   /** The code of the opened thing, undefined when the list has the page to itself. */
   opened: string | null | undefined;
   isMain?: boolean;
@@ -47,7 +49,7 @@ interface PaneProps {
   children: ComponentChildren;
 }
 
-function Pane({ title, name, address, note, above, items, opened, isMain = !opened, shows, children }: PaneProps) {
+function Pane({ title, name, address, note, above, items, total, opened, isMain = !opened, shows, children }: PaneProps) {
   const pane = useRef<HTMLElement>(null);
   useEffect(() => {
     pane.current?.scrollTo(0, 0);
@@ -67,7 +69,7 @@ function Pane({ title, name, address, note, above, items, opened, isMain = !open
           <a href={address}>{title}</a>
         </Title>
         {note && <small>{note}</small>}
-        {opened !== undefined && <SelectItems things={items} />}
+        {opened !== undefined && <SelectItems things={items} total={total} />}
       </header>
       {children}
     </section>
@@ -80,12 +82,12 @@ const counted = (place: Thing) => (place.lastCountedAt ? `counted ${ago(place.la
 const LOOKS_LIKE_A_CODE = /^\S*\d\S*$/;
 
 export function SearchPane({ query, opened }: { query: string; opened: string | null }) {
-  const { data, error } = useLive(() => api.search(query), [query]);
+  const { rows: data, total, more, error } = usePaged(searchKey(query), (pages) => api.matches(query, pages));
   const { heading, rows: results } = useRowOrder('search', data);
-  const { hits, unavailable } = useHintSearch(query);
-  const note = <span role="status">{results && searchCount(results)}</span>;
+  const hints = useHintSearch(query);
+  const note = <span role="status">{results && `${total} found`}</span>;
   return (
-    <Pane title={`“${query}”`} name={`Search for ${query}`} address={searchAddress(query)} note={note} opened={opened} shows={results} items={results}>
+    <Pane title={`“${query}”`} name={`Search for ${query}`} address={searchAddress(query)} note={note} opened={opened} shows={results} items={results} total={total}>
       <Problem text={error} />
       {results && results.length > 0 && (
         <ThingList
@@ -95,8 +97,9 @@ export function SearchPane({ query, opened }: { query: string; opened: string | 
           dense={{ heading, open: ({ code }) => `/${code}?q=${encodeURIComponent(query)}`, opened, lookInside: ({ code }) => placeAddress(code) }}
         />
       )}
-      {results && <HintResults hits={hits} unavailable={unavailable} query={query} />}
-      {results?.length === 0 && hits?.length === 0 && (
+      {more}
+      {results && <HintResults {...hints} query={query} />}
+      {results?.length === 0 && hints.hits?.length === 0 && (
         <div class="empty">
           <p>Nothing matches “{query}”.</p>
           <div class="buttons">
@@ -126,10 +129,10 @@ export function LoansPane({ opened }: { opened: string | null }) {
 }
 
 export function ListPane({ list, opened }: { list: List; opened: string | null }) {
-  const { data: items, error } = useLive(() => api.list(list), [list]);
+  const { rows: items, total, more, error } = usePaged(list, (pages) => api.list(list, pages));
   const { heading, rows: data } = useRowOrder(list, items);
   return (
-    <Pane title={LIST_TITLES[list]} name={LIST_TITLES[list]} address={listAddress(list)} note={data && things(data.length)} opened={opened} shows={data} items={data}>
+    <Pane title={LIST_TITLES[list]} name={LIST_TITLES[list]} address={listAddress(list)} note={total !== undefined && things(total)} opened={opened} shows={data} items={data} total={total}>
       <Problem text={error} />
       {data && data.length > 0 && (
         <ThingList
@@ -138,6 +141,7 @@ export function ListPane({ list, opened }: { list: List; opened: string | null }
         />
       )}
       {data?.length === 0 && <p class="empty">Nothing here right now.</p>}
+      {more}
     </Pane>
   );
 }
@@ -293,7 +297,7 @@ function ListPanel({ list, count, most }: { list: List; count: number; most: num
   const { data } = useLive(() => api.list(list), [list]);
   return (
     <Panel title={LIST_TITLES[list]} address={listAddress(list)} count={count}>
-      <ThingList things={data?.slice(0, most) ?? []} dense={{ open: ({ code }) => `/${code}?list=${list}` }} />
+      <ThingList things={data?.rows.slice(0, most) ?? []} dense={{ open: ({ code }) => `/${code}?list=${list}` }} />
       {count > most && <a href={listAddress(list)}>Show all {count}</a>}
     </Panel>
   );

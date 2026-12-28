@@ -9,8 +9,6 @@ import { linesOf } from './lines.js';
 import { SimilarTypes } from './similar-types.js';
 import { Field, Notice } from './ui.js';
 
-const MOST_SIMILAR = 5;
-
 export interface NewProduct {
   typeName: string;
   vendor: string;
@@ -38,7 +36,7 @@ export function NewProductFields({ draft, onChange, nameHint, name = '', product
   const { data: vendors } = useLoad(api.vendors, []);
   const { typeName, vendor, model, partNumbers } = draft;
   const matches = useMemo(
-    () => findProducts({ name: typeName.trim() || name, vendor, model, partNumbers: linesOf(partNumbers) }, products, MOST_SIMILAR),
+    () => findProducts({ name: typeName.trim() || name, vendor, model, partNumbers: linesOf(partNumbers) }, products),
     [typeName, name, vendor, model, partNumbers, products],
   );
   return (

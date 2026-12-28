@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
 import { holderProblem } from '../../shared/move.js';
 import { fullName, nameOfPlace, tagged } from '../../shared/names.js';
+import { PAGE_SIZE } from '../../shared/pages.js';
 import type { ThingOrder } from '../../shared/orders.js';
 import { CheckSummary, Deadline } from '../return-checks.js';
 import { otherNumbers, withoutVendor } from '../../shared/products.js';
@@ -22,6 +23,7 @@ import { ThingIcon } from '../icons.js';
 import { LendButton, LoanPanel } from '../loans.js';
 import { LotStock } from '../lot-stock.js';
 import { ManualReminder, ThingManuals } from '../manuals.js';
+import { More, useListPosition, usePageCount } from '../pages.js';
 import { shrinkPhoto } from '../photos.js';
 import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
@@ -43,7 +45,10 @@ interface ThingPageProps {
 }
 
 export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
-  const { data, error: loadError, reload } = useLive(() => api.detail(code), [code]);
+  const key = `thing:${code}`;
+  const pages = usePageCount(key, true);
+  const { data, error: loadError, reload } = useLive(() => api.detail(code, pages.current), [code]);
+  useListPosition(key, pages.current, !!data?.historyTotal && data.historyTotal > PAGE_SIZE);
   const { busy, error, run } = useAction();
   const pick = useRepeatedSave('pick');
   const [isPrinting, setPrinting] = useState(false);
@@ -201,6 +206,10 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {!loan && !isPlace(thing) && <Liquidate thing={thing} data={data} busy={busy} act={act} />}
       <Section title="History">
         <History events={data.history} about={thing.id} />
+        <More total={data.historyTotal ?? data.history.length} shown={data.history.length} busy={busy} onMore={() => run(async () => {
+          pages.current = Math.ceil(data.history.length / PAGE_SIZE) + 1;
+          await reload();
+        })} />
       </Section>
       {isPrinting && <PrintDialog thing={thing} onClose={() => setPrinting(false)} />}
       {splitting && <SplitDialog data={splitting} refresh={reload} onClose={() => setSplitting(undefined)} />}

@@ -54,6 +54,7 @@ export interface PrintOverview {
   isAdmin: boolean;
   computers: PrintComputer[];
   jobs: PrintJob[];
+  jobTotal?: number;
   moreWaiting?: Pick<PrintJob, 'id' | 'attempt' | 'isOld'>[];
 }
 

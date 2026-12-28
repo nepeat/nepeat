@@ -5,6 +5,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import { PAGE_HEADER } from '../shared/changes.js';
 import { OUTDATED } from '../shared/inputs.js';
+import { PAGE_SIZE, PAGES_HEADER, type Page } from '../shared/pages.js';
 import type { ActiveSession } from './sessions.js';
 import type { Database, Queries } from './storage.js';
 
@@ -21,6 +22,18 @@ export const change = <T>(actor: Actor, work: (actor: Actor<Queries>) => Promise
   actor.db.transaction((db) => work({ ...actor, db }));
 
 export const fail = (status: ContentfulStatusCode, message: string) => new HTTPException(status, { message });
+
+export function listLimit(c: Context) {
+  const pages = c.req.header(PAGES_HEADER);
+  if (pages === undefined) return undefined;
+  const limit = Number(pages) * PAGE_SIZE;
+  if (!/^[1-9]\d*$/.test(pages) || !Number.isSafeInteger(limit)) throw fail(400, 'Invalid page count');
+  return limit;
+}
+
+export function listResponse<T>(c: Context, page: Page<T>) {
+  return c.json(c.req.header(PAGES_HEADER) ? page : page.rows);
+}
 
 export function actorFor(c: Context<AppEnv>, db: Database): Actor {
   const requestId = c.req.header('idempotency-key');

@@ -87,6 +87,16 @@ small {
   font-size: 0.875rem;
 }
 
+.list-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
 section,
 details {
   margin-top: 1.75rem;

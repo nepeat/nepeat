@@ -10,6 +10,8 @@ import { ask, Dialog, useContent } from '../dialog.js';
 import { ago, countLabels } from '../format.js';
 import { messageOf, useAction, useLoad } from '../hooks.js';
 import { Icon } from '../icons.js';
+import { More } from '../pages.js';
+import { PAGE_SIZE } from '../../shared/pages.js';
 import { Name, Names, Notice, Problem, Section } from '../ui.js';
 import { useComputer } from './computer.js';
 import { LabelDesign, readSent, saveSent, sendLabel } from './label.js';
@@ -23,21 +25,22 @@ const LOOK_EVERY = 1_500;
 const REPEAT_WITHIN = 8_000;
 
 /** Asks the server again and again while the page can be seen. */
-function usePrinting(enabled = true, isNeeded: () => boolean = () => true) {
+function usePrinting(enabled = true, isNeeded: () => boolean = () => true, paged = false) {
   const [overview, setOverview] = useState<PrintOverview>();
+  const [pages, setPages] = useState(1);
   const [error, setError] = useState<string>();
   const request = useRef(0);
   const load = useCallback(async () => {
     const mine = ++request.current;
     try {
-      const next = await api.printing();
+      const next = await api.printing(paged ? pages : undefined);
       if (request.current !== mine) return;
       setOverview(next);
       setError(undefined);
     } catch (failure) {
       if (request.current === mine) setError(messageOf(failure));
     }
-  }, []);
+  }, [pages, paged]);
   useEffect(() => {
     if (!enabled) {
       setOverview(undefined);
@@ -56,8 +59,13 @@ function usePrinting(enabled = true, isNeeded: () => boolean = () => true) {
       request.current++;
       clearTimeout(timer);
     };
-  }, [enabled]);
-  return { overview, error, load, setOverview };
+  }, [enabled, load]);
+  const moreJobs = () => setPages(Math.ceil((overview?.jobs.length ?? 0) / PAGE_SIZE) + 1);
+  const change = (next: PrintOverview) => {
+    if (pages > 1 || next.jobs.length > PAGE_SIZE) void load();
+    else setOverview(next);
+  };
+  return { overview, error, load, setOverview: change, moreJobs };
 }
 
 export const canPrintNow = (printer: PrinterTarget | undefined) => printer?.online && !printer.problem;
@@ -204,6 +212,7 @@ export function useSentLabels(overview?: PrintOverview, sent: number[] = []) {
 }
 
 interface JobsProps {
+  moreJobs?: () => void;
   overview: PrintOverview;
   onChange: (next: PrintOverview) => void;
   /** Keeps labels that this page is still sending from coming after those that are cancelled. */
@@ -213,10 +222,11 @@ interface JobsProps {
 const RECENT = 3;
 
 /** Keep every outstanding job above the finished labels. */
-export function Jobs({ overview, onChange, onCancelAll }: JobsProps) {
+export function Jobs({ overview, onChange, onCancelAll, moreJobs }: JobsProps) {
   const { busy, error, answer } = useAnswer(onChange);
   const [expanded, setExpanded] = useState(false);
   const { jobs } = overview;
+  const total = overview.jobTotal ?? jobs.length;
   const moreWaiting = extraJobs(overview);
   if (jobs.length === 0) return null;
   const waiting = [
@@ -226,8 +236,8 @@ export function Jobs({ overview, onChange, onCancelAll }: JobsProps) {
   const old = waiting.filter((job) => job.isOld);
   const finished = jobs.filter(({ state }) => state === 'printed' || state === 'cancelled');
   const active = jobs.filter((job) => !isStuck(job) && (job.state === 'printing' || job.state === 'waiting'));
-  const shown = [...jobs.filter(isStuck), ...active, ...(expanded ? finished : finished.slice(0, RECENT))];
-  const toggle = finished.length > RECENT && (
+  const shown = [...jobs.filter(isStuck), ...active, ...(expanded || total > PAGE_SIZE ? finished : finished.slice(0, RECENT))];
+  const toggle = total <= PAGE_SIZE && finished.length > RECENT && (
     <button type="button" class="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
       {expanded ? 'Show fewer' : `Show ${finished.length - RECENT} more`}
     </button>
@@ -259,6 +269,7 @@ export function Jobs({ overview, onChange, onCancelAll }: JobsProps) {
           <Job key={`${job.id}/${job.attempt}/${job.state}`} job={job} overview={overview} onChange={onChange} busy={busy} answer={answer} />
         ))}
       </ul>
+      {total > PAGE_SIZE && moreJobs && <More shown={shown.length} total={total} onMore={moreJobs} />}
     </Section>
   );
 }
@@ -333,7 +344,7 @@ function SentLabel({ label }: { label: NewLabel }) {
 
 /** Draws and sends labels one after the other, for the Print labels page and for the dialog of one thing. */
 export function useLabelSender(things: Thing[], publicUrl: string | undefined, onCombine?: (id: string) => void) {
-  const { overview, error: loadError, load, setOverview } = usePrinting();
+  const { overview, error: loadError, load, setOverview, moreJobs } = usePrinting(true, undefined, true);
   const { busy, error, run } = useAction();
   const picker = usePrinter(overview, { reload: load });
   const { printer } = picker;
@@ -394,7 +405,7 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
   /** After sending broke off in the middle, the labels that the server does not have. */
   const unsent = things.filter((thing) => requests.current.get(key(thing))?.job === undefined);
 
-  return { overview, setOverview, loadError, picker, ...designs, send, stop, unsent, busy, sent, jobs, error };
+  return { overview, setOverview, moreJobs, loadError, picker, ...designs, send, stop, unsent, busy, sent, jobs, error };
 }
 
 /** Prints the label of one thing without leaving its page. */

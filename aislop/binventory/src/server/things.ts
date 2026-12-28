@@ -7,6 +7,7 @@ import { lotStatus, today } from '../shared/lots.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
 import { canMoveTogether, destinationProblem, movedSince, nestedSelection, placementProblem, sourceProblem } from '../shared/move.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../shared/names.js';
+import { PAGE_SIZE, type Page } from '../shared/pages.js';
 import { splitPlan, type Split } from '../shared/slots.js';
 import { compareThings, pathTo } from '../shared/tree.js';
 import type {
@@ -254,12 +255,38 @@ const LIST_FILTERS: Record<Exclude<List, 'dates'>, string> = {
   gone: "t.state IN ('sold', 'given_away', 'thrown_out')",
 };
 
-export async function listThings(db: Queries, list: List, day = today()) {
+export async function matchingThings(
+  db: Queries, where: string, values: SqlValue[], order: string, limit: number,
+  include?: (matches: Set<string>) => Promise<void>,
+): Promise<Page<Thing>> {
+  const bounded = !include && Number.isFinite(limit);
+  const found = await db.all<{ id: string; total: number }>(
+    `SELECT t.id, COUNT(*) OVER () AS total FROM things t
+     LEFT JOIN products p ON p.id = t.product LEFT JOIN vendors v ON v.id = p.vendor
+     WHERE t.removed_at IS NULL AND ${where} ORDER BY ${order}${bounded ? ` LIMIT ?${values.length + 1}` : ''}`,
+    ...values, ...(bounded ? [limit] : []),
+  );
+  const matches = new Set(found.map(({ id }) => id));
+  await include?.(matches);
+  const ids = [...matches].slice(0, limit);
+  const byId = new Map<string, Thing>();
+  for (let start = 0; start < ids.length; start += PAGE_SIZE) {
+    const batch = ids.slice(start, start + PAGE_SIZE);
+    const things = await findThings(db, `t.id IN (${batch.map(() => '?').join(', ')})`, batch);
+    for (const thing of things) byId.set(thing.id, thing);
+  }
+  const rows = ids.flatMap((id) => byId.get(id) ?? []);
+  const total = include ? matches.size : (found[0]?.total ?? 0);
+  return { rows, total: total - (ids.length - rows.length) };
+}
+
+export async function listThings(db: Queries, list: List, day = today(), limit = PAGE_SIZE) {
   if (list === 'dates') {
     const tracked = await findThings(db, "(li.thing_id IS NULL OR li.remaining IS NOT NULL) AND t.stock_lots IS NOT NULL AND t.state NOT IN ('sold', 'given_away', 'thrown_out')");
-    return tracked.filter(({ lots }) => lots?.some((lot) => lotStatus(lot, day)));
+    const rows = tracked.filter(({ lots }) => lots?.some((lot) => lotStatus(lot, day)));
+    return { rows, total: rows.length };
   }
-  return findThings(db, LIST_FILTERS[list], [], 't.last_seen_at DESC, t.created_at DESC, t.id DESC LIMIT 300');
+  return matchingThings(db, LIST_FILTERS[list], [], 't.last_seen_at DESC, t.created_at DESC, t.id DESC', limit);
 }
 
 export async function countLists(db: Queries, dates: number): Promise<Record<List, number>> {
@@ -473,7 +500,7 @@ export async function listRacks(db: Queries, thing: Thing, contents: Thing[]): P
 }
 
 export async function datedThings(db: Queries, day: string) {
-  const things = await listThings(db, 'dates', day);
+  const { rows: things } = await listThings(db, 'dates', day);
   const shelves = new Set(things.flatMap((thing) => shelfAround(thing.path).map(({ id }) => id)));
   return { things, racks: await drawRacks(db, [...shelves]) };
 }

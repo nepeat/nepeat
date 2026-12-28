@@ -260,6 +260,7 @@ export interface ThingDetail extends ManualLinks {
   splitVersion?: string;
   files: FileInfo[];
   history: HistoryEvent[];
+  historyTotal?: number;
   orders: ThingOrder[];
   /** This shelf, the shelves in this place, or the shelf to walk to for this. An older server leaves it out. */
   racks?: RackView[];
