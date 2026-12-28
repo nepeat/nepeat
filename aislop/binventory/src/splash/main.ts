@@ -4,7 +4,7 @@ import { beforeLogin } from '../client/pairing.js';
 import { advanceDaydream, resizeDaydream } from './daydream.js';
 import { createPalettes, drawThing } from './drawing.js';
 import { advance, createWorld, isCalm, resizeWorld, type Temper } from './motion.js';
-import { createPlayer, watchPlayer } from './player.js';
+import { createCover, createPlayer, watchPlayer } from './player.js';
 
 const MOST_PIXELS = 7_000_000;
 const CALM_FRAME = 30;
@@ -25,16 +25,29 @@ beforeLogin();
 const code = document.querySelector<HTMLInputElement>('#code');
 
 let player: HTMLIFrameElement | undefined;
+let palettes = createPalettes(dark.matches);
+let scale = 1;
+let frame = 0;
+let drawnAt = 0;
 
-/** Has to run in the event that carries the answer. The video waits in one place until it plays, so that it can be tapped. */
-function startDaydream(answer: string) {
-  const frame = createPlayer(answer, !still.matches);
+/**
+ * Has to run in the event that carries the answer. The video waits in one place until it plays, so that it can be tapped.
+ * Before the first tap on a page, browsers start a video only without its sound.
+ */
+function startDaydream(answer: string, isTapped: boolean) {
+  const startsMuted = !isTapped && !still.matches;
+  const frame = createPlayer(answer, !still.matches, startsMuted);
+  const cover = startsMuted ? createCover(frame) : undefined;
   const state = { isPlaying: false, isPointedAt: false };
   const hold = (change: Partial<typeof state>) => {
     Object.assign(state, change);
     world.player!.isHeld = !state.isPlaying || state.isPointedAt;
   };
-  watchPlayer(frame, (isPlaying) => hold({ isPlaying }));
+  watchPlayer(frame, startsMuted, (isPlaying, isMuted) => {
+    hold({ isPlaying });
+    if (isPlaying && !isMuted) cover?.remove();
+    else if (cover) cover.style.zIndex = isPlaying ? '1' : '';
+  });
   // The page does not see the pointer while it is over the player. Holding still is for a mouse that came to the
   // player, not for one that the player came to.
   frame.addEventListener('pointerenter', ({ pointerType, clientX, clientY }) => {
@@ -46,13 +59,15 @@ function startDaydream(answer: string) {
   player = frame;
   world.temper = 'mellow';
   main.className = 'mellow';
-  main.replaceChildren(main.querySelector('h1')!, frame);
+  main.replaceChildren(main.querySelector('h1')!, ...(cover ? [cover] : []), frame);
   resize();
 }
 
+const read = (text: string) => cleanCode(codeIn(text, location.origin));
+
 if (code?.form) {
   code.addEventListener('input', () => {
-    const value = cleanCode(codeIn(code.value, location.origin));
+    const value = read(code.value);
     if (value !== code.value) code.value = value;
   });
   code.form.addEventListener('submit', (event) => {
@@ -61,8 +76,9 @@ if (code?.form) {
     const answer = code.value;
     const body = new URLSearchParams({ code: answer });
     code.value = '';
-    startDaydream(answer);
-    void fetch('/auth/invite', { method: 'POST', body }).catch(() => undefined);
+    // A link sends the form without its button.
+    startDaydream(answer, event.submitter !== null);
+    void fetch('/auth/invite', { method: 'POST', body, keepalive: true }).catch(() => undefined);
   });
 }
 
@@ -70,28 +86,38 @@ if (code?.form) {
 function openAgain() {
   if (location.pathname !== '/auth/invite') return;
   const offer = document.querySelector<HTMLInputElement>('input[type=hidden][name=code]');
-  if (temper === 'sad') history.replaceState(null, '', location.pathname);
+  if (temper === 'sad') history.replaceState(null, '', location.href);
   if (offer) main.addEventListener('click', (event) => {
     if ((event.target as Element).closest('a:not([target]), button')) history.replaceState(null, '', `${location.pathname}#${offer.value}`);
   });
 }
 
+function decoded(text: string) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+/** Sends the code of a link the way a typed one is sent. */
 function openLink() {
   if (location.pathname !== '/auth/invite' || !location.hash) return;
-  const value = location.hash.slice(1);
+  if (!code?.form?.isConnected) {
+    // An open invitation has no field for another code. Its address is written again, so that a reload asks for the page
+    // and does not send its form.
+    history.replaceState(null, '', location.href);
+    location.reload();
+    return;
+  }
+  const value = decoded(location.hash.slice(1));
   history.replaceState(null, '', location.pathname);
-  const field = document.querySelector<HTMLInputElement>('input[name=code]');
-  if (!field?.form) return;
-  field.value = value;
-  field.form.submit();
+  code.value = read(value);
+  code.form.requestSubmit();
 }
 addEventListener('hashchange', openLink);
 openAgain();
 openLink();
-let palettes = createPalettes(dark.matches);
-let scale = 1;
-let frame = 0;
-let drawnAt = 0;
 
 function draw() {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
