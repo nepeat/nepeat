@@ -8,6 +8,7 @@ import { CLEAR, outlineOf, render, type Label, type Placed, type Pose } from '..
 import { createChooser, nearestCentre } from '../src/client/scanning/aim.js';
 import { cleanCode, cleanPictureCode, cleanScannerCode } from '../src/client/scanning/codes.js';
 import { readCodes } from '../src/client/scanning/read.js';
+import { combine, type FrameHistory } from '../src/client/scanning/stack.js';
 import type { Point, Sighting } from '../src/client/scanning/types.js';
 
 const WIDTH = 1080;
@@ -135,6 +136,33 @@ describe('reading a picture', () => {
     const picture = corrupt(symbol, 19447, true);
     expect(await readCodes(picture)).toEqual([]);
     expect(await readCodes(picture, true)).toEqual([]);
+  });
+
+  it.each(['QRCode', 'Aztec', 'DataMatrix'] as const)('aligns a moving highlight over %s only within one camera session', async (format) => {
+    const history: FrameHistory = [];
+    const clip = await Promise.all([1, 2, 3].map((frame) => hostile(format, 'glare', format === 'Aztec' ? 12 : 11, frame)));
+    for (const [i, { picture, expected }] of clip.entries()) {
+      expect(await readCodes(picture, true)).toEqual([]);
+      const results = await readCodes(picture, true, undefined, history);
+      expect(results.map((r) => r.code)).toEqual(i === 2 ? [expected] : []);
+      if (results.length) {
+        const [x, y] = results[0]!.outline[0]!;
+        expect(x).toBeGreaterThan(200);
+        expect(y).toBeGreaterThan(150);
+      }
+    }
+    expect(history).toEqual([]);
+  });
+
+  it('does not combine different labels, and forgets the previous one on a blank frame', async () => {
+    const history: FrameHistory = [];
+    for (const frame of [1, 2, 3]) {
+      const { picture } = await hostile('QRCode', 'glare', frame, frame);
+      expect(combine(picture, [320, 240], history)).toBeUndefined();
+    }
+    expect(history.length).toBe(2);
+    await readCodes({ width: 320, height: 240, data: new Uint8ClampedArray(320 * 240 * 4) }, true, undefined, history);
+    expect(history).toEqual([]);
   });
 
   it.each([

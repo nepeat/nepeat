@@ -6,7 +6,7 @@ import { MissingPart, needsReload } from '../parts.js';
 import { ReloadButton } from '../ui.js';
 import { createChooser } from './aim.js';
 import { grabFrame } from './pictures.js';
-import { prepareReader, readPicture } from './reader.js';
+import { prepareReader, readFrame } from './reader.js';
 import type { Report, Sighting } from './types.js';
 
 const FRAME_INTERVAL = 50;
@@ -77,6 +77,7 @@ export function Camera({ report, onClose }: CameraProps) {
 
     const watch = async (source: HTMLVideoElement) => {
       const canvas = document.createElement('canvas');
+      const camera = crypto.randomUUID();
       const choose = createChooser();
       let seenAt = 0;
       for (let frame = 1; !isStopped; frame++) {
@@ -84,7 +85,7 @@ export function Camera({ report, onClose }: CameraProps) {
         const picture = grabFrame(source, canvas);
         if (picture) {
           const { width, height } = picture;
-          const sightings = await readPicture(picture, frame % THOROUGH_EVERY === 0, holdStill);
+          const sightings = await readFrame(picture, frame % THOROUGH_EVERY === 0, holdStill, camera);
           if (isStopped) return;
           const now = performance.now();
           const { picked, isNew } = choose(sightings, width, height, now);

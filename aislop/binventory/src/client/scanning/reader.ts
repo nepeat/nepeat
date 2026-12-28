@@ -40,9 +40,11 @@ function startWorker(): Worker {
 export const prepareReader = (): Worker => (worker ??= startWorker());
 
 /** Reads a picture on this device, away from the main thread. The picture cannot be used afterwards. */
-export function readPicture(picture: Picture, isThorough: boolean, onTrying?: () => void): Promise<Sighting[]> {
+export const readPicture = (picture: Picture, isThorough: boolean) => readFrame(picture, isThorough);
+
+export function readFrame(picture: Picture, isThorough: boolean, onTrying?: () => void, camera?: string): Promise<Sighting[]> {
   const id = ++lastId;
-  const request: Request = { id, picture, isThorough };
+  const request: Request = { id, picture, isThorough, camera };
   prepareReader().postMessage(request, [picture.data.buffer]);
   return new Promise((resolve, reject) => waiting.set(id, { resolve, reject, onTrying }));
 }
