@@ -24,6 +24,8 @@ const haystack = (kind: Database['kind'], assistant: boolean) => `lower(COALESCE
   || ' ' || COALESCE((SELECT string_agg((value ->> 'number') || ' ' || (value ->> 'date'), ' ')
                        FROM ${kind === 'sqlite' ? 'json_each(t.stock_lots)' : 'json_array_elements(t.stock_lots::json)'}), '')
   || ' ' || COALESCE(t.slot, '')
+  || CASE WHEN t.drawer_owner = t.parent_id THEN ' drawer ' || t.drawer ELSE '' END
+  || CASE WHEN t.organizer IS NOT NULL THEN ' organizer' ELSE '' END
   ${assistant ? '' : "|| ' ' || COALESCE((SELECT f.hostname FROM factory_logins f WHERE f.thing_id = t.id AND t.type = 'asset'), '')"}
   || ' ' || COALESCE((SELECT string_agg(x.value, ' ') FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
                        WHERE x.thing_id = t.id AND a.type = 'text' AND a.name_key NOT IN (${PAIRING_KEYS})), '')
@@ -145,10 +147,13 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
     WHEN ${isPartOfNumber} OR ${isPartOfId} THEN 5
     ELSE 6 END`;
 
-  const include = places ? async (matches: Set<string>) => {
-    const parts = query.trim().toLowerCase().split(/\s+/);
+  const parts = phrase.split(/[\s,]+/).filter(Boolean);
+  const address = parts.some((word) => /^[a-z][1-9]\d?$/.test(word));
+  const include = !oneOffs && (places || address) ? async (matches: Set<string>) => {
     for (const place of await listPlaces(db)) {
-      const path = [place, ...place.path].map((node) => `${node.name} ${node.elevation}`).join(' ').toLowerCase();
+      if (place.id === except) continue;
+      if (!places && (!place.drawer || !parts.includes(place.drawer.toLowerCase()))) continue;
+      const path = [place, ...place.path].map((node) => `${node.name} ${node.elevation} ${node.drawer ?? ''}`).join(' ').toLowerCase();
       if (parts.every((word) => path.includes(word))) matches.add(place.id);
     }
   } : undefined;

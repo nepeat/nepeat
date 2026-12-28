@@ -6,6 +6,7 @@ import { DateBadge, dateHint, dateWarning, DrawingHint } from './date-hint.js';
 import { describeCount } from './format.js';
 import { Icon } from './icons.js';
 import { SplitSketch } from './slots.js';
+import { DrawerSketch } from './drawers.js';
 import { Name, Names, Section } from './ui.js';
 import './rack.css';
 
@@ -188,6 +189,7 @@ function Things({ level, layout: { columns, more, shelf }, size, marked, opening
                       {thing.binColor && <span class="unseen">, {thing.binColor} bin</span>}
                     </span>
                   )}
+                  {thing.organizer && <DrawerSketch rows={thing.organizer} />}
                   {thing.split && (
                     <>
                       <SplitSketch split={thing.split} />

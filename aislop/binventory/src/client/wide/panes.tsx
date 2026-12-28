@@ -8,6 +8,7 @@ import { isSame } from '../../shared/codes.js';
 import { holderProblem } from '../../shared/move.js';
 import { isGone, isShelf, isTier, type List, type Overview, type Thing } from '../../shared/types.js';
 import { BinDrawing } from '../slots.js';
+import { Drawers } from '../drawers.js';
 import { api } from '../api.js';
 import { DateHint } from '../date-hint.js';
 import { searchKey, ThingPicker } from '../finder.js';
@@ -187,10 +188,10 @@ interface ContentsPaneProps {
 }
 
 export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
-  const { data, error } = useLive(() => api.detail(code), [code]);
+  const { data, error, reload } = useLive(() => api.detail(code), [code]);
   const place = data?.thing;
   const isDrawn = place !== undefined && drawsShelvesOf(place, data?.racks);
-  const loose = data?.contents.filter((inside) => !inside.slot && (!isDrawn || !isShelf(inside)));
+  const loose = data?.contents.filter((inside) => !inside.slot && !inside.drawer && (!isDrawn || !isShelf(inside)));
   const { heading, rows: contents } = useRowOrder('inside', loose);
   const dense = { open: (thing: Thing) => `/${thing.code}?in=${code}`, opened: opened ?? null, lookInside: (thing: Thing) => placeAddress(thing.code) };
   const title = place && (
@@ -217,7 +218,8 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
       <Problem text={error} />
       {place && <Drawings thing={place} racks={data.racks} marked={marked ?? opened ?? undefined} />}
       {data && place?.split && <BinDrawing bin={place} contents={data.contents} inside={data.slotContents ?? []} marked={marked ?? opened ?? undefined} dense={dense} />}
-      {place?.split && contents && contents.length > 0 && <h2 class="loose-heading">Loose in the bin</h2>}
+      {data && place?.organizer && <Drawers key={code} data={data} marked={marked ?? opened ?? undefined} refresh={reload} />}
+      {(place?.split || place?.organizer) && contents && contents.length > 0 && <h2 class="loose-heading">Loose in the bin</h2>}
       {contents && contents.length > 0 && (
         <ThingList
           things={contents}
@@ -226,7 +228,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
           dense={{ ...dense, heading }}
         />
       )}
-      {data?.contents.length === 0 && <p class="empty">{data.hint ? 'No items recorded here.' : 'Nothing in here yet.'}</p>}
+      {!place?.organizer && data?.contents.length === 0 && <p class="empty">{data.hint ? 'No items recorded here.' : 'Nothing in here yet.'}</p>}
     </Pane>
   );
 }

@@ -346,6 +346,28 @@ allows positions 1 through 6 in sevenths instead. `POST /api/things/:thing/split
 `Left` for the loose things. It saves the layout, the child bins and any moves together. `split` is
 on the bin in the database; `slot` is the child's position, independent of its editable name.
 
+## Drawer organizers
+
+Choose **Organizer** next to **Shelf** on **Add**, or open an unsplit bin and choose **Make an organizer**.
+The 36-drawer layout has four rows of eight small drawers and two taller rows of two wide ones.
+Adjust each group of rows or start from 60 drawers. Rows go from A at the top down, numbers from
+1 at the left. B2 is the second drawer in the second row.
+
+Dark openings have no drawer recorded. Tap one for **New drawer** or **Put a bin here**. Use **Add & next**
+to name and optionally label a run of drawers. The 30 mm label goes on the drawer, not on the frame.
+A drawer with nothing recorded inside still has a front. **Show names** lists the drawers in order.
+
+Tap a drawer to open it, stow or count, move it out, or trade places with another drawer of the same
+size. **Undo** puts both back. The bin, its code and its contents travel together. **Change rows** shows
+which drawers will be loose in the organizer before changing or removing their places. No bins are deleted.
+
+`POST /api/things` takes `organizer` (an array of `{ "columns": 8, "height": 1 }` rows, 1–26 rows,
+1–12 across, heights 1–3), or `drawer` (such as `"B2"`) with the organizer as `parent`. Change rows
+with `POST /api/things/:thing/organizer`, `version` from `splitVersion`, and `organizer` or `null`.
+On a move, `to` is the organizer, `drawer` the new position, `fromDrawer` the expected old one (null
+if loose), and `swap` the other bin's ID for a trade. The assistant accepts the same rows in `add` and
+`edit`, a position in `add` and `move`, and the other drawer's code as `swap`. Preview edits before saving.
+
 ## Moving a place by dragging it
 
 In the tree, on the Places page and next to the page, a location or bin can be dragged

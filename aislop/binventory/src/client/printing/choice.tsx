@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { nameWithShelf } from '../../shared/names.js';
+import { nameWithShelf, placedName } from '../../shared/names.js';
 import { placesOf, type Labelled, type Nest } from '../../shared/tree.js';
 import { isTier } from '../../shared/types.js';
 import { Icon, ThingIcon } from '../icons.js';
@@ -93,7 +93,7 @@ function Branch({ nest: { place, inside }, isTop = false, ...branch }: BranchPro
   };
   const allLevels = group(levels, 'All levels');
   // Without its shelf above it, a level needs the name of that too.
-  const name = isTop && place.path ? nameWithShelf({ ...place, path: place.path }) : place.name;
+  const name = isTop && place.path ? nameWithShelf({ ...place, path: place.path }) : placedName(place);
   return (
     <li>
       <div class="nest">

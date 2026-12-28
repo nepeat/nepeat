@@ -7,7 +7,7 @@ import { fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
 import { requireAvailable } from './loan-items.js';
 import type { Queries } from './storage.js';
-import { findThings, getThing } from './things.js';
+import { findThings, getThing, placeDrawer } from './things.js';
 
 type Writer = Actor<Queries>;
 
@@ -80,14 +80,16 @@ export async function lend(actor: Writer, thing: Thing, terms: LoanTerms, versio
     await changeStock(db, thing, terms, -quantity);
   } else if (quantity !== undefined || terms.lot) throw fail(409, 'Only a consumable has a quantity to lend.');
 
-  const id = await recordEvent(actor, { type: 'lent', thing: thing.id, from: thing.parent, detail: { loan: terms } });
+  const id = await recordEvent(actor, {
+    type: 'lent', thing: thing.id, from: thing.parent, detail: { loan: terms, ...(thing.drawer && { fromDrawer: thing.drawer }) },
+  });
   for (const item of items) {
     await db.run(`INSERT INTO loan_items (thing_id, loan_event, remaining, prior_state, prior_misses, prior_seen_at)
       SELECT id, ?, ?, state, misses, last_seen_at FROM things WHERE id = ?`, id, quantity ?? null, item.id);
     if (item !== thing) await recordEvent(actor, { type: 'lent', thing: item.id, detail: { loan: terms, along: true } });
   }
   const leftHere = quantity !== undefined && thing.quantity !== null && quantity < thing.quantity;
-  await db.run("UPDATE things SET parent_id = ?, state = 'stored', misses = 0, last_seen_at = ? WHERE id = ?",
+  await db.run("UPDATE things SET parent_id = ?, drawer = NULL, drawer_owner = NULL, state = 'stored', misses = 0, last_seen_at = ? WHERE id = ?",
     leftHere ? thing.parent : null, Math.max(now, thing.lastSeenAt + 1), thing.id);
   return { id };
 }
@@ -134,11 +136,13 @@ async function close(actor: Writer, loan: Loan, undo: boolean, to: string | null
 export async function undoLoan(actor: Writer, thing: Thing, id: number) {
   const loan = openLoan(thing, id);
   if (loan.remaining !== loan.quantity) throw fail(409, 'Part of this loan is already back.');
-  const event = await actor.db.first<{ from_id: string | null }>('SELECT from_id FROM events WHERE id = ?', id);
+  const event = await actor.db.first<{ from_id: string | null; detail: string }>('SELECT from_id, detail FROM events WHERE id = ?', id);
   const to = event!.from_id;
   await checkPlace(actor.db, thing, to);
   if (loan.quantity) await changeStock(actor.db, thing, loan, loan.quantity);
   await close(actor, loan, true, to);
+  const { fromDrawer } = JSON.parse(event!.detail) as { fromDrawer?: string };
+  if (fromDrawer && to) await placeDrawer(actor.db, thing, to, fromDrawer);
 }
 
 export async function returnLoan(actor: Writer, thing: Thing, input: LoanReturn) {

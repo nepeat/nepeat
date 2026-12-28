@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ATTRIBUTE_TYPES } from './attributes.js';
 import { isWholeId } from './codes.js';
+import { MAX_COLUMNS, MAX_ROWS } from './drawers.js';
 import { MAX_KIND } from './kinds.js';
 import { DEFAULT_CURRENCY, isCurrency } from './money.js';
 import { MAX_NAME } from './names.js';
@@ -135,9 +136,21 @@ export const splitInput = z.object({
   split: layout.nullable(),
   into: z.string().optional(),
 });
+const organizer = z.array(z.strictObject({
+  columns: z.int().min(1).max(MAX_COLUMNS),
+  height: z.int().min(1).max(3),
+})).min(1).max(MAX_ROWS);
+const drawer = z.string().regex(/^[A-Z][1-9]\d?$/, 'Use a drawer position such as B2.');
+export const organizerInput = z.object({
+  version: z.string().length(64),
+  organizer: organizer.nullable(),
+});
 export const thingInput = thingPatch
   .omit({ version: true, tiers: true, look: true })
-  .extend({ name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional(), split: layout.optional() });
+  .extend({
+    name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional(),
+    split: layout.optional(), organizer: organizer.optional(), drawer: drawer.optional(),
+  });
 /** One or more shelves that are the same, each with all of its tiers. */
 export const shelvesInput = z.object({
   name: name.default(''),
@@ -151,6 +164,9 @@ export const shelvesInput = z.object({
 
 export const moveInput = z.object({
   from: id.nullable().optional(),
+  fromDrawer: drawer.nullable().optional(),
+  drawer: drawer.nullable().optional(),
+  swap: id.optional(),
   fromState: z.enum(STATES).optional(),
   to: id.nullable(),
   moveStationary: z.boolean().default(false),
@@ -198,6 +214,7 @@ export type ProductInput = z.input<typeof productInput>;
 export type ProductChoice = z.input<typeof productChoice>;
 export type ThingInput = z.input<typeof thingInput>;
 export type SplitInput = z.input<typeof splitInput>;
+export type OrganizerInput = z.input<typeof organizerInput>;
 export type ThingPatch = z.input<typeof thingPatch>;
 export type ShelvesInput = z.input<typeof shelvesInput>;
 export type MoveInput = z.input<typeof moveInput>;

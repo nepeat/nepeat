@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { plainText, tagged } from '../../shared/names.js';
+import { FOLD_LENGTH } from '../../shared/printers.js';
 import type { LabelLength, LabelPair } from '../../shared/printing.js';
 import type { Labelled } from '../../shared/tree.js';
 import { isPlaceType, type Reference, type Thing } from '../../shared/types.js';
@@ -25,12 +26,14 @@ function byThing(pairs: LabelPair[]) {
   return choices;
 }
 
-type Subject = Pick<Labelled, 'id' | 'type' | 'tier' | 'path'>;
+type Subject = Pick<Labelled, 'id' | 'type' | 'tier' | 'path'> & Pick<Thing, 'drawer' | 'drawerSize'>;
 type Options = { onCombine?: ((id: string) => void) | undefined; adding?: Reference & Pick<Thing, 'type' | 'path'> };
 type Target = { id?: string; name?: string | undefined; inside?: string | undefined };
 
 export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding }: Options) {
-  const [length, saveLength] = useLabelLength();
+  const regular = useLabelLength();
+  const small = useState<LabelLength>(FOLD_LENGTH);
+  const [length, saveLength] = things.length && things.every((bin) => bin.drawer || bin.drawerSize) ? small : regular;
   const simple = !tape || length < 75;
   const [selected, select] = useKeptDraft<Record<string, string>>('paired-labels', {});
   const [defaults, setDefaults] = useKeptDraft<Record<string, string>>('label-kinds-inside', {});
