@@ -1619,7 +1619,7 @@ backup was made stays deleted.
 ## Labels and scanning
 
 **Print labels** sends QR labels to a [chosen printer](#choosing-a-printer).
-Shared labels and those of a Zebra use the strongest QR error correction. In tests such a label still
+Shared labels use the strongest QR error correction. In tests such a label still
 read with 15% of its QR code covered, but not with damage to one of its three
 corner squares. The others use level M, which makes the squares larger, and have the short code
 as a barcode too. The code is printed beside both for the case that neither reads. A label holds
@@ -1786,8 +1786,8 @@ browser, user password or inventory access.
    station first. The default is USB only. Choose **Add printer** or enter
    an unlisted IP in the picker. Select the
    daemon, name and model family. A SignMaker uses 203 dpi continuous tape
-   over USB. Zebra uses USB or raw TCP 9100, and 2 × 1 inch labels with one QR,
-   name and short code. For ZQ610 choose 203 dpi. Its 48 mm print head and
+   over USB. Zebra uses USB or raw TCP 9100, and 2 × 1 inch labels that look
+   like a Small one, with less height. For ZQ610 choose 203 dpi. Its 48 mm print head and
    the 203 dpi ZD411 use a 384 × 203 dot image. The 300 dpi ZD411 uses 600 × 300.
 4. For a Zebra, enter its serial number or let the station learn it on the
    first successful contact. Verify that first address before sending anything.
