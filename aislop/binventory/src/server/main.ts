@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { keepAssets } from './assets.js';
 import { expireAuthorizations } from './assistant-oauth.js';
 import { describeClaude, openClaude, readClaudeSettings } from './claude.js';
+import { inHousehold, openHouseholds } from './households.js';
 import { createMetrics } from './metrics.js';
 import { openDatabase, openFiles } from './open.js';
 import { recoverFiles } from './pending-files.js';
@@ -117,9 +118,13 @@ console.log(`the ${db.kind} database is ready`);
 
 async function hourlyMaintenance() {
   try {
-    await recoverFiles(db, metrics.watchFiles(files));
+    for (const id of await openHouseholds(db)) {
+      await inHousehold(id, () => recoverFiles(db, metrics.watchFiles(files))).catch(() => {
+        console.error('Could not check for interrupted attachment changes. Will retry.');
+      });
+    }
   } catch {
-    console.error('Could not check for interrupted attachment changes. Will retry.');
+    console.error('Could not list households for attachment checks. Will retry.');
   }
   try {
     await db.transaction(expireAuthorizations);

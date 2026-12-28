@@ -14,6 +14,7 @@ import {
 } from '../shared/printing.js';
 import { change, fail, type Actor } from './context.js';
 import { readReference, referenceTo } from './history.js';
+import { requireHousehold } from './households.js';
 import { getPrinter, printerSettings } from './printers.js';
 import type { Database, Queries } from './storage.js';
 import { getThing } from './things.js';
@@ -90,7 +91,9 @@ export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>):
 }
 
 const remember = (db: Queries, userId: number, printerId: number) =>
-  db.run('UPDATE users SET last_printer_id = ?1 WHERE id = ?2 AND COALESCE(last_printer_id, 1) <> ?1', printerId, userId);
+  requireHousehold() === 1
+    ? db.run('UPDATE users SET last_printer_id = ?1 WHERE id = ?2 AND COALESCE(last_printer_id, 1) <> ?1', printerId, userId)
+    : db.run('UPDATE members SET printer_id = ?1 WHERE user_id = ?2 AND household_id = ?3 AND COALESCE(printer_id, 1) <> ?1', printerId, userId, requireHousehold());
 
 function checkPicture(printer: PrinterTarget, length: number, picture: string) {
   const zebra = printer.kind === 'zebra';

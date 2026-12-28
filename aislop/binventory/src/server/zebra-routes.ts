@@ -9,6 +9,7 @@ import {
 } from '../shared/zebra.js';
 import { fail, readBody, type AppEnv } from './context.js';
 import type { DaemonEnv } from './daemon-auth.js';
+import { requireHousehold } from './households.js';
 import { isAdmin } from './invites.js';
 import { updatePrinterAddress } from './printers.js';
 import type { Database, Queries } from './storage.js';
@@ -112,7 +113,8 @@ export function zebraRoutes(db: Database) {
 
   admin.get('/', async (c) => {
     const available = await db.all<{ id: number; name: string }>(
-      'SELECT id, name FROM print_daemons WHERE key_hash IS NOT NULL OR public_key IS NOT NULL ORDER BY name',
+      'SELECT id, name FROM print_daemons WHERE household_id = ? AND (key_hash IS NOT NULL OR public_key IS NOT NULL) ORDER BY name',
+      requireHousehold(),
     );
     const rows = await db.all<PrinterRow>(`SELECT id, name, daemon_id, serial_number, address, zebra_state FROM printers
       WHERE kind = 'zebra' AND connection = 'network' AND zebra_state IS NOT NULL ORDER BY lower(name)`);
@@ -137,7 +139,7 @@ export function zebraRoutes(db: Database) {
       throw fail(400, 'Choose a Wi-Fi profile.');
     }
     if (!online(daemonId) || !await db.first(
-      'SELECT 1 FROM print_daemons WHERE id = ? AND (key_hash IS NOT NULL OR public_key IS NOT NULL)', daemonId,
+      'SELECT 1 FROM print_daemons WHERE id = ? AND household_id = ? AND (key_hash IS NOT NULL OR public_key IS NOT NULL)', daemonId, requireHousehold(),
     )) throw fail(409, 'The print host is offline.');
     if (request.action !== 'inspect' && !await db.first(
       `SELECT 1 FROM printers WHERE daemon_id = ? AND serial_number = ? AND address = ?

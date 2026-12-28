@@ -19,7 +19,7 @@ import type {
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { today, type LotChange } from '../shared/lots.js';
-import { accountId } from './account-storage.js';
+import { accountId, householdId } from './account-storage.js';
 import type { ZebraFleet, ZebraRequest, ZebraStatus } from '../shared/zebra.js';
 import type { Attribute, AttributeType } from '../shared/attributes.js';
 import type { LookupResult } from '../shared/lookup.js';
@@ -108,6 +108,7 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
       headers: {
         'x-requested-with': 'XMLHttpRequest',
         ...(accountId && { 'x-binventory-user': accountId }),
+        ...(householdId && { 'x-binventory-household': householdId }),
         [PAGE_HEADER]: PAGE,
         [ATTRIBUTE_HISTORY_HEADER]: '1',
         [LOT_HISTORY_HEADER]: '1',

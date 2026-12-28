@@ -4,6 +4,7 @@ import type { WSContext } from 'hono/ws';
 import { WebSocket } from 'ws';
 import { PAGE_HEADER, type ToPage } from '../shared/changes.js';
 import type { AppEnv } from './context.js';
+import { inHousehold, requireHousehold } from './households.js';
 import { isActive } from './sessions.js';
 import { PING_EVERY, POLICY_VIOLATION, SERVER_ERROR, SILENT_FOR } from './sockets.js';
 import type { Database } from './storage.js';
@@ -27,7 +28,7 @@ export const announceChanges =
 
 export function changeRoutes(db: Database) {
   const build = process.env['COMMIT'] || 'local';
-  const servePage = (session: string, page: string | undefined, version: string | undefined) => {
+  const servePage = (household: number, session: string, page: string | undefined, version: string | undefined) => {
     let heardAt = Date.now();
     let pinging: NodeJS.Timeout;
     let resting: NodeJS.Timeout | undefined;
@@ -36,7 +37,7 @@ export function changeRoutes(db: Database) {
 
     const say = async (socket: WSContext, message: ToPage) => {
       try {
-        if (!(await isActive(db, session))) return socket.close(POLICY_VIOLATION);
+        if (!(await inHousehold(household, () => isActive(db, session)))) return socket.close(POLICY_VIOLATION);
         if (socket.readyState === WebSocket.OPEN) socket.send(message);
       } catch {
         socket.close(SERVER_ERROR);
@@ -55,9 +56,9 @@ export function changeRoutes(db: Database) {
             if (isDue) tell();
           }, TELL_EVERY);
         };
-        stopListening = db.listen((savedBy) => {
+        stopListening = inHousehold(household, () => db.listen((savedBy) => {
           if (savedBy === null || savedBy !== page) tell();
-        });
+        }));
         pinging = setInterval(() => {
           if (Date.now() - heardAt > SILENT_FOR) (socket.raw as { terminate(): void }).terminate();
           else void say(socket, 'ping');
@@ -76,7 +77,7 @@ export function changeRoutes(db: Database) {
 
   const app = new Hono<AppEnv>();
   app.get('/', upgradeWebSocket((c) =>
-    servePage((c.get('session') as AppEnv['Variables']['session']).id, c.req.query('page'), c.req.query('build')),
+    servePage(requireHousehold(), (c.get('session') as AppEnv['Variables']['session']).id, c.req.query('page'), c.req.query('build')),
   ));
   return app;
 }

@@ -4,6 +4,7 @@ import { calculateJwkThumbprint, jwtVerify } from 'jose';
 import { z } from 'zod';
 import { ID_CHARACTERS } from '../shared/codes.js';
 import { fail, readBody, type AppEnv } from './context.js';
+import { inHousehold, requireHousehold } from './households.js';
 import { requestAddress, visitor } from './request-address.js';
 import { securityEvent } from './security-events.js';
 import { hash } from './sessions.js';
@@ -64,7 +65,7 @@ async function limit(db: Database, action: string, maximum: number, full?: Map<s
 
 async function revoke(tx: Queries, id: number, name?: string) {
   const daemon = await tx.first<{ name: string; public_key: string | null; key_hash: string | null }>(
-    'SELECT name, public_key, key_hash FROM print_daemons WHERE id = ?', id,
+    'SELECT name, public_key, key_hash FROM print_daemons WHERE id = ? AND household_id = ?', id, requireHousehold(),
   );
   if (!daemon || (name !== undefined && name !== daemon.name)) throw fail(409, 'Check the daemon name and ID');
   if (!daemon.public_key && !daemon.key_hash) return false;
@@ -85,8 +86,8 @@ async function register(tx: Queries, { name, id }: z.output<typeof identity>, ke
     return id;
   }
   const daemon = await tx.first<{ id: number }>(
-    `INSERT INTO print_daemons (name, auth_method, key_hash, public_key) VALUES (?, ?, ?, ?)
-     ON CONFLICT DO NOTHING RETURNING id`, name, method, keyHash, publicKey,
+    `INSERT INTO print_daemons (name, auth_method, key_hash, public_key, household_id) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT DO NOTHING RETURNING id`, name, method, keyHash, publicKey, requireHousehold(),
   );
   if (!daemon) throw fail(409, 'That daemon name is taken');
   return daemon.id;
@@ -189,27 +190,29 @@ async function rememberProof(db: Queries, proof: string) {
   if (!fresh) throw denied();
 }
 
-const tokenQuery = `SELECT d.id, d.public_key FROM daemon_tokens t JOIN print_daemons d
+const tokenQuery = `SELECT d.id, d.public_key, d.household_id FROM daemon_tokens t JOIN print_daemons d
                     ON d.id = t.daemon_id AND d.public_key = t.public_key
+                    JOIN households h ON h.id = d.household_id AND h.closed_at IS NULL
                     WHERE t.token_hash = ? AND t.expires_at > ?`;
 
 async function authorize(db: Database, c: Context, url: string) {
   const authorization = c.req.header('authorization') ?? '';
   if (/^Bearer bpd_[\w-]{43}$/.test(authorization)) {
     const keyHash = hash(authorization.slice(7));
-    const daemon = await db.first<{ id: number }>(
-      'UPDATE print_daemons SET last_seen_at = ? WHERE key_hash = ? RETURNING id', Date.now(), keyHash,
+    const daemon = await db.first<{ id: number; household_id: number }>(
+      `UPDATE print_daemons SET last_seen_at = ? WHERE key_hash = ?
+       AND household_id IN (SELECT id FROM households WHERE closed_at IS NULL) RETURNING id, household_id`, Date.now(), keyHash,
     );
     if (!daemon) throw denied();
     const authenticate = async (tx: Queries) => {
       if (!(await tx.first('SELECT 1 FROM print_daemons WHERE id = ? AND key_hash = ?', daemon.id, keyHash))) throw denied();
     };
-    return { id: daemon.id, authenticate };
+    return { id: daemon.id, household: daemon.household_id, authenticate };
   }
   if (!/^DPoP [\w-]{43}$/.test(authorization)) throw denied();
   const token = authorization.slice(5);
   const tokenHash = hash(token);
-  const daemon = await db.first<{ id: number; public_key: string }>(tokenQuery, tokenHash, Date.now());
+  const daemon = await db.first<{ id: number; public_key: string; household_id: number }>(tokenQuery, tokenHash, Date.now());
   if (!daemon) throw denied();
   const proof = await proofFor(c, url, token, daemon.public_key);
   const authenticate = async (tx: Queries) => {
@@ -222,7 +225,7 @@ async function authorize(db: Database, c: Context, url: string) {
     await rememberProof(tx, proof);
     await tx.run('UPDATE print_daemons SET last_seen_at = ? WHERE id = ?', now, daemon.id);
   });
-  return { id: daemon.id, authenticate };
+  return { id: daemon.id, household: daemon.household_id, authenticate };
 }
 
 export function daemonAuth(db: Database, publicUrl?: string, trustTraefik?: boolean): Hono<DaemonEnv> {
@@ -313,10 +316,10 @@ export function daemonAuth(db: Database, publicUrl?: string, trustTraefik?: bool
     return c.json(result);
   });
   app.use('*', async (c, next) => {
-    const { id, authenticate } = await authorize(db, c, url(c));
+    const { id, household, authenticate } = await authorize(db, c, url(c));
     c.set('daemonId', id);
     c.set('authenticate', authenticate);
-    return next();
+    return inHousehold(household, next);
   });
   return app;
 }

@@ -14,6 +14,7 @@ const long = globSync(BROWSER).filter((file) => computers || statSync(file).size
 export default defineConfig({
   plugins: [preact()],
   test: {
+    setupFiles: ['test/first-household.ts'],
     sequence: { sequencer: LongestFirst },
     // More than processors, because the tests often wait for a page.
     maxWorkers: Math.ceil(availableParallelism() * 1.25),

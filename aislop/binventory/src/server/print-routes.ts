@@ -12,6 +12,7 @@ import {
   type ToComputer,
 } from '../shared/printing.js';
 import { listLimit, readBody, type Actor, type AppEnv } from './context.js';
+import { inHousehold, requireHousehold } from './households.js';
 import {
   answerJobs,
   goodbye,
@@ -34,11 +35,13 @@ const LOOK_EVERY = 1000;
 const REPLACED = 4002;
 
 export function printRoutes(db: Database) {
-  const offers = new Set<() => void>();
-  const offerJobs = () => offers.forEach((offer) => offer());
+  const offers = new Map<() => void, number>();
+  const offerJobs = (home?: number) => offers.forEach((household, offer) => {
+    if (home === undefined || household === home) offer();
+  });
   let looking: NodeJS.Timeout | undefined;
 
-  const serveComputer = (session: string) => {
+  const serveComputer = (household: number, session: string) => {
     let connection: Connection | undefined;
     let isReady = false;
     let isOffering = false;
@@ -50,7 +53,7 @@ export function printRoutes(db: Database) {
     const isOpen = (socket: WSContext) => socket.readyState === WebSocket.OPEN;
     const send = (socket: WSContext, message: ToComputer) => socket.send(JSON.stringify(message));
     const inTurn = (socket: WSContext, work: () => Promise<void>) => {
-      last = last.then(work).catch((error: unknown) => {
+      last = last.then(() => inHousehold(household, work)).catch((error: unknown) => {
         console.error('A printing computer was disconnected:', error instanceof Error ? error.constructor.name : 'unknown error');
         isReady = false;
         socket.close(SERVER_ERROR);
@@ -97,11 +100,11 @@ export function printRoutes(db: Database) {
 
     return {
       onOpen(_: Event, socket: WSContext) {
-        stopListening = db.listen(() => inTurn(socket, async () => {
+        stopListening = inHousehold(household, () => db.listen(() => inTurn(socket, async () => {
           if (!(await isActive(db, session))) socket.close(SIGNED_OUT);
-        }));
+        })));
         offer = offerTo(socket);
-        offers.add(offer);
+        offers.set(offer, household);
         looking ??= setInterval(offerJobs, LOOK_EVERY);
         pinging = setInterval(() => {
           if (Date.now() - heardAt > SILENT_FOR) (socket.raw as { terminate(): void }).terminate();
@@ -125,7 +128,7 @@ export function printRoutes(db: Database) {
           looking = undefined;
         }
         isReady = false;
-        last = last.then(() => connection && goodbye(db, connection)).catch(() => undefined);
+        last = last.then(() => connection && inHousehold(household, () => goodbye(db, connection!))).catch(() => undefined);
       },
     };
   };
@@ -133,17 +136,17 @@ export function printRoutes(db: Database) {
   const app = new Hono<AppEnv>();
   app.get('/', async (c) => c.json(await readPrinting(db, c.get('session').userId, listLimit(c))));
   app.get('/pairs', async (c) => c.json(await labelPairs(db)));
-  app.get('/socket', upgradeWebSocket((c) => serveComputer((c.get('session') as AppEnv['Variables']['session']).id)));
+  app.get('/socket', upgradeWebSocket((c) => serveComputer(requireHousehold(), (c.get('session') as AppEnv['Variables']['session']).id)));
 
   const actor = (userId: number): Actor => ({ db, userId, now: Date.now() });
   app.post('/jobs', async (c) => {
     const sent = await sendLabel(actor(c.get('session').userId), await readBody(c, sendLabelInput));
-    offerJobs();
+    offerJobs(requireHousehold());
     return c.json(sent, 201);
   });
   app.post('/answers', async (c) => {
     await answerJobs(actor(c.get('session').userId), await readBody(c, answerInput));
-    offerJobs();
+    offerJobs(requireHousehold());
     return c.json(await readPrinting(db, c.get('session').userId));
   });
   app.route('/', printerRoutes(db));

@@ -11,6 +11,7 @@ import { explainArguments, type Answer, type Task, type ToolContext } from './as
 import { tools } from './assistant-tools.js';
 import { offerUpload, putPhoto } from './assistant-uploads.js';
 import { changeOnce, fail, fingerprint, inTransaction, type Actor } from './context.js';
+import { inHousehold } from './households.js';
 import { limitAssistantUploads } from './limit-calls.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
@@ -102,7 +103,13 @@ export function mcpRoutes(db: Database, files: FileStore, settings: SignInSettin
     if (origin !== undefined && origin !== settings.publicUrl) throw fail(403, 'Invalid origin.');
     return next();
   });
-  app.put('/photo', limitAssistantUploads, (c) => putPhoto(c, db, files, settings));
+  app.put('/photo', limitAssistantUploads, async (c) => {
+    const household = Number(c.req.query('household') ?? 1);
+    if (!Number.isSafeInteger(household) || household < 1 || !await db.first('SELECT 1 FROM households WHERE id = ? AND closed_at IS NULL', household)) {
+      throw fail(404, 'Upload missing, expired or already used. Request a new upload.');
+    }
+    return inHousehold(household, () => putPhoto(c, db, files, settings));
+  });
   app.all('/', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
     const token = /^Bearer (binv_at_[\w-]{43})$/i.exec(c.req.header('authorization') ?? '')?.[1];
     const assistant = token && await readAssistant(db, token, settings);
@@ -130,9 +137,11 @@ export function mcpRoutes(db: Database, files: FileStore, settings: SignInSettin
     }));
     server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
       try {
-        const answer = await execute(db, files, settings.publicUrl, assistant, params.name, params.arguments ?? {});
-        await requireAssistant(db, assistant.id);
-        return reply(answer);
+        return await inHousehold(assistant.household, async () => {
+          const answer = await execute(db, files, settings.publicUrl, assistant, params.name, params.arguments ?? {});
+          await requireAssistant(db, assistant.id);
+          return reply(answer);
+        });
       } catch (error) {
         return reply({ data: { error: explain(error) } }, true);
       }

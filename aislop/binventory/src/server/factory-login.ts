@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FactoryLogin } from '../shared/inputs.js';
 import type { ThingType } from '../shared/types.js';
 import { fail } from './context.js';
+import { FIRST, requireHousehold } from './households.js';
 import type { Queries } from './storage.js';
 
 export async function loginRevision(db: Queries, id: string) {
@@ -28,6 +29,7 @@ export async function saveFactoryLogin(db: Queries, id: string, type: ThingType,
     await db.run('DELETE FROM factory_logins WHERE thing_id = ?', id);
     return;
   }
+  if (requireHousehold() !== FIRST) throw fail(403, 'Factory logins are not available in this household.');
   if (current && username === current.username && password === current.password && hostname === current.hostname) return;
   await db.run(
     `INSERT INTO factory_logins (thing_id, username, password, hostname, revision) VALUES (?, ?, ?, ?, ?)

@@ -6,10 +6,11 @@ import { z } from 'zod';
 import { PAGE_HEADER } from '../shared/changes.js';
 import { OUTDATED } from '../shared/inputs.js';
 import { PAGE_SIZE, PAGES_HEADER, type Page } from '../shared/pages.js';
+import type { Membership } from './households.js';
 import type { ActiveSession } from './sessions.js';
 import type { Database, Queries } from './storage.js';
 
-export type AppEnv = { Variables: { session: ActiveSession } };
+export type AppEnv = { Variables: { session: ActiveSession; household: Membership; memberships: Membership[] } };
 
 export interface Actor<Db extends Queries = Database> {
   db: Db;

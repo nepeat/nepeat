@@ -4,6 +4,7 @@ import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from '@pro
 import { version } from '../../package.json';
 import { GONE_STATES, ITEM_TYPES, PLACE_TYPES } from '../shared/types.js';
 import { CLAUDE_FAILURES, type ClaudeFailure } from './claude.js';
+import { inHousehold, openHouseholds } from './households.js';
 import type { Database, FileStore } from './storage.js';
 
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
@@ -116,7 +117,7 @@ export function createMetrics(db: Database, commit = 'unknown') {
       labelNames: ['type', 'state'],
       registers,
       async collect() {
-        const rows = db.all<{ type: string; state: string; total: number }>(
+        const totals = (id: number) => inHousehold(id, () => db.all<{ type: string; state: string; total: number }>(
           `SELECT type,
                   CASE WHEN misses = 1 THEN 'unverified' WHEN misses > 1 THEN 'lost'
                        WHEN state = 'stored' THEN 'active' ELSE state END AS state,
@@ -125,12 +126,12 @@ export function createMetrics(db: Database, commit = 'unknown') {
            WHERE removed_at IS NULL AND type IN (${types.map(() => '?').join(', ')})
            GROUP BY 1, 2`,
           ...types,
-        );
-        const counted = await rows.catch(() => null);
+        ));
+        const counted = await openHouseholds(db).then((ids) => Promise.all(ids.map(totals))).catch(() => null);
         this.reset();
         if (!counted) return;
         for (const type of types) for (const state of states) this.set({ type, state }, 0);
-        for (const { type, state, total } of counted) this.set({ type, state }, total);
+        for (const { type, state, total } of counted.flat()) this.inc({ type, state }, total);
       },
     });
   countThings('binventory_bins', 'Locations and bins by state', PLACE_TYPES, PLACE_STATES);

@@ -1,7 +1,11 @@
 import { fail } from './context.js';
+import { requireHousehold } from './households.js';
 import type { Database, FileStore, Queries } from './storage.js';
 
-export const keyOf = (id: string) => `files/${id}`;
+export const keyOf = (id: string) => {
+  const household = requireHousehold();
+  return household === 1 ? `files/${id}` : `files/${household}/${id}`;
+};
 const GRACE = 24 * 60 * 60 * 1000;
 type Attachment = { id: string };
 type Pending = Attachment & { operation: 'upload' | 'remove' | 'check'; started_at: number };

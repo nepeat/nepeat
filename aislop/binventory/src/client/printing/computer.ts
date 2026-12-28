@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { SOCKET_PATH } from '../../shared/printing.js';
 import { SHORT_FEED_LIMIT } from '../../shared/tspl.js';
 import { api } from '../api.js';
-import { forAccount } from '../account-storage.js';
+import { forAccount, inCurrentHousehold } from '../account-storage.js';
 import { startAgent, type Agent, type AgentState } from './agent.js';
 import { chooseUsbPrinter, openUsbPrinter } from './usb.js';
 
@@ -71,7 +71,7 @@ function start() {
     const running = startAgent({
       computer: state.settings.id,
       name: () => state.settings.name,
-      address: `${location.origin.replace(/^http/, 'ws')}${SOCKET_PATH}`,
+      address: inCurrentHousehold(`${location.origin.replace(/^http/, 'ws')}${SOCKET_PATH}`),
       openPrinter: openUsbPrinter,
       feedLimit: () => (state.settings.feedLimitBefore === null ? null : SHORT_FEED_LIMIT),
       onChange: change,

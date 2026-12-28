@@ -1,4 +1,5 @@
 import { CHANGES_PATH } from '../shared/changes.js';
+import { inCurrentHousehold } from './account-storage.js';
 import { api, checkSession, PAGE, SAVED } from './api.js';
 
 /** Told to a page that may be out of date: something was saved elsewhere, or the person comes back to it. */
@@ -24,7 +25,7 @@ const isSeen = () => document.visibilityState === 'visible';
  */
 function followServer(tell: () => void, showUpdate: (available: boolean) => void, showConnection: (state: Connection) => void) {
   const build = import.meta.env.VITE_BUILD || 'local';
-  const address = `${location.origin.replace(/^http/, 'ws')}${CHANGES_PATH}?page=${PAGE}&build=${encodeURIComponent(build)}`;
+  const address = inCurrentHousehold(`${location.origin.replace(/^http/, 'ws')}${CHANGES_PATH}?page=${PAGE}&build=${encodeURIComponent(build)}`);
   let socket: WebSocket | undefined;
   let retryIn = FIRST_RETRY;
   let timer: ReturnType<typeof setTimeout> | undefined;

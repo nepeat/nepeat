@@ -44,9 +44,10 @@ import { recordCount } from './counts.js';
 import { currentAddress } from './current-address.js';
 import { daemonRoutes } from './daemon.js';
 import { factoryLogin, loginRevision } from './factory-login.js';
-import { addFile, listFiles, MAX_FILE_BYTES, readFile } from './files.js';
+import { addFile, hasFile, listFiles, MAX_FILE_BYTES, readFile } from './files.js';
 import { getHint, saveHint, searchHints } from './hints.js';
 import { listHistory } from './history.js';
+import { chooseHousehold, FIRST, inHousehold, membershipsOf } from './households.js';
 import { loanRoutes } from './loan-routes.js';
 import { lendingDetails, loanCount } from './loans.js';
 import { householdRoutes, isAdmin } from './invites.js';
@@ -174,7 +175,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.get('/readyz', async (c) => {
     try {
-      await db.first('SELECT id FROM things LIMIT 1');
+      await inHousehold(FIRST, () => db.first('SELECT id FROM things LIMIT 1'));
       return c.json({ ok: true });
     } catch (error) {
       console.error('Readiness check failed:', error instanceof Error ? error.constructor.name : 'unknown error');
@@ -227,6 +228,16 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const { pathname, search: query } = new URL(c.req.url);
     if (pathname === '/' || pathname === '/printer') return splash.askToSignIn(c, { returnTo: pathname + query });
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
+  });
+
+  app.use(async (c, next) => {
+    const { userId } = c.get('session');
+    const households = await membershipsOf(db, userId);
+    const household = await chooseHousehold(c, db, households, isPage(c));
+    if (!household) throw fail(403, 'You are not in a household. Ask for an invite.');
+    c.set('memberships', households);
+    c.set('household', household);
+    return inHousehold(household.id, next);
   });
 
   app.route('/oauth', consentRoutes(db, publicUrl));
@@ -497,7 +508,15 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.route('/api/scripts', scriptRoutes({ db, runner, claude: options.claude ?? null, metrics }));
 
-  app.get('/files/:id', (c) => readFile(db, files, c.req.param('id')));
+  app.get('/files/:id', async (c) => {
+    const { id: first } = c.get('household');
+    const others = c.get('memberships').map(({ id }) => id).filter((id) => id !== first);
+    for (const id of others) {
+      const found = await inHousehold(id, () => hasFile(db, c.req.param('id')));
+      if (found) return inHousehold(id, () => readFile(db, files, c.req.param('id')));
+    }
+    return readFile(db, files, c.req.param('id'));
+  });
 
   app.all('/api/*', () => {
     throw fail(404, 'Not found');
@@ -518,7 +537,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.get('*', async (c, next) => {
     await next();
     if (!c.res.headers.get('content-type')?.startsWith('text/html')) return;
-    const page = (await c.res.text()).replace('<html ', `<html data-user="${c.get('session').userId}" `);
+    const page = (await c.res.text()).replace('<html ', `<html data-user="${c.get('session').userId}" data-household="${c.get('household').id}" `);
     c.res = new Response(page, { headers: { 'content-type': 'text/html; charset=UTF-8' } });
     c.res.headers.delete('content-length');
   });

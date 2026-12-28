@@ -1,3 +1,4 @@
+import { FIRST, inHousehold } from '../src/server/households.js';
 import { recordCount } from '../src/server/counts.js';
 import type { Actor } from '../src/server/context.js';
 import type { Database } from '../src/server/storage.js';
@@ -10,7 +11,9 @@ import { isShelf } from '../src/shared/types.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
-export async function seed(db: Database): Promise<void> {
+export const seed = (db: Database) => inHousehold(FIRST, () => seedFirst(db));
+
+async function seedFirst(db: Database): Promise<void> {
   if (await db.first('SELECT 1 FROM things')) return;
   const [userId] = await listUserIds(db);
   if (!userId) throw new Error('Create the first user before adding fake data');

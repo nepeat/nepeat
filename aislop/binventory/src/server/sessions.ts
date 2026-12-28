@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { requireHousehold } from './households.js';
 import type { Provider } from './settings.js';
 import type { Queries } from './storage.js';
 
@@ -55,7 +56,11 @@ export async function readSession(
 }
 
 export const isActive = async (db: Queries, id: string): Promise<boolean> =>
-  (await db.first('SELECT login_id FROM sessions WHERE token_hash = ? AND expires_at > ?', id, Date.now())) !== undefined;
+  (await db.first(
+    `SELECT 1 FROM sessions s JOIN logins l ON l.id = s.login_id JOIN members m ON m.user_id = l.user_id AND m.household_id = ?
+     JOIN households h ON h.id = m.household_id AND h.closed_at IS NULL
+     WHERE s.token_hash = ? AND s.expires_at > ?`, requireHousehold(), id, Date.now(),
+  )) !== undefined;
 
 export async function endSession(c: Context, db: Queries): Promise<void> {
   await db.run('DELETE FROM sessions WHERE token_hash = ?', hash(getCookie(c, SESSION_COOKIE) ?? ''));

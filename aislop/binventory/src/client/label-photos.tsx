@@ -183,7 +183,8 @@ interface LabelPhotosOptions {
  * form, with a "Yes" or by saying what it really is.
  */
 export function useLabelPhotos(options: LabelPhotosOptions) {
-  const { login, submit, needs } = options;
+  const { submit, needs } = options;
+  const login = options.login?.enabled ? options.login : undefined;
   const readingPackage = needs?.some(isPackageField);
   const fields = login ? [...options.fields, ...FACTORY_FIELDS] : options.fields;
   const contentOf = (field: ConfirmField) =>
