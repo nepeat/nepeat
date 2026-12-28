@@ -57,7 +57,7 @@ export async function fill({ db }: TestApp, site: Site, marker: string, househol
   const asset = await add({
     type: 'asset', name: `${marker} server`, parent: bin.id, serialNumber: serial, assetTag: 'HOME-0001', identifiers: ['AA:BB:CC:00:11:22'],
     product: { id: product.id },
-    ...(household === 1 && { factoryLogin: { username: 'admin', password: `${marker}-secret`, hostname: `${marker}-host` } }),
+    ...(household === 1 && { factoryLogin: { username: `${marker}-admin`, password: `${marker}-secret`, hostname: `${marker}-host` } }),
     attributes: [{ id: attribute.id, value: `${marker} fair` }],
   });
   const food = await add({ type: 'consumable', name: `${marker} beans`, parent: bin.id, food: true, barcode: '012345678905',
@@ -65,6 +65,11 @@ export async function fill({ db }: TestApp, site: Site, marker: string, househol
   const manual = await add({ type: 'asset', name: `${marker} manual`, oneOffKind: 'Manual', parent: bin.id });
   await send('PUT', '/api/manuals', { manual: manual.id, thing: asset.id });
   await send('PUT', '/api/manuals', { manual: manual.id, product: product.id });
+  const only = household === 1 ? ['Brass & Sons', 'Tuning fork', 'Tension'] : ['Quill Works', 'Inkwell', 'Shade'];
+  await send('POST', '/api/products', { vendor: only[0], name: 'Spare', model: 'S-1', partNumbers: [] });
+  await add({ type: 'asset', name: 'Spare', oneOffKind: only[1], parent: bin.id });
+  await send('POST', '/api/attributes', { name: only[2], type: 'text' });
+  if (household !== 1) await add({ type: 'consumable', name: 'Milk', parent: bin.id, food: true, lots: [{ number: 'L2', date: DAY, kind: 'best_by', quantity: 1 }] });
   const lent = await add({ type: 'asset', name: `${marker} lens`, parent: bin.id });
   const { lendVersion } = await send<ThingDetail & { lendVersion: string }>('GET', `/api/things/${lent.id}`);
   const loan = await send<{ id: number }>('POST', `/api/loans/${lent.id}`, { borrower: `${marker} Sam`, version: lendVersion });

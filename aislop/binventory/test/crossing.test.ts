@@ -23,6 +23,8 @@ let tables: Awaited<ReturnType<typeof catalog>>;
 let firstSchema: string;
 let alone: Map<string, string>;
 let together: Map<string, string>;
+let secrets: Map<Home, string[]>;
+const logged: string[] = [];
 
 const schemaOf = (home: Home) => home === ours ? firstSchema : `household_${home.household}`;
 const watch = (home: Home) => snapshot(app, tables, schemaOf(home), home);
@@ -31,27 +33,35 @@ const methodOf = (route: string) => route.split(' ')[0]!;
 
 function privateValues(home: Home) {
   return [home.marker, home.assetCode, home.binCode, home.bin, home.place, home.shelf, home.asset, home.food,
-    home.manual, home.lent, home.file, home.hintPhoto, home.orderFile, home.request, home.stationKey, home.assistant];
+    home.manual, home.lent, home.file, home.hintPhoto, home.orderFile, home.request, home.stationKey, home.assistant, ...secrets.get(home)!];
+}
+
+/** Every text in the tables of a home, so that a new column or table is looked for without anybody adding it here. */
+async function textsOf(home: Home) {
+  const schema = schemaOf(home);
+  const own = tables.filter((table) => table.schema === schema && table.name !== 'migrations').map(({ table }) =>
+    `SELECT each.value FROM ${table} t, jsonb_each_text(to_jsonb(t)) AS each WHERE length(each.value) BETWEEN 5 AND 200 AND each.value !~ '^[-0-9.:]+$|["\\\\]'`);
+  return (await app.db.all<{ value: string }>(own.join(' UNION '))).map(({ value }) => value);
 }
 
 function revealed(text: string, home: Home, asked = '') {
   return privateValues(home).filter((value) => text.includes(value) && !asked.includes(value));
 }
 
-async function answer(who: Home, call: Call) {
-  const response = await ask(site, who.cookie, methodOf(call.route), call.path, call.body, call);
+async function answer(who: Home, call: Call, from = site) {
+  const response = await ask(from, who.cookie, methodOf(call.route), call.path, call.body, call);
   let body = await response.text();
   const missing = /^{"error":"(#?[a-z0-9-]+) does not exist"}$/.exec(body)?.[1];
   if (response.status === 404 && missing && (call.path + JSON.stringify(call.body)).includes(missing.replace(/^#/, ''))) {
     body = body.replace(missing, '?');
   }
-  return { status: response.status, location: response.headers.get('location'), body };
+  return { status: response.status, location: response.headers.get('location'), cookie: response.headers.get('set-cookie'), body };
 }
 
-async function reads(who: Home) {
+async function reads(who: Home, from = site) {
   const results = new Map<string, string>();
   for (const call of calls(who, who)) {
-    if (methodOf(call.route) === 'GET') results.set(call.path, JSON.stringify(await answer(who, call)));
+    if (methodOf(call.route) === 'GET') results.set(call.path, JSON.stringify(await answer(who, call, from)));
   }
   return results;
 }
@@ -59,7 +69,9 @@ async function reads(who: Home) {
 describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
   beforeAll(async () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.now());
-    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    for (const kind of ['debug', 'error', 'info', 'log', 'warn'] as const) {
+      vi.spyOn(console, kind).mockImplementation((...values: unknown[]) => void logged.push(values.map(String).join(' ')));
+    }
     vi.stubGlobal('fetch', async () => { throw new Error('No network in this test'); });
     app = await startApp();
     site = app.open();
@@ -75,6 +87,11 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     theirs = await fill(app, site, 'WOLVERINE', second, userId, loginId);
     together = await reads(ours);
     tables = await catalog(app);
+    const [first, other] = [await textsOf(ours), await textsOf(theirs)];
+    secrets = new Map([
+      [ours, ['demo@example.com', ...first.filter((text) => !other.includes(text))]],
+      [theirs, ['friend@example.com', ...other.filter((text) => !first.includes(text))]],
+    ]);
   });
 
   afterAll(async () => {
@@ -117,6 +134,35 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
 
   it('shows the same answers before and after a second home exists', () => {
     for (const [path, before] of alone) expect(together.get(path), path).toBe(before);
+  });
+
+  it('answers each home as a server does that has served nobody else', async () => {
+    for (const home of [ours, theirs]) {
+      const apart = await reads(home, app.open());
+      const shared = await reads(home);
+      for (const [path, expected] of apart) expect(shared.get(path), path).toBe(expected);
+    }
+  });
+
+  it('believes no household that somebody only names, and does not say whether there is one', async () => {
+    const page = { accept: 'text/html' };
+    const kept = (id: number) => `${ours.cookie}; __Host-binventory-household=${id}`;
+    const tell = async (response: Response) => ({
+      status: response.status, headers: [...response.headers].filter(([name]) => name !== 'date'), body: await response.text(),
+    });
+    for (const path of ['/api/overview', '/api/things?list=in_use', `/api/things/${theirs.bin}`, `/files/${theirs.file}`, '/', `/${theirs.binCode}`, `/orders/${theirs.order}`]) {
+      const read = async (cookie: string, headers: Record<string, string>, query = '') =>
+        tell(await ask(site, cookie, 'GET', path + (query && (path.includes('?') ? '&' : '?') + query), undefined, { headers }));
+      for (const headers of path.startsWith('/api') || path.startsWith('/files') ? [{}] : [page]) {
+        const [named, nobodys] = [theirs.household, 900_000_000];
+        expect(await read(kept(named), headers), path).toEqual(await read(ours.cookie, headers));
+        const asked = await read(ours.cookie, headers, `household=${named}`);
+        expect(asked.status, path).toBe(403);
+        expect(asked, path).toEqual(await read(ours.cookie, headers, `household=${nobodys}`));
+        const header = (id: number) => ({ ...headers, 'x-binventory-household': String(id) });
+        expect(await read(ours.cookie, header(named)), path).toEqual(await read(ours.cookie, header(nobodys)));
+      }
+    }
   });
 
   for (const direction of ['first to second', 'second to first']) {
@@ -242,7 +288,10 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
   it('routes old and current labels for members only, even when another home is open', async () => {
     const page = async (cookie: string | null, code: string) => {
       const response = await ask(site, cookie, 'GET', `/${code}`, undefined, { headers: { accept: 'text/html' } });
-      return { status: response.status, location: response.headers.get('location')?.replaceAll(code, '?'), size: (await response.text()).length };
+      return {
+        status: response.status, location: response.headers.get('location')?.replaceAll(code, '?'),
+        cookie: response.headers.get('set-cookie'), size: (await response.text()).length,
+      };
     };
     for (const [code, missing] of [['BIN-001', 'BIN-999'], ['b1', 'b9'], [ours.binCode.toUpperCase(), 'BIN-N4THAG']] as const) {
       for (const cookie of [null, theirs.cookie]) expect(await page(cookie, code)).toEqual(await page(cookie, missing));
@@ -398,5 +447,25 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     expect((await station(ours, '/zebra/result', report)).status).toBe(409);
     expect((await station(theirs, '/zebra/result', report)).status).toBe(200);
     expect((await asked).status).toBe(409);
+  });
+
+  it('leaves nothing of a home in the tables that all share, or in the log', async () => {
+    for (const home of [ours, theirs]) {
+      for (const query of [`${home.marker} card`, 'NC-2 card', '012345678905']) {
+        expect((await ask(site, home.cookie, 'POST', '/api/lookup', { query, scanned: false })).status, query).toBeLessThan(500);
+      }
+    }
+    // The names that a person gave to a connection, a household and themselves, and what somebody typed to look up.
+    const known = ['assistant_clients', 'assistant_tokens', 'households', 'logins', 'users'];
+    for (const { name, table } of tables.filter(({ schema, name }) => schema === 'public' && !known.includes(name))) {
+      const rows = await app.db.all<{ text: string }>(`SELECT (to_jsonb(t) - 'question')::text AS text FROM ${table} t`);
+      const text = rows.map((row) => row.text).join('\n');
+      for (const home of [ours, theirs]) expect(revealed(text, home), name).toEqual([]);
+    }
+    expect(logged.length).toBeGreaterThan(0);
+    for (const home of [ours, theirs]) {
+      const codes = [home.assetCode, home.binCode, home.asset];
+      expect(revealed(logged.join('\n'), home).filter((value) => !codes.includes(value))).toEqual([]);
+    }
   });
 });

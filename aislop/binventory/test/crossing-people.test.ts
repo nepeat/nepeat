@@ -1,15 +1,22 @@
+import { mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
+import { connect, type DaemonApi } from '../src/daemon/api.js';
 import { inHousehold, startHousehold } from '../src/server/households.js';
 import { codeHash } from '../src/server/invites.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { resolveSignIn } from '../src/server/users.js';
 import { PAGE_HEADER } from '../src/shared/changes.js';
 import type { Order } from '../src/shared/orders.js';
-import type { NewInvite, Thing } from '../src/shared/types.js';
+import type { PrintOverview } from '../src/shared/printing.js';
+import type { NewInvite, OwnAccount, Thing } from '../src/shared/types.js';
+import { zebraBytes } from '../src/shared/zpl.js';
+import { begin, exchange } from './assistant-login.js';
 import { ask, newLogin, png, type Payload } from './crossing-data.js';
 import { identityOf, MAIN, SERVER, startApp, type TestApp } from './helpers.js';
-import { startPod } from './printing.js';
+import { labelFor, startPod, type Pod } from './printing.js';
 
 const FIRST = 1;
 const KEPT = '__Host-binventory-household';
@@ -34,6 +41,7 @@ describe.skipIf(!SERVER)('A person in two households', () => {
   });
   afterEach(async () => {
     await app.close();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -143,5 +151,166 @@ describe.skipIf(!SERVER)('A person in two households', () => {
     expect((await removal.answer).status).toBe(204);
     expect(await app.db.all('SELECT household_id AS home FROM members WHERE user_id = ?', userId)).toEqual([{ home: FIRST }]);
     expect(await app.db.all('SELECT id FROM logins WHERE user_id = ?', userId)).toEqual([{ id: loginId }]);
+  });
+
+  it('is an owner only where they own', async () => {
+    const account = (home: number) => read<OwnAccount>(ask(site, demo, 'GET', '/api/account', undefined, { headers: from(home) }));
+    expect((await account(FIRST)).admin).toBe(true);
+    expect((await account(second)).admin).toBe(false);
+    const invite = await read<NewInvite>(ask(site, river, 'POST', '/api/household/invites'));
+    const station = { name: 'Attic' };
+    const code = 'ABCDEFGHJKMN';
+    for (const [method, path, body] of [
+      ['GET', '/api/household'], ['POST', '/api/household/invites'], ['DELETE', `/api/household/invites/${invite.id}`], ['DELETE', '/api/household/people/2'],
+      ['POST', '/api/household', { action: 'rename', name: 'Mine', country: 'Canada' }], ['POST', '/api/household', { action: 'promote', person: 1 }],
+      ['POST', '/api/household', { action: 'handover', person: 2 }], ['POST', '/api/household', { action: 'close', name: 'Elm Street' }],
+      ['POST', '/api/print/daemons', station], ['DELETE', '/api/print/daemons/1'], ['POST', '/api/print/daemons/pairing', { code }],
+      ['POST', '/api/print/daemons/pair', { ...station, code, fingerprint: 'a'.repeat(43) }],
+      ['POST', '/api/print/printers', { name: 'Desk', kind: 'zebra', connection: 'usb', daemonId: 1, address: null, dpi: 203, serialNumber: null }],
+      ['GET', '/api/print/zebra'], ['POST', '/api/print/zebra', { daemonId: 1, request: { action: 'inspect', address: '192.168.1.50' }, sealed: null }],
+    ] as const) {
+      expect((await ask(site, demo, method, path, body, { headers: from(second) })).status, `${method} ${path}`).toBe(403);
+    }
+    expect(await app.db.first('SELECT name, closed_at FROM households WHERE id = ?', second)).toEqual({ name: 'Elm Street', closed_at: null });
+  });
+
+  it('has a last printer of their own in each household', async () => {
+    const chosen = new Map<number, number>();
+    for (const home of [FIRST, second]) {
+      const owner = home === FIRST ? demo : river;
+      const station = await read<{ id: number }>(ask(site, owner, 'POST', '/api/print/daemons', { name: 'Attic' }, { headers: from(home) }));
+      const printer = await read<{ id: number }>(ask(site, owner, 'POST', '/api/print/printers', {
+        name: 'Desk', kind: 'zebra', connection: 'usb', daemonId: station.id, address: null, dpi: 203, serialNumber: null,
+      }, { headers: from(home) }));
+      chosen.set(home, printer.id);
+    }
+    const last = async (home: number) => (await read<PrintOverview>(ask(site, demo, 'GET', '/api/print', undefined, { headers: from(home) }))).lastPrinterId;
+    const picture = Buffer.alloc(zebraBytes(203)).toString('base64');
+    for (const home of [second, FIRST]) {
+      const other = home === FIRST ? second : FIRST;
+      const before = await last(other);
+      const { id } = await read<Thing>(ask(site, demo, 'POST', '/api/things', { type: 'bin', name: 'Labeled' }, { headers: from(home) }));
+      await read(ask(site, demo, 'POST', '/api/print/jobs', { ...labelFor(id), length: 25, picture, printerId: chosen.get(home) }, { headers: from(home) }));
+      expect(await last(home)).toBe(chosen.get(home));
+      expect(await last(other)).toBe(before);
+    }
+  });
+
+  describe('with an assistant, a print station and an open page in each', () => {
+    let pod: Pod;
+    let assistants: Record<number, string>;
+    let stations: Record<number, { key: string; paired: DaemonApi; printers: number[] }>;
+    let pages: Record<number, { heard: string[]; closed: () => boolean }>;
+    let codes: Record<number, string>;
+
+    /** The way that an assistant takes, from the sign-in to its first token. */
+    async function assist(home: number) {
+      const { url, form } = await begin(pod.address);
+      const request = await fetch(url, { headers: { cookie: opened(home) }, redirect: 'manual' });
+      const ticket = new URL(request.headers.get('location')!, url).hash.slice(1);
+      const answer = await fetch(`${pod.address}/oauth/answer`, {
+        method: 'POST', body: JSON.stringify({ ticket, allow: { access: 'change', name: 'Workbench' } }),
+        headers: { cookie: demo, origin: pod.address, 'content-type': 'application/json', 'x-requested-with': 'XMLHttpRequest', ...from(home) },
+      });
+      const { location } = await read<{ location: string }>(answer);
+      const code = new URL(location).searchParams.get('code')!;
+      return (await read<OAuthTokens>(exchange(pod.address, { ...form, code }))).access_token;
+    }
+
+    const look = async (home: number, code: string) => {
+      const response = await fetch(`${pod.address}/mcp`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${assistants[home]}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'look', arguments: { code } } }),
+      });
+      if (!response.ok) return response.status;
+      const { result } = await response.json() as { result: { content: { text: string }[] } };
+      return (JSON.parse(result.content[0]!.text) as { data: { code?: string } }).data.code ?? 'nothing';
+    };
+    const poll = async (home: number) => {
+      const response = await fetch(`${pod.address}/api/daemon/poll`, {
+        method: 'POST', body: '{}',
+        headers: { authorization: `Bearer ${stations[home]!.key}`, 'content-type': 'application/json', 'x-requested-with': 'XMLHttpRequest' },
+      });
+      return response.ok ? (await response.json() as { id: number }[]).map(({ id }) => id) : response.status;
+    };
+    const pollPaired = (home: number) => stations[home]!.paired<{ id: number }[]>('poll', {}).then((printers) => printers.map(({ id }) => id), String);
+    const visit = async (home: number) => (await ask(site, demo, 'GET', '/api/overview', undefined, { headers: from(home) })).status;
+    const save = (home: number) => ask(site, home === FIRST ? demo : river, 'POST', '/api/things', { type: 'bin', name: 'Saved' }, { headers: from(home) });
+
+    beforeEach(async () => {
+      pod = await startPod(app);
+      [assistants, stations, pages, codes] = [{}, {}, {}, {}];
+      for (const home of [FIRST, second]) {
+        const owner = home === FIRST ? demo : river;
+        const own = <T>(path: string, body: unknown) => read<T>(ask(site, owner, 'POST', path, body, { headers: from(home) }));
+        codes[home] = (await own<Thing>('/api/things', { type: 'bin', name: 'Marked' })).code;
+        assistants[home] = await assist(home);
+
+        vi.stubEnv('BINV_STATE_DIR', mkdtempSync(join(app.directory, 'station-')));
+        const paired = await connect(pod.address, undefined, async (notice) => {
+          if ('error' in notice) throw new Error(notice.error);
+          await own('/api/print/daemons/pair', { name: 'Paired', code: notice.code, fingerprint: notice.fingerprint });
+        });
+        const keyed = await own<{ id: number; key: string }>('/api/print/daemons', { name: 'Keyed' });
+        const { id: pairedId } = (await app.db.first<{ id: number }>("SELECT id FROM print_daemons WHERE name = 'Paired' AND household_id = ?", home))!;
+        const printers = [];
+        for (const daemonId of [keyed.id, pairedId]) {
+          const usb = { kind: 'zebra', connection: 'usb', address: null, dpi: 203, serialNumber: null };
+          printers.push((await own<{ id: number }>('/api/print/printers', { ...usb, name: `Printer ${daemonId}`, daemonId })).id);
+        }
+        stations[home] = { key: keyed.key, paired, printers };
+
+        const socket = new WebSocket(`${pod.address.replace('http', 'ws')}/api/changes?page=mine&household=${home}`, { origin: pod.address, headers: { cookie: demo } });
+        const heard: string[] = [];
+        socket.on('message', (data) => heard.push(String(data)));
+        await new Promise((resolve, reject) => socket.once('open', resolve).once('error', reject));
+        pages[home] = { heard, closed: () => socket.readyState === WebSocket.CLOSED };
+      }
+    });
+    afterEach(() => pod.stop());
+
+    const expectAll = async (home: number) => {
+      expect(await visit(home)).toBe(200);
+      expect(await look(home, codes[home]!)).toBe(codes[home]);
+      expect([await poll(home), await pollPaired(home)]).toEqual([[stations[home]!.printers[0]], [stations[home]!.printers[1]]]);
+      const { heard, closed } = pages[home]!;
+      await expect.poll(async () => {
+        heard.length = 0;
+        await save(home);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return heard;
+      }).toContain('changed');
+      expect(closed()).toBe(false);
+    };
+
+    it('serves each from its own household', async () => {
+      for (const home of [FIRST, second]) await expectAll(home);
+      expect(await look(FIRST, codes[second]!)).toBe('nothing');
+      expect(await look(second, codes[FIRST]!)).toBe('nothing');
+    });
+
+    it('ends with one household only what belongs to it, when they are removed', async () => {
+      expect((await ask(site, river, 'DELETE', '/api/household/people/1')).status).toBe(204);
+      expect(await visit(second)).toBe(403);
+      expect(await look(second, codes[second]!)).toBe(401);
+      await save(second);
+      await expect.poll(pages[second]!.closed).toBe(true);
+      expect(await poll(second)).toEqual([stations[second]!.printers[0]]);
+      await expectAll(FIRST);
+    });
+
+    it('ends everything in a household that is closed, and nothing in the other', async () => {
+      expect((await ask(site, river, 'POST', '/api/household', { action: 'close', name: 'Elm Street' })).status).toBe(204);
+      for (const cookie of [demo, river]) expect((await ask(site, cookie, 'GET', '/api/overview', undefined, { headers: from(second) })).status).toBe(403);
+      expect(await look(FIRST, codes[FIRST]!)).toBe(codes[FIRST]);
+      // Also when its assistants were not ended one by one, as after a pause.
+      await app.db.run('UPDATE assistant_tokens SET revoked_at = NULL');
+      expect(await look(second, codes[second]!)).toBe(401);
+      expect(await poll(second)).toBe(401);
+      expect(await pollPaired(second)).toContain('401');
+      await expect.poll(pages[second]!.closed).toBe(true);
+      await expectAll(FIRST);
+    });
   });
 });
