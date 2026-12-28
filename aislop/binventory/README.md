@@ -845,8 +845,7 @@ form, the label that was confirmed and the script that Claude wrote, but not pho
 
 Without a session, `/` shows the title, one button for each sign-in service and
 **Have an invite code?**. **About binventory** (`/about`) opens from both
-types of invitation before signing in and from **Account**. It explains who
-can see the inventory, Claude readings, backups and leaving. Apart from
+types of invitation before signing in and from **Account**. Apart from
 `/about` and `/auth/invite`, other page addresses,
 such as one from a label, go straight to the sign-in and then back
 to what was asked for. Signing out ends on `/`.
@@ -1517,7 +1516,7 @@ ticks its levels and not the shelf. The labels are printed in the order of the l
 shelf from the top down.
 
 The form for adding something can print too, with **Print its label**. It shows the label while the
-name is typed, with an example of a code. The printed label is
+name is typed, with `loc-example`, `bin-example` or `itm-example`. The printed label is
 drawn after saving, with the code it really got. If it cannot be sent, the page of
 the new thing says so and offers to try again. Each device remembers for locations,
 bins, assets and consumables separately whether the box was ticked. For shelves it prints the

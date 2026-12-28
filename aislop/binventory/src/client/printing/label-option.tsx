@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { codeOf } from '../../shared/codes.js';
+import { prefixOf } from '../../shared/codes.js';
 import { defaultName } from '../../shared/names.js';
 import { placesOf, type Nest } from '../../shared/tree.js';
 import { isTier, type Thing, type ThingType } from '../../shared/types.js';
@@ -19,9 +19,6 @@ import type { LabelContent } from './picture.js';
 
 const NEVER: Record<ThingType, boolean> = { location: false, bin: false, asset: false, consumable: false };
 const DRAW_AFTER = 150;
-
-/** The server makes the ID while it saves, so the picture shows this one. */
-const EXAMPLE = 'k7f3qx';
 
 type Unsaved = Omit<LabelContent, 'code'> & Pick<Thing, 'type' | 'tier'>;
 
@@ -60,7 +57,7 @@ export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, 
   const picker = usePrinter(data, { reload });
   const { printer } = picker;
   const { data: session, error: sessionError } = useLoad(() => printing ? api.session() : Promise.resolve(null), [printing]);
-  const example = { ...thing, id: thing.type, code: codeOf({ ...thing, id: EXAMPLE }), path: parent ? [...parent.path, parent] : [] };
+  const example = { ...thing, id: thing.type, code: `${prefixOf(thing)}-example`, path: parent ? [...parent.path, parent] : [] };
   const designs = useDesigns(shelves ? chosen : [example], printer?.media === 'tape', { adding: example });
   const { length, setLength, designFor, share, bulk } = designs;
   const shown = chosen.find(({ id }) => id === designs.preview) ?? chosen[0];
@@ -85,7 +82,6 @@ export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, 
               {shelves ? bulk?.(undefined, parts) : share(example.id)}
             </LabelDesign>
           )}
-          {printer && <p><small>{example.code} is an example. The real code is made on saving.</small></p>}
           <Problem text={sessionError} />
         </>
       )}

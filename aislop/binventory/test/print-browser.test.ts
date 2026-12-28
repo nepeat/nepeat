@@ -614,9 +614,9 @@ describe.concurrent('adding something', () => {
     await printIt(page).check();
     const design = page.getByRole('combobox', { name: 'Label kind' });
     await design.selectOption('pole');
-    await page.getByRole('img', { name: 'Pole label for itm-k7f3qx' }).waitFor();
+    await page.getByRole('img', { name: 'Pole label for itm-example' }).waitFor();
     await design.selectOption(bin.id);
-    await page.getByRole('img', { name: `Label for ${bin.code} and itm-k7f3qx` }).waitFor();
+    await page.getByRole('img', { name: `Label for ${bin.code} and itm-example` }).waitFor();
     await save(page);
     await page.waitForURL(/\/itm-/);
     const item = await running.newest();
@@ -678,8 +678,8 @@ describe.concurrent('adding something', () => {
     await page.goto('/new?as=portable+bin');
     await nameOf(page).fill('Tarps');
     await printIt(page).press('Space');
-    await page.getByRole('img', { name: 'Label for bin-k7f3qx' }).waitFor();
-    await page.getByText('bin-k7f3qx is an example. The real code is made on saving.').waitFor();
+    await page.getByRole('img', { name: 'Label for bin-example' }).waitFor();
+    expect(await page.getByText(/The real code is made on saving/).count()).toBe(0);
     await save(page);
     await page.waitForURL(/\/bin-/);
     const tarps = await running.newest();
@@ -738,7 +738,7 @@ describe.concurrent('adding something', () => {
     const page = await (await openContext(PHONE)).newPage();
     await page.goto('/new?as=asset');
     await printIt(page).check();
-    await page.getByRole('img', { name: 'Label for itm-k7f3qx' }).waitFor();
+    await page.getByRole('img', { name: 'Label for itm-example' }).waitFor();
     const seen = new Set<string>();
     const steps = [
       () => nameOf(page).fill('Lamp'),
@@ -756,7 +756,7 @@ describe.concurrent('adding something', () => {
     await kind(page, 'Location').click();
     expect([await printIt(page).isChecked(), await page.locator('canvas').count()]).toEqual([false, 0]);
     await page.goto('/new?as=asset');
-    await page.getByRole('img', { name: 'Label for itm-k7f3qx' }).waitFor();
+    await page.getByRole('img', { name: 'Label for itm-example' }).waitFor();
     expect(await page.getByRole('radio', { name: '75 mm, for small bins' }).isChecked()).toBe(true);
     await kind(page, 'Bin').click();
     expect(await printIt(page).isChecked()).toBe(false);

@@ -55,7 +55,7 @@ it('keeps the printed picture identical and offers no swatches when adding other
   await page.goto('/new?as=bin');
   const preview = () => page.locator('canvas').evaluate((canvas) => (canvas as unknown as { toDataURL(): string }).toDataURL());
   await page.getByLabel('Print its label').press('Space');
-  await page.getByRole('img', { name: 'Label for bin-k7f3qx' }).waitFor();
+  await page.getByRole('img', { name: 'Label for bin-example' }).waitFor();
   const before = await preview();
   await choose('Red');
   expect(await colors().getByRole('radio', { name: 'Red' }).isChecked()).toBe(true);
