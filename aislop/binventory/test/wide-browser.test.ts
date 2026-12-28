@@ -282,6 +282,31 @@ describe('a scanner that types, on a wide screen', () => {
     expect(await serials()).toEqual(original);
   });
 
+  it('uses the normal order while the column that a list is sorted by has no room, and says when it is sorted again', async () => {
+    const places = ['Attic', 'Cellar', 'Barn'];
+    for (const [index, name] of places.entries()) {
+      const place = await app.running.add({ type: 'location', name });
+      await app.running.add({ name: `Radio ${index + 1}`, parent: place.id });
+    }
+    await page.setViewportSize({ width: 1104, height: 780 });
+    await open('/?q=Radio');
+    const names = () => page.locator('.pane-list .row-title .words').allTextContents();
+    const sorted = page.getByRole('button', { name: 'Where, ascending' });
+    await page.getByRole('button', { name: 'Sort by Where' }).click();
+    await sorted.waitFor();
+    await expect.poll(names).toEqual(['Radio 1', 'Radio 3', 'Radio 2']);
+    await page.locator('.pane-list .row', { hasText: 'Radio 3' }).click();
+    await page.locator('main h1', { hasText: 'Radio 3' }).waitFor();
+    await expect.poll(names).toEqual(['Radio 1', 'Radio 2', 'Radio 3']);
+    expect(await sorted.isVisible()).toBe(false);
+    await page.reload();
+    await page.locator('.pane-list .row').first().waitFor();
+    expect(await names()).toEqual(['Radio 1', 'Radio 2', 'Radio 3']);
+    await page.getByRole('button', { name: 'Close' }).click();
+    await sorted.waitFor();
+    await expect.poll(names).toEqual(['Radio 1', 'Radio 3', 'Radio 2']);
+  });
+
   it('opens the best match on Enter whatever the saved order is', async () => {
     const saw = await app.running.add({ name: 'Saw', parent: bin.id });
     await app.running.add({ name: 'Coping saw blades', parent: bin.id });
