@@ -13,7 +13,7 @@ import type { CodeGuess, LabelCode, LabelField, LabelFinding, SourcedFinding } f
 import { readPrintedDate } from '../shared/package-label.js';
 import type { Product } from '../shared/types.js';
 import { HTTPException } from 'hono/http-exception';
-import { reserveReading } from './claude-usage.js';
+import { LONG_PROMPT, reserveReading } from './claude-usage.js';
 import type { Database } from './storage.js';
 import { CATALOG_RULES, describeCatalog, type Catalog } from './catalog.js';
 
@@ -404,14 +404,17 @@ export function openClaude(settings: ClaudeSettings, db: Database, answerSeconds
       messages: [{ role: 'user' as const, content: parts }],
       output_config: { format: { type: 'json_schema' as const, schema } },
     };
+    const countInput = async (how: { timeout: number; signal?: AbortSignal }) => (await client.messages.countTokens(request, how)).input_tokens;
     let message: Anthropic.Message;
+    let isSent = false;
     try {
-      const maximum = ticket.checkInput
-        ? ticket.outputLimit((await client.messages.countTokens(request, options)).input_tokens)
-        : tokens;
+      const maximum = ticket.checkInput ? ticket.outputLimit(await countInput(options)) : tokens;
+      isSent = !options.signal.aborted;
       message = await client.messages.create({ ...request, max_tokens: maximum }, options);
     } catch (error) {
-      await ticket.cancel();
+      if (isSent && (options.signal.aborted || error instanceof APIConnectionTimeoutError)) {
+        await ticket.interrupted(await countInput({ timeout: 5_000 }).catch(() => LONG_PROMPT));
+      } else await ticket.cancel();
       if (error instanceof HTTPException) throw error;
       throw explain(error, deadline);
     }
