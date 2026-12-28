@@ -36,11 +36,14 @@ struct Steps {
         return out;
     }
 
-    double confidence() const {
+    /** How likely the text is, and that for each step. */
+    double odds() const {
         double sum = 0;
         for (int t = 0; t < count; t++) sum += at(t, best(t));
-        return count ? sum / count : NEVER;
+        return sum;
     }
+
+    double confidence() const { return count ? odds() / count : NEVER; }
 };
 
 struct DateRead {
@@ -77,7 +80,7 @@ class DateSearch {
     const Steps& steps;
     int firstYear;
     const bool isRough;
-    /** How badly a date may fit, and how much may be tried for each form. A line that can be read needs less than half of it. */
+    /** How badly a date may fit, and how much may be tried for each form. A line that can be read needs much less. */
     const double worst;
     const int tries;
     std::vector<double> top, other;
@@ -215,7 +218,7 @@ public:
 
     /** A rough search is for finding the lines that are worth a full one. */
     DateSearch(const Steps& steps, int thisYear, bool isRough = false)
-        : steps(steps), firstYear(thisYear - 10), isRough(isRough), worst(isRough ? 10 : 14), tries(isRough ? 500 : 4000), top(steps.count + 1), other(steps.count + 1),
+        : steps(steps), firstYear(thisYear - 10), isRough(isRough), worst(isRough ? 10 : 14), tries(isRough ? 500 : 8000), top(steps.count + 1), other(steps.count + 1),
           digitAfter(steps.count + 1), digitBefore(steps.count + 1), dayBefore(steps.count + 1), letter(steps.count) {
         int before = 0;
         for (int t = 0; t < steps.count; t++) {

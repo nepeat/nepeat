@@ -116,19 +116,32 @@ struct Line {
     }
 };
 
+/** One cut-out of a line, how wide it is on the photo, and what it says. */
+struct Look {
+    Steps steps;
+    double wide;
+    Dates dates;
+};
+
 /** What all cut-outs of one line say together about its date. */
 struct Stamp {
     const Line* line = nullptr;
+    /** The one that shows best what stands around the date. */
+    const Look* look = nullptr;
     DateRead date;
     /** How much worse the next best date is. */
     double gap = 0;
     std::string next;
+    /** How many cut-outs were asked. */
+    int looks = 0;
+
+    std::string before() const { return look ? look->steps.text(0, date.from) : ""; }
 
     /** For choosing between places. What stands behind "BEST BY" is the date, and small print can look like one. */
     double worth() const {
-        auto before = line->steps.text(0, date.from);
+        auto text = before();
         bool isCaptioned = false;
-        for (auto word : {"BY", "BEST", "EXP", "USE", "BEFORE"}) isCaptioned |= before.find(word) != std::string::npos;
+        for (auto word : {"BY", "BEST", "EXP", "USE", "BEFORE"}) isCaptioned |= text.find(word) != std::string::npos;
         return date.odds + std::min(gap, 5.) + (isCaptioned ? 4 : 0);
     }
 };
@@ -146,7 +159,9 @@ class PackageText {
     /** For lines that run about the same way: how often they made more sense as they were, or turned round. */
     std::map<int, int> votes;
     /** What each line says when it is cut out a little differently, so that it is asked only once. */
-    std::map<const Line*, std::vector<Dates>> looks;
+    std::map<const Line*, std::vector<Look>> looks;
+    /** Letters on cans are narrow. Cut out wider, their dots come apart, and an 8 is no 0. */
+    static constexpr Way WIDER[]{{0, 1.15}, {.12, 1.15}, {.24, 1.3}};
 
     static std::string plain(std::string text) {
         std::erase(text, ' ');
@@ -193,30 +208,46 @@ class PackageText {
         return lines.back().fit() > WORTH_A_LOOK;
     }
 
-    const std::vector<Dates>& look(const Line* line) {
+    const std::vector<Look>& look(const Line* line) {
         auto& all = looks[line];
         if (!all.empty()) return all;
-        all.push_back(datesIn(line->steps));
-        // Letters on cans are narrow. Cut out wider, their dots come apart, and an 8 is no 0.
-        for (Way way : {Way{0, 0, 1.15}, Way{.12, 0, 1.15}, Way{.24, 0, 1.3}}) {
-            if (!all[0].empty() && spent() < LATEST) all.push_back(datesIn(readLine(letters, photos, line->frame, way)));
+        all.push_back({line->steps, line->frame.w, datesIn(line->steps)});
+        for (Way way : WIDER) {
+            if (all[0].dates.empty() || spent() > LATEST) break;
+            auto steps = readLine(letters, photos, line->frame, way);
+            auto dates = datesIn(steps);
+            all.push_back({std::move(steps), line->frame.w + line->frame.h * way.grow, std::move(dates)});
         }
         return all;
     }
 
+    /** For a line without a date, the cut-out that says what most of them say, by how sure each is. */
+    Look surest(const Line& line) const {
+        std::vector<Look> all{{line.steps, line.frame.w, {}}};
+        for (Way way : WIDER) {
+            if (spent() < LATEST) all.push_back({readLine(letters, photos, line.frame, way), line.frame.w + line.frame.h * way.grow, {}});
+        }
+        std::map<std::string, double> votes;
+        for (const auto& each : all) votes[plain(each.steps.text())] += std::exp(each.steps.odds());
+        return *std::max_element(all.begin(), all.end(), [&](const Look& a, const Look& b) {
+            return std::pair{votes[plain(a.steps.text())], a.steps.odds()} < std::pair{votes[plain(b.steps.text())], b.steps.odds()};
+        });
+    }
+
     Stamp settle(const Line* line) {
-        auto all = look(line);
-        std::erase_if(all, [](const Dates& dates) { return dates.empty() || dates[0].second.fit < WORTH_A_LOOK - 3; });
-        if (all.empty()) return {line, {}, 0, ""};
+        std::vector<const Look*> all;
+        for (const auto& each : look(line)) if (!each.dates.empty() && each.dates[0].second.fit > WORTH_A_LOOK - 3) all.push_back(&each);
+        if (all.empty()) return {line, nullptr, {}, 0, ""};
         struct Vote { double sum = 0; int count = 0; DateRead read; };
         std::map<std::string, Vote> votes;
         double least = 0, odds = 0;
-        for (const auto& dates : all) {
-            odds += dates[0].second.odds / all.size();
-            double fit = dates[0].second.fit;
-            for (const auto& [score, read] : dates) {
+        for (auto each : all) {
+            const auto& [first, surest] = each->dates[0];
+            double fit = surest.fit;
+            odds += surest.odds / all.size();
+            for (const auto& [score, read] : each->dates) {
                 auto& vote = votes[plain(read.text)];
-                vote.sum += score - dates[0].first + fit;
+                vote.sum += score - first + fit;
                 if (!vote.count++) vote.read = read;
             }
             least += fit - 14;
@@ -228,13 +259,15 @@ class PackageText {
         Stamp stamp;
         stamp.line = line;
         stamp.gap = 14;
-        stamp.date.text = ranked[0].second.text;
+        stamp.looks = all.size();
+        for (auto each : all) {
+            for (const auto& [score, read] : each->dates) {
+                bool isIt = plain(read.text) == plain(ranked[0].second.text);
+                if (isIt && (!stamp.look || each->steps.odds() > stamp.look->steps.odds())) stamp.look = each, stamp.date = read;
+            }
+        }
         stamp.date.fit = ranked[0].first;
         stamp.date.odds = odds;
-        // Where it stands counts along the line that is shown, not along another cut-out of it.
-        for (const auto& [score, read] : look(line)[0]) {
-            if (read.text == stamp.date.text) stamp.date.from = read.from, stamp.date.to = read.to;
-        }
         if (ranked.size() > 1) stamp.gap = ranked[0].first - ranked[1].first, stamp.next = ranked[1].second.text;
         return stamp;
     }
@@ -279,7 +312,7 @@ class PackageText {
         // Two digits can be lost: "FEB 10 20" is more likely "FEB 10 2029" than a day in 2020, and "JUN 2029" can be "JUN 11 2029".
         const auto& text = stamp.date.text;
         bool isCut = (text.ends_with("20") && !text.ends_with("2020")) || DateSearch::isMonthOnly(text);
-        return stamp.date.fit > CLEAR_FIT && stamp.gap > CLEAR_GAP && !isCut;
+        return stamp.date.fit > CLEAR_FIT && stamp.gap > CLEAR_GAP && stamp.looks > 2 && !isCut;
     }
 
     bool isDone() {
@@ -290,7 +323,7 @@ class PackageText {
     /** What stands behind a date on the same line, also when it was found as a piece of its own. */
     std::string after(const Stamp& stamp) const {
         const Line& line = *stamp.line;
-        auto text = line.steps.text(stamp.date.to);
+        auto text = stamp.look->steps.text(stamp.date.to);
         if (line.isInk || text.find_first_not_of(' ') != std::string::npos) return text;
         double end = line.frame.w / 2 / line.frame.h, nearest = 5;
         for (const auto& other : lines) {
@@ -306,30 +339,51 @@ class PackageText {
     /** The line under a date, as far as the date goes and on until there is a gap. */
     std::string below(const Stamp& stamp) const {
         const Line& line = *stamp.line;
-        double step = line.frame.w / line.steps.count / line.frame.h, middle = line.frame.w / 2 / line.frame.h;
+        const Steps& steps = stamp.look->steps;
+        double step = stamp.look->wide / steps.count / line.frame.h, middle = stamp.look->wide / 2 / line.frame.h;
         int begin = 0;
-        while (begin < stamp.date.from && line.steps.best(begin) <= 1) begin++;
+        while (begin < stamp.date.from && steps.best(begin) <= 1) begin++;
         double from = begin * step - middle, to = stamp.date.to * step - middle;
-        std::string best;
-        double sure = -.5;
-        for (const auto& other : lines) {
-            auto [right, down] = line.to(other.frame.x, other.frame.y);
-            double wide = other.frame.w / line.frame.h, start = right - wide / 2, each = wide / other.steps.count;
-            if (!line.isAlong(other) || down < .55 || down > 1.5 || start > from + 2 || start + wide < from + 1) continue;
+        auto part = [&](const Look& other, double right) {
+            double wide = other.wide / line.frame.h, start = right - wide / 2, each = wide / other.steps.count;
             int first = std::max(0, int((from - .5 - start) / each)), last = first, blank = 0;
             for (int t = first; t < other.steps.count; t++) {
                 blank = other.steps.best(t) > 1 ? 0 : blank + 1;
                 if (start + t * each > to && blank * each > .3) break;
                 last = t + 1;
             }
-            auto text = other.steps.text(first, last);
+            return other.steps.text(first, last);
+        };
+        const Line* best = nullptr;
+        double sure = -.5;
+        for (const auto& other : lines) {
+            auto [right, down] = line.to(other.frame.x, other.frame.y);
+            double wide = other.frame.w / line.frame.h, start = right - wide / 2;
+            if (!line.isAlong(other) || down < .55 || down > 1.5 || start > from + 2 || start + wide < from + 1) continue;
+            auto text = part({other.steps, other.frame.w, {}}, right);
             // Half of the line can be a little clearer than the whole.
             double value = other.steps.confidence() + .03 * text.size();
             if (value <= sure || other.steps.confidence() < -.5 || text.size() < 2) continue;
             sure = value;
-            best = text;
+            best = &other;
         }
-        return best;
+        return best ? part(surest(*best), line.to(best->frame.x, best->frame.y).first) : "";
+    }
+
+    /** The lines that begin with "LOT", each place once. */
+    std::vector<const Line*> lots() const {
+        std::vector<const Line*> all, places;
+        for (const auto& line : lines) if (line.text.starts_with("LOT") || line.text.starts_with("BATCH")) all.push_back(&line);
+        auto value = [](const Line* line) { return line->steps.confidence() + .03 * line->text.size(); };
+        std::sort(all.begin(), all.end(), [&](auto a, auto b) { return value(a) > value(b); });
+        for (auto line : all) {
+            bool isKnown = std::any_of(places.begin(), places.end(), [&](auto place) {
+                auto [right, down] = place->to(line->frame.x, line->frame.y);
+                return std::abs(down) < .7 && std::abs(right) < (place->frame.w + line->frame.w) / 2 / place->frame.h;
+            });
+            if (!isKnown && places.size() < 3) places.push_back(line);
+        }
+        return places;
     }
 
     /** Bare metal has hardly any color. */
@@ -350,15 +404,16 @@ class PackageText {
     void readInk() {
         auto colors = inks(photos);
         for (auto [level, reach] : {std::pair{.11f, 4}, {.11f, 9}, {.2f, 9}}) {
+            bool isNew = false;
             for (const auto& ink : colors) {
                 int count = 0;
-                bool isNew = false;
                 for (const auto& group : groups(ink.amount, level, reach)) {
                     if (++count > 3 || spent() > 2.8) break;
                     for (const auto& frame : stampLines(group, ink.scale)) isNew |= add(frame, true);
                 }
-                if (isNew && isDone()) return;
             }
+            // A can that was stamped twice has two dates, so both colors are looked at before one is sure.
+            if (isNew && isDone()) return;
         }
     }
 
@@ -381,17 +436,13 @@ public:
             if (stamp.date.fit < WORTH_SAYING || stamp.date.odds < (&stamp == &found[0] ? LIKELY : OTHER_LIKELY)) continue;
             const auto& line = *stamp.line;
             tell({{"date", stamp.date.text}, {"next", stamp.next}, {"clear", isClear(stamp)}, {"fit", stamp.date.fit}, {"gap", stamp.gap},
-                  {"before", line.steps.text(0, stamp.date.from)}, {"after", after(stamp)}, {"below", line.isInk ? below(stamp) : ""},
+                  {"before", stamp.before()}, {"after", after(stamp)}, {"below", line.isInk ? below(stamp) : ""},
                   {"box", line.frame.straight().box(gray)}, {"crop", preview(line.frame.straight().cut(gray, 4, 440))}});
         }
-        int count = 0;
-        for (const auto& line : lines) {
-            if (line.text.starts_with("LOT") || line.text.starts_with("BATCH")) {
-                if (++count <= 3) tell({{"text", line.text}, {"box", line.frame.straight().box(gray)}});
-            }
+        for (const Line* line : lots()) {
+            auto text = surest(*line).steps.text();
+            tell({{"text", text.substr(0, 3) == line->text.substr(0, 3) ? text : line->text}, {"box", line->frame.straight().box(gray)}});
         }
-        if (std::getenv("READER_LINES")) for (const auto& stamp : found) tell({{"stamp", stamp.date.text}, {"fit", stamp.date.fit}, {"odds", stamp.date.odds}, {"gap", stamp.gap}, {"next", stamp.next}, {"line", stamp.line->text}});
-        if (std::getenv("READER_LINES")) for (const auto& line : lines) tell({{"text", line.text}, {"fit", line.fit()}, {"sure", line.steps.confidence()}, {"box", line.frame.straight().box(gray)}});
     }
 };
 

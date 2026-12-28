@@ -246,15 +246,14 @@ inline std::vector<Frame> stampLines(const std::vector<Spot>& spots, double scal
 /** What a line is cut out to: this high, and at most this wide. */
 constexpr int LINE = 32, WIDEST = 960;
 
-struct Way { double grow = 0, shift = 0, stretch = 1; };
+struct Way { double grow = 0, stretch = 1; };
 
 /** Cuts a line out upright, in color and with even contrast, as normal() in dev/stamps/train.py does. */
 inline std::pair<std::vector<float>, int> cutLine(const Photos& photos, const Frame& frame, Way way = {}) {
     double w = frame.w + frame.h * way.grow, h = frame.h * (1 + way.grow);
     int wide = std::clamp(int(round(w * LINE / h * way.stretch)), 16, WIDEST);
     double c = cos(frame.angle), s = sin(frame.angle), dx = w / wide, dy = h / LINE;
-    double x0 = frame.x - s * way.shift * frame.h, y0 = frame.y + c * way.shift * frame.h;
-    const auto& [photo, smaller] = photos.forStep(std::min(dx, dy));
+        const auto& [photo, smaller] = photos.forStep(std::min(dx, dy));
     int nx = std::max(1, int(round(dx / smaller))), ny = std::max(1, int(round(dy / smaller)));
     std::vector<float> data(3 * wide * LINE);
     double sum = 0, squares = 0;
@@ -264,7 +263,7 @@ inline std::pair<std::vector<float>, int> cutLine(const Photos& photos, const Fr
             for (int b = 0; b < ny; b++) {
                 for (int a = 0; a < nx; a++) {
                     double u = (i + (a + .5) / nx - wide / 2.) * dx, v = (j + (b + .5) / ny - LINE / 2.) * dy + frame.bend * u * u;
-                    double x = (x0 + c * u - s * v) / smaller - .5, y = (y0 + s * u + c * v) / smaller - .5;
+                    double x = (frame.x + c * u - s * v) / smaller - .5, y = (frame.y + s * u + c * v) / smaller - .5;
                     int left = floor(x), up = floor(y);
                     float fx = x - left, fy = y - up;
                     auto p = photo.at(left, up), q = photo.at(left + 1, up), r = photo.at(left, up + 1), t = photo.at(left + 1, up + 1);

@@ -147,7 +147,7 @@ def train(rank, args):
                 raise SystemExit("the loss is not a number")
         if step % 1000 == 0 or step == args.steps:
             torch.save(model.state_dict(), args.out + ".pt")
-            export(model, args.out + ".onnx")
+            export(model, f"{args.out}-{step}.onnx")
 
 
 if __name__ == "__main__":

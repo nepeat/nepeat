@@ -18,12 +18,13 @@ uv pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
 .venv/bin/python train.py reader
 ```
 
-It writes `reader.pt`, to go on from with `--start`, and `reader.onnx`. Every 1000 steps both are
-written, so the run can be stopped. To use it, copy `reader.onnx` to `src/reader/stamp.onnx`.
+Every 1000 steps it writes `reader.pt`, to go on from with `--start`, and `reader-1000.onnx` and so
+on, so the run can be stopped. The mean of a few late ones reads best:
+`python mean.py ../../src/reader/stamp.onnx reader-13000.onnx reader-16000.onnx reader-17000.onnx`.
 
-The weights in use took @@STEPS@@ steps in four runs. Each went on from the one before, and
-`draw.py` got closer to real stamps in between. One run from the start with today's drawings has
-not been tried.
+The weights in use took 17,000 steps in four runs. Each went on from the one before, and `draw.py`
+got closer to real stamps in between. They are the mean of the last run at 2000, 5000 and 6000 of
+its 6000 steps. One run from the start with today's drawings has not been tried.
 
 `python draw.py lines.png` shows what the lines look like. `python photos.py FOLDER COUNT FIRST`
 draws whole photos of cans and bags with their dates in `key.json`, to test the reader. Their
