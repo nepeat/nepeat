@@ -1,6 +1,7 @@
 // From a pushed branch to a checked live version, in one command. Needs only Node, git, gh and kubectl.
 import { execFile, spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -10,20 +11,21 @@ const HELP = `Merge a binventory pull request and roll it out on sea1.
   node dev/ship.ts <pull request> --merge    only wait for the checks and merge
   node dev/ship.ts release                   roll out what is on master
   node dev/ship.ts status                    what is live, what waits, and whether the cluster is well
+  node dev/ship.ts preflight                 make and verify a restore point without rolling out
   node dev/ship.ts rollback <sha-tag>        go back to an image that ran before
 
   --detach        run in the background, and read it with: node dev/ship.ts follow <pull request|release>
   --no-pictures   the interface looks the same, so the pull request needs no picture
-  --dry-run       do every check, but merge and change nothing
+  --dry-run       show the plan without merging, creating a backup or deploying
 
 It never skips a check. It merges only the commit whose checks passed, rolls out one image at a
 time (threads on one computer queue, others are seen by their open pull request), and pins the
 newest tested image of master, so it can carry the changes of others that wait. A change that is
 not in the image, such as a test, is merged and not rolled out. A new migration
-goes live alone, before the code that uses it, after a private dump (BINVENTORY_DUMPS says where).
+goes live alone, before the code that uses it, after a verified off-site base and WAL restore point.
 An image that does not become healthy is taken back, unless it has already changed the database.
 
-Exit codes: 0 done, 1 stopped before anything changed on sea1, 2 live, but look at the output,
+Exit codes: 0 done, 1 stopped before rollout, 2 live, but look at the output,
 3 not healthy and taken back, 4 not healthy, and a person has to decide.
 
 KUBECONFIG says how to reach sea1. Without it, bin/vkube of a megarepo checkout beside this
@@ -55,8 +57,6 @@ export interface Tools {
   queue: () => Promise<() => void>;
   /** Makes one commit that writes a file on top of another commit, and pushes it as a branch. */
   commit: (base: string, path: string, text: string, message: string, branch: string) => Promise<string>;
-  /** Saves the live database, reads the dump back, and gives the number of tables in it. */
-  dump: (name: string) => Promise<number>;
 }
 
 export interface Options {
@@ -136,6 +136,19 @@ export function pinned(text: string, tag: string, digest: string): string {
 }
 
 export const tagIn = (text: string) => /newTag: (sha-[0-9a-f]+)/.exec(text)?.[1] ?? '';
+
+function walRange(first: string, last: string): string[] {
+  const index = (name: string) => {
+    if (!/^[0-9A-F]{16}000000[0-9A-F]{2}$/.test(name)) throw new Stop('Invalid 16 MiB WAL segment');
+    return parseInt(name.slice(8, 16) + name.slice(-2), 16);
+  };
+  const start = index(first);
+  const count = index(last) - start + 1;
+  const timeline = first.slice(0, 8);
+  if (!last.startsWith(timeline) || count < 1 || count > 64) throw new Stop('Unexpected WAL range');
+  const hex = (n: number) => n.toString(16).toUpperCase().padStart(8, '0');
+  return Array.from({ length: count }, (_, i) => timeline + hex(Math.floor((start + i) / 256)) + hex((start + i) % 256));
+}
 
 export function createShip(tools: Tools, options: Options = {}) {
   const { run, sleep, say, now } = tools;
@@ -262,6 +275,81 @@ export function createShip(tools: Tools, options: Options = {}) {
     return { things: things!, events: events!, migrations: migrations! };
   }
 
+  const postgres = (...commands: string[]) => app('exec', 'service/binventory-db-rw', '-c', 'postgres', '--',
+    'psql', 'binventory', '-XqAt', '-v', 'ON_ERROR_STOP=1', ...commands.flatMap((sql) => ['-c', sql]));
+  const archive = (...args: string[]) => app('exec', 'deploy/binventory-wal', '-c', 'archive', '--', ...args);
+  const verify = (...args: string[]) => archive('sh', '-c', readFileSync(join(import.meta.dirname, 'ship-archive.sh'), 'utf8'), 'ship', ...args);
+
+  async function archived() {
+    const text = await archive('cat', '/spool/.last', '/status/metrics');
+    const found = /^([0-9A-F]{16}000000[0-9A-F]{2})\.gz\nbinventory_wal_archived_timestamp_seconds (\d+)$/.exec(text.trim());
+    const age = now() - Number(found?.[2]) * 1000;
+    if (!found || age < 0 || age > 600_000) throw new Stop('Missing or stale WAL archive');
+    return found[1]!;
+  }
+
+  async function stream(through?: string) {
+    const [ready, primary, last] = await Promise.all([
+      app('get', 'deploy/binventory-wal', '-o', 'jsonpath={.metadata.generation} {.status.observedGeneration} {.status.replicas} {.status.updatedReplicas} {.status.readyReplicas}'),
+      postgres(`SELECT pg_walfile_name(pg_current_wal_insert_lsn()) WHERE NOT pg_is_in_recovery()
+        AND pg_size_bytes(current_setting('wal_segment_size')) = 16777216
+        AND EXISTS (SELECT FROM pg_stat_replication WHERE application_name = 'pg_receivewal' AND state = 'streaming')`),
+      archived(),
+    ]);
+    const current = primary.trim();
+    if (!/^([1-9]\d*) \1 1 1 1$/.test(ready.trim()) || !/^[0-9A-F]{24}$/.test(current)
+      || !last.startsWith(current.slice(0, 8)) || last > current || (through && (!last.startsWith(through.slice(0, 8)) || last < through)))
+      throw new Stop('WAL streaming is not healthy');
+  }
+
+  async function preflight() {
+    if (options.dryRun) return say('would verify a new PostgreSQL base and WAL through a named restore point');
+    const job = `binventory-ship-${randomUUID().replaceAll('-', '')}`;
+    let step = 'a healthy and fresh WAL stream';
+    try {
+      await stream();
+      step = 'creation of the base Job';
+      say(`starting ${job} from binventory-base`);
+      const uid = (await app('create', 'job', job, '--from=cronjob/binventory-base', '-o', 'jsonpath={.metadata.uid}')).trim();
+      if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(uid)) throw new Stop(step);
+      step = 'completion of the base Job';
+      await until(15, job, async () => {
+        const current = JSON.parse(await app('get', 'job', job, '-o', 'json')) as {
+          metadata: { uid: string };
+          status?: { succeeded?: number; conditions?: { type: string; status: string }[] };
+        };
+        const conditions = current.status?.conditions?.filter((c) => c.status === 'True').map((c) => c.type) ?? [];
+        if (current.metadata.uid !== uid || conditions.includes('Failed') || conditions.includes('FailureTarget')) throw new Stop(step);
+        return conditions.includes('Complete') && current.status?.succeeded === 1 ? true : null;
+      });
+      step = 'the successful base pod';
+      const pod = (await app('get', 'pods', '-l', `batch.kubernetes.io/controller-uid=${uid}`, '--field-selector=status.phase=Succeeded', '-o', 'name')).trim();
+      if (!new RegExp(`^pod/${job}-[a-z0-9]{5}$`).test(pod)) throw new Stop(step);
+      step = 'the remote base and completion marker';
+      const base = (await verify('base', pod.slice(4))).trim();
+      const match = new RegExp(`^(\\d{8}T\\d{6}Z-${pod.slice(4)}) ([0-9A-F]{16}000000[0-9A-F]{2})$`).exec(base);
+      if (!match) throw new Stop(step);
+      const [, snapshot, first] = match;
+      step = 'the PostgreSQL restore point and WAL switch';
+      const result = await postgres(`SELECT pg_walfile_name(pg_create_restore_point('${job}'))`, 'SELECT pg_switch_wal() IS NOT NULL');
+      const last = /^([0-9A-F]{24})\nt$/.exec(result.trim())?.[1];
+      if (!last) throw new Stop(step);
+      step = 'continuous archived WAL through the restore point';
+      const segments = walRange(first!, last);
+      await until(3, step, async () => {
+        const uploaded = await archived();
+        if (!uploaded.startsWith(last.slice(0, 8))) throw new Stop(step);
+        return uploaded >= last ? true : null;
+      });
+      if ((await verify('wal', job, ...segments)).trim() !== last) throw new Stop(step);
+      await stream(last);
+      say(`verified PostgreSQL restore point ${job} through ${last}; recover with ./open-recovery db ${snapshot}`);
+      return last;
+    } catch {
+      throw new Stop(`Could not verify ${step} for ${job}. No image was pinned.`);
+    }
+  }
+
   const pinOn = async (sha: string) => run('git', ['show', `${sha}:${PIN}`]);
 
   /** The newest finished image of master that has this commit. With exact, only the image of that commit. */
@@ -297,10 +385,10 @@ export function createShip(tools: Tools, options: Options = {}) {
     const [had, has] = await Promise.all([migrationsAt(live), migrationsAt(target)]);
     const fresh = has.filter((name) => !had.includes(name));
     if (options.dryRun) {
-      say(`would pin ${tag}@${digest.slice(0, 19)}…${fresh.length ? `, with ${fresh.join(', ')} after a dump` : ''}`);
+      say(`would pin ${tag}@${digest.slice(0, 19)}…${fresh.length ? `, with ${fresh.join(', ')} after a verified restore point` : ''}`);
       return;
     }
-    if (fresh.length) say(`dump with all ${await tools.dump(tag)} tables saved before ${fresh.join(', ')}`);
+    const through = fresh.length ? await preflight() : undefined;
 
     const base = await master();
     const text = await pinOn(base);
@@ -311,7 +399,7 @@ export function createShip(tools: Tools, options: Options = {}) {
       back ? `The image of ${short(live)} did not become healthy, so this pins the one before it.` : `Pins the tested image of ${target}. Since sha-${short(live)}:`,
       ...(back ? [] : ['', ...carried.map((line) => `- ${line}`)]),
       '',
-      fresh.length ? `New migrations: ${fresh.join(', ')}. A private dump was made. An image older than ${tag} no longer starts on the database.` : `No new migration. To go back, pin sha-${short(live)} again.`,
+      fresh.length ? `New migrations: ${fresh.join(', ')}. Verified an off-site base and WAL through a pre-migration restore point. An image older than ${tag} no longer starts on the database.` : `No new migration. To go back, pin sha-${short(live)} again.`,
       '',
       'Opened by dev/ship.ts, which checks the nodes, Ceph, ArgoCD, the site, the log and the counts.',
     ].join('\n');
@@ -328,6 +416,7 @@ export function createShip(tools: Tools, options: Options = {}) {
     // Going back has to work while the cluster is not well.
     const wrong = back ? [] : await problems();
     if (wrong.length) await giveUp(`Not now: ${wrong.join('; ')}.`);
+    if (through) await stream(through).catch(() => giveUp('The WAL stream is no longer healthy.'));
     await run('gh', ['pr', 'merge', number, '-R', REPO, '--rebase', '--match-head-commit', head]).catch((error: Error) => giveUp(error.message.trim()));
     await k('-n', 'argocd', 'annotate', 'application', 'nepeat-binventory', 'argocd.argoproj.io/refresh=normal', '--overwrite').catch(() => '');
 
@@ -455,7 +544,7 @@ export function createShip(tools: Tools, options: Options = {}) {
     }
   }
 
-  return { merge, release, status, rollback, problems };
+  return { merge, release, status, rollback, problems, preflight };
 }
 
 const STATE = join(process.env['XDG_STATE_HOME'] || join(homedir(), '.local/state'), 'binventory-ship');
@@ -474,7 +563,7 @@ export function realTools(): { tools: Tools; close: () => void } {
   const run: Tools['run'] = async (program, args, input) => {
     if (program === 'kubectl') await reach();
     const all = program === 'git' && ['ls-remote', 'fetch'].includes(args[0]!) ? [...HTTPS, ...args] : args;
-    const safe = program === 'kubectl' || (program === 'gh' && !['merge', 'create', 'rerun', 'close'].includes(args[1]!)) || all !== args;
+    const safe = (program === 'kubectl' && !args.includes('create') && !args.includes('exec')) || (program === 'gh' && !['merge', 'create', 'rerun', 'close'].includes(args[1]!)) || all !== args;
     for (let tries = 0; ; tries++) {
       try {
         return await once(program, all, input);
@@ -535,32 +624,6 @@ export function realTools(): { tools: Tools; close: () => void } {
       } finally {
         await once('git', ['worktree', 'remove', '--force', tree]);
       }
-    },
-    dump: async (name) => {
-      await reach();
-      const folder = process.env['BINVENTORY_DUMPS'] || join(STATE, 'dumps');
-      mkdirSync(folder, { recursive: true, mode: 0o700 });
-      const file = join(folder, `before-${name}-${new Date().toISOString().slice(0, 16).replace(/\D/g, '')}.dump`);
-      const exec = ['-n', 'nepeat-binventory', 'exec', '-i', 'service/binventory-db-rw', '-c', 'postgres', '--'];
-      /** Runs a program in the database pod between files, and gives up on one that hangs. */
-      const inPod = (command: string[], from: number | 'ignore', to: number | 'pipe') =>
-        new Promise<string>((done, fail) => {
-          const child = spawn('kubectl', [...exec, ...command], { env, stdio: [from, to, 'inherit'], timeout: 180_000 });
-          let text = '';
-          child.stdout?.on('data', (part: Buffer) => (text += part.toString()));
-          child.once('error', fail);
-          child.once('close', (code) => (code === 0 ? done(text) : fail(new Stop(`${command[0]} failed or hung, so nothing was changed`))));
-        });
-      const out = openSync(file, 'wx', 0o600);
-      await inPod(['pg_dump', '--format=custom', 'binventory'], 'ignore', out).finally(() => closeSync(out));
-      // It reads the whole dump. One that stops early, such as --list, leaves kubectl waiting for good.
-      const from = openSync(file, 'r');
-      const read = await inPod(['bash', '-c', 'set -o pipefail; pg_restore --file=- | grep -c "^CREATE TABLE"'], from, 'pipe').finally(() => closeSync(from));
-      const live = await run('kubectl', [...exec.filter((arg) => arg !== '-i'), 'psql', 'binventory', '-qAt', '-c', "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'"]);
-      const tables = Number(read);
-      if (!tables || tables !== Number(live)) throw new Stop(`The dump has ${tables} tables and the database ${Number(live)}, so nothing was changed`);
-      tools.say(`dump: ${file} (${Math.round(statSync(file).size / 1024)} KiB)`);
-      return tables;
     },
   };
   return { tools, close: () => rmSync(own, { recursive: true, force: true }) };
@@ -626,6 +689,7 @@ async function main(args: string[]): Promise<number> {
   try {
     const ship = createShip(tools, { dryRun: flags.includes('--dry-run'), noPictures: flags.includes('--no-pictures') });
     if (what === 'status') await ship.status();
+    else if (what === 'preflight') await ship.preflight();
     else if (what === 'release') await ship.release();
     else if (what === 'rollback' && more) await ship.rollback(more);
     else if (/^#?\d+$/.test(what)) {

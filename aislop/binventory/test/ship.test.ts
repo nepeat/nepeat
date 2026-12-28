@@ -1,8 +1,13 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { APP, createShip, objection, PIN, pinned, Stop, tagIn, type Options, type Tools } from '../dev/ship.js';
 
 const DIGEST = `sha256:${'d'.repeat(64)}`;
 const FIRST = '0001_init.sql';
+const UID = '11111111-2222-3333-4444-555555555555';
+const WAL = ['0000000100000000000000FF', '000000010000000100000000', '000000010000000100000001'];
+const snapshot = (job: string) => `20260605T120000Z-${job}-abcde`;
 const sha = (letter: string) => letter.repeat(40);
 const tag = (letter: string) => `sha-${letter.repeat(7)}`;
 const pin = (letter: string) => `images:\n  - name: ghcr.io/nepeat/nepeat/binventory\n    newTag: ${tag(letter)}@${DIGEST}\n`;
@@ -27,12 +32,15 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
   const runs: Run[] = [];
   const did: string[] = [];
   const said: string[] = [];
+  const jobs: string[] = [];
+  const verified: string[][] = [];
   const pulls = new Map<string, { sha: string; body: string; merged: string; pin?: string }>();
   const heads = new Map<string, string>();
   const branches = new Map<string, string>();
   let live = 'a';
   let migrated = [FIRST];
-  let clock = 0;
+  let clock = Date.UTC(2026, 5, 5, 12);
+  let archivedAt = Infinity;
   let inQueue = 0;
   let rolled = false;
 
@@ -95,9 +103,9 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
       return '';
     }],
     [/^gh pr list/, () => '[]'],
-    [/^gh pr create .*--head (\S+)/, ([, branch]) => {
+    [/^gh pr create .*--head (\S+)/, ([, branch], args) => {
       const number = String(100 + pulls.size);
-      pulls.set(number, { sha: heads.get(branch!)!, body: '', merged: '', pin: branches.get(branch!)! });
+      pulls.set(number, { sha: heads.get(branch!)!, body: args.at(-1)!, merged: '', pin: branches.get(branch!)! });
       return `https://github.com/nepeat/nepeat/pull/${number}\n`;
     }],
     [/^gh pr close/, () => ''],
@@ -122,8 +130,36 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
     [/^kubectl -n argocd get/, () => 'Synced Healthy'],
     [/^kubectl -n argocd annotate/, () => ''],
     [/^kubectl .* get cluster/, () => '2/2'],
+    [/^kubectl .* get deploy\/binventory-wal/, () => '2 2 1 1 1'],
+    [/^kubectl .* exec deploy\/binventory-wal .* -- cat \/spool\/.last \/status\/metrics/, () =>
+      `${clock >= archivedAt ? WAL[2] : WAL[0]}.gz\nbinventory_wal_archived_timestamp_seconds ${clock / 1000}\n`],
+    [/^kubectl .* create job (binventory-ship-[a-f0-9]{32}) --from=cronjob\/binventory-base /, ([, name]) => {
+      did.push('base');
+      jobs.push(name!);
+      return UID;
+    }],
+    [/^kubectl .* get job (\S+) -o json/, ([, name]) => JSON.stringify({
+      metadata: { uid: name === jobs.at(-1) ? UID : 'wrong' }, status: { succeeded: 1, conditions: [{ type: 'Complete', status: 'True' }] },
+    })],
+    [/^kubectl .* get pods -l batch.kubernetes.io\/controller-uid=(\S+) --field-selector=status.phase=Succeeded -o name/,
+      ([, uid]) => uid === UID ? `pod/${jobs.at(-1)}-abcde\n` : ''],
+    [/^kubectl .* exec deploy\/binventory-wal .* -- sh -c/, (_, args) => {
+      const [kind, name, ...segments] = args.slice(args.indexOf('ship') + 1);
+      did.push(`verify ${kind}`);
+      if (kind === 'base' && name === `${jobs.at(-1)}-abcde`) return `${snapshot(jobs.at(-1)!)} ${WAL[0]}\n`;
+      if (kind !== 'wal' || name !== jobs.at(-1) || clock < archivedAt) throw new Error('Unexpected verification');
+      verified.push(segments);
+      return segments.at(-1)!;
+    }],
     [/^kubectl .* get pods/, () => JSON.stringify(pods())],
     [/^kubectl .* logs/, () => change.log ?? 'started'],
+    [/^kubectl .* psql .*pg_current_wal_insert_lsn/, () => WAL[2]!],
+    [/^kubectl .* psql .*pg_create_restore_point\('([^']+)'\).*pg_switch_wal/, ([, point]) => {
+      if (point !== jobs.at(-1)) throw new Error('Wrong restore point');
+      did.push('mark');
+      archivedAt = clock + 4000;
+      return `${WAL[2]}\nt\n`;
+    }],
     [/^kubectl .* psql/, () => `10 20 ${migrated.length}\n`],
   ];
 
@@ -155,13 +191,9 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
       did.push(`pin ${tagIn(text)}`);
       return head;
     },
-    dump: async () => {
-      did.push('dump');
-      return 100;
-    },
   };
   pulls.set('7', { sha: sha('9'), body: '', merged: '' });
-  return { tools, did, said, land, pulls, live: () => tag(live), waiting: () => inQueue, ship: (options?: Options) => createShip(tools, options) };
+  return { tools, did, said, jobs, verified, answers, land, pulls, live: () => tag(live), waiting: () => inQueue, ship: (options?: Options) => createShip(tools, options) };
 }
 
 const stopOf = (work: Promise<unknown>) => work.then(() => null, (error: Stop) => error);
@@ -255,23 +287,76 @@ describe('from a pull request to sea1', () => {
 });
 
 describe('a migration', () => {
-  it('goes live alone after a dump, and the code that uses it next', async () => {
-    const { ship, did, land, live } = world();
+  it('goes live alone after a fresh base and continuous WAL, and the code that uses it next', async () => {
+    const { ship, did, land, live, said, jobs, verified, pulls } = world();
     land('b', 'tables for later', ['0002_later.sql']);
     land('c', 'what uses them');
     await ship().release(sha('c'));
-    expect(did.filter((line) => /dump|pin/.test(line))).toEqual(['dump', `pin ${tag('b')}`, `pin ${tag('c')}`]);
+    expect(did.slice(0, 5)).toEqual(['base', 'verify base', 'mark', 'verify wal', `pin ${tag('b')}`]);
+    expect(verified).toEqual([WAL]);
+    expect(said.join('\n')).toContain(`./open-recovery db ${snapshot(jobs[0]!)}`);
+    expect(pulls.get('101')!.body).toContain('pre-migration restore point');
+    expect(pulls.get('101')!.body).not.toContain(jobs[0]!);
+    expect(did.filter((line) => /pin/.test(line))).toEqual([`pin ${tag('b')}`, `pin ${tag('c')}`]);
     expect(live()).toBe(tag('c'));
   });
 
-  it('does not go live when its dump cannot be read', async () => {
-    const { ship, tools, did, land, live, waiting } = world();
+  it('can also make distinct restore points without any rollout', async () => {
+    const { ship, jobs, did } = world();
+    await ship().preflight();
+    await ship().preflight();
+    expect(new Set(jobs).size).toBe(2);
+    expect(did).toEqual(['base', 'verify base', 'mark', 'verify wal', 'base', 'verify base', 'mark', 'verify wal']);
+  });
+
+  it('does not create a Job or mark the database in a dry run', async () => {
+    const { ship, land, did, said } = world();
     land('b', 'tables for later', ['0002_later.sql']);
-    tools.dump = () => Promise.reject(new Stop('The dump has 3 tables and the database 46, so nothing was changed'));
-    expect(await stopOf(ship().release())).toMatchObject({ code: 1 });
+    await ship({ dryRun: true }).release();
+    await ship({ dryRun: true }).preflight();
+    expect(said[0]).toContain('verified restore point');
     expect(did).toEqual([]);
+  });
+
+  it.each([
+    ['an unavailable receiver', /get deploy\/binventory-wal/, '2 2 1 1 0'],
+    ['a disconnected stream', /pg_current_wal_insert_lsn/, ''],
+    ['stale WAL', /cat \/spool\/.last/, `${WAL[0]}.gz\nbinventory_wal_archived_timestamp_seconds 123`],
+    ['a missing archive metric', /cat \/spool\/.last/, ''],
+    ['a Job creation error', /create job /, null],
+    ['a failed Job', /get job /, JSON.stringify({ metadata: { uid: UID }, status: { conditions: [{ type: 'Failed', status: 'True' }] } })],
+    ['a replaced Job', /get job /, JSON.stringify({ metadata: { uid: 'other' }, status: { succeeded: 1, conditions: [{ type: 'Complete', status: 'True' }] } })],
+    ['a Job that never completes', /get job /, JSON.stringify({ metadata: { uid: UID }, status: { succeeded: 1 } })],
+    ['an unrelated pod', /controller-uid=/, 'pod/other-abcde'],
+    ['an unreadable base', /ship base /, null],
+    ['an unrelated completion marker', /ship base /, `20260605T120000Z-other ${WAL[0]}`],
+    ['a failed WAL switch', /pg_create_restore_point/, `${WAL[2]}\nf`],
+    ['a timeline change', /pg_create_restore_point/, '000000020000000100000001\nt'],
+    ['an archive that never catches up', /cat \/spool\/.last/, `${WAL[0]}.gz\nbinventory_wal_archived_timestamp_seconds ${Date.UTC(2026, 5, 5, 12) / 1000}`],
+    ['a gap in the remote archive', /ship wal /, null],
+    ['a missing WAL verification receipt', /ship wal /, ''],
+  ] as const)('does not go live with %s', async (_, pattern, answer) => {
+    const { ship, answers, did, land, live, waiting, said } = world();
+    land('b', 'tables for later', ['0002_later.sql']);
+    answers.unshift([pattern, () => {
+      if (answer === null) throw new Error('private details');
+      return answer;
+    }]);
+    const stop = await stopOf(ship().release());
+    expect(stop).toMatchObject({ code: 1, message: expect.stringContaining('No image was pinned') });
+    expect([...said, stop!.message].join('\n')).not.toContain('private details');
+    expect(did.some((line) => line.startsWith('pin'))).toBe(false);
     expect(live()).toBe(tag('a'));
     expect(waiting()).toBe(0);
+  });
+
+  it('closes the pin if streaming stops while the pin checks run', async () => {
+    const { ship, land, answers, did, live } = world();
+    land('b', 'tables for later', ['0002_later.sql']);
+    answers.unshift([/get deploy\/binventory-wal/, () => did.includes('create -R') ? '2 2 1 1 0' : '2 2 1 1 1']);
+    expect(await stopOf(ship().release())).toMatchObject({ code: 1, message: expect.stringContaining('WAL stream') });
+    expect(did.at(-1)).toBe('close 101');
+    expect(live()).toBe(tag('a'));
   });
 
   it('cannot be undone with an older image', async () => {
@@ -281,6 +366,44 @@ describe('a migration', () => {
     did.length = 0;
     expect(await stopOf(ship().rollback(tag('a')))).toMatchObject({ code: 1, message: expect.stringContaining('0002_later.sql') });
     expect(did).toEqual([]);
+  });
+});
+
+describe('read-back checks in the archive pod', () => {
+  const script = readFileSync('dev/ship-archive.sh', 'utf8');
+  const job = `binventory-ship-${'a'.repeat(32)}`;
+  const run = (...args: string[]) => spawnSync('bash', ['-c', `
+    rclone() {
+      case "$2" in
+        -R) printf '%s\\n' '${snapshot(job)}/complete' ;;
+        */complete) sha256sum base.tar.gz ;;
+        */base.tar.gz) cat base.tar.gz; if [ "$corrupt" = yes ]; then printf changed; fi ;;
+        *000000FF.gz) head -c 16777216 /dev/zero | gzip -1 ;;
+        *00000000.gz) printf 'short' | gzip ;;
+        *00000001.gz) { printf 'restore-point'; head -c 16777203 /dev/zero; } | gzip -1 ;;
+        *) return 1 ;;
+      esac
+    }
+    if [ "$1" = base ]; then
+      work=$(mktemp -d) || exit 1
+      trap 'rm -rf "$work"' EXIT
+      cd "$work" || exit 1
+      printf '%s\\n' 'START WAL LOCATION: 0/FF000028 (file ${WAL[0]})' > backup_label
+      tar -czf base.tar.gz ./backup_label
+      corrupt=$3
+    fi
+    ${script}`, 'ship', ...args], { encoding: 'utf8' });
+
+  it('reads the first WAL from the exact base and rejects a mismatch with its completion marker', () => {
+    expect(run('base', `${job}-abcde`, 'no')).toMatchObject({ status: 0, stdout: `${snapshot(job)} ${WAL[0]}\n` });
+    expect(run('base', `${job}-abcde`, 'yes').status).not.toBe(0);
+    expect(run('base', `${job}-other`, 'no').status).not.toBe(0);
+  });
+
+  it('requires complete segments as well as the named marker in the final one', () => {
+    expect(run('wal', 'restore-point', WAL[2]!)).toMatchObject({ status: 0, stdout: `${WAL[2]}\n` });
+    expect(run('wal', 'restore-point', ...WAL).status).not.toBe(0);
+    expect(run('wal', 'different-point', WAL[2]!).status).not.toBe(0);
   });
 });
 
