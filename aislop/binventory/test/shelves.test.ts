@@ -277,6 +277,50 @@ describe('a shelf', () => {
     expect((await app.detail(other[0]!.code)).contents[0]!.code).not.toBe(top.code);
   });
 
+  it('converts existing locations in the chosen order without replacing anything or invalidating a label', async () => {
+    const place = await app.add({ type: 'location', name: 'Inset', parent: basement.id });
+    const high = await app.add({ type: 'location', name: 'Art', parent: place.id });
+    const low = await app.add({ type: 'location', name: 'Tools', parent: place.id, portable: true });
+    await app.move(tote.code, low.id);
+    const before = await app.detail(low.code);
+    const total = await count();
+    const doors = [{ from: 1, to: 2 }];
+    const patch = { version: (await app.detail(place.code)).version, levels: [low.code, high.code], look: 'built-in', doors };
+    expect((await change(patch, place)).status).toBe(200);
+    expect(await count()).toBe(total);
+    for (const [tier, original] of [place, low, high].entries()) {
+      const { code, id, name, parent } = original;
+      expect((await app.scan(code))[0]).toMatchObject({ id, code, name, parent, type: 'bin', tier, portable: false });
+    }
+    const { thing, contents, history } = await app.detail(low.code);
+    expect(nameWithShelf(thing)).toBe('Inset, Tools');
+    expect(contents.map(({ id }) => id)).toEqual([tote.id]);
+    expect(history.map(({ id }) => id)).toEqual(expect.arrayContaining(before.history.map(({ id }) => id)));
+    expect((await app.detail(place.code)).racks![0]!.shelf).toMatchObject({ doors, look: 'built-in' });
+    expect((await change(patch, place)).status).toBe(409);
+  });
+
+  it('refuses stale, partial, repeated, nested or foreign locations and rolls back an invalid drawing', async () => {
+    const place = await app.add({ type: 'location', name: 'Alcove' });
+    const low = await app.add({ type: 'location', name: 'Lower', parent: place.id });
+    const high = await app.add({ type: 'location', name: 'Upper', parent: place.id });
+    const version = (await app.detail(place.code)).version;
+    const levels = [low.code, high.code];
+    for (const bad of [[low.code], [low.code, low.code], [low.code, basement.code], [low.id, low.code]]) {
+      expect((await change({ version, levels: bad }, place)).status).toBe(409);
+    }
+    expect((await change({ version, levels, tiers: 4 }, place)).status).toBe(409);
+    expect((await change({ version, levels, look: 'built-in', doors: [{ from: 1, to: 3 }] }, place)).status).toBe(409);
+    await app.add({ type: 'location', name: 'Room', parent: high.id });
+    expect((await change({ version, levels }, place)).status).toBe(409);
+    await change({ name: 'Top' }, high);
+    expect(await refusal(await change({ version, levels }, place))).toContain('changed while');
+    expect((await app.detail(place.code)).contents.map(({ type }) => type)).toEqual(['location', 'location']);
+    expect((await app.thing(place.code)).type).toBe('location');
+    await app.move(tote.code, place.id);
+    expect((await change({ version: (await app.detail(place.code)).version, levels }, place)).status).toBe(409);
+  });
+
   it('keeps the levels and their contents when fitting doors, and checks edits against the saved ranges', async () => {
     const lower = { from: 1, to: 2 };
     const upper = { from: 3, to: 4 };

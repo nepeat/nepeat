@@ -83,7 +83,7 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
     </label>
   );
   const bulk = (place: Labelled | undefined, descendants: Labelled[]) => {
-    if (descendants.every(builtIn)) return null;
+    if ((place && builtIn(place)) || descendants.every(builtIn)) return null;
     const id = place?.id ?? ALL_SHELVES;
     const current = defaults[id] ?? (place ? inherited(place) : '');
     const paired = descendants.some(({ id }) => isPair(kind(id)));

@@ -168,13 +168,15 @@
   font: 600 1rem var(--condensed);
 }
 
-.door-fields {
+.door-fields,
+.level-order {
   display: grid;
   gap: 0.5rem;
   margin-top: 1rem;
 }
 
-.door-fields > * {
+.door-fields > *,
+.level-order label {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -192,6 +194,16 @@
 
 .door-fields span {
   flex: 1;
+}
+
+.level-order label {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+}
+
+.level-order select {
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .rack-built-in {
@@ -329,6 +341,13 @@
 .rack-built-in > .rack-level > .rack-empty {
   background: var(--surface);
   border-color: var(--quiet);
+}
+
+@media (max-width: 480px) {
+  .rack-full.rack-built-in > .rack-level {
+    min-height: 5.9rem;
+    padding-top: 0.8rem;
+  }
 }
 
 /* The chosen one stands on the opposite of the page's own ground. */

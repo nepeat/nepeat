@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ATTRIBUTE_TYPES } from './attributes.js';
-import { isWholeId } from './codes.js';
+import { isWholeId, readAddressed } from './codes.js';
 import { MAX_COLUMNS, MAX_ROWS } from './drawers.js';
 import { MAX_KIND } from './kinds.js';
 import { DEFAULT_CURRENCY, isCurrency } from './money.js';
@@ -126,6 +126,8 @@ export const thingPatch = z
     tiers,
     look,
     doors,
+    levels: z.array(z.string().trim().max(32).refine((code) => !!readAddressed(code), 'Give a location code.')).min(1).max(MAX_TIERS)
+      .describe('Convert a location into a shelf. List all its direct child location codes once, bottom to top. The levels cannot be moved separately afterwards.'),
   })
   .partial();
 const layout = z.object({
@@ -149,7 +151,7 @@ export const organizerInput = z.object({
   organizer: organizer.nullable(),
 });
 export const thingInput = thingPatch
-  .omit({ version: true, tiers: true, look: true, doors: true })
+  .omit({ version: true, tiers: true, look: true, doors: true, levels: true })
   .extend({
     name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional(),
     split: layout.optional(), organizer: organizer.optional(), drawer: drawer.optional(),

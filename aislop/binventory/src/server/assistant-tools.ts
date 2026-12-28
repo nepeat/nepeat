@@ -91,7 +91,7 @@ const add = tool('add', 'write', 'Add up to 50 assets, supplies or places togeth
 const patch = thingPatch.omit({ factoryLogin: true, version: true, type: true, tiers: true }).strict()
   .extend({ organizer: organizerInput.shape.organizer.optional().describe('Bin rows top down, height 1–3. Null removes rows. Preview which drawers become loose first.') })
   .refine((fields) => Object.keys(fields).length > 0, 'Give at least one field to change');
-const edit = tool('edit', 'write', 'Correct details by code. Use move for places or stock for incremental counts. Cannot change credentials.', z.strictObject({
+const edit = tool('edit', 'write', 'Correct details by code. To convert a location to a shelf, set levels to the child codes from bottom up, with look and optional doors. Use move for places or stock for incremental counts. Cannot change credentials.', z.strictObject({
   edits: batch(z.strictObject({ code, patch })), ...save,
 }), async ({ actor, publicUrl }, { edits }) => {
   const { db } = actor;
@@ -116,8 +116,14 @@ const edit = tool('edit', 'write', 'Correct details by code. Use move for places
     const after = await getThing(db, id);
     const values = async (thing: Thing) => {
       const visible = { ...describe(thing, publicUrl), ...(patch.attributes && { attributes: thing === before ? attributes : await thingAttributes(db, thing) }) };
-      const fields = patch.look || patch.doors ? { ...patch, look: true, doors: true, portable: true } : patch;
-      return Object.fromEntries(Object.keys(fields).map((field) => [field, visible[field as keyof typeof visible] ?? null]));
+      const keys = patch.look || patch.doors || patch.levels ? { ...patch, look: true, doors: true, portable: true } : patch;
+      const values = Object.fromEntries(Object.keys(keys).map((field) => [field, visible[field as keyof typeof visible] ?? null]));
+      if (!patch.levels) return values;
+      const places = thing === before ? contents : (await listContents(db, id)).reverse();
+      return {
+        ...values, name: thing.name, type: thing === before ? 'location' : 'shelf',
+        levels: places.map(({ code, name, portable, tier }) => ({ code, name, portable, ...(tier && { number: tier }) })),
+      };
     };
     edited.push({ code: after.code, url: `${publicUrl}/${after.code}`, from: await values(before), to: await values(after), ...(loose.length && { loose }) });
   }

@@ -270,6 +270,9 @@ nothing is added.
   A portable rack stands on wheels. A built-in shelf is stationary. Choose **None** for open shelves
   or set the first and last level behind each door. Level 1 is the bottom. The drawing marks the
   divider, and the level and its contents say which door to open.
+- **Edit → Shelf** on a location containing only locations turns those places into fixed levels.
+  Choose their order before saving. They keep their codes, names, contents and history. A level
+  can hold bins or items, not more locations, and cannot be moved separately.
 - Alone in the history or on its label, a level names its shelf too: `Metal rack 1, Level 2`.
 
 The page of a shelf draws it from the front, with everything where it stands. A box opens the thing, and the free part
@@ -978,6 +981,7 @@ after ten minutes.
 
 For a shelf, `add` takes `{"type":"shelf","levels":4,"look":"built-in","doors":[{"from":1,"to":2},{"from":3,"to":4}]}`
 in `things`. Use the same `look` and `doors` in an `edit` patch on an existing shelf, or `doors: []` to leave it open.
+To convert a location instead, include `levels` in that patch: all direct child location codes, once each, bottom to top.
 
 Each connection has 120 units per minute. Each HTTP request costs one, with extra
 units for changes, batch size, uploads, decoding and labels. Allow a minute
