@@ -160,6 +160,7 @@ describe.skipIf(!SERVER)('A person in two households', () => {
     const next = await read<NewInvite>(ask(site, river, 'POST', path));
     expect(await read(invites(FIRST))).toMatchObject({ rows: [first], total: 1 });
     expect(await read(invites(second))).toMatchObject({ rows: [{ ...next, createdBy: 'River' }], total: 1 });
+    expect(await read(ask(site, demo, 'GET', '/api/admin-land/invites'))).toMatchObject({ invites: [] });
     const admin = await ask(site, demo, 'GET', '/api/admin-land');
     expect(admin.status).toBe(200);
     const text = await admin.text();
