@@ -182,7 +182,9 @@ async function main(args: string[]): Promise<number> {
       await page.setContent(`<style>body{margin:0;padding:16px;display:flex;gap:16px;background:#8a9391;font:14px "DejaVu Sans",sans-serif;width:max-content}
         figure{margin:0}figcaption{margin-bottom:6px;color:#fff}img,p{display:block;margin:0;width:${width}px;height:${height}px}p{display:grid;place-items:center;background:#aab2b0}</style>
         ${pair.map(([old, now], theme) => tile(old!, `before, ${THEMES[theme]}`) + tile(now!, `after, ${THEMES[theme]}`)).join('')}`);
-      const name = `${shot.name}-${size}.png`;
+      // WebKit draws the page before it has read the pictures in it.
+      await page.evaluate('Promise.all([...document.images].map((image) => image.decode()))');
+      const name = `${shot.name}-${size}.png`.replaceAll(' ', '-');
       await page.screenshot({ path: join(out, name), fullPage: true });
       sheets.push({ file: join(out, name), caption: `${shot.name}, ${size} (${width} x ${height})` });
     }
