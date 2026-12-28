@@ -1585,7 +1585,7 @@ shelf itself. When adding a consumable to a bin, you can also print both on one 
 **Print** on the page of a thing opens the same choices in a dialog for this one label.
 
 **Label kind** starts at **QR code**. Choose from the list on either thing, or beside
-a ticked name on **Print labels**. The 30 and 42 mm labels have no other kinds.
+a ticked name on **Print labels**. The 30 mm label has no other kinds.
 
 **30 mm** fits flat on a bin, drawer or shelf. The short code is white on a black bar
 above the name and QR. A shelf level shows its shelf above its own name. A slot keeps its
@@ -1751,13 +1751,14 @@ is probably a rebadged TSC TX200.
 | 100 mm, 75 mm, shared | Bin and consumable, each with a QR code, code and name |
 | 100 mm, 75 mm, Pole | Repeated small QR codes, Code 128 bars, code and name |
 | 30 mm | Short code across the top, name beside the QR |
-| 42 mm | QR code with the code below it |
 
-The 30 mm label and the code on the 42 mm label can use a font that is not in this repository or the
+An old 42 mm preference now selects 30 mm. Jobs already in the queue print as drawn.
+
+All tape and Zebra label pictures can use a font that is not in this repository or the
 image, for example because its license does not allow that. It is kept with the
 photos in the bucket or `FILES_DIR`, and only signed-in people of the first household
-can load it. Without it, and in every other household, the label uses the same font
-as the others. The file must be WOFF2, with the
+can load it. Without it, and in every other household, labels use Barlow Semi Condensed.
+The file must be WOFF2, with the
 bold weight:
 
 ```sh

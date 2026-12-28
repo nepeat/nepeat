@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { idInput } from './inputs.js';
-import { LABEL_LENGTHS, pictureBytes, STICKER_CODE, type PrinterTarget, type PrintDaemon } from './printers.js';
+import { LABEL_LENGTHS, MINI_LENGTH, pictureBytes, STICKER_CODE, TAPE_LENGTHS, type PrinterTarget, type PrintDaemon } from './printers.js';
 import type { Reference } from './types.js';
 
 /** Label lengths in mm that the label printer can be asked for. */
 export { LABEL_LENGTHS, DOTS_PER_MM, PICTURE_WIDTH, pictureBytes } from './printers.js';
 export type LabelLength = (typeof LABEL_LENGTHS)[number];
-/** This one has only a QR code and the code. */
-export const CODE_ONLY_LENGTH = 42 satisfies LabelLength;
+export const savedLabelLength = (length: number): LabelLength =>
+  length === 42 ? MINI_LENGTH : LABEL_LENGTHS.find((option) => option === length) ?? 100;
 
 export interface LabelPair {
   bin: Reference;
@@ -68,7 +68,7 @@ export const sendLabelInput = z
     printerId: z.int().positive().optional(),
     consumable: idInput.optional(),
     pole: z.boolean().optional(),
-    length: z.literal([...LABEL_LENGTHS, 25]),
+    length: z.literal([...TAPE_LENGTHS, 25]),
     picture: z.base64(),
   })
   .refine(({ length, consumable, pole, thing }) => (!consumable && !pole) || (length >= 75 && !STICKER_CODE.test(thing)), {
@@ -94,7 +94,7 @@ export const answerInput = z.discriminatedUnion('answer', [
     answer: z.enum(['print', 'cancel', 'printed']),
     jobs: z.array(decision).min(1).max(MAX_ANSWER_JOBS),
     printerId: z.int().positive().optional(),
-    length: z.literal([...LABEL_LENGTHS, 25]).optional(),
+    length: z.literal([...TAPE_LENGTHS, 25]).optional(),
     picture: z.base64().optional(),
   }),
   z.object({ answer: z.literal('stop'), requests: z.array(z.uuid()).min(1).max(MAX_ANSWER_JOBS) }),

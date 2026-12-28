@@ -81,7 +81,7 @@ it.each([75, 100])('centres one matching name below two readable codes at %i mm'
   expect((await preview()).pixels.data[divider(296)]).toBe(0);
 });
 
-it.each([30, 42, 75, 100])('queues exactly the dots in the %i mm preview', async (length) => {
+it.each([30, 75, 100])('queues exactly the dots in the %i mm preview', async (length) => {
   const { code } = await app.add({ name: 'Test lamp', type: 'asset', factoryLogin: { username: 'not-on-label' } });
   const args = { labels: [{ code: code.slice(4) }], length };
   const preview = await run(args);
@@ -172,7 +172,7 @@ it('reads the pole barcode and both combined codes, and binds the whole batch to
 it('validates designs and actual bin membership even during preview', async () => {
   const { code } = await app.add({ type: 'bin', name: 'Small box' });
   const item = await app.add({ type: 'consumable', name: 'Pins' });
-  await expect(run({ length: 42, labels: [{ code, pole: true }] })).rejects.toThrow('75 or 100');
+  expect(labelArgs.safeParse({ length: 42, labels: [{ code }] }).success).toBe(false);
   await expect(run({ length: 30, labels: [{ code, pole: true }] })).rejects.toThrow('75 or 100');
   await expect(run({ length: 30, labels: [{ code, consumable: item.code }] })).rejects.toThrow('75 or 100');
   await expect(run({ length: 100, labels: [{ code }, { code, consumable: item.code }] })).rejects.toThrow('not in this bin');

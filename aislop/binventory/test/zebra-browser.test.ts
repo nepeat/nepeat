@@ -57,7 +57,7 @@ it.for([203, 300] as const)('reads an address and a printer sticker from the %i 
     expect(text.at(-1)).toBeGreaterThan(height / 2);
   }
 
-  for (const length of [42, 75, 100]) {
+  for (const length of [30, 75, 100]) {
     const picture = await page.evaluate<string>(`(() => {
       const canvas = document.createElement('canvas');
       label.drawLabel(canvas, ${JSON.stringify(sticker)}, 'https://gear.example.org', ${length});

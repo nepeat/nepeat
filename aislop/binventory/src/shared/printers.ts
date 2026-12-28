@@ -48,7 +48,9 @@ export function printerAddress(text: string): string | null {
 }
 
 export const MINI_LENGTH = 30;
-export const LABEL_LENGTHS = [100, 75, 42, MINI_LENGTH] as const;
+export const LABEL_LENGTHS = [100, 75, MINI_LENGTH] as const;
+/** A station can still receive an existing bitmap from the queue or an older client. */
+export const TAPE_LENGTHS = [...LABEL_LENGTHS, 42] as const;
 export const STATION_LENGTHS_HEADER = 'X-Binventory-Tape-Lengths';
 export const DOTS_PER_MM = 8;
 export const PICTURE_WIDTH = 400;

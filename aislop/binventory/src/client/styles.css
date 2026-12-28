@@ -1517,11 +1517,6 @@ html:has(.dialog[open]) {
 }
 
 @media screen and (height <= 40rem) {
-  .print-parts .hint,
-  .thing-form > .printer-picker + .choice .hint {
-    display: none;
-  }
-
   .choice:has(.label-length) > div {
     gap: 0.25rem;
   }
@@ -1593,7 +1588,7 @@ html:has(.dialog[open]) {
 
   .print-parts:has(.share-label) .choice > div {
     display: grid;
-    grid-template-columns: auto repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.2rem;
     font-size: 0.85rem;
   }
@@ -2931,12 +2926,6 @@ small.kind .icon {
   .labels-page .hint {
     display: none;
   }
-}
-
-@font-face {
-  font-family: 'Label code';
-  font-weight: 700;
-  src: url('/api/print/font') format('woff2');
 }
 
 .label-preview {

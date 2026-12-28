@@ -242,7 +242,7 @@ const attach = tool('attach', 'write', 'Attach uploaded photos to things or rece
   return { data: { attached }, basis: attached };
 });
 
-const print = tool('labels', 'write', 'Draw 30, 42, 75 or 100 mm labels. Pole and paired need 75 or 100 mm. Inspect PNGs. Only with permission, resend with digest, save and key to print.', labelArgs.extend(save),
+const print = tool('labels', 'write', 'Draw 30, 75 or 100 mm labels. Pole and paired need 75 or 100 mm. Inspect PNGs. Only with permission, resend with digest, save and key to print.', labelArgs.extend(save),
   async ({ actor, files, publicUrl }, args) => labels(actor, files, publicUrl, args, !args.save));
 
 const jobs = tool('jobs', 'read', 'Check recent label job states by number. Waiting means not printed yet, as while the computer at the printer is off. Do not resend a waiting or unclear job.', z.strictObject({ jobs: batch(id) }),

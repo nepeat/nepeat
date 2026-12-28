@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { MINI_LENGTH, printerCode, type PrinterTarget } from '../../shared/printers.js';
-import { LABEL_LENGTHS, type LabelLength } from '../../shared/printing.js';
+import { LABEL_LENGTHS, savedLabelLength, type LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { zebraWidth } from '../../shared/zpl.js';
 import { api } from '../api.js';
@@ -35,7 +35,7 @@ export function saveSent(jobs: number[]) {
 /** The length that was used last on this device. */
 export function useLabelLength() {
   const [settings, save] = useSaved('label-printer', { length: 100 as number });
-  const length = LABEL_LENGTHS.find((option) => option === settings.length) ?? 100;
+  const length = savedLabelLength(settings.length);
   return [length, (next: LabelLength) => save({ length: next })] as const;
 }
 
@@ -55,9 +55,7 @@ export const LengthChoice = ({ length, onLength }: Pick<DesignProps, 'length' | 
     value={String(length)}
     options={LABEL_LENGTHS.map((option) => [
       String(option),
-      <span class="label-length">
-        {option} mm{option === 42 && <span class="hint">, code only</span>}
-      </span>,
+      <span class="label-length">{option} mm</span>,
     ])}
     onChange={(next) => onLength(LABEL_LENGTHS.find((option) => String(option) === next)!)}
   />
@@ -89,7 +87,7 @@ interface PictureProps {
 async function prepareLabel({ printer, label, length, publicUrl, pole }: PictureProps) {
   if (printer.kind === 'zebra') {
     if (pole || label.consumable) throw new Error('This label needs a tape printer.');
-    await loadFonts(25);
+    await loadFonts();
     return (canvas: HTMLCanvasElement) => drawZebra(canvas, label, publicUrl, printer.dpi);
   }
   if (length === MINI_LENGTH) {
@@ -103,7 +101,7 @@ async function prepareLabel({ printer, label, length, publicUrl, pole }: Picture
       canvas.getContext('2d')!.drawImage(image, 0, 0);
     };
   }
-  await loadFonts(length);
+  await loadFonts();
   const bars = pole ? await (await import('./bars.js')).barsOf(label.code) : undefined;
   return (canvas: HTMLCanvasElement) => drawLabel(canvas, label, publicUrl, length, bars);
 }
@@ -173,7 +171,7 @@ async function send(thing: string, label: LabelContent, { printer, publicUrl, le
   const pair = pole ? undefined : design;
   const { id } = await api.sendLabel({
     request, thing: pair?.bin.id ?? thing, consumable: pair?.consumable.id, pole, printerId: printer.id,
-    ...await pictureFor({ printer, label, publicUrl, length, pole }),
+    ...await pictureFor({ printer, label, publicUrl, length: savedLabelLength(length), pole }),
   });
   saveSent([...readSent(), id]);
   return id;

@@ -269,7 +269,7 @@ describe.concurrent('a label sent from a phone', () => {
     await send();
     await job.getByText(/Bolts/).waitFor();
     expect(await job.innerText()).toContain(bin.name);
-    await page.getByRole('radio', { name: /^42 mm/ }).check();
+    await page.getByRole('radio', { name: /^30 mm/ }).check();
     expect(await share.count()).toBe(0);
     await page.getByRole('img', { name: `Label for ${bin.code}`, exact: true }).waitFor();
   });
@@ -448,7 +448,7 @@ describe.concurrent('a label sent from a phone', () => {
     expect(printed[2]!.equals(printed[1]!)).toBe(false);
   });
 
-  it('can have only a QR code and the code, which open the thing', async ({ onTestFinished }) => {
+  it('uses the flat format instead of a saved 42 mm choice and opens the thing by its code', async ({ onTestFinished }) => {
     const { running, pod, printed, openLaptop, openPhone } = await setUp(onTestFinished);
     // These letters reach the furthest down.
     await running.db.run(
@@ -458,18 +458,18 @@ describe.concurrent('a label sent from a phone', () => {
     const things = [await running.thing('bin-gjpqy2'), await running.add({ type: 'location', name: 'Hall' }), await running.add({ name: 'Drill' })];
     await openLaptop();
     const { page, send } = await openPhone();
-    await page.getByText('42 mm, code only').click();
+    await page.evaluate(`localStorage.setItem('label-printer', JSON.stringify({ length: 42 }))`);
     for (const [index, { code }] of things.entries()) {
       await page.goto(`/labels?codes=${code}`);
       await page.getByRole('img', { name: `Label for ${code}` }).waitFor();
+      expect(await page.getByRole('radio', { name: '30 mm' }).isChecked()).toBe(true);
+      expect(await page.getByRole('radio', { name: /^42 mm/ }).count()).toBe(0);
       await send();
       await untilPrinted(printed, index + 1);
       const text = `${pod.address}/${code}`.toUpperCase();
-      expect(await readLabel(printed[index]!)).toEqual({
-        height: 336,
-        edge: 24,
-        codes: [{ text, ecLevel: 'H', version: '3' }],
-      });
+      const tape = await readLabel(printed[index]!);
+      expect(tape.edge).toBe(10);
+      expect(tape).toMatchObject({ height: 240, codes: [{ text, ecLevel: 'M', version: '2' }] });
 
       await page.goto(text);
       await page.waitForURL(`${pod.address}/${code}`);
@@ -513,7 +513,7 @@ describe.concurrent('a label sent from a phone', () => {
     const { running, bin, printed, openLaptop, openPhone } = await setUp(onTestFinished);
     await openLaptop();
     const { page, send } = await openPhone();
-    await page.getByText('42 mm, code only').click();
+    await page.getByText('75 mm', { exact: true }).click();
     await send();
     await untilPrinted(printed, 1);
 
@@ -525,7 +525,10 @@ describe.concurrent('a label sent from a phone', () => {
     await send();
     await untilPrinted(printed, 2);
     expect(printed[1]!.equals(printed[0]!)).toBe(false);
-    expect(await readLabel(printed[1]!)).toEqual(await readLabel(printed[0]!));
+    const [standard, custom] = await Promise.all(printed.map(readLabel));
+    expect(custom!.codes).toEqual(standard!.codes);
+    expect(custom!.height).toBe(standard!.height);
+    expect(custom!.edge).toBeGreaterThanOrEqual(19);
   });
 
   it('waits until a computer is there, and asks first when that took long', async ({ onTestFinished }) => {
@@ -1013,13 +1016,13 @@ describe.concurrent('the page for several labels', () => {
 
     await button('All').click();
     expect(await total()).toEqual(later('35 labels', '3.5 m'));
-    await page.getByText('42 mm').click();
-    expect(await total()).toEqual(later('35 labels', '1.5 m'));
+    await page.getByText('30 mm').click();
+    expect(await total()).toEqual(later('35 labels', '1.1 m'));
     await button('None').click();
     await page.getByText('Nothing is chosen.').waitFor();
     expect([await queue(), await button(/^Send/).count()]).toEqual([[], 0]);
     await box(tote).check();
-    expect([await total(), await queue()]).toEqual([later('1 label', '4 cm'), [tote.code]]);
+    expect([await total(), await queue()]).toEqual([later('1 label', '3 cm'), [tote.code]]);
   });
 
   it('leaves out the levels of a shelf on another shelf without opening either', async ({ onTestFinished }) => {
@@ -1323,14 +1326,14 @@ describe.concurrent('the page for several labels', () => {
     }
     await openLaptop({ printsFor: 300 });
     const { page, send } = await openPage(LAPTOP, `/labels?codes=${ids.map((id) => `loc-${id}`).join(',')}`);
-    for (const [round, length] of ['100 mm', '75 mm', '42 mm, code only'].entries()) {
+    for (const [round, length] of ['100 mm', '75 mm', '30 mm'].entries()) {
       await page.getByText(length).click();
       await send();
       await untilPrinted(printed, (round + 1) * ids.length);
     }
     const edges = await Promise.all(printed.map(async (label) => (await readLabel(label)).edge));
     // 8 dots are a millimetre.
-    for (const edge of edges) expect(edge).toBeGreaterThanOrEqual(19);
+    for (const [index, edge] of edges.entries()) expect(edge).toBeGreaterThanOrEqual(index < 2 * ids.length ? 19 : 10);
   });
 
   it.for([CLOSED, { width: 669, height: 867 }, OPEN_ON_ITS_SIDE, { width: 1104, height: 840 }])(
@@ -1361,7 +1364,7 @@ describe.concurrent('the page for several labels', () => {
       await inside.selectOption('pole');
       await page.getByRole('radio', { name: /^75 mm/ }).check();
       expect(await poles.count()).toBe(5);
-      await page.getByRole('radio', { name: /^42 mm/ }).check();
+      await page.getByRole('radio', { name: /^30 mm/ }).check();
       expect(await page.locator('.nests select').count()).toBe(0);
       await page.getByRole('radio', { name: /^100 mm/ }).check();
       expect([await inside.inputValue(), await poles.count()]).toEqual(['', 0]);
