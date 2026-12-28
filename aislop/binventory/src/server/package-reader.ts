@@ -75,7 +75,7 @@ export function parseScan(raw: unknown): PackageScan {
     if (number && /\d/.test(number)) addLot(number, line.box);
   }
   const hasLot = extras.length > 0;
-  for (const { date, next, clear, before, after, below, box: at, crop: picture } of dates) {
+  for (const [index, { date, next, clear, before, after, below, box: at, crop: picture }] of dates.entries()) {
     if (isOtherDate(before)) continue;
     const pack = packedOn(after);
     const read = (text: string) => readings(text).flatMap((printed) => readPrintedDate(printed, kindOf(before)).map((choice) => ({ printed, choice })))
@@ -84,14 +84,14 @@ export function parseScan(raw: unknown): PackageScan {
     if (!found.length) continue;
     const isSure = clear && dates.length === 1 && found.every(({ choice }) => agreesWithStamp(choice.value.split(':')[1]!, pack));
     const known = new Set(found.map(({ choice }) => choice.value));
-    const choices = isSure ? found : [...found, ...read(next).filter(({ choice }) => !known.has(choice.value))];
+    const choices = isSure || (clear && dates.length > 1) ? found : [...found, ...read(next).filter(({ choice }) => !known.has(choice.value))];
     for (const { printed, choice } of choices) {
       const question = choices.length > 1 ? 'Which date does it mean?' : 'Check the stamp.';
       const origin = `${isSure ? 'Read here' : 'Uncertain'}: “${printed}”. ${question}`;
       extras.push({ ...choice, place: { photo: 1, box: at }, origin, crop: `data:image/jpeg;base64,${picture}` });
     }
-    // The round mark that many cans have behind the lot looks like a letter.
-    const number = hasLot ? null : lotIn(below.replace(/ [0O.*:-]\s*$/, '') || after);
+    // A second date can be on another package. The round mark that many cans have behind the lot looks like a letter.
+    const number = hasLot || index ? null : lotIn(below.replace(/ [0OQG689.*:-]\s*$/, '') || after);
     if (number) addLot(number, at);
   }
   const packs = dates.flatMap((line) => packedOn(line.after) ?? []);
