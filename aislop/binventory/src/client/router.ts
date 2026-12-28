@@ -3,17 +3,17 @@ import { keepList, viewOf } from '../shared/addresses.js';
 import { privateSearch } from '../shared/pairing.js';
 import { accountId, householdId, multipleHomes } from './account-storage.js';
 
-const tab = { accountId, householdId };
-
 export function restoreTab() {
-  if (!householdId) return;
-  const saved = (history.state as { tab?: typeof tab } | null)?.tab;
+  if (!accountId || !householdId) return;
+  const key = `single-household:${accountId}`;
   const url = new URL(location.href);
-  if (saved?.householdId && saved.accountId === accountId && saved.householdId !== householdId && !url.searchParams.has('household')) {
-    url.searchParams.set('household', saved.householdId);
+  const saved = sessionStorage.getItem(key);
+  const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  if (saved && saved !== householdId && !url.searchParams.has('household') && (visit?.type === 'reload' || visit?.type === 'back_forward')) {
+    url.searchParams.set('household', saved);
     return url;
   }
-  history.replaceState({ ...history.state, tab }, '');
+  if (!multipleHomes) sessionStorage.setItem(key, householdId);
 }
 
 function tabAddress(address: string) {
@@ -62,7 +62,7 @@ export function navigate(address: string, { replace = false } = {}) {
     const pages = (history.state as { pages?: Record<string, number> } | null)?.pages;
     const view = viewOf(new URL(to, location.href));
     const beside = pages && (view.name === 'list' || view.name === 'search') && view.opened;
-    history[replace || isOnTop() ? 'replaceState' : 'pushState']({ tab, previousPage, ...(beside && { pages }) }, '', to);
+    history[replace || isOnTop() ? 'replaceState' : 'pushState']({ previousPage, ...(beside && { pages }) }, '', to);
   }
   if (!replace) visit++;
   dispatchEvent(new Event(CHANGED));
@@ -70,7 +70,7 @@ export function navigate(address: string, { replace = false } = {}) {
 }
 
 const isOnTop = () => (history.state as { isOnTop?: true } | null)?.isOnTop === true;
-const putOnTop = () => history.pushState({ tab, isOnTop: true }, '');
+const putOnTop = () => history.pushState({ isOnTop: true }, '');
 let leaving: Promise<unknown> = Promise.resolve();
 const dialogs = new Set<() => boolean>();
 
