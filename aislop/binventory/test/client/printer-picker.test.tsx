@@ -180,6 +180,21 @@ describe('choosing a printer', () => {
     expect(document.querySelector('dialog[open]')).toBeNull();
   });
 
+  it.each(['prn-3', '192.0.2.41'])('keeps both symbols for %s out of the serial field after choosing a printer', async (code) => {
+    const receive = vi.fn();
+    render(<><ScanPanel label="Serial number" onCode={receive} /><Pick data={overview} /></>, root);
+    button('Scan or enter IP').click();
+    await expect.poll(() => document.querySelector('dialog[open]')).not.toBeNull();
+    const scan = (target: Element, text: string) => {
+      for (const key of [...text, 'Enter']) target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    };
+    scan(document.querySelector('dialog[open]')!, `]Q3${code}`);
+    await expect.poll(() => select().value).toBe('3');
+    scan(document.body, `]C0${code.toUpperCase()}`);
+    scan(document.body, 'TEST-123');
+    await expect.poll(() => receive.mock.calls).toEqual([['TEST-123']]);
+  });
+
   it('will not send while the printer list is unavailable, then uses the chosen target for every label', async () => {
     let finish!: (data: PrintOverview) => void;
     vi.spyOn(api, 'printing').mockReturnValue(new Promise((resolve) => { finish = resolve; }));
@@ -229,6 +244,25 @@ describe('choosing a printer', () => {
 });
 
 describe('label delivery and retries', () => {
+  it.each([[75, 100], [42, 30]])('resumes a %i mm draft at %i mm with its existing requests', async (old, length) => {
+    const next = { ...thing, id: 't8bnc3'.padEnd(26, 'z'), code: 'itm-t8bnc3' };
+    localStorage.setItem('label-printer', JSON.stringify({ length: old }));
+    sessionStorage.setItem(`draft:${location.pathname}${location.search}:print requests`, JSON.stringify({ value: {
+      [`1/${thing.id}/qr/${old}`]: { request: 'first', job: 7 },
+      [`1/${next.id}/qr/${old}`]: { request: 'second' },
+    } }));
+    vi.spyOn(api, 'printing').mockResolvedValue({ ...overview, lastPrinterId: browser.id });
+    function Resume() {
+      const sender = useLabelSender([thing, next], publicUrl);
+      return <button type="button" onClick={sender.send}>{sender.picker.printer && `Send ${sender.unsent}`}</button>;
+    }
+    render(<Resume />, root);
+    await expect.poll(() => root.textContent).toContain('Send ');
+    expect(root.textContent).toBe('Send 1');
+    button('Send 1').click();
+    await expect.poll(() => api.sendLabel).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ thing: next.id, length, request: 'second' }));
+  });
+
   it('keeps the reload warning through partial success, failure and retry after leaving Add', async () => {
     const batch = batchOf([thing, { ...thing, id: 'b'.repeat(26) }].map((thing) => ({ thing, design: undefined })), browser, 100);
     let fail!: (error: Error) => void;

@@ -2,6 +2,7 @@
 import { render } from 'preact';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ScanPanel } from '../../src/client/scanner.js';
+import { listenForScans } from '../../src/client/scanning/keys.js';
 
 afterEach(() => render(null, document.body));
 
@@ -10,6 +11,15 @@ function scan(text: string) {
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
   }
 }
+
+it('groups interleaved codes by label but keeps a repeated barcode', ({ onTestFinished }) => {
+  const codes: string[] = [];
+  onTestFinished(listenForScans((read) => codes.push(...read)));
+  const a = 'HTTPS://GEAR.EXAMPLE.ORG/BIN-R2HG5A';
+  const b = 'HTTPS://GEAR.EXAMPLE.ORG/ITM-V3MH7D';
+  for (const code of [a, b, 'BIN-R2HG5A', 'ITM-V3MH7D', 'BIN-R2HG5A']) scan(code);
+  expect(codes).toEqual([a, b, 'BIN-R2HG5A']);
+});
 
 it('hands the hardware scanner to the active panel and back', () => {
   const unit = vi.fn();

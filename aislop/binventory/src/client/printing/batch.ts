@@ -1,10 +1,20 @@
 import type { PrinterTarget } from '../../shared/printers.js';
-import type { LabelLength } from '../../shared/printing.js';
+import { savedLabelLength, type LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { sendLabel } from './label.js';
 import type { LabelDesign } from './picture.js';
 
 export type Requests = Record<string, { request: string; job?: number }>;
+
+export function restoreRequests(requests: Requests) {
+  for (const [key, entry] of Object.entries(requests)) {
+    const current = key.replace(/\/(42|75)$/, (_, length: string) => `/${savedLabelLength(Number(length))}`);
+    if (current === key) continue;
+    requests[current] ??= entry;
+    delete requests[key];
+  }
+  return requests;
+}
 
 export function batchOf(
   labels: { thing: Thing; design: LabelDesign; request?: string }[], printer: PrinterTarget, length: LabelLength, requests: Requests = {},
