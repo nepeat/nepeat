@@ -23,17 +23,18 @@ import {
   splitBin, splitDetails, undoMove, updateThing,
 } from './things.js';
 import {
-  batch, code, describe, holdsLogin, id, key, noTwin, page, photo, save, situation, summary, tool,
+  batch, code, describe, holdsLogin, id, key, noTwins, page, photo, save, situation, summary, tool,
 } from './assistant-tool.js';
 
 const find = tool('find', 'read', 'Search names, codes and unit numbers. Set places to browse locations and bins.', z.strictObject({
   query: z.string().trim().min(1).max(200).optional(), places: z.boolean().default(false), ...page,
 }), async ({ actor: { db }, publicUrl }, { query, places, offset }) => {
   if (!places && !query) throw fail(400, 'Give a query or set places to true.');
-  const matches = query ? await search(db, query, { assistant: true, host: new URL(publicUrl).host, places, limit: places ? Infinity : offset + 25 }) : null;
+  const matches = query ? await search(db, query, { assistant: true, host: new URL(publicUrl).host, places, limit: places ? Infinity : offset + 25, offset: places ? 0 : offset }) : null;
   const items = matches ? matches.rows.filter((thing) => !places || thing.holdsThings) : await listPlaces(db);
   const total = places ? items.length : matches!.total;
-  return { data: { things: items.slice(offset, offset + 25).map((thing) => summary(thing, publicUrl)), more: total > offset + 25 } };
+  const shown = places ? items.slice(offset, offset + 25) : items;
+  return { data: { things: shown.map((thing) => summary(thing, publicUrl)), more: total > offset + 25 } };
 });
 
 const look = tool('look', 'read', 'Open a code to see its details, contents, signed-in photo links and recent history.', z.strictObject({
@@ -65,9 +66,9 @@ const add = tool('add', 'write', 'Add up to 50 assets, supplies or places togeth
 }), async ({ actor, publicUrl }, { place, things }) => {
   const { db } = actor;
   const parent = place ? await getThing(db, await namedId(db, place)) : null;
+  await noTwins(db, things);
   const added = [];
   for (const thing of things) {
-    await noTwin(db, thing);
     const id = await createThing(actor, { ...thing, parent: parent?.id ?? null });
     const result = await getThing(db, id);
     added.push({ ...summary(result, publicUrl), product: result.product?.name, split: result.split });

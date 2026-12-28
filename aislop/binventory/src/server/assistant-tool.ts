@@ -1,9 +1,9 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import type { Thing } from '../shared/types.js';
-import { unitKey } from '../shared/units.js';
+import { isUnitNumberOf, unitKey } from '../shared/units.js';
 import { fail, type Actor } from './context.js';
-import { scanNumber } from './search.js';
+import { findNumbered } from './search.js';
 import type { FileStore, Queries } from './storage.js';
 
 export const id = z.int().positive();
@@ -85,10 +85,23 @@ export const describe = (thing: Thing, url: string) => ({
   food: thing.food, lots: thing.lots, purchaseDate: thing.purchaseDate, priceCents: thing.priceCents, currency: thing.currency, seller: thing.seller,
 });
 
-export async function noTwin(db: Queries, item: { serialNumber?: string; identifiers?: string[]; assetTag?: string }) {
-  for (const text of [item.serialNumber, item.assetTag, ...item.identifiers ?? []]) {
-    if (!text || !unitKey(text)) continue;
-    const [match] = await scanNumber(db, text);
-    if (match) throw fail(409, `A unit number already matches ${match.code}. Check it before adding another.`);
+type Numbered = { serialNumber?: string; identifiers?: string[]; assetTag?: string };
+
+/** Refuses numbers that something else has, in the inventory or in the same batch. */
+export async function noTwins(db: Queries, items: Numbered[]) {
+  const owners = new Map<string, Numbered>();
+  const numbers = [];
+  for (const item of items) {
+    for (const text of [item.serialNumber, item.assetTag, ...item.identifiers ?? []]) {
+      const plain = text && unitKey(text);
+      if (!plain) continue;
+      if ((owners.get(plain) ?? item) !== item) throw fail(409, `The number ${text} is on two of these. Check which one has it.`);
+      owners.set(plain, item);
+      numbers.push(text);
+    }
   }
+  const match = await findNumbered(db, numbers);
+  if (!match) return;
+  const number = numbers.find((text) => isUnitNumberOf(text, match)) ?? 'One of these numbers';
+  throw fail(409, `${number} is already on ${match.code}. Check that before adding another.`);
 }

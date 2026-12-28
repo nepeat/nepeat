@@ -4,7 +4,7 @@ import { flowInput } from '../shared/flow.js';
 import { quantityInput } from '../shared/inputs.js';
 import { orderInput, orderLineFields, receiveInput, type Order } from '../shared/orders.js';
 import { pickAddition, pickChange, pickName, type PickList } from '../shared/picks.js';
-import { batch, code, id, noTwin, page, photo, save, situation, summary, tool } from './assistant-tool.js';
+import { batch, code, id, noTwins, page, photo, save, situation, summary, tool } from './assistant-tool.js';
 import { attachPhoto } from './assistant-uploads.js';
 import { fail } from './context.js';
 import { receiveFlow, undoFlow } from './flow.js';
@@ -77,6 +77,7 @@ const receiveDelivery = tool('receive', 'write',
       return { data: { order, undone: undo, result: orderView(await getOrder(db, order), publicUrl) } };
     }
     if (!line || !things) throw fail(400, 'Give the order line and things that arrived.');
+    await noTwins(db, things.filter((item) => item.as === 'asset'));
     const before = await getOrder(db, order);
     const into = place && await getThing(db, await namedId(db, place));
     const parent = into && into.id;
@@ -92,7 +93,6 @@ const receiveDelivery = tool('receive', 'write',
         received.push({ ...summary(await getThing(db, result.thing.id), publicUrl), receipt });
         continue;
       }
-      if (item.as === 'asset') await noTwin(db, item);
       const stock = item.as === 'restock' && await getThing(db, await namedId(db, item.thing));
       if (stock) basis.push(situation(stock));
       const input = receiveInput.parse(stock ? { ...item, thing: stock.id } : { ...item, parent });
