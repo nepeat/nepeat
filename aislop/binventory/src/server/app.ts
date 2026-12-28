@@ -210,6 +210,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
   const splash = openSplash(options.splash, providers);
   app.route('/splash', splash.files);
+  app.get('/about', splash.about);
   for (const file of ['icon.svg', 'apple-touch-icon.png', 'manifest.webmanifest']) {
     app.get(`/${file}`, serveStatic({ root: site, path: file }));
   }

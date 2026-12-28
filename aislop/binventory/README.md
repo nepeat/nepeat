@@ -829,7 +829,10 @@ form, the label that was confirmed and the script that Claude wrote, but not pho
 ## The page before signing in
 
 Without a session, `/` shows the title, one button for each sign-in service and
-**Have an invite code?**. Apart from `/auth/invite`, other page addresses,
+**Have an invite code?**. **About binventory** (`/about`) opens from both
+types of invitation before signing in and from **Account**. It explains who
+can see the inventory, Claude readings, backups and leaving. Apart from
+`/about` and `/auth/invite`, other page addresses,
 such as one from a label, go straight to the sign-in and then back
 to what was asked for. Signing out ends on `/`.
 
