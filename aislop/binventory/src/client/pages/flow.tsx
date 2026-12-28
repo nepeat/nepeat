@@ -60,6 +60,7 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
   const place = overview?.places.find((place) => place.id === where?.id);
   const current = flow.jobs[0];
   const addingBin = flow.jobs.some((job) => job.kind === 'bin');
+  const choosingBin = changing || addingBin;
   const done = () => {
     if (!flow.jobs.length && !flow.checks.length) setFinished(true);
   };
@@ -120,7 +121,7 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
             }}>Back to order</button>
           </div>
         </>
-      ) : !where || changing || addingBin ? (
+      ) : !where || choosingBin ? (
         <Destination {...props} onPick={pick} onCancel={() => setChanging(false)} adding={addingBin} />
       ) : (
         <>
@@ -133,8 +134,12 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
             <button type="button" onClick={() => setChanging(true)}>Change bin</button>
           </div>
           <Progress {...props} />
-          <Capture {...props} enter={enter} paused={scanningPrinter} />
         </>
+      )}
+      {!finished && where && (
+        <div hidden={choosingBin}>
+          <Capture {...props} enter={enter} paused={scanningPrinter || choosingBin} />
+        </div>
       )}
       {current && (
         <Notice tone={failure ? 'warn' : 'good'}>
