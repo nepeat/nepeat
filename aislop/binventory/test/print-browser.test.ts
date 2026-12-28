@@ -282,11 +282,13 @@ describe.concurrent('a label sent from a phone', () => {
 
   it('does not offer the old selection when the new labels cannot load', async ({ onTestFinished }) => {
     const { running, openPhone } = await setUp(onTestFinished);
-    await running.add({ type: 'bin', name: 'Crate' });
+    const crate = await running.add({ type: 'bin', name: 'Crate' });
     const { page } = await openPhone();
     await page.getByRole('button', { name: /^Send 1 label/ }).waitFor();
     await page.route('**/api/scan*', (route) => route.abort());
-    await page.getByRole('button', { name: 'Add every location and bin' }).click();
+    await page.getByPlaceholder('Code or name to label').fill(crate.code);
+    await page.keyboard.press('Enter');
+    await page.waitForURL(`**/labels?codes=*,${crate.code}`);
     await page.getByText('No connection.').waitFor();
     expect(await page.getByRole('button', { name: /^Send \d+ label/ }).count()).toBe(0);
     expect(await page.locator('.labels').count()).toBe(0);
@@ -1054,11 +1056,17 @@ describe.concurrent('the page for several labels', () => {
     await pick(bin.code);
     await page.getByText('Already chosen.').waitFor();
     await box(drill).uncheck();
-    await button('Add every location and bin').click();
+    expect(await queue()).toEqual(codes([bin, levels[0]!]));
+    expect(await button('Add every location and bin').count()).toBe(0);
+    await page.goto(`/labels?in=${basement.code}&codes=${bin.code},${drill.code}`);
+    await box(basement).waitFor();
+    await button('All').click();
     await expect.poll(async () => (await queue()).length).toBe(37);
     expect(new Set(await queue())).toEqual(new Set(codes([bin, drill, basement, tote, ...shelves, ...levels])));
     await button('Clear').click();
     await page.getByText('Choose what to label.').waitFor();
+    expect(await page.locator('.labels-choice > .buttons').count()).toBe(0);
+    expect(await button('Add every location and bin').count()).toBe(0);
     for (const text of ['Print dialog', 'Paper', 'Width in mm']) expect(await page.getByText(text).count()).toBe(0);
   });
 

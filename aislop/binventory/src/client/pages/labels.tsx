@@ -6,14 +6,14 @@ import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { countLabels, describeTape } from '../format.js';
-import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
+import { useDraft, useLive, useLoad } from '../hooks.js';
 import { isTicked, LabelChoice, turn, type Ticks } from '../printing/choice.js';
 import { canPrintNow, Computers, Jobs, useLabelSender, useSentLabels } from '../printing/jobs.js';
 import { LengthChoice } from '../printing/label.js';
 import { PrinterPicker } from '../printing/picker.js';
 import { Queue, useRemoval } from '../printing/queue.js';
 import { navigate } from '../router.js';
-import { isPlace, Problem, Section, useTitle } from '../ui.js';
+import { Problem, Section, useTitle } from '../ui.js';
 import { useLayout } from '../wide/use-wide.js';
 
 interface Listed {
@@ -77,7 +77,6 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
   const { overview, setOverview, loadError, length, setLength, send, stop, unsent, busy, sent, jobs: ids, error: sendError } = sender;
   const { printer } = sender.picker;
   const removal = useRemoval(things, (some, isWanted) => setChanged((before) => turn(before, some, isWanted)));
-  const { error: actionError, run } = useAction();
 
   const show = (next: string[]) => {
     const query = [around && `in=${around}`, next.length > 0 && `codes=${[...new Set(next)].join(',')}`].filter(Boolean).join('&');
@@ -87,12 +86,6 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
     setChanged(turn(changed, [thing], true));
     if (!listed.some(({ id }) => id === thing.id)) show([...wanted, thing.code]);
   };
-  const addAll = () =>
-    run(async () => {
-      const { places } = await api.overview();
-      setChanged({});
-      show([...wanted, ...places.filter(isPlace).map((place) => place.code)]);
-    });
   const clear = () => {
     sender.clearPairs();
     setChanged({});
@@ -109,7 +102,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
           <a href="/printer">Manage printers</a>
         </header>
         <Problem text={loadError} />
-        <Problem text={error ?? actionError} />
+        <Problem text={error} />
         {isCurrent && !data.listed && (
           <Problem text="A label could not be matched. Clear the selection and choose the things to print." />
         )}
@@ -140,16 +133,13 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
           check={(thing) => (things.some(({ id }) => isSame(id, thing.id)) ? { text: 'Already chosen.' } : null)}
           onPick={add}
         />
-        <div class="buttons">
-          <button type="button" disabled={busy} onClick={addAll}>
-            Add every location and bin
-          </button>
-          {(wanted.length > 0 || around !== null) && (
+        {(wanted.length > 0 || around !== null) && (
+          <div class="buttons">
             <button type="button" disabled={busy} onClick={clear}>
               Clear
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       <div class="labels-out">
