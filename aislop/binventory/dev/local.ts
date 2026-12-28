@@ -123,7 +123,7 @@ export async function startLocal(options: LocalOptions) {
     model: 'claude-haiku-5-5',
     receiptModel: 'claude-sonnet-5-6',
     signIn: { apiKey: TEST_KEY },
-  });
+  }, db);
   const runner = createScriptRunner();
   const settings = {
     db,

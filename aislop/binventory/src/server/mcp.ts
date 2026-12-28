@@ -12,7 +12,6 @@ import { tools } from './assistant-tools.js';
 import { offerUpload, putPhoto } from './assistant-uploads.js';
 import { changeOnce, fail, fingerprint, inTransaction, type Actor } from './context.js';
 import { inHousehold } from './households.js';
-import { limitAssistantUploads } from './limit-calls.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
 import { DatabaseUnavailable, type Database, type FileStore, type Queries } from './storage.js';
@@ -103,7 +102,7 @@ export function mcpRoutes(db: Database, files: FileStore, settings: SignInSettin
     if (origin !== undefined && origin !== settings.publicUrl) throw fail(403, 'Invalid origin.');
     return next();
   });
-  app.put('/photo', limitAssistantUploads, async (c) => {
+  app.put('/photo', async (c) => {
     const household = Number(c.req.query('household') ?? 1);
     if (!Number.isSafeInteger(household) || household < 1 || !await db.first('SELECT 1 FROM households WHERE id = ? AND closed_at IS NULL', household)) {
       throw fail(404, 'Upload missing, expired or already used. Request a new upload.');

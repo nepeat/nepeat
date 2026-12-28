@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createTestClaude, EMPTY_ANSWER, refuse, reply, TEST_KEY } from '../dev/claude.js';
+import { openClaude, type ClaudeTask } from '../src/server/claude.js';
+import { monthStart, reserveReading } from '../src/server/claude-usage.js';
+import { inHousehold, startHousehold } from '../src/server/households.js';
+import type { AdminLand } from '../src/shared/operator.js';
+import { newLogin } from './crossing-data.js';
+import { SERVER, startApp, type TestApp } from './helpers.js';
+import { JPEG } from './photos.js';
+
+const haiku = 'claude-haiku-5-5';
+const sonnet = 'claude-sonnet-5-6';
+const settings = { baseUrl: 'https://claude.example.com', signIn: { apiKey: TEST_KEY }, model: haiku, receiptModel: sonnet };
+const task = (about: ClaudeTask['about']): ClaudeTask => ({ about, instructions: 'test', schema: {}, content: [{ type: 'text', text: 'test' }] });
+let app: TestApp;
+let fake: ReturnType<typeof createTestClaude>;
+beforeEach(async () => {
+  app = await startApp();
+  fake = createTestClaude(() => reply(EMPTY_ANSWER));
+  fake.app.post('/v1/messages/count_tokens', (c) => c.json({ input_tokens: 4_000 }));
+  vi.stubGlobal('fetch', fake.app.request);
+});
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  await app.close();
+});
+
+const ask = (about: ClaudeTask['about']) => openClaude(settings, app.db).ask(task(about), new AbortController().signal);
+const seed = async (home: number, readings: number, premium: number, pooled = 0, cost = 0, start = Date.now()) =>
+  app.db.run(
+    `WITH RECURSIVE calls(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM calls WHERE n < ?)
+     INSERT INTO claude_calls (household_id, started_at, sonnet, pooled, reserved, nanodollars)
+     SELECT ?, ?, CASE WHEN n <= ? THEN 1 ELSE 0 END, ?, 0, ? FROM calls`, readings, home, start, premium, pooled, cost,
+  );
+
+it('uses Sonnet only for premium photos and receipts, then continues with Haiku and records returned usage', async () => {
+  await seed(1, 298, 298);
+  for (const kind of ['script', 'lookup', 'receipt', 'label', 'label', 'receipt'] as const) await ask(kind);
+  expect(fake.requests.map(({ body }) => body.model)).toEqual([haiku, haiku, sonnet, sonnet, haiku, haiku]);
+  const rows = await app.db.all('SELECT reserved, pooled, nanodollars FROM claude_calls WHERE nanodollars > 0 ORDER BY id');
+  expect(rows).toEqual([475000, 475000, 9500000, 9500000, 475000, 475000].map((nanodollars) => ({ reserved: 0, pooled: 0, nanodollars })));
+  expect((await app.get<AdminLand>('/api/admin-land')).households[0]).toMatchObject({ readings: 304, dollars: 0.0209 });
+});
+
+it('holds the last places across servers, releases failures, counts unusable answers and leaves barcodes and typing alone', async () => {
+  const other = SERVER ? app.connect() : app.db;
+  await seed(1, 500, 300, 0, 0, monthStart(Date.now()) - 1);
+  await seed(1, 499, 299);
+  try {
+    const results = await Promise.allSettled([app.db, other].map((db) => reserveReading(db, true, 8192)));
+    expect(results.filter(({ status }) => status === 'rejected')).toHaveLength(1);
+    for (const result of results) if (result.status === 'fulfilled') {
+      expect(result.value.sonnet).toBe(true);
+      await result.value.cancel();
+    }
+  } finally {
+    if (SERVER) await other.close();
+  }
+  fake.state.answer = () => refuse(400, 'invalid_request_error');
+  await expect(ask('receipt')).rejects.toMatchObject({ reason: 'rejected' });
+  fake.state.answer = () => reply('not json');
+  await expect(ask('label')).rejects.toMatchObject({ reason: 'unusable' });
+  const site = app.open({ claude: openClaude(settings, app.db) });
+  const form = new FormData();
+  form.set('request', JSON.stringify({ mode: 'detect', codes: [] }));
+  form.set('photo', new File([JPEG], 'photo.jpg', { type: 'image/jpeg' }));
+  const send = () => app.request('/api/labels', { method: 'POST', body: form }, site);
+  const blocked = await send();
+  expect(blocked.status).toBe(429);
+  const day = new Date(monthStart(Date.now(), 1)).toLocaleDateString('en-US', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  expect(await blocked.json()).toEqual({ error: `Your household has used all 500 readings until ${day}; type it in or scan a barcode instead.` });
+  form.delete('photo');
+  expect((await send()).status).toBe(200);
+  const item = await app.add({ name: 'Lamp', type: 'asset' });
+  expect((await app.scan(item.code))[0]?.name).toBe('Lamp');
+  expect(fake.requests).toHaveLength(2);
+});
+
+it.skipIf(!SERVER)('shares only actual nonpremium spending across homes, excluding the first, premium owners and last month', async () => {
+  const { userId } = await newLogin(app, 'Mira');
+  const a = await startHousehold(app.db, 'House A', userId);
+  const b = await startHousehold(app.db, 'House B', userId);
+  await app.db.run('UPDATE users SET premium = 0 WHERE id = 1');
+  await seed(a, 1, 0, 1, 10_000_000_000, monthStart(Date.now()) - 1);
+  await seed(a, 1, 0, 1, 9_999_525_000);
+  await inHousehold(b, () => ask('receipt'));
+  expect(fake.requests[0]!.body).toMatchObject({ model: haiku, max_tokens: 150 });
+  expect(await app.db.first('SELECT nanodollars, pooled FROM claude_calls WHERE household_id = ?', b)).toEqual({ nanodollars: 475000, pooled: 1 });
+  await expect(inHousehold(a, () => ask('script'))).rejects.toMatchObject({ status: 429 });
+  await expect(inHousehold(b, () => ask('lookup'))).rejects.toMatchObject({ status: 429 });
+  await ask('receipt');
+  await app.db.run('UPDATE users SET premium = 1 WHERE id = ?', userId);
+  await inHousehold(a, () => ask('label'));
+  await inHousehold(b, () => ask('receipt'));
+  await inHousehold(b, () => ask('script'));
+  expect(fake.requests.map(({ body }) => body.model)).toEqual([haiku, haiku, sonnet, sonnet, haiku]);
+});

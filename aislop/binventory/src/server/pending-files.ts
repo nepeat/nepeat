@@ -1,14 +1,33 @@
 import { fail } from './context.js';
-import { requireHousehold } from './households.js';
+import { FIRST, requireHousehold } from './households.js';
 import type { Database, FileStore, Queries } from './storage.js';
+import { storedBytes } from './storage-usage.js';
 
 export const keyOf = (id: string) => {
   const household = requireHousehold();
-  return household === 1 ? `files/${id}` : `files/${household}/${id}`;
+  return household === FIRST ? `files/${id}` : `files/${household}/${id}`;
 };
+const HOUSEHOLD_BYTES = 2_000_000_000;
 const GRACE = 24 * 60 * 60 * 1000;
 type Attachment = { id: string };
 type Pending = Attachment & { operation: 'upload' | 'remove' | 'check'; started_at: number };
+
+export async function reserveFile(db: Database, id: string, size: number) {
+  const reserve = (tx: Queries) => tx.run(
+    "INSERT INTO pending_files (id, operation, started_at, size) VALUES (?, 'upload', ?, ?)",
+    id, Date.now(), size,
+  );
+  if (requireHousehold() === FIRST) return reserve(db);
+  await db.transaction(async (tx) => {
+    const pending = await tx.first<{ bytes: number }>(
+      "SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) AS bytes FROM pending_files WHERE operation = 'upload'",
+    );
+    if (await storedBytes(tx) + pending!.bytes + size > HOUSEHOLD_BYTES) {
+      throw fail(413, 'This file would put your household over its 2 GB limit. Remove a photo or attachment and try again.');
+    }
+    await reserve(tx);
+  });
+}
 
 export async function queueRemovals(db: Queries, files: readonly Attachment[]) {
   for (const { id } of files) {

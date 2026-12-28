@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { MAX_SCRIPTS, type ScriptCode } from '../shared/scripts.js';
+import { requireHousehold } from './households.js';
 
 export interface ScriptJob {
   source: string;
@@ -37,11 +38,31 @@ function nextMessage<T>(worker: Worker, milliseconds: number): Promise<T> {
   });
 }
 
-/** Runs one script at a time in a separate thread, which is replaced after every failure. */
 export function createScriptRunner(): ScriptRunner {
+  const runners = new Map<number, ScriptRunner>();
+  return {
+    run(job) {
+      const household = requireHousehold();
+      let runner = runners.get(household);
+      if (!runner) {
+        runner = householdRunner(() => runners.delete(household));
+        runners.set(household, runner);
+      }
+      return runner.run(job);
+    },
+    async close() {
+      await Promise.all([...runners.values()].map((runner) => runner.close()));
+      runners.clear();
+    },
+  };
+}
+
+/** Runs one script at a time in a separate thread, which is replaced after every failure. */
+function householdRunner(release: () => void): ScriptRunner {
   let worker: Worker | null = null;
   let last: Promise<unknown> = Promise.resolve();
   let pending = 0;
+  let idle: NodeJS.Timeout | undefined;
 
   const stop = async () => {
     const stopped = worker;
@@ -84,15 +105,21 @@ export function createScriptRunner(): ScriptRunner {
   return {
     run(job) {
       if (pending >= MAX_PENDING) return Promise.reject(new ScriptQueueFull('The script queue is full. Try again in a moment.'));
+      clearTimeout(idle);
       pending++;
       const result = last.then(() => run(job)).finally(() => {
         pending--;
+        if (!pending) idle = setTimeout(() => {
+          release();
+          void stop();
+        }, 60_000).unref();
       });
       last = result.catch(() => undefined);
       return result;
     },
     async close() {
       await last;
+      clearTimeout(idle);
       await stop();
     },
   };

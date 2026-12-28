@@ -5,7 +5,7 @@ import type { AdminLand, ManagedHousehold } from '../shared/operator.js';
 import { monthStart } from './claude-usage.js';
 import { fail, readBody, type AppEnv } from './context.js';
 import { inHousehold, inShared } from './households.js';
-import { invalidCodes, makeInvite } from './invites.js';
+import { endHouseholdAccess, invalidCodes, makeInvite } from './invites.js';
 import { securityEvent } from './security-events.js';
 import { storedBytes } from './storage-usage.js';
 import type { Database, Queries } from './storage.js';
@@ -117,9 +117,7 @@ export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean
         stop ? now : null, Number(action === 'pause'), id, paused, closed ?? -1,
       );
       if (!saved) throw fail(409, 'The household changed. Refresh and try again.');
-      if (action === 'close') {
-        await tx.run('UPDATE invites SET canceled_at = ? WHERE household_id = ? AND accepted_by IS NULL AND canceled_at IS NULL', now, id);
-      }
+      if (action === 'close') await inHousehold(id, () => endHouseholdAccess(tx));
     });
     securityEvent(c.get('session').userId, { event: action, household: id });
     await inHousehold(id, () => db.announce(''));

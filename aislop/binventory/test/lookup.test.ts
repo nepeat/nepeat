@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Claude } from '../src/server/claude.js';
+import { inHousehold, startHousehold } from '../src/server/households.js';
 import { askSources } from '../src/server/lookup-cache.js';
 import { productCode } from '../src/server/lookup-query.js';
 import { LookupBackoff, type LookupSource } from '../src/server/lookup-sources.js';
 import type { Attribute } from '../src/shared/attributes.js';
 import type { LookupResult } from '../src/shared/lookup.js';
-import { startApp, type TestApp } from './helpers.js';
+import { SERVER, startApp, type TestApp } from './helpers.js';
 
 const code = '023451789119';
 const isbn = '9780000000026';
@@ -201,6 +202,52 @@ it('enforces a rolling shared daily cap, respects server pauses and never retrie
   await app.db.run('DELETE FROM lookup_calls WHERE source = ?', source.name);
   expect((await askSources(app.db, [source], null))[0]?.status).toBe('limit');
   expect(read).toHaveBeenCalledTimes(2);
+});
+
+it('divides catalog calls among open households without bypassing the global interval or cap', async () => {
+  await app.db.run("INSERT INTO households (name, created_at) VALUES ('Elm', 0)");
+  const source: LookupSource = {
+    name: 'Tools', daily: 4, intervalMs: 60_000,
+    read: async () => ({ name: 'Tools', status: 'empty', facts: [] }),
+  };
+  const call = (home: number) => inHousehold(home, async () => (await askSources(app.db, [source], null))[0]!.status);
+  const later = () => app.db.run('UPDATE lookup_calls SET called_at = called_at - 90000');
+  expect(await call(1)).toBe('empty');
+  expect(await call(2)).toBe('limit');
+  await later();
+  expect(await call(1)).toBe('empty');
+  await later();
+  expect(await call(1)).toBe('limit');
+  expect(await call(2)).toBe('empty');
+  expect(await app.db.all('SELECT household_id FROM lookup_calls ORDER BY called_at')).toEqual([
+    { household_id: 1 }, { household_id: 1 }, { household_id: 2 },
+  ]);
+  await later();
+  await app.db.run('UPDATE households SET closed_at = 1 WHERE id = 2');
+  expect(await call(1)).toBe('empty');
+  await later();
+  expect(await call(1)).toBe('limit');
+  await app.db.run('DELETE FROM households WHERE id = 2');
+});
+
+it.skipIf(!SERVER)('shares public matches but lets another household fill in a refused source immediately', async () => {
+  const second = await startHousehold(app.db, 'Elm', 1);
+  for (let i = 1; i <= 8; i++) {
+    await app.db.run('INSERT INTO lookup_calls (source, household_id, called_at) VALUES (?, 1, ?)', 'UPCitemdb', Date.now() - i * 60_000);
+  }
+  request.mockImplementation(async (url) => Response.json(String(url).includes('upcitemdb') ? retail :
+    [{ upc: code, brand_name: 'Hill', model_number: 'Little-1', product_type: 'Light' }]));
+  expect((await lookup(code)).sources).toContainEqual({ name: 'UPCitemdb', status: 'limit' });
+  expect(request).toHaveBeenCalledOnce();
+  const response = await app.request(endpoint, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-binventory-household': String(second) },
+    body: JSON.stringify({ query: code, scanned: false }),
+  }, api);
+  const result = await response.json() as LookupResult;
+  expect(result.sources.map(({ status }) => status)).toEqual(['found', 'found']);
+  expect(await lookup(code)).toEqual(result);
+  expect(request).toHaveBeenCalledTimes(2);
+  await app.db.run('UPDATE households SET closed_at = 1 WHERE id = ?', second);
 });
 
 it('keeps prior results available at the per-person limit', async () => {
