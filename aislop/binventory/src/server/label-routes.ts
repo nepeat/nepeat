@@ -1,17 +1,20 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import { WRONG_FILE_TYPE } from '../shared/file-types.js';
-import { guessCode, isBoardCode, isCode39, readFactoryLabel } from '../shared/label-rules.js';
+import { guessCode, isBoardCode, isCode39, isProductCode, readFactoryLabel } from '../shared/label-rules.js';
 import {
   isNumberField,
+  isPackageField,
   isUnitField,
   matchToCodes,
   MAX_CODES,
   MAX_PHOTOS,
   PACKAGE_FIELDS,
   privateReading,
+  type Extra,
   type KnownProduct,
   type LabelReading,
   type PhotoService,
@@ -28,6 +31,7 @@ import { stripJpeg } from './jpeg.js';
 import { joinFindings, labelReaders, runReaders } from './label-readers.js';
 import { limitCalls, limitReaderUploads } from './limit-calls.js';
 import type { Metrics } from './metrics.js';
+import { agreesWithStamp, scanPackage, type PackageScan } from './package-reader.js';
 import { listProducts, listVendors } from './products.js';
 import type { ScriptRunner } from './script-runner.js';
 import { scanNumber } from './search.js';
@@ -52,6 +56,7 @@ const share = z.number().min(-1).max(2);
 const codeText = z.string().min(1).max(4000);
 const labelRequest = z.object({
   mode: z.enum(['detect', 'ideas', 'package']),
+  retail: z.boolean().default(false),
   codes: z
     .array(
       z.object({
@@ -88,6 +93,56 @@ async function readPhotos(form: FormData): Promise<Buffer[]> {
     photos.push(photo.bytes);
   }
   return photos;
+}
+
+const codeKey = ({ text }: LabelCode) => text.replace(/^0(?=\d{12}$)/, '');
+const missingFields = (extras: Extra[]) => PACKAGE_FIELDS.filter((field) => !extras.some((each) => each.field === field));
+
+async function readPackages(photos: Buffer[], submitted: LabelCode[], retailOnly: boolean, signal: AbortSignal) {
+  const seen = new Set(submitted.map(codeKey));
+  const localCodes: LabelCode[] = [];
+  const locatedCodes: NonNullable<LabelReading['locatedCodes']> = [];
+  const extras: Extra[] = [];
+  const stamps = new Map<number, PackageScan['stamp']>();
+  const unread: number[] = [];
+  const partial: number[] = [];
+  for (const [index, image] of photos.entries()) {
+    signal.throwIfAborted();
+    const scan = await scanPackage(image, retailOnly, signal);
+    if (scan.stamp) stamps.set(index, scan.stamp);
+    const login = readFactoryLabel([...submitted, ...localCodes, ...scan.codes]);
+    if (login) return { login };
+    const photo = index + 1;
+    for (const code of scan.codes) {
+      locatedCodes.push({ ...code, photo });
+      const key = codeKey(code);
+      if (!seen.has(key) && submitted.length + localCodes.length < MAX_CODES) {
+        localCodes.push(code);
+        seen.add(key);
+      }
+      if (!retailOnly) {
+        for (const extra of readGs1(code)) extras.push({ ...extra, place: { photo, box: code.box } });
+      }
+    }
+    const fields = retailOnly ? [] : scan.extras.filter(({ field }) => isPackageField(field));
+    for (const extra of fields) {
+      extras.push(extra.place ? { ...extra, place: { ...extra.place, photo } } : extra);
+    }
+    if (scan.codes.length) continue;
+    if (!fields.length) unread.push(index);
+    else if (missingFields(fields).length) partial.push(index);
+  }
+  const hasScan = locatedCodes.length > 0 || extras.length > 0;
+  if (!retailOnly) {
+    for (const extra of submitted.flatMap(readGs1)) {
+      if (!extras.some(({ field, value }) => field === extra.field && value === extra.value)) extras.push(extra);
+    }
+  }
+  const missing = missingFields(extras);
+  const packageFields = !retailOnly && (hasScan || missing.length > 0) ? missing : undefined;
+  const pending = packageFields?.length === 0 ? [] : unread.length ? unread : partial;
+  const stamp = pending.length === 1 ? stamps.get(pending[0]!) : undefined;
+  return { localCodes, locatedCodes, extras, packageFields, pending, stamp };
 }
 
 /** They stand for a maker and are the same on all of its devices, with or without the mark in front. */
@@ -169,15 +224,21 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
   const tooLarge = () => {
     throw fail(413, 'Those photos are too large');
   };
-  /** Runs the rules, and also Claude when the request has photos. */
   app.post('/', limitReaderUploads, bodyLimit({ maxSize: MAX_PHOTOS * MAX_PHOTO_BYTES + 1024 * 1024, onError: tooLarge }), async (c) => {
     const form = await c.req.formData().catch(() => {
       throw fail(400, 'The photos could not be read');
     });
-    const { mode, codes, confirmed } = readRequest(form);
+    const { mode, codes: submitted, confirmed, retail } = readRequest(form);
     const photos = await readPhotos(form);
-    const login = readFactoryLabel(codes, confirmed);
+    const login = readFactoryLabel(submitted, confirmed);
     if (login) return c.json(login);
+    const local = mode === 'package' || retail
+      ? await readPackages(photos, submitted, mode !== 'package', c.req.raw.signal)
+      : null;
+    if (local?.login) return c.json(local.login);
+    const codes = [...submitted, ...(local?.localCodes ?? [])];
+    const pending = local?.pending ?? photos.map((_, index) => index);
+    const fields = local?.packageFields;
 
     const [{ findings: found, problems }, products, vendors] = await Promise.all([
       labelReaders(db, runner).then((readers) => runReaders(readers, codes)),
@@ -185,36 +246,56 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       listVendors(db),
     ]);
 
+    let usedClaude = false;
     const askClaude = async (claude: Claude) => {
       const [vendor] = valuesOf(found, 'vendor');
       const texts = [...valuesOf(found, 'partNumber'), ...codes.map(({ text }) => text)];
-      const catalog = chooseCatalog({ ...(vendor && { vendor }), partNumbers: texts }, products, vendors);
+      const catalog = local ? { products: [], vendors: [] } : chooseCatalog({ ...(vendor && { vendor }), partNumbers: texts }, products, vendors);
       const isCorrected = ({ field, value }: SourcedFinding) =>
         isUnitField(field) && confirmed.some((each) => each.field !== field && plainNumber(each.value) === plainNumber(value));
       const start = performance.now();
       const done = (result: ClaudeFailure | 'ok') => metrics.aiCalled(result, (performance.now() - start) / 1000);
       try {
-        const context = codes.some(({ format }) => isCode39(format))
+        const context = local || codes.some(({ format }) => isCode39(format))
           ? { codes: [], found: [], confirmed: [] }
           : { codes, found: found.filter((each) => !isCorrected(each)), confirmed };
-        const question = { photos, ...context, mode, catalog };
+        const question = { photos: pending.map((index) => photos[index]!), ...context, mode, catalog, ...(fields && { packageFields: fields }) };
+        usedClaude = true;
         const reading = await claude.readLabel(question, c.req.raw.signal);
         done('ok');
         return rename(reading, found, vendors);
       } catch (error) {
+        if (error instanceof HTTPException) usedClaude = false;
         if (!(error instanceof ClaudeError)) throw error;
         done(error.reason);
         console.error(`reading a photo failed: ${error.reason}: ${error.message}`);
         throw fail(...ANSWERS[error.reason]);
       }
     };
-    const answer =
-      form.has('photo') && claude ? await limited(c.get('session').userId, () => askClaude(claude)) : null;
+    let answer: ClaudeReading | null = null;
+    if (pending.length && claude && !c.req.raw.signal.aborted) {
+      try {
+        answer = await limited(c.get('session').userId, () => askClaude(claude));
+      } catch (error) {
+        if (!local || (!local.extras.length && !local.locatedCodes.length)) throw error;
+        if (error instanceof HTTPException && error.status === 403) throw error;
+        problems.push(error instanceof HTTPException ? error.message : ANSWERS.unreachable[1]);
+      }
+    }
 
     const credentials = answer?.findings.filter(({ field }) => isFactoryField(field));
     if (credentials?.length) {
       const sources = [{ id: 'claude', name: 'Claude' }];
-      return c.json(privateReading(credentials.map(({ field, value }) => ({ field, value, codes: [], sources, check: true }))));
+      const reading = privateReading(credentials.map(({ field, value }) => ({ field, value, codes: [], sources, check: true })));
+      return c.json({ ...reading, usedClaude });
+    }
+    if (fields && answer) {
+      const stamp = local?.stamp;
+      const extras = answer.extras.filter(({ field }) => isPackageField(field) && fields.includes(field)).flatMap((extra) => {
+        if (!stamp || extra.field !== 'packageDate') return [extra];
+        return agreesWithStamp(extra.value.split(':')[1]!, stamp.pack) ? [{ ...extra, crop: stamp.crop }] : [];
+      });
+      answer = { findings: [], guesses: [], receiptPhotos: [], extras };
     }
     const findings = joinFindings([...found, ...(answer ? checkClaude(answer, codes) : [])]);
     const has = (field: string) => findings.some((finding) => finding.field === field);
@@ -224,9 +305,11 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
     const saysType = (field: string) => (field === 'vendor' ? known[0]?.vendor : field === 'partNumber' && known.length > 0);
     const missing = REQUIRED_FIELDS.filter((field) => !has(field) && !saysType(field));
     const needsName = mode === 'ideas' && !has('name') && !codes.some(({ text }) => readHpTag(text));
-    const extras = [...(answer?.extras ?? []), ...(mode === 'package' ? codes.flatMap(readGs1) : [])];
+    const extras = [...(answer?.extras ?? []), ...(local?.extras ?? [])];
 
     return c.json<LabelReading>({
+      usedClaude,
+      ...(local && { localCodes: local.localCodes, locatedCodes: local.locatedCodes }),
       findings: findings.map((finding) => ({
         ...finding,
         check: isNumberField(finding.field) && finding.codes.length === 0 && finding.sources.every(({ id }) => id === 'claude'),
@@ -242,10 +325,10 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
           : [],
       products: known,
       existing: await findExisting(db, findings),
-      receiptPhotos: answer?.receiptPhotos ?? [],
+      receiptPhotos: answer?.receiptPhotos.map((photo) => pending[photo - 1]! + 1) ?? [],
       problems,
-      isIncomplete: mode === 'package'
-        ? PACKAGE_FIELDS.some((field) => !extras.some((each) => each.field === field))
+      isIncomplete: mode === 'package' ? missingFields(extras).length > 0
+        : retail ? !codes.some(({ gs1, text }) => !gs1 && isProductCode(text))
         : missing.length > 0 || needsName,
     });
   });

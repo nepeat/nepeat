@@ -13,6 +13,7 @@ import { groupFlowUnits } from '../flow-photos.js';
 import { useLive } from '../hooks.js';
 import { useReloadLoss } from '../reload.js';
 import { LotFields, newLot } from '../lot-fields.js';
+import { PackagePhoto } from '../lot-stock.js';
 import { Icon, ThingIcon } from '../icons.js';
 import { NameField } from '../name-field.js';
 import { usePrinting } from '../printing/jobs.js';
@@ -259,6 +260,7 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
   const amount = entered && entered.line === single?.id ? entered.amount : '';
   const valid = Number.isSafeInteger(Number(amount)) && Number(amount) > 0 && single && Number(amount) <= left(single);
   const food = batch && batch.line === single?.id ? batch.lot : null;
+  const changeLot = (lot: Lot) => single && setBatch({ line: single.id, lot });
   if (quantity) return (
     <form class="flow-quantity" onSubmit={(event) => {
       event.preventDefault();
@@ -292,7 +294,12 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
             <input type="checkbox" checked={!!food} onChange={() => setBatch(food ? undefined : { line: single.id, lot: newLot(true) })} />
             New food batch
           </label>
-          {food && <LotFields key={single.id} lot={food} onChange={(lot) => setBatch({ line: single.id, lot })} />}
+          {food && (
+            <>
+              <LotFields key={single.id} lot={food} onChange={changeLot} />
+              <PackagePhoto key={`photo-${single.id}`} lot={food} food onChange={changeLot} submit="Receive quantity" />
+            </>
+          )}
         </>
       )}
       <div class="buttons">

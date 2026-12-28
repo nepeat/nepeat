@@ -93,9 +93,17 @@ individual lots. The item, ID, attachments and history stay in place.
 
 On Add or Edit a package photo can fill in Lot 1. When stowing a new lot, **Read a
 package photo** reads it without attaching the picture. Both try GS1 first: 10 for the lot,
-15 for best by and 17 for expiration. A day of 00 means month only. When a field is missing,
-Claude can transcribe printed text. Confirm each value separately. For `11/08/26`, choose
-between November 8 and August 11. An unreadable date can be left empty.
+15 for best by and 17 for expiration. A day of 00 means month only. **New food batch** when
+receiving also offers the package reader. Confirm each value separately. For `11/08/26`,
+choose between November 8 and August 11. Leave a doubtful date empty or retake the stamp.
+
+The server checks package photos for retail barcodes and reads the print for tracked lots.
+It shows the stamp next to the date. A UPC worked out from a store markdown sticker is only
+a suggestion; check it against the product. A printed barcode wins over a sticker.
+Local readings do not count toward the monthly allowance. If a photo is unreadable or only
+the lot or date was found, Claude can read the missing fields. A complete reading stays here.
+The image includes ZXing and checksum-pinned PP-OCR mobile models (Apache-2.0; notices in
+`/opt/ocr`). Reading runs one photo at a time in a networkless, memory-limited Linux process.
 
 The start page links to **Lot dates** when there is something to check. Open it any time
 from **More** or the sidebar. It lists past dates first, then today through the next
@@ -1206,7 +1214,7 @@ model as well.
 A Dell express service code finds the server too, because it is the service tag as a
 number. It is only looked up: a number of 10 or 11 digits is stored as it is.
 
-Without a way to sign in to Claude, only the barcodes are read. The startup log
+Without a way to sign in to Claude, barcodes and the local package reader still work. The startup log
 says which way is used, or what is missing.
 
 | Variable | Value |

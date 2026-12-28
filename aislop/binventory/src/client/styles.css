@@ -2323,6 +2323,20 @@ summary {
   border-top: 1px solid var(--line);
 }
 
+.proposals li:has(> img) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.proposals li > img {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-height: 7rem;
+  object-fit: contain;
+  border-radius: 0.4rem;
+  background: var(--fill);
+}
+
 .proposals li > span {
   display: grid;
   flex: 1;
