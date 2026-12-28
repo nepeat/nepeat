@@ -1484,7 +1484,7 @@ html:has(.dialog[open]) {
   padding-inline: 0.7rem;
 }
 
-:where(.thing-form) .choice:has(.fold-choice) label > span {
+:where(.thing-form) .choice:has(.label-length) label > span {
   padding-inline: 0.6rem;
 }
 
@@ -1515,15 +1515,15 @@ html:has(.dialog[open]) {
     display: none;
   }
 
-  .choice:has(.fold-choice) > div {
+  .choice:has(.label-length) > div {
     gap: 0.25rem;
   }
 
-  .choice:has(.fold-choice) label {
+  .choice:has(.label-length) label {
     flex: auto;
   }
 
-  .choice:has(.fold-choice) > div label > span {
+  .choice:has(.label-length) > div label > span {
     padding-inline: 0.25rem;
     font-size: 0.875rem;
     justify-content: center;
@@ -1562,8 +1562,7 @@ html:has(.dialog[open]) {
     gap: 0 1rem;
   }
 
-  .print-parts > .label-preview,
-  .print-parts > .fold-preview {
+  .print-parts > .label-preview {
     grid-area: 1 / 1;
   }
 
@@ -1590,10 +1589,6 @@ html:has(.dialog[open]) {
     grid-template-columns: auto repeat(3, minmax(0, 1fr));
     gap: 0.2rem;
     font-size: 0.85rem;
-  }
-
-  .print-parts:has(.share-label) .fold-hint {
-    display: none;
   }
 
   .print-parts:has(.share-label) .choice label > span {
@@ -2943,21 +2938,6 @@ small.kind .icon {
   max-height: 12rem;
   margin-top: 1rem;
   border-radius: 0.3rem;
-}
-
-.fold-preview {
-  position: relative;
-  width: fit-content;
-  max-width: 100%;
-}
-
-.fold-preview svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  color: #0055b3;
 }
 
 .job {

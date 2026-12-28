@@ -606,7 +606,7 @@ describe.concurrent('adding something', () => {
   const until = (check: () => Promise<void>) => vi.waitFor(check, { timeout: 10_000 });
   const drawing = (page: Page) => page.locator('canvas').evaluate((canvas) => (canvas as unknown as { toDataURL(): string }).toDataURL());
 
-  it('previews the fold guide in Add but sends only the 400 by 240 dots to the printer', async ({ onTestFinished }) => {
+  it('previews a flat label in Add and sends the same 400 by 240 dots to the printer', async ({ onTestFinished }) => {
     const { openContext, openLaptop, running, printed, pod } = await setUp(onTestFinished);
     await openLaptop({ printsFor: 300 });
     const page = await (await openContext(CLOSED)).newPage();
@@ -614,8 +614,9 @@ describe.concurrent('adding something', () => {
     await nameOf(page).fill('Sponges');
     await printIt(page).check();
     await page.getByRole('combobox', { name: 'Label kind' }).selectOption('pole');
-    await page.getByRole('radio', { name: /^30 mm, folds/ }).check();
-    await page.getByRole('img', { name: 'Fold at 8 mm' }).waitFor();
+    await page.getByRole('radio', { name: '30 mm', exact: true }).check();
+    await page.getByRole('img', { name: 'Label for bin-example' }).waitFor();
+    expect(await page.getByRole('img', { name: 'Fold at 8 mm' }).count()).toBe(0);
     expect(await page.getByRole('combobox', { name: 'Label kind' }).count()).toBe(0);
     const size = () => page.locator('canvas').evaluate((node) => [node.getAttribute('width'), node.getAttribute('height')]);
     expect(await size()).toEqual(['400', '240']);
@@ -627,18 +628,18 @@ describe.concurrent('adding something', () => {
     const start = job.indexOf(header) + header.length;
     expect(start).toBeGreaterThan(header.length);
     expect(job.slice(start + 12000)).toBe('\r\nPRINT 1,1\r\n');
-    expect(job.slice(start + 64 * 50 + 5, start + 64 * 50 + 45)).toBe('\xff'.repeat(40));
-    const data = new Uint8ClampedArray(400 * 176 * 4).fill(255);
-    for (let dot = 0; dot < 400 * 176; dot++) {
-      if (!(printed[0]![start + 64 * 50 + (dot >> 3)]! & (0x80 >> (dot & 7)))) data.fill(0, dot * 4, dot * 4 + 3);
+    expect(job.slice(start, start + 12 * 50)).toBe('\xff'.repeat(12 * 50));
+    const data = new Uint8ClampedArray(400 * 240 * 4).fill(255);
+    for (let dot = 0; dot < 400 * 240; dot++) {
+      if (!(printed[0]![start + (dot >> 3)]! & (0x80 >> (dot & 7)))) data.fill(0, dot * 4, dot * 4 + 3);
     }
-    expect((await readCodes({ data, width: 400, height: 176 })).map(({ raw }) => raw)).toEqual([`${pod.address}/${code}`.toUpperCase()]);
+    expect((await readCodes({ data, width: 400, height: 240 })).map(({ raw }) => raw)).toEqual([`${pod.address}/${code}`.toUpperCase()]);
     await page.goto(`/labels?codes=${code}`);
-    await page.getByRole('img', { name: 'Fold at 8 mm' }).waitFor();
+    await page.getByRole('img', { name: `Label for ${code}` }).waitFor();
     expect(await size()).toEqual(['200', '120']);
     await page.goto(`/${code}`);
     await page.getByRole('button', { name: 'Print', exact: true }).click();
-    await page.getByRole('img', { name: 'Fold at 8 mm' }).waitFor();
+    await page.getByRole('img', { name: `Label for ${code}` }).waitFor();
     expect(await size()).toEqual(['400', '240']);
     await page.waitForFunction(`document.querySelector('canvas').getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255`);
     const bytes = await page.evaluate<string>(`(() => {

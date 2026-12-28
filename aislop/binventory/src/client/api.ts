@@ -308,7 +308,7 @@ export const api = {
     send<{ id: number }>('POST', '/api/print/daemons/pair', { code, fingerprint, name, id }),
   revokeDaemon: (id: number) => remove(`/api/print/daemons/${id}`),
   labelPairs: () => get<LabelPair[]>('/api/print/pairs'),
-  foldLabel: ({ code, name, slotMap }: LabelContent) => send<{ png: string }>('POST', '/api/print/fold', { code, name, slotMap }),
+  miniLabel: ({ code, name, slotMap }: LabelContent) => send<{ png: string }>('POST', '/api/print/fold', { code, name, slotMap }),
   sendLabel: (input: SendLabelInput) => send<{ id: number }>('POST', '/api/print/jobs', input),
   answerJobs: (input: AnswerInput) => send<PrintOverview>('POST', '/api/print/answers', input),
   scripts: () => get<Script[]>('/api/scripts'),

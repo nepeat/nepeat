@@ -113,7 +113,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
       </div>
 
       <div class="labels-choice" inert={busy}>
-        {printer?.media === 'tape' && <LengthChoice length={length} onLength={setLength} flat={!!things.length && things.every((bin) => bin.drawerSize)} />}
+        {printer?.media === 'tape' && <LengthChoice length={length} onLength={setLength} />}
         <Problem text={sender.pairError} />
         {nests.length > 0 && (
           <LabelChoice

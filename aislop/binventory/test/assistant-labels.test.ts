@@ -113,39 +113,38 @@ it.each([30, 42, 75, 100])('queues exactly the dots in the %i mm preview', async
 });
 
 it.each(['Sponges', 'Stainless Steel Mounting Brackets', 'Bin', 'W'.repeat(200)])(
-  'reads the front of a fold-over bin label without the code strip: %s', async (name) => {
+  'reads a flat 30 mm label with the entire quiet border inside the tape: %s', async (name) => {
     const canvas = createCanvas(1, 1);
     const code = 'bin-k7f3qx';
     const site = 'https://inventory.owo.me';
     drawLabel(canvas, { code, name, assetTag: '' }, site, 30);
     const pen = canvas.getContext('2d');
-    const front = pen.getImageData(0, 64, 400, 176);
-    const results = await readCodes({ width: 400, height: 176, data: new Uint8ClampedArray(front.data) });
-    expect(results.map(({ raw }) => raw)).toEqual([labelAddress(site, code)]);
     const dots = pen.getImageData(0, 0, 400, 240).data;
+    const results = await readCodes({ width: 400, height: 240, data: new Uint8ClampedArray(dots) });
+    expect(results.map(({ raw }) => raw)).toEqual([labelAddress(site, code)]);
     const ink = (x: number, y: number) => dots[(y * 400 + x) * 4] === 0;
-    expect([23, 24, 37, 38, 361, 362, 375, 376].map((x) => ink(x, 64))).toEqual([false, true, true, false, false, true, true, false]);
-    if (name === 'Bin') expect(ink(100, 186)).toBe(true);
+    expect([217, 218, 259, 260, 325, 326, 367, 368].map((x) => ink(x, 32))).toEqual([false, true, true, false, false, true, true, false]);
+    if (name === 'Bin') expect(ink(100, 166)).toBe(true);
     let outside = 0;
     for (let y = 0; y < 240; y++) for (let x = 0; x < 400; x++) {
       if (!ink(x, y)) continue;
       if (x < 24 || x >= 376 || y < 12 || y >= 228) outside++;
-      if (y >= 75 && x >= 231 && (x < 251 || x >= 376 || y < 95 || y >= 220)) outside++;
+      if (x >= 194 && y < 206 && (x < 218 || x >= 368 || y < 32 || y >= 182)) outside++;
     }
     expect(outside).toBe(0);
   },
 );
 
-it('keeps the slot map and both names beside the slot’s own QR on a fold-over label', async () => {
+it('keeps the slot map and both names beside the slot’s own QR on a 30 mm label', async () => {
   const bin = await app.add({ type: 'bin', name: 'Small parts', split: { axis: 'across', cuts: [2] } });
   const [left] = (await app.detail(bin.id)).contents;
   const preview = await run({ length: 30, labels: [{ code: left!.code }] });
   const { pixels, codes } = await read(preview.images![0]!, 30);
   expect(codes).toEqual([labelAddress(SETTINGS.publicUrl, left!.code)]);
   const dark = (x: number, y: number) => pixels.data[4 * (y * 400 + x)] === 0;
-  expect([105, 143].map((x) => dark(x, 110))).toEqual([true, false]);
-  for (const top of [149, 187]) {
-    const hasText = Array.from({ length: 37 * 200 }, (_, i) => dark(24 + i % 200, top + Math.floor(i / 200)));
+  expect([85, 125].map((x) => dark(x, 48))).toEqual([true, false]);
+  for (const top of [88, 162]) {
+    const hasText = Array.from({ length: 66 * 170 }, (_, i) => dark(24 + i % 170, top + Math.floor(i / 170)));
     expect(hasText).toContain(true);
   }
 });

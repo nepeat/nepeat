@@ -1582,9 +1582,9 @@ shelf itself. When adding a consumable to a bin, you can also print both on one 
 **Label kind** starts at **QR code**. Choose from the list on either thing, or beside
 a ticked name on **Print labels**. The 30 and 42 mm labels have no other kinds.
 
-**30 mm** folds over a bin edge. Line the two marks up with the rim and fold the top
-8 mm back. The code reads from above; the name and QR stay on the front. The blue
-fold guide is only in the preview. A bin without a name gets a line to write on.
+**30 mm** fits flat on a bin, drawer or shelf. The name sits to the left of the QR
+and short code. A shelf level shows its shelf above its own name. A slot keeps its
+map and both names. A bin without a name gets a line to write on.
 The QR uses level M correction with four white squares around it. A print station
 that needs an update leaves these labels waiting and can still print the other lengths.
 
@@ -1745,10 +1745,10 @@ is probably a rebadged TSC TX200.
 | 100 mm, 75 mm | QR code, code, name and asset tag |
 | 100 mm, 75 mm, shared | Bin and consumable, each with a QR code, code and name |
 | 100 mm, 75 mm, Pole | Repeated small QR codes, Code 128 bars, code and name |
-| 30 mm | Fold-over code, name and QR code across the tape |
+| 30 mm | Name beside the QR and short code across the tape |
 | 42 mm | QR code with the code below it |
 
-That code can have a font of its own that is not in this repository or the
+The 30 mm label and the code on the 42 mm label can use a font that is not in this repository or the
 image, for example because its license does not allow that. It is kept with the
 photos in the bucket or `FILES_DIR`, and only signed-in people of the first household
 can load it. Without it, and in every other household, the label uses the same font
