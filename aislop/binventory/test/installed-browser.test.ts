@@ -56,6 +56,8 @@ it('offers the same install before and after sign-in and publishes only the inst
     expect(await page.locator('link[rel=manifest]').getAttribute('href')).toBe('/manifest.webmanifest');
     expect(await page.locator('link[rel=apple-touch-icon]').getAttribute('href')).toBe('/apple-touch-icon.png?v=emma');
     expect(await page.locator('link[rel=icon]').getAttribute('href')).toBe('/icon.svg?v=emma');
+    expect(await page.locator('meta[name="viewport"]').getAttribute('content')).toContain('maximum-scale=1');
+    expect(await page.evaluate('getComputedStyle(document.documentElement).touchAction'), `signedIn=${signedIn}`).toBe('pan-x pan-y');
   }
   const response = await server.request('/manifest.webmanifest');
   expect(response.headers.get('content-type')).toContain('application/manifest+json');
@@ -93,6 +95,9 @@ it('disables page zoom only in standalone, without shrinking fields or blocking 
     expect(Math.min(...installed.fields)).toBeGreaterThanOrEqual(16);
     expect(await page.locator('.viewer').count()).toBe(0);
     expect(await page.evaluate('document.documentElement.scrollHeight > innerHeight')).toBe(true);
+    await page.locator('.choice').getByText('Bin', { exact: true }).tap();
+    await page.locator('.choice').getByText('Asset', { exact: true }).tap();
+    expect(await page.getByRole('radio', { name: 'Asset' }).isChecked()).toBe(true);
 
     const tabPage = await browser.newPage({ baseURL: app.address, viewport, hasTouch: true });
     try {

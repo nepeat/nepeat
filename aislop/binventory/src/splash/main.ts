@@ -152,7 +152,7 @@ function resize() {
     player.width = String(world.player!.width);
     player.height = String(world.player!.height);
   } else resizeWorld(world, width, height, centerOf());
-  root.style.touchAction = root.scrollHeight > innerHeight ? 'auto' : 'pinch-zoom';
+  root.style.touchAction = root.classList.contains('installed') ? 'pan-x pan-y' : root.scrollHeight > innerHeight ? 'auto' : 'pinch-zoom';
   draw();
 }
 
