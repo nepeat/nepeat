@@ -187,13 +187,14 @@ export function createShip(tools: Tools, options: Options = {}) {
     });
   }
 
-  /** Waits for a pull request, merges it, and gives its last commit on master. */
-  async function merge(number: number): Promise<string> {
+  /** Waits for a pull request and merges it. Gives its last commit on master, or null if nothing in it reaches the image. */
+  async function merge(number: number): Promise<string | null> {
     const view = () => json<Pull>('gh', ['pr', 'view', String(number), '-R', REPO, '--json', 'state,isDraft,headRefOid,baseRefName,title,body,mergeCommit']);
     let pull = await view();
-    if (pull.state === 'MERGED') return pull.mergeCommit!.oid;
-    if (pull.state !== 'OPEN' || pull.isDraft || pull.baseRefName !== 'master') throw new Stop(`#${number} is not an open, ready pull request for master`);
     const files = await json<File[]>('gh', ['api', '--paginate', `repos/${REPO}/pulls/${number}/files?per_page=100`]);
+    const built = files.some(({ filename }) => IN_IMAGE.test(filename));
+    if (pull.state === 'MERGED') return built ? pull.mergeCommit!.oid : null;
+    if (pull.state !== 'OPEN' || pull.isDraft || (pull.baseRefName !== 'master' && !options.dryRun)) throw new Stop(`#${number} is not an open, ready pull request for master`);
     const problem = objection(files, pull.body, options.noPictures);
     if (problem) throw new Stop(problem);
     const sha = pull.headRefOid;
@@ -208,8 +209,8 @@ export function createShip(tools: Tools, options: Options = {}) {
       const next = await view();
       return next.mergeCommit ? next : null;
     }, 2);
-    say(`merged as ${short(pull.mergeCommit!.oid)}`);
-    return pull.mergeCommit!.oid;
+    say(`merged as ${short(pull.mergeCommit!.oid)}${built ? '' : ', and nothing in it reaches the image, so there is nothing to roll out'}`);
+    return built ? pull.mergeCommit!.oid : null;
   }
 
   async function pods(): Promise<Pod[]> {
@@ -613,7 +614,7 @@ async function main(args: string[]): Promise<number> {
     else if (what === 'rollback' && more) await ship.rollback(more);
     else if (/^#?\d+$/.test(what)) {
       const merged = await ship.merge(Number(what.replace('#', '')));
-      if (!flags.includes('--merge')) await ship.release(merged);
+      if (merged && !flags.includes('--merge')) await ship.release(merged);
     } else throw new Stop(`Unknown: ${what}. See --help.`);
     return 0;
   } finally {

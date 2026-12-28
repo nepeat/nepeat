@@ -198,7 +198,7 @@ describe('from a pull request to sea1', () => {
   it('merges the checked commit, pins its image and checks it', async () => {
     const { ship, did, said, live, waiting } = world();
     const { merge, release } = ship();
-    await release(await merge(7));
+    await release((await merge(7))!);
     expect(did).toEqual(['merge 7', `pin ${tag('e')}`, 'create -R', 'merge 101']);
     expect(live()).toBe(tag('e'));
     expect(said.at(-1)).toContain('is live');
@@ -236,10 +236,12 @@ describe('from a pull request to sea1', () => {
   });
 
   it('rolls nothing out for a change that is not in the image', async () => {
-    const { ship, did, land, said } = world({ carried: `${APP}/test/things.test.ts\n${APP}/dev/ship.ts` });
-    land('b', 'only a test');
-    await ship().release(sha('b'));
-    expect(did).toEqual([]);
+    const { ship, did, said } = world({
+      carried: `${APP}/test/things.test.ts\n${APP}/dev/ship.ts`, files: [{ filename: `${APP}/test/things.test.ts`, status: 'modified' }],
+    });
+    expect(await ship().merge(7)).toBeNull();
+    await ship().release();
+    expect(did).toEqual(['merge 7']);
     expect(said.at(-1)).toContain('stays');
   });
 
