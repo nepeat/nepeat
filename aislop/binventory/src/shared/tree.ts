@@ -24,7 +24,7 @@ export function pathTo(places: ReadonlyMap<string, TreeNode>, parent: string | n
   return path;
 }
 
-const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+export const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 const position = (elevation: string) => Number(/\d+/.exec(elevation)?.[0] ?? Number.NaN);
 

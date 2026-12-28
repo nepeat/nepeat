@@ -1,73 +1,113 @@
-import { filterAddress } from '../../shared/addresses.js';
-import { asin } from '../../shared/amazon.js';
+import { filterAddress, filterOf, typeAddress, vendorAddress } from '../../shared/addresses.js';
 import { nameFromType } from '../../shared/names.js';
-import { productName, productNumbers } from '../../shared/products.js';
+import { productName } from '../../shared/products.js';
 import type { ProductDetail } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
+import { FilterField } from '../filter-field.js';
 import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
 import { TypeManuals } from '../manuals.js';
+import { usePaged } from '../pages.js';
+import { FileList } from '../pictures.js';
 import type { NewProduct } from '../product-fields.js';
 import { navigate } from '../router.js';
 import { TypeForm } from '../type-form.js';
-import { PendingPage, Problem, Section, useTitle } from '../ui.js';
+import { countTypes, newTypeAddress, NoTypes, typesOf, TypeRows, useTypes, Vendors, vendorTitle } from '../type-list.js';
+import { Facts, PendingPage, Problem, Section, ThingList, useTitle } from '../ui.js';
+import { useLayout } from '../wide/use-wide.js';
+import { numberFacts } from './thing.js';
 
-const plain = (text: string) => text.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/** The vendors, then the types of one. On the desktop both are in panes. */
+export function TypesPage({ url, vendor }: { url: URL; vendor: string | null | undefined }) {
+  const filter = filterOf(url);
+  return vendor === undefined || filter ? <VendorsPage filter={filter} /> : <VendorPage key={vendor} vendor={vendor} />;
+}
 
-export function TypesPage({ filter }: { filter: string }) {
+function VendorsPage({ filter }: { filter: string }) {
   useTitle('Types');
-  const { data, error } = useLive(api.products, []);
-  const words = (asin(filter) ?? filter).split(/\s+/).map(plain).filter(Boolean);
-  const shown = !words.length ? data : data?.filter(({ vendor, name, model, partNumbers }) => {
-    const fields = [vendor, name, model, ...partNumbers].map(plain);
-    return words.every((word) => fields.some((field) => field.includes(word)));
-  });
+  const { types, error } = useTypes();
+  const shown = types && typesOf(types, null, filter);
   return (
-    <main>
-      <h1>Types</h1>
-      <div class="buttons">
-        {!!data?.length && (
-          <input
-            class="type-filter"
-            type="search"
-            aria-label="Filter types"
+    <main class="lines">
+      <header class="section-head">
+        <h1>Types</h1>
+        {(!!types?.length || filter) && (
+          <FilterField
+            label="Filter types"
             placeholder="Name, vendor or number"
             value={filter}
-            spellcheck={false}
-            onInput={(event) => navigate(filterAddress('/types', event.currentTarget.value), { replace: true })}
+            onChange={(text) => navigate(filterAddress('/types', text), { replace: true })}
           />
         )}
-        <a class="button" href="/types/new">
-          Add a type
-        </a>
-      </div>
+      </header>
       <Problem text={error} />
-      {shown && shown.length > 0 && (
-        <ul class="lists">
-          {shown.map((product) => (
-            <li key={product.id}>
-              <a href={`/types/${product.id}`}>
-                <span>
-                  {productName(product)}
-                  <small> {productNumbers(product).join(', ')}</small>
-                </span>
-                <b>{product.things}</b>
-              </a>
-            </li>
-          ))}
-        </ul>
+      {!filter ? <Vendors types={types ?? []} /> : shown && shown.length > 0 && (
+        <TypeRows types={shown} withVendor open={({ id }) => typeAddress(id, { vendor: null, filter })} />
       )}
-      {!!data?.length && !shown?.length && <p class="empty" role="status">No matching types.</p>}
-      {data?.length === 0 && <p class="empty">No types yet. Adding an asset from a photo creates one too.</p>}
+      <NoTypes types={types} shown={shown} />
+      <a class="button wide" href="/types/new">
+        Add a type
+      </a>
     </main>
   );
 }
 
-export function TypePage({ id }: { id: number | null }) {
+function VendorPage({ vendor }: { vendor: string | null }) {
+  const title = vendorTitle(vendor);
+  useTitle(title);
+  const isBesideVendors = useLayout() === 'pair';
+  const { types, error } = useTypes();
+  const shown = types && typesOf(types, vendor, '');
+  return (
+    <main class={isBesideVendors ? undefined : 'lines'}>
+      <header class="section-head">
+        <h1>{title}</h1>
+        {shown && <small>{countTypes(shown.length)}</small>}
+      </header>
+      <Problem text={error} />
+      {shown && shown.length > 0 && (
+        <TypeRows types={shown} withVendor={vendor === null} open={({ id }) => typeAddress(id, { vendor, filter: '' })} />
+      )}
+      <NoTypes types={types} shown={shown} />
+      <a class="button wide" href={newTypeAddress(vendor)}>
+        Add a type
+      </a>
+    </main>
+  );
+}
+
+export function TypePage({ id }: { id: number }) {
+  const { data: type, error } = useLive(() => api.product(id), [id]);
+  const { rows: things, total, more, error: thingsError } = usePaged(`type:${id}`, (pages) => api.productThings(id, pages), false);
+  useTitle(type ? productName(type) : 'Type');
+  if (!type) return <PendingPage error={error} />;
+  const { vendor, model, photo } = type;
+  return (
+    <main>
+      <header class="section-head">
+        <h1>{productName(type)}</h1>
+        <a class="button" href={`/types/${id}/edit`}>
+          Edit
+        </a>
+      </header>
+      {photo && <div class="type-photo"><FileList files={[{ ...photo, address: `/files/${photo.id}` }]} /></div>}
+      <Facts facts={[['Vendor', vendor && <a href={vendorAddress(vendor)}>{vendor}</a>], ['Model', model], ...numberFacts(type)]} />
+      <TypeManuals product={type} />
+      <Section title="In the inventory" action={total !== undefined && <small>{total}</small>}>
+        <Problem text={thingsError} />
+        {things && things.length > 0 && <ThingList things={things} showNumbers />}
+        {things?.length === 0 && <p class="empty">Nothing here right now.</p>}
+        {more}
+      </Section>
+    </main>
+  );
+}
+
+export function EditTypePage({ id, vendor = '' }: { id: number | null; vendor?: string | undefined }) {
   const { data, error } = useLoad(async () => (id === null ? null : api.product(id)), [id]);
-  useTitle(data?.name ?? 'Add a type');
+  useTitle(data ? `Edit ${data.name}` : 'Add a type');
   if (data === undefined) return <PendingPage error={error} />;
-  return <EditType product={data} />;
+  return <EditType product={data} vendor={vendor} />;
 }
 
 const tidy = (text: string) => text.trim().replace(/\s+/g, ' ');
@@ -83,7 +123,7 @@ function describeRenaming(product: ProductDetail, draft: NewProduct, vendors: re
   return things > 0 ? `Saving renames ${things} ${things === 1 ? 'thing' : 'things'} to “${name}”.` : null;
 }
 
-function EditType({ product }: { product: ProductDetail | null }) {
+function EditType({ product, vendor }: { product: ProductDetail | null; vendor: string }) {
   const { busy, error, run } = useAction();
   const { data: vendors = [] } = useLoad(api.vendors, []);
   const [version] = useDraft('type version', product?.version);
@@ -98,18 +138,17 @@ function EditType({ product }: { product: ProductDetail | null }) {
   return (
     <main>
       <h1>{product ? `Edit ${product.name}` : 'Add a type'}</h1>
-      {product && <TypeManuals product={product} />}
       <TypeForm
         initial={{
           typeName: product?.name ?? '',
-          vendor: product?.vendor ?? '',
+          vendor: product?.vendor ?? vendor,
           model: product?.model ?? '',
           partNumbers: product?.partNumbers.join('\n') ?? '',
         }}
         submit={product ? 'Save' : 'Add'}
         onSave={async (input, key) => {
-          await (product ? api.updateProduct(product.id, { ...input, version }) : api.addProduct(input, key));
-          navigate('/types');
+          const { id } = await (product ? api.updateProduct(product.id, { ...input, version }) : api.addProduct(input, key));
+          navigate(`/types/${id}`, { replace: true });
         }}
         {...(product && { note: (draft: NewProduct) => describeRenaming(product, draft, vendors) })}
         {...(!product && { onUse: ({ id }) => navigate(`/types/${id}`), action: 'Open' })}

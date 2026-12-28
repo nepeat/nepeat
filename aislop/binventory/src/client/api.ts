@@ -327,6 +327,7 @@ export const api = {
   kinds: () => get<string[]>('/api/kinds'),
   product: (id: number) => get<ProductDetail>(`/api/products/${id}`),
   vendors: () => get<string[]>('/api/vendors'),
+  productThings: (id: number, pages: number) => list<Thing>(`/api/products/${id}/things`, pages),
   addProduct: (input: ProductInput, requestId: string) => send<CountedProduct>('POST', '/api/products', input, requestId),
   updateProduct: (id: number, input: ProductInput) => send<CountedProduct>('PUT', `/api/products/${id}`, input),
   removeProduct: (id: number, version?: string) => remove(`/api/products/${id}`, version),

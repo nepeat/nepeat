@@ -612,7 +612,7 @@ Only the space decides, never the device. The widths are for the usual text size
 | --- | --- |
 | Phone held upright | One page, with the tabs at the bottom |
 | 560 pixels wide and at most 480 high, such as a phone on its side | One page, with the tabs at the side. An open camera stays next to the rest |
-| 640 wide and higher than 480, such as an open folding phone held upright | One page. The home page also shows recent activity and what to count next. Places, History, search results, what is in a place and the other lists have one line for each entry |
+| 640 wide and higher than 480, such as an open folding phone held upright | One page. The home page also shows recent activity and what to count next. Places, Types, History, search results, what is in a place and the other lists have one line for each entry |
 | 896 wide, such as an open folding phone on its side | The same pages, with the list or tree next to the opened thing. The two meet in the middle, where the phone bends |
 | 1104 wide | The desktop layout below |
 
@@ -1265,8 +1265,8 @@ For an asset, a confirmed name becomes the name of its type, and the asset's own
 stays as it was. Anything else has no type, so there it is the name itself.
 
 A vendor and a type are saved together with the asset. A type is a product with a
-name, a model and part numbers, and many assets can share it. The types are listed
-on `/types`. See [Finding the type that is already there](#finding-the-type-that-is-already-there).
+name, a model and part numbers, and many assets can share it. **Types** (`/types`) is built
+like **Places**: the vendors, the types of one, and the chosen type with what there is of it. See [Finding the type that is already there](#finding-the-type-that-is-already-there).
 
 An asset is found by its serial number and by its other numbers, such as a MAC
 address, with or without separators. A part number never stands for one asset. A

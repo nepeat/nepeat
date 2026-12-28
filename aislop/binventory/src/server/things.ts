@@ -312,6 +312,12 @@ export async function listThings(db: Queries, list: List, day = today(), limit =
   return matchingThings(db, LIST_FILTERS[list], [], 't.last_seen_at DESC, t.created_at DESC, t.id DESC', limit);
 }
 
+/** What has this type. What was sold or thrown out comes last. */
+export async function listOfType(db: Queries, product: number, limit = PAGE_SIZE) {
+  await getProduct(db, product);
+  return matchingThings(db, 't.product = ?1', [product], `CASE WHEN ${LIST_FILTERS.gone} THEN 1 ELSE 0 END, ${BY_NAME}`, limit);
+}
+
 export async function countLists(db: Queries, dates: number): Promise<Record<List, number>> {
   const columns = Object.entries(LIST_FILTERS).map(
     ([list, filter]) => `COUNT(*) FILTER (WHERE ${filter}) AS ${list}`,

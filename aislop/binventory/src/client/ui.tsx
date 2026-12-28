@@ -16,7 +16,7 @@ import { needsReload } from './parts.js';
 import { TakeOrStow } from './take-or-stow.js';
 import { useTally } from './tally.js';
 import { reveal } from './wide/kept-place.js';
-import type { Heading } from './wide/order.js';
+import type { ThingHeading } from './wide/order.js';
 import { useWide } from './wide/use-wide.js';
 
 /** The code as it stands on a label, for where the two are compared. */
@@ -158,7 +158,7 @@ export function Badges({ thing, mobility = true, stock = true }: { thing: Thing;
 
 /** Rows of one line with columns on a wide screen. Where that does not fit, they are the rows of the phone. */
 export interface DenseRows {
-  heading?: Heading;
+  heading?: ThingHeading;
   open: (thing: Thing) => string;
   /** The code of the opened thing, from the address. */
   opened?: string | null;

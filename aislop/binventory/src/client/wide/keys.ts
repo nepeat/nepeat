@@ -93,8 +93,9 @@ export function useKeys(search: { current: HTMLInputElement | null }) {
     const follow = (row: HTMLElement) => {
       clearTimeout(following);
       const pane = row.closest('.pane');
-      if (!(row instanceof HTMLAnchorElement) || !pane || !find(LAYOUTS_WITH_A_LIST)) return;
+      if (!(row instanceof HTMLAnchorElement) || !pane) return;
       const isNextInList = pane.querySelector('[aria-current]') !== null;
+      if (!isNextInList && !find(LAYOUTS_WITH_A_LIST)) return;
       const leftFrom = location.href;
       following = setTimeout(() => {
         if (location.href !== leftFrom || document.activeElement !== row) return;
