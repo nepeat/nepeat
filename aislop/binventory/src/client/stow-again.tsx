@@ -63,7 +63,7 @@ function SupplyForm({ thing, into, amount: first = 1, cancel, finish, children }
 
 type Answer = Thing | 'new' | undefined;
 
-function StowAgain({ thing, canAdd, onAnswer, ...options }: Options & { thing: Thing; onAnswer: (answer: Answer) => void }) {
+export function StowAgain({ thing, canAdd, onAnswer, ...options }: Options & { thing: Thing; onAnswer: (answer: Answer) => void }) {
   const answer = useRef<Answer>(undefined);
   return (
     <Dialog title={`Stow ${tagged(thing)}`} focusNothing onClose={() => onAnswer(answer.current)}>

@@ -11,12 +11,12 @@ import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
 import { Reloads } from './app-controls.js';
 import { joinCopiedTags } from './copied.js';
+import { messageOf } from './hooks.js';
 import { HintOutbox, HintPage, HintScanner, HintStatus } from './hint-pass.js';
 import { MovedNotice } from './moved.js';
 import { PickListPage } from './pick-list.js';
 import { PickListsPage } from './pick-lists.js';
 import { resumePicks } from './pick-queue.js';
-import { ServicePage } from './pages/service.js';
 import { HouseholdPage, Households } from './pages/household.js';
 import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
@@ -46,8 +46,10 @@ import { PrintCorner } from './printing/jobs.js';
 import { watchReturns, type Connection } from './returns.js';
 import { ReturnChecksPage } from './return-checks.js';
 import { ConnectPage } from './pages/assistants.js';
+import { loadPart } from './parts.js';
 import { restoreTab, useUrl } from './router.js';
 import { Tabs } from './tabs.js';
+import { PendingPage } from './ui.js';
 import { useKeptPlace } from './wide/kept-place.js';
 import { Beside, Desk, DeskEnd, layoutOf, panesOf } from './wide/desk.js';
 import { useLayout } from './wide/use-wide.js';
@@ -166,11 +168,16 @@ function App() {
 }
 
 const root = document.getElementById('app')!;
-const restored = restoreTab();
+const isService = !!document.documentElement.dataset['service'];
+const restored = isService ? undefined : restoreTab();
 if (restored) {
   location.replace(restored);
-} else if (document.documentElement.dataset['service']) {
-  render(<Reloads><ServicePage /></Reloads>, root);
+} else if (isService) {
+  // Only the operator opens these pages, so nobody else loads them.
+  loadPart(() => import('./pages/service.js')).then(
+    ({ ServicePage }) => render(<Reloads><ServicePage /></Reloads>, root),
+    (error: unknown) => render(<PendingPage error={messageOf(error)} />, root),
+  );
 } else if (location.pathname === '/connect') {
   render(<ConnectPage />, root);
 } else {

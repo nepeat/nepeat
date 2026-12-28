@@ -6,6 +6,7 @@ export const adminPages = {
   households: '/admin/households',
   people: '/admin/people',
   invites: '/admin/invite-codes',
+  preview: '/admin/ux-preview',
 } as const;
 
 export type HouseholdAction = 'pause' | 'resume' | 'close' | 'restore';

@@ -1,0 +1,294 @@
+.ux-preview {
+  /* A label is as large as it is printed where that fits. Everywhere, all of them have the same scale. */
+  --mm: min(1mm, (100vw - 2rem) / 100);
+  max-width: none;
+  margin: 0;
+  padding: 1rem max(1rem, var(--inset-right)) 3rem max(1rem, var(--inset-left));
+  overflow-y: auto;
+}
+
+.ux-jump {
+  position: sticky;
+  top: -1rem;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-inline: -1rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--ground);
+}
+
+.ux-jump nav {
+  display: flex;
+  flex: 1;
+  gap: 0.25rem 1rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ux-jump a {
+  flex: none;
+  padding-block: 0.6rem;
+  font: 600 1.05rem/1.25 var(--condensed);
+}
+
+.ux-theme {
+  display: flex;
+  flex: none;
+}
+
+.ux-theme button {
+  min-height: 2.4rem;
+  padding-inline: 0.7rem;
+  font-size: 1rem;
+}
+
+.ux-theme button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.ux-theme button:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.ux-section {
+  scroll-margin-top: 3.5rem;
+}
+
+.ux-section > h2 {
+  margin-bottom: 1rem;
+  font-size: 1.6rem;
+}
+
+.ux-blocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21.5rem), 1fr));
+  align-items: start;
+  gap: 2rem 1.5rem;
+}
+
+.ux-block {
+  min-width: 0;
+}
+
+.ux-wide {
+  grid-column: 1 / -1;
+}
+
+.ux-block h3 {
+  margin: 0 0 0.6rem;
+  color: var(--quiet);
+  font: 600 1rem/1.35 var(--condensed);
+}
+
+.ux-block > .section-head h3 {
+  margin: 0;
+}
+
+/* What a page puts above its first part is not needed below the name of a block. */
+.ux-block > h3 + :is(section, .buttons, .wide, .rack-full, .notice, .camera),
+.ux-block > h3 + main > :first-child {
+  margin-top: 0;
+}
+
+.ux-block main {
+  max-width: none;
+  padding: 0;
+  overflow: visible;
+}
+
+.ux-row,
+.ux-icons,
+.ux-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.25rem;
+}
+
+.ux-row > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ux-block figure {
+  margin: 0;
+}
+
+.ux-block figcaption {
+  margin-top: 0.35rem;
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+.ux-icons figure {
+  width: 5.5rem;
+  text-align: center;
+}
+
+.ux-icons figcaption {
+  overflow-wrap: anywhere;
+}
+
+.ux-labels {
+  align-items: end;
+}
+
+.ux-label .label-preview {
+  width: calc(var(--wide) * var(--mm));
+  max-width: none;
+  max-height: none;
+  margin: 0;
+}
+
+.ux-racks {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.ux-racks .rack-full {
+  margin-top: 0;
+}
+
+.ux-lines li + li {
+  margin-top: 0.5rem;
+}
+
+.ux-lines small {
+  display: block;
+}
+
+.ux-box {
+  display: inline-block;
+  padding: 0.5rem 1.5rem;
+  border: 1.5px solid var(--line);
+}
+
+.ux-block .row-preview + .row-preview {
+  margin-top: 1rem;
+}
+
+/* It has a block of its own. */
+.ux-blocks > .current-home {
+  display: none;
+}
+
+/* A dialog that is a part of the page, with all of it in sight. */
+.ux-dialog {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 1px);
+}
+
+.ux-dialog .dialog {
+  position: static;
+  width: auto;
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+}
+
+/* It cannot be used, but nothing in it is busy. */
+.ux-dialog[inert] .choice label > span {
+  opacity: 1;
+}
+
+/* What stays in sight at the end of a page would cover what is shown below it here. */
+.ux-block .sticky:not(dialog:modal .sticky) {
+  position: static;
+}
+
+/* A screen of its own, for what stands at the edge of one. */
+.ux-screen {
+  position: relative;
+  height: 9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ground);
+  transform: translateZ(0);
+  overflow: hidden;
+}
+
+.ux-screen > .corner {
+  bottom: 1rem;
+}
+
+.ux-corner {
+  height: 17rem;
+}
+
+.ux-tabs {
+  height: 6rem;
+}
+
+.ux-menu {
+  height: 46rem;
+}
+
+.ux-desk {
+  height: 40rem;
+}
+
+.ux-desk > .desk {
+  height: 100%;
+  padding: 0;
+}
+
+/* The note about the connection makes room for itself at the end of the app. Here it stands in a frame. */
+:root:has(.ux-preview) {
+  --inset-bottom: var(--device-bottom);
+}
+
+/* The build turns light-dark() into something that only follows a color-scheme in the styles. */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* rack.css asks for the theme of the system here, and this page can have the other one. */
+[data-theme='light'] .ux-preview .choice input:checked + span .rack-sketch {
+  color-scheme: dark;
+}
+
+[data-theme='dark'] .ux-preview .choice input:checked + span .rack-sketch {
+  color-scheme: light;
+}
+
+@media (min-width: 40rem) {
+  /* The highest one stands beside the two that are as high together. */
+  .ux-racks {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+
+  .ux-racks > :nth-child(3) {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+
+  .ux-jump {
+    align-items: start;
+  }
+
+  .ux-jump nav {
+    flex-wrap: wrap;
+  }
+}
+
+@media (min-width: 69rem) {
+  .ux-racks {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .ux-racks > :nth-child(3) {
+    grid-row: auto;
+    grid-column: auto;
+  }
+}

@@ -126,6 +126,8 @@ const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+const DRAWING = ['/assets/', '/api/print/font', '/api/print/fold'];
+
 const securityHeaders = (publicUrl?: string) => createMiddleware(async (c, next) => {
   await next();
   if (publicUrl === 'https://inventory.owo.me') c.header('strict-transport-security', 'max-age=31536000');
@@ -259,7 +261,14 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const { userId } = c.get('session');
     if (!await isOperator(db, userId)) return next();
     const page = await readPage(join(site, 'index.html'), 'utf8');
-    return c.html(page.replace('<html ', `<html data-user="${userId}" data-service="/api${admin}" `));
+    const service = `<html data-user="${userId}" data-service="/api${admin}" `;
+    if (c.req.path !== adminPages.preview) return c.html(page.replace('<html ', service));
+    // The browser lets it reach nothing that is real, except how a label is drawn, which takes the font of the household.
+    const homes = await membershipsOf(db, userId);
+    const home = homes.find(({ id }) => id === FIRST) ?? homes[0];
+    const { origin } = new URL(c.req.url);
+    c.header('content-security-policy', `connect-src ${[`/api${admin}/build`, ...DRAWING].map((path) => origin + path).join(' ')}`);
+    return c.html(page.replace('<html ', home ? `${service}data-household="${home.id}" ` : service));
   });
 
   app.use(async (c, next) => {

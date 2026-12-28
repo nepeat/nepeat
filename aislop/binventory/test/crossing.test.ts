@@ -263,7 +263,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
       const page = (url: string) => ask(site, theirs.cookie, 'GET', url, undefined, { headers: { accept: 'text/html' } });
       const missing = await page('/nothing-here');
       const body = await missing.text();
-      for (const suffix of ['', '/households', '/people', '/invite-codes']) {
+      for (const suffix of ['', '/households', '/people', '/invite-codes', '/ux-preview']) {
         const response = await page('/admin' + suffix);
         expect(response.status).toBe(missing.status);
         expect(await response.text()).toBe(body);
