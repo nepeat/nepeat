@@ -114,6 +114,61 @@ it('keeps the bin with each scan in a burst, resumes on the open phone and group
   await button('New bin').waitFor();
 });
 
+it('uses the bin on screen even if another window changed the shared delivery', async () => {
+  await start();
+  const second = await page.context().newPage();
+  await second.goto(`/orders/${order.id}/receive`);
+  await second.getByRole('button', { name: 'Change bin' }).click();
+  await second.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Green tote/ }).click();
+  await second.locator('.flow-bin').getByText('Green tote').waitFor();
+  expect(await page.locator('.flow-bin').innerText()).toContain('Blue tote');
+  await type('ON-SCREEN-1');
+  await count('1 of 4 in · 3 left');
+  expect((await app.running.scan('ON-SCREEN-1'))[0]?.parent).toBe(bin.id);
+});
+
+it('does not apply a part selection made in another window to the next serial', async () => {
+  await start(4, true);
+  const second = await page.context().newPage();
+  await second.goto(`/orders/${order.id}/receive`);
+  const scan = second.getByLabel('Serial number or bin code');
+  await scan.fill('0ABCDE');
+  await scan.press('Enter');
+  await second.getByText(/Scan the serial number/).waitFor();
+  expect(await page.locator('.flow-note').count()).toBe(0);
+  await type('UNSURE-1');
+  await page.getByText('Which line does this belong to?').waitFor();
+  expect((await saved()).lines.map(({ received }) => received)).toEqual([0, 0]);
+});
+
+it('receives a bare B1234 as a serial but treats its old label address as a bin', async () => {
+  const old = await app.running.addOld('BIN-1234', 'Old crate');
+  await start();
+  await typeLikeScanner(page, 'B1234\nNEXT-1\n');
+  await expect.poll(async () => (await app.running.scan('NEXT-1'))[0]?.parent).toBe(bin.id);
+  expect((await app.running.scan('B1234'))[0]?.parent).toBe(bin.id);
+  await type(`${app.address}/B1234`);
+  await page.locator('.flow-bin').getByText('Old crate').waitFor();
+  await type('NEXT-2');
+  await count('3 of 4 in · 1 left');
+  expect((await app.running.scan('NEXT-2'))[0]?.parent).toBe(old.id);
+});
+
+it('drops a pending part selection after receiving a quantity on another line', async () => {
+  await start(4, true);
+  await type('0ABCDE');
+  await page.getByText(/Scan the serial number/).waitFor();
+  await button('Receive by quantity').click();
+  await field('Order line').selectOption(String(order.lines[1]!.id));
+  await field('Quantity · Spare cables').fill('2');
+  await button('Receive quantity').click();
+  await count('2 of 4 in · 2 left');
+  await button('Back to scanning').click();
+  await type('UNSURE-1');
+  await page.getByText('Which line does this belong to?').waitFor();
+  expect((await saved()).lines.map(({ received }) => received)).toEqual([0, 2]);
+});
+
 it('replays a lost reply after closing the page and preserves the next scan and its undo', async () => {
   await start();
   const route = `**/api/orders/${order.id}/flow`;
@@ -255,6 +310,29 @@ it('creates a bin in place, receives consumables by quantity and checks the rema
   expect(await button('Receive quantity').isDisabled()).toBe(true);
   await button('Undo').click();
   await count('0 of 15 in · 15 left');
+});
+
+it('takes a bin scan in Quantity without typing digits or submitting the form', async () => {
+  await start(50);
+  await button('Receive by quantity').click();
+  const amount = field('Quantity · Network card');
+  await amount.fill('3');
+  await button('Receive quantity').click();
+  await count('3 of 50 in · 47 left');
+  expect(await button('Back to scanning').count()).toBe(0);
+  await amount.focus();
+  await typeLikeScanner(page, 'RCC7NC\n');
+  await page.getByText('Scan a bin label or enter the quantity by hand.').or(page.locator('.arrivals li').nth(1)).waitFor();
+  expect((await saved()).lines[0]!.received).toBe(3);
+  expect(await amount.inputValue()).toBe('');
+  await amount.fill('2');
+  await typeLikeScanner(page, `${other.code.slice(4)}\n`);
+  await page.locator('.flow-bin').getByText('Green tote').waitFor();
+  expect(await amount.inputValue()).toBe('2');
+  expect((await saved()).lines[0]!.received).toBe(3);
+  await amount.press('Enter');
+  await count('5 of 50 in · 45 left');
+  expect(await app.running.newest()).toMatchObject({ parent: other.id, quantity: 2 });
 });
 
 it('fills just the remaining quantity on the selected line without receiving it or carrying it to another line', async () => {
