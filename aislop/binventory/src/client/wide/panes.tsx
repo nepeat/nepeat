@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Activity } from '../../shared/activity.js';
-import { listAddress, markedAt, placeAddress, searchAddress, type ListName } from '../../shared/addresses.js';
+import { filterAddress, filterOf, listAddress, markedAt, placeAddress, searchAddress, type ListName } from '../../shared/addresses.js';
 import { countQueue } from '../../shared/count.js';
 import { isSame } from '../../shared/codes.js';
 import { holderProblem } from '../../shared/move.js';
@@ -257,17 +257,17 @@ export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
       {(!isPair || isPlaceOpened) && <Tree places={overview?.places ?? []} current={shown} />}
       {shown && !(isPair && isPlaceOpened) && <ContentsPane key={shown} code={shown} opened={opened} marked={markedAt(url)} />}
       {!shown && opened && <section class="pane pane-list" />}
-      {!opened && <AllPlaces places={overview?.places} />}
+      {!opened && <AllPlaces places={overview?.places} filter={filterOf(url)} />}
     </>
   );
 }
 
-function AllPlaces({ places }: { places: Thing[] | undefined }) {
-  const { input, matches } = usePlaceFilter(places);
+function AllPlaces({ places, filter }: { places: Thing[] | undefined; filter: string }) {
+  const { input, matches } = usePlaceFilter(places, filter);
   const all = matches ?? places?.filter((each) => !isTier(each));
   const count = all && `${all.length} ${all.length === 1 ? 'place' : 'places'}`;
   return (
-    <Pane title="All places" name="Places" address="/places" note={count} above={input} opened={null} shows={places}>
+    <Pane title="All places" name="Places" address={filterAddress('/places', filter)} note={count} above={input} opened={null} shows={places}>
       {matches?.length === 0 ? <p class="empty" role="status">No matching places.</p> : (
         <ThingList things={all ?? []} dense={{ open: ({ code }) => placeAddress(code), date: 'counted' }} />
       )}

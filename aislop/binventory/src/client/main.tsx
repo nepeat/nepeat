@@ -61,7 +61,7 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
     case '':
       return <HomePage query={url.searchParams.get('q') ?? ''} />;
     case 'places':
-      return <PlacesPage />;
+      return <PlacesPage filter={filterOf(url)} />;
     case 'picks':
       return second ? <PickListPage key={second} id={Number(second)} /> : <PickListsPage />;
     case 'scan':
