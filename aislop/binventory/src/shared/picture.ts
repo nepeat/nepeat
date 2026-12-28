@@ -371,14 +371,21 @@ function miniNames(pen: Pen, name: string, slot: SlotMap | undefined, x: number,
       if (map && !beside) lines.unshift('');
       return lines.map((text, i) => {
         const metrics = pen.measureText(text);
-        const above = metrics.actualBoundingBoxAscent;
-        const ink = above + metrics.actualBoundingBoxDescent;
         const icon = map && i === 0 ? side : 0;
-        return { text, above, ink, icon, width: metrics.width, height: Math.max(ink, icon) };
+        const iconTop = icon ? Math.round((icon + size * CAPITAL) / 2) : 0;
+        const above = Math.max(metrics.actualBoundingBoxAscent, iconTop);
+        const below = Math.max(metrics.actualBoundingBoxDescent, icon - iconTop);
+        return { text, above, below, icon, iconTop, width: metrics.width };
       });
     });
-    const total = rows.reduce((sum, row) => sum + row.height, 0);
-    return { size, rows, total, fits: complete && total + (rows.length - 1) * Math.ceil(size * 0.16) <= height };
+    const above = rows[0]?.above ?? 0;
+    const ends = above + (rows.at(-1)?.below ?? 0);
+    const clearance = Math.max(0, ...rows.slice(1).map((row, i) => rows[i]!.below + row.above));
+    const minimumStep = Math.ceil(clearance + size * 0.14);
+    const availableStep = Math.floor((height - ends) / Math.max(1, rows.length - 1));
+    const step = Math.min(availableStep, Math.max(minimumStep, Math.round(size * 1.2)));
+    const baseline = Math.round(y + above + (height - ends - step * (rows.length - 1)) / 2);
+    return { size, rows, step, baseline, fits: complete && ends + minimumStep * (rows.length - 1) <= height };
   };
   let best = fit(minimum);
   let largest = Math.ceil(height / CAPITAL);
@@ -387,16 +394,14 @@ function miniNames(pen: Pen, name: string, slot: SlotMap | undefined, x: number,
     if (trial.fits) best = trial;
     else largest = trial.size - 1;
   }
-  const { rows, size, total } = best;
-  const gap = Math.min(Math.round(size * 0.36), Math.floor((height - total) / Math.max(1, rows.length - 1)));
-  let top = y + (height - total - gap * (rows.length - 1)) / 2;
+  const { rows, size, step, baseline } = best;
   useFont(pen, 700, size);
-  for (const row of rows) {
+  for (const [i, row] of rows.entries()) {
     const space = row.icon && row.text ? GAP : 0;
     const left = Math.round(x + (width - row.width - row.icon - space) / 2);
-    if (row.icon && slot) drawSlotMap(pen, slot, left, Math.round(top + (row.height - row.icon) / 2), row.icon);
-    if (row.text) pen.fillText(row.text, left + row.icon + space, Math.round(top + (row.height - row.ink) / 2 + row.above));
-    top += row.height + gap;
+    const line = baseline + i * step;
+    if (row.icon && slot) drawSlotMap(pen, slot, left, line - row.iconTop, row.icon);
+    if (row.text) pen.fillText(row.text, left + row.icon + space, line);
   }
 }
 
