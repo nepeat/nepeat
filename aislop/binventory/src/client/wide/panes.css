@@ -89,6 +89,10 @@
     grid-column: 1 / -1;
   }
 
+  .more-pages:has(.household-list) {
+    width: min(22rem, 100vw - 1rem - var(--inset-left) - var(--inset-right));
+  }
+
   .more-pages a {
     gap: 0.5rem;
     padding-inline: 0.5rem;

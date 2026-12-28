@@ -140,6 +140,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/household', '/api/household', { action: 'promote', person: o.userId }, key()),
     on('POST /api/household', '/api/household', { action: 'handover', person: o.userId }, key()),
     on('POST /api/household', '/api/household', { action: 'rename', name: 'The Factory', country: 'Canada' }, key()),
+    on('POST /api/household', '/api/household', { action: 'rename', name: a.household === 1 ? 'Home' : 'Elm Street', country: 'United States' }, key()),
     on('POST /api/household', '/api/household', { action: 'close', name: 'Wrong name' }, key()),
     on('POST /api/household', '/api/household', { action: 'leave' }, key()),
     on('POST /api/household/invites', '/api/household/invites', undefined),
