@@ -4,12 +4,13 @@ import { canMoveTogether, destinationProblem, nestedSelection } from '../shared/
 import { fullName, nameOfPlace } from '../shared/names.js';
 import type { Thing } from '../shared/types.js';
 import { AddPicksDialog, canAddToPicks } from './add-to-picks.js';
-import { api } from './api.js';
+import { api, Refused } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { ThingPicker } from './finder.js';
 import { describeStock } from './format.js';
 import { useAction } from './hooks.js';
 import { tell } from './moved.js';
+import { RETURNED } from './returns.js';
 import { Name, Names, Path, Problem } from './ui.js';
 import './item-actions.css';
 
@@ -19,6 +20,11 @@ export function SelectItems({ things }: { things: Thing[] | undefined }) {
   const [picking, setPicking] = useState<Thing[]>();
   const [ticked, setTicked] = useState(new Set<string>());
   const available = things?.filter((thing) => canMoveTogether(thing) || canAddToPicks(thing));
+  /** The list to choose from shows everything as it is by now, and without what is no longer in it. */
+  const goBack = () => {
+    setChoices(choices?.flatMap(({ id }) => available?.find((thing) => thing.id === id) ?? []));
+    setMoving(false);
+  };
   const dismiss = () => {
     setChoices(undefined);
     setMoving(false);
@@ -37,7 +43,7 @@ export function SelectItems({ things }: { things: Thing[] | undefined }) {
         }} />
       ) : choices && (
         <Dialog title={moving ? 'Move selected items' : 'Select items'} class="item-actions" onClose={dismiss}>
-          {(close, finish) => <ItemActions choices={choices} moving={moving} setMoving={setMoving} close={close} finish={finish}
+          {(close, finish) => <ItemActions choices={choices} moving={moving} goOn={() => setMoving(true)} goBack={goBack} close={close} finish={finish}
             ticked={ticked} setTicked={setTicked} pick={setPicking} />}
         </Dialog>
       )}
@@ -63,18 +69,19 @@ interface ActionsProps {
   setTicked: (ids: Set<string>) => void;
   pick: (items: Thing[]) => void;
   moving: boolean;
-  setMoving: (moving: boolean) => void;
+  goOn: () => void;
+  goBack: () => void;
   close: () => void;
   finish: () => void;
 }
 
-function ItemActions({ choices, moving, setMoving, close, finish, ticked, setTicked, pick }: ActionsProps) {
+function ItemActions({ choices, moving, goOn, goBack, close, finish, ticked, setTicked, pick }: ActionsProps) {
   const saving = useAction();
   const selected = choices.filter(({ id }) => ticked.has(id));
   const problem = selected.length > 300 ? 'Move up to 300 items at once.' :
     selected.every(canMoveTogether) ? nestedSelection(selected) : 'Stationary bins cannot move with a selection.';
   useContent({ isUnsaved: false, isSending: saving.busy });
-  if (moving) return <MoveSelection items={selected} back={() => setMoving(false)} finish={finish} saving={saving} />;
+  if (moving) return <MoveSelection items={selected} back={goBack} finish={finish} saving={saving} />;
   const all = selected.length === choices.length;
   const toggle = (id: string) => {
     const next = new Set(ticked);
@@ -102,7 +109,7 @@ function ItemActions({ choices, moving, setMoving, close, finish, ticked, setTic
         <div class="buttons">
           <button type="button" onClick={close}>Cancel</button>
           <button type="button" disabled={!selected.some(canAddToPicks)} onClick={() => pick(selected)}>Add to pick list</button>
-          <button type="button" class="primary" disabled={!selected.length || !!problem} onClick={() => setMoving(true)}>
+          <button type="button" class="primary" disabled={!selected.length || !!problem} onClick={goOn}>
             Move ({selected.length})
           </button>
         </div>
@@ -143,7 +150,11 @@ function MoveSelection({ items, back, finish, saving }: MoveProps) {
     await api.moveItems({
       items: items.map((item) => ({ ...reviewed(item), state: item.state, sighting: item.sighting, lastSeenAt: item.lastSeenAt })),
       to: reviewed(destination),
-    }, key);
+    }, key).catch((failure: unknown) => {
+      // It was refused because something is different from what this page shows.
+      if (failure instanceof Refused) dispatchEvent(new Event(RETURNED));
+      throw failure;
+    });
     tell({ tone: 'good', text: `Moved ${count} to ${fullName(destination)}.`, link: { address: placeAddress(destination.code), label: 'Open' } });
     finish();
   });

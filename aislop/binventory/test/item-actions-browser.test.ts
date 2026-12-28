@@ -66,3 +66,39 @@ it('keeps a phone selection across Back and refuses it if a second person moved 
   await page.keyboard.press('Escape');
   await dialog().waitFor({ state: 'detached' });
 });
+
+it('shows where everything is by now when going back after a refusal, and moves the rest', async () => {
+  const hall = await app.running.add({ type: 'location', name: 'Hall' });
+  await page.goto('/?q=Radio');
+  await button('Select items').click();
+  await button('Select all 3').click();
+  const review = async (count: number) => {
+    await button(`Move (${count})`).click();
+    await dialog().getByRole('button', { name: /^Toolkit/ }).click();
+  };
+  await review(3);
+  await app.running.move(units[2]!.id, hall.id);
+  await button(`Move 3 items`).click();
+  await dialog().getByRole('alert').getByText(/has moved/).waitFor();
+  await button('Back').click();
+  await button('Back').click();
+  await dialog().locator('li').filter({ hasText: 'Demo-3' }).getByText('Hall').waitFor();
+  await review(3);
+  await button('Move 3 items').click();
+  await page.locator('.moved').getByText(/Moved 3 items/).waitFor();
+  expect((await app.running.detail(box.id)).contents).toHaveLength(3);
+
+  await page.goto('/list/unplaced');
+  for (const name of ['Lamp', 'Lens', 'Level']) await app.running.add({ name });
+  await button('Select items').click();
+  await button('Select all 3').click();
+  await review(3);
+  await app.running.move((await app.running.newest()).id, hall.id);
+  await button('Move 3 items').click();
+  await dialog().getByRole('alert').getByText(/has moved/).waitFor();
+  await button('Back').click();
+  await button('Back').click();
+  await review(2);
+  await button('Move 2 items').click();
+  await page.locator('.moved').getByText(/Moved 2 items/).waitFor();
+});
