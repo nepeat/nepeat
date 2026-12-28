@@ -1506,9 +1506,18 @@ html:has(.dialog[open]) {
 }
 
 @media screen and (height <= 40rem) {
-  .print-parts:has(.share-label) .hint,
+  .print-parts .hint,
   .thing-form > .printer-picker + .choice .hint {
     display: none;
+  }
+
+  .choice:has(.fold-choice) > div {
+    gap: 0.25rem;
+  }
+
+  .choice:has(.fold-choice) label > span {
+    padding-inline: 0.25rem;
+    font-size: 0.875rem;
   }
 }
 
@@ -1531,7 +1540,7 @@ html:has(.dialog[open]) {
 }
 
 @media screen and (max-height: 40rem) {
-  .print-parts > .label-preview {
+  .print-parts .label-preview {
     max-height: 10rem;
   }
 }
@@ -1544,8 +1553,12 @@ html:has(.dialog[open]) {
     gap: 0 1rem;
   }
 
-  .print-parts > .label-preview {
+  .print-parts > .label-preview,
+  .print-parts > .fold-preview {
     grid-area: 1 / 1;
+  }
+
+  .print-parts .label-preview {
     max-height: 7rem;
     margin-top: 0;
   }
@@ -1565,12 +1578,19 @@ html:has(.dialog[open]) {
 
   .print-parts:has(.share-label) .choice > div {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: auto repeat(3, minmax(0, 1fr));
+    gap: 0.2rem;
+    font-size: 0.85rem;
+  }
+
+  .print-parts:has(.share-label) .fold-hint {
+    display: none;
   }
 
   .print-parts:has(.share-label) .choice label > span {
     padding-inline: 0;
     justify-content: center;
+    font-size: 0.8rem;
   }
 
   .print-parts > .share-label {
@@ -2914,6 +2934,21 @@ small.kind .icon {
   max-height: 12rem;
   margin-top: 1rem;
   border-radius: 0.3rem;
+}
+
+.fold-preview {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.fold-preview svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: #0055b3;
 }
 
 .job {

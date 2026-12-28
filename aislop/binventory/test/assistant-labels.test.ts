@@ -3,12 +3,13 @@ import { createRequire } from 'node:module';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
+import { readCodes } from '../src/client/scanning/read.js';
 import { labelArgs, labels } from '../src/server/assistant-labels.js';
 import { inTransaction } from '../src/server/context.js';
 import { openDirectory } from '../src/server/directory.js';
 import { takeJob, welcome } from '../src/server/printing.js';
 import { labelAddress } from '../src/shared/label.js';
-import { readPicture } from '../src/shared/picture.js';
+import { drawLabel, readPicture } from '../src/shared/picture.js';
 import { DOTS_PER_MM, PICTURE_WIDTH } from '../src/shared/printing.js';
 import { SETTINGS, startApp, type TestApp } from './helpers.js';
 import { readJobs } from './printing.js';
@@ -44,7 +45,7 @@ async function run(input: unknown, preview = true) {
 
 async function read(png: string, length: number) {
   const image = await loadImage(Buffer.from(png, 'base64'));
-  expect([image.width, image.height]).toEqual([length * DOTS_PER_MM, PICTURE_WIDTH]);
+  expect([image.width, image.height]).toEqual(length === 30 ? [400, 240] : [length * DOTS_PER_MM, PICTURE_WIDTH]);
   const canvas = createCanvas(image.width, image.height);
   const pen = canvas.getContext('2d');
   pen.drawImage(image, 0, 0);
@@ -80,13 +81,13 @@ it.each([75, 100])('centres one matching name below two readable codes at %i mm'
   expect((await preview()).pixels.data[divider(296)]).toBe(0);
 });
 
-it.each([42, 75, 100])('queues exactly the dots in the %i mm preview', async (length) => {
+it.each([30, 42, 75, 100])('queues exactly the dots in the %i mm preview', async (length) => {
   const { code } = await app.add({ name: 'Test lamp', type: 'asset', factoryLogin: { username: 'not-on-label' } });
   const args = { labels: [{ code: code.slice(4) }], length };
   const preview = await run(args);
   expect(await readJobs(app)).toEqual([]);
   expect(JSON.stringify(preview.data)).not.toContain('not-on-label');
-  const { codes, picture } = await read(preview.images![0]!, length);
+  const { codes, picture, pixels } = await read(preview.images![0]!, length);
   expect(codes).toEqual([labelAddress(SETTINGS.publicUrl, code)]);
   expect((await app.send('PATCH', `/api/things/${code}`, { factoryLogin: null })).ok).toBe(true);
   const saved = await run({ ...args, digest: preview.data['digest'] }, false);
@@ -96,7 +97,57 @@ it.each([42, 75, 100])('queues exactly the dots in the %i mm preview', async (le
   });
   const job = await takeJob(app.db, station);
   expect(job).toMatchObject({ code, picture, length });
+  if (length === 30) {
+    const view = await app.send('POST', '/api/print/fold', { code, name: 'Test lamp' });
+    expect(await view.json()).toEqual({ png: preview.images![0] });
+    const bitmap = Buffer.from(job!.picture, 'base64');
+    expect(bitmap).toHaveLength(12000);
+    expect(bitmap.every((byte, i) => {
+      for (let bit = 0; bit < 8; bit++) {
+        if (pixels.data[4 * (i * 8 + bit)] !== (byte & (128 >> bit) ? 255 : 0)) return false;
+      }
+      return true;
+    })).toBe(true);
+  }
   expect(saved.data['jobs']).toEqual([job!.job]);
+});
+
+it.each(['Sponges', 'Stainless Steel Mounting Brackets', 'Bin', 'W'.repeat(200)])(
+  'reads the front of a fold-over bin label without the code strip: %s', async (name) => {
+    const canvas = createCanvas(1, 1);
+    const code = 'bin-k7f3qx';
+    const site = 'https://inventory.owo.me';
+    drawLabel(canvas, { code, name, assetTag: '' }, site, 30);
+    const pen = canvas.getContext('2d');
+    const front = pen.getImageData(0, 64, 400, 176);
+    const results = await readCodes({ width: 400, height: 176, data: new Uint8ClampedArray(front.data) });
+    expect(results.map(({ raw }) => raw)).toEqual([labelAddress(site, code)]);
+    const dots = pen.getImageData(0, 0, 400, 240).data;
+    const ink = (x: number, y: number) => dots[(y * 400 + x) * 4] === 0;
+    expect([23, 24, 37, 38, 361, 362, 375, 376].map((x) => ink(x, 64))).toEqual([false, true, true, false, false, true, true, false]);
+    if (name === 'Bin') expect(ink(100, 186)).toBe(true);
+    let outside = 0;
+    for (let y = 0; y < 240; y++) for (let x = 0; x < 400; x++) {
+      if (!ink(x, y)) continue;
+      if (x < 24 || x >= 376 || y < 12 || y >= 228) outside++;
+      if (y >= 75 && x >= 231 && (x < 251 || x >= 376 || y < 95 || y >= 220)) outside++;
+    }
+    expect(outside).toBe(0);
+  },
+);
+
+it('keeps the slot map and both names beside the slot’s own QR on a fold-over label', async () => {
+  const bin = await app.add({ type: 'bin', name: 'Small parts', split: { axis: 'across', cuts: [2] } });
+  const [left] = (await app.detail(bin.id)).contents;
+  const preview = await run({ length: 30, labels: [{ code: left!.code }] });
+  const { pixels, codes } = await read(preview.images![0]!, 30);
+  expect(codes).toEqual([labelAddress(SETTINGS.publicUrl, left!.code)]);
+  const dark = (x: number, y: number) => pixels.data[4 * (y * 400 + x)] === 0;
+  expect([105, 143].map((x) => dark(x, 110))).toEqual([true, false]);
+  for (const top of [149, 187]) {
+    const hasText = Array.from({ length: 37 * 200 }, (_, i) => dark(24 + i % 200, top + Math.floor(i / 200)));
+    expect(hasText).toContain(true);
+  }
 });
 
 it('reads the pole barcode and both combined codes, and binds the whole batch to the digest', async () => {
@@ -122,6 +173,8 @@ it('validates designs and actual bin membership even during preview', async () =
   const { code } = await app.add({ type: 'bin', name: 'Small box' });
   const item = await app.add({ type: 'consumable', name: 'Pins' });
   await expect(run({ length: 42, labels: [{ code, pole: true }] })).rejects.toThrow('75 or 100');
+  await expect(run({ length: 30, labels: [{ code, pole: true }] })).rejects.toThrow('75 or 100');
+  await expect(run({ length: 30, labels: [{ code, consumable: item.code }] })).rejects.toThrow('75 or 100');
   await expect(run({ length: 100, labels: [{ code }, { code, consumable: item.code }] })).rejects.toThrow('not in this bin');
   expect(await readJobs(app)).toEqual([]);
 });

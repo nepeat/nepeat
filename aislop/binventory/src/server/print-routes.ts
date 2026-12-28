@@ -3,6 +3,11 @@ import { upgradeWebSocket } from '@hono/node-server';
 import { Hono } from 'hono';
 import type { WSContext } from 'hono/ws';
 import { WebSocket } from 'ws';
+import { z } from 'zod';
+import { nameInput, splitInput } from '../shared/inputs.js';
+import { MAX_NAME } from '../shared/names.js';
+import { drawLabel } from '../shared/picture.js';
+import { FOLD_LENGTH } from '../shared/printers.js';
 import {
   answerInput,
   fromComputer,
@@ -13,6 +18,7 @@ import {
 } from '../shared/printing.js';
 import { listLimit, readBody, type Actor, type AppEnv } from './context.js';
 import { inHousehold, requireHousehold } from './households.js';
+import { labelCanvas } from './label-canvas.js';
 import {
   answerJobs,
   goodbye,
@@ -34,7 +40,15 @@ import type { Database } from './storage.js';
 const LOOK_EVERY = 1000;
 const REPLACED = 4002;
 
-export function printRoutes(db: Database) {
+const foldInput = z.strictObject({
+  code: z.string().regex(/^(bin|loc|itm)-[a-z0-9]{6,7}$/i),
+  name: z.string().max(2 * MAX_NAME + 1),
+  slotMap: z.strictObject({
+    split: splitInput.shape.split.unwrap(), position: nameInput, bin: nameInput, name: nameInput,
+  }).optional(),
+});
+
+export function printRoutes(db: Database, publicUrl: string) {
   const offers = new Map<() => void, number>();
   const offerJobs = (home?: number) => offers.forEach((household, offer) => {
     if (home === undefined || household === home) offer();
@@ -136,6 +150,12 @@ export function printRoutes(db: Database) {
   const app = new Hono<AppEnv>();
   app.get('/', async (c) => c.json(await readPrinting(db, c.get('session').userId, listLimit(c))));
   app.get('/pairs', async (c) => c.json(await labelPairs(db)));
+  app.post('/fold', async (c) => {
+    const label = await readBody(c, foldInput);
+    const canvas = labelCanvas();
+    drawLabel(canvas, { ...label, assetTag: '' }, publicUrl, FOLD_LENGTH);
+    return c.json({ png: canvas.toBuffer('image/png').toString('base64') });
+  });
   app.get('/socket', upgradeWebSocket((c) => serveComputer(requireHousehold(), (c.get('session') as AppEnv['Variables']['session']).id)));
 
   const actor = (userId: number): Actor => ({ db, userId, now: Date.now() });

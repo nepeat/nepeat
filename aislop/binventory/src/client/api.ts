@@ -33,6 +33,7 @@ import type { PickAddition, PickChange, PickList, PickSummary } from '../shared/
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
 import { PAGES_HEADER, type Page } from '../shared/pages.js';
 import type { ReturnCheckInput, ReturnOrder } from '../shared/return-checks.js';
+import type { LabelContent } from '../shared/picture.js';
 import type { AnswerInput, LabelPair, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { PrinterInput, PrinterTarget } from '../shared/printers.js';
 import type { ConfirmedInput, Script, ScriptInput, ScriptProposal, Trial, TrialInput } from '../shared/scripts.js';
@@ -305,6 +306,7 @@ export const api = {
     send<{ id: number }>('POST', '/api/print/daemons/pair', { code, fingerprint, name, id }),
   revokeDaemon: (id: number) => remove(`/api/print/daemons/${id}`),
   labelPairs: () => get<LabelPair[]>('/api/print/pairs'),
+  foldLabel: ({ code, name, slotMap }: LabelContent) => send<{ png: string }>('POST', '/api/print/fold', { code, name, slotMap }),
   sendLabel: (input: SendLabelInput) => send<{ id: number }>('POST', '/api/print/jobs', input),
   answerJobs: (input: AnswerInput) => send<PrintOverview>('POST', '/api/print/answers', input),
   scripts: () => get<Script[]>('/api/scripts'),
