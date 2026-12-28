@@ -240,7 +240,7 @@ export const receive = (actor: Actor, order: number, lineId: number, input: z.ou
     const line = await requireLine(db, order, lineId);
     requireArrivalKind(line, input.as === 'restock' ? 'consumable' : input.as);
     if (input.as === 'asset') {
-      const known = retailNumbers(line).map(retailKey).filter(isGtin);
+      const known = retailNumbers(line).filter(isGtin).map(retailKey);
       for (const number of input.identifiers ?? []) {
         const gtin = pieceLabel(number)?.gtin;
         if (gtin && known.length && !known.includes(gtin)) throw fail(409, 'The barcode on this piece does not match the order line.');

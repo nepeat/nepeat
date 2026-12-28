@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { asin, pieceLabel } from '../../shared/amazon.js';
+import { clearAsin, pieceLabel } from '../../shared/amazon.js';
 import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
 import { holderProblem } from '../../shared/move.js';
 import { fullName, nameOfPlace, placedName, tagged } from '../../shared/names.js';
@@ -297,8 +297,8 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
 const factsOfType = (product: Product): Fact[] => [
   ['Vendor', product.vendor],
   ['Type', [withoutVendor(product.name, product.vendor), product.model].filter(Boolean).join(', ')],
-  ['Part numbers', otherNumbers(product).filter((number) => !asin(number)).join(', ')],
-  ['ASIN', otherNumbers(product).filter(asin).join(', ')],
+  ['Part numbers', otherNumbers(product).filter((number) => !clearAsin(number)).join(', ')],
+  ['ASIN', otherNumbers(product).filter(clearAsin).join(', ')],
 ];
 
 const factsOf = (thing: Thing): Fact[] => [

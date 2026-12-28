@@ -1,4 +1,4 @@
-import { asin, pieceLabel, retailForms } from '../shared/amazon.js';
+import { clearAsin, pieceLabel, retailForms } from '../shared/amazon.js';
 import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
 import type { Page } from '../shared/pages.js';
@@ -91,7 +91,7 @@ export async function scan(db: Queries, raw: string, host?: string): Promise<Thi
     const [where, value] = named(parsed.code);
     return findThings(db, where, [value]);
   }
-  const text = asin(raw) ?? raw.trim();
+  const text = clearAsin(raw) ?? raw.trim();
   const id = 'code' in parsed ? parsed.code : readId(text);
   if (looksLikePairing(text)) {
     const ids = await pairingMatches(db, text);
@@ -132,7 +132,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
     return matchingThings(db, `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}${except ? 't.id <> ?3 AND ' : ''}${isUnit('?1', '?2')}`,
       [...values, ...(except ? [except] : [])], SCAN_ORDER, limit ?? Infinity, undefined, offset);
   }
-  const text = completeCode(query, host) ?? asin(query) ?? query;
+  const text = completeCode(query, host) ?? clearAsin(query) ?? query;
   const typed = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim();
   const phrase = typed.toLowerCase();
   if (!phrase) return { rows: [], total: 0 };

@@ -279,6 +279,11 @@ describe('the type of a line', () => {
     expect(await running.get('/api/products')).toMatchObject([{ partNumbers: ['B0TESTAS01', 'B0TESTAS02'] }]);
   });
 
+  it('keeps lines whose words only look like the start of a piece label', async () => {
+    const lines = ['Pizza: frozen, 4 pack', 'Topaz: ring'].map((description) => ({ ...LINE, description }));
+    expect((await read({ lines })).lines).toMatchObject(lines.map(({ description }) => ({ description })));
+  });
+
   it('is the one whose part number or model is in the text', async () => {
     const card = await addType({ vendor: 'Example', name: 'Card', model: 'NC-2000', partNumbers: ['0ABCDE', 'NC2000-X'] });
     await addType({ name: 'Cable', model: 'Pro', partNumbers: ['C1'] });

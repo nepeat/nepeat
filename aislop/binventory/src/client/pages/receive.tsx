@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { asin, isFnsku, pieceLabel, retailKey } from '../../shared/amazon.js';
+import { asin, isFnsku, isGtin, pieceLabel, retailKey } from '../../shared/amazon.js';
 import { isProductCode } from '../../shared/label-rules.js';
 import { holderProblem } from '../../shared/move.js';
 import { defaultName, MAX_NAME, tagged } from '../../shared/names.js';
@@ -298,14 +298,16 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
     const label = pieceLabel(code);
     const product = label?.gtin ?? (isProductCode(code) ? asin(code) ?? code : '');
     if (!label && !product && !isFnsku(code)) return false;
+    const known = retailNumbers(line);
+    const isKnown = known.some((number) => retailKey(number) === retailKey(product));
+    if (typed && !label && isGtin(product) && !isKnown) return false;
     if (typed) change({ serialNumber: '' });
     setTaken(undefined);
     if (isFnsku(code)) {
       setHint('Amazon stock label (FNSKU). Scan the product barcode or ASIN.');
       return true;
     }
-    const known = retailNumbers(line);
-    if (product && known.length && !known.some((number) => retailKey(number) === retailKey(product))) {
+    if (product && !isKnown && known.some((number) => isGtin(number) === isGtin(product))) {
       setHint(`Check the order line. ${product} does not match.`);
       return true;
     }

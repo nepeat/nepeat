@@ -68,7 +68,7 @@ async function matchingAsset(db: Queries, line: OrderLine, input: Extract<FlowIn
   for (const text of numbers) {
     const gtin = pieceLabel(text)?.gtin;
     if (gtin) {
-      const products = retailNumbers(line).map(retailKey).filter(isGtin);
+      const products = retailNumbers(line).filter(isGtin).map(retailKey);
       if (products.length && !products.includes(gtin)) throw fail(409, 'The barcode on this piece does not match the order line.');
     }
     const label = 'code' in parseScan(text, host);

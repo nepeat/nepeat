@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { asin, pieceLabel } from '../../shared/amazon.js';
+import { asin, clearAsin, pieceLabel } from '../../shared/amazon.js';
 import { isProductCode } from '../../shared/label-rules.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import { defaultName, fullName } from '../../shared/names.js';
@@ -76,7 +76,7 @@ function StowStartPage({ onPick }: { onPick: (place: Thing, waiting: WaitingScan
 
 type NewType = 'asset' | 'consumable';
 const codeName = (type: NewType, code: string) =>
-  pieceLabel(code) ? 'unit label' : asin(code) ? 'ASIN' : type === 'consumable' || isProductCode(code) ? 'barcode' : 'serial number';
+  pieceLabel(code) ? 'unit label' : clearAsin(code) ? 'ASIN' : type === 'consumable' || isProductCode(code) ? 'barcode' : 'serial number';
 
 function newNumbers(type: NewType, name: string, code: string) {
   const label = pieceLabel(code);

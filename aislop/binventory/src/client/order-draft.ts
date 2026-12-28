@@ -1,5 +1,4 @@
-import { containsPieceLabel, isFnsku } from '../shared/amazon.js';
-import { isProductCode } from '../shared/label-rules.js';
+import { asin, containsPieceLabel, isFnsku, isGtin } from '../shared/amazon.js';
 import { DEFAULT_CURRENCY, formatMoney, moneyText, parseMoney } from '../shared/money.js';
 import { isLineConsistent, lineAmounts, orderWords, type Amounts, type Order, type OrderDraft, type OrderInput } from '../shared/orders.js';
 import { describeProduct, findByNumbers } from '../shared/products.js';
@@ -159,10 +158,12 @@ const isPartNumber = (word: string) =>
   /^(?=.*\d)(?=.*[A-Z])[A-Z\d][A-Z\d-]{4,}[A-Z\d]$/.test(word) &&
   (/^0[A-Z\d]{5}$/.test(word) || !/^(\d+[A-Z]+|(DDR|PCIE|Q?SFP|USB|CAT)\d.*)$/.test(word));
 
+const isRetail = (word: string) => isGtin(word) || asin(word) !== null;
+
 /** What the description of a line already says about its type, for the person to correct. */
 export function typeIn(description: string, products: readonly Product[], newType?: LineDraft['newType']): NewProduct {
   const words = containsPieceLabel(description) ? [] : orderWords(description);
-  const partNumbers = [...new Set(words.filter((word) => !isFnsku(word) && (isProductCode(word) || isPartNumber(word))))];
+  const partNumbers = [...new Set(words.filter((word) => !isFnsku(word) && (isRetail(word) || isPartNumber(word))))];
   const numbers = { model: '', partNumbers: partNumbers.join('\n') };
   if (newType) return { typeName: newType.name, vendor: newType.vendor, ...numbers };
   const text = ` ${words.join(' ').toLowerCase()} `;
@@ -172,7 +173,7 @@ export function typeIn(description: string, products: readonly Product[], newTyp
       .filter((name) => name && text.includes(` ${name.toLowerCase()} `))
       .sort((a, b) => b.length - a.length)[0] ?? '';
   const rest = words.filter((word, index) => word && !partNumbers.includes(word) && !isFnsku(word) &&
-    !(/^(?:ASIN|UPC|GTIN|EAN|ISBN)$/i.test(word) && isProductCode(words[index + 1] ?? ''))).join(' ');
+    !(/^(?:ASIN|UPC|GTIN|EAN|ISBN)$/i.test(word) && isRetail(words[index + 1] ?? ''))).join(' ');
   const start = `${vendor} `.toLowerCase();
   const name = vendor && rest.toLowerCase().startsWith(start) ? rest.slice(start.length) : rest;
   return { typeName: (name || words.join(' ').trim()).slice(0, 200), vendor, ...numbers };
