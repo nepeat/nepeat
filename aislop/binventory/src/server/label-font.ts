@@ -1,3 +1,4 @@
+import { FIRST, requireHousehold } from './households.js';
 import type { FileStore } from './storage.js';
 
 /** Kept with the private files and never in the repository or the image, because its license does not allow that. */
@@ -12,7 +13,9 @@ export async function saveLabelFont(store: FileStore, font: Uint8Array<ArrayBuff
 
 export const removeLabelFont = (store: FileStore) => store.delete(KEY);
 
+/** The file belongs to the first household, so only its labels are drawn with it. */
 export async function readLabelFont(store: FileStore): Promise<Response | null> {
+  if (requireHousehold() !== FIRST) return null;
   const font = await store.get(KEY);
   return (
     font &&
