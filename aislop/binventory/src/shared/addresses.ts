@@ -77,6 +77,9 @@ export const isBrowsing = (url: URL) =>
   (readAddressed(segments(url)[0] ?? '') !== null && segments(url).length === 1);
 
 export const listAddress = (list: ListName) => (list === 'history' || list === 'loans' ? `/${list}` : `/list/${list}`);
+/** What is typed into the filter of a page stays in its address, so that Back shows the same rows again. */
+export const filterAddress = (page: '/places' | '/types', filter: string) => (filter ? `${page}?filter=${encodeURIComponent(filter)}` : page);
+export const filterOf = (url: URL) => url.searchParams.get('filter') ?? '';
 export const searchAddress = (query: string) => (query.trim() ? `/?q=${encodeURIComponent(query.trim())}` : '/');
 
 /** Opens a place with its own contents next to it. */

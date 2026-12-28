@@ -6,7 +6,7 @@ import './standalone.js';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { activityOf } from '../shared/activity.js';
-import { isListOnly, markedAt, viewOf } from '../shared/addresses.js';
+import { filterOf, isListOnly, markedAt, viewOf } from '../shared/addresses.js';
 import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
 import { UpdateDialog } from './app-controls.js';
@@ -108,7 +108,7 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
     case 'attributes':
       return <AttributesPage />;
     case 'types':
-      if (!second) return <TypesPage />;
+      if (!second) return <TypesPage filter={filterOf(url)} />;
       return <TypePage key={second} id={second === 'new' ? null : Number(second)} />;
     case 'list': {
       const list = LISTS.find((name) => name === second);

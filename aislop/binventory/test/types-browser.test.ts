@@ -56,6 +56,26 @@ it('narrows Types by vendor, partial model and part number without opening an ed
   await noSidewaysScroll();
 });
 
+it.each([382, 1400])('keeps the filter of Types after a type was opened, and starts again without it, at %i px', async (width) => {
+  await open('/types', width);
+  const filter = page.getByLabel('Filter types');
+  const rows = page.locator('main .lists a');
+  await filter.pressSequentially('example ex');
+  await expect.poll(() => rows.count()).toBe(1);
+  await rows.click();
+  await page.waitForURL(/\/types\/\d+$/);
+  await page.goBack();
+  await filter.waitFor();
+  expect(await filter.inputValue()).toBe('example ex');
+  expect(await rows.allTextContents()).toEqual([expect.stringContaining('Example AP')]);
+  await page.reload();
+  await filter.waitFor();
+  expect(await filter.inputValue()).toBe('example ex');
+  await page.goto('/types');
+  await rows.nth(1).waitFor();
+  expect(await filter.inputValue()).toBe('');
+});
+
 it('keeps a stale item edit on screen without undoing a pick on another device', async () => {
   const thing = await app.running.add({ name: 'Tape', type: 'consumable', quantity: 5 });
   await open(`/${thing.code}/edit`, 382);
