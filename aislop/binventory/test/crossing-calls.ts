@@ -183,7 +183,7 @@ export const OPEN = [
 ];
 /** Tried below in a way of their own. */
 export const APART = [
-  'GET /admin', 'GET /admin/households', 'GET /admin/people', 'GET /admin/invite-codes',
+  'GET /admin', 'GET /admin/households', 'GET /admin/people', 'GET /admin/invite-codes', 'GET /admin/ux-preview',
   'GET /api/admin', 'GET /api/admin/build', 'GET /api/admin/people', 'GET /api/admin/invites',
   'GET /api/admin/invalid-codes', 'POST /api/admin/invites',
   'DELETE /api/admin/invites/:id', 'PUT /api/admin/homes/:id/premium', 'PUT /api/admin/homes/:id',

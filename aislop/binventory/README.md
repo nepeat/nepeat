@@ -1037,6 +1037,12 @@ their outcomes and mistyped codes. Open invitations can be copied again.
 Invitations to join a household are visible to its members,
 not listed in Admin.
 
+**UX Preview** (`/admin/ux-preview`) shows every part that the pages are made
+of in all its variants, in light and dark: shelves, labels in every size, bins,
+buttons, fields, lists, messages and dialogs. What it shows is invented.
+Nothing on it saves, prints or reads the inventory. On a phone its link is on
+the Dashboard.
+
 Invites to start a household are off unless `ALLOW_NEW_HOUSEHOLDS=true` on
 PostgreSQL. Only the operator can make one. The invited person chooses a name
 and country and becomes the owner of a new, empty household after signing in.

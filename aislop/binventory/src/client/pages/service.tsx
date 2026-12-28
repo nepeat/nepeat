@@ -1,11 +1,13 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { adminPages, type HouseholdAction, type ManagedHousehold, type ManagedPerson } from '../../shared/operator.js';
 import { api } from '../api.js';
 import { UpdateButton } from '../app-controls.js';
 import { ask } from '../dialog.js';
 import { ago } from '../format.js';
-import { useAction, useLive } from '../hooks.js';
+import { useAction, useLive, useLoad } from '../hooks.js';
 import { Icon, type IconName } from '../icons.js';
+import { loadPart } from '../parts.js';
 import { useUrl } from '../router.js';
 import { Problem, Section, useTitle } from '../ui.js';
 import { useWide } from '../wide/use-wide.js';
@@ -33,6 +35,7 @@ const pages: [string, IconName, string][] = [
   [adminPages.households, 'home', 'Households'],
   [adminPages.people, 'account', 'People'],
   [adminPages.invites, 'key', 'Invite Codes'],
+  [adminPages.preview, 'labels', 'UX Preview'],
 ];
 
 function ServiceUpdate() {
@@ -60,31 +63,52 @@ export function ServicePage() {
   const wide = useWide();
   const title = pages.find(([href]) => href === pathname)![2];
   useTitle(`${title} · Admin`);
+  const isPreview = pathname === adminPages.preview;
+  // The preview is cut off from everything real, so it always begins and ends with a page of its own.
+  const targetOf = (href: string) => isPreview || href === adminPages.preview ? '_self' : undefined;
+  // On a phone the bar is full, so the way to the preview is on the dashboard.
+  const isOpen = (href: string) => pathname === href || (!wide && isPreview && href === adminPages.dashboard);
   const nav = (
     <nav aria-label="Admin">
-      {pages.map(([href, icon, label]) => (
-        <a key={href} href={href} aria-current={pathname === href ? 'page' : undefined}>
+      {pages.filter(([href]) => wide || href !== adminPages.preview).map(([href, icon, label]) => (
+        <a key={href} href={href} target={targetOf(href)} aria-current={pathname === href ? 'page' : isOpen(href) ? 'true' : undefined}>
           <Icon name={icon} />{label}
         </a>
       ))}
       <a href="/" target="_self"><Icon name="back" />Inventory</a>
     </nav>
   );
+  const head = (
+    <div class="service-line">
+      <div>{!wide && <strong class="service-label">Admin</strong>}<h1>{title}</h1></div>
+      <div class="service-tools">
+        {!wide && pathname === adminPages.dashboard && <a href={adminPages.preview} target="_self">UX Preview</a>}
+        <ServiceUpdate />
+      </div>
+    </div>
+  );
   return (
     <div class={wide ? 'desk service-desk' : 'service-phone'}>
       {wide && <aside class="side"><strong class="wordmark">Admin</strong>{nav}</aside>}
-      <main class="service" key={pathname}>
-        <div class="service-line">
-          <div>{!wide && <strong class="service-label">Admin</strong>}<h1>{title}</h1></div>
-          <ServiceUpdate />
-        </div>
-        {pathname === adminPages.invites ? <InviteCodes />
-          : pathname === adminPages.people ? <People />
-          : <Overview dashboard={pathname === adminPages.dashboard} />}
-      </main>
+      {isPreview ? <Preview>{head}</Preview> : (
+        <main class="service" key={pathname}>
+          {head}
+          {pathname === adminPages.invites ? <InviteCodes />
+            : pathname === adminPages.people ? <People />
+            : <Overview dashboard={pathname === adminPages.dashboard} />}
+        </main>
+      )}
       {!wide && nav}
     </div>
   );
+}
+
+const loadPreview = () => loadPart(() => import('../ux-preview/page.js'));
+
+function Preview({ children }: { children: ComponentChildren }) {
+  const { data, error } = useLoad(loadPreview, []);
+  if (data) return <data.UxPreview>{children}</data.UxPreview>;
+  return <main class="service">{children}{error ? <Problem text={error} /> : <p role="status">Loading…</p>}</main>;
 }
 
 function Dashboard({ data }: { data: Awaited<ReturnType<typeof overview>> }) {
