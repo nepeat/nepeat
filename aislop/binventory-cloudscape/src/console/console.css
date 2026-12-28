@@ -1,0 +1,123 @@
+.console-top {
+  position: sticky;
+  top: 0;
+  z-index: 1002;
+  font-family: "Open Sans", sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  color: #dedee3;
+}
+
+.console-global {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 12px;
+  background: #161d26;
+  border-bottom: 1px solid #333843;
+}
+
+.console-top a,
+.console-footer a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.console-global > a,
+.console-global > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 14px;
+  border: 0;
+  border-left: 1px solid #424650;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.console-global > .console-brand {
+  padding: 0 16px 0 8px;
+  border: 0;
+}
+
+.console-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  max-width: 560px;
+  height: 28px;
+  margin: 0 auto 0 14px;
+  padding: 0 10px;
+  border: 1px solid #656871;
+  border-radius: 8px;
+  background: #0f141a;
+  color: #a4a4ad;
+  font-style: italic;
+}
+
+.console-search > :nth-child(2) {
+  flex: 1;
+}
+
+.console-favorites {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 14px;
+  overflow: hidden;
+  background: #161d26;
+  border-bottom: 1px solid #333843;
+  font-size: 12px;
+}
+
+.console-favorites a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.console-footer {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 1002;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 28px;
+  padding: 0 16px;
+  background: #161d26;
+  border-top: 1px solid #333843;
+  color: #dedee3;
+  font-family: "Open Sans", sans-serif;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.console-footer span {
+  margin-left: auto;
+  color: #a4a4ad;
+}
+
+@media (max-width: 688px) {
+  .console-search,
+  .console-global > .console-wide,
+  .console-favorites,
+  .console-footer span {
+    display: none;
+  }
+}
+
+@media (max-width: 688px) {
+  .console-footer {
+    gap: 12px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+}

@@ -1,294 +1,237 @@
-import Badge from "@cloudscape-design/components/badge";
 import Box from "@cloudscape-design/components/box";
 import Button from "@cloudscape-design/components/button";
-import CollectionPreferences from "@cloudscape-design/components/collection-preferences";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
 import Container from "@cloudscape-design/components/container";
-import DatePicker from "@cloudscape-design/components/date-picker";
-import ExpandableSection from "@cloudscape-design/components/expandable-section";
-import FileUpload from "@cloudscape-design/components/file-upload";
-import FormField from "@cloudscape-design/components/form-field";
-import Grid from "@cloudscape-design/components/grid";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
 import Header from "@cloudscape-design/components/header";
-import Input from "@cloudscape-design/components/input";
 import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
 import Link from "@cloudscape-design/components/link";
-import Pagination from "@cloudscape-design/components/pagination";
-import Select from "@cloudscape-design/components/select";
 import SpaceBetween from "@cloudscape-design/components/space-between";
-import SplitPanel from "@cloudscape-design/components/split-panel";
 import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import Table from "@cloudscape-design/components/table";
+import Tabs from "@cloudscape-design/components/tabs";
 import TextFilter from "@cloudscape-design/components/text-filter";
-import TreeView from "@cloudscape-design/components/tree-view";
 import { useState } from "react";
-import { AppIcon, Name } from "../parts";
+import { services } from "../nav";
+import { AppIcon } from "../parts";
 import { Shell } from "../Shell";
-import type { BinColor, OurIcon } from "../ours/icons";
 
-interface Place {
-  name: string;
-  icon: OurIcon;
-  color?: BinColor;
-  elevation?: string;
-  count?: number;
-  note?: string;
-  children?: Place[];
+const ARN = "arn:aws:etc:us-house-1:123456789012:thing/itm-zcttw3";
+
+const Copy = ({ text, children }: { text: string; children?: React.ReactNode }) => (
+  <span style={{ display: "inline-flex", alignItems: "center", gap: 2, maxWidth: "100%" }}>
+    <CopyToClipboard variant="icon" textToCopy={text} copyButtonAriaLabel={`Copy ${text}`} copySuccessText="Copied" copyErrorText="Not copied" />
+    {children ?? <span>{text}</span>}
+  </span>
+);
+
+const summary = [
+  { label: "Thing ID", value: <Copy text="itm-zcttw3">itm-zcttw3 (Rack server)</Copy> },
+  { label: "Asset tag", value: <Copy text="HOME-0001" /> },
+  { label: "Serial number", value: <Copy text="SRV-123456789" /> },
+  { label: "Instance state", value: <StatusIndicator type="success">Stored</StatusIndicator> },
+  { label: "Status check", value: <StatusIndicator type="warning">2/3 checks passed</StatusIndicator> },
+  { label: "Last seen", value: "Oct 29, 2026 by demo (2 months ago)" },
+  {
+    label: "Thing type",
+    value: <Link href="#/types">rs-2u.server (Sample Storage)</Link>,
+  },
+  { label: "VPH ID", value: <Copy text="loc-z6ef3e"><Link href="#/places">loc-z6ef3e (House)</Link></Copy> },
+  { label: "Subnet ID", value: <Copy text="bin-r8c92k"><Link href="#/places">bin-r8c92k (Bottom shelf)</Link></Copy> },
+  { label: "Availability Zone", value: "us-house-1a (Basement)" },
+  { label: "Rack position", value: "Storage rack, U5" },
+  { label: "Placement group", value: "–" },
+  { label: "Attached volumes", value: <Link href="#/thing">2 (16 TB, never counted)</Link> },
+  { label: "Auto Scaling group", value: "– (one server has been enough)" },
+  { label: "Thing ARN", value: <Copy text={ARN}><span style={{ overflowWrap: "anywhere" }}>{ARN}</span></Copy> },
+];
+
+const volumes = [
+  { id: "itm-g9wrdj", device: "/dev/bay0", serial: "ZX8-000451", at: "Oct 29, 2026, 19:12" },
+  { id: "itm-4m2vjq", device: "/dev/bay1", serial: "ZX8-000452", at: "Oct 29, 2026, 19:14" },
+];
+
+const events = [
+  { at: "Oct 29, 2026, 19:14", name: "AttachVolume", who: "demo", what: "Hard drive 8 TB (itm-4m2vjq) added to Rack server" },
+  { at: "Oct 29, 2026, 19:12", name: "AttachVolume", who: "demo", what: "Hard drive 8 TB (itm-g9wrdj) added to Rack server" },
+  { at: "Oct 29, 2026, 18:57", name: "ModifyPlacement", who: "demo", what: "Rack server added to Bottom shelf (bin-r8c92k)" },
+];
+
+const checks = [
+  { check: "System reachability", type: "success" as const, result: "Passed", detail: "The shelf under the instance is reachable." },
+  { check: "Attached volume", type: "success" as const, result: "Passed", detail: "Both drives are still inside the server." },
+  { check: "Count", type: "warning" as const, result: "Insufficient data", detail: "This subnet has never been counted." },
+];
+
+const tags = [
+  ["Name", "Rack server"],
+  ["Description", "2U server for backups"],
+  ["Bought", "Mar 14, 2025"],
+  ["Price", "$419.00"],
+  ["Seller", "Example Surplus"],
+  ["aws:house:createdBy", "demo"],
+];
+
+const cols = <T,>(list: [string, string, (row: T) => React.ReactNode, number?][]) =>
+  list.map(([id, header, cell, width]) => ({ id, header, cell, width, minWidth: width }));
+const resize = { resizerRoleDescription: "Resize column" };
+
+function Storage() {
+  const [filter, setFilter] = useState("");
+  return (
+    <SpaceBetween size="s">
+      <Container header={<Header variant="h2">Root device details</Header>}>
+        <KeyValuePairs
+          columns={4}
+          items={[
+            { label: "Root device name", value: <Copy text="/dev/chassis" /> },
+            { label: "Root device type", value: "Sheet metal" },
+            { label: "Drive bays optimization", value: "Enabled (2 bays in use)" },
+            { label: "Other things can go inside", value: <StatusIndicator type="success">Yes</StatusIndicator> },
+          ]}
+        />
+      </Container>
+      <Table
+        variant="container"
+        contentDensity="compact"
+        resizableColumns
+        ariaLabels={resize}
+        items={volumes.filter((v) => `${v.id} ${v.serial} ${v.device}`.includes(filter))}
+        header={
+          <Header counter="(2)" actions={<SpaceBetween direction="horizontal" size="xs"><Button>Detach volume</Button><Button>Put something in it</Button></SpaceBetween>}>
+            Block devices
+          </Header>
+        }
+        filter={<TextFilter filteringText={filter} filteringPlaceholder="Filter block devices" filteringAriaLabel="Filter block devices" onChange={({ detail }) => setFilter(detail.filteringText)} />}
+        columnDefinitions={cols<(typeof volumes)[number]>([
+          ["id", "Volume ID", (v) => <Copy text={v.id}><Link href="#/thing">{v.id}</Link></Copy>, 150],
+          ["device", "Device name", (v) => v.device, 135],
+          ["name", "Name", () => <><AppIcon name="asset" /> Hard drive 8 TB</>, 160],
+          ["size", "Volume size", () => "8 TB", 130],
+          ["serial", "Serial number", (v) => v.serial, 145],
+          ["status", "Attachment status", () => <StatusIndicator type="success">Attached</StatusIndicator>, 175],
+          ["at", "Attachment time", (v) => v.at, 170],
+          ["del", "Delete on termination", () => "No", 185],
+        ])}
+      />
+      <Table
+        variant="container"
+        contentDensity="compact"
+        resizableColumns
+        ariaLabels={resize}
+        items={events}
+        header={<Header counter="(3)" actions={<Button iconName="external" iconAlign="right">View in CloudTrail (History)</Button>}>Event history</Header>}
+        columnDefinitions={cols<(typeof events)[number]>([
+          ["at", "Event time", (e) => e.at, 200],
+          ["name", "Event name", (e) => <Link href="#/history">{e.name}</Link>, 200],
+          ["who", "User name", (e) => e.who, 140],
+          ["what", "Description", (e) => e.what, 560],
+        ])}
+      />
+    </SpaceBetween>
+  );
 }
 
-const places: Place[] = [
-  { name: "Car", icon: "location", count: 2, children: [{ name: "Roadside tote", icon: "bin", color: "red", count: 2 }] },
-  {
-    name: "House",
-    icon: "location",
-    count: 3,
-    children: [
-      {
-        name: "Basement",
-        icon: "location",
-        count: 3,
-        children: [
-          { name: "Metal rack 1", icon: "shelf", count: 4, children: [] },
-          { name: "Metal rack 2", icon: "shelf", count: 8, children: [] },
-          {
-            name: "Storage rack",
-            icon: "bin",
-            count: 3,
-            children: [
-              { name: "Top shelf", icon: "bin", elevation: "U30" },
-              { name: "Middle shelf", icon: "bin", elevation: "U20", count: 2, children: [] },
-              {
-                name: "Bottom shelf",
-                icon: "bin",
-                elevation: "U5",
-                count: 4,
-                children: [{ name: "Rack server", icon: "asset", elevation: "U5", count: 2 }],
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    name: "Garage",
-    icon: "location",
-    count: 4,
-    children: [
-      { name: "Winter gear", icon: "bin", color: "green", count: 1 },
-      { name: "Wire shelf", icon: "shelf", children: [] },
-      { name: "Workbench drawer", icon: "bin", count: 2 },
-    ],
-  },
-  { name: "Kitchen", icon: "location", count: 1, children: [{ name: "Pantry shelf", icon: "bin", count: 2, note: "1 past", children: [] }] },
-];
-
-const shelf = [
-  { name: "Network card", tag: "uha6k5", serial: "NC2-0001" },
-  { name: "Network card", tag: "9tsdsj", serial: "NC2-0002" },
-  { name: "Network card", tag: "q2n77x", serial: "NC2-0003" },
-  { name: "Rack server", tag: "zcttw3", serial: "SRV-123456789", asset: "HOME-0001", elevation: "U5", inside: "2 inside" },
-];
-
-const drives = [
-  { name: "Hard drive 8 TB", tag: "g9wrdj" },
-  { name: "Hard drive 8 TB", tag: "4m2vjq" },
-];
-
-const history = [
-  { name: "Hard drive 8 TB", tag: "4m2vjq", to: "Rack server", toTag: "zcttw3" },
-  { name: "Hard drive 8 TB", tag: "g9wrdj", to: "Rack server", toTag: "zcttw3" },
-  { name: "", tag: "", to: "Bottom shelf", toTag: "r8c92k" },
-];
-
-const crumbs = ["House", "Basement", "Storage rack", "U5 Bottom shelf", "U5 Rack server"].map((text) => ({ text, href: "#/places" }));
-
-const preferences = <CollectionPreferences title="Preferences" confirmLabel="Confirm" cancelLabel="Cancel" />;
-const pages = <Pagination currentPageIndex={1} pagesCount={1} />;
-
 export default function ThingPage() {
-  const [expanded, setExpanded] = useState(["Car", "House", "Basement", "Storage rack", "Bottom shelf", "Garage", "Kitchen"]);
-  const [filter, setFilter] = useState("");
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState([shelf[3]]);
-  const [price, setPrice] = useState("");
-  const [currency, setCurrency] = useState("USD");
-  const [date, setDate] = useState("");
-
-  const panel = (
-    <SplitPanel
-      header="U5 Rack server"
-      hidePreferencesButton
-      i18nStrings={{ closeButtonAriaLabel: "Close", openButtonAriaLabel: "Open", resizeHandleAriaLabel: "Resize" }}
+  const [tab, setTab] = useState("storage");
+  return (
+    <Shell
+      service={services.etc}
+      active="#/thing"
+      crumbs={["Things", "itm-zcttw3"]}
+      help={{ header: "Instance summary", body: <p>A thing is a virtual server in the Elastic Thing Cloud that is also a real server on a shelf.</p> }}
     >
       <SpaceBetween size="s">
-        <SpaceBetween direction="horizontal" size="xs" alignItems="center">
-          <Badge>itm-zcttw3</Badge>
-          <Box>
-            <AppIcon name="asset" /> Asset
-          </Box>
-          <Box color="text-body-secondary">Last seen here 2 months ago</Box>
-        </SpaceBetween>
-        <Box>2U server for backups</Box>
-        <SpaceBetween direction="horizontal" size="xs">
-          {["Put something in it", "Count", "Move", "Mark in use", "Lend to a friend", "Print", "Edit", "Add to pick list"].map((text) => (
-            <Button key={text}>{text}</Button>
-          ))}
-        </SpaceBetween>
-        <Table
-          variant="container"
-          contentDensity="compact"
-          items={drives}
-          header={
-            <Header counter="(2)" info={<Box variant="small">Never counted</Box>}>
-              Inside
-            </Header>
-          }
-          columnDefinitions={[{ id: "name", header: "Name", cell: (drive) => <Name name={drive.name} tag={drive.tag} icon="asset" /> }]}
-        />
-        <Container>
-          <KeyValuePairs
-            columns={3}
-            minColumnWidth={140}
-            items={[
-              { label: "Serial number", value: "SRV-123456789" },
-              { label: "Asset tag", value: "HOME-0001" },
-              { label: "Bought", value: "Mar 14, 2025" },
-              { label: "Price", value: "$419.00" },
-              { label: "Seller", value: "Example Surplus" },
-            ]}
-          />
-        </Container>
-        <Link href="#/orders">Link to an order</Link>
-        <Container header={<Header variant="h3">Photos and receipts</Header>}>
-          <SpaceBetween direction="horizontal" size="s">
-            {["Add a photo", "Add a receipt"].map((text) => (
-              <FileUpload
-                key={text}
-                value={[]}
-                multiple
-                onChange={() => {}}
-                i18nStrings={{ uploadButtonText: () => text, dropzoneText: () => text, removeFileAriaLabel: () => "Remove" }}
-              />
-            ))}
-          </SpaceBetween>
-        </Container>
-        <ExpandableSection variant="container" headerText="Sell or get rid of it">
-          <SpaceBetween size="s">
-            <Button>Mark to sell</Button>
-            <FormField label="Sold for">
-              <SpaceBetween direction="horizontal" size="xs">
-                <Input inputMode="decimal" placeholder="0.00" value={price} onChange={({ detail }) => setPrice(detail.value)} />
-                <Select
-                  selectedOption={{ value: currency }}
-                  options={[{ value: "USD" }]}
-                  onChange={({ detail }) => setCurrency(detail.selectedOption.value!)}
-                />
-              </SpaceBetween>
-            </FormField>
-            <FormField label="Date">
-              <DatePicker value={date} onChange={({ detail }) => setDate(detail.value)} openCalendarAriaLabel={() => "Date"} />
-            </FormField>
+        <Header
+          variant="h1"
+          info={<Link variant="info">Info</Link>}
+          description="Updated less than a minute ago"
+          actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Button>Sold</Button>
-              <Button>Gave it away</Button>
-              <Button>Threw it out</Button>
+              <Button iconName="refresh" ariaLabel="Refresh" />
+              <ButtonDropdown items={["Mark in use", "Lend to a friend", "Mark to sell", "Sold", "Gave it away", "Threw it out"].map((text) => ({ id: text, text }))}>Instance state</ButtonDropdown>
+              <ButtonDropdown
+                items={["Edit", "Put something in it", "Count", "Print label", "Add to pick list", "Add a photo", "Add a receipt", "Link to an order"].map((text) => ({ id: text, text }))}
+              >
+                Actions
+              </ButtonDropdown>
+              <Button variant="primary">Move</Button>
             </SpaceBetween>
-          </SpaceBetween>
-        </ExpandableSection>
-        <Table
-          variant="container"
-          contentDensity="compact"
-          wrapLines
-          items={history}
-          header={<Header counter="(3)">History</Header>}
-          filter={<TextFilter filteringText="" filteringAriaLabel="History" />}
-          pagination={pages}
-          preferences={preferences}
-          columnDefinitions={[
-            { id: "name", header: "", cell: (row) => row.name && <Name name={row.name} tag={row.tag} /> },
-            {
-              id: "text",
-              header: "",
-              cell: (row) => (
-                <SpaceBetween direction="horizontal" size="xxs">
-                  <Box>Added to</Box>
-                  <Name name={row.to} tag={row.toTag} />
-                </SpaceBetween>
-              ),
-            },
-            { id: "when", header: "", cell: () => "2 months ago by demo" },
-          ]}
-        />
-      </SpaceBetween>
-    </SplitPanel>
-  );
-
-  const node = (place: Place) => ({
-    content: (
-      <SpaceBetween direction="horizontal" size="xxs" alignItems="center">
-        <Name name={place.name} icon={place.icon} color={place.color} elevation={place.elevation} href="#/places" />
-        {place.count && <Box variant="small">{place.count}</Box>}
-        {place.note && <Badge color="red">{place.note}</Badge>}
-      </SpaceBetween>
-    ),
-  });
-
-  return (
-    <Shell active="#/places" crumbs={crumbs} splitPanel={panel} splitPanelSize={520} contentType="table">
-      <Grid gridDefinition={[{ colspan: { default: 12, s: 4 } }, { colspan: { default: 12, s: 8 } }]}>
-        <Container disableContentPaddings={false} header={<Header actions={<Button>Add a location</Button>}>Places</Header>}>
-          <TreeView
-            ariaLabel="Places"
-            items={places}
-            getItemId={(place) => place.name}
-            getItemChildren={(place) => place.children}
-            expandedItems={expanded}
-            onItemToggle={({ detail }) =>
-              setExpanded(detail.expanded ? [...expanded, detail.id] : expanded.filter((id) => id !== detail.id))
-            }
-            renderItem={node}
-          />
-        </Container>
-        <Table
-          variant="container"
-          contentDensity="compact"
-          wrapLines
-          trackBy="tag"
-          selectionType={selecting ? "multi" : undefined}
-          selectedItems={selected}
-          onSelectionChange={({ detail }) => setSelected(detail.selectedItems)}
-          items={shelf.filter((row) => `${row.name} ${row.serial} ${row.tag}`.toLowerCase().includes(filter.toLowerCase()))}
-          header={
-            <Header
-              counter="(4)"
-              description="4 things, never counted"
-              actions={<Button onClick={() => setSelecting(!selecting)}>Select items</Button>}
-            >
-              U5 Bottom shelf <Box variant="small" display="inline">#r8c92k</Box>
-            </Header>
           }
-          filter={<TextFilter filteringText={filter} filteringAriaLabel="Name" onChange={({ detail }) => setFilter(detail.filteringText)} />}
-          pagination={pages}
-          preferences={preferences}
-          columnDefinitions={[
+        >
+          Instance summary for itm-zcttw3 (Rack server)
+        </Header>
+        <Container>
+          <ColumnLayout columns={3} variant="text-grid">
+            {[0, 1, 2].map((column) => (
+              <KeyValuePairs key={column} items={summary.filter((_, i) => i % 3 === column)} />
+            ))}
+          </ColumnLayout>
+        </Container>
+        <Tabs
+          activeTabId={tab}
+          onChange={({ detail }) => setTab(detail.activeTabId)}
+          tabs={[
             {
-              id: "name",
-              header: "Name",
-              minWidth: 150,
-              cell: (row) => (
-                <SpaceBetween size="xxxs">
-                  <Name name={row.name} tag={row.tag} icon="asset" elevation={row.elevation} />
-                  {row.inside && <Link href="#/thing">{row.inside}</Link>}
-                </SpaceBetween>
+              id: "details",
+              label: "Details",
+              content: (
+                <Container header={<Header>Instance details</Header>}>
+                  <KeyValuePairs
+                    columns={3}
+                    items={[
+                      { label: "Bought", value: "Mar 14, 2025" },
+                      { label: "Price", value: "$419.00" },
+                      { label: "Seller", value: "Example Surplus" },
+                      { label: "Vendor", value: "Sample Storage" },
+                      { label: "Model", value: "RS-2U" },
+                      { label: "Description", value: "2U server for backups" },
+                    ]}
+                  />
+                </Container>
               ),
             },
-            { id: "serial", header: "Serial", cell: (row) => row.serial },
-            { id: "asset", header: "Asset tag", cell: (row) => row.asset },
-            { id: "qty", header: "Qty", cell: () => 1 },
-            { id: "status", header: "Status", cell: () => <StatusIndicator type="success">Stored</StatusIndicator> },
+            {
+              id: "status",
+              label: "Status and alarms (1)",
+              content: (
+                <Table
+                  variant="container"
+                  contentDensity="compact"
+                  items={checks}
+                  header={<Header counter="(3)">Status checks</Header>}
+                  columnDefinitions={[
+                    { id: "check", header: "Check", cell: (c) => c.check },
+                    { id: "result", header: "Result", cell: (c) => <StatusIndicator type={c.type}>{c.result}</StatusIndicator> },
+                    { id: "detail", header: "Detail", cell: (c) => c.detail },
+                  ]}
+                />
+              ),
+            },
+            { id: "monitoring", label: "Monitoring", content: <Container><Box>Fan noise, CPU utilization and temperature: no data. The instance is not plugged in.</Box></Container> },
+            { id: "security", label: "Security", content: <Container><KeyValuePairs items={[{ label: "Factory login", value: "None recorded" }]} /></Container> },
+            { id: "networking", label: "Networking", content: <Container><KeyValuePairs columns={3} items={[{ label: "VPH ID", value: "loc-z6ef3e (House)" }, { label: "Subnet ID", value: "bin-r8c92k (Bottom shelf)" }, { label: "Network cards on the same shelf", value: "3 (not installed)" }]} /></Container> },
+            { id: "storage", label: "Storage (2)", content: <Storage /> },
+            {
+              id: "tags",
+              label: "Tags (6)",
+              content: (
+                <Table
+                  variant="container"
+                  contentDensity="compact"
+                  items={tags}
+                  header={<Header counter="(6)" actions={<Button>Manage tags</Button>}>Tags</Header>}
+                  columnDefinitions={[
+                    { id: "key", header: "Key", cell: (t) => t[0] },
+                    { id: "value", header: "Value", cell: (t) => t[1] },
+                  ]}
+                />
+              ),
+            },
           ]}
         />
-      </Grid>
+      </SpaceBetween>
     </Shell>
   );
 }

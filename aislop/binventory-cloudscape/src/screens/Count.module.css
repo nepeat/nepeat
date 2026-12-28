@@ -1,0 +1,53 @@
+.diff {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pane {
+  border: 1px solid #424650;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0f141a;
+  padding-bottom: 6px;
+}
+
+.paneTitle {
+  padding: 6px 12px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid #424650;
+  background: #161d26;
+  font-weight: 700;
+  color: #d1d1d6;
+}
+
+.line {
+  display: flex;
+  font-size: 12px;
+  line-height: 20px;
+  color: #d1d1d6;
+}
+
+.line span {
+  width: 28px;
+  text-align: right;
+  padding-right: 8px;
+  color: #8c8c94;
+}
+
+.line code {
+  white-space: pre;
+  font-family: Monaco, Menlo, Consolas, monospace;
+}
+
+.removed {
+  background: #4a1d1d;
+}
+
+.missing {
+  background: repeating-linear-gradient(135deg, #2b1a1d 0 6px, #3a2226 6px 12px);
+}
+
+.added {
+  background: #17381f;
+}

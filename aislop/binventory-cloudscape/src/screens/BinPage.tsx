@@ -1,213 +1,292 @@
-import Badge from "@cloudscape-design/components/badge";
+import Alert from "@cloudscape-design/components/alert";
 import Box from "@cloudscape-design/components/box";
 import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
 import CollectionPreferences from "@cloudscape-design/components/collection-preferences";
 import Container from "@cloudscape-design/components/container";
-import Grid from "@cloudscape-design/components/grid";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
 import Header from "@cloudscape-design/components/header";
+import KeyValuePairs, { type KeyValuePairsProps } from "@cloudscape-design/components/key-value-pairs";
 import Link from "@cloudscape-design/components/link";
 import Pagination from "@cloudscape-design/components/pagination";
 import SpaceBetween from "@cloudscape-design/components/space-between";
+import SplitPanel from "@cloudscape-design/components/split-panel";
 import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import Table from "@cloudscape-design/components/table";
+import Tabs from "@cloudscape-design/components/tabs";
 import TextFilter from "@cloudscape-design/components/text-filter";
-import TreeView from "@cloudscape-design/components/tree-view";
-import { type ReactNode, useState } from "react";
-import type { BinColor, OurIcon } from "../ours/icons";
-import { AppIcon, Name } from "../parts";
+import Toggle from "@cloudscape-design/components/toggle";
+import { useState } from "react";
+import type { OurIcon } from "../ours/icons";
+import { AppIcon } from "../parts";
+import { services } from "../nav";
 import { Shell } from "../Shell";
 
-const crumbs = [
-  { text: "House", href: "#/places" },
-  { text: "Basement", href: "#/places" },
-  { text: "Storage rack", href: "#/places" },
-  { text: "U20 Middle shelf", href: "#/places" },
-  { text: "Cable tote", href: "#/bin" },
-];
-
-interface Place {
+interface Obj {
+  id: string;
   name: string;
-  icon: OurIcon;
-  color?: BinColor;
-  elevation?: string;
-  count?: number;
-  note?: string;
-  children?: Place[];
+  icon?: OurIcon;
+  type: string;
+  version: string;
+  modified: string;
+  size: string;
+  storage: string;
+  marker?: boolean;
+  children?: Obj[];
 }
 
-const places: Place[] = [
-  { name: "Car", icon: "location", count: 2, children: [{ name: "Roadside tote", icon: "bin", color: "red", count: 2 }] },
+const version = (id: string, name: string, v: string, modified: string, size: string, storage: string): Obj => ({ id, name, type: "Version", version: v, modified, size, storage });
+
+const objects: Obj[] = [
+  { id: "mx5yuk", name: "Adapter pouch/", icon: "bin", type: "Folder", version: "–", modified: "–", size: "–", storage: "–" },
   {
-    name: "House",
-    icon: "location",
-    count: 3,
+    id: "mzs67n",
+    name: "Ethernet cable, 10 m",
+    icon: "asset",
+    type: "cable",
+    version: "Delete marker",
+    marker: true,
+    modified: "December 8, 2026, 14:12",
+    size: "0 m",
+    storage: "Unverified",
     children: [
-      {
-        name: "Basement",
-        icon: "location",
-        count: 3,
-        children: [
-          { name: "Metal rack 1", icon: "shelf", count: 4, children: [] },
-          { name: "Metal rack 2", icon: "shelf", count: 8, children: [] },
-          {
-            name: "Storage rack",
-            icon: "bin",
-            count: 3,
-            children: [
-              { name: "Top shelf", icon: "bin", elevation: "U30" },
-              {
-                name: "Middle shelf",
-                icon: "bin",
-                elevation: "U20",
-                count: 2,
-                children: [
-                  { name: "Cable tote", icon: "bin", color: "blue", count: 3, children: [{ name: "Adapter pouch", icon: "bin", count: 1 }] },
-                  { name: "Hardware tote", icon: "bin", color: "gray", count: 2 },
-                ],
-              },
-              { name: "Bottom shelf", icon: "bin", elevation: "U5", count: 4, children: [] },
-            ],
-          },
-        ],
-      },
+      version("e3", "Ethernet cable, 10 m", "cnt.8Qm2vLx0", "November 14, 2026, 10:41", "10 m", "Standard"),
+      version("e2", "Ethernet cable, 10 m", "add.T41kdP9a", "October 22, 2026, 19:03", "10 m", "Standard"),
     ],
   },
   {
-    name: "Garage",
-    icon: "location",
-    count: 4,
+    id: "nc8q9w",
+    name: "HDMI cable, 2 m",
+    icon: "asset",
+    type: "cable",
+    version: "cnt.Wb7rN5eJ",
+    modified: "December 8, 2026, 14:12",
+    size: "2 m",
+    storage: "Standard-IA",
     children: [
-      { name: "Winter gear", icon: "bin", color: "green", count: 1 },
-      { name: "Wire shelf", icon: "shelf", children: [] },
-      { name: "Workbench drawer", icon: "bin", count: 2 },
+      version("h3", "HDMI cable, 2 m", "cnt.3Hs9yUf1", "November 14, 2026, 10:41", "2 m", "Standard-IA"),
+      version("h2", "HDMI cable, 2 m", "add.pZ6cVq2R", "October 22, 2026, 19:04", "2 m", "Standard"),
     ],
   },
-  { name: "Kitchen", icon: "location", count: 1, children: [{ name: "Pantry shelf", icon: "bin", count: 2, note: "1 past", children: [] }] },
 ];
 
-const things = [
-  { name: "Adapter pouch", tag: "mx5yuk", icon: "bin" as const, qty: <Link href="#/thing">1 inside</Link>, status: null },
-  { name: "Ethernet cable, 10 m", tag: "mzs67n", icon: "asset" as const, qty: "1", status: <StatusIndicator type="warning">Unverified</StatusIndicator> },
-  { name: "HDMI cable, 2 m", tag: "nc8q9w", icon: "asset" as const, qty: "1", status: <StatusIndicator type="success">Stored</StatusIndicator> },
+const arn = "arn:aws:s3:::cable-tote";
+
+const copy = (text: string, shown = text) => <CopyToClipboard variant="inline" textToCopy={text} textToDisplay={shown} copySuccessText="Copied" copyErrorText="Not copied" />;
+
+const pairs = (title: string, columns: number, items: KeyValuePairsProps.Pair[], actions?: string) => (
+  <Container header={<Header variant="h2" actions={actions && <Button>{actions}</Button>}>{title}</Header>}>
+    <KeyValuePairs columns={columns} items={items} />
+  </Container>
+);
+
+const actions = [
+  { id: "count", text: "Count" },
+  { id: "photo", text: "Photo of contents" },
+  { id: "move", text: "Move" },
+  { id: "split", text: "Split bin" },
+  { id: "organizer", text: "Make an organizer" },
+  { id: "lend", text: "Lend to a friend" },
+  { id: "pick", text: "Add to pick list" },
+  { id: "print", text: "Print label" },
+  { id: "inside", text: "Print inside label" },
+  { id: "edit", text: "Edit" },
 ];
 
-const tag = (t: string) => <Box variant="small" display="inline">#{t}</Box>;
-
-const history: { thing?: [string, string]; what: ReactNode; when: string }[] = [
-  { what: "Set bin color to blue", when: "2 minutes ago by demo" },
-  { what: "Counted: 2 confirmed, 0 found, 1 missing", when: "20 days ago by demo" },
-  { thing: ["Ethernet cable, 10 m", "mzs67n"], what: <>Not seen when counting Cable tote {tag("jk6nr5")}, now unverified</>, when: "20 days ago by demo" },
-  { what: "Counted: 3 confirmed, 0 found, 0 missing", when: "last month by demo" },
-  { thing: ["Ethernet cable, 10 m", "mzs67n"], what: <>Added to Cable tote {tag("jk6nr5")}</>, when: "2 months ago by demo" },
-  { thing: ["HDMI cable, 2 m", "nc8q9w"], what: <>Added to Cable tote {tag("jk6nr5")}</>, when: "2 months ago by demo" },
-  { thing: ["Adapter pouch", "mx5yuk"], what: <>Added to Cable tote {tag("jk6nr5")}</>, when: "4 months ago by demo" },
-  { what: <>Added to Middle shelf {tag("kned5c")}</>, when: "4 months ago by demo" },
-];
-
-const preferences = <CollectionPreferences title="Preferences" confirmLabel="Confirm" cancelLabel="Cancel" />;
-const pages = <Pagination currentPageIndex={1} pagesCount={1} />;
+function Objects({ selected, onSelect }: { selected: Obj[]; onSelect: (o: Obj[]) => void }) {
+  const [expanded, setExpanded] = useState<Obj[]>(objects.filter((o) => o.children));
+  const [filter, setFilter] = useState("");
+  const [versions, setVersions] = useState(true);
+  return (
+    <Table
+      contentDensity="compact"
+      resizableColumns
+      trackBy="id"
+      selectionType="multi"
+      selectedItems={selected}
+      onSelectionChange={({ detail }) => onSelect(detail.selectedItems)}
+      ariaLabels={{ selectionGroupLabel: "Objects", itemSelectionLabel: (_, o) => o.name, allItemsSelectionLabel: () => "All objects" }}
+      items={objects.filter((o) => o.name.toLowerCase().startsWith(filter.toLowerCase()))}
+      expandableRows={{
+        getItemChildren: (o) => o.children ?? [],
+        isItemExpandable: (o) => versions && !!o.children,
+        expandedItems: expanded,
+        onExpandableItemToggle: ({ detail }) => setExpanded(detail.expanded ? [...expanded, detail.item] : expanded.filter((o) => o.id !== detail.item.id)),
+      }}
+      header={
+        <Header
+          counter="(3)"
+          info={<Link variant="info">Info</Link>}
+          description="Objects are the things stored in this bin. To get a list of the objects that are actually in it, run a count. For others to access your objects, you must lend them."
+          actions={
+            <SpaceBetween direction="horizontal" size="xxs">
+              <Button iconName="refresh" ariaLabel="Refresh" />
+              <Button iconName="copy">Copy S3 URI</Button>
+              <Button iconName="copy">Copy URL</Button>
+              <Button>Take out</Button>
+              <Button href="#/thing">Open</Button>
+              <Button>Throw out</Button>
+              <ButtonDropdown items={actions}>Actions</ButtonDropdown>
+              <Button>Create folder</Button>
+              <Button variant="primary" iconName="upload" href="#/stow">Stow</Button>
+            </SpaceBetween>
+          }
+        >
+          Objects
+        </Header>
+      }
+      filter={
+        <SpaceBetween direction="horizontal" size="m" alignItems="center">
+          <div style={{ width: 340 }}>
+            <TextFilter filteringText={filter} filteringPlaceholder="Find objects by prefix" filteringAriaLabel="Find objects by prefix" onChange={({ detail }) => setFilter(detail.filteringText)} />
+          </div>
+          <Toggle checked={versions} onChange={({ detail }) => setVersions(detail.checked)}>Show versions</Toggle>
+        </SpaceBetween>
+      }
+      pagination={<Pagination currentPageIndex={1} pagesCount={1} />}
+      preferences={<CollectionPreferences title="Preferences" confirmLabel="Confirm" cancelLabel="Cancel" />}
+      columnDefinitions={[
+        {
+          id: "name",
+          header: "Name",
+          width: 235,
+          cell: (o) => (
+            <span style={{ whiteSpace: "nowrap" }}>
+              {o.icon && <AppIcon name={o.icon} />} <Link href="#/thing">{o.name}</Link>
+            </span>
+          ),
+        },
+        { id: "type", header: "Type", width: 90, cell: (o) => o.type },
+        ...(versions
+          ? [{ id: "version", header: "Version ID", width: 150, cell: (o: Obj) => (o.marker ? <StatusIndicator type="warning">Delete marker</StatusIndicator> : o.version) }]
+          : []),
+        { id: "modified", header: "Last modified", width: 210, cell: (o) => o.modified },
+        { id: "size", header: "Size", width: 75, cell: (o) => o.size },
+        { id: "storage", header: "Storage class", width: 110, cell: (o) => o.storage },
+      ]}
+    />
+  );
+}
 
 export default function BinPage() {
-  const [expanded, setExpanded] = useState(["Car", "House", "Basement", "Storage rack", "Middle shelf", "Cable tote", "Garage", "Kitchen"]);
-  const [filter, setFilter] = useState("");
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<typeof things>([]);
+  const [selected, setSelected] = useState<Obj[]>([objects[1]]);
+  const [tab, setTab] = useState("objects");
+  const one = selected.length === 1 ? selected[0] : undefined;
+  const key = one?.name ?? "";
 
   return (
-    <Shell active="#/places" crumbs={crumbs} contentType="table">
-      <Grid gridDefinition={[{ colspan: 3 }, { colspan: 5 }, { colspan: 4 }]}>
-        <Container header={<Header variant="h2" actions={<Button>Add a location</Button>}>Places</Header>}>
-          <TreeView
-            ariaLabel="Places"
-            connectorLines="vertical"
-            items={places}
-            getItemId={(p) => p.name}
-            getItemChildren={(p) => p.children}
-            expandedItems={expanded}
-            onItemToggle={({ detail }) => setExpanded(detail.expanded ? [...expanded, detail.id] : expanded.filter((id) => id !== detail.id))}
-            renderItem={(p) => ({
-              icon: <AppIcon name={p.icon} color={p.color} />,
-              content: (
-                <Box fontWeight={p.name === "Cable tote" ? "bold" : "normal"}>
-                  {p.elevation && <Badge>{p.elevation}</Badge>} {p.name}{" "}
-                  {p.count && <Box variant="small" display="inline">{p.count}</Box>}
-                </Box>
-              ),
-              secondaryContent: p.note,
-              announcementLabel: p.name,
-            })}
-          />
-        </Container>
-        <Table
-          header={
-            <Header variant="h1" info={tag("jk6nr5")} description="3 things, counted 20 days ago" actions={<Button onClick={() => setSelecting(!selecting)}>Select items</Button>}>
-              Cable tote
-            </Header>
-          }
-          filter={<TextFilter filteringText={filter} filteringAriaLabel="Name" onChange={({ detail }) => setFilter(detail.filteringText)} />}
-          pagination={pages}
-          preferences={preferences}
-          selectionType={selecting ? "multi" : undefined}
-          selectedItems={selected}
-          onSelectionChange={({ detail }) => setSelected(detail.selectedItems)}
-          trackBy="tag"
-          items={things.filter((t) => t.name.toLowerCase().includes(filter.toLowerCase()))}
-          columnDefinitions={[
-            { id: "name", header: "Name", cell: (t) => <Name name={t.name} tag={t.tag} icon={t.icon} /> },
-            { id: "qty", header: "Qty", cell: (t) => t.qty },
-            { id: "status", header: "Status", cell: (t) => t.status },
+    <Shell
+      service={services.s3}
+      active="#/bin"
+      crumbs={[{ text: "General purpose bins", href: "#/bin" }, { text: "cable-tote", href: "#/bin" }]}
+      helpOpen
+      help={{
+        header: "Objects",
+        body: (
+          <>
+            <p>An object is a thing and any metadata that describes it, such as a name, a tag and the date somebody last saw it.</p>
+            <h3>Delete markers</h3>
+            <p>When a count does not find an object, a delete marker is placed on it. The object is not deleted. It is not anywhere else either.</p>
+            <h3>Folders</h3>
+            <p>A bin inside a bin appears as a folder. Cable tote can contain folders. Folders can contain folders. The lid must still close.</p>
+            <h3>Storage classes</h3>
+            <p><b>Standard</b> is for things on top. <b>Standard-IA</b> is for things underneath the things on top.</p>
+          </>
+        ),
+        footer: (
+          <>
+            <h3>Learn more</h3>
+            <p><Link external href="#/count">Counting a bin</Link></p>
+            <p><Link external href="#/stow">Stowing things</Link></p>
+          </>
+        ),
+      }}
+      splitPanelSize={270}
+      splitPanel={
+        <SplitPanel header={one ? key : "Object details"} closeBehavior="collapse" hidePreferencesButton>
+          {one ? (
+            <SpaceBetween size="s">
+              {one.marker && (
+                <Alert type="warning" action={<Button href="#/count">Count again</Button>}>
+                  NoSuchKey: the count on December 8, 2026 confirmed 2 objects and did not find this one.
+                </Alert>
+              )}
+              <KeyValuePairs
+                columns={4}
+                items={[
+                  { label: "S3 URI", value: copy("s3://cable-tote/" + key) },
+                  { label: "Amazon Resource Name (ARN)", value: copy(arn + "/itm-" + one.id, "…cable-tote/itm-" + one.id) },
+                  { label: "Entity tag (Etag)", value: copy(one.id) },
+                  { label: "Owner", value: "demo" },
+                  { label: "AWS Region", value: "House (us-house-1)" },
+                  { label: "Last seen by a person", value: one.marker ? "November 14, 2026" : "December 8, 2026" },
+                  { label: "Object Lock", value: "Off. Anyone may take it." },
+                  { label: "Server-side encryption", value: "Blue lid" },
+                ]}
+              />
+            </SpaceBetween>
+          ) : (
+            "Select one object to see its details."
+          )}
+        </SplitPanel>
+      }
+    >
+      <SpaceBetween size="s">
+        <Header variant="h1" info={<Link variant="info">Info</Link>}>cable-tote</Header>
+        <Tabs
+          activeTabId={tab}
+          onChange={({ detail }) => setTab(detail.activeTabId)}
+          tabs={[
+            { id: "objects", label: "Objects", content: <Objects selected={selected} onSelect={setSelected} /> },
+            {
+              id: "properties",
+              label: "Properties",
+              content: pairs("Bucket overview", 3, [
+                { label: "AWS Region", value: "House (us-house-1) us-house-1a" },
+                { label: "Amazon Resource Name (ARN)", value: copy(arn) },
+                { label: "Bin ID", value: copy("bin-jk6nr5") },
+                { label: "Location", value: <Link href="#/places">Storage rack, U20 Middle shelf</Link> },
+                { label: "Tags", value: "color: blue, portable: true" },
+                { label: "Note", value: "Blue lid. HDMI, USB and ethernet" },
+              ], "Edit"),
+            },
+            {
+              id: "permissions",
+              label: "Permissions",
+              content: pairs("Access", 2, [
+                { label: "Block all public access", value: <StatusIndicator type="success">On. The house has a door.</StatusIndicator> },
+                { label: "Lent to", value: "Nobody" },
+              ], "Lend to a friend"),
+            },
+            {
+              id: "metrics",
+              label: "Metrics",
+              content: pairs("Bucket metrics", 3, [
+                { label: "Total number of objects", value: "3" },
+                { label: "Confirmed at last count", value: "2" },
+                { label: "Last counted", value: "December 8, 2026" },
+              ], "Count"),
+            },
+            {
+              id: "management",
+              label: "Management",
+              content: pairs("History", 1, [
+                { label: "2 minutes ago", value: "demo set the bin color to blue" },
+                { label: "20 days ago", value: "Counted: 2 confirmed, 0 found, 1 missing" },
+                { label: "4 months ago", value: "Added to Middle shelf #kned5c" },
+              ]),
+            },
+            {
+              id: "points",
+              label: "Access Points",
+              content: pairs("Access points", 2, [
+                { label: "Label on the front", value: <img src={new URL("../ours/labels-small-0.png", import.meta.url).href} alt="Label of Cable tote" /> },
+                { label: "Network origin", value: "Basement only" },
+              ], "Print label"),
+            },
           ]}
         />
-        <SpaceBetween size="s">
-          <Container header={<Header variant="h2">Cable tote</Header>}>
-            <SpaceBetween size="xs">
-              <Badge color="severity-low">bin-jk6nr5</Badge>
-              <SpaceBetween direction="horizontal" size="xxs" alignItems="center">
-                <AppIcon name="bin" color="blue" />
-                <Box>Bin, portable, blue</Box>
-              </SpaceBetween>
-              <Box color="text-body-secondary">Last seen here 10 days ago</Box>
-              <Box>Blue lid. HDMI, USB and ethernet</Box>
-              <SpaceBetween direction="horizontal" size="xs">
-                <Button variant="primary">Stow here</Button>
-                <Button iconSvg={<AppIcon name="camera" />}>Photo of contents</Button>
-                <Button>New item</Button>
-                <Button>Count</Button>
-                <Button>Split bin</Button>
-                <Button>Make an organizer</Button>
-                <Button>Move</Button>
-                <Button>Lend to a friend</Button>
-                <Button>Print</Button>
-                <Button>Print inside</Button>
-                <Button>Edit</Button>
-                <Button>Add to pick list</Button>
-              </SpaceBetween>
-            </SpaceBetween>
-          </Container>
-          <Table
-            header={<Header counter={`(${history.length})`}>History</Header>}
-            filter={<TextFilter filteringText="" filteringAriaLabel="History" />}
-            pagination={pages}
-            preferences={preferences}
-            contentDensity="compact"
-            wrapLines
-            items={history}
-            columnDefinitions={[
-              {
-                id: "entry",
-                header: "History",
-                cell: (h) => (
-                  <>
-                    {h.thing && <Name name={h.thing[0]} tag={h.thing[1]} />}
-                    <Box>{h.what}</Box>
-                    <Box variant="small">{h.when}</Box>
-                  </>
-                ),
-              },
-            ]}
-          />
-        </SpaceBetween>
-      </Grid>
+      </SpaceBetween>
     </Shell>
   );
 }

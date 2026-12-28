@@ -1,10 +1,10 @@
 import "@cloudscape-design/global-styles/index.css";
-import { applyMode, Mode } from "@cloudscape-design/global-styles";
 import { useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
+import { applyConsoleTheme } from "./console/theme";
 import { screens } from "./screens";
 
-applyMode(Mode.Dark);
+applyConsoleTheme();
 
 function subscribe(callback: () => void) {
   window.addEventListener("hashchange", callback);

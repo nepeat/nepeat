@@ -1,0 +1,74 @@
+.photo {
+  display: block;
+  width: 100%;
+  border: 1px solid #424650;
+  border-radius: 8px;
+  font-family: "Open Sans", sans-serif;
+}
+
+.samples {
+  display: flex;
+  gap: 8px;
+}
+
+.sample {
+  width: 112px;
+  padding: 0;
+  border: 1px solid #424650;
+  border-radius: 4px;
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
+}
+
+.sample[aria-pressed="true"] {
+  border: 2px solid #42b4ff;
+}
+
+.sample svg {
+  display: block;
+  width: 100%;
+  height: 56px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.drop {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 58px;
+  border: 2px dashed #656871;
+  border-radius: 8px;
+  color: #a4a4ad;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: #333843;
+  overflow: hidden;
+}
+
+.track div {
+  height: 100%;
+  background: #42b4ff;
+}
+
+.code {
+  overflow: auto;
+}

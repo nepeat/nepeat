@@ -1,187 +1,309 @@
-import Badge from "@cloudscape-design/components/badge";
+import { useCollection } from "@cloudscape-design/collection-hooks";
 import Box from "@cloudscape-design/components/box";
 import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
 import CollectionPreferences from "@cloudscape-design/components/collection-preferences";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
 import Grid from "@cloudscape-design/components/grid";
+import Header from "@cloudscape-design/components/header";
 import Input from "@cloudscape-design/components/input";
 import Link from "@cloudscape-design/components/link";
 import Pagination from "@cloudscape-design/components/pagination";
+import PropertyFilter from "@cloudscape-design/components/property-filter";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import SplitPanel from "@cloudscape-design/components/split-panel";
-import Header from "@cloudscape-design/components/header";
 import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import Table from "@cloudscape-design/components/table";
-import TextFilter from "@cloudscape-design/components/text-filter";
-import Wizard from "@cloudscape-design/components/wizard";
+import Tabs from "@cloudscape-design/components/tabs";
 import { useState } from "react";
 import { AppIcon, Name } from "../parts";
 import type { BinColor, OurIcon } from "../ours/icons";
+import { services } from "../nav";
 import { Shell } from "../Shell";
+import css from "./Count.module.css";
 
-interface Place {
+interface Resource {
   name: string;
-  tag: string;
+  id: string;
+  type: string;
   icon: OurIcon;
   color?: BinColor;
-  elevation?: string;
-  where: string[];
+  where: string;
   qty: number;
-  counted: string;
-  past?: boolean;
+  compliance: "NONCOMPLIANT" | "COMPLIANT" | "INSUFFICIENT_DATA";
+  evaluated: string;
+  note?: string;
 }
 
-const place = (name: string, tag: string, icon: OurIcon, where: string[], qty: number, more: Partial<Place> = {}): Place => ({
+const resource = (name: string, tag: string, icon: OurIcon, where: string, qty: number, more: Partial<Resource> = {}): Resource => ({
   name,
-  tag,
+  id: `${icon === "bin" ? "bin" : "loc"}-${tag}`,
+  type: icon === "bin" ? "Household::Storage::Bin" : icon === "level" ? "Household::Storage::Level" : "Household::Storage::Location",
   icon,
   where,
   qty,
-  counted: "Never",
+  compliance: "INSUFFICIENT_DATA",
+  evaluated: "Never",
   ...more,
 });
 
-const house = "House #z6ef3e";
-const rack1 = "Metal rack 1 #32a5rv";
-const rack2 = "Metal rack 2 #74ub9a";
-const tower = ["Level 4 #kk7f55", "Tower #mguk6z"];
-
-const queue: Place[] = [
-  place("Garage", "r4nv4x", "location", [house], 4),
-  place("Car", "ch9fr9", "location", [], 2),
-  place("Bottom shelf", "r8c92k", "bin", ["Storage rack #ta34b8"], 4, { elevation: "U5" }),
-  place("Pantry shelf", "r58epn", "bin", [house, "Kitchen #zm96e8"], 2),
-  place("Hardware tote", "cjzk62", "bin", ["U20 Middle shelf #kned5c"], 2, { color: "gray" }),
-  place("Winter gear", "q3rqhd", "bin", [house, "Garage #r4nv4x"], 1, { color: "green" }),
-  place("Adapter pouch", "mx5yuk", "bin", ["Cable tote #jk6nr5"], 1),
-  place("Roadside tote", "hsc85s", "bin", ["Car #ch9fr9"], 2, { color: "red" }),
-  place("Brushes and rollers", "qn6m7y", "bin", [rack1, "Level 2 #r9rdnd"], 1, { color: "yellow" }),
-  place("Level 4", "c3pswv", "level", [rack2], 2),
-  place("Level 3", "m59dmg", "level", [rack2], 2),
-  place("Level 2", "r9rdnd", "level", [rack1], 2),
-  place("Level 2", "87gbmm", "level", [rack2], 2),
-  place("Level 1", "b36rn4", "level", [rack2], 2),
-  place("Level 10", "d7ycy2", "level", tower, 1),
-  place("Level 5", "bzvxa2", "level", tower, 1),
-  place("Soup tote", "p66mv5", "bin", ["Kitchen #zm96e8", "Pantry shelf #r58epn"], 2, { color: "red", past: true }),
-  place("Rain ponchos", "kat2vz", "bin", ["Level 3 #m59dmg"], 1, { color: "yellow" }),
-  place("Lanterns", "gu6q26", "bin", ["Level 2 #87gbmm"], 1, { color: "red" }),
-  place("Workbench drawer", "6c3w98", "bin", [house, "Garage #r4nv4x"], 2, { counted: "last month" }),
-  place("Cable tote", "jk6nr5", "bin", ["U20 Middle shelf #kned5c"], 3, { color: "blue", counted: "20 days ago" }),
-  place("Middle shelf", "kned5c", "bin", ["Storage rack #ta34b8"], 2, { elevation: "U20", counted: "10 days ago" }),
+const resources: Resource[] = [
+  resource("Cable tote", "jk6nr5", "bin", "U20 Middle shelf", 3, { color: "blue", compliance: "NONCOMPLIANT", evaluated: "December 28, 2026, 05:14", note: "1 resource not found" }),
+  resource("Middle shelf", "kned5c", "bin", "Storage rack", 2, { compliance: "COMPLIANT", evaluated: "December 18, 2026, 19:02" }),
+  resource("Workbench drawer", "6c3w98", "bin", "House › Garage", 2, { compliance: "COMPLIANT", evaluated: "November 2026" }),
+  resource("Garage", "r4nv4x", "location", "House", 4),
+  resource("Car", "ch9fr9", "location", "On its own (Local Zone)", 2),
+  resource("Bottom shelf", "r8c92k", "bin", "Storage rack", 4),
+  resource("Pantry shelf", "r58epn", "bin", "House › Kitchen", 2),
+  resource("Hardware tote", "cjzk62", "bin", "U20 Middle shelf", 2, { color: "gray" }),
+  resource("Winter gear", "q3rqhd", "bin", "House › Garage", 1, { color: "green" }),
+  resource("Adapter pouch", "mx5yuk", "bin", "Cable tote", 1),
+  resource("Roadside tote", "hsc85s", "bin", "Car", 2, { color: "red" }),
+  resource("Brushes and rollers", "qn6m7y", "bin", "Metal rack 1 › Level 2", 1, { color: "yellow" }),
+  resource("Level 4", "c3pswv", "level", "Metal rack 2", 2),
+  resource("Level 3", "m59dmg", "level", "Metal rack 2", 2),
+  resource("Level 2", "r9rdnd", "level", "Metal rack 1", 2),
+  resource("Level 2", "87gbmm", "level", "Metal rack 2", 2),
+  resource("Level 1", "b36rn4", "level", "Metal rack 2", 2),
+  resource("Level 10", "d7ycy2", "level", "Tower › Level 4", 1),
+  resource("Level 5", "bzvxa2", "level", "Tower › Level 4", 1),
+  resource("Soup tote", "p66mv5", "bin", "Kitchen › Pantry shelf", 2, { color: "red", note: "1 past date" }),
+  resource("Rain ponchos", "kat2vz", "bin", "Level 3", 1, { color: "yellow" }),
+  resource("Lanterns", "gu6q26", "bin", "Level 2", 1, { color: "red" }),
 ];
 
-interface Thing {
-  name: string;
-  tag: string;
-  icon: OurIcon;
-  code: string;
-  portable?: boolean;
-  unverified?: boolean;
-}
+const compliance = {
+  NONCOMPLIANT: <StatusIndicator type="error">Noncompliant</StatusIndicator>,
+  COMPLIANT: <StatusIndicator type="success">Compliant</StatusIndicator>,
+  INSUFFICIENT_DATA: <StatusIndicator type="pending">Insufficient data</StatusIndicator>,
+};
 
-const things: Thing[] = [
-  { name: "Adapter pouch", tag: "", icon: "bin", code: "bin-mx5yuk", portable: true },
-  { name: "Ethernet cable, 10 m", tag: "", icon: "asset", code: "itm-mzs67n", unverified: true },
-  { name: "HDMI cable, 2 m", tag: "", icon: "asset", code: "itm-nc8q9w" },
+const i18n = {
+  filteringAriaLabel: "Find resources",
+  filteringPlaceholder: "Find resources by property or value",
+  dismissAriaLabel: "Dismiss",
+  clearAriaLabel: "Clear",
+  groupValuesText: "Values",
+  groupPropertiesText: "Properties",
+  operatorsText: "Operators",
+  operationAndText: "and",
+  operationOrText: "or",
+  operatorContainsText: "Contains",
+  operatorDoesNotContainText: "Does not contain",
+  operatorEqualsText: "Equals",
+  operatorDoesNotEqualText: "Does not equal",
+  editTokenHeader: "Edit filter",
+  propertyText: "Property",
+  operatorText: "Operator",
+  valueText: "Value",
+  cancelActionText: "Cancel",
+  applyActionText: "Apply",
+  allPropertiesLabel: "All properties",
+  clearFiltersText: "Clear filters",
+  removeTokenButtonAriaLabel: () => "Remove filter",
+  enteredTextLabel: (text: string) => `Use: "${text}"`,
+};
+
+const contents = [
+  { id: "itm-nc8q9w", name: "HDMI cable, 2 m", icon: "asset" as OurIcon, expected: 1, actual: 1 },
+  { id: "itm-mzs67n", name: "Ethernet cable, 10 m", icon: "asset" as OurIcon, expected: 1, actual: 0 },
+  { id: "bin-mx5yuk", name: "Adapter pouch", icon: "bin" as OurIcon, expected: 1, actual: 1 },
 ];
 
-const preferences = <CollectionPreferences title="Preferences" confirmLabel="Confirm" cancelLabel="Cancel" preferences={{}} />;
+const expected = ['{', '  "BinId": "bin-jk6nr5",', '  "Contents": [', '    "itm-nc8q9w",', '    "itm-mzs67n",', '    "bin-mx5yuk"', '  ],', '  "ItemCount": 3', '}'];
+const actual = ['{', '  "BinId": "bin-jk6nr5",', '  "Contents": [', '    "itm-nc8q9w",', '', '    "bin-mx5yuk"', '  ],', '  "ItemCount": 2', '}'];
+const changed: Record<number, "removed" | "edited"> = { 4: "removed", 7: "edited" };
 
-function Counting() {
-  const [ticked, setTicked] = useState([things[0], things[2]]);
-  const [filter, setFilter] = useState("");
+const Code = ({ title, lines, side }: { title: string; lines: string[]; side: "expected" | "actual" }) => (
+  <div className={css.pane}>
+    <div className={css.paneTitle}>{title}</div>
+    {lines.map((line, i) => (
+      <div key={i} className={`${css.line} ${changed[i] ? css[side === "expected" ? "removed" : changed[i] === "removed" ? "missing" : "added"] : ""}`}>
+        <span>{i + 1}</span>
+        <code>{line || " "}</code>
+      </div>
+    ))}
+  </div>
+);
+
+function Drift() {
   const [code, setCode] = useState("");
   return (
-    <SplitPanel header="Counting" hidePreferencesButton closeBehavior="hide">
-      <Wizard
-        activeStepIndex={0}
-        onNavigate={() => {}}
-        i18nStrings={{
-          stepNumberLabel: (n) => `Step ${n}`,
-          collapsedStepsLabel: (n, total) => `Step ${n} of ${total}`,
-          cancelButton: "Cancel",
-          nextButton: `Compare (${ticked.length} ticked)`,
-        }}
-        secondaryActions={<Button iconSvg={<AppIcon name="scan" />} ariaLabel="Open camera" />}
-        steps={[
-          {
-            title: "Cable tote",
-            description: "Tick or scan what is really in here. Check a bin by its label, without opening it.",
-            content: (
-              <SpaceBetween size="s">
-                <SpaceBetween direction="horizontal" size="xs" alignItems="center">
-                  <Badge color="severity-low">bin-jk6nr5</Badge>
-                  <Box color="text-body-secondary">Counted 20 days ago</Box>
+    <SpaceBetween size="s">
+      <ColumnLayout columns={5} variant="text-grid">
+        {[
+          ["Compliance", compliance.NONCOMPLIANT],
+          ["Drift status", <StatusIndicator type="warning">Drifted (1 of 3)</StatusIndicator>],
+          ["Rule", <Link href="#/count">bin-contents-match-record</Link>],
+          ["Remediation", "Manual. Somebody looks behind the rack."],
+          [
+            "Resource ARN",
+            <CopyToClipboard variant="inline" textToCopy="arn:aws:s3:::cable-tote" textToDisplay="arn:aws:s3:::cable-tote" copyButtonAriaLabel="Copy ARN" copySuccessText="ARN copied" copyErrorText="Copy failed" />,
+          ],
+        ].map(([label, value], i) => (
+          <div key={i}>
+            <Box variant="awsui-key-label">{label}</Box>
+            <div>{value}</div>
+          </div>
+        ))}
+      </ColumnLayout>
+      <Grid gridDefinition={[{ colspan: 7 }, { colspan: 5 }]}>
+        <Table
+          items={contents}
+          trackBy="id"
+          variant="embedded"
+          resizableColumns
+          header={
+            <Header
+              variant="h3"
+              counter="(3)"
+              actions={
+                <SpaceBetween direction="horizontal" size="xs">
+                  <Input ariaLabel="Code or name of what is here" placeholder="Code or name" value={code} onChange={({ detail }) => setCode(detail.value)} />
+                  <Button>Record observation</Button>
+                  <Button iconSvg={<AppIcon name="scan" />}>Scan</Button>
                 </SpaceBetween>
-                <Table
-                  items={things.filter((t) => t.name.toLowerCase().includes(filter.toLowerCase()))}
-                  trackBy="code"
-                  variant="embedded"
-                  resizableColumns
-                  wrapLines
-                  selectionType="multi"
-                  selectedItems={ticked}
-                  onSelectionChange={({ detail }) => setTicked(detail.selectedItems)}
-                  ariaLabels={{ selectionGroupLabel: "Cable tote", itemSelectionLabel: (_, t) => t.name, allItemsSelectionLabel: () => "Cable tote" }}
-                  header={<Header counter={`(${ticked.length}/${things.length})`}>Cable tote</Header>}
-                  filter={<TextFilter filteringText={filter} filteringAriaLabel="Name" onChange={({ detail }) => setFilter(detail.filteringText)} />}
-                  pagination={<Pagination currentPageIndex={1} pagesCount={1} />}
-                  preferences={preferences}
-                  columnDefinitions={[
-                    { id: "name", header: "Name", width: 170, cell: (t) => <Name name={t.name} icon={t.icon} /> },
-                    { id: "code", header: "Code", width: 125, cell: (t) => <Badge color={t.icon === "bin" ? "severity-low" : "grey"}>{t.code}</Badge> },
-                    {
-                      id: "status",
-                      header: "Status",
-                      width: 140,
-                      cell: (t) =>
-                        t.unverified ? <StatusIndicator type="warning">Unverified</StatusIndicator> : t.portable ? <StatusIndicator type="info">Portable</StatusIndicator> : null,
-                    },
-                  ]}
-                />
-                <Grid disableGutters={false} gridDefinition={[{ colspan: 9 }, { colspan: 3 }]}>
-                  <Input ariaLabel="Code or name of what is here" placeholder="Code or name of what is here" value={code} onChange={({ detail }) => setCode(detail.value)} />
-                  <Button>Find</Button>
-                </Grid>
-              </SpaceBetween>
-            ),
-          },
-          { title: "Check the difference", content: null },
-        ]}
-      />
-    </SplitPanel>
+              }
+            >
+              Resource drift status
+            </Header>
+          }
+          columnDefinitions={[
+            { id: "name", header: "Logical ID", width: 210, cell: (c) => <Name name={c.name} icon={c.icon} /> },
+            {
+              id: "id",
+              header: "Physical ID",
+              width: 150,
+              cell: (c) => <CopyToClipboard variant="inline" textToCopy={c.id} textToDisplay={c.id} copyButtonAriaLabel="Copy ID" copySuccessText="ID copied" copyErrorText="Copy failed" />,
+            },
+            { id: "expected", header: "Expected", width: 100, cell: (c) => c.expected },
+            { id: "actual", header: "Actual", width: 90, cell: (c) => (c.actual ? c.actual : <Box color="text-status-error" fontWeight="bold">0</Box>) },
+            {
+              id: "drift",
+              header: "Drift status",
+              minWidth: 130,
+              cell: (c) => (c.actual ? <StatusIndicator>In sync</StatusIndicator> : <StatusIndicator type="error">Not found</StatusIndicator>),
+            },
+          ]}
+          footer={<Box variant="small">itm-mzs67n last observed 20 days ago in bin-jk6nr5. Status changed from Verified to Unverified. Nested bin bin-mx5yuk was not opened.</Box>}
+        />
+        <div className={css.diff}>
+          <Code title="Expected" lines={expected} side="expected" />
+          <Code title="Actual" lines={actual} side="actual" />
+        </div>
+      </Grid>
+    </SpaceBetween>
   );
 }
 
+const timeline = [
+  { time: "December 28, 2026, 05:14", event: "Rule evaluation", result: compliance.NONCOMPLIANT, detail: "itm-mzs67n expected in bin-jk6nr5. Not observed." },
+  { time: "December 28, 2026, 05:12", event: "Count started by demo", result: <StatusIndicator type="info">Recorded</StatusIndicator>, detail: "Lid was on. Lid was removed." },
+  { time: "December 28, 2026, 05:12", event: "Configuration item changed", result: <StatusIndicator type="warning">Unverified</StatusIndicator>, detail: "Ethernet cable, 10 m" },
+  { time: "December 8, 2026, 18:40", event: "Rule evaluation", result: compliance.COMPLIANT, detail: "3 of 3 observed. Label read without opening the bin." },
+];
+
+const Details = () => (
+  <SplitPanel header="Cable tote (bin-jk6nr5)" hidePreferencesButton closeBehavior="collapse">
+    <Tabs
+      tabs={[
+        { id: "drift", label: "Drift details", content: <Drift /> },
+        {
+          id: "timeline",
+          label: "Resource timeline (4)",
+          content: (
+            <Table
+              items={timeline}
+              variant="embedded"
+              columnDefinitions={[
+                { id: "time", header: "Time", cell: (e) => e.time },
+                { id: "event", header: "Event", cell: (e) => e.event },
+                { id: "result", header: "Result", cell: (e) => e.result },
+                { id: "detail", header: "Detail", cell: (e) => e.detail },
+              ]}
+            />
+          ),
+        },
+        {
+          id: "rules",
+          label: "Rules (1)",
+          content: <Box>bin-contents-match-record. Trigger: somebody opens the lid. Frequency: when remembered.</Box>,
+        },
+      ]}
+    />
+  </SplitPanel>
+);
+
 export default function Count() {
-  const [filter, setFilter] = useState("");
-  const items = queue.filter((p) => `${p.name} ${p.tag}`.toLowerCase().includes(filter.toLowerCase()));
+  const { items, collectionProps, propertyFilterProps, paginationProps, filteredItemsCount } = useCollection(resources, {
+    propertyFiltering: {
+      filteringProperties: [
+        { key: "id", propertyLabel: "Resource ID", groupValuesLabel: "Resource IDs", operators: ["=", ":", "!="] },
+        { key: "type", propertyLabel: "Resource type", groupValuesLabel: "Resource types", operators: ["=", ":", "!="] },
+        { key: "name", propertyLabel: "Name", groupValuesLabel: "Names", operators: [":", "="] },
+        { key: "compliance", propertyLabel: "Compliance", groupValuesLabel: "Compliance values", operators: ["=", "!="] },
+      ],
+      defaultQuery: { operation: "and", tokens: [{ propertyKey: "type", operator: ":", value: "Household::Storage" }] },
+    },
+    pagination: { pageSize: 20 },
+    selection: {},
+  });
   return (
-    <Shell active="#/count" splitPanel={<Counting />} splitPanelSize={530} contentType="table">
+    <Shell
+      service={services.count}
+      active="#/count"
+      crumbs={["Bins"]}
+      splitPanel={<Details />}
+      splitPanelSize={470}
+      contentType="table"
+      help={{ header: "Bins", body: <p>A bin is compliant when what is in it equals what is recorded in it. Bins that have not been opened report insufficient data.</p> }}
+    >
       <Table
+        {...collectionProps}
         items={items}
-        trackBy="tag"
+        trackBy="id"
         selectionType="single"
-        selectedItems={[queue[20]]}
-        ariaLabels={{ selectionGroupLabel: "Count a bin", itemSelectionLabel: (_, p) => p.name }}
+        selectedItems={[resources[0]]}
+        ariaLabels={{ selectionGroupLabel: "Bins", itemSelectionLabel: (_, r) => r.name }}
         variant="full-page"
         stickyHeader
         resizableColumns
-        wrapLines
         header={
-          <Header variant="awsui-h1-sticky" counter={`(${queue.length})`} description="Waited longest first">
-            Count a bin
+          <Header
+            variant="awsui-h1-sticky"
+            counter={`(${resources.length})`}
+            info={<Link variant="info">Info</Link>}
+            description="Last updated less than a minute ago · Compliant 2 · Noncompliant 1 · Insufficient data 19"
+            actions={
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button iconName="refresh" ariaLabel="Refresh" />
+                <ButtonDropdown items={[{ id: "count", text: "Count this bin" }, { id: "scan", text: "Scan the label (no opening)" }, { id: "history", text: "View history" }]}>Actions</ButtonDropdown>
+                <Button>Re-evaluate</Button>
+                <Button variant="primary">Remediate</Button>
+              </SpaceBetween>
+            }
+          >
+            Bins
           </Header>
         }
-        filter={<TextFilter filteringText={filter} filteringAriaLabel="Name" onChange={({ detail }) => setFilter(detail.filteringText)} />}
-        pagination={<Pagination currentPageIndex={1} pagesCount={1} />}
-        preferences={preferences}
+        filter={<PropertyFilter {...propertyFilterProps} i18nStrings={i18n} countText={`${filteredItemsCount} matches`} filteringAriaLabel="Find resources" filteringPlaceholder="Find resources by property or value" />}
+        pagination={<Pagination {...paginationProps} />}
+        preferences={<CollectionPreferences title="Preferences" confirmLabel="Confirm" cancelLabel="Cancel" preferences={{}} />}
         columnDefinitions={[
-          { id: "name", header: "Name", width: 210, cell: (p) => <Name name={p.name} tag={p.tag} icon={p.icon} color={p.color} elevation={p.elevation} /> },
-          { id: "where", header: "Where", width: 220, cell: (p) => (p.where.length ? p.where.map((text, i) => <Box key={text} display="inline">{i > 0 && " › "}<Link href="#/places">{text}</Link></Box>) : "On its own") },
-          { id: "qty", header: "Qty", width: 70, minWidth: 70, cell: (p) => p.qty },
-          { id: "status", header: "Status", width: 100, minWidth: 90, cell: (p) => p.past && <StatusIndicator type="warning">1 past date</StatusIndicator> },
-          { id: "counted", header: "Last counted", width: 100, cell: (p) => p.counted },
+          { id: "name", header: "Name", width: 210, cell: (r) => <Name name={r.name} icon={r.icon} color={r.color} />, sortingField: "name" },
+          {
+            id: "id",
+            header: "Resource ID",
+            width: 160,
+            cell: (r) => <CopyToClipboard variant="inline" textToCopy={r.id} textToDisplay={r.id} copyButtonAriaLabel="Copy ID" copySuccessText="ID copied" copyErrorText="Copy failed" />,
+          },
+          { id: "type", header: "Resource type", width: 250, cell: (r) => r.type },
+          { id: "compliance", header: "Compliance", width: 170, cell: (r) => compliance[r.compliance] },
+          { id: "evaluated", header: "Last evaluated", width: 210, cell: (r) => r.evaluated },
+          { id: "where", header: "Location", width: 200, cell: (r) => <Link href="#/places">{r.where}</Link> },
+          { id: "qty", header: "Items", width: 80, minWidth: 80, cell: (r) => r.qty },
+          { id: "note", header: "Findings", minWidth: 170, cell: (r) => r.note ?? "-" },
         ]}
       />
     </Shell>

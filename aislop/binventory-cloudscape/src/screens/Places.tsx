@@ -1,203 +1,315 @@
 import Box from "@cloudscape-design/components/box";
-import BreadcrumbGroup from "@cloudscape-design/components/breadcrumb-group";
 import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
 import CollectionPreferences from "@cloudscape-design/components/collection-preferences";
 import Container from "@cloudscape-design/components/container";
-import Grid from "@cloudscape-design/components/grid";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
 import Header from "@cloudscape-design/components/header";
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
 import Link from "@cloudscape-design/components/link";
 import Pagination from "@cloudscape-design/components/pagination";
+import PropertyFilter, { type PropertyFilterProps } from "@cloudscape-design/components/property-filter";
 import SpaceBetween from "@cloudscape-design/components/space-between";
-import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import StatusIndicator, { type StatusIndicatorProps } from "@cloudscape-design/components/status-indicator";
 import Table from "@cloudscape-design/components/table";
-import TextFilter from "@cloudscape-design/components/text-filter";
-import TreeView from "@cloudscape-design/components/tree-view";
-import { useState } from "react";
-import type { BinColor, OurIcon } from "../ours/icons";
-import { AppIcon, Name } from "../parts";
+import Tabs from "@cloudscape-design/components/tabs";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import { type BinColor, type OurIcon, PATHS, PLASTIC } from "../ours/icons";
+import { Name } from "../parts";
+import { services } from "../nav";
 import { Shell } from "../Shell";
+import css from "./Places.module.css";
 
-interface Node {
+interface Box_ {
   id: string;
   name: string;
+  sub: string;
   icon: OurIcon;
   color?: BinColor;
-  count?: number;
-  note?: string;
-  children?: Node[];
+  from?: string;
+  row: number;
 }
 
-const node = (name: string, icon: OurIcon, rest: Partial<Node> = {}, id = name): Node => ({ id, name, icon, ...rest });
-const levels = (rack: string, numbers: number[]) => numbers.map((n) => node(`Level ${n}`, "level", {}, `${rack} ${n}`));
+const BOX = 204;
+const X = [1, 268, 535, 802, 1069];
+const y = (row: number) => 42 + row * 34;
 
-const tree: Node[] = [
-  node("Car", "location", { count: 2, children: [node("Roadside tote", "bin", { color: "red", count: 2 })] }),
-  node("House", "location", {
-    count: 3,
-    children: [
-      node("Basement", "location", {
-        count: 3,
-        children: [
-          node("Metal rack 1", "shelf", { count: 4, children: levels("Metal rack 1", [1, 2, 4]) }),
-          node("Metal rack 2", "shelf", { count: 8, children: levels("Metal rack 2", [1, 2, 3, 4]) }),
-          node("Storage rack", "bin", {
-            count: 3,
-            children: [node("Top shelf", "bin"), node("Middle shelf", "bin"), node("Bottom shelf", "bin")],
-          }),
-        ],
-      }),
-      node("Garage", "location", {
-        count: 4,
-        children: [
-          node("Winter gear", "bin", { color: "green", count: 1 }),
-          node("Wire shelf", "shelf", { children: levels("Wire shelf", [1]) }),
-          node("Workbench drawer", "bin", { count: 2 }),
-        ],
-      }),
-      node("Kitchen", "location", {
-        count: 1,
-        children: [node("Pantry shelf", "bin", { count: 2, note: "1 past", children: [node("Soup tote", "bin")] })],
-      }),
+const columns: { title: string; sub: string; boxes: Box_[] }[] = [
+  {
+    title: "VPH (1)",
+    sub: "Your virtual house",
+    boxes: [{ id: "house", name: "House", sub: "loc-z6ef3e", icon: "location", row: 0 }],
+  },
+  {
+    title: "Rooms (3)",
+    sub: "Availability Zones",
+    boxes: [
+      { id: "basement", name: "Basement", sub: "us-house-1a", icon: "location", from: "house", row: 0 },
+      { id: "garage", name: "Garage", sub: "us-house-1b", icon: "location", from: "house", row: 3 },
+      { id: "kitchen", name: "Kitchen", sub: "us-house-1c", icon: "location", from: "house", row: 6 },
     ],
-  }),
+  },
+  {
+    title: "Racks and furniture (7)",
+    sub: "Where bins are kept",
+    boxes: [
+      { id: "storage", name: "Storage rack", sub: "3 shelves", icon: "shelf", from: "basement", row: 0 },
+      { id: "m2", name: "Metal rack 2", sub: "4 levels", icon: "shelf", from: "basement", row: 1 },
+      { id: "m1", name: "Metal rack 1", sub: "3 levels", icon: "shelf", from: "basement", row: 2 },
+      { id: "wire", name: "Wire shelf", sub: "1 level", icon: "shelf", from: "garage", row: 3 },
+      { id: "winter", name: "Winter gear", sub: "1 item", icon: "bin", color: "green", from: "garage", row: 4 },
+      { id: "bench", name: "Workbench drawer", sub: "2 items", icon: "bin", from: "garage", row: 5 },
+      { id: "pantry", name: "Pantry shelf", sub: "1 past date", icon: "bin", from: "kitchen", row: 6 },
+    ],
+  },
+  {
+    title: "Shelves and levels (6)",
+    sub: "Positions",
+    boxes: [
+      { id: "u20", name: "U20 Middle shelf", sub: "2 bins", icon: "level", from: "storage", row: 0 },
+      { id: "u30", name: "U30 Top shelf", sub: "empty", icon: "level", from: "storage", row: 1 },
+      { id: "u5", name: "U5 Bottom shelf", sub: "4 items", icon: "level", from: "storage", row: 2 },
+      { id: "l1", name: "Level 1", sub: "rack 2", icon: "level", from: "m2", row: 3 },
+      { id: "l2", name: "Level 2", sub: "rack 2", icon: "level", from: "m2", row: 4 },
+      { id: "l3", name: "Level 3", sub: "rack 2", icon: "level", from: "m2", row: 5 },
+    ],
+  },
+  {
+    title: "Bins (6)",
+    sub: "General purpose",
+    boxes: [
+      { id: "cable", name: "Cable tote", sub: "jk6nr5", icon: "bin", color: "blue", from: "u20", row: 0 },
+      { id: "hardware", name: "Hardware tote", sub: "cjzk62", icon: "bin", color: "gray", from: "u20", row: 1 },
+      { id: "blankets", name: "Picnic blankets", sub: "vp2c4d", icon: "bin", color: "stone", from: "l1", row: 3 },
+      { id: "lanterns", name: "Lanterns", sub: "gu6q26", icon: "bin", color: "red", from: "l2", row: 4 },
+      { id: "cooler", name: "Cooler", sub: "rc45bp", icon: "bin", color: "blue", from: "l3", row: 5 },
+      { id: "soup", name: "Soup tote", sub: "p66mv5", icon: "bin", color: "red", from: "pantry", row: 6 },
+    ],
+  },
 ];
 
-const segment: Record<string, string> = {
-  House: "House #z6ef3e",
-  Basement: "Basement #skf3n4",
-  Car: "Car #ch9fr9",
-  Garage: "Garage #r4nv4x",
-  Storage: "Storage rack #ta34b8",
-  U20: "U20 Middle shelf #kned5c",
-  U5: "U5 Bottom shelf #r8c92k",
-  Cable: "Cable tote #jk6nr5",
-  M1: "Metal rack 1 #32a5rv",
-  M2: "Metal rack 2 #74ub9a",
-  L1: "Level 1 #b36rn4",
-  L1b: "Level 1 #jbgk49",
-  Kitchen: "Kitchen #zm96e8",
-  L2: "Level 2 #87gbmm",
-  L2a: "Level 2 #r9rdnd",
-  L3: "Level 3 #m59dmg",
-  L4: "Level 4 #kk7f55",
-  Tower: "Tower #mguk6z",
-  L10: "Level 10 #d7ycy2",
-};
+const path = ["house", "basement", "storage", "u20", "cable"];
+
+const place = new Map(columns.flatMap((column, c) => column.boxes.map((box) => [box.id, { x: X[c], y: y(box.row), box }] as const)));
+
+const links = [...place.values()]
+  .filter(({ box }) => box.from)
+  .map((to) => {
+    const from = place.get(to.box.from!)!;
+    const a = from.x + BOX;
+    const mid = (a + to.x) / 2;
+    return {
+      id: to.box.id,
+      on: path.includes(to.box.id),
+      d: `M${a} ${from.y + 14}C${mid} ${from.y + 14} ${mid} ${to.y + 14} ${to.x} ${to.y + 14}`,
+    };
+  })
+  .sort((a, b) => Number(a.on) - Number(b.on));
+
+const ResourceMap = () => (
+  <svg className={css.map} viewBox="0 0 1274 276" role="img" aria-label="Resource map of House">
+    {links.map((link) => (
+      <path key={link.id} d={link.d} className={link.on ? css.path : css.line} />
+    ))}
+    {columns.map((column, c) => (
+      <g key={column.title}>
+        <text x={X[c]} y={14} className={css.head}>
+          {column.title}
+        </text>
+        <text x={X[c]} y={30} className={css.sub}>
+          {column.sub}
+        </text>
+        {column.boxes.map((box) => (
+          <g key={box.id} transform={`translate(${X[c]} ${y(box.row)})`}>
+            <rect width={BOX} height={28} rx={8} className={path.includes(box.id) ? css.on : css.box} />
+            <svg x={9} y={6} width={16} height={16} viewBox="0 0 24 24">
+              <path d={PATHS[box.icon]} fill={box.color ? PLASTIC[box.color] : "none"} stroke="#d1d1d6" strokeWidth={1.8} />
+            </svg>
+            <text x={32} y={19}>
+              {box.name}
+            </text>
+            <text x={BOX - 9} y={19} textAnchor="end" className={css.sub}>
+              {box.sub}
+            </text>
+          </g>
+        ))}
+      </g>
+    ))}
+  </svg>
+);
 
 interface Row {
   name: string;
   tag: string;
   icon: OurIcon;
   color?: BinColor;
-  elevation?: string;
-  where: string;
-  qty?: string;
-  counted?: string;
+  type: string;
+  room: string;
+  inside: string;
+  things: string;
+  state: [StatusIndicatorProps.Type, string];
+  counted: string;
 }
 
+const row = (name: string, tag: string, icon: OurIcon, type: string, room: string, inside: string, things: string, rest: Partial<Row> = {}): Row => ({
+  name,
+  tag,
+  icon,
+  type,
+  room,
+  inside,
+  things,
+  state: ["success", "Available"],
+  counted: "Never",
+  ...rest,
+});
+
+const never: Row["state"] = ["pending", "Never counted"];
+
 const rows: Row[] = [
-  { name: "Adapter pouch", tag: "mx5yuk", icon: "bin", where: "Storage U20 Cable", qty: "1" },
-  { name: "Basement", tag: "skf3n4", icon: "location", where: "House", qty: "3" },
-  { name: "Bottom shelf", tag: "r8c92k", icon: "bin", elevation: "U5", where: "House Basement Storage", qty: "4" },
-  { name: "Brushes and rollers", tag: "qn6m7y", icon: "bin", color: "yellow", where: "Basement M1 L2a", qty: "1" },
-  { name: "Cable tote", tag: "jk6nr5", icon: "bin", color: "blue", where: "Basement Storage U20", qty: "3", counted: "20 days ago" },
-  { name: "Camp kitchen", tag: "9uvyah", icon: "bin", color: "gray", where: "Basement M2 L2" },
-  { name: "Car", tag: "ch9fr9", icon: "location", where: "", qty: "2" },
-  { name: "Cooler", tag: "rc45bp", icon: "bin", color: "blue", where: "Basement M2 L3" },
-  { name: "Garage", tag: "r4nv4x", icon: "location", where: "House", qty: "4" },
-  { name: "Hardware tote", tag: "cjzk62", icon: "bin", color: "gray", where: "Basement Storage U20", qty: "2" },
-  { name: "House", tag: "z6ef3e", icon: "location", where: "", qty: "3" },
-  { name: "Kitchen", tag: "zm96e8", icon: "location", where: "House", qty: "1" },
-  { name: "Kites", tag: "nsyr7u", icon: "bin", color: "red", where: "M1 L4 Tower L10" },
-  { name: "Lanterns", tag: "gu6q26", icon: "bin", color: "red", where: "Basement M2 L2", qty: "1" },
-  { name: "Metal rack 1", tag: "32a5rv", icon: "shelf", where: "House Basement", qty: "4" },
-  { name: "Metal rack 2", tag: "74ub9a", icon: "shelf", where: "House Basement", qty: "8" },
-  { name: "Middle shelf", tag: "kned5c", icon: "bin", elevation: "U20", where: "House Basement Storage", qty: "2", counted: "10 days ago" },
-  { name: "Model trains", tag: "xm42ut", icon: "bin", color: "brown", where: "M1 L4 Tower" },
-  { name: "Paint cans", tag: "tumq9y", icon: "bin", where: "M1 L1b" },
-  { name: "Pantry shelf", tag: "r58epn", icon: "bin", where: "House Kitchen", qty: "2" },
-  { name: "Picnic blankets", tag: "vp2c4d", icon: "bin", color: "stone", where: "M2 L1" },
+  row("Cable tote", "jk6nr5", "bin", "bin.portable", "Basement", "U20 Middle shelf", "3", { color: "blue", counted: "20 days ago", state: ["warning", "1 thing unverified"] }),
+  row("Middle shelf", "kned5c", "level", "shelf.u20", "Basement", "Storage rack", "2", { counted: "10 days ago" }),
+  row("Hardware tote", "cjzk62", "bin", "bin.portable", "Basement", "U20 Middle shelf", "2", { color: "gray", state: ["warning", "Running low"] }),
+  row("Bottom shelf", "r8c92k", "level", "shelf.u5", "Basement", "Storage rack", "4", { state: never }),
+  row("Storage rack", "ta34b8", "shelf", "rack.open", "Basement", "Basement", "3"),
+  row("Metal rack 1", "32a5rv", "shelf", "rack.metal", "Basement", "Basement", "4"),
+  row("Metal rack 2", "74ub9a", "shelf", "rack.metal", "Basement", "Basement", "8"),
+  row("Lanterns", "gu6q26", "bin", "bin.portable", "Basement", "Metal rack 2, Level 2", "1", { color: "red", state: never }),
+  row("Camp kitchen", "9uvyah", "bin", "bin.portable", "Basement", "Metal rack 2, Level 2", "0", { color: "gray", state: never }),
+  row("Cooler", "rc45bp", "bin", "bin.portable", "Basement", "Metal rack 2, Level 3", "0", { color: "blue", state: never }),
+  row("Brushes and rollers", "qn6m7y", "bin", "bin.portable", "Basement", "Metal rack 1, Level 2", "1", { color: "yellow", state: never }),
+  row("Pantry shelf", "r58epn", "bin", "shelf.food", "Kitchen", "Kitchen", "2", { state: ["error", "1 past date"] }),
+  row("Winter gear", "q3rqhd", "bin", "bin.portable", "Garage", "Garage", "1", { color: "green", state: never }),
 ];
 
+const properties: PropertyFilterProps.FilteringProperty[] = [
+  ["name", "Name"],
+  ["tag", "Place ID"],
+  ["type", "Type"],
+  ["room", "Room"],
+  ["inside", "Inside"],
+].map(([key, label]) => ({ key, propertyLabel: label, groupValuesLabel: `${label} values`, operators: ["=", "!=", ":"] }));
+
+const filterStrings: PropertyFilterProps.I18nStrings = {
+  filteringAriaLabel: "Find places",
+  filteringPlaceholder: "Find places by attribute or tag",
+  clearFiltersText: "Clear filters",
+  operationAndText: "and",
+  operationOrText: "or",
+  dismissAriaLabel: "Dismiss",
+  groupPropertiesText: "Properties",
+  groupValuesText: "Values",
+  operatorsText: "Operators",
+  applyActionText: "Apply",
+  cancelActionText: "Cancel",
+  removeTokenButtonAriaLabel: () => "Remove filter",
+};
+
+const BINS = new Set(["ta34b8", "bm6psg", "kned5c", "r8c92k", "r58epn", "6c3w98", "jk6nr5", "cjzk62", "q3rqhd", "mx5yuk", "hsc85s", "qn6m7y", "tumq9y", "2ch3bt", "qcms6g", "nsyr7u", "xm42ut", "p66mv5", "rc45bp", "kat2vz", "gu6q26", "9uvyah", "vp2c4d"]);
+
 export default function Places() {
-  const [filter, setFilter] = useState("");
-  const [expanded, setExpanded] = useState(["Car", "House", "Basement", "Garage", "Kitchen"]);
+  const { items, collectionProps, propertyFilterProps, filteredItemsCount } = useCollection(rows, {
+    propertyFiltering: { filteringProperties: properties, defaultQuery: { operation: "and", tokens: [{ propertyKey: "room", operator: "=", value: "Basement" }] } },
+    sorting: {},
+  });
+
   return (
-    <Shell active="#/places" contentType="table">
-      <Grid gridDefinition={[{ colspan: 3 }, { colspan: 9 }]}>
-        <Container
+    <Shell service={services.vph} active="#/places" crumbs={["Your houses", "loc-z6ef3e"]}>
+      <SpaceBetween size="s">
+        <Header
+          variant="h1"
+          info={<Link variant="info">Info</Link>}
+          actions={
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button iconName="refresh" ariaLabel="Refresh" />
+              <ButtonDropdown
+                items={[
+                  { id: "rename", text: "Rename place" },
+                  { id: "move", text: "Move into another place" },
+                  { id: "count", text: "Start a count" },
+                  { id: "labels", text: "Print labels" },
+                  { id: "delete", text: "Delete place" },
+                ]}
+              >
+                Actions
+              </ButtonDropdown>
+              <Button variant="primary" href="#/add">
+                Add a location
+              </Button>
+            </SpaceBetween>
+          }
+        >
+          loc-z6ef3e / House
+        </Header>
+        <Container>
+          <KeyValuePairs
+            columns={4}
+            items={[
+              {
+                label: "Place ID",
+                value: <CopyToClipboard variant="inline" textToCopy="loc-z6ef3e" copyButtonAriaLabel="Copy place ID" copySuccessText="Copied" copyErrorText="Failed" />,
+              },
+              { label: "State", value: <StatusIndicator>Available</StatusIndicator> },
+              { label: "Tenancy", value: "Dedicated (one household)" },
+              { label: "Default VPH", value: "Yes. There is no other house." },
+            ]}
+          />
+        </Container>
+        <Tabs
+          activeTabId="map"
+          tabs={[
+            {
+              id: "map",
+              label: "Resource map",
+              content: (
+                <Container
+                  header={
+                    <Header variant="h2" info={<Link variant="info">Info</Link>}>
+                      Resource map
+                    </Header>
+                  }
+                >
+                  <ResourceMap />
+                </Container>
+              ),
+            },
+            { id: "flow", label: "Flow logs (20)" },
+            { id: "tags", label: "Tags (3)" },
+          ]}
+        />
+        <Table
+          {...collectionProps}
+          items={items}
+          trackBy="tag"
+          selectionType="single"
+          selectedItems={[rows[0]]}
+          contentDensity="compact"
+          resizableColumns
           header={
-            <Header variant="h2" actions={<Button href="#/add">Add a location</Button>}>
+            <Header variant="h2" counter="(33)" description="Last updated less than a minute ago. The Car is a Local Zone and is not part of this house.">
               Places
             </Header>
           }
-        >
-          <TreeView
-            ariaLabel="Places"
-            items={tree}
-            getItemId={(item) => item.id}
-            getItemChildren={(item) => item.children}
-            expandedItems={expanded}
-            onItemToggle={({ detail }) =>
-              setExpanded((open) => (detail.expanded ? [...open, detail.id] : open.filter((id) => id !== detail.id)))
-            }
-            connectorLines="vertical"
-            renderItem={(item) => ({
-              icon: <AppIcon name={item.icon} color={item.color} />,
-              content: (
-                <SpaceBetween direction="horizontal" size="xs">
-                  <Link href="#/thing">{item.name}</Link>
-                  {item.count && <Box color="text-body-secondary">{item.count}</Box>}
-                </SpaceBetween>
-              ),
-              secondaryContent: item.note && <StatusIndicator type="error">{item.note}</StatusIndicator>,
-              announcementLabel: item.name,
-            })}
-          />
-        </Container>
-        <Table
-          items={rows}
-          trackBy="tag"
-          contentDensity="compact"
-          header={
-            <Header variant="h1" counter="33 places">
-              All places
-            </Header>
-          }
-          filter={
-            <TextFilter
-              filteringText={filter}
-              filteringPlaceholder="Name, color or code"
-              filteringAriaLabel="Filter places"
-              onChange={({ detail }) => setFilter(detail.filteringText)}
-            />
-          }
+          filter={<PropertyFilter {...propertyFilterProps} i18nStrings={filterStrings} countText={`${filteredItemsCount} matches`} expandToViewport />}
           pagination={<Pagination currentPageIndex={1} pagesCount={2} />}
           preferences={<CollectionPreferences title="Preferences" confirmLabel="Confirm" cancelLabel="Cancel" preferences={{}} />}
           columnDefinitions={[
+            { id: "name", header: "Name", width: 230, sortingField: "name", cell: (r) => <Name name={r.name} icon={r.icon} color={r.color} /> },
             {
-              id: "name",
-              header: "Name",
-              minWidth: 230,
-              cell: (row) => <Name name={row.name} tag={row.tag} icon={row.icon} color={row.color} elevation={row.elevation} />,
+              id: "tag",
+              header: "Place ID",
+              width: 150,
+              cell: (r) => <CopyToClipboard variant="inline" textToCopy={`${BINS.has(r.tag) ? "bin" : "loc"}-${r.tag}`} copyButtonAriaLabel="Copy place ID" copySuccessText="Copied" copyErrorText="Failed" />,
             },
-            {
-              id: "where",
-              header: "Where",
-              minWidth: 340,
-              cell: (row) =>
-                row.where ? (
-                  <BreadcrumbGroup items={row.where.split(" ").slice(-2).map((key) => ({ text: segment[key], href: "#/places" }))} />
-                ) : (
-                  "On its own"
-                ),
-            },
-            { id: "qty", header: "Qty", cell: (row) => row.qty },
-            { id: "status", header: "Status", cell: () => "" },
-            { id: "counted", header: "Last counted", cell: (row) => row.counted ?? "Never" },
+            { id: "state", header: "State", width: 180, cell: (r) => <StatusIndicator type={r.state[0]}>{r.state[1]}</StatusIndicator> },
+            { id: "type", header: "Type", width: 130, cell: (r) => r.type },
+            { id: "room", header: "Room", width: 110, sortingField: "room", cell: (r) => r.room },
+            { id: "inside", header: "Inside", width: 200, cell: (r) => <Link href="#/places">{r.inside}</Link> },
+            { id: "things", header: "Things", width: 90, cell: (r) => <Box textAlign="right">{r.things}</Box> },
+            { id: "counted", header: "Last counted", width: 140, cell: (r) => r.counted },
           ]}
         />
-      </Grid>
+      </SpaceBetween>
     </Shell>
   );
 }

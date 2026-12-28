@@ -1,191 +1,210 @@
-import Badge from "@cloudscape-design/components/badge";
+import { useCollection } from "@cloudscape-design/collection-hooks";
 import Box from "@cloudscape-design/components/box";
 import Button from "@cloudscape-design/components/button";
-import CollectionPreferences from "@cloudscape-design/components/collection-preferences";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import Container from "@cloudscape-design/components/container";
 import ContentLayout from "@cloudscape-design/components/content-layout";
-import Cards from "@cloudscape-design/components/cards";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
 import Grid from "@cloudscape-design/components/grid";
 import Header from "@cloudscape-design/components/header";
-import Input from "@cloudscape-design/components/input";
-import Pagination from "@cloudscape-design/components/pagination";
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
+import Link from "@cloudscape-design/components/link";
+import PropertyFilter from "@cloudscape-design/components/property-filter";
 import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator, { type StatusIndicatorProps } from "@cloudscape-design/components/status-indicator";
 import Table from "@cloudscape-design/components/table";
-import TextFilter from "@cloudscape-design/components/text-filter";
-import Wizard from "@cloudscape-design/components/wizard";
-import { useState } from "react";
-import { AppIcon, Name } from "../parts";
+import { services } from "../nav";
+import { Name } from "../parts";
 import { Shell } from "../Shell";
 
-const activity: string[][] = [
-  ["Multimeter", "y8tpy4", "Lent to Robin · Due Jan 10, 2027 · For the thermostat", "just now by demo"],
-  ["Picnic blankets", "vp2c4d", "Added stone bin to Metal rack 2, Level 1 #b36rn4", "1 minute ago by demo"],
-  ["Camp kitchen", "9uvyah", "Added gray bin to Metal rack 2, Level 2 #87gbmm", "1 minute ago by demo"],
-  ["AA batteries", "ghevu5", "Added to Lanterns #gu6q26", "1 minute ago by demo"],
-  ["Lanterns", "gu6q26", "Added red bin to Metal rack 2, Level 2 #87gbmm", "1 minute ago by demo"],
-  ["Rain poncho, large", "t3exu2", "Added to Rain ponchos #kat2vz", "1 minute ago by demo"],
-  ["Rain ponchos", "kat2vz", "Added yellow bin to Metal rack 2, Level 3 #m59dmg", "1 minute ago by demo"],
-  ["Cooler", "rc45bp", "Added blue bin to Metal rack 2, Level 3 #m59dmg", "1 minute ago by demo"],
-  ["Roadside tote", "hsc85s", "Set bin color to red", "2 minutes ago by demo"],
-  ["Model trains", "xm42ut", "Set bin color to brown", "2 minutes ago by demo"],
-  ["Kites", "nsyr7u", "Set bin color to red", "2 minutes ago by demo"],
-  ["Tent", "qcms6g", "Set bin color to green", "2 minutes ago by demo"],
-  ["Sleeping bags", "2ch3bt", "Set bin color to orange", "2 minutes ago by demo"],
-  ["Brushes and rollers", "qn6m7y", "Set bin color to yellow", "2 minutes ago by demo"],
-  ["Winter gear", "q3rqhd", "Set bin color to green", "2 minutes ago by demo"],
-  ["Hardware tote", "cjzk62", "Set bin color to gray", "2 minutes ago by demo"],
-  ["Cable tote", "jk6nr5", "Set bin color to blue", "2 minutes ago by demo"],
-  ["Lentil soup, can", "n5xasr", "Added to Soup tote #p66mv5", "2 minutes ago by demo"],
-  ["Tomato soup, can", "9u95zc", "Added to Soup tote #p66mv5", "2 minutes ago by demo"],
-  ["Soup tote", "p66mv5", "Added red bin to Pantry shelf #r58epn", "2 minutes ago by demo"],
-  ["Network card", "q2n77x", "Added to Bottom shelf #r8c92k", "4 days ago by demo"],
-  ["Network card", "9tsdsj", "Added to Bottom shelf #r8c92k", "4 days ago by demo"],
-  ["Network card", "uha6k5", "Added to Bottom shelf #r8c92k", "4 days ago by demo"],
-  ["Desk lamp", "9ys29x", "Sold for $15.00", "5 days ago by demo"],
-  ["Old monitor", "6b9au4", "Put up for sale", "6 days ago by demo"],
-  ["Cordless drill", "snuq3r", "Taken into use", "3 days ago by demo"],
-  ["Winter gear", "q3rqhd", "Moved from Top shelf#bm6psg to Garage#r4nv4x", "9 days ago by demo"],
-  ["Middle shelf", "kned5c", "Counted: 2 confirmed, 0 found, 0 missing", "10 days ago by demo"],
-  ["Workbench drawer", "6c3w98", "Counted: 2 confirmed, 0 found, 1 missing", "last month by demo"],
-  ["Duct tape", "h89fs9", "Not seen when counting Workbench drawer#6c3w98, now unverified", "last month by demo"],
-  ["Cable tote", "jk6nr5", "Counted: 2 confirmed, 0 found, 1 missing", "20 days ago by demo"],
-  ["Ethernet cable, 10 m", "mzs67n", "Not seen when counting Cable tote#jk6nr5, now unverified", "20 days ago by demo"],
-  ["Cable tote", "jk6nr5", "Counted: 3 confirmed, 0 found, 0 missing", "last month by demo"],
-  ["Road flares", "rx6uge", "Added to Roadside tote #hsc85s", "2 months ago by demo"],
-  ["Paper towels", "57m7ru", "Added to Pantry shelf #r58epn", "2 months ago by demo"],
-  ["Cat food, salmon", "7k454j", "Added to Pantry shelf #r58epn", "2 months ago by demo"],
-  ["Duct tape", "h89fs9", "Added to Workbench drawer #6c3w98", "2 months ago by demo"],
-  ["Drywall anchors", "j5kjym", "Added to Hardware tote #cjzk62", "2 months ago by demo"],
-  ["Wood screws, #8 x 1-1/4", "gyb9pd", "Added to Hardware tote #cjzk62", "2 months ago by demo"],
-  ["Label maker", "ddz5wt", "Added", "2 months ago by demo"],
-  ["Tire inflator", "rx96en", "Added to Car #ch9fr9", "2 months ago by demo"],
-  ["Jumper cables", "85nf37", "Added to Roadside tote #hsc85s", "2 months ago by demo"],
-  ["Snow boots", "xx6rxs", "Added to Winter gear #q3rqhd", "2 months ago by demo"],
-  ["Desk lamp", "9ys29x", "Added to Garage #r4nv4x", "2 months ago by demo"],
-  ["Old monitor", "6b9au4", "Added to Garage #r4nv4x", "2 months ago by demo"],
-  ["Multimeter", "y8tpy4", "Added to Workbench drawer #6c3w98", "2 months ago by demo"],
-  ["Cordless drill", "snuq3r", "Added to Workbench drawer #6c3w98", "2 months ago by demo"],
-  ["USB-C to HDMI adapter", "ga6pfq", "Added to Adapter pouch #mx5yuk", "2 months ago by demo"],
-  ["Ethernet cable, 10 m", "mzs67n", "Added to Cable tote #jk6nr5", "2 months ago by demo"],
-  ["HDMI cable, 2 m", "nc8q9w", "Added to Cable tote #jk6nr5", "2 months ago by demo"],
+interface Check {
+  name: string;
+  category: string;
+  result: "Failed" | "Warning" | "Passed";
+  message: string;
+}
+
+const checks: Check[] = [
+  { name: "replication-instance-free-hands", category: "Capacity", result: "Failed", message: "0 of 2 hands are available on demo. Hand 1: coffee. Hand 2: phone." },
+  { name: "contents-last-counted", category: "Data integrity", result: "Warning", message: "Winter gear has never been counted. The row count is as declared." },
+  { name: "footwear-required-during-load", category: "Dependencies", result: "Warning", message: "Snow boots are in scope. It is December. Retain access during migration." },
+  { name: "lid-state", category: "Data integrity", result: "Warning", message: "Lid state cannot be determined. No sensor is installed." },
+  { name: "source-endpoint-reachable", category: "Connectivity", result: "Passed", message: "The Garage door responded." },
+  { name: "target-not-inside-source", category: "Topology", result: "Passed", message: "Level 1 is not inside Winter gear." },
+  { name: "no-open-loan", category: "Ownership", result: "Passed", message: "Winter gear is not lent to anyone." },
+  { name: "bin-is-portable", category: "Compatibility", result: "Passed", message: "Winter gear is marked Portable." },
+  { name: "doorway-compatibility", category: "Connectivity", result: "Passed", message: "The bin fits the basement stairs in one orientation." },
+  { name: "target-level-capacity", category: "Capacity", result: "Passed", message: "Level 1 has room for one more bin." },
 ];
 
-const PAGE = 25;
+const resultType: Record<Check["result"], StatusIndicatorProps.Type> = { Failed: "error", Warning: "warning", Passed: "success" };
+
+const Arn = ({ value }: { value: string }) => (
+  <CopyToClipboard variant="inline" textToCopy={value} textToDisplay={value.replace("123456789012", "…")} copyButtonAriaLabel="Copy ARN" copySuccessText="ARN copied" copyErrorText="ARN failed to copy" />
+);
+
+const tableStats = [
+  { schema: "Garage", name: "Winter gear", tag: "q3rqhd", rows: "1", state: "Before load", validation: "Not enabled", note: "Container. Color: green." },
+  { schema: "Winter gear", name: "Snow boots", tag: "xx6rxs", rows: "1", state: "Before load", validation: "Pending records", note: "1 row, 2 boots. Right boot not validated." },
+];
 
 export default function Move() {
-  const [step, setStep] = useState(1);
-  const [code, setCode] = useState("");
-  const [filter, setFilter] = useState("");
-  const [page, setPage] = useState(1);
-  const found = activity.filter((row) => row.join(" ").toLowerCase().includes(filter.toLowerCase()));
-
-  const chosen = (
-    <Cards
-      items={[{ name: "Winter gear" }]}
-      cardsPerRow={[{ cards: 1 }]}
-      cardDefinition={{
-        header: () => <Name name="Winter gear" tag="q3rqhd" icon="bin" color="green" />,
-        sections: [
-          {
-            id: "path",
-            content: () => (
-              <SpaceBetween direction="horizontal" size="xs" alignItems="center">
-                <Name name="House" tag="z6ef3e" icon="location" href="#/places" />
-                <Box>›</Box>
-                <Name name="Garage" tag="r4nv4x" icon="location" href="#/places" />
-              </SpaceBetween>
-            ),
-          },
-          {
-            id: "portable",
-            content: () => (
-              <Badge>
-                <AppIcon name="portable" /> Portable
-              </Badge>
-            ),
-          },
-        ],
-      }}
-    />
-  );
+  const { items, collectionProps, propertyFilterProps, filteredItemsCount } = useCollection(checks, {
+    propertyFiltering: {
+      filteringProperties: [
+        { key: "result", propertyLabel: "Result", groupValuesLabel: "Result values", operators: ["=", "!="] },
+        { key: "category", propertyLabel: "Category", groupValuesLabel: "Category values", operators: ["=", "!="] },
+      ],
+      defaultQuery: { operation: "and", tokens: [{ propertyKey: "result", operator: "!=", value: "Not applicable" }] },
+    },
+    sorting: {},
+  });
 
   return (
-    <Shell active="#/move">
-      <ContentLayout header={<Header variant="h1">Move</Header>}>
-        <Grid gridDefinition={[{ colspan: { default: 12, m: 6 } }, { colspan: { default: 12, m: 6 } }]}>
-          <Wizard
-            activeStepIndex={step}
-            onNavigate={({ detail }) => setStep(detail.requestedStepIndex)}
-            i18nStrings={{
-              stepNumberLabel: (n) => `Step ${n}`,
-              collapsedStepsLabel: (n, total) => `Step ${n} of ${total}`,
-              cancelButton: "Cancel",
-              previousButton: "Previous",
-              nextButton: "Next",
-              submitButton: "Move",
-              navigationAriaLabel: "Steps",
-            }}
-            steps={[
-              { title: "What is moving?", content: chosen },
-              {
-                title: "Where to?",
-                content: (
-                  <SpaceBetween size="l">
-                    {chosen}
-                    <Button variant="inline-link" onClick={() => setStep(0)}>
-                      Move something else
-                    </Button>
-                    <Button fullWidth iconSvg={<AppIcon name="camera" />}>
-                      Open camera
-                    </Button>
-                    <Grid disableGutters gridDefinition={[{ colspan: 9 }, { colspan: 3 }]}>
-                      <Input
-                        ariaLabel="Code or name of the new place"
-                        placeholder="Code or name of the new place"
-                        value={code}
-                        onChange={({ detail }) => setCode(detail.value)}
-                      />
-                      <Button variant="primary" fullWidth>
-                        Find
-                      </Button>
-                    </Grid>
-                    <Button fullWidth>Let it stand on its own</Button>
-                  </SpaceBetween>
-                ),
-              },
-            ]}
-          />
+    <Shell service={services.hms} active="#/move" crumbs={["Tasks", "wintergear-garage-to-basement"]} help={{ header: "Migration tasks", body: <p>A task moves one bin or thing, with its contents, from its current place to a new one, or lets it stand on its own.</p> }}>
+      <ContentLayout
+        header={
+          <Header
+            variant="h1"
+            info={<Link variant="info">Info</Link>}
+            actions={
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button iconName="refresh" ariaLabel="Refresh" />
+                <ButtonDropdown
+                  items={[
+                    { id: "other", text: "Move something else" },
+                    { id: "alone", text: "Let it stand on its own" },
+                    { id: "camera", text: "Scan destination code with camera" },
+                    { id: "undo", text: "Undo last move", disabled: true },
+                    { id: "delete", text: "Delete task" },
+                  ]}
+                >
+                  Actions
+                </ButtonDropdown>
+                <Button variant="primary">Start migration task</Button>
+              </SpaceBetween>
+            }
+            description="Last updated less than a minute ago"
+          >
+            wintergear-garage-to-basement
+          </Header>
+        }
+      >
+        <SpaceBetween size="s">
+          <Grid gridDefinition={[{ colspan: 4 }, { colspan: 4 }, { colspan: 4 }]}>
+            <Container fitHeight header={<Header variant="h2">Source endpoint</Header>}>
+              <KeyValuePairs
+                columns={2}
+                items={[
+                  { label: "Place", value: <Name name="Garage" tag="r4nv4x" icon="location" href="#/places" /> },
+                  { label: "Availability Zone", value: "us-house-1b (Garage)" },
+                  { label: "Selected object", value: <Name name="Winter gear" tag="q3rqhd" icon="bin" color="green" href="#/bin" /> },
+                  { label: "Connection", value: <StatusIndicator>Successful</StatusIndicator> },
+                ]}
+              />
+              <Arn value="arn:aws:etc:us-house-1:123456789012:place/loc-r4nv4x" />
+            </Container>
+            <Container fitHeight header={<Header variant="h2" actions={<Button iconName="search">Change</Button>}>Target endpoint</Header>}>
+              <KeyValuePairs
+                columns={2}
+                items={[
+                  { label: "Place", value: <Name name="Level 1" tag="b36rn4" icon="shelf" href="#/shelf" /> },
+                  { label: "Availability Zone", value: "us-house-1a (Basement)" },
+                  { label: "Rack", value: <Name name="Metal rack 2" tag="74ub9a" icon="shelf" href="#/shelf" /> },
+                  { label: "Connection", value: <StatusIndicator>Successful</StatusIndicator> },
+                ]}
+              />
+              <Arn value="arn:aws:etc:us-house-1:123456789012:place/loc-b36rn4" />
+            </Container>
+            <Container fitHeight header={<Header variant="h2">Task settings</Header>}>
+              <KeyValuePairs
+                columns={2}
+                items={[
+                  { label: "Status", value: <StatusIndicator type="pending">Ready</StatusIndicator> },
+                  { label: "Migration type", value: "Full load (carry)" },
+                  { label: "Replication instance", value: "demo (2 hands)" },
+                  { label: "Ongoing replication", value: "Disabled. One bin exists." },
+                  { label: "Target preparation", value: "Do nothing" },
+                  { label: "Stop task mode", value: "After full load, then coffee" },
+                ]}
+              />
+            </Container>
+          </Grid>
           <Table
             variant="container"
             contentDensity="compact"
-            items={found.slice((page - 1) * PAGE, page * PAGE)}
-            header={<Header counter={`(${activity.length})`}>Recent activity</Header>}
+            resizableColumns
+            items={tableStats}
+            header={<Header variant="h2" counter="(2)" description="Everything inside the bin goes with it">Table statistics</Header>}
+            columnDefinitions={[
+              { id: "schema", header: "Schema name", width: 130, cell: (r) => r.schema },
+              { id: "table", header: "Table name", width: 220, cell: (r) => <Name name={r.name} tag={r.tag} icon={r.name === "Winter gear" ? "bin" : "asset"} color={r.name === "Winter gear" ? "green" : undefined} /> },
+              { id: "state", header: "Load state", width: 140, cell: (r) => <StatusIndicator type="pending">{r.state}</StatusIndicator> },
+              { id: "rows", header: "Full load rows", width: 130, cell: (r) => r.rows },
+              { id: "carried", header: "Rows carried", width: 145, cell: () => "0" },
+              { id: "validation", header: "Validation state", width: 160, cell: (r) => r.validation },
+              { id: "note", header: "Note", width: 310, cell: (r) => r.note },
+            ]}
+          />
+          <Table
+            {...collectionProps}
+            variant="container"
+            contentDensity="compact"
+            resizableColumns
+            wrapLines
+            items={items}
+            header={
+              <Header
+                variant="h2"
+                counter="(10)"
+                info={<Link variant="info">Info</Link>}
+                description={
+                  <SpaceBetween direction="horizontal" size="l">
+                    <StatusIndicator type="error">1 failed</StatusIndicator>
+                    <StatusIndicator type="warning">3 warnings</StatusIndicator>
+                    <StatusIndicator>6 passed</StatusIndicator>
+                    <Box variant="small">Run 2026-12-28 05:14 by demo</Box>
+                  </SpaceBetween>
+                }
+                actions={<Button>Run assessment again</Button>}
+              >
+                Premigration assessment results
+              </Header>
+            }
             filter={
-              <TextFilter
-                filteringText={filter}
-                filteringAriaLabel="Recent activity"
-                onChange={({ detail }) => {
-                  setFilter(detail.filteringText);
-                  setPage(1);
+              <PropertyFilter
+                {...propertyFilterProps}
+                countText={`${filteredItemsCount} matches`}
+                filteringPlaceholder="Filter assessments by property or value"
+                i18nStrings={{
+                  operatorsText: "Operators",
+                  operationAndText: "and",
+                  operationOrText: "or",
+                  clearFiltersText: "Clear filters",
+                  applyActionText: "Apply",
+                  cancelActionText: "Cancel",
+                  propertyText: "Property",
+                  operatorText: "Operator",
+                  valueText: "Value",
+                  allPropertiesLabel: "All properties",
+                  groupPropertiesText: "Properties",
+                  groupValuesText: "Values",
+                  operatorEqualsText: "Equals",
+                  operatorDoesNotEqualText: "Does not equal",
+                  dismissAriaLabel: "Dismiss",
+                  removeTokenButtonAriaLabel: (t) => `Remove ${t.propertyLabel} ${t.value}`,
+                  enteredTextLabel: (t) => `Use: "${t}"`,
                 }}
               />
             }
-            pagination={
-              <Pagination
-                currentPageIndex={page}
-                pagesCount={Math.max(1, Math.ceil(found.length / PAGE))}
-                onChange={({ detail }) => setPage(detail.currentPageIndex)}
-              />
-            }
-            preferences={<CollectionPreferences title="Preferences" confirmLabel="Confirm" cancelLabel="Cancel" />}
-            footer={<Box textAlign="center"><Button>Show older</Button></Box>}
-            wrapLines
             columnDefinitions={[
-              { id: "name", header: "", cell: ([name, tag]) => <Name name={name} tag={tag} /> },
-              { id: "text", header: "", cell: (row) => row[2] },
-              { id: "when", header: "", cell: (row) => row[3] },
+              { id: "name", header: "Individual assessment", width: 340, sortingField: "name", cell: (c) => <Link>{c.name}</Link> },
+              { id: "result", header: "Result", width: 130, sortingField: "result", cell: (c) => <StatusIndicator type={resultType[c.result]}>{c.result}</StatusIndicator> },
+              { id: "category", header: "Category", width: 170, sortingField: "category", cell: (c) => c.category },
+              { id: "message", header: "Result message", width: 620, cell: (c) => c.message },
             ]}
           />
-        </Grid>
+        </SpaceBetween>
       </ContentLayout>
     </Shell>
   );
