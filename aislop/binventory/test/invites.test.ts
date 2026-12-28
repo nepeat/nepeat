@@ -134,10 +134,29 @@ it('keeps a newest-first list with the people, dates and outcomes of household i
   const { name, id } = (await people()).people[1]!;
   const history = { total: 5, rows: [...rows, { code: used.code, status: 'used', usedBy: name, link: null }] };
   expect(await running.get(`${root}/invites?limit=8`)).toMatchObject(history);
-  expect((await running.send('DELETE', `${root}/people/${id}`)).status).toBe(204);
-  expect(await running.get(`${root}/invites?limit=8`)).toMatchObject(history);
-  expect((await member.call('GET', `${root}/invites`)).status).toBe(401);
   expect(await (await attempt(old.code)).text()).toContain('demo invited you');
+  expect((await running.send('DELETE', `${root}/people/${id}`)).status).toBe(204);
+  const ended = history.rows.map((row) => (row.status === 'open' ? { ...row, status: 'canceled', link: null } : row));
+  expect(await running.get(`${root}/invites?limit=8`)).toMatchObject({ total: 5, rows: ended });
+  expect((await member.call('GET', `${root}/invites`)).status).toBe(401);
+});
+
+it.each(['removed', 'leaving'])('ends the open invites that somebody %s could read, and lets a new one in', async (how) => {
+  const member = await start((await create()).code, STRANGER);
+  expect((await member.finish()).status).toBe(302);
+  const open = await create();
+  expect(await (await member.call('GET', `${root}/invites?open=1`)).json()).toMatchObject({ rows: [{ code: open.code }], total: 1 });
+  const late = await start(open.code, SECOND);
+  const { id } = (await people()).people[1]!;
+  const gone = how === 'removed' ? await running.send('DELETE', `${root}/people/${id}`) : await member.call('POST', root, { action: 'leave' });
+  expect(gone.status).toBe(204);
+  expect(await (await attempt(open.code)).text()).toContain('This invite was canceled');
+  expect((await late.finish()).status).toBe(403);
+  expect((await people()).people).toHaveLength(1);
+  expect((await people()).invites).toEqual([]);
+  const back = await start((await create()).code, STRANGER);
+  expect((await back.finish()).status).toBe(302);
+  expect((await people()).people).toHaveLength(2);
 });
 
 it('keeps the list readable without revealing a code under another key or in another row', async () => {
