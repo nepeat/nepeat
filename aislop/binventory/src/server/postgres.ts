@@ -107,12 +107,15 @@ async function lock(db: Queries, id: number | undefined) {
 
 export function openPostgres(url: string, migrations: string): Database {
   const openPool = (household: number | undefined) => {
+    const isAlwaysUsed = household === undefined || household === FIRST;
     const options = {
       connectionString: url,
       application_name: 'binventory',
       types: { getTypeParser },
       keepAlive: true,
-      max: household === undefined || household === FIRST ? 10 : 4,
+      max: isAlwaysUsed ? 10 : 4,
+      // Every request of the first household needs one of each, and connecting takes longer than most pages.
+      min: isAlwaysUsed ? 1 : 0,
       // Compiling a query takes longer than running any of these, and starts at about a thousand things.
       options: '-c jit=off',
       onConnect: async (client: pg.ClientBase) => {

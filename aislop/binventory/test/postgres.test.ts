@@ -60,6 +60,28 @@ describe.skipIf(!SERVER)('PostgreSQL', () => {
     expect(await open().first('SHOW jit')).toEqual({ jit: 'off' });
   });
 
+  it('keeps a connection for the next tap of the first household, and none for the others', async () => {
+    const db = open();
+    await db.run("INSERT INTO users (name, created_at) VALUES ('Demo', 0)");
+    const second = await startHousehold(db, 'Elm', 1);
+    const homes = { shared: inShared, first: <T>(work: () => T) => inHousehold(1, work), second: <T>(work: () => T) => inHousehold(second, work) };
+    const connections = async () => Object.fromEntries(await Promise.all(Object.entries(homes).map(async ([name, inside]) =>
+      [name, (await inside(() => db.first<{ pid: number }>('SELECT pg_backend_pid() AS pid')))!.pid] as const)));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await Promise.all(Array.from({ length: 5 }, () => db.first('SELECT pg_sleep(0.05)')));
+      const before = await connections();
+      vi.advanceTimersByTime(60_000);
+      const after = await connections();
+      expect(after).toMatchObject({ shared: before['shared'], first: before['first'] });
+      expect(after['second']).not.toBe(before['second']);
+    } finally {
+      vi.useRealTimers();
+    }
+    await expect.poll(() => db.first("SELECT count(*) AS open FROM pg_stat_activity WHERE datname = current_database() AND application_name = 'binventory'"))
+      .toEqual({ open: 3 });
+  });
+
   it('has the same tables and columns as SQLite', async () => {
     const sqlite = openSqlite(':memory:', 'migrations/sqlite');
     const columns = await sqlite.all<{ name: string }>(
