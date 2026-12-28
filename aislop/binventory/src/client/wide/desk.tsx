@@ -7,7 +7,7 @@ import { BackButton, UpdateButton } from '../app-controls.js';
 import { useStandalone } from './use-wide.js';
 import { useLive } from '../hooks.js';
 import { Icon, type IconName } from '../icons.js';
-import { HouseholdList } from '../pages/household.js';
+import { CurrentHousehold, HouseholdList } from '../pages/household.js';
 import { LIST_ORDER } from '../pages/home.js';
 import { ListPage, LIST_TITLES } from '../pages/list.js';
 import { Problem } from '../ui.js';
@@ -114,6 +114,7 @@ export function Desk({ url, update }: { url: URL; update: boolean }) {
       <Side current={currentAddress(url, view)} overview={overview} />
       <header class="bar">
         <BackButton />
+        <CurrentHousehold />
         <SearchField url={url} field={search} />
         <Problem text={error} />
         {(update || installed) && <UpdateButton available={update} />}

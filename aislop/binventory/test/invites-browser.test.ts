@@ -3,10 +3,13 @@ import { serve, type ServerType } from '@hono/node-server';
 import type { BrowserContext, Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
 import { createTestIdp } from '../dev/idp.js';
+import { startHousehold } from '../src/server/households.js';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { createSocketServer } from '../src/server/sockets.js';
 import type { Household, NewInvite } from '../src/shared/types.js';
 import { openChromium } from './browser-app.js';
 import { STRANGER } from './browser.js';
+import { ask, newLogin } from './crossing-data.js';
 import { EMAIL, MAIN, SERVER, startApp, type TestApp } from './helpers.js';
 
 let running: TestApp;
@@ -89,6 +92,102 @@ it('opens the same note from the invitation and Account without using or sharing
   expect(sent.join(' ').toLowerCase()).not.toContain(code.toLowerCase());
 });
 
+it.skipIf(!SERVER)('keeps Add in its tab across joining, reloading and opening a label in another tab', async () => {
+  const friend = await newLogin(running, 'River');
+  const second = await startHousehold(running.db, 'Elm Street', friend.userId);
+  const cookie = sessionCookie(await createSession(running.db, friend.loginId));
+  const invite = await (await ask(running.open(), cookie, 'POST', '/api/household/invites')).json() as NewInvite;
+  const old = await running.addOld('BIN-001', 'Blue toolbox');
+  const first = await open();
+  await first.goto('/');
+  await login(first, EMAIL);
+  await first.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Add', exact: true }).click();
+  const name = first.getByLabel('Name', { exact: true });
+  await name.fill('Pocket lantern');
+  expect(await first.locator('.current-home').count()).toBe(0);
+  const next = await first.context().newPage();
+  await next.goto(`/auth/invite#${invite.code}`);
+  await next.getByRole('button', { name: 'Login with Google' }).click();
+  await next.getByText(EMAIL, { exact: true }).click();
+  const home = (tab: Page) => tab.locator('.current-home');
+  await home(next).getByText('Elm Street').waitFor();
+  await first.bringToFront();
+  await home(first).getByText('Home').waitFor();
+  await first.reload();
+  await home(first).getByText('Home').waitFor();
+  expect(await first.evaluate('document.documentElement.dataset.household')).toBe('1');
+  await name.fill('Pocket lantern');
+  await first.getByRole('button', { name: 'Add', exact: true }).click();
+  await first.waitForURL(/\/itm-/);
+  expect(await running.newest()).toMatchObject({ name: 'Pocket lantern' });
+  await next.getByRole('link', { name: 'Scan', exact: true }).click();
+  const code = next.getByLabel('Code, name or serial', { exact: true });
+  await code.fill('BIN-001');
+  await code.press('Enter');
+  await next.getByText(old.name).waitFor();
+  expect(await home(next).innerText()).toBe('Home');
+  await next.reload();
+  await next.getByText(old.name).waitFor();
+  const later = await first.context().newPage();
+  await later.goto('/');
+  await home(later).getByText('Elm Street').waitFor();
+  expect(await later.evaluate('document.documentElement.dataset.household')).toBe(String(second));
+  await first.goto(`/${old.code}?household=1`);
+  await first.getByText(old.name).waitFor();
+  await later.reload();
+  await home(later).getByText('Elm Street').waitFor();
+  await later.goto('/');
+  await home(later).getByText('Elm Street').waitFor();
+});
+
+it.skipIf(!SERVER)('keeps an order and its receipt with the household on the page, not the browser default', async () => {
+  const second = await startHousehold(running.db, 'Elm Street', 1);
+  const page = await open();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Login with Google' }).click();
+  await page.getByText(EMAIL, { exact: true }).click();
+  await page.getByRole('searchbox').waitFor();
+  await page.goto(`/orders/new?household=${second}`);
+  await page.locator('.current-home').getByText('Elm Street').waitFor();
+  await page.getByLabel('Seller', { exact: true }).fill('Example Surplus');
+  await page.getByLabel('Description', { exact: true }).fill('Brass lamp');
+  await page.getByRole('button', { name: 'Save the order' }).click();
+  await page.getByRole('heading', { name: 'Example Surplus' }).waitFor();
+  await page.getByLabel('Add a file').setInputFiles({
+    name: 'receipt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 invented'),
+  });
+  await page.getByRole('link', { name: 'receipt.pdf' }).waitFor();
+  const order = `/api${new URL(page.url()).pathname}`;
+  expect(await running.get(`${order}?household=${second}`)).toMatchObject({ files: [{ name: 'receipt.pdf' }] });
+  expect((await running.request(`${order}?household=1`)).status).toBe(404);
+  await page.goto('/');
+  await page.locator('.current-home').getByText('Home').waitFor();
+});
+
+it.skipIf(!SERVER)('opens an owned household before an older membership on a new device', async () => {
+  const friend = await newLogin(running, 'River');
+  await running.send('POST', '/api/household', { action: 'rename', name: 'Maple Lodge', country: 'Canada' });
+  await running.db.run("INSERT INTO members (household_id, user_id, role, joined_at) VALUES (1, ?, 'owner', 1)", friend.userId);
+  await running.db.run("UPDATE members SET role = 'member' WHERE household_id = 1 AND user_id = 1");
+  const second = await startHousehold(running.db, 'Elm Street', 1);
+  const page = await open();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Login with Google' }).click();
+  await page.getByText(EMAIL, { exact: true }).click();
+  await page.getByRole('searchbox').waitFor();
+  expect(await page.evaluate('document.documentElement.dataset.household')).toBe(String(second));
+  for (const [width, height] of [[382, 580], [669, 867], [951, 585], [1280, 800]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole('link', { name: 'Current household: Elm Street' }).waitFor();
+    expect(await page.locator('.current-home').evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(height);
+  }
+  await page.getByRole('group', { name: 'Households' }).getByRole('link', { name: 'Maple Lodge' }).click();
+  await page.locator('.current-home').getByText('Maple Lodge').waitFor();
+  const later = await page.context().newPage();
+  await later.goto('/');
+  await later.locator('.current-home').getByText('Maple Lodge').waitFor();
+});
+
 it('keeps Admin land separate and can resume even the operator’s only household', async () => {
   const page = await open();
   await page.goto('/');
@@ -102,13 +201,25 @@ it('keeps Admin land separate and can resume even the operator’s only househol
   expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
   expect(await nav.getByRole('link').allTextContents()).toEqual(['Dashboard', 'Households', 'People', 'Invite Codes', 'Inventory']);
   await nav.getByRole('link', { name: 'People' }).click();
-  await page.getByText(EMAIL).waitFor();
+  await page.getByText(EMAIL, { exact: true }).waitFor();
+  expect(await page.locator('.service-roles').innerText()).toContain('#1 · Home');
+  expect(await page.locator('.service-roles').innerText()).toContain(EMAIL);
   expect(await page.getByRole('switch').count()).toBe(0);
   await page.goBack();
   await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
   await page.getByRole('link', { name: /Claude this month/ }).click();
   await page.waitForURL('**/admin-land/households');
+  expect(await page.locator('.managed-home').innerText()).toContain(EMAIL);
+  const question = page.getByRole('dialog');
+  const checkHome = async () => {
+    expect(await question.innerText()).toContain('#1 · Home');
+    expect(await question.innerText()).toContain(EMAIL);
+  };
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await checkHome();
+  await question.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: 'Pause' }).click();
+  await checkHome();
   await page.getByRole('button', { name: 'Pause household' }).click();
   await page.getByText('Paused', { exact: true }).waitFor();
   await page.reload();
@@ -116,8 +227,15 @@ it('keeps Admin land separate and can resume even the operator’s only househol
   await page.getByText('Active', { exact: true }).waitFor();
   const premium = page.getByRole('switch', { name: 'Premium for Home' });
   await premium.click();
+  await checkHome();
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  expect(await premium.getAttribute('aria-checked')).toBe('true');
+  await premium.click();
+  await question.getByRole('button', { name: 'Turn off' }).click();
   await expect.poll(() => premium.getAttribute('aria-checked')).toBe('false');
   await premium.click();
+  await checkHome();
+  await question.getByRole('button', { name: 'Turn on' }).click();
   await expect.poll(() => premium.getAttribute('aria-checked')).toBe('true');
   await nav.getByRole('link', { name: 'Invite Codes' }).click();
   await page.getByText('No mistyped codes yet.').waitFor();

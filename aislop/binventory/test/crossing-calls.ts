@@ -142,6 +142,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/print/printers', '/api/print/printers', { name: 'Other', kind: 'zebra', connection: 'network', daemonId: o.station, address: '192.168.1.51', dpi: 203, serialNumber: null }),
     on('POST /api/print/printers', '/api/print/printers', { id: o.printer, name: 'Other', kind: 'zebra', connection: 'network', daemonId: a.station, address: '192.168.1.52', dpi: 203, serialNumber: null }),
     on('POST /api/print/zebra', '/api/print/zebra', { daemonId: o.station, request: { action: 'inspect', address: '192.168.1.50' }, sealed: null }),
+    on('PUT /api/session/household/:id', `/api/session/household/${o.household}`),
     on('POST /api/household', '/api/household', { action: 'promote', person: o.userId }, key()),
     on('POST /api/household', '/api/household', { action: 'handover', person: o.userId }, key()),
     on('POST /api/household', '/api/household', { action: 'rename', name: 'The Factory', country: 'Canada' }, key()),

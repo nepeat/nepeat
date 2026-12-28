@@ -2,7 +2,11 @@ export const accountId = typeof document === 'undefined' ? undefined : document.
 
 export const householdId = typeof document === 'undefined' ? undefined : document.documentElement.dataset['household'];
 
-export const multipleHomes = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-multiple');
+export let multipleHomes = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-multiple');
+
+export function setMultipleHomes(multiple: boolean) {
+  multipleHomes = multiple;
+}
 
 export const forAccount = (key: string) => {
   const own = !accountId || accountId === '1' ? key : `user:${accountId}:${key}`;
