@@ -11,7 +11,12 @@
 {
   environment.etc = {
     "ssh/vault_ca.pub".source = ./client-ca.pub;
-    "ssh/auth_principals/root".text = "admin\n";
+    # With a mode, /etc gets a copy instead of a link into /nix/store. sshd
+    # refuses the link, because /nix/store is group-writable.
+    "ssh/auth_principals/root" = {
+      text = "admin\n";
+      mode = "0444";
+    };
   };
 
   # Not `extraConfig`: NixOS writes `AuthorizedPrincipalsFile none` from its
