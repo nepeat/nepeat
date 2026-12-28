@@ -1,3 +1,4 @@
+import { asin, pieceLabel, retailForms } from '../shared/amazon.js';
 import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
 import type { Page } from '../shared/pages.js';
@@ -46,6 +47,15 @@ const exactPairing = (key: string) => `EXISTS (SELECT 1 FROM thing_attributes a_
 const numberValues = (text: string) => [text.toLowerCase(), ...unitKeys(text)];
 const SCAN_ORDER = `${GONE}, t.last_seen_at DESC, t.id`;
 
+function retailMatch(text: string, values: string[]) {
+  const forms = retailForms(text);
+  if (!forms.length) return 'FALSE';
+  const keys = forms.map((form) => `?${values.push(form.toLowerCase())}`).join(', ');
+  return `(t.product IN (SELECT product FROM part_numbers WHERE plain IN (${keys}))
+    OR EXISTS (SELECT 1 FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
+      WHERE x.thing_id = t.id AND a.name_key = 'barcode' AND lower(x.value) IN (${keys})))`;
+}
+
 /** Looks through everything for the IDs first, because reading a thing whole takes much longer. */
 async function scanFor(db: Queries, where: string, values: string[]): Promise<Thing[]> {
   const found = await db.all<{ id: string }>(`SELECT t.id FROM things t WHERE t.removed_at IS NULL AND ${where}`, ...values);
@@ -81,13 +91,16 @@ export async function scan(db: Queries, raw: string, host?: string): Promise<Thi
     const [where, value] = named(parsed.code);
     return findThings(db, where, [value]);
   }
-  const text = raw.trim();
+  const text = asin(raw) ?? raw.trim();
   const id = 'code' in parsed ? parsed.code : readId(text);
   if (looksLikePairing(text)) {
     const ids = await pairingMatches(db, text);
     if (ids.length) return scanFor(db, `(${BY_NUMBER} OR t.id IN (${ids.map((_, i) => `?${4 + i}`).join(', ')}))`, [...numberValues(text), ...ids]);
   }
-  if (!id) return text ? scanFor(db, `(${BY_NUMBER} OR ${exactPairing('?1')})`, numberValues(text)) : [];
+  if (!id) {
+    const values = numberValues(text);
+    return text ? scanFor(db, `(${BY_NUMBER} OR ${retailMatch(text, values)} OR ${exactPairing('?1')})`, values) : [];
+  }
   const [isNamed, name] = named(id, '?4');
   return scanFor(db, `(${BY_NUMBER} OR ${isNamed})`, [...numberValues(text), name]);
 }
@@ -113,7 +126,13 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
       `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}t.id IN (${ids.map(() => '?').join(', ')})`,
       ids, SCAN_ORDER, limit ?? Infinity, undefined, offset);
   }
-  const text = completeCode(query, host) ?? query;
+  const piece = pieceLabel(query);
+  if (piece) {
+    const values = unitKeys(piece.identifier);
+    return matchingThings(db, `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}${except ? 't.id <> ?3 AND ' : ''}${isUnit('?1', '?2')}`,
+      [...values, ...(except ? [except] : [])], SCAN_ORDER, limit ?? Infinity, undefined, offset);
+  }
+  const text = completeCode(query, host) ?? asin(query) ?? query;
   const typed = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim();
   const phrase = typed.toLowerCase();
   if (!phrase) return { rows: [], total: 0 };
@@ -122,6 +141,8 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
   const [isNamed, name] = named(completeCode(query, host) ?? readId(phrase) ?? '', `?${words.length + 7}`);
 
   const whole = `?${words.length + 1}`;
+  const values = [...words, phrase, part?.prefix ?? '', part?.digits ?? '', ...unitKeys(typed), part?.id ?? '', name, ...(except ? [except] : [])];
+  const retail = retailMatch(typed, values);
   const prefix = `?${words.length + 2}`;
   const digits = `?${words.length + 3}`;
   const unit = isUnit(`?${words.length + 4}`, `?${words.length + 5}`);
@@ -138,7 +159,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
   const withParent = own.map((isOwn, index) => `(${isOwn} OR strpos(${PARENT_NAME}, ?${index + 1}) > 0)`);
   const hasWords = `((${own.join(' AND ')}) OR (${PART} AND (${own.join(' OR ')}) AND ${withParent.join(' AND ')}))`;
   const distance = `CASE
-    WHEN ${unit} OR ${whole} IN (lower(t.asset_tag), lower(t.barcode)) THEN 0
+    WHEN ${unit} OR ${retail} OR ${whole} IN (lower(t.asset_tag), lower(t.barcode)) THEN 0
     WHEN ${isNamed} OR (${isPartOfNumber} AND ${sameNumber}) OR ${whole} IN (lower(t.name), ${TAGGED}) THEN 1
     WHEN ${isPartOfNumber} AND 1 IN (strpos(${NUMBER}, ${digits}), strpos(ltrim(${NUMBER}, '0'), ${digits})) THEN 2
     WHEN strpos(lower(t.name), ${whole}) = 1 THEN 3
@@ -162,8 +183,8 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
   return matchingThings(
     db,
     `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}${except ? `t.id <> ?${words.length + 8} AND ` : ''}
-     (${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${hasWords} OR ${exactPairing(whole)})`,
-    [...words, phrase, part?.prefix ?? '', part?.digits ?? '', ...unitKeys(typed), part?.id ?? '', name, ...(except ? [except] : [])],
+     (${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${retail} OR ${hasWords} OR ${exactPairing(whole)})`,
+    values,
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id ${legacy}`,
     limit ?? Infinity, include, offset,

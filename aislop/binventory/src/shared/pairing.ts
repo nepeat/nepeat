@@ -1,4 +1,5 @@
 import { labelKey } from './kinds.js';
+import { containsPieceLabel, pieceLabel } from './amazon.js';
 import { isProductCode } from './label-rules.js';
 
 export const PAIRING_NAMES = ['Matter code', 'Zigbee install code', 'Z-Wave DSK'] as const;
@@ -149,6 +150,7 @@ export async function readPairing(value: string) {
 
 export function looksLikePairing(value: string) {
   const text = value.trim();
+  if (pieceLabel(text)) return false;
   return /^(?:MT:|HUE:Z:|RB01SG|G\$M:|Z:|(?:EUI-?64|IEEE|MAC|IC|install(?:ation)? code)\s*[:=]|(?:Z-Wave )?DSK:)|\$I:/i.test(text)
     || /^\|?[\da-f]{16}\|/i.test(text)
     || /^(?:\d{11}|\d{21}|\d{40}|90\d{50,}|[\da-f]{16}|[\da-f]{20}|[\da-f]{28}|[\da-f]{32,52})$/i.test(hex(text));
@@ -161,7 +163,7 @@ export function containsPairing(text: string) {
     || !!zigbee(text);
 }
 
-export const privateSearch = (text: string) => looksLikePairing(text)
+export const privateSearch = (text: string) => containsPieceLabel(text) || looksLikePairing(text)
   || (!isProductCode(text.trim()) && /^(?:\d[\d\s-]{5,}|[\da-f][\da-f\s:-]{11,})$/i.test(text.trim()));
 
 export const pairingHint = {

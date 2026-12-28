@@ -1,6 +1,6 @@
 import { createPortal } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { isProductCode } from '../shared/label-rules.js';
+import { asin, isGtin } from '../shared/amazon.js';
 import type { LookupResult, LookupStatus } from '../shared/lookup.js';
 import { describeProduct } from '../shared/products.js';
 import { api } from './api.js';
@@ -12,13 +12,16 @@ import { lookupValues, type LookupTarget } from './lookup-values.js';
 import { useCameraSwitch } from './scanning/camera-switch.js';
 import { Camera } from './scanning/camera.js';
 import { listenForScans } from './scanning/keys.js';
+import type { Report } from './scanning/types.js';
 import { Problem, Questions, type Decision } from './ui.js';
 import './lookup.css';
 
 const statusText = { found: '', empty: 'no match', offline: 'unavailable', limit: 'limit reached' };
 
-const isIsbn10 = (text: string) => /^\d{9}[\dXx]$/.test(text) &&
-  [...text].reduce((sum, digit, index) => sum + (index + 1) * (digit.toUpperCase() === 'X' ? 10 : Number(digit)), 0) % 11 === 0;
+function asinList(text: string) {
+  const ids = text.trim().split(/[\s,;]+/).map(asin);
+  return ids.every((id) => id !== null) ? [...new Set(ids)] : [];
+}
 
 function Sources({ sources }: { sources: LookupStatus[] }) {
   if (!sources.length) return null;
@@ -48,6 +51,7 @@ function LookupPanel({ target, close, finish }: PanelProps) {
   const submit = useRef<HTMLButtonElement>(null);
   const request = useRef<AbortController | undefined>(undefined);
   const [query, setQuery] = useState('');
+  const ids = asinList(query);
   const [scanned, setScanned] = useState(false);
   const [camera, setCamera] = useCameraSwitch(false, false);
   const [result, setResult] = useState<LookupResult>();
@@ -67,13 +71,17 @@ function LookupPanel({ target, close, finish }: PanelProps) {
     setError(undefined);
     setResult(undefined);
   };
-  const read = ([code = '']: string[]) => {
+  const read: Report = ([code = '', ...rest], frame) => {
     setCamera(false);
     const digits = code.replace(/[- ]/g, '');
-    if (isProductCode(digits) || isIsbn10(digits)) change(digits, true);
+    const id = asin(code);
+    if (id) {
+      const others = [...rest, ...(frame ?? []).map((entry) => entry.code)].map(asin).filter((value) => value !== null);
+      change([...new Set([id, ...others])].join(' '), true);
+    } else if (isGtin(digits)) change(digits, true);
     else {
       change('', false);
-      setError('That is not a product barcode. Try a UPC, EAN or ISBN.');
+      setError('That is not a product barcode. Try a UPC, EAN, ISBN or ASIN.');
     }
   };
   useLayoutEffect(() => {
@@ -85,7 +93,9 @@ function LookupPanel({ target, close, finish }: PanelProps) {
   }, []);
 
   const lookup = async () => {
-    if (!query.trim() || busy) return;
+    if (!query.trim() || busy || ids.length > 1) return;
+    const text = ids[0] ?? asin(query.trim()) ?? query.trim();
+    setQuery(text);
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -94,11 +104,11 @@ function LookupPanel({ target, close, finish }: PanelProps) {
     setError(undefined);
     setBusy(true);
     try {
-      const first = await api.lookup(query.trim(), scanned, false, signal);
+      const first = await api.lookup(text, scanned, false, signal);
       if (signal.aborted) return;
       setResult(first);
       if (first.refine) {
-        const full = await api.lookup(query.trim(), scanned, true, signal);
+        const full = await api.lookup(text, scanned, true, signal);
         if (!signal.aborted) {
           const offers = new Map([...first.offers, ...full.offers].map((offer) => [
             JSON.stringify([offer.field, offer.attribute?.name, offer.value]), offer,
@@ -121,12 +131,18 @@ function LookupPanel({ target, close, finish }: PanelProps) {
           type="text"
           aria-label="Product, model or barcode"
           placeholder="Product, model or barcode"
-          maxLength={120}
+          maxLength={4096}
           autocomplete="off"
           autocapitalize="off"
           spellcheck={false}
           value={query}
           onInput={(event) => change(event.currentTarget.value, false)}
+          onPaste={(event) => {
+            const pasted = asinList(event.clipboardData?.getData('text') ?? '');
+            if (!pasted.length) return;
+            event.preventDefault();
+            change(pasted.join(' '), false);
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.isComposing) {
               event.preventDefault();
@@ -137,12 +153,16 @@ function LookupPanel({ target, close, finish }: PanelProps) {
         <button type="button" aria-label="Scan product barcode" aria-pressed={camera} onClick={() => setCamera(!camera)}>
           <Icon name="scan" />
         </button>
-        <button ref={submit} type="button" class="primary" disabled={busy || !query.trim()} onClick={lookup}>Look up</button>
+        <button ref={submit} type="button" class="primary" disabled={busy || !query.trim() || ids.length > 1} onClick={lookup}>Look up</button>
       </div>
+      {ids.length > 1 && (
+        <div class="buttons" role="group" aria-label="Choose an ASIN">
+          {ids.map((id) => <button key={id} type="button" onClick={() => change(id, scanned)}>{id}</button>)}
+        </div>
+      )}
       {camera && <Camera report={read} onClose={() => setCamera(false)} />}
       {!result && !busy && (
         <p><small>
-          {scanned ? 'Barcode read on this device. ' : 'Enter a product or scan a UPC, EAN or ISBN. '}
           Only this search may go to outside sources and Claude. Leave out serial numbers and personal details.
         </small></p>
       )}

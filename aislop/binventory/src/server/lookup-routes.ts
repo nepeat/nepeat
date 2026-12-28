@@ -1,5 +1,6 @@
 import { HTTPException } from 'hono/http-exception';
 import { Hono } from 'hono';
+import { containsPieceLabel } from '../shared/amazon.js';
 import { SCANNED } from '../shared/attributes.js';
 import { pairingName } from '../shared/pairing.js';
 import { labelKey } from '../shared/kinds.js';
@@ -19,14 +20,14 @@ import type { Database } from './storage.js';
 async function combine(db: Database, query: LookupQuery, answers: LookupAnswer[], synthesis: LookupOffer[] | null) {
   const offers = answers.flatMap(({ name, facts }) => facts.map((fact): LookupOffer => ({ ...fact, sources: [name] })));
   if (query.kind !== 'text' && !offers.some(({ field }) => field === 'barcode')) {
-    offers.push({ field: 'barcode', value: query.value, sources: ['Your barcode'] });
+    offers.push({ field: 'barcode', value: query.value, sources: [query.kind === 'asin' ? 'Your ASIN' : 'Your barcode'] });
   }
   const definitions = new Map((await listAttributes(db)).map((field) => [labelKey(field.name), field]));
   const result = new Map<string, LookupOffer>();
   let suggested: string | undefined;
   for (const offer of [...offers, ...(synthesis ?? [])]) {
     const { field, value } = offer;
-    if (!value.trim() || value.length > 200 || /[<>\p{C}]/u.test(value)) continue;
+    if (!value.trim() || value.length > 200 || /[<>\p{C}]/u.test(value) || containsPieceLabel(value)) continue;
     const next = { ...offer };
     if (field === 'attribute' || field === 'packSize') {
       const attribute = field === 'packSize' ? { name: 'Pack size', type: 'text' as const } : offer.attribute;

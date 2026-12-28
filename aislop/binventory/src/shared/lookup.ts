@@ -2,7 +2,7 @@ import type { AttributeType } from './attributes.js';
 import type { Product } from './types.js';
 
 export interface LookupQuery {
-  kind: 'gtin' | 'isbn' | 'text';
+  kind: 'gtin' | 'isbn' | 'asin' | 'text';
   value: string;
 }
 

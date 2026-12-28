@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
+import { asin, containsPieceLabel, isFnsku, pieceLabel } from '../shared/amazon.js';
 import { WRONG_FILE_TYPE } from '../shared/file-types.js';
 import { guessCode, isBoardCode, isCode39, isProductCode, readFactoryLabel } from '../shared/label-rules.js';
 import {
@@ -173,14 +174,16 @@ function checkClaude({ findings }: ClaudeReading, codes: LabelCode[]): SourcedFi
     codes.some(({ text }) => [readUbiquiti(text)?.setupCode, ...companyPrefixes(text)].some((each) => each && plainNumber(each) === plainNumber(value))) ||
     (!isSerial(value) && serials.some((serial) => isSameUnitNumber(value, serial)));
   const fieldOf = (field: LabelField, value: string): LabelField => {
+    if (pieceLabel(value)) return 'identifier';
+    if (asin(value)) return 'partNumber';
     if (readPpid(value) || isSerial(value)) return 'serialNumber';
     return field === 'serialNumber' && hasPpid ? 'identifier' : field;
   };
-  const usable = findings.filter(({ value }) => !isBoardCode(value) && !isNothing(value));
+  const usable = findings.filter(({ value }) => !isBoardCode(value) && !isFnsku(value) && !isNothing(value));
   return usable.map(({ field: read, value, note }) => {
     const field = fieldOf(read, value);
     if (!isNumberField(field)) return { field, value, codes: [], sources, ...(note && { note }) };
-    const { misread, ...match } = matchToCodes(value, codes);
+    const { misread, ...match } = matchToCodes(asin(value) ?? value, codes);
     const notes = [note, misread && `Claude read ${misread}`].filter(Boolean).join('. ');
     return { field, ...match, sources, ...(notes && { note: notes }) };
   });
@@ -251,7 +254,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
     if (local?.login) return c.json(local.login);
     const codes = [...submitted, ...(local?.localCodes ?? [])];
     const values = [...submitted, ...(local?.locatedCodes ?? [])].map(({ text }) => text).concat(confirmed.map(({ value }) => value));
-    if (values.some(containsPairing) || await privatePairing(db, values)) {
+    if (values.some((value) => !pieceLabel(value) && containsPairing(value)) || await privatePairing(db, values)) {
       throw fail(400, 'This looks like a pairing code. Use Add attribute to scan it privately instead.');
     }
     const pending = local?.pending ?? photos.map((_, index) => index);
@@ -291,7 +294,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       }
     };
     let answer: ClaudeReading | null = null;
-    if (pending.length && claude && !c.req.raw.signal.aborted) {
+    if (pending.length && claude && !values.some(containsPieceLabel) && !c.req.raw.signal.aborted) {
       try {
         answer = await limited(c.get('session').userId, () => askClaude(claude));
       } catch (error) {

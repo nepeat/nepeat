@@ -1,3 +1,4 @@
+import { asin, pieceLabel, retailKey } from './amazon.js';
 import type { Product } from './types.js';
 
 /** What is known about a product: typed by a person, or read from a label or a receipt. */
@@ -27,6 +28,7 @@ const wordsOf = (text: string): string[] =>
   text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 /** The form in which names and numbers are compared: only letters and digits. */
 const plain = (text: string) => wordsOf(text).join('');
+const numberKey = (text: string) => plain(retailKey(text));
 /** "Pro" or "2" is on too many products to say which one it is. */
 const isNumber = (key: string) => key.length >= LEAST_NUMBER && /\d/.test(key);
 
@@ -168,8 +170,8 @@ function entryOf(product: Product): Entry {
   const vendor = wordsOf(product.vendor);
   const texts = [name, vendor, ...[product.model, ...product.partNumbers].map(wordsOf)];
   const entry = {
-    model: plain(product.model),
-    partNumbers: new Map(product.partNumbers.map((number) => [plain(number), number])),
+    model: numberKey(product.model),
+    partNumbers: new Map(product.partNumbers.map((number) => [numberKey(number), number])),
     vendor: new Set([vendor.join(''), initialsOf(vendor)].filter(Boolean)),
     name: name.join(''),
     names: new Set(name),
@@ -181,7 +183,12 @@ function entryOf(product: Product): Entry {
 
 /** Every number in the texts, also when it is written with other separators. */
 const numbersIn = (texts: readonly string[]) =>
-  new Set(texts.flatMap((text) => runsOf(wordsOf(text)).map(({ key }) => key)).filter(isNumber));
+  new Set(texts.flatMap((text) => {
+    const label = pieceLabel(text);
+    if (label) return label.gtin ? [label.gtin] : [];
+    if (asin(text)) return [numberKey(text)];
+    return runsOf(wordsOf(text)).map(({ key }) => key).filter(isNumber).map((key) => retailKey(key).toLowerCase());
+  }));
 
 function sharedNumber(product: Product, numbers: ReadonlySet<string>): Pick<ProductMatch, 'by' | 'number'> {
   const { model, partNumbers } = entryOf(product);

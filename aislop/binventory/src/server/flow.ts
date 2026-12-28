@@ -1,9 +1,10 @@
+import { isFnsku, isGtin, pieceLabel, retailKey } from '../shared/amazon.js';
 import { parseScan } from '../shared/codes.js';
 import type { FlowInput, FlowResult } from '../shared/flow.js';
 import { isBoardCode, isNvidiaPart, isProductCode } from '../shared/label-rules.js';
 import { holderProblem } from '../shared/move.js';
 import { MAX_NAME, nameFromType, nameWithShelf, tagged } from '../shared/names.js';
-import type { OrderLine } from '../shared/orders.js';
+import { retailNumbers, type OrderLine } from '../shared/orders.js';
 import { isGone, type Thing } from '../shared/types.js';
 import { isUnitNumberOf, plainNumber, readSerialIn, unitKey } from '../shared/units.js';
 import { thingAttributes } from './attributes.js';
@@ -56,15 +57,20 @@ async function requireNoTwin(db: Queries, serialNumber: string) {
 }
 
 async function matchingAsset(db: Queries, line: OrderLine, input: Extract<FlowInput, { as: 'asset' }>, host: string) {
-  const numbers = [...new Set([input.serialNumber, ...input.identifiers])];
+  const numbers = [...new Set([input.serialNumber, ...input.identifiers].filter(Boolean))];
   const keys = numbers.map(unitKey);
   if (keys.some(isProductCode) || keys.includes(plainNumber(line.product?.model ?? '')) ||
-      numbers.some((text) => isNvidiaPart(text.toUpperCase()) || isBoardCode(text.toUpperCase())) ||
+      numbers.some((text) => isProductCode(text) || isFnsku(text) || isNvidiaPart(text.toUpperCase()) || isBoardCode(text.toUpperCase())) ||
       await db.first(`SELECT 1 FROM part_numbers WHERE plain IN (${keys.map(() => '?').join(', ')})`, ...keys)) {
     throw fail(409, 'That number identifies a product, not one unit. Scan the serial number instead.');
   }
   let match: Thing | undefined;
   for (const text of numbers) {
+    const gtin = pieceLabel(text)?.gtin;
+    if (gtin) {
+      const products = retailNumbers(line).map(retailKey).filter(isGtin);
+      if (products.length && !products.includes(gtin)) throw fail(409, 'The barcode on this piece does not match the order line.');
+    }
     const label = 'code' in parseScan(text, host);
     if (!label && text.includes('://') && !readSerialIn(text)) throw fail(409, 'That link does not identify a unit. Scan its serial number.');
     const found = await scan(db, text, host);
@@ -76,7 +82,7 @@ async function matchingAsset(db: Queries, line: OrderLine, input: Extract<FlowIn
     }
   }
   if (input.link && input.link !== match?.id) throw fail(409, 'The asset no longer matches. Scan it again.');
-  if (!match) await requireNoTwin(db, input.serialNumber);
+  if (!match && input.serialNumber) await requireNoTwin(db, input.serialNumber);
   return match;
 }
 

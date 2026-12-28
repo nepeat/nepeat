@@ -1,3 +1,4 @@
+import { asin, containsPieceLabel, retailKey } from '../shared/amazon.js';
 import { SCANNED } from '../shared/attributes.js';
 import type { LookupFact, LookupOffer, LookupResult } from '../shared/lookup.js';
 import { describeProduct } from '../shared/products.js';
@@ -111,7 +112,7 @@ export function lookupValues(target: LookupTarget, result: LookupResult, decisio
   for (const offer of result.offers) {
     const { field, value } = offer;
     const note = sourceOf(offer);
-    if (field === 'kind' || (!item && selected)) continue;
+    if (field === 'kind' || (!item && selected) || containsPieceLabel(value)) continue;
     if (item && (field === 'attribute' || field === 'packSize' || (!hasType && field === 'vendor') || (kind === 'one-off' && field === 'barcode'))) {
       const question = attributeChoice(item.extra, offer);
       if (question) questions.push(question);
@@ -120,9 +121,10 @@ export function lookupValues(target: LookupTarget, result: LookupResult, decisio
     if (shared || field === 'attribute' || field === 'packSize') continue;
     if (field === 'partNumber' || (field === 'barcode' && hasType)) {
       if (!hasType) continue;
-      const slot = `number:${plainNumber(value)}`;
+      const slot = `number:${plainNumber(retailKey(value))}`;
+      const label = asin(value)?.startsWith('B0') ? 'ASIN' : field === 'barcode' ? 'Barcode' : '';
       questions.push({
-        key: keyOf(slot, value), slot, label: field === 'barcode' ? 'Barcode · saves in Part numbers' : 'Part number',
+        key: keyOf(slot, value), slot, label: label ? `${label} · saves in Part numbers` : 'Part number',
         value, note, number: value,
       });
       continue;

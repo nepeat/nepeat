@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import { asin, containsPieceLabel, gtinCheck, isFnsku, isGtin, isbnCheck, retailForms } from '../shared/amazon.js';
 import { readCode } from '../shared/codes.js';
-import { isProductCode } from '../shared/label-rules.js';
 import { containsPairing } from '../shared/pairing.js';
 import type { LookupFact, LookupQuery, LookupResult } from '../shared/lookup.js';
 import { plainNumber, readSerialIn, unitKeys } from '../shared/units.js';
@@ -10,46 +10,33 @@ import { selectProducts } from './products.js';
 import type { Queries } from './storage.js';
 
 export const lookupInput = z.strictObject({
-  query: z.string().trim().min(2).max(120).regex(/^[^\p{C}]+$/u),
+  query: z.string().trim().min(2).max(4096).regex(/^[^\p{C}]+$/u)
+    .transform((text) => asin(text) ?? text).pipe(z.string().max(120)),
   scanned: z.boolean(),
 });
 
-function gtinCheck(body: string) {
-  const sum = [...body].reverse().reduce((total, digit, i) => total + Number(digit) * (i % 2 ? 1 : 3), 0);
-  return String((10 - sum % 10) % 10);
-}
-
-function isbnCheck(body: string) {
-  const sum = [...body].reduce((total, digit, i) => total + Number(digit) * (10 - i), 0);
-  const check = (11 - sum % 11) % 11;
-  return check === 10 ? 'X' : String(check);
-}
-
 export function productCode(text: string): LookupQuery | null {
-  const code = text.replace(/^isbn(?:-1[03])?[: ]+/i, '').replace(/[ -]/g, '').toUpperCase();
+  const id = asin(text);
+  if (id?.startsWith('B0')) return { kind: 'asin', value: id };
+  const code = id ?? text.replace(/^isbn(?:-1[03])?[: ]+/i, '').replace(/[ -]/g, '').toUpperCase();
   if (/^(\d)\1+$/.test(code)) return null;
   if (/^\d{9}[\dX]$/.test(code) && isbnCheck(code.slice(0, 9)) === code[9]) {
     const body = '978' + code.slice(0, 9);
     return { kind: 'isbn', value: body + gtinCheck(body) };
   }
-  if (!isProductCode(code)) return null;
+  if (!isGtin(code)) return null;
   const value = code.length === 14 && code[0] === '0' ? code.slice(1) : code;
   return { kind: /^97[89]\d{10}$/.test(value) ? 'isbn' : 'gtin', value };
 }
 
-export const lookupKey = ({ kind, value }: LookupQuery) =>
-  kind === 'text' ? `text:${value.toLowerCase().replace(/\s+/g, ' ')}` : `code:${value.padStart(14, '0')}`;
+export function lookupKey({ kind, value }: LookupQuery) {
+  if (kind === 'asin') return `asin:${value}`;
+  return kind === 'text' ? `text:${value.toLowerCase().replace(/\s+/g, ' ')}` : `code:${value.padStart(14, '0')}`;
+}
 
 function localKeys(query: LookupQuery) {
   const { value, kind } = query;
-  if (kind === 'text') return [plainNumber(value)];
-  const padded = value.padStart(14, '0');
-  const keys = [8, 12, 13, 14].map((size) => padded.slice(-size)).filter((key) => key.padStart(14, '0') === padded);
-  if (kind === 'isbn' && value.startsWith('978')) {
-    const body = value.slice(3, 12);
-    keys.push((body + isbnCheck(body)).toLowerCase());
-  }
-  return keys;
+  return kind === 'text' ? [plainNumber(value)] : retailForms(value).map(plainNumber);
 }
 
 const privateInput = /(?:@|:\/\/|www\.|[/\\]{2}|(?:\d{1,3}\.){3}\d{1,3}|\b(?:s\/?n|serial|service\s*tag|password|asset\s*(?:tag|id)|imei|mac\s*(?:address|addr)|ssid)\b|\b(?:[\da-f]{2}[:-]){5}[\da-f]{2}\b|\b(?:[\da-f]{4}\.){2}[\da-f]{4}\b|\b(?=[\da-f]*[a-f])[\da-f]{12}\b)/i;
@@ -81,9 +68,9 @@ async function isPrivate(db: Queries, text: string) {
        UNION ALL SELECT id FROM things
        UNION ALL SELECT substr(id, 1, 6) FROM things
      ) private_values
-     WHERE lower(value) IN (?, ?, ?) OR (length(value) >= 5 AND
+     WHERE lower(value) IN (?, ?, ?) OR strpos(?, ' ' || lower(value) || ' ') > 0 OR (length(value) >= 5 AND
        strpos(?, replace(replace(replace(lower(value), '-', ''), ':', ''), ' ', '')) > 0)
-     LIMIT 1`, text.toLowerCase(), ...unitKeys(text), key,
+     LIMIT 1`, text.toLowerCase(), ...unitKeys(text), ` ${wordsOf(text)} `, key,
   );
 }
 
@@ -118,17 +105,18 @@ async function savedBarcode(db: Queries, query: LookupQuery): Promise<LookupResu
 }
 
 export async function readLookup(db: Queries, { query: text, scanned }: z.output<typeof lookupInput>) {
-  if (containsPairing(text) || await privatePairing(db, [text])) throw fail(400, privateMessage);
+  if (containsPieceLabel(text) || containsPairing(text) || text.split(/\W+/).some(isFnsku) ||
+    await privatePairing(db, [text])) throw fail(400, privateMessage);
   const code = productCode(text);
   const query = code ?? { kind: 'text' as const, value: text };
   if (scanned || code) {
     const local = await savedBarcode(db, query);
     if (local) return { local };
   }
-  if (!code && (scanned || /^[\d\s-]+X?$/i.test(text) || /^isbn[: -]/i.test(text))) {
-    throw fail(400, 'Check the product barcode or ISBN, or type a few product words.');
+  if (!code && (scanned || /^[\d\s-]+X?$/i.test(text) || /^isbn[: -]/i.test(text) || /\bB0[A-Z0-9]{8}\b/i.test(text))) {
+    throw fail(400, 'Check the product barcode, ISBN or ASIN, or type a few product words.');
   }
-  if (await isPrivate(db, text)) throw fail(400, privateMessage);
+  if (await isPrivate(db, text) || (query.value !== text && await isPrivate(db, query.value))) throw fail(400, privateMessage);
   const place = !code && await placeIn(db, text);
   if (place) throw fail(400, `“${place.name}” is one of your places, and those are never sent. Use other product words.`);
   return { query };

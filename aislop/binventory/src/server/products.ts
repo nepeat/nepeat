@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { containsPieceLabel, isFnsku } from '../shared/amazon.js';
 import type { productInput, thingPatch } from '../shared/inputs.js';
 import { nameFromType, namesFromType } from '../shared/names.js';
 import type { CountedProduct, Product, ProductDetail } from '../shared/types.js';
@@ -73,6 +74,8 @@ async function vendorId(db: Queries, name: string, now: number): Promise<number 
 
 async function addPartNumbers(db: Queries, product: number, partNumbers: string[]): Promise<void> {
   for (const value of partNumbers) {
+    if (containsPieceLabel(value)) throw fail(409, 'Put the unit label in Other numbers of this unit, not on the type.');
+    if (isFnsku(value)) throw fail(409, 'That is an Amazon stock label (FNSKU), not an ASIN.');
     await db.run(
       'INSERT INTO part_numbers (product, value, plain) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
       product,

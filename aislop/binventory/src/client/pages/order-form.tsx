@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { formatMoney } from '../../shared/money.js';
-import { checkTotal, sumOf } from '../../shared/orders.js';
-import { describeProduct } from '../../shared/products.js';
+import { checkTotal, orderDescription, retailNumbers, sumOf } from '../../shared/orders.js';
+import { describeProduct, findByNumbers } from '../../shared/products.js';
 import type { Product } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
@@ -176,11 +176,31 @@ interface LineProps {
   onRemove?: () => void;
 }
 
+function SuggestedType({ line, products, onChange }: Pick<LineProps, 'line' | 'products' | 'onChange'>) {
+  const codes = retailNumbers(line);
+  if (!codes.length) return null;
+  const matches = findByNumbers(codes, products);
+  if (matches.length !== 1) return null;
+  const { product } = matches[0]!;
+  return (
+    <button type="button" class="link" onClick={() => onChange({ productId: product.id })}>
+      Use {describeProduct(product)}
+    </button>
+  );
+}
+
 const LineFields = ({ line, number, products, onChange, onNewType, onRemove }: LineProps) => (
   <fieldset class="line">
     <legend>Line {number}</legend>
     <Field label="Description">
-      <textarea rows={2} required value={line.description} onInput={(event) => onChange({ description: event.currentTarget.value })} />
+      <textarea
+        rows={2} required value={line.description}
+        onInput={(event) => onChange({ description: event.currentTarget.value })}
+        onBlur={() => {
+          const description = orderDescription(line.description);
+          if (description !== line.description) onChange({ description });
+        }}
+      />
     </Field>
     <div class="triple">
       <Field label="Quantity">
@@ -219,6 +239,7 @@ const LineFields = ({ line, number, products, onChange, onNewType, onRemove }: L
         New type
       </button>
     </div>
+    {!line.productId && <SuggestedType line={line} products={products} onChange={onChange} />}
     {onRemove && (
       <button type="button" class="link" onClick={onRemove}>
         Remove this line

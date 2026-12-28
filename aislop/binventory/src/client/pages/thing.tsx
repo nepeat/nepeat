@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { asin, pieceLabel } from '../../shared/amazon.js';
 import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
 import { holderProblem } from '../../shared/move.js';
 import { fullName, nameOfPlace, placedName, tagged } from '../../shared/names.js';
@@ -296,13 +297,16 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
 const factsOfType = (product: Product): Fact[] => [
   ['Vendor', product.vendor],
   ['Type', [withoutVendor(product.name, product.vendor), product.model].filter(Boolean).join(', ')],
-  ['Part numbers', otherNumbers(product).join(', ')],
+  ['Part numbers', otherNumbers(product).filter((number) => !asin(number)).join(', ')],
+  ['ASIN', otherNumbers(product).filter(asin).join(', ')],
 ];
 
 const factsOf = (thing: Thing): Fact[] => [
   ...(thing.product ? factsOfType(thing.product) : []),
   ['Serial number', thing.serialNumber || (thing.serialUnknown && 'Unknown')],
-  ['Other numbers', thing.identifiers.join(', ')],
+  ['Transparency', thing.identifiers.filter((value) => /^(?:AZ|ZA):/i.test(value) && pieceLabel(value)).join(', ')],
+  ['GS1 unit', thing.identifiers.filter((value) => pieceLabel(value)?.gtin).join(', ')],
+  ['Other numbers', thing.identifiers.filter((value) => !pieceLabel(value)).join(', ')],
   ['Asset tag', thing.assetTag],
   ['Barcode', thing.barcode],
   ['Bought', thing.purchaseDate && formatDate(thing.purchaseDate)],

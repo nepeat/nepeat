@@ -1,4 +1,5 @@
 import { useMemo } from 'preact/hooks';
+import { asin } from '../shared/amazon.js';
 import type { ProductChoice } from '../shared/inputs.js';
 import { describeProduct, findProducts, otherNumbers, withoutRegion } from '../shared/products.js';
 import type { CountedProduct, Product } from '../shared/types.js';
@@ -79,12 +80,12 @@ export function NewProductFields({ draft, onChange, nameHint, name = '', product
 }
 
 const PartNumbers = ({ draft, onChange }: FieldsProps) => (
-  <Field label="Part numbers" hint="One per line. They are the same for every unit.">
+  <Field label="Part numbers" hint="UPC, ASIN or part number · one per line">
     <textarea
       rows={Math.max(1, linesOf(draft.partNumbers).length)}
       spellcheck={false}
       value={draft.partNumbers}
-      onInput={(event) => onChange({ partNumbers: event.currentTarget.value })}
+      onInput={(event) => onChange({ partNumbers: event.currentTarget.value.split('\n').map((line) => asin(line) ?? line).join('\n') })}
     />
   </Field>
 );

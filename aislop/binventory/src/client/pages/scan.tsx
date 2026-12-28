@@ -1,6 +1,6 @@
 import { looksLikePairing } from '../../shared/pairing.js';
 import { ThingPicker } from '../finder.js';
-import { navigate } from '../router.js';
+import { addFromScan, navigate } from '../router.js';
 import { useTitle } from '../ui.js';
 
 export function ScanPage() {
@@ -17,7 +17,7 @@ export function ScanPage() {
         additions={(text, hasMatches) =>
           hasMatches || looksLikePairing(text)
             ? []
-            : [{ label: 'Add it as an item', run: () => navigate(`/new?serial=${encodeURIComponent(text)}`) }]
+            : [{ label: 'Add it as an item', run: () => navigate(addFromScan(text)) }]
         }
       />
     </main>

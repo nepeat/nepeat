@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { asin, isFnsku, pieceLabel, retailKey } from '../../shared/amazon.js';
+import { isProductCode } from '../../shared/label-rules.js';
 import { holderProblem } from '../../shared/move.js';
 import { defaultName, MAX_NAME, tagged } from '../../shared/names.js';
-import type { Order, OrderLine } from '../../shared/orders.js';
+import { retailNumbers, type Order, type OrderLine } from '../../shared/orders.js';
 import { isSame } from '../../shared/codes.js';
 import type { Product, Reference, Thing } from '../../shared/types.js';
 import { isUnitNumberOf, plainNumber, serialToStore, unitKey } from '../../shared/units.js';
@@ -259,6 +261,8 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
   const [taken, setTaken] = useState<Thing>();
   const [hint, setHint] = useState<string>();
   const [options, setOptions] = useState<ScannedNumbers>();
+  const [checkedProduct, setCheckedProduct] = useDraft('product barcode', '');
+  const piece = linesOf(draft.identifiers).map(pieceLabel).find(Boolean);
   const field = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const { busy, error, run } = action;
@@ -290,8 +294,38 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
     root.current?.querySelector<HTMLElement>('.entry button')?.focus();
   };
 
-  /** The same readers as for a photo say what the barcode is. */
+  function readRetail(code: string, typed = false) {
+    const label = pieceLabel(code);
+    const product = label?.gtin ?? (isProductCode(code) ? asin(code) ?? code : '');
+    if (!label && !product && !isFnsku(code)) return false;
+    if (typed) change({ serialNumber: '' });
+    setTaken(undefined);
+    if (isFnsku(code)) {
+      setHint('Amazon stock label (FNSKU). Scan the product barcode or ASIN.');
+      return true;
+    }
+    const known = retailNumbers(line);
+    if (product && known.length && !known.some((number) => retailKey(number) === retailKey(product))) {
+      setHint(`Check the order line. ${product} does not match.`);
+      return true;
+    }
+    if (label && piece && label.identifier !== piece.identifier) {
+      setHint('This is a different piece. Finish the first one before scanning another.');
+      return true;
+    }
+    if (product) {
+      setCheckedProduct(product);
+      if (!line.product) change({ partNumbers: decideLine(draft.partNumbers, product, '', true) });
+    }
+    if (label) {
+      change({ identifiers: decideLine(draft.identifiers, label.identifier, '', true) });
+    }
+    setHint(label && piece ? 'Same piece. Nothing added.' : undefined);
+    return true;
+  }
+
   const scanned = async (code: string) => {
+    if (readRetail(code)) return;
     setTaken(undefined);
     setHint(undefined);
     const box = { x: 0, y: 0, width: 0, height: 0 };
@@ -342,6 +376,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
     });
 
   const isHere = taken && line.arrivals.some(({ id }) => id === taken.id);
+  const samePiece = taken && piece && isUnitNumberOf(piece.identifier, taken);
   const multiple = options && (options.serialNumber.length > 1 ? 'serialNumber' : 'assetTag');
   return (
     <div class="unit" ref={root}>
@@ -357,7 +392,9 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
             change({ serialNumber });
             setTaken(undefined);
           },
-          onEnter: (serialNumber) => void receive(serialNumber),
+          onEnter: (serialNumber) => {
+            if (!readRetail(serialNumber, true)) void receive(serialNumber);
+          },
         }}
       >
         {draft.serialUnknown ? (
@@ -369,6 +406,15 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
           <ScanPanel label="Serial number" button="Receive" paused={busy || !into || !!options} closeCameraAfter={options} onCode={scanned} />
         )}
       </PickerEntry.Provider>
+      {(piece || checkedProduct) && (
+        <Notice tone="good">
+          {checkedProduct && <p>Product · {checkedProduct}</p>}
+          {piece && <p>{piece.gtin ? 'GS1 unit' : 'Amazon Transparency'} · {piece.identifier}</p>}
+          {piece && !draft.serialUnknown && !draft.serialNumber && !taken && (
+            <button type="button" class="primary" disabled={busy} onClick={() => receive('')}>Receive this piece</button>
+          )}
+        </Notice>
+      )}
       {options && multiple && (
         <Dialog
           key={multiple}
@@ -404,7 +450,8 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
       <Problem text={error} />
       {taken && (
         <Notice tone="warn">
-          <p>{isHere ? 'You have already received this one.' : 'This number is already in binventory. Is it the same thing?'}</p>
+          <p>{samePiece ? isHere ? 'Same piece. Already received.' : 'This piece is already in binventory.'
+            : isHere ? 'You have already received this one.' : 'This number is already in binventory. Is it the same thing?'}</p>
           <ul class="rows">
             <ThingRow thing={taken} />
           </ul>
@@ -414,14 +461,14 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
                 Yes, link it
               </button>
             )}
-            <button type="button" disabled={busy} onClick={() => receive(serialToStore(draft), true)}>
+            {!samePiece && <button type="button" disabled={busy} onClick={() => receive(serialToStore(draft), true)}>
               No, it is another one
-            </button>
+            </button>}
           </div>
         </Notice>
       )}
       <div class="section-head">
-        <button type="button" class="link" disabled={busy || draft.serialUnknown || draft.serialNumber !== ''} onClick={() => receive('')}>
+        <button type="button" class="link" disabled={busy || !!piece || draft.serialUnknown || draft.serialNumber !== ''} onClick={() => receive('')}>
           It has no serial number
         </button>
         <label class="serial-unknown">

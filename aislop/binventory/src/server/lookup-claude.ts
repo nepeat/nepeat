@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { containsPieceLabel } from '../shared/amazon.js';
 import { ATTRIBUTE_TYPES } from '../shared/attributes.js';
 import { MAX_KIND } from '../shared/kinds.js';
 import type { LookupAnswer, LookupFact, LookupOffer, LookupQuery } from '../shared/lookup.js';
@@ -37,8 +38,8 @@ const SCHEMA = record({
 
 const PRIVATE = /[<>@]|https?:\/\/|\b(?:password|username|login|serial number|s\/?n|asset tag|service tag|MAC address)\b|\b(?:[\da-f]{2}[:-]){5}[\da-f]{2}\b|\b(?=[\da-f]*[a-f])[\da-f]{12}\b/i;
 const plain = line(200);
-const value = z.string().max(200).refine((s) => plain.parse(s) === s && !PRIVATE.test(s));
-const question = z.object({ kind: z.enum(['gtin', 'isbn', 'text']), value });
+const value = z.string().max(200).refine((s) => plain.parse(s) === s && !PRIVATE.test(s) && !containsPieceLabel(s));
+const question = z.object({ kind: z.enum(['gtin', 'isbn', 'asin', 'text']), value });
 const choice = z.object({ field: z.enum(FIELDS), value }).refine(({ field, value }) => {
   if (field === 'kind') return ['asset', 'consumable', 'food', 'one-off'].includes(value);
   if (field === 'oneOffKind') return value.length <= MAX_KIND && /^\S+( \S+)?$/.test(value);

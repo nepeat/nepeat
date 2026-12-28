@@ -263,6 +263,22 @@ describe('the last day to return an order', () => {
 describe('the type of a line', () => {
   const typeOf = async (description: string) => (await read({ lines: [{ ...LINE, description }] })).lines[0]!.productId;
 
+  it('offers printed retail codes with their line, not a stock or piece number, and matches any ASIN', async () => {
+    const card = await addType({ name: 'Card', partNumbers: ['B0TESTAS01', 'B0TESTAS02'] });
+    const retailCodes = ['b0testas02', 'B0TESTAS02', '087654321095', 'X00TEST123', 'AZ:TESTUNIT0123456789ABCDEFGH', '0123456046'];
+    const { lines } = await read({ lines: [
+      { ...LINE, description: 'Card', retailCodes },
+      { ...LINE, description: 'Cable https://www.amazon.com/dp/b0testas03?ref=example', retailCodes: ['B0TESTAS03'] },
+      { ...LINE, description: 'Book', retailCodes: ['0123456045'] },
+    ] });
+    expect(lines).toMatchObject([
+      { description: 'Card B0TESTAS02 087654321095', productId: card.id },
+      { description: 'Cable B0TESTAS03', productId: null },
+      { description: 'Book 0123456045', productId: null },
+    ]);
+    expect(await running.get('/api/products')).toMatchObject([{ partNumbers: ['B0TESTAS01', 'B0TESTAS02'] }]);
+  });
+
   it('is the one whose part number or model is in the text', async () => {
     const card = await addType({ vendor: 'Example', name: 'Card', model: 'NC-2000', partNumbers: ['0ABCDE', 'NC2000-X'] });
     await addType({ name: 'Cable', model: 'Pro', partNumbers: ['C1'] });

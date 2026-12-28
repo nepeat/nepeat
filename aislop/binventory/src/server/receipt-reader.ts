@@ -1,7 +1,8 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
+import { asin, containsPieceLabel, isGtin } from '../shared/amazon.js';
 import { isCurrency, receiptMinor } from '../shared/money.js';
-import { lineAmounts, type OrderDraft } from '../shared/orders.js';
+import { lineAmounts, orderDescription, retailNumbers, type OrderDraft } from '../shared/orders.js';
 import { findByNumbers } from '../shared/products.js';
 import type { CountedProduct, Product } from '../shared/types.js';
 import { CATALOG_RULES, chooseCatalog, describeCatalog, likeOthers } from './catalog.js';
@@ -26,6 +27,7 @@ Use null or an empty list for everything the document does not show or that you 
 - Write every amount as a plain number with a point before the decimals, without a currency sign: 1.234,50 € is 1234.5. Copy the amounts that are printed. Do not work out amounts that are not there.
 - Prices next to an item are often the total for all its units. When a line has a quantity above 1 and one price, use the subtotal and the total of the order to tell which it is. A price for all units is lineTotal, and unitPrice is null then. Fill in both only when both are printed.
 - A line is something that was bought. Tax, shipping, discounts and other charges are never lines.
+- For each line copy every printed UPC, EAN, GTIN, ASIN or ISBN into retailCodes. An Amazon product link can show an ASIN. Never take a seller SKU, Amazon stock code (FNSKU), serial number or Transparency code. Never put a piece code into a description or product name.
 - tax is the tax on the whole order. Add up several taxes. When the prices already include the tax, it is still the tax that is printed.
 - Everything else that was added to or taken off the total is a fee, each one on its own. A discount, coupon or credit has an amount below zero. Leave out amounts that are zero, subtotals, and payments.
 - purchaseDate is when it was ordered or bought. paymentDate is when it was paid, only when the document gives a date for the payment itself.
@@ -48,6 +50,7 @@ const FIELDS = {
   lines: listOf(
     record({
       description: text('What was bought, as printed. Starts with the part number or model when that is in a column of its own. At most 500 characters.'),
+      retailCodes: listOf(text('One product number, preserving leading zeros.'), 'Only retail codes shown for this line. Empty when absent.'),
       quantity: orNull('integer', 'How many units, only if it is printed. 1 for something sold by weight or length.'),
       unitPrice: orNull('number', 'The price of one unit.'),
       lineTotal: orNull('number', 'The price of all units together.'),
@@ -99,6 +102,7 @@ const answer = z.object({
     .array(
       z.object({
         description: z.string().transform((text) => line(500).parse(text.slice(0, 500))),
+        retailCodes: list(z.string().trim().max(4000)),
         quantity: z.number().int().min(1).max(1_000_000).nullable().catch(null),
         unitPrice: price,
         lineTotal: price,
@@ -153,15 +157,24 @@ export async function readReceipt(
       const amountMinor = minor(amount);
       return name && amountMinor ? [{ name, amountMinor }] : [];
     }),
-    lines: lines.flatMap(({ description, quantity, unitPrice, lineTotal }, index) => {
-      if (!description) return [];
+    lines: lines.flatMap(({ description: printed, retailCodes, quantity, unitPrice, lineTotal }, index) => {
+      if (!printed || containsPieceLabel(printed)) return [];
+      let description = orderDescription(printed);
+      const seen = new Set(retailNumbers({ description }));
+      for (const value of retailCodes) {
+        const number = asin(value) ?? (isGtin(value) ? value : null);
+        if (!number || seen.has(number) || description.length + number.length + 1 > 500) continue;
+        description += ` ${number}`;
+        seen.add(number);
+      }
       // A price such as 0.0125 has to be multiplied before it is rounded.
       const lineMinor = lineTotal === null && quantity ? minor(unitPrice, quantity) : minor(lineTotal);
       const unitMinor = quantity && lineMinor === null ? null : minor(unitPrice);
       const amounts = lineAmounts({ quantity, unitMinor, lineMinor });
       const about = found.find(({ line }) => line === index + 1);
       const product = typeOf(description, products, catalog.products[(about?.knownProduct ?? 0) - 1]);
-      const newType = !product && about?.name ? likeOthers({ vendor: about.vendor ?? '', name: about.name }, vendors) : null;
+      const newType = !product && about?.name && !containsPieceLabel(`${about.vendor ?? ''} ${about.name}`)
+        ? likeOthers({ vendor: about.vendor ?? '', name: about.name }, vendors) : null;
       return [{ description, quantity, ...amounts, productId: product?.id ?? null, ...(newType && { newType }) }];
     }),
   };

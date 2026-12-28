@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { containsPieceLabel } from '../shared/amazon.js';
 import { isCode39, readFactoryLabel } from '../shared/label-rules.js';
 import { isUnitField } from '../shared/label-values.js';
 import type { LabelFinding, LabelReader } from '../shared/labels.js';
@@ -69,6 +70,7 @@ const isOptional = ({ field }: ConfirmedValue) => field === 'model' || field ===
  * would be wrong for the next one with the same label. Empty if a number is in none of the barcodes.
  */
 export function valuesForScript(codes: ScriptCode[], confirmed: ConfirmedValue[]): ConfirmedValue[] {
+  if (codes.some(({ text }) => containsPieceLabel(text)) || confirmed.some(({ value }) => containsPieceLabel(value))) return [];
   if (readFactoryLabel(codes, confirmed)) return [];
   const sample = writeSample(codes);
   if (!scriptInput.shape.sample.safeParse(sample).success) return [];
