@@ -396,7 +396,8 @@ a > .named > .words {
   min-width: 0;
 }
 
-.named-last > .words {
+.named-last > .words,
+.nest label > span:not(.named) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1505,7 +1506,8 @@ html:has(.dialog[open]) {
 }
 
 @media screen and (height <= 40rem) {
-  .print-parts:has(.share-label) .hint {
+  .print-parts:has(.share-label) .hint,
+  .thing-form > .printer-picker + .choice .hint {
     display: none;
   }
 }
@@ -2739,12 +2741,12 @@ small.kind .icon {
 }
 
 .nest-group .share-label select {
-  flex: 0 1 6rem;
+  flex: 0 1 7.5rem;
 }
 
 .nests .share-label.compact {
   grid-column: 2;
-  width: 6rem;
+  width: 7.5rem;
 }
 
 .nest-group .share-label select,
