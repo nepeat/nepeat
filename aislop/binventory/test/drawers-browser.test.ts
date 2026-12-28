@@ -111,6 +111,7 @@ it('puts a drawer back after its row was corrected, and names the positions in a
   await dialog().getByText('Nuts', { exact: true }).first().tap();
   await button('Put at A1').tap();
   await page.locator('.drawer-panel button[aria-label^="A1: Nuts"]').waitFor();
+  await expect.poll(() => page.evaluate('history.state')).toBe(null);
   await page.goto(`/count/${bin.code}`);
   const listed = page.locator('.ticks .row-title');
   await listed.first().waitFor();
