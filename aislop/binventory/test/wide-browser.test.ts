@@ -224,6 +224,16 @@ describe('a scanner that types, on a wide screen', () => {
     expect(await serials()).toEqual(original);
   });
 
+  it('opens the best match on Enter whatever the saved order is', async () => {
+    const saw = await app.running.add({ name: 'Saw', parent: bin.id });
+    await app.running.add({ name: 'Coping saw blades', parent: bin.id });
+    await open('/?q=saw');
+    await page.getByRole('button', { name: 'Sort by Name' }).click();
+    expect(await page.locator('.pane-list .row-title .words').allTextContents()).toEqual(['Coping saw blades', 'Saw']);
+    await page.getByRole('searchbox').press('Enter');
+    await page.waitForURL(`**/${saw.code}?q=saw`);
+  });
+
   it('lists what has a part of a code on Enter, even with a single match', async () => {
     const old = await app.running.addOld('BIN-002', 'Crate');
     await open('/places');

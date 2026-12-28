@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { loanLabel } from '../../shared/loans.js';
-import { isPlaceType, type List, type Thing } from '../../shared/types.js';
+import { isGone, isPlaceType, type List, type Thing } from '../../shared/types.js';
 import { forAccount } from '../account-storage.js';
 import { STATE_NAMES } from '../format.js';
 import { useWide } from './use-wide.js';
@@ -57,7 +57,12 @@ function ordered(things: Thing[], order: Order | null) {
   }).map(({ thing }) => thing);
 }
 
-export const orderedSearch = (things: Thing[]) => ordered(things, read('search'));
+/** The best match comes first in the answer. The order of the list only decides between things that are called the same. */
+export function bestMatch(matches: Thing[]): Thing | undefined {
+  const isAsGood = ({ name, state }: Thing) =>
+    name.toLowerCase() === matches[0]!.name.toLowerCase() && isGone(state) === isGone(matches[0]!.state);
+  return ordered(matches.filter(isAsGood), read('search'))[0];
+}
 
 export function useRowOrder(list: ListOrder, things: Thing[] | undefined) {
   const wide = useWide();
