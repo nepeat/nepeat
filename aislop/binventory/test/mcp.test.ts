@@ -23,6 +23,7 @@ const clients = new Set<Client>();
 const account = '/api/assistants';
 const authorization = (token: string) => ({ authorization: `Bearer ${token}` });
 const save = () => ({ save: true, key: randomUUID() });
+type Offer = { put: string; headers: Record<string, string>; upload: string };
 const tokens = () => app.get<AssistantToken[]>(account);
 const issue = async (access = 'change', name = 'Workbench', login = app.loginId) => {
   const { url, form } = await begin(pod.address);
@@ -117,14 +118,14 @@ it('denies revoked credentials and a removed household member, including outstan
   const client = await connect(token);
   await call(client, 'add', { things: [{ name: 'Desk', type: 'bin' }], ...save() });
   expect((await app.detail((await app.newest()).code)).history[0]?.actor).toBe('helper via Helper');
-  const { data: { put } } = await call<{ put: string }>(client, 'upload', { key: randomUUID() });
-  const revoked = await call<{ put: string }>(await connect(owner), 'upload', { key: randomUUID() });
+  const { data: { put, headers } } = await call<Offer>(client, 'upload', { key: randomUUID() });
+  const revoked = await call<Offer>(await connect(owner), 'upload', { key: randomUUID() });
   const user = await app.db.first<{ user_id: number }>('SELECT user_id FROM logins WHERE id = ?', login);
   expect((await app.send('DELETE', `/api/household/people/${user!.user_id}`)).status).toBe(204);
-  expect((await fetch(put, { method: 'PUT' })).status).toBe(404);
+  expect((await fetch(put, { method: 'PUT', headers })).status).toBe(404);
   expect((await site.request('/mcp', { headers: authorization(token) })).status).toBe(401);
   expect((await app.send('DELETE', `${account}/${entry!.id}`)).status).toBe(204);
-  expect((await fetch(revoked.data.put, { method: 'PUT' })).status).toBe(401);
+  expect((await fetch(put, { method: 'PUT', headers: revoked.data.headers })).status).toBe(401);
   expect((await site.request('/mcp', { headers: authorization(owner) })).status).toBe(401);
   expect((await tokens())[0]!.revokedAt).toBeGreaterThan(0);
 });
@@ -388,9 +389,10 @@ it('draws, scans and attaches an uploaded image, enters an order with a receipt 
   const bin = await app.add({ type: 'bin', name: 'Drawer' });
   const client = await connect(await issue());
   const other = await connect(await issue());
-  const expired = await call<{ put: string; upload: string }>(client, 'upload', { key: randomUUID() });
+  const expired = await call<Offer>(client, 'upload', { key: randomUUID() });
   await app.db.run('UPDATE assistant_uploads SET expires_at = 0 WHERE handle = ?', expired.data.upload);
-  expect((await fetch(expired.data.put, { method: 'PUT' })).status).toBe(404);
+  expect(new URL(expired.data.put).search).toBe('');
+  expect((await fetch(expired.data.put, { method: 'PUT', headers: expired.data.headers })).status).toBe(404);
   const label = { labels: [{ code: bin.code }], length: 75 };
   const { images, data: { digest } } = await call<{ digest: string }>(client, 'labels', label);
   expect(images).toHaveLength(1);
@@ -403,10 +405,10 @@ it('draws, scans and attaches an uploaded image, enters an order with a receipt 
   expect((await call(client, 'jobs', { jobs: sent.data.jobs })).data).toMatchObject({ jobs: [{ state: 'waiting' }] });
   const prepare = async () => {
     const key = randomUUID();
-    const ticket = await call<{ put: string; upload: string }>(client, 'upload', { key });
+    const ticket = await call<Offer>(client, 'upload', { key });
     expect((await call(client, 'upload', { key })).data['upload'] === ticket.data.upload).toBe(true);
     const send = () => fetch(ticket.data.put, {
-      method: 'PUT', headers: { 'content-type': 'image/png' }, body: Buffer.from(images[0]!, 'base64'),
+      method: 'PUT', headers: { ...ticket.data.headers, 'content-type': 'image/png' }, body: Buffer.from(images[0]!, 'base64'),
     });
     expect((await send()).status).toBe(204);
     expect((await send()).status).toBe(404);

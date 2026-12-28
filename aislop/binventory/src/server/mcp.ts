@@ -11,7 +11,7 @@ import type { Answer, Task, ToolContext } from './assistant-tool.js';
 import { tools } from './assistant-tools.js';
 import { offerUpload, putPhoto } from './assistant-uploads.js';
 import { changeOnce, fail, fingerprint, inTransaction, type Actor } from './context.js';
-import { limitAttachments } from './limit-calls.js';
+import { limitAssistantUploads } from './limit-calls.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
 import type { Database, FileStore, Queries } from './storage.js';
@@ -90,7 +90,7 @@ export function mcpRoutes(db: Database, files: FileStore, settings: SignInSettin
     if (origin !== undefined && origin !== settings.publicUrl) throw fail(403, 'Invalid origin.');
     return next();
   });
-  app.put('/photo', limitAttachments, (c) => putPhoto(c, db, files, settings));
+  app.put('/photo', limitAssistantUploads, (c) => putPhoto(c, db, files, settings));
   app.all('/', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
     const token = /^Bearer (binv_at_[\w-]{43})$/i.exec(c.req.header('authorization') ?? '')?.[1];
     const assistant = token && await readAssistant(db, token, settings);

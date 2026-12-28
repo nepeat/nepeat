@@ -195,7 +195,7 @@ const split = tool('split', 'write', 'Divide a bin across or deep. Cuts are sixt
   return { data: { bin, split, slots: slots.map((slot) => summary(slot, publicUrl)), moved }, basis };
 });
 
-const upload = tool('upload', 'upload', 'Request one 15-minute PUT URL per photo. Send JPEG or PNG bytes directly from disk; no photo data in tool arguments.', z.strictObject({ key }),
+const upload = tool('upload', 'upload', 'Get a place for one photo, for 15 minutes. PUT the JPEG or PNG file from disk to the put address with the headers given. No photo data in tool arguments.', z.strictObject({ key }),
   async ({ upload }) => ({ data: await upload() }));
 
 const scan = tool('barcodes', 'scan', 'Read barcodes locally from an upload before attaching it. Optional crop and rotations.', barcodeArgs,

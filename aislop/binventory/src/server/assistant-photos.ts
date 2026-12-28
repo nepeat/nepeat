@@ -137,12 +137,16 @@ if (parentPort && workerData?.photo) {
   );
 }
 
-let busy = false;
-async function run(job: Job) {
-  const { body, size, contentType } = job.photo;
+function requirePhoto({ size, contentType }: Upload) {
   if (!['image/jpeg', 'image/png'].includes(contentType)) throw unreadable();
   if (!Number.isSafeInteger(size) || size <= 0) throw fail(400, 'The photo size is missing or invalid.');
   if (size > MAX_FILE_BYTES) throw fail(413, 'Files can be at most 15 MB.');
+}
+
+let busy = false;
+async function run(job: Job) {
+  const { body, size, contentType } = job.photo;
+  requirePhoto(job.photo);
   if (busy) throw fail(503, 'Another photo is being processed. Try again in a moment.');
   const worker = new Worker(new URL(import.meta.url), {
     workerData: { photo: { body, size, contentType }, scan: job.scan },
@@ -168,7 +172,10 @@ async function run(job: Job) {
 }
 
 export async function preparePhoto(upload: Upload): Promise<StoredFile> {
-  const bytes = await run({ photo: upload });
+  requirePhoto(upload);
+  // The worker and its time are for a photo that is all here. A slow line can take minutes.
+  const body = new Blob([await new Response(upload.body).arrayBuffer()]).stream();
+  const bytes = await run({ photo: { ...upload, body } });
   if (Array.isArray(bytes)) throw new Error('Expected a photo.');
   return { body: new Blob([bytes]).stream(), size: bytes.length };
 }
