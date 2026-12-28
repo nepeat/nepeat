@@ -39,6 +39,7 @@ const things = [drill, server, screws, beans, milk, cables, manual, lent, lentPa
 const marks = { heading: (name: string) => name, open: ({ code }: { code: string }) => `/${code}`, opened: server.id, lookInside: ({ code }: { code: string }) => `/${code}` };
 const shelf = rackOf(FRAMES[0]!, 3);
 const inHall = put(house, bin('Hall cupboard', { portable: false }))[0]!;
+const found = [drill, server, screws, put(inHall, thing('Impact driver', { serialNumber: 'ID-7781204', assetTag: 'HOME-0003' }))[0]!, beans];
 const places = [house, garage, basement, kitchen, car, cables, inHall, standing(shelf) as typeof cables, ...shelf.levels.map(({ level }) => level)];
 
 const entry = (about: typeof drill, more: Partial<PickEntry> = {}): PickEntry =>
@@ -81,7 +82,7 @@ export const Lists = () => (
     )}
     <Block name="Things in a place, to take" wide><ThingList things={things.slice(0, 5)} showPath={false} canTake /></Block>
     <Block name="Things to choose from" wide><ThingList things={things.slice(0, 4)} showNumbers onChoose={nothing} /></Block>
-    <Block name="Found by a number" wide><div class="home pane-list"><ThingList things={things.slice(0, 3)} query="HOME" dense={marks} /></div></Block>
+    <Block name="Found by a number" wide><div class="home pane-list"><ThingList things={found} query="HOME" canTake dense={marks} /></div></Block>
     <Block name="Choices that do not fit" wide>
       <ul class="rows">
         <ThingRow thing={drill} onChoose={nothing} onAllow={nothing} problem={{ text: 'Cordless drill does not hold things.', allow: drill.code, open: drill.code }} />

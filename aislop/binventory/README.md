@@ -33,7 +33,7 @@ Something missing becomes unverified, and lost after a second miss.
 Serial numbers and asset tags are shown in full while counting and in search results,
 so that things with the same name can be told apart. A search also shows the other
 number it found, such as a MAC address. On a wide screen, only the columns with
-numbers in them appear. On a narrow one, the numbers wrap instead of being cut off.
+numbers in them appear. On a narrow one, the numbers stand below the name.
 
 Long lists and search results show 300 rows at a time. **Show more** at the end
 says how many are left in the next group. **Select items** and **Select all**

@@ -94,6 +94,18 @@ const MEASURE = `(() => {
   const count = treeDates && document.createRange();
   count?.selectNodeContents(document.querySelector('.pane-tree .branch small'));
   const place = block('Found by a number').querySelector('.elevation');
+  const isPhone = innerWidth < 640;
+  const isCut = (each) => box(each).width === 0 || each.scrollWidth > each.clientWidth + 1;
+  const found = all('li:has(.number, .date-badge)', block('Found by a number'));
+  const [name, tag, where, number] = ['.row-title', '.row-title .name-tag', ':is(.path, .row-path)', '.number, .date-badge'].map((part) => found.map((each) => each.querySelector(part)));
+  const nearest = where.map((each) => each.querySelector('li:last-child .words, .unseen + span .words'));
+  const metas = all('.tree .row-meta', block('Places')).map((each) => {
+    const [kind, inside, title] = [...each.children, each.previousElementSibling].map(box);
+    return isPhone ? [kind.left - title.left, middle(each.children[0]) - middle(each.children[1])] : [kind.left, inside.right];
+  });
+  const alike = (values) => values.every((each) => Math.abs(each - values[0]) < 1.5);
+  const levels = all('.pane-tree :is(.tree, .tree ul)').map((each) => all(':scope > li > .branch > a:first-of-type', each));
+  const last = all('.ux-dialog .buttons:not(.job *)').map((each) => [...each.children]).filter((row) => row.some((each) => each.textContent === 'Cancel'));
   const isCentered = (each) => {
     const name = document.createRange();
     name.selectNode(each.lastChild);
@@ -108,6 +120,14 @@ const MEASURE = `(() => {
     heading: box(add).left - box(zebras).right < 24 && box(zebras).left > box(zebras.previousElementSibling).right + 8,
     names: all('.choice label:has(.rack-sketch) > span').every(isCentered),
     tree: !treeDates || [words.getClientRects().length, Math.round(box(words).right - box(count).right)].join() === '1,0',
+    nearest: nearest.length > 3 && !nearest.some(isCut),
+    first: isPhone || found.every((_, at) => [tag[at], where[at]].every((each) => Math.abs(middle(each) - middle(name[at])) < 3)),
+    second: innerWidth > 1103 || found.every((_, at) => box(number[at]).top > Math.max(box(name[at]).bottom, box(where[at]).bottom) - 3),
+    columns: [0, 1].every((at) => alike(metas.map((each) => each[at]))),
+    levels: levels.every((links) => alike(links.map((each) => box(each.querySelector(':scope > span')).left))),
+    grays: new Set(levels.flat().map((each) => each.querySelector('.icon:not([data-bin-color])')).filter(Boolean).map((each) => getComputedStyle(each).color)).size < 2,
+    ends: last.length > 5 && last.every((row) => row[0].textContent === 'Cancel' && alike(row.map((each) => box(each).top)) && alike(row.map((each) => box(each).width))
+      && Math.abs(box(row[0]).left - box(row[0].parentElement).left) < 1 && Math.abs(box(row.at(-1)).right - box(row[0].parentElement).right) < 1),
     sketch: [...new Set(all('.choice input:checked + span .rack-sketch').map((each) => getComputedStyle(each).colorScheme))],
   };
 })()`;
@@ -119,7 +139,8 @@ it('keeps its lines, gaps and colors in every size and both themes', async () =>
     await drawn();
     await page.locator('.ux-corner .corner-bad').nth(1).waitFor();
     expect({ width, ...await page.evaluate<object>(MEASURE) }).toEqual({
-      width, uneven: [], corner: [true, true], rack: true, arrow: [true, true, true], lot: true, heading: true, names: true, tree: true, sketch: ['dark'],
+      width, uneven: [], corner: [true, true], rack: true, arrow: [true, true, true], lot: true, heading: true, names: true, tree: true,
+      nearest: true, first: true, second: true, columns: true, levels: true, grays: true, ends: true, sketch: ['dark'],
     });
   }
   const sketch = () => page.evaluate<{ sketch: string[] }>(MEASURE).then((looks) => looks.sketch);

@@ -114,10 +114,10 @@ function Review({ printer, host, restore, previous, onDone, close }: ReviewProps
       )}
       <Problem text={error} reveal />
       <div class="buttons sticky">
+        <button type="button" onClick={close} disabled={busy}>Cancel</button>
         <button type="button" class="primary" onClick={send} disabled={busy || !host.online}>
           {busy ? 'Checking readback…' : restore ? 'Restore settings' : 'Send settings'}
         </button>
-        <button type="button" onClick={close} disabled={busy}>Cancel</button>
       </div>
     </>
   );
