@@ -11,8 +11,9 @@ const PARENT_NAME = `CASE WHEN ${PART} THEN (SELECT lower(s.name) || ', ' FROM t
 const GONE = "t.state IN ('sold', 'given_away', 'thrown_out')";
 /** Without the word that stands for an unknown one, because that is not a number. */
 const SERIAL = `CASE lower(t.serial_number) WHEN '${UNKNOWN_NUMBER.toLowerCase()}' THEN '' ELSE t.serial_number END`;
+const PLAIN_SERIAL = String.raw`regexp_replace(lower(${SERIAL}), '[\s\u00a0\u2007\u202f\ufeff:-]', '', 'g')`;
 const haystack = (kind: Database['kind']) => `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || t.description || ' ' || t.elevation
-  || ' ' || ${SERIAL} || ' ' || replace(${SERIAL}, '-', '')
+  || ' ' || ${SERIAL} || ' ' || replace(${SERIAL}, '-', '') || ' ' || ${PLAIN_SERIAL}
   || ' ' || t.asset_tag || ' ' || t.barcode || ' ' || t.seller
   || ' ' || COALESCE(t.one_off_kind, '')
   || ' ' || COALESCE('bin ' || t.bin_color, '')
@@ -28,7 +29,6 @@ const haystack = (kind: Database['kind']) => `lower(COALESCE(t.old_code, '') || 
   || ' ' || COALESCE((SELECT string_agg(i.value || ' ' || i.plain, ' ') FROM identifiers i WHERE i.thing_id = t.id), ''))`;
 /** The name as people see it, such as "sleepy walrus#k7f3qx". */
 const TAGGED = `lower(t.name) || '#' || ${SHORT_ID}`;
-const PLAIN_SERIAL = "replace(replace(replace(lower(t.serial_number), '-', ''), ':', ''), ' ', '')";
 /** A serial number or another number of this one unit. Part numbers are shared, so they do not count. */
 const hasNumber = (key: string) =>
   `(${key} <> '' AND (${PLAIN_SERIAL} = ${key} OR EXISTS (SELECT 1 FROM identifiers i WHERE i.thing_id = t.id AND i.plain = ${key})))`;

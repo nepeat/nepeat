@@ -20,6 +20,8 @@ function migrate(sqlite: DatabaseSync, directory: string): void {
 function addPostgresFunctions(sqlite: DatabaseSync): void {
   const options = { deterministic: true };
   sqlite.function('lower', options, (text) => (typeof text === 'string' ? text.toLowerCase() : text));
+  sqlite.function('regexp_replace', options, (text, pattern, replacement, flags) =>
+    String(text).replace(new RegExp(String(pattern), String(flags)), String(replacement)));
   sqlite.function('strpos', options, (text, part) => String(text).indexOf(String(part)) + 1);
   sqlite.function('new_thing_id', randomId);
 }

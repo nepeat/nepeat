@@ -277,18 +277,15 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
   const proposals = distinct([...(reading ? propose(reading, codes) : []), ...added, ...settled]).filter(
     (each) => settled.includes(each) || !settled.some((other) => isEqual(each, other)),
   );
-  const type = proposals.find(({ key, field }) => field === 'product' && decisions[key] === 'yes')?.product;
-  const isAnswered = ({ field, value }: Proposal) =>
-    type !== undefined &&
-    (field === 'vendor' ||
-      field === 'model' ||
-      (field === 'name' && fields.includes('product')) ||
-      (field === 'partNumber' && type.partNumbers.some((each) => plainNumber(each) === plainNumber(value))));
-  const shown = proposals.filter((each) => fields.includes(each.field) && !isAnswered(each));
+  const hasField = (field: ConfirmField) => fields.includes(field) && contentOf(field) !== null;
+  const hasPart = (type: Product, value: string) => type.partNumbers.some((part) => plainNumber(part) === plainNumber(value));
+  const shown = proposals.filter(({ field, value }) =>
+    hasField(field) && !(field === 'partNumber' && options.product && hasPart(options.product, value)));
   /** What a "Yes" would take out of the form. */
-  const inTheWayOf = ({ field, value }: Proposal) => {
+  const inTheWayOf = ({ field, value, product }: Proposal) => {
+    if (field === 'partNumber' && options.product) return productName(options.product);
     if (HAS_MANY.includes(field)) return '';
-    if (field === 'product' && options.product) return productName(options.product) === value ? '' : productName(options.product);
+    if (field === 'product' && options.product) return options.product.id === product?.id ? '' : productName(options.product);
     const current = contentOf(field);
     if (isFactoryField(field)) return (current && current !== value) || (current === undefined && login?.hasSaved) ? 'saved' : '';
     const content = current ?? '';
@@ -331,7 +328,9 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
   /** Accepts a value whose kind a person said. Something else in the form is not replaced without a "Yes". */
   const accept = (proposal: Proposal) => decide([proposal], inTheWayOf(proposal) ? null : 'yes');
   const open = shown.filter(({ key }) => !decisions[key]);
-  const sure = open.filter((each) => !each.check && !inTheWayOf(each) && !shown.some((other) => isRival(each, other)));
+  const safe = open.filter((each) => !each.check && !inTheWayOf(each) && !shown.some((other) => isRival(each, other)));
+  const choosing = safe.find((each) => each.field === 'product')?.product;
+  const sure = safe.filter(({ field, value }) => field !== 'partNumber' || !choosing || hasPart(choosing, value));
 
   const isSaid = ({ key, readAs }: Proposal) => decisions[key] === 'yes' || readAs !== undefined;
   const valuesOf = (chosen: Proposal[]) => chosen.flatMap(({ field, value }) => (isKind(field) ? [{ field, value }] : []));
@@ -357,7 +356,9 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
     const { key, field, value, origin: note, check } = proposal;
     const instead = decisions[key] ? '' : inTheWayOf(proposal);
     const kinds = field === 'factoryPassword' ? [] :
-      LABEL_FIELDS.filter((kind) => kind === field || (fields.includes(kind) && contentOf(kind) !== null));
+      LABEL_FIELDS.filter((kind) => kind === field || hasField(kind));
+    const warning = field === 'partNumber' ? `Yes adds this number to the shared type “${instead}”.`
+      : isFactoryField(field) ? 'Yes replaces this part of the factory login.' : `The form has “${display(field, instead)}”. Yes replaces it.`;
     return {
       proposal,
       key,
@@ -367,7 +368,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       label: FIELD_NAMES[field],
       kind: field,
       ...(isKind(field) && kinds.length > 1 && { kinds: kinds.map((kind) => [kind, nameOfKind(kind)] as const) }),
-      ...(instead && { warning: isFactoryField(field) ? 'Yes replaces this part of the factory login.' : `The form has “${display(field, instead)}”. Yes replaces it.` }),
+      ...(instead && { warning }),
     };
   };
 
@@ -476,7 +477,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
           </summary>
           <ul>
             {guesses.map(({ code, guesses: all }) => {
-              const fieldsFor = all.flatMap(({ field, text }) => (field && fields.includes(field) ? [{ field, text }] : []));
+              const fieldsFor = all.flatMap(({ field, text }) => (field && hasField(field) ? [{ field, text }] : []));
               return (
                 <li key={code}>
                   <b>{codes[code]!.text}</b>
