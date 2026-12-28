@@ -75,6 +75,7 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
       return '';
     }],
     [/^git rev-parse --verify (\w+)/, ([, short]) => sha(short![0]!)],
+    [/^git show \w+:.*\/dev\/rollback-floor$/, () => sha('a')],
     [/^git show (\w+):/, ([, id]) => commits[at(id!)]!.pin],
     [/^git ls-tree --name-only (\w+)/, ([, id]) => commits[at(id!)]!.migrations.map((name) => `${APP}/migrations/postgres/${name}`).join('\n')],
     [/^git log .*--diff-filter=A .* (\w+)\.\.(\w+) /, ([, from, to]) =>
@@ -283,6 +284,38 @@ describe('from a pull request to sea1', () => {
     await ship({ dryRun: true }).release();
     expect(did).toEqual([]);
     expect(said.at(-1)).toContain(`would pin ${tag('b')}`);
+  });
+});
+
+describe('the rollback floor on master', () => {
+  it('keeps a required change even when the migrations are identical', async () => {
+    const { ship, land, answers, did, live } = world();
+    land('b', 'required change');
+    land('c', 'next');
+    await ship().release();
+    answers.unshift([/\/dev\/rollback-floor$/, () => sha('b')]);
+    did.length = 0;
+    expect(await stopOf(ship().rollback(tag('a')))).toMatchObject({ code: 1, message: expect.stringContaining(tag('b')) });
+    expect(did).toEqual([]);
+    await ship().rollback(tag('b'));
+    expect(live()).toBe(tag('b'));
+  });
+
+  it('checks again before merging the pin', async () => {
+    const { ship, land, answers, did, live } = world();
+    land('b', 'new floor');
+    await ship().release();
+    answers.unshift([/\/dev\/rollback-floor$/, () => did.includes(`pin ${tag('a')}`) ? sha('b') : sha('a')]);
+    expect(await stopOf(ship().rollback(tag('a')))).toMatchObject({ code: 1, message: expect.stringContaining('pin is closed') });
+    expect(live()).toBe(tag('b'));
+  });
+
+  it.each(['', 'wrong', sha('b')])('stops instead of automatically crossing an unverified or newer floor: %s', async (floor) => {
+    const { ship, land, answers, did } = world({ badPod: tag('b') });
+    land('b', 'new floor');
+    answers.unshift([/\/dev\/rollback-floor$/, () => floor]);
+    expect(await stopOf(ship().release())).toMatchObject({ code: 4, message: expect.stringContaining('Automatic rollback stopped') });
+    expect(did).not.toContain(`pin ${tag('a')}`);
   });
 });
 
