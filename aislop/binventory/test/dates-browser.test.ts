@@ -72,6 +72,27 @@ it.for([382, 1104])('keeps Home reminders together and leaves no empty card at %
   expect(await page.locator('.home-reminders').isVisible()).toBe(false);
 });
 
+it('warns about a partial quantity and about losing Undo, not about the saved lot', async () => {
+  await page.addInitScript('Object.defineProperty(navigator, "standalone", { value: true })');
+  await page.goto('/list/dates');
+  const reload = async () => {
+    await on('More').click();
+    await on('Reload').click();
+  };
+  const first = page.locator('.date-row', { hasText: 'Lot Older' });
+  await first.getByText('Some', { exact: true }).click();
+  await reload();
+  await page.getByText('The quantity you chose to throw out would be lost.').waitFor();
+  await on('Keep working').click();
+  await first.getByText('Throw out 1', { exact: true }).click();
+  await first.getByText('Throw out 2', { exact: true }).waitFor();
+  await reload();
+  await page.getByText('The option to undo the disposal would be lost.').waitFor();
+  await Promise.all([page.waitForEvent('load'), on('Reload anyway').click()]);
+  await first.getByText('Throw out 2', { exact: true }).waitFor();
+  expect(await on('Undo').count()).toBe(0);
+});
+
 it('shows both queues on the local date, throws out only part, undoes it and confirms a whole level', async () => {
   await page.goto('/');
   await page.locator('.date-flag', { hasText: '2 past' }).filter({ hasText: '1 soon' }).click();

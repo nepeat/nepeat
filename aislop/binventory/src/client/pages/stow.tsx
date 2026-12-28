@@ -7,6 +7,7 @@ import { api } from '../api.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
 import { labelNumbers } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
+import { useReloadLoss } from '../reload.js';
 import { AddedLabels } from '../printing/jobs.js';
 import { currentVisit, navigate } from '../router.js';
 import type { WaitingScans } from '../scanning/delivery.js';
@@ -224,6 +225,7 @@ interface NameUnknownProps {
 
 function NameUnknown({ code, type, onSave }: NameUnknownProps) {
   const [name, setName] = useState('');
+  useReloadLoss(name ? 'the new code and name in Stow' : 'the new code in Stow');
   return (
     <form
       class="notice notice-warn"

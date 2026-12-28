@@ -7,6 +7,7 @@ import { api, Refused } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { labelNumbers } from '../format.js';
 import { messageOf, useAction } from '../hooks.js';
+import { useReloadLoss } from '../reload.js';
 import { MoveQuestion } from '../move-question.js';
 import { isPlace, Name, NameLink, Names, Notice, Path, ThingRow, useTitle } from '../ui.js';
 import { reveal } from '../wide/kept-place.js';
@@ -28,6 +29,8 @@ function Move({ from }: { from: string | null }) {
   const problem = flow.step === 'ready' ? null : flow.problem;
   const bin = problem?.moveBin;
   const destination = moved?.path.at(-1);
+  useReloadLoss(!from && flow.step !== 'source' && 'your choice of what to move');
+  useReloadLoss(!!moved && isPlace(moved) && 'the option to undo the move');
 
   const reset = () => {
     revision.current++;

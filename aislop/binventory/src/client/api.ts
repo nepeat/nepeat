@@ -57,6 +57,8 @@ import type {
   ThingDetail,
 } from '../shared/types.js';
 
+import { sending } from './reload.js';
+
 export const SAVED = 'binventory:saved';
 
 /** The name of this page while it is open. */
@@ -94,8 +96,19 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
+function call<T>(method: string, path: string, body?: BodyInit, contentType?: string, options: RequestOptions = {}): Promise<T> {
+  const result = request<T>(method, path, body, contentType, options);
+  if (method === 'GET' || /^\/api\/(lookup|scripts\/(try|offer))\b/.test(path)) return result;
+  const what = path.includes('/files?') ? 'your file'
+    : path === '/api/print/jobs' ? 'your labels'
+    : /\/(pick|restock|stock)$/.test(path) ? 'your Take and Stow changes'
+    : path === '/api/labels' || path === '/api/receipt-reading' ? 'your request'
+    : 'your save';
+  return result.finally(sending(what));
+}
+
 /** With `keepalive`, a small request still arrives when the page is closed right after it. */
-async function call<T>(method: string, path: string, body?: BodyInit, contentType?: string, options: RequestOptions = {}): Promise<T> {
+async function request<T>(method: string, path: string, body?: BodyInit, contentType?: string, options: RequestOptions = {}): Promise<T> {
   const { requestId, keepalive = false, signal } = options;
   const lookup = path.startsWith('/api/lookup');
   let response: Response;
@@ -160,6 +173,7 @@ const service = () => document.documentElement.dataset['service']!;
 
 export const api = {
   service: () => get<AdminLand>(service()),
+  serviceBuild: () => get<string>(`${service()}/build`),
   servicePeople: () => get<ManagedPerson[]>(`${service()}/people`),
   startInvites: (limit: number) => get<StartInvites>(`${service()}/invites?limit=${limit}`),
   startInvite: () => call<NewInvite>('POST', `${service()}/invites`),

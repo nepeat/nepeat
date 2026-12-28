@@ -199,6 +199,7 @@ function LotForm({ action, lots, thing, cancel, finish }: FormProps) {
 
 function PackagePhoto({ lot, food, onChange }: { lot: Lot; food: boolean; onChange: (lot: Lot) => void }) {
   const label = useLabelPhotos({
+    form: 'the lot form',
     photoPrompt: 'Read a package photo',
     readOnly: true,
     needs: PACKAGE_FIELDS,

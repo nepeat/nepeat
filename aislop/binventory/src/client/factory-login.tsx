@@ -5,6 +5,7 @@ import type { FactoryField } from '../shared/labels.js';
 import { householdId } from './account-storage.js';
 import { api } from './api.js';
 import { useAction, useLoad } from './hooks.js';
+import { useReloadLoss } from './reload.js';
 import { Icon } from './icons.js';
 import { Field, Problem } from './ui.js';
 
@@ -120,6 +121,7 @@ export function useFactoryFields(id?: string) {
   const { open, setOpen } = useDisclosure();
   const [changes, setChanges] = useState<Partial<FactoryLogin>>({});
   const changed = Object.keys(changes).length > 0;
+  useReloadLoss(changed && (!!id || Object.values(changes).some(Boolean)) && 'your factory login changes');
   const enabled = householdId === undefined || householdId === '1';
   const editor = (tag: ComponentChildren, sticker: ComponentChildren) => !enabled ? tag : (
     <div class="factory-option">

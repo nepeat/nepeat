@@ -8,6 +8,7 @@ import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { ThingPicker } from './finder.js';
 import { useAction, useLoad } from './hooks.js';
+import { useReloadLoss } from './reload.js';
 import { Icon } from './icons.js';
 import { BorrowerField } from './loans.js';
 import { Field, Names, Notice, Problem } from './ui.js';
@@ -61,6 +62,8 @@ export function FinishPicks({ list, close }: Props) {
   const [due, setDue] = useState('');
   const [note, setNote] = useState('');
   const [review, setReview] = useState(false);
+  useReloadLoss(!!(borrower || due || note) && 'the loan details you entered');
+  useReloadLoss(!!place && 'the destination for the gathered items');
   const count = list.entries.filter((entry) => entry.gathered).length;
   const action: GatherAction | undefined = kind === 'move' ? place && { kind, to: place.id }
     : kind === 'lend' ? review ? { kind, borrower: borrower.trim(), ...(due && { due: wholeYear(due) }), ...(note.trim() && { note: note.trim() }) } : undefined

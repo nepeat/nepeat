@@ -85,7 +85,7 @@
     width: min(20rem, 100vw - 1rem - var(--inset-left) - var(--inset-right));
   }
 
-  .more-pages li:has(.update, .household-list) {
+  .more-pages li:has(.update, .reload, .household-list) {
     grid-column: 1 / -1;
   }
 
@@ -93,7 +93,7 @@
     width: min(22rem, 100vw - 1rem - var(--inset-left) - var(--inset-right));
   }
 
-  .more-pages :is(a, .update) {
+  .more-pages :is(a, .update, .reload) {
     gap: 0.5rem;
     padding-inline: 0.5rem;
     font-family: var(--condensed);
@@ -237,7 +237,7 @@
     grid-auto-flow: row;
   }
 
-  .more-pages:has(.household-list) li:has(.update, .household-list) {
+  .more-pages:has(.household-list) li:has(.update, .reload, .household-list) {
     grid-column: 1 / -1;
   }
 }
@@ -249,7 +249,7 @@
     padding: 0.625rem;
   }
 
-  .more-pages :is(a, .update) {
+  .more-pages :is(a, .update, .reload) {
     gap: 0.5rem;
     padding-inline: 0.75rem;
   }

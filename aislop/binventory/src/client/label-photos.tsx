@@ -20,6 +20,7 @@ import { api } from './api.js';
 import { decodeAll } from './decoder.js';
 import type { useFactoryFields } from './factory-login.js';
 import { useAction, useLoad } from './hooks.js';
+import { photoLoss, useReloadLoss } from './reload.js';
 import { usePortion } from './pages.js';
 import { tell } from './moved.js';
 import { needsReload } from './parts.js';
@@ -159,6 +160,7 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
 }
 
 interface LabelPhotosOptions {
+  form?: string;
   lookup?: ComponentChildren;
   photoPrompt?: string;
   readOnly?: boolean;
@@ -207,6 +209,8 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
   const [usedClaude, setUsedClaude] = useKept('usedClaude', false);
   const keptValues = useContext(Kept);
   const [isPrivate, setPrivate] = useState(false);
+  const [preparing, setPreparing] = useState(0);
+  useReloadLoss(photoLoss((keptValues ? 0 : photos.length) + preparing, options.form ?? 'this form'));
   const panelRef = useRef<HTMLDivElement>(null);
 
   const previews = useRef<string[]>([]);
@@ -243,6 +247,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
 
   const read = (files: File[], localOnly = false) =>
     run(async () => {
+      setPreparing(files.length);
       if (files.length > MAX_PHOTOS) throw new Error(`Choose at most ${MAX_PHOTOS} photos at a time.`);
       setStage('Reading the barcodes…');
       const found = [...codes];
@@ -262,6 +267,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       const taken = prepared.map((each) => ({ ...each, preview: URL.createObjectURL(each.photo) }));
       const all = [...photos, ...taken];
       setPhotos(all);
+      setPreparing(0);
       const detected = await api.readLabel(readingPackage ? 'package' : 'detect', found);
       const known = readingPackage || detected.products.length > 0 ? detected : await api.readLabel('ideas', found);
       setReading(known);
@@ -275,7 +281,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
         known.findings.some((each) => each.field === field && !isCorrected(each)) || known.extras.some((each) => each.field === field);
       const isIncomplete = needs ? !needs.every(isFound) : known.isIncomplete || !isFound('serialNumber');
       if (isIncomplete && (service ?? (await api.photoService())).host) await askClaude(all, found, known, said);
-    });
+    }).finally(() => setPreparing(0));
 
   const proposals = distinct([...(reading ? propose(reading, codes) : []), ...added, ...settled]).filter(
     (each) => settled.includes(each) || !settled.some((other) => isEqual(each, other)),

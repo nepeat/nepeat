@@ -8,7 +8,8 @@ import { isPart, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ask, Dialog, useContent } from '../dialog.js';
 import { ago, countLabels } from '../format.js';
-import { messageOf, useAction, useLoad } from '../hooks.js';
+import { messageOf, useAction, useDraft, useLoad } from '../hooks.js';
+import { sending } from '../reload.js';
 import { Icon } from '../icons.js';
 import { More } from '../pages.js';
 import { PAGE_SIZE } from '../../shared/pages.js';
@@ -353,7 +354,7 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
   const [sent, setSent] = useState(0);
   const [jobs, setJobs] = useState<number[]>([]);
   /** Of the labels that are not all sent yet. The job is there once the server has it. */
-  const requests = useRef(new Map<string, { request: string; job?: number }>());
+  const [pending] = useDraft<Record<string, { request: string; job?: number }>>('print requests', {});
   const last = useRef<{ batch: string; at: number }>(undefined);
   const isStopped = useRef(false);
   const key = (thing: Thing) => {
@@ -377,13 +378,14 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
     await run(async () => {
       last.current = undefined;
       isStopped.current = false;
+      const done = sending('your labels');
       try {
         for (const [index, thing] of things.entries()) {
           if (isStopped.current) break;
           setSent(index + 1);
-          const label = requests.current.get(key(thing)) ?? { request: crypto.randomUUID() };
+          const label = pending[key(thing)] ?? { request: crypto.randomUUID() };
           if (label.job !== undefined) continue;
-          requests.current.set(key(thing), label);
+          pending[key(thing)] = label;
           const job = await sendLabel(thing, { printer, publicUrl, length, request: label.request, design: designFor(thing.id) });
           label.job = job;
           setJobs((before) => [...before, job]);
@@ -391,19 +393,21 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
         if (!isStopped.current) await load();
       } catch (failure) {
         if (!isStopped.current) throw failure;
+      } finally {
+        done();
       }
       if (isStopped.current) {
-        const attempted = things.flatMap((thing) => requests.current.get(key(thing))?.request ?? []);
+        const attempted = things.flatMap((thing) => pending[key(thing)]?.request ?? []);
         for (const batch of batches(attempted)) setOverview(await api.answerJobs({ answer: 'stop', requests: batch }));
       } else last.current = { batch, at: Date.now() };
-      for (const thing of things) requests.current.delete(key(thing));
+      for (const thing of things) delete pending[key(thing)];
     });
   };
 
   /** Sends no more, and cancels those that wait. */
   const stop = () => void (isStopped.current = true);
   /** After sending broke off in the middle, the labels that the server does not have. */
-  const unsent = things.filter((thing) => requests.current.get(key(thing))?.job === undefined);
+  const unsent = things.filter((thing) => pending[key(thing)]?.job === undefined);
 
   return { overview, setOverview, moreJobs, loadError, picker, ...designs, send, stop, unsent, busy, sent, jobs, error };
 }
@@ -481,6 +485,7 @@ function describeComputer({ printing, problem, isOnline, isWaitingForTab }: Retu
 /** Stays in the corner of every page: the printer of this computer, and labels sent from here that need someone. */
 export function PrintCorner({ path, children }: { path: string; children?: ComponentChildren }) {
   const computer = useComputer();
+  useEffect(() => computer.printing ? sending('the label being printed') : undefined, [computer.printing]);
   const checked = useRef<number[]>([]);
   const { overview } = usePrinting(true, () => {
     checked.current = readSent();

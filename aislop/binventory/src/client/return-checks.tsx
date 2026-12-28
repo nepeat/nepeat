@@ -7,6 +7,7 @@ import { isGone, type Overview } from '../shared/types.js';
 import { api, NoConnection } from './api.js';
 import { describeSerial, formatDate, STATE_NAMES } from './format.js';
 import { useAction, useLive, useRepeatedSave } from './hooks.js';
+import { useReloadLoss } from './reload.js';
 import { Icon } from './icons.js';
 import { RETURNED } from './returns.js';
 import { Field, Name, Path, PendingPage, Problem, useTitle } from './ui.js';
@@ -142,6 +143,7 @@ function Evidence({ order, check }: { order: Order; check: ReturnCheck }) {
 function ResultButtons({ order, check }: { order: Order; check: ReturnCheck }) {
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState('');
+  useReloadLoss(editing && note !== (check.note ?? '') && 'the note about the test result');
   const { busy, error, run } = useAction();
   const send = useRepeatedSave(`return check ${check.arrival}`);
   const save = (result: ReturnCheckInput['result']) => run(async () => {

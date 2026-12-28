@@ -4,6 +4,7 @@ import type { LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { api, NoConnection } from '../api.js';
 import { messageOf } from '../hooks.js';
+import { reloadChanged } from '../reload.js';
 import { sendLabel } from './label.js';
 
 /** The labels of what was just added. They are sent while the person goes on, so they belong to no page. */
@@ -31,6 +32,7 @@ function replace(label: NewLabel, next: readonly NewLabel[]) {
   const isSame = ({ requests }: NewLabel) => requests[0] === label.requests[0];
   labels = labels.some(isSame) ? labels.flatMap((each) => (isSame(each) ? next : [each])) : [...labels, ...next];
   dispatchEvent(new Event(CHANGED));
+  reloadChanged();
 }
 
 export async function sendNewLabel(label: NewLabel): Promise<void> {
@@ -50,12 +52,15 @@ export async function sendNewLabel(label: NewLabel): Promise<void> {
   }
 }
 
-export const printNewLabels = (things: readonly Thing[], length: LabelLength, printer: PrinterTarget) =>
-  sendNewLabel({ things, length, printer, requests: things.map(() => crypto.randomUUID()), sent: 0, isSending: true });
+export const printNewLabels = (things: readonly Thing[], length: LabelLength, printer: PrinterTarget, requests: string[]) =>
+  sendNewLabel({ things, length, printer, requests, sent: 0, isSending: true });
 
 export const forgetNewLabel = (label: NewLabel) => replace(label, []);
 
-export const hasUnsentLabels = () => labels.some(({ job }) => job === undefined);
+export const unsentLabels = () => ({
+  sending: labels.some(({ isSending }) => isSending),
+  failed: labels.some(({ isSending, problem }) => !isSending && problem),
+});
 
 export function useNewLabels(): readonly NewLabel[] {
   const [current, setCurrent] = useState(labels);

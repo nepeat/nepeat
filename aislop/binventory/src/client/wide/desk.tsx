@@ -4,6 +4,7 @@ import { isListOnly, listAddress, placeAt, viewOf, type View } from '../../share
 import type { Overview } from '../../shared/types.js';
 import { api } from '../api.js';
 import { BackButton, UpdateButton } from '../app-controls.js';
+import { useStandalone } from './use-wide.js';
 import { useLive } from '../hooks.js';
 import { Icon, type IconName } from '../icons.js';
 import { HouseholdList } from '../pages/household.js';
@@ -101,7 +102,8 @@ function List({ url, view, overview }: { url: URL; view: View; overview: Overvie
 }
 
 /** Everything that stays around the page on a wide screen, in front of it. */
-export function Desk({ url, update }: { url: URL; update: (() => void) | undefined }) {
+export function Desk({ url, update }: { url: URL; update: boolean }) {
+  const installed = useStandalone();
   const view = viewOf(url);
   const search = useRef<HTMLInputElement>(null);
   const { data: overview, error } = useLive(api.overview, []);
@@ -114,7 +116,7 @@ export function Desk({ url, update }: { url: URL; update: (() => void) | undefin
         <BackButton />
         <SearchField url={url} field={search} />
         <Problem text={error} />
-        {update && <UpdateButton onClick={update} />}
+        {(update || installed) && <UpdateButton available={update} />}
         <a class="button primary" href={place ? `/new?in=${place}` : '/new'}>
           <Icon name="add" />
           Add

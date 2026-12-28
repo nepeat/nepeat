@@ -11,6 +11,7 @@ import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { groupFlowUnits } from '../flow-photos.js';
 import { useLive } from '../hooks.js';
+import { useReloadLoss } from '../reload.js';
 import { LotFields, newLot } from '../lot-fields.js';
 import { Icon, ThingIcon } from '../icons.js';
 import { NameField } from '../name-field.js';
@@ -184,6 +185,7 @@ function Destination({ flow, update, adding, onPick, onCancel }: Props & {
   const [color, setColor] = useState<BinColor | null>(null);
   const [inside, setInside] = useState<Reference | null>(null);
   const [choosing, setChoosing] = useState(false);
+  useReloadLoss(!adding && !!(name || color || inside) && 'the new bin details');
   return (
     <>
       <header class="section-head">
@@ -243,6 +245,8 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
   const [selected, setSelected] = useState(0);
   const [byQuantity, setByQuantity] = useState(false);
   const [batch, setBatch] = useState<{ line: number; lot: Lot }>();
+  useReloadLoss(!!entered?.amount && 'the quantity you entered');
+  useReloadLoss(!!batch && 'the new food batch details');
   const lines = order.lines.filter((line) => line.arrivals[0]?.type !== 'asset' && left(line) > 0);
   const quantityOnly = order.lines.every((line) => counted(line) || !left(line));
   const quantity = lines.length > 0 && (byQuantity || quantityOnly);

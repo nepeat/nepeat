@@ -3,6 +3,7 @@ import { FIELD_NAMES, type ScriptField, type ScriptInput, type Trial } from '../
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { messageOf, useAction, useLive, useLoad } from '../hooks.js';
+import { useReloadLoss } from '../reload.js';
 import { forgetLabel, proposalFor } from '../label-follow-up.js';
 import { loadPart } from '../parts.js';
 import { navigate } from '../router.js';
@@ -145,6 +146,8 @@ function Editor({ id, initial, writtenFor, ScriptEditor }: EditorProps) {
   const [mistakes, setMistakes] = useState<Mistake[]>([]);
   const { busy, error, run } = useAction();
   const draft = { name, source, sample, enabled };
+  const changed = name !== initial.name || source !== initial.source || sample !== initial.sample || enabled !== initial.enabled;
+  useReloadLoss(changed && 'your changes to the barcode script');
   const change = (part: Partial<typeof draft>) => setDraft({ ...draft, ...part });
   const changeCode = (part: Partial<typeof draft>) => {
     revision.current++;

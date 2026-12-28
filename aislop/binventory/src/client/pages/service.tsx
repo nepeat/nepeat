@@ -1,6 +1,7 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { adminPages, type AdminLand, type HouseholdAction, type ManagedHousehold } from '../../shared/operator.js';
 import { api } from '../api.js';
+import { UpdateButton } from '../app-controls.js';
 import { ask } from '../dialog.js';
 import { ago } from '../format.js';
 import { useAction, useLive } from '../hooks.js';
@@ -23,6 +24,26 @@ const pages: [string, IconName, string][] = [
   [adminPages.invites, 'key', 'Invite Codes'],
 ];
 
+function ServiceUpdate() {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    const check = () => {
+      if (document.hidden) return;
+      void api.serviceBuild().then((build) => setAvailable(build !== (import.meta.env.VITE_BUILD || 'local'))).catch(() => undefined);
+    };
+    check();
+    const timer = setInterval(check, 60_000);
+    addEventListener('online', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(timer);
+      removeEventListener('online', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
+  return <UpdateButton available={available} />;
+}
+
 export function ServicePage() {
   const { pathname } = useUrl();
   const wide = useWide();
@@ -44,7 +65,7 @@ export function ServicePage() {
       <main class="service" key={pathname}>
         <div class="service-line">
           <div>{!wide && <strong class="service-label">Admin land</strong>}<h1>{title}</h1></div>
-          <button type="button" onClick={() => location.reload()}><Icon name="update" />Refresh</button>
+          <ServiceUpdate />
         </div>
         {pathname === adminPages.invites ? <InviteCodes />
           : pathname === adminPages.people ? <People />

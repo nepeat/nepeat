@@ -83,6 +83,27 @@ describe.skipIf(!SERVER)('Two households', () => {
     await running.db.run("INSERT INTO members (household_id, user_id, role, joined_at) VALUES (?, 1, 'member', ?)", second, Date.now());
   });
 
+  it('keeps an unfinished Add with its household across app reloads', async () => {
+    await page.addInitScript('Object.defineProperty(navigator, "standalone", { value: true })');
+    const name = page.getByLabel('Name', { exact: true });
+    const reload = async () => {
+      await button('More').click();
+      await Promise.all([page.waitForEvent('load'), button('Reload').click()]);
+    };
+    await page.goto('/new?household=1');
+    await name.fill('Red toolbox');
+    await reload();
+    expect(await name.inputValue()).toBe('Red toolbox');
+    await switchTo('Elm Street');
+    await page.getByRole('link', { name: 'Add', exact: true }).click();
+    expect(await name.inputValue()).toBe('');
+    await name.fill('Green tote');
+    await reload();
+    expect(await name.inputValue()).toBe('Green tote');
+    await page.goto('/new?household=1');
+    expect(await name.inputValue()).toBe('Red toolbox');
+  });
+
   it('keeps two tabs on their own household through edits, scans, a reload and removal', async () => {
     const { running } = app;
     const old = await running.addOld('BIN-001', 'Blue toolbox');
