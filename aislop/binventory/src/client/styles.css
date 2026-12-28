@@ -1446,6 +1446,7 @@ ol.path {
   inset: var(--inset-top) var(--inset-right) var(--dialog-bottom) var(--inset-left);
   border-block: var(--dialog-padding) solid var(--ground);
   padding-block: 0;
+  overflow-wrap: anywhere;
 }
 
 .dialog:focus {
