@@ -99,6 +99,21 @@ it('distinguishes product numbers from stock and piece labels in a scan', async 
   ]));
 });
 
+it('reports a label of the app once, also with several codes on it', async () => {
+  const canvas = createCanvas(900, 300);
+  const pen = canvas.getContext('2d');
+  pen.fillStyle = 'white';
+  pen.fillRect(0, 0, 900, 300);
+  pen.fillStyle = 'black';
+  for (const [i, text] of ['HTTPS://GEAR.EXAMPLE.ORG/BIN-K7F3QX', 'BIN-K7F3QX', 'ITM-V3MH7D'].entries()) {
+    encodeLabel(text).data.forEach((row, y) => row.forEach((black, x) => {
+      if (black) pen.fillRect(300 * i + 6 * x, 6 * y, 6, 6);
+    }));
+  }
+  const codes = await barcodes(upload(await canvas.encode('jpeg')), { upload: 'photo' });
+  expect(codes.map(({ raw }) => raw.slice(-10)).sort()).toEqual(['BIN-K7F3QX', 'ITM-V3MH7D']);
+});
+
 it('reads only the requested crop and reports a label once across rotations', async () => {
   const canvas = createCanvas(600, 300);
   const pen = canvas.getContext('2d');

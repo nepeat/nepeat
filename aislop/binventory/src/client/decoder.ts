@@ -1,3 +1,4 @@
+import { completeCode } from '../shared/codes.js';
 import type { LabelCode } from '../shared/labels.js';
 import { nearestCentre } from './scanning/aim.js';
 import { openPhoto } from './scanning/pictures.js';
@@ -41,14 +42,14 @@ export function toLabelCode({ code, raw, format, outline, gs1 }: Sighting, { wid
   };
 }
 
-/** Reads every code in photos of one thing. A code that is there more than once is reported once. */
+/** Reads every code in photos of one thing. A code that is there more than once is reported once, and so is a label of the app. */
 export async function decodeAll(photos: Blob[]): Promise<LabelCode[]> {
   const found = new Map<string, LabelCode>();
   for (const photo of photos) {
     for await (const { width, height, sightings } of readPhoto(photo)) {
       for (const sighting of sightings) {
         const code = toLabelCode(sighting, { width, height });
-        const key = `${code.format} ${code.text}`;
+        const key = completeCode(code.text) ?? `${code.format} ${code.text}`;
         if (code.text && !found.has(key)) found.set(key, code);
       }
     }

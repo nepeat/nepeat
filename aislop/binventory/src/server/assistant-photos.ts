@@ -9,6 +9,7 @@ import { prepareZXingModule } from 'zxing-wasm/reader';
 import { readCodes } from '../client/scanning/read.js';
 import type { Picture, Sighting } from '../client/scanning/types.js';
 import { clearAsin, isFnsku, isGtin, pieceLabel } from '../shared/amazon.js';
+import { completeCode } from '../shared/codes.js';
 import { readUbiquiti } from '../shared/units.js';
 import { prepareAttachment } from './attachments.js';
 import { fail } from './context.js';
@@ -106,9 +107,11 @@ async function scanPhoto(image: Image, { crop, angles = [0] }: NonNullable<Job['
       if (/^WIFI:|password|factory defaults|(?:^|[?;&])(?:pass|pwd)=/i.test(result.raw)) continue;
       const tag = readUbiquiti(result.raw);
       if (tag?.setupCode) result.code = result.raw = tag.serialNumber;
+      const label = completeCode(result.raw);
+      if (label && found.has(label)) continue;
       const piece = pieceLabel(result.raw);
       const product = piece?.gtin ?? clearAsin(result.raw) ?? (isGtin(result.code) ? result.code : null);
-      found.set(`${result.format}:${result.raw}`, {
+      found.set(label ?? `${result.format}:${result.raw}`, {
         ...result,
         code: piece?.identifier ?? product ?? result.code,
         ...(piece && { identifiers: [piece.identifier] }),

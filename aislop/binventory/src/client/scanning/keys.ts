@@ -1,8 +1,10 @@
+import { labelKey } from '../../shared/codes.js';
 import { cleanScannerCode } from './codes.js';
 import type { Report } from './types.js';
 
 const LONGEST_GAP = 150;
 const GIVE_UP_AFTER = 300;
+const SAME_LABEL_WITHIN = 1000;
 const MODIFIERS = ['Shift', 'CapsLock', 'Control', 'Alt', 'AltGraph', 'Meta'];
 const NOT_TEXT = ['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'];
 
@@ -14,6 +16,18 @@ interface Burst {
   /** Set once the keys are certainly a scan and are kept from the page. */
   isTaken: boolean;
   putBack: () => void;
+}
+
+let last: { code: string; at: number } | undefined;
+
+/**
+ * A scanner that reads all it sees sends every code of a label, one after the other. Only the first one counts, also
+ * when the page has changed in between. The same code twice is two scans.
+ */
+function isRestOfLabel(code: string, { startedAt, lastAt }: Burst): boolean {
+  const before = last;
+  last = { code, at: lastAt };
+  return !!before && startedAt - before.at < SAME_LABEL_WITHIN && code !== before.code && labelKey(code) === labelKey(before.code);
 }
 
 const isTextField = (target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement =>
@@ -55,7 +69,7 @@ export function listenForScans(report: Report, dialog?: HTMLDialogElement | null
     burst = undefined;
     if (!finished?.isTaken) return;
     const code = cleanScannerCode(finished.text);
-    if (code) report([code]);
+    if (code && !isRestOfLabel(code, finished)) report([code]);
   };
   const take = (scan: Burst) => {
     if (scan.isTaken) return;
