@@ -1,4 +1,5 @@
 import { filterAddress } from '../../shared/addresses.js';
+import { asin } from '../../shared/amazon.js';
 import { nameFromType } from '../../shared/names.js';
 import { productName, productNumbers } from '../../shared/products.js';
 import type { ProductDetail } from '../../shared/types.js';
@@ -16,7 +17,7 @@ const plain = (text: string) => text.normalize('NFKD').toLowerCase().replace(/[^
 export function TypesPage({ filter }: { filter: string }) {
   useTitle('Types');
   const { data, error } = useLive(api.products, []);
-  const words = filter.split(/\s+/).map(plain).filter(Boolean);
+  const words = (asin(filter) ?? filter).split(/\s+/).map(plain).filter(Boolean);
   const shown = !words.length ? data : data?.filter(({ vendor, name, model, partNumbers }) => {
     const fields = [vendor, name, model, ...partNumbers].map(plain);
     return words.every((word) => fields.some((field) => field.includes(word)));
@@ -24,7 +25,6 @@ export function TypesPage({ filter }: { filter: string }) {
   return (
     <main>
       <h1>Types</h1>
-      <p>A type is a product with its vendor and part numbers. Assets can share it.</p>
       <div class="buttons">
         {!!data?.length && (
           <input

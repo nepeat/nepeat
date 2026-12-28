@@ -1,5 +1,6 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { pieceLabel } from '../shared/amazon.js';
 import { readAddressed } from '../shared/codes.js';
 import { placedName } from '../shared/names.js';
 import type { Thing } from '../shared/types.js';
@@ -99,7 +100,7 @@ export const cleared = ({ sighting }: Thing) => sighting === 'seen' ? {} : { was
 /** Something new, with what a person checks before it is saved. */
 export const entered = (thing: Thing, url: string) => ({
   ...summary(thing, url),
-  product: thing.product && { vendor: thing.product.vendor, name: thing.product.name, model: thing.product.model },
+  product: thing.product, barcode: thing.barcode || undefined,
   serialNumber: thing.serialNumber || undefined, assetTag: thing.assetTag || undefined,
   identifiers: thing.identifiers.length ? thing.identifiers : undefined, lots: thing.lots,
 });
@@ -131,7 +132,10 @@ export async function noTwins(db: Queries, items: Numbered[]) {
     for (const text of [item.serialNumber, item.assetTag, ...item.identifiers ?? []]) {
       const plain = text && unitKey(text);
       if (!plain) continue;
-      if ((owners.get(plain) ?? item) !== item) throw fail(409, `The number ${text} is on two of these. Check which one has it.`);
+      if ((owners.get(plain) ?? item) !== item) {
+        if (pieceLabel(text)) throw fail(409, 'The same piece is in this batch twice.');
+        throw fail(409, `The number ${text} is on two of these. Check which one has it.`);
+      }
       owners.set(plain, item);
       numbers.push(text);
     }
@@ -140,5 +144,6 @@ export async function noTwins(db: Queries, items: Numbered[]) {
   if (!match) return;
   const isOn = (text: string) => isUnitNumberOf(text, match) || [match.assetTag, match.barcode].some((own) => own.toLowerCase() === text.trim().toLowerCase());
   const number = numbers.find(isOn) ?? 'One of these numbers';
+  if (pieceLabel(number)) throw fail(409, `This is the same piece as ${match.code}. Its label is already saved.`);
   throw fail(409, `${number} is already on ${match.code}. Check that before adding another.`);
 }

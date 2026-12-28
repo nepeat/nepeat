@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { asin, pieceLabel } from '../../shared/amazon.js';
+import { isProductCode } from '../../shared/label-rules.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import { defaultName, fullName } from '../../shared/names.js';
 import type { Thing } from '../../shared/types.js';
@@ -73,7 +75,19 @@ function StowStartPage({ onPick }: { onPick: (place: Thing, waiting: WaitingScan
 }
 
 type NewType = 'asset' | 'consumable';
-const CODE_NAMES: Record<NewType, string> = { asset: 'serial number', consumable: 'barcode' };
+const codeName = (type: NewType, code: string) =>
+  pieceLabel(code) ? 'unit label' : asin(code) ? 'ASIN' : type === 'consumable' || isProductCode(code) ? 'barcode' : 'serial number';
+
+function newNumbers(type: NewType, name: string, code: string) {
+  const label = pieceLabel(code);
+  const product = label?.gtin ?? (isProductCode(code) ? asin(code) ?? code : null);
+  if (type === 'consumable') return { barcode: code };
+  if (!product && !label) return { serialNumber: code };
+  return {
+    ...(label && { identifiers: [label.identifier] }),
+    ...(product && { product: { name: name || product, partNumbers: [product] } }),
+  };
+}
 
 function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | undefined }) {
   const { data, error: loadError } = useLive(() => api.detail(code), [code]);
@@ -112,7 +126,7 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
           type,
           name,
           parent: place.id,
-          ...(scanned && (type === 'asset' ? { serialNumber: scanned } : { barcode: scanned })),
+          ...(scanned && newNumbers(type, name, scanned)),
         }, key)),
       ),
     );
@@ -173,7 +187,7 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
               { label: `Add “${text}” as new`, run: () => create(text) },
               ...(hasMatches
                 ? []
-                : [{ label: `Add something with the ${CODE_NAMES[type]} ${text}`, run: () => askName(text) }]),
+                : [{ label: `Add something with the ${codeName(type, text)} ${text}`, run: () => askName(text) }]),
             ]}
           />
         </>
@@ -235,7 +249,7 @@ function NameUnknown({ code, type, onSave }: NameUnknownProps) {
       }}
     >
       <p>
-        <b>{code}</b> is new. It will be saved as the {CODE_NAMES[type]}.
+        <b>{code}</b> is new · {codeName(type, code)}
       </p>
       <Field label="What is it?">
         <input

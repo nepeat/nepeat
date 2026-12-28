@@ -1,3 +1,4 @@
+import { asin, isFnsku, isGtin, pieceLabel } from './amazon.js';
 import { parseScan } from './codes.js';
 import { privateReading, type LabelReading } from './label-values.js';
 import { isFactoryField, type CodeGuess, type LabelCode, type LabelFinding, type LabelReader } from './labels.js';
@@ -17,11 +18,8 @@ const DELL_MAKERS: Record<string, string> = { '74031': 'NVIDIA' };
  */
 const SERVER_MAKERS: Record<string, string | null> = { '889488': 'Lenovo', '435': null };
 
-/** Retail numbers (UPC and EAN) end in a check digit. */
 export function isProductCode(code: string): boolean {
-  if (!/^(\d{8}|\d{12,14})$/.test(code)) return false;
-  const sum = [...code].reverse().reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
-  return sum % 10 === 0;
+  return isGtin(code) || asin(code) !== null;
 }
 
 function isMacAddress(text: string): boolean {
@@ -77,6 +75,13 @@ const readAsUbiquiti = (value: string, vendorNote: string): Found[] => [
 
 function readOne({ text }: LabelCode, hasMarks: boolean): Found[] {
   if ('code' in parseScan(text)) return [];
+  const label = pieceLabel(text);
+  if (label) {
+    const unit: Found = { field: 'identifier', value: label.identifier, note: label.gtin ? 'Serialized GS1 label' : 'Amazon Transparency' };
+    return label.gtin ? [unit, { field: 'partNumber', value: label.gtin, note: 'GTIN from the GS1 label' }] : [unit];
+  }
+  const product = asin(text);
+  if (product) return [{ field: 'partNumber', value: product, note: product.startsWith('B') ? 'Amazon ASIN' : 'ISBN-10' }];
   const fields = readMessage(text);
   if (fields) return readFields(fields);
   const ppid = readPpid(text);
@@ -181,6 +186,9 @@ export const isBoardCode = (text: string) => BOARD_CODE.test(text);
 
 export function guessCode({ text }: Pick<LabelCode, 'text'>, host?: string): CodeGuess[] {
   const only = (guess: string): CodeGuess[] => [{ field: null, text: guess }];
+  if (isFnsku(text)) return only('Amazon stock label (FNSKU)');
+  if (asin(text)) return [{ field: 'partNumber', text: 'ASIN or ISBN-10' }];
+  if (pieceLabel(text)) return [{ field: 'identifier', text: 'Unit label' }];
   if (text.includes('://')) return 'code' in parseScan(text, host) ? only('A binventory label') : only('A web link');
   if ('code' in parseScan(text)) return only('A binventory label');
   if (isProductCode(text)) return [{ field: null, text: 'Retail barcode (UPC or EAN)' }, ...UNIT_GUESSES];

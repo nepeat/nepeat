@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
+import { containsPieceLabel, isFnsku, pieceLabel, retailKey } from '../shared/amazon.js';
 import { readAddressed } from '../shared/codes.js';
 import type { FlowInput, FlowResult } from '../shared/flow.js';
 import { builtInRules, guessCode, isNvidiaPart, isProductCode } from '../shared/label-rules.js';
 import type { Lot } from '../shared/lots.js';
 import { nameWithShelf, tagged } from '../shared/names.js';
-import type { Order, OrderLine } from '../shared/orders.js';
+import { retailNumbers, type Order, type OrderLine } from '../shared/orders.js';
 import { savedLabelLength, type LabelLength } from '../shared/printing.js';
 import type { BinColor, Reference, Thing } from '../shared/types.js';
 import { plainNumber, unitKey } from '../shared/units.js';
 import { api, Refused } from './api.js';
 import { forAccount } from './account-storage.js';
-import { readFlowPhoto, type FlowUnit } from './flow-photos.js';
+import { labelledPiece, productCode, readFlowPhoto, type FlowUnit } from './flow-photos.js';
 import { messageOf } from './hooks.js';
 import { linesOf } from './lines.js';
 import { sendLabel } from './printing/label.js';
@@ -28,6 +29,7 @@ export interface Draft extends Target {
   line: number | null;
   serial: string;
   extra: string;
+  productCode?: string;
   quantity: number | null;
   foodLot?: Omit<Lot, 'quantity'>;
   problem?: string;
@@ -37,10 +39,14 @@ export interface Draft extends Target {
 export interface Receipt extends FlowResult {
   key: string;
   line: number;
+  piece?: string;
 }
 
+type Selection = number | string | null;
+
 type Job = { key: string } & (
-  | ({ kind: 'photo'; file: Blob } & Target)
+  | ({ kind: 'photo'; file: Blob; next?: Selection } & Target)
+  | { kind: 'checkPiece'; identifier: string }
   | { kind: 'identify'; draft: Draft }
   | { kind: 'save'; draft: Draft; input: FlowInput }
   | { kind: 'undo'; receipt: string }
@@ -52,7 +58,7 @@ export interface Flow {
   bin: Reference | null;
   print: LabelLength | null;
   printerId?: number;
-  next: number | null;
+  next: Selection;
   jobs: Job[];
   checks: Draft[];
   done: Receipt[];
@@ -74,6 +80,11 @@ export function chooseBin(flow: Flow, bin: Thing) {
 export const target = (flow: Flow, order: Order): Target => ({
   into: flow.bin!, version: order.version!, print: flow.print, printerId: flow.printerId,
 });
+
+export function productLines(lines: OrderLine[], code: string) {
+  const key = retailKey(code);
+  return lines.filter((line) => retailNumbers(line).some((number) => retailKey(number) === key));
+}
 
 function matching(lines: OrderLine[], parts: string[]) {
   const numbers = parts.map(plainNumber).filter(Boolean);
@@ -99,9 +110,10 @@ function contradiction({ product }: OrderLine, parts: string[]) {
 /** A part number that was scanned chooses the line of the next unit only. */
 export function takeNext(flow: Flow, shown: Flow) {
   const { next } = flow;
+  const visible = next === shown.next && flow.bin?.id === shown.bin?.id;
   flow.next = null;
   if (next) flow.note = '';
-  return next === shown.next && flow.bin?.id === shown.bin?.id ? next : null;
+  return visible ? next : null;
 }
 
 export function submit(flow: Flow, draft: Draft, link?: string) {
@@ -114,26 +126,59 @@ export function submit(flow: Flow, draft: Draft, link?: string) {
   flow.jobs.push({ kind: 'save', key: key(), draft, input });
 }
 
-export function found(flow: Flow, order: Order, units: FlowUnit[], to: Target, suggested: number | null = null) {
+const repeated = 'Same piece. Nothing added.';
+
+function selectProduct(flow: Flow, order: Order, product: string, into: Reference, piece?: Draft) {
+  const lines = productLines(order.lines, product);
+  if (!lines.length) {
+    flow.note = `No order line matches ${product}.`;
+    return;
+  }
+  const waiting = piece ?? flow.checks.find((draft) => draft.into.id === into.id && !draft.productCode && !draft.serial && pieceLabel(draft.extra));
+  const only = lines.length === 1 ? lines[0] : null;
+  if (waiting) {
+    waiting.productCode = product;
+    waiting.line = only?.id ?? null;
+    delete waiting.problem;
+    flow.note = '';
+  } else {
+    flow.next = product;
+    flow.note = `${only ? `${only.description} · ` : ''}${product}. Scan the piece label or serial number.`;
+  }
+}
+
+export function found(flow: Flow, order: Order, units: FlowUnit[], to: Target, suggested: Selection = null) {
+  const first = units[0];
+  if (first && !first.serialNumber && !first.identifiers.length && first.partNumbers[0]) {
+    return selectProduct(flow, order, first.partNumbers[0], to.into);
+  }
   const drafts = units.map(({ serialNumber, identifiers, partNumbers, review, question }) => {
-    const matches = matching(order.lines, partNumbers);
+    const piece = !serialNumber && identifiers.length === 1 && pieceLabel(identifiers[0]!);
+    const product = partNumbers.find(isProductCode) ?? (units.length === 1 && typeof suggested === 'string' ? suggested : null);
+    const matches = product ? productLines(order.lines, product) : matching(order.lines, partNumbers);
     const only = order.lines.length === 1 ? order.lines[0]!.id : null;
-    const line = matches.length === 1 ? matches[0]!.id : matches.length ? null : suggested ?? only;
+    const fallback = typeof suggested === 'number' ? suggested : only;
+    const line = matches.length === 1 ? matches[0]!.id : matches.length || piece || product ? null : fallback;
     const supposed = matches.length ? undefined : order.lines.find(({ id }) => id === line);
     const doubt = supposed && contradiction(supposed, partNumbers);
     const draft: Draft = {
       ...to, key: key(), serial: serialNumber, extra: identifiers.join('\n'), quantity: null, line,
+      ...(product && { productCode: product }),
     };
     if (to.version !== order.version) draft.problem = 'The order changed. Check the line.';
+    else if (product && !matches.length) {
+      draft.problem = `No order line matches ${product}.`;
+      if (piece && !piece.gtin) delete draft.productCode;
+    }
     else if (doubt) draft.problem = doubt;
-    else if (review) draft.problem = question ?? 'Check which numbers belong together.';
-    else if (!line) draft.problem = 'Which line does this belong to?';
+    else if (review && !piece) draft.problem = question ?? 'Check which numbers belong together.';
+    else if (!line && !piece) draft.problem = 'Which line does this belong to?';
     return draft;
   });
   const over = new Map<number, number>();
   if (drafts.length > 1) {
     for (const line of order.lines) {
-      const distinct = new Set(drafts.filter((other) => other.line === line.id && other.serial).map((other) => unitKey(other.serial)));
+      const distinct = new Set(drafts.filter((other) => other.line === line.id).map((other) => unitKey(other.serial || other.extra)));
       for (const arrival of line.arrivals) distinct.delete(unitKey(arrival.serialNumber));
       const left = line.quantity - line.received;
       if (distinct.size > left) over.set(line.id, left);
@@ -141,12 +186,36 @@ export function found(flow: Flow, order: Order, units: FlowUnit[], to: Target, s
   }
   for (const draft of drafts) {
     if (draft.line && over.has(draft.line)) draft.problem = `Only ${over.get(draft.line)} left on this line. Choose what to receive.`;
-    if (draft.problem || !draft.line || !draft.serial) flow.jobs.push({ kind: 'identify', key: key(), draft });
+    if (!draft.serial && pieceLabel(draft.extra)) {
+      const identifier = draft.extra;
+      const pending = flow.checks.find((entry) => entry.extra === identifier);
+      if (pending || flow.done.some((entry) => entry.piece === identifier) ||
+          flow.jobs.some((job) => job.kind === 'save' && job.draft.extra === identifier)) {
+        if (pending && !pending.productCode && draft.productCode && pending.into.id === to.into.id) {
+          selectProduct(flow, order, draft.productCode, to.into, pending);
+        }
+        flow.note = repeated;
+        continue;
+      }
+      flow.note = '';
+      flow.checks.push(draft);
+      if (order.lines.some((line) => line.received)) flow.jobs.push({ kind: 'checkPiece', key: draft.key, identifier });
+    } else if (draft.productCode) flow.checks.push(draft);
+    else if (draft.problem || !draft.line || !draft.serial) flow.jobs.push({ kind: 'identify', key: key(), draft });
     else submit(flow, draft);
   }
 }
 
 export async function scan(order: Order, code: string, shown: Flow): Promise<Edit> {
+  const piece = pieceLabel(code);
+  const product = productCode(code);
+  if (piece || product || isFnsku(code) || containsPieceLabel(code)) return (flow) => {
+    const next = takeNext(flow, shown);
+    if (piece) found(flow, order, [labelledPiece(piece)], target(shown, order), next);
+    else if (product) selectProduct(flow, order, product, shown.bin!);
+    else if (isFnsku(code)) flow.note = 'That is an Amazon stock label. Scan the product barcode or ASIN.';
+    else flow.note = 'Check the piece label and scan it again.';
+  };
   const readings = await builtInRules.read([{ text: code, format: '', box: { x: 0, y: 0, width: 0, height: 0 } }]);
   const values = (field: string) => readings.flatMap((each) => each.field === field ? [each.value] : []);
   const serials = values('serialNumber');
@@ -156,7 +225,7 @@ export async function scan(order: Order, code: string, shown: Flow): Promise<Edi
   return (flow) => {
     if (!flow.bin) return;
     const next = takeNext(flow, shown);
-    if (serials.length === 0 && (matches.length || parts.length || isProductCode(code))) {
+    if (serials.length === 0 && (matches.length || parts.length)) {
       flow.next = matches.length === 1 ? matches[0]!.id : null;
       flow.note = `${matches.length === 1 ? matches[0]!.description : 'That identifies a type, not one unit'}. Scan the serial number.`;
       return;
@@ -175,6 +244,15 @@ export async function scan(order: Order, code: string, shown: Flow): Promise<Edi
 
 async function perform(job: Job, order: Order): Promise<Edit> {
   switch (job.kind) {
+    case 'checkPiece': {
+      const matches = await api.scan(job.identifier);
+      const received = order.lines.some((line) => line.arrivals.some((arrival) => matches.some((match) => match.id === arrival.id)));
+      return (flow) => {
+        if (!received || !flow.checks.some((draft) => draft.key === job.key)) return;
+        flow.checks = flow.checks.filter((draft) => draft.key !== job.key);
+        flow.note = repeated;
+      };
+    }
     case 'identify': {
       const { draft } = job;
       const matches = await api.scan(draft.serial || draft.extra);
@@ -193,12 +271,13 @@ async function perform(job: Job, order: Order): Promise<Edit> {
       const units = await readFlowPhoto(job.file);
       return (flow) => {
         if (!units.length) {
-          flow.note = 'No serial numbers found. Try a closer photo or type a number.';
+          flow.note = 'No labels found. Try a closer photo or type a number.';
           return;
         }
         const later = flow.jobs;
         flow.jobs = [];
-        found(flow, order, units, { into: job.into, version: job.version, print: job.print, printerId: job.printerId });
+        const next = job.next ?? (flow.bin?.id === job.into.id ? takeNext(flow, flow) : null);
+        found(flow, order, units, { into: job.into, version: job.version, print: job.print, printerId: job.printerId }, next);
         flow.jobs.push(...later);
       };
     }
@@ -227,9 +306,10 @@ async function perform(job: Job, order: Order): Promise<Edit> {
         if (result.status === 'existing') {
           flow.checks.push({ ...job.draft, existing: result });
         } else if (result.status === 'duplicate') {
-          flow.note = `${result.serialNumber || tagged(result.thing)} is already on an order. Nothing added.`;
+          flow.note = pieceLabel(job.draft.extra) ? repeated : `${result.serialNumber || tagged(result.thing)} is already on an order. Nothing added.`;
         } else {
-          flow.done.unshift({ ...result, key: job.key, line: job.input.line });
+          const piece = pieceLabel(job.draft.extra)?.identifier;
+          flow.done.unshift({ ...result, key: job.key, line: job.input.line, ...(piece && { piece }) });
           flow.note = '';
           if (job.draft.print) {
             flow.jobs.push({ kind: 'print', thing: result.thing, length: job.draft.print, printerId: job.draft.printerId, key: key() });

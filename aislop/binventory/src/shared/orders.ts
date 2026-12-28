@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { asin, containsPieceLabel, isGtin } from './amazon.js';
 import { currencyInput, idInput, nameInput, quantityInput, thingInput } from './inputs.js';
 import type { ReturnCheck, TestResult } from './return-checks.js';
 import type { FileInfo, Product } from './types.js';
@@ -15,10 +16,28 @@ const amount = z.number().int().min(0).max(MAX_AMOUNT);
 const id = z.number().int().positive();
 const units = quantityInput.min(1);
 
+const unquote = (word: string) => word.replace(/^[(["',]+|[)\]"',.;:]+$/g, '');
+
+export function orderDescription(text: string) {
+  return text.replace(/\S+/g, (word) => {
+    const bare = unquote(word);
+    const number = asin(bare);
+    return number ? word.replace(bare, number) : word;
+  });
+}
+
+export const orderWords = (description: string) => orderDescription(description).split(/\s+/).map(unquote);
+
+export function retailNumbers({ description, product }: { description: string; product?: Product | null }) {
+  const words = containsPieceLabel(description) ? [] : orderWords(description);
+  const codes = [...words, ...product?.partNumbers ?? []].flatMap((word) => asin(word) ?? (isGtin(word) ? word : []));
+  return [...new Set(codes)];
+}
+
 export const orderLineFields = z
   .object({
     id: id.optional(),
-    description: z.string().trim().min(1, 'Describe every line').max(500),
+    description: z.string().trim().min(1, 'Describe every line').max(4000).transform(orderDescription).pipe(z.string().max(500)),
     quantity: units,
     unitMinor: amount.nullable(),
     lineMinor: amount.nullable(),

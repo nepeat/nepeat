@@ -251,13 +251,13 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   const usedAt = new Map<number, number>();
-  const land = adminPages.dashboard;
-  app.route(`/api${land}`, operatorRoutes(db, publicUrl, allowNewHouseholds, providers[0]!.clientSecret));
+  const admin = adminPages.dashboard;
+  app.route(`/api${admin}`, operatorRoutes(db, publicUrl, allowNewHouseholds, providers[0]!.clientSecret));
   app.on('GET', Object.values(adminPages), async (c, next) => {
     const { userId } = c.get('session');
     if (!await isOperator(db, userId)) return next();
     const page = await readPage(join(site, 'index.html'), 'utf8');
-    return c.html(page.replace('<html ', `<html data-user="${userId}" data-service="/api${land}" `));
+    return c.html(page.replace('<html ', `<html data-user="${userId}" data-service="/api${admin}" `));
   });
 
   app.use(async (c, next) => {
@@ -335,7 +335,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       ...(await describeAccount(db, userId, providers)),
       currentLogin: loginId,
       admin: await isAdmin(db, userId),
-      ...(await isOperator(db, userId) && { service: land }),
+      ...(await isOperator(db, userId) && { service: admin }),
     });
   });
   app.delete('/api/logins/:id', async (c) => {

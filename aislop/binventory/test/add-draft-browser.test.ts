@@ -20,6 +20,31 @@ afterEach(async () => {
 const button = (name: string) => page.getByRole('button', { name, exact: true });
 const tab = (name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true });
 
+it('puts a piece label on the asset and Amazon links on its type, then opens the same piece', async () => {
+  const az = 'AZ:TESTUNIT0123456789ABCDEFGH';
+  await page.goto('/scan');
+  const search = page.getByLabel('Code, name or serial');
+  await search.fill(az);
+  await search.press('Enter');
+  await button('Add it as an item').click();
+  const serial = page.getByLabel('Serial number', { exact: true });
+  await serial.waitFor();
+  expect(page.url()).not.toContain('TESTUNIT');
+  expect(await serial.inputValue()).toBe('');
+  expect(await page.getByLabel(/^Other numbers of this unit/).inputValue()).toBe(az);
+  await page.getByLabel('Name', { exact: true }).fill('Work lamp');
+  await page.getByLabel(/^Part numbers/).fill('https://amazon.com/dp/b0test1234?tag=extra\nB0TEST1235\n087654321095');
+  await button('Add').click();
+  await page.waitForURL(/\/itm-/);
+  await page.getByText('ASIN', { exact: true }).waitFor();
+  const lamp = await app.running.newest();
+  expect(lamp).toMatchObject({ product: { partNumbers: ['087654321095', 'B0TEST1234', 'B0TEST1235'] }, serialNumber: '', identifiers: [az] });
+  await page.goto('/scan');
+  await search.waitFor();
+  await typeLikeScanner(page, `${az}\n`);
+  await page.waitForURL(`/${lamp.code}`);
+});
+
 it('explains an invalid asset price and lets the person correct it', async () => {
   await page.goto('/new?as=asset');
   await page.getByLabel('Name', { exact: true }).fill('Pocket lantern');

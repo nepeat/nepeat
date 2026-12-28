@@ -80,7 +80,8 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
     case 'count':
       return target ? <CountPage key={target} code={target} /> : <CountQueuePage />;
     case 'new':
-      return <NewPage key={url.search} parent={url.searchParams.get('in')} offer={url.searchParams.get('as')} />;
+      return <NewPage key={url.search} parent={url.searchParams.get('in')} offer={url.searchParams.get('as')}
+        scanned={url.searchParams.get(url.searchParams.has('pairing') ? 'q' : 'serial') ?? ''} />;
     case 'return-checks':
       return <ReturnChecksPage />;
     case 'orders': {

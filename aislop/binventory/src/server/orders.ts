@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { Arrival, orderInput, Order, OrderLine, OrderSummary, receiveInput, ThingOrder } from '../shared/orders.js';
-import { isLineConsistent, lineAmounts } from '../shared/orders.js';
+import { isLineConsistent, lineAmounts, retailNumbers } from '../shared/orders.js';
+import { isGtin, pieceLabel, retailKey } from '../shared/amazon.js';
 import { codeOf } from '../shared/codes.js';
 import { tagged } from '../shared/names.js';
 import { PAGE_SIZE, type Page } from '../shared/pages.js';
@@ -239,6 +240,11 @@ export const receive = (actor: Actor, order: number, lineId: number, input: z.ou
     const line = await requireLine(db, order, lineId);
     requireArrivalKind(line, input.as === 'restock' ? 'consumable' : input.as);
     if (input.as === 'asset') {
+      const known = retailNumbers(line).map(retailKey).filter(isGtin);
+      for (const number of input.identifiers ?? []) {
+        const gtin = pieceLabel(number)?.gtin;
+        if (gtin && known.length && !known.includes(gtin)) throw fail(409, 'The barcode on this piece does not match the order line.');
+      }
       const chosen = input.product ?? (line.product && { id: line.product.id, partNumbers: [] });
       const id = await addThing(actor, { ...input, product: chosen, type: 'asset' });
       await arrive(actor, line, id, 1);

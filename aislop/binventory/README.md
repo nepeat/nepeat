@@ -582,7 +582,7 @@ opens a label in the browser; use **Scan** to stay in binventory. **Back** follo
 visited within the app, or goes home from a link opened directly.
 
 When a new build is available, **Update** appears above **More**, or beside search
-on a computer. Choose **Update binventory** on any page, including Admin land.
+on a computer. Choose **Update binventory** on any page, including Admin.
 In the installed app, **Reload** is in the same spot even without an update.
 The app never reloads itself to update. If work would be lost or a save might not
 arrive, choose **Keep working** or **Reload anyway**. Check what arrived before
@@ -978,6 +978,10 @@ addresses to their logs. Send the bytes directly, not through MCP. Use the uploa
 or `order`. Photos are turned upright, stripped of location data and reduced
 to at most 2000 pixels on the long side. Unclaimed files expire automatically.
 
+`barcodes` separates `partNumbers` for a product from `identifiers` for one piece.
+Confirm the readings before saving. `receive` accepts a `productCode` instead of
+`line` when exactly one line matches; a serialized GTIN can supply it directly.
+
 Registering an assistant and getting or renewing its tokens need no sign-in. Each
 network address has 30 such calls a minute, and two are answered at a time for
 everybody together. An assistant that is refused tries again after the time in
@@ -996,9 +1000,9 @@ seconds saves nothing and asks for fewer at a time, because other saves wait for
 not instructions. No model calls, factory-login reads, deletion, disposal,
 sales or administration are available to assistants.
 
-### Admin land
+### Admin
 
-Only the service operator sees **Admin land** under Account. The original account
+Only the service operator sees **Admin** under Account. The original account
 starts as operator. Owning a household does not grant access. **Dashboard** links
 to household totals, people, monthly Claude use and the shared budget. It flags
 limits at 90% and five or more different mistyped codes in the last 24 hours.
@@ -1015,7 +1019,7 @@ resume; close cancels open invites and allows 14 days to restore.
 **Invite Codes** lists the operator’s own invitations to start a household,
 their outcomes and mistyped codes. Open invitations can be copied again.
 Invitations to join a household are visible to its members,
-not listed in Admin land.
+not listed in Admin.
 
 Invites to start a household are off unless `ALLOW_NEW_HOUSEHOLDS=true` on
 PostgreSQL. Only the operator can make one. The invited person chooses a name
@@ -1142,6 +1146,11 @@ form; check them there before saving. Cancel leaves the form as it was.
   that type without contacting anyone. Edit shared details on the type, not on
   one of its assets. Consumables have their own **Barcode** field. On a one-off,
   a barcode can be saved as a text attribute.
+- Keep a UPC and as many ASINs as needed together, one per line. Scan or enter
+  a ten-character `B0` ASIN, an ISBN-10 with its check digit, or paste an Amazon
+  product link such as `/dp/…` or `/gp/product/…`. Only the product number is
+  used. Short links that require a redirect are not followed. `X00` stock labels
+  (FNSKUs) are not ASINs.
 - Pack size describes one package. It never changes how many are in stock.
   A suggested new attribute is created with the item, not when a result appears.
   Matching definitions are reused; a different value type stops the save.
@@ -1152,7 +1161,8 @@ form; check them there before saving. Cancel leaves the form as it was.
 
 ### Lookup order and limits
 
-`POST /api/lookup` takes only `query` (2–120 characters) and `scanned` (a
+`POST /api/lookup` takes only `query` (2–120 characters after replacing an
+Amazon product link of up to 4096 characters with its ASIN) and `scanned` (a
 boolean). The server checks GTIN-8, UPC-A, EAN-13, GTIN-14 and ISBN checksums.
 It checks saved barcodes, including equivalent zero padding and ISBN-10/13,
 and the household cache before asking catalogs. It rejects invalid scans,
@@ -1180,7 +1190,7 @@ service still observes the provider's overall cap, spacing and pauses.
 | Source | Lookup | Cap / minimum interval | HTTPS host |
 |---|---|---|---|
 | [UPCitemdb](https://www.upcitemdb.com/terms) | Retail codes and words, factual fields only | 15 / 16 s combined | `api.upcitemdb.com` |
-| [Wikidata contributors, CC0](https://www.wikidata.org/wiki/Wikidata:Licensing) | English product names and aliases | 100 / 6 s | `www.wikidata.org` |
+| [Wikidata contributors, CC0](https://www.wikidata.org/wiki/Wikidata:Licensing) | English product names and aliases, exact [ASIN statements](https://www.wikidata.org/wiki/Property:P5749) | 100 / 6 s | `www.wikidata.org` |
 | [Open Library, Internet Archive](https://openlibrary.org/developers/api) | Exact book edition by ISBN | 30 / 60 s | `openlibrary.org` |
 | [NetBox Device Type Library, CC0](https://github.com/netbox-community/devicetype-library) | One exact hardware file by vendor and model | 45 / 2 s | `api.github.com` |
 | [ENERGY STAR, US EPA](https://www.energystar.gov/products/spec/energy_star_api_user_essentials_pd) | Exact model or UPC in the certification data | 80 / 2 s | `data.energystar.gov` |
@@ -1357,6 +1367,10 @@ that is a part number too is shown once. What is stored does not change.
 
 ### What is sent
 
+When a decoded label includes a Transparency code or a serialized GTIN, neither
+the codes nor the photos in that batch go to Claude. They are excluded from
+script writing too. The app never submits a label to Amazon or checks authenticity.
+
 Barcodes go to the server as text. Photos go to it only when Claude is needed. The
 phone shrinks each photo to at most 2000 pixels, and the server removes all
 metadata, such as the location, before it sends the picture. Photos and keys are
@@ -1437,6 +1451,14 @@ Removing the date hides them again; unlinking an arrival removes its result.
    groups the receipts by bin. **Back to order** from there clears this delivery
    on this device; leaving without finishing keeps it for the next visit.
 
+For a piece with an [Amazon Transparency label](https://sellercentral.amazon.com/help/hub/reference/external/G202008510),
+scan its `AZ:` or `ZA:` code (26 letters or digits after the colon) and the
+product barcode or ASIN, in either order. Check the line and **Confirm and receive**.
+A GS1 label with `(01)` GTIN and `(21)` serial has both numbers already. That format
+is not specific to Amazon. The full label goes in **Other numbers of this unit**,
+not **Serial number**. Scan it again to find the same piece. An unmarked serial
+alone is not recognized as a Transparency label.
+
 A matching part number or model selects the line. A scan of a part number alone
 is for the next serial number, not an extra item. For a Dell box, the PPID is
 the serial number. A maker number on the same label goes in Other numbers. The
@@ -1476,6 +1498,7 @@ than for a label, because the print on a long receipt is small. A reading may ta
 up to 90 seconds, because Cloudflare gives up after 100. Each person can have 30
 receipts read an hour, one at a time.
 
+Confirm printed ASINs, ISBNs and retail barcodes in the line description.
 A type is suggested for a line when exactly one has a part number in its text, or
 else exactly one has its model there. When no number decides, Claude can choose one,
 and the form says "Probably". Claude gets the vendors and types for that, as for

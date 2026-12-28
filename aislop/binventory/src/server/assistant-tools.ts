@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { asin, pieceLabel } from '../shared/amazon.js';
 import {
   lotChange, moveInput, moveItemsInput, organizerInput, pickInput, quantityInput, restockInput, shelvesInput, splitInput, thingInput, thingPatch, undoMoveInput,
 } from '../shared/inputs.js';
@@ -30,8 +31,9 @@ import {
   batch, cleared, code, describe, entered, holdsLogin, id, key, noTwins, page, photo, save, situation, summary, tool,
 } from './assistant-tool.js';
 
-const find = tool('find', 'read', 'Search names, codes and unit numbers. Set places to browse locations and bins. State stored says how it is kept, not that it is there: lent means it is away, and missing that counts did not see it (unverified once, lost twice).', z.strictObject({
-  query: z.string().trim().min(1).max(200).optional(), places: z.boolean().default(false), ...page,
+const find = tool('find', 'read', 'Search names, codes, ASINs, Amazon product links and unit labels. Set places to browse locations and bins. State stored says how it is kept, not that it is there: lent means it is away, and missing that counts did not see it (unverified once, lost twice).', z.strictObject({
+  query: z.string().trim().min(1).max(4000).transform((text) => pieceLabel(text)?.identifier ?? asin(text) ?? text).pipe(z.string().max(200)).optional(),
+  places: z.boolean().default(false), ...page,
 }), async ({ actor: { db }, publicUrl }, { query, places, offset }) => {
   if (!places && !query) throw fail(400, 'Give a query or set places to true.');
   const matches = query ? await search(db, query, { assistant: true, host: new URL(publicUrl).host, places, limit: places ? Infinity : offset + 25, offset: places ? 0 : offset }) : null;
@@ -67,7 +69,7 @@ const look = tool('look', 'read', 'Open a code to see its details, contents, sig
 
 const shelf = shelvesInput.omit({ parent: true, count: true, tiers: true }).strict()
   .extend({ type: z.literal('shelf'), levels: shelvesInput.shape.tiers });
-const add = tool('add', 'write', 'Add up to 50 assets, supplies or places together. Defaults to asset. For a shelf give type shelf, levels and look. A factory login is write-only at creation. For pairing, pass the full QR text or manual number as a text attribute named Matter code, Zigbee install code or Z-Wave DSK. On a pairing warning ask before setting keepAnyway on that attribute.', z.strictObject({
+const add = tool('add', 'write', 'Add up to 50 assets, supplies or places together. Defaults to asset. For a shelf give type shelf, levels and look. Put UPCs and ASINs in product.partNumbers and Transparency labels in identifiers, never serialNumber. A factory login is write-only at creation. For pairing, pass the full QR text or manual number as a text attribute named Matter code, Zigbee install code or Z-Wave DSK. On a pairing warning ask before setting keepAnyway on that attribute.', z.strictObject({
   place: code.optional(), things: batch(z.union([thingInput.omit({ parent: true }).strict(), shelf])), ...save,
 }), async ({ actor, publicUrl }, { place, things }) => {
   const { db } = actor;
@@ -241,7 +243,7 @@ const split = tool('split', 'write', 'Divide a bin across or deep. Cuts are sixt
 const upload = tool('upload', 'upload', 'Get a place for one photo, for 15 minutes. PUT the JPEG or PNG file from disk to the put address with the headers given. No photo data in tool arguments.', z.strictObject({ key }),
   async ({ upload }) => ({ data: await upload() }));
 
-const scan = tool('barcodes', 'scan', 'Read barcodes locally from an upload before attaching it. Optional crop and rotations.', barcodeArgs,
+const scan = tool('barcodes', 'scan', 'Read barcodes locally from an upload. Confirm every value with the person before saving. Put partNumbers on the product and identifiers on the piece. Never look up identifiers or treat FNSKUs as ASINs. Optional crop and rotations.', barcodeArgs,
   async ({ actor, files, tokenId }, args) => ({
     data: { codes: await barcodes(await uploadedPhoto(actor.db, files, tokenId, args.upload), args) },
   }));

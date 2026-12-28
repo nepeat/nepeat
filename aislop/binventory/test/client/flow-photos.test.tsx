@@ -27,6 +27,20 @@ function code(text: string, x = 0, y = 0, rotation = 0, format = 'Code128'): Sig
 
 afterEach(() => vi.restoreAllMocks());
 
+it('keeps each piece label once, separate from product codes and ambiguous pairings', async () => {
+  const az = 'AZ:TESTUNIT0123456789ABCDEFGH';
+  const gs1 = '010008765432109521TESTUNIT89';
+  const label = code(az, 40, 60, 0, 'DataMatrix');
+  const piece = { serialNumber: '', identifiers: [az], partNumbers: [], review: true };
+  expect(await groupFlowUnits([label, label, code('B0TEST1234')])).toEqual([{ ...piece, partNumbers: ['B0TEST1234'] }]);
+  expect(await groupFlowUnits([code('B0TEST1234'), label, code('087654321095')])).toEqual([piece]);
+  expect(await groupFlowUnits([code('B0TEST1234'), label, code(gs1)])).toEqual([
+    piece,
+    { serialNumber: '', identifiers: ['(01)00087654321095(21)TESTUNIT89'], partNumbers: ['00087654321095'], review: true },
+  ]);
+  expect(await groupFlowUnits([code('X00TEST123')])).toEqual([]);
+});
+
 it('groups rotated boxes by their own reading direction, not by the order codes were seen', async () => {
   const photo = [
     code(MAKER_B, 450, 300, 180), code(FIRST, 150, 300, 90), code(MAKER_A, 30, 300, 90),

@@ -155,12 +155,12 @@ it('draws every line at its natural proportions on every tape length and Zebra s
   const canvas = createCanvas(1, 1);
   const pen = canvas.getContext('2d');
   const write = pen.fillText.bind(pen);
-  const drawn: { text: string; font: string }[] = [];
+  const drawn: { text: string; font: string; y: number }[] = [];
   pen.fillText = (text, x, y, maxWidth) => {
     const transform = pen.getTransform();
     expect(transform.a).toBe(transform.d);
     expect(maxWidth).toBeUndefined();
-    drawn.push({ text, font: pen.font });
+    drawn.push({ text, font: pen.font, y });
     write(text, x, y);
   };
   const site = 'https://gear.example.org';
@@ -174,6 +174,15 @@ it('draws every line at its natural proportions on every tape length and Zebra s
     if (length === 30) {
       expect(drawn.some(({ text }) => text === 'Level 1')).toBe(true);
       expect(new Set(drawn.slice(1).map(({ font }) => font)).size).toBe(1);
+      const checkBaselines = () => {
+        const lines = drawn.slice(1);
+        expect(lines.length).toBeGreaterThanOrEqual(3);
+        expect(new Set(lines.slice(1).map(({ y }, i) => y - lines[i]!.y)).size).toBe(1);
+      };
+      checkBaselines();
+      drawn.length = 0;
+      drawLabel(canvas, { ...bin, name: 'High voltage plugs and extension sockets' }, site, length);
+      checkBaselines();
       drawn.length = 0;
       drawLabel(canvas, { ...bin, name: 'Electroencephalography' }, site, length);
       const lines = drawn.slice(1).map(({ text }) => text);

@@ -82,29 +82,54 @@ const packSize = text.max(31).refine((value) => {
   return amount ? /[1-9]/.test(amount) : counted.test(value);
 }).optional().catch(undefined);
 
+const entityId = z.string().regex(/^Q[1-9]\d{0,11}$/);
 const entities = z.object({
   success: z.literal(1),
   search: z.array(z.object({
-    id: z.string().regex(/^Q[1-9]\d{0,11}$/),
+    id: entityId,
     label: title,
     description: text.optional(),
     match: z.object({ text: title }).optional(),
   })).max(3),
 });
 
-function wikidata(value: string): LookupSource {
+const statementSearch = z.object({
+  batchcomplete: z.literal(true),
+  query: z.object({
+    pages: z.array(z.object({
+      title: entityId,
+      entityterms: z.object({ label: z.array(title).max(1).optional() }).optional(),
+    })).max(3).optional(),
+  }).optional(),
+});
+
+async function searchWikidata({ kind, value }: LookupQuery, signal: AbortSignal): Promise<z.infer<typeof entities>['search']> {
+  const url = new URL('https://www.wikidata.org/w/api.php');
+  if (kind === 'asin') {
+    url.search = new URLSearchParams({
+      action: 'query', format: 'json', formatversion: '2', generator: 'search', gsrnamespace: '0', gsrlimit: '3',
+      gsrsearch: `haswbstatement:P5749=${value}`, prop: 'entityterms', wbetlanguage: 'en', wbetterms: 'label',
+    }).toString();
+    const { query } = statementSearch.parse(await readLookupJson(url, signal));
+    return (query?.pages ?? []).flatMap(({ title: id, entityterms }) =>
+      entityterms?.label?.map((label) => ({ id, label })) ?? []);
+  }
+  url.search = new URLSearchParams({
+    action: 'wbsearchentities', format: 'json', language: 'en', uselang: 'en', type: 'item', limit: '3', search: value,
+  }).toString();
+  return entities.parse(await readLookupJson(url, signal)).search;
+}
+
+function wikidata(input: LookupQuery): LookupSource {
   const name = 'Wikidata';
   return {
     name, daily: 100, intervalMs: 6_000,
     async read(signal) {
-      const url = new URL('https://www.wikidata.org/w/api.php');
-      url.search = new URLSearchParams({
-        action: 'wbsearchentities', format: 'json', language: 'en', uselang: 'en', type: 'item', limit: '3', search: value,
-      }).toString();
-      const { search } = entities.parse(await readLookupJson(url, signal));
+      const search = await searchWikidata(input, signal);
       if (!search.length) return empty(name);
-      const query = normalized(value);
-      const exact = search.filter((row) => normalized(row.label) === query || (row.match && normalized(row.match.text) === query));
+      const query = normalized(input.value);
+      const exact = input.kind === 'asin' ? search :
+        search.filter((row) => normalized(row.label) === query || (row.match && normalized(row.match.text) === query));
       const item = exact.length === 1 ? exact[0] : undefined;
       return {
         name, status: 'found', credit: 'Wikidata contributors (CC0)',
@@ -147,10 +172,12 @@ function openLibrary(isbn: string): LookupSource {
   };
 }
 
+const asinCode = z.string().regex(/^B0[A-Z0-9]{8}$/);
 const retailItem = z.object({
   ean: gtin,
   upc: gtin.optional(),
   gtin: gtin.optional(),
+  asin: asinCode.optional().catch(undefined),
   title,
   brand: text.optional(),
   model: text.optional(),
@@ -192,6 +219,7 @@ function upcItemDb({ kind, value }: LookupQuery): LookupSource {
         if (item.model?.trim()) facts.push({ field: 'model', value: item.model });
         if (item.size) facts.push({ field: 'packSize', value: item.size });
         if (!search) facts.push({ field: 'barcode', value });
+        if (!search && item.asin) facts.push({ field: 'partNumber', value: item.asin });
       }
       return {
         name, status: 'found', credit: 'UPCitemdb',
@@ -244,7 +272,8 @@ function openFoodFacts(value: string, contact: string): LookupSource {
 export function lookupSources(query: LookupQuery, foodContact?: string): LookupSource[] {
   const { kind, value } = query;
   if (kind === 'isbn') return /^(?:\d{9}[\dX]|97[89]\d{10})$/.test(value) ? [openLibrary(value)] : [];
-  if (kind === 'text') return [wikidata(value), upcItemDb(query)];
+  if (kind === 'asin') return asinCode.safeParse(value).success ? [wikidata(query)] : [];
+  if (kind === 'text') return [wikidata(query), upcItemDb(query)];
   if (!gtin.safeParse(value).success) return [];
   const sources = [upcItemDb(query)];
   if (foodContact && z.email().safeParse(foodContact).success) sources.push(openFoodFacts(value, foodContact));

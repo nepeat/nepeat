@@ -1,3 +1,4 @@
+import { asin, isFnsku, isGtin, pieceLabel, retailKey, type PieceLabel } from '../shared/amazon.js';
 import { builtInRules, guessCode, isCode39, readFactoryLabel } from '../shared/label-rules.js';
 import type { LabelField } from '../shared/labels.js';
 import { plainNumber, readPpid } from '../shared/units.js';
@@ -13,6 +14,13 @@ export interface FlowUnit {
   review: boolean;
   /** What to check, if it is not which numbers belong together. */
   question?: string;
+}
+
+export const productCode = (text: string) => asin(text) ?? (isGtin(text) ? text : null);
+
+export function labelledPiece(piece: PieceLabel, product?: string): FlowUnit {
+  const number = piece.gtin ?? product;
+  return { serialNumber: '', identifiers: [piece.identifier], partNumbers: number ? [number] : [], review: true };
 }
 
 function position({ outline }: Sighting) {
@@ -54,6 +62,19 @@ export async function groupFlowUnits(sightings: readonly Sighting[]): Promise<Fl
   const height = Math.max(1, ...points.map(([, y]) => y));
   const codes = sightings.map((sighting) => toLabelCode(sighting, { width, height }));
   if (readFactoryLabel(codes)) return [];
+  const pieces = new Map<string, PieceLabel>();
+  const products = new Map<string, string>();
+  for (const { text } of codes) {
+    const piece = pieceLabel(text);
+    if (piece) pieces.set(piece.identifier, piece);
+    const product = productCode(text);
+    if (product) products.set(retailKey(product), product);
+  }
+  const product = products.size === 1 ? [...products.values()][0] : undefined;
+  if (pieces.size) return [...pieces.values()].map((piece) => labelledPiece(piece, pieces.size === 1 ? product : undefined));
+  if (product && codes.every(({ text }) => productCode(text))) {
+    return [{ serialNumber: '', identifiers: [], partNumbers: [product], review: true }];
+  }
   const findings = await builtInRules.read(codes);
   const mark = (source: number, value: string): Mark => ({
     ...position(sightings[source]!), value, source, repeated: false,
@@ -95,7 +116,7 @@ export async function groupFlowUnits(sightings: readonly Sighting[]): Promise<Fl
   }
   if (!units.length && !parts.length) {
     const guesses = codes.flatMap(({ text, format }, source) => {
-      if (format !== 'Code128' || guessCode({ text })[0]?.field === null) return [];
+      if (format !== 'Code128' || productCode(text) || isFnsku(text) || guessCode({ text })[0]?.field === null) return [];
       if (!/^[A-Z0-9._-]{7,50}$/i.test(text) || !/\d/.test(text) || /^[A-Z0-9]{6}-[A-Z0-9]{3}$/i.test(text)) return [];
       return [mark(source, text)];
     });

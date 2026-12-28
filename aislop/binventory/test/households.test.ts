@@ -68,7 +68,7 @@ it('saves nothing that arrives in full after its sender left or the household wa
     done.resolve();
     return (await answer).status;
   };
-  const manage = (action: string) => app.send('PUT', '/api/admin-land/homes/1', { action });
+  const manage = (action: string) => app.send('PUT', '/api/admin/homes/1', { action });
   const bin = { type: 'bin', name: 'Late box' };
   const save = (cookie: string, meanwhile: () => Promise<Response>) => late('/api/things', { cookie }, bin, meanwhile);
   expect(await save(member.cookie, () => app.request(`${path}/people/${member.userId}`, { method: 'DELETE' }))).toBe(403);
@@ -110,7 +110,7 @@ it('checks the name at close, keeps the household intact for reopening and ends 
   expect((await member.read()).status).toBe(403);
   expect((await app.request('/api/overview')).status).toBe(403);
   expect(await app.db.first('SELECT canceled_at FROM invites WHERE id = ?', invite.id)).toMatchObject({ canceled_at: expect.any(Number) });
-  expect((await app.send('PUT', '/api/admin-land/homes/1', { action: 'restore' })).status).toBe(204);
+  expect((await app.send('PUT', '/api/admin/homes/1', { action: 'restore' })).status).toBe(204);
   expect((await member.read()).status).toBe(200);
   expect((await app.get<Household>(path)).people).toHaveLength(2);
 });

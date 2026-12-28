@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { prepareZXingModule } from 'zxing-wasm/reader';
 import { readCodes } from '../client/scanning/read.js';
 import type { Picture, Sighting } from '../client/scanning/types.js';
+import { asin, isFnsku, isGtin, pieceLabel } from '../shared/amazon.js';
 import { readUbiquiti } from '../shared/units.js';
 import { prepareAttachment } from './attachments.js';
 import { fail } from './context.js';
@@ -34,7 +35,7 @@ export const barcodeArgs = z.strictObject({
 
 type Upload = StoredFile & { contentType: string };
 type Options = z.output<typeof barcodeArgs>;
-type Code = Omit<Sighting, 'outline'>;
+type Code = Omit<Sighting, 'outline'> & { identifiers?: string[]; partNumbers?: string[]; fnsku?: boolean };
 type Job = { photo: Upload; scan?: Omit<Options, 'upload'> };
 type Result = Uint8Array<ArrayBuffer> | Code[] | { status: HTTPException['status']; message: string };
 
@@ -105,7 +106,15 @@ async function scanPhoto(image: Image, { crop, angles = [0] }: NonNullable<Job['
       if (/^WIFI:|password|factory defaults|(?:^|[?;&])(?:pass|pwd)=/i.test(result.raw)) continue;
       const tag = readUbiquiti(result.raw);
       if (tag?.setupCode) result.code = result.raw = tag.serialNumber;
-      found.set(`${result.format}:${result.raw}`, result);
+      const piece = pieceLabel(result.raw);
+      const product = piece?.gtin ?? asin(result.raw) ?? (isGtin(result.code) ? result.code : null);
+      found.set(`${result.format}:${result.raw}`, {
+        ...result,
+        code: piece?.identifier ?? product ?? result.code,
+        ...(piece && { identifiers: [piece.identifier] }),
+        ...(product && { partNumbers: [product] }),
+        ...(isFnsku(result.code) && { fnsku: true }),
+      });
       if (found.size === MAX_CODES) return [...found.values()];
     }
   }

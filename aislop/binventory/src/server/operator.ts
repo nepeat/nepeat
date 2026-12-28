@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Membership } from '../shared/households.js';
-import type { AdminLand, ManagedHousehold, ManagedPerson } from '../shared/operator.js';
+import type { AdminOverview, ManagedHousehold, ManagedPerson } from '../shared/operator.js';
 import { DOLLAR, monthStart, POOL, PREMIUM_BUDGET, READINGS } from './claude-usage.js';
 import { fail, readBody, type AppEnv } from './context.js';
 import { FIRST, inHousehold, inShared } from './households.js';
@@ -43,7 +43,7 @@ async function people(db: Queries): Promise<ManagedPerson[]> {
   });
 }
 
-async function overview(db: Database): Promise<AdminLand> {
+async function overview(db: Database): Promise<AdminOverview> {
   const homes = await db.all<{ id: number; name: string; last: number | null; closed: number | null; paused: number; premium: number }>(
     'SELECT id, name, last_used_at AS last, closed_at AS closed, paused, premium FROM households ORDER BY id',
   );

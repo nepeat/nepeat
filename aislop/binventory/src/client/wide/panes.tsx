@@ -1,4 +1,6 @@
 import type { ComponentChildren } from 'preact';
+import { pieceLabel } from '../../shared/amazon.js';
+import { isProductCode } from '../../shared/label-rules.js';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Activity } from '../../shared/activity.js';
 import { filterAddress, filterOf, listAddress, markedAt, placeAddress, type ListName } from '../../shared/addresses.js';
@@ -22,7 +24,7 @@ import { HintResults, useHintSearch } from '../hints.js';
 import { LIST_TITLES } from '../pages/list.js';
 import { LoanList } from '../pages/loans.js';
 import { usePlaceFilter } from '../pages/places.js';
-import { navigate, searchLink } from '../router.js';
+import { addFromScan, navigate, searchLink } from '../router.js';
 import { Drawings, drawsShelvesOf } from '../rack.js';
 import { History, Name, Path, Problem, ThingList, useTitle } from '../ui.js';
 import { takeFocus } from './keys.js';
@@ -105,9 +107,9 @@ export function SearchPane({ query, opened }: { query: string; opened: string | 
         <div class="empty">
           <p>Nothing matches “{query}”.</p>
           <div class="buttons">
-            {LOOKS_LIKE_A_CODE.test(query) && !looksLikePairing(query) && (
-              <a class="button" href={`/new?serial=${encodeURIComponent(query)}`}>
-                Add an item with this serial number
+            {(pieceLabel(query) || LOOKS_LIKE_A_CODE.test(query)) && !looksLikePairing(query) && (
+              <a class="button" href={addFromScan(query)}>
+                {pieceLabel(query) ? 'Add this piece' : isProductCode(query) ? 'Add an item with this product number' : 'Add an item with this serial number'}
               </a>
             )}
             <a class="button" href="/new">

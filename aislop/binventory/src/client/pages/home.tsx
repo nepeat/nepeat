@@ -1,3 +1,4 @@
+import { asin, pieceLabel } from '../../shared/amazon.js';
 import { countQueue } from '../../shared/count.js';
 import { fullName } from '../../shared/names.js';
 import type { List, Overview, Thing } from '../../shared/types.js';
@@ -10,7 +11,7 @@ import { Icon } from '../icons.js';
 import { SelectItems } from '../item-actions.js';
 import { OpenPicks } from '../pick-lists.js';
 import { ReturnAttention } from '../return-checks.js';
-import { navigate, searchLink } from '../router.js';
+import { addFromScan, navigate, searchLink } from '../router.js';
 import { History, Names, Problem, Section, ThingList, useTitle } from '../ui.js';
 import { useRoomy } from '../wide/use-wide.js';
 import { useHistory } from './history.js';
@@ -61,7 +62,7 @@ export function HomePage({ query }: { query: string }) {
           {results?.length === 0 && hints.hits?.length === 0 && (
             <div class="empty">
               <p>Nothing matches “{query.trim()}”.</p>
-              <a class="button" href="/new">
+              <a class="button" href={pieceLabel(query) || asin(query) ? addFromScan(query) : '/new'}>
                 Add an item
               </a>
             </div>

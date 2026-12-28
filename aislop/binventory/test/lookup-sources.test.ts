@@ -73,6 +73,28 @@ describe('Open Library', () => {
 });
 
 describe('Wikidata', () => {
+  it('searches the ASIN statement, not generic text, and keeps only entity IDs and labels', async () => {
+    const input = { kind: 'asin', value: 'B0TEST0001' } as const;
+    const page = { title: 'Q9901', entityterms: { label: ['Cloud Gauge'], description: ['unused'] } };
+    const body = { batchcomplete: true, query: { pages: [page] } };
+    expect(lookupSources(input, contact).map((source) => source.name)).toEqual(['Wikidata']);
+    expect(lookupSources({ kind: 'asin', value: 'B0TEST0001|P42' })).toEqual([]);
+    expect(lookupSources({ kind: 'asin', value: 'X00TEST001' })).toEqual([]);
+    expect(await read('Wikidata', input, body)).toMatchObject({
+      status: 'found', url: 'https://www.wikidata.org/wiki/Q9901',
+      facts: [{ field: 'name', value: 'Cloud Gauge' }], raw: [{ id: 'Q9901', label: 'Cloud Gauge' }],
+    });
+    expect(Object.fromEntries(requested().searchParams)).toMatchObject({
+      action: 'query', generator: 'search', gsrsearch: 'haswbstatement:P5749=B0TEST0001',
+      prop: 'entityterms', wbetterms: 'label', wbetlanguage: 'en',
+    });
+    const pages = [page, { title: 'Q9902', entityterms: { label: ['Cloud Gauge kit'] } }];
+    expect(await read('Wikidata', input, { ...body, query: { pages } })).toMatchObject({
+      url: 'https://www.wikidata.org/', facts: [{ value: 'Cloud Gauge' }, { value: 'Cloud Gauge kit' }],
+    });
+    await expect(read('Wikidata', input, { error: 'busy' })).rejects.toThrow();
+  });
+
   it('uses a unique exact alias, not the first related title or an external link', async () => {
     const first = { id: 'Q9912', label: 'Canopy XY-14 Museum' };
     const item = { id: 'Q9913', label: 'Canopy Fourteen', match: { text: 'Canopy XY-14' }, description: 'Handheld rain gauge' };
@@ -101,6 +123,16 @@ describe('Wikidata', () => {
 
 describe('UPCitemdb', () => {
   const item = { ean: `0${barcode.value}`, title: 'Canopy Weather Gauge', model: 'XY-14', brand: 'Canopy' };
+
+  it('offers an ASIN on an exact UPC hit, not a text match or a fulfillment label', async () => {
+    const asin = 'B0TEST0001';
+    const lookup = (query: LookupQuery, value: string) =>
+      read('UPCitemdb', query, { code: 'OK', total: 1, items: [{ ...item, asin: value }] });
+    const offer = { field: 'partNumber', value: asin };
+    expect((await lookup(barcode, asin)).facts).toContainEqual(offer);
+    expect((await lookup(text, asin)).facts).not.toContainEqual(offer);
+    expect((await lookup(barcode, 'X00TEST001')).facts.some(({ field }) => field === 'partNumber')).toBe(false);
+  });
 
   it('keeps the scanned UPC and ignores storage capacity, quantity, affiliate offers, images and descriptions', async () => {
     const row = { ...item, quantity: 10, size: '2 GB', description: 'details', offers: [{}], images: ['https://example.org/'] };

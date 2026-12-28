@@ -258,6 +258,33 @@ it.each([390, 1400])('adds a type from the second line and keeps the rest of the
   });
 });
 
+it('offers an Amazon link match without choosing a type and waits for receipt confirmation', async () => {
+  const product = { ...CARD, partNumbers: ['B0TESTAS01', 'B0TESTAS02'] };
+  await app.running.send('POST', '/api/products', product);
+  claude.state.answer = () => reply({ ...EMPTY_RECEIPT, lines: [
+    { description: 'Card', retailCodes: ['b0testas02'], quantity: 1, unitPrice: null, lineTotal: null },
+  ] });
+  await open('/orders/new', 382);
+  const file = { name: 'receipt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 invented') };
+  await page.locator('.label-photos input[type=file]:enabled').setInputFiles(file);
+  const accept = button(/Yes, Line 1 .*Card B0TESTAS02/);
+  await accept.waitFor();
+  expect(await field('Description').inputValue()).toBe('');
+  await accept.click();
+  expect(await field('Description').inputValue()).toBe('Card B0TESTAS02');
+  expect(await page.getByRole('group', { name: 'Line 1' }).getByRole('combobox').inputValue()).not.toBe('');
+  await button('Add a line').click();
+  const second = page.getByRole('group', { name: 'Line 2' });
+  await second.getByLabel('Description').fill('Card https://www.amazon.com/dp/b0testas01?ref=test');
+  expect(await second.getByRole('combobox').inputValue()).toBe('');
+  await button('Use Example Network card (NC-2)').click();
+  expect(await second.getByLabel('Description').inputValue()).toBe('Card B0TESTAS01');
+  await noSidewaysScroll();
+  await button('Save the order').click();
+  await page.waitForURL('**/orders/1');
+  expect((await order(1)).lines).toMatchObject([{ product }, { product, description: 'Card B0TESTAS01' }]);
+});
+
 it.each([390, 1400])('reads a PDF, asks about every value and saves only what was confirmed, at %i px', async (width) => {
   await app.running.send('POST', '/api/products', CARD);
   await open('/orders/new', width);
@@ -649,6 +676,24 @@ it('keeps both the serial number and the asset tag from one scan', async () => {
   await button('Receive').click();
   await text('Everything on this line has arrived.').waitFor();
   expect(await app.running.newest()).toMatchObject({ serialNumber: 'EX-007', assetTag: 'TAG-007' });
+});
+
+it('receives a Transparency label with details and never offers another copy', async () => {
+  const az = 'AZ:TESTUNIT0123456789ABCDEFGH';
+  const bought = await addOrder(2, { description: 'Network card B0TEST1234' });
+  await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 382);
+  await field('Serial number').waitFor();
+  await typeLikeScanner(page, `B0TEST1234\n${az}\n`);
+  await button('Receive this piece').click();
+  await page.getByRole('heading', { name: 'Number 2 of 2' }).waitFor();
+  expect(await app.running.scan(az)).toMatchObject([{ serialNumber: '', identifiers: [az] }]);
+  await field('Serial number').fill(az);
+  await field('Serial number').press('Enter');
+  await button('Receive this piece').click();
+  await text('Same piece. Already received.').waitFor();
+  expect(await button('No, it is another one').count()).toBe(0);
+  expect((await order(bought.id)).lines[0]?.received).toBe(1);
+  await noSidewaysScroll();
 });
 
 it('fills in the serial number from a scanner, and refuses the part number', async () => {

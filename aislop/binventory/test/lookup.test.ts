@@ -60,6 +60,60 @@ it('accepts GTIN check digits and converts ISBN-10, including X, to an edition k
   expect(productCode('000000006X')?.kind).toBe('isbn');
 });
 
+it('looks up only the ASIN in an Amazon link, then reuses both the cache and saved part numbers', async () => {
+  const value = 'B0TEST0001';
+  const link = `https://www.amazon.com/dp/${value.toLowerCase()}?tag=${'tracking'.repeat(20)}`;
+  const book = 'https://www.amazon.co.uk/dp/0000000027';
+  expect(productCode(link)).toEqual({ kind: 'asin', value });
+  expect(productCode(book)).toEqual({ kind: 'isbn', value: isbn });
+  expect(productCode('X00TEST001')).toBeNull();
+  request.mockResolvedValueOnce(Response.json({ batchcomplete: true }));
+  const result = await lookup(link);
+  expect(result.sources).toEqual([{ name: 'Wikidata', status: 'empty' }]);
+  expect(result.offers).toEqual([{ field: 'barcode', value, sources: ['Your ASIN'] }]);
+  expect(await lookup(value, false, true)).toEqual(result);
+  expect(request).toHaveBeenCalledOnce();
+  const url = request.mock.calls[0]![0] as URL;
+  expect(url.origin).toBe('https://www.wikidata.org');
+  expect(url.searchParams.get('gsrsearch')).toBe(`haswbstatement:P5749=${value}`);
+  expect(url.href).not.toContain('tracking');
+  await lookup(link, true);
+  expect(ask.mock.calls[0]![0].content).toEqual([{ type: 'text', text: JSON.stringify({ query: { kind: 'asin', value }, groups: [] }) }]);
+  const second = 'B0TEST0002';
+  const item = await app.add({ product: { name: 'Test lamp', partNumbers: [value, second, code] } });
+  for (const query of [link, second.toLowerCase(), code]) {
+    expect((await lookup(query)).products).toMatchObject([{ id: item.product!.id }]);
+  }
+  expect(request).toHaveBeenCalledOnce();
+  expect(ask).toHaveBeenCalledOnce();
+});
+
+it('keeps unit and fulfillment codes out of catalogs and Claude, including in product text', async () => {
+  const old = await app.add({ name: 'Lamp', assetTag: 'Q89' });
+  await app.db.run("UPDATE things SET serial_number = 'B0TEST0004' WHERE id = ?", old.id);
+  for (const query of [
+    'AZ:TESTUNIT0123456789ABCDEFGH', 'Rack ZA:TESTUNIT0123456789ABCDEFGH', 'Cable AZ:TESTUNIT0123456789ABCDEFGH',
+    '010008765432109521TESTUNIT89', 'Lamp (01)00087654321095(21)TESTUNIT89', 'Lamp 010008765432109521TESTUNIT89',
+    'X00TEST001', 'Lamp (x00test001)', 'Rack Q89', 'https://www.amazon.com/dp/B0TEST0004',
+    'https://amazon.com.example.invalid/dp/B0TEST0001', 'B0TEST0001 B0TEST0002',
+  ]) {
+    for (const refine of [false, true]) expect((await send(query, refine)).status, query).toBe(400);
+  }
+  expect(request).not.toHaveBeenCalled();
+  expect(ask).not.toHaveBeenCalled();
+});
+
+it('discards serialized labels in catalog fields before refinement or applying a suggestion', async () => {
+  const label = 'Lamp AZ:TESTUNIT0123456789ABCDEFGH';
+  const page = { title: 'Q9903', entityterms: { label: [label] } };
+  request.mockResolvedValueOnce(Response.json({ batchcomplete: true, query: { pages: [page] } }));
+  const query = 'B0TEST0003';
+  expect(JSON.stringify(await lookup(query))).not.toContain(label);
+  await lookup(query, true);
+  expect(ask).toHaveBeenCalledOnce();
+  expect(JSON.stringify(ask.mock.calls)).not.toContain(label);
+});
+
 it('does not forward scans of unit codes, private text, malformed codes, hidden fields or internal labels', async () => {
   const item = await app.add({ name: 'Mill', serialNumber: 'JL-10259', assetTag: 'sample-0007', identifiers: ['other991122'] });
   await app.add({ type: 'bin', name: 'Lilac shelf' });

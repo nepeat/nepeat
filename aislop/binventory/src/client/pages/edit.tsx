@@ -1,4 +1,6 @@
 import type { ComponentChildren } from 'preact';
+import { asin, pieceLabel } from '../../shared/amazon.js';
+import { isProductCode } from '../../shared/label-rules.js';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { knownKind, MAX_KIND, STARTER_KINDS } from '../../shared/kinds.js';
 import type { AttributeValue } from '../../shared/attributes.js';
@@ -447,11 +449,19 @@ interface SerialFieldProps {
 }
 
 /** The box says that nobody can find the number out. An empty field only says that it is not filled in. */
-function SerialField({ draft: { serialNumber, serialUnknown }, saved, onChange }: SerialFieldProps) {
+function SerialField({ draft, saved, onChange }: SerialFieldProps) {
+  const { serialNumber, serialUnknown } = draft;
   const label = useId();
   const finish = (text: string) => {
-    const serial = readSerialIn(cleanScannerCode(text));
+    const code = cleanScannerCode(text);
+    const assigned = assignScan(code, draft);
+    if (assigned) {
+      onChange(assigned);
+      return true;
+    }
+    const serial = readSerialIn(code);
     if (serial && serial !== text) onChange({ serialNumber: serial });
+    return false;
   };
   return (
     <div class="field serial">
@@ -468,7 +478,7 @@ function SerialField({ draft: { serialNumber, serialUnknown }, saved, onChange }
           onInput={(event) => onChange({ serialNumber: event.currentTarget.value })}
           onBlur={(event) => finish(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') finish(event.currentTarget.value);
+            if (event.key === 'Enter' && finish(event.currentTarget.value)) event.preventDefault();
           }}
         />
       </label>
@@ -752,7 +762,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
             onChange={(change) => setDraft({ ...draft, ...change })}
           />
           {tag}
-          <Field label="Other numbers of this unit" hint="One per line, such as a second serial number or a MAC address. Each of them finds it.">
+          <Field label="Other numbers of this unit" hint="Transparency label, MAC address or other ID · one per line">
             <textarea
               rows={Math.max(1, linesOf(draft.identifiers).length)}
               spellcheck={false}
@@ -844,10 +854,22 @@ async function isMeantToBeAnother({ serialNumber, identifiers = [] }: ThingPatch
     if (!number.trim()) continue;
     const taken = (await api.scan(number)).find((thing) => isUnitNumberOf(number, thing));
     if (!taken) continue;
+    if (pieceLabel(number)) throw new Error(`This is the same piece as ${tagged(taken)}. Its label is already saved.`);
     const note = `${tagged(taken)} already has the number ${number}.`;
     return ask({ question: 'Add another thing with the same number?', note, yes: 'Add another', isHarmless: true });
   }
   return true;
+}
+
+function assignScan(code: string, { identifiers, partNumbers }: Pick<Draft, 'identifiers' | 'partNumbers'>) {
+  const label = pieceLabel(code);
+  const product = label?.gtin ?? (isProductCode(code) ? asin(code) ?? code : null);
+  if (!label && !product) return null;
+  return {
+    serialNumber: '',
+    identifiers: label ? decideLine(identifiers, label.identifier, '', true) : identifiers,
+    partNumbers: product ? decideLine(partNumbers, product, '', true) : partNumbers,
+  };
 }
 
 interface AddProps {
@@ -927,7 +949,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
           : last && nextFields.length ? { ...EMPTY, offer: last.type === 'consumable' ? 'consumable' : 'asset', name: last.name, product: last.product }
           : last?.product ? { ...EMPTY, offer: 'asset', product: last.product }
             : withOffer({
-              ...EMPTY, serialNumber, name: words.split('\n')[0]!.slice(0, MAX_NAME),
+              ...EMPTY, serialNumber, ...assignScan(serialNumber, EMPTY), name: words.split('\n')[0]!.slice(0, MAX_NAME),
               description: words.length > MAX_NAME || words.includes('\n') ? words : '',
             }, wanted)}
         offers={offers}
@@ -987,7 +1009,7 @@ const isWorthKeeping = (values: ReadonlyMap<string, unknown>) => {
 };
 
 /** Pressing another tab by mistake loses nothing. The next visit goes on with what was filled in. */
-export function NewPage({ parent, offer }: { parent: string | null; offer: string | null }) {
+export function NewPage({ parent, offer, scanned }: { parent: string | null; offer: string | null; scanned: string }) {
   useTitle('Add');
   const { data, error } = useLoad(async () => (parent ? (await api.detail(parent)).thing : null), [parent]);
   const [{ values, isContinued }, setUnfinished] = useState(() => openUnfinished(location.search, isWorthKeeping));
@@ -1014,7 +1036,7 @@ export function NewPage({ parent, offer }: { parent: string | null; offer: strin
           key={round}
           parent={data}
           offer={offer}
-          serialNumber={cleanUnitNumber(new URLSearchParams(location.search).get('serial') ?? '')}
+          serialNumber={cleanUnitNumber(scanned)}
           onRepeat={() => setUnfinished({ values, isContinued: false })}
           onAdded={([first, ...more]) => {
             forgetUnfinished();
