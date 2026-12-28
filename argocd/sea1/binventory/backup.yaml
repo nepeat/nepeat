@@ -96,7 +96,7 @@ spec:
             - {name: status, mountPath: /status}
         - name: metrics
           image: *rclone
-          command: [rclone, serve, http, /status, --config, /dev/null, --addr, ":9090"]
+          command: [rclone, serve, http, /status, --config, /dev/null, --addr, ":9090", --dir-cache-time, 0s, --poll-interval, 0s]
           securityContext: *restricted
           ports:
             - {name: metrics, containerPort: 9090}

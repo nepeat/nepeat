@@ -5,7 +5,7 @@ export RCLONE_CONFIG=/dev/null
 cd /work
 
 snapshot() {
-    rclone lsf -R --files-only --include '*/complete' "archive:$1" > candidates
+    rclone lsf -R --files-only --include '*/complete' "archive:$1/" > candidates
     awk -F/ -v target="$TARGET" '$2 == "complete" && (target == "latest" || substr($1,1,16) <= target) {print $1}' candidates |
         LC_ALL=C sort | tail -1 > snapshot
     test -s snapshot || { echo 'No completed snapshot before target' >&2; exit 1; }
@@ -30,7 +30,7 @@ case "$1" in
         first=$(awk '/^START WAL LOCATION:/ {print substr($6,1,24)}' data/backup_label)
         test "${#first}" = 24
         rclone lsf --files-only archive:wal > segments
-        awk -v first="$first" '/\.history$/ || (/\.gz$/ && "x"substr($0,9,16) >= "x"substr(first,9,16))' segments > wanted
+        awk -v first="$first" '/\.history(\.gz)?$/ || (/\.gz$/ && "x"substr($0,9,16) >= "x"substr(first,9,16))' segments > wanted
         rclone copy --files-from wanted archive:wal wal
         for f in wal/*.gz; do
             [ ! -f "$f" ] || gzip -t "$f"

@@ -33,8 +33,9 @@ k=(kubectl -n nepeat-binventory)
     else
       ($job.initContainers[0] + {volumeMounts:$mounts,env:$env}) as $pg |
       .spec.initContainers = [
-        ($client | del(.envFrom) | .command=["cp","/usr/local/bin/rclone","/work/rclone"] | .volumeMounts=$mounts),
-        ($pg + {name:"fetch",command:["sh","/tools/recover.sh","fetch"],envFrom:$client.envFrom})
+        ($client | del(.envFrom) | .command=["cp","/usr/local/bin/rclone","/etc/ssl/certs/ca-certificates.crt","/work/"] | .volumeMounts=$mounts),
+        ($pg + {name:"fetch",command:["sh","/tools/recover.sh","fetch"],envFrom:$client.envFrom,
+          env:($env + [{name:"SSL_CERT_FILE",value:"/work/ca-certificates.crt"}])})
       ] |
       .spec.containers = [$pg + {
         name:"postgres",command:["sh","/tools/recover.sh","postgres"],
