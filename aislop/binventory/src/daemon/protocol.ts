@@ -1,5 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { LABEL_LENGTHS, ZEBRA_SERIAL, type PrinterTarget } from '../shared/printers.js';
+import { TAPE_LENGTHS, ZEBRA_SERIAL, type PrinterTarget } from '../shared/printers.js';
 import { findProblem, printTape, type Result } from '../shared/print-tape.js';
 import { labelCommands } from '../shared/tspl.js';
 import { zebraCommands } from '../shared/zpl.js';
@@ -83,7 +83,7 @@ export function commands(printer: PrinterTarget, length: number, picture: string
   const data = Buffer.from(picture, 'base64');
   if (printer.kind === 'zebra' && length === 25 && printer.media === '2x1') return zebraCommands(printer.dpi, data);
   if (printer.kind === 'signmaker' && printer.connection === 'usb' && printer.media === 'tape' && printer.dpi === 203 &&
-      LABEL_LENGTHS.some((mm) => length === mm)) return labelCommands(length, data);
+      TAPE_LENGTHS.some((mm) => length === mm)) return labelCommands(length, data);
   throw new Error('Unsupported label');
 }
 

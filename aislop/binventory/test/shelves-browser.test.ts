@@ -110,7 +110,7 @@ describe('adding shelves', () => {
     );
   });
 
-  it('offers only plain labels on 42 mm tape and a Zebra, even after choosing Pole', async () => {
+  it('offers only plain labels on 30 mm tape and a Zebra, even after choosing Pole', async () => {
     const { id } = await (await app.running.send('POST', '/api/print/daemons', { name: 'Station' })).json() as { id: number };
     await app.running.send('POST', '/api/print/printers', {
       name: 'Cart', kind: 'zebra', connection: 'network', daemonId: id, address: '192.168.1.50', dpi: 203, serialNumber: null,
@@ -124,7 +124,7 @@ describe('adding shelves', () => {
     await button('Choose which labels').click();
     const all = dialog.getByRole('combobox', { name: 'Label kind', exact: true });
     await all.selectOption('pole');
-    await dialog.getByRole('radio', { name: /^42 mm/ }).check();
+    await dialog.getByRole('radio', { name: /^30 mm/ }).check();
     expect(await dialog.locator('.share-label').count()).toBe(0);
     await dialog.getByRole('radio', { name: /^100 mm/ }).check();
     expect(await all.inputValue()).toBe('');

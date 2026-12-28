@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, sta
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { calculateJwkThumbprint, SignJWT } from 'jose';
-import { LABEL_LENGTHS, STATION_LENGTHS_HEADER } from '../shared/printers.js';
+import { STATION_LENGTHS_HEADER, TAPE_LENGTHS } from '../shared/printers.js';
 
 export type DaemonApi = <T>(path: string, body: unknown) => Promise<T>;
 export type PairingNotice = { code: string; fingerprint: string; expiresAt: number } | { error: string };
@@ -37,7 +37,7 @@ async function post<T>(url: string, body: unknown, headers: Record<string, strin
     signal: AbortSignal.timeout(10_000),
     headers: {
       ...headers, 'content-type': 'application/json', 'x-requested-with': 'XMLHttpRequest',
-      [STATION_LENGTHS_HEADER]: LABEL_LENGTHS.join(','),
+      [STATION_LENGTHS_HEADER]: TAPE_LENGTHS.join(','),
     },
     body: JSON.stringify(body),
   });

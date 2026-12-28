@@ -5,8 +5,8 @@ import { z } from 'zod';
 import { prepareZXingModule } from 'zxing-wasm/writer';
 import { barsOf } from '../shared/bars.js';
 import { drawLabel, labelOf, readPicture } from '../shared/picture.js';
-import { BROWSER_PRINTER, MINI_LENGTH } from '../shared/printers.js';
-import { CODE_ONLY_LENGTH, LABEL_LENGTHS, sendLabelInput } from '../shared/printing.js';
+import { BROWSER_PRINTER } from '../shared/printers.js';
+import { LABEL_LENGTHS, sendLabelInput } from '../shared/printing.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
 import { drawingFont, labelCanvas, withLabelFont } from './label-canvas.js';
@@ -35,7 +35,7 @@ export async function labels(
   const { length } = args;
   const printerId = BROWSER_PRINTER;
   if (!preview && !args.digest) throw fail(400, 'Preview first and pass the digest to queue these labels.');
-  const font = length === CODE_ONLY_LENGTH || length === MINI_LENGTH ? await drawingFont(files) : null;
+  const font = await drawingFont(files);
   const images: string[] = [];
   const drawings = [];
   for (const { code, consumable, pole = false } of args.labels) {

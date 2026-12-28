@@ -9,7 +9,6 @@ import {
   pictureBytes,
   SOCKET_PATH,
   type FromComputer,
-  type LabelLength,
   type PrintOverview,
   type SendLabelInput,
   type ToComputer,
@@ -50,7 +49,7 @@ export async function startPod(running: TestApp, options: Partial<AppOptions> = 
 
 export type Pod = Awaited<ReturnType<typeof startPod>>;
 
-export const labelFor = (thing: string, length: LabelLength = 75): SendLabelInput => ({
+export const labelFor = (thing: string, length: Exclude<SendLabelInput['length'], 25> = 75): SendLabelInput => ({
   request: randomUUID(),
   thing,
   length,
