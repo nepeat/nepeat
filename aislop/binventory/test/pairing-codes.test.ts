@@ -76,4 +76,8 @@ it('preserves odd codes on unrelated edits and redacts historical text attribute
   expect(detail.attributes).toMatchObject([{ value }]);
   expect(JSON.stringify(detail.history)).not.toContain(value);
   expect(await app.search(value)).toHaveLength(1);
+  const unusual = 'very odd print';
+  await app.add({ attributes: [{ ...attrs, value: unusual, keepAnyway: true }] });
+  expect(await app.search(unusual)).toHaveLength(1);
+  expect(await app.scan(unusual)).toHaveLength(1);
 });

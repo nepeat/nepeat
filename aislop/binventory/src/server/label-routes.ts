@@ -239,7 +239,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       : null;
     if (local?.login) return c.json(local.login);
     const codes = [...submitted, ...(local?.localCodes ?? [])];
-    const values = [...codes.map(({ text }) => text), ...confirmed.map(({ value }) => value)];
+    const values = [...submitted, ...(local?.locatedCodes ?? [])].map(({ text }) => text).concat(confirmed.map(({ value }) => value));
     if (values.some(containsPairing) || await privatePairing(db, values)) {
       throw fail(400, 'This looks like a pairing code. Use Add attribute to scan it privately instead.');
     }
