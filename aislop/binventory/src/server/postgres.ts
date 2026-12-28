@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
 import { addHousehold } from './add-household.js';
-import { currentHousehold, FIRST, inHousehold } from './households.js';
+import { currentHousehold, FIRST, inHousehold, requireMember } from './households.js';
 import { pendingMigrations } from './migrations.js';
 import { DatabaseUnavailable, storable, type Database, type Queries, type SqlValue } from './storage.js';
 
@@ -150,6 +150,7 @@ export function openPostgres(url: string, migrations: string): Database {
         throw unavailable(error);
       });
       await lock(db, household);
+      await requireMember(db);
       const result = await work(db);
       await db.run('COMMIT');
       client.release();

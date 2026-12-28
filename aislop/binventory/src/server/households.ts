@@ -19,6 +19,7 @@ export const FIRST = 1;
 export const NUMBERS = 1_000_000;
 const NUMBERED = /^\/(?:api\/)?(?:orders|picks|products|scripts|types)\/(\d{1,15})(?=\/|$)/;
 const current = new AsyncLocalStorage<number>();
+const acting = new AsyncLocalStorage<number>();
 
 export function inHousehold<T>(id: number, work: () => T): T {
   if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid household');
@@ -32,6 +33,17 @@ export function requireHousehold(): number {
   const id = currentHousehold();
   if (!id) throw new Error('This needs a household');
   return id;
+}
+
+/** For a request of a person. Everything that it saves asks requireMember first. */
+export const asMember = <T>(id: number, person: number, work: () => T): T => acting.run(person, () => inHousehold(id, work));
+
+/** A request can start before somebody leaves, or before the household is paused or closed, and arrive in full afterwards. */
+export async function requireMember(db: Queries) {
+  const [home, person] = [currentHousehold(), acting.getStore()];
+  if (home && person && !await db.first(
+    'SELECT 1 FROM members m JOIN households h ON h.id = m.household_id AND h.closed_at IS NULL WHERE m.household_id = ? AND m.user_id = ?', home, person,
+  )) throw fail(403, 'You are not in this household.');
 }
 
 export const membershipsOf = (db: Queries, userId: number) =>
