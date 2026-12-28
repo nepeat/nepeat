@@ -7,6 +7,7 @@ import { openDirectory } from '../src/server/directory.js';
 import { inHousehold, startHousehold } from '../src/server/households.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { PAGE_HEADER } from '../src/shared/changes.js';
+import { cleanCode } from '../src/shared/invite-code.js';
 import type { InvalidCodes, Thing } from '../src/shared/types.js';
 import { APART, OPEN, calls, nobody, type Call } from './crossing-calls.js';
 import { ask, fill, json, newLogin, png, type Home, type Site } from './crossing-data.js';
@@ -219,6 +220,8 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
       expect(revealed(text, theirs, theirs.binCode), route).toEqual([]);
       expect(revealed(text, ours), route).toEqual([]);
     }
+    await expect.poll(() => app.db.first('SELECT attempts FROM invalid_invite_codes WHERE code = ?', cleanCode(theirs.binCode)))
+      .toEqual({ attempts: 1 });
     expect([await first(), await second()]).toEqual(before);
   });
 
