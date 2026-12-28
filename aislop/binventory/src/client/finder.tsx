@@ -159,7 +159,7 @@ export function ThingPicker({
   const [showAll, setShowAll] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const cleared = useRef(0);
+  const dropLookup = useRef<() => void>(undefined);
   const isPaused = useRef(paused);
   isPaused.current = paused;
   const wanted = answer?.scanned && answer.text === text ? text : cleanCode(text);
@@ -206,8 +206,11 @@ export function ThingPicker({
     change('');
     refocus();
   };
+  /** Undefined as soon as the field is cleared, so that the next lookup does not wait for this one. */
+  const unlessCleared = <T,>(answer: Promise<T>) =>
+    Promise.race([answer, new Promise<undefined>((resolve) => (dropLookup.current = () => resolve(undefined)))]);
   const startOver = () => {
-    cleared.current++;
+    dropLookup.current?.();
     change('');
     field.current?.focus();
   };
@@ -218,9 +221,8 @@ export function ThingPicker({
     });
   const showLevels = (shelf: Thing) =>
     run(async () => {
-      const before = cleared.current;
-      const things = await levelsOf(shelf);
-      if (before !== cleared.current) return;
+      const things = await unlessCleared(levelsOf(shelf));
+      if (!things) return;
       change(shelf.code);
       setAnswer({ text: shelf.code, things, scanned: true, shelf });
     });
@@ -233,14 +235,14 @@ export function ThingPicker({
   const lookUp = (code: string, scanned: boolean, raw = code) =>
     run(async () => {
       setAlreadyThere(undefined);
-      const before = cleared.current;
-      const things = await api.search(code, scanned);
-      if (!field.current || isPaused.current || before !== cleared.current) return;
+      const things = await unlessCleared(api.search(code, scanned));
+      if (!things || !field.current || isPaused.current) return;
       const thing = settle(raw, things, { scanned, prefer, host: location.host });
       const current = cleanCode(field.current.value);
       const problem = thing && problemOf(thing);
-      const levels = thing && problem?.tiers ? await levelsOf(thing) : undefined;
-      if (before !== cleared.current) return;
+      const isShelf = thing !== null && problem?.tiers !== undefined;
+      const levels = isShelf ? await unlessCleared(levelsOf(thing)) : undefined;
+      if (isShelf && !levels) return;
       const isDone = current === code || current === answer?.text;
       if (problem?.alreadyThere) {
         if (!scanned && !isDone) return;
