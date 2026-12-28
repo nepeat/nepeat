@@ -313,7 +313,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return font;
   });
   app.route('/api/print/zebra', zebra.admin);
-  app.route('/api/print', printRoutes(db, publicUrl));
+  app.route('/api/print', printRoutes(db, publicUrl, files));
   app.route('/api/orders', orderRoutes({ db, files, host }));
   app.route('/api/picks', pickRoutes(db));
   app.route('/api/loans', loanRoutes(db));

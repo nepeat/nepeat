@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { plainText, tagged } from '../../shared/names.js';
-import { FOLD_LENGTH } from '../../shared/printers.js';
+import { MINI_LENGTH } from '../../shared/printers.js';
 import type { LabelLength, LabelPair } from '../../shared/printing.js';
 import type { Labelled } from '../../shared/tree.js';
 import { isPlaceType, type Reference, type Thing } from '../../shared/types.js';
@@ -32,7 +32,7 @@ type Target = { id?: string; name?: string | undefined; inside?: string | undefi
 
 export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding }: Options) {
   const regular = useLabelLength();
-  const small = useState<LabelLength>(FOLD_LENGTH);
+  const small = useState<LabelLength>(MINI_LENGTH);
   const [length, saveLength] = things.length && things.every((bin) => bin.drawer || bin.drawerSize) ? small : regular;
   const simple = !tape || length < 75;
   const [selected, select] = useKeptDraft<Record<string, string>>('paired-labels', {});

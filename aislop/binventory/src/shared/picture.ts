@@ -1,7 +1,7 @@
 import { encode } from 'uqr';
 import { ID_CHARACTERS } from './codes.js';
 import { encodeLabel, labelAddress, QUIET_MODULES } from './label.js';
-import { FOLD_LENGTH } from './printers.js';
+import { MINI_LENGTH } from './printers.js';
 import { CODE_ONLY_LENGTH, DOTS_PER_MM, PICTURE_WIDTH, type LabelPair } from './printing.js';
 import { slotsOf, type Split } from './slots.js';
 import { isPart, type Reference, type Thing } from './types.js';
@@ -21,7 +21,7 @@ const PAIR_NAME = 60;
 /** A letter can reach this far past its measure, depending on how the browser rounds its shape to dots. */
 const SPARE = 1;
 export const FONT = '"Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
-/** The server may have a private font for the code on the smallest label. Without it, the next one in the list is used. */
+/** The first household can supply a private font for its short labels. */
 export const CODE_FONT = '"Label code"';
 /** Height of a capital letter in the label font. */
 const CAPITAL = 0.7;
@@ -85,17 +85,17 @@ export function labelOf(thing: LabelSource, design?: LabelDesign): LabelContent 
 
 const useFont = (pen: Pen, weight: number, size: number, font = FONT) => (pen.font = `${weight} ${size}px ${font}`);
 
-function cut(pen: Pen, text: string, width: number): string {
+function cut(pen: Pen, text: string, width: number, suffix = '…'): string {
   if (pen.measureText(text).width <= width) return text;
   const letters = [...text];
   let kept = 0;
   let end = letters.length;
   while (kept + 1 < end) {
     const middle = Math.floor((kept + end) / 2);
-    if (pen.measureText(`${letters.slice(0, middle).join('')}…`).width <= width) kept = middle;
+    if (pen.measureText(letters.slice(0, middle).join('') + suffix).width <= width) kept = middle;
     else end = middle;
   }
-  return `${letters.slice(0, kept).join('').trimEnd()}…`;
+  return letters.slice(0, kept).join('').trimEnd() + suffix;
 }
 
 function wrap(pen: Pen, text: string, width: number, most: number): string[] {
@@ -369,22 +369,37 @@ function drawPole(pen: Pen, { code, name }: LabelContent, publicUrl: string, bar
   lines.forEach((line, i) => pen.fillText(line, start, height / 2 + 12 + (i - (lines.length - 1) / 2) * 39));
 }
 
-export const FOLD_AT = 8 * DOTS_PER_MM;
-
-function foldText(pen: Pen, text: string, x: number, y: number, width: number, height: number, largest: number, lines: number) {
+function miniText(pen: Pen, text: string, x: number, y: number, width: number, height: number, lines: number) {
   const whole = text.trim().replace(/\s+/g, ' ');
+  const font = `${CODE_FONT}, ${FONT}`;
+  if (/^Level \d+$/i.test(whole)) lines = 1;
   let smallest = 22;
+  let largest = Math.ceil(height / CAPITAL);
+  useFont(pen, 700, smallest, font);
+  const split = !whole.includes(' ') && pen.measureText(whole).width > width - 8;
   let best;
   while (smallest <= largest) {
     const size = Math.ceil((smallest + largest) / 2);
-    useFont(pen, 700, size);
-    const parts = wrapLines(pen, text, width - 3, lines);
-    if (!parts.length) return;
+    useFont(pen, 700, size, font);
+    const parts = split ? [] : wrap(pen, whole, width - 8, lines);
+    if (split) {
+      let rest = whole;
+      while (rest && parts.length < lines) {
+        const part = cut(pen, rest, width - 8, parts.length === lines - 1 ? '…' : '');
+        if (!part) break;
+        parts.push(part);
+        rest = rest.slice(part.length);
+      }
+    }
+    if (!parts.length) {
+      largest = size - 1;
+      continue;
+    }
     const metrics = parts.map((part) => pen.measureText(part));
     const step = Math.round(size * 1.025);
     const above = metrics[0]!.actualBoundingBoxAscent;
     const extent = above + (parts.length - 1) * step + metrics.at(-1)!.actualBoundingBoxDescent;
-    if (size > 22 && (extent > height - 2 || parts.join(' ') !== whole)) {
+    if (size > 22 && (extent > height - 2 || parts.join(split ? '' : ' ') !== whole)) {
       largest = size - 1;
     } else {
       best = { size, parts, metrics, step, baseline: Math.round(y + above + (height - extent) / 2) };
@@ -393,34 +408,34 @@ function foldText(pen: Pen, text: string, x: number, y: number, width: number, h
   }
   if (!best) return;
   const { size, parts, metrics, step, baseline } = best;
-  useFont(pen, 700, size);
+  useFont(pen, 700, size, font);
   parts.forEach((part, i) => pen.fillText(part, Math.round(x + (width - metrics[i]!.width) / 2), baseline + i * step));
 }
 
-function drawFold(pen: Pen, { name, code, slotMap }: LabelContent, publicUrl: string) {
+function drawMini(pen: Pen, { name, code, slotMap }: LabelContent, publicUrl: string) {
   const { width, height } = pen.canvas;
-  const right = width - EDGE;
-  const band = right - EDGE;
-  pen.fillRect(EDGE, MARGIN, band, 43);
-  pen.fillStyle = '#ffffff';
-  foldText(pen, code, EDGE, MARGIN, band, 43, 35, 1);
-  pen.fillStyle = '#000000';
-  for (const x of [EDGE, right - 14]) pen.fillRect(x, FOLD_AT - 1, 14, 3);
-
+  const box = height - DOTS_PER_MM - MARGIN - 22;
+  const left = width - DOTS_PER_MM - box;
   const qr = encode(labelAddress(publicUrl, code), { ecc: 'M', border: QUIET_MODULES });
-  const square = Math.min(5, Math.floor((height - FOLD_AT - 11) / qr.size));
-  if (square < 3) throw new Error('The address is too long for a fold-over label.');
-  const side = qr.size * square;
-  const left = right - side + QUIET_MODULES * square;
-  drawSquares(pen, qr.data, left, height - side, square);
-  const room = left - EDGE - 4;
+  const square = Math.floor(box / qr.size);
+  if (square < 3) throw new Error('The address is too long for a 30 mm label.');
+  const inset = Math.floor((box - qr.size * square) / 2);
+  drawSquares(pen, qr.data, left + inset, DOTS_PER_MM + inset, square);
+  miniText(pen, code, left, DOTS_PER_MM + box, box, 22, 1);
+
+  const room = left - EDGE;
+  const [shelf, level] = name.split('\n');
   if (slotMap) {
-    drawSlotMap(pen, slotMap, EDGE + Math.floor((room - 64) / 2), 78, 64);
-    foldText(pen, name, EDGE, 149, room, 75, 42, 2);
+    drawSlotMap(pen, slotMap, EDGE + Math.floor((room - 64) / 2), 16, 64);
+    miniText(pen, slotMap.bin, EDGE, 88, room, 66, 2);
+    miniText(pen, slotMap.name, EDGE, 162, room, 66, 2);
   } else if (!name.trim() || (name === 'Bin' && code.startsWith('bin-'))) {
-    pen.fillRect(EDGE, 186, room, 3);
+    pen.fillRect(EDGE, 166, room - GAP, 3);
+  } else if (shelf && level) {
+    miniText(pen, shelf, EDGE, MARGIN, room, 116, 3);
+    miniText(pen, level, EDGE, 140, room, 88, 3);
   } else {
-    foldText(pen, name, EDGE, 78, room, 146, 83, 4);
+    miniText(pen, name, EDGE, MARGIN, room, height - 2 * MARGIN, 6);
   }
 }
 
@@ -441,7 +456,7 @@ function blackAndWhite(pen: Pen) {
   pen.putImageData(image, 0, 0);
 }
 
-export const tapeSize = (length: number) => length === FOLD_LENGTH
+export const tapeSize = (length: number) => length === MINI_LENGTH
   ? { width: PICTURE_WIDTH, height: length * DOTS_PER_MM }
   : { width: length * DOTS_PER_MM, height: PICTURE_WIDTH };
 
@@ -449,7 +464,7 @@ export const tapeSize = (length: number) => length === FOLD_LENGTH
 export function drawLabel(canvas: PictureCanvas, thing: LabelContent, publicUrl: string, length: number, bars?: Uint8ClampedArray) {
   const { width, height } = tapeSize(length);
   const pen = startPicture(canvas, width, height);
-  if (length === FOLD_LENGTH) drawFold(pen, thing, publicUrl);
+  if (length === MINI_LENGTH) drawMini(pen, thing, publicUrl);
   else if (bars) drawPole(pen, thing, publicUrl, bars);
   else if (thing.consumable && length !== CODE_ONLY_LENGTH) drawPair(pen, thing, thing.consumable, publicUrl);
   else if (length === CODE_ONLY_LENGTH) drawCode(pen, canvas, thing, publicUrl);
@@ -502,6 +517,6 @@ function pack(canvas: PictureCanvas, rotate: boolean): string {
   return text;
 }
 
-/** The fold-over label already reads across the tape. */
+/** The 30 mm label already reads across the tape. */
 export const readPicture = (canvas: PictureCanvas): string => pack(canvas, canvas.width !== PICTURE_WIDTH);
 export const readZebra = (canvas: PictureCanvas): string => pack(canvas, false);

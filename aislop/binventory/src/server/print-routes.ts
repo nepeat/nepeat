@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { nameInput, splitInput } from '../shared/inputs.js';
 import { MAX_NAME } from '../shared/names.js';
 import { drawLabel } from '../shared/picture.js';
-import { FOLD_LENGTH } from '../shared/printers.js';
+import { MINI_LENGTH } from '../shared/printers.js';
 import {
   answerInput,
   fromComputer,
@@ -18,7 +18,7 @@ import {
 } from '../shared/printing.js';
 import { listLimit, readBody, type Actor, type AppEnv } from './context.js';
 import { inHousehold, requireHousehold } from './households.js';
-import { labelCanvas } from './label-canvas.js';
+import { drawingFont, labelCanvas, withLabelFont } from './label-canvas.js';
 import {
   answerJobs,
   goodbye,
@@ -34,13 +34,13 @@ import {
 import { isActive } from './sessions.js';
 import { printerRoutes } from './printers.js';
 import { PING_EVERY, POLICY_VIOLATION, SERVER_ERROR, SILENT_FOR } from './sockets.js';
-import type { Database } from './storage.js';
+import type { Database, FileStore } from './storage.js';
 
 /** Jobs that arrive through another server are found this often. */
 const LOOK_EVERY = 1000;
 const REPLACED = 4002;
 
-const foldInput = z.strictObject({
+const miniInput = z.strictObject({
   code: z.string().regex(/^(bin|loc|itm)-[a-z0-9]{6,7}$/i),
   name: z.string().max(2 * MAX_NAME + 1),
   slotMap: z.strictObject({
@@ -48,7 +48,7 @@ const foldInput = z.strictObject({
   }).optional(),
 });
 
-export function printRoutes(db: Database, publicUrl: string) {
+export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
   const offers = new Map<() => void, number>();
   const offerJobs = (home?: number) => offers.forEach((household, offer) => {
     if (home === undefined || household === home) offer();
@@ -151,9 +151,9 @@ export function printRoutes(db: Database, publicUrl: string) {
   app.get('/', async (c) => c.json(await readPrinting(db, c.get('session').userId, listLimit(c))));
   app.get('/pairs', async (c) => c.json(await labelPairs(db)));
   app.post('/fold', async (c) => {
-    const label = await readBody(c, foldInput);
+    const label = await readBody(c, miniInput);
     const canvas = labelCanvas();
-    drawLabel(canvas, { ...label, assetTag: '' }, publicUrl, FOLD_LENGTH);
+    withLabelFont(await drawingFont(files), () => drawLabel(canvas, { ...label, assetTag: '' }, publicUrl, MINI_LENGTH));
     return c.json({ png: canvas.toBuffer('image/png').toString('base64') });
   });
   app.get('/socket', upgradeWebSocket((c) => serveComputer(requireHousehold(), (c.get('session') as AppEnv['Variables']['session']).id)));

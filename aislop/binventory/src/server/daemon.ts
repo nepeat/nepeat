@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { FRESH_MILLISECONDS, OUTCOMES } from '../shared/printing.js';
-import { FOLD_LENGTH, STATION_LENGTHS_HEADER, ZEBRA_SERIAL, type PrinterTarget } from '../shared/printers.js';
+import { MINI_LENGTH, STATION_LENGTHS_HEADER, ZEBRA_SERIAL, type PrinterTarget } from '../shared/printers.js';
 import { fail, readBody } from './context.js';
 import { daemonAuth } from './daemon-auth.js';
 import { getPrinters } from './printers.js';
@@ -47,15 +47,15 @@ async function readyPrinter(db: Queries, daemonId: number, status: z.output<type
   return status.take && !problem ? printer : null;
 }
 
-async function claim(db: Queries, printer: PrinterTarget, now: number, canFold: boolean) {
+async function claim(db: Queries, printer: PrinterTarget, now: number, canPrintMini: boolean) {
   const job = await db.first<{ job: number; attempt: number; length: number; picture: string; asked_at: number }>(
     `SELECT id AS job, attempt, length, picture, asked_at FROM print_jobs
      WHERE printer_id = ?1 AND state = 'waiting' AND asked_at >= ?2
        AND NOT EXISTS (SELECT 1 FROM print_jobs WHERE printer_id = ?1 AND state IN ('printing','unclear'))
-     ORDER BY CASE WHEN length = ?3 THEN 1 ELSE 0 END, id LIMIT 1`, printer.id, now - FRESH_MILLISECONDS, canFold ? 0 : FOLD_LENGTH,
+     ORDER BY CASE WHEN length = ?3 THEN 1 ELSE 0 END, id LIMIT 1`, printer.id, now - FRESH_MILLISECONDS, canPrintMini ? 0 : MINI_LENGTH,
   );
   if (!job) return null;
-  if (job.length === FOLD_LENGTH && !canFold) {
+  if (job.length === MINI_LENGTH && !canPrintMini) {
     await db.run('UPDATE printers SET problem = ? WHERE id = ?', 'Update the print station for 30 mm labels.', printer.id);
     return null;
   }
@@ -85,12 +85,12 @@ export function daemonRoutes(db: Database, publicUrl: string, trustTraefik?: boo
   });
   app.post('/status', async (c) => {
     const status = await readBody(c, statusInput);
-    const canFold = c.req.header(STATION_LENGTHS_HEADER)?.split(',').includes(String(FOLD_LENGTH)) ?? false;
+    const canPrintMini = c.req.header(STATION_LENGTHS_HEADER)?.split(',').includes(String(MINI_LENGTH)) ?? false;
     const job = await db.transaction(async (tx) => {
       await c.get('authenticate')(tx);
       const now = Date.now();
       const printer = await readyPrinter(tx, c.get('daemonId'), status, now);
-      return printer && claim(tx, printer, now, canFold);
+      return printer && claim(tx, printer, now, canPrintMini);
     });
     return c.json({ job });
   });
