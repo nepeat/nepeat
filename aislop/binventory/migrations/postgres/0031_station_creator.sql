@@ -1,0 +1,1 @@
+ALTER TABLE print_daemons ADD COLUMN created_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
