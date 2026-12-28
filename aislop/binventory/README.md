@@ -1623,7 +1623,7 @@ phone's normal camera app follows the old address.
 
 The QR code holds the address in capitals, such as
 `HTTPS://BINVENTORY.EXAMPLE.COM/BIN-K7F3QX`, because capitals need fewer squares. With
-up to 35 characters it has 29 x 29 squares at the strongest correction, so it is worth
+up to 35 characters it has 25 x 25 squares, or 29 x 29 at the strongest correction, so it is worth
 keeping `PUBLIC_URL` short. Labels from before the IDs hold other addresses and still work.
 The smallest ones have only a short form, such as `b12` for `BIN-012`, which opens the
 thing only in an address at `PUBLIC_URL`. A scanned barcode that is just `B1234` is never
@@ -1707,8 +1707,7 @@ For the phone's own camera, three smaller QR codes repeat the full address
 around the pole. Aim straight at the nearest square, about 15 cm away, and
 avoid reflections. The app also tries to straighten a square seen from above
 or below. For the barcode, fit both ends in the camera view. With a 35-character address the QR codes are 25 squares across
-at error correction M and 4 dots per square. This leaves less room for damage
-than on the ordinary QR label but keeps the sides from curving out of view.
+at error correction M and 4 dots per square. The small squares keep the sides from curving out of view.
 
 **New item** on the pages for stowing and on the page of a location or bin opens that form
 over the page. After saving, the new thing is listed there, and the next one can be added.
