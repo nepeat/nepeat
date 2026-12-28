@@ -203,7 +203,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         <History events={data.history} about={thing.id} />
       </Section>
       {isPrinting && <PrintDialog thing={thing} onClose={() => setPrinting(false)} />}
-      {splitting && <SplitDialog data={splitting} onClose={() => setSplitting(undefined)} />}
+      {splitting && <SplitDialog data={splitting} refresh={reload} onClose={() => setSplitting(undefined)} />}
       {isAdding && (
         <AddDialog into={thing} offer={(added[0] && openingOf(added[0])) ?? 'asset'} onAdded={setAdded} onClose={() => setAdding(false)} />
       )}

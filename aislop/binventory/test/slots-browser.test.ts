@@ -108,6 +108,32 @@ it.each([[382, 580], [669, 867], [951, 585], [1104, 800]])('splits a full bin an
   expect(await slots().count()).toBe(0);
 });
 
+it('keeps the split open until the page shows it, so the next change starts from the new slots', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Tools', split: { axis: 'across', cuts: [3] } });
+  await page.goto(`/${bin.code}`);
+  await button('Change split').click();
+  await choose('Thirds');
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => { answer = resolve; });
+  const detail = `**/api/things/${bin.code}`;
+  await page.route(detail, async (route) => {
+    await answered;
+    await route.continue();
+  });
+  const asked = page.waitForRequest(detail);
+  await button('Save split').click();
+  await asked;
+  await page.evaluate('new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)))');
+  expect(await dialog().count()).toBe(1);
+  answer();
+  await dialog().waitFor({ state: 'detached' });
+  await button('Change split').click();
+  await choose('No split');
+  await button('Remove split').click();
+  await button('Split bin').waitFor();
+  expect((await app.running.detail(bin.id)).contents).toEqual([]);
+});
+
 it('says which slots get another number before a divider is taken out, and names the bin where a slot cannot move', async () => {
   const bin = await app.running.add({ type: 'bin', name: 'Parts', split: { axis: 'deep', steps: 7, cuts: [1, 2, 3, 4] } });
   const [, , third, fourth] = (await app.running.detail(bin.id)).contents;
