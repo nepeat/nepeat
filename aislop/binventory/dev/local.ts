@@ -1,0 +1,219 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { serve } from '@hono/node-server';
+import { Hono } from 'hono';
+import { createApp } from '../src/server/app.js';
+import { openClaude } from '../src/server/claude.js';
+import { openDirectory } from '../src/server/directory.js';
+import { createMetrics } from '../src/server/metrics.js';
+import { openDatabase } from '../src/server/open.js';
+import { createScriptRunner } from '../src/server/script-runner.js';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
+import { readDatabaseSettings, type Provider } from '../src/server/settings.js';
+import { createSocketServer } from '../src/server/sockets.js';
+import { createFirstUser, recognizeLogin } from '../src/server/users.js';
+import { createTestClaude, EMPTY_ANSWER, EMPTY_RECEIPT, isAboutReceipt, reply, TEST_KEY } from './claude.js';
+import { createTestIdp, DEMO_ACCOUNTS } from './idp.js';
+import { seed } from './seed.js';
+
+const HELP = `A local copy of the app with invented data.
+
+  pnpm exec tsx dev/local.ts up [--postgres]   build it, start it signed in, and print its address
+  pnpm exec tsx dev/local.ts down              stop it and delete its data
+
+It keeps its data in a temporary directory, in SQLite or in a PostgreSQL container of its own.
+Claude and Google are replaced by the ones in dev/. pnpm dev is the same with a sign-in page.`;
+
+export interface LocalOptions {
+  /** 0 takes a free one. */
+  port?: number;
+  /** Where the database settings come from. */
+  env?: Record<string, string | undefined>;
+  /** For the photos and receipts. */
+  files: string;
+  site?: string;
+  splash?: string;
+  /** Every request counts as signed in. */
+  signedIn?: boolean;
+  /** How long the pretended Claude thinks, in milliseconds. */
+  thinking?: number;
+}
+
+export const freePort = () =>
+  new Promise<number>((done, fail) => {
+    const server = createServer().once('error', fail);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as AddressInfo;
+      server.close(() => done(port));
+    });
+  });
+
+export async function startLocal(options: LocalOptions) {
+  const port = options.port || (await freePort());
+  const publicUrl = `http://127.0.0.1:${port}`;
+  const provider: Provider = {
+    id: 'main',
+    name: 'Test sign-in',
+    issuer: `${publicUrl}/test-idp`,
+    key: `${publicUrl}/test-idp`,
+    clientId: 'binventory',
+    clientSecret: 'local',
+    callback: '/auth/callback',
+  };
+
+  const db = openDatabase(readDatabaseSettings(options.env ?? process.env));
+  const email = 'demo@example.com';
+  await createFirstUser(db, { name: 'demo', emails: [email] }, provider.key);
+  await seed(db);
+
+  const idp = await createTestIdp({
+    issuer: provider.issuer,
+    clientId: provider.clientId,
+    clientSecret: provider.clientSecret,
+    redirectUri: publicUrl + provider.callback,
+    accounts: DEMO_ACCOUNTS,
+  });
+  const testClaude = createTestClaude(async (request) => {
+    await new Promise((resolve) => setTimeout(resolve, options.thinking ?? 1500));
+    if (isAboutReceipt(request)) {
+      return reply({
+        ...EMPTY_RECEIPT,
+        seller: 'example-surplus',
+        orderNumber: '00-24680-13579',
+        purchaseDate: '2025-06-02',
+        paymentDate: '2025-06-03',
+        shippingAddress: 'Sam Sample\n1 Invented Street\nSampletown',
+        currency: 'EUR',
+        lines: [
+          { description: 'Example NC-2 network card 0ABCDE', quantity: 4, unitPrice: null, lineTotal: 320 },
+          { description: 'Mounting screws, bag of 50', quantity: 2, unitPrice: 3.5, lineTotal: 7 },
+        ],
+        tax: 32.7,
+        shipping: 15,
+        fees: [{ name: 'Handling', amount: 4.5 }, { name: 'Coupon', amount: -10 }],
+        total: 369.2,
+      });
+    }
+    return reply({
+      ...EMPTY_ANSWER,
+      name: 'Cordless drill',
+      description: 'Yellow 20 V drill with a keyless chuck.',
+      vendor: 'Example Tools',
+      model: 'ET-771',
+      serialNumber: '0012345-AB',
+      partNumbers: ['ET-771-KIT'],
+      kind: 'asset',
+    });
+  });
+  const claude = openClaude({
+    baseUrl: `${publicUrl}/test-claude`,
+    model: 'claude-haiku-5-5',
+    receiptModel: 'claude-sonnet-5-6',
+    signIn: { apiKey: TEST_KEY },
+  });
+  const runner = createScriptRunner();
+  const settings = {
+    db,
+    files: openDirectory(options.files),
+    metrics: createMetrics(db),
+    runner,
+    splash: options.splash ?? 'dist/splash',
+    signIn: { publicUrl, providers: [provider] },
+    signInFetch: async (url: string, init?: object) => idp.app.request(url, init as RequestInit),
+    claude,
+  };
+  let app = createApp({ ...settings, site: options.site ?? 'dist/client' });
+
+  let cookie: string | undefined;
+  if (options.signedIn) {
+    const identity = { subject: createHash('sha256').update(email).digest('hex'), email, verified: true };
+    cookie = sessionCookie(await createSession(db, (await recognizeLogin(db, provider.key, identity))!));
+  }
+
+  const root = new Hono();
+  root.all('/test-idp/*', (c) => idp.app.fetch(c.req.raw));
+  root.route('/test-claude', testClaude.app);
+  root.all('*', (c) => {
+    if (!cookie) return app.fetch(c.req.raw, c.env);
+    const headers = new Headers(c.req.raw.headers);
+    headers.set('cookie', cookie);
+    return app.fetch(new Request(c.req.raw, { headers }), c.env);
+  });
+  const websocket = { server: createSocketServer() };
+  const server = await new Promise<ReturnType<typeof serve>>((done) => {
+    const started = serve({ fetch: root.fetch, hostname: '127.0.0.1', port, websocket }, () => done(started));
+  });
+  return {
+    db,
+    url: publicUrl,
+    /** Puts another build of the pages in place of this one. */
+    show: (site: string) => {
+      app = createApp({ ...settings, site });
+    },
+    close: async () => {
+      if ('closeAllConnections' in server) server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+      await runner.close();
+      await db.close();
+    },
+  };
+}
+
+const NOTE = '.data/local.json';
+
+function down(): void {
+  if (!existsSync(NOTE)) return;
+  const { pid, directory, container } = JSON.parse(readFileSync(NOTE, 'utf8')) as { pid: number; directory: string; container: string };
+  try {
+    process.kill(pid);
+  } catch {}
+  if (container) execFileSync('docker', ['rm', '--force', container], { stdio: 'ignore' });
+  rmSync(directory, { recursive: true, force: true });
+  rmSync(NOTE);
+}
+
+async function up(postgres: boolean): Promise<void> {
+  down();
+  const directory = mkdtempSync(join(tmpdir(), 'binventory-local-'));
+  const [port, databasePort] = [await freePort(), await freePort()];
+  const container = postgres ? `binventory-local-${port}` : '';
+  const env: Record<string, string> = { DATA_DIR: directory, LOCAL_PORT: String(port) };
+  if (postgres) {
+    execFileSync('docker', ['run', '--detach', '--name', container, '--publish', `127.0.0.1:${databasePort}:5432`, '--tmpfs', '/var/lib/postgresql',
+      '--env', 'POSTGRES_PASSWORD=test', 'postgres:18.7'], { stdio: 'ignore' });
+    env['DATABASE_URL'] = `postgresql://postgres:test@127.0.0.1:${databasePort}/postgres`;
+    // Its first start is only for itself, and does not listen on the network.
+    execFileSync('sh', ['-c', `for _ in $(seq 60); do docker exec ${container} pg_isready -h 127.0.0.1 && exit; sleep 0.5; done; exit 1`], { stdio: 'ignore' });
+  }
+  const vite = (...args: string[]) => execFileSync('node_modules/.bin/vite', ['build', '--logLevel', 'error', ...args]);
+  vite('--outDir', join(directory, 'client'));
+  vite('--config', 'vite.splash.config.ts', '--outDir', join(directory, 'splash'));
+  mkdirSync('.data', { recursive: true });
+  const log = openSync(join(directory, 'log'), 'w');
+  const child = spawn('node_modules/.bin/tsx', ['dev/local.ts', 'serve', directory], { detached: true, stdio: ['ignore', log, log], env: { ...process.env, ...env } });
+  child.unref();
+  writeFileSync(NOTE, JSON.stringify({ pid: child.pid, directory, container }));
+  for (let tries = 0; tries < 100; tries++) {
+    const address = /http:\S+/.exec(readFileSync(join(directory, 'log'), 'utf8'))?.[0];
+    if (address) return console.log(`${address}  signed in as demo, ${postgres ? env['DATABASE_URL'] : 'SQLite'}, log in ${directory}/log`);
+    await new Promise((next) => setTimeout(next, 100));
+  }
+  console.log(readFileSync(join(directory, 'log'), 'utf8').slice(0, 2000));
+  down();
+  process.exitCode = 1;
+}
+
+if (process.argv[1]?.endsWith('dev/local.ts')) {
+  const [what, directory] = process.argv.slice(2);
+  if (what === 'up') await up(process.argv.includes('--postgres'));
+  else if (what === 'down') down();
+  else if (what === 'serve') {
+    const port = Number(process.env['LOCAL_PORT']);
+    const { url } = await startLocal({ port, files: directory!, site: join(directory!, 'client'), splash: join(directory!, 'splash'), signedIn: true });
+    console.log(url);
+  } else console.log(HELP);
+}
