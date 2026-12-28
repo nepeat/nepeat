@@ -54,7 +54,7 @@ in
         inherit (config.environment.sessionVariables) NIX_LD NIX_LD_LIBRARY_PATH;
         PATH = lib.mkForce "/run/wrappers/bin:${home}/.nix-profile/bin:/etc/profiles/per-user/erin/bin:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin";
         SHELL = "/run/current-system/sw/bin/zsh";
-        CUDA_VISIBLE_DEVICES = "";
+        LD_LIBRARY_PATH = "${lib.makeLibraryPath [ pkgs.stdenv.cc.cc pkgs.zlib ]}:/run/opengl-driver/lib";
       };
       serviceConfig = {
         User = "erin";
@@ -63,17 +63,26 @@ in
         Restart = "always";
         RestartSec = 5;
         SuccessExitStatus = 130;
-        CPUQuota = "200%";
+        CPUQuota = "800%";
         CPUWeight = 10;
         Nice = 10;
-        MemoryHigh = "3G";
-        MemoryMax = "4G";
+        MemoryHigh = "8G";
+        MemoryMax = "10G";
         MemorySwapMax = 0;
+        OOMScoreAdjust = 900;
         TasksMax = 512;
         IOWeight = 10;
         IOSchedulingClass = "idle";
         DevicePolicy = "closed";
-        DeviceAllow = [ "/dev/fuse rw" ];
+        DeviceAllow = [
+          "/dev/fuse rw"
+          "/dev/nvidia0 rw"
+          "/dev/nvidiactl rw"
+          "/dev/nvidia-modeset rw"
+          "/dev/nvidia-uvm rw"
+          "/dev/nvidia-uvm-tools rw"
+          "/dev/dri/renderD128 rw"
+        ];
       };
     };
   };

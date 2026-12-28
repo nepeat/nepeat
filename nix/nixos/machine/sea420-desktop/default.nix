@@ -38,7 +38,7 @@
     ./totalblonder-channels.nix
   ];
 
-  services.capy-dock.enable = false;
+  services.capy-dock.enable = true;
 
   services.totalblonder.package = import ../../../package/totalblonder.nix {
     inherit (inputs) totalblonder;
