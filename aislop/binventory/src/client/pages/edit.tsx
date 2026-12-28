@@ -742,7 +742,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
       {type === 'consumable' && (
         <>
           {lots ? (
-            <LotEditor lots={lots} food={draft.offer === 'food'} onChange={(lots) => setDraft({ ...draft, lots })} />
+            <LotEditor lots={lots} food={draft.offer === 'food'} onRemoveFirst={label.forgetLot} onChange={(lots) => setDraft({ ...draft, lots })} />
           ) : (
             <Field label="Quantity" hint="Leave empty to track plenty, low or out instead.">
               {input('quantity', { inputMode: 'numeric', pattern: '[0-9]*' })}

@@ -122,8 +122,17 @@ function describeOrigin({ sources, codes, note, check }: LabelReading['findings'
   return [from, ...scripts, note, check && 'Check every character'].filter(Boolean).join('. ') + '.';
 }
 
-const distinct = (values: Proposal[]) => [...new Map(values.map((each) => [each.key, each])).values()];
+function distinct(values: Proposal[], settled: Proposal[] = []) {
+  const byKey = new Map<string, Proposal>();
+  for (const each of values) {
+    if (!byKey.get(each.key)?.crop || each.crop) byKey.set(each.key, each);
+  }
+  for (const each of settled) byKey.set(each.key, each);
+  return [...byKey.values()];
+}
+
 const comparable = (field: ConfirmField, value: string) => isFactoryField(field) || isPackageField(field) ? value : plainNumber(value);
+const proposalKey = (field: ConfirmField, value: string) => `${field} ${comparable(field, value)}`;
 function display(field: ConfirmField, value: string): string {
   if (field !== 'packageDate' || !value) return value;
   const [kind, date] = value.split(':');
@@ -141,7 +150,7 @@ const isRetail = ({ text, gs1 }: LabelCode) => !gs1 && isProductCode(text);
 
 function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
   const add = (field: ConfirmField, value: string, origin: string, more: Partial<Proposal> = {}): Proposal => ({
-    key: `${field} ${comparable(field, value)}`,
+    key: proposalKey(field, value),
     field,
     value,
     origin,
@@ -305,7 +314,8 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       const isCorrected = ({ field, value }: LabelReading['findings'][number]) =>
         settled.some((each) => each.readAs === field && each.field !== field && plainNumber(each.value) === plainNumber(value));
       const isFound = (field: ConfirmField) =>
-        known.findings.some((each) => each.field === field && !isCorrected(each)) || known.extras.some((each) => each.field === field);
+        known.findings.some((each) => each.field === field && !isCorrected(each)) ||
+        known.extras.some((each) => each.field === field && decisions[proposalKey(field, each.value)] !== 'no');
       const isIncomplete = needs ? !needs.every(isFound) : known.isIncomplete || !isFound('serialNumber');
       if (!isIncomplete) return;
       if (readingPackage) await readPhotos(taken, found, known, said);
@@ -313,13 +323,20 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
     }).finally(() => setPreparing(0));
 
   const proposals = distinct([...(reading ? propose(reading, codes) : []), ...added.filter((each) =>
-    each.field !== 'barcode' || !each.check || !codes.some(isRetail)), ...settled]).filter(
+    each.field !== 'barcode' || !each.check || !codes.some(isRetail))], settled).filter(
     (each) => settled.includes(each) || !settled.some((other) => isEqual(each, other)),
   );
   const hasField = (field: ConfirmField) => fields.includes(field) && contentOf(field) !== null;
   const hasPart = (type: Product, value: string) => type.partNumbers.some((part) => plainNumber(retailKey(part)) === plainNumber(retailKey(value)));
   const shown = proposals.filter(({ field, value }) =>
     hasField(field) && !(field === 'partNumber' && options.product && hasPart(options.product, value)));
+  const forgetLot = () => {
+    const belongsToLot = ({ field }: Proposal) => isPackageField(field) || field === 'quantity';
+    const next = { ...decisions };
+    for (const each of proposals) if (belongsToLot(each)) delete next[each.key];
+    setDecisions(next);
+    setSettled(settled.filter((each) => !belongsToLot(each)));
+  };
   /** What a "Yes" would take out of the form. */
   const inTheWayOf = ({ field, value, product }: Proposal) => {
     if (field === 'partNumber' && options.product) return productName(options.product);
@@ -555,5 +572,5 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
     </div>
   );
 
-  return { panel, sticker, isReading: busy, photos: isPrivate || busy ? [] : photos, hasPhotos: isPrivate || photos.length > 0 || busy, confirmed };
+  return { panel, sticker, forgetLot, isReading: busy, photos: isPrivate || busy ? [] : photos, hasPhotos: isPrivate || photos.length > 0 || busy, confirmed };
 }
