@@ -15,7 +15,7 @@ const DATABASE_SIZE = {
 const PLACE_STATES = ['active', 'unverified', 'lost'];
 const ITEM_STATES = [...PLACE_STATES, 'in_use', 'for_sale', ...GONE_STATES];
 
-const SIGN_IN_FAILURES = ['expired', 'invalid', 'login_taken', 'not_allowed', 'other_session', 'provider'] as const;
+const SIGN_IN_FAILURES = ['expired', 'invalid', 'login_taken', 'not_allowed', 'other_session', 'provider', 'too_many'] as const;
 export type SignInFailure = (typeof SIGN_IN_FAILURES)[number];
 
 /** What is measured of the process. Only once, because its timers never stop. */
