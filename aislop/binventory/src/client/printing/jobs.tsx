@@ -15,7 +15,7 @@ import { More } from '../pages.js';
 import { PAGE_SIZE } from '../../shared/pages.js';
 import { Name, Names, Notice, Problem, Section } from '../ui.js';
 import { useComputer } from './computer.js';
-import { batchOf, type Requests } from './batch.js';
+import { batchOf, restoreRequests, type Requests } from './batch.js';
 import { LabelDesign, readSent, saveSent } from './label.js';
 import { useDesigns } from './pairs.js';
 import { PrinterPicker, usePrinter } from './picker.js';
@@ -354,7 +354,7 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
   const [sent, setSent] = useState(0);
   const [jobs, setJobs] = useState<number[]>([]);
   /** Of the labels that are not all sent yet. The job is there once the server has it. */
-  const [pending] = useDraft<Requests>('print requests', {});
+  const [pending] = useDraft<Requests>('print requests', {}, restoreRequests);
   const last = useRef<{ batch: string; at: number }>(undefined);
   const isStopped = useRef(false);
   const batch = printer && batchOf(things.map((thing) => ({ thing, design: designFor(thing.id) })), printer, length, pending);

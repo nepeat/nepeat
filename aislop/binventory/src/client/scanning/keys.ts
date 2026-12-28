@@ -1,4 +1,5 @@
-import { labelKey } from '../../shared/codes.js';
+import { completeCode } from '../../shared/codes.js';
+import { printerAddress, STICKER_CODE } from '../../shared/printers.js';
 import { cleanScannerCode } from './codes.js';
 import type { Report } from './types.js';
 
@@ -18,16 +19,27 @@ interface Burst {
   putBack: () => void;
 }
 
-let last: { code: string; at: number } | undefined;
+const recent = new Map<string, { code: string; at: number }>();
+let sticker: { code: string; at: number } | undefined;
 
 /**
  * A scanner that reads all it sees sends every code of a label, one after the other. Only the first one counts, also
  * when the page has changed in between. The same code twice is two scans.
  */
-function isRestOfLabel(code: string, { startedAt, lastAt }: Burst): boolean {
-  const before = last;
-  last = { code, at: lastAt };
-  return !!before && startedAt - before.at < SAME_LABEL_WITHIN && code !== before.code && labelKey(code) === labelKey(before.code);
+function isRestOfLabel(code: string, { startedAt, lastAt }: Burst, printer: boolean): boolean {
+  const previous = sticker;
+  sticker = undefined;
+  if (printer && (STICKER_CODE.test(code) || printerAddress(code))) {
+    sticker = { code: code.toLowerCase(), at: lastAt };
+  } else if (previous && startedAt - previous.at < SAME_LABEL_WITHIN && code.toLowerCase() === previous.code) {
+    return true;
+  }
+  const key = completeCode(code);
+  if (!key) return false;
+  for (const [id, scan] of recent) if (startedAt - scan.at >= SAME_LABEL_WITHIN) recent.delete(id);
+  const before = recent.get(key);
+  recent.set(key, { code, at: lastAt });
+  return !!before && code !== before.code;
 }
 
 const isTextField = (target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement =>
@@ -59,7 +71,7 @@ function endsLikeScan({ text, startedAt }: Burst, endedAt: number): boolean {
  * through untouched. A scan is taken out of whatever field had the focus, and
  * its Enter does not submit a form or press a button.
  */
-export function listenForScans(report: Report, dialog?: HTMLDialogElement | null): () => void {
+export function listenForScans(report: Report, dialog?: HTMLDialogElement | null, printer = false): () => void {
   let burst: Burst | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -69,7 +81,7 @@ export function listenForScans(report: Report, dialog?: HTMLDialogElement | null
     burst = undefined;
     if (!finished?.isTaken) return;
     const code = cleanScannerCode(finished.text);
-    if (code && !isRestOfLabel(code, finished)) report([code]);
+    if (code && !isRestOfLabel(code, finished, printer)) report([code]);
   };
   const take = (scan: Burst) => {
     if (scan.isTaken) return;
