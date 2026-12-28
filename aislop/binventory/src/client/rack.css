@@ -355,10 +355,11 @@
 
 .rack-sketch.rack-built-in {
   --rise: min(0.8em, calc(6em / var(--rows)));
+  padding-bottom: calc(0.4em + var(--below, 0em));
 }
 
 .rack-sketch.rack-built-in > .rack-level {
-  min-height: min(5em, calc(11em / var(--rows)));
+  min-height: min(4.6em, calc(10em / var(--rows)));
   --beam: min(0.42em, calc(3em / var(--rows)));
 }
 
