@@ -1,5 +1,5 @@
 import type { Activity } from '../shared/activity.js';
-import type { AssistantInput, AssistantToken } from '../shared/assistants.js';
+import type { AssistantInput, AssistantQuestion, AssistantToken } from '../shared/assistants.js';
 import type {
   CountInput,
   Disposal,
@@ -158,7 +158,8 @@ export const api = {
   signOut: () => call<void>('POST', '/auth/sign-out'),
   account: () => get<OwnAccount>('/api/account'),
   assistants: () => get<AssistantToken[]>('/api/assistants'),
-  createAssistant: (input: AssistantInput, key: string) => send<{ token: string }>('POST', '/api/assistants', input, key),
+  assistantQuestion: (ticket: string) => send<AssistantQuestion>('POST', '/oauth/question', { ticket }),
+  answerAssistant: (ticket: string, allow: AssistantInput | null) => send<{ location: string }>('POST', '/oauth/answer', { ticket, allow }),
   revokeAssistant: (id: number) => remove(`/api/assistants/${id}`),
   household: () => get<Household>('/api/household'),
   invite: () => call<NewInvite>('POST', '/api/household/invites'),

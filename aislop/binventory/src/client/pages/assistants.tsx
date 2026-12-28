@@ -1,108 +1,78 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
-import type { AssistantInput } from '../../shared/assistants.js';
-import { api, Conflict } from '../api.js';
+import { useState } from 'preact/hooks';
+import type { AssistantInput, AssistantQuestion } from '../../shared/assistants.js';
+import { api } from '../api.js';
 import { ago } from '../format.js';
-import { useAction, useLive } from '../hooks.js';
-import { Choice, Field, Problem, Section } from '../ui.js';
+import { useAction, useLive, useLoad } from '../hooks.js';
+import { Choice, Field, PendingPage, Problem, Section, useTitle } from '../ui.js';
+import { useKeptPlace } from '../wide/kept-place.js';
 import './assistants.css';
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const accessNames = { look: 'Look only', change: 'Look and change' };
 
-function TokenCard({ name, token, hide }: { name: string; token: string; hide: () => void }) {
-  const [feedback, say] = useState('');
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => button.current?.focus(), []);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(token);
-      say('Token copied.');
-    } catch {
-      say('Select the token above to copy it manually.');
-    }
-  };
+export function ConnectPage() {
+  useTitle('Connect an assistant');
+  useKeptPlace();
+  const ticket = location.hash.slice(1);
+  const { data, error } = useLoad(() => api.assistantQuestion(ticket), [ticket]);
+  if (!data) return <PendingPage error={error} />;
+  return <Consent ticket={ticket} question={data} />;
+}
+
+function Consent({ ticket, question }: { ticket: string; question: AssistantQuestion }) {
+  const [name, setName] = useState(question.name);
+  const [access, setAccess] = useState<AssistantInput['access']>('look');
+  const { busy, error, run } = useAction();
+  const answer = (allow: AssistantInput | null) => run(async () => {
+    const response = await api.answerAssistant(ticket, allow);
+    location.replace(response.location);
+  });
+
   return (
-    <div class="assistant-token">
-      <b>Copy the token for {name} now. It won’t be shown again.</b>
-      <code>{token}</code>
-      <div class="buttons">
-        <button ref={button} type="button" class="primary" onClick={copy}>Copy token</button>
-        <button type="button" onClick={hide}>Hide token</button>
+    <main class="consent">
+      <div class="consent-card">
+        <small><b>binventory</b> · Signed in as <bdi>{question.person}</bdi></small>
+        <h1><bdi>{question.name}</bdi> wants to use your inventory</h1>
+        <div class="consent-return">
+          <small>Return to</small>
+          <code dir="ltr">{question.redirectUri}</code>
+        </div>
+        <Field label="Name in history">
+          <input maxLength={50} autocomplete="off" value={name} onInput={(event) => setName(event.currentTarget.value)} />
+        </Field>
+        <Choice
+          label="Access"
+          value={access}
+          options={[['look', accessNames.look], ['change', accessNames.change]]}
+          onChange={setAccess}
+        />
+        <small>
+          {access === 'look' ? 'Can read inventory, orders, pick lists and print jobs.' : 'Can also change inventory, add photos and print labels.'}
+          {' '}Revoke in Account at any time.
+        </small>
+        <Problem text={error} reveal />
+        <div class="buttons">
+          <button type="button" disabled={busy} onClick={() => answer(null)}>Cancel</button>
+          <button type="button" class="primary" disabled={busy || !name.trim()} onClick={() => answer({ name: name.trim(), access })}>Allow</button>
+        </div>
       </div>
-      <small role="status">{feedback}</small>
-    </div>
+    </main>
   );
 }
 
 export function AssistantsSection() {
   const { data, error, reload } = useLive(api.assistants, []);
   const { busy, error: problem, run } = useAction();
-  const [name, setName] = useState('');
-  const [access, setAccess] = useState<AssistantInput['access']>('look');
-  const [key, setKey] = useState(() => crypto.randomUUID());
-  const [token, setToken] = useState<{ name: string; token: string }>();
-  const hide = () => setToken(undefined);
-  useEffect(() => {
-    addEventListener('pagehide', hide);
-    return () => removeEventListener('pagehide', hide);
-  }, []);
-
-  const create = () => run(async () => {
-    try {
-      const result = await api.createAssistant({ name: name.trim(), access }, key);
-      setToken({ name: name.trim(), token: result.token });
-      setName('');
-      setAccess('look');
-      setKey(crypto.randomUUID());
-    } catch (failure) {
-      if (!(failure instanceof Conflict)) throw failure;
-      setKey(crypto.randomUUID());
-      await reload();
-      throw new Error('The token was created, but its value was lost. Revoke it below and create a new one.', { cause: failure });
-    }
-  });
-
   return (
-    <Section title="Connect an assistant">
-      <small>Give an assistant access to your inventory over MCP. Personal tokens expire after 90 days.</small>
-      {token ? <TokenCard {...token} hide={hide} /> : (
-        <form
-          class="assistant-form"
-          inert={busy}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void create();
-          }}
-        >
-          <Field label="Token name">
-            <input
-              required
-              maxLength={50}
-              placeholder="e.g. Capy"
-              autocomplete="off"
-              value={name}
-              onInput={(event) => setName(event.currentTarget.value)}
-            />
-          </Field>
-          <Choice
-            label="Access"
-            value={access}
-            options={[['look', accessNames.look], ['change', accessNames.change]]}
-            onChange={setAccess}
-          />
-          <button type="submit" class="primary" disabled={busy || !name.trim()}>Create token</button>
-        </form>
-      )}
-      <details class="optional-details assistant-setup" open={!!token}>
-        <summary>Set up Capy</summary>
-        <p>In Settings → MCP &amp; plugins, add an MCP server for <b>Only you</b>. Choose <b>Streamable HTTP</b> and enter:</p>
+    <Section title="Connected assistants">
+      <div class="assistant-setup">
+        <small>In your assistant, connect to this MCP server and sign in:</small>
         <code>{location.origin}/mcp</code>
-        <p>Choose <b>API key</b>. Under <b>Headers</b>, add this header, replacing the dots with your token:</p>
-        <code>Authorization: Bearer …</code>
-      </details>
+        <small>Connections expire after 90 days without use.</small>
+      </div>
       <Problem text={problem} reveal />
       <Problem text={error} />
-      {error && <button type="button" onClick={reload}>Refresh tokens</button>}
+      {error && <button type="button" onClick={reload}>Refresh connections</button>}
       <ul class="logins">
         {data?.map(({ id, name, access, createdAt, lastUsedAt, expiresAt, revokedAt }) => {
           const expired = expiresAt <= Date.now();
@@ -110,14 +80,14 @@ export function AssistantsSection() {
           return (
             <li key={id}>
               <div>
-                <b>{name}</b> · {accessNames[access]}
+                <b><bdi>{name}</bdi></b> · {accessNames[access]}
                 <small>Created {date.format(createdAt)} · {lastUsedAt === null ? 'Never used' : `Last used ${ago(lastUsedAt)}`}</small>
                 <small>{status}</small>
               </div>
               {revokedAt === null && !expired && (
                 <button type="button" disabled={busy} aria-label={`Revoke ${name}`} onClick={() => run(async () => {
                   await api.revokeAssistant(id);
-                  if (token?.name === name) hide();
+                  await reload();
                 })}>
                   Revoke
                 </button>

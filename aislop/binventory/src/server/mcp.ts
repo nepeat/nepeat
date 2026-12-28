@@ -29,27 +29,27 @@ function reply({ data, images }: Answer, isError = false): CallToolResult {
 }
 
 async function execute(
-  db: Database, files: FileStore, publicUrl: string, assistant: Assistant, token: string,
+  db: Database, files: FileStore, publicUrl: string, assistant: Assistant,
   name: string, raw: Record<string, unknown>,
 ): Promise<Answer> {
   const tool = tools.find((item) => item.spec.name === name);
   if (!tool || (tool.mode !== 'read' && assistant.access !== 'change')) throw fail(403, 'This tool is not available with this token.');
   const task = tool.parse(raw);
   const actor: Actor = { db, userId: assistant.userId, now: Date.now(), assistant: assistant.name };
-  const context = { actor, files, publicUrl, tokenId: assistant.id, upload: () => offerUpload(actor, assistant, token, publicUrl) };
+  const context = { actor, files, publicUrl, tokenId: assistant.id, upload: () => offerUpload(actor, assistant, publicUrl) };
   if (tool.mode === 'read') return task.run(context);
   if ((task.save || tool.mode === 'upload') && !task.key) throw fail(400, 'Give this operation a unique key. Reuse it only to retry.');
   await chargeAssistant(db, assistant.id, task.cost);
   if (tool.mode === 'scan') return task.run(context);
   if (task.key) actor.requestId = `assistant:${assistant.id}:${hash(task.key)}`;
   if (tool.mode === 'upload') return task.run(context);
-  return runChange(actor, context, task, name, token);
+  return runChange(actor, context, task, name, assistant.operationKey);
 }
 
-async function runChange(actor: Actor, context: ToolContext, task: Task, name: string, token: string) {
+async function runChange(actor: Actor, context: ToolContext, task: Task, name: string, operationKey: string) {
   const preview = new Error('Preview');
   let result: Answer | undefined;
-  const digest = createHmac('sha256', token).update(JSON.stringify(task.args)).digest('hex');
+  const digest = createHmac('sha256', operationKey).update(JSON.stringify(task.args)).digest('hex');
   try {
     const saved = await changeOnce(task.save ? actor : { ...actor, requestId: undefined }, ['assistant', name, digest], async ({ db }) => {
       await requireAssistant(db, context.tokenId);
@@ -81,11 +81,12 @@ export function mcpRoutes(db: Database, files: FileStore, settings: SignInSettin
   });
   app.put('/photo', limitAttachments, (c) => putPhoto(c, db, files, settings));
   app.all('/', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
-    const token = /^Bearer (binv_[\w-]{43})$/i.exec(c.req.header('authorization') ?? '')?.[1];
-    const assistant = token && await readAssistant(db, token, settings.providers);
+    const token = /^Bearer (binv_at_[\w-]{43})$/i.exec(c.req.header('authorization') ?? '')?.[1];
+    const assistant = token && await readAssistant(db, token, settings);
     if (!assistant || !token) {
-      c.header('WWW-Authenticate', 'Bearer realm="binventory"');
-      return c.json({ error: 'A valid personal token is required.' }, 401);
+      const metadata = `${settings.publicUrl}/.well-known/oauth-protected-resource/mcp`;
+      c.header('WWW-Authenticate', `Bearer resource_metadata="${metadata}", scope="mcp"${token ? ', error="invalid_token"' : ''}`);
+      return c.json({ error: 'Connect your assistant to binventory.' }, 401);
     }
     try {
       await chargeAssistant(db, assistant.id);
@@ -106,7 +107,9 @@ export function mcpRoutes(db: Database, files: FileStore, settings: SignInSettin
     }));
     server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
       try {
-        return reply(await execute(db, files, settings.publicUrl, assistant, token, params.name, params.arguments ?? {}));
+        const answer = await execute(db, files, settings.publicUrl, assistant, params.name, params.arguments ?? {});
+        await requireAssistant(db, assistant.id);
+        return reply(answer);
       } catch (error) {
         const message = error instanceof HTTPException ? error.message
           : error instanceof z.ZodError ? `Check the arguments at ${error.issues[0]?.path.join('.') || 'the top level'}.`

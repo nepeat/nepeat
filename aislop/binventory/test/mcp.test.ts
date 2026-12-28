@@ -1,13 +1,19 @@
 import { randomUUID } from 'node:crypto';
+import { auth, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { expireAuthorizations } from '../src/server/assistant-oauth.js';
 import { createSession, hash, sessionCookie } from '../src/server/sessions.js';
+import type { SqlValue } from '../src/server/storage.js';
 import { loginFor } from '../src/server/users.js';
 import type { AssistantToken } from '../src/shared/assistants.js';
 import { labelAddress } from '../src/shared/label.js';
 import type { NewInvite } from '../src/shared/types.js';
+import { begin, callback, consent, exchange, metadata } from './assistant-login.js';
+import { openBrowser } from './browser.js';
 import { identityOf, MAIN, OTHER, SETTINGS, startApp, type TestApp } from './helpers.js';
 import { readJobs, startPod, type Pod } from './printing.js';
 
@@ -18,10 +24,12 @@ const account = '/api/assistants';
 const authorization = (token: string) => ({ authorization: `Bearer ${token}` });
 const save = () => ({ save: true, key: randomUUID() });
 const tokens = () => app.get<AssistantToken[]>(account);
-const issue = async (access = 'change') => {
-  const response = await app.send('POST', account, { name: 'Workbench', access });
-  expect(response.status).toBe(201);
-  return (await response.json() as { token: string }).token;
+const issue = async (access = 'change', name = 'Workbench', login = app.loginId) => {
+  const { url, form } = await begin(pod.address);
+  const { code } = await consent(app, url, access, name, login);
+  const response = await exchange(pod.address, { ...form, code });
+  expect(response.status).toBe(200);
+  return (await response.json() as OAuthTokens).access_token;
 };
 async function connect(token: string) {
   const client = new Client({ name: 'test', version: '1.0.0' });
@@ -55,20 +63,19 @@ afterEach(async () => {
 });
 
 it('issues once, keeps only the digest, isolates the session, and checks the issuer, origin and expiry', async () => {
-  const site = app.open();
-  const key = randomUUID();
-  const request = {
-    method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key },
-    body: JSON.stringify({ name: 'Workbench', access: 'look' }),
-  };
-  expect((await site.request(account, request)).status).toBe(403);
-  const response = await app.request(account, request);
-  expect(response.status).toBe(201);
+  const signIn = { ...SETTINGS, publicUrl: pod.address };
+  const site = app.open({ signIn });
+  expect((await app.send('POST', account, { name: 'Workbench', access: 'look' })).status).toBe(404);
+  const { url, form } = await begin(pod.address);
+  const { code, headers: signedIn, body } = await consent(app, url, 'look');
+  expect((await site.request('/oauth/answer', { method: 'POST', headers: signedIn, body })).status).toBe(400);
+  const response = await exchange(pod.address, { ...form, code });
+  expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('no-store');
-  const { token } = await response.json() as { token: string };
-  expect((await app.request(account, request)).status).toBe(409);
-  const stored = await app.db.first<{ token_hash: string }>('SELECT * FROM assistant_tokens');
-  expect(stored?.token_hash === hash(token)).toBe(true);
+  const { access_token: token } = await response.json() as OAuthTokens;
+  expect((await exchange(pod.address, { ...form, code })).status).toBe(400);
+  const stored = await app.db.first<{ access_hash: string }>('SELECT * FROM assistant_credentials');
+  expect(stored?.access_hash === hash(token)).toBe(true);
   const cache = await app.db.all('SELECT * FROM saved_requests');
   expect(JSON.stringify([stored, cache, await tokens()]).includes(token)).toBe(false);
   expect(await tokens()).toMatchObject([{ name: 'Workbench', access: 'look', lastUsedAt: null }]);
@@ -77,7 +84,8 @@ it('issues once, keeps only the digest, isolates the session, and checks the iss
   expect((await site.request('/api/account', { headers })).status).toBe(401);
   expect((await app.request('/mcp')).status).toBe(401);
   expect((await site.request('/mcp', { headers: { ...headers, origin: 'https://elsewhere.example' } })).status).toBe(403);
-  const disabled = app.open({ signIn: { ...SETTINGS, providers: [OTHER] } });
+  expect((await app.request('/mcp', { headers })).status).toBe(401);
+  const disabled = app.open({ signIn: { ...signIn, providers: [OTHER] } });
   expect((await disabled.request('/mcp', { headers })).status).toBe(401);
   const client = await connect(token);
   const { tools } = await client.listTools();
@@ -91,7 +99,7 @@ it('issues once, keeps only the digest, isolates the session, and checks the iss
 });
 
 it('denies revoked credentials and a removed household member, including outstanding upload URLs', async () => {
-  const site = app.open();
+  const site = app.open({ signIn: { ...SETTINGS, publicUrl: pod.address } });
   const invite = await (await app.send('POST', '/api/household/invites')).json() as NewInvite;
   const login = await app.db.transaction((tx) => loginFor(tx, MAIN.key, identityOf('helper@example.com'), {
     id: invite.id, codeHash: hash(invite.code.toLowerCase()),
@@ -105,8 +113,7 @@ it('denies revoked credentials and a removed household member, including outstan
   const [entry] = await tokens();
   expect((await member('DELETE', `${account}/${entry!.id}`)).status).toBe(404);
   expect(await (await member('GET', account)).json()).toEqual([]);
-  const response = await member('POST', account, { name: 'Helper', access: 'change' });
-  const { token } = await response.json() as { token: string };
+  const token = await issue('change', 'Helper', login);
   const client = await connect(token);
   await call(client, 'add', { things: [{ name: 'Desk', type: 'bin' }], ...save() });
   expect((await app.detail((await app.newest()).code)).history[0]?.actor).toBe('helper via Helper');
@@ -120,6 +127,166 @@ it('denies revoked credentials and a removed household member, including outstan
   expect((await fetch(revoked.data.put, { method: 'PUT' })).status).toBe(401);
   expect((await site.request('/mcp', { headers: authorization(owner) })).status).toBe(401);
   expect((await tokens())[0]!.revokedAt).toBeGreaterThan(0);
+});
+
+it('discovers, connects and refreshes with the MCP SDK and keeps saved work and upload retries across rotation', async () => {
+  const serverUrl = `${pod.address}/mcp`;
+  const challenge = await fetch(serverUrl);
+  expect(challenge.status).toBe(401);
+  expect(challenge.headers.get('www-authenticate')).toContain(`resource_metadata="${pod.address}/.well-known/oauth-protected-resource/mcp"`);
+  let client: OAuthClientInformationMixed | undefined;
+  let credentials: OAuthTokens | undefined;
+  let verifier = '';
+  let link = '';
+  const provider: OAuthClientProvider = {
+    redirectUrl: callback, clientMetadata: { ...metadata, token_endpoint_auth_method: 'client_secret_basic' },
+    clientInformation: () => client, saveClientInformation: (value) => { client = value; },
+    tokens: () => credentials, saveTokens: (value) => { credentials = value; },
+    redirectToAuthorization: (url) => { link = url.href; },
+    saveCodeVerifier: (value) => { verifier = value; }, codeVerifier: () => verifier,
+  };
+  expect(await auth(provider, { serverUrl })).toBe('REDIRECT');
+  const { code } = await consent(app, link);
+  expect(await auth(provider, { serverUrl, authorizationCode: code })).toBe('AUTHORIZED');
+  const original = credentials!;
+  const first = await connect(original.access_token);
+  const args = { things: [{ name: 'Yellow pencils' }], ...save() };
+  const saved = await call(first, 'add', args);
+  const upload = { key: randomUUID() };
+  const pending = await call(first, 'upload', upload);
+  expect(await auth(provider, { serverUrl })).toBe('AUTHORIZED');
+  expect(original.refresh_token !== credentials!.refresh_token).toBe(true);
+  const next = await connect(credentials!.access_token);
+  expect(await call(next, 'add', args)).toEqual(saved);
+  expect(await call(next, 'upload', upload)).toEqual(pending);
+  expect(await app.search('Yellow pencils')).toHaveLength(1);
+});
+
+it('resumes the OAuth request after sign-in and asks for consent every time', async () => {
+  const { query } = await begin(pod.address, metadata, callback, `${SETTINGS.publicUrl}/mcp`);
+  const browser = await openBrowser(app);
+  const path = `/oauth/authorize?${query}`;
+  const redirect = await browser.visit(path);
+  const signedIn = await browser.signIn(undefined, redirect.headers.get('location')!);
+  expect(signedIn.headers.get('location') === path).toBe(true);
+  const question = await browser.visit(path);
+  const again = await browser.visit(path);
+  expect(question.headers.get('location')?.startsWith('/connect#')).toBe(true);
+  expect(again.headers.get('location') !== question.headers.get('location')).toBe(true);
+  expect(await tokens()).toEqual([]);
+});
+
+it('requires a single S256 grant for the registered return address, session, client and resource', async () => {
+  const origin = pod.address;
+  const { query, form, url } = await begin(origin);
+  const cookie = sessionCookie(await createSession(app.db, app.loginId));
+  const start = (params: string) => fetch(`${origin}/oauth/authorize?${params}`, { headers: { cookie }, redirect: 'manual' });
+  expect((await start(`${query}&resource=${origin}/mcp`)).status).toBe(400);
+  for (const [key, value] of [['redirect_uri', `${callback}/other`], ['resource', origin], ['code_challenge_method', 'plain']] as const) {
+    const fields = new URLSearchParams(query);
+    fields.set(key, value);
+    expect((await start(fields.toString())).status).toBe(400);
+  }
+  const unauthenticated = await fetch(url, { headers: { accept: 'text/html' }, redirect: 'manual' });
+  expect(unauthenticated.headers.get('location')?.startsWith('/auth/sign-in?to=')).toBe(true);
+  const ticket = new URL((await start(query.toString())).headers.get('location')!, origin).hash.slice(1);
+  const body = JSON.stringify({ ticket, allow: { name: 'Library', access: 'look' } });
+  const headers = { cookie, origin, 'x-requested-with': 'XMLHttpRequest' };
+  for (const change of [{ origin: 'https://other.example' }, { 'x-requested-with': '' }, { cookie: sessionCookie(await createSession(app.db, app.loginId)) }]) {
+    const rejected = await fetch(`${origin}/oauth/answer`, { method: 'POST', headers: { ...headers, ...change }, body });
+    expect([400, 403]).toContain(rejected.status);
+  }
+  const { code } = await consent(app, url);
+  const other = await begin(origin);
+  const redeem = (extra: object) => exchange(origin, { ...form, code, ...extra });
+  for (const change of [{ code: randomUUID() }, { redirect_uri: origin }, { resource: origin },
+    { client_id: other.client.client_id }, { code_verifier: other.form.code_verifier }] as const) {
+    expect((await redeem(change)).status).toBe(400);
+  }
+  expect(await tokens()).toHaveLength(0);
+  await app.db.run('UPDATE assistant_authorizations SET expires_at = 0');
+  expect((await redeem({})).status).toBe(400);
+});
+
+it('rotates once for simultaneous retries, ends a reused family and enforces idle and access lifetimes', async () => {
+  const origin = pod.address;
+  const { form, client, url } = await begin(origin, { ...metadata, token_endpoint_auth_method: 'client_secret_post' });
+  const { code } = await consent(app, url);
+  expect((await exchange(origin, { ...form, code })).status).toBe(401);
+  const clientAuth = { client_id: client.client_id, client_secret: client.client_secret!, resource: `${origin}/mcp` };
+  const initial = await exchange(origin, { ...form, ...clientAuth, code });
+  const pair = await initial.json() as OAuthTokens;
+  expect(pair.expires_in).toBe(3600);
+  const check = async (token: string) => (await fetch(`${origin}/mcp`, { headers: authorization(token) })).status;
+  const rotate = (refresh_token: string, extra = {}) => exchange(origin, { ...clientAuth, grant_type: 'refresh_token', refresh_token, ...extra });
+  await app.db.run('UPDATE assistant_credentials SET expires_at = 0');
+  expect(await check(pair.access_token)).toBe(401);
+  expect((await rotate(pair.refresh_token!, { resource: origin })).status).toBe(400);
+  const results = await Promise.all([rotate(pair.refresh_token!), rotate(pair.refresh_token!)]);
+  expect(results.map((r) => r.status)).toEqual([200, 200]);
+  const [next, retry] = await Promise.all(results.map((r) => r.json() as Promise<OAuthTokens>));
+  expect(next!.refresh_token === retry!.refresh_token && next!.access_token === retry!.access_token).toBe(true);
+  expect(next!.refresh_token !== pair.refresh_token).toBe(true);
+  const rows = JSON.stringify(await app.db.all('SELECT * FROM assistant_credentials ORDER BY expires_at'));
+  expect(rows.includes(next!.refresh_token!) || rows.includes(next!.access_token)).toBe(false);
+  const now = Date.now();
+  await app.db.run('UPDATE assistant_tokens SET expires_at = ?', now + 10_000);
+  expect(await check(next!.access_token)).toBe(405);
+  expect((await tokens())[0]!.expiresAt).toBeGreaterThanOrEqual(now + 90 * 86400000);
+  await app.db.run('UPDATE assistant_credentials SET rotated_at = 1 WHERE rotated_at IS NOT NULL');
+  expect((await rotate(pair.refresh_token!)).status).toBe(400);
+  expect(await check(next!.access_token)).toBe(401);
+  expect((await rotate(next!.refresh_token!)).status).toBe(400);
+  const fresh = await consent(app, url);
+  const last = await (await exchange(origin, { ...form, ...clientAuth, code: fresh.code })).json() as OAuthTokens;
+  await app.db.run('UPDATE assistant_tokens SET expires_at = 0');
+  expect((await rotate(last.refresh_token!)).status).toBe(400);
+});
+
+it('accepts only HTTPS and local callbacks, varies only a loopback port and retires unused registrations', async () => {
+  const origin = pod.address;
+  const local = 'http://localhost:9080/callback';
+  const register = (address: string) => fetch(`${origin}/oauth/register`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...metadata, redirect_uris: [address] }),
+  });
+  for (const address of ['http://example.com', 'custom://return', 'https://a@b.example', `${callback}#section`]) {
+    expect((await register(address)).status).toBe(400);
+  }
+  const { url, form, client } = await begin(origin, { ...metadata, redirect_uris: [local] }, local.replace('9080', '9090'));
+  const { code } = await consent(app, url);
+  expect((await exchange(origin, { ...form, redirect_uri: local, code })).status).toBe(400);
+  expect((await exchange(origin, { ...form, code })).status).toBe(200);
+  for (let i = 1; i < 20; i++) expect((await register(callback)).status).toBe(201);
+  expect((await register(callback)).status).toBe(429);
+  await app.db.run('UPDATE assistant_clients SET created_at = 0');
+  await app.db.transaction(expireAuthorizations);
+  expect((await register(callback)).status).toBe(201);
+  expect(await app.db.all('SELECT id FROM assistant_clients ORDER BY id')).toHaveLength(2);
+  expect(!!await app.db.first('SELECT 1 FROM assistant_clients WHERE id = ?', client.client_id)).toBe(true);
+});
+
+it('withholds an in-flight read if the person revokes the connection before the answer', async () => {
+  await app.add({ name: 'Workshop', type: 'location' });
+  const token = await issue();
+  const [entry] = await tokens();
+  const site = app.open({
+    signIn: { ...SETTINGS, publicUrl: pod.address },
+    db: {
+      ...app.db,
+      async all<T>(sql: string, ...values: SqlValue[]) {
+        const result = await app.db.all<T>(sql, ...values);
+        await app.send('DELETE', `${account}/${entry!.id}`);
+        return result;
+      },
+    },
+  });
+  const response = await site.request('/mcp', {
+    method: 'POST', headers: { ...authorization(token), 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'find', arguments: { places: true } } }),
+  });
+  const answer = await response.text();
+  expect(answer).toContain('no longer active');
+  expect(answer).not.toContain('Workshop');
 });
 
 it('previews fifty things, rolls back failed batches, and serializes retries across clients and requests', async () => {

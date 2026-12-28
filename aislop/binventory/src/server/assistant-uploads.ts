@@ -15,7 +15,7 @@ import { getThing } from './things.js';
 const lifetime = 15 * 60_000;
 const unavailable = () => fail(404, 'Upload missing, expired or already used. Request a new upload.');
 
-export async function offerUpload(actor: Actor, assistant: Assistant, token: string, publicUrl: string) {
+export async function offerUpload(actor: Actor, assistant: Assistant, publicUrl: string) {
   const { upload, expiresAt } = await changeOnce(actor, ['upload'], async ({ db, now }) => {
     await requireAssistant(db, assistant.id);
     const upload = randomUUID();
@@ -23,12 +23,12 @@ export async function offerUpload(actor: Actor, assistant: Assistant, token: str
     await db.run('DELETE FROM assistant_uploads WHERE expires_at <= ?', now);
     await db.run(
       'INSERT INTO assistant_uploads (handle, token_id, put_hash, expires_at) VALUES (?, ?, ?, ?)',
-      upload, assistant.id, hash(ticket(token, upload)), expiresAt,
+      upload, assistant.id, hash(ticket(assistant.operationKey, upload)), expiresAt,
     );
     return { upload, expiresAt };
   });
   if (expiresAt <= Date.now()) throw unavailable();
-  return { upload, expiresAt, put: `${publicUrl}/mcp/photo?ticket=${ticket(token, upload)}` };
+  return { upload, expiresAt, put: `${publicUrl}/mcp/photo?ticket=${ticket(assistant.operationKey, upload)}` };
 }
 
 const ticket = (token: string, handle: string) => createHmac('sha256', token).update(handle).digest('base64url');
@@ -37,8 +37,9 @@ export async function putPhoto(c: Context, db: Database, files: FileStore, setti
   const digest = hash(c.req.query('ticket') ?? '');
   const upload = await db.first<{ token_id: number; issuer: string }>(
     `SELECT u.token_id, l.issuer FROM assistant_uploads u JOIN assistant_tokens a ON a.id = u.token_id
-     JOIN logins l ON l.id = a.login_id WHERE u.put_hash = ? AND u.expires_at > ? AND u.file_id IS NULL AND a.access = 'change'`,
-    digest, Date.now(),
+     JOIN logins l ON l.id = a.login_id WHERE u.put_hash = ? AND u.expires_at > ? AND u.file_id IS NULL AND a.access = 'change'
+     AND a.resource = ?`,
+    digest, Date.now(), `${settings.publicUrl}/mcp`,
   );
   if (!upload || !settings.providers.some((provider) => provider.key === upload.issuer)) throw unavailable();
   await requireAssistant(db, upload.token_id);

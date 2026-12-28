@@ -245,6 +245,9 @@ importers:
       pg:
         specifier: ^8.23.1
         version: 8.23.1
+      pkce-challenge:
+        specifier: ^5.0.2
+        version: 5.0.2
       preact:
         specifier: ^11.3.0
         version: 11.3.0
