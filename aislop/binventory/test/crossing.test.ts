@@ -338,21 +338,21 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     try {
       await expect.poll(() => received).toContain('ready');
       const open = async (home: Home, path: string) => {
-        const socket = new WebSocket(pod.address.replace('http', 'ws') + path, { origin: pod.address, headers: { cookie: home.cookie } });
+        const socket = new WebSocket(`${pod.address.replace('http', 'ws')}${path}household=${home.household}`, { origin: pod.address, headers: { cookie: home.cookie } });
         const heard: string[] = [];
         socket.on('message', (data) => heard.push(String(data)));
         await new Promise((resolve, reject) => socket.once('open', resolve).once('error', reject));
         return { socket, heard };
       };
-      const [mine, other] = await Promise.all([open(ours, '/api/changes?page=a'), open(theirs, '/api/changes?page=b')]);
+      const [mine, other] = await Promise.all([open(ours, '/api/changes?page=a&'), open(theirs, '/api/changes?page=b&')]);
       const saved = await ask(site, theirs.cookie, 'POST', '/api/things', { type: 'bin', name: 'Spare' }, {
-        headers: { [PAGE_HEADER]: 'writer', 'x-binventory-user': String(theirs.userId) },
+        headers: { [PAGE_HEADER]: 'writer', 'x-binventory-user': String(theirs.userId), ...household(theirs) },
       });
       expect(saved.status).toBe(201);
       await expect.poll(() => other.heard).toContain('changed');
       const computer = randomUUID();
       for (const home of [ours, theirs]) {
-        const { socket, heard } = await open(home, '/api/print/socket');
+        const { socket, heard } = await open(home, '/api/print/socket?');
         socket.send(JSON.stringify({ type: 'hello', computer, name: 'Mac', page: randomUUID(), holding: [], problem: null }));
         await expect.poll(() => heard.map((text) => JSON.parse(text)).filter(({ type }) => type === 'job')).toMatchObject([{ job: home.job }]);
       }

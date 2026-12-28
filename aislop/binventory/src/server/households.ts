@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
+import { PAGE_HEADER } from '../shared/changes.js';
 import { readAddressed, readOldCode, shortIdOf } from '../shared/codes.js';
 import type { Membership } from '../shared/households.js';
 import { fail } from './context.js';
@@ -14,6 +15,9 @@ const YEAR = 365 * 24 * 60 * 60;
 export type { Membership };
 
 export const FIRST = 1;
+/** A later household counts from its own number times this, so the number of an order says whose it is. */
+export const NUMBERS = 1_000_000;
+const NUMBERED = /^\/(?:api\/)?(?:orders|picks|products|scripts|types)\/(\d{1,15})(?=\/|$)/;
 const current = new AsyncLocalStorage<number>();
 
 export function inHousehold<T>(id: number, work: () => T): T {
@@ -40,7 +44,11 @@ export const membershipsOf = (db: Queries, userId: number) =>
 export const openHouseholds = async (db: Queries) =>
   (await db.all<{ id: number }>('SELECT id FROM households WHERE closed_at IS NULL ORDER BY id')).map(({ id }) => id);
 
-async function householdOf(db: Queries, code: string) {
+async function householdOf(db: Queries, path: string) {
+  const number = NUMBERED.exec(path)?.[1];
+  if (number) return Math.max(FIRST, Math.floor(Number(number) / NUMBERS));
+  const code = path.split('/').map(readAddressed).find((text) => text !== null);
+  if (!code) return undefined;
   if (readOldCode(code)) return FIRST;
   return (await db.first<{ household_id: number }>('SELECT household_id FROM codes WHERE short_id = ?', shortIdOf(code)))?.household_id;
 }
@@ -54,8 +62,11 @@ export async function startHousehold(db: Database, name: string, userId: number,
   }));
 }
 
+/** The first pages did not say which household they show, because there was only one. Some stay open for weeks. */
+const isFirstPage = (c: Context) => c.req.header(PAGE_HEADER) !== undefined || c.req.header('upgrade')?.toLowerCase() === 'websocket';
+
 export async function chooseHousehold(c: Context, db: Queries, own: Membership[], isPage: boolean): Promise<Membership | undefined> {
-  const asked = c.req.header(HOUSEHOLD_HEADER) ?? (isPage ? undefined : c.req.query('household'));
+  const asked = c.req.header(HOUSEHOLD_HEADER) ?? (isPage ? undefined : c.req.query('household') ?? (isFirstPage(c) ? String(FIRST) : undefined));
   if (asked !== undefined) {
     const found = own.find(({ id }) => String(id) === asked);
     if (!found) {
@@ -65,14 +76,12 @@ export async function chooseHousehold(c: Context, db: Queries, own: Membership[]
     return found;
   }
   const last = own.find(({ id }) => String(id) === getCookie(c, HOUSEHOLD_COOKIE)) ?? own[0];
-  if (!isPage) return last;
-  const picked = c.req.query('household');
+  const picked = isPage ? c.req.query('household') : undefined;
   const selected = picked === undefined ? last : own.find(({ id }) => String(id) === picked);
   if (!selected) return undefined;
-  const code = c.req.path.split('/').map(readAddressed).find((text) => text !== null);
-  const coded = code && own.length > 1 ? await householdOf(db, code) : undefined;
-  const opened = own.find(({ id }) => id === coded) ?? selected;
-  if (opened !== last || picked !== undefined) keepHousehold(c, opened.id);
+  const named = own.length > 1 ? await householdOf(db, c.req.path) : undefined;
+  const opened = own.find(({ id }) => id === named) ?? selected;
+  if (isPage && (opened !== last || picked !== undefined)) keepHousehold(c, opened.id);
   return opened;
 }
 
