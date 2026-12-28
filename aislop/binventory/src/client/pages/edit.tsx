@@ -639,7 +639,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
     />
   );
   const tag = type === 'asset' && login.editor(
-    <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
+    <Field label="Asset tag" hint="Optional">
       {input('assetTag', { autocapitalize: 'characters', spellcheck: false })}
     </Field>,
     label.sticker,
@@ -798,7 +798,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
           </>
         )}
         {type !== 'consumable' && type !== 'location' && !isRack && !fixed && (
-          <Field label="Rack position" hint="Such as U20, for a shelf or something mounted in a rack.">
+          <Field label="Rack position">
             {input('elevation')}
           </Field>
         )}

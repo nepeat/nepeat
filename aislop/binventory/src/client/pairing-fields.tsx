@@ -65,6 +65,9 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
   const checked = usePairing(value);
   const valid = checked?.code?.name === name;
   const problem = !!(checked && value.trim() && !valid);
+  const status = refusal || (problem ? `Check the code. ${pairingHint[name]}` : valid && checked?.code
+    ? <><Icon name="check" /> {checked.code.grouped}{checked.code.eui && ` · EUI64 ${checked.code.eui}`}</>
+    : undefined);
   useEffect(() => {
     if (scanning) panel.current?.scrollIntoView({ block: 'center' });
   }, [scanning]);
@@ -89,7 +92,7 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
               autocapitalize="off"
               spellcheck={false}
               aria-invalid={problem}
-              aria-describedby={`${id}-status`}
+              aria-describedby={status === undefined ? undefined : `${id}-status`}
               placeholder="Type or paste code"
               onInput={(event) => {
                 setRefusal(undefined);
@@ -102,11 +105,11 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
               setScanning(true);
             }}><Icon name="camera" /> Scan QR</button>
           </div>
-          <small id={`${id}-status`} role="status" class={refusal || problem ? 'suspect' : valid ? 'valid' : ''}>
-            {refusal ?? (problem ? `Check the code. ${pairingHint[name]}` : valid && checked?.code
-              ? <><Icon name="check" /> {checked.code.grouped}{checked.code.eui && ` · EUI64 ${checked.code.eui}`}</>
-              : 'Household only')}
-          </small>
+          {status !== undefined && (
+            <small id={`${id}-status`} role="status" class={refusal || problem ? 'suspect' : valid ? 'valid' : ''}>
+              {status}
+            </small>
+          )}
           {valid && checked?.code && offer && <Suggestions code={checked.code} offer={offer} />}
         </>
       )}
