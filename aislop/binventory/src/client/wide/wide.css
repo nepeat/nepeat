@@ -841,7 +841,7 @@
   }
 
   .pane-tree .tree ul {
-    margin-left: 0.85rem;
+    margin-left: clamp(-1px, 100% - 10rem, 0.85rem);
     border-left-width: 1px;
   }
 

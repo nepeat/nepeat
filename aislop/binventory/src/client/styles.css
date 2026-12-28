@@ -2065,7 +2065,7 @@ summary {
 }
 
 .tree ul {
-  margin-left: 1.35rem;
+  margin-left: clamp(-2px, 100% - 17rem, 1.35rem);
   border-left: 2px solid var(--line);
 }
 
