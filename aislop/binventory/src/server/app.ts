@@ -56,7 +56,7 @@ import { lendingDetails, loanCount } from './loans.js';
 import { householdRoutes, isAdmin } from './invites.js';
 import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
-import { limitAttachments } from './limit-calls.js';
+import { limitAttachments, takeTurn } from './limit-calls.js';
 import { lookupRoutes } from './lookup-routes.js';
 import { changeLot, dateCounts, discard, restore } from './lots.js';
 import { manualLink, manualLinks, productManuals, setManual } from './manuals.js';
@@ -301,7 +301,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   const isUpload = (c: Context) => c.req.method === 'POST' && c.req.path.endsWith('/files');
   const limitJson = bodyLimit({ maxSize: MAX_JSON_BYTES });
-  app.use('/api/*', (c, next) => (isUpload(c) ? limitAttachments(c, next) : limitJson(c, next)));
+  app.use('/api/*', (c, next) => (isUpload(c) ? limitAttachments(c, next) : limitJson(c, () => takeTurn(c, next))));
   app.route('/api/lookup', lookupRoutes(db, options.claude ?? null, metrics));
 
   app.get('/api/print/font', async () => {

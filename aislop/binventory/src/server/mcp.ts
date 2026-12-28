@@ -12,6 +12,7 @@ import { tools } from './assistant-tools.js';
 import { offerUpload, putPhoto } from './assistant-uploads.js';
 import { changeOnce, fail, fingerprint, inTransaction, type Actor } from './context.js';
 import { inHousehold } from './households.js';
+import { inTurn } from './limit-calls.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
 import { DatabaseUnavailable, type Database, type FileStore, type Queries } from './storage.js';
@@ -38,13 +39,13 @@ async function execute(
   const task = tool.parse(raw);
   const actor: Actor = { db, userId: assistant.userId, now: Date.now(), assistant: assistant.name };
   const context = { actor, files, publicUrl, tokenId: assistant.id, upload: () => offerUpload(actor, assistant, publicUrl) };
-  if (tool.mode === 'read') return task.run(context);
+  if (tool.mode === 'read') return inTurn(() => task.run(context));
   if ((task.save || tool.mode === 'upload') && !task.key) throw fail(400, 'Give this operation a unique key. Reuse it only to retry.');
   await chargeAssistant(db, assistant.id, task.cost);
   if (tool.mode === 'scan') return task.run(context);
   if (task.key) actor.requestId = `assistant:${assistant.id}:${hash(task.key)}`;
   if (tool.mode === 'upload') return task.run(context);
-  return runChange(actor, context, task, name, assistant.operationKey);
+  return inTurn(() => runChange(actor, context, task, name, assistant.operationKey));
 }
 
 /** Everyone else's saves wait for a change, and give up after eight seconds. */
