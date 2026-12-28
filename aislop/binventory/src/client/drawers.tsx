@@ -142,7 +142,7 @@ function ChoosePosition({ data, bin, busy, move }: ChoosePositionProps) {
   return (
     <>
       <Front rows={data.thing.organizer!} drawers={data.contents} moving={bin} selected={target} marked={bin.code} choose={setTarget} />
-      {other && <p>Trade places with <Name of={other} />?</p>}
+      {other && <p>Trade <Name of={bin} /> with <Name of={other} />?</p>}
       {target && <button type="button" class="primary" disabled={busy} onClick={() => move(target, other?.id)}>
         {other ? `Trade ${bin.drawer} and ${target}` : `Move to ${target}`}
       </button>}
@@ -298,20 +298,22 @@ function DrawerForm({ data, place, next, close, done }: DrawerProps) {
     <div class="form drawer-actions">
       {original ? (
         <>
-          <div class="drawer-selected">
-            <NameLink of={original} />
-            <small>{original.contentCount ? `${original.contentCount} inside` : 'Empty drawer'}</small>
-          </div>
           {moving ? (
             <ChoosePosition data={data} bin={original} busy={busy} move={(position, swap) => move(original, position, swap)} />
           ) : (
-            <div class="buttons">
-              <a class="button primary" href={`/${original.code}?in=${thing.code}`}>Open drawer</a>
-              <button type="button" onClick={() => setMoving(true)}>Move or trade</button>
-              <a class="button" href={`/move?from=${original.code}`}>Move elsewhere</a>
-              <a class="button" href={`/stow/${original.code}`}>Stow here</a>
-              <a class="button" href={`/count/${original.code}`}>Count</a>
-            </div>
+            <>
+              <div class="drawer-selected">
+                <NameLink of={original} />
+                <small>{original.contentCount ? `${original.contentCount} inside` : 'Empty drawer'}</small>
+              </div>
+              <div class="buttons">
+                <a class="button primary" href={`/${original.code}?in=${thing.code}`}>Open drawer</a>
+                <button type="button" onClick={() => setMoving(true)}>Move or trade</button>
+                <a class="button" href={`/move?from=${original.code}`}>Move elsewhere</a>
+                <a class="button" href={`/stow/${original.code}`}>Stow here</a>
+                <a class="button" href={`/count/${original.code}`}>Count</a>
+              </div>
+            </>
           )}
         </>
       ) : picking ? (
