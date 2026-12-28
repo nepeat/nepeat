@@ -20,7 +20,7 @@ import { NameField } from '../name-field.js';
 import { usePrinting } from '../printing/jobs.js';
 import { LengthChoice, useLabelLength } from '../printing/label.js';
 import { PrinterPicker, usePrinter } from '../printing/picker.js';
-import { chooseBin, found, key, productLines, reference, scan, startFlow, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
+import { chooseBin, found, key, productLines, reference, scan, selectProduct, startFlow, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
 import { useDelivery } from '../scanning/delivery.js';
@@ -409,6 +409,12 @@ function Review({ order, flow, update, draft }: Props & { draft: Draft }) {
       {line && !left(line) && <p>Nothing left on this line. <a href={`/orders/${order.id}/edit`}>Check the order</a></p>}
       {draft.foodLot && <p>New food batch · {lotLabel({ ...draft.foodLot, quantity: draft.quantity! })}</p>}
       <div class="buttons">
+        {flow.loose && piece && !draft.productCode && draft.into.id === flow.bin?.id && (
+          <button type="button" onClick={() => void update((state) => {
+            const item = state.checks.find((item) => item.key === draft.key);
+            if (item && state.loose) selectProduct(state, order, state.loose, item.into, item);
+          })}>This is {flow.loose}</button>
+        )}
         <button type="button" class="primary" disabled={!valid} onClick={() => void decide(true)}>{existing ? 'Link to order' : 'Confirm and receive'}</button>
         <button type="button" onClick={() => void decide(false)}>Skip</button>
       </div>
