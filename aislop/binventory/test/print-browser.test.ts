@@ -1004,6 +1004,20 @@ describe.concurrent('the page for several labels', () => {
     expect((await running.thing(first.code)).name).toBe('Level 3');
   });
 
+  it('dismisses Undo when the label selection is cleared', async ({ onTestFinished }) => {
+    const { bin, tote, openPage } = await setUpBasement(onTestFinished);
+    const { page, button, leaveOut, queue } = await openPage(CLOSED, `/labels?codes=${bin.code},${tote.code}`);
+    await leaveOut(bin).click();
+    await button('Undo').waitFor();
+    await button('Clear').click();
+    await page.getByText('Choose what to label.').waitFor();
+    expect(await button('Undo').count()).toBe(0);
+    await page.getByPlaceholder('Code or name to label').fill(tote.code);
+    await page.keyboard.press('Enter');
+    await expect.poll(queue).toEqual([tote.code]);
+    expect(await button('Undo').count()).toBe(0);
+  });
+
   it('says that nothing is chosen after the last label, and still brings it back', async ({ onTestFinished }) => {
     const { bin, openPage } = await setUpBasement(onTestFinished);
     const { page, button, leaveOut, queue } = await openPage(CLOSED, `/labels?codes=${bin.code}`);

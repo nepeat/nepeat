@@ -42,6 +42,10 @@ export function useRemoval(things: readonly Thing[], onTick: (things: readonly T
     setRemoved([...gone, thing]);
     onTick([thing], false);
   };
+  const clear = () => {
+    setInUse(false);
+    setRemoved([]);
+  };
   const message = gone.length > 0 && (
     <div class="removed" onFocusIn={() => setInUse(true)} onFocusOut={() => setInUse(false)}>
       <p>
@@ -52,8 +56,7 @@ export function useRemoval(things: readonly Thing[], onTick: (things: readonly T
         type="button"
         onClick={() => {
           next.current = gone[0]!.id;
-          setInUse(false);
-          setRemoved([]);
+          clear();
           onTick(gone, true);
         }}
       >
@@ -61,7 +64,7 @@ export function useRemoval(things: readonly Thing[], onTick: (things: readonly T
       </button>
     </div>
   );
-  return { queue, remove, message };
+  return { queue, remove, message, clear };
 }
 
 interface QueueProps {

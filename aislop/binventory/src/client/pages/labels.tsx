@@ -87,6 +87,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
     if (!listed.some(({ id }) => id === thing.id)) show([...wanted, thing.code]);
   };
   const clear = () => {
+    removal.clear();
     sender.clearPairs();
     setChanged({});
     navigate('/labels', { replace: true });

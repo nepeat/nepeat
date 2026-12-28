@@ -29,9 +29,9 @@ const type = async (serial: string) => {
   await input.fill(serial);
   await input.press('Enter');
 };
-async function start(quantity = 4, more = false) {
+async function start(quantity = 4, more = false, name = 'Network card') {
   const product = await (await app.running.send('POST', '/api/products', {
-    name: 'Network card', vendor: 'Sample', model: 'NC-2', partNumbers: ['0ABCDE'],
+    name, vendor: 'Sample', model: 'NC-2', partNumbers: ['0ABCDE'],
   })).json() as { id: number };
   const line = { description: 'Network cards', quantity, unitMinor: null, lineMinor: null, productId: product.id };
   const body: OrderInput = {
@@ -290,6 +290,48 @@ it('rolls an editable bin name during a delivery without creating anything until
   await button('Create and use bin').click();
   await page.locator('.flow-bin').getByText(`${next} II`).waitFor();
   expect(await app.running.newest()).toMatchObject({ type: 'bin', portable: true, name: `${next} II` });
+});
+
+it('keeps a typed serial while cancelling or scanning a change of bin', async () => {
+  await start();
+  const serial = field('Serial number or bin code');
+  await serial.fill('TYPED-75767');
+  await button('Change bin').click();
+  await button('Cancel').click();
+  expect(await serial.inputValue()).toBe('TYPED-75767');
+  await button('Change bin').click();
+  await typeLikeScanner(page, `${other.code}\n`);
+  await page.locator('.flow-bin').getByText('Green tote').waitFor();
+  expect(await serial.inputValue()).toBe('TYPED-75767');
+  expect((await saved()).lines[0]!.received).toBe(0);
+  await serial.press('Enter');
+  await count('1 of 4 in · 3 left');
+  expect((await app.running.scan('TYPED-75767'))[0]?.parent).toBe(other.id);
+});
+
+it('keeps the line and quantity when cancelling a change of bin', async () => {
+  await start(12, true);
+  await button('Receive by quantity').click();
+  await field('Order line').selectOption(String(order.lines[1]!.id));
+  const amount = field('Quantity · Spare cables');
+  await amount.fill('7');
+  await button('Change bin').click();
+  await button('Cancel').click();
+  expect(await amount.isVisible()).toBe(true);
+  expect(await amount.inputValue()).toBe('7');
+  await button('Receive quantity').click();
+  await count('7 of 12 in · 5 left');
+  expect((await saved()).lines.map(({ received }) => received)).toEqual([0, 7]);
+  expect((await app.running.newest()).parent).toBe(bin.id);
+});
+
+it('wraps an unbroken name above the quantity field on a phone', async () => {
+  const name = 'FX39GHSV7900EQ9999323000044763CTB36GNNA0704';
+  await start(12, false, name);
+  await button('Receive by quantity').click();
+  await field(`Quantity · ${name}`).fill('2');
+  expect(await page.locator('.flow-quantity .field').evaluate((field) => field.scrollWidth <= field.clientWidth)).toBe(true);
+  expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
 });
 
 it('creates a bin in place, receives consumables by quantity and checks the remainder before saving', async () => {

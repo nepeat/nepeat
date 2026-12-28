@@ -1,4 +1,4 @@
-.flow :is(.flow-count, .flow-note, .flow-head, .flow-group, .flow-review, p) {
+.flow :is(.flow-count, .flow-note, .flow-head, .flow-group, .flow-review, .flow-quantity, p) {
   overflow-wrap: anywhere;
 }
 
