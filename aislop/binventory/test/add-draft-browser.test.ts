@@ -2,6 +2,7 @@ import type { Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
 import { openChromium, serveBrowserApp } from './browser-app.js';
 import { tagOf } from './helpers.js';
+import { typeLikeScanner } from './scanner.js';
 
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let page: Page;
@@ -117,6 +118,32 @@ it('adds the next unit of a new type in the same place, without copying unit det
     product: first.product, parent: box.id, serialNumber: 'DEMO-02', assetTag: '', name: 'Network card',
   });
   expect((await app.running.detail(box.id)).contents).toHaveLength(2);
+});
+
+it('stays on the next unit when a scanner presses Enter after its serial number', async () => {
+  const box = await app.running.add({ type: 'bin', name: 'Cable kit' });
+  const first = await app.running.add({ product: { name: 'Cable', model: 'M1', vendor: '', partNumbers: [] } });
+  await page.goto(`/new?in=${box.code}`);
+  await page.getByRole('combobox', { name: 'Type', exact: true }).selectOption(String(first.product!.id));
+  const serial = page.getByLabel('Serial number', { exact: true });
+  const tag = page.getByLabel(/^Asset tag/);
+  const next = button('Add & next');
+  await serial.fill('DEMO-01');
+  await next.click();
+  for (const number of ['02', '03']) {
+    await page.getByRole('status').filter({ hasText: `DEMO-0${Number(number) - 1}` }).waitFor();
+    await typeLikeScanner(page, `DEMO-${number}\n`);
+    await tag.fill(`HOME-${number}`);
+    expect(await serial.inputValue()).toBe(`DEMO-${number}`);
+    await next.click();
+  }
+  await page.getByRole('status').filter({ hasText: 'DEMO-03' }).waitFor();
+  await serial.fill('DEMO-04');
+  await serial.press('Enter');
+  await page.waitForURL(/\/itm-/);
+  const { contents } = await app.running.detail(box.id);
+  expect(contents.map(({ serialNumber, assetTag }) => [serialNumber, assetTag]).sort())
+    .toEqual([['DEMO-01', ''], ['DEMO-02', 'HOME-02'], ['DEMO-03', 'HOME-03'], ['DEMO-04', '']]);
 });
 
 it('lets Done close an untouched next-unit form without discarding anything', async () => {
