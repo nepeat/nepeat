@@ -393,6 +393,7 @@
   height: 100%;
   padding: 0.65rem 0.2rem;
   font: 600 1rem var(--condensed);
+  text-align: center;
 }
 
 .door-fields,

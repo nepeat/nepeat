@@ -94,6 +94,11 @@ const MEASURE = `(() => {
   const count = treeDates && document.createRange();
   count?.selectNodeContents(document.querySelector('.pane-tree .branch small'));
   const place = block('Found by a number').querySelector('.elevation');
+  const isCentered = (each) => {
+    const name = document.createRange();
+    name.selectNode(each.lastChild);
+    return [...name.getClientRects()].every((line) => Math.abs(line.left + line.width / 2 - box(each).left - box(each).width / 2) < 3);
+  };
   return {
     uneven,
     corner: all('.ux-corner .corner-bad').map((each) => color(each) === color(document.querySelector('.notice-bad'))),
@@ -101,6 +106,7 @@ const MEASURE = `(() => {
     arrow: [arrow.width > 0, Math.abs(arrow.left - box(other).left) < 1, dates.right < arrow.left],
     lot: kind.join() === date.join(),
     heading: box(add).left - box(zebras).right < 24 && box(zebras).left > box(zebras.previousElementSibling).right + 8,
+    names: all('.choice label:has(.rack-sketch) > span').every(isCentered),
     tree: !treeDates || [words.getClientRects().length, Math.round(box(words).right - box(count).right)].join() === '1,0',
     sketch: [...new Set(all('.choice input:checked + span .rack-sketch').map((each) => getComputedStyle(each).colorScheme))],
   };
@@ -113,7 +119,7 @@ it('keeps its lines, gaps and colors in every size and both themes', async () =>
     await drawn();
     await page.locator('.ux-corner .corner-bad').nth(1).waitFor();
     expect({ width, ...await page.evaluate<object>(MEASURE) }).toEqual({
-      width, uneven: [], corner: [true, true], rack: true, arrow: [true, true, true], lot: true, heading: true, tree: true, sketch: ['dark'],
+      width, uneven: [], corner: [true, true], rack: true, arrow: [true, true, true], lot: true, heading: true, names: true, tree: true, sketch: ['dark'],
     });
   }
   const sketch = () => page.evaluate<{ sketch: string[] }>(MEASURE).then((looks) => looks.sketch);
