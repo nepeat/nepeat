@@ -247,6 +247,24 @@ describe('scanning with a scanner that types', () => {
     await expect.poll(() => parentOf(part.code)).toBe(app.bin.id);
   });
 
+  it('takes the codes of one label as one scan when they arrive together, and the same code twice as two', async () => {
+    const item = await app.running.add({ name: 'Meter' });
+    const address = (thing: { code: string }) => `https://bins.example.com/${thing.code}`.toUpperCase();
+    await open('/move');
+    await scan(`${address(item)}\n${item.code.toUpperCase()}\n${address(item)}\n`);
+    await page.getByText('Move something else').waitFor();
+    await scan(`${app.bin.code.toUpperCase()}\n${address(app.bin)}\n`);
+    await expect.poll(() => parentOf(item.code)).toBe(app.bin.id);
+    expect(await page.locator('main').innerText()).not.toMatch(/scan again|skipped/i);
+
+    const box = await app.running.add({ type: 'consumable', name: 'Bolts', quantity: 5 });
+    await page.goto(`${app.address}/stow/${app.bin.code}`);
+    await page.getByRole('textbox', { name: 'What are you putting in?' }).waitFor();
+    await scan(`${address(box)}\n${box.code.toUpperCase()}\n`);
+    await expect.poll(() => parentOf(box.code)).toBe(app.bin.id);
+    await page.getByText('Stowed just now (1)').waitFor();
+  });
+
   it('needs no selected field and no camera', async () => {
     const decoderRequests = await open('/scan');
     await scan(`https://bins.example.com/${app.bin.code}\n`);

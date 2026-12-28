@@ -286,6 +286,29 @@ describe('the centre rule', () => {
   });
 });
 
+describe('a label with several codes', () => {
+  it('is one sighting while the nearest code changes, and once more after it was away', () => {
+    const address = square('HTTPS://GEAR.EXAMPLE.ORG/BIN-K7F3QX', 300, 405);
+    const corner = square('BIN-K7F3QX', 800, 405, 100, 'DataMatrix');
+    const choose = createChooser();
+    const near = (a: Sighting, b: Sighting) => [a, { ...b, outline: b.outline.map(([x, y]): [number, number] => [x + 400, y]) }];
+    const news = [0, 100, 200, 300, 400, 1000, 2500].map((at, i) =>
+      choose(i % 2 ? near(corner, address) : [address], WIDTH, HEIGHT, at).isNew);
+    expect(news).toEqual([false, false, false, true, false, false, false]);
+    expect(choose([corner], WIDTH, HEIGHT, 5000).isNew).toBe(false);
+    expect(choose([address], WIDTH, HEIGHT, 5300).isNew).toBe(true);
+  });
+
+  it('does not hide the label beside it', () => {
+    const choose = createChooser();
+    const label = [square('HTTPS://GEAR.EXAMPLE.ORG/BIN-K7F3QX', 540, 405), square('BIN-K7F3QX', 540, 600, 60, 'DataMatrix')];
+    const neighbour = square('HTTPS://GEAR.EXAMPLE.ORG/BIN-M4H8WE', 900, 405);
+    expect(choose([...label, neighbour], WIDTH, HEIGHT, 0).isNew).toBe(true);
+    expect(choose([neighbour], WIDTH, HEIGHT, 600).isNew).toBe(false);
+    expect(choose([neighbour], WIDTH, HEIGHT, 1000)).toEqual({ picked: neighbour, isNew: true });
+  });
+});
+
 describe('one form for each code', () => {
   it('gives a product the same number from the camera, a scanner and typing', () => {
     const forms = [

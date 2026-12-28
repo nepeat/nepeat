@@ -73,6 +73,11 @@ without them. A scanner that types cannot send them.
 - `aim.ts` picks the code under the centre, or else the nearest one. A code beside
   the centre has to stay the nearest for 0.3 seconds. Linear codes must read the
   same in two frames.
+- A label can hold several codes for one thing, some with its address and some with
+  its code alone. `labelKey` in `src/shared/codes.ts` is the same for all of them, so
+  they count as one here, in a photo and in the `barcodes` tool of an assistant. From a
+  scanner that types, another code of the same label within a second is left out. The same
+  code twice is still two scans.
 
 ## Hardware scanners
 
