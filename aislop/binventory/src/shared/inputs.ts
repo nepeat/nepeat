@@ -85,6 +85,8 @@ export const MAX_TIERS = 30;
 export const MAX_SHELVES = 20;
 const tiers = z.number().int().min(1, 'A shelf has at least one level').max(MAX_TIERS, `A shelf has at most ${MAX_TIERS} levels`);
 const look = z.enum(LOOKS);
+const doors = z.array(z.strictObject({ from: tiers, to: tiers })).max(MAX_TIERS)
+  .describe('Built-in shelf doors. Each covers levels from–to inclusive, numbered from 1 at the bottom. Use [] for no doors.');
 
 const loginValue = z.string().max(200).regex(/^[^\0\r\n]*$/, 'Use a single line');
 const factoryLogin = z.object({
@@ -123,6 +125,7 @@ export const thingPatch = z
     /** Only for a shelf. More are added on top, and the highest ones go first. */
     tiers,
     look,
+    doors,
   })
   .partial();
 const layout = z.object({
@@ -146,7 +149,7 @@ export const organizerInput = z.object({
   organizer: organizer.nullable(),
 });
 export const thingInput = thingPatch
-  .omit({ version: true, tiers: true, look: true })
+  .omit({ version: true, tiers: true, look: true, doors: true })
   .extend({
     name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional(),
     split: layout.optional(), organizer: organizer.optional(), drawer: drawer.optional(),
@@ -158,6 +161,7 @@ export const shelvesInput = z.object({
   parent: id.nullable().default(null),
   portable: z.boolean().default(false),
   look: look.default('steel'),
+  doors: doors.optional(),
   tiers,
   count: z.number().int().min(1).max(MAX_SHELVES, `At most ${MAX_SHELVES} shelves at once`).default(1),
 });

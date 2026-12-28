@@ -277,6 +277,42 @@ describe('a shelf', () => {
     expect((await app.detail(other[0]!.code)).contents[0]!.code).not.toBe(top.code);
   });
 
+  it('keeps the levels and their contents when fitting doors, and checks edits against the saved ranges', async () => {
+    const lower = { from: 1, to: 2 };
+    const upper = { from: 3, to: 4 };
+    await app.move(tote.code, level(3).id);
+    await change({ portable: true });
+    expect((await change({ look: 'built-in', doors: [upper, lower] })).status).toBe(200);
+    const { thing, version, contents, racks } = await app.detail(shelf.code);
+    expect(thing).toMatchObject({ code: shelf.code, look: 'built-in', portable: false, doors: [lower, upper] });
+    expect(contents.map(({ code }) => code)).toEqual(tiers.map(({ code }) => code));
+    expect(racks![0]!.shelf).toMatchObject({ look: 'built-in', doors: [lower, upper] });
+    expect((await app.thing(tote.code)).path.slice(-2)).toMatchObject([{ doors: [lower, upper] }, { id: level(3).id }]);
+    expect((await change({ doors: [upper] })).status).toBe(200);
+    expect((await change({ version, doors: [] })).status).toBe(409);
+    await change({ description: 'In the wall' });
+    expect((await app.thing(shelf.code)).doors).toEqual([upper]);
+    await change({ look: 'wire' });
+    expect((await app.thing(shelf.code)).doors).toBeUndefined();
+    await change({ look: 'built-in' });
+    expect((await app.thing(shelf.code)).doors).toEqual([]);
+  });
+
+  it('allows open levels and rejects wheels, overlapping doors and ranges off the shelf', async () => {
+    const doors = [{ from: 1, to: 1 }, { from: 3, to: 5 }];
+    const [builtIn] = await addShelves({ look: 'built-in', tiers: 5, doors });
+    expect(builtIn).toMatchObject({ look: 'built-in', doors });
+    expect((await change({ doors }, level(1))).status).toBe(409);
+    expect((await change({ doors })).status).toBe(409);
+    expect((await change({ portable: true }, builtIn)).status).toBe(409);
+    for (const invalid of [[{ from: 2, to: 1 }], [{ from: 4, to: 6 }], [{ from: 2, to: 4 }, { from: 4, to: 5 }]]) {
+      expect((await change({ doors: invalid }, builtIn)).status).toBe(409);
+      expect((await app.send('POST', '/api/shelves', { tiers: 5, look: 'built-in', doors: invalid })).status).toBe(409);
+    }
+    expect((await change({ doors: [{ from: 0, to: 2 }] }, builtIn)).status).toBe(400);
+    expect((await app.thing(builtIn!.code)).doors).toEqual(doors);
+  });
+
   it('refuses a form that was opened before the number of levels or the look changed', async () => {
     const { version } = await app.detail(shelf.code);
     await change({ tiers: 5 });

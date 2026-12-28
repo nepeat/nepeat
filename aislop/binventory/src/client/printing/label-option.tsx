@@ -26,16 +26,17 @@ export interface NewShelves {
   names: readonly string[];
   tiers: number;
   portable: boolean;
+  look?: Thing['look'];
 }
 
 /** Shelves have no ID before they are saved, so their number stands in for it. */
 const idOf = (shelf: number, tier: number) => `${shelf}/${tier}`;
 
 /** The shelves as they will be listed, each with its highest level first. */
-const nestsOf = ({ names, tiers, portable }: NewShelves): Nest[] =>
+const nestsOf = ({ names, tiers, portable, look = null }: NewShelves): Nest[] =>
   names.map((name, shelf) => {
     const part = (tier: number, name: string, inside: Nest[] = []): Nest => ({
-      place: { id: idOf(shelf, tier), name, type: 'bin', tier, portable, elevation: '' },
+      place: { id: idOf(shelf, tier), name, type: 'bin', tier, portable, look, elevation: '' },
       inside,
     });
     const levels = Array.from({ length: tiers }, (_, index) => tiers - index);

@@ -3,7 +3,7 @@ import { plainText, tagged } from '../../shared/names.js';
 import { MINI_LENGTH } from '../../shared/printers.js';
 import type { LabelLength, LabelPair } from '../../shared/printing.js';
 import type { Labelled } from '../../shared/tree.js';
-import { isPlaceType, type Reference, type Thing } from '../../shared/types.js';
+import { isPlaceType, isTier, type Reference, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { useLive } from '../hooks.js';
 import { Problem } from '../ui.js';
@@ -26,14 +26,15 @@ function byThing(pairs: LabelPair[]) {
   return choices;
 }
 
-type Subject = Pick<Labelled, 'id' | 'type' | 'tier' | 'path'> & Pick<Thing, 'drawer' | 'drawerSize'>;
+type Subject = Pick<Labelled, 'id' | 'type' | 'tier' | 'path' | 'look'> & Pick<Thing, 'drawer' | 'drawerSize'>;
+const builtIn = (part: Subject) => part.look === 'built-in' || (isTier(part) && part.path?.at(-1)?.look === 'built-in');
 type Options = { onCombine?: ((id: string) => void) | undefined; adding?: Reference & Pick<Thing, 'type' | 'path'> };
 type Target = { id?: string; name?: string | undefined; inside?: string | undefined };
 
 export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding }: Options) {
   const regular = useLabelLength();
   const small = useState<LabelLength>(MINI_LENGTH);
-  const [length, saveLength] = things.length && things.every((bin) => bin.drawer || bin.drawerSize) ? small : regular;
+  const [length, saveLength] = things.length && things.every((bin) => bin.drawer || bin.drawerSize || builtIn(bin)) ? small : regular;
   const simple = !tape || length < 75;
   const [selected, select] = useKeptDraft<Record<string, string>>('paired-labels', {});
   const [defaults, setDefaults] = useKeptDraft<Record<string, string>>('label-kinds-inside', {});
@@ -50,7 +51,7 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
     if (adding && tier !== null) return defaults[ALL_SHELVES] ?? '';
     return isPlaceType(type) ? path?.reduce((value, { id }) => defaults[id] ?? value, '') ?? '' : '';
   };
-  const kinds = new Map(things.map((thing) => [thing.id, selected[thing.id] ?? inherited(thing)]));
+  const kinds = new Map(things.filter((thing) => !builtIn(thing)).map((thing) => [thing.id, selected[thing.id] ?? inherited(thing)]));
   const kind = (id: string) => simple ? undefined : kinds.get(id);
   const designFor = (id: string, saved?: Thing): LabelDesign => {
     if (kind(id) === 'pole') return 'pole';
@@ -82,6 +83,7 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
     </label>
   );
   const bulk = (place: Labelled | undefined, descendants: Labelled[]) => {
+    if (descendants.every(builtIn)) return null;
     const id = place?.id ?? ALL_SHELVES;
     const current = defaults[id] ?? (place ? inherited(place) : '');
     const paired = descendants.some(({ id }) => isPair(kind(id)));
@@ -106,6 +108,7 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
     );
   };
   const share = (id: string, name?: string) => {
+    if (!kinds.has(id)) return null;
     const chosen = kind(id);
     const choose = (withId: string) => {
       show(id);

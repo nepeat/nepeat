@@ -266,7 +266,10 @@ nothing is added.
 - **More levels** go on top at any time. Fewer are possible once the highest ones are empty. A level that comes back
   gets its old ID, so a label that is still on it is right.
 - **Deleting** a shelf deletes its levels. All of them have to be empty.
-- **A steel rack or a wire shelf** is only how it is drawn. One that is portable stands on wheels.
+- **Steel rack**, **Wire shelf** and **Built-in** change the drawing, not the codes or labels.
+  A portable rack stands on wheels. A built-in shelf is stationary. Choose **None** for open shelves
+  or set the first and last level behind each door. Level 1 is the bottom. The drawing marks the
+  divider, and the level and its contents say which door to open.
 - Alone in the history or on its label, a level names its shelf too: `Metal rack 1, Level 2`.
 
 The page of a shelf draws it from the front, with everything where it stands. A box opens the thing, and the free part
@@ -973,6 +976,9 @@ everybody together. An assistant that is refused tries again after the time in
 are kept. A household can have 20 requests for consent open at a time; each ends
 after ten minutes.
 
+For a shelf, `add` takes `{"type":"shelf","levels":4,"look":"built-in","doors":[{"from":1,"to":2},{"from":3,"to":4}]}`
+in `things`. Use the same `look` and `doors` in an `edit` patch on an existing shelf, or `doors: []` to leave it open.
+
 Each connection has 120 units per minute. Each HTTP request costs one, with extra
 units for changes, batch size, uploads, decoding and labels. Allow a minute
 after a rate limit. A batch can add 50 things. A change that takes longer than six
@@ -1578,7 +1584,8 @@ name is typed, with `loc-example`, `bin-example` or `itm-example`. The printed l
 drawn after saving, with the code it really got. If it cannot be sent, the page of
 the new thing says so and offers to try again. Each device remembers for locations,
 bins, assets and consumables separately whether the box was ticked. For shelves it prints the
-labels of their levels. On 75 or 100 mm tape, choose **Pole** once for all the
+labels of their levels. A built-in shelf and its levels start at 30 mm and keep their QR labels
+even when other shelves use **Pole**. For other shelves on 75 or 100 mm tape, choose **Pole** once for all the
 labels, or open **Choose which labels** to change a single level or include the
 shelf itself. When adding a consumable to a bin, you can also print both on one label.
 
