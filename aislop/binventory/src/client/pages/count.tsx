@@ -3,7 +3,7 @@ import { forAccount } from '../account-storage.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { countQueue, difference, isExpectedIn, nextSighting, reviewedCount } from '../../shared/count.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
-import { fullName, nameWithShelf, tagged } from '../../shared/names.js';
+import { fullName, nameWithShelf, placedName, tagged } from '../../shared/names.js';
 import type { CountResult, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { DateHint } from '../date-hint.js';
@@ -205,7 +205,7 @@ export function CountPage({ code }: { code: string }) {
             <ul class="changes">
               {found.map((thing) => (
                 <li key={thing.id}>
-                  <b>{thing.name}</b>
+                  <b>{placedName(thing)}</b>
                   <Marks thing={thing} />
                   <span>Recorded in:</span>
                   <Whereabouts thing={thing} />
@@ -222,7 +222,7 @@ export function CountPage({ code }: { code: string }) {
                   <label>
                     <input type="checkbox" disabled={busy} checked={seen.has(thing.id)} onChange={(event) => toggle(thing, event.currentTarget.checked)} />
                     <span>
-                      <b>{thing.name}</b>
+                      <b>{placedName(thing)}</b>
                       <span class="row-meta"><Numbers thing={thing} /></span>
                       {seen.has(thing.id) ? 'Confirmed here' : nextSighting(thing.sighting) === 'lost'
                         ? 'Missed twice, will be marked lost'
@@ -268,7 +268,7 @@ export function CountPage({ code }: { code: string }) {
                 <span class="row-main">
                   <span class="row-title">
                     <ThingIcon thing={thing} />
-                    {thing.name}
+                    {placedName(thing)}
                   </span>
                   {thing.parent !== place.id && <Whereabouts thing={thing} />}
                   <span class="row-meta">
@@ -337,13 +337,16 @@ function Finished({ place, result, listed }: { place: Thing; result: CountResult
       </Notice>
       {result.missed.length > 0 && (
         <ul class="changes">
-          {result.missed.map(({ id, code, name, sighting }) => (
-            <li key={id}>
-              <a href={`/${code}`}>{name}</a>
-              <Marks thing={listed.find((thing) => thing.id === id)} />
-              <span>Now {sighting}</span>
-            </li>
-          ))}
+          {result.missed.map(({ id, code, name, sighting }) => {
+            const thing = listed.find((thing) => thing.id === id);
+            return (
+              <li key={id}>
+                <a href={`/${code}`}>{thing ? placedName(thing) : name}</a>
+                <Marks thing={thing} />
+                <span>Now {sighting}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
       <div class="buttons">
