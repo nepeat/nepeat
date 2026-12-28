@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest
 import { RANDOM_NAMES } from '../src/client/random-name.js';
 import type { Order, OrderInput } from '../src/shared/orders.js';
 import { isShelf, isTier, type CountedProduct, type Overview, type Thing } from '../src/shared/types.js';
-import { openChromium, serveBrowserApp } from './browser-app.js';
+import { drawnLabel, openChromium, serveBrowserApp } from './browser-app.js';
 import { typeLikeScanner } from './scanner.js';
 import { shown, tagOf } from './helpers.js';
 
@@ -82,20 +82,23 @@ it('draws the default name on the label', async () => {
   await open('/new?as=asset', 390);
   await page.getByRole('checkbox', { name: 'Print its label' }).check();
   await page.getByRole('img', { name: 'Label for itm-example' }).waitFor();
-  const settled = async () => {
-    await page.waitForTimeout(500);
-    return page.locator('canvas').evaluate((canvas) => (canvas as unknown as { toDataURL(): string }).toDataURL());
-  };
-  const unnamed = await settled();
+  const label = () => expect.poll(() => drawnLabel(page));
+  const unnamed = await drawnLabel(page);
   await name().fill('Asset');
-  expect(await settled()).toBe(unnamed);
+  // The same name changes nothing that could be waited for, so the asset tag shows that it was drawn.
+  await field('Asset tag').fill('LAB-001');
+  await label().not.toBe(unnamed);
+  await field('Asset tag').fill('');
+  await label().toBe(unnamed);
+
+  await name().fill('Example Access point');
+  await label().not.toBe(unnamed);
+  const named = await drawnLabel(page);
   await name().fill('');
+  await label().toBe(unnamed);
   await field('Vendor').fill('Example');
   await field('Product').fill('Access point');
-  const described = await settled();
-  expect(described).not.toBe(unnamed);
-  await name().fill('Example Access point');
-  expect(await settled()).toBe(described);
+  await label().toBe(named);
 });
 
 it('does not save at the Enter of a scanner before it is known what this is', async () => {

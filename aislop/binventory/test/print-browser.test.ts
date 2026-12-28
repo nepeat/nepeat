@@ -11,7 +11,7 @@ import { saveLabelFont } from '../src/server/label-font.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { PICTURE_WIDTH } from '../src/shared/printing.js';
 import type { Overview, Thing } from '../src/shared/types.js';
-import { openChromium } from './browser-app.js';
+import { drawnLabel, openChromium } from './browser-app.js';
 import { shown, startApp, tagOf } from './helpers.js';
 import { labelFor, queue500More, readJobs, startPod } from './printing.js';
 import { flatLabel, onBin, onPole } from './label-camera.js';
@@ -634,7 +634,6 @@ describe.concurrent('adding something', () => {
   const placeNames = async ({ running }: Awaited<ReturnType<typeof setUp>>) =>
     (await running.get<Overview>('/api/overview')).places.map(({ name }) => name);
   const until = (check: () => Promise<void>) => vi.waitFor(check, { timeout: 10_000 });
-  const drawing = (page: Page) => page.locator('canvas').evaluate((canvas) => (canvas as unknown as { toDataURL(): string }).toDataURL());
 
   it('previews a flat label in Add and sends the same 400 by 240 dots to the printer', async ({ onTestFinished }) => {
     const { openContext, openLaptop, running, printed, pod } = await setUp(onTestFinished);
@@ -674,7 +673,7 @@ describe.concurrent('adding something', () => {
     await page.getByRole('button', { name: 'Print', exact: true }).click();
     await page.getByRole('img', { name: `Label for ${code}` }).waitFor();
     expect(await size()).toEqual(['400', '240']);
-    await page.waitForFunction(`document.querySelector('canvas').getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255`);
+    await drawnLabel(page);
     const bytes = await page.evaluate<string>(`(() => {
       const data = document.querySelector('canvas').getContext('2d').getImageData(0, 0, 400, 240).data;
       const bits = new Uint8Array(12000);
@@ -829,10 +828,9 @@ describe.concurrent('adding something', () => {
       },
     ];
     for (const step of steps) {
-      await settle(300);
-      seen.add(await drawing(page));
+      seen.add(await drawnLabel(page));
       await step();
-      await until(async () => expect(seen).not.toContain(await drawing(page)));
+      await until(async () => expect(seen).not.toContain(await drawnLabel(page)));
     }
 
     await kind(page, 'Location').click();
