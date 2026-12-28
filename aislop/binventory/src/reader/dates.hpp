@@ -262,6 +262,8 @@ public:
         for (std::string separator : {"/", ".", "-"}) {
             Parts between{separator};
             for (const auto& year : {years, shortYears}) {
+                forms.push_back({days, between, named, between, year});
+                forms.push_back({named, between, days, between, year});
                 forms.push_back({months, between, days, between, year});
                 forms.push_back({days, between, months, between, year});
             }

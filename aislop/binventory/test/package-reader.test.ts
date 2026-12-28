@@ -56,6 +56,10 @@ it('takes the lot from what stands beside or below the date, without the time', 
   expect(values(line('LOT Q70'), stamp('24 JUN 2029', { after: ' 12 AB' }))).toEqual(['Q70', 'best_by:2029-06-24']);
 });
 
+it('takes a month name between the same marks as the numbers', () => {
+  for (const date of ['08/OCT/2029', '08.OCT.29', 'OCT-08-2029', '08-OCT-2029', 'OCT/08/29']) expect(values(stamp(date))).toEqual(['best_by:2029-10-08']);
+});
+
 it('takes a month and a year for a whole month, and asks when the year can also be a day', () => {
   expect(read(stamp('JAN 2029'))).toMatchObject([{ value: 'best_by:2029-01', origin: 'Read here: “JAN 2029”. Check the stamp.' }]);
   expect(values(stamp('MAR 2029', { before: 'EXP. ' }))).toEqual(['expires:2029-03']);

@@ -56,6 +56,7 @@ def date_text(rng, day=None):
     return rng.choice([
         f"{name}{s}{d:02}{s}{y}", f"{name}{s}{d:02}{s}{y}", f"{name}{s}{d:02}{s}{short}", f"{d:02}{s}{name}{s}{y}", f"{d:02}{s}{name}{s}{y}",
         f"{d:02}{s}{name}{s}{short}", f"{name}{s}{y}", f"{m:02}{p}{d:02}{p}{y}", f"{m:02}{p}{d:02}{p}{short}", f"{d:02}{p}{m:02}{p}{y}",
+        f"{d:02}{p}{name}{p}{y}", f"{d:02}{p}{name}{p}{short}", f"{name}{p}{d:02}{p}{y}",
         f"{d:02}{p}{m:02}{p}{short}", f"{y}{p}{m:02}{p}{d:02}", f"{y}{m:02}{d:02}", f"{m:02}{p}{y}", f"{d:02}{m:02}{short}",
     ])
 
@@ -76,6 +77,7 @@ def code_text(rng, most=10):
 def caption(rng):
     return rng.choice([
         "BEST BY", "BEST BY:", "BEST IF USED BY", "BEST IF USED BY:", "BEST BEFORE", "USE BY", "EXP", "EXP.", "EXP:", "BB", "BBE", "SELL BY",
+        "BBD", "BBE:", "B/B", "BEST IF USED BEFORE", "DISPLAY UNTIL", "MHD", "VAL:", "VEN:", "VENC", "CAD", "PRD", "MFG.DATE:", "FAB.", "E:", "P:",
         "BEST BEFORE END", "PACKED ON", "MFG", "PROD", "ENJOY BY", "USE OR FREEZE BY",
     ])
 
@@ -91,7 +93,7 @@ def line_text(rng):
     elif r < .60:
         text = caption(rng) + " " + date_text(rng) + rng.choice(["", " "]) + code_text(rng)
     elif r < .68:
-        text = rng.choice(["LOT ", "LOT", "LOT# ", "L", "BATCH ", "LOT: ", "BN "]) + code_text(rng)
+        text = rng.choice(["LOT ", "LOT", "LOT# ", "L", "BATCH ", "LOT: ", "BN ", "LOTE: ", "LOTE ", "L:", "L."]) + code_text(rng)
     elif r < .75:
         text = " ".join("".join(rng.choice(CHARS[11:37]) for _ in range(rng.randrange(2, 9))) for _ in range(rng.randrange(1, 4)))
     else:
@@ -108,8 +110,8 @@ def load_font(path, size):
     return fonts[path, size]
 
 
-def font_files():
-    return sorted(str(p) for p in FONTS.glob("*.ttf"))
+def font_files(kind="*.ttf"):
+    return sorted(str(p) for p in FONTS.glob(kind))
 
 
 def dotted(text, rng, np_rng, pitch, is_can=False):
@@ -167,7 +169,7 @@ def dotted(text, rng, np_rng, pitch, is_can=False):
 
 
 def printed(text, rng, size):
-    font = load_font(rng.choice(font_files()), size)
+    font = load_font(rng.choice(font_files("dots/*.ttf" if rng.random() < .3 else "*.ttf")), size)
     track = rng.choice([0, 0, rng.uniform(0, .25) * size])
     wide = font.getlength(text) + track * len(text) + size
     sheet = Image.new("L", (int(wide), int(size * 1.5)))
