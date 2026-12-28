@@ -112,8 +112,16 @@ export function holdBack(onBack: () => boolean): () => void {
   };
 }
 
-/** Waits for the entry of a dialog that was closed to be gone, so that what comes next is about the page again. */
-export const whenOffTop = () => leaving;
+/**
+ * Call this before a dialog opens. What it returns waits until the entry of that dialog is gone, which is a while after
+ * the dialog itself, so that what comes next is about the page again.
+ */
+export function followTop(): () => Promise<void> {
+  const wasOnTop = isOnTop();
+  return async () => {
+    while (!wasOnTop && isOnTop()) await new Promise((resolve) => addEventListener('popstate', resolve, { once: true }));
+  };
+}
 
 /** False for a click that asks the browser for a new tab or window. */
 export const isPlainClick = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey;
