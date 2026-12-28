@@ -294,6 +294,29 @@ it('writes the whole name of a split bin on a 100 mm label, with the map beside 
   }
 });
 
+it.each([30, 100, 203, 300] as const)('keeps the level and separates long lines of both names at %i', (size) => {
+  const canvas = createCanvas(1, 1);
+  const pen = canvas.getContext('2d');
+  const lines: { text: string; top: number; bottom: number }[] = [];
+  pen.fillText = (text, _x, y) => {
+    const metrics = pen.measureText(text);
+    lines.push({ text, top: y - metrics.actualBoundingBoxAscent, bottom: y + metrics.actualBoundingBoxDescent });
+  };
+  const draw = (name: string) => {
+    lines.length = 0;
+    const label = { code: 'loc-k7f3qx', name, assetTag: '' };
+    if (size === 30 || size === 100) drawLabel(canvas, label, SETTINGS.publicUrl, size);
+    else drawZebra(canvas, label, SETTINGS.publicUrl, size);
+    return lines.slice(1);
+  };
+  const long = draw(`${'Ág'.repeat(90)}\n${'Ág'.repeat(40)}`);
+  expect(long.some(({ text }) => text.endsWith('…'))).toBe(true);
+  for (const [i, line] of long.slice(1).entries()) expect(line.top).toBeGreaterThan(long[i]!.bottom);
+  const level = draw('North\nBench\nLevel 2');
+  expect(level.map(({ text }) => text).join(' ')).toBe('North Bench Level 2');
+  expect(level.at(-1)!.text).toBe('Level 2');
+});
+
 it('goes on after a hyphen with a word that is wider than its line, wherever there is room for another', () => {
   const canvas = createCanvas(1, 1);
   const pen = canvas.getContext('2d');

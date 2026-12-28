@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { BIG_LENGTH, printerCode, sizeName, SMALL_LENGTH, type PrinterTarget } from '../../shared/printers.js';
 import { LABEL_LENGTHS, savedLabelLength, type LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
@@ -109,33 +109,50 @@ async function prepareLabel({ printer, label, length, publicUrl, pole }: Picture
   return (canvas: HTMLCanvasElement) => drawLabel(canvas, label, publicUrl, length, bars, pole);
 }
 
+function pictureKey({ printer, label, publicUrl, length, pole = false }: PictureProps) {
+  const { code, name, assetTag, consumable, slotMap, printerCode } = label;
+  return JSON.stringify([printer.kind, printer.dpi, length, pole, publicUrl, code, name, assetTag, consumable?.code, consumable?.name, slotMap, printerCode]);
+}
+
+const previews = new Map<string, { ready: Promise<string | undefined>; show: (whole: HTMLCanvasElement) => void }>();
+
 /** The label as the printer gets it. */
 export function LabelPicture({ printer, label, publicUrl, length, scale = 1, pole = false }: PictureProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string>();
-  const { code, name, assetTag, consumable, slotMap, printerCode } = label;
+  const { code, consumable } = label;
+  const options = { printer, label, publicUrl, length, pole };
+  const key = pictureKey(options);
   const zebra = printer.kind === 'zebra';
   const { width, height } = zebra ? { width: zebraWidth(printer.dpi), height: printer.dpi } : tapeSize(length);
-  useEffect(() => {
+  useLayoutEffect(() => {
     let isCurrent = true;
     setError(undefined);
-    void prepareLabel({ printer, label, publicUrl, length, pole }).then((draw) => {
+    const show = (whole: HTMLCanvasElement) => {
       if (!isCurrent) return;
       const shown = canvas.current!;
-      if (scale === 1) return draw(shown);
+      shown.getContext('2d')!.drawImage(whole, 0, 0, shown.width, shown.height);
+      setError(undefined);
+    };
+    const ready = prepareLabel(options).then((draw) => {
       const whole = document.createElement('canvas');
       draw(whole);
-      shown.getContext('2d')!.drawImage(whole, 0, 0, shown.width, shown.height);
+      show(whole);
+      return !zebra && length === SMALL_LENGTH ? readPicture(whole) : undefined;
     }).catch(() => {
       if (isCurrent) setError('Could not draw the label. Reload and try again.');
+      return undefined;
     });
+    const preview = { ready, show };
+    previews.set(key, preview);
     return () => {
       isCurrent = false;
+      if (previews.get(key) === preview) previews.delete(key);
     };
-  }, [code, name, assetTag, consumable?.code, consumable?.name, slotMap?.position, slotMap?.split, printerCode, publicUrl, length, pole, zebra, printer.dpi, scale]);
+  }, [key, scale]);
   const picture = (
     <canvas
-      key={pole ? 'pole' : 'qr'}
+      key={key}
       ref={canvas}
       class="label-preview"
       width={width * scale}
@@ -162,9 +179,13 @@ interface SendOptions {
 }
 
 export async function pictureFor(options: PictureProps) {
+  const preview = previews.get(pictureKey(options));
+  const picture = await preview?.ready;
+  if (picture) return { length: SMALL_LENGTH, picture } as const;
   const canvas = document.createElement('canvas');
   const draw = await prepareLabel(options);
   draw(canvas);
+  preview?.show(canvas);
   if (options.printer.kind === 'zebra') return { length: 25 as const, picture: readZebra(canvas) };
   return { length: options.length, picture: readPicture(canvas) };
 }
@@ -174,6 +195,7 @@ async function send(thing: string, label: LabelContent, { printer, publicUrl, le
   const pair = pole ? undefined : design;
   const { id } = await api.sendLabel({
     request, thing: pair?.bin.id ?? thing, consumable: pair?.consumable.id, pole, printerId: printer.id,
+    stickerCode: label.printerCode,
     ...await pictureFor({ printer, label, publicUrl, length: savedLabelLength(length), pole }),
   });
   saveSent([...readSent(), id]);

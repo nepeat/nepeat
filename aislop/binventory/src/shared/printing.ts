@@ -65,6 +65,7 @@ export const sendLabelInput = z
     /** Chosen by the sender, so that sending the same request twice makes one job. */
     request: z.uuid(),
     thing: z.union([idInput, z.string().regex(STICKER_CODE)]),
+    stickerCode: z.string().max(19).optional(),
     printerId: z.int().positive().optional(),
     consumable: idInput.optional(),
     pole: z.boolean().optional(),

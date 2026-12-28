@@ -83,7 +83,7 @@ export function labelOf(thing: LabelSource, design?: LabelDesign): LabelContent 
   const parent = thing.path.at(fromItem ? -2 : -1);
   const label = pair
     ? { ...pair.bin, assetTag: '', consumable: pair.consumable }
-    : { ...thing, name: `${parent!.name}\n${thing.name}` };
+    : { ...thing, name: `${parent!.name.replace(/\s+/g, ' ')}\n${thing.name.replace(/\s+/g, ' ')}` };
   if (!part?.slot || !parent?.split || label.code !== part.code) return label;
   return { ...label, slotMap: { split: parent.split, position: part.slot, name: part.name, bin: parent.name } };
 }
@@ -328,11 +328,11 @@ function fitNames(
   { largest = Math.ceil(height / CAPITAL), smallest = 22, splitAt = 32, lines: most = 6 }: Fit = {},
 ) {
   const slot = typeof text === 'string' ? undefined : text;
-  const names = (typeof text === 'string' ? text.split('\n', 2) : [text.bin, text.name]).map((part) => part.trim().replace(/\s+/g, ' '));
+  const names = (typeof text === 'string' ? text.split(/\n(?=[^\n]*$)/) : [text.bin, text.name]).map((part) => part.trim().replace(/\s+/g, ' '));
   useFont(pen, 700, smallest);
   const beside = slot && pen.measureText(slot.name).width + 1.8 * smallest + GAP <= width;
   const long = new Set(names.flatMap((part) => part.split(' ')).filter((word) => pen.measureText(word).width > width));
-  const fit = (size: number) => {
+  const fit = (size: number, limit = most) => {
     useFont(pen, 700, size);
     const side = Math.max(36, Math.round(size * 0.9));
     const space = Math.max(GAP, Math.round(size * 0.14));
@@ -341,7 +341,8 @@ function fitNames(
       const map = !!slot && index === 1;
       const others = names.length === 1 ? 0 : !slot ? 1 : beside ? 2 : 4;
       const room = map && beside ? width - side - space : width;
-      const lines = wrap(pen, part, room, (map && beside) || /^Level \d+$/i.test(part) ? 1 : index === 0 ? most - others : slot ? most - 4 : 3);
+      const allowed = (map && beside) || /^Level \d+$/i.test(part) ? 1 : index === 0 ? most - others : slot ? most - 4 : 3;
+      const lines = wrap(pen, part, room, Math.min(limit, allowed));
       const words = part.split(' ');
       const isSplit = size <= splitAt && words.some((word) => long.has(word)) &&
         words.every((word) => long.has(word) || pen.measureText(word).width <= room);
@@ -369,7 +370,8 @@ function fitNames(
     const step = Math.min(availableStep, Math.max(minimumStep, Math.round(size * 1.2)));
     const baselines = rows.map((_, i) => second > 0 && i >= second ? (i - 1) * step + across : i * step);
     const rule = second > 0 ? baselines[second - 1]! + gap : undefined;
-    return { slot, size, space, rows, baselines, rule, above, used: ends + step * steps, fits: complete && ends + minimumStep * steps <= height };
+    const hasRoom = ends + minimumStep * steps <= height;
+    return { slot, size, space, rows, baselines, rule, above, used: ends + step * steps, hasRoom, fits: complete && hasRoom };
   };
   let best = fit(smallest);
   while (best.size < largest) {
@@ -377,6 +379,7 @@ function fitNames(
     if (trial.fits) best = trial;
     else largest = trial.size - 1;
   }
+  for (let limit = most - 1; !best.hasRoom && limit > 0; limit--) best = fit(smallest, limit);
   return best;
 }
 

@@ -3,7 +3,7 @@ import { expect, inject, it, vi } from 'vitest';
 import { connect } from '../src/daemon/api.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import type { PrintOverview } from '../src/shared/printing.js';
-import { openChromium } from './browser-app.js';
+import { drawnLabel, openChromium } from './browser-app.js';
 import { startApp } from './helpers.js';
 import { readJobs, startPod } from './printing.js';
 import { typeLikeScanner } from './scanner.js';
@@ -99,6 +99,29 @@ it('scans a new IP, remembers the Zebra, moves its job to tape and prints a stic
   await expect.poll(async () => (await overview()).jobs[0]).toMatchObject({ stickerId: 2, printerId: 1, state: 'waiting' });
   expect(await app.db.first('SELECT count(*) AS total FROM things')).toEqual({ total: 1 });
   expect(await app.db.first('SELECT count(*) AS total FROM events')).toEqual({ total: 1 });
+});
+
+it('keeps the sticker on the current address while its dialog is open', async ({ onTestFinished }) => {
+  const { app, page, button, close } = await setup();
+  onTestFinished(close);
+  const { id: daemonId } = await (await app.send('POST', '/api/print/daemons', { name: 'Station' })).json() as { id: number };
+  const target = { name: 'Desk', kind: 'zebra', connection: 'network', daemonId, address: '192.0.2.40', dpi: 203, serialNumber: 'DESK-123' };
+  const { id } = await (await app.send('POST', '/api/print/printers', target)).json() as { id: number };
+  await page.goto('/printer');
+  await page.locator('.printer-row', { hasText: 'Desk' }).getByText('Print sticker').click();
+  const before = await drawnLabel(page);
+  const address = '192.0.2.41';
+  expect((await app.send('POST', '/api/print/printers', { ...target, id, address })).ok).toBe(true);
+  await page.locator('.printer-row', { hasText: address }).waitFor();
+  expect(await drawnLabel(page) === before).toBe(false);
+  const job = page.waitForRequest('**/api/print/jobs');
+  await button('Send sticker').click();
+  const sent = (await job).postDataJSON();
+  expect(sent.stickerCode).toBe(address);
+  await expect.poll(() => readJobs(app)).toHaveLength(1);
+  const old = { ...sent, request: crypto.randomUUID(), stickerCode: target.address };
+  expect((await app.send('POST', '/api/print/jobs', old)).status).toBe(409);
+  expect(await readJobs(app)).toHaveLength(1);
 });
 
 it('shows the whole name of the printer on the closed phone once there are two', async ({ onTestFinished }) => {
