@@ -156,10 +156,14 @@ export function looksLikePairing(value: string) {
     || /^(?:\d{11}|\d{21}|\d{40}|90\d{50,}|[\da-f]{16}|[\da-f]{20}|[\da-f]{28}|[\da-f]{32,52})$/i.test(hex(text));
 }
 
+/** Serial numbers can be as long as a pairing code, so a bare number also has to pass its check. */
 export function containsPairing(text: string) {
+  const some = (pattern: RegExp, check: (code: string) => unknown) => (text.match(pattern) ?? []).some((code) => check(code));
   return /\b(?:MT:|HUE:Z:|RB01SG)|\$I:|\b90\d{50,}|\b(?:\d{5}[- ]){7}\d{5}\b/i.test(text)
-    || /\b(?:\d{4}[- ]?\d{3}[- ]?\d{4}(?:[- ]?\d{5}[- ]?\d{5})?|\d{40})\b/.test(text)
-    || /\b(?:[a-f\d]{4}[- :]?){8}[a-f\d]{4}\b/i.test(text)
+    || some(/\b\d{4}[- ]?\d{3}[- ]?\d{4}\b/g, matter)
+    || some(/\b\d{4}[- ]?\d{3}[- ]?\d{4}[- ]?\d{5}[- ]?\d{5}\b/g, matter)
+    || some(/\b\d{40}\b/g, wordsFit)
+    || some(/\b(?:[a-f\d]{4}[- :]?){8}[a-f\d]{4}\b/gi, zigbee)
     || !!zigbee(text);
 }
 
