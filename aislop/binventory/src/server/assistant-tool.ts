@@ -1,5 +1,6 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { readAddressed } from '../shared/codes.js';
 import type { Thing } from '../shared/types.js';
 import { isUnitNumberOf, unitKey } from '../shared/units.js';
 import { fail, type Actor } from './context.js';
@@ -7,7 +8,8 @@ import { findNumbered } from './search.js';
 import type { FileStore, Queries } from './storage.js';
 
 export const id = z.int().positive();
-export const code = z.string().trim().min(1).max(32);
+export const code = z.string().trim().min(1).max(32)
+  .refine((text) => readAddressed(text) !== null, 'That is not a code. Give one such as bin-k7f3qx, or its last six characters.');
 export const page = { offset: z.int().min(0).max(100_000).default(0) };
 export const photo = z.strictObject({ upload: z.uuid(), name: z.string().trim().min(1).max(200) });
 export const batch = <T extends z.ZodType>(item: T) => z.array(item).min(1).max(50);
@@ -17,6 +19,19 @@ export const save = {
   key: key.optional(),
   digest: z.string().regex(/^[a-f0-9]{64}$/).optional().describe('The digest of the preview. Saves only if what the preview showed is still true.'),
 };
+
+type Issue = z.core.$ZodIssue;
+const misfit = (issues: Issue[]) => issues.length + (issues.some(({ code }) => code === 'unrecognized_keys') ? 100 : 0);
+
+/** Every problem with its place. Of several forms that something can have, the one that fits best. It repeats no values. */
+function problemsAt(issue: Issue, before: PropertyKey[] = []): string[] {
+  const path = [...before, ...issue.path];
+  const [closest] = issue.code === 'invalid_union' && issue.message === 'Invalid input' ? issue.errors.toSorted((a, b) => misfit(a) - misfit(b)) : [];
+  if (closest) return closest.flatMap((inner) => problemsAt(inner, path));
+  return [path.length ? `${path.join('.')}: ${issue.message}` : issue.message];
+}
+export const explainArguments = (error: z.core.$ZodError) =>
+  `Check the arguments. ${error.issues.flatMap((issue) => problemsAt(issue)).slice(0, 5).join('. ')}`.slice(0, 1000);
 
 export interface Answer {
   data: Record<string, unknown>;
@@ -62,11 +77,26 @@ export function tool<S extends z.ZodObject>(
   };
 }
 
+const day = (at: number) => new Date(at).toISOString().slice(0, 10);
+
 export const summary = (thing: Thing, url: string) => ({
   code: thing.code, name: thing.name, type: thing.type, url: `${url}/${thing.code}`,
   place: thing.path.at(-1)?.code ?? null, path: thing.path.map((node) => node.name),
   state: thing.state, slot: thing.slot, quantity: thing.quantity ?? undefined, level: thing.level ?? undefined,
   inside: thing.contentCount || undefined,
+  ...(thing.loan && { lent: {
+    to: thing.loan.borrower, since: day(thing.loan.since), due: thing.loan.due, count: thing.loan.remaining, home: thing.loan.home?.code,
+    with: thing.loan.root.id === thing.id ? undefined : thing.loan.root.code,
+  } }),
+  ...(thing.sighting !== 'seen' && { missing: thing.sighting }),
+});
+
+/** Something new, with what a person checks before it is saved. */
+export const entered = (thing: Thing, url: string) => ({
+  ...summary(thing, url),
+  product: thing.product && { vendor: thing.product.vendor, name: thing.product.name, model: thing.product.model },
+  serialNumber: thing.serialNumber || undefined, assetTag: thing.assetTag || undefined,
+  identifiers: thing.identifiers.length ? thing.identifiers : undefined, lots: thing.lots,
 });
 
 /** Where something is and how much is left, for the basis of a change. */
@@ -102,6 +132,7 @@ export async function noTwins(db: Queries, items: Numbered[]) {
   }
   const match = await findNumbered(db, numbers);
   if (!match) return;
-  const number = numbers.find((text) => isUnitNumberOf(text, match)) ?? 'One of these numbers';
+  const isOn = (text: string) => isUnitNumberOf(text, match) || [match.assetTag, match.barcode].some((own) => own.toLowerCase() === text.trim().toLowerCase());
+  const number = numbers.find(isOn) ?? 'One of these numbers';
   throw fail(409, `${number} is already on ${match.code}. Check that before adding another.`);
 }
