@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Brings one household back from the recovered copy that ./open-recovery db made. The others stay as they are.
+set -euo pipefail
+number=${1:-}
+[[ $number =~ ^[1-9][0-9]{0,8}$ && ( $# == 1 || ( $# == 2 && $2 == --apply ) ) ]] || { echo "Usage: $0 HOUSEHOLD [--apply]" >&2; exit 2; }
+if ((number == 1)); then
+    schema=binventory lock=20261225 told="'binventory_saved', ''"
+else
+    schema=household_$number lock="20261225, $number" told="'binventory_households', '$number:'"
+fi
+migrations=$(cd "$(dirname "$0")/../../../aislop/binventory/migrations/postgres" && pwd)
+in_cluster=(kubectl -n nepeat-binventory exec -i)
+sql=(psql -XqAt -v ON_ERROR_STOP=1)
+copy() { "${in_cluster[@]}" recover-db -- "$@"; }
+in_copy() { copy "${sql[@]}" -h /work -U postgres binventory "$@"; }
+in_live() { "${in_cluster[@]}" service/binventory-db-rw -c postgres -- "${sql[@]}" binventory "$@"; }
+
+names="SELECT name FROM $schema.migrations ORDER BY name"
+live=$(in_live -c "$names" </dev/null)
+old=$(in_copy -c "$names" </dev/null)
+unknown=$(comm -13 <(echo "$live") <(echo "$old"))
+[[ -z $unknown ]] || { echo "The live database does not have $unknown. Use a copy from before it." >&2; exit 1; }
+# The tables have to look the same in both. The copy is thrown away, so it is the one that changes.
+for name in $(comm -23 <(echo "$live") <(echo "$old")); do
+    path="$schema, public"
+    [[ $name != *_shared.sql ]] || path=public
+    { echo "SET search_path = $path;"; cat "$migrations/$name"; echo ";INSERT INTO $schema.migrations (name) VALUES ('$name');"; } | in_copy -1
+    echo "brought the copy up to $name"
+done
+
+counts="SELECT format('%s things, %s orders, %s entries in the history, the last on %s',
+    (SELECT count(*) FROM $schema.things WHERE removed_at IS NULL), (SELECT count(*) FROM $schema.orders),
+    (SELECT count(*) FROM $schema.events), (SELECT to_timestamp(max(at) / 1000) FROM $schema.events))"
+echo "live: $(in_live -c "$counts" </dev/null)"
+echo "copy: $(in_copy -c "$counts" </dev/null)"
+[[ ${2:-} == --apply ]] || { echo "Nothing changed. Everything newer than the copy will be lost in this household. Repeat with --apply."; exit; }
+
+# Uploads of assistants end after 15 minutes, and their connection may be gone.
+said=$(copy pg_dump -h /work -U postgres --data-only -n "$schema" -T "$schema.migrations" -T "$schema.assistant_uploads" \
+    -f /work/household.sql binventory 2>&1 </dev/null) || { echo "$said" >&2; exit 1; }
+{
+    cat <<SQL
+BEGIN;
+SELECT pg_advisory_xact_lock($lock);
+-- Neither the triggers nor the keys between tables act on what is put back. The keys are checked at the end.
+SET LOCAL session_replication_role = replica;
+CREATE TEMP TABLE kept ON COMMIT DROP AS SELECT format('%I.%I', schemaname, sequencename) AS name, last_value FROM pg_sequences WHERE schemaname = '$schema';
+DO \$\$
+DECLARE
+  each regclass;
+BEGIN
+  FOR each IN SELECT oid FROM pg_class WHERE relnamespace = '$schema'::regnamespace AND relkind = 'r' AND relname <> 'migrations' LOOP
+    EXECUTE format('LOCK TABLE %s IN SHARE ROW EXCLUSIVE MODE', each);
+    EXECUTE format('DELETE FROM %s', each);
+  END LOOP;
+END \$\$;
+SQL
+    copy cat /work/household.sql </dev/null
+    cat <<SQL
+-- A number that was given out since then is not given out again, because a page or a link may still have it.
+SELECT setval(name, greatest(last_value, pg_sequence_last_value(name::regclass))) FROM kept WHERE last_value IS NOT NULL \g /dev/null
+INSERT INTO public.codes SELECT substr(id, 1, 6), $number FROM $schema.things ON CONFLICT DO NOTHING;
+UPDATE public.members SET printer_id = NULL WHERE household_id = $number AND printer_id NOT IN (SELECT id FROM $schema.printers);
+UPDATE public.users SET last_printer_id = NULL WHERE $number = 1 AND last_printer_id NOT IN (SELECT id FROM $schema.printers);
+DO \$\$
+DECLARE
+  k record;
+  lost bigint;
+BEGIN
+  FOR k IN
+    SELECT c.conname, c.conrelid::regclass AS child, c.confrelid::regclass AS parent, string_agg(format('c.%I = p.%I', a.attname, b.attname), ' AND ') AS same,
+           string_agg(format('c.%I IS NOT NULL', a.attname), ' AND ') AS given
+    FROM pg_constraint c CROSS JOIN LATERAL unnest(c.conkey, c.confkey) AS n(child, parent)
+    JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = n.child JOIN pg_attribute b ON b.attrelid = c.confrelid AND b.attnum = n.parent
+    JOIN pg_class own ON own.oid = c.conrelid JOIN pg_class other ON other.oid = c.confrelid
+    WHERE c.contype = 'f' AND '$schema'::regnamespace IN (own.relnamespace, other.relnamespace) GROUP BY 1, 2, 3
+  LOOP
+    EXECUTE format('SELECT count(*) FROM %s c WHERE %s AND NOT EXISTS (SELECT 1 FROM %s p WHERE %s)', k.child, k.given, k.parent, k.same) INTO lost;
+    IF lost > 0 THEN RAISE EXCEPTION '% rows of % refer to something that is gone (%)', lost, k.child, k.conname; END IF;
+  END LOOP;
+END \$\$;
+SELECT pg_notify($told) \g /dev/null
+COMMIT;
+SQL
+} | in_live >/dev/null
+echo "now:  $(in_live -c "$counts" </dev/null)"
