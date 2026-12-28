@@ -32,6 +32,29 @@ def can(*stamps, dim=False):
     return metal.point(lambda v: v * .42) if dim else metal
 
 
+def captioned(date, lot, angle=0, dim=False):
+    width = 920
+    metal = Image.new("RGB", (width, width))
+    draw = ImageDraw.Draw(metal)
+    for x in range(width):
+        light = int(191 + 28 * math.sin(x / 91) + 7 * math.sin(x * 1.8))
+        draw.line((x, 0, x, width), (light, light, light))
+    for edge in [9, 15, 42, 45, 80]:
+        draw.ellipse((edge, edge, width - edge, width - edge), outline="#757c81", width=4)
+    font = ImageFont.truetype("/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf", 51)
+    mask = Image.new("L", metal.size)
+    pen = ImageDraw.Draw(mask)
+    for y, line in [(400, "BEST BY " + date), (499, "LOT " + lot)]:
+        pen.text((460, y), line, font=font, fill=255, anchor="mm")
+    for y in range(340, 560, 4):
+        for x in range(48, width - 48, 4):
+            if mask.getpixel((x, y)) >= 90:
+                draw.ellipse((x-1, y-1, x+2, y+2), fill=BLUE)
+    if dim:
+        metal = metal.point(lambda v: v * .42)
+    return metal.rotate(angle, resample=Image.Resampling.BICUBIC, fillcolor="#292625")
+
+
 def read(image):
     data = io.BytesIO()
     image.save(data, format="JPEG", quality=85)
@@ -59,13 +82,17 @@ def carton(height=250):
 
 if __name__ == "__main__":
     for angle, dim in [(0, False), (157, True)]:
-        found = dates(can((["JUN 17 2029", "Q124 AK"], BLUE, angle), dim=dim))
+        lines = read(captioned("JUN 17 2029", "Q124", angle, dim))[1]
+        print([{**line, "crop": ""} for line in lines])
+        assert any(said(line) == "JUN172029" for line in lines if "date" in line)
+        assert [line["text"].replace(" ", "") for line in lines if "text" in line] == ["LOTQ124"]
+        found = dates(can((["JUN 17 2029", "B731 KF"], BLUE, angle), dim=dim))
         print(found and {**found[0], "crop": ""})
         assert said(found[0]) == "JUN172029" and found[0]["clear"]
-        assert found[0]["below"].strip() == "Q124 AK"
+        assert found[0]["below"].strip() == "B731 KF"
     both = dates(can((["MAR 08 2028"], BLUE, 100), (["OCT 21 2029"], RED, 8)))
     print([said(line) for line in both])
-    assert "OCT212029" in map(said, both)
+    assert {"OCT212029", "MAR082028"} == set(map(said, both))
     month = dates(can((["BEST BY", "JAN 2029"], BLUE, 0)))
     assert said(month[0]) == "JAN2029" and not month[0]["clear"]
     assert read(carton())[0][0]["text"].lstrip("0") == "200000000004"
