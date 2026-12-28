@@ -63,7 +63,8 @@ it('reads just the new photo without a Claude host and keeps earlier suggestions
 it('keeps factory stickers off the server even on a package form', async () => {
   const read = vi.spyOn(api, 'readLabel').mockResolvedValue(empty);
   vi.mocked(decoder.decodeAll).mockResolvedValue([{ ...barcode, format: 'Code39', text: 'ILODEMO004212' }]);
-  await photograph('sticker.jpg', 'No photos from this form will be saved');
+  await photograph('sticker.jpg', 'Nothing was found in that photo.');
+  expect(document.querySelector('.label-photos .ticks')).toBeNull();
   expect(read).not.toHaveBeenCalled();
   expect(photos.redrawPhoto).not.toHaveBeenCalled();
 });

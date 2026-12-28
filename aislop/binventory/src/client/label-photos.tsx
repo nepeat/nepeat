@@ -457,24 +457,6 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
   const panel = (
     <div class="label-photos" ref={panelRef}>
       {options.lookup ? <div class="lookup-actions">{photoButton}{options.lookup}</div> : photoButton}
-      <p>
-        <small>
-          {!isPrivate && packageFirst ? (
-            <>
-              The server checks the {retail ? 'barcode' : 'package'} first.
-              {service?.host && ` If needed, it sends the photo to Claude at ${service.host}.`}
-            </>
-          ) : (
-            <>
-              Barcodes are read on this device.
-              {!isPrivate && service?.host && ` If they are not enough, the photo goes to Claude at ${service.host}.`}
-            </>
-          )} You confirm every value.
-          {options.readOnly && ' This photo is not saved.'}
-          {!isPrivate && login && service?.host && ' For a login sticker, use Factory login to keep the photo on this device.'}
-          {isPrivate && ' No photos from this form will be saved or sent on for another reading.'}
-        </small>
-      </p>
       <Problem text={error} />
       {needsReload(error) && <p>What you typed is kept. Please take the photo again after that.</p>}
       {reading?.problems.map((problem) => (
