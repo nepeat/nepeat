@@ -1,8 +1,11 @@
 /*
- * A shelf from the front. Each level draws the posts beside it, the deck and the beam that it stands on. The posts end
- * at the highest beam, so what stands on top stands in the open. All sizes follow the font size, so a shelf that stands
- * on a level of another one only has a smaller one. What is on a level is measured in units, which are 1rem on the page
- * of a shelf. They are worked out once for each shelf, because a box has a font size of its own.
+ * Every shelf stands in the same space, seen from the front and slightly from above. What is at the back of a deck is
+ * higher by --rise and nearer to the middle by 5.2% of the width, so all lines that go back run towards one point in the
+ * middle, and every level shows as much of its deck as the others. A level draws what is behind it, then its deck
+ * (::before) and what is in front (::after). All sizes follow the font size, so a shelf that stands on a level of another
+ * one only has a smaller one. What is on a level is measured in units, which are 1rem on the page of a shelf. They are
+ * worked out once for each shelf, because a box has a font size of its own. The pictures of a level have no variables in
+ * them: with variables, the browser reads them again for every level, which is slow with many shelves.
  */
 @property --unit {
   syntax: '<length>';
@@ -14,19 +17,15 @@
   --unit: calc(1em / 0.95);
   --post: 1em;
   --beam: 0.95em;
-  --metal: light-dark(#2c3437, #56656b);
-  --edge: light-dark(#59676c, #83949a);
-  --hole: var(--ground);
-  --tire: light-dark(#14181a, #2a3235);
+  --rise: 0.95em;
+  --top: calc(0.5 * var(--unit));
+  --shadow: light-dark(rgb(20 24 26 / 0.34), rgb(0 0 0 / 0.6));
   display: block;
-  color: var(--metal);
 }
 
 .rack-wire {
   --post: 0.6em;
   --beam: 0.9em;
-  --metal: light-dark(#8a979b, #a9b6ba);
-  --edge: light-dark(#5e6b6f, #dce4e5);
 }
 
 .rack-level {
@@ -34,87 +33,170 @@
   display: flex;
   align-items: flex-end;
   min-height: calc(6.6 * var(--unit));
-  padding: 0 var(--post) var(--beam);
-  background-repeat: repeat-y;
-  background-position:
-    left bottom,
-    right bottom,
-    left bottom,
-    right bottom;
-  background-size: var(--post) 1.15em;
-}
-
-.rack-steel > .rack-level,
-.rack-steel::after {
-  --holes: radial-gradient(ellipse 0.17em 0.27em, var(--hole) 90%, transparent);
-  --side: linear-gradient(90deg, var(--edge) 0 0.12em, var(--metal) 0.12em);
-  background-image: var(--holes), var(--holes), var(--side), var(--side);
-}
-
-.rack-wire > .rack-level,
-.rack-wire::after {
-  --rings: linear-gradient(transparent 85%, rgb(0 0 0 / 0.35) 85%);
-  --side: linear-gradient(90deg, var(--metal), var(--edge) 35%, var(--metal) 70%);
-  background-image: var(--rings), var(--rings), var(--side), var(--side);
-}
-
-/* Only the ends of the posts stand out above the highest deck. */
-.rack-level:first-child {
+  padding: 0 var(--post) calc(var(--beam) + 0.28em);
   background-repeat: no-repeat;
-  background-size: var(--post) calc(var(--beam) + 0.55em);
+  background-position: 0 100%;
 }
 
-/* The deck reaches back, so it is narrower behind. */
 .rack-level::before {
   position: absolute;
-  right: var(--post);
-  bottom: var(--beam);
-  left: var(--post);
-  height: 0.9em;
-  background:
-    repeating-linear-gradient(90deg, currentcolor 0 0.08em, transparent 0.08em 0.7em),
-    repeating-linear-gradient(currentcolor 0 0.08em, transparent 0.08em 0.3em);
-  clip-path: polygon(1em 0, calc(100% - 1em) 0, 100% 100%, 0 100%);
-  color: var(--edge);
-  opacity: 0.6;
+  right: 0;
+  bottom: calc(var(--beam) - 1px);
+  left: 0;
+  height: calc(var(--rise) + 1px);
+  clip-path: polygon(5.2% 0, 94.8% 0, 100% 100%, 0 100%);
   content: '';
 }
 
 .rack-level::after {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: var(--beam);
+  inset: -0.5px 0 0;
   content: '';
+}
+
+/* The posts at the back, and between them what is behind the shelf. Then the deck, and the posts and the beam in front. */
+.rack-steel > .rack-level {
+  background-image: linear-gradient(
+    90deg,
+    transparent 5.2%,
+    light-dark(#878c8e, #353f42) 0 calc(5.2% + 0.65em),
+    light-dark(#61686b, #434f53) 0 calc(5.2% + 0.82em),
+    light-dark(#14181a0d, #edf1f10d) 0 calc(94.8% - 0.82em),
+    light-dark(#61686b, #434f53) 0 calc(94.8% - 0.65em),
+    light-dark(#878c8e, #353f42) 0 94.8%,
+    transparent 0
+  );
+}
+
+.rack-steel > .rack-level::before {
+  background: linear-gradient(light-dark(#878c8e, #4d5b60) 0 max(1px, 0.2em), light-dark(#a9b3b5, #2b3539) 0, light-dark(#c6cecf, #3b474c));
 }
 
 .rack-steel > .rack-level::after {
-  border-top: max(1px, 0.14em) solid var(--edge);
-  background: var(--metal);
+  background-image:
+    radial-gradient(ellipse 0.17em 0.27em at 0.5em, light-dark(#e9ecec, #111516) 90%, transparent),
+    linear-gradient(
+      90deg,
+      light-dark(#59676c, #83949a) 0 0.12em,
+      light-dark(#2c3437, #56656b) 0 1em,
+      transparent 0 calc(100% - 1em),
+      light-dark(#59676c, #83949a) 0 calc(100% - 0.88em),
+      light-dark(#2c3437, #56656b) 0
+    ),
+    linear-gradient(light-dark(#59676c, #83949a) 0 max(1px, 0.14em), light-dark(#2c3437, #56656b) 0 78%, light-dark(#232a2c, #455156) 0);
+  background-position: 0 0, 0 0, 50% 100%;
+  background-repeat: repeat round, no-repeat, no-repeat;
+  background-size: calc(100% - 1em) 1.15em, 100% 100%, calc(100% - 1em) 0.95em;
 }
 
-/* Two wires with a zigzag between them, and a collar around each post. */
+/* Round posts with grooves, and between them wires with a zigzag in front. */
+.rack-wire > .rack-level {
+  background-image: linear-gradient(
+    90deg,
+    transparent 5.2%,
+    light-dark(#aeb7ba, #6f7a7d) 0 calc(5.2% + 0.46em),
+    light-dark(#14181a0d, #edf1f10d) 0 calc(94.8% - 0.46em),
+    light-dark(#aeb7ba, #6f7a7d) 0 94.8%,
+    transparent 0
+  );
+}
+
+.rack-wire > .rack-level::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 9' preserveAspectRatio='none'%3E%3Cpath d='M0 9L5.2 0h89.6L100 9z' fill='%2376848a' fill-opacity='.22'/%3E%3Cg fill='none' stroke='%2376848a'%3E%3Cpath vector-effect='non-scaling-stroke' d='M3.3 9L8.2 0M6.7 9L11.2 0M10 9L14.2 0M13.3 9L17.1 0M16.7 9L20.1 0M20 9L23.1 0M23.3 9L26.1 0M26.7 9L29.1 0M30 9L32.1 0M33.3 9L35.1 0M36.7 9L38.1 0M40 9L41 0M43.3 9L44 0M46.7 9L47 0M50 9L50 0M53.3 9L53 0M56.7 9L56 0M60 9L59 0M63.3 9L61.9 0M66.7 9L64.9 0M70 9L67.9 0M73.3 9L70.9 0M76.7 9L73.9 0M80 9L76.9 0M83.3 9L79.9 0M86.7 9L82.9 0M90 9L85.8 0M93.3 9L88.8 0M96.7 9L91.8 0'/%3E%3Cpath vector-effect='non-scaling-stroke' stroke-width='2.4' d='M0 9L5.2 .6h89.6L100 9M2.6 4.8h94.8'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 100% 100%;
+}
+
 .rack-wire > .rack-level::after {
-  background: var(--edge);
-  mask:
-    linear-gradient(#000, #000) left / var(--post) 100% no-repeat,
-    linear-gradient(#000, #000) right / var(--post) 100% no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 9' preserveAspectRatio='none'%3E%3Cpath d='M0 1h14M0 8h14M0 8l7-7 7 7' fill='none' stroke='%23000' stroke-width='1.3'/%3E%3C/svg%3E")
-      center / 1.4em 100% repeat-x;
+  background-image:
+    linear-gradient(transparent 85%, #00000059 0),
+    linear-gradient(transparent 85%, #00000059 0),
+    linear-gradient(
+      90deg,
+      light-dark(#8a979b, #a9b6ba),
+      light-dark(#5e6b6f, #dce4e5) 0.2em,
+      light-dark(#8a979b, #a9b6ba) 0.42em 0.6em,
+      transparent 0 calc(100% - 0.6em),
+      light-dark(#8a979b, #a9b6ba) 0,
+      light-dark(#5e6b6f, #dce4e5) calc(100% - 0.4em),
+      light-dark(#8a979b, #a9b6ba) calc(100% - 0.18em)
+    ),
+    linear-gradient(light-dark(#5e6b6f, #dce4e5) 0 0.15em, transparent 0 0.75em, light-dark(#5e6b6f, #dce4e5) 0),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 9' preserveAspectRatio='none'%3E%3Cpath d='M0 8.5l7-8 7 8' fill='none' stroke='%2376848a' stroke-width='1.2'/%3E%3C/svg%3E");
+  background-position:
+    0 100%,
+    100% 100%,
+    0 100%,
+    50% 100%,
+    50% 100%;
+  background-repeat: no-repeat round, no-repeat round, no-repeat, no-repeat, repeat-x;
+  background-size:
+    0.6em 1.15em,
+    0.6em 1.15em,
+    100% 100%,
+    calc(100% - 0.6em) 0.9em,
+    1.4em 0.9em;
 }
 
+/* Only the ends of the posts stand out above the highest deck. */
+:is(.rack-steel, .rack-wire) > .rack-level:first-child {
+  background-size: 100% calc(var(--beam) + var(--rise) + 0.5em);
+}
+
+.rack-steel > .rack-level:first-child {
+  background-image: linear-gradient(
+    90deg,
+    transparent 5.2%,
+    light-dark(#878c8e, #353f42) 0 calc(5.2% + 0.65em),
+    light-dark(#61686b, #434f53) 0 calc(5.2% + 0.82em),
+    transparent 0 calc(94.8% - 0.82em),
+    light-dark(#61686b, #434f53) 0 calc(94.8% - 0.65em),
+    light-dark(#878c8e, #353f42) 0 94.8%,
+    transparent 0
+  );
+}
+
+.rack-wire > .rack-level:first-child {
+  background-image: linear-gradient(
+    90deg,
+    transparent 5.2%,
+    light-dark(#aeb7ba, #6f7a7d) 0 calc(5.2% + 0.46em),
+    transparent 0 calc(94.8% - 0.46em),
+    light-dark(#aeb7ba, #6f7a7d) 0 94.8%,
+    transparent 0
+  );
+}
+
+:is(.rack-steel, .rack-wire) > .rack-level:first-child::after {
+  top: auto;
+  height: calc(var(--beam) + 0.55em);
+}
+
+/* The feet: the ones at the back stand on the floor behind, and the shadow lies between them. */
 .rack::after {
+  --side: linear-gradient(90deg, light-dark(#59676c, #83949a) 0 0.12em, light-dark(#2c3437, #56656b) 0);
+  --far: light-dark(#878c8e, #353f42);
   display: block;
-  height: 0.8em;
-  background-repeat: repeat-y;
+  height: 1.6em;
+  background-image:
+    var(--side), var(--side),
+    linear-gradient(90deg, transparent 5.2%, var(--far) 0 calc(5.2% + var(--post) * 0.75), transparent 0 calc(94.8% - var(--post) * 0.75), var(--far) 0 94.8%, transparent 0),
+    radial-gradient(closest-side, var(--shadow), transparent);
+  background-repeat: no-repeat;
   background-position:
-    left top,
-    right top,
-    left top,
-    right top;
-  background-size: var(--post) 1.15em;
+    0 0,
+    100% 0,
+    0 0,
+    50% 100%;
+  background-size:
+    var(--post) 100%,
+    var(--post) 100%,
+    100% calc(100% - var(--rise)),
+    104% 1em;
   content: '';
+}
+
+.rack-wire::after {
+  --side: linear-gradient(90deg, light-dark(#8a979b, #a9b6ba), light-dark(#5e6b6f, #dce4e5) 35%, light-dark(#8a979b, #a9b6ba) 70%);
+  --far: light-dark(#aeb7ba, #6f7a7d);
 }
 
 .rack-rolling {
@@ -122,22 +204,139 @@
 }
 
 .rack-rolling::after {
-  --wheel: radial-gradient(circle, var(--edge) 0 0.2em, var(--tire) 0.24em 0.68em, transparent 0.72em);
-  height: 1.9em;
+  --wheel: radial-gradient(circle, light-dark(#59676c, #dce4e5) 0 0.2em, light-dark(#14181a, #2a3235) 0.24em 0.68em, transparent 0.72em);
+  --fork: linear-gradient(light-dark(#59676c, #a9b6ba), light-dark(#59676c, #a9b6ba));
+  --wheel-behind: radial-gradient(circle, var(--far) 0 0.52em, transparent 0.56em);
+  height: 2.2em;
   margin: 0 -0.4em;
-  background-image: var(--wheel), var(--wheel), var(--fork), var(--fork);
-  --fork: linear-gradient(var(--edge), var(--edge));
-  background-repeat: no-repeat;
+  background-image:
+    var(--wheel), var(--wheel), var(--fork), var(--fork), var(--wheel-behind), var(--wheel-behind),
+    radial-gradient(closest-side, var(--shadow), transparent);
   background-position:
-    left bottom,
-    right bottom,
-    0.45em top,
-    calc(100% - 0.45em) top;
+    0 100%,
+    100% 100%,
+    0.45em 0,
+    calc(100% - 0.45em) 0,
+    calc(5.2% + 0.2em) 0.1em,
+    calc(94.8% - 0.2em) 0.1em,
+    50% 100%;
   background-size:
     1.5em 1.5em,
     1.5em 1.5em,
-    0.55em 0.9em,
-    0.55em 0.9em;
+    0.55em 1.2em,
+    0.55em 1.2em,
+    1.15em 1.15em,
+    1.15em 1.15em,
+    104% 1em;
+}
+
+/* On a level of another shelf, one beside the middle is seen a little from the side, towards the same point. */
+.rack-on-level > :is(.rack-steel, .rack-wire) > .rack-level {
+  background-position-x: var(--lean, 0em);
+}
+
+.rack-on-level > :is(.rack-steel, .rack-wire) > .rack-level::before {
+  transform: skewX(atan2(calc(-1 * var(--lean, 0em)), var(--rise)));
+  transform-origin: bottom;
+}
+
+/* An opening in the wall with boards in it. The doors are beside it and hang down to the front. */
+.rack-built-in {
+  --post: 0em;
+  --beam: 0.6em;
+  --wall: light-dark(#faf8f1, #707069);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0.5em 0.5em 1em;
+  background: var(--wall);
+}
+
+.rack-hinged {
+  --drop: calc(2.38 * var(--rise));
+  --below: calc(var(--drop) - 0.8em);
+  grid-template-columns: minmax(0, 89fr) minmax(0, 11fr);
+  padding-right: 0;
+  padding-bottom: calc(1em + var(--below));
+  background: linear-gradient(var(--wall), var(--wall)) 0 0 / calc(89% + 0.55em) calc(100% - var(--below)) no-repeat;
+}
+
+.rack-built-in::after {
+  content: none;
+}
+
+.rack-built-in > .rack-level {
+  grid-column: 1;
+  background-image:
+    linear-gradient(#2716094d, transparent 1.5em),
+    linear-gradient(
+      90deg,
+      light-dark(#ad835a, #6d4f35),
+      light-dark(#8f6843, #4f3825) 5.2%,
+      light-dark(#e9dcc8, #352d26) 0 94.8%,
+      light-dark(#8f6843, #4f3825) 0,
+      light-dark(#ad835a, #6d4f35)
+    );
+}
+
+.rack-built-in > .rack-level::before {
+  background:
+    repeating-linear-gradient(2deg, transparent 0 0.28em, #512c130f 0.32em, transparent 0.5em),
+    linear-gradient(light-dark(#c39a70, #7c5b3d), light-dark(#e0bd94, #a9835d));
+}
+
+.rack-built-in > .rack-level::after {
+  top: auto;
+  height: var(--beam);
+  background: linear-gradient(light-dark(#e9d1b3, #bd9f80) 0 0.09em, light-dark(#c9a27a, #94704e) 0 calc(100% - 0.09em), light-dark(#87643f, #4a3420) 0);
+}
+
+.rack-built-in > .rack-divider {
+  --beam: 1.15em;
+}
+
+.rack-built-in > .rack-divider::after {
+  background: linear-gradient(#3c220e4d 0 0.09em, transparent 0), var(--wall);
+}
+
+.rack-door {
+  position: relative;
+  grid-column: 2;
+  pointer-events: none;
+}
+
+/* Below the upper door is the front of the divider. */
+.door-above {
+  margin-bottom: 0.95em;
+}
+
+/* The back of the door, and at its far end the edge, which faces the front. */
+.rack-door::before {
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--drop)) -0.5px;
+  background:
+    linear-gradient(90deg, transparent calc(100% - 0.34em), #3c220e80 0 calc(100% - 0.27em), light-dark(#e0bd94, #a9835d) 0),
+    repeating-linear-gradient(91.5deg, transparent 0 0.4em, #532b1212 0.52em, transparent 0.68em),
+    linear-gradient(90deg, light-dark(#8f6843, #4f3825), light-dark(#c9a27a, #94704e) 0.5em, light-dark(#d9b48b, #a27c58));
+  clip-path: polygon(0 0, calc(100% - 0.34em) var(--drop), 100% var(--drop), 100% 100%, calc(100% - 0.34em) 100%, 0 calc(100% - var(--drop)));
+  content: '';
+}
+
+/* A hinge: its plate is on the side wall, its arm comes around the edge, and its cup is in the back of the door. */
+.door-top,
+.door-bottom {
+  position: absolute;
+  left: -33.7%;
+  width: 67.4%;
+  height: 2.12em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-80 -106 160 212' preserveAspectRatio='none'%3E%3Cg transform='matrix(1 .95 0 1 0 0)' stroke='%23465054' stroke-width='4'%3E%3Crect x='-76' y='-30' width='44' height='60' rx='6' fill='%23b4bdc0'/%3E%3Crect x='10' y='-36' width='64' height='72' rx='16' fill='%23b4bdc0'/%3E%3Cellipse cx='44' rx='20' ry='23' fill='%23717d82'/%3E%3Crect x='-60' y='-13' width='98' height='26' rx='8' fill='%23eef1f1'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 100% 100%;
+}
+
+.door-top {
+  top: 0.9em;
+}
+
+.door-bottom {
+  bottom: 0.9em;
 }
 
 .rack-sketch {
@@ -151,7 +350,45 @@
 }
 
 .rack-sketch .rack-level:first-child {
-  min-height: 1.5em;
+  min-height: 1.6em;
+}
+
+.rack-sketch.rack-built-in {
+  --rise: min(0.8em, calc(6em / var(--rows)));
+}
+
+.rack-sketch.rack-built-in > .rack-level {
+  min-height: min(5em, calc(11em / var(--rows)));
+  --beam: min(0.42em, calc(3em / var(--rows)));
+}
+
+.rack-sketch.rack-built-in > .rack-divider {
+  --beam: min(0.8em, calc(6em / var(--rows)));
+}
+
+/* Small ones have no holes, wires, grain or hinges, which would only be noise. */
+:is(.rack-small, .rack-sketch).rack-steel > .rack-level::after {
+  background-size: 0 0, 100% 100%, calc(100% - 1em) 0.95em;
+}
+
+:is(.rack-small, .rack-sketch).rack-wire > .rack-level::after {
+  background-size: 0 0, 0 0, 100% 100%, calc(100% - 0.6em) 0.9em, 0 0;
+}
+
+.rack-sketch.rack-wire > .rack-level::after {
+  background-size: 0 0, 0 0, 100% 100%, calc(100% - 0.6em) 0.9em, 1.4em 0.9em;
+}
+
+:is(.rack-small, .rack-sketch).rack-wire > .rack-level::before {
+  background: linear-gradient(#76848a 0 max(1px, 0.15em), #76848a45 0);
+}
+
+:is(.rack-small, .rack-sketch).rack-built-in > .rack-level::before {
+  background: linear-gradient(light-dark(#c39a70, #7c5b3d), light-dark(#e0bd94, #a9835d));
+}
+
+:is(.rack-small, .rack-sketch) > .rack-door > i {
+  display: none;
 }
 
 .choice > div:has(.rack-sketch) {
@@ -206,150 +443,6 @@
   text-overflow: ellipsis;
 }
 
-.rack-built-in {
-  --post: 0.85em;
-  --beam: 0.48em;
-  --swing: 0em;
-  --wall: light-dark(#faf8f1, #707069);
-  --wood: light-dark(#c29a72, #916b48);
-  --recess: light-dark(#efe5d6, #302a24);
-  --shade: light-dark(#704a29, #291c12);
-  --grain: repeating-linear-gradient(2deg, transparent 0 0.28em, #512c130c 0.32em, transparent 0.5em);
-  padding: 0.5em calc(0.5em + var(--swing)) 0 0.5em;
-  background: linear-gradient(to right, var(--wall) calc(100% - var(--swing)), transparent 0);
-}
-
-.rack-hinged {
-  --swing: 2.6em;
-}
-
-.rack-built-in::after {
-  height: 0.22em;
-  background: var(--shade);
-}
-
-.rack-built-in > .rack-level {
-  background:
-    linear-gradient(180deg, #27160940, transparent 28%),
-    linear-gradient(90deg, var(--shade), var(--wood) var(--post), transparent var(--post) calc(100% - var(--post)), var(--wood) calc(100% - var(--post)), var(--shade)),
-    var(--recess);
-  box-shadow: inset 0 0 1.6em #47210820;
-}
-
-.rack-built-in > .rack-level::before {
-  inset-inline: 0;
-  background: var(--grain), linear-gradient(var(--wood), light-dark(#efd0a5, #ac8660));
-  opacity: 1;
-}
-
-.rack-built-in > .rack-level::after {
-  background: var(--grain), var(--wood);
-  box-shadow: inset 0 0.09em #ffffff52, inset 0 -0.09em var(--shade);
-}
-
-.rack-built-in > .rack-divider {
-  --beam: 1.15em;
-}
-
-.rack-built-in > .rack-divider::after {
-  background: var(--wall);
-}
-
-.rack-built-in > .rack-level:last-child::after {
-  background: var(--shade);
-}
-
-.rack-built-in > .rack-marked {
-  --recess: color-mix(in srgb, var(--label) 34%, var(--ground));
-  --wood: var(--label);
-}
-
-.rack-door {
-  position: absolute;
-  inset: 0 calc(-1 * var(--swing)) -0.5px auto;
-  width: var(--swing);
-  background:
-    repeating-linear-gradient(91deg, transparent 0 0.4em, #532b1212 0.52em, transparent 0.68em),
-    linear-gradient(90deg, var(--shade), var(--wood) 14%, light-dark(#e4c298, #ba916b) 93%, var(--shade) 94%);
-  clip-path: polygon(0 var(--top, 0%), 100% 0, 100% 100%, 0 calc(100% - var(--bottom, 0%)));
-  pointer-events: none;
-}
-
-.door-top {
-  --top: 0.5em;
-  top: -0.5em;
-}
-
-.door-bottom {
-  --bottom: 0.4em;
-  bottom: calc(var(--beam) - 0.4em);
-}
-
-.door-top::before,
-.door-bottom::after {
-  position: absolute;
-  left: 0;
-  width: 0.88em;
-  height: 0.52em;
-  border-radius: 0 0.12em 0.12em 0;
-  background: linear-gradient(#535256, #eee 40%, #86888b 70%, #31291f);
-  content: '';
-}
-
-.door-top::before {
-  top: 1.3em;
-}
-
-.door-bottom::after {
-  bottom: 1.3em;
-}
-
-.rack-sketch.rack-built-in > .rack-level {
-  min-height: min(5em, calc(11em / var(--rows)));
-  --beam: min(0.38em, calc(3em / var(--rows)));
-}
-
-.rack-sketch.rack-built-in > .rack-divider {
-  --beam: min(0.78em, calc(6em / var(--rows)));
-}
-
-.rack-sketch.rack-built-in .rack-level::before,
-.rack-sketch .rack-door::before,
-.rack-sketch .rack-door::after {
-  display: none;
-}
-
-.rack-sketch .door-top {
-  --top: 0.2em;
-  top: -0.2em;
-}
-
-.rack-sketch .door-bottom {
-  --bottom: 0.15em;
-  bottom: calc(var(--beam) - 0.15em);
-}
-
-.rack-built-in > .rack-level > .rack-free .rack-plate {
-  bottom: calc(var(--beam) - 1rem);
-  max-width: calc(100% - 2.5rem);
-  padding-inline: 0.4rem;
-  background: var(--surface);
-  box-shadow: 0 1px 3px #27160938;
-  --one-line: flex;
-}
-
-.rack-built-in > .rack-level > .rack-empty {
-  background: var(--surface);
-  border-color: var(--quiet);
-}
-
-@media (max-width: 480px) {
-  .rack-full.rack-built-in > .rack-level {
-    min-height: 5.9rem;
-    padding-top: 0.8rem;
-  }
-}
-
 /* The chosen one stands on the opposite of the page's own ground. */
 @media (prefers-color-scheme: dark) {
   .choice input:checked + span .rack-sketch {
@@ -365,8 +458,22 @@
 
 /* The shelf with everything on it, on its own page. */
 .rack-full {
-  margin: 1.25rem 0 0;
+  --pointer: 0%;
+  margin-top: 1.25rem;
   font-size: 0.95rem;
+}
+
+/* Room for the name of the level above. */
+.rack-full > .rack-level + .rack-level {
+  padding-top: 0.45rem;
+}
+
+.rack-full.rack-built-in > .rack-level {
+  min-height: 6.2rem;
+}
+
+.rack-full.rack-built-in > .rack-level + .rack-level {
+  padding-top: 0.8rem;
 }
 
 .rack-free {
@@ -375,18 +482,20 @@
   inset: 0;
 }
 
-/* Hangs from the beam like the holder of a price. */
+/* The holder of a name hangs from the front edge, below everything that stands on the level. */
 .rack-plate {
   position: absolute;
-  bottom: calc(var(--beam) - 1.45rem);
-  left: calc(var(--post) + 0.4rem);
+  top: calc(100% - var(--beam) + 1px);
+  left: calc(var(--post) + 0.45rem);
   z-index: 2;
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  padding-right: 0.45rem;
+  max-width: calc(100% - 2 * var(--post) - 0.9rem);
+  padding: 0 0.45rem;
   border-radius: 0.2rem;
-  background: var(--ground);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
   color: var(--ink);
   font: 600 0.9rem/1.4 var(--condensed);
 }
@@ -425,13 +534,17 @@
 }
 
 .rack-column {
+  position: relative;
   display: flex;
   flex: 0 1 calc(9 * var(--unit));
   flex-direction: column;
-  gap: 2px;
   min-width: 0;
 }
 
+/*
+ * A box is drawn in one piece (::before): a front, and above it the top, which gets narrower towards the same point as
+ * the deck. Its shadow lies on the deck in front of it.
+ */
 .box {
   position: relative;
   display: flex;
@@ -439,14 +552,32 @@
   justify-content: center;
   gap: calc(0.15 * var(--unit));
   min-width: 0;
-  padding: calc(0.3 * var(--unit)) calc(0.45 * var(--unit));
-  border: 1.5px solid var(--box-edge);
-  background: var(--box);
+  padding: calc(var(--top) + 0.3 * var(--unit)) calc(0.45 * var(--unit)) calc(0.3 * var(--unit));
+  box-shadow: 0 calc(0.3 * var(--unit)) calc(0.2 * var(--unit)) calc(-0.15 * var(--unit)) var(--shadow);
   color: var(--ink);
   font: 600 0.85rem/1.15 var(--condensed);
   text-decoration: none;
   pointer-events: auto;
   --box-edge: light-dark(#a8b3b5, #5b6a70);
+  --box-top: light-dark(#f4f6f6, #4d5a5f);
+}
+
+.box::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: solid var(--box-edge);
+  border-width: 0 1px 1px;
+  background: linear-gradient(var(--box-top) var(--top), var(--box-edge) 0 calc(var(--top) + 1px), transparent 0), var(--box);
+  clip-path: polygon(
+    calc(var(--left, 0.12) * var(--unit)) 0,
+    calc(100% - var(--right, 0.12) * var(--unit)) 0,
+    100% var(--top),
+    100% 100%,
+    0 100%,
+    0 var(--top)
+  );
+  content: '';
 }
 
 /* The tag has a line of its own, so every box has one, however long the name is. */
@@ -492,62 +623,67 @@
 
 /* A tote has a lid that stands over, and gets narrower to the bottom. */
 .box-tote {
-  height: calc(4.3 * var(--unit));
-  padding-top: calc(0.75 * var(--unit));
-  border: 0;
-  background: none;
+  height: calc(4.5 * var(--unit));
+  padding-top: calc(var(--top) + 0.55 * var(--unit));
   --box: light-dark(#c9d8de, #33505c);
   --box-edge: light-dark(#8ba5af, #5d8494);
+  --box-top: light-dark(#b3c7cf, #7a9dab);
 }
 
 .box-tote::before {
-  position: absolute;
-  z-index: -1;
-  inset: calc(0.3 * var(--unit)) 0 0;
-  background: var(--box);
-  clip-path: polygon(0 0, 100% 0, 95% 100%, 5% 100%);
-  content: '';
-}
-
-.box-tote::after {
-  position: absolute;
-  top: 0;
-  right: calc(-0.1 * var(--unit));
-  left: calc(-0.1 * var(--unit));
-  height: calc(0.5 * var(--unit));
-  border-radius: min(0.2rem, 0.56em);
-  background: var(--box-edge);
-  content: '';
+  --rim: calc(var(--top) + 0.4 * var(--unit));
+  inset-inline: calc(-0.1 * var(--unit));
+  border: 0;
+  background:
+    linear-gradient(var(--box-top) var(--top), var(--box-edge) 0 var(--rim), rgb(0 0 0 / 0.22) 0, transparent calc(var(--rim) + 0.35 * var(--unit))),
+    var(--box);
+  clip-path: polygon(
+    calc(var(--left, 0.12) * var(--unit)) 0,
+    calc(100% - var(--right, 0.12) * var(--unit)) 0,
+    100% var(--top),
+    100% var(--rim),
+    98.8% var(--rim),
+    94.5% 100%,
+    5.5% 100%,
+    1.2% var(--rim),
+    0 var(--rim),
+    0 var(--top)
+  );
 }
 
 /* A bin that stays has the front of a drawer, with a handle. */
 .box-fixed {
-  height: calc(4.6 * var(--unit));
-  padding-top: calc(0.7 * var(--unit));
-  border-radius: min(0.15rem, 0.42em);
+  height: calc(4.7 * var(--unit));
+  padding-top: calc(var(--top) + 0.6 * var(--unit));
   --box: light-dark(#dcdfe0, #2b3235);
+  --handle: linear-gradient(var(--box-edge), var(--box-edge)) center calc(var(--top) + 0.25 * var(--unit)) / calc(1.8 * var(--unit)) calc(0.22 * var(--unit)) no-repeat;
 }
 
 .box-fixed::before {
-  position: absolute;
-  top: calc(0.25 * var(--unit));
-  left: 50%;
-  width: calc(1.8 * var(--unit));
-  height: calc(0.22 * var(--unit));
-  border-radius: 0.2rem;
-  background: var(--box-edge);
-  translate: -50%;
-  content: '';
+  background:
+    var(--handle),
+    linear-gradient(var(--box-top) var(--top), var(--box-edge) 0 calc(var(--top) + 1px), transparent 0),
+    var(--box);
 }
 
-/* Anything without a bin around it is a small box of cardboard. */
+/* Anything without a bin around it is a small box of cardboard. The top of the lower one is under the upper one. */
 .box-loose {
-  height: calc(2.45 * var(--unit));
+  height: calc(2.2 * var(--unit));
   gap: 0;
-  padding: calc(0.1 * var(--unit)) calc(0.4 * var(--unit));
-  border-radius: min(0.15rem, 0.42em);
+  padding: 0 calc(0.4 * var(--unit));
   --box: light-dark(#efdfc0, #4a4130);
   --box-edge: light-dark(#c2a570, #8b7850);
+  --box-top: light-dark(#f8efdc, #6b5f45);
+}
+
+.box-loose::before {
+  top: calc(-1 * var(--top));
+}
+
+.box-loose + .box-loose::before,
+:is(.box-loose, .dated-box) + .dated-box > .box-loose::before,
+.dated-box + .box-loose::before {
+  --top: 0px;
 }
 
 .box-loose .words {
@@ -555,8 +691,8 @@
 }
 
 .box-away {
+  outline: 1.5px dashed var(--box-edge);
   opacity: 0.55;
-  border-style: dashed;
 }
 
 .box-marked {
@@ -576,9 +712,14 @@
   pointer-events: auto;
 }
 
+.rack-full .rack-more {
+  border-radius: 0.4rem;
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+}
+
 .rack-empty {
   position: absolute;
-  bottom: calc(var(--beam) + 1.2rem);
+  bottom: calc(var(--beam) + var(--rise) + 0.45rem);
   left: 50%;
   z-index: 2;
   display: flex;
@@ -586,8 +727,9 @@
   gap: 0.3rem;
   min-height: 2.75rem;
   padding: 0 0.9rem;
-  border: 1.5px dashed var(--line);
+  border: 1.5px dashed var(--quiet);
   border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
   color: var(--quiet);
   font: 600 0.95rem var(--condensed);
   text-decoration: none;
@@ -631,8 +773,6 @@
 
 /* However small the shelf is, its name can be read. It hangs from the highest beam, and only its words are ever cut. */
 .rack-on-level .rack-plate {
-  top: calc(100% - 0.75 * var(--unit));
-  bottom: auto;
   left: calc(1.2 * var(--unit));
   z-index: 3;
   max-width: calc(100% - 2.4 * var(--unit));
@@ -678,13 +818,44 @@
 
 /* The room above and below keeps it clear of the tabs when it is scrolled into view. */
 .rack-marked {
-  --edge: var(--label);
   scroll-margin-block: 7rem;
-  background-color: color-mix(in srgb, var(--label) 14%, transparent);
+  background-color: color-mix(in srgb, var(--label) 26%, transparent);
+}
+
+.rack > .rack-marked::before {
+  background-color: color-mix(in srgb, var(--label) 45%, transparent);
+}
+
+:is(.rack-steel, .rack-built-in) > .rack-marked::before {
+  background: linear-gradient(color-mix(in srgb, var(--label) 72%, #4d4208), var(--label));
+}
+
+:is(.rack-steel, .rack-wire) > .rack-marked::after {
+  box-shadow: inset 0.14em 0 var(--label), inset -0.14em 0 var(--label);
+}
+
+.rack-built-in > .rack-marked {
+  background-image:
+    linear-gradient(#2716094d, transparent 1.5em),
+    linear-gradient(90deg, #ad835a, #8f6843 5.2%, light-dark(#f1e7a5, #574d1d) 0 94.8%, #8f6843 0, #ad835a);
+}
+
+.rack-built-in > .rack-marked:not(.rack-divider)::after {
+  background: var(--label);
+}
+
+.rack-marked > .rack-free > .rack-plate {
+  background: var(--label);
+  color: #14181a;
+}
+
+.rack-marked > .rack-free .name-tag {
+  color: inherit;
 }
 
 /* Without names, beside others or beside the thing that stands on it. */
 .rack-small {
+  --top: 0.42em;
   width: 100%;
   min-width: 0;
   font-size: 0.42rem;
@@ -701,52 +872,43 @@
 
 .rack-small .rack-column {
   flex: none;
-  gap: 1px;
   width: 3.15em;
 }
 
 .rack-small .box {
+  box-shadow: none;
   height: 1.75em;
   padding: 0;
-  border-width: 1px;
   font-size: 1em;
 }
 
 .rack-small .box-tote,
 .rack-small .box-fixed {
-  height: 3.3em;
-}
-
-.rack-small .box-tote {
-  border: 0;
+  height: 3.6em;
 }
 
 .rack-small .box-tote::before {
-  inset: 0.25em 0 0;
+  background: linear-gradient(var(--box-top) 0.42em, var(--box-edge) 0 0.85em, transparent 0), var(--box);
+  clip-path: polygon(4% 0, 96% 0, 100% 0.42em, 100% 0.85em, 98% 0.85em, 94.5% 100%, 5.5% 100%, 2% 0.85em, 0 0.85em, 0 0.42em);
 }
 
-.rack-small .box-tote::after {
-  right: 0;
-  left: 0;
-  height: 0.55em;
-}
-
-.rack-small .box-fixed::before {
-  top: 0.5em;
-  width: 1.2em;
-  height: 0.3em;
+.rack-small :is(.box-fixed, .box-loose)::before {
+  border-width: 1px;
+  background: linear-gradient(var(--box-top) var(--top), transparent 0), var(--box);
+  clip-path: none;
 }
 
 .rack-small .box-marked {
-  background: var(--label);
   outline: 0;
   --box: var(--label);
-  --box-edge: var(--label);
+  --box-edge: color-mix(in srgb, var(--label) 75%, #6b4a10);
+  --box-top: color-mix(in srgb, var(--label) 60%, white);
 }
 
 .rack .box[data-bin-color] {
   --box: var(--sheen) var(--plastic);
-  --box-edge: color-mix(in srgb, var(--plastic) 65%, var(--plastic-ink));
+  --box-edge: color-mix(in srgb, var(--plastic) 72%, var(--plastic-ink));
+  --box-top: color-mix(in srgb, var(--plastic) 62%, white);
   color: var(--plastic-ink);
 }
 
@@ -774,7 +936,7 @@
   top: 0;
   left: 50%;
   width: min(85%, 1.25rem);
-  translate: -50% -65%;
+  translate: -50% var(--pointer, -65%);
   z-index: 1;
   fill: var(--label);
   filter: drop-shadow(0 0 1px white);
@@ -783,7 +945,6 @@
 .rack-small .box-marked[data-bin-color] {
   outline: 2px solid var(--label);
   outline-offset: 0;
-  background: var(--box);
 }
 
 .rack-small .rack-more {

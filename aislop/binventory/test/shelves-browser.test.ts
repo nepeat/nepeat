@@ -536,6 +536,53 @@ describe('the drawing of a shelf', () => {
     expect(await page.getByRole('combobox', { name: /Label kind for Level/ }).count()).toBe(0);
   });
 
+  it.each([...SIZES, ['an open phone', OPEN] as const])('never covers the name of a level, whatever stands above and below it, on %s', async (_, size) => {
+    const doors = [{ from: 1, to: 1 }, { from: 2, to: 3 }];
+    for (const more of [{}, { look: 'wire', portable: true }, { look: 'built-in', doors }]) {
+      const [shelf, first, second, third] = await addShelf(3);
+      await app.running.send('PATCH', `/api/things/${shelf.code}`, more);
+      for (const level of [first!, second!, third!]) {
+        await app.running.add({ type: 'bin', name: 'Winter clothes of everybody', parent: level.id, binColor: 'blue' });
+        await app.running.add({ type: 'bin', name: 'Extension cords', parent: level.id, portable: true });
+        await app.running.add({ name: 'Marble', parent: level.id });
+        await app.running.add({ name: 'Needle', parent: level.id });
+      }
+      await open(`/${shelf.code}`, size);
+      await page.locator('.rack-full .box').first().waitFor();
+      const covered = await page.evaluate<string[]>(`(() => {
+        const sizeOf = (item) => {
+          const { left, top, right, bottom } = item.getBoundingClientRect();
+          return { left, top, right, bottom };
+        };
+        const boxes = [...document.querySelectorAll('.rack-full .box')].map(sizeOf);
+        return [...document.querySelectorAll('.rack-full .rack-plate')].filter((plate) => {
+          const { left, top, right, bottom } = sizeOf(plate);
+          return boxes.some((box) => box.left < right && box.right > left && box.top < bottom && box.bottom > top);
+        }).map((plate) => plate.textContent);
+      })()`);
+      expect(covered).toEqual([]);
+    }
+  });
+
+  it('hangs each door in one piece beside its levels', async () => {
+    const [shelf] = await addShelf(5);
+    await app.running.send('PATCH', `/api/things/${shelf.code}`, { look: 'built-in', doors: [{ from: 1, to: 2 }, { from: 3, to: 5 }] });
+    await open(`/${shelf.code}`);
+    const levels = page.locator('.rack-full > .rack-level');
+    const doors = page.locator('.rack-full > .rack-door');
+    await doors.first().waitFor();
+    expect(await doors.count()).toBe(2);
+    const [lower, upper] = [(await doors.first().boundingBox())!, (await doors.last().boundingBox())!];
+    const [highest, , third, second, lowest] = await Promise.all((await levels.all()).map(async (level) => (await level.boundingBox())!));
+    expect(upper.y).toBeCloseTo(highest!.y, 0);
+    expect(upper.y + upper.height).toBeLessThan(third!.y + third!.height);
+    expect(upper.y + upper.height).toBeGreaterThan(third!.y + third!.height / 2);
+    expect(lower.y).toBeCloseTo(second!.y, 0);
+    expect(lower.y + lower.height).toBeCloseTo(lowest!.y + lowest!.height, 0);
+    for (const door of [lower, upper]) expect(door.x).toBeCloseTo(highest!.x + highest!.width, 0);
+    expect(await page.locator('.rack-full').getByRole('listitem').count()).toBe(5);
+  });
+
   const drawing = () => page.locator('.rack-full');
   const box = (thing: Thing) => drawing().locator('.box').filter({ hasText: tagOf(thing) });
   const fill = async (level: Thing, count: number, type: 'bin' | 'consumable' = 'bin') => {
