@@ -426,6 +426,18 @@ Control: `sudo systemctl {stop,start,restart} m2c-channels.target` or one
 `m2c-channel-NNN`; `scripts/channels.sh status` still reports speed.
 Old transient `m2c-channels.service` (Oct 20) stopped.
 
+## 2026-12-28: EQAM points at 10.60.2.209
+The EQAM's management page is at `10.60.30.10` now, no longer at
+`10.158.117.10`; its data port is still `10.158.117.47`. The unit runs in MPTS
+mode with 16 slots, one transport stream per RF channel, so
+`scripts/eqam_channels.py` was cut down to totalblonder's carriers: slot 2 / RF 48
+(port 5900), slot 3 / RF 49 (5902), slot 4 / RF 50 (5904). Applied: only the
+three sender addresses changed, from `10.60.2.208` to `10.60.2.209`. The unit
+detects two programs with MPEG-2 video and AC-3 in each stream, with 0 TS sync
+errors. Carrier 5 (port 5906, 906 TESTHD) has no slot.
+The script no longer sends unticked checkboxes: a browser leaves them out, and
+sending them could turn Pro:Idiom on.
+
 ## Side quest: CPU mpeg2video (not part of the journey)
 See `sidequest/cpu/README.md`: where software mpeg2video stands on the 7950X,
 what limits it (motion estimation, field ME ~40%), and `field_me_thresh`
