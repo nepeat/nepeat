@@ -80,7 +80,7 @@ it('names every wrong argument and what is wrong with it, but not its value', as
   expect(await refusal('find', { places: true, q: 'box' })).toBe('Check the arguments. Unrecognized key: "q"');
   expect(await refusal('delete', {})).toBe('There is no such tool.');
   const looking = await connect('look');
-  expect((await looking('edit', { edits: [{ code: bin.code, patch: { name: 'Case' } }] })).error).toContain('can only look');
+  expect((await looking('edit', { edits: [{ code: bin.code, patch: { name: 'Case' } }] })).error).toBe('This connection is set to Read only. A person can reconnect it with Read/Write.');
 });
 
 it('says what to do about a move that does not work as asked', async () => {

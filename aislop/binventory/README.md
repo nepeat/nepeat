@@ -867,8 +867,8 @@ HTTP MCP client. In Capy use **Settings → MCP & plugins → MCP server → Onl
 **Sign in** and **Connect**. In Claude use **Connectors → Add → Add custom
 connector** and automatic registration. Sign in to binventory, check the destination
 host and full return address; the assistant supplies its own name, which binventory
-does not verify. Choose a name for history, then **Look only** or **Look and
-change**, then **Allow**.
+does not verify. Set **Name** (shown in history), choose **Read only** or
+**Read/Write**, then select **Allow**.
 
 Each connection acts as you. **Account → Connected assistants** shows access
 and last use and lets you revoke a connection. Connections end after 90 days

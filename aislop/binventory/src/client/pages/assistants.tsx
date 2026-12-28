@@ -8,7 +8,7 @@ import { useKeptPlace } from '../wide/kept-place.js';
 import './assistants.css';
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
-const accessNames = { look: 'Look only', change: 'Look and change' };
+const accessNames = { look: 'Read only', change: 'Read/Write' };
 
 export function ConnectPage() {
   useTitle('Connect an assistant');
@@ -38,7 +38,7 @@ function Consent({ ticket, question }: { ticket: string; question: AssistantQues
           <small>After you allow, access goes to <strong><bdi>{new URL(question.redirectUri).host}</bdi></strong>.</small>
           <code dir="ltr">{question.redirectUri}</code>
         </div>
-        <Field label="Name in history">
+        <Field label="Name">
           <input maxLength={50} autocomplete="off" value={name} onInput={(event) => setName(event.currentTarget.value)} />
         </Field>
         <Choice
