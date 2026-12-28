@@ -52,11 +52,6 @@ spec:
           envFrom:
             - secretRef:
                 name: binventory-secrets
-            # Both are created by the ObjectBucketClaim.
-            - configMapRef:
-                name: binventory-bucket
-            - secretRef:
-                name: binventory-bucket
           resources:
             requests:
               cpu: 50m

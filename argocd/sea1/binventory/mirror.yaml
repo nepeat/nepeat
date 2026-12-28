@@ -1,0 +1,66 @@
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: binventory-r2
+spec:
+  vaultAuthRef: binventory
+  type: kv-v2
+  mount: secret
+  path: app/binventory/r2
+  destination:
+    create: true
+    name: binventory-r2
+    transformation: {excludeRaw: true}
+  refreshAfter: 1m
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: binventory-mirror
+spec:
+  schedule: "*/5 * * * *"
+  suspend: false
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            backup.binventory/task: mirror
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: mirror
+              image: public.ecr.aws/lambda/python:3.13@sha256:52dd585ea7dcaf2f13d7fc3c8413472c9afac1747dd56177e37bdaa94852c23a
+              command: [python, -B, /tools/mirror.py]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              envFrom:
+                - prefix: CEPH_
+                  configMapRef: {name: binventory-bucket}
+                - prefix: CEPH_
+                  secretRef: {name: binventory-bucket}
+                - prefix: R2_
+                  secretRef: {name: binventory-r2}
+              resources:
+                requests: {cpu: 50m, memory: 96Mi}
+                limits: {memory: 512Mi}
+              volumeMounts:
+                - {name: tools, mountPath: /tools, readOnly: true}
+          volumes:
+            - name: tools
+              configMap: {name: binventory-mirror-tools}

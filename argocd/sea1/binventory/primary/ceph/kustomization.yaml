@@ -1,0 +1,31 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Deployment, name: binventory}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value: {configMapRef: {name: binventory-bucket}}
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value: {secretRef: {name: binventory-bucket}}
+  - target: {kind: CronJob, name: binventory-files}
+    patch: |-
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/envFrom/-
+        value: {configMapRef: {name: binventory-bucket}}
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/envFrom/-
+        value: {secretRef: {name: binventory-bucket}}
+  - target: {kind: CronJob, name: binventory-mirror}
+    patch: |-
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env
+        value: [{name: PRIMARY, value: ceph}]
+  - target: {kind: CiliumNetworkPolicy, name: binventory}
+    patch: |-
+      - op: add
+        path: /spec/egress/-
+        value:
+          toEntities: [host, remote-node, kube-apiserver]
+          toPorts: [{ports: [{port: "7480", protocol: TCP}]}]
