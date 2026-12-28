@@ -1484,6 +1484,10 @@ html:has(.dialog[open]) {
   padding-inline: 0.7rem;
 }
 
+:where(.thing-form) .choice:has(.fold-choice) label > span {
+  padding-inline: 0.6rem;
+}
+
 .share-label {
   display: flex;
   align-items: center;
@@ -1515,9 +1519,14 @@ html:has(.dialog[open]) {
     gap: 0.25rem;
   }
 
-  .choice:has(.fold-choice) label > span {
+  .choice:has(.fold-choice) label {
+    flex: auto;
+  }
+
+  .choice:has(.fold-choice) > div label > span {
     padding-inline: 0.25rem;
     font-size: 0.875rem;
+    justify-content: center;
   }
 }
 

@@ -126,6 +126,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/loans/:thing/return', `/api/loans/${o.lent}/return`, { loan: o.loan, to: null }),
     on('POST /api/loans/:thing/return', `/api/loans/${a.lent}/return`, { loan: a.loan, to: o.bin }),
     on('POST /api/loans/:thing/undo', `/api/loans/${o.lent}/undo`, { loan: o.loan }),
+    on('POST /api/print/fold', '/api/print/fold', { code: 'bin-example', name: 'Sponges' }),
     on('POST /api/print/jobs', '/api/print/jobs', { request: randomUUID(), thing: o.asset, length: 42, picture }),
     on('POST /api/print/jobs', '/api/print/jobs', { request: randomUUID(), thing: a.asset, length: 42, picture, printerId: o.printer }),
     on('POST /api/print/jobs', '/api/print/jobs', { request: randomUUID(), thing: `prn-${o.printer}`, length: 42, picture }),
