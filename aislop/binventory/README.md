@@ -990,6 +990,7 @@ Open **Account → Household → Create invite**. Copy the link or the nine-char
 code, or use **Share link** on a device with a share sheet. In **People and settings**,
 everyone in the household can see past invites and copy an open code or link again.
 Anyone with it can join once, for seven days or until an owner cancels it.
+Open invites are also canceled when somebody leaves or is removed.
 Only owners can create or cancel invites and remove people. Everyone can
 see and edit the whole inventory, including factory logins where available.
 

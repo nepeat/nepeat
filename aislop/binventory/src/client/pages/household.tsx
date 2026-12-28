@@ -221,7 +221,7 @@ function ManagePerson({ person, home, onClose }: { person: Person; home: string;
   const manage = async (action: 'remove' | 'handover' | 'promote') => {
     const choice = {
       remove: {
-        question: `Remove ${name} from ${home}?`, note: 'Their changes will stay in History. Their other households won’t change.', yes: 'Remove',
+        question: `Remove ${name} from ${home}?`, note: 'Their changes will stay in History. Their other households won’t change. Open invites will be canceled.', yes: 'Remove',
       },
       promote: {
         question: `Make ${name} an owner?`, note: 'You’ll both be able to invite and remove people, manage printers and close the household.', yes: 'Make owner',
@@ -264,7 +264,7 @@ export function HouseholdPage() {
   const person = data.people.find(({ id }) => id === chosen);
   const leave = async () => {
     if (await ask({
-      question: `Leave ${data.name}?`, note: 'You’ll need a new invite to come back. Your changes will stay in History.', yes: 'Leave',
+      question: `Leave ${data.name}?`, note: 'You’ll need a new invite to come back. Your changes will stay in History. Open invites will be canceled.', yes: 'Leave',
     })) void run(() => leaveAfter(() => api.changeHousehold({ action: 'leave' })));
   };
   return (

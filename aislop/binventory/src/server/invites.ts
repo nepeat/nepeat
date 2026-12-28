@@ -184,7 +184,7 @@ async function removePerson(db: Queries, id: number, leaving: boolean) {
   const removed = await db.first('DELETE FROM members WHERE household_id = ? AND user_id = ? RETURNING user_id', home, id);
   if (!removed) throw fail(409, 'This person is not in the household.');
   await revokeCreatedStations(db, id);
-  await cancelOpenInvites(db, id);
+  await cancelOpenInvites(db);
   const invite = await db.first<{ id: number }>(
     'UPDATE invites SET removed_at = ? WHERE household_id = ? AND accepted_by = ? AND removed_at IS NULL RETURNING id',
     Date.now(), home, id,
