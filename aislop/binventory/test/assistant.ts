@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import { expect } from 'vitest';
+import { begin, consent, exchange } from './assistant-login.js';
 import { startApp } from './helpers.js';
 import { startPod } from './printing.js';
 
@@ -13,8 +15,9 @@ export async function startAssistant() {
   const app = await startApp();
   const pod = await startPod(app);
   const connect = async (access = 'change') => {
-    const response = await app.send('POST', '/api/assistants', { name: 'Workbench', access });
-    const { token } = await response.json() as { token: string };
+    const { url, form } = await begin(pod.address);
+    const { code } = await consent(app, url, access);
+    const { access_token: token } = await (await exchange(pod.address, { ...form, code })).json() as OAuthTokens;
     return async <T = Record<string, unknown>>(name: string, args: object = {}): Promise<T & { error?: string }> => {
       const answer = await fetch(`${pod.address}/mcp`, {
         method: 'POST',
