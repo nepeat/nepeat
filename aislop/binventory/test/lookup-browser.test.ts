@@ -253,10 +253,10 @@ it('chooses a known type without editing it, and keeps shared changes on the typ
   const thing = await app.running.add({ name: 'Spare lamp', product: { id: type.id } });
   await page.goto(`/${thing.code}/edit`);
   await search();
-  expect(await dialog().getByRole('link', { name: /Edit Cloudline/ }).getAttribute('href')).toBe(`/types/${type.id}`);
+  expect(await dialog().getByRole('link', { name: /Edit Cloudline/ }).getAttribute('href')).toBe(`/types/${type.id}/edit`);
   expect(await button(/^Yes, (Vendor|Barcode)/).count()).toBe(0);
   await button('Cancel').click();
-  await page.goto(`/types/${type.id}`);
+  await page.goto(`/types/${type.id}/edit`);
   await search();
   await button(/^Yes, Barcode/).click();
   expect(await button(/^Yes, Existing type/).count()).toBe(0);

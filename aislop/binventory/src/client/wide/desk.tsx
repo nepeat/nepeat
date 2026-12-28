@@ -1,6 +1,6 @@
 import { useRef } from 'preact/hooks';
 import { activityOf } from '../../shared/activity.js';
-import { isListOnly, listAddress, placeAt, viewOf, type View } from '../../shared/addresses.js';
+import { hasListBeside, isListOnly, listAddress, placeAt, viewOf, type View } from '../../shared/addresses.js';
 import type { Overview } from '../../shared/types.js';
 import { api } from '../api.js';
 import { BackButton, UpdateButton } from '../app-controls.js';
@@ -14,6 +14,7 @@ import { Problem } from '../ui.js';
 import { closeOpened, useKeys } from './keys.js';
 import { ContentsPane, HistoryPane, HomePane, ListPane, LoansPane, PlacePanes, QueuePane, SearchPane } from './panes.js';
 import { SearchField } from './search.js';
+import { TypePanes } from './type-panes.js';
 import './wide.css';
 
 const NAVIGATION: readonly (readonly [string, IconName, string])[] = [
@@ -36,7 +37,7 @@ const NAVIGATION: readonly (readonly [string, IconName, string])[] = [
 /** The columns next to the navigation. */
 export function layoutOf(view: View): string {
   if (view.name === 'work' || view.name === 'page') return `desk desk-${view.name}`;
-  if (view.name === 'place') return view.opened ? 'desk desk-place' : 'desk desk-places';
+  if (view.name === 'place' || view.name === 'types') return view.opened ? 'desk desk-place' : 'desk desk-places';
   return isListOnly(view) ? 'desk desk-list' : `desk desk-${view.name === 'queue' ? 'queue' : 'split'}`;
 }
 
@@ -97,6 +98,8 @@ function List({ url, view, overview }: { url: URL; view: View; overview: Overvie
       return <QueuePane overview={overview} opened={view.opened} />;
     case 'place':
       return <PlacePanes url={url} overview={overview} place={view.place} opened={view.opened} />;
+    case 'types':
+      return <TypePanes url={url} vendor={view.vendor} opened={view.opened} />;
   }
   return null;
 }
@@ -137,8 +140,8 @@ export function Beside({ url }: { url: URL }) {
 /** The page has one half of the screen when something stands next to it, or all of it. */
 export function panesOf(view: View): string {
   if (view.name === 'work') return 'panes panes-work';
-  if (isListOnly(view)) return 'alone-list';
-  return view.name === 'page' ? 'alone-page' : 'panes';
+  if (hasListBeside(view)) return 'panes';
+  return isListOnly(view) ? 'alone-list' : 'alone-page';
 }
 
 /** What stands behind the page: the results of the work done on it, or a way to close it. */

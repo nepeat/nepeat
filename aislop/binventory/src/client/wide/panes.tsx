@@ -53,7 +53,7 @@ interface PaneProps {
   children: ComponentChildren;
 }
 
-function Pane({ title, name, address, note, above, items, total, opened, isMain = !opened, shows, children }: PaneProps) {
+export function Pane({ title, name, address, note, above, items, total, opened, isMain = !opened, shows, children }: PaneProps) {
   const pane = useRef<HTMLElement>(null);
   useEffect(() => {
     pane.current?.scrollTo(0, 0);

@@ -165,7 +165,7 @@ export function ProductFields({ draft, onChange }: { draft: Draft; onChange: (ch
           <p>
             <small>
               {otherNumbers(product).length > 0 ? `Part numbers ${otherNumbers(product).join(', ')}. ` : ''}
-              <a href={`/types/${product.id}`}>Edit this type</a>
+              <a href={`/types/${product.id}/edit`}>Edit this type</a>
             </small>
           </p>
           {draft.partNumbers && <PartNumbers draft={draft} onChange={onChange} />}

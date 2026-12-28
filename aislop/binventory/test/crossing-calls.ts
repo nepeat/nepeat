@@ -46,6 +46,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('GET /api/things/:thing/factory-login', `/api/things/${o.asset}/factory-login`),
     on('GET /api/products/:id', `/api/products/${o.product}`),
     on('GET /api/products/:id/manuals', `/api/products/${o.product}/manuals`),
+    on('GET /api/products/:id/things', `/api/products/${o.product}/things`),
     on('GET /api/orders/:id', `/api/orders/${o.order}`),
     on('GET /api/orders/:id/files/:file', `/api/orders/${o.order}/files/${o.orderFile}`),
     on('GET /api/orders/:id/files/:file', `/api/orders/${a.order}/files/${o.orderFile}`),

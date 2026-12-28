@@ -6,7 +6,7 @@ import './standalone.js';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { activityOf } from '../shared/activity.js';
-import { filterOf, isListOnly, markedAt, viewOf } from '../shared/addresses.js';
+import { filterOf, hasListBeside, isListOnly, markedAt, vendorOf, viewOf } from '../shared/addresses.js';
 import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
 import { Reloads } from './app-controls.js';
@@ -39,7 +39,7 @@ import { ScanPage } from './pages/scan.js';
 import { ScriptPage, ScriptsPage } from './pages/scripts.js';
 import { StowPage } from './pages/stow.js';
 import { ThingPage } from './pages/thing.js';
-import { TypePage, TypesPage } from './pages/types.js';
+import { EditTypePage, TypePage, TypesPage } from './pages/types.js';
 import { AttributesPage } from './pages/attributes.js';
 import { resumePrinting } from './printing/computer.js';
 import { PrintCorner } from './printing/jobs.js';
@@ -113,8 +113,9 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
     case 'attributes':
       return <AttributesPage />;
     case 'types':
-      if (!second) return <TypesPage filter={filterOf(url)} />;
-      return <TypePage key={second} id={second === 'new' ? null : Number(second)} />;
+      if (!second) return <TypesPage url={url} vendor={vendorOf(url)} />;
+      if (second === 'new') return <EditTypePage key="new" id={null} vendor={vendorOf(url) ?? ''} />;
+      return third === 'edit' ? <EditTypePage key={second} id={Number(second)} /> : <TypePage key={second} id={Number(second)} />;
     case 'list': {
       const list = LISTS.find((name) => name === second);
       if (list) return <ListPage key={list} list={list} url={url} />;
@@ -144,7 +145,7 @@ function App() {
   return (
     <div class={isWide ? layoutOf(view) : isPair ? panesOf(view) : undefined}>
       {isWide && <Desk key="desk" url={url} update={update} />}
-      {isPair && 'opened' in view && view.opened && <Beside key="beside" url={url} />}
+      {isPair && hasListBeside(view) && <Beside key="beside" url={url} />}
       {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} offline={connection === 'offline'} />}
       {(isWide || isPair) && <DeskEnd key="end" url={url} />}
       {!isWide && <Tabs key="tabs" url={url} update={update} />}

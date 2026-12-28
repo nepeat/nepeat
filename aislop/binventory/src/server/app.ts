@@ -101,6 +101,7 @@ import {
   listPlaces,
   listRacks,
   listShelves,
+  listOfType,
   listThings,
   moveThing,
   moveItems,
@@ -426,6 +427,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     c.json(await createProduct(actor(c), await readBody(c, productInput)), 201),
   );
   app.get('/api/products/:id', async (c) => c.json(await getProductDetail(db, Number(c.req.param('id')))));
+  app.get('/api/products/:id/things', async (c) =>
+    listResponse(c, await listOfType(db, Number(c.req.param('id')), listLimit(c))),
+  );
   app.put('/api/products/:id', async (c) =>
     c.json(await updateProduct(db, Number(c.req.param('id')), await readBody(c, productInput), Date.now())),
   );

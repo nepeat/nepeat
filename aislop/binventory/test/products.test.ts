@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { settle } from '../src/shared/match.js';
-import { findByNumbers } from '../src/shared/products.js';
+import { filterTypes, findByNumbers, sortTypes, vendorsOf } from '../src/shared/products.js';
 import type { CountedProduct, Thing } from '../src/shared/types.js';
+import { png } from './crossing-data.js';
 import { NOTHING, startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
@@ -142,6 +143,37 @@ it('does not replace part numbers added through a different form', async () => {
   await app.add({ name: 'Card', product: { id: before.id, partNumbers: ['Extra'] } });
   expect((await app.send('PUT', path, { ...before, name: 'Draft' })).status).toBe(409);
   expect((await app.get<CountedProduct>(path)).partNumbers).toContain('Extra');
+});
+
+it('lists what has a type with its places, what is gone last, and shows a photo of one', async () => {
+  const shelf = await app.add({ type: 'bin', name: 'Shelf' });
+  const { code, product } = await app.add({ name: 'A card', product: CARD, parent: shelf.id });
+  const path = `/api/products/${product!.id}`;
+  await app.add({ name: 'C card', product: { id: product!.id } });
+  const second = await app.add({ name: 'B card', product: { id: product!.id }, parent: shelf.id });
+  await app.add({ name: 'Drill', product: { ...CARD, name: 'Drill' } });
+  await app.act(code, 'liquidate', { state: 'sold', priceCents: 100 });
+  const things = await app.get<Thing[]>(`${path}/things`);
+  expect(things.map(({ name, path }) => [name, path.map((place) => place.name)])).toEqual([['B card', ['Shelf']], ['C card', []], ['A card', expect.anything()]]);
+  expect((await app.request('/api/products/999/things')).status).toBe(404);
+  expect((await app.request('/api/products/none/things')).status).toBe(404);
+
+  expect(await app.get(path)).not.toHaveProperty('photo');
+  await app.upload(second.code, 'application/pdf', '%PDF-1.4', 'receipt');
+  const { id } = (await (await app.upload(second.code, 'image/png', png)).json()) as { id: string };
+  expect(await app.get(path)).toMatchObject({ things: 3, photo: { id, contentType: 'image/png' } });
+});
+
+it('sorts the vendors by name with none at the end, and finds a type by any of its texts', () => {
+  const type = (id: number, vendor: string, name: string, things: number, more = {}) => ({ id, vendor, name, model: '', partNumbers: [], things, ...more });
+  const types = [
+    type(1, '', 'Table', 2), type(2, 'öko 10', 'Lamp', 1), type(3, 'Oko 9', 'Lamp', 0), type(4, 'Birch', 'Drill', 3, { model: 'BD-18' }),
+    type(5, 'Birch', 'Saw', 4, { partNumbers: ['B0TEST0001'] }),
+  ];
+  expect(vendorsOf(types)).toEqual([{ vendor: 'Birch', things: 7 }, { vendor: 'Oko 9', things: 0 }, { vendor: 'öko 10', things: 1 }, { vendor: '', things: 2 }]);
+  expect(sortTypes([...types, type(6, 'Birch', 'Birch Radio', 0)]).map(({ id }) => id)).toEqual([4, 6, 5, 3, 2, 1]);
+  const found = (text: string) => filterTypes(types, text).map(({ id }) => id);
+  expect([found('birch bd18'), found('oko lamp'), found('https://www.amazon.com/dp/B0TEST0001?tag=x'), found('table'), found('nothing')]).toEqual([[4], [2, 3], [5], [1], []]);
 });
 
 it('edits a type, and deletes it only when nothing uses it', async () => {

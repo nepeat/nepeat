@@ -305,11 +305,15 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
   );
 }
 
+export const numberFacts = (product: Product): Fact[] => [
+  ['Part numbers', otherNumbers(product).filter((number) => !clearAsin(number)).join(', ')],
+  ['ASIN', otherNumbers(product).filter(clearAsin).join(', ')],
+];
+
 const factsOfType = (product: Product): Fact[] => [
   ['Vendor', product.vendor],
   ['Type', [withoutVendor(product.name, product.vendor), product.model].filter(Boolean).join(', ')],
-  ['Part numbers', otherNumbers(product).filter((number) => !clearAsin(number)).join(', ')],
-  ['ASIN', otherNumbers(product).filter(clearAsin).join(', ')],
+  ...numberFacts(product),
 ];
 
 const factsOf = (thing: Thing): Fact[] => [
