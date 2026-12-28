@@ -137,7 +137,7 @@ it('goes on with an attribute whose answer was lost', async () => {
   await page.getByText('No connection.').waitFor();
   await button('Create attribute').click();
   await button('Remove Edition').waitFor();
-  expect(await app.running.get<Attribute[]>('/api/attributes')).toHaveLength(2);
+  expect(await app.running.get<Attribute[]>('/api/attributes')).toHaveLength(5);
 });
 
 it('renames in one place and asks before removing values from every item', async () => {
@@ -146,18 +146,21 @@ it('renames in one place and asks before removing values from every item', async
   const book = await app.running.add({ name: 'A', attributes });
   await app.running.add({ name: 'B', attributes });
   await page.goto('/attributes');
-  await button('Rename').click();
+  await page.locator('li', { hasText: 'Binding' }).getByRole('button', { name: 'Rename' }).click();
   await field('Attribute name').fill('Cover');
   await page.getByRole('dialog').getByRole('button', { name: 'Rename' }).click();
   await page.locator('li', { hasText: 'Cover' }).waitFor();
   expect((await app.running.detail(book.id)).attributes[0]?.name).toBe('Cover');
-  await button('Delete').click();
+  const remove = page.locator('li', { hasText: 'Cover' }).getByRole('button', { name: 'Delete' });
+  await remove.click();
   await page.getByText(/removes its value from 2 things/).waitFor();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   expect((await app.running.detail(book.id)).attributes).toHaveLength(1);
-  await button('Delete').click();
+  await remove.click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
   await page.locator('li', { hasText: 'Cover' }).waitFor({ state: 'detached' });
-  expect(await app.running.get('/api/attributes')).toMatchObject([{ id: SCANNED }]);
+  expect(await app.running.get('/api/attributes')).toMatchObject([
+    { name: 'Matter code' }, { id: SCANNED }, { name: 'Z-Wave DSK' }, { name: 'Zigbee install code' },
+  ]);
   expect((await app.running.detail(book.id)).attributes).toEqual([]);
 });

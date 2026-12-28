@@ -127,7 +127,7 @@ it('shows facts first, stores selected raw data, resolves conflicts and caches s
   expect(request).toHaveBeenCalledTimes(2);
   expect(ask).toHaveBeenCalledOnce();
   expect(await app.db.first('SELECT 1 FROM things')).toBeUndefined();
-  expect((await app.get<Attribute[]>('/api/attributes')).map(({ name }) => name)).toEqual(['Flavor', 'Scanned']);
+  expect((await app.get<Attribute[]>('/api/attributes')).map(({ name }) => name)).toEqual(['Flavor', 'Matter code', 'Scanned', 'Z-Wave DSK', 'Zigbee install code']);
 });
 
 it('allows another prompt to use the same saved facts without querying sources again', async () => {
@@ -275,5 +275,5 @@ it('creates accepted fields only with the item, reuses definitions, and rolls ba
   expect((await edit([{ id, value: '30 g' }, field])).status).toBe(400);
   expect((await edit([{ name: 'Scanned', type: 'boolean', value: 'true' }])).status).toBe(409);
   expect((await edit([{ name: 'Ports', type: 'number', value: 'not a number' }])).status).toBe(400);
-  expect((await app.get<Attribute[]>('/api/attributes')).map(({ name }) => name)).toEqual(['Pack size', 'Scanned']);
+  expect((await app.get<Attribute[]>('/api/attributes')).map(({ name }) => name)).toEqual(['Matter code', 'Pack size', 'Scanned', 'Z-Wave DSK', 'Zigbee install code']);
 });

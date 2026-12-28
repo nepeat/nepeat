@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { SCANNED, type Attribute, type AttributeType } from '../src/shared/attributes.js';
 import { PAGE_HEADER } from '../src/shared/changes.js';
@@ -20,7 +21,12 @@ const define = async (name: string, type: AttributeType) => {
 const scanned = (value: string | null) => ({ id: SCANNED, value });
 
 it('protects Scanned and keeps names distinct, even on rename', async () => {
-  expect(await list()).toEqual([{ id: SCANNED, name: 'Scanned', type: 'boolean', things: 0 }]);
+  expect(await list()).toEqual([
+    { id: 2, name: 'Matter code', type: 'text', things: 0 },
+    { id: SCANNED, name: 'Scanned', type: 'boolean', things: 0 },
+    { id: 4, name: 'Z-Wave DSK', type: 'text', things: 0 },
+    { id: 3, name: 'Zigbee install code', type: 'text', things: 0 },
+  ]);
   const path = `/api/attributes/${SCANNED}`;
   expect((await app.send('PATCH', path, { name: 'Archived' })).status).toBe(409);
   expect((await app.send('DELETE', path, { things: 0 })).status).toBe(409);
@@ -30,6 +36,24 @@ it('protects Scanned and keeps names distinct, even on rename', async () => {
   expect((await app.send('POST', '/api/attributes', { name: 'binder note', type: 'number' })).status).toBe(409);
   expect((await app.send('PATCH', `/api/attributes/${note.id}`, { name: 'SCANNED' })).status).toBe(409);
   expect((await app.send('PATCH', `/api/attributes/${note.id}`, { name: 'Note', type: 'date' })).status).toBe(400);
+});
+
+it('adopts existing text fields without changing their IDs or even unrecognised values', async () => {
+  const item = await app.add({});
+  const sql = readFileSync(`migrations/${app.db.kind}/0033_pairing_codes.sql`, 'utf8');
+  const rollback = new Error('Exit the migration rehearsal');
+  await expect(app.db.transaction(async (db) => {
+    await db.run('DELETE FROM attributes WHERE id > 1');
+    await db.run("INSERT INTO attributes (name, name_key, type) VALUES ('Other', 'other', 'number'), ('mAtTeR CoDe', 'matter code', 'text')");
+    const { id } = (await db.first<{ id: number }>("SELECT id FROM attributes WHERE name_key = 'matter code'"))!;
+    await db.run("INSERT INTO thing_attributes VALUES (?, ?, 'odd printing')", item.id, id);
+    await db.run(sql);
+    expect(await db.first('SELECT a.id, a.name, v.value FROM attributes a JOIN thing_attributes v ON a.id = v.attribute_id')).toEqual({
+      id, name: 'Matter code', value: 'odd printing',
+    });
+    expect(await db.first('SELECT COUNT(*) AS n FROM attributes')).toEqual({ n: 5 });
+    throw rollback;
+  })).rejects.toBe(rollback);
 });
 
 it('saves only the changes, finds text values and remembers each toggle once', async () => {
