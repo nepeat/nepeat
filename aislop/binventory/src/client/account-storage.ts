@@ -2,6 +2,9 @@ export const accountId = typeof document === 'undefined' ? undefined : document.
 
 export const householdId = typeof document === 'undefined' ? undefined : document.documentElement.dataset['household'];
 
+/** Where the admin pages are. The server tells only those who may open them. */
+export const adminAddress = typeof document === 'undefined' ? undefined : document.documentElement.dataset['admin'];
+
 export let multipleHomes = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-multiple');
 
 export function setMultipleHomes(multiple: boolean) {

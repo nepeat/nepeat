@@ -39,7 +39,6 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
         <h1>{account.name}</h1>
         <a class="button link" href="/about" target="_blank" rel="noreferrer">About binventory</a>
       </div>
-      {account.service && <a class="button wide" target="_self" href={account.service}>Admin</a>}
       {notice && <Notice tone="good">{notice}</Notice>}
       <Problem text={actionError} />
       <HouseholdSection />

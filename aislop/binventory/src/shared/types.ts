@@ -221,7 +221,7 @@ export interface Account {
   providers: { id: string; name: string }[];
 }
 
-export type OwnAccount = Account & { currentLogin: number; admin: boolean; service?: string };
+export type OwnAccount = Account & { currentLogin: number; admin: boolean };
 
 export interface Household {
   country: string;

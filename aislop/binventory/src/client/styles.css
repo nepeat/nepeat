@@ -2729,7 +2729,7 @@ small.kind .icon {
   right: 0.5rem;
   bottom: calc(100% + 0.5rem);
   display: grid;
-  max-height: calc(100dvh - 6rem - var(--inset-bottom) - var(--inset-top));
+  max-height: calc(100dvh - 5.5rem - var(--inset-bottom) - var(--inset-top));
   padding: 0.75rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);

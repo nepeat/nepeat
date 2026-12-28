@@ -261,7 +261,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const { userId } = c.get('session');
     if (!await isOperator(db, userId)) return next();
     const page = await readPage(join(site, 'index.html'), 'utf8');
-    const service = `<html data-user="${userId}" data-service="/api${admin}" `;
+    const service = `<html data-user="${userId}" data-service="/api${admin}" data-admin="${admin}" `;
     if (c.req.path !== adminPages.preview) return c.html(page.replace('<html ', service));
     // The browser lets it reach nothing that is real, except how a label is drawn, which takes the font of the household.
     const homes = await membershipsOf(db, userId);
@@ -346,7 +346,6 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       ...(await describeAccount(db, userId, providers)),
       currentLogin: loginId,
       admin: await isAdmin(db, userId),
-      ...(await isOperator(db, userId) && { service: admin }),
     });
   });
   app.delete('/api/logins/:id', async (c) => {
@@ -631,7 +630,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     if (!c.res.headers.get('content-type')?.startsWith('text/html')) return;
     const homes = c.get('memberships');
     const multiple = homes.length > 1 ? ` data-multiple="${encodeURIComponent(JSON.stringify(homes))}"` : '';
-    const page = (await c.res.text()).replace('<html ', `<html data-user="${c.get('session').userId}" data-household="${c.get('household').id}"${multiple} `);
+    const { userId } = c.get('session');
+    const operator = await isOperator(db, userId) ? ` data-admin="${admin}"` : '';
+    const page = (await c.res.text()).replace('<html ', `<html data-user="${userId}" data-household="${c.get('household').id}"${multiple}${operator} `);
     c.res = new Response(page, { headers: { 'content-type': 'text/html; charset=UTF-8' } });
     c.res.headers.delete('content-length');
   });
