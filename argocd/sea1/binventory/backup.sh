@@ -23,7 +23,7 @@ case "$1" in
         cd /spool
         last=$(cat .last 2>/dev/null || true)
         while :; do
-            for history in ????????.history; do
+            for history in ????????.history ????????.history.gz; do
                 [ -f "$history" ] && [ ! -e ".$history.sent" ] || continue
                 upload "$history" "archive:wal/$history"
                 touch ".$history.sent"
