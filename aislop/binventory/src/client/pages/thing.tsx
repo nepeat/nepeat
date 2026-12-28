@@ -23,7 +23,7 @@ import { ThingIcon } from '../icons.js';
 import { LendButton, LoanPanel } from '../loans.js';
 import { LotStock } from '../lot-stock.js';
 import { ManualReminder, ThingManuals } from '../manuals.js';
-import { More, useListPosition, usePageCount } from '../pages.js';
+import { More, useListPosition, usePageCount, usePortion } from '../pages.js';
 import { shrinkPhoto } from '../photos.js';
 import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
@@ -48,7 +48,9 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const key = `thing:${code}`;
   const pages = usePageCount(key, true);
   const { data, error: loadError, reload } = useLive(() => api.detail(code, pages.current), [code]);
-  useListPosition(key, pages.current, !!data?.historyTotal && data.historyTotal > PAGE_SIZE);
+  const longHistory = (data?.historyTotal ?? 0) >= PAGE_SIZE;
+  const recent = usePortion(key, data?.history ?? [], 20);
+  useListPosition(key, pages.current, longHistory);
   const { busy, error, run } = useAction();
   const pick = useRepeatedSave('pick');
   const [isPrinting, setPrinting] = useState(false);
@@ -205,11 +207,11 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {!isPlace(thing) && (!loan || data.files.length > 0) && <Files id={thing.id} files={data.files} busy={busy} act={act} />}
       {!loan && !isPlace(thing) && <Liquidate thing={thing} data={data} busy={busy} act={act} />}
       <Section title="History">
-        <History events={data.history} about={thing.id} />
-        <More total={data.historyTotal ?? data.history.length} shown={data.history.length} busy={busy} onMore={() => run(async () => {
+        <History events={longHistory ? data.history : recent.rows} about={thing.id} />
+        {longHistory ? <More total={data.historyTotal!} shown={data.history.length} busy={busy} onMore={() => run(async () => {
           pages.current = Math.ceil(data.history.length / PAGE_SIZE) + 1;
           await reload();
-        })} />
+        })} /> : recent.more}
       </Section>
       {isPrinting && <PrintDialog thing={thing} onClose={() => setPrinting(false)} />}
       {splitting && <SplitDialog data={splitting} refresh={reload} onClose={() => setSplitting(undefined)} />}
