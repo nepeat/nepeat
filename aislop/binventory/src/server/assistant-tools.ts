@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { asin, pieceLabel } from '../shared/amazon.js';
+import { clearAsin, pieceLabel } from '../shared/amazon.js';
 import {
   lotChange, moveInput, moveItemsInput, organizerInput, pickInput, quantityInput, restockInput, shelvesInput, splitInput, thingInput, thingPatch, undoMoveInput,
 } from '../shared/inputs.js';
@@ -32,7 +32,7 @@ import {
 } from './assistant-tool.js';
 
 const find = tool('find', 'read', 'Search names, codes, ASINs, Amazon product links and unit labels. Set places to browse locations and bins. State stored says how it is kept, not that it is there: lent means it is away, and missing that counts did not see it (unverified once, lost twice).', z.strictObject({
-  query: z.string().trim().min(1).max(4000).transform((text) => pieceLabel(text)?.identifier ?? asin(text) ?? text).pipe(z.string().max(200)).optional(),
+  query: z.string().trim().min(1).max(4000).transform((text) => pieceLabel(text)?.identifier ?? clearAsin(text) ?? text).pipe(z.string().max(200)).optional(),
   places: z.boolean().default(false), ...page,
 }), async ({ actor: { db }, publicUrl }, { query, places, offset }) => {
   if (!places && !query) throw fail(400, 'Give a query or set places to true.');

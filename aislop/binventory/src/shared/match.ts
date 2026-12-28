@@ -1,14 +1,14 @@
 import { retailForms } from './amazon.js';
 import { completeCode, isNamedBy, isPartOfCode, isPrintedCode, parsePartialCode, readId } from './codes.js';
 import type { Thing } from './types.js';
-import { isUnitNumberOf } from './units.js';
+import { isUnitNumberOf, plainNumber } from './units.js';
 
 export const SEARCH_LIMIT = 60;
 
 function hasNumber(thing: Thing, text: string) {
   const wanted = text.trim().toLowerCase();
   const retail = retailForms(text.trim());
-  if (retail.length && thing.product?.partNumbers.some((value) => retail.includes(value.toUpperCase()))) return true;
+  if (retail.length && thing.product?.partNumbers.some((value) => retail.includes(plainNumber(value).toUpperCase()))) return true;
   return isUnitNumberOf(text, thing) || [thing.assetTag, thing.barcode].some((value) => value !== '' && value.toLowerCase() === wanted);
 }
 

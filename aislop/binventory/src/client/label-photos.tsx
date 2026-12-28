@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { asin, containsPieceLabel, pieceLabel, retailKey } from '../shared/amazon.js';
+import { clearAsin, containsPieceLabel, pieceLabel, retailKey } from '../shared/amazon.js';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { withTrueType } from '../shared/file-types.js';
 import { isProductCode, readFactoryLabel } from '../shared/label-rules.js';
@@ -166,7 +166,7 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
       const origin = reading.isPrivate && finding.note ? `${finding.note}.` : describeOrigin(finding);
       return add(finding.field, finding.value, origin, { check: finding.check });
     }),
-    ...retail.map(({ text }) => add('barcode', asin(text) ?? text, 'From a barcode.')),
+    ...retail.map(({ text }) => add('barcode', clearAsin(text) ?? text, 'From a barcode.')),
     ...stickers.map((value) => add('barcode', value, 'Worked out from a store sticker. Check the original barcode.', { check: true })),
     ...reading.extras.map(({ field, value, origin, crop }) =>
       add(field, value, origin ?? (crop || reading.usedClaude === false ? 'From the package.' : 'Suggested by Claude.'), {
@@ -395,7 +395,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
     const { key, field, value, origin: note, check } = proposal;
     const instead = decisions[key] ? '' : inTheWayOf(proposal);
     const piece = pieceLabel(value);
-    const kinds = field === 'factoryPassword' || piece || asin(value) ? [] :
+    const kinds = field === 'factoryPassword' || piece || clearAsin(value) ? [] :
       LABEL_FIELDS.filter((kind) => kind === field || hasField(kind));
     const warning = field === 'partNumber' ? `Yes adds this number to the shared type “${instead}”.`
       : isFactoryField(field) ? 'Yes replaces this part of the factory login.' : `The form has “${display(field, instead)}”. Yes replaces it.`;
@@ -406,7 +406,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       crop: proposal.crop,
       note,
       check,
-      label: piece ? piece.gtin ? 'GS1 unit' : 'Amazon Transparency' : asin(value) ? 'ASIN' : FIELD_NAMES[field],
+      label: piece ? piece.gtin ? 'GS1 unit' : 'Amazon Transparency' : clearAsin(value) ? 'ASIN' : FIELD_NAMES[field],
       kind: field,
       ...(isKind(field) && kinds.length > 1 && { kinds: kinds.map((kind) => [kind, nameOfKind(kind)] as const) }),
       ...(instead && { warning }),

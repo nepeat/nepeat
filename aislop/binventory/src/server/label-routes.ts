@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
-import { asin, containsPieceLabel, isFnsku, pieceLabel } from '../shared/amazon.js';
+import { clearAsin, containsPieceLabel, isFnsku, pieceLabel } from '../shared/amazon.js';
 import { WRONG_FILE_TYPE } from '../shared/file-types.js';
 import { guessCode, isBoardCode, isCode39, isProductCode, readFactoryLabel } from '../shared/label-rules.js';
 import {
@@ -175,7 +175,7 @@ function checkClaude({ findings }: ClaudeReading, codes: LabelCode[]): SourcedFi
     (!isSerial(value) && serials.some((serial) => isSameUnitNumber(value, serial)));
   const fieldOf = (field: LabelField, value: string): LabelField => {
     if (pieceLabel(value)) return 'identifier';
-    if (asin(value)) return 'partNumber';
+    if (clearAsin(value)) return 'partNumber';
     if (readPpid(value) || isSerial(value)) return 'serialNumber';
     return field === 'serialNumber' && hasPpid ? 'identifier' : field;
   };
@@ -183,7 +183,7 @@ function checkClaude({ findings }: ClaudeReading, codes: LabelCode[]): SourcedFi
   return usable.map(({ field: read, value, note }) => {
     const field = fieldOf(read, value);
     if (!isNumberField(field)) return { field, value, codes: [], sources, ...(note && { note }) };
-    const { misread, ...match } = matchToCodes(asin(value) ?? value, codes);
+    const { misread, ...match } = matchToCodes(clearAsin(value) ?? value, codes);
     const notes = [note, misread && `Claude read ${misread}`].filter(Boolean).join('. ');
     return { field, ...match, sources, ...(notes && { note: notes }) };
   });

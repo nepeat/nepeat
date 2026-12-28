@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { asin } from './amazon.js';
+import { clearAsin } from './amazon.js';
 import { ATTRIBUTE_TYPES } from './attributes.js';
 import { isWholeId, readAddressed } from './codes.js';
 import { MAX_COLUMNS, MAX_ROWS } from './drawers.js';
@@ -52,7 +52,7 @@ const numbers = <T extends z.ZodType<string, string>>(field: T) => z
   .array(field)
   .max(30)
   .transform((values) => values.filter(Boolean));
-const retail = text.transform((value) => asin(value) ?? value).pipe(short);
+const retail = text.transform((value) => clearAsin(value) ?? value).pipe(short);
 const partNumbers = numbers(retail.pipe(line)).default([]);
 
 export const attributeName = z.strictObject({ name: line.pipe(z.string().min(1, 'Name is required').regex(/^[^\0]+$/)) });
