@@ -26,7 +26,7 @@ import {
   splitBin, splitDetails, undoMove, updateThing,
 } from './things.js';
 import {
-  batch, code, describe, entered, holdsLogin, id, key, noTwins, page, photo, save, situation, summary, tool,
+  batch, cleared, code, describe, entered, holdsLogin, id, key, noTwins, page, photo, save, situation, summary, tool,
 } from './assistant-tool.js';
 
 const find = tool('find', 'read', 'Search names, codes and unit numbers. Set places to browse locations and bins. State stored says how it is kept, not that it is there: lent means it is away, and missing that counts did not see it (unverified once, lost twice).', z.strictObject({
@@ -104,7 +104,7 @@ const edit = tool('edit', 'write', 'Correct details by code. Use move for places
   return { data: { edited }, basis: edited.map(({ from }) => from) };
 });
 
-const move = tool('move', 'write', 'Move or stow codes together. Move a single place to null to stand alone. For a fixed place explicitly allow moveStationary.', z.strictObject({
+const move = tool('move', 'write', 'Move or stow codes together. Move a single place to null to stand alone. For a fixed place explicitly allow moveStationary. This records a missing thing as found, so leave it out unless the person has it.', z.strictObject({
   codes: batch(code), to: code.nullable(), moveStationary: moveInput.shape.moveStationary, ...save,
 }), async ({ actor, publicUrl }, { codes, to, moveStationary }) => {
   const { db } = actor;
@@ -127,7 +127,7 @@ const move = tool('move', 'write', 'Move or stow codes together. Move a single p
   const moved = [];
   for (const old of sources) {
     const thing = await getThing(db, old.id);
-    moved.push({ ...summary(thing, publicUrl), from: old.path.at(-1)?.code ?? null,
+    moved.push({ ...summary(thing, publicUrl), ...cleared(old), from: old.path.at(-1)?.code ?? null,
       ...(isPlaceType(thing.type) && { undo: { code: thing.code, movedAt: thing.lastSeenAt } }) });
   }
   return { data: { moved }, basis: [destination && situation(destination), sources.map(situation)] };
@@ -174,12 +174,12 @@ const stock = tool('stock', 'write', 'Take supplies, take an asset into use or r
       await restockThing(actor, id, restockInput.parse(change));
     } else await pickThing(actor, id, pickInput.parse(change));
     const after = await getThing(actor.db, id);
-    changed.push({ ...summary(after, publicUrl), lots: after.lots, change, before: before.quantity ?? before.level ?? before.state });
+    changed.push({ ...summary(after, publicUrl), lots: after.lots, ...cleared(before), change, before: before.quantity ?? before.level ?? before.state });
   }
   return { data: { changed }, basis };
 });
 
-const split = tool('split', 'write', 'Divide a bin across or deep. Cuts are sixths (3 halves it). Move codes by slot name, e.g. Left and Right.', z.strictObject({
+const split = tool('split', 'write', 'Divide a bin across or deep. Cuts are sixths (3 halves it). Move codes by slot name, e.g. Left and Right, but no missing ones unless the person has them, because that records them as found.', z.strictObject({
   bin: code, split: splitInput.shape.split.unwrap(), move: z.record(z.string().max(30), batch(code)).default({}), ...save,
 }), async ({ actor, publicUrl }, { bin, split, move }) => {
   const { db } = actor;
@@ -201,7 +201,7 @@ const split = tool('split', 'write', 'Divide a bin across or deep. Cuts are sixt
       if (thing.parent === slot.id) continue;
       basis.push(situation(thing));
       const after = await moveThing(actor, thing.id, moveInput.parse({ from: thing.parent, to: slot.id }));
-      moved.push({ code: after.code, from: thing.path.at(-1)?.code ?? null, slot: name });
+      moved.push({ code: after.code, from: thing.path.at(-1)?.code ?? null, slot: name, ...cleared(thing) });
     }
   }
   return { data: { bin, split, slots: slots.map((slot) => summary(slot, publicUrl)), moved }, basis };
