@@ -82,22 +82,19 @@
 @media screen and (22rem <= width < 35rem) and (height <= 40rem) {
   .more-pages {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: min(20rem, 100vw - 1rem - var(--inset-left) - var(--inset-right));
+    width: min(22rem, 100vw - 1rem - var(--inset-left) - var(--inset-right));
   }
 
   .more-pages li:has(.update, .household-list) {
     grid-column: 1 / -1;
   }
 
-  .more-pages:has(.household-list) {
-    width: min(22rem, 100vw - 1rem - var(--inset-left) - var(--inset-right));
-  }
-
-  .more-pages a {
+  .more-pages :is(a, .update) {
     gap: 0.5rem;
     padding-inline: 0.5rem;
     font-family: var(--condensed);
     font-size: 1.05rem;
+    white-space: normal;
   }
 }
 
@@ -244,8 +241,13 @@
 /* Little height */
 
 @media screen and (width < 69rem) and (min-width: 35rem) and (max-height: 30rem) {
+  .more-pages {
+    padding: 0.625rem;
+  }
+
   .more-pages :is(a, .update) {
-    padding-right: 0.9rem;
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
   }
 
   main {
