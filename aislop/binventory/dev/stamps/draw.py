@@ -158,7 +158,7 @@ def dotted(text, rng, np_rng, pitch, is_can=False):
     ink = np.zeros((int((rows + .5) * pitch) + 2 * margin, int(px.max()) + margin + 1), np.float32)
     np.maximum.at(ink, (np.clip(py.astype(int), 0, ink.shape[0] - 1), np.clip(px.astype(int), 0, ink.shape[1] - 1)), strength)
     radius = pitch * (rng.uniform(.33, .52) if is_can else rng.uniform(.33, .8))
-    stretch = rng.uniform(.7, 1.3) if is_can else rng.uniform(.8, 1.7)
+    stretch = rng.uniform(.75, 1.7) if is_can else rng.uniform(.8, 1.7)
     rx, ry = max(1, radius * stretch), max(1, radius)
     k = np.mgrid[-math.ceil(ry):math.ceil(ry) + 1, -math.ceil(rx):math.ceil(rx) + 1]
     kernel = np.clip(1.4 - (k[0] / ry) ** 2 - (k[1] / rx) ** 2, 0, 1).astype(np.float32)
@@ -192,7 +192,7 @@ def smooth(np_rng, h, w, cells):
 def surface(rng, np_rng, h, w, is_can=False):
     """Metal, foil, coloured film or paper, as light from 0 to 1 in three colours."""
     kind = "metal" if is_can else rng.choice(["metal", "metal", "metal", "film", "film", "paper", "busy"])
-    tone = np.array([rng.uniform(.05, .95) for _ in range(3)], np.float32) if kind in ("film", "busy") else rng.uniform(.25, .9) * np.array(
+    tone = np.array([rng.uniform(.05, .95) for _ in range(3)], np.float32) if kind in ("film", "busy") else rng.uniform(.45 if is_can else .25, .9) * np.array(
         [1, rng.uniform(.93, 1.02), rng.uniform(.85, 1.08)], np.float32)
     light = np.ones((h, w), np.float32)
     if kind == "metal":
@@ -230,8 +230,14 @@ def surface(rng, np_rng, h, w, is_can=False):
     return np.clip(light, 0, 4)[..., None] * tone
 
 
-def ink_color(rng, tone):
+def ink_color(rng, tone, is_can=False):
     choice = rng.random()
+    if is_can and choice < .55:
+        return np.array([rng.uniform(0, .25), rng.uniform(.1, .38), rng.uniform(.4, .85)], np.float32)
+    if is_can and choice < .85:
+        return np.array([rng.uniform(.55, .9), rng.uniform(.05, .3), rng.uniform(.1, .38)], np.float32)
+    if is_can:
+        return np.array([rng.uniform(0, .12), rng.uniform(0, .12), rng.uniform(0, .25)], np.float32)
     if choice < .35:
         return np.array([rng.uniform(0, .2), rng.uniform(.05, .3), rng.uniform(.25, .75)], np.float32)
     if choice < .5:
@@ -245,7 +251,7 @@ def draw_line(text, rng, height=HEIGHT):
     """A cut-out of one line as the reader gets it: RGB bytes, "height" high and at most WIDEST wide."""
     np_rng = np.random.default_rng(rng.randrange(1 << 60))
     pitch = rng.uniform(4.5, 7)
-    is_can = rng.random() < .4
+    is_can = rng.random() < .5
     is_dotted = is_can or rng.random() < .55
 
     def write(words):
@@ -287,7 +293,7 @@ def draw_line(text, rng, height=HEIGHT):
             stamp(large, y0 - up, x0 + ink.shape[1] + tall + space // 3)
         else:
             stamp(large, y0 - up, x0 - large.shape[1] - space)
-    fade = rng.uniform(.65, 1) if is_can else rng.uniform(.5, 1)
+    fade = rng.uniform(.7, 1) if is_can else rng.uniform(.5, 1)
     sheet *= fade
     if rng.random() < .2:
         sheet *= np.clip(smooth(np_rng, h, w, 3) * rng.uniform(1.2, 3), .15, 1)
@@ -305,15 +311,15 @@ def draw_line(text, rng, height=HEIGHT):
 
     back = surface(rng, np_rng, h, w, is_can)
     tone = float(back.mean())
-    color = ink_color(rng, tone)
-    if float(np.abs(color - back.mean((0, 1))).max()) < .3:
+    color = ink_color(rng, tone, is_can)
+    if not is_can and float(np.abs(color - back.mean((0, 1))).max()) < .3:
         color = np.full(3, 0. if tone > .4 else 1., np.float32)
     im = back * (1 - sheet[..., None]) + color * sheet[..., None] * rng.uniform(.85, 1.1)
     im = np.clip(im, 0, 1)[20:-20, 20:-20]
     if im.shape[0] < 8 or im.shape[1] < 8:
         return np.zeros((height, height, 3), np.uint8)
 
-    level = rng.uniform(.15, 1) if rng.random() < .45 else 1
+    level = rng.uniform(.4, 1) if is_can else rng.uniform(.15, 1) if rng.random() < .45 else 1
     im = im ** rng.uniform(.65, 1.4) * level
     blur = rng.choice([0, 0, rng.uniform(0, 1.5), rng.uniform(0, 2.6)]) if is_can else rng.choice([0, rng.uniform(0, 1.8), rng.uniform(0, 3.4)])
     if blur > .3:
@@ -332,7 +338,7 @@ def draw_line(text, rng, height=HEIGHT):
         im = cv2.imdecode(cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, rng.randrange(45, 95)])[1], cv2.IMREAD_COLOR)
     wide = min(WIDEST * height // HEIGHT, max(16, round(im.shape[1] * height / im.shape[0] * rng.uniform(.85, 1.15))))
     im = cv2.resize(im, (wide, height), interpolation=rng.choice([cv2.INTER_LINEAR, cv2.INTER_AREA]))
-    if rng.random() < .25:
+    if rng.random() < (.05 if is_can else .25):
         im = np.repeat(im.mean(2, keepdims=True), 3, 2).astype(np.uint8)
     return im
 

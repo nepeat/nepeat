@@ -90,12 +90,13 @@ it('asks which date the print means, warns before replacing a value, and restore
 });
 
 it('leaves a date alone that was typed while the photo was being read', async () => {
-  const late = Promise.withResolvers<LabelReading>();
-  vi.spyOn(api, 'readLabel').mockResolvedValueOnce(empty).mockReturnValueOnce(late.promise);
+  let answer!: (reading: LabelReading) => void;
+  const late = new Promise<LabelReading>((resolve) => { answer = resolve; });
+  vi.spyOn(api, 'readLabel').mockResolvedValueOnce(empty).mockReturnValueOnce(late);
   const done = photograph();
   await vi.waitFor(() => expect(api.readLabel).toHaveBeenCalledTimes(2));
   values.set('packageDate', 'use_by:2029-02-01');
-  late.resolve({ ...empty, extras: readPrintedDate('2029-03-04', 'best_by') });
+  answer({ ...empty, extras: readPrintedDate('2029-03-04', 'best_by') });
   await done;
   expect(values.get('packageDate')).toBe('use_by:2029-02-01');
   expect(document.body.textContent).toContain('The form has “Use by Feb 1, 2029”. Yes replaces it.');

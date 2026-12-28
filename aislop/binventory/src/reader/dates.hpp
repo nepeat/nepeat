@@ -45,8 +45,10 @@ struct Steps {
 
 struct DateRead {
     std::string text;
-    /** How well the letters fit, 0 at best. */
+    /** How well the letters fit, 0 at best. In a smudge that can be anything, every date fits. */
     double fit = NEVER;
+    /** How likely these letters are at all, 0 at best. */
+    double odds = NEVER;
     int from = 0, to = 0;
 };
 
@@ -55,7 +57,7 @@ struct DateRead {
  * place in the line. What stands before and after is free, but costs something, so that "2025" is not taken for "20".
  */
 class DateSearch {
-    static constexpr double OTHER_TEXT = 1.5, INSIDE = 12, RANGE = 12;
+    static constexpr double OTHER_TEXT = 1.5, INSIDE = 12, RANGE = 12, UNUSUAL_YEAR = 2.5;
     using Parts = std::vector<std::string>;
 
     /** A place on the way: just after a letter, or after a pause that followed it, and where the date began. */
@@ -140,15 +142,16 @@ class DateSearch {
     void finish(const Path& path, const std::string& text) {
         double score = NEVER;
         DateRead read;
+        double usual = isUsual(text) ? 0 : UNUSUAL_YEAR;
         for (size_t i = 0; i < path.places.size(); i++) {
             int t = path.first + i, from = path.places[i].onFrom;
             double on = path.places[i].on;
             if (on == NEVER) continue;
             double all = on + other[steps.count] - other[t] - (digitAfter[t] ? INSIDE : 0)
-                - (digitBefore[from] && isDigit(text[0]) ? INSIDE : 0) - (dayBefore[from] && isMonthOnly(text) ? INSIDE : 0);
+                - (digitBefore[from] && isDigit(text[0]) ? INSIDE : 0) - (dayBefore[from] && isMonthOnly(text) ? INSIDE : 0) - usual;
             if (all <= score) continue;
             score = all;
-            read = {text, on - other[from] - (top[t] - top[from]), from, t};
+            read = {text, on - other[from] - (top[t] - top[from]), on - other[from], from, t};
         }
         if (score <= NEVER / 2) return;
         std::string key;
@@ -190,9 +193,11 @@ class DateSearch {
 
     static bool isDigit(char c) { return c >= '0' && c <= '9'; }
 
-    static bool isMonthOnly(const std::string& text) {
-        return !isDigit(text[0]) && std::count_if(text.begin(), text.end(), isDigit) == 4 && text.substr(text.size() - 4, 2) == "20"
-            && isDigit(text[text.size() - 1]) && text[text.size() - 3] == '0';
+    /** Food in a home is seldom older than a few years, or good for longer than some. That decides between two that are as likely. */
+    bool isUsual(const std::string& text) const {
+        bool isFirst = text.size() == 10 && std::all_of(text.begin(), text.begin() + 4, isDigit);
+        int year = 2000 + std::stoi(isFirst ? text.substr(2, 2) : text.substr(text.size() - 2));
+        return year >= firstYear + 7 && year <= firstYear + 17;
     }
 
     static int monthOf(std::string_view name) {
@@ -202,6 +207,11 @@ class DateSearch {
     }
 
 public:
+    static bool isMonthOnly(const std::string& text) {
+        return !isDigit(text[0]) && std::count_if(text.begin(), text.end(), isDigit) == 4 && text.substr(text.size() - 4, 2) == "20"
+            && isDigit(text[text.size() - 1]) && text[text.size() - 3] == '0';
+    }
+
     /** Not everything was tried, so another date can be as good. */
     bool isPartial = false;
 

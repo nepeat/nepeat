@@ -102,6 +102,7 @@ struct Line {
     bool isInk = false;
 
     double fit() const { return dates.empty() ? NEVER : dates[0].second.fit; }
+    double odds() const { return dates.empty() ? NEVER : dates[0].second.odds; }
 
     /** Where another place is, seen along this line: how far to the right and how far down, in heights of this line. */
     std::pair<double, double> to(double x, double y) const {
@@ -125,7 +126,7 @@ struct Stamp {
 };
 
 class PackageText {
-    static constexpr double WORTH_A_LOOK = -9, WORTH_SAYING = -6, CLEAR_FIT = -3, CLEAR_GAP = 8;
+    static constexpr double WORTH_A_LOOK = -9, WORTH_SAYING = -6, LIKELY = -10, OTHER_LIKELY = -4, CLEAR_FIT = -3, CLEAR_GAP = 5;
     /** Seconds of processor time after which nothing new is begun, well before the limit that ends the program. */
     static constexpr double LATEST = 4;
     Network& letters;
@@ -198,8 +199,9 @@ class PackageText {
         if (all.empty()) return {same[0], {}, 0, ""};
         struct Vote { double sum = 0; int count = 0; DateRead read; };
         std::map<std::string, Vote> votes;
-        double least = 0;
+        double least = 0, odds = 0;
         for (const auto& dates : all) {
+            odds += dates[0].second.odds / all.size();
             double fit = dates[0].second.fit;
             for (const auto& [score, read] : dates) {
                 std::string key;
@@ -219,6 +221,7 @@ class PackageText {
         stamp.gap = 14;
         stamp.date.text = ranked[0].second.text;
         stamp.date.fit = ranked[0].first;
+        stamp.date.odds = odds;
         // Where it stands counts along the line that is shown, not along another cut-out of it.
         for (const auto& [score, read] : look(same[0])[0]) {
             if (read.text == stamp.date.text) stamp.date.from = read.from, stamp.date.to = read.to;
@@ -231,7 +234,7 @@ class PackageText {
     std::vector<Stamp> stamps() {
         std::vector<const Line*> order;
         for (const auto& line : lines) if (line.fit() > WORTH_A_LOOK) order.push_back(&line);
-        std::sort(order.begin(), order.end(), [](auto a, auto b) { return a->fit() > b->fit(); });
+        std::sort(order.begin(), order.end(), [](auto a, auto b) { return a->odds() > b->odds(); });
         std::vector<std::vector<const Line*>> places;
         for (auto line : order) {
             auto known = std::find_if(places.begin(), places.end(), [&](const auto& place) {
@@ -239,21 +242,22 @@ class PackageText {
                 return place[0]->isAlong(*line) && std::abs(down) < .5 && std::abs(right) < (place[0]->frame.w + line->frame.w) / 2 / place[0]->frame.h;
             });
             // Next to a date that fits well, a bad one is only other print.
-            if (known == places.end() && places.size() < 3 && (places.empty() || line->fit() > places[0][0]->fit() - 5)) places.push_back({line});
-            else if (known != places.end() && known->size() < 2) known->push_back(line);
+            if (known == places.end() && places.size() < 3 && (places.empty() || line->odds() > places[0][0]->odds() - 8)) places.push_back({line});
+            // The same place cut out worse, or what stands beside the date, would only blur what the better one says.
+            else if (known != places.end() && known->size() < 2 && line->odds() > known->front()->odds() - 3) known->push_back(line);
         }
         std::vector<Stamp> all;
         for (const auto& place : places) all.push_back(settle(place));
         std::sort(all.begin(), all.end(), [](const Stamp& a, const Stamp& b) {
-            return a.date.fit + std::min(a.gap, CLEAR_GAP) > b.date.fit + std::min(b.gap, CLEAR_GAP);
+            return a.date.odds + std::min(a.gap, CLEAR_GAP) > b.date.odds + std::min(b.gap, CLEAR_GAP);
         });
         return all;
     }
 
     static bool isClear(const Stamp& stamp) {
-        // "FEB 10 20" is more likely the beginning of "FEB 10 2029" than a day in 2020.
+        // Two digits can be lost: "FEB 10 20" is more likely "FEB 10 2029" than a day in 2020, and "JUN 2029" can be "JUN 11 2029".
         const auto& text = stamp.date.text;
-        bool isCut = text.ends_with("20") && !text.ends_with("2020");
+        bool isCut = (text.ends_with("20") && !text.ends_with("2020")) || DateSearch::isMonthOnly(text);
         return stamp.date.fit > CLEAR_FIT && stamp.gap > CLEAR_GAP && !isCut;
     }
 
@@ -351,8 +355,8 @@ public:
         if (isMetal()) readInk();
         if (found.empty() || !isClear(found[0])) readPrint(detector, gray);
         for (const auto& stamp : found) {
-            // After the best one, only what fits as well as that has to: other print is no reason to doubt it.
-            if (stamp.date.fit < (&stamp == &found[0] ? WORTH_SAYING : CLEAR_FIT)) continue;
+            // The date of another package in the photo is a reason to doubt this one. Other print that is a little like a date is none.
+            if (stamp.date.fit < WORTH_SAYING || stamp.date.odds < (&stamp == &found[0] ? LIKELY : OTHER_LIKELY)) continue;
             const auto& line = *stamp.line;
             tell({{"date", stamp.date.text}, {"next", stamp.next}, {"clear", isClear(stamp)}, {"fit", stamp.date.fit}, {"gap", stamp.gap},
                   {"before", line.steps.text(0, stamp.date.from)}, {"after", after(stamp)}, {"below", line.isInk ? below(stamp) : ""},
@@ -364,6 +368,7 @@ public:
                 if (++count <= 3) tell({{"text", line.text}, {"box", line.frame.straight().box(gray)}});
             }
         }
+        if (std::getenv("READER_LINES")) for (const auto& stamp : found) tell({{"stamp", stamp.date.text}, {"fit", stamp.date.fit}, {"odds", stamp.date.odds}, {"gap", stamp.gap}, {"next", stamp.next}, {"line", stamp.line->text}});
         if (std::getenv("READER_LINES")) for (const auto& line : lines) tell({{"text", line.text}, {"fit", line.fit()}, {"sure", line.steps.confidence()}, {"box", line.frame.straight().box(gray)}});
     }
 };

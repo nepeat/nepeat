@@ -85,6 +85,18 @@ it('keeps two locations and does not mistake a markdown sticker for the retail n
   expect(stickerUpc('200000000004')).toBeNull();
 });
 
+it('gives each home only what its own photo says', async () => {
+  const queue = photoQueue(async (photo) => {
+    const lot = photo.toString();
+    await new Promise((done) => { setTimeout(done, 5); });
+    return { codes: [], extras: [{ field: 'lotNumber', value: `${requireHousehold()} ${lot}` }] };
+  });
+  const signal = new AbortController().signal;
+  const homes = [1, 2, 3, 4];
+  const readings = await Promise.all(homes.map((id) => inHousehold(id, () => queue(Buffer.from(`Q${id}`), false, signal))));
+  expect(readings.map(({ extras }) => extras[0]?.value)).toEqual(homes.map((id) => `${id} Q${id}`));
+});
+
 it('runs only one process and gives each home one waiting place, releasing cancelled places', async () => {
   const gate = Promise.withResolvers<PackageScan>();
   const seen: number[] = [];
