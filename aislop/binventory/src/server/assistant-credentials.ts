@@ -1,7 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { Context } from 'hono';
-import { CompactEncrypt, compactDecrypt } from 'jose';
 import { verifyChallenge } from 'pkce-challenge';
 import { active, lifetime } from './assistants.js';
 import { securityEvent } from './security-events.js';
@@ -84,27 +83,20 @@ async function refresh(tx: Queries, token: string | undefined, client: string, s
   if (!token || !/^[\w-]{43}$/.test(token)) return null;
   const now = Date.now();
   const digest = hash(token);
-  const row = await tx.first<{ id: number; issuer: string; user_id: number; rotated_at: number | null; retry: string | null }>(
-    `SELECT a.id, l.issuer, l.user_id, k.rotated_at, k.retry ${active}
+  const row = await tx.first<{ id: number; issuer: string; user_id: number; rotated_at: number | null }>(
+    `SELECT a.id, l.issuer, l.user_id, k.rotated_at ${active}
      AND a.client_id = ? AND a.resource = ? AND k.refresh_hash = ?`,
     now, client, `${settings.publicUrl}/mcp`, digest,
   );
   if (!row || !settings.providers.some((p) => p.key === row.issuer)) return null;
-  const key = Buffer.from(token, 'base64url');
   if (row.rotated_at !== null) {
-    if (row.retry && now < row.rotated_at + grace) {
-      const { plaintext } = await compactDecrypt(row.retry, key, { keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'] });
-      return JSON.parse(Buffer.from(plaintext).toString()) as OAuthTokens;
-    }
+    if (now < row.rotated_at + grace) return null;
     await tx.run('UPDATE assistant_tokens SET revoked_at = ? WHERE id = ?', now, row.id);
     securityEvent(row.user_id, { event: 'assistant-revoked', assistant: row.id });
     return null;
   }
   const response = await issue(tx, row.id, now);
-  const retry = await new CompactEncrypt(Buffer.from(JSON.stringify(response)))
-    .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' }).encrypt(key);
-  await tx.run('UPDATE assistant_credentials SET retry = NULL WHERE token_id = ? AND retry IS NOT NULL', row.id);
-  await tx.run('UPDATE assistant_credentials SET rotated_at = ?, retry = ? WHERE refresh_hash = ?', now, retry, digest);
+  await tx.run('UPDATE assistant_credentials SET rotated_at = ?, retry = NULL WHERE refresh_hash = ?', now, digest);
   return response;
 }
 

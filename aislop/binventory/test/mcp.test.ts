@@ -208,7 +208,7 @@ it('requires a single S256 grant for the registered return address, session, cli
   expect((await redeem({})).status).toBe(400);
 });
 
-it('rotates once for simultaneous retries, ends a reused family and enforces idle and access lifetimes', async () => {
+it('rotates once for simultaneous requests, ends a reused family and enforces idle and access lifetimes', async () => {
   const origin = pod.address;
   const { form, client, url } = await begin(origin, { ...metadata, token_endpoint_auth_method: 'client_secret_post' });
   const { code } = await consent(app, url);
@@ -223,9 +223,8 @@ it('rotates once for simultaneous retries, ends a reused family and enforces idl
   expect(await check(pair.access_token)).toBe(401);
   expect((await rotate(pair.refresh_token!, { resource: origin })).status).toBe(400);
   const results = await Promise.all([rotate(pair.refresh_token!), rotate(pair.refresh_token!)]);
-  expect(results.map((r) => r.status)).toEqual([200, 200]);
-  const [next, retry] = await Promise.all(results.map((r) => r.json() as Promise<OAuthTokens>));
-  expect(next!.refresh_token === retry!.refresh_token && next!.access_token === retry!.access_token).toBe(true);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+  const next = await results.find((r) => r.ok)!.json() as OAuthTokens;
   expect(next!.refresh_token !== pair.refresh_token).toBe(true);
   const rows = JSON.stringify(await app.db.all('SELECT * FROM assistant_credentials ORDER BY expires_at'));
   expect(rows.includes(next!.refresh_token!) || rows.includes(next!.access_token)).toBe(false);
@@ -241,6 +240,19 @@ it('rotates once for simultaneous retries, ends a reused family and enforces idl
   const last = await (await exchange(origin, { ...form, ...clientAuth, code: fresh.code })).json() as OAuthTokens;
   await app.db.run('UPDATE assistant_tokens SET expires_at = 0');
   expect((await rotate(last.refresh_token!)).status).toBe(400);
+});
+
+it('does not return replacement credentials to a caller holding a used refresh token', async () => {
+  const origin = pod.address;
+  const { url, form } = await begin(origin);
+  const { code } = await consent(app, url);
+  const first = await (await exchange(origin, { ...form, code })).json() as OAuthTokens;
+  const refresh = (refresh_token: string) => exchange(origin, {
+    client_id: form.client_id, resource: form.resource, grant_type: 'refresh_token', refresh_token,
+  });
+  const replacement = await (await refresh(first.refresh_token!)).json() as OAuthTokens;
+  expect((await refresh(first.refresh_token!)).status).toBe(400);
+  expect((await refresh(replacement.refresh_token!)).status).toBe(200);
 });
 
 it('accepts only HTTPS and local callbacks, varies only a loopback port and retires unused registrations', async () => {
