@@ -122,6 +122,13 @@ function heightOf(pen: Pen) {
   return { ascent, total: ascent + descent };
 }
 
+const codeWidth = (pen: Pen, code: string) => pen.measureText(code.replace(/-example$/, '-sample')).width;
+
+function writeCode(pen: Pen, code: string, x: number, y: number) {
+  if (code.endsWith('-example')) pen.fillText(code, x, y, codeWidth(pen, code));
+  else pen.fillText(code, x, y);
+}
+
 const qrOf = (thing: LabelContent, publicUrl: string) => encodeLabel(thing.printerCode ?? labelAddress(publicUrl, thing.code));
 
 /** The QR code with the code below it. */
@@ -142,10 +149,10 @@ function drawCode(pen: Pen, { width, height }: PictureCanvas, thing: LabelConten
   const font = `${CODE_FONT}, ${FONT}`;
   useFont(pen, 700, 100, font);
   const highest = (100 * (room - 2 * SPARE)) / heightOf(pen).total;
-  const widest = (100 * (width - 2 * EDGE - 2 * SPARE)) / pen.measureText(code).width;
+  const widest = (100 * (width - 2 * EDGE - 2 * SPARE)) / codeWidth(pen, code);
   useFont(pen, 700, Math.floor(Math.min(highest, widest)), font);
   const { ascent, total } = heightOf(pen);
-  pen.fillText(code, (width - pen.measureText(code).width) / 2, top + (room - total) / 2 + ascent);
+  writeCode(pen, code, (width - codeWidth(pen, code)) / 2, top + (room - total) / 2 + ascent);
 }
 
 function drawCodeAndName(pen: Pen, { width, height }: PictureCanvas, thing: LabelContent, publicUrl: string) {
@@ -156,7 +163,7 @@ function drawCodeAndName(pen: Pen, { width, height }: PictureCanvas, thing: Labe
   const left = MARGIN + size * square + GAP;
   const room = width - left - MARGIN - GAP;
   useFont(pen, 700, 139);
-  const codeSize = Math.min(139, Math.floor((139 * room) / pen.measureText(thing.code).width));
+  const codeSize = Math.min(139, Math.floor((139 * room) / codeWidth(pen, thing.code)));
   const nameSize = Math.min(61, Math.round((width / DOTS_PER_MM) * 0.61));
   const tagSize = Math.round(nameSize * 0.75);
   const free = height - 2 * EDGE - codeSize * CAPITAL - (thing.assetTag ? tagSize * LINE : 0);
@@ -166,7 +173,7 @@ function drawCodeAndName(pen: Pen, { width, height }: PictureCanvas, thing: Labe
   const total = height - 2 * EDGE - free + nameSize * (0.6 + lines.length * LINE);
   let y = (height - total) / 2 + codeSize * CAPITAL;
   useFont(pen, 700, codeSize);
-  pen.fillText(thing.code, left, y);
+  writeCode(pen, thing.code, left, y);
   y += nameSize * 0.6;
   useFont(pen, 600, nameSize);
   for (const line of lines) {
@@ -248,10 +255,10 @@ function drawSlotLabel(pen: Pen, code: string, slot: SlotMap, publicUrl: string)
   const room = width - start - left;
   const side = width === 100 * DOTS_PER_MM ? 132 : 94;
   useFont(pen, 700, 90);
-  useFont(pen, 700, Math.floor(90 * Math.min(1, room / pen.measureText(code).width)));
+  useFont(pen, 700, Math.floor(90 * Math.min(1, room / codeWidth(pen, code))));
   const { ascent, total } = heightOf(pen);
   const top = Math.floor((height - side - 3 * GAP - total) / 2);
-  pen.fillText(code, start, top + ascent);
+  writeCode(pen, code, start, top + ascent);
   drawSlot(pen, slot, start, top + total + 3 * GAP, room, side);
 }
 
@@ -260,11 +267,11 @@ function drawPairCode(pen: Pen, centre: number, width: number, role: 'BIN' | 'SL
   const badgeFont = 30;
   const codeRoom = width - badge - 2 * GAP;
   useFont(pen, 700, 42);
-  const font = Math.floor(42 * Math.min(1, codeRoom / pen.measureText(code).width, PAIR_HEADING / heightOf(pen).total));
+  const font = Math.floor(42 * Math.min(1, codeRoom / codeWidth(pen, code), PAIR_HEADING / heightOf(pen).total));
   useFont(pen, 700, font);
-  const left = Math.round(centre - (badge + 2 * GAP + pen.measureText(code).width) / 2);
+  const left = Math.round(centre - (badge + 2 * GAP + codeWidth(pen, code)) / 2);
   const { ascent, total } = heightOf(pen);
-  pen.fillText(code, left + badge + 2 * GAP, PAIR_EDGE + (PAIR_HEADING - total) / 2 + ascent);
+  writeCode(pen, code, left + badge + 2 * GAP, PAIR_EDGE + (PAIR_HEADING - total) / 2 + ascent);
   pen.fillRect(left, PAIR_EDGE, badge, PAIR_HEADING);
   pen.fillStyle = '#ffffff';
   if (role === 'ITEM') {
@@ -345,9 +352,9 @@ function drawPole(pen: Pen, { code, name }: LabelContent, publicUrl: string, bar
   const room = width - MARGIN - x;
   const codeRoom = room * 0.45;
   useFont(pen, 700, 60);
-  useFont(pen, 700, Math.floor(60 * Math.min(1, codeRoom / pen.measureText(code).width)));
+  useFont(pen, 700, Math.floor(60 * Math.min(1, codeRoom / codeWidth(pen, code))));
   const { ascent, total } = heightOf(pen);
-  pen.fillText(code, x, (height - total) / 2 + ascent);
+  writeCode(pen, code, x, (height - total) / 2 + ascent);
   const start = x + codeRoom + 2 * GAP;
   const nameRoom = width - MARGIN - start;
   useFont(pen, 600, 38);
@@ -398,7 +405,7 @@ export function drawZebra(canvas: PictureCanvas, thing: LabelContent, publicUrl:
   const gap = Math.round(dpi / 12);
   const room = width - left - gap;
   useFont(pen, 700, dpi);
-  const codeSize = Math.floor(dpi * Math.min(0.25, room / pen.measureText(thing.code).width));
+  const codeSize = Math.floor(dpi * Math.min(0.25, room / codeWidth(pen, thing.code)));
   useFont(pen, 700, codeSize);
   const { ascent, total } = heightOf(pen);
   const nameSize = Math.round(dpi * 0.15);
@@ -408,7 +415,7 @@ export function drawZebra(canvas: PictureCanvas, thing: LabelContent, publicUrl:
   const top = Math.round((dpi - total - (lines.length ? gap + lines.length * step : 0)) / 2);
   lines.forEach((line, i) => pen.fillText(line, left, top + total + gap + i * step + Math.round(nameSize * CAPITAL)));
   useFont(pen, 700, codeSize);
-  pen.fillText(thing.code, left, top + ascent);
+  writeCode(pen, thing.code, left, top + ascent);
   blackAndWhite(pen);
 }
 
