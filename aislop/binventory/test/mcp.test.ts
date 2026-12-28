@@ -481,7 +481,7 @@ it('draws, scans and attaches an uploaded image, enters an order with a receipt 
   await app.db.run('UPDATE assistant_uploads SET expires_at = 0 WHERE handle = ?', expired.data.upload);
   expect(new URL(expired.data.put).search).toBe('');
   expect((await fetch(expired.data.put, { method: 'PUT', headers: expired.data.headers })).status).toBe(404);
-  const label = { labels: [{ code: bin.code }], length: 75 };
+  const label = { labels: [{ code: bin.code }], length: 'big' };
   const { images, data: { digest } } = await call<{ digest: string }>(client, 'labels', label);
   expect(images).toHaveLength(1);
   expect(await readJobs(app)).toHaveLength(0);

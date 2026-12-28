@@ -9,7 +9,7 @@ import { countLabels, describeTape } from '../format.js';
 import { useDraft, useLive, useLoad } from '../hooks.js';
 import { isTicked, LabelChoice, turn, type Ticks } from '../printing/choice.js';
 import { canPrintNow, Jobs, useLabelSender, useSentLabels } from '../printing/jobs.js';
-import { LengthChoice } from '../printing/label.js';
+import { SizeChoice } from '../printing/label.js';
 import { PrinterPicker } from '../printing/picker.js';
 import { Queue, useRemoval } from '../printing/queue.js';
 import { navigate } from '../router.js';
@@ -113,7 +113,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
       </div>
 
       <div class="labels-choice" inert={busy}>
-        {printer?.media === 'tape' && <LengthChoice length={length} onLength={setLength} />}
+        {printer?.media === 'tape' && <SizeChoice length={length} onLength={setLength} bigOnly={sender.bigOnly} />}
         <Problem text={sender.pairError} />
         {nests.length > 0 && (
           <LabelChoice

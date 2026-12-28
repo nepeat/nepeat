@@ -368,7 +368,7 @@ Adjust each group of rows or start from 60 drawers. Rows go from A at the top do
 1 at the left. B2 is the second drawer in the second row.
 
 Dark openings have no drawer recorded. Tap one for **New drawer** or **Put a bin here**. Use **Add & next**
-to name and optionally label a run of drawers. The 30 mm label goes on the drawer, not on the frame.
+to name and optionally label a run of drawers. The **Small** label goes on the drawer, not on the frame.
 A drawer with nothing recorded inside still has a front. **Show names** lists the drawers in order.
 
 Tap a drawer to open it, stow or count, move it out, or trade places with another drawer of the same
@@ -1613,7 +1613,7 @@ backup was made stays deleted.
 ## Labels and scanning
 
 **Print labels** sends QR labels to a [chosen printer](#choosing-a-printer).
-Except for **Pole** and **30 mm**, they use the strongest QR error correction. In tests a label still
+Except for **Pole** and **Small**, they use the strongest QR error correction. In tests a label still
 read with 15% of its QR code covered, but not with damage to one of its three
 corner squares. The code is printed next to it for that case. A label holds
 the address and the code. If the address changes later, the app's
@@ -1646,21 +1646,25 @@ name is typed, with `loc-example`, `bin-example` or `itm-example`. The printed l
 drawn after saving, with the code it really got. If it cannot be sent, the page of
 the new thing says so and offers to try again. Each device remembers for locations,
 bins, assets and consumables separately whether the box was ticked. For shelves it prints the
-labels of their levels. A built-in shelf and its levels start at 30 mm and keep their QR labels
-even when other shelves use **Pole**. For other shelves on 75 or 100 mm tape, choose **Pole** once for all the
+labels of their levels. A built-in shelf and its levels start at **Small** and keep their QR labels
+even when other shelves use **Pole**. For other shelves on tape, choose **Pole** once for all the
 labels, or open **Choose which labels** to change a single level or include the
 shelf itself. When adding a consumable to a bin, you can also print both on one label.
 
 **Print** on the page of a thing opens the same choices in a dialog for this one label.
 
 **Label kind** starts at **QR code**. Choose from the list on either thing, or beside
-a ticked name on **Print labels**. The 30 mm label has no other kinds.
+a ticked name on **Print labels**.
 
-**30 mm** fits flat on a bin, drawer or shelf. The short code is white on a black bar
+A label on tape is **Small** (30 mm) or **Big** (100 mm). The kinds other than **QR code** exist
+only as **Big**, so choosing one sets that size, for all the labels of the queue. An assistant
+can ask for `small` and `big`, or for 30 and 100.
+
+**Small** fits flat on a bin, drawer or shelf. The short code is white on a black bar
 above the name and QR. A shelf level shows its shelf above its own name. A slot keeps its
 map and both names. A bin without a name gets a line to write on.
 The QR uses level M correction with four white squares around it. A print station
-that needs an update leaves these labels waiting and can still print the other lengths.
+that needs an update leaves these labels waiting and can still print **Big** ones.
 
 Beside **All levels**, set **Label kind** once to change everything ticked
 inside the rack. It also applies to nested places and later ticks, but not to
@@ -1669,27 +1673,26 @@ Change one row to make an exception; the parent then shows **Mixed**.
 Shared bin and consumable labels stay together and the page says so.
 
 **Bin + item** puts a bin and one consumable directly inside it on a single
-100 or 75 mm label. Choose the other half by name and tag. The left
+**Big** label. Choose the other half by name and tag. The left
 QR opens the bin; the right one opens the consumable for Take or Stow. Aim at the
 half you want. Both keep the full address, four quiet squares and level H correction.
 When the names match apart from capitals and spaces, the bin's name appears
 once, centred under both codes. Otherwise each name stays on its own side.
 The names wrap to two lines, and very long ones end in an ellipsis. The middle
 41 mm of the tape holds everything, so the white edges can be trimmed for a shallow
-bin front. On the 100 mm label, 4 mm can come off each end too.
+bin front, and 4 mm can come off each end too.
 
-The ordinary and shared 100 and 75 mm labels for a slot show its own code,
+The ordinary and shared **Big** labels for a slot show its own code,
 its name in bold and the name of the bin. The black part of the little map
 is that slot, with the front at the bottom as on the bin page. The map follows
-the divider positions, even after a slot is renamed. The ordinary 100 mm label
+the divider positions, even after a slot is renamed. The ordinary label
 has the whole name of the bin, on several lines if it is long, and the map
 beside the name of the slot.
 
 **Pole** is for a round upright about 25 mm across. Stick the label lengthwise
 with the name facing you. Above and below the name, the same Code 128 barcode
 runs along the upright. It holds the full code, such as `LOC-Q6R4PJ`, not the
-address or a bare ID. The 100 mm label has wider bars and works better from
-farther away. When that code is also a known maker number, a scan asks you
+address or a bare ID. When that code is also a known maker number, a scan asks you
 to choose. Scanning the QR address still goes straight to the place.
 
 For the phone's own camera, three smaller QR codes repeat the full address
@@ -1728,8 +1731,8 @@ settings for a Zebra handheld and the benchmark.
 **SignMaker · WebUSB** is the initial choice. Keep using it until the new
 station has printed a real test label. The printer menu on Print, Print labels,
 Add and Receive starts on the last destination this account sent a job to.
-The preview and the available designs change with the printer. The tape
-length setting stays separate.
+The preview and the available designs change with the printer. The size
+on tape stays as it was last chosen on this device.
 
 The mark beside the selected printer is a check when it can print, a triangle
 when it needs attention or a slashed circle when it is offline. The menu names
@@ -1816,14 +1819,15 @@ understand TSPL2 and have 203 dpi. The labels are for a continuous tape, 2 inche
 wide, with a ribbon and a cutter. It has printed on a Cobra VnM4 SignMaker, which
 is probably a rebadged TSC TX200.
 
-| Length | What is on it |
+| Size | What is on it |
 | --- | --- |
-| 100 mm, 75 mm | QR code, code, name and asset tag |
-| 100 mm, 75 mm, shared | Bin and consumable, each with a QR code, code and name |
-| 100 mm, 75 mm, Pole | Repeated small QR codes, Code 128 bars, code and name |
-| 30 mm | Short code across the top, name beside the QR |
+| Small, 30 mm | Short code across the top, name beside the QR |
+| Big, 100 mm | QR code, code, name and asset tag |
+| Big, shared | Bin and consumable, each with a QR code, code and name |
+| Big, Pole | Repeated small QR codes, Code 128 bars, code and name |
 
-An old 42 mm preference now selects 30 mm. Jobs already in the queue print as drawn.
+Printer stickers, the pairing label of a station and labels moved from a Zebra to tape are **Small**.
+An old 42 mm preference now selects **Small** and one of 75 mm **Big**. Jobs already in the queue print as drawn.
 
 All tape and Zebra label pictures can use a font that is not in this repository or the
 image, for example because its license does not allow that. It is kept with the
@@ -1884,7 +1888,7 @@ do about an unclear label.
 | `src/server/printing.ts` | The jobs in the database |
 | `src/server/print-routes.ts` | The WebSocket at `/api/print/socket` |
 | `src/client/printing/picture.ts` | Draws a label on the device that sends it |
-| `src/client/printing/label.tsx` | The choice of the length, the preview, and sending one label |
+| `src/client/printing/label.tsx` | The choice of the size, the preview, and sending one label |
 | `src/client/printing/choice.tsx` | The list with a checkbox for each label |
 | `src/client/printing/queue.tsx` | The labels that will be printed, and taking them out |
 | `src/client/printing/new-label.ts` | The labels of things that were just added, until they are sent |

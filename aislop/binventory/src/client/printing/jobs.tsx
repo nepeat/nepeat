@@ -1,6 +1,6 @@
 import { createPortal, type ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import type { PrinterTarget } from '../../shared/printers.js';
+import { BIG_LENGTH, sizeName, type PrinterTarget } from '../../shared/printers.js';
 import { MAX_ANSWER_JOBS, type AnswerInput, type PrintJob, type PrintOverview } from '../../shared/printing.js';
 import { isSame } from '../../shared/codes.js';
 import { fullName, tagged } from '../../shared/names.js';
@@ -134,7 +134,7 @@ function Job({ job, overview, onChange, busy, answer, isAlone = false }: JobProp
       )}
       <small class="job-target">{target?.name ?? `Printer ${job.printerId}`}{job.length === 25 && ' · 2 × 1 in'}</small>
       <p class={`job-state ${TONES[state] ?? ''}`}>
-        {job.pole ? `Pole · ${job.length} mm: ` : isAlone && job.length !== 25 && `Label of ${job.length} mm: `}
+        {job.pole ? `Pole${job.length === BIG_LENGTH ? '' : ` · ${sizeName(job.length)}`}: ` : isAlone && job.length !== 25 && `${sizeName(job.length)} label: `}
         {describeJob(job)}{state === 'waiting' && target?.connection !== 'browser' && target?.problem && ` · ${target.problem}`}
       </p>
       {(needsAnswer || state === 'waiting') && (
@@ -418,7 +418,7 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
   const sender = useLabelSender([thing], publicUrl);
   const { printer } = sender.picker;
   const design = sender.designFor(thing.id);
-  const { overview, setOverview, loadError, length, setLength, send, busy, jobs: sent, error } = sender;
+  const { overview, setOverview, loadError, length, setLength, bigOnly, send, busy, jobs: sent, error } = sender;
   const { busy: isAnswering, error: answerError, answer } = useAnswer(setOverview);
   const isSending = busy || isAnswering;
   useContent({ isUnsaved: false, isSending });
@@ -445,7 +445,7 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
           </div>
         </div>
         {printer && (
-          <LabelDesign printer={printer} thing={thing} design={design} publicUrl={publicUrl} length={length} onLength={setLength}>
+          <LabelDesign printer={printer} thing={thing} design={design} publicUrl={publicUrl} length={length} onLength={setLength} bigOnly={bigOnly}>
             {sender.share(thing.id)}
             <Problem text={sender.pairError} />
           </LabelDesign>

@@ -232,10 +232,10 @@ export const overview: PrintOverview = {
     job(STUCK, drill, { state: 'failed', problem: 'Out of labels' }),
     job(42, cables, { state: 'unclear', printerId: 1, length: 100, problem: 'The printer stopped answering' }),
     job(43, server, { isOld: true, createdAt: ago(2) }),
-    job(44, screws, { state: 'printing', printerId: 1, length: 75, computer: 'Workbench' }),
+    job(44, screws, { state: 'printing', printerId: 1, length: 30, computer: 'Workbench' }),
     job(45, beans),
     job(46, cables, { pole: true, printerId: 1, length: 100 }),
-    job(47, cables, { consumable: referTo(screws), printerId: 1, length: 75, state: 'printed' }),
+    job(47, cables, { consumable: referTo(screws), printerId: 1, length: 100, state: 'printed' }),
     job(48, manual, { state: 'cancelled' }),
   ],
 };

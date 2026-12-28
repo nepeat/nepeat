@@ -47,10 +47,14 @@ export function printerAddress(text: string): string | null {
     ? address : null;
 }
 
-export const MINI_LENGTH = 30;
-export const LABEL_LENGTHS = [100, 75, MINI_LENGTH] as const;
+/** The two sizes of a label on tape, in mm. */
+export const SMALL_LENGTH = 30;
+export const BIG_LENGTH = 100;
+export const LABEL_LENGTHS = [SMALL_LENGTH, BIG_LENGTH] as const;
+/** What people call a length. A job from before there were two sizes has only its length. */
+export const sizeName = (length: number) => length === SMALL_LENGTH ? 'Small' : length === BIG_LENGTH ? 'Big' : `${length} mm`;
 /** A station can still receive an existing bitmap from the queue or an older client. */
-export const TAPE_LENGTHS = [...LABEL_LENGTHS, 42] as const;
+export const TAPE_LENGTHS = [...LABEL_LENGTHS, 75, 42] as const;
 export const STATION_LENGTHS_HEADER = 'X-Binventory-Tape-Lengths';
 export const DOTS_PER_MM = 8;
 export const PICTURE_WIDTH = 400;

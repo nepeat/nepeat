@@ -60,7 +60,7 @@ export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, 
   const { data: session, error: sessionError } = useLoad(() => printing ? api.session() : Promise.resolve(null), [printing]);
   const example = { ...thing, id: thing.type, code: `${prefixOf(thing)}-example`, path: parent ? [...parent.path, parent] : [] };
   const designs = useDesigns(shelves ? chosen : [example], printer?.media === 'tape', { adding: example });
-  const { length, setLength, designFor, share, bulk } = designs;
+  const { length, setLength, bigOnly, designFor, share, bulk } = designs;
   const shown = chosen.find(({ id }) => id === designs.preview) ?? chosen[0];
   const shelf = nests.find(({ inside }) => inside.some(({ place }) => place === shown))?.place;
   const name = shown && shelf ? `${shelf.name}\n${shown.name}` : shown?.name ?? thing.name;
@@ -79,7 +79,7 @@ export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, 
           {(!error || data) && <PrinterPicker {...picker} />}
           {error && <><Problem text={error} /><button type="button" onClick={reload}>Try again</button></>}
           {printer && (
-            <LabelDesign printer={printer} thing={{ ...example, ...text }} design={design} publicUrl={session?.publicUrl} length={length} onLength={setLength}>
+            <LabelDesign printer={printer} thing={{ ...example, ...text }} design={design} publicUrl={session?.publicUrl} length={length} onLength={setLength} bigOnly={bigOnly}>
               {shelves ? bulk?.(undefined, parts) : share(example.id)}
             </LabelDesign>
           )}

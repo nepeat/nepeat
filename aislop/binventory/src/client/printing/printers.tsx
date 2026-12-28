@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { takeCode } from '../pairing.js';
-import { printerCode, type PrintDaemon, type PrinterTarget } from '../../shared/printers.js';
+import { printerCode, SMALL_LENGTH, type PrintDaemon, type PrinterTarget } from '../../shared/printers.js';
 import type { PrintOverview } from '../../shared/printing.js';
 import { api } from '../api.js';
 import { ask, Dialog, useContent } from '../dialog.js';
@@ -226,7 +226,7 @@ function Sticker({ source, overview, reload, done }: Page & { source: PrinterTar
     <div class="printer-form">
       <p>Scan this label to choose <b>{source.name}</b>{source.address ? ' while it has this address.' : '.'}</p>
       <PrinterPicker {...picker} />
-      {data && printer && <LabelPicture label={stickerOf(source)} printer={printer} length={75} publicUrl={data.publicUrl} />}
+      {data && printer && <LabelPicture label={stickerOf(source)} printer={printer} length={SMALL_LENGTH} publicUrl={data.publicUrl} />}
       <Problem text={loadError ?? error} />
       <button type="button" class="primary" disabled={!printer || !data || busy} onClick={() => run(async () => {
         await sendSticker(source, printer!, data!.publicUrl, request.current);

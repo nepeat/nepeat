@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { nameInput, splitInput } from '../shared/inputs.js';
 import { MAX_NAME } from '../shared/names.js';
 import { drawLabel } from '../shared/picture.js';
-import { MINI_LENGTH } from '../shared/printers.js';
+import { printerAddress, SMALL_LENGTH, STICKER_CODE } from '../shared/printers.js';
 import {
   answerInput,
   fromComputer,
@@ -40,8 +40,10 @@ import type { Database, FileStore } from './storage.js';
 const LOOK_EVERY = 1000;
 const REPLACED = 4002;
 
-const miniInput = z.strictObject({
-  code: z.string().regex(/^(bin|loc|itm)-[a-z0-9]{6,7}$/i),
+const printerCode = z.string().refine((text) => STICKER_CODE.test(text) || printerAddress(text) === text);
+const smallInput = z.strictObject({
+  code: z.union([z.string().regex(/^(bin|loc|itm)-[a-z0-9]{6,7}$/i), printerCode]),
+  printerCode: printerCode.optional(),
   name: z.string().max(2 * MAX_NAME + 1),
   slotMap: z.strictObject({
     split: splitInput.shape.split.unwrap(), position: nameInput, bin: nameInput, name: nameInput,
@@ -151,9 +153,9 @@ export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
   app.get('/', async (c) => c.json(await readPrinting(db, c.get('session').userId, listLimit(c))));
   app.get('/pairs', async (c) => c.json(await labelPairs(db)));
   app.post('/fold', async (c) => {
-    const label = await readBody(c, miniInput);
+    const label = await readBody(c, smallInput);
     const canvas = labelCanvas();
-    withLabelFont(await drawingFont(files), () => drawLabel(canvas, { ...label, assetTag: '' }, publicUrl, MINI_LENGTH));
+    withLabelFont(await drawingFont(files), () => drawLabel(canvas, { ...label, assetTag: '' }, publicUrl, SMALL_LENGTH));
     return c.json({ png: canvas.toBuffer('image/png').toString('base64') });
   });
   app.get('/socket', upgradeWebSocket((c) => serveComputer(requireHousehold(), (c.get('session') as AppEnv['Variables']['session']).id)));
