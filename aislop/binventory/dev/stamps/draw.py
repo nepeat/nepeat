@@ -67,7 +67,8 @@ def code_text(rng, most=10):
         return f"{rng.randrange(24):02}{rng.choice([':', ':', ''])}{rng.randrange(60):02}"
     parts = []
     for _ in range(rng.randrange(1, 4)):
-        kind = rng.choice(["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789", "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"])
+        # Letters that look like a number are what goes wrong in a lot, so they come more often.
+        kind = rng.choice(["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789", "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0OQD0OQD2Z5S6G8B1I7T"])
         parts.append("".join(rng.choice(kind) for _ in range(rng.randrange(1, 6))))
     return rng.choice(["", " ", " "]).join(parts)
 
