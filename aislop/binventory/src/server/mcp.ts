@@ -10,7 +10,7 @@ import { chargeAssistant, readAssistant, requireAssistant, type Assistant } from
 import type { Answer, Task, ToolContext } from './assistant-tool.js';
 import { tools } from './assistant-tools.js';
 import { offerUpload, putPhoto } from './assistant-uploads.js';
-import { changeOnce, fail, inTransaction, type Actor } from './context.js';
+import { changeOnce, fail, fingerprint, inTransaction, type Actor } from './context.js';
 import { limitAttachments } from './limit-calls.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
@@ -55,8 +55,11 @@ async function runChange(actor: Actor, context: ToolContext, task: Task, name: s
       await requireAssistant(db, context.tokenId);
       const current = { ...actor, db: inTransaction(actor.db, db), requestId: undefined };
       const answer = await task.run({ ...context, actor: current });
+      const seen = answer.data.digest ?? fingerprint([name, { ...task.args, save: undefined, key: undefined, digest: undefined }, answer.basis]);
+      if (task.args.digest && task.args.digest !== seen) throw fail(409, 'This is not what the preview showed, because something changed since then. Preview it again.');
       if (!task.save) {
-        result = { ...answer, data: { preview: true, note: 'Nothing saved. New codes, links, IDs and undo handles are provisional.', ...answer.data } };
+        const note = 'Nothing saved. To save exactly this, repeat it with save, a key and this digest. New codes, links, IDs and undo handles are provisional.';
+        result = { ...answer, data: { preview: true, note, digest: seen, ...answer.data } };
         throw preview;
       }
       return { saved: true, ...answer.data };

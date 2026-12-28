@@ -4,7 +4,7 @@ import { flowInput } from '../shared/flow.js';
 import { quantityInput } from '../shared/inputs.js';
 import { orderInput, orderLineFields, receiveInput, type Order } from '../shared/orders.js';
 import { pickAddition, pickChange, pickName, type PickList } from '../shared/picks.js';
-import { batch, code, id, noTwin, page, photo, save, summary, tool } from './assistant-tool.js';
+import { batch, code, id, noTwin, page, photo, save, situation, summary, tool } from './assistant-tool.js';
 import { attachPhoto } from './assistant-uploads.js';
 import { fail } from './context.js';
 import { receiveFlow, undoFlow } from './flow.js';
@@ -77,8 +77,11 @@ const receiveDelivery = tool('receive', 'write',
       return { data: { order, undone: undo, result: orderView(await getOrder(db, order), publicUrl) } };
     }
     if (!line || !things) throw fail(400, 'Give the order line and things that arrived.');
-    const parent = place && await namedId(db, place);
+    const before = await getOrder(db, order);
+    const into = place && await getThing(db, await namedId(db, place));
+    const parent = into && into.id;
     const received = [];
+    const basis: unknown[] = [before.version, before.lines.find((row) => row.id === line)?.received, into && situation(into)];
     for (const item of things) {
       if (item.as !== 'restock' && !parent) throw fail(400, 'Give a place for the delivery.');
       if (item.as === 'scan') {
@@ -90,12 +93,14 @@ const receiveDelivery = tool('receive', 'write',
         continue;
       }
       if (item.as === 'asset') await noTwin(db, item);
-      const input = receiveInput.parse(item.as === 'restock' ? { ...item, thing: await namedId(db, item.thing) } : { ...item, parent });
+      const stock = item.as === 'restock' && await getThing(db, await namedId(db, item.thing));
+      if (stock) basis.push(situation(stock));
+      const input = receiveInput.parse(stock ? { ...item, thing: stock.id } : { ...item, parent });
       const id = await receive(actor, order, line, input);
       received.push(summary(await getThing(db, id), publicUrl));
     }
     const progress = (await getOrder(db, order)).lines.find((row) => row.id === line)!;
-    return { data: { order, line, received, arrived: progress.received, expected: progress.quantity } };
+    return { data: { order, line, received, arrived: progress.received, expected: progress.quantity }, basis };
   });
 
 function listView(list: PickList, url: string, offset = 0) {
@@ -137,16 +142,19 @@ const pick = tool('pick', 'write',
     if (target && items && !list && !change) {
       const additions = [];
       for (const item of items) additions.push({ id: await namedId(db, item.code), quantity: item.quantity });
+      const basis = 'id' in target && (await pickList(db, target.id)).revision;
       const created = await addPicks(actor, pickAddition.parse({ target, items: additions }));
-      return { data: listView(await pickList(db, created.id), publicUrl) };
+      return { data: listView(await pickList(db, created.id), publicUrl), basis };
     }
     if (!list || !change || target || items) throw fail(400, 'Give target and items, or list and change.');
     const { kind, revision } = change;
     let lines: string[] | undefined;
+    let basis: string | undefined;
     if (kind === 'finish') {
       const action = change.action.kind === 'move' ? { kind: 'move' as const, to: await namedId(db, change.action.to) } : change.action;
       const plan = await previewPicks(db, list, revision, action);
       lines = plan.lines;
+      basis = plan.version;
       await changePick(actor, list, pickChange.parse({ kind, revision, action, version: plan.version }));
     } else if (kind === 'mark') {
       await changePick(actor, list, pickChange.parse({ kind, revision, id: await namedId(db, change.code), quantity: change.quantity }));
@@ -158,7 +166,7 @@ const pick = tool('pick', 'write',
       }
       await changePick(actor, list, pickChange.parse(change));
     }
-    return { data: { ...listView(await pickList(db, list), publicUrl), change, lines } };
+    return { data: { ...listView(await pickList(db, list), publicUrl), change, lines }, basis };
   });
 
 export const orderTools = [orders, order, receiveDelivery];

@@ -1,0 +1,108 @@
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import type { Order, OrderInput } from '../src/shared/orders.js';
+import type { Thing } from '../src/shared/types.js';
+import { save, startAssistant, type Assistant } from './assistant.js';
+import type { TestApp } from './helpers.js';
+
+let app: TestApp;
+let assistant: Assistant;
+let close: () => Promise<void>;
+let bin: Thing;
+let crate: Thing;
+let drill: Thing;
+let clips: Thing;
+beforeEach(async () => {
+  ({ app, assistant, close } = await startAssistant());
+  const room = await app.add({ type: 'location', name: 'Workshop' });
+  bin = await app.add({ type: 'bin', name: 'Box', parent: room.id });
+  crate = await app.add({ type: 'bin', name: 'Crate', parent: room.id });
+  drill = await app.add({ name: 'Drill', parent: bin.id, description: 'Red' });
+  clips = await app.add({ type: 'consumable', name: 'Clips', parent: bin.id, quantity: 10 });
+});
+afterEach(() => close());
+
+type Preview = { digest: string; preview: boolean; note: string };
+const CHANGED = 'something changed since then';
+
+/** Previews, lets a person do something, and saves with the digest of the preview. */
+async function meanwhile(tool: string, args: object, change: () => Promise<unknown>) {
+  const { digest } = await assistant<Preview>(tool, args);
+  expect(digest).toMatch(/^[a-f0-9]{64}$/);
+  await change();
+  const approved = { ...args, digest, ...save() };
+  return { approved, saved: await assistant(tool, approved) };
+}
+
+it('saves an edit only over the values that the preview showed', async () => {
+  const args = { edits: [{ code: drill.code, patch: { description: 'Blue' } }] };
+  const { saved } = await meanwhile('edit', args, () => app.send('PATCH', `/api/things/${drill.code}`, { description: 'Red, repaired today' }));
+  expect(saved.error).toContain(CHANGED);
+  expect((await app.thing(drill.code)).description).toBe('Red, repaired today');
+
+  const other = await meanwhile('edit', args, () => app.send('PATCH', `/api/things/${drill.code}`, { name: 'Cordless drill' }));
+  expect(other.saved).toMatchObject({ saved: true, edited: [{ from: { description: 'Red, repaired today' }, to: { description: 'Blue' } }] });
+  expect(await app.thing(drill.code)).toMatchObject({ name: 'Cordless drill', description: 'Blue' });
+  await app.send('PATCH', `/api/things/${drill.code}`, { description: 'Green' });
+  expect(await assistant('edit', other.approved)).toEqual(other.saved);
+  expect((await app.thing(drill.code)).description).toBe('Green');
+});
+
+it('moves, takes and splits only from the place and the amount that the preview showed', async () => {
+  const bag = await app.add({ type: 'bin', name: 'Bag' });
+  const moved = await meanwhile('move', { codes: [drill.code], to: crate.code }, () => app.move(drill.code, bag.id));
+  expect(moved.saved.error).toContain(CHANGED);
+  expect((await app.thing(drill.code)).parent).toBe(bag.id);
+
+  const taken = await meanwhile('stock', { changes: [{ code: clips.code, take: 8 }] }, () => app.act(clips.code, 'pick', { take: 7 }));
+  expect(taken.saved.error).toContain(CHANGED);
+  expect((await app.thing(clips.code)).quantity).toBe(3);
+
+  const split = { bin: bin.code, split: { axis: 'across', cuts: [3] }, move: { Left: [clips.code] } };
+  const divided = await meanwhile('split', split, () => app.move(clips.code, bag.id));
+  expect(divided.saved.error).toContain(CHANGED);
+  expect((await app.thing(bin.code)).split).toBeUndefined();
+  expect((await meanwhile('split', split, async () => {})).saved).toMatchObject({ saved: true, moved: [{ code: clips.code, from: bag.code }] });
+});
+
+it('receives, picks and adds only as the preview showed', async () => {
+  const none = { orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null, currency: null };
+  const input: OrderInput = {
+    ...none, seller: 'Shop', taxMinor: null, shippingMinor: null, totalMinor: null, fees: [],
+    lines: [{ description: 'Fan', quantity: 5, unitMinor: null, lineMinor: null, productId: null }],
+  };
+  const order = await (await app.send('POST', '/api/orders', input)).json() as Order;
+  const line = order.lines[0]!.id;
+  const receive = (quantity: number) => ({ order: order.id, line, place: bin.code, things: [{ as: 'consumable', name: 'Fans', quantity }] });
+  const received = await meanwhile('receive', receive(2), () => assistant('receive', { ...receive(1), ...save() }));
+  expect(received.saved.error).toContain(CHANGED);
+  expect((await app.get<Order>(`/api/orders/${order.id}`)).lines[0]!.received).toBe(1);
+
+  const { id } = await assistant<{ id: number }>('pick', { target: { name: 'Pack' }, items: [{ code: drill.code }], ...save() });
+  const more = { target: { id }, items: [{ code: clips.code, quantity: 2 }] };
+  const extended = await meanwhile('pick', more, () => assistant('pick', { list: id, change: { kind: 'rename', revision: 1, name: 'Trip' }, ...save() }));
+  expect(extended.saved.error).toContain(CHANGED);
+
+  const added = await meanwhile('add', { place: bin.code, things: [{ name: 'Saw' }] }, () => app.move(bin.code, crate.id));
+  expect(added.saved.error).toContain(CHANGED);
+  expect(await app.search('Saw')).toEqual([]);
+});
+
+it('does not take the digest of another preview, and says how to save this one', async () => {
+  const things = [{ name: 'Saw' }];
+  const preview = await assistant<Preview>('add', { place: bin.code, things });
+  expect(preview.note).toContain('repeat it with save, a key and this digest');
+  expect((await assistant('add', { place: crate.code, things, digest: preview.digest, ...save() })).error).toContain(CHANGED);
+  expect(await assistant('add', { place: bin.code, things, digest: preview.digest, ...save() })).toMatchObject({ saved: true });
+  expect(await app.search('Saw')).toHaveLength(1);
+});
+
+it('leaves a description that holds an old factory login to the app', async () => {
+  const description = 'Rack server. iLO factory defaults, from its label: user name demo, password invented, DNS name example.';
+  const server = await app.add({ name: 'Server', parent: bin.id, description });
+  const edits = [{ code: server.code, patch: { description: 'Rack server, blue' } }];
+  expect(await assistant('edit', { edits })).toEqual({ error: `The description of ${server.code} can only be changed in the app.` });
+  expect((await assistant('edit', { edits, ...save() })).error).toContain('in the app');
+  expect((await app.thing(server.code)).description).toBe(description);
+  expect(await assistant('edit', { edits: [{ code: server.code, patch: { name: 'Lab server' } }], ...save() })).toMatchObject({ saved: true });
+  expect(await app.thing(server.code)).toMatchObject({ name: 'Lab server', description });
+});

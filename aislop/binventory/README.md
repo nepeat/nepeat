@@ -871,9 +871,11 @@ and last use and lets you revoke a connection. Connections end after 90 days
 without use, when the issuing login goes away or when you leave the household.
 
 Use `find`, `look`, `orders`, `picks` and `jobs` to read. Write tools preview
-by default. Send `save: true` and a unique `key` to commit; retry with the
-same arguments and key. New IDs in previews are provisional. `labels` also
-requires the preview digest to queue the exact picture. `upload` takes a key
+by default. Send `save: true`, a unique `key` and the `digest` of the preview
+to commit; retry with the same arguments and key. With the digest, a save is refused
+when what it starts from has changed since the preview, such as a place, an amount or
+the old value of a field. New IDs in previews are provisional. `labels` requires
+the digest, to queue the exact picture. `upload` takes a key
 and returns a single-use PUT URL for a JPEG or PNG, valid for 15 minutes. Send
 the bytes directly, not through MCP. Use the upload ID with `barcodes`, `attach`
 or `order`. Photos are turned upright, stripped of location data and reduced
