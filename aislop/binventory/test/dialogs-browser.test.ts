@@ -93,6 +93,71 @@ async function outside(part: Locator): Promise<[number, number]> {
 }
 const pressOutside = async (part: Locator, how: 'tap' | 'click' = 'tap') => press(how, ...(await outside(part)));
 
+async function checkEdges(part: Locator) {
+  const gaps: Record<string, number> = await part.evaluate(async (panel) => {
+    await panel.ownerDocument.fonts.ready;
+    panel.scrollTop = 0;
+    const frame = panel.getBoundingClientRect();
+    const sticky = panel.querySelector('.sticky');
+    const first = panel.querySelector('header')!.getBoundingClientRect();
+    const pinned = sticky?.lastElementChild?.getBoundingClientRect();
+    panel.scrollTop = panel.scrollHeight;
+    const controls = [...panel.querySelectorAll('button, a, input, select, textarea, p, h2, img')]
+      .map((part) => part.getBoundingClientRect())
+      .filter(({ width, height }) => width > 1 && height > 1);
+    return {
+      top: first.top - frame.top,
+      left: Math.min(first.left, ...controls.map(({ left }) => left)) - frame.left,
+      right: frame.right - Math.max(first.right, ...controls.map(({ right }) => right)),
+      bottom: frame.bottom - Math.max(...controls.map(({ bottom }) => bottom)),
+      ...(pinned && { pinned: frame.bottom - pinned.bottom }),
+    };
+  });
+  for (const [edge, gap] of Object.entries(gaps)) {
+    expect(Math.abs(gap - 20), `${part} ${edge}: ${gap}px`).toBeLessThan(1);
+  }
+}
+
+it.each([...SIZES, ['a closed phone on its side', { width: 594, height: 368 }] as const])(
+  'keeps room around the title, fields and last buttons on %s',
+  async (_, size) => {
+    await app.running.send('POST', '/api/print/daemons', { name: 'Workshop' });
+    await open('/labels', size);
+    await button('Scan or enter IP').click();
+    const printer = dialog('Choose a printer');
+    await checkEdges(printer);
+    await printer.getByLabel('Printer code or IP address').fill('192.0.2.18');
+    await button('Choose', printer).click();
+    await printer.getByLabel('Printer name').waitFor();
+    await checkEdges(printer);
+
+    await page.goto('/picks');
+    await button('New list').click();
+    await checkEdges(dialog('New pick list'));
+
+    await page.goto(`/${tote.code}`);
+    await button('New item').click();
+    const form = dialog('New item');
+    await form.getByRole('textbox', { name: 'Name', exact: true }).waitFor();
+    await checkEdges(form);
+    const upright = size.width < size.height;
+    const top = upright ? 59 : 0;
+    const side = upright ? 0 : 54;
+    const bottom = upright ? 34 : 21;
+    await page.addStyleTag({ content: `:root { --inset-top: ${top}px; --inset-left: ${side}px; --inset-right: ${side}px; --inset-bottom: ${bottom}px }` });
+    await checkEdges(form);
+    const visible = Math.round(size.height * 0.58);
+    await page.evaluate(`Object.defineProperty(visualViewport, 'height', { value: ${visible} });
+      visualViewport.dispatchEvent(new Event('resize'))`);
+    await checkEdges(form);
+    const box = (await form.boundingBox())!;
+    expect(box.y).toBeGreaterThan(top);
+    expect(box.y + box.height).toBeLessThan(visible);
+    expect(box.x).toBeGreaterThan(side);
+    expect(box.x + box.width).toBeLessThan(size.width - side);
+  },
+);
+
 describe.each(EVERYWHERE)('a %s outside, on %s', (how, _, size) => {
   it('closes the print dialog as its button does, and presses nothing below', async () => {
     await open(`/${lamp.code}`, size);

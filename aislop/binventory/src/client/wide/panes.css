@@ -229,6 +229,10 @@
 /* Little height */
 
 @media screen and (width < 69rem) and (min-width: 35rem) and (max-height: 30rem) {
+  .more-pages :is(a, .update) {
+    padding-right: 0.9rem;
+  }
+
   main {
     padding-top: max(0.6rem, var(--inset-top));
   }
