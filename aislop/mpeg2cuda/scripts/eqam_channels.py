@@ -22,6 +22,13 @@ PLAN = {
     3: ("TESTNYA", 5902),  # RF 49: 902 TESTNYA, 903 TSTCRAB
     4: ("CARAMEL", 5904),  # RF 50: 904 TSTCARA, 905 TSTFISH
 }
+# every field of the edit page in MPTS mode; a save needs all of them
+FIELDS = {"session_id"} | {
+    name.format(slot)
+    for slot in range(1, 17)
+    for name in ("streamGroupAddress{}", "streamSourceAddress{}A", "streamSourceAddress{}B",
+                 "streamName{}", "proIdiomEnable{}")
+}
 
 
 class Form(html.parser.HTMLParser):
@@ -87,9 +94,17 @@ def main():
     s = m.group(1)
     op.addheaders = [("Cookie", f"session_id={s}")]
 
-    def read(pg):
+    def read():
+        """the edit page's form; exits unless it is the whole page, in MPTS mode"""
+        page = get(f"{base}/statusedit.cgi?session_id={s}")
+        mode = re.findall(r">\s*Mode:\s*([^<]*?)\s*<", page)
+        if mode != ["MPTS"]:
+            sys.exit(f"the edit page shows mode {', '.join(mode) or 'unknown'}, PLAN is for MPTS")
         f = Form()
-        f.feed(get(f"{base}/{pg}.cgi?session_id={s}"))
+        f.feed(page)
+        odd = sorted(FIELDS ^ set(f.fields))
+        if odd or not page.rstrip().endswith("</html>"):
+            sys.exit(f"the edit page is incomplete or not the expected one, fields that differ: {odd}")
         f.fields["session_id"] = s
         return f
 
@@ -100,9 +115,7 @@ def main():
 
     ok = True
     try:
-        f = read("statusedit")
-        if "streamGroupAddress17" in f.fields:
-            sys.exit("the unit is in SPTS mode, PLAN is for MPTS")
+        f = read()
         missing = [k for k in want if k not in f.order]
         if missing:
             sys.exit(f"fields not found: {missing}")
@@ -114,7 +127,8 @@ def main():
             data = [(k, want.get(k, f.fields[k])) for k in f.order]
             data.append(("btnSave", "Save"))
             post(f"{base}/statusedit.cgi", data)
-            after = read("statusedit")
+            print("   saved, reading the page back")
+            after = read()
             bad = {k: after.fields.get(k) for k, v in want.items() if after.fields.get(k) != v}
             # nothing else may have moved
             moved = {k: (f.fields[k], after.fields.get(k)) for k in f.fields
