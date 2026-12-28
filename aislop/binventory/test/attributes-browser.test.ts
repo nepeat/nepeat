@@ -45,7 +45,7 @@ it('keeps an empty field for the next lamp, validates a slip and asks once befor
   await page.getByText(/Check the code/).waitFor();
   await button('Add').click();
   await button('Keep anyway').click();
-  await page.getByText(/saved as entered/).waitFor();
+  await page.getByText('This code didn’t pass the check.').waitFor();
   expect((await app.running.detail((await app.running.newest()).id)).attributes).toMatchObject([{ value: '3497-011-2333' }]);
 });
 
