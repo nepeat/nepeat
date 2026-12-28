@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { encodeLabel } from '../src/shared/label.js';
+import { encodeLabel, labelAddress } from '../src/shared/label.js';
 
 const ADDRESS = 'HTTPS://INVENTORY.EXAMPLE.COM';
 const PIXELS = 6;
@@ -46,6 +46,15 @@ describe('labels', () => {
     for (const code of ['BIN-K7F3QX', 'ITM-T8BNC3', 'LOC-H2GE7R']) {
       expect(await read(encodeLabel(`${ADDRESS}/${code}`))).toBe(`${ADDRESS}/${code}`);
       expect(encodeLabel(`HTTPS://BINVENTORY.TEST/${code}`).size).toBe(29 + 8);
+    }
+  });
+
+  it('keeps unsaved examples off the inventory site and in the same QR size', async () => {
+    for (const prefix of ['loc', 'bin', 'itm']) {
+      const url = 'https://inventory.test';
+      const preview = encodeLabel(labelAddress(url, `${prefix}-example`));
+      expect(await read(preview)).toBe(`HTTPS://PREVIEW.INVALID/${prefix.toUpperCase()}-EXAMPLE`);
+      expect(preview.size).toBe(encodeLabel(labelAddress(url, `${prefix}-k7f3qx`)).size);
     }
   });
 
