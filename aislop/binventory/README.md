@@ -1724,8 +1724,9 @@ is probably a rebadged TSC TX200.
 
 That code can have a font of its own that is not in this repository or the
 image, for example because its license does not allow that. It is kept with the
-photos in the bucket or `FILES_DIR`, and only signed-in people can load it. Without
-it, the label uses the same font as the others. The file must be WOFF2, with the
+photos in the bucket or `FILES_DIR`, and only signed-in people of the first household
+can load it. Without it, and in every other household, the label uses the same font
+as the others. The file must be WOFF2, with the
 bold weight:
 
 ```sh
