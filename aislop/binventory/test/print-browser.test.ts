@@ -152,6 +152,11 @@ describe.concurrent('a label sent from a phone', () => {
     const ink = (x: number, y: number) => paired.data[(y * paired.width + x) * 4] === 0;
     const start = Array.from({ length: paired.width / 2 }, (_, x) => x).find((x) => ink(x, 300))!;
     expect([10, 30, 50].map((offset) => ink(start + offset, 330))).toEqual([true, false, false]);
+    const match = await running.add({ type: 'consumable', name: left!.name.toLowerCase(), parent: left!.id });
+    const shared = await send(left!, match);
+    expect(shared.data[4 * (296 * shared.width + shared.width / 2)]).toBe(255);
+    const map = shared.data.indexOf(0, 300 * shared.width * 4) / 4;
+    expect([10, 30, 50].map((x) => shared.data[4 * (map + x + 30 * shared.width)])).toEqual([0, 255, 255]);
     const deep = await running.add({ type: 'bin', name: 'Parts', split: { axis: 'deep', cuts: [2, 4] } });
     const [front] = (await running.detail(deep.id)).contents;
     const tape = await running.add({ type: 'consumable', name: 'Tape', parent: front!.id });
