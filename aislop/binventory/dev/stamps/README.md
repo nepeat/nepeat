@@ -1,11 +1,22 @@
 # The stamp reader
 
 `src/reader/stamp.onnx` reads one line of coded print, such as a date in dots on the bottom of a
-can. It is trained on lines that `draw.py` draws: dot and other fonts on metal, foil, film and
-paper, turned, bent, dim, with glare, rings and other print beside them. No photo is used, so
-nothing of anybody's packages is in it. A quarter of the drawn dates are impossible, so that it
-reads what is there and does not correct it. `src/reader/dates.hpp` compares its answer with the
-days that exist.
+can. It is trained on two kinds of lines:
+
+- Drawn by `draw.py`: dot and other fonts on metal, foil, film and paper, turned, bent, dim, with
+  glare, rings and other print beside them. A quarter of the drawn dates are impossible, so that
+  it reads what is there and does not correct it.
+- Real ones from two published sets, both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  `real.csv` lists them with their text, and `real.py` cuts them out of the photos:
+  - [ExpDate](https://felizang.github.io/expdate/) by Ahmet Cagatay Seker and Sang Chul Ahn (KIST),
+    from *A generalized framework for recognition of expiration dates on product packages using
+    fully convolutional networks*, 2022. 13 texts are corrected and unclear lines are left out.
+  - [Preussenquelle Bottle-Cap Date Stamps](https://huggingface.co/datasets/aihpi/bottle-cap-date-stamps)
+    by David Goll and Leonie Weber (AI Service Centre Berlin-Brandenburg, Hasso Plattner Institute),
+    with Rheinsberger Preussenquelle GmbH. The lines are turned upright and 3 texts are corrected.
+
+Lines with `test` in `real.csv` are never trained on. No photo of a binventory user is in either.
+`src/reader/dates.hpp` compares what the network reads with the days that exist.
 
 ## Train it again
 
@@ -15,7 +26,8 @@ Python 3.12, about three hours on 16 cores:
 uv venv --python 3.12 && uv pip install numpy==2.5.5 pillow==13.0.0 opencv-python-headless==5.1.0.95 onnx==1.24.0
 uv pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
 ./fonts.sh
-.venv/bin/python train.py reader
+.venv/bin/python real.py real      # 900 MB of photos
+.venv/bin/python train.py reader --real real
 ```
 
 Every 1000 steps it writes `reader.pt`, to go on from with `--start`, and `reader-1000.onnx` and so

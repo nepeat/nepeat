@@ -1,4 +1,4 @@
-"""Trains the stamp reader on drawn lines only, and writes it as ONNX. See README.md."""
+"""Trains the stamp reader on drawn lines, and on real ones if there are any, and writes it as ONNX. See README.md."""
 import argparse
 import math
 import random
@@ -12,6 +12,7 @@ import torch.distributed as group
 from torch import nn
 from torch.utils.data import DataLoader, IterableDataset, get_worker_info
 
+import real
 from draw import CHARS, HEIGHT, draw_line, line_text
 
 INDEX = {char: i + 1 for i, char in enumerate(CHARS)}
@@ -62,19 +63,25 @@ def normal(im):
     return ((im - gray.mean()) / max(.04, gray.std())).clip(-5, 5)
 
 
-class Drawn(IterableDataset):
-    def __init__(self, seed, batch):
-        self.seed, self.batch = seed, batch
+class Lines(IterableDataset):
+    def __init__(self, seed, batch, folders, share):
+        self.seed, self.batch, self.folders, self.share = seed, batch, folders, share
 
     def __iter__(self):
         cv2.setNumThreads(1)
         info = get_worker_info()
         rng = random.Random(self.seed * 1000 + (info.id if info else 0))
+        np_rng = np.random.default_rng(self.seed * 1000 + (info.id if info else 0))
+        found = [line for folder in self.folders for line in real.load(folder)]
         pool = []
         while True:
             for _ in range(self.batch * 2):
-                text = line_text(rng)
-                im = draw_line(text, rng)
+                if found and rng.random() < self.share:
+                    im, text = rng.choice(found)
+                    im = real.vary(im, rng, np_rng)
+                else:
+                    text = line_text(rng)
+                    im = draw_line(text, rng)
                 if im.shape[1] / 4 >= len(text) * 1.6:
                     pool.append((im, text))
             # Drawing is slow, so every line is used about twice.
@@ -118,7 +125,7 @@ def train(rank, args):
     optimizer = torch.optim.AdamW(weights, args.rate, weight_decay=.01)
     plan = torch.optim.lr_scheduler.OneCycleLR(optimizer, args.rate, args.steps, pct_start=.08, div_factor=10, final_div_factor=100)
     loss_of = nn.CTCLoss(zero_infinity=True)
-    data = iter(DataLoader(Drawn(args.seed * 100 + rank, args.batch), batch_size=None, num_workers=args.workers, prefetch_factor=6))
+    data = iter(DataLoader(Lines(args.seed * 100 + rank, args.batch, args.real, args.share), batch_size=None, num_workers=args.workers, prefetch_factor=6))
     total, right, seen, began = 0, 0, 0, time.time()
     for step in range(1, args.steps + 1):
         x, y, wide, long, texts = next(data)
@@ -159,6 +166,8 @@ if __name__ == "__main__":
     ask.add_argument("--threads", type=int, default=4, help="for each process")
     ask.add_argument("--workers", type=int, default=2, help="that draw, for each process")
     ask.add_argument("--start", help="a .pt file to go on from")
+    ask.add_argument("--real", nargs="*", default=[], help="folders with lines.jsonl")
+    ask.add_argument("--share", type=float, default=.3, help="how much of the training is real lines, if there are any")
     ask.add_argument("--rate", type=float, default=3e-3)
     ask.add_argument("--seed", type=int, default=1)
     args = ask.parse_args()
