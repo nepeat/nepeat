@@ -25,7 +25,7 @@ const EMPTYING = `
     'SET session_replication_role = replica;',
     (SELECT string_agg(format('DELETE FROM %I.%I;', schemaname, tablename), '') FROM pg_tables
      WHERE schemaname IN ('public', current_user) AND tablename NOT IN ('migrations', 'attributes', 'printers', 'households')),
-    'DELETE FROM attributes WHERE id <> 1;',
+    'DELETE FROM attributes WHERE id > 4;',
     'DELETE FROM printers WHERE id <> 1;',
     'DO $$ DECLARE h RECORD; BEGIN
        FOR h IN SELECT id FROM public.households WHERE id <> 1 LOOP
@@ -35,7 +35,7 @@ const EMPTYING = `
     'DELETE FROM public.households WHERE id <> 1;',
     'UPDATE public.households SET name = ''Home'', country = ''United States'', premium = 1, paused = 0, closed_at = NULL, last_used_at = NULL;',
     (SELECT string_agg(format('ALTER SEQUENCE %I.%I RESTART WITH %s;', schemaname, sequencename,
-      CASE WHEN sequencename IN ('attributes_id_seq', 'printers_id_seq', 'households_id_seq') THEN 2 ELSE 1 END), '') FROM pg_sequences WHERE schemaname IN ('public', current_user)),
+      CASE WHEN sequencename = 'attributes_id_seq' THEN 5 WHEN sequencename IN ('printers_id_seq', 'households_id_seq') THEN 2 ELSE 1 END), '') FROM pg_sequences WHERE schemaname IN ('public', current_user)),
     'SET session_replication_role = DEFAULT;') AS sql`;
 
 async function onPostgres(server: string): Promise<[Template, () => Promise<void>]> {
