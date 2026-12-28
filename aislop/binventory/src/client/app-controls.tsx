@@ -1,10 +1,10 @@
 import type { ComponentChildren } from 'preact';
 import { useContext, useLayoutEffect, useState } from 'preact/hooks';
-import { Dialog } from './dialog.js';
+import { ask, Dialog } from './dialog.js';
 import { reloadPage } from './hooks.js';
 import { Icon } from './icons.js';
 import { unsentLabels } from './printing/new-label.js';
-import { photoLoss, reloadChanges, reloadRisks, RequestReload } from './reload.js';
+import { keepDrafts, photoLoss, reloadChanges, reloadRisks, RequestReload } from './reload.js';
 import { canGoBack, goBack } from './router.js';
 import { hasUnsavedTaps } from './tally.js';
 import { unfinishedPhotoCount } from './unfinished.js';
@@ -20,7 +20,7 @@ export function BackButton() {
   );
 }
 
-function warning() {
+function warning(leaving = false) {
   const { lost, sent } = reloadRisks();
   const photos = photoLoss(unfinishedPhotoCount(), 'Add');
   if (photos) lost.add(photos);
@@ -32,8 +32,17 @@ function warning() {
   const loss = list.format(lost);
   const messages = [];
   if (loss) messages.push(`${loss[0]!.toUpperCase()}${loss.slice(1)} would be lost.`);
-  if (sent.size) messages.push(`If you reload now, ${list.format(sent)} may not arrive.`);
+  if (sent.size) messages.push(`If you ${leaving ? 'leave' : 'reload'} now, ${list.format(sent)} may not arrive.`);
   return messages.join(' ');
+}
+
+/** Another household is another load of the app, so this asks first when that would lose something. */
+export async function openHousehold(address: string, name = 'the other household', prepare?: () => Promise<void>) {
+  const note = warning(true);
+  if (note && !await ask({ question: `Open ${name}?`, note, yes: 'Open anyway', no: 'Keep working' })) return;
+  await prepare?.();
+  keepDrafts();
+  location.assign(address);
 }
 
 export function UpdateButton({ available }: { available: boolean }) {

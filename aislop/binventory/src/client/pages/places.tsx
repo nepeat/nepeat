@@ -62,7 +62,7 @@ export function PlacesPage({ filter }: { filter: string }) {
   const { input, matches } = usePlaceFilter(data?.places, filter);
   const { error: failure, run } = useAction();
   const [report] = useDelivery((code) => run(async () => {
-    if (!openLabel(code)) navigate((await destinationOf(code, { scanned: true })).address);
+    if (!await openLabel(code)) navigate((await destinationOf(code, { scanned: true })).address);
   }));
   useLayoutEffect(() => listenForScans(report), [report]);
   return (
