@@ -1,5 +1,6 @@
 import type { Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
+import { FIRST, inHousehold } from '../src/server/households.js';
 import { PAGES_HEADER, type Page as Result } from '../src/shared/pages.js';
 import type { Thing } from '../src/shared/types.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
@@ -89,7 +90,9 @@ it('keeps the same ordering as Home when an unseen row becomes the newest during
   const ids = await db.all<{ id: string }>('SELECT id FROM things ORDER BY id DESC');
   const changed = ids.pop()!;
   await page.route('**/api/things?list=to_scan', async (route) => {
-    if (route.request().headers()[PAGES_HEADER] === '2') await db.run('UPDATE things SET last_seen_at = 10 WHERE id = ?', changed.id);
+    if (route.request().headers()[PAGES_HEADER] === '2') {
+      await inHousehold(FIRST, () => db.run('UPDATE things SET last_seen_at = 10 WHERE id = ?', changed.id));
+    }
     await route.continue();
   });
   await button('Show 300 more').click();
