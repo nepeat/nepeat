@@ -14,9 +14,9 @@ import { addPicks, changePick, pickList, pickLists, previewPicks } from './picks
 import { getThing, namedId } from './things.js';
 
 function orderView(order: Order, url: string, offset = 0) {
-  const { id, seller, orderNumber, purchaseDate, returnBy, currency, totalMinor } = order;
+  const { id, seller, orderNumber, purchaseDate, returnBy, currency, taxMinor, shippingMinor, fees, totalMinor } = order;
   return {
-    id, seller, orderNumber, purchaseDate, returnBy, currency, totalMinor, url: `${url}/orders/${id}`,
+    id, seller, orderNumber, purchaseDate, returnBy, currency, taxMinor, shippingMinor, fees, totalMinor, url: `${url}/orders/${id}`,
     lines: order.lines.slice(offset, offset + 50).map(({ id, description, quantity, received, product, unitMinor, lineMinor }) => ({
       id, description, quantity, received, product: product?.name, unitMinor, lineMinor,
     })),

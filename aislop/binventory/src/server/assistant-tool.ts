@@ -91,6 +91,9 @@ export const summary = (thing: Thing, url: string) => ({
   ...(thing.sighting !== 'seen' && { missing: thing.sighting }),
 });
 
+/** Moving, taking or stowing something says that it was found. */
+export const cleared = ({ sighting }: Thing) => sighting === 'seen' ? {} : { wasMissing: sighting };
+
 /** Something new, with what a person checks before it is saved. */
 export const entered = (thing: Thing, url: string) => ({
   ...summary(thing, url),

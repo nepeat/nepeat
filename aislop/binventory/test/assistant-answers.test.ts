@@ -47,6 +47,14 @@ it('says what counts did not see where it should be', async () => {
   await app.count(bin.code, [], Date.now() + 2000);
   expect(await assistant('look', { code: lamp.code })).toMatchObject({ missing: 'lost' });
   expect(await assistant('look', { code: bin.code })).toMatchObject({ contents: [{ code: lamp.code, missing: 'lost' }] });
+
+  const split = { bin: bin.code, split: { axis: 'across', cuts: [3] }, move: { Left: [lamp.code] } };
+  expect(await assistant('split', split)).toMatchObject({ moved: [{ code: lamp.code, wasMissing: 'lost' }] });
+  expect(await assistant('stock', { changes: [{ code: lamp.code, inUse: true }] })).toMatchObject({ changed: [{ wasMissing: 'lost' }] });
+  const crate = await app.add({ type: 'bin', name: 'Crate', parent: room.id });
+  const { moved: [moved] } = await assistant<{ moved: object[] }>('move', { codes: [lamp.code], to: crate.code, ...save() });
+  expect(moved).toMatchObject({ code: lamp.code, wasMissing: 'lost' });
+  expect(moved).not.toHaveProperty('missing');
 });
 
 it('starts a new lot, and explains how when the call does not', async () => {
@@ -97,6 +105,16 @@ it('names what arrives like the page for receiving, and shows what was entered',
   const product = { vendor: 'Example', name: 'Fan', model: 'F120' };
   expect(await receive(fans!.id, { product })).toMatchObject({ received: [{ name: 'Example Fan', product }] });
   expect(await assistant('add', { place: bin.code, things: [{ product, assetTag: 'T-9' }] })).toMatchObject({ added: [{ product, assetTag: 'T-9' }] });
+});
+
+it('shows every amount of an order, and no address', async () => {
+  const amounts = { currency: 'USD', taxMinor: 210, shippingMinor: 400, fees: [{ name: 'Coupon', amountMinor: -100 }], totalMinor: 3110 };
+  const order = { ...amounts, shippingAddress: '1 Invented Street', lines: [{ description: 'USB cable', quantity: 4, unitMinor: 650 }] };
+  const { id, ...entered } = await assistant<{ id: number }>('order', { ...order, ...save() });
+  const opened = await assistant('orders', { order: id });
+  expect(entered).toMatchObject(amounts);
+  expect(opened).toMatchObject(amounts);
+  expect(JSON.stringify([entered, opened])).not.toContain('Invented Street');
 });
 
 it('logs what went wrong inside, without the details', async () => {
