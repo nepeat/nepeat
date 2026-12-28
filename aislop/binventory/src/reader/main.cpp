@@ -148,6 +148,11 @@ class PackageText {
     /** What each line says when it is cut out a little differently, so that it is asked only once. */
     std::map<const Line*, std::vector<Dates>> looks;
 
+    static std::string plain(std::string text) {
+        std::erase(text, ' ');
+        return text;
+    }
+
     static double spent() {
         return double(std::clock()) / CLOCKS_PER_SEC;
     }
@@ -155,9 +160,7 @@ class PackageText {
     Dates datesIn(const Steps& steps, bool isFirstLook = false) const {
         auto text = steps.text();
         if (std::count_if(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; }) < 3) return {};
-        DateSearch search(steps, year, isFirstLook ? 10 : 14, isFirstLook ? 500 : 8000);
-        auto dates = search.run();
-        return search.isPartial && !isFirstLook ? Dates{} : dates;
+        return DateSearch(steps, year, isFirstLook).run();
     }
 
     /** Reads a line both ways, or only the way that the others next to it had. Returns true when it may have a date. */
@@ -196,7 +199,7 @@ class PackageText {
         all.push_back(datesIn(line->steps));
         // Letters on cans are narrow. Cut out wider, their dots come apart, and an 8 is no 0.
         for (Way way : {Way{0, 0, 1.15}, Way{.12, 0, 1.15}, Way{.24, 0, 1.3}}) {
-            if (spent() < LATEST) all.push_back(datesIn(readLine(letters, photos, line->frame, way)));
+            if (!all[0].empty() && spent() < LATEST) all.push_back(datesIn(readLine(letters, photos, line->frame, way)));
         }
         return all;
     }
@@ -212,9 +215,7 @@ class PackageText {
             odds += dates[0].second.odds / all.size();
             double fit = dates[0].second.fit;
             for (const auto& [score, read] : dates) {
-                std::string key;
-                for (char c : read.text) if (c != ' ') key += c;
-                auto& vote = votes[key];
+                auto& vote = votes[plain(read.text)];
                 vote.sum += score - dates[0].first + fit;
                 if (!vote.count++) vote.read = read;
             }
@@ -260,11 +261,17 @@ class PackageText {
                 auto other = settle(place[1]);
                 if (other.worth() > best.worth()) std::swap(best, other);
                 // The other says something else, and that speaks against this one as much as the other is sure of it.
-                if (other.gap > 0 && other.date.text != best.date.text) best.gap = std::max(0., best.gap - other.gap), best.next = other.date.text;
+                if (other.gap > 0 && plain(other.date.text) != plain(best.date.text)) best.gap = std::max(0., best.gap - other.gap), best.next = other.date.text;
             }
             all.push_back(std::move(best));
         }
         std::sort(all.begin(), all.end(), [](const Stamp& a, const Stamp& b) { return a.worth() > b.worth(); });
+        // The same date again, somewhere else on the package, is no other date.
+        for (size_t i = 1; i < all.size();) {
+            bool isKnown = std::any_of(all.begin(), all.begin() + i, [&](const Stamp& other) { return plain(other.date.text) == plain(all[i].date.text); });
+            if (isKnown) all.erase(all.begin() + i);
+            else i++;
+        }
         return all;
     }
 

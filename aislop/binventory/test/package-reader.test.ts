@@ -32,6 +32,8 @@ it('offers both dates when the print can be either, and says that it is uncertai
   expect(two.every(({ origin }) => origin?.startsWith('Uncertain'))).toBe(true);
   expect(values(stamp('JUN 18 2029', { next: 'JUN 13 2029', clear: false }), stamp('MAY 02 2029', { next: 'MAY 02 2028' })))
     .toEqual(['best_by:2029-06-18', 'best_by:2029-06-13', 'best_by:2029-05-02']);
+  expect(values(stamp('JUN 18 2029', { next: 'JUN 13 2029', clear: false }), stamp('18 JUN 2029', { next: 'JUN 13 2029', clear: false })))
+    .toEqual(['best_by:2029-06-18', 'best_by:2029-06-13']);
   expect(read(stamp('JUN 18 2029', { next: 'JUN 13 2029' }))).toMatchObject([{ value: 'best_by:2029-06-18', origin: 'Read here: “JUN 18 2029”. Check the stamp.' }]);
 });
 

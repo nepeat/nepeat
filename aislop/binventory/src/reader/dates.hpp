@@ -76,16 +76,17 @@ class DateSearch {
 
     const Steps& steps;
     int firstYear;
-    /** How badly a date may fit, and how much may be tried. */
-    double worst;
+    const bool isRough;
+    /** How badly a date may fit, and how much may be tried for each form. A line that can be read needs less than half of it. */
+    const double worst;
+    const int tries;
     std::vector<double> top, other;
     /** Whether a number goes on right after a step, or was there right before it. */
     std::vector<bool> digitAfter, digitBefore, dayBefore;
     std::vector<std::array<double, 128>> letter;
     double most = NEVER;
-    /** For each form. A line that fits very many dates says none. */
-    const int tries;
     int left = 0;
+    bool isPartial = false;
     std::map<std::string, std::pair<double, DateRead>> found;
 
     /** A place that takes a digit takes the letter that looks the same too, and the other way round. */
@@ -212,12 +213,10 @@ public:
             && isDigit(text[text.size() - 1]) && text[text.size() - 3] == '0';
     }
 
-    /** Not everything was tried, so another date can be as good. */
-    bool isPartial = false;
-
-    DateSearch(const Steps& steps, int thisYear, double worst = 14, int tries = 8000)
-        : steps(steps), firstYear(thisYear - 10), worst(worst), top(steps.count + 1), other(steps.count + 1),
-          digitAfter(steps.count + 1), digitBefore(steps.count + 1), dayBefore(steps.count + 1), letter(steps.count), tries(tries) {
+    /** A rough search is for finding the lines that are worth a full one. */
+    DateSearch(const Steps& steps, int thisYear, bool isRough = false)
+        : steps(steps), firstYear(thisYear - 10), isRough(isRough), worst(isRough ? 10 : 14), tries(isRough ? 500 : 4000), top(steps.count + 1), other(steps.count + 1),
+          digitAfter(steps.count + 1), digitBefore(steps.count + 1), dayBefore(steps.count + 1), letter(steps.count) {
         int before = 0;
         for (int t = 0; t < steps.count; t++) {
             int k = steps.best(t);
@@ -270,6 +269,8 @@ public:
         for (const auto& form : forms) {
             left = tries;
             go(form, 0, start, "");
+            // A smudge fits very many dates, so it says none.
+            if (isPartial && !isRough) return {};
         }
         std::vector<std::pair<double, DateRead>> result;
         for (const auto& [key, read] : found) if (isDay(read.second.text)) result.push_back(read);
