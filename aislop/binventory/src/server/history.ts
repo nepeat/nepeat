@@ -2,7 +2,7 @@ import type { Activity } from '../shared/activity.js';
 import { codeOf } from '../shared/codes.js';
 import type { EventDetail, EventType, HistoryEvent, Reference, ThingType } from '../shared/types.js';
 import type { Actor } from './context.js';
-import type { Queries } from './storage.js';
+import type { Database, Queries } from './storage.js';
 
 interface NewEvent {
   type: EventType;
@@ -78,7 +78,7 @@ const activityWhere: Record<Activity, string> = {
 };
 
 export async function listHistory(
-  db: Queries,
+  db: Database,
   { thing, before = Number.MAX_SAFE_INTEGER, limit = 50, olderPage, hideDisposals, disposals, activity = 'all', userId }: HistoryFilter = {},
 ): Promise<HistoryEvent[]> {
   const rows = await db.all<EventRow>(
@@ -89,6 +89,7 @@ export async function listHistory(
      LEFT JOIN things f ON f.id = e.from_id
      LEFT JOIN things d ON d.id = e.to_id
      WHERE e.id < ?1 ${thing ? 'AND (e.thing_id = ?3 OR e.from_id = ?3 OR e.to_id = ?3)' : activityWhere[activity]}
+       ${thing ? '' : `AND (e.type NOT IN ('lent', 'returned', 'loan_undone') OR ${db.kind === 'postgres' ? 'e.detail::json' : 'e.detail'} ->> 'along' IS NULL)`}
        ${olderPage ? "AND e.type <> 'attribute'" : ''}
        ${hideDisposals ? "AND e.type NOT IN ('discarded', 'restored')" : ''}
        ${disposals ? "AND e.type IN ('discarded', 'restored')" : ''}

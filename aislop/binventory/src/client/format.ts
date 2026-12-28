@@ -110,7 +110,7 @@ export const describeThing = (thing: Thing) =>
 
 export function describeStock(thing: Thing): string | null {
   if (thing.type !== 'consumable') return null;
-  if (thing.loan?.remaining) return `${thing.loan.remaining} lent`;
+  if (thing.loan?.remaining) return [thing.quantity && `${thing.quantity} left`, `${thing.loan.remaining} lent`].filter(Boolean).join(' · ');
   if (thing.quantity !== null) return thing.quantity === 0 ? 'Out' : `${thing.quantity} left`;
   return { plenty: 'Plenty', low: 'Low', out: 'Out' }[thing.level ?? 'plenty'];
 }
@@ -149,7 +149,7 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
     case 'returned': {
       const who = detail.loan!.borrower;
       const back = detail.add === 0 ? `None back from ${who}` : `${detail.add ? `${detail.add} back` : 'Back'} from ${who}`;
-      return [back, detail.add !== 0 && place, detail.remaining && `${detail.remaining} still lent`, detail.writtenOff && `${detail.writtenOff} kept`]
+      return [back, detail.add !== 0 && place, from && `The rest moved from ${tagged(from)}`, detail.remaining && `${detail.remaining} still lent`, detail.writtenOff && `${detail.writtenOff} kept`]
         .filter(Boolean).join(' · ');
     }
     case 'loan_undone':

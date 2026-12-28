@@ -5,6 +5,7 @@ import { compareThings } from '../../shared/tree.js';
 import { isShelf, type PathNode, type RackView, type Thing } from '../../shared/types.js';
 import { api, NoConnection } from '../api.js';
 import { ask } from '../dialog.js';
+import { describeStock } from '../format.js';
 import { useAction, useLive } from '../hooks.js';
 import { Reach } from '../rack.js';
 import { History, Name, Path, Problem, Stepper, useTitle } from '../ui.js';
@@ -50,14 +51,15 @@ function DateRow({ row: { item, lot }, busy, dispose }: { row: Row } & Actions) 
         <b><Name of={item} /> × {lot.quantity}</b>
         <span>{dateLabel(lot)} · {when(lot)}</span>
         {lot.number && <small>Lot {lot.number}</small>}
+        {item.loan && <small>{describeStock(item)}</small>}
       </a>
-      <div class="date-actions">
+      {item.loan ? <div class="date-actions"><a class="button" href={`/${item.code}`}>It is back</a></div> : <div class="date-actions">
         {part && <Stepper label="How many to throw out" most={lot.quantity} value={quantity} onChange={setQuantity} />}
         <button type="button" disabled={busy} onClick={() => dispose([{ item, lot }], part ? quantity : lot.quantity)}>
           Throw out {part ? quantity : lot.quantity}
         </button>
         {lot.quantity > 1 && <button type="button" disabled={busy} onClick={() => setPart(!part)}>{part ? 'Cancel' : 'Some'}</button>}
-      </div>
+      </div>}
     </li>
   );
 }
@@ -87,7 +89,7 @@ function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; ra
     const { parent, path } = row.item;
     if (!groups.has(parent)) groups.set(parent, []);
     groups.get(parent)!.push(row);
-    if (!past || scope) continue;
+    if (!past || scope || row.item.loan) continue;
     for (const place of path) {
       if (place.type !== 'bin' || isShelf(place) || place.slot) continue;
       if (!scopes.has(place.id)) scopes.set(place.id, []);
@@ -119,7 +121,7 @@ function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; ra
             </ul>
             {item.path.map((place) => {
               const lots = scopes.get(place.id);
-              return lots && lots[0] === first && lots.length > 1 && (
+              return lots && inside.includes(lots[0]!) && lots.length > 1 && (
                 <button key={place.id} type="button" disabled={actions.busy} onClick={() => void confirm(place, lots)}>
                   Throw out all {sum(lots)} past date in {place.name}…
                 </button>

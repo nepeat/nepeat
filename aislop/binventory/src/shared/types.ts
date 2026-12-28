@@ -143,6 +143,8 @@ export interface FileInfo {
 
 export interface EventDetail {
   loan?: LoanTerms;
+  /** It was inside what the loan is about. The history of everything leaves it out. */
+  along?: true;
   remaining?: number;
   writtenOff?: number;
   lot?: Lot;

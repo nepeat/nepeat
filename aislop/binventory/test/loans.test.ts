@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { LoanTerms } from '../src/shared/loans.js';
-import type { Overview, Thing } from '../src/shared/types.js';
+import type { HistoryEvent, Overview, Thing } from '../src/shared/types.js';
 import { startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
@@ -177,4 +177,65 @@ it('does not put empty stock into a lent bin when none comes back', async () => 
   expect((await back(cells, id, { quantity: 0, remaining: 2, to: null })).status).toBe(204);
   expect(await app.thing(cells.id)).toMatchObject({ quantity: 0, parent: null });
   expect(await loans()).toHaveLength(1);
+});
+it('still reminds of the dates of what stayed at home, but not of what went along in a bin', async () => {
+  const lot = (number: string, quantity: number) => ({ number, quantity, date: '2020-01-02', kind: 'best_by' }) as const;
+  const jam = await app.add({ type: 'consumable', name: 'Jam', food: true, lots: [lot('Olive', 6), { ...lot('Lime', 4), date: '' }], parent: home.id });
+  const reminders = async () => {
+    const { dates, lists, places } = await overview();
+    const { things } = await app.get<{ things: Thing[] }>('/api/dates');
+    return { past: dates!.past, listed: lists.dates, on: things.map(({ id }) => id), marked: places[0]?.directDates?.length ?? 0 };
+  };
+  const all = { past: 1, listed: 1, on: [jam.id], marked: 1 };
+  const none = { past: 0, listed: 0, on: [], marked: 0 };
+  expect(await reminders()).toEqual(all);
+  const one = await lend(jam, { ...terms, quantity: 1, lot: jam.lots!.find(({ number }) => number === 'Lime')! });
+  expect(await reminders()).toEqual(all);
+  expect((await undo(jam, one)).status).toBe(204);
+  const { lots } = await app.thing(jam.id);
+  const old = await lend(jam, { ...terms, quantity: 6, lot: lots!.find(({ number }) => number === 'Olive')! });
+  expect(await reminders()).toEqual(none);
+  expect((await undo(jam, old)).status).toBe(204);
+  await lend(home);
+  expect(await reminders()).toEqual(none);
+});
+
+it('tells the old place when the rest moves to where the lent part came back', async () => {
+  const cells = await app.add({ type: 'consumable', name: 'Cells', quantity: 7, parent: home.id });
+  const other = await app.add({ type: 'bin', name: 'Studio' });
+  const loan = await lend(cells, { ...terms, quantity: 2 });
+  expect((await back(cells, loan, { to: other.id, quantity: 1, remaining: 2, keepRest: true })).status).toBe(204);
+  expect((await app.detail(home.id)).history[0]).toMatchObject({ type: 'returned', thing: { id: cells.id }, from: { id: home.id }, to: { id: other.id } });
+  expect((await back(cells, loan, { to: other.id, quantity: 1, remaining: 1 })).status).toBe(204);
+  expect((await app.detail(cells.id)).history[0]).toMatchObject({ type: 'returned', from: null, to: { id: other.id } });
+});
+
+it('is one line in the history of everything, and one on the page of each thing that goes along', async () => {
+  const hood = await app.add({ name: 'Hood', parent: home.id });
+  const history = async (query = '') => (await app.get<HistoryEvent[]>(`/api/history${query}`)).map(({ type, thing }) => [type, thing.id]);
+  const before = await history();
+  const loan = await lend(home);
+  expect(await history()).toEqual([['lent', home.id], ...before]);
+  expect((await back(home, loan, { to: null })).status).toBe(204);
+  expect((await undo(home, await lend(home))).status).toBe(204);
+  expect(await history('?activity=loans')).toEqual([['loan_undone', home.id], ['lent', home.id], ['returned', home.id], ['lent', home.id]]);
+  expect((await app.detail(hood.id)).history.map(({ type }) => type)).toEqual(['loan_undone', 'lent', 'returned', 'lent', 'added']);
+});
+
+it('says whether the thing or the place to put it is lent out', async () => {
+  const loan = await lend(lens);
+  await lend(home, { borrower: 'Ali' });
+  const response = await back(lens, loan);
+  expect(response.status).toBe(409);
+  expect(await response.text()).toMatch(/Blue tote.* has been lent to Ali/);
+});
+
+it('says which of several things is lent out', async () => {
+  const lamp = await app.add({ name: 'Lamp', parent: home.id });
+  const other = await app.add({ type: 'bin', name: 'Studio' });
+  await lend(lens);
+  const items = [lamp, await app.thing(lens.id)].map(({ id, path, state, sighting, lastSeenAt }) => ({ id, path: path.map((node) => node.id), state, sighting, lastSeenAt }));
+  const response = await app.send('POST', '/api/moves', { items, to: { id: other.id, path: [] } });
+  expect(response.status).toBe(409);
+  expect(await response.text()).toMatch(/Olive lens.*Sam.*It is back/);
 });
