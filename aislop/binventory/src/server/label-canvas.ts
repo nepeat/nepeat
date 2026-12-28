@@ -4,7 +4,6 @@ import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { prepareZXingModule } from 'zxing-wasm/writer';
 import { barsOf } from '../shared/bars.js';
 import { drawLabel, type LabelContent } from '../shared/picture.js';
-import { SMALL_LENGTH } from '../shared/printers.js';
 import type { LabelLength } from '../shared/printing.js';
 import { readLabelFont } from './label-font.js';
 import type { FileStore } from './storage.js';
@@ -49,8 +48,8 @@ export function withLabelFont(font: Buffer | null, draw: () => void) {
 }
 
 export async function labelPicture(font: Buffer | null, label: LabelContent, publicUrl: string, length: LabelLength, pole = false) {
-  const bars = pole || length === SMALL_LENGTH ? await barsOf(label.code) : undefined;
+  const bars = label.consumable ? undefined : await barsOf(label.code);
   const canvas = labelCanvas();
-  withLabelFont(font, () => drawLabel(canvas, label, publicUrl, length, bars));
+  withLabelFont(font, () => drawLabel(canvas, label, publicUrl, length, bars, pole));
   return canvas;
 }

@@ -1613,9 +1613,10 @@ backup was made stays deleted.
 ## Labels and scanning
 
 **Print labels** sends QR labels to a [chosen printer](#choosing-a-printer).
-Except for **Pole** and **Small**, they use the strongest QR error correction. In tests a label still
+Shared labels and those of a Zebra use the strongest QR error correction. In tests such a label still
 read with 15% of its QR code covered, but not with damage to one of its three
-corner squares. The code is printed next to it for that case. A label holds
+corner squares. The others use level M, which makes the squares larger, and have the short code
+as a barcode too. The code is printed beside both for the case that neither reads. A label holds
 the address and the code. If the address changes later, the app's
 own scanner still reads old labels, because it looks only at the code. The
 phone's normal camera app follows the old address.
@@ -1673,6 +1674,11 @@ inside the rack. It also applies to nested places and later ticks, but not to
 the rack itself. You can do the same inside any place with a list below it.
 Change one row to make an exception; the parent then shows **Mixed**.
 Shared bin and consumable labels stay together and the page says so.
+
+**Big** has the same parts in a column on the left: the black bar with the code, the QR and the
+barcode. The name has the rest of the label, as large as it fits, with the asset tag under it.
+Long names go on in the next line, a long word after a hyphen, and one that is still too long ends
+in an ellipsis.
 
 **Bin + item** puts a bin and one consumable directly inside it on a single
 **Big** label. Choose the other half by name and tag. The left
