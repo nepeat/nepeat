@@ -106,9 +106,18 @@ async function readPackages(photos: Buffer[], submitted: LabelCode[], retailOnly
   const stamps = new Map<number, PackageScan['stamp']>();
   const unread: number[] = [];
   const partial: number[] = [];
+  const failures: { index: number; error: HTTPException }[] = [];
   for (const [index, image] of photos.entries()) {
     signal.throwIfAborted();
-    const scan = await scanPackage(image, retailOnly, signal);
+    let scan: PackageScan;
+    try {
+      scan = await scanPackage(image, retailOnly, signal);
+    } catch (error) {
+      if (!(error instanceof HTTPException) || signal.aborted) throw error;
+      // Nobody checked it for a login, so it is not sent on either.
+      failures.push({ index, error });
+      continue;
+    }
     if (scan.stamp) stamps.set(index, scan.stamp);
     const login = readFactoryLabel([...submitted, ...localCodes, ...scan.codes]);
     if (login) return { login };
@@ -142,7 +151,9 @@ async function readPackages(photos: Buffer[], submitted: LabelCode[], retailOnly
   const packageFields = !retailOnly && (hasScan || missing.length > 0) ? missing : undefined;
   const pending = packageFields?.length === 0 ? [] : unread.length ? unread : partial;
   const stamp = pending.length === 1 ? stamps.get(pending[0]!) : undefined;
-  return { localCodes, locatedCodes, extras, packageFields, pending, stamp };
+  if (failures.length === photos.length && failures[0]) throw failures[0].error;
+  const problems = failures.map(({ index, error }) => `Photo ${index + 1}: ${error.message}`);
+  return { localCodes, locatedCodes, extras, packageFields, pending, stamp, problems };
 }
 
 /** They stand for a maker and are the same on all of its devices, with or without the mark in front. */
@@ -245,6 +256,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       listProducts(db),
       listVendors(db),
     ]);
+    problems.push(...(local?.problems ?? []));
 
     let usedClaude = false;
     const askClaude = async (claude: Claude) => {

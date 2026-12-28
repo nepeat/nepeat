@@ -67,7 +67,12 @@ static Json codes(Image luminance, const std::vector<Byte>& rgb) {
     return found;
 }
 
-static void labels(Network& reader, Network& detector, const Image& gray, Json& result) {
+/** One line for each finding, so that the server has them even when the reading is cut short. */
+static void tell(const Json& finding) {
+    std::cout << finding.dump() << std::endl;
+}
+
+static void labels(Network& reader, Network& detector, const Image& gray, size_t count) {
     auto captioned = [](const Reading& line) {
         auto text = line.text;
         for (auto& c : text) c = std::toupper(static_cast<unsigned char>(c));
@@ -76,7 +81,7 @@ static void labels(Network& reader, Network& detector, const Image& gray, Json& 
     };
     int tries = 0;
     for (auto r : detectText(detector, gray)) {
-        if (++tries > 12 || result.size() >= 12 || std::clock() > CLOCKS_PER_SEC * 2.7) break;
+        if (++tries > 12 || count >= 12 || std::clock() > CLOCKS_PER_SEC * 2.7) break;
         auto line = recognize(reader, r.cut(gray, 0));
         if (!captioned(line) && (line.score < 85 || line.text.size() < 4)) {
             auto other = recognize(reader, r.turned().cut(gray, 0));
@@ -87,7 +92,8 @@ static void labels(Network& reader, Network& detector, const Image& gray, Json& 
         }
         if (line.text.size() < 4 || line.score < 35) continue;
         if (line.text.find_first_of("0123456789") == std::string::npos) continue;
-        result.push_back({{"text", line.text}, {"score", line.score}, {"box", r.box(gray)}, {"crop", preview(r.cut(gray, 4, 440))}});
+        tell({{"text", line.text}, {"score", line.score}, {"box", r.box(gray)}, {"crop", preview(r.cut(gray, 4, 440))}});
+        count++;
     }
 }
 
@@ -158,9 +164,9 @@ int main(int argc, char**) {
     Image gray(w, h);
     for (int i = 0; i < w * h; i++)
         gray.pixels[i] = (rgb[i * 3] + 2 * rgb[i * 3 + 1] + rgb[i * 3 + 2]) / 4;
-    auto barcodes = codes(gray, rgb);
-    Json text = Json::array();
+    tell(codes(gray, rgb));
     if (!retail) {
+        size_t count = 0;
         double scale = std::max(1., std::max(w, h) / 1000.);
         Image color(int(w / scale), int(h / scale)), light(color.w, color.h);
         for (int y = 0; y < light.h; y++) {
@@ -198,11 +204,12 @@ int main(int argc, char**) {
                 if (++tries > 3) break;
                 for (auto frame : {r, r.turned()}) {
                     auto item = stamp(*reader, ink, frame);
-                    if (!item.empty()) text.push_back(item);
+                    if (item.empty()) continue;
+                    tell(item);
+                    count++;
                 }
             }
         }
-        if (std::clock() < CLOCKS_PER_SEC * 2) labels(*reader, *detector, gray, text);
+        if (std::clock() < CLOCKS_PER_SEC * 2) labels(*reader, *detector, gray, count);
     }
-    std::cout << Json{{"codes", barcodes}, {"lines", text}}.dump() << std::endl;
 }
