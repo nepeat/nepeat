@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { loanLabel } from '../../shared/loans.js';
 import { isGone, isPlaceType, type List, type Thing } from '../../shared/types.js';
 import { forAccount } from '../account-storage.js';
@@ -46,9 +46,14 @@ function value(thing: Thing, by: Column) {
   }
 }
 
-function ordered(things: Thing[], order: Order | null) {
+/** `held` has what each thing was sorted by before, by ID, and takes what is new. */
+function ordered(things: Thing[], order: Order | null, held = new Map<string, ReturnType<typeof value>>()) {
   if (!order) return things;
-  const keys = things.map((thing) => ({ thing, sort: value(thing, order.by) }));
+  const keys = things.map((thing) => {
+    const sort = held.get(thing.id) ?? value(thing, order.by);
+    held.set(thing.id, sort);
+    return { thing, sort };
+  });
   return keys.sort(({ sort: a }, { sort: b }) => {
     if (a === b) return 0;
     if (a === '' || b === '') return a === '' ? 1 : -1;
@@ -67,6 +72,8 @@ export function bestMatch(matches: Thing[]): Thing | undefined {
 export function useRowOrder(list: ListOrder, things: Thing[] | undefined) {
   const wide = useWide();
   const [order, setOrder] = useState(() => wide ? read(list) : null);
+  // Take, Stow and other devices change what a list is sorted by, and a row must not move away under the pointer.
+  const held = useMemo(() => new Map(), [order]);
   const heading: Heading = (name) => {
     const active = order?.by === name;
     const next = !active ? { by: name, descending: false } : !order.descending ? { by: name, descending: true } : null;
@@ -91,5 +98,5 @@ export function useRowOrder(list: ListOrder, things: Thing[] | undefined) {
       </button>
     );
   };
-  return { heading, rows: wide && things ? ordered(things, order) : things };
+  return { heading, rows: wide && things ? ordered(things, order, held) : things };
 }
