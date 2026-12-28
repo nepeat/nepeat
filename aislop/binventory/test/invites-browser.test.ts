@@ -359,6 +359,42 @@ it('accepts a pasted link after a quick refusal and keeps the code out of the ad
   expect(page.url()).toBe(address + '/auth/invite');
 });
 
+it('opens links written in any way, also in a tab that shows another invitation', async () => {
+  const page = await open();
+  const inThrees = (code: string, space: string) => code.match(/.../g)!.join(space);
+  for (const write of [
+    (code: string) => code.toLowerCase(), (code: string) => code.toUpperCase(),
+    (code: string) => inThrees(code, ' '), (code: string) => inThrees(code, '%20'),
+  ]) {
+    const link = write((await issue()).code);
+    await page.goto(`/auth/invite#${link}`);
+    await page.locator(`input[type=hidden][value="${link.replace(/ |%20/g, '')}"]`).waitFor({ state: 'attached' });
+    await page.getByText(/demo invited you/).waitFor();
+    expect(page.url()).toBe(address + '/auth/invite');
+  }
+});
+
+it('refuses links with a wrong, used or expired code, and takes a good one after them', async () => {
+  const [used, expired, good] = [await issue(), await issue(), await issue()];
+  await running.db.run('UPDATE invites SET expires_at = 1 WHERE id = ?', expired.id);
+  const friend = await open();
+  await friend.goto(`/auth/invite#${used.code}`);
+  await login(friend, STRANGER);
+  const page = await open();
+  for (const [code, reason] of [
+    ['nope', 'That code didn’t work'],
+    ['100%', 'That code didn’t work'],
+    [used.code, 'This invite has already been used'],
+    [expired.code, 'This invite has expired'],
+  ] as const) {
+    await page.goto('/');
+    await page.goto(`/auth/invite#${code}`);
+    await page.getByRole('alert').getByText(reason).waitFor();
+  }
+  await page.goto(`/auth/invite#${good.code}`);
+  await page.getByText(/demo invited you/).waitFor();
+});
+
 it('works with the keyboard without JavaScript', async () => {
   const { code } = await issue();
   const page = await open(false);

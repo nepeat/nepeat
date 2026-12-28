@@ -17,7 +17,10 @@ const AFTER_A_TAP = '--autoplay-policy=document-user-activation-required';
 /** What an iPhone does: a tap on the page does not count for a frame from another site. */
 const AFTER_A_TAP_ON_THE_PLAYER = '--autoplay-policy=user-gesture-required';
 
-/** Stands in for the player. It says whether the browser lets it play a sound, and a tap anywhere on it starts it too. */
+/**
+ * Stands in for the player. It says whether the browser lets it play a sound. A tap anywhere on it starts it too, and
+ * pauses it while it plays silently.
+ */
 const STAND_IN = `<!doctype html><style>html, body { height: 100%; margin: 0; background: #000; color: #fff }</style><p>waiting</p><script>
   const sound = new Uint8Array(8044).fill(128);
   sound.set(new TextEncoder().encode('RIFF....WAVEfmt '));
@@ -25,19 +28,26 @@ const STAND_IN = `<!doctype html><style>html, body { height: 100%; margin: 0; ba
   for (const [at, value] of [[4, 8036], [16, 16], [24, 8000], [28, 8000], [40, 8000]]) header.setUint32(at, value, true);
   for (const [at, value] of [[20, 1], [22, 1], [32, 1], [34, 8]]) header.setUint16(at, value, true);
   sound.set(new TextEncoder().encode('data'), 36);
-  const audio = new Audio(URL.createObjectURL(new Blob([sound], { type: 'audio/wav' })));
+  const video = document.createElement('video');
+  video.src = URL.createObjectURL(new Blob([sound], { type: 'audio/wav' }));
+  const options = new URLSearchParams(location.search);
+  video.loop = true;
+  video.muted = options.get('mute') === '1';
   const say = (text) => { document.querySelector('p').textContent = text; };
   let listener;
   let state = -1;
-  const tell = () => listener?.source.postMessage(JSON.stringify({ event: 'infoDelivery', info: { playerState: state } }), listener.origin);
+  const tell = () => listener?.source.postMessage(JSON.stringify({ event: 'infoDelivery', info: { playerState: state, muted: video.muted } }), listener.origin);
+  const start = () => video.play().then(() => { state = 1; say(video.muted ? 'silent' : 'playing'); }, (error) => say(error.name)).then(tell);
   addEventListener('message', (event) => {
-    if (JSON.parse(event.data).event !== 'listening') return;
-    listener = event;
-    tell();
+    const { event: kind, func } = JSON.parse(event.data);
+    if (kind === 'listening') listener = event;
+    if (func === 'unMute') video.muted = false;
+    if (func === 'playVideo') start();
+    else tell();
   });
-  const start = () => audio.play().then(() => { state = 1; say('playing'); }, (error) => say(error.name)).then(tell);
-  if (new URLSearchParams(location.search).get('autoplay') === '1') start();
-  addEventListener('click', start);
+  video.addEventListener('pause', () => { state = 2; say('paused'); tell(); });
+  if (options.get('autoplay') === '1') start();
+  addEventListener('click', () => (video.muted && !video.paused ? video.pause() : start()));
 </script>`;
 
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
@@ -54,7 +64,7 @@ afterEach(async () => {
   await app?.close();
 });
 
-async function open(policy: string, options: BrowserContextOptions = {}, isBlocked = false) {
+async function open(policy: string, options: BrowserContextOptions = {}, isBlocked = false, path = '/') {
   await app.running.db.run('DELETE FROM sessions');
   const browser = await openChromium([policy]);
   page = await (await browser.newContext({ baseURL: app.address, viewport: SIZES[0]!, ...options })).newPage();
@@ -64,7 +74,7 @@ async function open(policy: string, options: BrowserContextOptions = {}, isBlock
     asked.push({ url: route.request().url(), referrer: route.request().headers()['referer'] });
     return isBlocked ? route.abort() : route.fulfill({ contentType: 'text/html', body: STAND_IN });
   });
-  await page.goto('/');
+  await page.goto(path);
 }
 
 const answer = () => {
@@ -108,6 +118,44 @@ it.each(['tap', 'enter'] as const)('starts with sound from the %s that sends the
     for (const secret of [video!, answer()]) expect(text).not.toContain(secret);
   }
   expect(await page.evaluate('history.length')).toBe(pages);
+  expect(problems).toEqual([]);
+});
+
+const tries = async () =>
+  (await app.running.db.first<{ attempts: number }>('SELECT attempts FROM invalid_invite_codes WHERE code = ?', answer()))?.attempts;
+
+it.each(['page', 'player'] as const)('takes the code of a link like a typed one, with the first tap on the %s', async (place) => {
+  await open(AFTER_A_TAP, {}, false, `/auth/invite#${answer()}`);
+  await says('silent');
+  expect(new URL(asked[0]!.url).searchParams.get('mute')).toBe('1');
+  expect(page.url()).toBe(`${app.address}/auth/invite`);
+  if (place === 'player') await tapPlayer();
+  else await page.mouse.click(5, 570);
+  await says('playing');
+  await expect.poll(async () => (await player()).isFree).toBe(true);
+  await expect.poll(tries).toBe(1);
+  expect(problems).toEqual([]);
+});
+
+it('counts a link once each time it is opened, and not for a reload or going back', async () => {
+  const link = `/auth/invite#${answer()}`;
+  const seesField = () => page.getByLabel('Invite code', { exact: true }).waitFor();
+  await open(AFTER_A_TAP, {}, false, link);
+  await says('silent');
+  await expect.poll(tries).toBe(1);
+  await page.reload();
+  await seesField();
+  await page.goto('/about');
+  await page.goBack();
+  await seesField();
+  expect(asked).toHaveLength(1);
+  expect(await tries()).toBe(1);
+  for (const [opened, address] of [[2, link.replace(/...$/, ' $&')], [3, link]] as const) {
+    await page.goto(address);
+    await expect.poll(() => asked.length).toBe(opened);
+    await says('silent');
+    await expect.poll(tries).toBe(opened);
+  }
   expect(problems).toEqual([]);
 });
 
