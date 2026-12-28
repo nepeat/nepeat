@@ -8,6 +8,7 @@ import { recordEvent } from './history.js';
 import { requireAvailable } from './loan-items.js';
 import type { Queries } from './storage.js';
 import { findThings, getThing, placeDrawer } from './things.js';
+import { hasSome } from './used-up.js';
 
 type Writer = Actor<Queries>;
 
@@ -27,8 +28,8 @@ async function inside(db: Queries, thing: Thing) {
   if (!thing.holdsThings) return [];
   return findThings(db, `t.id IN (
     WITH RECURSIVE packed(id) AS (
-      SELECT id FROM things WHERE parent_id = ?
-      UNION SELECT c.id FROM things c JOIN packed p ON c.parent_id = p.id
+      SELECT c.id FROM things c WHERE c.parent_id = ? AND ${hasSome('c')}
+      UNION SELECT c.id FROM things c JOIN packed p ON c.parent_id = p.id WHERE ${hasSome('c')}
     ) SELECT id FROM packed
   )`, [thing.id], 't.id');
 }
@@ -104,7 +105,8 @@ function openLoan(thing: Thing, id: number) {
 async function checkPlace(db: Queries, thing: Thing, to: string | null) {
   if (!to) return;
   const destination = await getThing(db, to);
-  const available = { ...thing };
+  // With all of it lent there are none here, and that must not count as used up.
+  const available = { ...thing, quantity: null };
   delete available.loan;
   const problem = destinationProblem(available, destination);
   if (problem && !problem.alreadyThere) throw fail(409, problem.text);

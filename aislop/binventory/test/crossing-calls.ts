@@ -46,6 +46,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('GET /api/things/:thing/factory-login', `/api/things/${o.asset}/factory-login`),
     on('GET /api/products/:id', `/api/products/${o.product}`),
     on('GET /api/products/:id/manuals', `/api/products/${o.product}/manuals`),
+    on('GET /api/products/:id/things', `/api/products/${o.product}/things`),
     on('GET /api/orders/:id', `/api/orders/${o.order}`),
     on('GET /api/orders/:id/files/:file', `/api/orders/${o.order}/files/${o.orderFile}`),
     on('GET /api/orders/:id/files/:file', `/api/orders/${a.order}/files/${o.orderFile}`),
@@ -77,6 +78,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/things/:thing/move', `/api/things/${o.asset}/move`, { to: a.bin }),
     on('POST /api/things/:thing/move', `/api/things/${a.asset}/move`, { to: o.bin }),
     on('POST /api/things/:thing/move/undo', `/api/things/${o.bin}/move/undo`, { movedAt: 1 }),
+    on('POST /api/things/:thing/stock/undo', `/api/things/${o.food}/stock/undo`, { usedAt: 1 }),
     on('POST /api/moves', '/api/moves', { items: [placed(o.asset, [o.place, o.bin])], to: { id: a.bin, path: [a.place] } }),
     on('POST /api/moves', '/api/moves', { items: [placed(a.asset, [a.place, a.bin])], to: { id: o.bin, path: [o.place] } }),
     on('POST /api/things/:thing/pick', `/api/things/${o.asset}/pick`, { inUse: true }),
@@ -181,10 +183,10 @@ export const OPEN = [
 ];
 /** Tried below in a way of their own. */
 export const APART = [
-  'GET /admin-land', 'GET /admin-land/households', 'GET /admin-land/people', 'GET /admin-land/invite-codes',
-  'GET /api/admin-land', 'GET /api/admin-land/build', 'GET /api/admin-land/people', 'GET /api/admin-land/invites',
-  'GET /api/admin-land/invalid-codes', 'POST /api/admin-land/invites',
-  'DELETE /api/admin-land/invites/:id', 'PUT /api/admin-land/homes/:id/premium', 'PUT /api/admin-land/homes/:id',
+  'GET /admin', 'GET /admin/households', 'GET /admin/people', 'GET /admin/invite-codes',
+  'GET /api/admin', 'GET /api/admin/build', 'GET /api/admin/people', 'GET /api/admin/invites',
+  'GET /api/admin/invalid-codes', 'POST /api/admin/invites',
+  'DELETE /api/admin/invites/:id', 'PUT /api/admin/homes/:id/premium', 'PUT /api/admin/homes/:id',
   'ALL /mcp', 'GET /api/changes', 'GET /api/print/socket', 'POST /api/daemon/poll', 'POST /api/daemon/status',
   'POST /api/daemon/result', 'POST /api/daemon/zebra/poll', 'POST /api/daemon/zebra/result', 'PUT /mcp/photo',
 ];

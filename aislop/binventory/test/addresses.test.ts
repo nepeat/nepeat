@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBrowsing, isListOnly, keepList, placeAddress, placeAt, viewOf } from '../src/shared/addresses.js';
+import { hasListBeside, isBrowsing, isListOnly, keepList, placeAddress, placeAt, typeAddress, vendorAddress, viewOf } from '../src/shared/addresses.js';
 
 const at = (path: string) => new URL(path, 'https://binventory.example.com');
 const view = (path: string) => viewOf(at(path));
@@ -25,8 +25,19 @@ describe('what a wide screen shows for an address', () => {
     expect(view('/list/nonsense')).toEqual({ name: 'page' });
   });
 
+  it('opens the types of a vendor, of none and of all, and a type with whatever it was opened from', () => {
+    expect(view('/types')).toEqual({ name: 'types', vendor: undefined, opened: null });
+    expect(view(vendorAddress('Birch & Vale'))).toEqual({ name: 'types', vendor: 'Birch & Vale', opened: null });
+    expect(view(vendorAddress(''))).toEqual({ name: 'types', vendor: '', opened: null });
+    expect(view(vendorAddress(null))).toEqual({ name: 'types', vendor: null, opened: null });
+    expect(view(typeAddress(7, { vendor: 'Example', filter: '' }))).toEqual({ name: 'types', vendor: undefined, opened: '7' });
+    expect(view(typeAddress(7, { vendor: null, filter: '' }))).toEqual({ name: 'types', vendor: null, opened: '7' });
+    expect(typeAddress(7, { vendor: null, filter: 'a b' })).toBe('/types/7?filter=a%20b');
+    expect(['/types', '/types?vendor=', '/types/7'].map((path) => hasListBeside(view(path)))).toEqual([false, true, true]);
+  });
+
   it('knows the addresses that are only a list', () => {
-    for (const path of ['/', '/?q=usb', '/places', '/list/low', '/history', '/count']) {
+    for (const path of ['/', '/?q=usb', '/places', '/list/low', '/history', '/count', '/types', '/types?vendor=Example']) {
       expect(isListOnly(view(path)), path).toBe(true);
     }
     for (const path of ['/bin-k7f3qx', '/count/bin-k7f3qx', '/stow', '/move', '/new', '/labels', '/account', '/nonsense']) {
@@ -55,7 +66,7 @@ describe('a scan', () => {
     for (const path of ['/', '/places', '/list/low', '/bin-k7f3qx', '/itm-t8bnc3?list=low']) {
       expect(isBrowsing(at(path)), path).toBe(true);
     }
-    for (const path of ['/new', '/itm-t8bnc3/edit', '/move', '/stow/bin-k7f3qx', '/count', '/count/bin-k7f3qx', '/labels']) {
+    for (const path of ['/new', '/itm-t8bnc3/edit', '/move', '/stow/bin-k7f3qx', '/count', '/count/bin-k7f3qx', '/labels', '/types', '/types/7']) {
       expect(isBrowsing(at(path)), path).toBe(false);
     }
   });
@@ -65,6 +76,8 @@ describe('editing a thing that was opened from a list', () => {
   it('keeps the list on the way there and back', () => {
     expect(keepList(at('/itm-t8bnc3?list=low'), '/itm-t8bnc3/edit')).toBe('/itm-t8bnc3/edit?list=low');
     expect(keepList(at('/itm-t8bnc3/edit?list=low'), '/itm-t8bnc3')).toBe('/itm-t8bnc3?list=low');
+    expect(keepList(at('/types/7?filter=lamp'), '/types/7/edit')).toBe('/types/7/edit?filter=lamp');
+    expect(keepList(at('/types/7/edit?list=all'), '/types/7')).toBe('/types/7?list=all');
   });
 
   it('changes nothing else', () => {
@@ -72,5 +85,6 @@ describe('editing a thing that was opened from a list', () => {
     expect(keepList(at('/itm-t8bnc3?list=low'), '/itm-v5kj2y/edit')).toBe('/itm-v5kj2y/edit');
     expect(keepList(at('/itm-t8bnc3?list=low'), '/move?from=itm-t8bnc3')).toBe('/move?from=itm-t8bnc3');
     expect(keepList(at('/itm-t8bnc3'), '/itm-t8bnc3/edit')).toBe('/itm-t8bnc3/edit');
+    expect(keepList(at('/types/7?list=all'), '/types/8/edit')).toBe('/types/8/edit');
   });
 });

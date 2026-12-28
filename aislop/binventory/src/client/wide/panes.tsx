@@ -4,11 +4,11 @@ import { isProductCode } from '../../shared/label-rules.js';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Activity } from '../../shared/activity.js';
 import { filterAddress, filterOf, listAddress, markedAt, placeAddress, type ListName } from '../../shared/addresses.js';
-import { looksLikePairing } from '../../shared/pairing.js';
+import { containsPairing } from '../../shared/pairing.js';
 import { countQueue } from '../../shared/count.js';
 import { isSame } from '../../shared/codes.js';
 import { holderProblem } from '../../shared/move.js';
-import { isGone, isShelf, isTier, type List, type Overview, type Thing } from '../../shared/types.js';
+import { isGone, isShelf, isTier, isUsedUp, type List, type Overview, type Thing } from '../../shared/types.js';
 import { BinDrawing } from '../slots.js';
 import { Drawers } from '../drawers.js';
 import { api } from '../api.js';
@@ -53,7 +53,7 @@ interface PaneProps {
   children: ComponentChildren;
 }
 
-function Pane({ title, name, address, note, above, items, total, opened, isMain = !opened, shows, children }: PaneProps) {
+export function Pane({ title, name, address, note, above, items, total, opened, isMain = !opened, shows, children }: PaneProps) {
   const pane = useRef<HTMLElement>(null);
   useEffect(() => {
     pane.current?.scrollTo(0, 0);
@@ -107,7 +107,7 @@ export function SearchPane({ query, opened }: { query: string; opened: string | 
         <div class="empty">
           <p>Nothing matches “{query}”.</p>
           <div class="buttons">
-            {(pieceLabel(query) || LOOKS_LIKE_A_CODE.test(query)) && !looksLikePairing(query) && (
+            {(pieceLabel(query) || LOOKS_LIKE_A_CODE.test(query)) && !containsPairing(query) && (
               <a class="button" href={addFromScan(query)}>
                 {pieceLabel(query) ? 'Add this piece' : isProductCode(query) ? 'Add an item with this product number' : 'Add an item with this serial number'}
               </a>
@@ -238,6 +238,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
 const listOf = (thing: Thing): ListName => {
   if (thing.loan) return 'loans';
   if (isGone(thing.state)) return 'gone';
+  if (isUsedUp(thing)) return 'low';
   return thing.state === 'in_use' ? 'in_use' : 'unplaced';
 };
 
@@ -251,12 +252,13 @@ interface PlacePanesProps {
 export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
   const item = place === null ? opened : null;
   const { data: found } = useLive(async () => (item ? (await api.detail(item)).thing : null), [item]);
-  const shown = place ?? (isSame(found?.id, item) ? (found?.path.at(-1)?.code ?? null) : null);
+  const isLoose = found && isSame(found.id, item) && (found.parent === null || isUsedUp(found));
+  const shown = place ?? (isSame(found?.id, item) && !isLoose ? (found?.path.at(-1)?.code ?? null) : null);
   const isPair = useLayout() === 'pair';
   const isPlaceOpened = shown !== null && shown === opened;
 
   useEffect(() => {
-    if (found && isSame(found.id, item) && found.parent === null) {
+    if (isLoose) {
       navigate(`${url.pathname}?list=${listOf(found)}`, { replace: true });
     }
   }, [found]);

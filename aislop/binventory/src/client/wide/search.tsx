@@ -49,8 +49,9 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
     setError(undefined);
     const mine = attempt.current;
     const wanted = scanned ? typed : cleanCode(typed);
-    if (!wanted || openLabel(wanted)) return;
+    if (!wanted) return;
     try {
+      if (await openLabel(wanted) || mine !== attempt.current) return;
       const { address, shows } = await destinationOf(wanted, scanned ? { scanned } : { best: bestMatch });
       if (mine !== attempt.current) return;
       setText(shows === 'thing' ? '' : wanted);

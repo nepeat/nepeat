@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { isSame } from '../../shared/codes.js';
 import { plainText, tagged } from '../../shared/names.js';
@@ -9,8 +10,36 @@ import { useWide } from './use-wide.js';
 
 const turned = new Map<string, boolean>();
 
-export function Tree({ places, current }: { places: Thing[]; current: string | null | undefined }) {
+interface TreePaneProps {
+  name: string;
+  address: string;
+  /** What adds something to it. */
+  action: ComponentChildren;
+  /** What is chosen in it. It stays in view. */
+  current: unknown;
+  children: ComponentChildren;
+}
+
+/** The first column of a page that starts with a tree. */
+export function TreePane({ name, address, action, current, children }: TreePaneProps) {
   const pane = useRef<HTMLElement>(null);
+  useEffect(() => {
+    pane.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+  }, [current]);
+  return (
+    <nav class="pane pane-tree" aria-label={name} ref={pane}>
+      <header class="pane-head">
+        <h2 class="pane-title">
+          <a href={address}>{name}</a>
+        </h2>
+        {action}
+      </header>
+      {children}
+    </nav>
+  );
+}
+
+export function Tree({ places, current }: { places: Thing[]; current: string | null | undefined }) {
   const wide = useWide();
   const around = places.find((place) => isSame(place.id, current));
 
@@ -19,20 +48,9 @@ export function Tree({ places, current }: { places: Thing[]; current: string | n
     revealed.current = around.id;
     for (const { id } of [...around.path, around]) turned.set(id, true);
   }
-  useEffect(() => {
-    pane.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
-  }, [around?.id]);
 
   return (
-    <nav class="pane pane-tree" aria-label="Places" ref={pane}>
-      <header class="pane-head">
-        <h2 class="pane-title">
-          <a href="/places">Places</a>
-        </h2>
-        <a class="button" href="/new?as=location">
-          Add a location
-        </a>
-      </header>
+    <TreePane name="Places" address="/places" current={around?.id} action={<a class="button" href="/new?as=location">Add a location</a>}>
       <PlaceTree
         places={places}
         turned={turned}
@@ -50,6 +68,6 @@ export function Tree({ places, current }: { places: Thing[]; current: string | n
           </>
         )}
       </PlaceTree>
-    </nav>
+    </TreePane>
   );
 }

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { keepList, viewOf } from '../shared/addresses.js';
-import { asin, pieceLabel } from '../shared/amazon.js';
+import { clearAsin, pieceLabel } from '../shared/amazon.js';
 import { privateSearch } from '../shared/pairing.js';
-import { accountId, householdId, multipleHomes } from './account-storage.js';
+import { accountId, forAccount, householdId, multipleHomes, withoutHousehold } from './account-storage.js';
 
 export function restoreTab() {
   if (!accountId || !householdId) return;
@@ -24,16 +24,31 @@ function tabAddress(address: string) {
   return url.pathname + url.search + url.hash;
 }
 
-function pageUrl() {
-  const url = new URL(location.href);
-  if (multipleHomes) url.searchParams.delete('household');
-  return url;
-}
+const pageUrl = () => multipleHomes ? withoutHousehold(location.href) : new URL(location.href);
 
 const CHANGED = 'binventory:navigate';
 export const LEAVING = 'binventory:leaving';
 
-let privateQuery: { id: string; text: string } | undefined;
+/** The address only has a stand-in for a number that can be a pairing code. This tab keeps the number for a reload. */
+const PRIVATE_SEARCH = forAccount('private-search');
+let privateQuery = readPrivateQuery();
+
+function readPrivateQuery() {
+  const kept = sessionStorage.getItem(PRIVATE_SEARCH);
+  sessionStorage.removeItem(PRIVATE_SEARCH);
+  return kept === null ? undefined : JSON.parse(kept) as { id: string; text: string };
+}
+
+function keepPrivateQuery() {
+  if (!privateQuery || pageUrl().searchParams.get('pairing') !== privateQuery.id) return;
+  sessionStorage.setItem(PRIVATE_SEARCH, JSON.stringify(privateQuery));
+}
+addEventListener('pagehide', keepPrivateQuery);
+// iOS can drop a page in the background without another event.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') keepPrivateQuery();
+  else sessionStorage.removeItem(PRIVATE_SEARCH);
+});
 
 export function searchLink(text: string, path = '/') {
   if (!text) return path;
@@ -44,7 +59,7 @@ export function searchLink(text: string, path = '/') {
 
 export function addFromScan(text: string) {
   const label = pieceLabel(text);
-  return label ? searchLink(label.identifier, '/new') : `/new?serial=${encodeURIComponent(asin(text) ?? text)}`;
+  return label ? searchLink(label.identifier, '/new') : `/new?serial=${encodeURIComponent(clearAsin(text) ?? text)}`;
 }
 
 let visit = 0;
@@ -112,6 +127,17 @@ export function holdBack(onBack: () => boolean): () => void {
   };
 }
 
+/**
+ * Call this before a dialog opens. What it returns waits until the entry of that dialog is gone, which is a while after
+ * the dialog itself, so that what comes next is about the page again.
+ */
+export function followTop(): () => Promise<void> {
+  const wasOnTop = isOnTop();
+  return async () => {
+    while (!wasOnTop && isOnTop()) await new Promise((resolve) => addEventListener('popstate', resolve, { once: true }));
+  };
+}
+
 /** False for a click that asks the browser for a new tab or window. */
 export const isPlainClick = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey;
 
@@ -126,20 +152,34 @@ export function useUrl(): URL {
       visit++;
       update();
     };
-    const follow = (event: MouseEvent) => {
+    const linkOf = (event: Event) => {
       const link = (event.target as Element).closest('a');
-      if (!link || !isPlainClick(event) || link.target || link.origin !== location.origin) return;
-      if (/^\/(files|auth|api)\//.test(link.pathname)) return;
+      return link && !link.target && link.origin === location.origin && !/^\/(files|auth|api)\//.test(link.pathname) ? link : null;
+    };
+    /** A new tab is loaded by the browser, which knows only the address. */
+    const keepHousehold = (event: Event) => {
+      const link = linkOf(event);
+      if (link && multipleHomes) link.href = tabAddress(link.href);
+    };
+    const follow = (event: MouseEvent) => {
+      const link = linkOf(event);
+      if (!link) return;
+      if (!isPlainClick(event)) return keepHousehold(event);
       event.preventDefault();
-      navigate(link.pathname + link.search);
+      const { pathname, search } = multipleHomes ? withoutHousehold(link.href) : link;
+      navigate(pathname + search);
     };
     addEventListener('popstate', goBack);
     addEventListener(CHANGED, update);
     document.addEventListener('click', follow);
+    document.addEventListener('pointerdown', keepHousehold);
+    document.addEventListener('contextmenu', keepHousehold);
     return () => {
       removeEventListener('popstate', goBack);
       removeEventListener(CHANGED, update);
       document.removeEventListener('click', follow);
+      document.removeEventListener('pointerdown', keepHousehold);
+      document.removeEventListener('contextmenu', keepHousehold);
     };
   }, []);
   const url = new URL(href);

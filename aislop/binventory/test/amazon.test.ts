@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { asin, isFnsku, pieceLabel, retailKey } from '../src/shared/amazon.js';
-import { builtInRules, isProductCode } from '../src/shared/label-rules.js';
+import { cleanScannerCode } from '../src/client/scanning/codes.js';
+import { asin, containsPieceLabel, isFnsku, pieceLabel, retailKey } from '../src/shared/amazon.js';
+import { builtInRules, guessCode, isProductCode } from '../src/shared/label-rules.js';
 import { settle } from '../src/shared/match.js';
+import { orderDescription } from '../src/shared/orders.js';
 import { findByNumbers, findProducts } from '../src/shared/products.js';
 import { privateSearch } from '../src/shared/pairing.js';
 import { isSameUnitNumber } from '../src/shared/units.js';
@@ -58,6 +60,22 @@ it('offers a piece, product and maker number in separate fields', async () => {
   ]);
 });
 
+it('takes no ordinary number or word for an Amazon code', async () => {
+  for (const text of ['Pizza: frozen, 4 pack', 'Topaz: ring 12', 'Phoenix, AZ: 24 cups', '8901000000000000002155', '010000000000000021']) {
+    expect(containsPieceLabel(text), text).toBe(false);
+  }
+  for (const text of [`Lamp ${AZ}`, `(${AZ.slice(0, 14)}`, 'ZA: ' + 'TESTUNIT'.repeat(3), `Lamp ${RAW}`, `1 ${GS1}`]) {
+    expect(containsPieceLabel(text), text).toBe(true);
+  }
+  for (const text of ['0123456045', '012-345-6045']) {
+    expect(isProductCode(text)).toBe(false);
+    expect(cleanScannerCode(text)).toBe(text);
+    expect(orderDescription(`Meter ${text}`)).toBe(`Meter ${text}`);
+    expect(guessCode({ text }).map(({ field }) => field)).toContain('serialNumber');
+    expect(await builtInRules.read([{ text, format: 'Code128', box: { x: 0, y: 0, width: 1, height: 1 } }])).toEqual([]);
+  }
+});
+
 let app: TestApp;
 beforeEach(async () => {
   app = await startApp();
@@ -89,6 +107,15 @@ it('finds every piece by any product code and exactly one by a label, even after
   }
   expect(await app.scan(`]d1${AZ}`)).toMatchObject([{ id: first.id }]);
   expect(await app.scan(RAW.toLowerCase())).toEqual([]);
+});
+
+it('keeps a part number of ten digits as it was written, and a serial number like it on its unit', async () => {
+  const meter = await app.add({ product: { name: 'Meter', partNumbers: ['012-345-6045'] }, serialNumber: '0123456142' });
+  expect(meter).toMatchObject({ product: { partNumbers: ['012-345-6045'] }, serialNumber: '0123456142' });
+  for (const query of ['012-345-6045', '0123456045', '9780123456045']) {
+    expect(await app.search(query), query).toMatchObject([{ id: meter.id }]);
+  }
+  expect(await app.scan('0123456142')).toMatchObject([{ id: meter.id }]);
 });
 
 it('prevents duplicate pieces on add and edit, including concurrent submissions', async () => {

@@ -551,6 +551,11 @@ ol.path {
   margin: 0 0.4rem;
 }
 
+.path li.path-last:not(:last-child)::after {
+  content: '';
+  margin: 0 0.35rem 0 0;
+}
+
 .path .icon {
   width: 0.85rem;
   height: 0.85rem;
@@ -964,11 +969,6 @@ ol.path {
   flex: none;
 }
 
-.type-filter {
-  flex: 1 1 12rem;
-  min-width: 0;
-}
-
 .section-head {
   display: flex;
   align-items: baseline;
@@ -976,7 +976,7 @@ ol.path {
   gap: 1rem;
 }
 
-.section-head > button {
+.section-head > :is(button, .button) {
   flex: none;
 }
 
@@ -2082,6 +2082,28 @@ summary {
 
 .history b {
   font-weight: inherit;
+}
+
+/* The vendors, which hold no others and so need no room for a fold. */
+
+.vendors a {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.vendors .row-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.pane-tree .row-title,
+.rows-dense .row-stock {
+  font-weight: inherit;
+}
+
+.type-photo .files {
+  grid-template-columns: minmax(0, 10rem);
 }
 
 .place-filter {

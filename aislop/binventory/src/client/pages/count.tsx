@@ -3,8 +3,8 @@ import { forAccount } from '../account-storage.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { countQueue, difference, isExpectedIn, nextSighting, reviewedCount } from '../../shared/count.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
-import { fullName, nameWithShelf, tagged } from '../../shared/names.js';
-import type { CountResult, Thing } from '../../shared/types.js';
+import { fullName, nameWithShelf, placedName, tagged } from '../../shared/names.js';
+import { isUsedUp, type CountResult, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { DateHint } from '../date-hint.js';
 import { ask, DOUBLE_TAP } from '../dialog.js';
@@ -13,6 +13,7 @@ import { ago } from '../format.js';
 import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks.js';
 import { Icon, ThingIcon } from '../icons.js';
 import { navigate } from '../router.js';
+import { stowAgain } from '../stow-again.js';
 import { Badges, Name, Names, Notice, Numbers, Path, PendingPage, Problem, Section, SlotLinks, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 import { scrollerOf } from '../wide/kept-place.js';
 
@@ -120,6 +121,7 @@ export function CountPage({ code }: { code: string }) {
   const [toRecheck, setToRecheck] = useState<Thing[]>();
   const [message, setMessage] = useState<string>();
   const [reading, setReading] = useState(false);
+  const [isAgain, setAgain] = useState(false);
   const [result, setResult] = useState<CountResult>();
   const { busy, error, run } = useAction();
   const save = useRepeatedSave('quick add');
@@ -165,8 +167,19 @@ export function CountPage({ code }: { code: string }) {
     setMessage(`Ticked ${tagged(thing)}.`);
     update(thing.id, true, inside.has(thing.id) ? undefined : thing);
   };
+  /** It was used up according to what is recorded, and here it is. */
+  const putBack = (thing: Thing) =>
+    run(async () => {
+      setAgain(true);
+      const back = await stowAgain(thing, { into: place });
+      setAgain(false);
+      if (!back || back === 'new') return;
+      add(back);
+      await reload();
+    });
   const problemOf = (thing: Thing) => {
     if (seen.has(thing.id)) return { text: 'Already ticked.' };
+    if (isUsedUp(thing)) return null;
     return !thing.loan && thing.parent === place.id ? null : (sourceProblem(thing) ?? destinationProblem(thing, place));
   };
   const create = (name: string) =>
@@ -205,7 +218,7 @@ export function CountPage({ code }: { code: string }) {
             <ul class="changes">
               {found.map((thing) => (
                 <li key={thing.id}>
-                  <b>{thing.name}</b>
+                  <b>{placedName(thing)}</b>
                   <Marks thing={thing} />
                   <span>Recorded in:</span>
                   <Whereabouts thing={thing} />
@@ -222,7 +235,7 @@ export function CountPage({ code }: { code: string }) {
                   <label>
                     <input type="checkbox" disabled={busy} checked={seen.has(thing.id)} onChange={(event) => toggle(thing, event.currentTarget.checked)} />
                     <span>
-                      <b>{thing.name}</b>
+                      <b>{placedName(thing)}</b>
                       <span class="row-meta"><Numbers thing={thing} /></span>
                       {seen.has(thing.id) ? 'Confirmed here' : nextSighting(thing.sighting) === 'lost'
                         ? 'Missed twice, will be marked lost'
@@ -268,7 +281,7 @@ export function CountPage({ code }: { code: string }) {
                 <span class="row-main">
                   <span class="row-title">
                     <ThingIcon thing={thing} />
-                    {thing.name}
+                    {placedName(thing)}
                   </span>
                   {thing.parent !== place.id && <Whereabouts thing={thing} />}
                   <span class="row-meta">
@@ -291,8 +304,9 @@ export function CountPage({ code }: { code: string }) {
         scanFlow={{ busy, stop: error, onReading: setReading }}
         label="Code or name of what is here"
         check={problemOf}
-        prefer={(thing) => thing.parent === place.id && !seen.has(thing.id)}
-        onPick={add}
+        prefer={(thing) => thing.parent === place.id && !isUsedUp(thing) && !seen.has(thing.id)}
+        paused={isAgain}
+        onPick={(thing) => (isUsedUp(thing) ? putBack(thing) : add(thing))}
         additions={(text) => [{ label: `Add “${text}” as new`, run: () => create(text) }]}
       />
       <Problem text={error} />
@@ -337,13 +351,16 @@ function Finished({ place, result, listed }: { place: Thing; result: CountResult
       </Notice>
       {result.missed.length > 0 && (
         <ul class="changes">
-          {result.missed.map(({ id, code, name, sighting }) => (
-            <li key={id}>
-              <a href={`/${code}`}>{name}</a>
-              <Marks thing={listed.find((thing) => thing.id === id)} />
-              <span>Now {sighting}</span>
-            </li>
-          ))}
+          {result.missed.map(({ id, code, name, sighting }) => {
+            const thing = listed.find((thing) => thing.id === id);
+            return (
+              <li key={id}>
+                <a href={`/${code}`}>{thing ? placedName(thing) : name}</a>
+                <Marks thing={thing} />
+                <span>Now {sighting}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
       <div class="buttons">

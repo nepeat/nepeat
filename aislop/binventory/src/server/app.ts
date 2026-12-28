@@ -32,6 +32,7 @@ import {
   splitInput,
   thingPatch,
   undoMoveInput,
+  undoUseInput,
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { SOCKET_PATH } from '../shared/printing.js';
@@ -59,7 +60,7 @@ import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
 import { limitAttachments, takeTurn } from './limit-calls.js';
 import { lookupRoutes } from './lookup-routes.js';
-import { changeLot, dateCounts, discard, restore } from './lots.js';
+import { changeLot, dateCounts, discard, restore, undoUse } from './lots.js';
 import { manualLink, manualLinks, productManuals, setManual } from './manuals.js';
 import { mcpRoutes } from './mcp.js';
 import type { Metrics } from './metrics.js';
@@ -100,6 +101,7 @@ import {
   listPlaces,
   listRacks,
   listShelves,
+  listOfType,
   listThings,
   moveThing,
   moveItems,
@@ -251,13 +253,13 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   const usedAt = new Map<number, number>();
-  const land = adminPages.dashboard;
-  app.route(`/api${land}`, operatorRoutes(db, publicUrl, allowNewHouseholds, providers[0]!.clientSecret));
+  const admin = adminPages.dashboard;
+  app.route(`/api${admin}`, operatorRoutes(db, publicUrl, allowNewHouseholds, providers[0]!.clientSecret));
   app.on('GET', Object.values(adminPages), async (c, next) => {
     const { userId } = c.get('session');
     if (!await isOperator(db, userId)) return next();
     const page = await readPage(join(site, 'index.html'), 'utf8');
-    return c.html(page.replace('<html ', `<html data-user="${userId}" data-service="/api${land}" `));
+    return c.html(page.replace('<html ', `<html data-user="${userId}" data-service="/api${admin}" `));
   });
 
   app.use(async (c, next) => {
@@ -335,7 +337,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       ...(await describeAccount(db, userId, providers)),
       currentLogin: loginId,
       admin: await isAdmin(db, userId),
-      ...(await isOperator(db, userId) && { service: land }),
+      ...(await isOperator(db, userId) && { service: admin }),
     });
   });
   app.delete('/api/logins/:id', async (c) => {
@@ -425,6 +427,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     c.json(await createProduct(actor(c), await readBody(c, productInput)), 201),
   );
   app.get('/api/products/:id', async (c) => c.json(await getProductDetail(db, Number(c.req.param('id')))));
+  app.get('/api/products/:id/things', async (c) =>
+    listResponse(c, await listOfType(db, Number(c.req.param('id')), listLimit(c))),
+  );
   app.put('/api/products/:id', async (c) =>
     c.json(await updateProduct(db, Number(c.req.param('id')), await readBody(c, productInput), Date.now())),
   );
@@ -547,6 +552,12 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       if (by < 0) await pickThing(action, id, { take: -by });
       else await restockThing(action, id, { add: by });
     }
+    return c.json(await getThing(db, id));
+  });
+
+  app.post('/api/things/:thing/stock/undo', async (c) => {
+    const id = await thingParam(c, db);
+    await undoUse(actor(c), id, await readBody(c, undoUseInput));
     return c.json(await getThing(db, id));
   });
 

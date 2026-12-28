@@ -158,12 +158,14 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, 
     for (const field of chosen) current.set(keyOf(field), field);
     setDraft({ fields: [...current.values()], creating });
   };
-  const scan = (field: DraftAttribute, value: string, name: string) => {
-    const detected = definitions.find((candidate) => pairingName(candidate.name) === name);
-    if (!detected || detected.id === field.id) return change(field, value);
-    if (current.get(detected.id)?.value) return change(field, value);
+  /** Says why the code was not filled in. */
+  const scan = (field: DraftAttribute, value: string, name: string | undefined) => {
+    if (!name && field.value.trim()) return 'That is not a pairing code.';
+    const detected = name && definitions.find((candidate) => pairingName(candidate.name) === name);
+    if (!detected || detected.id === field.id) return void change(field, value);
+    if (current.get(detected.id)?.value) return `${name} is already filled in.`;
     if (!field.value) current.delete(keyOf(field));
-    change(detected, value);
+    return void change(detected, value);
   };
   const define = (creating: Definition | null) => setDraft({ fields, creating });
   const create = () => run(async () => {

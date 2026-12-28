@@ -112,6 +112,7 @@ it.skipIf(!SERVER)('keeps Add in its tab across joining, reloading and opening a
   const home = (tab: Page) => tab.locator('.current-home');
   await home(next).getByText('Elm Street').waitFor();
   await first.bringToFront();
+  await first.evaluate('dispatchEvent(new Event("online"))');
   await home(first).getByText('Home').waitFor();
   await first.reload();
   await home(first).getByText('Home').waitFor();
@@ -188,14 +189,14 @@ it.skipIf(!SERVER)('opens an owned household before an older membership on a new
   await later.locator('.current-home').getByText('Maple Lodge').waitFor();
 });
 
-it('keeps Admin land separate and can resume even the operator’s only household', async () => {
+it('keeps Admin separate and can resume even the operator’s only household', async () => {
   const page = await open();
   await page.goto('/');
   await login(page, EMAIL);
   await page.goto('/account');
   expect(await page.getByText('Invalid invite codes').count()).toBe(0);
-  await page.getByRole('link', { name: 'Admin land' }).click();
-  const nav = page.getByRole('navigation', { name: 'Admin land' });
+  await page.getByRole('link', { name: 'Admin', exact: true }).click();
+  const nav = page.getByRole('navigation', { name: 'Admin', exact: true });
   await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
   await page.getByText('Within limits').waitFor();
   expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
@@ -208,7 +209,7 @@ it('keeps Admin land separate and can resume even the operator’s only househol
   await page.goBack();
   await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
   await page.getByRole('link', { name: /Claude this month/ }).click();
-  await page.waitForURL('**/admin-land/households');
+  await page.waitForURL('**/admin/households');
   expect(await page.locator('.managed-home').innerText()).toContain(EMAIL);
   const question = page.getByRole('dialog');
   const checkHome = async () => {
@@ -252,7 +253,7 @@ it.skipIf(!SERVER)('starts an empty household from a shared link, not from its p
   await owner.goto('/');
   await login(owner, EMAIL);
   await owner.goto('/account');
-  await owner.getByRole('link', { name: 'Admin land' }).click();
+  await owner.getByRole('link', { name: 'Admin', exact: true }).click();
   await owner.getByRole('link', { name: 'Invite Codes', exact: true }).click();
   await owner.getByRole('button', { name: 'Create invite' }).click();
   const link = await owner.locator('.invite-card span').innerText();
@@ -271,7 +272,7 @@ it.skipIf(!SERVER)('starts an empty household from a shared link, not from its p
   await owner.reload();
   await owner.getByText('Used by stranger').waitFor();
   expect(await owner.getByRole('button', { name: 'Copy code' }).count()).toBe(0);
-  expect(await page.getByText('Admin land').count()).toBe(0);
+  expect(await page.getByText('Admin', { exact: true }).count()).toBe(0);
   expect(await running.db.first('SELECT name, country FROM households WHERE id <> 1')).toEqual({ name: 'Cedar cottage', country: 'Canada' });
   expect(await running.db.first("SELECT role FROM members WHERE household_id <> 1")).toEqual({ role: 'owner' });
   expect((await members()).people).toHaveLength(1);

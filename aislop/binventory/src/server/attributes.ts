@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { asin, containsPieceLabel, isFnsku } from '../shared/amazon.js';
+import { clearAsin, containsPieceLabel, isFnsku } from '../shared/amazon.js';
 import { SCANNED, type Attribute, type AttributeEdit, type AttributeValue, type NewAttributeEdit } from '../shared/attributes.js';
 import { labelKey } from '../shared/kinds.js';
 import { PAIRING_NAMES, pairingHint, pairingName, readPairing } from '../shared/pairing.js';
@@ -146,7 +146,7 @@ export async function saveAttributes(actor: Actor<Queries>, thing: Item, changes
     if (!current) throw fail(409, 'An attribute was deleted. Open this again to see the latest version.');
     const barcode = raw !== null && labelKey(current.name) === 'barcode';
     if (barcode && (containsPieceLabel(raw) || isFnsku(raw))) throw fail(409, 'Use a product barcode or ASIN.');
-    const value = barcode ? asin(raw) ?? raw : raw;
+    const value = barcode ? clearAsin(raw) ?? raw : raw;
     if (current.value === value) continue;
     const pairing = pairingName(current.name);
     if (value === null) {

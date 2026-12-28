@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { asin, containsPieceLabel, isGtin } from './amazon.js';
+import { asin, clearAsin, containsPieceLabel, isGtin } from './amazon.js';
 import { currencyInput, idInput, nameInput, quantityInput, thingInput } from './inputs.js';
 import type { ReturnCheck, TestResult } from './return-checks.js';
 import type { FileInfo, Product } from './types.js';
@@ -21,7 +21,7 @@ const unquote = (word: string) => word.replace(/^[(["',]+|[)\]"',.;:]+$/g, '');
 export function orderDescription(text: string) {
   return text.replace(/\S+/g, (word) => {
     const bare = unquote(word);
-    const number = asin(bare);
+    const number = clearAsin(bare);
     return number ? word.replace(bare, number) : word;
   });
 }
@@ -88,7 +88,7 @@ export const orderInput = z
 export const receiveInput = z.discriminatedUnion('as', [
   thingInput.extend({ as: z.literal('asset'), parent: idInput }),
   z.object({ as: z.literal('consumable'), name: nameInput.default(''), parent: idInput, quantity: units }),
-  z.object({ as: z.literal('restock'), thing: idInput, quantity: units }),
+  z.object({ as: z.literal('restock'), thing: idInput, quantity: units, to: idInput.optional() }),
 ]);
 export const linkInput = z.object({ thing: idInput });
 

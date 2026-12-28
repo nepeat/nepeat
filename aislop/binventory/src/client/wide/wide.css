@@ -303,6 +303,10 @@
     padding: 0.7rem 1rem 0.5rem;
   }
 
+  .pane-head .place-filter {
+    min-width: min(100%, 11rem);
+  }
+
   .pane-head .path {
     flex-basis: 100%;
     font-size: 0.85rem;
@@ -688,6 +692,32 @@
       [stock] max-content [take] max-content [status] max-content [date] max-content;
   }
 
+  .rows-dense.rows-types {
+    grid-template-columns: [name] minmax(0, 1fr) [model] fit-content(25%) [parts] fit-content(30%) [stock] max-content;
+  }
+
+  .rows-types .row-model {
+    grid-column: model;
+  }
+
+  .rows-types .row-parts {
+    grid-column: parts;
+  }
+
+  .rows-types .row-stock {
+    padding-right: 1rem;
+  }
+
+  @container list (max-width: 34rem) {
+    .rows-dense.rows-types {
+      grid-template-columns: [name] minmax(0, 1fr) [model] fit-content(40%) [parts] 0 [stock] max-content;
+    }
+
+    .rows-types .row-parts {
+      display: none;
+    }
+  }
+
   .rows-dense .row-numbers {
     display: contents;
   }
@@ -899,6 +929,10 @@
     gap: 0.4rem;
     min-height: calc(var(--line-height) - 0.25rem);
     padding: 0 0.75rem 0 0.35rem;
+  }
+
+  .pane-tree .vendors a {
+    padding-left: 1rem;
   }
 
   .pane-tree .branch a > span {

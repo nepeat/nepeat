@@ -1,4 +1,4 @@
-import { asin, isFnsku, isGtin, pieceLabel } from './amazon.js';
+import { clearAsin, isFnsku, isGtin, pieceLabel } from './amazon.js';
 import { parseScan } from './codes.js';
 import { privateReading, type LabelReading } from './label-values.js';
 import { isFactoryField, type CodeGuess, type LabelCode, type LabelFinding, type LabelReader } from './labels.js';
@@ -19,7 +19,7 @@ const DELL_MAKERS: Record<string, string> = { '74031': 'NVIDIA' };
 const SERVER_MAKERS: Record<string, string | null> = { '889488': 'Lenovo', '435': null };
 
 export function isProductCode(code: string): boolean {
-  return isGtin(code) || asin(code) !== null;
+  return isGtin(code) || clearAsin(code) !== null;
 }
 
 function isMacAddress(text: string): boolean {
@@ -80,7 +80,7 @@ function readOne({ text }: LabelCode, hasMarks: boolean): Found[] {
     const unit: Found = { field: 'identifier', value: label.identifier, note: label.gtin ? 'Serialized GS1 label' : 'Amazon Transparency' };
     return label.gtin ? [unit, { field: 'partNumber', value: label.gtin, note: 'GTIN from the GS1 label' }] : [unit];
   }
-  const product = asin(text);
+  const product = clearAsin(text);
   if (product) return [{ field: 'partNumber', value: product, note: product.startsWith('B') ? 'Amazon ASIN' : 'ISBN-10' }];
   const fields = readMessage(text);
   if (fields) return readFields(fields);
@@ -187,7 +187,7 @@ export const isBoardCode = (text: string) => BOARD_CODE.test(text);
 export function guessCode({ text }: Pick<LabelCode, 'text'>, host?: string): CodeGuess[] {
   const only = (guess: string): CodeGuess[] => [{ field: null, text: guess }];
   if (isFnsku(text)) return only('Amazon stock label (FNSKU)');
-  if (asin(text)) return [{ field: 'partNumber', text: 'ASIN or ISBN-10' }];
+  if (clearAsin(text)) return [{ field: 'partNumber', text: 'ASIN or ISBN-10' }];
   if (pieceLabel(text)) return [{ field: 'identifier', text: 'Unit label' }];
   if (text.includes('://')) return 'code' in parseScan(text, host) ? only('A binventory label') : only('A web link');
   if ('code' in parseScan(text)) return only('A binventory label');

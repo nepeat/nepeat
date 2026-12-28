@@ -525,7 +525,7 @@ it('adds a type on its own', async () => {
   await page.getByRole('button', { name: /^Yes to/ }).click();
   await answer('Yes', 'Model NC-2').click();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await page.getByRole('link', { name: /NVIDIA Network card/ }).waitFor();
+  await page.getByRole('heading', { name: 'NVIDIA Network card' }).waitFor();
 });
 
 const isWhat = (value: string) => page.getByRole('combobox', { name: `What is ${value}?`, exact: true });

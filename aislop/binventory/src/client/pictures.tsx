@@ -9,7 +9,7 @@ interface ShownFile {
   address: string;
   name: string;
   contentType: string;
-  caption: string;
+  caption?: string;
 }
 
 interface FileListProps<T extends ShownFile> {
@@ -56,7 +56,7 @@ export function FileList<T extends ShownFile>({ files, busy, onDelete }: FileLis
               }}
             >
               {isPicture(file) ? <img src={file.address} alt={file.name} loading="lazy" /> : <span class="document">PDF</span>}
-              <small>{file.caption}</small>
+              {file.caption && <small>{file.caption}</small>}
             </a>
             {onDelete && (
               <button type="button" class="link" disabled={busy} aria-label={`Delete ${file.name}`} onClick={() => onDelete(file)}>

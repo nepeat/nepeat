@@ -97,6 +97,32 @@ it('keeps loose bins and their contents on removal, resize and stale saves', asy
   expect((await detail()).contents).toHaveLength(2);
 });
 
+it('puts drawers back after their rows were corrected, also one that was elsewhere', async () => {
+  const nine = { ...small, columns: 9 };
+  const item = await app.add({ parent: drawer.id, name: 'Brass' });
+  await put('A1');
+  const away = await add('A2');
+  await app.act(away.id, 'move', { to: null });
+  await arrange([nine, small]);
+  expect((await app.thing(drawer.id)).drawer).toBeUndefined();
+  expect((await put('A1')).drawer).toBe('A1');
+  expect((await app.move(away.id, bin.id, { drawer: 'A2' })).status).toBe(409);
+  await arrange([nine]);
+  expect((await app.act(away.id, 'move', { to: bin.id, drawer: 'A2' })).drawer).toBe('A2');
+  expect((await app.thing(item.id)).parent).toBe(drawer.id);
+});
+
+it('lets a drawer that was put at the wrong height be left loose and go where it belongs, and takes that back', async () => {
+  await put('A1');
+  expect((await app.move(drawer.id, bin.id, { drawer: 'E1' })).status).toBe(409);
+  const loose = await app.act(drawer.id, 'move', { to: bin.id, drawer: null });
+  expect((await undo(loose)).drawer).toBe('A1');
+  await app.act(drawer.id, 'move', { to: bin.id, drawer: null });
+  const right = await put('E1');
+  expect(right.drawer).toBe('E1');
+  expect((await undo(right)).drawer).toBeUndefined();
+});
+
 it('rejects bad rows, collisions, cycles, parts and positions outside the frame', async () => {
   await put('A1');
   for (const position of ['A1', 'A0', 'B9', 'F3', 'G1', 'a1']) {

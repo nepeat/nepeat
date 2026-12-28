@@ -3,8 +3,10 @@ import type { Arrival, orderInput, Order, OrderLine, OrderSummary, receiveInput,
 import { isLineConsistent, lineAmounts, retailNumbers } from '../shared/orders.js';
 import { isGtin, pieceLabel, retailKey } from '../shared/amazon.js';
 import { codeOf } from '../shared/codes.js';
-import { tagged } from '../shared/names.js';
+import { MAX_NAME, nameFromType, tagged } from '../shared/names.js';
 import { PAGE_SIZE, type Page } from '../shared/pages.js';
+import type { Lot } from '../shared/lots.js';
+import type { Thing } from '../shared/types.js';
 import { readSerial } from '../shared/units.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { sendFile, storeFile, type Upload } from './files.js';
@@ -13,7 +15,7 @@ import { deleteFile, dropFiles, queueRemovals } from './pending-files.js';
 import { selectProducts } from './products.js';
 import { checksForThing, orderChecks } from './return-checks.js';
 import type { Database, FileStore, Queries } from './storage.js';
-import { addStock, addThing, getThing, requirePresentItem } from './things.js';
+import { addStock, addThing, getThing, requirePresentItem, usedUpLike } from './things.js';
 import { requireAvailable } from './loan-items.js';
 import { applyLot } from './lots.js';
 
@@ -233,6 +235,26 @@ export async function arrive({ db, now }: Actor<Queries>, line: OrderLine, thing
   return arrival!.id;
 }
 
+/** What is used up and arrives again with this line. A name that somebody chose themselves is for something new. */
+export function boughtAgain(db: Queries, line: OrderLine, name: string) {
+  const { product, description } = line;
+  const suggested = [...(product ? [nameFromType(product), product.name] : []), description].map((text) => text.slice(0, MAX_NAME).trim());
+  return usedUpLike(db, { name, barcodes: retailNumbers(line), ...((!name || suggested.includes(name)) && { line }) });
+}
+
+interface Added {
+  /** Only for something that was used up. */
+  to?: string | undefined;
+  foodLot?: Omit<Lot, 'quantity'> | undefined;
+}
+
+export async function addArrived(actor: Actor<Queries>, thing: Thing, quantity: number, { to, foodLot }: Added = {}) {
+  if (!thing.lots && !foodLot) return addStock(actor, thing.id, thing.quantity === null ? { level: 'plenty', to } : { add: quantity, to });
+  const lot = foodLot ?? { number: '', date: '', kind: thing.food ? 'best_by' : 'expires' } as const;
+  if (foodLot && !thing.food) await actor.db.run('UPDATE things SET food = 1 WHERE id = ?', thing.id);
+  await applyLot(actor, { ...thing, lots: thing.lots ?? [] }, { action: 'stow', lot: { ...lot, quantity: 0 }, amount: quantity, to });
+}
+
 /** Turns expected items into real ones, and returns the ID of the thing that they became or were added to. */
 export const receive = (actor: Actor, order: number, lineId: number, input: z.output<typeof receiveInput>): Promise<string> =>
   changeOnce(actor, ['receive', order, lineId, input], async (actor) => {
@@ -240,7 +262,7 @@ export const receive = (actor: Actor, order: number, lineId: number, input: z.ou
     const line = await requireLine(db, order, lineId);
     requireArrivalKind(line, input.as === 'restock' ? 'consumable' : input.as);
     if (input.as === 'asset') {
-      const known = retailNumbers(line).map(retailKey).filter(isGtin);
+      const known = retailNumbers(line).filter(isGtin).map(retailKey);
       for (const number of input.identifiers ?? []) {
         const gtin = pieceLabel(number)?.gtin;
         if (gtin && known.length && !known.includes(gtin)) throw fail(409, 'The barcode on this piece does not match the order line.');
@@ -256,18 +278,15 @@ export const receive = (actor: Actor, order: number, lineId: number, input: z.ou
     const { quantity } = input;
     if (input.as === 'consumable') {
       const { name, parent } = input;
-      const id = await addThing(actor, { type: 'consumable', name, parent, quantity });
+      const again = await boughtAgain(db, line, name);
+      if (again) await addArrived(actor, again, quantity, { to: parent });
+      const id = again?.id ?? await addThing(actor, { type: 'consumable', name, parent, quantity });
       await arrive(actor, line, id, quantity);
       return id;
     }
     const thing = await requirePresentItem(db, input.thing);
     if (thing.type !== 'consumable') throw fail(409, `${tagged(thing)} is not a consumable`);
-    if (thing.lots) {
-      const lot = { number: '', date: '', kind: thing.food ? 'best_by' : 'expires', quantity: 0 } as const;
-      await applyLot(actor, thing, { action: 'stow', lot, amount: quantity });
-    } else {
-      await addStock(actor, thing.id, thing.quantity === null ? { level: 'plenty' } : { add: quantity });
-    }
+    await addArrived(actor, thing, quantity, { to: input.to });
     await arrive(actor, line, thing.id, quantity);
     return thing.id;
   });

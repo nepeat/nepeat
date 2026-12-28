@@ -1,11 +1,13 @@
 import { codeOf } from '../shared/codes.js';
 import type { Disposal, ThingPatch } from '../shared/inputs.js';
 import { lastDay, lotKey, lotStatus, totalOf, type Lot, type LotChange } from '../shared/lots.js';
-import { isGone, type EventDetail, type Thing, type ThingType } from '../shared/types.js';
+import { tagged } from '../shared/names.js';
+import { isGone, isUsedUp, type EventDetail, type EventType, type Thing, type ThingType } from '../shared/types.js';
 import { changeOnce, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
 import type { Queries } from './storage.js';
-import { requirePresentItem } from './things.js';
+import { comeBack, MISSES, requirePresentItem } from './things.js';
+import { usedUpBy } from './used-up.js';
 
 /** What was lent is off the count of its lot, so the rest that stayed is still here. Inside something lent, nothing stayed. */
 const ACTIVE = `stock_lots IS NOT NULL AND removed_at IS NULL AND state NOT IN ('sold', 'given_away', 'thrown_out')
@@ -82,7 +84,7 @@ export async function dateCounts(db: Queries, day: string) {
 }
 
 export async function applyLot(
-  actor: Actor<Queries>, thing: Thing, { action, lot, amount }: LotChange, { restores, unlink = false }: { restores?: number; unlink?: boolean } = {},
+  actor: Actor<Queries>, thing: Thing, { action, lot, amount, to }: LotChange, { restores, unlink = false }: { restores?: number; unlink?: boolean } = {},
 ) {
   if (!thing.lots) throw fail(409, 'This item is not counted by lot.');
   const lots = [...thing.lots];
@@ -95,6 +97,7 @@ export async function applyLot(
   if (quantity < 0) throw fail(409, 'There are not that many left in this lot.');
   lots[found ? index : lots.length] = { ...lot, quantity };
   const left = totalOf(checked(lots));
+  const place = left > 0 ? await comeBack(actor.db, thing, to) : thing.parent;
   if (unlink) {
     await actor.db.run('UPDATE things SET stock_lots = ?, quantity = ? WHERE id = ?', JSON.stringify(lots), left, thing.id);
   } else {
@@ -105,9 +108,9 @@ export async function applyLot(
   }
   const type = restores ? 'restored' : ({ stow: 'restocked', take: 'picked', count: 'counted', discard: 'discarded' } as const)[action];
   return recordEvent(actor, {
-    type, thing: thing.id, ...(adding ? { to: thing.parent } : { from: thing.parent }), ...(restores && { restores }),
+    type, thing: thing.id, ...(adding ? { ...(place !== thing.parent && { from: thing.parent }), to: place } : { from: thing.parent }), ...(restores && { restores }),
     detail: {
-      lot: { ...lot, quantity: amount }, lotLeft: quantity, left,
+      lot: { ...lot, quantity: amount }, lotLeft: quantity, left, ...(left === 0 && usedUpBy(thing)),
       ...(action === 'take' && { take: amount }),
       ...(adding && { add: amount }),
       ...((action === 'discard' || restores) && { place: thing.path.map(({ name }) => name).join(' › ') }),
@@ -117,6 +120,33 @@ export async function applyLot(
 
 export const changeLot = (actor: Actor, id: string, input: LotChange) =>
   changeOnce(actor, ['lot', id, input], async (actor) => applyLot(actor, await requirePresentItem(actor.db, id), input));
+
+/** Takes back what used something up, as if it had not happened. Refused once anything else has happened to it. */
+export const undoUse = (actor: Actor, id: string, input: { usedAt: number }) =>
+  changeOnce(actor, ['undo use', id, input], async (actor) => {
+    const { db, now } = actor;
+    const thing = await requirePresentItem(db, id);
+    const last = await db.first<{ id: number; type: EventType; from_id: string | null; detail: string }>(
+      'SELECT id, type, from_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
+    const { used, lot } = JSON.parse(last?.detail ?? '{}') as EventDetail;
+    if (!last || !used || !isUsedUp(thing) || thing.lastSeenAt !== input.usedAt || thing.parent !== last.from_id ||
+        (used.quantity === null) !== (thing.quantity === null) || !used.lots !== !thing.lots) {
+      throw fail(409, `${tagged(thing)} has changed since then. Check its history.`);
+    }
+    await comeBack(db, thing, thing.parent ?? undefined);
+    await db.run('UPDATE things SET quantity = ?, level = ?, stock_lots = ?, misses = ?, last_seen_at = ? WHERE id = ?',
+      used.quantity, used.level, used.lots ? JSON.stringify(used.lots) : null, MISSES[used.sighting], Math.max(now, thing.lastSeenAt + 1), id);
+    const left = used.quantity ?? 0;
+    const isDisposal = last.type === 'discarded';
+    await recordEvent(actor, {
+      type: isDisposal ? 'restored' : last.type === 'counted' ? 'counted' : 'restocked', thing: id, to: thing.parent,
+      ...(isDisposal && { restores: last.id }),
+      detail: last.type === 'counted' && used.lots ? { lots: used.lots, left } : {
+        ...(lot && { lot, lotLeft: left }), ...(used.level ? { level: used.level } : { add: left, left }),
+        ...(isDisposal && { place: thing.path.map(({ name }) => name).join(' › ') }),
+      },
+    });
+  });
 
 export const discard = (actor: Actor, input: Disposal) =>
   changeOnce(actor, ['discard', input], async (actor) => {

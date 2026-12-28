@@ -614,6 +614,36 @@
     grid-column: name / -1;
   }
 
+  /* Types */
+
+  .lines .rows-types {
+    grid-template-columns: [name] minmax(0, 1fr) [model] fit-content(25%) [parts] fit-content(30%) [stock] max-content [open] max-content;
+  }
+
+  .lines .rows-types .row-meta {
+    display: contents;
+  }
+
+  .lines .rows-types small {
+    justify-self: stretch;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .lines .row-model {
+    grid-column: model;
+  }
+
+  .lines .row-parts {
+    grid-column: parts;
+  }
+
+  .lines .row-stock {
+    grid-column: stock;
+    justify-self: end;
+  }
+
   /* What is in a place, on its own page */
 
   main .rows-inside .row {

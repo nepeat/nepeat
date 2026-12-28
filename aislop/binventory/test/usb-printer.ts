@@ -4,6 +4,10 @@ export interface SimulatedPrinter {
   fault: number;
   /** How long one label takes, or longer if nobody has asked for the status in that time. */
   printsFor: number;
+  /** Which label stays in the printer until a fault, counted from 1. */
+  holdsLabel: number;
+  /** That label is there, and the app has seen that it prints. */
+  isHolding: boolean;
   /** Pauses of this many milliseconds end at once in the page, so that a test can print many labels. */
   skipsPausesOf: number;
   isPluggedIn: boolean;
@@ -29,6 +33,8 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
   const printer: SimulatedPrinter = {
     fault: 0,
     printsFor: 600,
+    holdsLabel: 0,
+    isHolding: false,
     skipsPausesOf: 0,
     isPluggedIn: true,
     ignoresJobs: false,
@@ -56,6 +62,7 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
   let received = '';
   let isPrinting = false;
   let isSeenPrinting = false;
+  let started = 0;
   const answers: number[] = [];
   let onAnswer: (() => void) | undefined;
   const lost = () => new DOMException('The device was disconnected.', 'NetworkError');
@@ -82,10 +89,12 @@ export function simulatePrinter(start: Partial<SimulatedPrinter>) {
     if (printer.ignoresJobs) return;
     isPrinting = true;
     isSeenPrinting = false;
+    const isHeld = ++started === printer.holdsLabel;
     const startedAt = Date.now();
     const move = () => {
+      printer.isHolding = isHeld && isSeenPrinting && !printer.fault;
       if (printer.fault) return void (isPrinting = false);
-      if (!isSeenPrinting || Date.now() - startedAt < printer.printsFor) return void setTimeout(move, 20);
+      if (!isSeenPrinting || isHeld || Date.now() - startedAt < printer.printsFor) return void setTimeout(move, 20);
       isPrinting = false;
       report(btoa(label));
       work();

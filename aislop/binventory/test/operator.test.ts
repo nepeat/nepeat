@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import type { AdminLand, ManagedPerson, StartInvites } from '../src/shared/operator.js';
+import type { AdminOverview, ManagedPerson, StartInvites } from '../src/shared/operator.js';
 import type { NewInvite } from '../src/shared/types.js';
 import { inHousehold } from '../src/server/households.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
@@ -7,16 +7,16 @@ import { openBrowser, SECOND, STRANGER } from './browser.js';
 import { ask, newLogin } from './crossing-data.js';
 import { SERVER, startApp, type TestApp } from './helpers.js';
 
-const root = '/api/admin-land';
+const root = '/api/admin';
 let app: TestApp;
 beforeEach(async () => { app = await startApp(); });
 afterEach(async () => { await app.close(); });
 
 it('keeps creation off by default and restricts the premium switch to a household', async () => {
-  const land = await app.get<AdminLand>(root);
+  const overview = await app.get<AdminOverview>(root);
   expect(await app.get<StartInvites>(root + '/invites')).toEqual({ enabled: false, invites: [], total: 0 });
-  expect(land).toMatchObject({ people: 1, sharedDollars: 0, sharedLimit: 10, readingLimit: 500, recentMistypes: 0 });
-  expect(land.households).toMatchObject([{ id: 1, premium: true, storageLimit: null, budget: null }]);
+  expect(overview).toMatchObject({ people: 1, sharedDollars: 0, sharedLimit: 10, readingLimit: 500, recentMistypes: 0 });
+  expect(overview.households).toMatchObject([{ id: 1, premium: true, storageLimit: null, budget: null }]);
   expect((await app.send('POST', root + '/invites')).status).toBe(403);
   expect(await app.db.first('SELECT 1 FROM invites')).toBeUndefined();
   const path = root + '/homes/1/premium';
@@ -25,7 +25,7 @@ it('keeps creation off by default and restricts the premium switch to a househol
   expect((await app.send('PUT', root + '/homes/2/premium', { premium: true })).status).toBe(404);
   expect((await app.send('PUT', root + '/people/1', { premium: false })).status).toBe(404);
   for (let i = 0; i < 2; i++) expect((await app.send('PUT', path, { premium: false })).status).toBe(204);
-  expect((await app.get<AdminLand>(root)).households[0]?.premium).toBe(false);
+  expect((await app.get<AdminOverview>(root)).households[0]?.premium).toBe(false);
   expect((await app.request('/api/household/invalid-codes')).status).toBe(404);
 });
 
@@ -44,7 +44,7 @@ it('lists sign-ins, last use and roles separately and keeps premium through a ha
   expect((await app.send('POST', '/api/household', { action: 'handover', person: userId })).status).toBe(204);
   expect((await app.send('POST', '/api/household', { action: 'leave' })).status).toBe(204);
   expect((await roster()).map((person) => person.homes)).toEqual([[], [{ id: 1, name: 'Home', role: 'owner' }]]);
-  expect((await app.get<AdminLand>(root)).households).toMatchObject([{ premium: true, owners: ['Kim'] }]);
+  expect((await app.get<AdminOverview>(root)).households).toMatchObject([{ premium: true, owners: ['Kim'] }]);
 });
 
 it('pauses without loss, closes without extending the grace period, and restores only within 14 days', async () => {
@@ -113,7 +113,7 @@ it.skipIf(!SERVER)('starts exactly one household for the verified invitee, with 
   const results = await Promise.all([a(), b()]);
   expect(results.map((answer) => answer.status).sort()).toEqual([302, 403]);
   expect(await app.db.all('SELECT name, country FROM households WHERE id <> 1 ORDER BY id')).toEqual([{ name: 'Elm Street', country: 'Canada' }]);
-  expect((await app.get<AdminLand>(root)).households).toMatchObject([{ premium: true }, { premium: false, storageLimit: 2_000_000_000 }]);
+  expect((await app.get<AdminOverview>(root)).households).toMatchObject([{ premium: true }, { premium: false, storageLimit: 2_000_000_000 }]);
   expect(await app.db.all('SELECT household_id, role FROM members ORDER BY user_id')).toEqual([
     { household_id: 1, role: 'owner' }, { household_id: 2, role: 'owner' },
   ]);

@@ -46,7 +46,8 @@ without them. A scanner that types cannot send them.
   back through the same mapping for aiming and drawing the outline.
 - On a thorough pass that still has no result, look for a failed QR or Aztec
   grid or a patch with repeated edges in both directions. Only then does the
-  worker load `recover.ts`. It evens out the lighting in that crop by measuring
+  worker load `recover.ts`. The camera reads on while that loads, and uses it
+  from the next thorough pass. It evens out the lighting in that crop by measuring
   the local mean and contrast, tries smoothing dots and noise, and gives small
   marks another look at double size. The video keeps playing.
 - `grid.ts` fits one square of 14–49 modules. It moves the corners and bends the
@@ -54,10 +55,11 @@ without them. A scanner that types cannot send them.
   and the Aztec bullseye) and maximise contrast at the centres of data modules.
   At least 86% of the fixed pattern must match. Only those fixed marks are
   redrawn; data comes from the picture, never a dictionary or the inventory.
-  ZXing checks the result at up to three thresholds. A valid matrix result also
-  needs unused error correction (UEC): at least 15% for QR and 25% for the
-  other formats. A damaged Aztec in the benchmark passed the checksum with
-  the wrong text and just 14% left. The dedicated inventory-only pole pass
+  ZXing checks the result at up to three thresholds. A valid Data Matrix or Aztec
+  also needs 25% of its error correction unused (UEC). A damaged Aztec in the
+  benchmark passed the checksum with the wrong text and just 14% left. A QR has
+  more check words, and a logo in its middle is meant to use them up, so only
+  1-L, 1-M and 2-L need 15%: the standard keeps some of theirs back as well. The dedicated inventory-only pole pass
   still checks the complete address as before.
 - For moving glare the worker keeps at most two 224 × 224 greyscale patches
   from missed camera retries, never from photos. `stack.ts` matches edge

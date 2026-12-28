@@ -8,6 +8,7 @@ import { openChromium, serveBrowserApp } from './browser-app.js';
 import { ask, newLogin } from './crossing-data.js';
 import { SERVER, SETTINGS } from './helpers.js';
 import { JPEG } from './photos.js';
+import { typeLikeScanner } from './scanner.js';
 
 const site = inject('site');
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
@@ -73,6 +74,33 @@ it('wraps the full household name in the close question above the keyboard', asy
   expect(gaps).toEqual([0, 20, 20]);
 });
 
+it('keeps what was typed when the sign-in ends', async () => {
+  await page.goto('/new');
+  await page.getByLabel('Name', { exact: true }).fill('Red toolbox');
+  await page.getByRole('link', { name: 'Find', exact: true }).click();
+  await page.getByRole('searchbox').waitFor();
+  await app.running.db.run('UPDATE sessions SET expires_at = 1');
+  await page.getByRole('link', { name: 'Places', exact: true }).click();
+  await page.waitForURL('**/?ended=1');
+  await app.running.db.run('UPDATE sessions SET expires_at = ?', Date.now() + 60_000);
+  await page.goto('/new');
+  await page.getByText(/You filled this in before/).waitFor();
+  expect(await page.getByLabel('Name', { exact: true }).inputValue()).toBe('Red toolbox');
+});
+
+it.skipIf(!SERVER)('keeps typed changes across a reload after joining a second household', async () => {
+  const lamp = await app.running.add({ name: 'Lamp' });
+  await page.addInitScript('Object.defineProperty(navigator, "standalone", { value: true })');
+  await page.goto(`/${lamp.code}/edit`);
+  const description = page.getByLabel('Description', { exact: true });
+  await description.fill('Reading light');
+  await startHousehold(app.running.db, 'Elm Street', 1);
+  await button('More').click();
+  await Promise.all([page.waitForEvent('load'), button('Reload').click()]);
+  await page.getByRole('link', { name: 'Current household: Home' }).waitFor();
+  expect(await description.inputValue()).toBe('Reading light');
+});
+
 describe.skipIf(!SERVER)('Two households', () => {
   let second: number;
   let owner: string;
@@ -134,6 +162,78 @@ describe.skipIf(!SERVER)('Two households', () => {
     await page.getByRole('link', { name: 'Open my inventory' }).click();
     await page.getByRole('searchbox').waitFor();
     expect(await other.getByText('Old steel toolbox').isVisible()).toBe(true);
+  });
+
+  it('opens a new tab in the household of the tab it came from', async () => {
+    const box = await (await ask(app.running.open(), owner, 'POST', '/api/things', { type: 'bin', name: 'Packing box' })).json() as Thing;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/${box.code}`);
+    const home = (tab: Page) => tab.getByRole('link', { name: 'Current household: Elm Street' });
+    await home(page).waitFor();
+    const add = page.getByRole('link', { name: 'Add', exact: true }).first();
+    for (const open of [() => add.click({ button: 'middle' }), () => add.click({ modifiers: ['ControlOrMeta'] })]) {
+      const [tab] = await Promise.all([page.context().waitForEvent('page'), open()]);
+      await home(tab).waitFor();
+      await tab.getByText('Packing box').waitFor();
+      await tab.close();
+    }
+    await add.click();
+    await page.getByLabel('Name', { exact: true }).fill('Bubble wrap');
+    await button('Add').click();
+    await page.getByRole('heading', { name: 'Bubble wrap' }).waitFor();
+    expect(await app.running.search('Bubble wrap')).toEqual([]);
+  });
+
+  it('keeps an unfinished Add when a scan opens a label of this household, and searches for words that look like an ID', async () => {
+    const lamp = await app.running.add({ name: 'Lamp' });
+    await app.running.add({ name: 'Patch cable cat6ae' });
+    await page.goto('/new?household=1');
+    const name = page.getByLabel('Name', { exact: true });
+    await name.fill('Red toolbox');
+    await page.getByRole('link', { name: 'Scan', exact: true }).click();
+    const code = page.getByLabel('Code, name or serial', { exact: true });
+    await code.fill('cat6ae');
+    await code.press('Enter');
+    await page.getByText('Patch cable cat6ae').waitFor();
+    await code.fill(lamp.code);
+    await code.press('Enter');
+    await heading('Lamp').waitFor();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Add', exact: true }).click();
+    expect(await name.inputValue()).toBe('Red toolbox');
+  });
+
+  it('asks before another household drops what cannot be kept, and keeps the rest', async () => {
+    const lamp = await app.running.add({ name: 'Lamp' });
+    await page.goto(`/${lamp.code}/edit?household=1`);
+    const description = page.getByLabel('Description', { exact: true });
+    await description.fill('Reading light');
+    await button('Factory login').click();
+    const host = page.getByLabel('Host name (DNS name)');
+    await host.fill('light.example');
+    const leave = async () => {
+      await button('More').click();
+      await page.getByRole('group', { name: 'Households' }).getByRole('link', { name: 'Elm Street' }).click();
+      await page.getByRole('dialog').getByText('Your factory login changes would be lost.').waitFor();
+    };
+    await leave();
+    await button('Keep working').click();
+    expect(await host.inputValue()).toBe('light.example');
+    await leave();
+    await button('Open anyway').click();
+    await page.getByRole('link', { name: 'Current household: Elm Street' }).waitFor();
+    await page.goBack();
+    await page.getByRole('link', { name: 'Current household: Home' }).waitFor();
+    expect(await description.inputValue()).toBe('Reading light');
+  });
+
+  it('does not take a label of another household for a serial number in Stow', async () => {
+    const theirs = await (await ask(app.running.open(), owner, 'POST', '/api/things', { type: 'bin', name: 'Packing box' })).json() as Thing;
+    const bin = await app.running.add({ type: 'bin', name: 'Red box' });
+    await page.goto(`/stow/${bin.code}?household=1`);
+    await page.getByLabel('What are you putting in?').waitFor();
+    await typeLikeScanner(page, `${theirs.code}\n`);
+    await page.getByText(`Nothing matches “${theirs.code}”.`).waitFor();
+    expect(await page.getByText('is new').count()).toBe(0);
   });
 
   it('keeps a queued offline photo and note at home through a switch and leaving the other household', async () => {

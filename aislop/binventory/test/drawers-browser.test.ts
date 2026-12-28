@@ -96,3 +96,29 @@ it('places a loose bin, opens it with its code, marks the drawer and offers a fl
   await dialog().getByRole('radio', { name: '30 mm', checked: true }).waitFor();
   expect(await dialog().locator('.fold-preview').count()).toBe(0);
 });
+
+it('puts a drawer back after its row was corrected, and names the positions in a count', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Parts', organizer: [{ columns: 8, height: 1 }] });
+  await app.running.add({ type: 'bin', name: 'Nuts', parent: bin.id, drawer: 'A1' });
+  await app.running.add({ type: 'bin', name: 'Bolts', parent: bin.id });
+  await page.goto(`/${bin.code}`);
+  await button('Change rows').tap();
+  await page.getByRole('combobox', { name: 'Drawers across A' }).selectOption('9');
+  await button('Save rows').tap();
+  await dialog().waitFor({ state: 'detached' });
+  await face('A1').tap();
+  await button('Put a bin here').tap();
+  await dialog().getByText('Nuts', { exact: true }).first().tap();
+  await button('Put at A1').tap();
+  await page.locator('.drawer-panel button[aria-label^="A1: Nuts"]').waitFor();
+  await expect.poll(() => page.evaluate('history.state')).toBe(null);
+  await page.goto(`/count/${bin.code}`);
+  const listed = page.locator('.ticks .row-title');
+  await listed.first().waitFor();
+  expect(await listed.allInnerTexts()).toEqual(['A1: Nuts', 'Bolts']);
+  await button('Compare (0 ticked)').tap();
+  await page.getByRole('heading', { name: /^Not seen/ }).waitFor();
+  expect(await page.locator('.changes b').first().innerText()).toBe('A1: Nuts');
+  await button('Save count').tap();
+  await page.getByRole('link', { name: 'A1: Nuts' }).waitFor();
+});

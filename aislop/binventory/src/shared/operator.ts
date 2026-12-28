@@ -2,10 +2,10 @@ import type { Membership } from './households.js';
 import type { HouseholdInvite } from './types.js';
 
 export const adminPages = {
-  dashboard: '/admin-land',
-  households: '/admin-land/households',
-  people: '/admin-land/people',
-  invites: '/admin-land/invite-codes',
+  dashboard: '/admin',
+  households: '/admin/households',
+  people: '/admin/people',
+  invites: '/admin/invite-codes',
 } as const;
 
 export type HouseholdAction = 'pause' | 'resume' | 'close' | 'restore';
@@ -28,7 +28,7 @@ export interface ManagedHousehold {
   budget: { dollars: number; limit: number } | null;
 }
 
-export interface AdminLand {
+export interface AdminOverview {
   households: ManagedHousehold[];
   people: number;
   sharedDollars: number;

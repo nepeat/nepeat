@@ -95,6 +95,35 @@ it('frames a manual Matter code without inventing a QR payload or branding other
   expect(await page.getByRole('region', { name: 'Z-Wave DSK' }).locator('.matter-label').count()).toBe(0);
 });
 
+it('offers to add an unknown serial number that is as long as a pairing code', async () => {
+  for (const serial of ['50026B7782AC1D2E', '35921478613']) {
+    await page.goto('/scan');
+    await field('Code, name or serial').waitFor();
+    await typeLikeScanner(page, serial + '\n');
+    await page.getByRole('button', { name: 'Add it as an item' }).click();
+    await expect.poll(() => field('Serial number').inputValue()).toBe(serial);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await field('Search').fill('50026B7782AC1D2E');
+  await page.getByRole('link', { name: 'Add an item with this serial number' }).waitFor();
+});
+
+it('keeps a search for a number when the page is loaded again, and still leaves it out of the address', async () => {
+  await app.running.add({ name: 'Corner lamp', serialNumber: '1234567' });
+  for (const width of [382, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await field('Search').fill('1234567');
+    await page.waitForURL('**/?pairing=*');
+    await page.reload();
+    await page.locator('.row', { hasText: 'Corner lamp' }).first().waitFor();
+    expect(await field('Search').inputValue()).toBe('1234567');
+    expect(page.url()).not.toContain('1234567');
+    expect(await page.evaluate('sessionStorage.getItem("private-search")')).toBeNull();
+  }
+});
+
 const define = async (label: string, type: string) => {
   await button('New attribute').click();
   await field('Attribute name').fill(label);

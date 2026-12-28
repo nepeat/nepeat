@@ -59,9 +59,9 @@ export function ServicePage() {
   const { pathname } = useUrl();
   const wide = useWide();
   const title = pages.find(([href]) => href === pathname)![2];
-  useTitle(`${title} · Admin land`);
+  useTitle(`${title} · Admin`);
   const nav = (
-    <nav aria-label="Admin land">
+    <nav aria-label="Admin">
       {pages.map(([href, icon, label]) => (
         <a key={href} href={href} aria-current={pathname === href ? 'page' : undefined}>
           <Icon name={icon} />{label}
@@ -72,10 +72,10 @@ export function ServicePage() {
   );
   return (
     <div class={wide ? 'desk service-desk' : 'service-phone'}>
-      {wide && <aside class="side"><strong class="wordmark">Admin land</strong>{nav}</aside>}
+      {wide && <aside class="side"><strong class="wordmark">Admin</strong>{nav}</aside>}
       <main class="service" key={pathname}>
         <div class="service-line">
-          <div>{!wide && <strong class="service-label">Admin land</strong>}<h1>{title}</h1></div>
+          <div>{!wide && <strong class="service-label">Admin</strong>}<h1>{title}</h1></div>
           <ServiceUpdate />
         </div>
         {pathname === adminPages.invites ? <InviteCodes />

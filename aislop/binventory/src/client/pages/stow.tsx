@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { asin, pieceLabel } from '../../shared/amazon.js';
+import { asin, clearAsin, pieceLabel } from '../../shared/amazon.js';
 import { isProductCode } from '../../shared/label-rules.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import { defaultName, fullName } from '../../shared/names.js';
-import type { Thing } from '../../shared/types.js';
+import { isUsedUp, type Thing } from '../../shared/types.js';
 import { forAccount } from '../account-storage.js';
 import { api } from '../api.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
@@ -14,6 +14,7 @@ import { AddedLabels } from '../printing/jobs.js';
 import { currentVisit, navigate } from '../router.js';
 import type { WaitingScans } from '../scanning/delivery.js';
 import { listenForScans } from '../scanning/keys.js';
+import { stowAgain, usedUpTwin } from '../stow-again.js';
 import { Choice, Field, isPlace, Name, Names, Notice, PendingPage, Problem, SlotLinks, ThingList, ThingRow, useTitle, Whereabouts } from '../ui.js';
 import { AddDialog } from './edit.js';
 
@@ -76,7 +77,7 @@ function StowStartPage({ onPick }: { onPick: (place: Thing, waiting: WaitingScan
 
 type NewType = 'asset' | 'consumable';
 const codeName = (type: NewType, code: string) =>
-  pieceLabel(code) ? 'unit label' : asin(code) ? 'ASIN' : type === 'consumable' || isProductCode(code) ? 'barcode' : 'serial number';
+  pieceLabel(code) ? 'unit label' : clearAsin(code) ? 'ASIN' : type === 'consumable' || isProductCode(code) ? 'barcode' : 'serial number';
 
 function newNumbers(type: NewType, name: string, code: string) {
   const label = pieceLabel(code);
@@ -96,6 +97,7 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
   const [isAdding, setAdding] = useDraft('adding', false);
   const [unknown, setUnknown] = useState<string>();
   const [asking, setAsking] = useState<Thing>();
+  const [isAgain, setAgain] = useState(false);
   const { busy, error, run } = useAction();
   const add = useRepeatedSave('quick add');
   const place = data?.thing;
@@ -119,8 +121,21 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
   if (!place) return <PendingPage error={loadError && waiting ? `${loadError} Check the bin and scan again.` : loadError} />;
 
   const put = async (thing: Thing) => finish(await api.move(thing.id, { from: thing.parent, fromDrawer: thing.drawer ?? null, fromState: thing.state, to: place.id }));
+  const putBack = async (thing: Thing, canAdd = false) => {
+    setAgain(true);
+    const answer = await stowAgain(thing, { into: place, canAdd });
+    setAgain(false);
+    if (answer && answer !== 'new') finish(answer);
+    return answer;
+  };
   const create = (name: string, scanned?: string) =>
-    run(async () =>
+    run(async () => {
+      const twin = await usedUpTwin(name);
+      const answer = twin ? await putBack(twin, true) : 'new';
+      if (answer !== 'new') {
+        if (answer && scanned && isProductCode(scanned) && !answer.barcode) finish(await api.update(answer.id, { barcode: scanned }));
+        return;
+      }
       finish(
         await add((key) => api.create({
           type,
@@ -128,8 +143,8 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
           parent: place.id,
           ...(scanned && newNumbers(type, name, scanned)),
         }, key)),
-      ),
-    );
+      );
+    });
   const problemOf = (thing: Thing) => sourceProblem(thing) ?? destinationProblem(thing, place);
   const askName = (scanned: string) => {
     setAsking(undefined);
@@ -140,6 +155,7 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
     run(async () => {
       setUnknown(undefined);
       setAsking(undefined);
+      if (isUsedUp(thing)) return putBack(thing);
       if (isOtherPlace(thing) && (how === 'code' || problemOf(thing))) return setAsking(thing);
       await put(thing);
     });
@@ -177,10 +193,10 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
           <ThingPicker
             camera
             clearable
-            paused={isAdding}
+            paused={isAdding || isAgain}
             scanFlow={{ waiting, busy, stop: error || asking || unknown }}
             label="What are you putting in?"
-            check={(thing) => (isOtherPlace(thing) ? null : problemOf(thing))}
+            check={(thing) => (isOtherPlace(thing) || isUsedUp(thing) ? null : problemOf(thing))}
             onPick={pick}
             onUnknownScan={askName}
             additions={(text, hasMatches) => [

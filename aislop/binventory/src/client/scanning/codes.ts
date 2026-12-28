@@ -1,4 +1,4 @@
-import { asin, pieceLabel } from '../../shared/amazon.js';
+import { clearAsin, pieceLabel } from '../../shared/amazon.js';
 
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/g;
 /** All but the separators, without which the values in a message run into each other. */
@@ -44,7 +44,7 @@ function expandUpcE(short: string): string | null {
  * characters, and 12 digits for every product number that fits in 12.
  */
 export function cleanCode(raw: string, family: Family = 'unknown'): string {
-  const recognized = pieceLabel(raw)?.identifier ?? asin(raw);
+  const recognized = pieceLabel(raw)?.identifier ?? clearAsin(raw);
   if (recognized) return recognized;
   const text = raw.replace(raw.startsWith('[)>') ? NOT_SEPARATORS : CONTROL_CHARACTERS, '').trim();
   if (family === 'other') return text;

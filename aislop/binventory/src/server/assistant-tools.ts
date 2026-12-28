@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { asin, pieceLabel } from '../shared/amazon.js';
+import { clearAsin, pieceLabel } from '../shared/amazon.js';
 import {
   lotChange, moveInput, moveItemsInput, organizerInput, pickInput, quantityInput, restockInput, shelvesInput, splitInput, thingInput, thingPatch, undoMoveInput,
 } from '../shared/inputs.js';
@@ -25,14 +25,14 @@ import { recentPrintJobs } from './printing.js';
 import { search } from './search.js';
 import {
   arrangeDrawers, createShelves, createThing, editVersion, getThing, listContents, listPlaces, listShelves, moveItems, moveThing, namedId, pickThing, restockThing,
-  splitBin, splitDetails, undoMove, updateThing,
+  splitBin, splitDetails, undoMove, updateThing, usedUpLike,
 } from './things.js';
 import {
   batch, cleared, code, describe, entered, holdsLogin, id, key, noTwins, page, photo, save, situation, summary, tool,
 } from './assistant-tool.js';
 
-const find = tool('find', 'read', 'Search names, codes, ASINs, Amazon product links and unit labels. Set places to browse locations and bins. State stored says how it is kept, not that it is there: lent means it is away, and missing that counts did not see it (unverified once, lost twice).', z.strictObject({
-  query: z.string().trim().min(1).max(4000).transform((text) => pieceLabel(text)?.identifier ?? asin(text) ?? text).pipe(z.string().max(200)).optional(),
+const find = tool('find', 'read', 'Search names, codes, ASINs, Amazon product links and unit labels. Set places to browse locations and bins. State stored says how it is kept, not that it is there: lent means it is away, missing that counts did not see it (unverified once, lost twice), and usedUp that none are left, with lastPlace where they were.', z.strictObject({
+  query: z.string().trim().min(1).max(4000).transform((text) => pieceLabel(text)?.identifier ?? clearAsin(text) ?? text).pipe(z.string().max(200)).optional(),
   places: z.boolean().default(false), ...page,
 }), async ({ actor: { db }, publicUrl }, { query, places, offset }) => {
   if (!places && !query) throw fail(400, 'Give a query or set places to true.');
@@ -75,6 +75,11 @@ const add = tool('add', 'write', 'Add up to 50 assets, supplies or places togeth
   const { db } = actor;
   const parent = place ? await getThing(db, await namedId(db, place)) : null;
   await noTwins(db, things.filter((thing) => thing.type !== 'shelf'));
+  for (const thing of things) {
+    if (thing.type !== 'consumable') continue;
+    const same = await usedUpLike(db, { name: thing.name, barcodes: [thing.barcode ?? ''] });
+    if (same) throw fail(409, `${tagged(same)} is the same and is used up. Add to it with stock, or give this one another name and barcode.`);
+  }
   const added = [];
   for (const thing of things) {
     if (thing.type === 'shelf') {
@@ -179,12 +184,12 @@ const undo = tool('undo', 'write', 'Undo bin or location moves using the undo ob
 });
 
 const units = quantityInput.min(1);
-const stock = tool('stock', 'write', 'Take supplies, take an asset into use or restock. For dated stock include the lot as look shows it, with its quantity before the change. For a new date give quantity 0 in the lot and the amount in add.', z.strictObject({
+const stock = tool('stock', 'write', 'Take supplies, take an asset into use or restock. For dated stock include the lot as look shows it, with its quantity before the change. For a new date give quantity 0 in the lot and the amount in add. Something usedUp goes back to its lastPlace, or to place.', z.strictObject({
   changes: batch(z.union([
-    z.strictObject({ code, add: units, lot: lotChange.shape.lot.optional() }),
+    z.strictObject({ code, add: units, lot: lotChange.shape.lot.optional(), place: code.optional() }),
     z.strictObject({ code, take: units, lot: lotChange.shape.lot.optional() }),
     z.strictObject({ code, inUse: z.literal(true) }),
-    z.strictObject({ code, level: z.enum(LEVELS), action: z.enum(['take', 'restock']) }),
+    z.strictObject({ code, level: z.enum(LEVELS), action: z.enum(['take', 'restock']), place: code.optional() }),
   ])), ...save,
 }), async ({ actor, publicUrl }, { changes }) => {
   const changed = [];
@@ -192,7 +197,8 @@ const stock = tool('stock', 'write', 'Take supplies, take an asset into use or r
   for (const change of changes) {
     const id = await namedId(actor.db, change.code);
     const before = await getThing(actor.db, id);
-    basis.push(situation(before));
+    const to = 'place' in change && change.place ? await namedId(actor.db, change.place) : undefined;
+    basis.push(situation(before), to);
     if ('lot' in change && change.lot) {
       const action = 'add' in change ? 'stow' : 'take';
       const amount = 'add' in change ? change.add : change.take;
@@ -200,11 +206,11 @@ const stock = tool('stock', 'write', 'Take supplies, take an asset into use or r
       if (before.lots && !before.lots.some((each) => lotKey(each) === lotKey(lot)) && (action === 'take' || lot.quantity)) {
         throw fail(409, `${before.code} has no lot like that. ${action === 'take' ? 'See its lots with look.' : 'To start one, give quantity 0 in the lot and the amount in add.'}`);
       }
-      await changeLot(actor, id, lotChange.parse({ action, lot: change.lot, amount }));
+      await changeLot(actor, id, lotChange.parse({ action, lot: change.lot, amount, to }));
     } else if (before.lots && ('add' in change || 'take' in change)) {
       throw fail(409, `${before.code} is counted by lot. Give the lot too, as look shows it.`);
     } else if ('add' in change || ('action' in change && change.action === 'restock')) {
-      await restockThing(actor, id, restockInput.parse(change));
+      await restockThing(actor, id, restockInput.parse({ ...change, to }));
     } else await pickThing(actor, id, pickInput.parse(change));
     const after = await getThing(actor.db, id);
     changed.push({ ...summary(after, publicUrl), lots: after.lots, ...cleared(before), change, before: before.quantity ?? before.level ?? before.state });

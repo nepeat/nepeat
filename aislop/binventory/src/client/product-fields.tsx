@@ -1,5 +1,5 @@
 import { useMemo } from 'preact/hooks';
-import { asin } from '../shared/amazon.js';
+import { clearAsin } from '../shared/amazon.js';
 import type { ProductChoice } from '../shared/inputs.js';
 import { describeProduct, findProducts, otherNumbers, withoutRegion } from '../shared/products.js';
 import type { CountedProduct, Product } from '../shared/types.js';
@@ -85,7 +85,12 @@ const PartNumbers = ({ draft, onChange }: FieldsProps) => (
       rows={Math.max(1, linesOf(draft.partNumbers).length)}
       spellcheck={false}
       value={draft.partNumbers}
-      onInput={(event) => onChange({ partNumbers: event.currentTarget.value.split('\n').map((line) => asin(line) ?? line).join('\n') })}
+      onInput={(event) => onChange({ partNumbers: event.currentTarget.value })}
+      onBlur={(event) => {
+        const { value } = event.currentTarget;
+        const partNumbers = value.split('\n').map((line) => clearAsin(line) ?? line).join('\n');
+        if (partNumbers !== value) onChange({ partNumbers });
+      }}
     />
   </Field>
 );
@@ -160,7 +165,7 @@ export function ProductFields({ draft, onChange }: { draft: Draft; onChange: (ch
           <p>
             <small>
               {otherNumbers(product).length > 0 ? `Part numbers ${otherNumbers(product).join(', ')}. ` : ''}
-              <a href={`/types/${product.id}`}>Edit this type</a>
+              <a href={`/types/${product.id}/edit`}>Edit this type</a>
             </small>
           </p>
           {draft.partNumbers && <PartNumbers draft={draft} onChange={onChange} />}
