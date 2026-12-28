@@ -62,6 +62,34 @@ const login = async (page: Page, email: string) => {
 const issue = async () => (await (await running.send('POST', '/api/household/invites')).json()) as NewInvite;
 const members = () => running.get<Household>('/api/household');
 
+it('opens the same note from the invitation and Account without using or sharing the invite', async () => {
+  const { code } = await issue();
+  const page = await open();
+  const read = async () => {
+    const [note] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.getByRole('link', { name: 'About binventory' }).click(),
+    ]);
+    await note.getByRole('heading', { name: 'Leaving' }).waitFor();
+    expect(note.url()).toBe(`${address}/about`);
+    expect(await note.evaluate('document.referrer')).toBe('');
+    expect(await note.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(382);
+    const text = await note.locator('main').innerText();
+    await note.close();
+    return text;
+  };
+  await page.goto(`/auth/invite#${code}`);
+  const note = await read();
+  expect(note).toContain('Claude');
+  expect(note).toContain('32 days');
+  expect(page.url()).toBe(`${address}/auth/invite`);
+  expect((await members()).invites).toHaveLength(1);
+  await login(page, STRANGER);
+  await page.goto('/account');
+  expect(await read()).toBe(note);
+  expect(sent.join(' ').toLowerCase()).not.toContain(code.toLowerCase());
+});
+
 it('keeps Admin land separate and can resume even the operator’s only household', async () => {
   const page = await open();
   await page.goto('/');

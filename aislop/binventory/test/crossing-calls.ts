@@ -168,6 +168,7 @@ export function calls(a: Home, o: Home): Call[] {
   ];
 }
 export const OPEN = [
+  'GET /about',
   'GET /.well-known/oauth-authorization-server', 'GET /.well-known/oauth-protected-resource', 'GET /.well-known/oauth-protected-resource/mcp', 'GET /healthz', 'GET /readyz', 'GET /icon.svg', 'GET /apple-touch-icon.png',
   'GET /manifest.webmanifest', 'GET /assets/*', 'GET /splash/:file{[\\w-]+\\.(js|svg|woff2)}', 'GET /auth/sign-in', 'GET /auth/invite', 'POST /auth/invite', 'GET /auth/callback', 'POST /auth/sign-out', 'POST /oauth/register', 'POST /oauth/token',
   'POST /api/daemon/challenge', 'POST /api/daemon/pair', 'POST /api/daemon/token',
