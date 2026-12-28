@@ -1,3 +1,4 @@
+import type { Service } from "./console/ConsoleShell";
 import type { SideNavigationProps } from "@cloudscape-design/components/side-navigation";
 
 type Item = SideNavigationProps.Item;
@@ -6,15 +7,11 @@ const link = (text: string, href = "#/bins"): Item => ({ type: "link", text, hre
 const section = (text: string, items: Item[]): Item => ({ type: "section", text, items });
 const divider: Item = { type: "divider" };
 
-interface ServiceNav {
-  name: string;
-  home: string;
-  items: Item[];
-}
-
 export const services = {
   bins: {
     name: "Binventory",
+    glyph: "bin",
+    color: "orange",
     home: "#/bins",
     items: [
       link("Dashboard", "#/home"),
@@ -48,6 +45,8 @@ export const services = {
   },
   iam: {
     name: "Identity and Access Management (IAM)",
+    glyph: "shield",
+    color: "red",
     home: "#/iam-policy",
     items: [
       link("Dashboard", "#/iam"),
@@ -71,6 +70,8 @@ export const services = {
   },
   billing: {
     name: "Billing and Cost Management",
+    glyph: "money",
+    color: "green",
     home: "#/billing",
     items: [
       link("Home", "#/billing"),
@@ -97,6 +98,8 @@ export const services = {
   },
   cloudwatch: {
     name: "CloudWatch",
+    glyph: "chart",
+    color: "pink",
     home: "#/cloudwatch",
     items: [
       link("Favorites and recents", "#/cw-recents"),
@@ -117,6 +120,8 @@ export const services = {
   },
   cloudformation: {
     name: "CloudFormation",
+    glyph: "stack",
+    color: "pink",
     home: "#/cloudformation",
     items: [
       link("Stacks", "#/cloudformation"),
@@ -136,6 +141,8 @@ export const services = {
   },
   glacier: {
     name: "Binventory Glacier",
+    glyph: "snow",
+    color: "green",
     home: "#/glacier",
     items: [
       link("Vaults", "#/glacier-vaults"),
@@ -154,6 +161,8 @@ export const services = {
   },
   quotas: {
     name: "Service Quotas",
+    glyph: "shield",
+    color: "pink",
     home: "#/quotas",
     items: [
       link("Dashboard", "#/quotas-dashboard"),
@@ -167,6 +176,8 @@ export const services = {
   },
   health: {
     name: "AWS Health Dashboard",
+    glyph: "health",
+    color: "pink",
     home: "#/health",
     items: [
       section("Service health", [link("Open and recent issues", "#/health"), link("Service history", "#/health-history")]),
@@ -184,6 +195,8 @@ export const services = {
   },
   sls: {
     name: "Simple Label Service",
+    glyph: "message",
+    color: "pink",
     home: "#/dead-letters",
     items: [
       link("Dashboard", "#/sls"),
@@ -201,6 +214,8 @@ export const services = {
   },
   q: {
     name: "Amazon Q for Bins",
+    glyph: "spark",
+    color: "purple",
     home: "#/amazon-q",
     items: [
       link("Chat", "#/amazon-q"),
@@ -214,6 +229,6 @@ export const services = {
       ]),
     ],
   },
-} satisfies Record<string, ServiceNav>;
+} satisfies Record<string, Service>;
 
 export type ServiceKey = keyof typeof services;

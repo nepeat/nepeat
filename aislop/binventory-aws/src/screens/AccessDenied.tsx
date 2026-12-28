@@ -17,8 +17,8 @@ const arn = "arn:aws:bin:us-basement-1:123456789012:bin/misc-cables";
 const message = `User: arn:aws:iam::123456789012:user/basement-admin is not authorized to perform: bin:OpenLid on resource: ${arn} because no identity-based policy allows the bin:OpenLid action.`;
 const encoded = [
   "AQICAHhL7pQnV3xkR9mTzB2cWf0yJd8sUaE1oNqXvG5iHrKjPwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDLm",
-  "c2FtZSB1c2VyIGNhYmxlcyBtaXNjIHVzYiBtaW5pIGIgcHJpbnRlciBwb3dlciBicmljayB1bmtub3duIHZvbHRhZ2UgZG8gbm90IHRocm93IG91dCB4Q9fT2kLr",
-  "Zt6Hn0bVwYc3SgJxE4uMdK1qOaPiR8lF5yNhT2jCeXzU7vBsAmD9rGfL0pQkIoWnH6tYxV3cSbE1aZgJ4dMuKq8PiOlR5FyNwT2hCjXeUz7BvAsDm9GrLf0QpkI",
+  "c2FtZSB1c2VyIGNhYmxlcyBtaXNjIHVzYiBtaW5pIGIgcHJpbnRlciBwb3dlciBicmljayB1bmtub3duIHZvbHRhZ2UgZG8gbm90IHRocm93IG91dCB4Q9fT2",
+  "Zt6Hn0bVwYc3SgJxE4uMdK1qOaPiR8lF5yNhT2jCeXzU7vBsAmD9rGfL0pQkIoWnH6tYxV3cSbE1aZgJ4dMuKq8PiOlR5FyNwT2hCjXeUz7BvAsDm9GrLf0Q",
 ].join("\n");
 
 function Failed({ what, children }: { what: string; children: string }) {
