@@ -54,6 +54,25 @@ it('shows only the barcode on an untracked consumable and waits for Yes', async 
   expect(await field('Barcode').inputValue()).toBe('200000000004');
 });
 
+it('forgets the old photo answers when a different lot becomes Lot 1', async () => {
+  await page.goto('/new?as=food');
+  await field('Lot number').fill('A-12');
+  await field('Date').fill('2029-09-05');
+  await button('Add lot').click();
+  await field('Lot number').nth(1).fill('B-34');
+  await field('Date').nth(1).fill('2029-06-17');
+  await photograph({ extras: [{ field: 'packageDate', value: 'best_by:2029-06-17' }] });
+  const yes = button('Yes, Package date Best by Jun 17, 2029');
+  await yes.click();
+  expect(await field('Date').first().inputValue()).toBe('2029-06-17');
+  await button('Remove lot 1').click();
+  await yes.click();
+  expect(await field('Date').inputValue()).toBe('2029-06-17');
+  await yes.click();
+  expect(await field('Date').inputValue()).toBe('2029-06-17');
+  expect(await field('Lot number').inputValue()).toBe('B-34');
+});
+
 it('shows a shared stamp for ambiguous dates and receives only the date chosen for this batch', async () => {
   await app.running.add({ type: 'bin', name: 'Pantry' });
   const order: OrderInput = {

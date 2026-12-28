@@ -107,15 +107,17 @@ interface LotsProps {
   lots: Lot[];
   food: boolean;
   onChange: (lots: Lot[]) => void;
+  onRemoveFirst?: () => void;
 }
 
-export function LotEditor({ lots, food, onChange }: LotsProps) {
+export function LotEditor({ lots, food, onChange, onRemoveFirst }: LotsProps) {
   const [rows, setRows] = useState(() => lots.map(() => crypto.randomUUID()));
   const add = () => {
     setRows([...rows, crypto.randomUUID()]);
     onChange([...lots, newLot(food)]);
   };
   const remove = (index: number, next = lots) => {
+    if (index === 0) onRemoveFirst?.();
     setRows(rows.filter((_, i) => i !== index));
     onChange(next.filter((_, i) => i !== index));
   };

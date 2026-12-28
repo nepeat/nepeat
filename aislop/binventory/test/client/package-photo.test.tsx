@@ -60,6 +60,37 @@ it('reads just the new photo without a Claude host and keeps earlier suggestions
   expect(document.querySelectorAll('.proposals li')).toHaveLength(3);
 });
 
+it('reads a retake when the date in a complete barcode was rejected', async () => {
+  const gs1 = { ...barcode, text: '1729040310LOT-9', format: 'DataMatrix', gs1: true };
+  vi.mocked(decoder.decodeAll).mockResolvedValueOnce([gs1]);
+  const known: LabelReading = {
+    ...empty, isIncomplete: false,
+    extras: [{ field: 'packageDate', value: 'expires:2029-04-03' }, { field: 'lotNumber', value: 'LOT-9' }],
+  };
+  const read = vi.spyOn(api, 'readLabel').mockImplementation(async (_mode, _codes, photos) => photos?.length
+    ? { ...known, extras: [...known.extras, { field: 'packageDate', value: 'expires:2029-04-30', crop }] }
+    : known);
+  await photograph('code.jpg', 'LOT-9');
+  expect(read).toHaveBeenCalledTimes(1);
+  await act(() => document.querySelector<HTMLButtonElement>('button[aria-label^="No, Package date"]')!.click());
+  await photograph('stamp.jpg', 'Apr 30, 2029');
+  expect(read.mock.calls.map(([, , photos]) => photos?.length)).toEqual([undefined, undefined, 1]);
+  expect(document.querySelectorAll('.decided-no')).toHaveLength(1);
+});
+
+it('shows the new stamp when a barcode already gave the same date', async () => {
+  const date = { field: 'packageDate', value: 'best_by:2029-04-03' } as const;
+  const known = { ...empty, extras: [date] };
+  vi.spyOn(api, 'readLabel').mockResolvedValueOnce(known).mockResolvedValueOnce(known)
+    .mockResolvedValueOnce(known).mockResolvedValueOnce({
+      ...empty, extras: [{ ...date, crop }, { field: 'lotNumber', value: 'T-19' }, date],
+    });
+  await photograph('code.jpg', 'Apr 3, 2029');
+  await photograph('stamp.jpg', 'T-19');
+  expect(document.querySelectorAll('.proposals li')).toHaveLength(2);
+  expect(document.querySelector('.proposals img')?.getAttribute('src')).toBe(crop);
+});
+
 it('keeps factory stickers off the server even on a package form', async () => {
   const read = vi.spyOn(api, 'readLabel').mockResolvedValue(empty);
   vi.mocked(decoder.decodeAll).mockResolvedValue([{ ...barcode, format: 'Code39', text: 'ILODEMO004212' }]);
