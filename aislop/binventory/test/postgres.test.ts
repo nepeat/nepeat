@@ -189,6 +189,38 @@ describe.skipIf(!SERVER)('PostgreSQL', () => {
     )).toEqual([]);
   });
 
+  it('gives a new home exactly the tables of the first, so that a later migration fits both', async () => {
+    const db = open();
+    await db.run("INSERT INTO users (name, created_at) VALUES ('Demo', 0)");
+    const added = await startHousehold(db, 'Elm', 1);
+    const shapeOf = async (schema: string) => {
+      const rows = await inShared(() => db.all<{ part: string }>(
+        `SELECT concat_ws(' ', c.relname, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, a.attidentity, a.attcollation, pg_get_expr(d.adbin, d.adrelid)) AS part
+         FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
+         WHERE c.relnamespace = ?1::regnamespace AND c.relkind = 'r'
+         UNION ALL SELECT pg_get_indexdef(oid) FROM pg_class WHERE relnamespace = ?1::regnamespace AND relkind = 'i'
+         UNION ALL SELECT concat_ws(' ', conrelid::regclass, conname, pg_get_constraintdef(oid)) FROM pg_constraint WHERE connamespace = ?1::regnamespace
+         UNION ALL SELECT pg_get_triggerdef(t.oid) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE c.relnamespace = ?1::regnamespace AND NOT t.tgisinternal
+         UNION ALL SELECT pg_get_functiondef(oid) FROM pg_proc WHERE pronamespace = ?1::regnamespace
+         UNION ALL SELECT concat_ws(' ', relname, relkind) FROM pg_class WHERE relnamespace = ?1::regnamespace`, schema,
+      ));
+      return rows.map(({ part }) => part.replaceAll(`${schema}.`, '').replace(/keep_code\('\d+'\)/, 'keep_code')).sort();
+    };
+    const { first } = (await db.first<{ first: string }>('SELECT current_user AS first'))!;
+    const shape = await shapeOf(first);
+    expect(shape.length).toBeGreaterThan(300);
+    expect(await shapeOf(`household_${added}`)).toEqual(shape);
+
+    const directory = migrationsBefore('9999');
+    try {
+      writeFileSync(join(directory, '9999_sample.sql'), 'DROP INDEX idx_things_parent_id; ALTER TABLE things DROP CONSTRAINT things_id_key CASCADE;');
+      await open(url, directory).run('SELECT 1');
+      expect(await db.first("SELECT count(*) AS left FROM pg_indexes WHERE indexname IN ('idx_things_parent_id', 'things_id_key')")).toEqual({ left: 0 });
+    } finally {
+      rmSync(directory, { recursive: true });
+    }
+  });
+
   it('runs later migrations together, once per home or once in public, including closed homes', async () => {
     const db = open();
     await db.run("INSERT INTO users (name, created_at) VALUES ('Demo', 0)");
