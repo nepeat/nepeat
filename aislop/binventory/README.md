@@ -649,7 +649,8 @@ The tests use SQLite, or PostgreSQL if `TEST_DATABASE_URL` names a server where
 they may create databases. For a change, the workflow runs those without a browser on
 both and those with one on PostgreSQL, spread over several computers. Every night it
 runs all of them on both. Its last check, "All tests passed", is green only if every
-other one is.
+other one is. On master it does not repeat the tests if a pull request has already passed with
+exactly the same files, so the image is there about half a minute sooner.
 
 ```sh
 docker run --rm --detach --name binventory-test-database \

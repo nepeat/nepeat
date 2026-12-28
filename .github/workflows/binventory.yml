@@ -26,7 +26,39 @@ env:
   S3_IMAGE: versity/versitygw:v1.12.0
 
 jobs:
+  known:
+    name: Look for the same files in a tested pull request
+    if: github.event_name == 'push'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.look.outputs.tested }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A pull request that was up to date with master tested exactly what is now on master. Its last job
+        # leaves the names of what it tested. One from a fork does not count, because a fork can change that job.
+        run: |
+          app="$(gh api "repos/$GITHUB_REPOSITORY/contents/aislop?ref=$GITHUB_SHA" --jq '.[] | select(.name == "binventory").sha')"
+          workflow="$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/binventory.yml?ref=$GITHUB_SHA" --jq .sha)"
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$app-$workflow&per_page=20" --jq '
+            .artifacts[] | select(.expired | not).workflow_run | select(.head_repository_id == .repository_id).id')"
+          for run in $runs; do
+            found="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.path) \(.event) \(.conclusion)"')"
+            if [ "$found" = '.github/workflows/binventory.yml pull_request success' ]; then
+              echo "Run $run tested these files"
+              echo tested=true >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
+
   test:
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.tested != 'true' }}
     name: Test (${{ matrix.database }}${{ matrix.part && format(', {0}', matrix.part) }})
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -103,6 +135,8 @@ jobs:
         run: pnpm test --project server --shard ${{ matrix.part }}
 
   lint:
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.tested != 'true' }}
     name: Lint and typecheck
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -117,6 +151,8 @@ jobs:
       - run: pnpm run lint
 
   browser:
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.tested != 'true' }}
     name: Test in a browser (${{ matrix.database }}, ${{ matrix.slice }})
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -234,18 +270,22 @@ jobs:
           retention-days: 1
 
   result:
+    needs: known
+    if: ${{ !cancelled() }}
     name: All tests passed
     runs-on: ubuntu-slim
     timeout-minutes: 15
     permissions:
       actions: read
+      contents: read
     steps:
       # It runs next to the others, because a job that needs them would start several seconds after the last one.
       - name: Wait for the other checks
         env:
           GH_TOKEN: ${{ github.token }}
+          TESTED: ${{ needs.known.outputs.tested }}
         run: |
-          sleep 30
+          sleep 25
           while :; do
             sleep 2
             jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '
@@ -253,13 +293,38 @@ jobs:
             grep -qE '^(queued|in_progress|waiting|pending|requested) ' <<<"$jobs" || break
           done
           sort <<<"$jobs"
-          grep -qx 'success Lint and typecheck' <<<"$jobs"
+          if [ "$TESTED" = true ]; then
+            echo 'The rest was tested in the pull request'
+            jobs="$(grep -v '^skipped ' <<<"$jobs")"
+          else
+            grep -qx 'success Lint and typecheck' <<<"$jobs"
+          fi
+          grep -qx 'success Build and test the image' <<<"$jobs"
           ! grep -v '^success ' <<<"$jobs"
+      - name: Name what was tested
+        if: github.event_name == 'pull_request'
+        id: names
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          app="$(gh api "repos/$GITHUB_REPOSITORY/contents/aislop?ref=$GITHUB_SHA" --jq '.[] | select(.name == "binventory").sha')"
+          workflow="$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/binventory.yml?ref=$GITHUB_SHA" --jq .sha)"
+          echo "tested=$app-$workflow" >> "$GITHUB_OUTPUT"
+          echo "$GITHUB_SHA" > "$RUNNER_TEMP/tested"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: tested-${{ steps.names.outputs.tested }}
+          path: ${{ runner.temp }}/tested
+          retention-days: 7
 
   publish:
     name: Push the tested image
-    needs: [test, browser, lint, image]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: [known, test, browser, lint, image]
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && needs.image.result == 'success' &&
+      (needs.known.outputs.tested == 'true' ||
+      (needs.test.result == 'success' && needs.browser.result == 'success' && needs.lint.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
