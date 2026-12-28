@@ -4,14 +4,16 @@ import * as inviteCodes from '../src/shared/invite-code.js';
 import { SIGNED_OUT } from '../src/shared/printing.js';
 import type { HistoryEvent, Household, InvalidCodes, NewInvite } from '../src/shared/types.js';
 import { inviteAttempts } from '../src/server/invite-attempts.js';
+import { inviteKey } from '../src/server/invites.js';
 import { hash } from '../src/server/sessions.js';
 import { openBrowser, PAGE, SECOND, STRANGER } from './browser.js';
-import { EMAIL, SETTINGS, startApp, type TestApp } from './helpers.js';
+import { EMAIL, MAIN, proofOf, SETTINGS, startApp, type TestApp } from './helpers.js';
 import { connectComputer, startPod } from './printing.js';
 
 let running: TestApp;
 let site: ReturnType<TestApp['open']>;
 const root = '/api/household';
+const lookupKey = inviteKey(MAIN.clientSecret, 'lookup');
 const entries = () => running.get<InvalidCodes>(`/api/admin-land/invalid-codes`);
 const people = () => running.get<Household>(root);
 const create = async () => (await (await running.send('POST', `${root}/invites`)).json()) as NewInvite;
@@ -259,6 +261,24 @@ it('requires the same invite number and code when sign-in finishes', async () =>
   expect((await people()).invites).toMatchObject([{ id }]);
 });
 
+it.each(['before', 'during'])('knows a code by its keyed hash too, stored %s the trip to the sign-in service', async (when) => {
+  const invite = await create();
+  const [keyed] = proofOf(invite).hashes;
+  expect(keyed).toMatch(/^v1:[0-9a-f]{64}$/);
+  const store = () => running.db.run('UPDATE invites SET code_hash = ? WHERE id = ?', keyed, invite.id);
+  if (when === 'before') {
+    await store();
+    expect(await (await attempt(invite.code)).text()).toContain('demo invited you');
+  }
+  const guest = await start(invite.code, STRANGER);
+  await store();
+  expect((await guest.finish()).status).toBe(302);
+  expect((await people()).people).toHaveLength(2);
+  for (let tries = 0; tries < 7; tries++) await attempt(invite.code, '192.0.2.9');
+  await attempt('nQt4kq7rx', '192.0.2.8');
+  await expect.poll(async () => (await entries()).codes).toMatchObject([{ code: 'nQt4kq7rx', attempts: 1 }]);
+});
+
 it('disconnects an invited printing computer on removal without waiting for its next status', async () => {
   const member = await start((await create()).code, STRANGER);
   expect((await member.finish()).status).toBe(302);
@@ -319,7 +339,7 @@ it('counts simultaneous misses, groups IPv6 by /64, ignores forged forwarding ch
 });
 
 it('counts repeats after the first 100 new codes from an address in the hour', async () => {
-  const record = inviteAttempts(running.db);
+  const record = inviteAttempts(running.db, lookupKey);
   const now = Date.now();
   const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
   const first = '192.0.2.1';

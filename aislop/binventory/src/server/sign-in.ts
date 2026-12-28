@@ -7,7 +7,7 @@ import { newHousehold } from '../shared/households.js';
 import { fail, inTransaction, readBody, requireSameAccount } from './context.js';
 import { FIRST, inHousehold, keepHousehold, startHousehold } from './households.js';
 import { inviteAttempts } from './invite-attempts.js';
-import { codeHash } from './invites.js';
+import { codeHash, inviteKey, lookupHashes } from './invites.js';
 import { limitStrangers } from './limit-calls.js';
 import type { SignInFailure } from './metrics.js';
 import { requestAddress, visitor } from './request-address.js';
@@ -66,7 +66,8 @@ interface SignInOptions {
 
 export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailure, fetch }: SignInOptions): Hono {
   const { providers } = settings;
-  const checkInvite = inviteAttempts(db);
+  const lookupKey = inviteKey(providers[0]!.clientSecret, 'lookup');
+  const checkInvite = inviteAttempts(db, lookupKey);
   const cookieKey = hash(`binventory:attempt:${providers[0]!.clientSecret}`);
   const configurations = new Map<string, Promise<oidc.Configuration>>();
 
@@ -195,10 +196,12 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     }
     if (attempt.addToSession) return finishAdding(c, provider, identity, attempt.addToSession);
 
-    const home = attempt.invite?.start;
+    const { invite } = attempt;
+    const proof = invite && { id: invite.id, hashes: lookupHashes(lookupKey, invite.codeHash) };
+    const home = invite?.start;
     if (home && !allowNewHouseholds) return splash.refuseInvite(c, 'Invites for new households are off.');
     const complete = () => db.transaction(async (tx) => {
-      const result = await resolveSignIn(tx, provider.key, identity, attempt.invite,
+      const result = await resolveSignIn(tx, provider.key, identity, proof,
         home && ((person) => startHousehold(inTransaction(db, tx), home.name, person, Date.now(), home.country)));
       if (result && typeof result !== 'string') await startSession(c, tx, result.loginId);
       return result;

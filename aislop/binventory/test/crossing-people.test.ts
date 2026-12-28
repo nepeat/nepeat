@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { connect, type DaemonApi } from '../src/daemon/api.js';
 import { inHousehold, startHousehold } from '../src/server/households.js';
-import { codeHash } from '../src/server/invites.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { resolveSignIn } from '../src/server/users.js';
 import { PAGE_HEADER } from '../src/shared/changes.js';
@@ -15,7 +14,7 @@ import type { NewInvite, OwnAccount, Thing } from '../src/shared/types.js';
 import { zebraBytes } from '../src/shared/zpl.js';
 import { begin, exchange } from './assistant-login.js';
 import { ask, newLogin, png, type Payload } from './crossing-data.js';
-import { identityOf, MAIN, SERVER, startApp, type TestApp } from './helpers.js';
+import { identityOf, MAIN, proofOf, SERVER, startApp, type TestApp } from './helpers.js';
 import { labelFor, startPod, type Pod } from './printing.js';
 
 const FIRST = 1;
@@ -143,7 +142,7 @@ describe.skipIf(!SERVER)('A person in two households', () => {
       'SELECT 1 FROM pg_locks WHERE NOT granted AND pid IN (SELECT pid FROM pg_stat_activity WHERE datname = current_database())',
     )) !== undefined;
     const removal = await app.db.transaction(async (tx) => {
-      await resolveSignIn(tx, MAIN.key, identity, { id: invite.id, codeHash: codeHash(invite.code) });
+      await resolveSignIn(tx, MAIN.key, identity, proofOf(invite));
       const answer = Promise.resolve(ask(site, river, 'DELETE', `/api/household/people/${userId}`, undefined, { headers: from(second) }));
       await expect.poll(isWaiting).toBe(true);
       return { answer };

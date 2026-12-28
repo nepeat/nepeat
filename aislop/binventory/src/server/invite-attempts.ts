@@ -1,5 +1,5 @@
 import { checkEasterEgg, cleanCode } from '../shared/invite-code.js';
-import { codeHash, findInvite, problemWith } from './invites.js';
+import { codeHash, findInvite, lookupHashes, problemWith } from './invites.js';
 import { visitor } from './request-address.js';
 import type { Database, Queries } from './storage.js';
 
@@ -16,13 +16,14 @@ type Row = { id: number; code: string; attempts: number; over_limit: number; fir
 
 const placeholders = (values: unknown[]) => values.map(() => '?').join(',');
 
-async function saveBatch(db: Queries, batch: Attempt[]) {
-  const hashes = [...new Set(batch.map(({ code }) => codeHash(code)))];
+async function saveBatch(db: Queries, lookupKey: Buffer, batch: Attempt[]) {
+  const hashesOf = (code: string) => lookupHashes(lookupKey, codeHash(code));
+  const hashes = [...new Set(batch.flatMap(({ code }) => hashesOf(code)))];
   const known = await db.all<{ code_hash: string }>(
     `SELECT code_hash FROM invites WHERE code_hash IN (${placeholders(hashes)})`, ...hashes,
   );
   const real = new Set(known.map(({ code_hash }) => code_hash));
-  const guesses = batch.filter(({ code }) => !real.has(codeHash(code)));
+  const guesses = batch.filter(({ code }) => !hashesOf(code).some((hash) => real.has(hash)));
   if (!guesses.length) return;
   const keys = [...new Set(guesses.map(({ code }) => code.toLowerCase()))];
   const existing = await db.all<Row>(`SELECT * FROM invalid_invite_codes WHERE lower(code) IN (${placeholders(keys)})`, ...keys);
@@ -63,7 +64,7 @@ async function saveBatch(db: Queries, batch: Attempt[]) {
   );
 }
 
-export function inviteAttempts(db: Database) {
+export function inviteAttempts(db: Database, lookupKey: Buffer) {
   const visits = new Map<string, Visit>();
   const forget = (key: string) => {
     clearTimeout(visits.get(key)?.timer);
@@ -73,7 +74,7 @@ export function inviteAttempts(db: Database) {
   let writing = false;
   const flush = async () => {
     const batch = queue.splice(0, 128);
-    await db.transaction((tx) => saveBatch(tx, batch)).catch(() => undefined);
+    await db.transaction((tx) => saveBatch(tx, lookupKey, batch)).catch(() => undefined);
     if (queue.length) schedule();
     else writing = false;
   };
@@ -105,7 +106,7 @@ export function inviteAttempts(db: Database) {
         record(visit, cleaned, true);
         return { error: 'Too many tries. Please come back later.' };
       }
-      const invite = /^[a-zA-Z0-9]{9}$/.test(code) ? await findInvite(db, codeHash(code)) : undefined;
+      const invite = /^[a-zA-Z0-9]{9}$/.test(code) ? await findInvite(db, lookupHashes(lookupKey, codeHash(code))) : undefined;
       const error = problemWith(invite);
       if (!error && invite) return { invite };
       if (!checkEasterEgg(cleaned)) visit.misses++;

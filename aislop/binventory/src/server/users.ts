@@ -1,6 +1,6 @@
 import type { Account } from '../shared/types.js';
 import { fail } from './context.js';
-import { findInvite, holdPerson, problemWith } from './invites.js';
+import { findInvite, holdPerson, problemWith, type InviteProof } from './invites.js';
 import { securityEvent } from './security-events.js';
 import type { FirstUser, Provider } from './settings.js';
 import type { Database, Queries } from './storage.js';
@@ -136,27 +136,27 @@ async function approvedLogin(db: Queries, issuer: string, identity: Identity, no
   return { loginId: await createLogin(db, approval.user_id, issuer, identity, now), userId: approval.user_id, added: true };
 }
 
-export async function loginFor(db: Queries, issuer: string, identity: Identity, invite?: { id: number; codeHash: string }) {
+export async function loginFor(db: Queries, issuer: string, identity: Identity, invite?: InviteProof) {
   const result = await resolveSignIn(db, issuer, identity, invite);
   return result && typeof result !== 'string' ? result.loginId : result;
 }
 
 export async function resolveSignIn(
-  db: Queries, issuer: string, identity: Identity, invite?: { id: number; codeHash: string },
+  db: Queries, issuer: string, identity: Identity, invite?: InviteProof,
   start?: (userId: number) => Promise<number>,
 ) {
   const now = Date.now();
   const known = await approvedLogin(db, issuer, identity, now);
   if (!invite || !identity.verified) return known;
-  const current = await findInvite(db, invite.codeHash);
+  const current = await findInvite(db, invite.hashes);
   const error = problemWith(current?.id === invite.id ? current : undefined);
   if (error) return known ?? error;
   if (current!.household_id === null && (!start || current!.created_by === known?.userId)) return 'That code didn’t work';
   const join = async (userId: number) => {
     const accepted = await db.first(
-      `UPDATE invites SET accepted_by = ? WHERE id = ? AND code_hash = ?
+      `UPDATE invites SET accepted_by = ? WHERE id = ? AND code_hash IN (?, ?)
        AND accepted_by IS NULL AND canceled_at IS NULL AND expires_at > ? RETURNING id`,
-      userId, invite.id, invite.codeHash, now,
+      userId, invite.id, ...invite.hashes, now,
     );
     if (!accepted) throw fail(409, 'That invite is no longer open.');
     return current!.household_id ?? start!(userId);
