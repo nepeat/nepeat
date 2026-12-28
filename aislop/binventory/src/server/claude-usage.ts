@@ -7,6 +7,8 @@ export const READINGS = 500;
 const SONNET_READINGS = 300;
 export const DOLLAR = 1_000_000_000;
 export const POOL = 10 * DOLLAR;
+/** What each household with premium can spend in a month. The first has no limit. */
+export const PREMIUM_BUDGET = 10 * DOLLAR;
 const MAX_INPUT_TOKENS = 1_000_000;
 export const LONG_PROMPT = 100_000;
 const STALE_AFTER = 5 * 60_000;
@@ -39,38 +41,41 @@ export async function reserveReading(db: Database, photo: boolean, tokens: numbe
       'SELECT country, premium FROM households WHERE id = ? AND closed_at IS NULL', home,
     );
     if (!settings) throw fail(403, 'This household is closed.');
+    const pooled = home !== FIRST && !settings.premium;
+    const limit = home === FIRST ? null : pooled ? POOL : PREMIUM_BUDGET;
+    const budget = pooled ? 'The shared Claude budget' : 'Your household’s Claude budget';
+    const drawn = pooled ? 'pooled = 1' : 'household_id = ?1 AND pooled = 0';
     const usage = await tx.first<{ readings: number; sonnet: number; spent: number; billed: number }>(
       `SELECT COUNT(*) FILTER (WHERE household_id = ?1) AS readings,
               COUNT(*) FILTER (WHERE household_id = ?1 AND sonnet = 1) AS sonnet,
-              CAST(COALESCE(SUM(COALESCE(nanodollars, reserved)) FILTER (WHERE pooled = 1), 0) AS BIGINT) AS spent,
-              CAST(COALESCE(SUM(nanodollars) FILTER (WHERE pooled = 1), 0) AS BIGINT) AS billed
+              CAST(COALESCE(SUM(COALESCE(nanodollars, reserved)) FILTER (WHERE ${drawn}), 0) AS BIGINT) AS spent,
+              CAST(COALESCE(SUM(nanodollars) FILTER (WHERE ${drawn}), 0) AS BIGINT) AS billed
        FROM claude_calls WHERE started_at >= ?2 AND (nanodollars IS NOT NULL OR started_at > ?3)`,
       home, monthStart(now), now - STALE_AFTER,
     );
     if (usage!.readings >= READINGS) throw exhausted(now, 'Your household has used all 500 readings');
     const sonnet = Boolean(settings.premium && photo && usage!.sonnet < SONNET_READINGS);
-    const pooled = home !== FIRST && !settings.premium;
-    const maximum = priceOf(false, MAX_INPUT_TOKENS, tokens);
-    const reserved = pooled ? Math.min(maximum, POOL - usage!.spent) : 0;
-    const refuse = (least: number, what: string) => usage!.billed + least <= POOL
-      ? fail(503, 'Claude is busy with other readings. Try again in a minute.') : exhausted(now, what);
-    if (pooled && reserved < priceOf(false, 1, 1)) throw refuse(priceOf(false, 1, 1), 'The shared Claude budget is used up');
+    const maximum = priceOf(sonnet, MAX_INPUT_TOKENS, tokens);
+    const reserved = limit === null ? 0 : Math.min(maximum, limit - usage!.spent);
+    const refuse = (least: number, what: string) => usage!.billed + least <= limit!
+      ? fail(503, 'Claude is busy with other readings. Try again in a minute.') : exhausted(now, `${budget} is ${what}`);
+    if (limit !== null && reserved < priceOf(sonnet, 1, 1)) throw refuse(priceOf(sonnet, 1, 1), 'used up');
     const ticket = await tx.first<{ id: number }>(
       `INSERT INTO claude_calls (household_id, started_at, sonnet, pooled, reserved)
        VALUES (?, ?, ?, ?, ?) RETURNING id`,
       home, now, Number(sonnet), Number(pooled), reserved,
     );
     return {
-      sonnet, country: settings.country, checkInput: pooled && reserved < maximum,
+      sonnet, country: settings.country, checkInput: limit !== null && reserved < maximum,
       outputLimit(input: number) {
-        const left = Math.floor((reserved - priceOf(false, input, 0)) / (rateOf(false, input) * 5));
-        if (left < 1) throw refuse(priceOf(false, input, 1), 'The shared Claude budget is too low for this reading');
+        const left = Math.floor((reserved - priceOf(sonnet, input, 0)) / (rateOf(sonnet, input) * 5));
+        if (left < 1) throw refuse(priceOf(sonnet, input, 1), 'too low for this reading');
         return Math.min(tokens, left);
       },
       /** Claude bills a call that nobody waits for any more, but does not say how much. */
       interrupted: (input: number) => {
         const most = priceOf(sonnet, input, tokens);
-        return db.run('UPDATE claude_calls SET nanodollars = ?, reserved = 0 WHERE id = ?', pooled ? Math.min(most, reserved) : most, ticket!.id);
+        return db.run('UPDATE claude_calls SET nanodollars = ?, reserved = 0 WHERE id = ?', limit === null ? most : Math.min(most, reserved), ticket!.id);
       },
       finish: (used: Anthropic.Usage) => db.run(
         'UPDATE claude_calls SET nanodollars = ?, reserved = 0 WHERE id = ?', costOf(sonnet, used), ticket!.id,
