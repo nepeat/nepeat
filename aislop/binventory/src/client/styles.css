@@ -29,6 +29,11 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+html.installed,
+html.installed body {
+  touch-action: pan-x pan-y;
+}
+
 body {
   margin: 0;
   background: var(--ground);
@@ -145,6 +150,13 @@ textarea {
   background: var(--surface);
   color: inherit;
   font: inherit;
+}
+
+html.installed input,
+html.installed select,
+html.installed textarea,
+html.installed [contenteditable='true'] {
+  font-size: max(16px, 1rem);
 }
 
 code,

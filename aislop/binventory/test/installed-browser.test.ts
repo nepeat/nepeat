@@ -75,6 +75,29 @@ it('offers the same install before and after sign-in and publishes only the inst
   }))`)).toEqual([[192, 192], [512, 512]]);
 });
 
+it('limits page zoom only in the installed app and keeps text fields legible', async () => {
+  for (const viewport of [phone, { width: 669, height: 867 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/new');
+    expect(await page.locator('meta[name="viewport"]').getAttribute('content'))
+      .toContain('maximum-scale=1, user-scalable=no');
+    expect(await page.evaluate('getComputedStyle(document.documentElement).touchAction')).toBe('pan-x pan-y');
+    const sizes = JSON.parse(await page.evaluate<string>(`JSON.stringify(
+      [...document.querySelectorAll('input:not([type="hidden"]), select, textarea, [contenteditable="true"]')]
+        .filter(field => getComputedStyle(field).display !== 'none')
+        .map(field => parseFloat(getComputedStyle(field).fontSize))
+    )`)) as number[];
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
+  }
+  await page.context().close();
+  page = await (await openChromium()).newPage({ baseURL: app.address, viewport: phone, hasTouch: true });
+  await page.goto('/new');
+  expect(await page.locator('meta[name="viewport"]').getAttribute('content'))
+    .toBe('width=device-width, initial-scale=1, viewport-fit=cover');
+  expect(await page.evaluate('getComputedStyle(document.documentElement).touchAction')).toBe('auto');
+});
+
 it('reads the label on Emma’s bin from both finished icons, even with a home screen mask', async () => {
   const path = createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm');
   const wasmBinary = new Uint8Array(readFileSync(path)).buffer;

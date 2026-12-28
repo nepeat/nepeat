@@ -384,6 +384,8 @@ Open the site over HTTPS, before or after signing in. On an iPhone choose **Shar
 Screen** and leave **Open as Web App** on. In Safari on a Mac choose **File → Add to Dock**.
 In Chrome choose **Install binventory** from the address bar or menu. It needs a connection,
 just like the website. There is no service worker or offline copy.
+The installed app keeps the page at its normal size; pinch and double tap still zoom pictures
+inside the picture viewer. In an ordinary browser tab, page zoom remains available.
 
 Safari copies login cookies when adding the app on iOS 17.2 and later and on Mac. The cookies
 are separate after that. If asked, sign in from the app itself. Finish a delivery where you

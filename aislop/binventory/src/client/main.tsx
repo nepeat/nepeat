@@ -7,6 +7,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { isListOnly, markedAt, viewOf } from '../shared/addresses.js';
 import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
+import { keepPageSize } from './installed-zoom.js';
 import { UpdateDialog } from './app-controls.js';
 import { joinCopiedTags } from './copied.js';
 import { MovedNotice } from './moved.js';
@@ -134,6 +135,8 @@ function App() {
     </div>
   );
 }
+
+keepPageSize();
 
 resumePrinting();
 joinCopiedTags();

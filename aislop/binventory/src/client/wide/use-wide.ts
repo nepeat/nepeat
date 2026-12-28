@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { standalone } from '../installed-zoom.js';
 
 /** One page with tabs, the same page with a list next to it, or the desktop with its own lists. */
 export type Layout = 'phone' | 'pair' | 'wide';
@@ -14,8 +15,6 @@ const LONG_BAR = matchMedia(
 const PRINT = matchMedia('print');
 const STANDALONE = matchMedia('(display-mode: standalone)');
 const EIGHT_TABS = matchMedia('(min-height: 26rem)');
-const standalone = () => STANDALONE.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-
 function useScreen<T>(look: () => T): T {
   const [seen, setSeen] = useState(look);
   useEffect(() => {

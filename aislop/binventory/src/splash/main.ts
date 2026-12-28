@@ -1,4 +1,5 @@
 import { checkEasterEgg, cleanCode, codeIn } from '../shared/invite-code.js';
+import { keepPageSize, standalone } from '../client/installed-zoom.js';
 import { beforeLogin } from '../client/pairing.js';
 import { advanceDaydream, resizeDaydream } from './daydream.js';
 import { createPalettes, drawThing } from './drawing.js';
@@ -10,6 +11,7 @@ const CALM_FRAME = 30;
 const LIVELY_FRAME = 12;
 
 const root = document.documentElement;
+keepPageSize();
 const canvas = document.querySelector('canvas')!;
 const main = document.querySelector('main')!;
 const ctx = canvas.getContext('2d')!;
@@ -152,7 +154,7 @@ function resize() {
     player.width = String(world.player!.width);
     player.height = String(world.player!.height);
   } else resizeWorld(world, width, height, centerOf());
-  root.style.touchAction = root.scrollHeight > innerHeight ? 'auto' : 'pinch-zoom';
+  root.style.touchAction = standalone() ? 'pan-x pan-y' : root.scrollHeight > innerHeight ? 'auto' : 'pinch-zoom';
   draw();
 }
 

@@ -41,6 +41,16 @@
         overscroll-behavior: none;
       }
 
+      html.installed body {
+        touch-action: pan-x pan-y;
+      }
+
+      html.installed input,
+      html.installed select,
+      html.installed textarea {
+        font-size: max(16px, 1rem);
+      }
+
       body {
         display: grid;
         place-items: center;
