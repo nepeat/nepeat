@@ -8,7 +8,7 @@ import { api } from '../api.js';
 import { forAccount } from '../account-storage.js';
 import { useSaved } from '../hooks.js';
 import { Choice, Problem } from '../ui.js';
-import { drawLabel, drawZebra, labelOf, loadFonts, readPicture, readZebra, type LabelContent, type LabelDesign as Design } from './picture.js';
+import { drawLabel, drawZebra, labelOf, loadFonts, readPicture, readZebra, type LabelContent, type LabelDesign as Design, type LabelSource } from './picture.js';
 
 const LENGTH_HINTS = { 100: '', 75: ', for small bins', 42: ', code only' } as const;
 const SENT = forAccount('sent-labels');
@@ -42,13 +42,12 @@ export function useLabelLength() {
 
 interface DesignProps {
   printer: PrinterTarget;
-  /** Undefined until it is known what the label says. */
-  label: LabelContent | undefined;
+  thing: LabelSource;
+  design: Design;
   publicUrl: string | undefined;
   length: LabelLength;
   onLength: (length: LabelLength) => void;
   children?: ComponentChildren;
-  pole?: boolean;
 }
 
 export const LengthChoice = ({ length, onLength }: Pick<DesignProps, 'length' | 'onLength'>) => (
@@ -67,13 +66,15 @@ export const LengthChoice = ({ length, onLength }: Pick<DesignProps, 'length' | 
 );
 
 /** The length of the label, and how it will look. */
-export const LabelDesign = ({ printer, label, publicUrl, length, onLength, children, pole }: DesignProps) => (
+export const LabelDesign = ({ printer, thing, design, publicUrl, length, onLength, children }: DesignProps) => (
   <>
     {printer.media === 'tape' && <LengthChoice length={length} onLength={onLength} />}
     {children}
-    {label && publicUrl && <LabelPicture printer={printer} label={label} publicUrl={publicUrl} length={length} pole={pole} />}
+    {publicUrl && <LabelPicture printer={printer} {...previewOf(thing, design)} publicUrl={publicUrl} length={length} />}
   </>
 );
+
+export const previewOf = (thing: LabelSource, design: Design) => ({ label: labelOf(thing, design), pole: design === 'pole' });
 
 interface PictureProps {
   printer: PrinterTarget;

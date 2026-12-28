@@ -1512,7 +1512,9 @@ name is typed, with an example of a code. The printed label is
 drawn after saving, with the code it really got. If it cannot be sent, the page of
 the new thing says so and offers to try again. Each device remembers for locations,
 bins, assets and consumables separately whether the box was ticked. For shelves it prints the
-labels of their levels, and **Choose which labels** opens the same list with checkboxes.
+labels of their levels. On 75 or 100 mm tape, choose **Pole** once for all the
+labels, or open **Choose which labels** to change a single level or include the
+shelf itself. When adding a consumable to a bin, you can also print both on one label.
 
 **Print** on the page of a thing opens the same choices in a dialog for this one label.
 

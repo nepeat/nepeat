@@ -64,6 +64,87 @@ async function find(label: string, code: string) {
 }
 
 describe('adding shelves', () => {
+  it('keeps Pole and individual exceptions in Add, and sends the chosen designs with the saved codes', async () => {
+    await open(`/new?in=${basement.code}&as=shelf`, OPEN);
+    await nameField().fill('Wire stand');
+    await button('More levels').click();
+    await page.getByRole('checkbox', { name: /^Print 5 labels/ }).check();
+    const all = page.getByRole('combobox', { name: 'Label kind', exact: true });
+    await all.selectOption('pole');
+    await page.getByRole('img', { name: 'Pole label for loc-k7f3qx' }).waitFor();
+    await button('Choose which labels').click();
+    const third = page.getByRole('combobox', { name: 'Label kind for Level 3' });
+    await third.selectOption('');
+    expect(await all.inputValue()).toBe('mixed');
+    await page.getByRole('img', { name: 'Label for loc-k7f3qx', exact: true }).waitFor();
+    await page.getByRole('checkbox', { name: 'Level 2' }).uncheck();
+    await page.getByRole('link', { name: 'Find', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Add', exact: true }).click();
+    expect(await all.inputValue()).toBe('mixed');
+    await button('Choose which labels').click();
+    expect(await third.inputValue()).toBe('');
+    await page.getByRole('radio', { name: /^75 mm/ }).check();
+    await button('Add').click();
+    await page.getByText('The 4 labels wait until a computer').waitFor();
+    const { jobs } = await app.running.get<PrintOverview>('/api/print');
+    expect(jobs.map(({ thing, pole, length }) => [thing.name, !!pole, length])).toEqual(
+      [1, 3, 4, 5].map((level) => [`Wire stand, Level ${level}`, level !== 3, 75]),
+    );
+  });
+
+  it('offers only plain labels on 42 mm tape and a Zebra, even after choosing Pole', async () => {
+    const { id } = await (await app.running.send('POST', '/api/print/daemons', { name: 'Station' })).json() as { id: number };
+    await app.running.send('POST', '/api/print/printers', {
+      name: 'Cart', kind: 'zebra', connection: 'network', daemonId: id, address: '192.168.1.50', dpi: 203, serialNumber: null,
+    });
+    await open(`/${basement.code}`);
+    await button('New item').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('Shelf', { exact: true }).click();
+    await nameField().fill('Round rack');
+    await dialog.getByRole('checkbox', { name: /^Print 4 labels/ }).check();
+    await button('Choose which labels').click();
+    const all = dialog.getByRole('combobox', { name: 'Label kind', exact: true });
+    await all.selectOption('pole');
+    await dialog.getByRole('radio', { name: /^42 mm/ }).check();
+    expect(await dialog.locator('.share-label').count()).toBe(0);
+    await dialog.getByRole('radio', { name: /^100 mm/ }).check();
+    expect(await all.inputValue()).toBe('');
+    await all.selectOption('pole');
+    await dialog.getByRole('combobox', { name: 'Printer', exact: true }).selectOption('2');
+    expect(await dialog.locator('.share-label').count()).toBe(0);
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect.poll(async () => (await app.running.get<PrintOverview>('/api/print')).jobs.map(({ pole, length }) => [!!pole, length]))
+      .toEqual(Array(4).fill([false, 25]));
+  });
+
+  it('keeps a half-sent batch after leaving Add and retries only the missing answers with their original keys', async () => {
+    await open(`/${basement.code}`);
+    await button('New item').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('Shelf', { exact: true }).click();
+    await nameField().fill('Parts rack');
+    await dialog.getByRole('checkbox', { name: /^Print 4 labels/ }).check();
+    const requests: string[] = [];
+    await page.route('**/api/print/jobs', async (route) => {
+      requests.push(route.request().postDataJSON().request);
+      if (requests.length !== 2) return route.continue();
+      await route.fetch();
+      await route.abort();
+    });
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByText('Everything is saved, but 3 of 4 labels could not be sent.').waitFor();
+    await page.getByRole('link', { name: 'Places', exact: true }).click();
+    await page.getByRole('link', { name: '3 labels could not be sent.' }).click();
+    await button('Try again').click();
+    await page.getByText('The 4 labels wait until a computer').waitFor();
+    expect(requests).toHaveLength(5);
+    expect(requests[2]).toBe(requests[1]);
+    expect(new Set(requests).size).toBe(4);
+    const { jobs } = await app.running.get<PrintOverview>('/api/print');
+    expect(names(jobs.map(({ thing }) => thing))).toEqual([1, 2, 3, 4].map((level) => `Parts rack, Level ${level}`));
+  });
+
   it.each(SIZES)('adds three with all of their levels at once, and a label for each level, on %s', async (_, size) => {
     await open(`/${basement.code}`, size);
     await button('New item').click();

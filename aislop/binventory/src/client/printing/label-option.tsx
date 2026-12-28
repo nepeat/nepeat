@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { PrinterTarget } from '../../shared/printers.js';
-import type { LabelLength } from '../../shared/printing.js';
 import { codeOf } from '../../shared/codes.js';
 import { defaultName } from '../../shared/names.js';
 import { placesOf, type Nest } from '../../shared/tree.js';
-import { isShelf, isTier, type Thing, type ThingType } from '../../shared/types.js';
+import { isTier, type Thing, type ThingType } from '../../shared/types.js';
 import { api } from '../api.js';
 import { countLabels } from '../format.js';
 import { useLoad, useSaved } from '../hooks.js';
 import { Problem } from '../ui.js';
 import { useKeptDraft } from '../unfinished.js';
+import { batchOf } from './batch.js';
 import { isTicked, LabelChoice, type Ticks } from './choice.js';
 import { usePrinting } from './jobs.js';
-import { LabelDesign, useLabelLength } from './label.js';
-import { printNewLabels } from './new-label.js';
+import { LabelDesign } from './label.js';
+import { sendNewLabel } from './new-label.js';
+import { useDesigns } from './pairs.js';
 import { PrinterPicker, usePrinter } from './picker.js';
 import type { LabelContent } from './picture.js';
 
@@ -45,13 +45,8 @@ const nestsOf = ({ names, tiers, portable }: NewShelves): Nest[] =>
     return part(0, name, levels.map((tier) => part(tier, defaultName({ type: 'bin', product: null, tier }))));
   });
 
-/**
- * The checkbox for printing the label of something that is being added. This device remembers it for each kind of thing.
- * For shelves it is about the labels of their levels, and any of them can be left out.
- */
-export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, split: boolean, offered: boolean) {
+export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, split: boolean, offered: boolean, parent?: Thing | null) {
   const [wanted, save] = useSaved('print-added', NEVER);
-  const [length, setLength] = useLabelLength();
   const [ticks, setTicks] = useKeptDraft<Ticks>('labels', {});
   const [isChoosing, setChoosing] = useState(false);
   const [printBin, setPrintBin] = useState(false);
@@ -60,12 +55,19 @@ export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, 
   const parts = nests.flatMap(placesOf);
   const chosen = parts.filter((part) => isTicked(ticks, part));
   const isEachLevel = parts.every((part) => isTicked(ticks, part) === isTier(part));
-  const [first] = chosen;
-  const printing = isWanted && (!shelves || !!first);
+  const printing = isWanted && (!shelves || chosen.length > 0);
   const { overview: data, error, load: reload } = usePrinting(printing);
   const picker = usePrinter(data, { reload });
-  const shelf = nests.find((nest) => placesOf(nest).some((part) => part === first))?.place;
-  const shown = first && shelf ? { ...thing, tier: first.tier, name: first === shelf ? first.name : `${shelf.name}\n${first.name}` } : thing;
+  const { printer } = picker;
+  const { data: session, error: sessionError } = useLoad(() => printing ? api.session() : Promise.resolve(null), [printing]);
+  const example = { ...thing, id: thing.type, code: codeOf({ ...thing, id: EXAMPLE }), path: parent ? [...parent.path, parent] : [] };
+  const designs = useDesigns(shelves ? chosen : [example], printer?.media === 'tape', { adding: example });
+  const { length, setLength, designFor, share, bulk } = designs;
+  const shown = chosen.find(({ id }) => id === designs.preview) ?? chosen[0];
+  const shelf = nests.find(({ inside }) => inside.some(({ place }) => place === shown))?.place;
+  const name = shown && shelf ? `${shelf.name}\n${shown.name}` : shown?.name ?? thing.name;
+  const text = useSettled(name, thing.assetTag);
+  const design = designFor(shown?.id ?? example.id);
   const panel = (
     <>
       <div class="ticks">
@@ -74,60 +76,40 @@ export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, 
           <span>{shelves ? `Print ${countLabels(chosen.length)}${isEachLevel ? ', one for each level' : ''}` : 'Print its label'}</span>
         </label>
       </div>
-      {isWanted && shelves && (
-        <button type="button" class="link" aria-expanded={isChoosing} onClick={() => setChoosing(!isChoosing)}>
-          {isChoosing ? 'Hide the list' : 'Choose which labels'}
-        </button>
-      )}
-      {isWanted && isChoosing && <LabelChoice nests={nests} ticks={ticks} onChange={setTicks} />}
       {printing && (
         <>
           {(!error || data) && <PrinterPicker {...picker} />}
           {error && <><Problem text={error} /><button type="button" onClick={reload}>Try again</button></>}
-          {picker.printer && <Design printer={picker.printer} thing={shown} length={length} onLength={setLength} />}
+          {printer && (
+            <LabelDesign printer={printer} thing={{ ...example, ...text }} design={design} publicUrl={session?.publicUrl} length={length} onLength={setLength}>
+              {shelves ? bulk?.(undefined, parts) : share(example.id)}
+            </LabelDesign>
+          )}
+          {printer && <p><small>{example.code} is an example. The real code is made on saving.</small></p>}
+          <Problem text={sessionError} />
+        </>
+      )}
+      {isWanted && shelves && (
+        <>
+          <button type="button" class="link" aria-expanded={isChoosing} onClick={() => setChoosing(!isChoosing)}>
+            {isChoosing ? 'Hide the list' : 'Choose which labels'}
+          </button>
+          {isChoosing && <LabelChoice nests={nests} ticks={ticks} onChange={setTicks} share={share} />}
         </>
       )}
     </>
   );
-  /** Of the shelves that were saved, each followed by its levels, those whose label is wanted. */
-  const choose = (added: readonly Thing[]) => {
-    let shelf = -1;
-    return added.filter((each) => {
-      if (isShelf(each)) shelf++;
-      return isTicked(ticks, { ...each, id: idOf(shelf, each.tier!) });
-    });
-  };
   const [requests] = useKeptDraft<Record<string, string>>('printRequests', {});
   const print = (added: readonly Thing[]) => {
-    const things = shelves ? choose(added) : added;
-    if (things.length > 0 && picker.printer) {
-      const keys = things.map(({ id }) => requests[id] ??= crypto.randomUUID());
-      void printNewLabels(things, length, picker.printer, keys);
-    }
+    const labels = added.flatMap((thing, index) => {
+      const part = parts[index];
+      if (part && !isTicked(ticks, part)) return [];
+      const request = requests[thing.id] ??= crypto.randomUUID();
+      return [{ thing, request, design: designFor(part?.id ?? example.id, thing) }];
+    });
+    if (labels.length && printer) void sendNewLabel(batchOf(labels, printer, length));
   };
-  return { panel, print: printing ? print : undefined, unavailable: printing && !picker.printer };
-}
-
-interface DesignProps {
-  printer: PrinterTarget;
-  thing: Unsaved;
-  length: LabelLength;
-  onLength: (length: LabelLength) => void;
-}
-
-function Design({ printer, thing, length, onLength }: DesignProps) {
-  const { data, error } = useLoad(api.session, []);
-  const text = useSettled(thing.name, thing.assetTag);
-  const label = { ...text, code: codeOf({ ...thing, id: EXAMPLE }) };
-  return (
-    <>
-      <LabelDesign printer={printer} label={label} publicUrl={data?.publicUrl} length={length} onLength={onLength} />
-      <p>
-        <small>{label.code} is an example. The real code is made on saving.</small>
-      </p>
-      <Problem text={error} />
-    </>
-  );
+  return { panel, print: printing ? print : undefined, unavailable: printing && (!printer || designs.invalid) };
 }
 
 /** What was typed, once typing pauses. Drawing after every key would slow it down on a phone. */
