@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { isSame } from '../shared/codes.js';
-import { drawerPlaces, drawerSize, looseDrawers, MAX_COLUMNS, MAX_ROWS, rowName, type DrawerRow } from '../shared/drawers.js';
+import { drawerPlaces, fitsDrawer, looseDrawers, MAX_COLUMNS, MAX_ROWS, rowName, type DrawerRow } from '../shared/drawers.js';
 import { confirmedMove, destinationProblem } from '../shared/move.js';
 import { MAX_NAME, placedName } from '../shared/names.js';
 import { isBin, type Standing, type Thing, type ThingDetail } from '../shared/types.js';
@@ -44,8 +44,7 @@ function Front({ rows, drawers, marked, selected, moving, choose }: FrontProps) 
               <button
                 key={place} type="button" class={look} title={title} aria-label={title}
                 aria-current={here ? 'location' : undefined} aria-pressed={selected === place}
-                disabled={!!moving && (moving.id === bin?.id || (!!bin && !canTrade) ||
-                  (!!moving.drawerSize && drawerSize(rows, place) !== moving.drawerSize))}
+                disabled={!!moving && (moving.id === bin?.id || (!!bin && !canTrade) || !fitsDrawer(moving, rows, place))}
                 onClick={() => choose(place)}
               >
                 <b>{place}</b>
@@ -267,7 +266,7 @@ function fitting(bin: Thing, owner: Thing, place: string) {
   if (!isBin(bin)) return { text: 'Choose a bin.' };
   const problem = destinationProblem(bin, owner);
   if (problem && !problem.alreadyThere) return problem;
-  return bin.drawerSize && bin.drawerSize !== drawerSize(owner.organizer, place) ? { text: `This drawer does not fit at ${place}.` } : null;
+  return fitsDrawer(bin, owner.organizer, place) ? null : { text: `This drawer does not fit at ${place}.` };
 }
 
 function DrawerForm({ data, place, next, close, done }: DrawerProps) {

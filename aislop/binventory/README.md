@@ -366,6 +366,8 @@ A drawer with nothing recorded inside still has a front. **Show names** lists th
 Tap a drawer to open it, stow or count, move it out, or trade places with another drawer of the same
 size. **Undo** puts both back. The bin, its code and its contents travel together. **Change rows** shows
 which drawers will be loose in the organizer before changing or removing their places. No bins are deleted.
+A drawer that is loose in its organizer goes into any opening again. One that is elsewhere keeps its size
+and goes where that size is, or into any opening of an organizer without that size.
 
 `POST /api/things` takes `organizer` (an array of `{ "columns": 8, "height": 1 }` rows, 1–26 rows,
 1–12 across, heights 1–3), or `drawer` (such as `"B2"`) with the organizer as `parent`. Change rows
