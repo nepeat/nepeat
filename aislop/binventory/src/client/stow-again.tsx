@@ -6,7 +6,7 @@ import { api } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { useAction, useRepeatedSave } from './hooks.js';
 import { LotForm } from './lot-stock.js';
-import { whenOffTop } from './router.js';
+import { followTop } from './router.js';
 import { useStowPlace } from './stow-place.js';
 import { Choice, Problem, Stepper } from './ui.js';
 
@@ -84,13 +84,14 @@ function StowAgain({ thing, canAdd, onAnswer, ...options }: Options & { thing: T
 
 /** Asks how many there are now of something that was used up, and where they go. */
 export function stowAgain(thing: Thing, options: Options = {}): Promise<Answer> {
+  const isClosed = followTop();
   const holder = document.createElement('div');
   document.body.append(holder);
   return new Promise((resolve) => {
     const finish = (answer: Answer) => {
       render(null, holder);
       holder.remove();
-      void whenOffTop().then(() => resolve(answer));
+      void isClosed().then(() => resolve(answer));
     };
     render(<StowAgain {...options} thing={thing} onAnswer={finish} />, holder);
   });
