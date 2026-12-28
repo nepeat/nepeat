@@ -76,7 +76,7 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
       {scanning ? (
         <>
           <Camera report={report} onClose={() => setScanning(false)} />
-          <small>Center the QR code for Matter, Zigbee or Z-Wave.</small>
+          <small>Matter · Zigbee · Z-Wave</small>
         </>
       ) : (
         <>
@@ -98,7 +98,7 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
           <small id={`${id}-status`} role="status" class={problem ? 'suspect' : valid ? 'valid' : ''}>
             {problem ? `Check the code. ${pairingHint[name]}` : valid && checked?.code
               ? <><Icon name="check" /> {checked.code.grouped}{checked.code.eui && ` · EUI64 ${checked.code.eui}`}</>
-              : 'Only your household can see this code.'}
+              : 'Household only'}
           </small>
           {valid && checked?.code && offer && <Suggestions code={checked.code} offer={offer} />}
         </>
@@ -148,7 +148,7 @@ export function PairingCard({ name, value }: CodeProps) {
   return (
     <section class="pairing pairing-card" aria-label={name}>
       <h2>{name}</h2>
-      {checked && !code && <Notice tone="warn">This code didn’t pass the check. It’s saved as entered.</Notice>}
+      {checked && !code && <Notice tone="warn">This code didn’t pass the check.</Notice>}
       <div class="pairing-line">
         <strong>{code?.grouped ?? value}</strong>
         <Copy label={name} text={code?.number ?? value} />
