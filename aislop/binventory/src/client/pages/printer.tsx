@@ -208,7 +208,7 @@ function ThisComputer() {
 
 export function PrinterPage() {
   useTitle('Label printer');
-  const { overview, error, setOverview, load } = usePrinting();
+  const { overview, error, setOverview, load, moreJobs } = usePrinting(true, undefined, true);
   const sent = useSentLabels(overview);
   const { settings, printer, printing, isWaitingForTab } = useComputer();
   return (
@@ -231,7 +231,7 @@ export function PrinterPage() {
         <a href="/labels">Choose labels to print</a>
       </p>
       <div ref={sent.section} tabIndex={-1}>
-        {overview && <Jobs overview={overview} onChange={setOverview} />}
+        {overview && <Jobs overview={overview} onChange={setOverview} moreJobs={moreJobs} />}
       </div>
     </main>
   );

@@ -20,6 +20,7 @@ import { api } from './api.js';
 import { decodeAll } from './decoder.js';
 import type { useFactoryFields } from './factory-login.js';
 import { useAction, useLoad } from './hooks.js';
+import { usePortion } from './pages.js';
 import { tell } from './moved.js';
 import { needsReload } from './parts.js';
 import { redrawPhoto } from './photos.js';
@@ -196,6 +197,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
   const [photos, setPhotos] = useKept<TakenPhoto[]>('photos', []);
   const [codes, setCodes] = useKept<LabelCode[]>('codes', []);
   const [reading, setReading] = useKept<LabelReading | undefined>('reading', undefined);
+  const existing = usePortion(reading, reading?.existing ?? []);
   const [added, setAdded] = useKept<Proposal[]>('added', []);
   /** What a person accepted or gave another kind. It stays when the photos are read again. */
   const [settled, setSettled] = useKept<Proposal[]>('settled', []);
@@ -438,10 +440,11 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
         <Notice tone="warn">
           <p>One of these numbers is already in binventory.</p>
           <ul class="rows">
-            {reading.existing.map((thing) => (
+            {existing.rows.map((thing) => (
               <ThingRow key={thing.id} thing={thing} />
             ))}
           </ul>
+          {existing.more}
           {reading.existing.length === 1 && (
             <a class="button" href={`/move?from=${reading.existing[0]!.code}`}>
               Move it

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Hint, HintMatch } from '../shared/hints.js';
+import type { Hint } from '../shared/hints.js';
 import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { SEARCH_AFTER } from './finder.js';
 import { putHint, useHintQueue } from './hint-queue.js';
-import { useAction, useLive } from './hooks.js';
+import { useAction } from './hooks.js';
 import { Icon } from './icons.js';
+import { usePaged } from './pages.js';
 import { AddDialog } from './pages/edit.js';
 import { FileList } from './pictures.js';
 import { Name, Problem, Whereabouts } from './ui.js';
@@ -54,13 +55,14 @@ export function useHintSearch(query: string) {
     const timer = setTimeout(() => setWanted(text), SEARCH_AFTER);
     return () => clearTimeout(timer);
   }, [text]);
-  const { data, error } = useLive(async () => ({ wanted, hits: wanted ? await api.hints(wanted) : [] }), [wanted]);
-  return { hits: data?.wanted === text ? data.hits : undefined, unavailable: Boolean(error && wanted === text) };
+  const { rows, more, error } = usePaged(`hints:${wanted}`, async (pages) => wanted
+    ? api.hints(wanted, pages) : { rows: [], total: 0 });
+  return { hits: wanted === text ? rows : undefined, more, unavailable: Boolean(error && wanted === text) };
 }
 
-export function HintResults({ hits, query, unavailable }: { hits: HintMatch[] | undefined; query: string; unavailable: boolean }) {
-  if (unavailable) return <p><small>Could not check photos and notes for “{query.trim()}”.</small></p>;
-  if (!hits?.length) return null;
+export function HintResults({ hits, query, unavailable, more }: ReturnType<typeof useHintSearch> & { query: string }) {
+  const problem = unavailable && <p><small>Could not check photos and notes for “{query.trim()}”.</small></p>;
+  if (!hits?.length) return problem;
   return (
     <section class="hint-results">
       <h2>Hints from photos and notes</h2>
@@ -75,6 +77,8 @@ export function HintResults({ hits, query, unavailable }: { hits: HintMatch[] | 
           </li>
         ))}
       </ul>
+      {problem}
+      {more}
     </section>
   );
 }

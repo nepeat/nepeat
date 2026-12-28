@@ -1,5 +1,4 @@
 import { countQueue } from '../../shared/count.js';
-import { SEARCH_LIMIT } from '../../shared/match.js';
 import { fullName } from '../../shared/names.js';
 import type { List, Overview, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -19,13 +18,10 @@ import { LIST_TITLES } from './list.js';
 
 export const LIST_ORDER: List[] = ['missing', 'low', 'dates', 'to_scan', 'in_use', 'unplaced', 'for_sale', 'gone'];
 
-export const searchCount = (results: Thing[]) =>
-  results.length === SEARCH_LIMIT ? `The first ${SEARCH_LIMIT} matches` : `${results.length} found`;
-
 export function HomePage({ query }: { query: string }) {
   useTitle('Find');
-  const { results, error } = useSearch(query);
-  const { hits, unavailable } = useHintSearch(query);
+  const { results, total, more, error } = useSearch(query, { remember: true });
+  const hints = useHintSearch(query);
   const setQuery = (text: string) =>
     navigate(text ? `/?q=${encodeURIComponent(text)}` : '/', { replace: true });
 
@@ -49,19 +45,20 @@ export function HomePage({ query }: { query: string }) {
           enterkeyhint="search"
           onInput={(event) => setQuery(event.currentTarget.value)}
         />
-        <span class="unseen" role="status">{query.trim() && results && searchCount(results)}</span>
+        <span class="unseen" role="status">{query.trim() && results && `${total} found`}</span>
       </form>
       <Problem text={error} />
       {query.trim() ? (
         <>
           {results && results.length > 0 && (
             <>
-              <SelectItems things={results} />
+              <SelectItems things={results} total={total} />
               <ThingList things={results} query={query} canTake open={({ code }) => `/${code}?q=${encodeURIComponent(query.trim())}`} />
+              {more}
             </>
           )}
-          {results && <HintResults hits={hits} unavailable={unavailable} query={query} />}
-          {results?.length === 0 && hits?.length === 0 && (
+          {results && <HintResults {...hints} query={query} />}
+          {results?.length === 0 && hints.hits?.length === 0 && (
             <div class="empty">
               <p>Nothing matches “{query.trim()}”.</p>
               <a class="button" href="/new">

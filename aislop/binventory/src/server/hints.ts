@@ -4,6 +4,7 @@ import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { HINT_LENGTH, type Hint, type HintInput, type HintMatch } from '../shared/hints.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
+import type { Page } from '../shared/pages.js';
 import { isPlaceType, type ThingType } from '../shared/types.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { storeFile } from './files.js';
@@ -27,9 +28,9 @@ interface HintRow {
 
 type Visible = HintRow & { author: string; photographer: string | null; changed: number | boolean };
 
-async function hints(db: Database, where: string, values: string[]) {
-  const rows = await db.all<Visible>(
-    `SELECT h.*, u.name AS author, p.name AS photographer, EXISTS (
+async function hints(db: Database, where: string, values: string[], limit = SEARCH_LIMIT) {
+  const rows = await db.all<Visible & { total: number }>(
+    `SELECT h.*, COUNT(*) OVER () AS total, u.name AS author, p.name AS photographer, EXISTS (
        WITH RECURSIVE inside(id) AS (
          SELECT h.thing_id
          UNION
@@ -45,10 +46,10 @@ async function hints(db: Database, where: string, values: string[]) {
      ) AS changed
      FROM place_hints h JOIN things t ON t.id = h.thing_id
      JOIN users u ON u.id = h.actor LEFT JOIN users p ON p.id = h.photo_actor
-     WHERE t.removed_at IS NULL AND ${where} ORDER BY h.at DESC, h.thing_id LIMIT ${SEARCH_LIMIT}`,
-    ...values,
+     WHERE t.removed_at IS NULL AND ${where} ORDER BY h.at DESC, h.thing_id LIMIT ?`,
+    ...values, limit,
   );
-  return new Map<string, Hint>(rows.map((row) => [row.thing_id, {
+  const matches = new Map<string, Hint>(rows.map((row) => [row.thing_id, {
     revision: row.revision, note: row.note, empty: Boolean(row.empty), changed: Boolean(row.changed),
     at: row.at, actor: row.author,
     photo: row.photo_id ? {
@@ -56,19 +57,20 @@ async function hints(db: Database, where: string, values: string[]) {
       at: row.photo_at!, actor: row.photographer!,
     } : null,
   }]));
+  return { matches, total: rows[0]?.total ?? 0 };
 }
 
-export const getHint = async (db: Database, id: string) => (await hints(db, 'h.thing_id = ?', [id])).get(id) ?? null;
+export const getHint = async (db: Database, id: string) => (await hints(db, 'h.thing_id = ?', [id])).matches.get(id) ?? null;
 
-export async function searchHints(db: Database, query: string): Promise<HintMatch[]> {
+export async function searchHints(db: Database, query: string, limit?: number): Promise<Page<HintMatch>> {
   const text = query.trim().toLowerCase();
-  if (!text) return [];
+  if (!text) return { rows: [], total: 0 };
   const words = text.split(/\s+/, 10);
-  const matches = await hints(db, words.map(() => 'strpos(lower(h.note), ?) > 0').join(' AND '), words);
-  if (!matches.size) return [];
+  const { matches, total } = await hints(db, words.map(() => 'strpos(lower(h.note), ?) > 0').join(' AND '), words, limit);
+  if (!matches.size) return { rows: [], total: 0 };
   const ids = [...matches.keys()];
   const things = await findThings(db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids);
-  return things.map((thing) => ({ thing, hint: matches.get(thing.id)! }));
+  return { rows: things.map((thing) => ({ thing, hint: matches.get(thing.id)! })), total: total - ids.length + things.length };
 }
 
 const hintInput: z.ZodType<HintInput> = z.strictObject({

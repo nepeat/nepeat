@@ -5,6 +5,7 @@ import type { LookupResult, LookupStatus } from '../shared/lookup.js';
 import { describeProduct } from '../shared/products.js';
 import { api } from './api.js';
 import { Dialog, useContent } from './dialog.js';
+import { usePortion } from './pages.js';
 import { messageOf } from './hooks.js';
 import { Icon } from './icons.js';
 import { lookupValues, type LookupTarget } from './lookup-values.js';
@@ -54,6 +55,7 @@ function LookupPanel({ target, close, finish }: PanelProps) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const review = result && lookupValues(target, result, decisions);
+  const questions = usePortion(result, review?.questions ?? []);
   useContent({ isUnsaved: !!review?.count, isSending: false });
 
   const change = (text: string, scan: boolean) => {
@@ -158,7 +160,7 @@ function LookupPanel({ target, close, finish }: PanelProps) {
       )}
       {!!review?.questions.length && (
         <Questions
-          questions={review.questions}
+          questions={questions.rows}
           decisions={decisions}
           onDecide={({ key, slot }, decision) => {
             const next = { ...decisions };
@@ -173,6 +175,7 @@ function LookupPanel({ target, close, finish }: PanelProps) {
           }}
         />
       )}
+      {questions.more}
       {result && <Sources sources={result.sources} />}
       <div class="buttons sticky">
         <button type="button" onClick={close}>Cancel</button>

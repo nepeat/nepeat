@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import { keepList } from '../shared/addresses.js';
+import { keepList, viewOf } from '../shared/addresses.js';
 
 const CHANGED = 'binventory:navigate';
+export const LEAVING = 'binventory:leaving';
 
 let visit = 0;
 /** Grows with every step to a page, also to the one that is open already. The whole app is drawn again for each. */
@@ -20,7 +21,11 @@ export function navigate(address: string, { replace = false } = {}) {
   const to = keepList(new URL(location.href), address);
   if (to !== location.pathname + location.search) {
     const previousPage = !replace || isOnTop() || hasPreviousPage();
-    history[replace || isOnTop() ? 'replaceState' : 'pushState']({ previousPage }, '', to);
+    if (!replace && !isOnTop()) dispatchEvent(new Event(LEAVING));
+    const pages = (history.state as { pages?: Record<string, number> } | null)?.pages;
+    const view = viewOf(new URL(to, location.href));
+    const beside = pages && (view.name === 'list' || view.name === 'search') && view.opened;
+    history[replace || isOnTop() ? 'replaceState' : 'pushState']({ previousPage, ...(beside && { pages }) }, '', to);
   }
   if (!replace) visit++;
   dispatchEvent(new Event(CHANGED));

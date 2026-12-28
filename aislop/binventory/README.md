@@ -34,6 +34,10 @@ so that things with the same name can be told apart. A search also shows the oth
 number it found, such as a MAC address. On a wide screen, only the columns with
 numbers in them appear. On a narrow one, the numbers wrap instead of being cut off.
 
+Long lists and search results show 300 rows at a time. **Show more** at the end
+says how many are left in the next group. **Select items** and **Select all**
+apply only to the eligible rows already shown. Back returns to the expanded list.
+
 For several assets of the same type, choose or describe the type on **Add** or **New item**.
 **Add & next** saves this one and keeps just the place and type. Scan or type the next
 serial number. The Enter of a scanner does not save it yet, so that its asset tag can follow.
@@ -1120,7 +1124,7 @@ until Kubernetes writes a new token.
 `src/shared/products.ts` looks for types that are like what is known about a
 product. The forms use it for people, and the server for Claude.
 
-- **While someone types.** Every form for a type shows up to five known types that
+- **While someone types.** Every form for a type shows known types that
   look like the name, vendor, model or part numbers. Case, spaces, hyphens, small
   typing mistakes, a vendor in front of the name and initials such as "AP" for
   "Access point" make no difference. A part number or model that is the same is

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { PAGE_SIZE } from '../shared/pages.js';
 import { describeProduct, findProducts } from '../shared/products.js';
 import { isGone, type ManualLinks, type Product, type Thing, type ThingDetail } from '../shared/types.js';
 import { api } from './api.js';
@@ -6,6 +7,7 @@ import { Dialog, useContent } from './dialog.js';
 import { useSearch } from './finder.js';
 import { numbersForSearch } from './format.js';
 import { useAction, useLive } from './hooks.js';
+import { usePortion } from './pages.js';
 import { ScanPanel } from './scanner.js';
 import { Badges, Choice, Name, Notice, PickerEntry, Problem, Section, ThingRow, Whereabouts } from './ui.js';
 import './manuals.css';
@@ -25,15 +27,16 @@ function LinkPicker({ start, close, finish, refresh }: Refresh & { start: Start;
   useContent({ isSending: busy, isUnsaved: false });
   const fromManual = 'manual' in start;
   const product = 'thing' in start && start.thing.product;
-  const { results, error: searchError } = useSearch(text, scanned, !fromManual);
+  const self = fromManual ? start.manual.id : 'thing' in start ? start.thing.id : undefined;
+  const { results, more, error: searchError } = useSearch(text, { scanned, oneOffs: !fromManual, except: self });
   const { data, error: typesError } = useLive(async () => fromManual ? api.products() : [], [fromManual]);
-  const self = fromManual ? start.manual.id : 'thing' in start ? start.thing.id : null;
   const things = results?.filter((item) => item.id !== self && (fromManual || item.oneOffKind));
   const types = new Map<number, Product>();
   if (fromManual && things && text.trim()) {
     for (const { product } of findProducts({ name: text }, data ?? [])) types.set(product.id, product);
     for (const item of things ?? []) if (item.product) types.set(item.product.id, item.product);
   }
+  const products = usePortion(text, [...types.values()]);
   const link = (manual: Thing, owner: Owner) => run(async () => {
     await api.setManual(manual.id, target(owner), true, crypto.randomUUID());
     await refresh?.();
@@ -59,17 +62,19 @@ function LinkPicker({ start, close, finish, refresh }: Refresh & { start: Start;
         <p role="status">{fromManual ? 'No matching things or types.' : 'No matching one-offs.'}</p>
       )}
       <ul class="rows manual-matches">
-        {[...types.values()].map((type) => (
+        {products.rows.map((type) => (
           <li key={type.id}>
             <button type="button" class="row" disabled={busy} onClick={() => fromManual && link(start.manual, { product: type })}>
               <span class="row-main"><b>Every {describeProduct(type)}</b> <small>Type</small></span>
             </button>
           </li>
         ))}
+        {types.size > PAGE_SIZE && <li>{products.more}</li>}
         {things?.map((thing) => (
           <ThingRow key={thing.id} thing={thing} numbers={numbers(thing)} onChoose={choose} />
         ))}
       </ul>
+      {more}
       <div class="buttons sticky">
         <button type="button" onClick={close} disabled={busy}>Cancel</button>
       </div>

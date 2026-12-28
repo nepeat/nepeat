@@ -14,19 +14,19 @@ import { RETURNED } from './returns.js';
 import { Name, Names, Path, Problem } from './ui.js';
 import './item-actions.css';
 
-export function SelectItems({ things }: { things: Thing[] | undefined }) {
-  const [choices, setChoices] = useState<Thing[]>();
+export function SelectItems({ things, total }: { things: Thing[] | undefined; total?: number | undefined }) {
+  const [selection, setSelection] = useState<{ choices: Thing[]; total: number | undefined }>();
   const [moving, setMoving] = useState(false);
   const [picking, setPicking] = useState<Thing[]>();
   const [ticked, setTicked] = useState(new Set<string>());
   const available = things?.filter((thing) => canMoveTogether(thing) || canAddToPicks(thing));
   /** The list to choose from shows everything as it is by now, and without what is no longer in it. */
   const goBack = () => {
-    setChoices(choices?.flatMap(({ id }) => available?.find((thing) => thing.id === id) ?? []));
+    if (selection) setSelection({ ...selection, choices: selection.choices.flatMap(({ id }) => available?.find((thing) => thing.id === id) ?? []) });
     setMoving(false);
   };
   const dismiss = () => {
-    setChoices(undefined);
+    setSelection(undefined);
     setMoving(false);
     setPicking(undefined);
     setTicked(new Set());
@@ -34,16 +34,18 @@ export function SelectItems({ things }: { things: Thing[] | undefined }) {
   return (
     <>
       {available && available.length > 1 && (
-        <button type="button" class="select-items" onClick={() => setChoices(available)}>Select items</button>
+        <button type="button" class="select-items" onClick={() => setSelection({
+          choices: available, total: things && total && total > things.length ? total : undefined,
+        })}>Select items</button>
       )}
       {picking ? (
         <AddPicksDialog things={picking} close={() => setPicking(undefined)} added={(id) => {
           tell({ tone: 'good', text: 'Added to pick list.', link: { address: `/picks/${id}`, label: 'Open list' } });
           dismiss();
         }} />
-      ) : choices && (
+      ) : selection && (
         <Dialog title={moving ? 'Move selected items' : 'Select items'} class="item-actions" onClose={dismiss}>
-          {(close, finish) => <ItemActions choices={choices} moving={moving} goOn={() => setMoving(true)} goBack={goBack} close={close} finish={finish}
+          {(close, finish) => <ItemActions {...selection} moving={moving} goOn={() => setMoving(true)} goBack={goBack} close={close} finish={finish}
             ticked={ticked} setTicked={setTicked} pick={setPicking} />}
         </Dialog>
       )}
@@ -65,6 +67,7 @@ function ItemLine({ item }: { item: Thing }) {
 
 interface ActionsProps {
   choices: Thing[];
+  total: number | undefined;
   ticked: Set<string>;
   setTicked: (ids: Set<string>) => void;
   pick: (items: Thing[]) => void;
@@ -75,7 +78,7 @@ interface ActionsProps {
   finish: () => void;
 }
 
-function ItemActions({ choices, moving, goOn, goBack, close, finish, ticked, setTicked, pick }: ActionsProps) {
+function ItemActions({ choices, total, moving, goOn, goBack, close, finish, ticked, setTicked, pick }: ActionsProps) {
   const saving = useAction();
   const selected = choices.filter(({ id }) => ticked.has(id));
   const problem = selected.length > 300 ? 'Move up to 300 items at once.' :
@@ -105,6 +108,7 @@ function ItemActions({ choices, moving, goOn, goBack, close, finish, ticked, set
         ))}
       </ul>
       <div class="sticky">
+        {total !== undefined && <div role="status">{selected.length} of {total} selected</div>}
         <Problem text={problem ?? undefined} />
         <div class="buttons">
           <button type="button" onClick={close}>Cancel</button>

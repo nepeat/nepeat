@@ -1,6 +1,7 @@
 import type { ProductMatch } from '../shared/products.js';
 import { productName, productNumbers } from '../shared/products.js';
 import type { CountedProduct } from '../shared/types.js';
+import { usePortion } from './pages.js';
 
 const NAMES = { partNumber: 'part number', model: 'model' } as const;
 
@@ -14,6 +15,7 @@ interface SimilarProps {
 /** The types that are there already and look like what is typed. Going on without them adds a new one. */
 export function SimilarTypes({ matches, onUse, action }: SimilarProps) {
   const [best] = matches;
+  const { rows, more } = usePortion(matches, matches, 5);
   const isExact = best !== undefined && best.by !== 'name';
   return (
     <div class={`similar ${isExact ? 'similar-exact' : ''}`}>
@@ -25,7 +27,7 @@ export function SimilarTypes({ matches, onUse, action }: SimilarProps) {
       </p>
       {best && (
         <ul class="rows">
-          {matches.map(({ product, by, number }) => {
+          {rows.map(({ product, by, number }) => {
             const numbers = productNumbers(product).join(', ');
             const hint = by === 'name' ? '' : `Same ${NAMES[by]} ${number}`;
             return (
@@ -48,6 +50,7 @@ export function SimilarTypes({ matches, onUse, action }: SimilarProps) {
           })}
         </ul>
       )}
+      {more}
     </div>
   );
 }

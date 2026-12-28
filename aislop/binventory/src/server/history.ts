@@ -80,9 +80,9 @@ const activityWhere: Record<Activity, string> = {
 export async function listHistory(
   db: Database,
   { thing, before = Number.MAX_SAFE_INTEGER, limit = 50, olderPage, hideDisposals, disposals, activity = 'all', userId }: HistoryFilter = {},
-): Promise<HistoryEvent[]> {
-  const rows = await db.all<EventRow>(
-    `SELECT e.id, e.at, e.type, e.detail, u.name AS actor_name, ${referenceTo('t', 'thing')}, ${referenceTo('f', 'from')}, ${referenceTo('d', 'to')}
+): Promise<{ rows: HistoryEvent[]; total: number }> {
+  const rows = await db.all<EventRow & { total: number }>(
+    `SELECT ${thing ? 'COUNT(*) OVER ()' : '0'} AS total, e.id, e.at, e.type, e.detail, u.name AS actor_name, ${referenceTo('t', 'thing')}, ${referenceTo('f', 'from')}, ${referenceTo('d', 'to')}
      FROM events e
      JOIN users u ON u.id = e.actor
      JOIN things t ON t.id = e.thing_id
@@ -99,7 +99,7 @@ export async function listHistory(
     limit,
     ...(thing ? [thing] : activity === 'mine' || activity === 'others' ? [userId!] : []),
   );
-  return rows.map((row) => ({
+  const events = rows.map((row) => ({
     id: row.id,
     at: row.at,
     actor: row.actor_name,
@@ -109,4 +109,5 @@ export async function listHistory(
     to: readReference(row, 'to'),
     detail: JSON.parse(row.detail) as EventDetail,
   }));
+  return { rows: events, total: rows[0]?.total ?? 0 };
 }

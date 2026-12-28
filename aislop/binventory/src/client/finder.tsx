@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { completeCode } from '../shared/codes.js';
 import { tagged } from '../shared/names.js';
-import { namedInFull, SEARCH_LIMIT, settle } from '../shared/match.js';
+import { namedInFull, settle } from '../shared/match.js';
+import { PAGE_SIZE } from '../shared/pages.js';
 import { holderProblem, type Problem as Refusal } from '../shared/move.js';
 import { isTier, type Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { numbersForSearch } from './format.js';
 import { useAction, useLive } from './hooks.js';
 import { Icon } from './icons.js';
+import { usePaged, usePortion } from './pages.js';
 import { ScanPanel, type CameraShortcut } from './scanner.js';
 import { cleanCode } from './scanning/codes.js';
 import type { ScanFlow } from './scanning/delivery.js';
@@ -16,45 +18,49 @@ import { CodeEntry, Names, Notice, PickerEntry, Problem, Section, ThingList, Thi
 const SHOWN = 8;
 export const SEARCH_AFTER = 100;
 
-export function useSearch(query: string, scanned = false, oneOffs = false) {
+interface SearchOptions {
+  scanned?: boolean;
+  oneOffs?: boolean;
+  places?: boolean;
+  except?: string | undefined;
+  remember?: boolean;
+}
+
+export const searchKey = (text: string) => `search:${text}`;
+
+export function useSearch(query: string, { scanned = false, oneOffs, places, except, remember = false }: SearchOptions = {}) {
   const [settled, setSettled] = useState(query);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(query), SEARCH_AFTER);
     return () => clearTimeout(timer);
   }, [query]);
   const wanted = settled.trim();
-  const { data, error } = useLive(
-    async () => ({ query: wanted, scanned, things: wanted ? await api.search(wanted, scanned, oneOffs) : [] }),
-    [wanted, scanned, oneOffs],
-  );
-  return { results: data?.query === query.trim() && data.scanned === scanned ? data.things : undefined, error };
+  const key = remember && !scanned ? searchKey(wanted) : JSON.stringify([wanted, scanned, oneOffs, places, except]);
+  const page = usePaged(key, async (pages) => wanted
+    ? api.matches(wanted, pages, scanned, oneOffs, places, except)
+    : { rows: [], total: 0 }, remember);
+  const current = wanted === query.trim();
+  return { results: current ? page.rows : undefined, total: current ? page.total : undefined, more: current && page.more, error: page.error };
 }
 
 interface Matches {
   text: string;
   matches: Thing[];
+  total: number;
   available: number;
   shown: number;
   isAsked: boolean;
 }
 
-function describeMatches({ text, matches, available, shown, isAsked }: Matches): string {
-  const total = matches.length;
+function describeMatches({ text, matches, total, available, shown, isAsked }: Matches): string {
   if (total === 0) return `Nothing matches “${text}”.`;
-  const count = `${total >= SEARCH_LIMIT ? 'At least ' : ''}${total}`;
   const closest = total > shown ? ` Showing the closest ${shown}.` : '';
-  if (!isAsked || available === 0) return `${count} ${total === 1 ? 'match' : 'matches'}.${closest}`;
+  if (!isAsked || available === 0) return `${total} ${total === 1 ? 'match' : 'matches'}.${closest}`;
   if (total === 1) return `Only one thing matches “${text}”. Choose it if it is the right one.`;
   const named = namedInFull(text, matches, location.host).length;
-  return named > 1
+  return named > 1 && total === matches.length
     ? `${named} things have the code “${text}”. Choose one.${closest}`
-    : `${count} things match “${text}”. Choose one.${closest}`;
-}
-
-function isWithin(place: Thing, text: string): boolean {
-  const names = [place, ...place.path].map((node) => `${node.name} ${node.elevation}`);
-  const all = names.join(' ').toLowerCase();
-  return text.toLowerCase().split(/\s+/).every((word) => all.includes(word));
+    : `${total} things match “${text}”. Choose one.${closest}`;
 }
 
 export const isTouch = () => matchMedia('(pointer: coarse)').matches;
@@ -156,9 +162,12 @@ export function ThingPicker({
   onUnknownScan,
   additions,
 }: PickerProps) {
-  const [text, setText] = useState('');
+  const restored = canTake ? (history.state as { scan?: { text: string; scanned: boolean } } | null)?.scan : undefined;
+  const [text, setText] = useState(restored?.text ?? '');
   const [alreadyThere, setAlreadyThere] = useState<string>();
-  const [answer, setAnswer] = useState<{ text: string; things: Thing[]; scanned: boolean; shelf?: Thing }>();
+  const [answer, setAnswer] = useState<{ text: string; things: Thing[]; scanned: boolean; shelf?: Thing } | undefined>(
+    restored?.scanned ? { ...restored, things: [] } : undefined,
+  );
   const [showAll, setShowAll] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -169,7 +178,9 @@ export function ThingPicker({
     if (paused) dropLookup.current?.();
   }, [paused]);
   const wanted = answer?.scanned && answer.text === text ? text : cleanCode(text);
-  const { results, error: searchError } = useSearch(wanted, answer?.text === wanted && answer.scanned);
+  const { results, total, more, error: searchError } = useSearch(wanted, {
+    scanned: answer?.text === wanted && answer.scanned, places, remember: canTake,
+  });
   const { data: known, error: placesError } = useLive(
     async () => (places ? (await api.overview()).places : []),
     [places],
@@ -179,21 +190,18 @@ export function ThingPicker({
   const isAsked = answer?.text === wanted;
   const found = isAsked && answer.shelf ? answer.things : (results ?? (isAsked ? answer.things : undefined));
   const problemOf = (thing: Thing) => check?.(thing) ?? null;
-  const matches = [...(found ?? [])];
+  const matches = found ?? [];
   const shelf = isAsked ? answer.shelf : undefined;
-  if (wanted && found && known && !shelf) {
-    const ids = new Set(found.map((thing) => thing.id));
-    matches.push(...known.filter((place) => !ids.has(place.id) && isWithin(place, wanted)));
-  }
   const canChoose = (thing: Thing) => {
     const problem = problemOf(thing);
     return !problem || problem.tiers !== undefined;
   };
   const available = matches.filter(canChoose).length;
-  const shown = showAll || shelf ? matches : matches.slice(0, SHOWN);
+  const shown = showAll || shelf || (total ?? 0) > PAGE_SIZE ? matches : matches.slice(0, SHOWN);
   const recent = !wanted && lastStow ? known?.find((place) => place.id === lastStow && !problemOf(place)) : undefined;
   const browsed = wanted ? [] : (known ?? []).filter((place) => place !== recent && place.type !== 'asset' && !isTier(place) && canChoose(place));
   if (recent) browsed.unshift(recent);
+  const placesPage = usePortion(wanted, browsed);
   const added = wanted && found ? (additions?.(wanted, matches.length > 0) ?? []) : [];
   const numbers = wanted && shown.length && !shelf ? numbersForSearch(wanted) : undefined;
 
@@ -338,6 +346,7 @@ export function ThingPicker({
             describeMatches({
               text: wanted,
               matches,
+              total: total ?? matches.length,
               available,
               shown: shown.length,
               isAsked,
@@ -345,7 +354,7 @@ export function ThingPicker({
         </p>
         {shown.length + browsed.length + added.length > 0 && (
           <ul class={wanted ? 'rows rows-search' : 'rows'} aria-label={wanted ? 'Matches' : 'Places'}>
-            {[...shown, ...browsed].map((thing) => {
+            {[...shown, ...placesPage.rows].map((thing) => {
               const problem = problemOf(thing);
               return (
                 <ThingRow
@@ -355,7 +364,14 @@ export function ThingPicker({
                   canTake={canTake}
                   note={thing === recent ? 'Last stow' : problem?.tiers ? 'Choose a level next' : undefined}
                   problem={problem?.tiers ? null : problem}
-                  onChoose={() => (problem?.tiers ? showLevels(thing) : choose(() => onPick(thing, 'list')))}
+                  onChoose={() => {
+                    if (problem?.tiers) return showLevels(thing);
+                    if (canTake) {
+                      const scan = total && total > PAGE_SIZE ? { text, scanned: !!answer?.scanned } : undefined;
+                      history.replaceState({ ...history.state, scan }, '');
+                    }
+                    return choose(() => onPick(thing, 'list'));
+                  }}
                   onAllow={allow}
                 />
               );
@@ -377,6 +393,7 @@ export function ThingPicker({
             ))}
           </ul>
         )}
+        {!shelf && (wanted ? more : placesPage.more)}
       </div>
     </div>
   );

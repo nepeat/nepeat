@@ -27,6 +27,7 @@ import type { HintInput, HintMatch } from '../shared/hints.js';
 import type { GatherAction, GatherPreview } from '../shared/gather.js';
 import type { PickAddition, PickChange, PickList, PickSummary } from '../shared/picks.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
+import { PAGES_HEADER, type Page } from '../shared/pages.js';
 import type { ReturnCheckInput, ReturnOrder } from '../shared/return-checks.js';
 import type { AnswerInput, LabelPair, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { PrinterInput, PrinterTarget } from '../shared/printers.js';
@@ -84,6 +85,7 @@ export class Refused extends Error {}
 export class NotFound extends Refused {}
 
 interface RequestOptions {
+  pages?: number;
   requestId?: string;
   keepalive?: boolean;
   signal?: AbortSignal;
@@ -108,6 +110,7 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
         [ATTRIBUTE_HISTORY_HEADER]: '1',
         [LOT_HISTORY_HEADER]: '1',
         [DAY_HEADER]: today(),
+        ...(options.pages && { [PAGES_HEADER]: String(options.pages) }),
         ...(contentType && { 'content-type': contentType }),
         ...(requestId && { 'idempotency-key': requestId }),
       },
@@ -130,6 +133,13 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
 }
 
 const get = <T>(path: string) => call<T>('GET', path);
+const paged = <T>(path: string, pages: number) => call<T>('GET', path, undefined, undefined, { pages });
+async function list<T>(path: string, pages: number): Promise<Page<T>> {
+  const result = await paged<Page<T> | T[]>(path, pages);
+  return Array.isArray(result) ? { rows: result, total: result.length } : result;
+}
+const matches = (query: string, pages: number, scanned = false, oneOffs = false, places = false, except?: string) =>
+  list<Thing>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}${oneOffs ? '&oneOffs' : ''}${places ? '&places' : ''}${except ? `&except=${encodeURIComponent(except)}` : ''}`, pages);
 const remove = (path: string, version?: string) =>
   call<void>('DELETE', version ? `${path}?version=${encodeURIComponent(version)}` : path);
 const send = <T>(method: string, path: string, body: unknown, requestId?: string, keepalive?: boolean) =>
@@ -162,10 +172,10 @@ export const api = {
     send<void>('POST', `/api/picks/${id}`, change, requestId, true),
   previewPicks: (id: number, revision: number, action: GatherAction) =>
     get<GatherPreview>(`/api/picks/${id}/preview?${new URLSearchParams({ ...action, revision: String(revision) })}`),
-  search: (query: string, scanned = false, oneOffs = false) =>
-    get<Thing[]>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}${oneOffs ? '&oneOffs' : ''}`),
+  matches,
+  search: async (query: string, scanned = false) => (await matches(query, 1, scanned)).rows,
   scan: (code: string) => get<Thing[]>(`/api/scan?code=${encodeURIComponent(code)}`),
-  list: (list: List) => get<Thing[]>(`/api/things?list=${list}`),
+  list: (name: List, pages = 1) => list<Thing>(`/api/things?list=${name}`, pages),
   history: (before?: number, activity: Activity = 'all') => {
     const params = new URLSearchParams();
     if (before) params.set('before', String(before));
@@ -182,8 +192,8 @@ export const api = {
   dates: () => get<{ things: Thing[]; racks: RackView[] }>('/api/dates'),
   discard: (input: Disposal, requestId: string) => send<number[]>('POST', '/api/disposals', input, requestId),
   restore: (events: number[], requestId: string) => send<void>('POST', '/api/disposals/undo', { events }, requestId),
-  detail: (thing: string) => get<ThingDetail>(`/api/things/${thing}`),
-  hints: (query: string) => get<HintMatch[]>(`/api/hints?q=${encodeURIComponent(query)}`),
+  detail: (thing: string, pages?: number) => pages ? paged<ThingDetail>(`/api/things/${thing}`, pages) : get<ThingDetail>(`/api/things/${thing}`),
+  hints: (query: string, pages: number) => list<HintMatch>(`/api/hints?q=${encodeURIComponent(query)}`, pages),
   saveHint: (thing: string, input: HintInput, photo: Blob | undefined, requestId: string) => {
     const form = new FormData();
     form.append('input', JSON.stringify(input));
@@ -216,7 +226,7 @@ export const api = {
   attach: (thing: string, kind: FileKind, name: string, file: Blob) =>
     upload(`/api/things/${thing}/files?kind=${kind}&name=${encodeURIComponent(name)}`, file),
   detach: (id: string) => call<void>('DELETE', `/api/files/${id}`),
-  orders: () => get<OrderSummary[]>('/api/orders'),
+  orders: (pages: number) => list<OrderSummary>('/api/orders', pages),
   openReturns: () => get<ReturnOrder[]>('/api/return-checks'),
   setReturnCheck: (order: number, input: ReturnCheckInput, requestId: string) =>
     send<void>('POST', `/api/orders/${order}/checks`, input, requestId),
@@ -241,7 +251,7 @@ export const api = {
     form.append('file', file, name);
     return call<OrderDraft>('POST', '/api/receipt-reading', form);
   },
-  printing: () => get<PrintOverview>('/api/print'),
+  printing: (pages?: number) => pages ? paged<PrintOverview>('/api/print', pages) : get<PrintOverview>('/api/print'),
   savePrinter: (input: PrinterInput) => send<PrinterTarget>('POST', '/api/print/printers', input),
   makeDaemon: (name: string, id?: number) => send<{ id: number; key: string }>('POST', '/api/print/daemons', { name, id }),
   checkPairing: (code: string) => send<{ fingerprint: string; expiresAt: number }>('POST', '/api/print/daemons/pairing', { code }),

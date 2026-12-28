@@ -3,6 +3,7 @@ import type { Arrival, orderInput, Order, OrderLine, OrderSummary, receiveInput,
 import { isLineConsistent, lineAmounts } from '../shared/orders.js';
 import { codeOf } from '../shared/codes.js';
 import { tagged } from '../shared/names.js';
+import { PAGE_SIZE, type Page } from '../shared/pages.js';
 import { readSerial } from '../shared/units.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { sendFile, storeFile, type Upload } from './files.js';
@@ -24,16 +25,18 @@ const FIELDS = `seller, order_number AS "orderNumber", purchase_date AS "purchas
 /** Things deleted as a mistake never arrived. Things that were sold or thrown out later did. */
 const ARRIVED = 'FROM arrivals a JOIN things t ON t.id = a.thing_id AND t.removed_at IS NULL';
 
-export const listOrders = (db: Queries): Promise<OrderSummary[]> =>
-  db.all<OrderSummary>(
-    `SELECT o.id, o.seller, o.order_number AS "orderNumber", o.purchase_date AS "purchaseDate", o.currency,
+export async function listOrders(db: Queries, limit = PAGE_SIZE): Promise<Page<OrderSummary>> {
+  const orders = await db.all<OrderSummary & { total: number }>(
+    `SELECT COUNT(*) OVER () AS total, o.id, o.seller, o.order_number AS "orderNumber", o.purchase_date AS "purchaseDate", o.currency,
             o.total_minor AS "totalMinor", COUNT(l.id) AS lines, CAST(COALESCE(SUM(l.quantity), 0) AS BIGINT) AS quantity,
             COALESCE((SELECT f.description FROM order_lines f WHERE f.order_id = o.id ORDER BY f.position LIMIT 1), '') AS description,
             CAST(COALESCE((SELECT SUM(a.quantity) ${ARRIVED} JOIN order_lines r ON r.id = a.line WHERE r.order_id = o.id), 0) AS BIGINT) AS received
      FROM orders o LEFT JOIN order_lines l ON l.order_id = o.id
      GROUP BY o.id
-     ORDER BY COALESCE(o.purchase_date, '') DESC, o.id DESC LIMIT 300`,
+     ORDER BY COALESCE(o.purchase_date, '') DESC, o.id DESC LIMIT ?`, limit,
   );
+  return { rows: orders.map(({ total: _, ...order }) => order), total: orders[0]?.total ?? 0 };
+}
 
 interface LineRow {
   id: number;

@@ -181,7 +181,8 @@ interface JobRow {
   computer_name: string | null;
 }
 
-export async function readPrinting(db: Queries, userId: number, now = Date.now()): Promise<PrintOverview> {
+export async function readPrinting(db: Queries, userId: number, limit = SHOWN_JOBS): Promise<PrintOverview> {
+  const now = Date.now();
   await expireClaims(db, now);
   await db.run(
     `UPDATE print_jobs
@@ -197,15 +198,15 @@ export async function readPrinting(db: Queries, userId: number, now = Date.now()
      WHERE c.connection IS NOT NULL AND c.last_seen_at >= ? ORDER BY c.name`,
     now - GONE_AFTER,
   );
-  const rows = await db.all<JobRow>(
+  const rows = await db.all<JobRow & { total: number }>(
     `WITH shown AS (
-       SELECT id FROM print_jobs
+       SELECT id, COUNT(*) OVER () AS total FROM print_jobs
        WHERE state IN ('waiting', 'printing', 'failed', 'unclear') OR changed_at >= ?
        ORDER BY (state = 'unclear') DESC, (state IN ('printing', 'failed')) DESC, (state = 'waiting') DESC, id DESC
-       LIMIT ${SHOWN_JOBS}
+       LIMIT ?
      )
      SELECT j.id, j.printer_id, j.sticker_id, s.name AS sticker_name, j.attempt, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}, j.pole, j.length, j.state, j.problem, u.name AS sent_by_name,
-            j.created_at, j.asked_at, c.name AS computer_name
+            j.created_at, j.asked_at, c.name AS computer_name, shown.total
      FROM print_jobs j
      JOIN shown ON shown.id = j.id
      LEFT JOIN things t ON t.id = j.thing_id
@@ -214,9 +215,9 @@ export async function readPrinting(db: Queries, userId: number, now = Date.now()
      JOIN users u ON u.id = j.sent_by
      LEFT JOIN print_computers c ON c.id = j.computer
      ORDER BY j.id DESC`,
-    now - SHOWN_FOR,
+    now - SHOWN_FOR, limit,
   );
-  const full = rows.length === SHOWN_JOBS && rows.every(({ state }) => state !== 'printed' && state !== 'cancelled');
+  const full = rows.length === limit && rows.every(({ state }) => state !== 'printed' && state !== 'cancelled');
   const moreWaiting = full
     ? await db.all<Pick<JobRow, 'id' | 'attempt' | 'asked_at'>>(
         "SELECT id, attempt, asked_at FROM print_jobs WHERE state = 'waiting' AND id < ? ORDER BY id DESC",
@@ -246,6 +247,7 @@ export async function readPrinting(db: Queries, userId: number, now = Date.now()
       moreWaiting: moreWaiting.map(({ id, attempt, asked_at }) => ({ id, attempt, isOld: asked_at < now - FRESH_MILLISECONDS })),
     }),
     computers: ready,
+    ...(rows[0] && rows[0].total > rows.length && { jobTotal: rows[0].total }),
     jobs: rows.map((row) => ({
       id: row.id,
       attempt: row.attempt,
