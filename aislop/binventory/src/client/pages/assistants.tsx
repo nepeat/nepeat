@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { ago } from '../format.js';
 import { useAction, useLive, useLoad } from '../hooks.js';
 import { Choice, Field, PendingPage, Problem, Section, useTitle } from '../ui.js';
+import { useKeptPlace } from '../wide/kept-place.js';
 import './assistants.css';
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -11,6 +12,7 @@ const accessNames = { look: 'Look only', change: 'Look and change' };
 
 export function ConnectPage() {
   useTitle('Connect an assistant');
+  useKeptPlace();
   const ticket = location.hash.slice(1);
   const { data, error } = useLoad(() => api.assistantQuestion(ticket), [ticket]);
   if (!data) return <PendingPage error={error} />;

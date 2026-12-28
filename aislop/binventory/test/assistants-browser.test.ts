@@ -43,7 +43,12 @@ it('asks before connecting, shows the name and address as text, then revokes fro
   await name.press('Enter');
   await page.getByText('Look and change', { exact: true }).tap();
   expect(await app.running.get('/api/assistants')).toEqual([]);
-  expect(await page.locator('html').evaluate((element) => element.scrollWidth)).toBe(382);
+  for (const [width, height] of [[1280, 800], [951, 585], [669, 867], [382, 310], [382, 580]] as const) {
+    await page.setViewportSize({ width, height });
+    const card = (await page.locator('.consent-card').boundingBox())!;
+    expect(Math.abs(card.x * 2 + card.width - width)).toBeLessThan(1);
+    expect(await page.locator('html').evaluate((element) => element.scrollWidth)).toBe(width);
+  }
   await submit.tap();
   await page.waitForURL(callback + '**');
   const result = new URL(page.url()).searchParams;

@@ -3,7 +3,8 @@
   align-items: center;
   min-height: 100dvh;
   max-width: 31rem;
-  padding-bottom: max(1rem, var(--inset-bottom), var(--keyboard, 0px));
+  margin-inline: auto;
+  padding-bottom: max(1rem, var(--inset-bottom), var(--keyboard, 0px) + 1rem);
 }
 
 .consent-card {
