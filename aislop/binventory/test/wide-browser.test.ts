@@ -121,6 +121,30 @@ describe('the wide layout', () => {
     await expect.poll(() => filter.inputValue()).toBe('');
   });
 
+  it.each([382, 951, 1104])('opens what a scanner types on Places and keeps it out of the filter, at %i px', async (width) => {
+    const radio = await app.running.add({ name: 'Radio', parent: bin.id, serialNumber: 'EX-10442' });
+    await page.setViewportSize({ width, height: 585 });
+    await open('/places');
+    const filter = page.getByLabel('Filter places');
+    await filter.fill('tot');
+    await scan(bin);
+    await page.waitForURL(`**/${bin.code}`);
+    await page.goBack();
+    await filter.waitFor();
+    expect(await filter.inputValue()).toBe('tot');
+    await typeLikeScanner(page, 'EX-10442\n');
+    await page.waitForURL(`**/${radio.code}*`);
+    await page.goBack();
+    await filter.waitFor();
+    await filter.focus();
+    await typeLikeScanner(page, 'https://bins.example.com/bin-zzzzzz\n');
+    await page.waitForURL(/\/\?q=/);
+    await page.getByText(/^Nothing matches/).waitFor();
+    await page.goBack();
+    await filter.waitFor();
+    expect(await filter.inputValue()).toBe('tot');
+  });
+
   it('starts above the width of an upright tablet, and keeps a form when the tablet is turned', async () => {
     await page.setViewportSize(UPRIGHT_TABLET);
     await open('/new');

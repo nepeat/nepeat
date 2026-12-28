@@ -1,13 +1,16 @@
-import { useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { filterAddress, placeAddress } from '../../shared/addresses.js';
 import { isPartOfCode, parsePartialCode } from '../../shared/codes.js';
 import { isPart, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { describeContents } from '../format.js';
-import { useLive } from '../hooks.js';
+import { useAction, useLive } from '../hooks.js';
 import { ThingIcon } from '../icons.js';
 import { PlaceTree } from '../place-tree.js';
 import { navigate } from '../router.js';
+import { useDelivery } from '../scanning/delivery.js';
+import { listenForScans } from '../scanning/keys.js';
+import { destinationOf } from '../scanning/open.js';
 import { isPlace, Mobility, Name, Problem, ThingList, useTitle } from '../ui.js';
 
 const setText = (text: string) => navigate(filterAddress('/places', text), { replace: true });
@@ -57,13 +60,16 @@ export function PlacesPage({ filter }: { filter: string }) {
   const { data, error } = useLive(api.overview, []);
   const turned = useRef(new Map<string, boolean>());
   const { input, matches } = usePlaceFilter(data?.places, filter);
+  const { error: failure, run } = useAction();
+  const [report] = useDelivery((code) => run(async () => navigate((await destinationOf(code, { scanned: true })).address)));
+  useLayoutEffect(() => listenForScans(report), [report]);
   return (
     <main class="lines">
       <header class="section-head">
         <h1>Places</h1>
         {input}
       </header>
-      <Problem text={error} />
+      <Problem text={failure ?? error} />
       {matches?.length === 0 && <p class="empty" role="status">No matching places.</p>}
       {matches ? (
         <ThingList things={matches} open={({ code }) => placeAddress(code)} />
