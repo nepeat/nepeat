@@ -90,7 +90,8 @@ async function prepareLabel({ printer, label, length, publicUrl, pole }: Picture
   if (printer.kind === 'zebra') {
     if (pole || label.consumable) throw new Error('This label needs a tape printer.');
     await loadFonts();
-    return (canvas: HTMLCanvasElement) => drawZebra(canvas, label, publicUrl, printer.dpi);
+    const bars = await (await import('./bars.js')).barsOf(label.code);
+    return (canvas: HTMLCanvasElement) => drawZebra(canvas, label, publicUrl, printer.dpi, bars);
   }
   if (length === SMALL_LENGTH) {
     const { png } = await api.smallLabel(label);

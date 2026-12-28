@@ -11,8 +11,16 @@ const MARGIN = 12;
 /** Kept white at both edges of the tape, because the tape may run a little to one side. */
 const EDGE = 24;
 const GAP = 8;
-/** A Small label from the top: the black bar with the code, the bars that hang from it, and the QR code with its border in the corner. */
-const SMALL = { bar: 42, code: 37, bars: 12, qr: 165, qrLeft: 234 };
+/**
+ * A label from the top: the black bar with the code, the bars that hang from it, and the QR code with its border in the
+ * corner. The border may lie under the bars or past the edge, where it is white too. All in dots, `names` being those of
+ * one dot of the names.
+ */
+const SMALL = { bar: 42, code: 37, bars: 12, barDots: 2, qr: 165, qrLeft: 234, qrTop: 75, square: 5, names: 1 };
+const ZEBRA = {
+  203: { bar: 34, code: 30, bars: 12, barDots: 2, qr: 165, qrLeft: 223, qrTop: 42, square: 5, names: 1 },
+  300: { bar: 50, code: 44, bars: 17, barDots: 3, qr: 231, qrLeft: 368, qrTop: 68, square: 7, names: 1.5 },
+};
 /** A Big label: a column on the left with the black bar, the QR code with its border and the bars, and the names beside it. */
 const BIG = { column: 350, bar: 46, code: 41, qr: 297, bars: 48, names: 371, room: 408, edge: 15 };
 /** Between two names. */
@@ -23,7 +31,6 @@ const PAIR_NAME = 60;
 export const FONT = '"Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
 /** Height of a capital letter in the label font. */
 const CAPITAL = 0.7;
-const LINE = 1.08;
 
 interface PictureCanvas {
   width: number;
@@ -132,8 +139,6 @@ function heightOf(pen: Pen) {
 }
 
 const codeWidth = (pen: Pen, code: string) => pen.measureText(code).width;
-
-const qrOf = (thing: LabelContent, publicUrl: string) => encodeLabel(thing.printerCode ?? labelAddress(publicUrl, thing.code));
 
 function fitName(pen: Pen, text: string, width: number, largest: number, most: number) {
   const whole = text.trim().replace(/\s+/g, ' ');
@@ -402,11 +407,11 @@ function drawBarCode(pen: Pen, code: string, width: number, height: number, size
   pen.fillStyle = '#000000';
 }
 
-/** Two dots a module, with ten white modules on both sides. Without that room the bars are of no use. */
-function drawBars(pen: Pen, bars: Uint8ClampedArray, middle: number, room: number, top: number, height: number) {
-  const left = Math.max(20, middle - bars.length);
-  if (left + 2 * bars.length + 20 > room) return;
-  bars.forEach((pixel, at) => pixel === 0 && pen.fillRect(left + 2 * at, top, 2, height));
+/** Ten white modules stay on both sides. Without that room the bars are of no use. */
+function drawBars(pen: Pen, bars: Uint8ClampedArray, middle: number, room: number, top: number, height: number, dots = 2) {
+  const left = Math.max(10 * dots, Math.round(middle - bars.length * dots / 2));
+  if (left + (bars.length + 10) * dots > room) return;
+  bars.forEach((pixel, at) => pixel === 0 && pen.fillRect(left + dots * at, top, dots, height));
 }
 
 /** Centred in a square, with its white border. */
@@ -420,20 +425,26 @@ function drawCodeIn(pen: Pen, text: string, left: number, top: number, side: num
 
 const isUnnamed = ({ name, code, slotMap }: LabelContent) => !slotMap && (!name.trim() || (name === 'Bin' && code.startsWith('bin-')));
 
-function drawSmall(pen: Pen, thing: LabelContent, publicUrl: string, bars?: Uint8ClampedArray) {
-  const { width, height } = pen.canvas;
-  const { bar, qr } = SMALL;
-  drawBarCode(pen, thing.code, width, bar, SMALL.code);
-  if (bars) drawBars(pen, bars, width / 2, width, bar, SMALL.bars);
-  drawCodeIn(pen, thing.printerCode ?? labelAddress(publicUrl, thing.code), SMALL.qrLeft, height - qr, qr, 5);
+function drawSmall(pen: Pen, thing: LabelContent, publicUrl: string, bars: Uint8ClampedArray | undefined, size: typeof SMALL) {
+  const { width } = pen.canvas;
+  drawBarCode(pen, thing.code, width, size.bar, size.code);
+  if (bars) drawBars(pen, bars, width / 2, width, size.bar, size.bars, size.barDots);
+  drawCodeIn(pen, thing.printerCode ?? labelAddress(publicUrl, thing.code), size.qrLeft, size.qrTop, size.qr, size.square);
 
+  pen.save();
+  pen.scale(size.names, size.names);
+  const height = pen.canvas.height / size.names;
   const start = GAP - 1;
-  const room = 223;
-  if (isUnnamed(thing)) return pen.fillRect(start + GAP, 194, room - 2 * GAP, RULE);
-  const top = bar + SMALL.bars + GAP;
-  const space = height - MARGIN - top;
-  const names = fitNames(pen, thing.slotMap ?? thing.name, room - 4, space);
-  drawNames(pen, names, start + 2, top + (space - names.used) / 2, room - 4, true);
+  const room = Math.floor(size.qrLeft / size.names) - GAP - 3;
+  if (isUnnamed(thing)) {
+    pen.fillRect(start + GAP, height - 46, room - 2 * GAP, RULE);
+  } else {
+    const top = Math.ceil((size.bar + size.bars) / size.names) + GAP;
+    const space = height - MARGIN - top;
+    const names = fitNames(pen, thing.slotMap ?? thing.name, room - 4, space);
+    drawNames(pen, names, start + 2, top + (space - names.used) / 2, room - 4, true);
+  }
+  pen.restore();
 }
 
 function drawBig(pen: Pen, thing: LabelContent, publicUrl: string, bars?: Uint8ClampedArray) {
@@ -483,35 +494,17 @@ export function drawLabel(
 ) {
   const { width, height } = tapeSize(length);
   const pen = startPicture(canvas, width, height);
-  if (length === SMALL_LENGTH) drawSmall(pen, thing, publicUrl, bars);
+  if (length === SMALL_LENGTH) drawSmall(pen, thing, publicUrl, bars, SMALL);
   else if (pole && bars) drawPole(pen, thing, publicUrl, bars);
   else if (thing.consumable) drawPair(pen, thing, thing.consumable, publicUrl);
   else drawBig(pen, thing, publicUrl, bars);
   blackAndWhite(pen);
 }
 
-export function drawZebra(canvas: PictureCanvas, thing: LabelContent, publicUrl: string, dpi: 203 | 300): void {
-  const width = zebraWidth(dpi);
-  const pen = startPicture(canvas, width, dpi);
-  const { data, size } = qrOf(thing, publicUrl);
-  const square = Math.floor(dpi / size);
-  const side = size * square;
-  const x = Math.floor((dpi - side) / 4);
-  drawSquares(pen, data, x, Math.floor((dpi - side) / 2), square);
-
-  const left = x + side;
-  const gap = Math.round(dpi / 12);
-  const room = width - left - gap;
-  useFont(pen, 700, dpi);
-  const codeSize = Math.floor(dpi * Math.min(0.25, room / codeWidth(pen, thing.code)));
-  useFont(pen, 700, codeSize);
-  const { ascent, total } = heightOf(pen);
-  const { size: nameSize, lines } = fitName(pen, thing.name, room, Math.round(dpi * 0.15), 3);
-  const step = Math.round(nameSize * LINE);
-  const top = Math.round((dpi - total - (lines.length ? gap + lines.length * step : 0)) / 2);
-  lines.forEach((line, i) => pen.fillText(line, left, top + total + gap + i * step + Math.round(nameSize * CAPITAL)));
-  useFont(pen, 700, codeSize);
-  pen.fillText(thing.code, left, top + ascent);
+/** A 2 × 1 inch label has less height than a Small one, so it has its own measures. */
+export function drawZebra(canvas: PictureCanvas, thing: LabelContent, publicUrl: string, dpi: 203 | 300, bars?: Uint8ClampedArray): void {
+  const pen = startPicture(canvas, zebraWidth(dpi), dpi);
+  drawSmall(pen, thing, publicUrl, bars, ZEBRA[dpi]);
   blackAndWhite(pen);
 }
 

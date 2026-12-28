@@ -251,7 +251,7 @@ describe('label delivery and retries', () => {
     expect(api.smallLabel).toHaveBeenCalledWith(expect.objectContaining({ name: 'Desk', printerCode: zebra.address }));
     expect(api.sendLabel).toHaveBeenCalledWith(expect.objectContaining({ thing: 'prn-2', printerId: 1, length: 30, picture: 'tape' }));
     await sendLabel(thing, { printer: zebra, length: 100, publicUrl, request: 'asset' });
-    expect(drawZebra).toHaveBeenCalledWith(expect.anything(), thing, publicUrl, 300);
+    expect(drawZebra).toHaveBeenCalledWith(expect.anything(), thing, publicUrl, 300, expect.any(Uint8ClampedArray));
     expect(api.sendLabel).toHaveBeenCalledWith(expect.objectContaining({ thing: thing.id, printerId: 2, length: 25, picture: 'zebra' }));
   });
 
@@ -268,7 +268,7 @@ describe('label delivery and retries', () => {
     button('Send to this printer').click();
     await expect.poll(() => onChange).toHaveBeenCalledWith(overview);
     expect(api.detail).toHaveBeenCalledWith(thing.id);
-    expect(drawZebra).toHaveBeenCalledWith(expect.anything(), thing, publicUrl, 203);
+    expect(drawZebra).toHaveBeenCalledWith(expect.anything(), thing, publicUrl, 203, expect.any(Uint8ClampedArray));
     expect(api.answerJobs).toHaveBeenCalledWith({
       answer: 'print', jobs: [{ id: 40, attempt: 3, state: 'failed' }], printerId: 3, length: 25, picture: 'zebra',
     });
