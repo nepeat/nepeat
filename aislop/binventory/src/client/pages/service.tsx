@@ -67,6 +67,7 @@ function Dashboard({ data }: { data: AdminLand }) {
     if (home.readings >= readingLimit * .9) warnings.push(`${home.name}: ${home.readings} of ${readingLimit} readings used`);
     if (home.storageLimit && home.bytes >= home.storageLimit * .9) warnings.push(`${home.name}: ${size(home.bytes)} of ${size(home.storageLimit)} used`);
   }
+  const attention = warnings.length > 0 || recentMistypes >= 5;
   return (
     <div class="service-dashboard">
       <a href={adminPages.households} class="service-panel">
@@ -78,6 +79,7 @@ function Dashboard({ data }: { data: AdminLand }) {
         </dl>
       </a>
       <div class="service-panel service-totals">
+        <h2>Across all households</h2>
         <a href={adminPages.people}>People<b>{data.people.toLocaleString()}</b></a>
         <a href={adminPages.households}>Things<b>{total('things').toLocaleString()}</b></a>
         <a href={adminPages.households}>Storage<b>{size(total('bytes'))}</b></a>
@@ -87,12 +89,12 @@ function Dashboard({ data }: { data: AdminLand }) {
         <dl>
           <div><dt>Readings</dt><dd>{total('readings').toLocaleString()}</dd></div>
           <div><dt>Cost</dt><dd>{cost.format(total('dollars'))}</dd></div>
-          <div><dt>Shared</dt><dd>{cost.format(sharedDollars)} of ${sharedLimit}</dd></div>
+          <div><dt>Shared</dt><dd>{cost.format(sharedDollars)} / ${sharedLimit}</dd></div>
         </dl>
       </a>
       <div class="service-panel service-checks">
-        <h2><Icon name={warnings.length || recentMistypes >= 5 ? 'attention' : 'ready'} />
-          {warnings.length || recentMistypes >= 5 ? 'Needs a look' : 'Within limits'}</h2>
+        <h2 class={attention ? 'attention' : ''}><Icon name={attention ? 'attention' : 'ready'} />
+          {attention ? 'Needs a look' : 'Within limits'}</h2>
         {warnings.map((warning, index) => <a key={index} href={adminPages.households}>{warning}</a>)}
         <a href={adminPages.invites} class="service-line">
           <span>{recentMistypes} mistyped {recentMistypes === 1 ? 'code' : 'codes'} in 24 hours</span><Icon name="chevron" />
@@ -245,9 +247,10 @@ function InviteCodes() {
               return (
                 <li key={id} class="service-panel">
                   <div class="service-line">
-                    <div><b>Invite #{id}</b>{createdAt && <small>Created {when.format(createdAt)}</small>}</div>
+                    <b>Invite #{id}</b>
                     {outcome ? <b>{outcome}</b> : <button type="button" disabled={busy} onClick={() => cancel(id)}>Cancel</button>}
                   </div>
+                  {createdAt !== null && <small>Created {when.format(createdAt)}</small>}
                   {!outcome && <small>Expires {when.format(expiresAt)}</small>}
                   {!outcome && invite && <ShareInvite invite={invite} />}
                 </li>

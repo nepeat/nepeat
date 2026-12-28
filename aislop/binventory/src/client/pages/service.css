@@ -79,7 +79,7 @@
   background: var(--surface);
 }
 .service-panel.service-line { display: flex; }
-.service-panel .service-line > b { text-align: right; }
+.service-invites .service-line > b:first-child { flex: none; }
 .service-dashboard { gap: .75rem; }
 .service-dashboard a { text-decoration: none; }
 .service-dashboard a:hover { text-decoration: underline; }
@@ -107,7 +107,9 @@
   font-variant-numeric: tabular-nums;
 }
 .service-checks h2 { justify-content: flex-start; }
-.service-checks .icon:first-child { color: var(--good); }
+.service-totals h2 { display: none; grid-column: 1 / -1; }
+.service-checks h2 .icon { color: var(--good); }
+.service-checks .attention .icon { color: var(--warn); }
 .service-checks a:not(.service-line) { color: var(--warn); text-decoration: underline; }
 .service-roles, .managed-home dl {
   border-top: 1px solid var(--line);
@@ -126,8 +128,9 @@
 .managed-home .open { color: var(--good); }
 .managed-home .paused { color: var(--warn); }
 .managed-home .closed { color: var(--bad); }
-.home-actions { flex-wrap: wrap; }
-.home-actions [role=switch] { margin-right: auto; min-width: 7rem; }
+.home-actions { flex-wrap: wrap; gap: .65rem; }
+.home-actions button:not(.link) { padding-inline: .7rem; }
+.home-actions [role=switch] { margin-right: auto; min-width: 6.5rem; }
 .home-actions [aria-checked=true] { background: var(--label); color: #14181a; }
 .service-invites .section-head { align-items: center; }
 .service-invites .buttons { margin-top: 0; }
@@ -137,8 +140,9 @@
 @media (min-width: 40rem) {
   .service { --gap: 1.25rem; }
   .service-dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: var(--gap); }
-  .service-dashboard .service-panel { align-content: center; gap: 1rem; }
-  .service-dashboard dd, .service-totals b { font-size: 1.6rem; }
+  .service-dashboard .service-panel { align-content: space-between; gap: 1rem; }
+  .service-dashboard dd, .service-totals b { font-size: clamp(1.25rem, 3vw, 1.6rem); }
+  .service-totals h2 { display: block; }
   .service > .service-list { grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); }
   .service-invites { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
