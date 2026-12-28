@@ -152,10 +152,7 @@ textarea {
   font: inherit;
 }
 
-html.installed input,
-html.installed select,
-html.installed textarea,
-html.installed [contenteditable='true'] {
+html:where(.installed) :where(input, select, textarea, [contenteditable='true']) {
   font-size: max(16px, 1rem);
 }
 
