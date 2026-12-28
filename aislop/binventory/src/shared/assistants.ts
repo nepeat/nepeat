@@ -7,6 +7,12 @@ export const assistantInput = z.strictObject({
 
 export type AssistantInput = z.infer<typeof assistantInput>;
 
+export interface AssistantQuestion {
+  name: string;
+  redirectUri: string;
+  person: string;
+}
+
 export interface AssistantToken extends AssistantInput {
   id: number;
   createdAt: number;

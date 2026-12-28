@@ -35,6 +35,7 @@ import { nestsIn } from '../shared/tree.js';
 import { FILE_KINDS, isBin, isPlaceType, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
 import { assistantRoutes } from './assistants.js';
+import { consentRoutes, oauthRoutes } from './assistant-oauth.js';
 import { createAttribute, listAttributes, removeAttribute, renameAttribute, thingAttributes } from './attributes.js';
 import { announceChanges, changeRoutes } from './change-routes.js';
 import type { Claude } from './claude.js';
@@ -119,7 +120,7 @@ const securityHeaders = (publicUrl?: string) => createMiddleware(async (c, next)
   await next();
   if (publicUrl === 'https://inventory.owo.me') c.header('strict-transport-security', 'max-age=31536000');
   c.header('x-content-type-options', 'nosniff');
-  c.header('referrer-policy', c.req.path === '/auth/invite' ? 'no-referrer' : 'same-origin');
+  c.header('referrer-policy', ['/auth/invite', '/oauth/authorize', '/connect'].includes(c.req.path) ? 'no-referrer' : 'same-origin');
   c.header('permissions-policy', 'camera=(self), usb=(self), microphone=(), geolocation=()');
   const own = c.res.headers.get('content-security-policy');
   c.header('content-security-policy', own ? `${CONTENT_SECURITY_POLICY}; ${own}` : CONTENT_SECURITY_POLICY);
@@ -191,6 +192,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   const { providers, publicUrl } = signIn;
   const { host } = new URL(publicUrl);
   app.route('/mcp', mcpRoutes(db, files, signIn));
+  app.route('/', oauthRoutes(db, signIn));
   app.use((c, next) => {
     if (c.req.method === 'POST' && c.req.path === '/auth/invite') {
       const origin = c.req.header('origin');
@@ -227,6 +229,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
   });
 
+  app.route('/oauth', consentRoutes(db, publicUrl));
   app.use('/api/*', announceChanges(db));
   app.route(CHANGES_PATH, changeRoutes(db));
 
