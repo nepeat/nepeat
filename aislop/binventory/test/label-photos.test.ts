@@ -462,7 +462,7 @@ describe('reading a photo', () => {
   });
 
   it('sends the picture alone, without its metadata', async () => {
-    await running.db.run('UPDATE users SET premium = 0');
+    await running.db.run('UPDATE households SET premium = 0');
     await suggest(open(), formOf(withMetadata(JPEG), JPEG));
     const [{ headers, body }] = claude.requests as [(typeof claude.requests)[0]];
     expect(headers.get('anthropic-version')).toMatch(/^\d{4}-\d\d-\d\d$/);

@@ -3,10 +3,10 @@ import { fail } from './context.js';
 import { FIRST, inShared, requireHousehold } from './households.js';
 import type { Database } from './storage.js';
 
-const READINGS = 500;
+export const READINGS = 500;
 const SONNET_READINGS = 300;
-const DOLLAR = 1_000_000_000;
-const POOL = 10 * DOLLAR;
+export const DOLLAR = 1_000_000_000;
+export const POOL = 10 * DOLLAR;
 const MAX_INPUT_TOKENS = 1_000_000;
 export const LONG_PROMPT = 100_000;
 const STALE_AFTER = 5 * 60_000;
@@ -36,10 +36,7 @@ export async function reserveReading(db: Database, photo: boolean, tokens: numbe
   return inShared(() => db.transaction(async (tx) => {
     const now = Date.now();
     const settings = await tx.first<{ country: string; premium: number }>(
-      `SELECT h.country, CASE WHEN EXISTS (
-         SELECT 1 FROM members m JOIN users u ON u.id = m.user_id
-         WHERE m.household_id = h.id AND m.role = 'owner' AND u.premium = 1
-       ) THEN 1 ELSE 0 END AS premium FROM households h WHERE h.id = ? AND h.closed_at IS NULL`, home,
+      'SELECT country, premium FROM households WHERE id = ? AND closed_at IS NULL', home,
     );
     if (!settings) throw fail(403, 'This household is closed.');
     const usage = await tx.first<{ readings: number; sonnet: number; spent: number; billed: number }>(
