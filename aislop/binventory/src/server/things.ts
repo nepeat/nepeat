@@ -260,7 +260,7 @@ const LIST_FILTERS: Record<Exclude<List, 'dates'>, string> = {
 
 export async function matchingThings(
   db: Queries, where: string, values: SqlValue[], order: string, limit: number,
-  include?: (matches: Set<string>) => Promise<void>,
+  include?: (matches: Set<string>) => Promise<void>, offset = 0,
 ): Promise<Page<Thing>> {
   const bounded = !include && Number.isFinite(limit);
   const found = await db.all<{ id: string; total: number }>(
@@ -271,7 +271,7 @@ export async function matchingThings(
   );
   const matches = new Set(found.map(({ id }) => id));
   await include?.(matches);
-  const ids = [...matches].slice(0, limit);
+  const ids = [...matches].slice(offset, limit);
   const byId = new Map<string, Thing>();
   for (let start = 0; start < ids.length; start += PAGE_SIZE) {
     const batch = ids.slice(start, start + PAGE_SIZE);

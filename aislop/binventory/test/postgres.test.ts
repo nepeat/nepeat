@@ -55,6 +55,10 @@ describe.skipIf(!SERVER)('PostgreSQL', () => {
     );
   });
 
+  it('runs its queries without compiling them first', async () => {
+    expect(await open().first('SHOW jit')).toEqual({ jit: 'off' });
+  });
+
   it('has the same tables and columns as SQLite', async () => {
     const sqlite = openSqlite(':memory:', 'migrations/sqlite');
     const columns = await sqlite.all<{ name: string }>(

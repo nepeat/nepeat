@@ -40,9 +40,28 @@ const BY_NUMBER = `(?1 IN (lower(t.asset_tag), lower(t.barcode)) OR ${isUnit('?2
 const numberValues = (text: string) => [text.toLowerCase(), ...unitKeys(text)];
 const SCAN_ORDER = `${GONE}, t.last_seen_at DESC, t.id`;
 
+/** Looks through everything for the IDs first, because reading a thing whole takes much longer. */
+async function scanFor(db: Queries, where: string, values: string[]): Promise<Thing[]> {
+  const found = await db.all<{ id: string }>(`SELECT t.id FROM things t WHERE t.removed_at IS NULL AND ${where}`, ...values);
+  if (!found.length) return [];
+  return findThings(db, `t.id IN (${found.map(() => '?').join(', ')})`, found.map(({ id }) => id), SCAN_ORDER);
+}
+
 export async function scanNumber(db: Queries, raw: string): Promise<Thing[]> {
   const text = raw.trim();
-  return text ? findThings(db, BY_NUMBER, numberValues(text), SCAN_ORDER) : [];
+  return text ? scanFor(db, BY_NUMBER, numberValues(text)) : [];
+}
+
+/** Something that has one of these numbers already. However many there are, everything is looked through once. */
+export async function findNumbered(db: Queries, numbers: string[]): Promise<Thing | undefined> {
+  const texts = [...new Set(numbers.map((text) => text.trim().toLowerCase()))];
+  const keys = [...new Set(numbers.flatMap(unitKeys))].filter(Boolean);
+  if (!keys.length) return undefined;
+  const list = (values: string[], before: number) => values.map((_, index) => `?${before + index + 1}`).join(', ');
+  const [found] = await scanFor(db, `(lower(t.asset_tag) IN (${list(texts, 0)}) OR lower(t.barcode) IN (${list(texts, 0)})
+    OR ${PLAIN_SERIAL} IN (${list(keys, texts.length)})
+    OR t.id IN (SELECT thing_id FROM identifiers WHERE plain IN (${list(keys, texts.length)})))`, [...texts, ...keys]);
+  return found;
 }
 
 /**
@@ -60,7 +79,7 @@ export async function scan(db: Queries, raw: string, host?: string): Promise<Thi
   const id = 'code' in parsed ? parsed.code : readId(text);
   if (!id) return scanNumber(db, text);
   const [isNamed, name] = named(id, '?4');
-  return findThings(db, `(${BY_NUMBER} OR ${isNamed})`, [...numberValues(text), name], SCAN_ORDER);
+  return scanFor(db, `(${BY_NUMBER} OR ${isNamed})`, [...numberValues(text), name]);
 }
 
 const NUMBER = 'substr(t.old_code, 5)';
@@ -73,9 +92,10 @@ interface Circumstances {
   places?: boolean;
   except?: string | undefined;
   limit?: number | undefined;
+  offset?: number;
 }
 
-export async function search(db: Database, query: string, { scanned, oneOffs, host, places, except, limit, assistant = false }: Circumstances = {}): Promise<Page<Thing>> {
+export async function search(db: Database, query: string, { scanned, oneOffs, host, places, except, limit, offset, assistant = false }: Circumstances = {}): Promise<Page<Thing>> {
   if (scanned && STICKER_CODE.test(query.trim())) return { rows: [], total: 0 };
   const text = completeCode(query, host) ?? query;
   const typed = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -127,6 +147,6 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
     [...words, phrase, part?.prefix ?? '', part?.digits ?? '', ...unitKeys(typed), part?.id ?? '', name, ...(except ? [except] : [])],
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id ${legacy}`,
-    limit ?? Infinity, include,
+    limit ?? Infinity, include, offset,
   );
 }

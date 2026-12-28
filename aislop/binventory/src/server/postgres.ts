@@ -97,6 +97,8 @@ export function openPostgres(url: string, migrations: string): Database {
     application_name: 'binventory',
     types: { getTypeParser },
     keepAlive: true,
+    // Compiling a query takes longer than running any of these, and starts at about a thousand things.
+    options: '-c jit=off',
     connectionTimeoutMillis: 5 * SECOND,
     statement_timeout: 8 * SECOND,
     idle_in_transaction_session_timeout: 8 * SECOND,
