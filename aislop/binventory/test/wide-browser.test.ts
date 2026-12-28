@@ -234,6 +234,32 @@ describe('a scanner that types, on a wide screen', () => {
     await page.waitForURL(`**/${saw.code}?q=saw`);
   });
 
+  it('keeps each row under the pointer while Take changes what a list is sorted by', async () => {
+    const box = await app.running.add({ type: 'bin', name: 'Spares' });
+    const add = (name: string, quantity: number) => app.running.add({ type: 'consumable', name, quantity, parent: box.id });
+    const [ties, nuts] = [await add('Ties', 12), await add('Nuts', 11)];
+    await open(`/${box.code}`);
+    const sort = page.getByRole('button', { name: /^(Sort by )?Qty/ });
+    await sort.click();
+    const names = () => page.locator('.pane-list .row-title .words').allTextContents();
+    expect(await names()).toEqual(['Nuts', 'Ties']);
+    const { x, y } = (await page.getByRole('button', { name: /^Take one Ties/ }).boundingBox())!;
+    const take = () => page.mouse.click(x + 5, y + 5);
+    const left = async ({ id }: Thing) => (await app.running.thing(id)).quantity;
+    await take();
+    await take();
+    await take();
+    await expect.poll(() => left(ties)).toBe(9);
+    await add('Bolts', 10);
+    await page.locator('.pane-list').getByText('Bolts').waitFor();
+    expect(await names()).toEqual(['Bolts', 'Nuts', 'Ties']);
+    await sort.click();
+    await sort.click();
+    await sort.click();
+    expect(await names()).toEqual(['Ties', 'Bolts', 'Nuts']);
+    expect(await left(nuts)).toBe(11);
+  });
+
   it('lists what has a part of a code on Enter, even with a single match', async () => {
     const old = await app.running.addOld('BIN-002', 'Crate');
     await open('/places');
