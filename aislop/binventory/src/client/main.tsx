@@ -149,7 +149,9 @@ function App() {
       {connection !== 'online' && (
         <div class="connection-note" role="status">
           {connection !== 'offline' ? 'Live updates paused · Reconnecting…'
-            : url.pathname.startsWith('/hint') ? 'Offline · Hints save on this device.' : 'Offline · Stay here. Save when back online.'}
+            : url.pathname.startsWith('/hint') ? 'Offline · Hints save on this device.'
+            : url.pathname.startsWith('/picks/') ? 'Offline · Ticks save on this device.'
+            : 'Offline · Stay here. Save when back online.'}
         </div>
       )}
       {version === 'asking' && <UpdateDialog onClose={() => setVersion('available')} />}

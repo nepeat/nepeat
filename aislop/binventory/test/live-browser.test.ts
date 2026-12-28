@@ -78,6 +78,19 @@ it.for([PHONE, OPEN_PHONE, DESKTOP])('keeps what is typed and warns while offlin
   await expect.poll(async () => (await running.search('Patch leads')).length).toBe(1);
 });
 
+it('says that ticks on a pick list are kept while offline', async () => {
+  const radio = await running.add({ name: 'Radio' });
+  await running.send('POST', '/api/picks', { target: { name: 'Weekend' }, items: [{ id: radio.id, quantity: 1 }] });
+  const page = await openBrowser(PHONE, '/picks/1');
+  await page.getByRole('button', { name: 'Gather Radio' }).waitFor();
+  await page.context().setOffline(true);
+  const note = page.locator('.connection-note');
+  await note.waitFor();
+  expect(await note.innerText()).toBe('Offline · Ticks save on this device.');
+  await page.locator('.tabs').getByRole('link', { name: 'Add' }).click();
+  await note.getByText('Save when back online.').waitFor();
+});
+
 it('distinguishes interrupted live updates from being offline', async () => {
   let connected = false;
   const page = await openBrowser(PHONE, '/places', async (context) => {
