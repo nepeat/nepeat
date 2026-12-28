@@ -57,7 +57,7 @@ const Homes = createContext<Membership[]>([]);
 export function Households({ children }: { children: ComponentChildren }) {
   const wide = useWide();
   const [initial] = useState(() => JSON.parse(decodeURIComponent(document.documentElement.dataset['multiple'] || '[]')) as Membership[]);
-  const { data } = useLive(api.session, []);
+  const { data } = useLive(() => householdId ? api.session() : Promise.resolve(undefined), []);
   const homes = data?.households ?? initial;
   useLayoutEffect(() => setMultipleHomes(homes.length > 1), [homes]);
   return <Homes.Provider value={homes}>{!wide && <CurrentHousehold />}{children}</Homes.Provider>;
