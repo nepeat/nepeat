@@ -44,24 +44,130 @@ role must have the same name on the replacement cluster.
 
 ## One household alone
 
-For a mistake in one household, while the others go on. Open the copy as above, from a
-time before the mistake, then give the number of the household:
+### Build an isolated replacement, without reaching the app or the live database
+
+Pick a UTC second **before** the mistake, after migration 0029 and before a later
+archived commit. Pick a base cutoff just after the last good nightly base (03:35
+UTC schedule) and before the target. This lets you replay across a migration
+instead of accidentally picking a later pre-migration base. The optional last
+argument is the file cutoff; it defaults to the database target.
+The file snapshot must have **finished** by that time. The two database states
+(target and end of available WAL) must have the same migrations. These are
+example times.
+
+From `argocd/sea1/binventory`, check `kubectl config current-context` against
+the intended recovery cluster. Then run in Bash:
+
+```bash
+set -euo pipefail
+k() { kubectl -n nepeat-binventory "$@"; }
+target=20270104T061500Z
+home=1
+base_cutoff=20270104T034000Z
+files_cutoff=20270104T040000Z
+open_home() { ./open-recovery household "$target" "$home" "$base_cutoff" "$files_cutoff"; }
+pod=$(open_home)
+echo "$pod"                            # keep this name for cleanup, including on failure
+./stage-household "$pod" --replacement
+```
+
+This creates only a uniquely named, two-hour recovery pod. No service, app,
+worker, source bucket, replication connection or volume from production. Archive
+credentials are confined to the init containers. Never use `ship preflight`, a
+new Job or a live restore for a drill. Never pipe a dump, object or row through
+your workstation. Delete only the pod returned by your own command.
+
+Check the base time, digest and manifest, verified file interval, PostgreSQL stop
+and the line `target | replay LSN | last replayed commit`. A stop **before** a
+commit later than the target, with the last replayed commit at or before it, is
+expected. The script checks the configured target and promotion on a socket-only
+server. It leaves the recovered `binventory` database alone. A second private
+server replays the same base independently to the end of available WAL. The
+script checks for a **newer** commit, copies that database to `candidate` inside
+the pod, then stops the second server. Check `Newer copy | LSN | commit` against
+the expected archive boundary. This is not necessarily the latest live commit.
+If there is a gap, a wrong stop, different migration versions or a failed check,
+discard the candidate. Never roll other households back to cover an archive gap.
+
+`restore-household "$home" --candidate` runs entirely inside the pod. It restores the
+selected schema, printed codes, members, roles, printer choices, name and country.
+It reserves the union of codes at both times. A code issued after the mistake
+must not later point to a different thing, even if its thing is gone.
+It does not rewind users, logins, tokens, invitations, station keys, account
+privileges, pause or closure. Factory credentials and save receipts stay current.
+Interrupted uploads and deletion work are discarded, active print jobs cancelled
+and old print connections cleared. A conflicting code, absent user, missing owner
+or dangling foreign key stops the restore.
+
+Require the final counts and SHA-256 match. The script compares each table and the
+three household slices in `public` against the point in time, allowing for the
+queue cleanup above. It compares preserved data, every other schema and the rest
+of `public` against the newer state. No row values or digests leave the pod.
+Only objects referenced by `files`,
+`order_files` and `place_hints.photo_id` go into `/work/repaired/files/` (directly
+for the first home, under `<number>/` for later ones). The snapshot is checked by
+download, then each reference by size and byte comparison. A missing object is a
+stop: WAL cannot recover file bytes. Try another verified snapshot before the
+loss, or reconcile against a surviving copy. Do not substitute a whole prefix:
+`files/` also contains the other households.
+
+The result is an isolated database (`psql -h /work -U postgres -d candidate`
+inside the pod) and an attachment **overlay**, not a complete bucket. For example:
+
+```bash
+k exec "$pod" -c postgres -- psql -XAt -h /work -U postgres -d candidate \
+  -c "SELECT count(*) FROM public.households"
+k delete "$pod" --wait                 # only when finished; destroys the replacement
+```
+
+No cutover is performed. Before considering one, fence writers, account for all
+newer commits and files, and review access changes and queued work with the
+owner. Do not grant access back automatically. Never replace a running database
+with this copy or sync the overlay over a bucket.
+
+### Exercise both households in a drill
+
+Use the same inputs and `open_home` function above, **on a fresh pod**. This
+mode adds a second household with a shared owner and newer data and file to the
+candidate, then overwrites the selected household and removes its memberships,
+file records and codes. It checks the newer file separately. **Never promote
+this synthetic database.**
+
+```bash
+(
+  drill=$(open_home)
+  trap 'k delete "$drill" --wait' EXIT
+  ./stage-household "$drill" --rehearse
+)
+```
+
+### Incident only: replace inventory while keeping current access
+
+Get the owner's approval for the time and what will be lost. A rehearsal is not
+authorization to remove or grant access. Review differences in membership and
+settings separately; a person may have left or been removed intentionally.
+Do not resurrect a revoked identity or invitation. Recover missing attachments
+to their exact keys and verify them before releasing the household (see “Files”).
+Keep an independent rollback copy of the current household. Use the ordinary
+`./open-recovery db` pod above, not a rehearsal pod. The following commands
+**address live**; run only from an approved in-cluster administration environment
+because `--apply` streams the data through its caller:
 
 ```sh
 ./restore-household 2                 # compares the copy with the live database, changes nothing
 ./restore-household 2 --apply         # puts the household back as it was in the copy
 ```
 
-It replaces the tables of that household in one transaction, or nothing if a step fails.
+It replaces the inventory of that household in one transaction, or nothing if a step fails.
 Saves in that household wait meanwhile. Everything that it entered after the copy is
-lost, so ask its owner first. People, their sign-ins, invites, print stations and
-assistant connections are shared and stay as they are now. A copy from before a later
-migration is brought up to date first. Numbers of orders and pick lists that were given
-out since then are not given out again.
+lost. Unlike the candidate drill, this keeps current membership and household
+settings. Sign-ins, invites, print stations, factory credentials, save receipts
+and assistant connections stay current. Unfinished files, assistant uploads or
+active printing on either side stop `--apply`. A copy from before a later
+migration is brought up to date first. Numbers of orders and pick lists that
+were given out since then are not given out again.
 
-Attachments that were deleted since the copy are in the file snapshot (see "Files"),
-under `files/<number>/`, and under `files/` itself for the first household. The app
-answers that a file does not exist until it is copied back to the same key.
+## Migration backup gate (not a recovery drill)
 
 Run `node aislop/binventory/dev/ship.ts preflight` from the repository root to
 exercise the same gate without a rollout. It requires a ready, streaming WAL receiver
@@ -196,7 +302,11 @@ k delete pod recover-db recover-files --ignore-not-found --wait
 It keeps its resume point in a separate bounded PVC. The uploader only acknowledges
 closed, read-back-verified files. Daily `pg_basebackup --no-slot` includes its own WAL.
 Both jobs and the stream use rclone crypt. The lock and expiration include extra time for
-the base preceding the 30-day recovery window. Check the WAL timestamp and both jobs:
+the base preceding the 30-day recovery window. The archive lock and expiration
+are set to 32 days. A healthy stream with `archive_timeout = 5min` can still lose
+about five minutes of recent changes. File snapshots are daily; the five-minute
+file mirror follows deletions and does not provide file history.
+Check the WAL timestamp and both jobs:
 
 ```sh
 k get cronjob binventory-base binventory-files
