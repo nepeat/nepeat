@@ -145,3 +145,13 @@ it('makes the last hint, order, individual history entry and sent label reachabl
   await shown(501, 501);
   expect(await page.locator('.jobs > li').count()).toBe(501);
 }, 30_000);
+
+it('keeps the short history preview on a bin and offers its remaining events', async () => {
+  const box = await app.running.add({ type: 'bin', name: 'Radio box' });
+  await app.running.db.run(`${batch} INSERT INTO events (at, actor, type, thing_id) SELECT 1, 1, 'added', ? FROM batch`, 24, box.id);
+  await page.goto(`/${box.code}`);
+  await shown(20, 25);
+  expect(await page.locator('.history li').count()).toBe(20);
+  await button('Show 5 more').click();
+  await expect.poll(() => page.locator('.history li').count()).toBe(25);
+});
