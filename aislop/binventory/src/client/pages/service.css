@@ -1,45 +1,164 @@
-.service { padding-bottom: max(1rem, var(--inset-bottom)); }
-.service section { margin-top: 1.25rem; }
-.service .section-head { margin-bottom: .5rem; }
-.service .logins b { overflow-wrap: anywhere; }
-.service [role=switch] { flex: none; min-width: 7.5rem; }
-.service [aria-checked=true] { background: var(--label); color: #14181a; }
+.service {
+  --gap: 1rem;
+  width: 100%;
+  max-width: 68rem;
+  margin-inline: auto;
+  padding: var(--gap);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
 
+.service h1 { margin: 0; }
+.service h2 { line-height: 1.2; }
+.service small { display: block; }
+.service-label { color: var(--quiet); font: 600 1rem/1.35 var(--condensed); }
+.service > .service-line { margin-bottom: var(--gap); }
 .service-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: .75rem;
+}
+.service-line > :last-child { text-align: right; }
+.service-line > button { flex: none; }
+.service-line > small { flex: none; }
+
+.service-desk .side nav a:last-child {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
 }
 
-.managed-homes { display: grid; gap: .75rem; }
-.managed-home {
-  padding: 1rem;
+#app > .service-phone {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100dvh;
+  padding: var(--inset-top) 0 0;
+}
+.service-phone .service {
+  padding-inline: max(var(--gap), var(--inset-left)) max(var(--gap), var(--inset-right));
+}
+.service-phone nav {
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--inset-right) max(var(--inset-bottom), var(--keyboard, 0px)) var(--inset-left);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.service-phone nav a {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  max-width: 9rem;
+  padding: .55rem 0;
+  border-top: 4px solid transparent;
+  color: var(--quiet);
+  font: 600 clamp(.78rem, 3.6vw, 1rem)/1.25 var(--condensed);
+  text-decoration: none;
+}
+.service-phone nav [aria-current] {
+  border-color: var(--label);
+  color: var(--ink);
+}
+
+.service-list, .service-dashboard, .service-invites, .service-invites section {
+  display: grid;
+  align-items: start;
+  gap: var(--gap);
+  margin: 0;
+}
+.service-panel {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+  padding: var(--gap);
   border-radius: var(--radius);
   background: var(--surface);
 }
-
-.managed-home h3 { margin: 0; font: 700 1.3rem/1.2 var(--condensed); overflow-wrap: anywhere; }
-.managed-home small { overflow-wrap: anywhere; }
-.managed-home .service-line small { flex: 1; }
-.managed-home span { font: 600 1rem var(--condensed); }
+.service-panel.service-line { display: flex; }
+.service-invites .service-line > b:first-child { flex: none; }
+.service-dashboard { gap: .75rem; }
+.service-dashboard a { text-decoration: none; }
+.service-dashboard a:hover { text-decoration: underline; }
+.service-dashboard h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.service-dashboard .icon { width: 1.15rem; height: 1.15rem; }
+.service dl, .service-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr;
+  gap: .5rem;
+}
+.service dt, .service-totals a {
+  color: var(--quiet);
+  font-size: .875rem;
+}
+.service dd, .service-totals b {
+  display: block;
+  margin: 0;
+  color: var(--ink);
+  font: 600 1.35rem/1.25 var(--condensed);
+  font-variant-numeric: tabular-nums;
+}
+.service-checks h2 { justify-content: flex-start; }
+.service-totals h2 { display: none; grid-column: 1 / -1; }
+.service-checks h2 .icon { color: var(--good); }
+.service-checks .attention .icon { color: var(--warn); }
+.service-checks a:not(.service-line) { color: var(--warn); text-decoration: underline; }
+.service-roles, .managed-home dl {
+  border-top: 1px solid var(--line);
+  padding-top: .75rem;
+}
+.service-roles li + li { margin-top: .5rem; }
+.managed-home dl {
+  margin-block: .15rem;
+  padding-bottom: .75rem;
+  border-bottom: 1px solid var(--line);
+  grid-template-columns: 1fr 1fr auto;
+}
+.managed-home dt { font-size: .85rem; }
+.managed-home dd { font-size: 1.15rem; }
+.managed-home .service-line > span { font: 600 1rem var(--condensed); }
 .managed-home .open { color: var(--good); }
 .managed-home .paused { color: var(--warn); }
 .managed-home .closed { color: var(--bad); }
+.home-actions { flex-wrap: wrap; gap: .65rem; }
+.home-actions button:not(.link) { padding-inline: .7rem; }
+.home-actions [role=switch] { margin-right: auto; min-width: 6.5rem; }
+.home-actions [aria-checked=true] { background: var(--label); color: #14181a; }
+.service-invites .section-head { align-items: center; }
+.service-invites .buttons { margin-top: 0; }
+.service-invites .invite-card { margin-top: 0; background: var(--ground); }
+.service-invites .attempts { flex: none; }
 
-.managed-home dl {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: .75rem;
-  padding: .7rem 0;
-  margin: .7rem 0;
-  border-block: 1px solid var(--line);
+@media (width < 40rem) and (height <= 40rem) {
+  .service:has(.service-dashboard) { --gap: .875rem; }
+  .service:has(.service-dashboard) h1 { font-size: 1.5rem; }
+  .service-dashboard { gap: .625rem; }
+  .service-dashboard .service-panel { gap: .5rem; }
+  .service-dashboard h2 { font-size: 1.125rem; }
+  .service-dashboard dd, .service-totals b { font-size: 1.25rem; }
+  .service-checks { font-size: .875rem; }
 }
-.managed-home dt { color: var(--quiet); font-size: .875rem; }
-.managed-home dd { margin: 0; font: 600 1.25rem/1.3 var(--condensed); font-variant-numeric: tabular-nums; }
 
-@media (min-width: 56rem) {
-  .service { max-width: 66rem; }
-  .service-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 2rem; }
+@media (min-width: 40rem) {
+  .service { --gap: 1.25rem; }
+  .service-dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: var(--gap); }
+  .service-dashboard .service-panel { align-content: space-between; gap: 1rem; }
+  .service-dashboard dd, .service-totals b { font-size: clamp(1.25rem, 3vw, 1.6rem); }
+  .service-totals h2 { display: block; }
+  .service > .service-list { grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); }
+  .service-invites { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 69rem) {
+  .service-desk .service { padding: 1.5rem; }
+  .service-dashboard .service-panel { padding: 1.5rem; }
+  .service-dashboard dd, .service-totals b { font-size: 1.9rem; }
 }

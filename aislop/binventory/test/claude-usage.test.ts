@@ -115,11 +115,11 @@ it('holds the last places across servers, releases failures, counts unusable ans
   expect(fake.requests).toHaveLength(2);
 });
 
-it.skipIf(!SERVER)('shares only actual nonpremium spending across homes, excluding the first, premium owners and last month', async () => {
+it.skipIf(!SERVER)('shares only actual nonpremium spending across homes, excluding the first, premium homes and last month', async () => {
   const { userId } = await newLogin(app, 'Mira');
   const a = await startHousehold(app.db, 'House A', userId);
   const b = await startHousehold(app.db, 'House B', userId);
-  await app.db.run('UPDATE users SET premium = 0 WHERE id = 1');
+  await app.db.run('UPDATE households SET premium = 0 WHERE id = 1');
   await seed(a, 1, 0, 1, 10_000_000_000, monthStart(Date.now()) - 1);
   await seed(a, 1, 0, 1, 9_999_525_000);
   await inHousehold(b, () => ask('receipt'));
@@ -128,9 +128,12 @@ it.skipIf(!SERVER)('shares only actual nonpremium spending across homes, excludi
   await expect(inHousehold(a, () => ask('script'))).rejects.toMatchObject({ status: 429 });
   await expect(inHousehold(b, () => ask('lookup'))).rejects.toMatchObject({ status: 429 });
   await ask('receipt');
-  await app.db.run('UPDATE users SET premium = 1 WHERE id = ?', userId);
+  expect((await app.send('PUT', `/api/admin-land/homes/${a}/premium`, { premium: true })).status).toBe(204);
   await inHousehold(a, () => ask('label'));
+  await expect(inHousehold(b, () => ask('receipt'))).rejects.toMatchObject({ status: 429 });
+  expect((await app.send('PUT', `/api/admin-land/homes/${b}/premium`, { premium: true })).status).toBe(204);
   await inHousehold(b, () => ask('receipt'));
   await inHousehold(b, () => ask('script'));
   expect(fake.requests.map(({ body }) => body.model)).toEqual([haiku, haiku, sonnet, sonnet, haiku]);
+  expect(await app.get<AdminLand>('/api/admin-land')).toMatchObject({ people: 2, sharedDollars: 10 });
 });

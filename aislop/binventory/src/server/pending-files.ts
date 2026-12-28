@@ -7,7 +7,7 @@ export const keyOf = (id: string) => {
   const household = requireHousehold();
   return household === FIRST ? `files/${id}` : `files/${household}/${id}`;
 };
-const HOUSEHOLD_BYTES = 2_000_000_000;
+export const HOUSEHOLD_BYTES = 2_000_000_000;
 const GRACE = 24 * 60 * 60 * 1000;
 type Attachment = { id: string };
 type Pending = Attachment & { operation: 'upload' | 'remove' | 'check'; started_at: number };
