@@ -186,6 +186,20 @@ describe('scanning with the camera', () => {
     expect(await hint.isVisible()).toBe(false);
   });
 
+  it('reads the next label while the part for damaged ones is still on its way', async () => {
+    const feed = join(directory, 'waiting.y4m');
+    const { picture } = await hostile('QRCode', 'wrinkled', 10);
+    const clear = await render({ width: picture.width, height: picture.height, seed: 11, placed: [qr(app.shelf.code)], conditions: CLEAR });
+    writeFeed(feed, [{ picture, seconds: 4 }, { picture: clear, seconds: 4 }]);
+    browser = await launchWithFeed(feed);
+    page = (await openScanner(browser, app.address, `/stow/${app.bin.code}`)).page;
+    const asked = Promise.withResolvers<void>();
+    await page.route(/recover/, () => asked.resolve());
+    await tapCamera();
+    await asked.promise;
+    await page.locator('.outlines .picked').first().waitFor({ timeout: 12_000 });
+  });
+
   it('keeps scanning if the light fails and lets the next tap try again', async () => {
     await open('/scan', [{ placed: [], seconds: 1 }]);
     await page.evaluate(`
