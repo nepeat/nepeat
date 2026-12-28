@@ -24,6 +24,7 @@
     ../../module/nvidia.nix
     ../../module/erin.nix
     ../../module/orca.nix
+    ../../module/ssh-ca
     ../../../module/omp.nix
     ../../../module/dsh
 

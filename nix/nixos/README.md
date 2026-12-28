@@ -31,6 +31,7 @@ nixos/
     iscsi-xfs.nix             disko: ESP + XFS root on that LUN
     kexec-reboot.nix          `kexec_reboot`: kexec into the system profile, skipping firmware
     initrd-ssh-host-keys.nix  generate missing boot.initrd.network.ssh.hostKeys before bootloader install
+    ssh-ca/                   root logins with certificates from the Vault SSH CA (sea420-desktop only)
     remote-builders.nix       offload builds to 10g.warc.zip / dreamflasher
     vault-agent.nix           AppRole vault-agent (verbatim from the megarepo)
   module/cs8210/              CS8210-32X hardware profile (kernel, DTS, al_eth, U-Boot menu, fan + tools)
@@ -221,8 +222,11 @@ fails the connection.
   IDs out of the megarepo's `vars/machines.nix`. Deploy by hand for now.
 - **Three other megarepo modules were left behind on purpose:** `dns`
   (netbox/ipa/consul-specific), `glances-tty` (needs the org's pinned glances
-  package), and the org base's `nix-cache` / `ssh-ca` / `nixos-tags` (Attic on
-  fmt2 k8s, an SSH CA, and fleet tagging).
+  package), and the org base's `nix-cache` / `nixos-tags` (Attic on fmt2 k8s
+  and fleet tagging).
+- **`ssh-ca` is on `sea420-desktop` only.** There, `bin/vssh` from the megarepo
+  logs in as root with a 30-minute certificate from the Vault SSH CA. The other
+  hosts take SSH keys only.
 - **These hosts are on stock nix, not lix.** The darwin configs in this flake
   use `lix-module`; the NixOS ones deliberately do not.
 - `nixpkgs` here tracks the promoted `nixpkgs-unstable` channel shared with Darwin.
