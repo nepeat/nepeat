@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <vector>
 #include <nlohmann/json.hpp>
 
@@ -40,9 +41,17 @@ struct Image {
 
 struct Frame {
     double x, y, w, h, angle;
+    /** A line on a soft bag is curved: this times the square of the way from its middle is how far down it is there. */
+    double bend = 0;
 
     Frame turned() const {
-        return {x, y, w, h, angle + M_PI};
+        return {x, y, w, h, angle + M_PI, -bend};
+    }
+
+    /** With room for the bend, for showing it to a person. */
+    Frame straight() const {
+        double drop = bend * w * w / 4;
+        return {x - sin(angle) * drop / 2, y + cos(angle) * drop / 2, w, h + std::abs(drop), angle};
     }
 
     Json box(const Image& im) const {
@@ -52,6 +61,37 @@ struct Frame {
         return {{"x", left / im.w}, {"y", top / im.h},
                 {"width", (std::min(double(im.w), x + dx) - left) / im.w},
                 {"height", (std::min(double(im.h), y + dy) - top) / im.h}};
+    }
+
+    /**
+     * Some rows through a barcode, twice as wide as it is. They can run down to the right by a slope, and each is the mean
+     * of five. The light is evened out along each row, because a dark bag beside a sticker hides its bars. What has no
+     * bars counts as light, because a scan needs an empty place before the first one.
+     */
+    Image band(const Image& im, double slope) const {
+        constexpr int ROWS = 36, NEAR = 36;
+        Image out(int(w * 2), ROWS);
+        std::vector<double> line(out.w), row(out.w + 1);
+        double c = cos(angle), s = sin(angle);
+        auto soft = [&](double px, double py) {
+            int left = floor(px), up = floor(py);
+            double a = px - left, b = py - up;
+            return std::lerp(std::lerp(double(im.at(left, up)), double(im.at(left + 1, up)), a),
+                             std::lerp(double(im.at(left, up + 1)), double(im.at(left + 1, up + 1)), a), b);
+        };
+        for (int j = 0; j < ROWS; j++) {
+            for (int i = 0; i < out.w; i++) {
+                double u = i / 2. - w / 2, v = ((j + .5) / ROWS - .5) * h * .9 + slope * u, sum = 0;
+                for (int k = -2; k <= 2; k++) sum += soft(x + c * u - s * (v + k), y + s * u + c * (v + k));
+                row[i + 1] = row[i] + sum / 5;
+                line[i] = sum / 5;
+            }
+            for (int i = 0; i < out.w; i++) {
+                int left = std::max(0, i - NEAR), right = std::min(out.w, i + NEAR + 1);
+                out.pixels[j * out.w + i] = std::clamp(180 + 3 * (line[i] - (row[right] - row[left]) / (right - left)), 0., 255.);
+            }
+        }
+        return out;
     }
 
     Image cut(const Image& im, int pad, int maxWidth = 1000) const {
@@ -90,36 +130,61 @@ inline Frame bounds(const std::vector<Point>& points) {
     return best;
 }
 
-inline std::vector<Frame> regions(const Image& ink, int gap) {
-    constexpr int step = 6;
-    Image binary = ink;
-    for (auto& b : binary.pixels) b = b > 119 ? 255 : 0;
-    auto density = binary.blur(6);
-    int cols = ink.w / step, rows = ink.h / step;
-    std::vector<bool> active(cols * rows);
-    for (int i = 0; i < cols * rows; i++) {
-        active[i] = density.at(i % cols * step, i / cols * step) >= 40;
+/** Places where all edges run the same way, as the bars of a barcode do, each with the direction across its bars. */
+inline std::vector<Frame> barcodePlaces(const Image& gray) {
+    constexpr int CELL = 24, STEP = 2;
+    int cols = gray.w / CELL, rows = gray.h / CELL;
+    struct Cell { double along = 0, across = 0, both = 0; bool isBars = false; };
+    std::vector<Cell> cells(cols * rows);
+    for (int y = STEP; y < rows * CELL - STEP; y += STEP) {
+        for (int x = STEP; x < cols * CELL - STEP; x += STEP) {
+            // Direct neighbors: the bars can be as narrow as two pixels.
+            double dx = gray.at(x + 1, y) - gray.at(x - 1, y), dy = gray.at(x, y + 1) - gray.at(x, y - 1);
+            auto& cell = cells[y / CELL * cols + x / CELL];
+            cell.along += dx * dx, cell.across += dy * dy, cell.both += dx * dy;
+        }
     }
-    std::vector<Frame> result;
+    auto direction = [&](int i) { return .5 * std::atan2(2 * cells[i].both, cells[i].along - cells[i].across); };
+    for (auto& cell : cells) {
+        double sum = cell.along + cell.across, difference = std::hypot(cell.along - cell.across, 2 * cell.both);
+        cell.isBars = sum / (CELL * CELL / (STEP * STEP)) > 700 && difference > .4 * sum;
+    }
+    std::vector<Frame> places;
+    std::vector<double> strengths;
     for (int i = 0; i < cols * rows; i++) {
-        if (!active[i]) continue;
-        std::vector<Point> group{{i % cols * step, i / cols * step}};
-        active[i] = false;
+        if (!cells[i].isBars) continue;
+        double angle = direction(i), c = 0, s = 0;
+        std::vector<int> group{i};
+        cells[i].isBars = false;
         for (size_t k = 0; k < group.size(); k++) {
-            auto [x, y] = group[k];
-            for (int j = std::max(0, y / step - gap); j <= std::min(rows - 1, y / step + gap); j++) {
-                for (int a = std::max(0, x / step - gap); a <= std::min(cols - 1, x / step + gap); a++) {
-                    if (!active[j * cols + a]) continue;
-                    active[j * cols + a] = false;
-                    group.push_back({a * step, j * step});
+            int x = group[k] % cols, y = group[k] / cols;
+            c += cos(2 * direction(group[k])), s += sin(2 * direction(group[k]));
+            for (int v = std::max(0, y - 1); v <= std::min(rows - 1, y + 1); v++) {
+                for (int u = std::max(0, x - 1); u <= std::min(cols - 1, x + 1); u++) {
+                    int j = v * cols + u;
+                    if (!cells[j].isBars || std::abs(sin(direction(j) - angle)) > .25) continue;
+                    cells[j].isBars = false;
+                    group.push_back(j);
                 }
             }
         }
-        if (group.size() < 28) continue;
-        auto r = bounds(group);
-        if (r.w >= 72 && r.h >= 10 && r.w > 1.7 * r.h && group.size() * step * step > r.w * r.h * .16)
-            result.push_back(r);
+        if (group.size() < 6) continue;
+        double turn = .5 * std::atan2(s, c), left = 1e9, right = -1e9, top = 1e9, bottom = -1e9;
+        for (int j : group) {
+            double x = (j % cols + .5) * CELL, y = (j / cols + .5) * CELL, u = x * cos(turn) + y * sin(turn), v = y * cos(turn) - x * sin(turn);
+            left = std::min(left, u), right = std::max(right, u), top = std::min(top, v), bottom = std::max(bottom, v);
+        }
+        double u = (left + right) / 2, v = (top + bottom) / 2, w = right - left + CELL, h = bottom - top + CELL;
+        if (w < 150 || w < 1.1 * h) continue;
+        double strength = 0;
+        for (int j : group) strength += cells[j].along + cells[j].across;
+        strengths.push_back(strength);
+        places.push_back({u * cos(turn) - v * sin(turn), u * sin(turn) + v * cos(turn), w * 1.12 + 2 * CELL, h, turn});
     }
-    std::sort(result.begin(), result.end(), [](Frame a, Frame b) { return a.w * a.h > b.w * b.h; });
-    return result;
+    std::vector<size_t> order(places.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return strengths[a] > strengths[b]; });
+    std::vector<Frame> sorted;
+    for (size_t i : order) sorted.push_back(places[i]);
+    return sorted;
 }

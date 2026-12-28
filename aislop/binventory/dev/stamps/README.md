@@ -1,0 +1,34 @@
+# The stamp reader
+
+`src/reader/stamp.onnx` reads one line of coded print, such as a date in dots on the bottom of a
+can. It is trained on lines that `draw.py` draws: dot and other fonts on metal, foil, film and
+paper, turned, bent, dim, with glare, rings and other print beside them. No photo is used, so
+nothing of anybody's packages is in it. A quarter of the drawn dates are impossible, so that it
+reads what is there and does not correct it. `src/reader/dates.hpp` compares its answer with the
+days that exist.
+
+## Train it again
+
+Python 3.12, about @@HOURS@@ hours on 16 cores:
+
+```sh
+uv venv --python 3.12 && uv pip install numpy==@@NUMPY@@ pillow==@@PILLOW@@ opencv-python-headless==@@CV@@ onnx==@@ONNX@@
+uv pip install torch==@@TORCH@@ --index-url https://download.pytorch.org/whl/cpu
+./fonts.sh
+.venv/bin/python train.py reader
+```
+
+It writes `reader.pt`, to go on from with `--start`, and `reader.onnx`. Every 1000 steps both are
+written, so the run can be stopped. To use it, copy `reader.onnx` to `src/reader/stamp.onnx`.
+
+`python draw.py lines.png` shows what the lines look like. `python photos.py FOLDER COUNT FIRST`
+draws whole photos of cans and bags with their dates in `key.json`, to test the reader. Their
+letters come from a font that is not in the training.
+
+## What the numbers are
+
+Input `x` is 1 x 3 x 32 x width, from 16 to 960 wide: red, green and blue of a line that is cut out
+upright, minus the mean and divided by the contrast of its gray. Output `y` has a step for every 4
+pixels, with the logarithms of the probabilities of nothing and of each letter in `CHARS`.
+
+The weights are under the license of this repository, the fonts under the SIL Open Font License.

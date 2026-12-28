@@ -3,13 +3,12 @@ WORKDIR /opt/ocr
 RUN apk add --no-cache curl g++ nlohmann-json libseccomp-dev libjpeg-turbo-dev zxing-cpp-dev onnxruntime-dev openssl-dev
 RUN source=https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx \
   && curl -fsSL --retry 3 "$source/PP-OCRv4/det/ch_PP-OCRv4_det_mobile.onnx" -o det.onnx \
-  && curl -fsSL --retry 3 "$source/PP-OCRv5/rec/en_PP-OCRv5_rec_mobile.onnx" -o rec.onnx \
   && curl -fsSL --retry 3 https://files.pythonhosted.org/packages/95/6b/9867b4316ef83931a631470c9a79145a4f1206866085363b012b7bf58c75/rapidocr-3.10.1-py3-none-any.whl -o rapidocr.zip \
   && echo 'd2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9  det.onnx' | sha256sum -c - \
-  && echo 'c3461add59bb4323ecba96a492ab75e06dda42467c9e3d0c18db5d1d21924be8  rec.onnx' | sha256sum -c - \
   && echo '2ee479ab844a802aaffb22b8dd3ae05b5a5f73094578cfdd533c16bf8431a31d  rapidocr.zip' | sha256sum -c - \
   && unzip -j rapidocr.zip 'rapidocr-3.10.1.dist-info/licenses/*' && rm rapidocr.zip
 COPY src/reader /reader
+RUN cp /reader/stamp.onnx .
 RUN g++ -std=c++20 -O3 -Wall -Wextra -o /usr/local/bin/package-reader /reader/main.cpp \
     -lZXing -lturbojpeg -lonnxruntime -lcrypto -lseccomp
 RUN apk add --no-cache py3-pillow font-dejavu && python3 /reader/test.py

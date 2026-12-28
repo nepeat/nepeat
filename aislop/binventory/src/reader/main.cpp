@@ -1,5 +1,4 @@
-#include "photo.hpp"
-#include "ocr.hpp"
+#include "stamp.hpp"
 
 #include <ZXing/ReadBarcode.h>
 #include <openssl/evp.h>
@@ -7,6 +6,7 @@
 #include <seccomp.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#include <deque>
 #include <iostream>
 #include <optional>
 #include <ctime>
@@ -40,29 +40,48 @@ static std::string preview(Image im) {
     return text;
 }
 
-static Json codes(Image luminance, const std::vector<Byte>& rgb) {
+static Json codes(const Image& gray, const std::vector<Byte>& rgb) {
     using F = ZXing::BarcodeFormat;
     ZXing::ReaderOptions options;
     options.setFormats(F::EAN8 | F::EAN13 | F::UPCA | F::UPCE | F::Code128)
         .setTextMode(ZXing::TextMode::Plain).setMaxNumberOfSymbols(12);
     Json found = Json::array();
-    for (int pass = 0; pass < 2; pass++) {
-        if (pass) {
-            auto local = luminance.blur(30);
-            for (size_t i = 0; i < luminance.pixels.size(); i++)
-                luminance.pixels[i] = luminance.pixels[i] + 4 > local.pixels[i] ? 255 : 0;
-        }
-        ZXing::ImageView input(pass ? luminance.pixels.data() : rgb.data(), luminance.w, luminance.h,
-                               pass ? ZXing::ImageFormat::Lum : ZXing::ImageFormat::RGB);
-        for (const auto& code : ZXing::ReadBarcodes(input, options)) {
-            if (!code.isValid()) continue;
+    std::vector<Frame> known;
+    auto isRetail = [](const Json& code) { return code.at("text").get_ref<const std::string&>().size() <= 14; };
+    auto scan = [&](const ZXing::ImageView& view, const Frame* place = nullptr) {
+        for (const auto& code : ZXing::ReadBarcodes(view, options)) {
+            if (!code.isValid() || found.size() >= 12) continue;
             if (code.format() == F::Code128 && !(code.text().size() == 20 && code.text().starts_with("9200"))) continue;
-            if (found.size() >= 12) return found;
             std::vector<Point> points;
             for (auto p : code.position()) points.push_back({p.x, p.y});
-            found.push_back({{"text", code.text()}, {"format", ZXing::ToString(code.format())}, {"box", bounds(points).box(luminance)}});
+            auto frame = place ? *place : bounds(points);
+            known.push_back(frame);
+            found.push_back({{"text", code.text()}, {"format", ZXing::ToString(code.format())}, {"box", frame.box(gray)}});
         }
-        if (std::any_of(found.begin(), found.end(), [](const Json& c) { return c.at("text").get_ref<const std::string&>().size() <= 14; })) break;
+    };
+    scan({rgb.data(), gray.w, gray.h, ZXing::ImageFormat::RGB});
+    if (std::none_of(found.begin(), found.end(), isRetail)) {
+        auto even = gray;
+        auto near = gray.blur(30);
+        for (size_t i = 0; i < even.pixels.size(); i++) even.pixels[i] = even.pixels[i] + 4 > near.pixels[i] ? 255 : 0;
+        scan({even.pixels.data(), even.w, even.h, ZXing::ImageFormat::Lum});
+    }
+    // A scan line has to cross all bars. On a small sticker that is seen from the side none does, so it is turned upright,
+    // and its rows are followed.
+    options.setTryRotate(false).setTryInvert(false).setTryDownscale(false);
+    int tries = 0;
+    for (const auto& place : barcodePlaces(gray)) {
+        bool isKnown = std::any_of(known.begin(), known.end(), [&](const Frame& code) {
+            return std::hypot(code.x - place.x, code.y - place.y) < std::max(code.w, place.w) / 2;
+        });
+        if (isKnown) continue;
+        if (++tries > 6) break;
+        size_t count = found.size();
+        for (double slope : {0., .05, -.05, .1, -.1, .15, -.15, .2, -.2}) {
+            auto rows = place.band(gray, slope);
+            scan({rows.pixels.data(), rows.w, rows.h, ZXing::ImageFormat::Lum}, &place);
+            if (found.size() > count) break;
+        }
     }
     return found;
 }
@@ -72,79 +91,293 @@ static void tell(const Json& finding) {
     std::cout << finding.dump() << std::endl;
 }
 
-static void labels(Network& reader, Network& detector, const Image& gray, size_t count) {
-    auto captioned = [](const Reading& line) {
-        auto text = line.text;
-        for (auto& c : text) c = std::toupper(static_cast<unsigned char>(c));
-        return text.starts_with("BEST") || text.starts_with("USE") || text.starts_with("EXP")
-            || text.starts_with("LOT") || text.starts_with("BATCH");
-    };
-    int tries = 0;
-    for (auto r : detectText(detector, gray)) {
-        if (++tries > 12 || count >= 12 || std::clock() > CLOCKS_PER_SEC * 2.7) break;
-        auto line = recognize(reader, r.cut(gray, 0));
-        if (!captioned(line) && (line.score < 85 || line.text.size() < 4)) {
-            auto other = recognize(reader, r.turned().cut(gray, 0));
-            if ((captioned(other) || other.score > line.score || line.text.size() < 4) && other.text.size() >= 4) {
-                line = other;
-                r = r.turned();
-            }
-        }
-        if (line.text.size() < 4 || line.score < 35) continue;
-        if (line.text.find_first_of("0123456789") == std::string::npos) continue;
-        tell({{"text", line.text}, {"score", line.score}, {"box", r.box(gray)}, {"crop", preview(r.cut(gray, 4, 440))}});
-        count++;
-    }
-}
+using Dates = std::vector<std::pair<double, DateRead>>;
 
-static Json stamp(Network& reader, const Image& mask, Frame frame) {
-    auto ink = frame.cut(mask, 0, 480);
-    auto line = [&](double x0, double y0, double x1, double y1, int pad, int blur) {
-        Frame word{ink.w * (x0 + x1) / 2, ink.h * (y0 + y1) / 2, ink.w * (x1-x0), ink.h * (y1-y0), 0};
-        auto image = word.cut(ink, pad);
-        for (int i = 0; i < image.h; i++) {
-            for (int j = 0; j < image.w; j++) {
-                if (i < pad || j < pad || i >= image.h-pad || j >= image.w-pad)
-                    image.pixels[i*image.w+j] = 0;
+struct Line {
+    Frame frame;
+    Steps steps;
+    std::string text;
+    Dates dates;
+    /** Found by its color, as on a can. */
+    bool isInk = false;
+
+    double fit() const { return dates.empty() ? NEVER : dates[0].second.fit; }
+
+    /** Where another place is, seen along this line: how far to the right and how far down, in heights of this line. */
+    std::pair<double, double> to(double x, double y) const {
+        double c = cos(frame.angle), s = sin(frame.angle), dx = x - frame.x, dy = y - frame.y;
+        return {(dx * c + dy * s) / frame.h, (dy * c - dx * s) / frame.h};
+    }
+
+    bool isAlong(const Line& other) const {
+        double turn = std::remainder(frame.angle - other.frame.angle, 2 * M_PI);
+        return std::abs(turn) < .2 && other.frame.h < 1.6 * frame.h && frame.h < 1.6 * other.frame.h;
+    }
+};
+
+/** What all cut-outs of one line say together about its date. */
+struct Stamp {
+    const Line* line = nullptr;
+    DateRead date;
+    /** How much worse the next best date is. */
+    double gap = 0;
+    std::string next;
+};
+
+class PackageText {
+    static constexpr double WORTH_A_LOOK = -9, WORTH_SAYING = -6, CLEAR_FIT = -3, CLEAR_GAP = 8;
+    /** Seconds of processor time after which nothing new is begun, well before the limit that ends the program. */
+    static constexpr double LATEST = 4;
+    Network& letters;
+    const Photos& photos;
+    int year;
+    /** Stamps point at their lines, so these must not move. */
+    std::deque<Line> lines;
+    std::vector<Stamp> found;
+    /** For lines that run about the same way: how often they made more sense as they were, or turned round. */
+    std::map<int, int> votes;
+    /** What each line says when it is cut out a little differently, so that it is asked only once. */
+    std::map<const Line*, std::vector<Dates>> looks;
+
+    static double spent() {
+        return double(std::clock()) / CLOCKS_PER_SEC;
+    }
+
+    Dates datesIn(const Steps& steps, bool isFirstLook = false) const {
+        auto text = steps.text();
+        if (std::count_if(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; }) < 3) return {};
+        DateSearch search(steps, year, isFirstLook ? 10 : 14, isFirstLook ? 500 : 8000);
+        auto dates = search.run();
+        return search.isPartial && !isFirstLook ? Dates{} : dates;
+    }
+
+    /** Reads a line both ways, or only the way that the others next to it had. Returns true when it may have a date. */
+    bool add(const Frame& frame, bool isInk) {
+        for (const auto& line : lines) {
+            auto [right, down] = line.to(frame.x, frame.y);
+            bool isSame = std::abs(right) < .4 && std::abs(down) < .08 && std::abs(sin(frame.angle - line.frame.angle)) < .02
+                && std::abs(frame.w / line.frame.w - 1) < .06 && std::abs(frame.h / line.frame.h - 1) < .08;
+            if (isSame) return false;
+        }
+        int& vote = votes[int(std::floor(std::remainder(frame.angle, 2 * M_PI) / (M_PI / 6)))];
+        Line ways[2];
+        double sure[2]{NEVER, NEVER};
+        for (int n : {0, 1}) {
+            if (n ? vote > 3 : vote < -3) continue;
+            auto way = n ? frame.turned() : frame;
+            auto steps = readLine(letters, photos, way);
+            sure[n] = steps.confidence();
+            ways[n] = {way, std::move(steps), "", {}, isInk};
+            ways[n].text = ways[n].steps.text();
+            ways[n].dates = datesIn(ways[n].steps, true);
+        }
+        // "2029" upside down is a clear "EZWZ", so a date says more about the way up than clear letters do.
+        double difference = std::max(-9., ways[1].fit()) - std::max(-9., ways[0].fit());
+        if (std::abs(difference) < 3) difference = sure[1] - sure[0];
+        int best = difference > 0;
+        if (sure[1 - best] > NEVER && sure[best] > -.15 && ways[best].text.size() > 4 && std::abs(difference) > .08) vote += best ? -1 : 1;
+        if (ways[best].text.size() < 2) return false;
+        lines.push_back(std::move(ways[best]));
+        return lines.back().fit() > WORTH_A_LOOK;
+    }
+
+    const std::vector<Dates>& look(const Line* line) {
+        auto& all = looks[line];
+        if (!all.empty()) return all;
+        all.push_back(datesIn(line->steps));
+        for (Way way : {Way{.12, 0, 1}, Way{.06, .05, .9}}) {
+            if (spent() < LATEST) all.push_back(datesIn(readLine(letters, photos, line->frame, way)));
+        }
+        return all;
+    }
+
+    Stamp settle(const std::vector<const Line*>& same) {
+        std::vector<Dates> all;
+        for (auto line : same) all.insert(all.end(), look(line).begin(), look(line).end());
+        std::erase_if(all, [](const Dates& dates) { return dates.empty() || dates[0].second.fit < WORTH_A_LOOK - 3; });
+        if (all.empty()) return {same[0], {}, 0, ""};
+        struct Vote { double sum = 0; int count = 0; DateRead read; };
+        std::map<std::string, Vote> votes;
+        double least = 0;
+        for (const auto& dates : all) {
+            double fit = dates[0].second.fit;
+            for (const auto& [score, read] : dates) {
+                std::string key;
+                for (char c : read.text) if (c != ' ') key += c;
+                auto& vote = votes[key];
+                vote.sum += score - dates[0].first + fit;
+                if (!vote.count++) vote.read = read;
+            }
+            least += fit - 14;
+        }
+        std::vector<std::pair<double, DateRead>> ranked;
+        for (const auto& [key, vote] : votes)
+            ranked.push_back({(vote.sum + least / all.size() * (int(all.size()) - vote.count)) / all.size(), vote.read});
+        std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        Stamp stamp;
+        stamp.line = same[0];
+        stamp.gap = 14;
+        stamp.date.text = ranked[0].second.text;
+        stamp.date.fit = ranked[0].first;
+        // Where it stands counts along the line that is shown, not along another cut-out of it.
+        for (const auto& [score, read] : look(same[0])[0]) {
+            if (read.text == stamp.date.text) stamp.date.from = read.from, stamp.date.to = read.to;
+        }
+        if (ranked.size() > 1) stamp.gap = ranked[0].first - ranked[1].first, stamp.next = ranked[1].second.text;
+        return stamp;
+    }
+
+    /** The places on the photo that have a date, the clearest first. */
+    std::vector<Stamp> stamps() {
+        std::vector<const Line*> order;
+        for (const auto& line : lines) if (line.fit() > WORTH_A_LOOK) order.push_back(&line);
+        std::sort(order.begin(), order.end(), [](auto a, auto b) { return a->fit() > b->fit(); });
+        std::vector<std::vector<const Line*>> places;
+        for (auto line : order) {
+            auto known = std::find_if(places.begin(), places.end(), [&](const auto& place) {
+                auto [right, down] = place[0]->to(line->frame.x, line->frame.y);
+                return place[0]->isAlong(*line) && std::abs(down) < .5 && std::abs(right) < (place[0]->frame.w + line->frame.w) / 2 / place[0]->frame.h;
+            });
+            // Next to a date that fits well, a bad one is only other print.
+            if (known == places.end() && places.size() < 3 && (places.empty() || line->fit() > places[0][0]->fit() - 5)) places.push_back({line});
+            else if (known != places.end() && known->size() < 2) known->push_back(line);
+        }
+        std::vector<Stamp> all;
+        for (const auto& place : places) all.push_back(settle(place));
+        std::sort(all.begin(), all.end(), [](const Stamp& a, const Stamp& b) {
+            return a.date.fit + std::min(a.gap, CLEAR_GAP) > b.date.fit + std::min(b.gap, CLEAR_GAP);
+        });
+        return all;
+    }
+
+    static bool isClear(const Stamp& stamp) {
+        // "FEB 10 20" is more likely the beginning of "FEB 10 2029" than a day in 2020.
+        const auto& text = stamp.date.text;
+        bool isCut = text.ends_with("20") && !text.ends_with("2020");
+        return stamp.date.fit > CLEAR_FIT && stamp.gap > CLEAR_GAP && !isCut;
+    }
+
+    bool isDone() {
+        found = stamps();
+        return !found.empty() && isClear(found[0]);
+    }
+
+    /** What stands behind a date on the same line, also when it was found as a piece of its own. */
+    std::string after(const Stamp& stamp) const {
+        const Line& line = *stamp.line;
+        auto text = line.steps.text(stamp.date.to);
+        if (line.isInk || text.find_first_not_of(' ') != std::string::npos) return text;
+        double end = line.frame.w / 2 / line.frame.h, nearest = 5;
+        for (const auto& other : lines) {
+            auto [right, down] = line.to(other.frame.x, other.frame.y);
+            double gap = right - other.frame.w / 2 / line.frame.h - end;
+            if (!line.isAlong(other) || std::abs(down) > .7 || gap < -1 || gap > nearest || other.steps.confidence() < -.3) continue;
+            nearest = gap;
+            text = ' ' + other.text;
+        }
+        return text;
+    }
+
+    /** The line under a date, as far as the date goes and on until there is a gap. */
+    std::string below(const Stamp& stamp) const {
+        const Line& line = *stamp.line;
+        double step = line.frame.w / line.steps.count / line.frame.h, middle = line.frame.w / 2 / line.frame.h;
+        int begin = 0;
+        while (begin < stamp.date.from && line.steps.best(begin) <= 1) begin++;
+        double from = begin * step - middle, to = stamp.date.to * step - middle;
+        std::string best;
+        double sure = -.5;
+        for (const auto& other : lines) {
+            auto [right, down] = line.to(other.frame.x, other.frame.y);
+            double wide = other.frame.w / line.frame.h, start = right - wide / 2, each = wide / other.steps.count;
+            if (!line.isAlong(other) || down < .55 || down > 1.5 || start > from + 2 || start + wide < from + 1) continue;
+            int first = std::max(0, int((from - .5 - start) / each)), last = first, blank = 0;
+            for (int t = first; t < other.steps.count; t++) {
+                blank = other.steps.best(t) > 1 ? 0 : blank + 1;
+                if (start + t * each > to && blank * each > .3) break;
+                last = t + 1;
+            }
+            auto text = other.steps.text(first, last);
+            // Half of the line can be a little clearer than the whole.
+            double value = other.steps.confidence() + .03 * text.size();
+            if (value <= sure || other.steps.confidence() < -.5 || text.size() < 2) continue;
+            sure = value;
+            best = text;
+        }
+        return best;
+    }
+
+    /** Bare metal has hardly any color. */
+    bool isMetal() const {
+        const auto& [photo, smaller] = photos.forStep(8);
+        int gray = 0, all = 0;
+        for (int y = photo.h / 5; y < photo.h - photo.h / 5; y++) {
+            for (int x = photo.w / 5; x < photo.w - photo.w / 5; x++) {
+                auto p = photo.at(x, y);
+                auto [least, most] = std::minmax({int(p[0]), int(p[1]), int(p[2])});
+                gray += (most - least) * 12 < p[0] + p[1] + p[2] + 24;
+                all++;
             }
         }
-        if (blur) image = image.blur(blur);
-        for (auto& v : image.pixels) v = 255 - v;
-        return recognize(reader, image);
-    };
-    int end = ink.w * .46, gap = 0, longest = 0;
-    for (int x = ink.w * .39; x < ink.w * .5; x++) {
-        int black = 0;
-        for (int y = 0; y < ink.h / 2; y++) black += ink.at(x, y) > 118;
-        gap = black > 1 ? 0 : gap + 1;
-        if (gap > longest) {
-            longest = gap;
-            end = x - gap + 1;
+        return gray > all * .7;
+    }
+
+    void readInk() {
+        for (const auto& ink : inks(photos)) {
+            for (auto [level, reach] : {std::pair{.11f, 4}, {.11f, 9}, {.2f, 9}}) {
+                int count = 0;
+                bool isNew = false;
+                for (const auto& group : groups(ink.amount, level, reach)) {
+                    if (++count > 3 || spent() > 1.8) break;
+                    for (const auto& frame : stampLines(group, ink.scale)) isNew |= add(frame, true);
+                }
+                if (isNew && isDone()) break;
+            }
         }
     }
-    auto date = line(0, 0, double(end)/ink.w, .52, 5, 1);
-    if (date.text.size() < 5 || date.text.find_first_of("0123456789") == std::string::npos) return {};
-    auto pack = line(.76, 0, 1, .52, 5, 0);
-    auto again = line(0, 0, .47, .49, 3, 0);
-    auto lot = line(0, .5, .36, 1, 5, 1);
-    auto second = line(0, .5, .37, 1, 3, 0);
-    auto crop = frame.cut(mask, 6, 480);
-    for (auto& v : crop.pixels) v = 255 - v;
-    return {{"text", date.text}, {"score", date.score}, {"pack", pack.text}, {"lot", lot.text},
-            {"again",again.text},{"second",second.text},{"secondScore",second.score},
-            {"box", frame.box(mask)}, {"crop", preview(crop)}};
-}
+
+    void readPrint(Network& detector, const Image& gray) {
+        for (const auto& frame : detectText(detector, gray)) {
+            if (spent() > 3.2) break;
+            add(frame, false);
+        }
+        found = stamps();
+    }
+
+public:
+    PackageText(Network& letters, const Photos& photos, int year) : letters(letters), photos(photos), year(year) {}
+
+    void read(Network& detector, const Image& gray) {
+        if (isMetal()) readInk();
+        if (found.empty() || !isClear(found[0])) readPrint(detector, gray);
+        for (const auto& stamp : found) {
+            // After the best one, only what fits as well as that has to: other print is no reason to doubt it.
+            if (stamp.date.fit < (&stamp == &found[0] ? WORTH_SAYING : CLEAR_FIT)) continue;
+            const auto& line = *stamp.line;
+            tell({{"date", stamp.date.text}, {"next", stamp.next}, {"clear", isClear(stamp)}, {"fit", stamp.date.fit}, {"gap", stamp.gap},
+                  {"before", line.steps.text(0, stamp.date.from)}, {"after", after(stamp)}, {"below", line.isInk ? below(stamp) : ""},
+                  {"box", line.frame.straight().box(gray)}, {"crop", preview(line.frame.straight().cut(gray, 4, 440))}});
+        }
+        int count = 0;
+        for (const auto& line : lines) {
+            if (line.text.starts_with("LOT") || line.text.starts_with("BATCH")) {
+                if (++count <= 3) tell({{"text", line.text}, {"box", line.frame.straight().box(gray)}});
+            }
+        }
+        if (std::getenv("READER_LINES")) for (const auto& line : lines) tell({{"text", line.text}, {"fit", line.fit()}, {"sure", line.steps.confidence()}, {"box", line.frame.straight().box(gray)}});
+    }
+};
 
 int main(int argc, char**) {
-    constexpr int memory = 256 * 1024 * 1024;
-    const rlimit size{memory, memory}, cpu{4, 4}, zero{0, 0};
+    constexpr int memory = 512 * 1024 * 1024;
+    const rlimit size{memory, memory}, cpu{5, 5}, zero{0, 0};
     if (setrlimit(RLIMIT_AS, &size) || setrlimit(RLIMIT_CPU, &cpu) || setrlimit(RLIMIT_CORE, &zero)) return 1;
     nice(15);
     bool retail = argc > 1;
     Ort::Env env(ORT_LOGGING_LEVEL_FATAL, "reader");
     std::optional<Network> reader, detector;
     if (!retail) {
-        reader.emplace(env, "/opt/ocr/rec.onnx", "fetch_name_0");
+        reader.emplace(env, "/opt/ocr/stamp.onnx", "y");
         detector.emplace(env, "/opt/ocr/det.onnx", "sigmoid_0.tmp_0");
     }
     sandbox();
@@ -166,50 +399,6 @@ int main(int argc, char**) {
         gray.pixels[i] = (rgb[i * 3] + 2 * rgb[i * 3 + 1] + rgb[i * 3 + 2]) / 4;
     tell(codes(gray, rgb));
     if (!retail) {
-        size_t count = 0;
-        double scale = std::max(1., std::max(w, h) / 1000.);
-        Image color(int(w / scale), int(h / scale)), light(color.w, color.h);
-        for (int y = 0; y < light.h; y++) {
-            for (int x = 0; x < light.w; x++) {
-                int i = int(y * scale) * w + int(x * scale);
-                color.pixels[y * light.w + x] = std::clamp(128 + rgb[i * 3 + 2] - rgb[i * 3], 0, 255);
-                light.pixels[y * light.w + x] = gray.pixels[i];
-            }
-        }
-        color = color.blur(2);
-        light = light.blur(2);
-        auto background = light.blur(27), base = color.blur(27);
-        int tries = 0;
-        for (int sign : {1, -1}) {
-            Image ink(light.w, light.h);
-            int histogram[256]{}, count = 0;
-            for (int y = 27; y < ink.h - 27; y++) {
-                for (int x = 27; x < ink.w - 27; x++) {
-                    int i = ink.w * y + x;
-                    int dark = background.pixels[i] - light.pixels[i];
-                    int hue = sign * (color.pixels[i] - base.pixels[i]);
-                    int value = hue + std::clamp(dark, 0, std::max(0, hue * 2)) / (sign > 0 ? 2 : 4);
-                    ink.pixels[i] = std::clamp(value, 0, 255);
-                    if (abs(x - ink.w / 2) < ink.w / 3 && abs(y - ink.h / 2) < ink.h / 3) {
-                        histogram[ink.pixels[i]]++;
-                        count++;
-                    }
-                }
-            }
-            int peak = 255;
-            for (int n = 0; peak > 14 && n < count / 200; peak--) n += histogram[peak];
-            for (auto& b : ink.pixels) b = std::min(255, b * 255 / peak);
-            for (auto r : regions(ink, 9)) {
-                if (r.w < 200 || r.w / r.h < 2.9 || r.w / r.h > 10) continue;
-                if (++tries > 3) break;
-                for (auto frame : {r, r.turned()}) {
-                    auto item = stamp(*reader, ink, frame);
-                    if (item.empty()) continue;
-                    tell(item);
-                    count++;
-                }
-            }
-        }
-        if (std::clock() < CLOCKS_PER_SEC * 2) labels(*reader, *detector, gray, count);
+        PackageText(*reader, Photos({w, h, std::move(rgb)}), 1970 + std::time(nullptr) / 31556952).read(*detector, gray);
     }
 }
