@@ -249,7 +249,7 @@ function NameUnknown({ code, type, onSave }: NameUnknownProps) {
       }}
     >
       <p>
-        <b>{code}</b> · {codeName(type, code)}
+        <b>{code}</b> is new · {codeName(type, code)}
       </p>
       <Field label="What is it?">
         <input
