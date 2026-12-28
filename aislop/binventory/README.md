@@ -576,7 +576,7 @@ opens a label in the browser; use **Scan** to stay in binventory. **Back** follo
 visited within the app, or goes home from a link opened directly.
 
 When a new build is available, **Update** appears above **More**, or beside search
-on a computer. Choose **Update binventory** on any page, including Admin land.
+on a computer. Choose **Update binventory** on any page, including Admin.
 In the installed app, **Reload** is in the same spot even without an update.
 The app never reloads itself to update. If work would be lost or a save might not
 arrive, choose **Keep working** or **Reload anyway**. Check what arrived before
@@ -994,9 +994,9 @@ seconds saves nothing and asks for fewer at a time, because other saves wait for
 not instructions. No model calls, factory-login reads, deletion, disposal,
 sales or administration are available to assistants.
 
-### Admin land
+### Admin
 
-Only the service operator sees **Admin land** under Account. The original account
+Only the service operator sees **Admin** under Account. The original account
 starts as operator. Owning a household does not grant access. **Dashboard** links
 to household totals, people, monthly Claude use and the shared budget. It flags
 limits at 90% and five or more different mistyped codes in the last 24 hours.
@@ -1013,7 +1013,7 @@ resume; close cancels open invites and allows 14 days to restore.
 **Invite Codes** lists the operator’s own invitations to start a household,
 their outcomes and mistyped codes. Open invitations can be copied again.
 Invitations to join a household are visible to its members,
-not listed in Admin land.
+not listed in Admin.
 
 Invites to start a household are off unless `ALLOW_NEW_HOUSEHOLDS=true` on
 PostgreSQL. Only the operator can make one. The invited person chooses a name

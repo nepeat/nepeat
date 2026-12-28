@@ -3,7 +3,7 @@ import { createTestClaude, EMPTY_ANSWER, refuse, reply, TEST_KEY } from '../dev/
 import { openClaude, type ClaudeTask } from '../src/server/claude.js';
 import { monthStart, reserveReading } from '../src/server/claude-usage.js';
 import { inHousehold, startHousehold } from '../src/server/households.js';
-import type { AdminLand } from '../src/shared/operator.js';
+import type { AdminOverview } from '../src/shared/operator.js';
 import { newLogin } from './crossing-data.js';
 import { SERVER, startApp, type TestApp } from './helpers.js';
 import { JPEG } from './photos.js';
@@ -39,7 +39,7 @@ it('uses Sonnet only for premium photos and receipts, then continues with Haiku 
   expect(fake.requests.map(({ body }) => body.model)).toEqual([haiku, haiku, sonnet, sonnet, haiku, haiku]);
   const rows = await app.db.all('SELECT reserved, pooled, nanodollars FROM claude_calls WHERE nanodollars > 0 ORDER BY id');
   expect(rows).toEqual([475000, 475000, 9500000, 9500000, 475000, 475000].map((nanodollars) => ({ reserved: 0, pooled: 0, nanodollars })));
-  expect((await app.get<AdminLand>('/api/admin-land')).households[0]).toMatchObject({ readings: 304, dollars: 0.0209 });
+  expect((await app.get<AdminOverview>('/api/admin')).households[0]).toMatchObject({ readings: 304, dollars: 0.0209 });
 });
 
 it('bills a long prompt at the higher price of Haiku', async () => {
@@ -91,7 +91,7 @@ it.skipIf(!SERVER)('gives each premium household but the first ten dollars of it
   await seed(a, 1, 1, 0, ten - 5 * 9_500_000);
   await seed(1, 1, 1, 0, 2 * ten);
   await app.db.run('UPDATE households SET premium = 1 WHERE id IN (?, ?)', a, b);
-  const budgets = async () => (await app.get<AdminLand>('/api/admin-land')).households.map(({ budget }) => budget);
+  const budgets = async () => (await app.get<AdminOverview>('/api/admin')).households.map(({ budget }) => budget);
   expect(await budgets()).toEqual([null, { dollars: 9.9525, limit: 10 }, { dollars: 0, limit: 10 }]);
 
   const together = await Promise.allSettled(Array.from({ length: 12 }, () => inHousehold(a, () => ask('receipt'))));
@@ -107,7 +107,7 @@ it.skipIf(!SERVER)('gives each premium household but the first ten dollars of it
   expect(fake.requests).toHaveLength(5);
   await inHousehold(b, () => ask('label'));
   await ask('label');
-  expect(await app.get<AdminLand>('/api/admin-land')).toMatchObject({ sharedDollars: 4, households: [{ dollars: 20.0095 }, { dollars: 14 }, { dollars: 0.0095 }] });
+  expect(await app.get<AdminOverview>('/api/admin')).toMatchObject({ sharedDollars: 4, households: [{ dollars: 20.0095 }, { dollars: 14 }, { dollars: 0.0095 }] });
 });
 
 it('holds the last places across servers, releases failures, counts unusable answers and leaves barcodes and typing alone', async () => {
@@ -157,12 +157,12 @@ it.skipIf(!SERVER)('shares only actual nonpremium spending across homes, excludi
   await expect(inHousehold(a, () => ask('script'))).rejects.toMatchObject({ status: 429 });
   await expect(inHousehold(b, () => ask('lookup'))).rejects.toMatchObject({ status: 429 });
   await ask('receipt');
-  expect((await app.send('PUT', `/api/admin-land/homes/${a}/premium`, { premium: true })).status).toBe(204);
+  expect((await app.send('PUT', `/api/admin/homes/${a}/premium`, { premium: true })).status).toBe(204);
   await inHousehold(a, () => ask('label'));
   await expect(inHousehold(b, () => ask('receipt'))).rejects.toMatchObject({ status: 429 });
-  expect((await app.send('PUT', `/api/admin-land/homes/${b}/premium`, { premium: true })).status).toBe(204);
+  expect((await app.send('PUT', `/api/admin/homes/${b}/premium`, { premium: true })).status).toBe(204);
   await inHousehold(b, () => ask('receipt'));
   await inHousehold(b, () => ask('script'));
   expect(fake.requests.map(({ body }) => body.model)).toEqual([haiku, haiku, sonnet, sonnet, haiku]);
-  expect(await app.get<AdminLand>('/api/admin-land')).toMatchObject({ people: 2, sharedDollars: 10 });
+  expect(await app.get<AdminOverview>('/api/admin')).toMatchObject({ people: 2, sharedDollars: 10 });
 });
