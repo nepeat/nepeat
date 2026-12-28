@@ -8,10 +8,10 @@ writeShellApplication {
   text = ''
     ${lib.concatStrings (lib.mapAttrsToList (name: p: ''
       if [ -z "''${${p.variable}:-}" ]; then
-        if key=$(agent-provider-key ${name} 2>/dev/null); then
+        if key=$(agent-provider-key ${name} 2>/dev/null) && [ -n "$key" ]; then
           export ${p.variable}="$key"
         else
-          echo "with-agent-provider-keys: no ${name} key (logged in to OpenBao?)" >&2
+          echo "with-agent-provider-keys: no ${name} key; check Vault connectivity and OpenBao login" >&2
         fi
       fi
     '') (import ./agent-providers.nix))}
