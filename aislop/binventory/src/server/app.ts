@@ -249,7 +249,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   const usedAt = new Map<number, number>();
   const land = adminPages.dashboard;
-  app.route(`/api${land}`, operatorRoutes(db, publicUrl, allowNewHouseholds));
+  app.route(`/api${land}`, operatorRoutes(db, publicUrl, allowNewHouseholds, providers[0]!.clientSecret));
   app.on('GET', Object.values(adminPages), async (c, next) => {
     const { userId } = c.get('session');
     if (!await isOperator(db, userId)) return next();

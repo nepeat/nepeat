@@ -1,4 +1,5 @@
 import type { Membership } from './households.js';
+import type { HouseholdInvite } from './types.js';
 
 export const adminPages = {
   dashboard: '/admin-land',
@@ -44,11 +45,6 @@ export interface ManagedPerson {
 
 export interface StartInvites {
   enabled: boolean;
-  invites: {
-    id: number;
-    createdAt: number | null;
-    expiresAt: number;
-    canceledAt: number | null;
-    usedBy: string | null;
-  }[];
+  invites: HouseholdInvite[];
+  total: number;
 }

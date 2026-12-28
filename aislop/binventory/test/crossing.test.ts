@@ -241,7 +241,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     for (const home of [ours, theirs]) {
       expect(revealed(people, home, 'demo@example.com friend@example.com')).toEqual([]);
     }
-    expect(await (await ask(site, ours.cookie, 'GET', root + '/invites')).json()).toEqual({ enabled: false, invites: [] });
+    expect(await (await ask(site, ours.cookie, 'GET', root + '/invites')).json()).toEqual({ enabled: false, invites: [], total: 0 });
     expect((await ask(site, ours.cookie, 'GET', `/api/things/${theirs.bin}`, undefined, { headers: household(theirs) })).status).toBe(403);
     const check = async () => {
       for (const [method, address, body] of [

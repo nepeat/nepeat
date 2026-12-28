@@ -15,7 +15,7 @@ const when = (at: number) => <time dateTime={new Date(at).toISOString()}>{day.fo
 
 const grouped = (code: string) => code.match(/.../g)!.join(' ');
 
-export function ShareInvite({ invite, saved = false }: { invite: NewInvite; saved?: boolean }) {
+function ShareInvite({ invite }: { invite: NewInvite }) {
   const [feedback, say] = useState('');
   const copy = async (what: string, text: string) => {
     try {
@@ -43,7 +43,7 @@ export function ShareInvite({ invite, saved = false }: { invite: NewInvite; save
         <button type="button" onClick={() => copy('Link', invite.link)}>Copy link</button>
       </div>
       {typeof navigator.share === 'function' && <button type="button" class="wide primary" onClick={share}>Share link</button>}
-      <small role="status">{feedback || (!saved && 'Copy or share now. The code won’t be shown again after you leave.')}</small>
+      <small role="status">{feedback}</small>
     </div>
   );
 }
@@ -73,7 +73,7 @@ function SwitchHomes() {
   );
 }
 
-const RECENT = 4;
+export const RECENT_INVITES = 4;
 
 function InviteRow({ invite, cancel }: { invite: HouseholdInvite; cancel?: () => void }) {
   const { id, createdAt, createdBy, expiresAt, usedBy, code, link, status } = invite;
@@ -90,45 +90,60 @@ function InviteRow({ invite, cancel }: { invite: HouseholdInvite; cancel?: () =>
         {open && cancel && <button type="button" onClick={cancel}>Cancel</button>}
         {!open && <span>{status === 'used' ? <>Used by <bdi>{usedBy}</bdi></> : status === 'expired' ? 'Expired' : 'Canceled'}</span>}
       </div>
-      {open && code && link && <ShareInvite saved invite={{ id, code, link }} />}
+      {open && code && link && <ShareInvite invite={{ id, code, link }} />}
     </li>
   );
 }
 
-function InviteHistory({ owner, onlyOpen }: { owner: boolean; onlyOpen: boolean }) {
-  const [limit, setLimit] = useState(RECENT);
-  const { data, error, reload } = useLive(() => api.invites(limit, onlyOpen), [limit, onlyOpen]);
+export function InviteList({ rows, total, limit, setLimit, reload, revoke }: {
+  rows: HouseholdInvite[];
+  total: number;
+  limit: number;
+  setLimit: (limit: number) => void;
+  reload: () => void;
+  revoke?: (id: number) => Promise<void>;
+}) {
   const { busy, error: problem, run } = useAction();
   useEffect(() => {
-    const soonest = Math.min(...(data?.rows.filter((row) => row.status === 'open').map((row) => row.expiresAt) ?? []));
+    const soonest = Math.min(...rows.filter((row) => row.status === 'open').map((row) => row.expiresAt));
     if (!Number.isFinite(soonest)) return;
     const delay = soonest - Date.now();
     const timer = setTimeout(reload, delay > 0 ? delay : 60_000);
     return () => clearTimeout(timer);
-  }, [data, reload]);
+  }, [rows, reload]);
   const cancel = async (id: number) => {
-    if (!busy && await ask({ question: 'Cancel this invite?', note: 'The link and code will stop working.', yes: 'Cancel invite' })) {
-      void run(() => api.cancelInvite(id));
+    if (revoke && !busy && await ask({ question: 'Cancel this invite?', note: 'The link and code will stop working.', yes: 'Cancel invite' })) {
+      void run(() => revoke(id));
     }
   };
-  if (!data) return <Problem text={error} />;
   return (
     <>
-      <Problem text={problem || error} reveal />
-      {data.total === 0 && !owner && <p>No invites yet.</p>}
-      {data.total > 0 && (
+      <Problem text={problem} reveal />
+      {total === 0 && !revoke && <p>No invites yet.</p>}
+      {total > 0 && (
         <ul class="invite-history">
-          {data.rows.map((invite) => (
-            <InviteRow key={invite.id} invite={invite} {...(owner && { cancel: () => void cancel(invite.id) })} />
+          {rows.map((invite) => (
+            <InviteRow key={invite.id} invite={invite} {...(revoke && { cancel: () => void cancel(invite.id) })} />
           ))}
         </ul>
       )}
-      {data.total > RECENT && (
+      {total > RECENT_INVITES && (
         <div class="buttons">
-          {data.total > limit && <button type="button" onClick={() => setLimit(limit + RECENT)}>Show older invites</button>}
-          {limit > RECENT && <button type="button" class="link" onClick={() => setLimit(RECENT)}>Show fewer</button>}
+          {total > limit && <button type="button" onClick={() => setLimit(limit + RECENT_INVITES)}>Show older invites</button>}
+          {limit > RECENT_INVITES && <button type="button" class="link" onClick={() => setLimit(RECENT_INVITES)}>Show fewer</button>}
         </div>
       )}
+    </>
+  );
+}
+
+function InviteHistory({ owner, onlyOpen }: { owner: boolean; onlyOpen: boolean }) {
+  const [limit, setLimit] = useState(RECENT_INVITES);
+  const { data, error, reload } = useLive(() => api.invites(limit, onlyOpen), [limit, onlyOpen]);
+  return (
+    <>
+      <Problem text={error} reveal />
+      {data && <InviteList {...data} limit={limit} setLimit={setLimit} reload={reload} {...(owner && { revoke: api.cancelInvite })} />}
     </>
   );
 }

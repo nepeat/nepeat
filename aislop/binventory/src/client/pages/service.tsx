@@ -1,6 +1,5 @@
 import { useState } from 'preact/hooks';
 import { adminPages, type AdminLand, type HouseholdAction, type ManagedHousehold } from '../../shared/operator.js';
-import type { NewInvite } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { ago } from '../format.js';
@@ -9,7 +8,7 @@ import { Icon, type IconName } from '../icons.js';
 import { useUrl } from '../router.js';
 import { Problem, Section, useTitle } from '../ui.js';
 import { useWide } from '../wide/use-wide.js';
-import { ShareInvite } from './household.js';
+import { InviteList, RECENT_INVITES } from './household.js';
 import './service.css';
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -221,42 +220,17 @@ function Overview({ dashboard }: { dashboard: boolean }) {
 }
 
 function InviteCodes() {
-  const { data, error } = useLive(api.startInvites, []);
+  const [limit, setLimit] = useState(RECENT_INVITES);
+  const { data, error, reload } = useLive(() => api.startInvites(limit), [limit]);
   const { busy, run, error: problem } = useAction();
-  const [created, setCreated] = useState<NewInvite[]>([]);
-  const make = () => run(async () => {
-    const invite = await api.startInvite();
-    setCreated((before) => [...before, invite]);
-  });
-  const cancel = async (id: number) => {
-    if (await ask({ question: `Cancel invite #${id}?`, note: 'The link and code will stop working.', yes: 'Cancel invite' })) {
-      void run(() => api.cancelStart(id));
-    }
-  };
   return (
     <>
       <Problem text={error || problem} reveal />
       <div class="service-invites">
         {data && <Section title="New households" action={data.enabled &&
-          <button type="button" class="primary" disabled={busy} onClick={make}>Create invite</button>}>
+          <button type="button" class="primary" disabled={busy} onClick={() => run(api.startInvite)}>Create invite</button>}>
           <small>{data.enabled ? 'One person can start a household. The invite lasts 7 days.' : 'Invites for new households are off.'}</small>
-          {!!data.invites.length && <ul class="service-list">
-            {data.invites.map(({ id, expiresAt, canceledAt, usedBy, createdAt }) => {
-              const outcome = usedBy ? `Used by ${usedBy}` : canceledAt ? 'Canceled' : expiresAt <= Date.now() ? 'Expired' : null;
-              const invite = created.find((entry) => entry.id === id);
-              return (
-                <li key={id} class="service-panel">
-                  <div class="service-line">
-                    <b>Invite #{id}</b>
-                    {outcome ? <b>{outcome}</b> : <button type="button" disabled={busy} onClick={() => cancel(id)}>Cancel</button>}
-                  </div>
-                  {createdAt !== null && <small>Created {when.format(createdAt)}</small>}
-                  {!outcome && <small>Expires {when.format(expiresAt)}</small>}
-                  {!outcome && invite && <ShareInvite invite={invite} />}
-                </li>
-              );
-            })}
-          </ul>}
+          <InviteList rows={data.invites} total={data.total} limit={limit} setLimit={setLimit} reload={reload} revoke={api.cancelStart} />
         </Section>}
         <InvalidEntries />
       </div>

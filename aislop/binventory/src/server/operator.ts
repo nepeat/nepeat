@@ -2,11 +2,11 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Membership } from '../shared/households.js';
-import type { AdminLand, ManagedHousehold, ManagedPerson, StartInvites } from '../shared/operator.js';
+import type { AdminLand, ManagedHousehold, ManagedPerson } from '../shared/operator.js';
 import { DOLLAR, monthStart, POOL, READINGS } from './claude-usage.js';
 import { fail, readBody, type AppEnv } from './context.js';
 import { FIRST, inHousehold, inShared } from './households.js';
-import { endHouseholdAccess, invalidCodes, makeInvite } from './invites.js';
+import { endHouseholdAccess, invalidCodes, inviteHistory, inviteKey, makeInvite } from './invites.js';
 import { HOUSEHOLD_BYTES } from './pending-files.js';
 import { securityEvent } from './security-events.js';
 import { storedBytes } from './storage-usage.js';
@@ -41,14 +41,6 @@ async function people(db: Queries): Promise<ManagedPerson[]> {
       homes: homes.filter((home) => home.user_id === id).map(({ id, name, role }) => ({ id, name, role })),
     };
   });
-}
-
-async function startInvites(db: Queries, enabled: boolean): Promise<StartInvites> {
-  const invites = await db.all<StartInvites['invites'][number]>(
-    `SELECT i.id, i.created_at AS "createdAt", i.expires_at AS "expiresAt", i.canceled_at AS "canceledAt", u.name AS "usedBy"
-     FROM invites i LEFT JOIN users u ON u.id = i.accepted_by WHERE i.household_id IS NULL ORDER BY i.id DESC`,
-  );
-  return { enabled, invites };
 }
 
 async function overview(db: Database): Promise<AdminLand> {
@@ -89,8 +81,9 @@ async function overview(db: Database): Promise<AdminLand> {
   };
 }
 
-export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean) {
+export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean, secret: string) {
   const app = new Hono<AppEnv>();
+  const key = inviteKey(secret, 'start');
   app.use(async (c, next) => {
     if (!await isOperator(db, c.get('session').userId)) throw fail(404, 'Not found');
     return inShared(next);
@@ -98,20 +91,24 @@ export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean
   app.use(bodyLimit({ maxSize: 4096 }));
   app.get('/', async (c) => c.json(await overview(db)));
   app.get('/people', async (c) => c.json(await people(db)));
-  app.get('/invites', async (c) => c.json(await startInvites(db, enabled)));
+  app.get('/invites', async (c) => {
+    const { rows, total } = await inviteHistory(db, c.get('session').userId, key, publicUrl, Number(c.req.query('limit') ?? 4), false, null);
+    return c.json({ enabled, invites: rows, total });
+  });
   app.get('/invalid-codes', async (c) => c.json(await invalidCodes(db, c.req.query('before'))));
   app.post('/invites', async (c) => {
     if (!enabled) throw fail(403, 'Invites for new households are off.');
     const person = c.get('session').userId;
-    const invite = await db.transaction((tx) => makeInvite(tx, person, publicUrl, null));
+    const invite = await db.transaction((tx) => makeInvite(tx, person, publicUrl, key, null));
     securityEvent(person, { event: 'invite-created', invite: invite.id });
     return c.json(invite, 201);
   });
   app.delete('/invites/:id', async (c) => {
     const invite = idOf(c.req.param('id'));
     await db.run(
-      'UPDATE invites SET canceled_at = ?1 WHERE id = ?2 AND household_id IS NULL AND accepted_by IS NULL AND canceled_at IS NULL AND expires_at > ?1',
-      Date.now(), invite,
+      `UPDATE invites SET canceled_at = ?1 WHERE id = ?2 AND created_by = ?3 AND household_id IS NULL
+       AND accepted_by IS NULL AND canceled_at IS NULL AND expires_at > ?1`,
+      Date.now(), invite, c.get('session').userId,
     );
     securityEvent(c.get('session').userId, { event: 'invite-canceled', invite });
     return c.body(null, 204);

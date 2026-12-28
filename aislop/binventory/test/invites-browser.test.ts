@@ -139,6 +139,8 @@ it.skipIf(!SERVER)('starts an empty household from a shared link, not from its p
   await owner.getByRole('link', { name: 'Invite Codes', exact: true }).click();
   await owner.getByRole('button', { name: 'Create invite' }).click();
   const link = await owner.locator('.invite-card span').innerText();
+  await owner.reload();
+  expect(await owner.locator('.invite-card span').innerText()).toBe(link);
   const page = await open();
   await page.goto(link);
   await page.getByLabel('Household name').fill('Cedar cottage');
@@ -147,6 +149,9 @@ it.skipIf(!SERVER)('starts an empty household from a shared link, not from its p
   await login(page, STRANGER);
   await page.goto('/account');
   await page.getByRole('heading', { name: 'stranger', exact: true }).waitFor();
+  await owner.reload();
+  await owner.getByText('Used by stranger').waitFor();
+  expect(await owner.getByRole('button', { name: 'Copy code' }).count()).toBe(0);
   expect(await page.getByText('Admin land').count()).toBe(0);
   expect(await running.db.first('SELECT name, country FROM households WHERE id <> 1')).toEqual({ name: 'Cedar cottage', country: 'Canada' });
   expect(await running.db.first("SELECT role FROM members WHERE household_id <> 1")).toEqual({ role: 'owner' });

@@ -2,8 +2,9 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { AdminLand, ManagedPerson, StartInvites } from '../src/shared/operator.js';
 import type { NewInvite } from '../src/shared/types.js';
 import { inHousehold } from '../src/server/households.js';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { openBrowser, SECOND, STRANGER } from './browser.js';
-import { newLogin } from './crossing-data.js';
+import { ask, newLogin } from './crossing-data.js';
 import { SERVER, startApp, type TestApp } from './helpers.js';
 
 const root = '/api/admin-land';
@@ -13,7 +14,7 @@ afterEach(async () => { await app.close(); });
 
 it('keeps creation off by default and restricts the premium switch to a household', async () => {
   const land = await app.get<AdminLand>(root);
-  expect(await app.get<StartInvites>(root + '/invites')).toEqual({ enabled: false, invites: [] });
+  expect(await app.get<StartInvites>(root + '/invites')).toEqual({ enabled: false, invites: [], total: 0 });
   expect(land).toMatchObject({ people: 1, sharedDollars: 0, sharedLimit: 10, readingLimit: 500, recentMistypes: 0 });
   expect(land.households).toMatchObject([{ id: 1, premium: true, storageLimit: null }]);
   expect((await app.send('POST', root + '/invites')).status).toBe(403);
@@ -70,10 +71,32 @@ it('pauses without loss, closes without extending the grace period, and restores
   expect((await app.request('/api/session')).status).toBe(403);
 });
 
+it.skipIf(!SERVER)('keeps each operator’s start invites separate from household invites and other operators', async () => {
+  const { userId, loginId } = await newLogin(app, 'Jules');
+  await app.db.run('UPDATE users SET is_operator = 1 WHERE id = ?', userId);
+  const cookie = sessionCookie(await createSession(app.db, loginId));
+  const site = app.open({ allowNewHouseholds: true });
+  const path = root + '/invites';
+  const other = (method: string, suffix = '') => ask(site, cookie, method, path + suffix);
+  const created = await (await other('POST')).json() as NewInvite;
+  expect(created.code).toHaveLength(9);
+  await app.send('POST', '/api/household/invites');
+  expect(await app.get(path)).toMatchObject({ invites: [], total: 0 });
+  await app.send('DELETE', path + '/' + created.id);
+  expect(await (await other('GET')).json()).toMatchObject({ total: 1, invites: [{ ...created, status: 'open' }] });
+  await other('DELETE', '/' + created.id);
+  expect(await (await other('GET')).json()).toMatchObject({ invites: [{ status: 'canceled', link: null }] });
+});
+
 it.skipIf(!SERVER)('starts exactly one household for the verified invitee, with no membership in the original home', async () => {
   const enabled = app.open({ allowNewHouseholds: true });
   const issue = async () => (await (await app.request(root + '/invites', { method: 'POST' }, enabled)).json()) as NewInvite;
   const { code, id } = await issue();
+  const list = () => app.get<StartInvites>(root + '/invites');
+  expect(await list()).toMatchObject({ total: 1, invites: [{ id, code, status: 'open', link: expect.stringContaining(code.toLowerCase()) }] });
+  const stored = await app.db.first<{ sealed_code: string }>('SELECT sealed_code FROM invites WHERE id = ?', id);
+  expect(stored!.sealed_code).not.toBeNull();
+  expect(stored!.sealed_code.toLowerCase()).not.toContain(code.toLowerCase());
   expect(await app.db.first('SELECT household_id FROM invites WHERE id = ?', id)).toEqual({ household_id: null });
   const begin = async (email: string) => {
     const browser = await openBrowser(app, undefined, true);
@@ -100,11 +123,14 @@ it.skipIf(!SERVER)('starts exactly one household for the verified invitee, with 
   await app.send('POST', '/api/household/invites');
   const expired = await issue();
   await app.db.run('UPDATE invites SET expires_at = 1 WHERE id = ?', expired.id);
-  const history = (await app.get<StartInvites>(root + '/invites')).invites;
+  const history = (await list()).invites;
   expect(history).toMatchObject([
-    { id: expired.id, expiresAt: 1, canceledAt: null, usedBy: null },
-    { id: other.id, canceledAt: expect.any(Number), usedBy: null },
-    { id, usedBy: expect.any(String), canceledAt: null },
+    { id: expired.id, code: expired.code, status: 'expired', link: null, usedBy: null },
+    { id: other.id, code: other.code, status: 'canceled', link: null, usedBy: null },
+    { id, code, status: 'used', link: null, usedBy: expect.any(String) },
   ]);
+  expect(await app.get(root + '/invites?limit=1')).toMatchObject({ total: 3, invites: [{ id: expired.id }] });
+  await app.db.run('UPDATE invites SET sealed_code = NULL WHERE id = ?', other.id);
+  expect((await list()).invites[1]).toMatchObject({ id: other.id, status: 'canceled', code: null, link: null });
   expect((await enabled.request('/auth/invite', { method: 'POST', body: new URLSearchParams({ code: other.code }) })).status).toBe(403);
 });
