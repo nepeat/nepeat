@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { keepList, viewOf } from '../shared/addresses.js';
 import { clearAsin, pieceLabel } from '../shared/amazon.js';
 import { privateSearch } from '../shared/pairing.js';
-import { accountId, householdId, multipleHomes } from './account-storage.js';
+import { accountId, householdId, multipleHomes, withoutHousehold } from './account-storage.js';
 
 export function restoreTab() {
   if (!accountId || !householdId) return;
@@ -24,11 +24,7 @@ function tabAddress(address: string) {
   return url.pathname + url.search + url.hash;
 }
 
-function pageUrl() {
-  const url = new URL(location.href);
-  if (multipleHomes) url.searchParams.delete('household');
-  return url;
-}
+const pageUrl = () => multipleHomes ? withoutHousehold(location.href) : new URL(location.href);
 
 const CHANGED = 'binventory:navigate';
 export const LEAVING = 'binventory:leaving';
@@ -126,20 +122,34 @@ export function useUrl(): URL {
       visit++;
       update();
     };
-    const follow = (event: MouseEvent) => {
+    const linkOf = (event: Event) => {
       const link = (event.target as Element).closest('a');
-      if (!link || !isPlainClick(event) || link.target || link.origin !== location.origin) return;
-      if (/^\/(files|auth|api)\//.test(link.pathname)) return;
+      return link && !link.target && link.origin === location.origin && !/^\/(files|auth|api)\//.test(link.pathname) ? link : null;
+    };
+    /** A new tab is loaded by the browser, which knows only the address. */
+    const keepHousehold = (event: Event) => {
+      const link = linkOf(event);
+      if (link && multipleHomes) link.href = tabAddress(link.href);
+    };
+    const follow = (event: MouseEvent) => {
+      const link = linkOf(event);
+      if (!link) return;
+      if (!isPlainClick(event)) return keepHousehold(event);
       event.preventDefault();
-      navigate(link.pathname + link.search);
+      const { pathname, search } = multipleHomes ? withoutHousehold(link.href) : link;
+      navigate(pathname + search);
     };
     addEventListener('popstate', goBack);
     addEventListener(CHANGED, update);
     document.addEventListener('click', follow);
+    document.addEventListener('pointerdown', keepHousehold);
+    document.addEventListener('contextmenu', keepHousehold);
     return () => {
       removeEventListener('popstate', goBack);
       removeEventListener(CHANGED, update);
       document.removeEventListener('click', follow);
+      document.removeEventListener('pointerdown', keepHousehold);
+      document.removeEventListener('contextmenu', keepHousehold);
     };
   }, []);
   const url = new URL(href);

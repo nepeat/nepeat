@@ -1034,7 +1034,8 @@ operator can reopen it for 14 days. Unused invites and assistant access end.
 If you belong to several households, the current name stays at the top of the
 page. A new device opens a household you own first. Choose another in **More**
 (the sidebar on a wide screen) to use it for this tab and future visits on this
-device. Other tabs keep their household, even on reload. A label or a link to a
+device. Other tabs keep their household, even on reload, and links opened from
+them in a new tab stay in it. A label or a link to a
 thing, order, pick list, type or script opens its household in this tab only.
 A draft or queued save stays with its original household. Come back to that
 household to finish it.
