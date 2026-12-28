@@ -1354,7 +1354,7 @@ describe.concurrent('the page for several labels', () => {
       );
     }
     await openLaptop({ printsFor: 300 });
-    const { page, send } = await openPage(LAPTOP, `/labels?codes=${ids.map((id) => `loc-${id}`).join(',')}`);
+    const { send } = await openPage(LAPTOP, `/labels?codes=${ids.map((id) => `loc-${id}`).join(',')}`);
     await send();
     await untilPrinted(printed, ids.length);
     const edges = await Promise.all(printed.map(async (label) => (await readLabel(label)).edge));
