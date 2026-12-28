@@ -436,7 +436,8 @@ it.each([true, false])('takes a code with the spaces it is shown with and a mess
   const { code } = await issue();
   const link = `${address}/auth/invite#${code}`;
   const page = await open(javaScript);
-  for (const text of [code.match(/.../g)!.join(' '), `Household inventory ${link} until Sunday`, ` ${link}`]) {
+  const grouped = code.match(/.../g)!.join(' ');
+  for (const text of [grouped, `Household inventory ${link} until Sunday`, ` ${link}`, link.replace(code, grouped), link.replace(code, encodeURIComponent(grouped))]) {
     await page.goto('/auth/invite');
     await page.getByLabel('Invite code', { exact: true }).fill(text);
     await page.getByRole('button', { name: 'Check code' }).click();
