@@ -34,7 +34,7 @@ async function execute(
 ): Promise<Answer> {
   const tool = tools.find((item) => item.spec.name === name);
   if (!tool) throw fail(404, 'There is no such tool.');
-  if (tool.mode !== 'read' && assistant.access !== 'change') throw fail(403, 'This connection can only look. A person can connect it again with Look and change.');
+  if (tool.mode !== 'read' && assistant.access !== 'change') throw fail(403, 'This connection is set to Read only. A person can reconnect it with Read/Write.');
   const task = tool.parse(raw);
   const actor: Actor = { db, userId: assistant.userId, now: Date.now(), assistant: assistant.name };
   const context = { actor, files, publicUrl, tokenId: assistant.id, upload: () => offerUpload(actor, assistant, publicUrl) };

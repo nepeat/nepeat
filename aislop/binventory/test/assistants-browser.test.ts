@@ -34,14 +34,14 @@ it('asks before connecting, shows the name and address as text, then revokes fro
   await page.getByRole('heading', { name: details.client_name + ' wants to use your inventory' }).waitFor();
   expect(await page.getByText(callback, { exact: true }).isVisible()).toBe(true);
   expect(await page.locator('h1 b').count()).toBe(0);
-  const name = page.getByLabel('Name in history');
+  const name = page.getByLabel('Name', { exact: true });
   const submit = page.getByRole('button', { name: 'Allow' });
   await name.fill('  ');
   expect(await submit.isDisabled()).toBe(true);
-  expect(await page.getByLabel('Look only').isChecked()).toBe(true);
+  expect(await page.getByLabel('Read only', { exact: true }).isChecked()).toBe(true);
   await name.fill(` ${entry.name} `);
   await name.press('Enter');
-  await page.getByText('Look and change', { exact: true }).tap();
+  await page.getByText('Read/Write', { exact: true }).tap();
   expect(await app.running.get('/api/assistants')).toEqual([]);
   for (const [width, height] of [[1280, 800], [951, 585], [669, 867], [382, 310], [382, 580]] as const) {
     await page.setViewportSize({ width, height });
@@ -59,6 +59,7 @@ it('asks before connecting, shows the name and address as text, then revokes fro
   expect(await app.running.get('/api/assistants')).toMatchObject([{ name: entry.name, access: 'change' }]);
   await page.goto('/account');
   await page.getByText(/Never used/).waitFor();
+  expect(await page.getByText('· Read/Write').isVisible()).toBe(true);
   expect(await page.getByText(`${app.address}/mcp`).isVisible()).toBe(true);
   expect(await page.evaluate((value) => JSON.stringify([localStorage, sessionStorage]).includes(value), token)).toBe(false);
   expect(page.url().includes(token)).toBe(false);
@@ -111,6 +112,7 @@ it('fits long assistant names and shows expired tokens without a revoke button',
   await page.route('**/api/assistants', (route) => route.fulfill({ json: [entry, expired] }));
   await page.goto('/account');
   await page.getByText(/^Expired /).waitFor();
+  expect(await page.getByText('· Read only').count()).toBe(2);
   expect(await page.getByText(/Last used 1 hour ago/).count()).toBe(1);
   expect(await page.getByRole('button', { name: /^Revoke / }).count()).toBe(1);
   for (const [width, height] of [[382, 580], [669, 867], [951, 585], [1104, 800]] as const) {
