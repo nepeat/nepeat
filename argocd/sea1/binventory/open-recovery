@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+target=${2:-latest}
+[[ $target == latest || $target =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || exit 2
+case ${1:-} in
+    db) job=binventory-base ;;
+    files) job=binventory-files ;;
+    *) echo "Usage: $0 db|files [latest|YYYYMMDDTHHMMSSZ]" >&2; exit 2 ;;
+esac
+k=(kubectl -n nepeat-binventory)
+"${k[@]}" get cronjob "$job" -o json |
+    jq --arg target "$target" --arg kind "$1" '
+    .spec.jobTemplate.spec.template.spec as $job |
+    $job.containers[0] as $client |
+    [ {name:"TARGET", value:$target} ] as $env |
+    [{name:"tools",mountPath:"/tools"},{name:"work",mountPath:"/work"}] as $mounts |
+    {
+      apiVersion:"v1", kind:"Pod",
+      metadata:{name:("recover-"+$kind), labels:{"backup.binventory/archive":"true","backup.binventory/task":("recover-"+$kind)}},
+      spec:{
+        restartPolicy:"Never", activeDeadlineSeconds:7200, automountServiceAccountToken:false,
+        securityContext:$job.securityContext,
+        volumes:[($job.volumes[]|select(.name=="tools")), {name:"work",emptyDir:{sizeLimit:"6Gi"}}],
+        containers:[]
+      }
+    } |
+    if $kind=="files" then
+      .spec.containers = [$client + {
+        command:["sh","/tools/recover.sh","files"],env:$env,volumeMounts:$mounts,
+        envFrom:[$client.envFrom[]|select(.secretRef.name=="binventory-backup" or .secretRef.name=="binventory-crypt")],
+        readinessProbe:{exec:{command:["test","-s","/work/snapshot"]}}
+      }]
+    else
+      ($job.initContainers[0] + {volumeMounts:$mounts,env:$env}) as $pg |
+      .spec.initContainers = [
+        ($client | del(.envFrom) | .command=["cp","/usr/local/bin/rclone","/work/rclone"] | .volumeMounts=$mounts),
+        ($pg + {name:"fetch",command:["sh","/tools/recover.sh","fetch"],envFrom:$client.envFrom})
+      ] |
+      .spec.containers = [$pg + {
+        name:"postgres",command:["sh","/tools/recover.sh","postgres"],
+        readinessProbe:{exec:{command:["sh","-c","psql -h /work -U postgres -Atc \"select not pg_is_in_recovery()\" | grep -qx t"]}}
+      }]
+    end' |
+    "${k[@]}" create -f -

@@ -1,0 +1,258 @@
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: binventory-backup
+spec:
+  vaultAuthRef: binventory
+  type: kv-v2
+  mount: secret
+  path: app/binventory/backup
+  destination:
+    create: true
+    name: binventory-backup
+    transformation: {excludeRaw: true}
+  refreshAfter: 1m
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: binventory-crypt
+spec:
+  vaultAuthRef: binventory
+  type: kv-v2
+  mount: secret
+  path: app/binventory/crypt
+  destination:
+    create: true
+    name: binventory-crypt
+    transformation: {excludeRaw: true}
+  refreshAfter: 1m
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: binventory-wal-spool
+spec:
+  storageClassName: ceph-rbd-xfs
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: binventory-wal
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      backup.binventory/task: wal
+  template:
+    metadata:
+      labels:
+        backup.binventory/task: wal
+        backup.binventory/archive: "true"
+        backup.binventory/replication: "true"
+      annotations:
+        reloader.stakater.com/auto: "true"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: receive
+          image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+          command: [sh, /tools/backup.sh, receive]
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: tools, mountPath: /tools}
+            - {name: spool, mountPath: /spool}
+            - {name: tls, mountPath: /tls, readOnly: true}
+        - name: archive
+          image: &rclone rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+          command: [sh, /tools/backup.sh, archive]
+          securityContext: *restricted
+          envFrom:
+            - secretRef: {name: binventory-backup}
+            - secretRef: {name: binventory-crypt}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: tools, mountPath: /tools}
+            - {name: spool, mountPath: /spool}
+            - {name: status, mountPath: /status}
+        - name: metrics
+          image: *rclone
+          command: [rclone, serve, http, /status, --config, /dev/null, --addr, ":9090"]
+          securityContext: *restricted
+          ports:
+            - {name: metrics, containerPort: 9090}
+          resources:
+            requests: {cpu: 5m, memory: 32Mi}
+            limits: {memory: 96Mi}
+          volumeMounts:
+            - {name: status, mountPath: /status, readOnly: true}
+      volumes:
+        - name: tools
+          configMap: {name: binventory-backup-tools}
+        - name: spool
+          persistentVolumeClaim: {claimName: binventory-wal-spool}
+        - name: status
+          emptyDir: {}
+        - name: tls
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: binventory-db-ca
+                  items: [{key: ca.crt, path: ca.crt}]
+              - secret:
+                  name: binventory-db-replication
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: binventory-wal
+spec:
+  selector:
+    matchLabels:
+      backup.binventory/task: wal
+  podMetricsEndpoints:
+    - port: metrics
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: binventory-base
+spec:
+  schedule: "35 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            backup.binventory/task: base
+            backup.binventory/archive: "true"
+            backup.binventory/replication: "true"
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            - name: base
+              image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+              command: [sh, /tools/backup.sh, base]
+              securityContext: &restricted
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi, ephemeral-storage: 256Mi}
+                limits: {memory: 256Mi}
+              volumeMounts:
+                - {name: tools, mountPath: /tools}
+                - {name: work, mountPath: /work}
+                - {name: tls, mountPath: /tls, readOnly: true}
+          containers:
+            - name: upload
+              image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+              command: [sh, /tools/backup.sh, database]
+              securityContext: *restricted
+              envFrom:
+                - secretRef: {name: binventory-backup}
+                - secretRef: {name: binventory-crypt}
+              resources:
+                requests: {cpu: 30m, memory: 64Mi}
+                limits: {memory: 384Mi}
+              volumeMounts:
+                - {name: tools, mountPath: /tools}
+                - {name: work, mountPath: /work, readOnly: true}
+          volumes:
+            - name: tools
+              configMap: {name: binventory-backup-tools}
+            - name: work
+              emptyDir: {sizeLimit: 4Gi}
+            - name: tls
+              projected:
+                defaultMode: 0440
+                sources:
+                  - secret:
+                      name: binventory-db-ca
+                      items: [{key: ca.crt, path: ca.crt}]
+                  - secret:
+                      name: binventory-db-replication
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: binventory-files
+spec:
+  schedule: "36 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            backup.binventory/task: files
+            backup.binventory/archive: "true"
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: files
+              image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+              command: [sh, /tools/backup.sh, files]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              envFrom:
+                - configMapRef: {name: binventory-bucket}
+                - secretRef: {name: binventory-bucket}
+                - secretRef: {name: binventory-backup}
+                - secretRef: {name: binventory-crypt}
+              resources:
+                requests: {cpu: 50m, memory: 96Mi}
+                limits: {memory: 512Mi}
+              volumeMounts:
+                - {name: tools, mountPath: /tools}
+          volumes:
+            - name: tools
+              configMap: {name: binventory-backup-tools}

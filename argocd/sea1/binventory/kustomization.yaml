@@ -11,6 +11,13 @@ resources:
   - podscrape.yaml
   - database.yaml
   - database-networkpolicy.yaml
+  - backup.yaml
+  - backup-networkpolicy.yaml
+configMapGenerator:
+  - name: binventory-backup-tools
+    files:
+      - backup.sh
+      - recover.sh
 images:
   - name: ghcr.io/nepeat/nepeat/binventory
     newTag: sha-b80372b@sha256:96ec717f676819cb947c34c01ebe931a31d5fba489147912ac83f641936bb70a
