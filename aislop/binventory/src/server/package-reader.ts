@@ -43,11 +43,13 @@ function readings(date: string): string[] {
 const kindOf = (before: string) => /EXP/i.test(before) ? 'expires' : /USE\s*BY/i.test(before) ? 'use_by' : 'best_by';
 const isOtherDate = (before: string) => /MFG|MFD|MANUF|PROD|PACK|MADE|SELL/i.test(before);
 
-/** Some cans carry the day after packing as MMDDY, two years before the date. It can speak against a date, never give one. */
+/** Some cans carry the day after packing as MMDDY, two years before the date. It can speak for or against a date, never give one. */
 const packedOn = (text: string) => /(?:^|\D)((?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d)(?!\d)/.exec(text)?.[1];
 
+const canCompare = (date: string, pack: string | undefined): pack is string => date.length === 10 && /^\d{5}$/.test(pack ?? '');
+
 export function agreesWithStamp(date: string, pack: string | undefined) {
-  if (!pack || !/^\d{5}$/.test(pack) || date.length !== 10) return true;
+  if (!canCompare(date, pack)) return true;
   const next = new Date(date);
   next.setUTCDate(next.getUTCDate() + 1);
   next.setUTCFullYear(next.getUTCFullYear() - 2);
@@ -85,7 +87,11 @@ export function parseScan(raw: unknown): PackageScan {
       .filter(({ choice }) => isNear(choice.value.split(':')[1]!));
     const found = read(date);
     if (!found.length) continue;
-    isSure = clear && dates.length === 1 && found.every(({ choice }) => agreesWithStamp(choice.value.split(':')[1]!, pack));
+    // A date that was misread does not agree with the number by chance, so then a close second does not matter.
+    isSure = dates.length === 1 && found.every(({ choice }) => {
+      const day = choice.value.split(':')[1]!;
+      return agreesWithStamp(day, pack) && (clear || canCompare(day, pack));
+    });
     for (const { printed, choice } of isSure || (clear && dates.length > 1) ? found : [...found, ...read(next)]) {
       if (offered.has(choice.value)) continue;
       offered.set(choice.value, { printed, extra: { ...choice, place: { photo: 1, box: at }, crop: `data:image/jpeg;base64,${picture}` } });

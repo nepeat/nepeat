@@ -13,7 +13,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from draw import CHARS, HEIGHT, WIDEST
+from draw import CHARS, HEIGHT, WIDEST, code_text, dotted, printed
 
 
 def load(folder, split="train"):
@@ -66,6 +66,43 @@ def vary(im, rng, np_rng):
     if rng.random() < .5:
         im = cv2.imdecode(cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, rng.randrange(45, 95)])[1], cv2.IMREAD_COLOR)
     return cv2.resize(im, (min(WIDEST, max(16, round(wide * HEIGHT / tall))), HEIGHT), interpolation=cv2.INTER_AREA)
+
+
+def beside(im, text, rng, np_rng):
+    """More print right behind or before a line, in its ink and on its ground. The published lines end with the date, but many real ones do not."""
+    h = im.shape[0]
+    ground = np.median(im, (0, 1))
+    away = np.abs(im.astype(np.float32) - ground).sum(2)
+    ink = im[away >= np.quantile(away, .93)].mean(0)
+    grain = im[away <= np.quantile(away, .4)].std(0).mean()
+    more = code_text(rng, 6)[:8]
+    mask = dotted(more, rng, np_rng, rng.uniform(4.5, 7)) if rng.random() < .5 else printed(more, rng, 42)
+    rows, columns = np.nonzero(mask.max(1) > .3)[0], np.nonzero(mask.max(0) > .3)[0]
+    if not len(rows) or np.abs(ink - ground).max() < 25:
+        return im, text
+    mask = mask[rows[0]:rows[-1] + 1, columns[0]:columns[-1] + 1]
+    tall = int(h * rng.uniform(.68, .9))
+    mask = cv2.resize(mask, (max(4, mask.shape[1] * tall // mask.shape[0]), tall), interpolation=cv2.INTER_AREA)
+    is_apart = rng.random() < .5
+    gap = int(h * (rng.uniform(.4, 1.1) if is_apart else rng.uniform(.04, .14)))
+    is_after = rng.random() < .8
+    if not is_apart:
+        inked = np.nonzero((away > np.abs(ink - ground).sum() * .5).mean(0) > .06)[0]
+        if len(inked):
+            im = im[:, :inked[-1] + 2] if is_after else im[:, max(0, inked[0] - 1):]
+    end = int(h * rng.uniform(.08, .4))
+    sheet = np.zeros((h, mask.shape[1] + gap + end), np.float32)
+    top, left = rng.randint(0, h - tall), gap if is_after else end
+    sheet[top:top + tall, left:left + mask.shape[1]] = mask
+    piece = ground * (1 - sheet[..., None]) + ink * sheet[..., None] + np_rng.normal(0, max(1, grain), (*sheet.shape, 1))
+    # The ground goes over from the line to the new piece, so that there is no edge to see.
+    near = im[:, -max(2, h // 12):] if is_after else im[:, :max(2, h // 12)]
+    shift = cv2.GaussianBlur((np.median(near, 1, keepdims=True) - ground).astype(np.float32), (1, h // 4 * 2 + 1), 0)
+    fade = np.linspace(1, 0, sheet.shape[1], dtype=np.float32)
+    piece = piece + shift.reshape(h, 1, 3) * (fade if is_after else fade[::-1])[None, :, None] * (1 - sheet[..., None])
+    piece = np.clip(piece, 0, 255).astype(np.uint8)
+    space = " " if is_apart else ""
+    return (np.hstack([im, piece]), text + space + more) if is_after else (np.hstack([piece, im]), more + space + text)
 
 
 EXPDATE = "https://huggingface.co/datasets/12343111huhu/ExpirationDate/resolve/39dc614cd48e358323524e64c4a8142447a9150f/Products-Real.zip"

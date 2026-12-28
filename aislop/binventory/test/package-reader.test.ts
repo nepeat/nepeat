@@ -44,6 +44,13 @@ it('doubts a date that the packing number of the same stamp speaks against', () 
   expect(says(' 50306')).toBe('Read here');
 });
 
+it('is sure of a close reading only when the packing number of the same stamp says the same day', () => {
+  const near = (after: string, more = {}) => read(stamp('JUN 17 2029', { next: 'JUN 11 2029', clear: false, after, ...more })).filter(({ field }) => field === 'packageDate');
+  expect(near(' 06187')).toMatchObject([{ value: 'best_by:2029-06-17', origin: 'Read here: “JUN 17 2029”. Check the stamp.' }]);
+  for (const after of ['', ' 06127', ' 50306', ' 0618']) expect(near(after).map(({ origin }) => origin?.split(':')[0])).toEqual(['Uncertain', 'Uncertain']);
+  expect(near(' 06187', { date: 'JUN 2029' })[0]?.origin).toMatch(/^Uncertain/);
+});
+
 it('takes the lot from what stands beside or below the date, without the time', () => {
   const lotOf = (more: object) => read(stamp('24 JUN 2029', more)).find(({ field }) => field === 'lotNumber')?.value;
   expect(lotOf({ after: ' Q7 09:34 14' })).toBe('Q7');

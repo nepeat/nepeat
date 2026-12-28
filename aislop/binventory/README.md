@@ -110,7 +110,7 @@ time (`src/reader`). ZXing reads the barcodes first, so they are kept if the res
 On bare metal a stamp is found by the color of its ink. Everywhere else a PP-OCR model
 (Apache-2.0, pinned by checksum, notice in `/opt/ocr`) finds the lines. A small network of our
 own reads them, and its answer is compared with every day that exists, in the forms that
-packages have. It was trained on drawn stamps only. `dev/stamps/README.md` says how to train it.
+packages have. It was trained on drawn stamps and on published photos. `dev/stamps/README.md` says how.
 
 The start page links to **Lot dates** when there is something to check. Open it any time
 from **More** or the sidebar. It lists past dates first, then today through the next

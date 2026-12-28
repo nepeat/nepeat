@@ -246,7 +246,7 @@ class PackageText {
             double fit = surest.fit;
             odds += surest.odds / all.size();
             for (const auto& [score, read] : each->dates) {
-                auto& vote = votes[plain(read.text)];
+                auto& vote = votes[bare(read.text)];
                 vote.sum += score - first + fit;
                 if (!vote.count++) vote.read = read;
             }
@@ -262,7 +262,7 @@ class PackageText {
         stamp.looks = all.size();
         for (auto each : all) {
             for (const auto& [score, read] : each->dates) {
-                bool isIt = plain(read.text) == plain(ranked[0].second.text);
+                bool isIt = bare(read.text) == bare(ranked[0].second.text);
                 if (isIt && (!stamp.look || each->steps.odds() > stamp.look->steps.odds())) stamp.look = each, stamp.date = read;
             }
         }
@@ -294,14 +294,14 @@ class PackageText {
                 auto other = settle(place[1]);
                 if (other.worth() > best.worth()) std::swap(best, other);
                 // The other says something else, and that speaks against this one as much as the other is sure of it.
-                if (other.gap > 0 && plain(other.date.text) != plain(best.date.text)) best.gap = std::max(0., best.gap - other.gap), best.next = other.date.text;
+                if (other.gap > 0 && bare(other.date.text) != bare(best.date.text)) best.gap = std::max(0., best.gap - other.gap), best.next = other.date.text;
             }
             all.push_back(std::move(best));
         }
         std::sort(all.begin(), all.end(), [](const Stamp& a, const Stamp& b) { return a.worth() > b.worth(); });
         // The same date again, somewhere else on the package, is no other date.
         for (size_t i = 1; i < all.size();) {
-            bool isKnown = std::any_of(all.begin(), all.begin() + i, [&](const Stamp& other) { return plain(other.date.text) == plain(all[i].date.text); });
+            bool isKnown = std::any_of(all.begin(), all.begin() + i, [&](const Stamp& other) { return bare(other.date.text) == bare(all[i].date.text); });
             if (isKnown) all.erase(all.begin() + i);
             else i++;
         }
