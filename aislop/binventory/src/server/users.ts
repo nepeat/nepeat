@@ -43,7 +43,7 @@ export function createFirstUser(
   return db.transaction(async (db) => {
     if (await hasUsers(db)) return;
     const user = await db.first<{ id: number }>(
-      'INSERT INTO users (name, created_at) VALUES (?, ?) RETURNING id',
+      'INSERT INTO users (name, created_at, is_operator, premium) VALUES (?, ?, 1, 1) RETURNING id',
       name,
       now,
     );
@@ -140,13 +140,17 @@ export async function loginFor(db: Queries, issuer: string, identity: Identity, 
   return result && typeof result !== 'string' ? result.loginId : result;
 }
 
-export async function resolveSignIn(db: Queries, issuer: string, identity: Identity, invite?: { id: number; codeHash: string }) {
+export async function resolveSignIn(
+  db: Queries, issuer: string, identity: Identity, invite?: { id: number; codeHash: string },
+  start?: (userId: number) => Promise<number>,
+) {
   const now = Date.now();
   const known = await approvedLogin(db, issuer, identity, now);
   if (!invite || !identity.verified) return known;
   const current = await findInvite(db, invite.codeHash);
   const error = problemWith(current?.id === invite.id ? current : undefined);
   if (error) return known ?? error;
+  if (current!.household_id === null && (!start || current!.created_by === known?.userId)) return 'That code didn’t work';
   const join = async (userId: number) => {
     const accepted = await db.first(
       `UPDATE invites SET accepted_by = ? WHERE id = ? AND code_hash = ?
@@ -154,11 +158,11 @@ export async function resolveSignIn(db: Queries, issuer: string, identity: Ident
       userId, invite.id, invite.codeHash, now,
     );
     if (!accepted) throw fail(409, 'That invite is no longer open.');
+    return current!.household_id ?? start!(userId);
   };
   if (known) {
     if (await db.first('SELECT 1 FROM members WHERE household_id = ? AND user_id = ?', current!.household_id, known.userId)) return known;
-    await join(known.userId);
-    return { ...known, usedInvite: invite.id, household: current!.household_id };
+    return { ...known, usedInvite: invite.id, household: await join(known.userId) };
   }
   const base = normalizeEmail(identity.email).split('@')[0]!.slice(0, 48) || 'Member';
   for (let suffix = 1; ; suffix++) {
@@ -168,8 +172,8 @@ export async function resolveSignIn(db: Queries, issuer: string, identity: Ident
       name, now,
     );
     if (!user) continue;
-    await join(user.id);
-    return { loginId: await createLogin(db, user.id, issuer, identity, now), userId: user.id, usedInvite: invite.id, household: current!.household_id };
+    const household = await join(user.id);
+    return { loginId: await createLogin(db, user.id, issuer, identity, now), userId: user.id, usedInvite: invite.id, household };
   }
 }
 

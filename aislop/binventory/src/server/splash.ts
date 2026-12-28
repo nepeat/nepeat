@@ -87,6 +87,18 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
         <input type="hidden" name="code" value="${code}" />
         <button name="join" value="1">Login with ${providers[0]!.name}</button>
       </form>${back}`);
+  const offerHousehold = (c: Context, inviter: string, code: string) =>
+    answer(c, undefined, html`
+      <section><h2>${inviter} invited you to start a household</h2>
+        <p>You’ll be its first owner.</p></section>
+      <form class="invite start-home" method="post" action="/auth/invite" autocomplete="off">
+        <input type="hidden" name="code" value="${code}" />
+        <label for="name">Household name</label>
+        <input id="name" type="text" name="name" placeholder="Elm Street" maxlength="80" required pattern=".*\\S.*" />
+        <label for="country">Country</label>
+        <input id="country" type="text" name="country" autocomplete="country-name" placeholder="United States" maxlength="80" required pattern=".*\\S.*" />
+        <button name="join" value="1">Login with ${providers[0]!.name}</button>
+      </form>${back}`);
   const refuseInvite = (c: Context, reason: string) =>
     answer(c, {
       status: 403, reason, temper: 'sad',
@@ -108,7 +120,7 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
   const sendBack = (c: Context, notice: Notice, { href, text }: { href: string; text: string }) =>
     answer(c, notice, html`<a class="button" href="${href}">${text}</a>`);
 
-  return { files, askToSignIn, sendBack, enterInvite, offerInvite, refuseInvite };
+  return { files, askToSignIn, sendBack, enterInvite, offerInvite, offerHousehold, refuseInvite };
 }
 
 export type Splash = ReturnType<typeof openSplash>;

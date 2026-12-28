@@ -16,6 +16,7 @@ import { MovedNotice } from './moved.js';
 import { PickListPage } from './pick-list.js';
 import { PickListsPage } from './pick-lists.js';
 import { resumePicks } from './pick-queue.js';
+import { ServicePage } from './pages/service.js';
 import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
 import { EditPage, NewPage } from './pages/edit.js';
@@ -165,7 +166,9 @@ function App() {
 }
 
 const root = document.getElementById('app')!;
-if (location.pathname === '/connect') {
+if (document.documentElement.dataset['service']) {
+  render(<ServicePage />, root);
+} else if (location.pathname === '/connect') {
   render(<ConnectPage />, root);
 } else {
   resumePrinting();

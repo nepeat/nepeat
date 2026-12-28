@@ -47,6 +47,8 @@ spec:
                   key: uri
             - name: DATABASE_URL
               value: $(DATABASE_URI)?sslmode=verify-full&sslrootcert=/etc/binventory-db/ca.crt
+            - name: ALLOW_NEW_HOUSEHOLDS
+              value: "false"
             - name: ANTHROPIC_IDENTITY_TOKEN_FILE
               value: /var/run/secrets/anthropic.com/token
           envFrom:

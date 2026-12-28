@@ -84,7 +84,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
 
   it('accounts for every route, including the method-independent MCP endpoint', () => {
     const middleware = new Set(['/*', '/mcp/*', '/auth/*', '/api/daemon/*', '/api/print/socket', '/api/changes',
-      '/oauth/*', '/api/*', '/api/print/zebra/*', '/api/print/*', '/api/household/*']);
+      '/oauth/*', '/api/*', '/api/print/zebra/*', '/api/print/*', '/api/household/*', '/api/admin-land/*']);
     const routes = site.routes.filter(({ method, path }) => method !== 'ALL' || !middleware.has(path));
     const covered = [...calls(ours, theirs).map(({ route }) => route), ...OPEN, ...APART];
     expect([...new Set(covered)].sort()).toEqual([...new Set(routes.map(({ method, path }) => `${method} ${path}`))].sort());
@@ -175,26 +175,44 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     expect([await first(), await second()]).toEqual(before);
   });
 
-  it('only the original operator, in the original home, can read rejected invite attempts', async () => {
-    const path = '/api/household/invalid-codes';
+  it('allows only operators, never household owners, to see the service or change another home', async () => {
+    const root = '/api/admin-land';
+    const path = root + '/invalid-codes';
     const code = 'Try3Again';
     await ask(site, null, 'POST', '/auth/invite', undefined, { raw: new URLSearchParams({ code }) });
     await expect.poll(async () => (await app.get<InvalidCodes>(path)).codes).toContainEqual(expect.objectContaining({ code, attempts: 1 }));
-    const cannotRead = async (cookie: string, home: Home) => {
-      const response = await ask(site, cookie, 'GET', path, undefined, { headers: household(home) });
-      if (response.status === 200) expect(await response.json()).toEqual({ codes: [], next: null });
-      else {
-        expect(response.status).toBe(403);
-        expect(await response.text()).not.toContain(code);
+    const dashboard = await ask(site, ours.cookie, 'GET', root);
+    const text = await dashboard.text();
+    expect(text).toContain('Elm Street');
+    for (const home of [ours, theirs]) expect(revealed(text, home)).toEqual([]);
+    expect((await ask(site, ours.cookie, 'GET', `/api/things/${theirs.bin}`, undefined, { headers: household(theirs) })).status).toBe(403);
+    const check = async () => {
+      for (const [method, address, body] of [
+        ['GET', root], ['GET', path], ['POST', root + '/invites'], ['DELETE', root + '/invites/' + ours.invite],
+        ['PUT', root + '/people/' + ours.userId, { premium: false }], ['PUT', root + '/homes/' + ours.household, { action: 'pause' }],
+      ] as const) {
+        const response = await ask(site, theirs.cookie, method, address, body);
+        expect(response.status, address).toBe(404);
+        expect(await response.json()).toEqual({ error: 'Not found' });
       }
+      const account = await ask(site, theirs.cookie, 'GET', '/api/account');
+      expect(await account.text()).not.toContain('/admin-land');
+      const page = (url: string) => ask(site, theirs.cookie, 'GET', url, undefined, { headers: { accept: 'text/html' } });
+      expect(await (await page('/admin-land')).text()).toBe(await (await page('/nothing-here')).text());
     };
-    await cannotRead(theirs.cookie, theirs);
-    await app.db.run("INSERT INTO members (household_id, user_id, role, joined_at) VALUES (?, ?, 'owner', 1), (?, ?, 'owner', 1)",
+    const before = await watch(ours)();
+    await check();
+    expect(await watch(ours)()).toEqual(before);
+    await app.db.run("INSERT INTO members (household_id, user_id, role, joined_at) VALUES (?, ?, 'owner', 1), (?, ?, 'member', 1)",
       ours.household, theirs.userId, theirs.household, ours.userId);
     try {
-      await cannotRead(theirs.cookie, ours);
-      await cannotRead(ours.cookie, theirs);
+      await check();
+      const fromElsewhere = await ask(site, ours.cookie, 'GET', path, undefined, { headers: household(theirs) });
+      expect(await fromElsewhere.text()).toContain(code);
+      await app.db.run('UPDATE users SET is_operator = 0 WHERE id = ?', ours.userId);
+      expect((await ask(site, ours.cookie, 'GET', path)).status).toBe(404);
     } finally {
+      await app.db.run('UPDATE users SET is_operator = 1 WHERE id = ?', ours.userId);
       await app.db.run('DELETE FROM members WHERE (household_id, user_id) IN ((?, ?), (?, ?))',
         ours.household, theirs.userId, theirs.household, ours.userId);
     }
@@ -216,7 +234,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     expect((await ask(site, cookie, 'GET', `/api/things/${theirs.bin}`)).status).toBe(200);
     for (const code of ['BIN-001', 'b1', old.id]) expect((await page(cookie, code)).location).toBe(`/${old.code}`);
     expect((await page(cookie, ours.binCode.toUpperCase())).location).toBe(`/${ours.binCode}`);
-    expect((await ask(site, cookie, 'GET', '/api/household/invalid-codes', undefined, { headers: household(ours) })).status).toBe(403);
+    expect((await ask(site, cookie, 'GET', '/api/admin-land/invalid-codes', undefined, { headers: household(ours) })).status).toBe(404);
     for (const home of [ours, theirs]) {
       const response = await ask(site, cookie, 'GET', `/api/things/${home.bin}`, undefined, { headers: household(home) });
       expect(await response.json()).toMatchObject({ thing: { id: home.bin } });

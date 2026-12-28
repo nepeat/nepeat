@@ -1,3 +1,5 @@
+import { readFile as readPage } from 'node:fs/promises';
+import { join } from 'node:path';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -105,6 +107,7 @@ import {
   updateThing,
 } from './things.js';
 import { describeAccount, removeLogin } from './users.js';
+import { isOperator, LAND, operatorRoutes } from './operator.js';
 import { zebraRoutes } from './zebra-routes.js';
 
 const CONTENT_SECURITY_POLICY = [
@@ -153,6 +156,7 @@ export interface AppOptions {
   signIn: SignInSettings | null;
   signInFetch?: CustomFetch;
   claude?: Claude | null;
+  allowNewHouseholds?: boolean;
 }
 
 export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...options }: AppOptions): Hono<AppEnv> {
@@ -210,7 +214,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     app.get(`/${file}`, serveStatic({ root: site, path: file }));
   }
   app.use('/auth/*', bodyLimit({ maxSize: 4096 }));
-  app.route('/auth', signInRoutes({ db, settings: signIn, splash, onFailure: metrics.signInFailed, fetch: signInFetch }));
+  const allowNewHouseholds = options.allowNewHouseholds === true && db.kind === 'postgres';
+  app.route('/auth', signInRoutes({ db, allowNewHouseholds, settings: signIn, splash, onFailure: metrics.signInFailed, fetch: signInFetch }));
   app.use('/api/daemon/*', bodyLimit({ maxSize: 16 * 1024 }));
   const zebra = zebraRoutes(db);
   app.route('/api/daemon', daemonRoutes(db, publicUrl, signIn.trustTraefik).route('/zebra', zebra.daemon));
@@ -230,11 +235,32 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
   });
 
+  const usedAt = new Map<number, number>();
+  app.route(`/api${LAND}`, operatorRoutes(db, publicUrl, allowNewHouseholds));
+  app.get(LAND, async (c, next) => {
+    const { userId } = c.get('session');
+    if (!await isOperator(db, userId)) return next();
+    const page = await readPage(join(site, 'index.html'), 'utf8');
+    return c.html(page.replace('<html ', `<html data-user="${userId}" data-service="/api${LAND}" `));
+  });
+
   app.use(async (c, next) => {
     const { userId } = c.get('session');
     const households = await membershipsOf(db, userId);
     const household = await chooseHousehold(c, db, households, isPage(c));
+    if (!household && await isOperator(db, userId)) {
+      if (isPage(c)) return c.redirect(LAND);
+      if (c.req.method === 'GET' && c.req.path.startsWith('/assets/')) return next();
+    }
     if (!household) throw fail(403, 'You are not in a household. Ask for an invite.');
+    const now = Date.now();
+    if ((isPage(c) || c.req.path.startsWith('/api/')) && now - (usedAt.get(household.id) ?? 0) >= 60_000) {
+      await db.run(
+        'UPDATE households SET last_used_at = ? WHERE id = ? AND (last_used_at IS NULL OR last_used_at < ?)',
+        now, household.id, now - 60_000,
+      );
+      usedAt.set(household.id, now);
+    }
     c.set('memberships', households);
     c.set('household', household);
     return inHousehold(household.id, next);
@@ -279,6 +305,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       ...(await describeAccount(db, userId, providers)),
       currentLogin: loginId,
       admin: await isAdmin(db, userId),
+      ...(await isOperator(db, userId) && { service: LAND }),
     });
   });
   app.delete('/api/logins/:id', async (c) => {

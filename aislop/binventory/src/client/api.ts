@@ -19,6 +19,7 @@ import type {
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { today, type LotChange } from '../shared/lots.js';
+import type { AdminLand, HouseholdAction } from '../shared/operator.js';
 import { accountId, householdId } from './account-storage.js';
 import type { ZebraFleet, ZebraRequest, ZebraStatus } from '../shared/zebra.js';
 import type { Attribute, AttributeType } from '../shared/attributes.js';
@@ -151,7 +152,14 @@ const send = <T>(method: string, path: string, body: unknown, requestId?: string
 const upload = (path: string, file: Blob) =>
   call<{ id: string }>('POST', path, file, file.type || 'application/octet-stream');
 
+const service = () => document.documentElement.dataset['service']!;
+
 export const api = {
+  service: () => get<AdminLand>(service()),
+  startInvite: () => call<NewInvite>('POST', `${service()}/invites`),
+  cancelStart: (id: number) => remove(`${service()}/invites/${id}`),
+  setPremium: (id: number, premium: boolean) => send<void>('PUT', `${service()}/people/${id}`, { premium }),
+  manageHome: (id: number, action: HouseholdAction) => send<void>('PUT', `${service()}/homes/${id}`, { action }),
   zebras: () => get<ZebraFleet>('/api/print/zebra'),
   setupZebra: (daemonId: number, request: ZebraRequest, sealed: string | null = null) =>
     send<ZebraStatus>('POST', '/api/print/zebra', { daemonId, request, sealed }),
@@ -166,7 +174,7 @@ export const api = {
   invite: () => call<NewInvite>('POST', '/api/household/invites'),
   cancelInvite: (id: number) => remove(`/api/household/invites/${id}`),
   removePerson: (id: number) => remove(`/api/household/people/${id}`),
-  invalidCodes: (before: string) => get<InvalidCodes>(`/api/household/invalid-codes${before ? `?before=${encodeURIComponent(before)}` : ''}`),
+  invalidCodes: (before: string) => get<InvalidCodes>(`${service()}/invalid-codes${before ? `?before=${encodeURIComponent(before)}` : ''}`),
   addLogin: (provider: string) => send<{ location: string }>('POST', '/auth/add-login', { provider }),
   removeLogin: (id: number) => call<void>('DELETE', `/api/logins/${id}`),
   overview: () => get<Overview>('/api/overview'),

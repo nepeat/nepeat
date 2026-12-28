@@ -912,12 +912,24 @@ seconds saves nothing and asks for fewer at a time, because other saves wait for
 not instructions. No model calls, factory-login reads, deletion, disposal,
 sales or administration are available to assistants.
 
+### Admin land
+
+Only the service operator sees **Admin land** under Account. The original account
+starts as operator and has premium. Owning a household grants neither. The page
+lists people, owners, counts, storage and monthly Claude use, not the contents of
+any household. It also shows mistyped invite codes. Pause blocks access until
+you resume; close cancels open invites and allows 14 days to restore.
+
+Invites to start a household are off unless `ALLOW_NEW_HOUSEHOLDS=true` on
+PostgreSQL. Only the operator can make one. The invited person chooses a name
+and country and becomes the owner of a new, empty household after signing in.
+
 ### Inviting a household member
 
 Open **Account → Household → Create invite**. Copy the link or the nine-character
 code, or use **Share link** on a device with a share sheet. Copy it before leaving
 the page: only its hash is saved. Anyone with it can join once, for seven days or
-until you cancel it. Only admins can invite, see failed attempts or remove people.
+until you cancel it. Only admins can invite or remove people.
 Everyone can see and edit the whole inventory, including factory logins.
 
 The link carries the code after `#`, out of HTTP requests and referrers. The
