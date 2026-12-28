@@ -67,6 +67,20 @@ it('looks up the next code at once after a slow lookup was cleared', async () =>
   await pending.abort();
 });
 
+it('draws the whole focus ring around a lookup that can be cleared', async () => {
+  await visitScanner(page, '/scan');
+  const field = page.getByLabel('Code, name or serial');
+  await field.fill('Tot');
+  await page.locator('.matches .row').first().waitFor();
+  const { x, y, width, height } = (await field.boundingBox())!;
+  const colorAt = (left: number) => page.screenshot({ clip: { x: Math.round(left), y: Math.round(y + height / 2), width: 1, height: 1 } });
+  const offset = await field.evaluate((input) => {
+    const { outlineOffset, outlineWidth } = input.ownerDocument.defaultView!.getComputedStyle(input);
+    return parseFloat(outlineOffset) + parseFloat(outlineWidth) / 2;
+  });
+  expect((await colorAt(x + width + offset - 0.5)).equals(await colorAt(x - offset - 0.5))).toBe(true);
+});
+
 it.each(['a scan', 'Allow it'])('discards a pending destination when asked to move something else during %s', async (action) => {
   const drill = await app.running.add({ name: 'Drill', parent: app.shelf.id });
   const pliers = await app.running.add({ name: 'Pliers', parent: app.shelf.id });
