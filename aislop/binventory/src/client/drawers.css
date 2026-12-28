@@ -56,6 +56,12 @@
 .drawer-face[aria-pressed='true'] {
   background: var(--label);
   color: #14181a;
+  opacity: 1;
+}
+
+.drawer-face.drawer-mark:disabled {
+  background: #ffefa9;
+  box-shadow: inset 0 0 0 3px var(--label);
 }
 
 .drawer-face:focus-visible {
@@ -98,8 +104,53 @@
 
 .row-preview {
   width: min(100%, 17rem);
-  height: 9rem;
+  height: 8.5rem;
   justify-self: center;
+}
+
+.dialog .form > .row-picker:first-child,
+.dialog .drawer-actions {
+  margin-top: 0.65rem;
+}
+
+.drawer-actions:has(.drawer-front) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.drawer-actions:has(.drawer-front) > :not(button) {
+  grid-column: 1 / -1;
+  margin-block: 0;
+}
+
+.drawer-actions:has(.drawer-front) > .link {
+  grid-column: 2;
+}
+
+.drawer-panel {
+  margin-top: 0.5rem;
+}
+
+@media (max-height: 640px) {
+  .drawer-face {
+    min-height: calc(1.9rem + var(--height) * 0.9rem);
+    padding-block: 0.4rem 0.1rem;
+  }
+
+  main:has(> .drawer-panel) > :is(.title-line, .kind) {
+    display: inline-flex;
+    vertical-align: middle;
+    margin: 0 0.25rem 0 0;
+    font-size: 0.875rem;
+  }
+
+  main:has(> .drawer-panel) > .kind small {
+    flex-basis: auto;
+  }
+
+  .drawer-actions .drawer-front {
+    gap: 2px;
+  }
 }
 
 .row-presets {

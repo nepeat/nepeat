@@ -239,7 +239,8 @@ describe('adding on the page of a place', () => {
   it.each(SIZES)('adds one thing after another and lists them, on %s', async (_, size) => {
     await open(`/${shelf.code}`, size);
     await add().click();
-    await expect.poll(() => kinds().count()).toBe(7);
+    await expect.poll(() => kinds().count()).toBe(8);
+    expect(await dialog().getByRole('radio', { name: 'Organizer' }).isChecked()).toBe(false);
     expect(await dialog().getByRole('radio', { name: 'Food' }).isChecked()).toBe(false);
     expect(await dialog().getByRole('radio', { name: 'One-off' }).isChecked()).toBe(false);
     expect(await dialog().getByRole('radio', { name: 'Asset' }).isChecked()).toBe(true);
