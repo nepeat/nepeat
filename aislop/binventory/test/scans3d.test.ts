@@ -87,6 +87,21 @@ it('takes the files along when the type is deleted', async () => {
   expect(await app.db.all('SELECT * FROM product_scans')).toEqual([]);
 });
 
+it('keeps a scan added or replaced while the type was open for deletion', async () => {
+  await app.send('PATCH', `/api/things/${lamp.id}`, { product: null });
+  const remove = ({ version }: ProductDetail) => app.send('DELETE', `/api/products/${type}?version=${version}`);
+  const empty = await detail();
+  expect((await save()).status).toBe(204);
+  expect((await remove(empty)).status).toBe(409);
+  const first = await detail();
+  expect((await save(scanForm(glb(), webp(9, 9), first.scan!.id))).status).toBe(204);
+  expect((await remove(first)).status).toBe(409);
+  const current = await detail();
+  expect(await kept()).toEqual([current.scan!.id, current.scan!.still].sort());
+  expect((await remove(current)).status).toBe(204);
+  expect(await kept()).toEqual([]);
+});
+
 it('is only added with premium, and stays and can be removed without', async () => {
   expect((await detail()).canAddScan).toBe(true);
   await save();

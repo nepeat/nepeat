@@ -2,6 +2,7 @@ import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
 import type { ProductDetail, Thing } from '../src/shared/types.js';
 import { launchChromium, serveBrowserApp } from './browser-app.js';
+import { glb, scanForm } from './scan3d.js';
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 60_000 });
 
@@ -97,6 +98,34 @@ it('adds, shows, replaces and removes the 3D scan of a type', async () => {
   await button('Remove').click();
   await page.getByLabel('Add 3D scan', { exact: true }).waitFor({ state: 'attached' });
   expect((await detail()).scan).toBeUndefined();
+});
+
+it('keeps the chosen file and height when another device adds a scan', async () => {
+  const type = can.product!.id;
+  await open(`/types/${type}`);
+  await page.getByLabel('Add 3D scan', { exact: true }).setInputFiles('test/can.glb');
+  const height = page.getByLabel('Height in cm');
+  await height.fill('12,5');
+  const { raw, headers } = scanForm();
+  expect((await app.running.request(`/api/products/${type}/scan`, { method: 'PUT', body: raw, headers })).status).toBe(204);
+  await page.evaluate("dispatchEvent(new Event('focus'))");
+  await page.locator('input[aria-label="Replace the 3D scan"]').waitFor({ state: 'attached' });
+  expect(await height.count()).toBe(1);
+  expect(await height.inputValue()).toBe('12,5');
+  await button('Next').click();
+  await button('Save').click();
+  await dialog('Add 3D scan').getByText(/The 3D scan of this type changed/).waitFor();
+});
+
+it('keeps the entered height when the scan cannot be packed', async () => {
+  await open(`/types/${can.product!.id}`);
+  const buffer = glb({ edit: (json) => { json.nodes[0].scale = [1, 0, 1]; } });
+  await page.getByLabel('Add 3D scan', { exact: true }).setInputFiles({ name: 'flat.glb', mimeType: 'model/gltf-binary', buffer });
+  const height = page.getByLabel('Height in cm');
+  await height.fill('12,5');
+  await button('Next').click();
+  await page.getByText('This shape is flat, so it has no height').waitFor();
+  expect(await height.inputValue()).toBe('12,5');
 });
 
 it('says what is wrong with a file and asks before a scan is lost', async () => {

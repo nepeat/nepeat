@@ -35,12 +35,13 @@ export const listProducts = (db: Queries) => selectProducts(db);
 export const listVendors = async (db: Queries) =>
   (await db.all<{ name: string }>('SELECT name FROM vendors ORDER BY lower(name)')).map(({ name }) => name);
 
-export async function getProduct(db: Queries, id: number, version?: string): Promise<CountedProduct> {
+export async function getProduct(db: Queries, id: number, version?: string): Promise<ProductDetail> {
   const [product] = Number.isSafeInteger(id) ? await selectProducts(db, 'p.id = ?', id) : [];
   if (!product) throw fail(404, 'That type does not exist');
-  const current = fingerprint([product.name, product.model, product.vendor, product.partNumbers]);
+  const scan = await scanOf(db, id);
+  const current = fingerprint([product.name, product.model, product.vendor, product.partNumbers, ...(scan ? [scan.id] : [])]);
   if (version !== undefined && current !== version) throw fail(409, 'This type changed. Open it again to see the latest version.');
-  return { ...product, version: current };
+  return { ...product, version: current, ...(scan && { scan }) };
 }
 
 const followsType = (names: string[]) =>
@@ -59,8 +60,7 @@ export async function getProductDetail(db: Queries, id: number): Promise<Product
      WHERE t.product = ? AND t.removed_at IS NULL AND f.kind = 'photo' ORDER BY f.created_at, f.id LIMIT 1`,
     id,
   );
-  const scan = await scanOf(db, id);
-  return { ...product, named, ...(photo && { photo }), ...(scan && { scan }), ...(await canAddScans(db) && { canAddScan: true }) };
+  return { ...product, named, ...(photo && { photo }), ...(await canAddScans(db) && { canAddScan: true }) };
 }
 
 /** Things whose name only said what the type said go on saying that. A name that someone typed stays. */
