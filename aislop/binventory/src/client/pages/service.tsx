@@ -85,6 +85,9 @@ function Dashboard({ data }: { data: AdminLand }) {
   for (const home of households) {
     if (home.state !== 'open') continue;
     if (home.readings >= readingLimit * .9) warnings.push(`${home.name}: ${home.readings} of ${readingLimit} readings`);
+    if (home.budget && home.budget.dollars >= home.budget.limit * .9) {
+      warnings.push(`${home.name}: ${cost.format(home.budget.dollars)} of $${home.budget.limit}`);
+    }
     if (home.storageLimit && home.bytes >= home.storageLimit * .9) warnings.push(`${home.name}: ${size(home.bytes)} of ${size(home.storageLimit)} used`);
   }
   const attention = warnings.length > 0 || recentMistypes >= 5;
@@ -197,7 +200,8 @@ function Household({ home, busy, change, toggle }: {
       <dl>
         <div><dt>Things</dt><dd>{home.things.toLocaleString()}</dd></div>
         <div><dt>Storage</dt><dd>{size(home.bytes)}</dd></div>
-        <div><dt>Claude this month</dt><dd>{home.readings} · {cost.format(home.dollars)}</dd></div>
+        <div><dt>Claude this month</dt><dd>{home.readings} · {home.budget
+          ? `${cost.format(home.budget.dollars)} / $${home.budget.limit}` : cost.format(home.dollars)}</dd></div>
       </dl>
       <div class="service-line home-actions">
         <button type="button" role="switch" aria-checked={home.premium} aria-label={`Premium for ${home.name}`}

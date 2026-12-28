@@ -965,7 +965,8 @@ starts as operator. Owning a household does not grant access. **Dashboard** link
 to household totals, people, monthly Claude use and the shared budget. It flags
 limits at 90% and five or more different mistyped codes in the last 24 hours.
 
-**Households** shows owners, counts and usage, never the contents of a home.
+**Households** shows owners, counts and usage, never the contents of a home. With
+premium, the cost of Claude stands next to the household’s limit for the month.
 The operator can switch premium on or off for each household. The original
 household starts with premium and new ones start without it. Joining, leaving
 or handing over ownership does not change it. Pause blocks access until you
@@ -1006,7 +1007,9 @@ usage, and also when somebody leaves or it takes too long. Barcodes, cached resu
 and typing need no readings. In a household with premium, the first 300 label
 or receipt readings use Sonnet, then Haiku.
 Scripts and catalog lookups always use Haiku. All other households use Haiku
-and share $10 a month, except that the first household never draws from this pool.
+and share $10 a month. A household with premium has $10 a month of its own
+(`PREMIUM_BUDGET` in `src/server/claude-usage.ts`). Neither limit applies to the first
+household.
 The app reserves room for calls in progress and bills the reported tokens
 ($0.10/$0.50 per million input/output for Haiku, $0.50/$2.50 when more than 100,000
 go in; $2/$10 for Sonnet). A call without an answer is billed with its input and the
