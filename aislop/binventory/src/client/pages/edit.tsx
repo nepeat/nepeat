@@ -12,7 +12,7 @@ import type { Split } from '../../shared/slots.js';
 import type { DrawerRow } from '../../shared/drawers.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
 import { isFactoryField } from '../../shared/labels.js';
-import { defaultName, isDefaultName, MAX_NAME, numberedNames, tagged } from '../../shared/names.js';
+import { defaultName, isDefaultName, MAX_NAME, numberedNames, plainText, tagged } from '../../shared/names.js';
 import type { BinColor, Door, Level, Look, Product, Thing } from '../../shared/types.js';
 import { BIN_COLORS, isBin, isPart, isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
 import { Icon } from '../icons.js';
@@ -429,7 +429,7 @@ function ShelfFields({ draft, names, isNew, portable, onChange }: ShelfFieldsPro
                 locations[other] = place;
                 onChange({ locations });
               }}>
-                {choices.map(({ code, name }) => <option key={code} value={code}>{name} · {code}</option>)}
+                {choices.map((choice) => <option key={choice.code} value={choice.code}>{plainText(tagged(choice))}</option>)}
               </select>
             </label>
           )).reverse()}
