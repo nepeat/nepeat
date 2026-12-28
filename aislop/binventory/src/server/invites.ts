@@ -17,7 +17,7 @@ export const codeHash = (code: string) => hash(code.toLowerCase());
 
 const keyedHash = (key: Buffer, hash: string) => `v1:${createHmac('sha256', key).update(hash).digest('hex')}`;
 
-/** What an invite can be stored under: the hash of its code with the key, or without it. */
+/** What an invite can be stored under: the keyed hash of its code, or the plain one of an earlier version until `keyInvites` has run. */
 export const lookupHashes = (key: Buffer, hash: string) => [keyedHash(key, hash), hash] as const;
 
 export interface InviteProof {
@@ -58,19 +58,19 @@ export const isAdmin = async (db: Queries, userId: number) =>
 export const inviteKey = (secret: string, scope: 'household' | 'start' | 'lookup') =>
   Buffer.from(hkdfSync('sha256', secret, '', `binventory:${scope}-invites:v1`, 32));
 
-function seal(code: string, key: Buffer, home: number | null) {
+function seal(code: string, key: Buffer, home: number | null, stored: string) {
   const nonce = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
-  cipher.setAAD(Buffer.from(`${home}:${codeHash(code)}`));
+  cipher.setAAD(Buffer.from(`${home}:${stored}`));
   return Buffer.concat([nonce, cipher.update(code), cipher.final(), cipher.getAuthTag()]).toString('base64url');
 }
 
-function readCode(sealed: string | null, key: Buffer, home: number | null, hash: string) {
+function readCode(sealed: string | null, key: Buffer, home: number | null, stored: string) {
   if (!sealed) return null;
   try {
     const bytes = Buffer.from(sealed, 'base64url');
     const cipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
-    cipher.setAAD(Buffer.from(`${home}:${hash}`));
+    cipher.setAAD(Buffer.from(`${home}:${stored}`));
     cipher.setAuthTag(bytes.subarray(-16));
     return Buffer.concat([cipher.update(bytes.subarray(12, -16)), cipher.final()]).toString();
   } catch {
@@ -80,15 +80,32 @@ function readCode(sealed: string | null, key: Buffer, home: number | null, hash:
 
 const inviteLink = (publicUrl: string, code: string) => `${publicUrl}/auth/invite#${code}`;
 
-export async function makeInvite(db: Queries, userId: number, publicUrl: string, key: Buffer, home: number | null = requireHousehold()): Promise<NewInvite> {
+/** Earlier versions stored the plain hash of a code. */
+export async function keyInvites(db: Queries, secret: string) {
+  const lookupKey = inviteKey(secret, 'lookup');
+  const rows = await db.all<{ id: number; household_id: number | null; code_hash: string; sealed_code: string | null }>(
+    "SELECT id, household_id, code_hash, sealed_code FROM invites WHERE code_hash NOT LIKE 'v1:%' ORDER BY id",
+  );
+  for (const { id, household_id: home, code_hash: plain, sealed_code: sealed } of rows) {
+    const key = inviteKey(secret, home === null ? 'start' : 'household');
+    const stored = keyedHash(lookupKey, plain);
+    const code = readCode(sealed, key, home, plain);
+    await db.run('UPDATE invites SET code_hash = ?, sealed_code = ? WHERE id = ?', stored, code && seal(code, key, home, stored), id);
+  }
+}
+
+export async function makeInvite(db: Queries, userId: number, publicUrl: string, secret: string, home: number | null = requireHousehold()): Promise<NewInvite> {
+  const key = inviteKey(secret, home === null ? 'start' : 'household');
+  const lookupKey = inviteKey(secret, 'lookup');
   for (;;) {
     const code = Array.from({ length: 9 }, () => ID_CHARACTERS[randomInt(ID_CHARACTERS.length)]).join('');
     if (await db.first('SELECT 1 FROM invalid_invite_codes WHERE lower(code) = ?', code)) continue;
     const now = Date.now();
+    const stored = keyedHash(lookupKey, codeHash(code));
     const invite = await db.first<{ id: number }>(
       `INSERT INTO invites (code_hash, created_by, expires_at, household_id, created_at, sealed_code) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (code_hash) DO NOTHING RETURNING id`,
-      codeHash(code), userId, now + WEEK, home, now, seal(code, key, home),
+      stored, userId, now + WEEK, home, now, seal(code, key, home, stored),
     );
     if (invite) return { id: invite.id, code: code.toUpperCase(), link: inviteLink(publicUrl, code) };
   }
@@ -273,7 +290,7 @@ export function householdRoutes(db: Database, publicUrl: string, secret: string)
     const person = c.get('session').userId;
     const invite = await db.transaction(async (tx) => {
       await checkOwner(tx, person);
-      return makeInvite(tx, person, publicUrl, key);
+      return makeInvite(tx, person, publicUrl, secret);
     });
     securityEvent(person, { event: 'invite-created', invite: invite.id });
     return c.json(invite, 201);

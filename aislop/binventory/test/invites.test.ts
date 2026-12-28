@@ -4,10 +4,10 @@ import * as inviteCodes from '../src/shared/invite-code.js';
 import { SIGNED_OUT } from '../src/shared/printing.js';
 import type { HistoryEvent, Household, InvalidCodes, NewInvite } from '../src/shared/types.js';
 import { inviteAttempts } from '../src/server/invite-attempts.js';
-import { inviteKey } from '../src/server/invites.js';
+import { inviteKey, keyInvites } from '../src/server/invites.js';
 import { hash } from '../src/server/sessions.js';
 import { openBrowser, PAGE, SECOND, STRANGER } from './browser.js';
-import { EMAIL, MAIN, proofOf, SETTINGS, startApp, type TestApp } from './helpers.js';
+import { EMAIL, MAIN, proofOf, SERVER, SETTINGS, startApp, type TestApp } from './helpers.js';
 import { connectComputer, startPod } from './printing.js';
 
 let running: TestApp;
@@ -87,8 +87,8 @@ it('keeps the secret out of previews, storage, labels, metrics and history', asy
   expect(code).toMatch(new RegExp(`^[${ID_CHARACTERS}]{9}$`, 'i'));
   expect(link).toBe(`${SETTINGS.publicUrl}/auth/invite#${code.toLowerCase()}`);
   const row = await running.db.first<{ code_hash: string }>('SELECT * FROM invites WHERE id = ?', id);
-  expect(row?.code_hash).toBe(hash(code.toLowerCase()));
-  expect(JSON.stringify(row)).not.toContain(code);
+  expect(row?.code_hash).toBe(proofOf({ id, code }).hashes[0]);
+  for (const secret of [code, hash(code.toLowerCase())]) expect(JSON.stringify(row)).not.toContain(secret);
   for (const path of ['/b8', '/BIN-008', '/bin-k7f3qx']) {
     expect((await site.request(path, { headers: PAGE })).headers.get('location')).toBe(`/auth/sign-in?to=${encodeURIComponent(path)}`);
   }
@@ -277,6 +277,37 @@ it.each(['before', 'during'])('knows a code by its keyed hash too, stored %s the
   for (let tries = 0; tries < 7; tries++) await attempt(invite.code, '192.0.2.9');
   await attempt('nQt4kq7rx', '192.0.2.8');
   await expect.poll(async () => (await entries()).codes).toMatchObject([{ code: 'nQt4kq7rx', attempts: 1 }]);
+});
+
+it('keys the hashes of invites that an earlier version stored, whose codes keep working', async () => {
+  const joins = { code: 'SNSNPGVYU', home: 1, sealed: 'Ew1SG_9OcnJJtb_aGM9_Wr8CFr2ZG2ZKmwYtVtEllgtAlFan3w' };
+  const starts = { code: 'DK9VZ5EFB', home: null, sealed: '0aA9qepOX4R37G5BxFzkqpde_03F6HtWm6ay71jYzRUdk-kmTg' };
+  const older = { code: 'QT4KQ7RXN', home: 1, sealed: null };
+  const stored = SERVER ? [joins, starts, older] : [joins, older];
+  const now = Date.now();
+  for (const { code, home, sealed } of stored) {
+    await running.db.run(
+      'INSERT INTO invites (code_hash, created_by, expires_at, household_id, created_at, sealed_code) VALUES (?, 1, ?, ?, ?, ?)',
+      hash(code.toLowerCase()), now + 86400000, home, now, sealed,
+    );
+  }
+  const guest = await start(joins.code, STRANGER);
+  const rows = () => running.db.all<{ code_hash: string }>('SELECT * FROM invites ORDER BY id');
+  await running.db.transaction((tx) => keyInvites(tx, MAIN.clientSecret));
+  const keyed = await rows();
+  expect(keyed.map(({ code_hash }) => code_hash)).toEqual(stored.map(({ code }) => proofOf({ id: 0, code }).hashes[0]));
+  await running.db.transaction((tx) => keyInvites(tx, MAIN.clientSecret));
+  expect(await rows()).toEqual(keyed);
+
+  const link = (code: string) => `${SETTINGS.publicUrl}/auth/invite#${code.toLowerCase()}`;
+  expect(await running.get(`${root}/invites`)).toMatchObject({ rows: [{ code: null, status: 'open' }, { code: joins.code, link: link(joins.code), status: 'open' }] });
+  for (const { code } of [joins, older]) expect(await (await attempt(code)).text()).toContain('demo invited you');
+  if (SERVER) {
+    expect(await running.get('/api/admin-land/invites')).toMatchObject({ invites: [{ code: starts.code, link: link(starts.code), status: 'open' }] });
+    expect(await (await attempt(starts.code)).text()).toContain('Invites for new households are off.');
+  }
+  expect((await guest.finish()).status).toBe(302);
+  expect((await people()).people).toHaveLength(2);
 });
 
 it('disconnects an invited printing computer on removal without waiting for its next status', async () => {
