@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { asin, isGtin, pieceLabel, retailKey } from '../shared/amazon.js';
 import { flowInput } from '../shared/flow.js';
 import { quantityInput } from '../shared/inputs.js';
 import { MAX_NAME } from '../shared/names.js';
-import { orderInput, orderLineFields, receiveInput, type Order } from '../shared/orders.js';
+import { orderInput, orderLineFields, receiveInput, retailNumbers, type Order } from '../shared/orders.js';
 import { pickAddition, pickChange, pickName, type PickList } from '../shared/picks.js';
 import { batch, code, entered, id, noTwins, page, photo, save, situation, tool } from './assistant-tool.js';
 import { attachPhoto } from './assistant-uploads.js';
@@ -18,7 +19,7 @@ function orderView(order: Order, url: string, offset = 0) {
   return {
     id, seller, orderNumber, purchaseDate, returnBy, currency, taxMinor, shippingMinor, fees, totalMinor, url: `${url}/orders/${id}`,
     lines: order.lines.slice(offset, offset + 50).map(({ id, description, quantity, received, product, unitMinor, lineMinor }) => ({
-      id, description, quantity, received, product: product?.name, unitMinor, lineMinor,
+      id, description, quantity, received, product: product?.name, productId: product?.id, partNumbers: product?.partNumbers, unitMinor, lineMinor,
     })),
     more: order.lines.length > offset + 50,
     receipts: order.files.slice(0, 20).map((file) => ({ name: file.name, url: `${url}/api/orders/${id}/files/${file.id}` })),
@@ -39,7 +40,7 @@ const line = orderLineFields.omit({ id: true }).extend({
   lineMinor: orderLineFields.shape.lineMinor.default(null),
   productId: orderLineFields.shape.productId.default(null),
 }).strict();
-const order = tool('order', 'write', 'Enter a purchase and optional uploaded receipts. Give amounts in minor units and include currency.', z.strictObject({
+const order = tool('order', 'write', 'Enter a purchase and optional uploaded receipts. Include printed ASINs or UPCs in line descriptions. Give amounts in minor units and include currency.', z.strictObject({
   seller: fields.seller.default(null), orderNumber: fields.orderNumber.default(null),
   purchaseDate: fields.purchaseDate.default(null), paymentDate: fields.paymentDate.default(null), returnBy: fields.returnBy,
   billingAddress: fields.billingAddress.default(null), shippingAddress: fields.shippingAddress.default(null),
@@ -61,38 +62,54 @@ const delivery = z.union([
   asset,
   receiveInput.options[1].omit({ parent: true }).strict(),
   receiveInput.options[2].extend({ thing: code }).strict(),
-  z.strictObject({ as: z.literal('scan'), serialNumber: flowInput.options[0].shape.serialNumber,
+  z.strictObject({ as: z.literal('scan'), serialNumber: flowInput.options[0].shape.serialNumber.default(''),
     identifiers: flowInput.options[0].shape.identifiers.default([]) }),
 ]);
+
+function lineFor(order: Order, productCode: string) {
+  const key = retailKey(productCode);
+  const matches = order.lines.filter((line) => retailNumbers(line).some((value) => retailKey(value) === key));
+  if (matches.length !== 1) throw fail(409, 'That product code does not identify just one line. Give the line ID instead.');
+  return matches[0]!.id;
+}
+
 const receiveDelivery = tool('receive', 'write',
-  'Receive one order line. Default asset takes details; scan uses quick receiving with undo. Use consumable for new stock or restock with a thing code.',
+  'Receive one order line by ID or productCode (ASIN, Amazon link or GTIN). Default asset takes product.partNumbers and details; scan uses quick receiving with undo. Put Transparency labels in identifiers, not serialNumber. Use consumable for new stock or restock with a thing code.',
   z.strictObject({
     order: id, line: id.optional(), place: code.optional(), things: batch(delivery).optional(),
+    productCode: z.string().trim().max(4000).refine((text) => asin(text) || isGtin(text), 'Give an ASIN or GTIN.').optional(),
     undo: batch(z.uuid()).optional().describe('Quick receipt IDs from this assistant, instead of line, place and things.'), ...save,
-  }), async ({ actor, publicUrl, tokenId }, { order, line, place, things, undo }) => {
+  }), async ({ actor, publicUrl, tokenId }, { order, line, productCode, place, things, undo }) => {
     const { db } = actor;
     const receiptKey = (receipt: string) => `assistant-flow:${tokenId}:${receipt}`;
     if (undo) {
-      if (things || line || place) throw fail(400, 'Send only order and undo.');
+      if (things || line || productCode || place) throw fail(400, 'Send only order and undo.');
       for (const receipt of undo) await undoFlow(actor, order, receiptKey(receipt));
       return { data: { order, undone: undo, result: orderView(await getOrder(db, order), publicUrl) } };
     }
-    if (!line || !things) throw fail(400, 'Give the order line and things that arrived.');
-    await noTwins(db, things.filter((item) => item.as === 'asset'));
+    if (!things) throw fail(400, 'Give the things that arrived.');
     const before = await getOrder(db, order);
+    if (line && productCode) throw fail(400, 'Give a line ID or a product code, not both.');
+    const labels = things.flatMap((item) => item.as === 'asset' || item.as === 'scan' ? item.identifiers ?? [] : []);
+    const codes = new Set(labels.flatMap((text) => pieceLabel(text)?.gtin ?? []));
+    const number = productCode ?? (codes.size === 1 ? [...codes][0] : undefined);
+    if (!line && number) line = lineFor(before, number);
+    if (!line) throw fail(400, 'Give the order line ID or product code.');
+    await noTwins(db, things.filter((item) => item.as === 'asset'));
     const into = place && await getThing(db, await namedId(db, place));
     const parent = into && into.id;
     const received = [];
     const expected = before.lines.find((row) => row.id === line);
     // The names that the page for receiving suggests.
     const suggested = (expected?.product?.name ?? expected?.description ?? '').slice(0, MAX_NAME).trim();
-    const basis: unknown[] = [before.version, expected?.received, into && situation(into)];
+    const basis: unknown[] = [before.version, line, expected?.received, into && situation(into)];
     for (const item of things) {
       if (item.as !== 'restock' && !parent) throw fail(400, 'Give a place for the delivery.');
       if (item.as === 'scan') {
         const receipt = randomUUID();
         const input = flowInput.parse({ ...item, as: 'asset', parent, line, version: (await getOrder(db, order)).version });
         const result = await receiveFlow({ ...actor, requestId: receiptKey(receipt) }, order, input, new URL(publicUrl).host);
+        if (result.status === 'duplicate') throw fail(409, `${result.thing.code} was already received. This is the same piece.`);
         if (result.status !== 'received') throw fail(409, `Check existing item ${result.thing.code} before receiving.`);
         received.push({ ...entered(await getThing(db, result.thing.id), publicUrl), receipt });
         continue;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { asin } from './amazon.js';
 import { ATTRIBUTE_TYPES } from './attributes.js';
 import { isWholeId, readAddressed } from './codes.js';
 import { MAX_COLUMNS, MAX_ROWS } from './drawers.js';
@@ -47,10 +48,12 @@ export const disposal = z.strictObject({
 });
 export const restoration = z.strictObject({ events: z.array(z.number().int().positive()).min(1).max(2000) });
 export type Disposal = z.input<typeof disposal>;
-const numbers = z
-  .array(line)
+const numbers = <T extends z.ZodType<string, string>>(field: T) => z
+  .array(field)
   .max(30)
   .transform((values) => values.filter(Boolean));
+const retail = text.transform((value) => asin(value) ?? value).pipe(short);
+const partNumbers = numbers(retail.pipe(line)).default([]);
 
 export const attributeName = z.strictObject({ name: line.pipe(z.string().min(1, 'Name is required').regex(/^[^\0]+$/)) });
 export const attributeInput = attributeName.extend({ type: z.enum(ATTRIBUTE_TYPES) });
@@ -70,13 +73,13 @@ export const productInput = z.object({
   vendor: line.default(''),
   name: line.pipe(z.string().min(1, 'Name is required')),
   model: line.default(''),
-  partNumbers: numbers.default([]),
+  partNumbers,
   /** Adds another one when there is one with this vendor, name and model already. The forms show that one first. */
   another: z.boolean().default(false),
 });
 /** With an id, the part numbers are added to that product and the rest is ignored. */
 const productChoice = z.union([
-  z.object({ id: z.number().int().positive(), partNumbers: numbers.default([]) }),
+  z.object({ id: z.number().int().positive(), partNumbers }),
   productInput,
 ]);
 
@@ -109,11 +112,11 @@ export const thingPatch = z
     product: productChoice.nullable(),
     oneOffKind: line.pipe(z.string().max(MAX_KIND).regex(/^[^\s\0]+(?: [^\s\0]+)?$/, 'Use one or two words for the kind')).nullable(),
     serialNumber: short,
-    identifiers: numbers,
+    identifiers: numbers(line),
     assetTag: short,
     factoryLogin: factoryLogin.partial().nullable(),
     attributes,
-    barcode: short,
+    barcode: retail,
     food: z.boolean(),
     lots: z.array(lot).max(200).nullable(),
     purchaseDate: date.nullable(),

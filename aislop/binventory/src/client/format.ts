@@ -1,3 +1,4 @@
+import { asin, pieceLabel, retailForms } from '../shared/amazon.js';
 import { completeCode, isPartOfCode, parsePartialCode } from '../shared/codes.js';
 import { loanLabel } from '../shared/loans.js';
 import { lotLabel, totalOf } from '../shared/lots.js';
@@ -48,7 +49,7 @@ export const STATE_NAMES: Record<State, string> = {
 export const describeSerial = ({ serialNumber, serialUnknown }: Pick<Thing, 'serialNumber' | 'serialUnknown'>) =>
   serialNumber || (serialUnknown ? 'Serial number unknown' : 'No serial number');
 
-export type LabelNumber = readonly [label: 'Serial' | 'Asset tag' | 'Number' | 'Barcode' | 'Old code', value: string];
+export type LabelNumber = readonly [label: 'Serial' | 'Asset tag' | 'Number' | 'Barcode' | 'Old code' | 'ASIN', value: string];
 
 export function labelNumbers({ serialNumber, assetTag }: Pick<Thing, 'serialNumber' | 'assetTag'>): LabelNumber[] {
   const numbers: LabelNumber[] = [];
@@ -58,7 +59,8 @@ export function labelNumbers({ serialNumber, assetTag }: Pick<Thing, 'serialNumb
 }
 
 export function numbersForSearch(query: string) {
-  const text = (completeCode(query, location.host) ?? query).replace(/["“”]/g, ' ').trim().replace(/\s+/g, ' ');
+  const text = (completeCode(query, location.host) ?? asin(query) ?? pieceLabel(query)?.identifier ?? query).replace(/["“”]/g, ' ').trim().replace(/\s+/g, ' ');
+  const retail = retailForms(text);
   const phrase = text.toLowerCase();
   const keys = unitKeys(text).filter(Boolean);
   const part = parsePartialCode(phrase);
@@ -67,7 +69,9 @@ export function numbersForSearch(query: string) {
   return (thing: Thing) => {
     const numbers = labelNumbers(thing);
     const { identifiers = [], barcode, oldCode } = thing;
-    if (!phrase || (!identifiers.length && !barcode && !oldCode)) return numbers;
+    const product = retail.length && thing.product?.partNumbers.find((value) => retail.includes(value.toUpperCase()));
+    if (product) numbers.push([asin(product) ? 'ASIN' : 'Barcode', product]);
+    if (product || !phrase || (!identifiers.length && !barcode && !oldCode)) return numbers;
     const other: LabelNumber[] = identifiers.map((value) => ['Number', value]);
     if (barcode) other.push(['Barcode', barcode]);
     if (oldCode) other.push(['Old code', oldCode]);

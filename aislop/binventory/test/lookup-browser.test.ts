@@ -118,6 +118,47 @@ it('keeps a scanner’s UPC, EAN and ISBN local until Look up, including its Ent
   expect(await field('Barcode').inputValue()).toBe(code);
 });
 
+it('requires a choice between ASINs and adds only confirmed numbers to the type', async () => {
+  const first = 'B0TEST0001';
+  const second = 'B0TEST0002';
+  await page.goto('/types/new');
+  await open();
+  await typeLikeScanner(page, `https://www.amazon.com/dp/${first.toLowerCase()}?tag=tracking\n`);
+  await expect.poll(() => query().inputValue()).toBe(first);
+  await query().fill(`${first}, https://www.amazon.com/dp/${second}?tag=tracking`);
+  expect(await button('Look up').isDisabled()).toBe(true);
+  await button(second).click();
+  expect(await query().inputValue()).toBe(second);
+  expect(posts).toHaveLength(0);
+  answer.offers = [offer('barcode', second)];
+  await button('Look up').click();
+  await button(`Yes, ASIN · saves in Part numbers ${second}`).click();
+  await apply();
+  expect(await field(/^Part numbers/).inputValue()).toBe(second);
+  expect(posts.map((post) => post.postDataJSON())).toEqual([{ query: second, scanned: false }]);
+});
+
+it('keeps only the ASIN from a camera link and waits for Look up', async () => {
+  const id = 'B0TEST0003';
+  const text = `https://www.amazon.com/dp/${id}?tag=tracker`;
+  const wasm = readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/writer/zxing_writer.wasm'));
+  prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer } });
+  const photo = await photoOf({
+    width: 800, height: 500, seed: 4, conditions: CLEAR,
+    placed: [{ label: { text, format: 'QRCode' }, pose: { x: 0, y: 0, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 6 } }],
+  });
+  await page.addInitScript({ content: `Object.defineProperty(navigator, 'mediaDevices', { value: undefined });` });
+  await page.goto('/types/new');
+  await open();
+  await button('Scan product barcode').tap();
+  await dialog().locator('input[type=file]').setInputFiles(photo);
+  await expect.poll(() => query().inputValue()).toBe(id);
+  expect(posts).toHaveLength(0);
+  await button('Look up').tap();
+  await button('Yes, Product Folding light').waitFor();
+  expect(posts.map((post) => post.postDataJSON())).toEqual([{ query: id, scanned: true }]);
+});
+
 it('reads an ISBN from a local photo without uploading the photo or looking up the code', async () => {
   const text = '9780000000132';
   const wasm = readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/writer/zxing_writer.wasm'));

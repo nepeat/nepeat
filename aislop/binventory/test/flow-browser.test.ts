@@ -29,9 +29,9 @@ const type = async (serial: string) => {
   await input.fill(serial);
   await input.press('Enter');
 };
-async function start(quantity = 4, more = false, name = 'Network card') {
+async function start(quantity = 4, more = false, name = 'Network card', partNumbers = ['0ABCDE']) {
   const product = await (await app.running.send('POST', '/api/products', {
-    name, vendor: 'Sample', model: 'NC-2', partNumbers: ['0ABCDE'],
+    name, vendor: 'Sample', model: 'NC-2', partNumbers,
   })).json() as { id: number };
   const line = { description: 'Network cards', quantity, unitMinor: null, lineMinor: null, productId: product.id };
   const body: OrderInput = {
@@ -425,6 +425,76 @@ it('sends labels to the queue only when explicitly requested', async () => {
 });
 
 const SECOND = 'XX0ABCDE7403141P0C2D';
+const AZ = 'AZ:TESTUNIT0123456789ABCDEFGH';
+const ASIN = 'B0TEST1234';
+const UPC = '087654321095';
+
+it('pairs a piece with a matching product in either order, persists review and catches repeats', async () => {
+  await start(4, true, 'Network card', [ASIN, UPC]);
+  await typeLikeScanner(page, `${AZ}\n${AZ}\n`);
+  await page.getByText('Same piece. Nothing added.').waitFor();
+  await page.getByText('Scan the product barcode or ASIN.').waitFor();
+  await type('B0OTHER123');
+  await page.getByText('No order line matches B0OTHER123.').waitFor();
+  expect(await button('Confirm and receive').isDisabled()).toBe(true);
+  await page.reload();
+  await type(`https://www.amazon.com/dp/${ASIN.toLowerCase()}`);
+  await page.locator('.flow-review').getByText(ASIN, { exact: false }).waitFor();
+  expect((await saved()).lines.map((line) => line.received)).toEqual([0, 0]);
+  await button('Confirm and receive').click();
+  await count('1 of 4 in · 3 left');
+  expect(await app.running.scan(AZ)).toMatchObject([{ serialNumber: '', identifiers: [AZ], parent: bin.id }]);
+  await type(AZ);
+  await page.getByText('Same piece. Nothing added.').waitFor();
+  expect(await page.locator('.flow-review').count()).toBe(0);
+  const next = AZ.slice(0, -1) + 'J';
+  await typeLikeScanner(page, `${UPC}\n${next}\n`);
+  await page.locator('.flow-review').getByText(UPC, { exact: false }).waitFor();
+  await button('Confirm and receive').click();
+  await count('2 of 4 in · 2 left');
+  await button('Finish').click();
+  await button('Back to order').click();
+  await button('Receive').click();
+  await page.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Blue tote/ }).click();
+  await type(next);
+  await page.getByText('Same piece. Nothing added.').waitFor();
+  expect((await saved()).lines.map((line) => line.received)).toEqual([2, 0]);
+});
+
+it('reviews a serialized GTIN from a local photo against the matching UPC', async () => {
+  await start(4, true, 'Network card', [UPC]);
+  const file = await photoOf({
+    width: 900, height: 720, seed: 11, conditions: CLEAR, placed: [{
+      label: { text: '010008765432109521TESTUNIT89', format: 'DataMatrix' },
+      pose: { x: 0, y: 0, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 10 },
+    }],
+  });
+  await field('Photos of labels').setInputFiles(file);
+  await page.getByText('(01)00087654321095(21)TESTUNIT89').waitFor();
+  expect((await saved()).lines[0]!.received).toBe(0);
+  await button('Confirm and receive').click();
+  await count('1 of 4 in · 3 left');
+  await field('Photos of labels').setInputFiles(file);
+  await page.getByText('Same piece. Nothing added.').waitFor();
+  expect((await saved()).lines.map((line) => line.received)).toEqual([1, 0]);
+});
+
+it('pairs separate local photos and waits for confirmation of the ASIN', async () => {
+  await start(4, true, 'Network card', [ASIN]);
+  const files = await Promise.all([ASIN, AZ].map((text) => photoOf({
+    width: 900, height: 720, seed: 11, conditions: CLEAR, placed: [{
+      label: { text, format: 'DataMatrix' },
+      pose: { x: 0, y: 0, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 10 },
+    }],
+  })));
+  await field('Photos of labels').setInputFiles(files);
+  const card = page.locator('.flow-review');
+  await card.getByText(AZ).waitFor();
+  await card.getByText(ASIN).waitFor();
+  expect((await saved()).lines[0]!.received).toBe(0);
+  await button('Confirm and receive').click();
+  await count('1 of 4 in · 3 left');
+});
 function boxes() {
   const codes = [PPID, 'NV1234X45678', SECOND, 'NV1234X90123'];
   return photoOf({
@@ -482,8 +552,8 @@ async function watch(pictures: { texts: string[]; seconds: number }[]) {
     picture: await render({
       width: 1280, height: 720, seed: 11, conditions: CLEAR,
       placed: texts.map((text, index) => ({
-        label: { text, format: 'Code128' },
-        pose: { x: 0, y: index * -230, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: 3.6 },
+        label: { text, format: text.startsWith('AZ:') ? 'DataMatrix' : 'Code128' },
+        pose: { x: 0, y: index * -230, rotation: 0, tilt: 0, tiltAxis: 0, pixelsPerModule: text.startsWith('AZ:') ? 9 : 3.6 },
       })),
     }),
   }));
@@ -497,6 +567,22 @@ async function watch(pictures: { texts: string[]; seconds: number }[]) {
   await device.getByRole('button', { name: 'Open camera' }).click();
   return device;
 }
+
+it('holds a live Transparency and ASIN read for confirmation', async () => {
+  await start(4, true, 'Network card', [ASIN]);
+  const device = await watch([{ texts: [AZ, ASIN], seconds: 2 }]);
+  try {
+    const card = device.locator('.flow-review');
+    await card.getByText(AZ).waitFor();
+    await card.getByText(ASIN).waitFor();
+    expect((await saved()).lines[0]!.received).toBe(0);
+    await card.getByRole('button', { name: 'Confirm and receive' }).click();
+    await device.getByText('1 of 4 in · 3 left').waitFor();
+    expect(await app.running.scan(AZ)).toMatchObject([{ serialNumber: '', identifiers: [AZ] }]);
+  } finally {
+    await device.context().browser()!.close();
+  }
+});
 
 it('uses a part number from the camera for the next box only', async () => {
   await start(4, true);

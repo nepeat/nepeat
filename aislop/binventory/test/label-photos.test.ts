@@ -93,6 +93,17 @@ const valuesOf = ({ findings }: LabelReading, field: string) =>
 const errorOf = async (response: Response) => [response.status, ((await response.json()) as { error: string }).error];
 const log = () => JSON.stringify(logged.map((spy) => spy.mock.calls));
 
+it('keeps serialized barcodes, their photos and confirmed values out of Claude', async () => {
+  for (const value of ['AZ:TESTUNIT0123456789ABCDEFGH', '010008765432109521TESTUNIT89']) {
+    const reading = await read([value, 'B0TEST1234']);
+    expect(valuesOf(reading, 'identifier')).toHaveLength(1);
+    expect(valuesOf(reading, 'partNumber')).toContain('B0TEST1234');
+    expect(valuesOf(reading, 'serialNumber')).toEqual([]);
+    await read([], { confirmed: [{ field: 'identifier', value }] });
+  }
+  expect(claude.requests).toHaveLength(0);
+});
+
 it('does not send a pairing label, its photo or a confirmed code to Claude', async () => {
   const app = open();
   const value = 'MT:Y.K9042C00KA0648G00';

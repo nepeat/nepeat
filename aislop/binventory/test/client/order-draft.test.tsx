@@ -1,11 +1,22 @@
 import { expect, it } from 'vitest';
-import { emptyForm, findIn, toForm, toInput } from '../../src/client/order-draft.js';
+import { emptyForm, findIn, toForm, toInput, typeIn } from '../../src/client/order-draft.js';
+import { retailNumbers } from '../../src/shared/orders.js';
 
 const empty = {
   seller: null, orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null,
   currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [], lines: [],
 };
 const returnBy = '2025-07-02';
+
+it('keeps checked retail numbers together when creating a type and leaves out piece and stock labels', () => {
+  const description = 'Lamp ASIN: b0testas01 (https://amazon.com/dp/B0TESTAS02), B0TESTAS01 UPC 087654321095 X00TEST123';
+  expect(typeIn(description, [])).toEqual({ typeName: 'Lamp', vendor: '', model: '', partNumbers: 'B0TESTAS01\nB0TESTAS02\n087654321095' });
+  expect(retailNumbers({ description })).toEqual(['B0TESTAS01', 'B0TESTAS02', '087654321095']);
+  expect(typeIn('Book ISBN 0123456045', [])).toMatchObject({ typeName: 'Book', partNumbers: '0123456045' });
+  for (const number of ['AZ:TESTUNIT0123456789ABCDEFGH', '(01)00087654321095(21)TESTUNIT89', 'X00TEST123', '0123456046']) {
+    expect(typeIn(number, []).partNumbers).toBe('');
+  }
+});
 
 it('omits unknown return dates, keeps a saved date and sends null when cleared', () => {
   const order = { ...empty, id: 1, files: [] };

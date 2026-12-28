@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
+import { containsPieceLabel } from '../shared/amazon.js';
 import { isProductCode } from '../shared/label-rules.js';
 import type { Extra } from '../shared/label-values.js';
 import type { LabelCode } from '../shared/labels.js';
@@ -99,7 +100,7 @@ export function parseScan(raw: unknown): PackageScan {
     }
   }
   return {
-    codes: codes.filter(({ text }) => isProductCode(text) || stickerUpc(text)).map((code) =>
+    codes: codes.filter(({ text }) => isProductCode(text) || containsPieceLabel(text) || stickerUpc(text)).map((code) =>
       code.text.length === 13 && code.text.startsWith('0') ? { ...code, text: code.text.slice(1), format: 'UPCA' } : code),
     extras,
     ...(stamp && { stamp: { pack: stamp.pack!, crop: `data:image/jpeg;base64,${stamp.crop}` } }),

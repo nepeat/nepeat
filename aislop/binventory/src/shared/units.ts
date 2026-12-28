@@ -1,3 +1,5 @@
+import { pieceLabel } from './amazon.js';
+
 const PPID = /^([A-Z]{2})(0[A-Z0-9]{5})([A-Z0-9]{5})(\d[1-9A-C][1-9A-V])([A-Z0-9]{4})([A-Z]\d{2})?$/;
 
 /** The form in which numbers are compared. Labels print the same number with and without separators. */
@@ -132,7 +134,7 @@ const isUnknown = (text: string) => text.trim().toLowerCase() === UNKNOWN_NUMBER
 
 /** Gives a serial number the one form that is stored. */
 export const cleanUnitNumber = (text: string) =>
-  readSerialIn(text) ?? (isUnknown(text) ? UNKNOWN_NUMBER : text.trim());
+  pieceLabel(text)?.identifier ?? readSerialIn(text) ?? (isUnknown(text) ? UNKNOWN_NUMBER : text.trim());
 
 /** Takes a stored serial number apart, so that the word for an unknown one is never taken for a number. */
 export const readSerial = (stored: string) => ({ serialNumber: isUnknown(stored) ? '' : stored, serialUnknown: isUnknown(stored) });
@@ -141,12 +143,17 @@ export const serialToStore = ({ serialNumber, serialUnknown }: { serialNumber: s
   serialUnknown ? UNKNOWN_NUMBER : serialNumber;
 
 /** Empty for what is not a number, which is the same as nothing. */
-export const unitKey = (text: string) => (isUnknown(text) ? '' : plainNumber(cleanUnitNumber(text)));
+export const unitKey = (text: string) => {
+  const label = pieceLabel(text);
+  if (label?.gtin) return label.identifier;
+  return isUnknown(text) ? '' : plainNumber(label?.identifier ?? readSerialIn(text) ?? text);
+};
 
 /** Everything that a scanned or typed number can be stored as. An express service code is only looked up, never changed. */
 export const unitKeys = (text: string): [key: string, alternate: string] => {
   const key = unitKey(text);
   if (!key) return ['', ''];
+  if (key.startsWith('(01)')) return [key, ''];
   const raw = plainNumber(text);
   return [key, raw !== key ? raw : plainNumber(readExpressCode(text) ?? '')];
 };
@@ -155,6 +162,7 @@ export const isSameUnitNumber = (text: string, stored: string) => {
   const key = unitKey(stored);
   if (!key) return false;
   const keys = unitKeys(text);
+  if (key.startsWith('(01)')) return keys[0] === key;
   return keys.includes(key) || keys.includes(plainNumber(stored));
 };
 

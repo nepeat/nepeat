@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { asin, containsPieceLabel, pieceLabel, retailKey } from '../shared/amazon.js';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { withTrueType } from '../shared/file-types.js';
 import { isProductCode, readFactoryLabel } from '../shared/label-rules.js';
@@ -165,7 +166,7 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
       const origin = reading.isPrivate && finding.note ? `${finding.note}.` : describeOrigin(finding);
       return add(finding.field, finding.value, origin, { check: finding.check });
     }),
-    ...retail.map(({ text }) => add('barcode', text, 'From a barcode.')),
+    ...retail.map(({ text }) => add('barcode', asin(text) ?? text, 'From a barcode.')),
     ...stickers.map((value) => add('barcode', value, 'Worked out from a store sticker. Check the original barcode.', { check: true })),
     ...reading.extras.map(({ field, value, origin, crop }) =>
       add(field, value, origin ?? (crop || reading.usedClaude === false ? 'From the package.' : 'Suggested by Claude.'), {
@@ -245,7 +246,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
     setPhotos((before) => before.map((each) => (each.preview === preview ? { ...each, ...change } : each)));
 
   const readPhotos = async (all: TakenPhoto[], found: LabelCode[], known: LabelReading, confirmed: ConfirmedLabel['values']) => {
-    if (isPrivate || known.isPrivate || readFactoryLabel(found, confirmed)) return;
+    if (isPrivate || known.isPrivate || readFactoryLabel(found, confirmed) || found.some(({ text }) => containsPieceLabel(text))) return;
     setStage(packageFirst ? 'Reading the package…' : 'Asking Claude…');
     const answer = await api.readLabel(
       readingPackage ? 'package' : known.products.length > 0 ? 'detect' : 'ideas',
@@ -316,7 +317,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
     (each) => settled.includes(each) || !settled.some((other) => isEqual(each, other)),
   );
   const hasField = (field: ConfirmField) => fields.includes(field) && contentOf(field) !== null;
-  const hasPart = (type: Product, value: string) => type.partNumbers.some((part) => plainNumber(part) === plainNumber(value));
+  const hasPart = (type: Product, value: string) => type.partNumbers.some((part) => plainNumber(retailKey(part)) === plainNumber(retailKey(value)));
   const shown = proposals.filter(({ field, value }) =>
     hasField(field) && !(field === 'partNumber' && options.product && hasPart(options.product, value)));
   /** What a "Yes" would take out of the form. */
@@ -393,7 +394,8 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
   const toQuestion = (proposal: Proposal) => {
     const { key, field, value, origin: note, check } = proposal;
     const instead = decisions[key] ? '' : inTheWayOf(proposal);
-    const kinds = field === 'factoryPassword' ? [] :
+    const piece = pieceLabel(value);
+    const kinds = field === 'factoryPassword' || piece || asin(value) ? [] :
       LABEL_FIELDS.filter((kind) => kind === field || hasField(kind));
     const warning = field === 'partNumber' ? `Yes adds this number to the shared type “${instead}”.`
       : isFactoryField(field) ? 'Yes replaces this part of the factory login.' : `The form has “${display(field, instead)}”. Yes replaces it.`;
@@ -404,7 +406,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       crop: proposal.crop,
       note,
       check,
-      label: FIELD_NAMES[field],
+      label: piece ? piece.gtin ? 'GS1 unit' : 'Amazon Transparency' : asin(value) ? 'ASIN' : FIELD_NAMES[field],
       kind: field,
       ...(isKind(field) && kinds.length > 1 && { kinds: kinds.map((kind) => [kind, nameOfKind(kind)] as const) }),
       ...(instead && { warning }),
@@ -500,7 +502,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
           Yes to {sure.length === shown.length ? `all ${sure.length}` : `the ${sure.length} that need no check`}
         </button>
       )}
-      {!isPrivate && !busy && reading && service?.host && photos.length > 0 && (
+      {!isPrivate && !busy && reading && service?.host && photos.length > 0 && !codes.some(({ text }) => containsPieceLabel(text)) && (
         <button type="button" class="link" onClick={() => run(() => readPhotos(photos, codes, reading, said))}>
           {packageFirst ? 'Read photos again' : usedClaude ? 'Ask Claude again' : 'Something is wrong or missing? Ask Claude'}
         </button>

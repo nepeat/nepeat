@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { keepList, viewOf } from '../shared/addresses.js';
+import { asin, pieceLabel } from '../shared/amazon.js';
 import { privateSearch } from '../shared/pairing.js';
 import { accountId, householdId, multipleHomes } from './account-storage.js';
 
@@ -39,6 +40,11 @@ export function searchLink(text: string, path = '/') {
   if (!privateSearch(text)) return `${path}?q=${encodeURIComponent(text)}`;
   if (privateQuery?.text !== text) privateQuery = { id: crypto.randomUUID(), text };
   return `${path}?pairing=${privateQuery.id}`;
+}
+
+export function addFromScan(text: string) {
+  const label = pieceLabel(text);
+  return label ? searchLink(label.identifier, '/new') : `/new?serial=${encodeURIComponent(asin(text) ?? text)}`;
 }
 
 let visit = 0;

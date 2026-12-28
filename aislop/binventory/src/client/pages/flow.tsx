@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
+import { pieceLabel } from '../../shared/amazon.js';
 import { completeCode, isNamedBy, readId } from '../../shared/codes.js';
 import { isNvidiaBox } from '../../shared/label-rules.js';
 import { lotLabel, wholeYear, type Lot } from '../../shared/lots.js';
@@ -9,7 +10,7 @@ import type { BinColor, Reference, Thing } from '../../shared/types.js';
 import { readPpid, unitKey } from '../../shared/units.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
-import { groupFlowUnits } from '../flow-photos.js';
+import { groupFlowUnits, productCode } from '../flow-photos.js';
 import { useLive } from '../hooks.js';
 import { useReloadLoss } from '../reload.js';
 import { LotFields, newLot } from '../lot-fields.js';
@@ -19,7 +20,7 @@ import { NameField } from '../name-field.js';
 import { usePrinting } from '../printing/jobs.js';
 import { LengthChoice, useLabelLength } from '../printing/label.js';
 import { PrinterPicker, usePrinter } from '../printing/picker.js';
-import { chooseBin, found, key, reference, scan, startFlow, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
+import { chooseBin, found, key, productLines, reference, scan, startFlow, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
 import { useDelivery } from '../scanning/delivery.js';
@@ -311,11 +312,17 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
   return (
     <div class="flow-capture">
       <ScanPanel paused={paused} label="Serial number or bin code" button="Receive" onCode={async (code, sightings) => {
+        if (!sightings) return enter(code);
+        const piece = pieceLabel(code);
+        const product = productCode(code);
         const isKnown = readPpid(code) !== null || isNvidiaBox(code);
-        if (!sightings || (!isKnown && !/^S.{2}/.test(code))) return enter(code);
+        if (!piece && !product && !isKnown && !/^S.{2}/.test(code)) return enter(code);
         const units = await groupFlowUnits(sightings);
-        const unit = units.find(({ serialNumber, identifiers }) =>
-          isKnown ? unitKey(code) === unitKey(serialNumber) || identifiers.includes(code) : code === `S${serialNumber}`);
+        const unit = units.find(({ serialNumber, identifiers, partNumbers }) => {
+          if (piece) return identifiers.includes(piece.identifier);
+          if (product) return identifiers.some((id) => pieceLabel(id)) && partNumbers.includes(product);
+          return isKnown ? unitKey(code) === unitKey(serialNumber) || identifiers.includes(code) : code === `S${serialNumber}`;
+        });
         if (!unit) return enter(code);
         await update((state) => found(state, order, [unit], target(flow, order), takeNext(state, flow)));
       }} />
@@ -325,8 +332,8 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
           const files = Array.from(event.currentTarget.files ?? []);
           event.currentTarget.value = '';
           void update((state) => {
-            takeNext(state, flow);
-            for (const file of files) state.jobs.push({ kind: 'photo', key: key(), file, ...target(flow, order) });
+            const next = takeNext(state, flow);
+            files.forEach((file, index) => state.jobs.push({ kind: 'photo', key: key(), file, next: index ? null : next, ...target(flow, order) }));
           });
         }} />
       </label>
@@ -350,12 +357,14 @@ function LinePicker({ lines, line, choose }: { lines: OrderLine[]; line: number 
 
 function Review({ order, flow, update, draft }: Props & { draft: Draft }) {
   const { existing } = draft;
+  const piece = !draft.serial && pieceLabel(draft.extra);
   const patch = (change: Partial<Draft>) => update((state) => {
     const item = state.checks.find((item) => item.key === draft.key);
     if (item) Object.assign(item, change);
   });
-  const line = order.lines.find(({ id }) => id === draft.line);
-  const valid = line && (draft.quantity === null ? draft.serial.trim() && !counted(line) : line.arrivals[0]?.type !== 'asset' && draft.quantity > 0 && Number.isInteger(draft.quantity))
+  const lines = draft.productCode ? productLines(order.lines, draft.productCode) : piece ? [] : order.lines;
+  const line = lines.find(({ id }) => id === draft.line);
+  const valid = line && (draft.quantity === null ? (draft.serial.trim() || piece) && !counted(line) : line.arrivals[0]?.type !== 'asset' && draft.quantity > 0 && Number.isInteger(draft.quantity))
     && (draft.quantity ?? 1) <= left(line);
   const decide = (receive: boolean) => update((state) => {
     const index = state.checks.findIndex((item) => item.key === draft.key);
@@ -365,19 +374,23 @@ function Review({ order, flow, update, draft }: Props & { draft: Draft }) {
   });
   return (
     <div class="flow-review">
+      {piece && <p><strong>{piece.gtin ? 'GS1 label' : 'Transparency label'}</strong><br />{piece.identifier}</p>}
+      {draft.productCode && <p>{line && <strong>{line.description} · </strong>}{draft.productCode}</p>}
       {existing ? (
         <p><Name of={existing.thing} /> is already here. Link it without moving it{existing.parent && <> from <Name of={existing.parent} /></>}?</p>
       ) : (
         <>
-          <p><Names text={draft.problem ?? 'Check the numbers.'} /></p>
+          {draft.problem ? <p><Names text={draft.problem} /></p>
+            : piece ? !draft.productCode && <p>Scan the product barcode or ASIN.</p>
+            : <p>Check the numbers.</p>}
           <small>Into <Name of={draft.into} /></small>
           {flow.bin && flow.bin.id !== draft.into.id && (
             <button type="button" class="link" onClick={() => void patch({ into: flow.bin! })}>Use current bin</button>
           )}
         </>
       )}
-      {(order.lines.length > 1 || !line) && <LinePicker lines={order.lines} line={draft.line} choose={(line) => void patch({ line })} />}
-      {draft.quantity === null ? (
+      {lines.length > 0 && (lines.length > 1 || !line) && <LinePicker lines={lines} line={draft.line} choose={(line) => void patch({ line })} />}
+      {piece ? null : draft.quantity === null ? (
         existing ? <p>{existing.serialNumber || draft.serial}</p> : (
           <>
             <Field label="Serial number">
@@ -408,13 +421,13 @@ function Recent({ entries, flow, update, summary }: Props & { entries: Receipt[]
     <section>
       {!summary && <h2>Received this time · {sum(entries)}</h2>}
       <ul class="arrivals">
-        {entries.map(({ key: request, serialNumber, quantity, parent, thing, status }) => (
+        {entries.map(({ key: request, serialNumber, quantity, parent, thing, status, piece }) => (
           <li key={request}>
             <a href={`/${thing.code}`}>
-              {serialNumber || <><Name of={thing} /> × {quantity}</>}
+              {serialNumber || piece || <><Name of={thing} /> × {quantity}</>}
               <small>
                 {status === 'linked' ? 'Linked' : 'Received'}
-                {summary && serialNumber && <> · <Name of={thing} /></>}
+                {(piece || (summary && serialNumber)) && <> · <Name of={thing} /></>}
                 {!summary && parent && <> · <Name of={parent} /></>}
               </small>
             </a>

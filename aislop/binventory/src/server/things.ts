@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import type { z } from 'zod';
+import { asin, containsPieceLabel, isFnsku, pieceLabel } from '../shared/amazon.js';
 import { SCANNED, type AttributeValue } from '../shared/attributes.js';
 import { codeOf, isNamedBy, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
 import { drawerSize, looseDrawers, type DrawerRow } from '../shared/drawers.js';
@@ -361,11 +362,30 @@ async function kindToSave(db: Queries, kind: string | null | undefined, name: st
   return knownKind(kind, await listKinds(db, id)) ?? kind;
 }
 
+function checkNumbers({ barcode = '', serialNumber = '', assetTag = '', identifiers = [] }: Pick<z.output<typeof thingInput>, 'barcode' | 'serialNumber' | 'assetTag' | 'identifiers'>) {
+  if ([barcode, serialNumber, assetTag].some(containsPieceLabel)) {
+    throw fail(409, 'Put the unit label in Other numbers of this unit.');
+  }
+  if ([barcode, serialNumber, assetTag, ...identifiers].some(isFnsku)) {
+    throw fail(409, 'That is an Amazon stock label (FNSKU). Use the product barcode or ASIN.');
+  }
+  if ([serialNumber, assetTag, ...identifiers].some((value) => asin(value)?.startsWith('B'))) {
+    throw fail(409, 'Put the ASIN in Part numbers on the type.');
+  }
+}
+
 async function saveIdentifiers(db: Queries, id: string, serialNumber: string, values: string[]): Promise<void> {
   await db.run('DELETE FROM identifiers WHERE thing_id = ?', id);
   for (const value of values.map(cleanUnitNumber)) {
     const plain = unitKey(value);
     if (!plain || plain === unitKey(serialNumber)) continue;
+    if (pieceLabel(value)) {
+      const taken = await db.first<Pick<Thing, 'id' | 'name' | 'type'>>(
+        `SELECT t.id, t.name, t.type FROM identifiers i JOIN things t ON i.thing_id = t.id
+         WHERE i.plain = ? AND t.id <> ? AND t.removed_at IS NULL ORDER BY t.id LIMIT 1`, plain, id,
+      );
+      if (taken) throw fail(409, `This is the same piece as ${tagged({ ...taken, code: codeOf(taken) })}. Its label is already saved.`);
+    }
     await db.run(
       'INSERT INTO identifiers (thing_id, value, plain) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
       id,
@@ -383,6 +403,7 @@ export const createThing = (actor: Actor, input: z.output<typeof thingInput>): P
 
 export async function addThing(actor: Actor<Queries>, input: z.output<typeof thingInput>): Promise<string> {
   const { db, now } = actor;
+  checkNumbers(input);
   const type = input.type ?? 'asset';
   if (input.split && type !== 'bin') throw fail(409, 'Only a bin can be split.');
   if (input.organizer && (type !== 'bin' || input.split)) throw fail(409, 'Only an unsplit bin can be an organizer.');
@@ -752,6 +773,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     const { db } = actor;
     const current = await getThing(db, id);
     requireAvailable(current);
+    checkNumbers(patch);
     const { version, product: choice, tiers, levels, factoryLogin, attributes, binColor, lots, food, ...rest } = patch;
     const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
     const contents = version !== undefined || (isShelf(current) && tiers === undefined) ? await listContents(db, id) : [];

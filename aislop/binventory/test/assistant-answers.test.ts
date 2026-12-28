@@ -22,6 +22,46 @@ afterEach(async () => {
 const found = async (query: string) => (await assistant<{ things: object[] }>('find', { query })).things;
 const refusal = async (tool: string, args: object) => (await assistant(tool, args)).error;
 
+it('previews product and piece numbers separately, finds both, and receives by an unambiguous product code', async () => {
+  const link = `https://www.amazon.com/dp/b0testas02?ref=${'a'.repeat(250)}`;
+  const identifiers = ['AZ:TESTUNIT0123456789ABCDEFGH'];
+  const product = { name: 'Quiet fan', partNumbers: ['087654321095', 'B0TESTAS01', 'B0TESTAS02'] };
+  const args = { place: bin.code, things: [{ product: { ...product, partNumbers: ['087654321095', 'b0testas01', link] }, identifiers }] };
+  const preview = await assistant<{ digest: string }>('add', args);
+  expect(preview).toMatchObject({ preview: true, added: [{ product, identifiers }] });
+  expect(await found(link)).toEqual([]);
+  const { added: [fan] } = await assistant<{ added: Thing[] }>('add', { ...args, digest: preview.digest, ...save() });
+  expect(await found(link)).toMatchObject([{ code: fan!.code }]);
+  expect(await found(identifiers[0]!)).toMatchObject([{ code: fan!.code }]);
+  expect(await refusal('add', args)).toContain(`same piece as ${fan!.code}`);
+  expect(await refusal('add', { things: [{ name: 'Fan', serialNumber: 'X00TEST123' }] })).toContain('FNSKU');
+  for (const field of ['serialNumber', 'barcode']) {
+    expect(await refusal('add', { things: [{ name: 'Fan', [field]: 'AZ:TESTUNIT0123456789ABCDEFGJ' }] })).toBeTruthy();
+  }
+
+  const lines = [{ description: 'Cable', quantity: 1 }, { description: 'Fan', quantity: 4, productId: fan!.product!.id }];
+  const { id } = await assistant<{ id: number }>('order', { lines, ...save() });
+  const receive = { place: bin.code, order: id, productCode: link, things: [{ serialNumber: 'FAN-1' }] };
+  expect(await assistant('receive', receive)).toMatchObject({ preview: true, received: [{ product, serialNumber: 'FAN-1' }] });
+  const other = ['AZ:TESTUNIT0123456789ABCDEFGJ'];
+  expect(await assistant('receive', { ...receive, things: [{ as: 'scan', identifiers: other }] }))
+    .toMatchObject({ preview: true, received: [{ product, identifiers: other }] });
+  expect(await refusal('receive', { ...receive, productCode: 'B0TESTAS03' })).toContain('one line');
+  const gs1 = '(01)00087654321095(21)TESTUNIT89';
+  const piece = { order: id, place: bin.code, things: [{ as: 'scan', identifiers: [gs1] }] };
+  expect(await assistant('receive', { ...piece, ...save() })).toMatchObject({ arrived: 1, received: [{ product, identifiers: [gs1] }] });
+  expect(await refusal('receive', piece)).toContain('same piece');
+  expect(await found('010008765432109521TESTUNIT89')).toMatchObject([{ name: 'Quiet fan' }]);
+});
+
+it('matches product links in order descriptions and asks for a line ID when two fit', async () => {
+  const lines = [{ description: 'Lamp https://www.amazon.com/dp/b0testas02', quantity: 1 }, { description: 'Second lamp B0TESTAS02', quantity: 1 }];
+  const { id } = await assistant<{ id: number }>('order', { lines, ...save() });
+  expect(await assistant('orders', { order: id })).toMatchObject({ lines: [{ description: 'Lamp B0TESTAS02' }, lines[1]] });
+  const args = { order: id, place: bin.code, productCode: 'B0TESTAS02', things: [{ serialNumber: 'LAMP-1' }] };
+  expect(await refusal('receive', args)).toContain('Give the line ID instead');
+});
+
 it('says what is lent, and to whom', async () => {
   const saw = await app.add({ name: 'Saw', parent: bin.id });
   const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: room.id });

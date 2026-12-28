@@ -130,7 +130,7 @@ export function mcpRoutes(db: Database, files: FileStore, settings: SignInSettin
     if (!parsedBody || Array.isArray(parsedBody)) return c.json({ error: 'Send one JSON-RPC message at a time.' }, 400);
     const server = new Server({ name: 'binventory', version: '1.0.0' }, {
       capabilities: { tools: {} },
-      instructions: `Use find, then look. Changes preview by default; codes created in previews are provisional. Save with save:true, a unique key and the digest of the preview. ${warning}`,
+      instructions: `Use find, then look. Changes preview by default; codes created in previews are provisional. Have the person confirm all readings from images or documents before saving. Never send unit identifiers or serials to lookup services. Save with save:true, a unique key and the digest of the preview. ${warning}`,
     });
     server.setRequestHandler(ListToolsRequestSchema, () => ({
       tools: tools.filter(({ mode }) => mode === 'read' || assistant.access === 'change').map(({ spec }) => spec),

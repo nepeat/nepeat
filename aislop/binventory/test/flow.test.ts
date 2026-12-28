@@ -95,6 +95,29 @@ it('uses the line type and never takes a shared product number for a unit', asyn
   expect((await current()).lines.map(({ received }) => received)).toEqual([1, 4]);
 });
 
+it('receives a piece without inventing a maker serial and rejects product numbers in its place', async () => {
+  const az = 'AZ:TESTUNIT0123456789ABCDEFGH';
+  const gtin = '00087654321095';
+  const gs1 = `(01)${gtin}(21)TESTUNIT89`;
+  const product = await read<{ id: number }>(await app.send('POST', '/api/products', {
+    ...PRODUCT, partNumbers: ['087654321095', 'B0TEST1234'],
+  }));
+  order = await create([{ ...LINE, productId: product.id }]);
+  for (const input of [asset(az), asset(gs1), asset('', ['NOT-A-LABEL']), asset('', [az, gs1])]) {
+    expect((await post(input)).status).toBe(400);
+  }
+  for (const code of ['B0TEST1234', 'https://www.amazon.com/dp/B0TEST1234', 'X00TEST123', '(01)00087654321118(21)OTHER']) {
+    expect((await post(code.startsWith('(') ? asset('', [code]) : asset(code))).status).toBe(409);
+  }
+  for (const [raw, identifier] of [[az.toLowerCase(), az], [`01${gtin}21TESTUNIT89`, gs1]] as const) {
+    const received = await read(await post(asset('', [raw])));
+    expect(received).toMatchObject({ status: 'received', serialNumber: '', quantity: 1 });
+    expect(await app.thing(received.thing.id)).toMatchObject({ serialNumber: '', identifiers: [identifier], product: { id: product.id } });
+    expect(await read(await post(asset('', [identifier])))).toMatchObject({ status: 'duplicate', thing: received.thing });
+  }
+  expect((await current()).lines[0]!.received).toBe(2);
+});
+
 it('recognizes device links without storing setup codes and never saves an unknown URL as a unit', async () => {
   const link = 'https://qr.ui.com/A1B2/1/02AB34CD56EFK2MDRX0M6';
   expect((await post(asset(`${SETTINGS.publicUrl}/orders`))).status).toBe(409);

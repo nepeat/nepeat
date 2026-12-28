@@ -75,6 +75,30 @@ it('prepares a photo while another one is still arriving', async () => {
   expect((await slow).size).toBeGreaterThan(0);
 });
 
+it('distinguishes product numbers from stock and piece labels in a scan', async () => {
+  const canvas = createCanvas(1200, 300);
+  const pen = canvas.getContext('2d');
+  pen.fillStyle = 'white';
+  pen.fillRect(0, 0, 1200, 300);
+  pen.fillStyle = 'black';
+  const az = 'AZ:TESTUNIT0123456789ABCDEFGH';
+  const link = 'https://www.amazon.com/dp/b0testas01';
+  for (const [i, text] of [az, '010008765432109521TESTUNIT89', link, 'X00TEST123'].entries()) {
+    const qr = encodeLabel(text);
+    qr.data.forEach((row, y) => row.forEach((black, x) => {
+      if (black) pen.fillRect(300 * i + 6 * x, 6 * y, 6, 6);
+    }));
+  }
+  const codes = await barcodes(upload(await canvas.encode('jpeg')), { upload: 'photo' });
+  expect(codes).toEqual(expect.arrayContaining([
+    { format: 'QRCode', code: az, raw: az, identifiers: [az] },
+    { format: 'QRCode', code: '(01)00087654321095(21)TESTUNIT89', raw: '010008765432109521TESTUNIT89',
+      identifiers: ['(01)00087654321095(21)TESTUNIT89'], partNumbers: ['00087654321095'] },
+    { format: 'QRCode', code: 'B0TESTAS01', raw: link, partNumbers: ['B0TESTAS01'] },
+    { format: 'QRCode', code: 'X00TEST123', raw: 'X00TEST123', fnsku: true },
+  ]));
+});
+
 it('reads only the requested crop and reports a label once across rotations', async () => {
   const canvas = createCanvas(600, 300);
   const pen = canvas.getContext('2d');
