@@ -35,6 +35,7 @@ const withoutPort = (address: string) => address.replace(/^(https?:\/\/[^/?]+?):
 export async function expireAuthorizations(db: Queries) {
   const now = Date.now();
   await db.run('DELETE FROM assistant_authorizations WHERE expires_at <= ?', now);
+  await db.run('UPDATE assistant_credentials SET retry = NULL WHERE retry IS NOT NULL');
   await db.run(
     `DELETE FROM assistant_credentials WHERE token_id IN
      (SELECT id FROM assistant_tokens WHERE revoked_at IS NOT NULL OR expires_at <= ?)`, now,
