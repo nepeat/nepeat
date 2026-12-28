@@ -143,6 +143,7 @@ async function zwave(raw: string): Promise<Pairing | undefined> {
 
 export async function readPairing(value: string) {
   const raw = value.trim();
+  if (!raw) return;
   return matter(raw) ?? zigbee(raw) ?? await zwave(raw);
 }
 

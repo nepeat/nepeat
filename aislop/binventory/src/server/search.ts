@@ -39,6 +39,8 @@ const hasNumber = (key: string) =>
 const isUnit = (key: string, alternate: string) => `(${hasNumber(key)} OR ${hasNumber(alternate)})`;
 
 const BY_NUMBER = `(?1 IN (lower(t.asset_tag), lower(t.barcode)) OR ${isUnit('?2', '?3')})`;
+const exactPairing = (key: string) => `EXISTS (SELECT 1 FROM thing_attributes a_value JOIN attributes a_key ON a_key.id = a_value.attribute_id
+  WHERE a_value.thing_id = t.id AND a_key.name_key IN (${PAIRING_KEYS}) AND lower(a_value.value) = ${key})`;
 const numberValues = (text: string) => [text.toLowerCase(), ...unitKeys(text)];
 const SCAN_ORDER = `${GONE}, t.last_seen_at DESC, t.id`;
 
@@ -83,7 +85,7 @@ export async function scan(db: Queries, raw: string, host?: string): Promise<Thi
     const ids = await pairingMatches(db, text);
     if (ids.length) return scanFor(db, `(${BY_NUMBER} OR t.id IN (${ids.map((_, i) => `?${4 + i}`).join(', ')}))`, [...numberValues(text), ...ids]);
   }
-  if (!id) return scanNumber(db, text);
+  if (!id) return text ? scanFor(db, `(${BY_NUMBER} OR ${exactPairing('?1')})`, numberValues(text)) : [];
   const [isNamed, name] = named(id, '?4');
   return scanFor(db, `(${BY_NUMBER} OR ${isNamed})`, [...numberValues(text), name]);
 }
@@ -155,7 +157,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
   return matchingThings(
     db,
     `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}${except ? `t.id <> ?${words.length + 8} AND ` : ''}
-     (${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${hasWords})`,
+     (${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${hasWords} OR ${exactPairing(whole)})`,
     [...words, phrase, part?.prefix ?? '', part?.digits ?? '', ...unitKeys(typed), part?.id ?? '', name, ...(except ? [except] : [])],
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id ${legacy}`,

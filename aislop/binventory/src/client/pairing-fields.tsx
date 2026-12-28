@@ -54,7 +54,9 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
   const [scanning, setScanning] = useCameraSwitch(false, false);
-  const [report] = useDelivery(async (text) => {
+  const [report] = useDelivery(async (text, frame) => {
+    const picked = frame?.find(({ code }) => code === text);
+    if (picked && picked.format !== 'QRCode') return;
     const code = await readPairing(text);
     setScanning(false);
     onScan(text, code?.name ?? name);
@@ -74,7 +76,7 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
       {scanning ? (
         <>
           <Camera report={report} onClose={() => setScanning(false)} />
-          <small>Center the pairing QR code. The camera recognizes all three kinds.</small>
+          <small>Center the QR code for Matter, Zigbee or Z-Wave.</small>
         </>
       ) : (
         <>
@@ -125,7 +127,13 @@ function Copy({ label, text }: { label: string; text: string }) {
 }
 
 function PairingQR({ payload }: { payload: string }) {
-  const { data, size } = encode(payload, { border: 4, ecc: 'L' });
+  let qr;
+  try {
+    qr = encode(payload, { border: 4, ecc: 'L' });
+  } catch {
+    return <small>The saved text is too long for a QR code.</small>;
+  }
+  const { data, size } = qr;
   return (
     <svg role="img" aria-label="Pairing QR code" viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges">
       <rect width={size} height={size} fill="white" />

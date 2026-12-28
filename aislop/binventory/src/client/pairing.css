@@ -35,6 +35,12 @@
   border-radius: var(--radius);
 }
 
+.pairing-field,
+.pairing-field input,
+.pairing-field .camera {
+  scroll-margin-block: 1rem 10rem;
+}
+
 .pairing-field .camera video {
   max-height: 42dvh;
 }
