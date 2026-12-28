@@ -262,7 +262,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const households = await membershipsOf(db, userId);
     const household = await chooseHousehold(c, db, households, isPage(c));
     if (!household && !households.length && await isOperator(db, userId)) {
-      if (isPage(c)) return c.redirect(land);
+      if (isPage(c)) return c.redirect(adminPages.households);
       if (c.req.method === 'GET' && c.req.path.startsWith('/assets/')) return next();
     }
     if (!household) {

@@ -64,7 +64,7 @@ function Dashboard({ data }: { data: AdminLand }) {
   if (sharedDollars >= sharedLimit * .9) warnings.push(`${cost.format(sharedLimit - sharedDollars)} left in the shared budget`);
   for (const home of households) {
     if (home.state !== 'open') continue;
-    if (home.readings >= readingLimit * .9) warnings.push(`${home.name}: ${home.readings} of ${readingLimit} readings used`);
+    if (home.readings >= readingLimit * .9) warnings.push(`${home.name}: ${home.readings} of ${readingLimit} readings`);
     if (home.storageLimit && home.bytes >= home.storageLimit * .9) warnings.push(`${home.name}: ${size(home.bytes)} of ${size(home.storageLimit)} used`);
   }
   const attention = warnings.length > 0 || recentMistypes >= 5;

@@ -99,6 +99,8 @@ it('keeps Admin land separate and can resume even the operator’s only househol
   await page.getByRole('link', { name: 'Admin land' }).click();
   const nav = page.getByRole('navigation', { name: 'Admin land' });
   await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
+  await page.getByText('Within limits').waitFor();
+  expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
   expect(await nav.getByRole('link').allTextContents()).toEqual(['Dashboard', 'Households', 'People', 'Invite Codes', 'Inventory']);
   await nav.getByRole('link', { name: 'People' }).click();
   await page.getByText(EMAIL).waitFor();

@@ -137,6 +137,16 @@
 .service-invites .invite-card { margin-top: 0; background: var(--ground); }
 .service-invites .attempts { flex: none; }
 
+@media (width < 40rem) and (height <= 40rem) {
+  .service:has(.service-dashboard) { --gap: .875rem; }
+  .service:has(.service-dashboard) h1 { font-size: 1.5rem; }
+  .service-dashboard { gap: .625rem; }
+  .service-dashboard .service-panel { gap: .5rem; }
+  .service-dashboard h2 { font-size: 1.125rem; }
+  .service-dashboard dd, .service-totals b { font-size: 1.25rem; }
+  .service-checks { font-size: .875rem; }
+}
+
 @media (min-width: 40rem) {
   .service { --gap: 1.25rem; }
   .service-dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: var(--gap); }
