@@ -304,15 +304,16 @@ const nameKey = (name: string) => name.replace(/\s/g, '').toLowerCase();
 function drawPair(pen: Pen, bin: LabelContent, item: Reference, publicUrl: string) {
   const { width, height } = pen.canvas;
   const half = Math.min(40 * DOTS_PER_MM, width / 2 - 2 * (MARGIN + GAP));
-  const shared = nameKey(bin.name) === nameKey(item.name);
+  const name = bin.slotMap?.name ?? bin.name;
+  const shared = nameKey(name) === nameKey(item.name);
   pen.fillRect(width / 2 - 1, PAIR_EDGE, 2, height - 2 * PAIR_EDGE - (shared ? PAIR_NAME + GAP : 0));
   drawPairCode(pen, width / 4, half, bin.slotMap ? 'SLOT' : 'BIN', bin.code, publicUrl);
   drawPairCode(pen, 3 * width / 4, half, 'ITEM', item.code, publicUrl);
   if (shared) {
     const margin = width === 100 * DOTS_PER_MM ? PAIR_EDGE : MARGIN + GAP;
-    drawPairName(pen, width / 2, width - 2 * margin, bin.name, bin.slotMap, true);
+    drawPairName(pen, width / 2, width - 2 * margin, name, bin.slotMap, true);
   } else {
-    drawPairName(pen, width / 4, half, bin.name, bin.slotMap);
+    drawPairName(pen, width / 4, half, name, bin.slotMap);
     drawPairName(pen, 3 * width / 4, half, item.name);
   }
 }
