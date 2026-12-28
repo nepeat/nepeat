@@ -13,6 +13,8 @@ export interface LotChange {
   action: 'take' | 'stow' | 'count' | 'discard';
   lot: Lot;
   amount: number;
+  /** Where to stow something that was used up. Without it, that goes back into its last place. */
+  to?: string | undefined;
 }
 
 export function today(now = new Date()): string {

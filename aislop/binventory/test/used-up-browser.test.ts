@@ -1,0 +1,205 @@
+import type { Browser, Page } from 'playwright-core';
+import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
+import type { Order } from '../src/shared/orders.js';
+import type { Thing } from '../src/shared/types.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
+
+const CLOSED = { width: 382, height: 580 };
+const OPEN = { width: 669, height: 867 };
+const DESKTOP = { width: 1280, height: 800 };
+const SIZES = [['a closed phone', CLOSED], ['an open phone', OPEN], ['a desktop', DESKTOP]] as const;
+const LOT = { number: '', date: '2031-05', kind: 'best_by', quantity: 2 } as const;
+
+const site = inject('site');
+let browser: Browser;
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+let tin: Thing;
+let box: Thing;
+let treats: Thing;
+let problems: string[];
+
+vi.setConfig({ testTimeout: 40_000, hookTimeout: 60_000 });
+
+beforeAll(async () => {
+  browser = await openChromium();
+});
+beforeEach(async () => {
+  app = await serveBrowserApp(site);
+  problems = [];
+  const { add } = app.running;
+  const pantry = await add({ type: 'location', name: 'Pantry' });
+  tin = await add({ type: 'bin', name: 'Treat tin', parent: pantry.id });
+  box = await add({ type: 'bin', name: 'Travel box', parent: pantry.id });
+  treats = await add({ type: 'consumable', name: 'Cat treats', barcode: '4006381333931', parent: tin.id, quantity: 1 });
+});
+afterEach(async () => {
+  await page?.context().close();
+  await app?.close();
+  expect(problems).toEqual([]);
+});
+
+async function open(path: string, viewport: { width: number; height: number }) {
+  page = await browser.newPage({ baseURL: app.address, viewport, hasTouch: viewport !== DESKTOP });
+  page.on('pageerror', (error) => problems.push(error.message));
+  await page.goto(path);
+}
+const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
+const row = (name: string) => page.locator('.rows > li').filter({ hasText: name });
+const dialog = () => page.getByRole('dialog');
+const message = () => page.locator('.moved');
+const now = () => app.running.thing(treats.id);
+const useUp = () => app.running.act(treats.id, 'pick', { take: 1 });
+
+it.each(SIZES)('leaves the bin with the last Take on %s, says so, and Undo brings it back', async (_, size) => {
+  await open(`/${tin.code}`, size);
+  await button(/^Take one Cat treats/).click();
+  await message().getByText('is used up and no longer in Treat tin').waitFor();
+  await expect.poll(() => row('Cat treats').count()).toBe(0);
+  await page.getByText('Nothing in here yet.').first().waitFor();
+  expect(await now()).toMatchObject({ quantity: 0, parent: tin.id });
+  const box = (await message().boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(8);
+  expect(box.x + box.width).toBeLessThanOrEqual(size.width - 8);
+  await message().getByRole('button', { name: 'Undo' }).click();
+  await message().getByText('is back in Treat tin').waitFor();
+  await row('Cat treats').locator('.badge').getByText('1 left').waitFor();
+  expect(await now()).toMatchObject({ quantity: 1, parent: tin.id });
+});
+
+it.each(SIZES)('is found on %s with its last place, and Stow offers that one first', async (_, size) => {
+  await useUp();
+  await open('/?q=treats', size);
+  const found = page.locator('.rows-search > li').filter({ hasText: 'Cat treats' });
+  await found.getByText('Out', { exact: true }).waitFor();
+  expect(await found.innerText()).toMatch(/Last in\s*Treat tin/);
+  expect(await found.innerText()).not.toContain('Stored');
+  expect(await found.getByRole('button', { name: /^Take/ }).isDisabled()).toBe(true);
+  await found.getByRole('button', { name: 'Stow Cat treats, 0 left' }).click();
+  await dialog().getByText('Last place').waitFor();
+  expect(await dialog().innerText()).toMatch(/Into\s*Treat tin/);
+  await dialog().getByRole('button', { name: 'More to stow' }).click();
+  await dialog().getByRole('button', { name: 'Stow 2' }).click();
+  await found.getByText('2 left').waitFor();
+  expect(await now()).toMatchObject({ quantity: 2, parent: tin.id });
+});
+
+it('takes its last place back only if nobody chooses another, from its own page', async () => {
+  await open(`/${treats.code}`, CLOSED);
+  await button('Take 1').click();
+  await message().getByText('is used up').waitFor();
+  await page.getByText('Last in', { exact: true }).waitFor();
+  expect(await page.getByRole('link', { name: 'Move', exact: true }).and(page.locator('main a')).count()).toBe(0);
+  await page.locator('.stock').getByRole('button', { name: 'Stow' }).click();
+  await dialog().getByRole('button', { name: 'Change place' }).click();
+  expect(await dialog().getByRole('button', { name: 'Stow 1' }).isDisabled()).toBe(true);
+  await dialog().getByRole('button', { name: /^Travel box/ }).click();
+  await page.goBack();
+  await button('Keep it').click();
+  await dialog().getByRole('button', { name: 'Stow 1' }).click();
+  await page.locator('.title-line').getByText('1 left').waitFor();
+  expect(await now()).toMatchObject({ quantity: 1, parent: box.id });
+});
+
+it('goes into the bin somebody is stowing into when its barcode is scanned, and is not added twice by name', async () => {
+  await useUp();
+  await open(`/stow/${box.code}`, CLOSED);
+  const field = page.getByLabel('What are you putting in?');
+  await field.fill('4006381333931');
+  await field.press('Enter');
+  await dialog().getByText('Travel box').waitFor();
+  expect(await dialog().getByRole('button', { name: 'Change place' }).count()).toBe(0);
+  await dialog().getByRole('button', { name: 'Stow 1' }).click();
+  await page.getByRole('heading', { name: 'Stowed just now (1)' }).waitFor();
+  expect(await now()).toMatchObject({ quantity: 1, parent: box.id });
+  await useUp();
+  await field.fill('cat treats');
+  await button('Add “cat treats” as new').click();
+  await dialog().getByRole('button', { name: 'Stow 1' }).click();
+  await expect.poll(async () => (await now()).quantity).toBe(1);
+  expect(await app.running.search('cat treats')).toHaveLength(1);
+  await useUp();
+  await field.fill('cat treats');
+  await button('Add “cat treats” as new').click();
+  await dialog().getByRole('button', { name: 'Add a new one instead' }).click();
+  await expect.poll(async () => (await app.running.search('cat treats')).length).toBe(2);
+});
+
+it('asks before the form for something new repeats it, with the quantity that was typed', async () => {
+  await useUp();
+  await open(`/new?as=consumable&in=${box.code}`, CLOSED);
+  await page.getByLabel(/^Name/).fill('Cat treats');
+  await page.getByLabel(/^Quantity/).fill('6');
+  await button('Add').click();
+  await dialog().getByRole('button', { name: 'Stow 6' }).click();
+  await page.waitForURL(`**/${treats.code}`);
+  expect(await now()).toMatchObject({ quantity: 6, parent: box.id });
+});
+
+it('is not asked for in a count, and is ticked once somebody finds some', async () => {
+  await useUp();
+  await app.running.add({ name: 'Spoon', parent: tin.id });
+  await open(`/count/${tin.code}`, CLOSED);
+  await page.locator('.ticks').getByText('Spoon').waitFor();
+  expect(await page.locator('.ticks > li').count()).toBe(1);
+  const field = page.getByLabel('Code or name of what is here');
+  await field.fill(treats.code);
+  await field.press('Enter');
+  await dialog().getByRole('button', { name: 'Stow 1' }).click();
+  await page.locator('.ticks > li').filter({ hasText: 'Cat treats' }).waitFor();
+  await button('Compare (1 ticked)').click();
+  await page.getByText('Not seen (1)').waitFor();
+  await button('Save count').click();
+  await page.getByText('1 confirmed, 0 moved here, 1 not seen.').waitFor();
+});
+
+it('puts a food with its lots back, and one kept as plenty, low or out', async () => {
+  const jam = await app.running.add({ type: 'consumable', food: true, name: 'Jam', parent: tin.id, lots: [LOT] });
+  const foil = await app.running.add({ type: 'consumable', name: 'Foil', parent: tin.id, level: 'low' });
+  await open(`/${jam.code}`, OPEN);
+  await button('Take').click();
+  await dialog().getByLabel('How many to take?').fill('2');
+  await dialog().getByRole('button', { name: 'Take 2' }).click();
+  await message().getByText('is used up').waitFor();
+  await message().getByRole('button', { name: 'Undo' }).click();
+  await message().getByText('is back in').waitFor();
+  expect(await app.running.thing(jam.id)).toMatchObject({ quantity: 2, lots: [LOT], parent: tin.id });
+  await app.running.act(jam.id, 'lot', { action: 'take', lot: LOT, amount: 2 });
+  await page.getByText('Last in', { exact: true }).waitFor();
+  await button('Stow').click();
+  await dialog().getByText('Last place').waitFor();
+  await dialog().getByRole('button', { name: 'Stow 1' }).click();
+  await expect.poll(async () => (await app.running.thing(jam.id)).quantity).toBe(1);
+  await page.goto(`/${foil.code}`);
+  await page.getByText('Out', { exact: true }).click();
+  await message().getByText('is used up').waitFor();
+  await page.locator('.stock').getByRole('button', { name: 'Stow' }).click();
+  await dialog().getByText('Low', { exact: true }).click();
+  await dialog().getByRole('button', { name: 'Stow', exact: true }).click();
+  await expect.poll(async () => (await app.running.thing(foil.id)).level).toBe('low');
+});
+
+it('receives a delivery into the chosen place', async () => {
+  await useUp();
+  const line = { description: 'Example bites', quantity: 5, unitMinor: null, lineMinor: null, productId: null };
+  const order = await (await app.running.send('POST', '/api/orders', {
+    seller: null, orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null,
+    currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [], lines: [line],
+  })).json() as Order;
+  await open(`/orders/${order.id}/receive/${order.lines[0]!.id}?in=${box.code}`, CLOSED);
+  await page.getByText('A consumable', { exact: true }).click();
+  const field = page.getByLabel('Name, code or barcode');
+  await field.fill(treats.code);
+  await field.press('Enter');
+  await button(/^Add 5 to Cat treats/).click();
+  await page.getByRole('heading', { name: 'Received just now (1)' }).waitFor();
+  expect(await now()).toMatchObject({ quantity: 5, parent: box.id });
+});
+
+it('stands beside what runs low on a desktop, not beside a bin that it is not in', async () => {
+  await useUp();
+  await open(`/${treats.code}`, DESKTOP);
+  await page.waitForURL('**?list=low');
+  await page.getByRole('heading', { name: 'Running low or out' }).waitFor();
+  await page.locator('.pane-list .row-path .words').getByText('Last in Treat tin').waitFor();
+});

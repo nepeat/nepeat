@@ -30,7 +30,8 @@ beforeEach(async () => {
   rack = await add({ type: 'location', name: 'Garage' });
   bin = await add({ type: 'bin', name: 'Fasteners', parent: rack.id });
   straps = await add({ type: 'consumable', name: 'Straps', parent: bin.id, quantity: 8 });
-  await add({ type: 'consumable', name: 'Hooks', parent: bin.id, quantity: 0 });
+  await add({ type: 'consumable', name: 'Hooks', parent: bin.id, quantity: 1 });
+  await add({ type: 'consumable', name: 'Rivets', parent: bin.id, quantity: 0 });
   await add({ type: 'consumable', name: LONG, parent: bin.id, quantity: 1250 });
   await add({ type: 'consumable', name: 'Glue', parent: bin.id, level: 'low' });
   await add({ type: 'asset', name: 'Stapler', parent: bin.id });
@@ -77,7 +78,7 @@ it.each([
   if (isOneLine) for (const each of await page.locator('.rows > li').all()) expect(await heightOf(each)).toBeLessThanOrEqual(46);
   expect(await page.locator('.rows a button').count()).toBe(0);
   expect(await button(/^(Take|Stow) one/).count()).toBe(6);
-  expect(await take('Hooks').isDisabled()).toBe(true);
+  expect(await row('Rivets').count()).toBe(0);
 });
 
 it('saves taps in a row as one change, also when the thing is opened right after them', async () => {
@@ -121,14 +122,14 @@ it('counts what two devices take at the same time, and both show what is left', 
 });
 
 it('waits for an inline Stow before taking from an empty bin in detail', async () => {
-  const [hooks] = await app.running.search('Hooks');
-  await open(`/${hooks!.code}?in=${bin.code}`, DESKTOP);
+  const loose = await app.running.add({ type: 'consumable', name: 'Loose straps', quantity: 0 });
+  await open(`/${loose.code}?q=straps`, DESKTOP);
   const takeFromDetail = page.locator('.stock').getByRole('button', { name: 'Take 1', exact: true });
-  await stow('Hooks').click();
+  await stow('Loose straps').click();
   expect(await takeFromDetail.isDisabled()).toBe(true);
   await takeFromDetail.click();
   await page.getByText('Took 1, 0 left').waitFor();
-  expect((await app.running.thing(hooks!.code)).quantity).toBe(0);
+  expect((await app.running.thing(loose.code)).quantity).toBe(0);
 });
 
 it('keeps a lost inline reply and its retry key when opening the consumable', async () => {

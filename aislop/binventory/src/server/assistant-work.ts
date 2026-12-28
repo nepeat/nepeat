@@ -6,6 +6,7 @@ import { quantityInput } from '../shared/inputs.js';
 import { MAX_NAME } from '../shared/names.js';
 import { orderInput, orderLineFields, receiveInput, retailNumbers, type Order } from '../shared/orders.js';
 import { pickAddition, pickChange, pickName, type PickList } from '../shared/picks.js';
+import { isUsedUp } from '../shared/types.js';
 import { batch, code, entered, id, noTwins, page, photo, save, situation, tool } from './assistant-tool.js';
 import { attachPhoto } from './assistant-uploads.js';
 import { fail } from './context.js';
@@ -61,7 +62,7 @@ const asset = receiveInput.options[0].omit({ parent: true, type: true }).extend(
 const delivery = z.union([
   asset,
   receiveInput.options[1].omit({ parent: true }).strict(),
-  receiveInput.options[2].extend({ thing: code }).strict(),
+  receiveInput.options[2].omit({ to: true }).extend({ thing: code }).strict(),
   z.strictObject({ as: z.literal('scan'), serialNumber: flowInput.options[0].shape.serialNumber.default(''),
     identifiers: flowInput.options[0].shape.identifiers.default([]) }),
 ]);
@@ -118,7 +119,7 @@ const receiveDelivery = tool('receive', 'write',
       if (stock) basis.push(situation(stock));
       const isTyped = item.as === 'asset' && (item.product || expected?.product);
       const name = item.as === 'restock' || isTyped ? undefined : item.name || suggested;
-      const input = receiveInput.parse(stock ? { ...item, thing: stock.id } : { ...item, parent, ...(name && { name }) });
+      const input = receiveInput.parse(stock ? { ...item, thing: stock.id, ...(isUsedUp(stock) && parent && { to: parent }) } : { ...item, parent, ...(name && { name }) });
       const id = await receive(actor, order, line, input);
       received.push(entered(await getThing(db, id), publicUrl));
     }
@@ -130,7 +131,7 @@ function listView(list: PickList, url: string, offset = 0) {
   return {
     id: list.id, name: list.name, revision: list.revision, closed: list.closedAt !== null, url: `${url}/picks/${list.id}`,
     entries: list.entries.slice(offset, offset + 50).map(({ thing, name, requested, gathered, revision, markedBy }) => ({
-      name, code: thing?.code, place: thing?.path.at(-1)?.code, requested, gathered, revision, markedBy,
+      name, code: thing?.code, place: thing && !isUsedUp(thing) ? thing.path.at(-1)?.code : undefined, requested, gathered, revision, markedBy,
     })),
     more: list.entries.length > offset + 50,
   };

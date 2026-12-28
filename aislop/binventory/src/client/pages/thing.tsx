@@ -9,7 +9,7 @@ import { CheckSummary, Deadline } from '../return-checks.js';
 import { otherNumbers, withoutVendor } from '../../shared/products.js';
 import { openingOf } from '../../shared/tree.js';
 import type { FileInfo, FileKind, Level, Product, State, Thing, ThingDetail } from '../../shared/types.js';
-import { isGone, isPart, isShelf, LEVELS } from '../../shared/types.js';
+import { isGone, isPart, isShelf, isUsedUp, LEVELS } from '../../shared/types.js';
 import { AddToPicks } from '../add-to-picks.js';
 import { api, Refused } from '../api.js';
 import { Attributes } from '../attributes.js';
@@ -34,7 +34,9 @@ import { BinDrawing } from '../slots.js';
 import { SplitDialog } from '../split-dialog.js';
 import { DrawerReach, Drawers, OrganizerDialog } from '../drawers.js';
 import { ScriptOffer } from '../script-offer.js';
+import { stowAgain } from '../stow-again.js';
 import { isUnsaved, tryAgain, useTally } from '../tally.js';
+import { sayUsedUp } from '../used-up.js';
 import { AddDialog } from './edit.js';
 import { Badges, Choice, Facts, Field, History, isPlace, Name, Names, Notice, PendingPage, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
 
@@ -71,10 +73,11 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       await reload();
     });
   const { loan } = thing;
+  const isOut = isUsedUp(thing);
   const isRack = isShelf(thing);
   const holds = loan ? thing.holdsThings : isRack || !holderProblem(thing);
   const isDrawn = drawsShelvesOf(thing, data.racks);
-  const reach = !loan && data.racks?.[0] && !isRack && !isDrawn && <Reach thing={thing} rack={data.racks[0]} />;
+  const reach = !loan && !isOut && data.racks?.[0] && !isRack && !isDrawn && <Reach thing={thing} rack={data.racks[0]} />;
   const drawBin = showInside && thing.split;
   const canAdjust = !loan && thing.type === 'consumable' && !isGone(thing.state);
   const contents = data.contents.filter((inside) => !inside.slot && !inside.drawer && (!isDrawn || !isShelf(inside)));
@@ -97,9 +100,9 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       <p class="kind">
         <ThingIcon thing={thing} decorative />
         {describeType(thing)}
-        {!loan && thing.parent && !isPart(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
+        {!loan && !isOut && thing.parent && !isPart(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
-      {loan ? <LoanPanel key={loan.id} detail={data} loan={loan}>{newHint}</LoanPanel> : <Sighting thing={thing} />}
+      {loan ? <LoanPanel key={loan.id} detail={data} loan={loan}>{newHint}</LoanPanel> : !isOut && <Sighting thing={thing} />}
       {canAdjust && tally?.problem && tally.sent && (
         <Notice tone="warn">
           {tally.sent.by < 0 ? 'Take' : 'Stow'} {Math.abs(tally.sent.by)}: {tally.problem}{' '}
@@ -110,7 +113,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         <Stock thing={thing} busy={busy || Boolean(tally && isUnsaved(tally))} act={act} />
       )}
       {showInside && thing.organizer && <Drawers data={data} refresh={reload} marked={marked} />}
-      {!loan && <DrawerReach {...data} />}
+      {!loan && !isOut && <DrawerReach {...data} />}
       {!drawBin && reach}
       {thing.description && <p class="description">{thing.description}</p>}
       <Problem text={error} reveal />
@@ -150,7 +153,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           {data.splitVersion && !thing.split && (
             <button type="button" onClick={() => setOrganizing(data)}>{thing.organizer ? 'Change rows' : 'Make an organizer'}</button>
           )}
-          {!isPart(thing) && (
+          {!isPart(thing) && !isOut && (
             <a class="button" href={`/move?from=${thing.code}`}>
               Move
             </a>
@@ -175,7 +178,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           <AddToPicks things={[thing]} />
         </div>
       )}
-      {!loan && added.length > 0 && (
+      {!loan && added.some((each) => !isUsedUp(each)) && (
         <Notice tone="good">
           {added.map((each, index) => (
             <span key={each.id}>
@@ -252,13 +255,14 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
   const [retry, setRetry] = useDraft<StockChange | null>('stock retry', null);
   const change = (input: StockChange) => act(async () => {
     try {
-      await save((key) => {
+      const saved = await save((key) => {
         if ('take' in input) return api.pick(thing.id, input, key);
         if ('add' in input) return api.restock(thing.id, input, key);
         const send = input.restock ? api.restock : api.pick;
         return send(thing.id, { level: input.level }, key);
       });
       setRetry(null);
+      sayUsedUp(saved);
     } catch (failure) {
       setRetry(failure instanceof Refused ? null : input);
       throw failure;
@@ -267,6 +271,13 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
   if (retry) {
     const label = 'take' in retry ? `Take ${retry.take}` : 'add' in retry ? `Add ${retry.add}` : LEVEL_NAMES[retry.level];
     return <button type="button" disabled={busy} onClick={() => change(retry)}>Try again: {label}</button>;
+  }
+  if (isUsedUp(thing) && thing.parent) {
+    return (
+      <div class="stock">
+        <button type="button" class="primary" disabled={busy} onClick={() => void stowAgain(thing)}>Stow</button>
+      </div>
+    );
   }
   if (thing.quantity === null) {
     const order = (level: Level) => LEVELS.indexOf(level);

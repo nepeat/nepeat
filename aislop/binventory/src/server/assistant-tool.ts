@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { pieceLabel } from '../shared/amazon.js';
 import { readAddressed } from '../shared/codes.js';
 import { placedName } from '../shared/names.js';
-import type { Thing } from '../shared/types.js';
+import { isUsedUp, type Thing } from '../shared/types.js';
 import { isUnitNumberOf, unitKey } from '../shared/units.js';
 import { fail, type Actor } from './context.js';
 import { findNumbered } from './search.js';
@@ -83,7 +83,9 @@ const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 export const summary = (thing: Thing, url: string) => ({
   code: thing.code, name: thing.name, type: thing.type, url: `${url}/${thing.code}`,
-  place: thing.path.at(-1)?.code ?? null, path: thing.path.map(placedName),
+  ...(isUsedUp(thing)
+    ? { place: null, path: [], usedUp: true, lastPlace: thing.path.at(-1)?.code ?? null, lastPath: thing.path.map(placedName) }
+    : { place: thing.path.at(-1)?.code ?? null, path: thing.path.map(placedName) }),
   drawer: thing.drawer, drawerSize: thing.drawerSize, organizer: thing.organizer,
   state: thing.state, slot: thing.slot, quantity: thing.quantity ?? undefined, level: thing.level ?? undefined,
   inside: thing.contentCount || undefined,
@@ -91,7 +93,7 @@ export const summary = (thing: Thing, url: string) => ({
     to: thing.loan.borrower, since: day(thing.loan.since), due: thing.loan.due, count: thing.loan.remaining, home: thing.loan.home?.code,
     with: thing.loan.root.id === thing.id ? undefined : thing.loan.root.code,
   } }),
-  ...(thing.sighting !== 'seen' && { missing: thing.sighting }),
+  ...(thing.sighting !== 'seen' && !isUsedUp(thing) && { missing: thing.sighting }),
 });
 
 /** Moving, taking or stowing something says that it was found. */

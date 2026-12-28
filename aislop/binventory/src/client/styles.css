@@ -551,6 +551,11 @@ ol.path {
   margin: 0 0.4rem;
 }
 
+.path li.path-last:not(:last-child)::after {
+  content: '';
+  margin: 0 0.35rem 0 0;
+}
+
 .path .icon {
   width: 0.85rem;
   height: 0.85rem;

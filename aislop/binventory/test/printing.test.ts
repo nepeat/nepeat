@@ -107,7 +107,7 @@ describe('sending a label', () => {
 
   it('offers only direct pairs, checks them at send time and keeps a sent pair after a move', async () => {
     const inside = await app.add({ type: 'bin', name: 'Inner box', parent: bin.id });
-    const item = await app.add({ type: 'consumable', name: 'Fuses', parent: inside.id, quantity: 0 });
+    const item = await app.add({ type: 'consumable', name: 'Fuses', parent: inside.id, quantity: 4 });
     const asset = await app.add({ name: 'Tester', parent: inside.id });
     const place = await app.add({ type: 'location', name: 'Garage' });
     const [, level] = await (await app.send('POST', '/api/shelves', { tiers: 1 })).json() as [Thing, Thing];

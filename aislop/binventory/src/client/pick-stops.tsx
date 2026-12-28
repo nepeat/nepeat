@@ -3,7 +3,7 @@ import { placedName, tagged } from '../shared/names.js';
 import { loanLabel } from '../shared/loans.js';
 import type { PickEntry } from '../shared/picks.js';
 import { compareThings } from '../shared/tree.js';
-import { isGone, isTier, type PathNode } from '../shared/types.js';
+import { isGone, isTier, isUsedUp, type PathNode } from '../shared/types.js';
 import { Dialog } from './dialog.js';
 import { STATE_NAMES } from './format.js';
 import { Icon } from './icons.js';
@@ -64,12 +64,12 @@ export function PickStops({ entries, closed, pending, mark, open }: Props) {
             const inside = stop(entry).inside;
             const note = !thing ? 'Removed' : [
               thing.loan ? loanLabel(thing.loan) : names(inside), thing.type === 'bin' && 'Whole bin', !thing.portable && 'Stationary',
-              thing.state !== 'stored' && STATE_NAMES[thing.state], thing.serialNumber || thing.assetTag,
+              isUsedUp(thing) && 'Out', thing.state !== 'stored' && STATE_NAMES[thing.state], thing.serialNumber || thing.assetTag,
             ].filter(Boolean).join(' · ');
             return (
               <li key={entry.id} class={picked ? 'is-gathered' : markedAt ? 'is-missing' : ''}>
                 {!closed && (
-                  <button class="pick-tick" disabled={saving || (!markedAt && (!thing || !!thing.loan || isGone(thing.state)))}
+                  <button class="pick-tick" disabled={saving || (!markedAt && (!thing || !!thing.loan || isGone(thing.state) || isUsedUp(thing)))}
                     aria-label={`${markedAt ? 'Undo mark for' : 'Gather'} ${name}`}
                     onClick={() => markedAt ? mark(entry, null) : requested > 1 ? open(entry) : mark(entry, 1)}>
                     <span>{saving ? '…' : picked ? <Icon name="check" /> : markedAt ? '–' : ''}</span>

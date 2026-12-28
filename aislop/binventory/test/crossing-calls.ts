@@ -77,6 +77,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/things/:thing/move', `/api/things/${o.asset}/move`, { to: a.bin }),
     on('POST /api/things/:thing/move', `/api/things/${a.asset}/move`, { to: o.bin }),
     on('POST /api/things/:thing/move/undo', `/api/things/${o.bin}/move/undo`, { movedAt: 1 }),
+    on('POST /api/things/:thing/stock/undo', `/api/things/${o.food}/stock/undo`, { usedAt: 1 }),
     on('POST /api/moves', '/api/moves', { items: [placed(o.asset, [o.place, o.bin])], to: { id: a.bin, path: [a.place] } }),
     on('POST /api/moves', '/api/moves', { items: [placed(a.asset, [a.place, a.bin])], to: { id: o.bin, path: [o.place] } }),
     on('POST /api/things/:thing/pick', `/api/things/${o.asset}/pick`, { inUse: true }),

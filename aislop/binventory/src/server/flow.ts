@@ -11,17 +11,20 @@ import { thingAttributes } from './attributes.js';
 import { changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { loginRevision } from './factory-login.js';
 import { listFiles } from './files.js';
-import { arrive, getOrder, requireArrivalKind } from './orders.js';
+import { recordEvent } from './history.js';
+import { addArrived, arrive, boughtAgain, getOrder, requireArrivalKind } from './orders.js';
 import { scan, scanNumber } from './search.js';
 import type { Queries } from './storage.js';
 import { addThing, deleteVersion, findThings, getThing, markRemoved } from './things.js';
 
 type Receipt = {
-  status: 'received' | 'linked';
+  status: 'received' | 'restocked' | 'linked';
   thing: string;
   arrival: number;
   flow: string;
   version: string;
+  /** How something was that had been used up. */
+  used?: Pick<Thing, 'parent' | 'quantity' | 'level' | 'lots' | 'food'>;
 };
 type Outcome = Receipt | { status: 'existing' | 'duplicate'; thing: string };
 
@@ -107,17 +110,27 @@ export async function receiveFlow(actor: Actor, order: number, input: FlowInput,
       }
       if (input.as === 'asset' && !input.link) return { status: 'existing', thing: match.id };
     }
-    const id = match?.id ?? await addThing(actor, {
+    const name = line.product ? nameFromType(line.product) : line.description.slice(0, MAX_NAME).trim();
+    const foodLot = input.as === 'consumable' ? input.foodLot : undefined;
+    const found = input.as === 'consumable' ? await boughtAgain(db, line, name) : undefined;
+    // Plenty, low or out has no place for a lot.
+    const again = foodLot && found?.quantity === null ? undefined : found;
+    if (again) await addArrived(actor, again, quantity, { to: input.parent, foodLot });
+    const id = match?.id ?? again?.id ?? await addThing(actor, {
       type: input.as,
       parent: input.parent,
-      name: line.product ? nameFromType(line.product) : line.description.slice(0, MAX_NAME).trim(),
+      name,
       product: input.as === 'asset' && line.product ? { id: line.product.id, partNumbers: [] } : null,
       ...(input.as === 'asset' ? { serialNumber: input.serialNumber, identifiers: input.identifiers } : { quantity }),
-      ...(input.as === 'consumable' && input.foodLot && { food: true, lots: [{ ...input.foodLot, quantity }] }),
+      ...(foodLot && { food: true, lots: [{ ...foodLot, quantity }] }),
     });
     const arrival = await arrive(actor, line, id, quantity);
     const version = await receiptVersion(db, match ?? await getThing(db, id));
-    return { status: match ? 'linked' : 'received', thing: id, arrival, flow, version };
+    const { parent, quantity: before = null, level = null, lots, food } = again ?? {};
+    return {
+      status: match ? 'linked' : again ? 'restocked' : 'received', thing: id, arrival, flow, version,
+      ...(again && { used: { parent: parent ?? null, quantity: before, level, ...(lots && { lots }), ...(food && { food }) } }),
+    };
   }, (outcome) => 'arrival' in outcome);
 
   const thing = 'arrival' in outcome ? await receiptThing(actor.db, outcome) : await getThing(actor.db, outcome.thing);
@@ -139,7 +152,7 @@ export const undoFlow = (actor: Actor, order: number, requestId: string): Promis
       actor.userId, requestId,
     );
     const receipt = saved && JSON.parse(saved.result) as Receipt | null;
-    if (!receipt || (receipt.status !== 'received' && receipt.status !== 'linked') ||
+    if (!receipt || !['received', 'restocked', 'linked'].includes(receipt.status) ||
         saved.fingerprint !== fingerprint(operation(order, receipt.flow))) {
       throw fail(409, 'That request did not receive anything on this order.');
     }
@@ -147,4 +160,11 @@ export const undoFlow = (actor: Actor, order: number, requestId: string): Promis
     if (await receiptVersion(db, thing) !== receipt.version) throw fail(409, 'This item changed since it arrived. Check it before unlinking it.');
     await db.run('DELETE FROM arrivals WHERE id = ?', receipt.arrival);
     if (receipt.status === 'received') await markRemoved(actor, thing);
+    if (receipt.used) {
+      const { parent, quantity, level, lots, food } = receipt.used;
+      const [last] = parent ? await findThings(db, 't.id = ?', [parent]) : [];
+      await db.run('UPDATE things SET parent_id = ?, quantity = ?, level = ?, stock_lots = ?, food = ? WHERE id = ?',
+        last?.id ?? null, quantity, level, lots ? JSON.stringify(lots) : null, Number(food ?? false), thing.id);
+      await recordEvent(actor, { type: 'picked', thing: thing.id, from: thing.parent, detail: level ? { level } : { take: thing.quantity ?? 0, left: 0 } });
+    }
   });
