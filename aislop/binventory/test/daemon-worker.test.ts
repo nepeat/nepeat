@@ -40,8 +40,8 @@ async function setup() {
     return saved.json() as Promise<PrinterTarget>;
   };
   const item = await app.add({ type: 'bin', name: 'Needles' });
-  const queue = async ({ id, dpi, kind }: PrinterTarget) => {
-    const label = { ...labelFor(item.id), printerId: id };
+  const queue = async ({ id, dpi, kind }: PrinterTarget, length: 75 | 30 = 75) => {
+    const label = { ...labelFor(item.id, length), printerId: id };
     const input = kind === 'zebra' ? { ...label, length: 25, picture: Buffer.alloc(zebraBytes(dpi), 255).toString('base64') } : label;
     expect((await app.send('POST', '/api/print/jobs', input)).status).toBe(201);
   };
@@ -102,7 +102,22 @@ it('prints one TSPL2 label on the simulated SignMaker and only one boot notice o
     [printer, printer, printer], () => signMaker(printed, ++tried === 1 ? 1 : 0));
   expect(tried).toBe(2);
   expect(printed.map((s) => Buffer.from(s, 'base64').toString('latin1').endsWith('\r\nPRINT 1,1\r\n'))).toEqual([true, true]);
-  expect(() => commands(printer, 30, Buffer.alloc(12000).toString('base64'))).toThrow();
+  expect(() => commands(printer, 31, Buffer.alloc(12400).toString('base64'))).toThrow();
+  expect(() => commands(printer, 30, Buffer.alloc(11999).toString('base64'))).toThrow();
+});
+
+it('advertises 30 mm support and prints 240 rows on a simulated SignMaker', async ({ onTestFinished }) => {
+  const station = await setup();
+  onTestFinished(station.close);
+  const printer = await station.printer('signmaker');
+  await station.queue(printer, 30);
+  const printed: string[] = [];
+  expect(await worker(station.api, () => signMaker(printed))()).toBe(true);
+  expect(printed).toHaveLength(1);
+  expect(Buffer.from(printed[0]!, 'base64').toString('latin1')).toMatch(
+    /^SIZE 50\.8 mm,30 mm\r\n.*BITMAP 3,0,50,240,0,.{12000}\r\nPRINT 1,1\r\n$/s,
+  );
+  expect((await station.overview()).jobs[0]?.state).toBe('printed');
 });
 
 it('prints the pairing code and the notice where the service may not read its own addresses', async ({ onTestFinished }) => {

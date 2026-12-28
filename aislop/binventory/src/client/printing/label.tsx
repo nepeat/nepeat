@@ -1,16 +1,16 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { printerCode, type PrinterTarget } from '../../shared/printers.js';
-import { DOTS_PER_MM, LABEL_LENGTHS, PICTURE_WIDTH, type LabelLength } from '../../shared/printing.js';
+import { FOLD_LENGTH, printerCode, type PrinterTarget } from '../../shared/printers.js';
+import { LABEL_LENGTHS, type LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { zebraWidth } from '../../shared/zpl.js';
 import { api } from '../api.js';
 import { forAccount } from '../account-storage.js';
 import { useSaved } from '../hooks.js';
 import { Choice, Problem } from '../ui.js';
-import { drawLabel, drawZebra, labelOf, loadFonts, readPicture, readZebra, type LabelContent, type LabelDesign as Design, type LabelSource } from './picture.js';
+import { drawLabel, drawZebra, FOLD_AT, labelOf, loadFonts, readPicture, readZebra, tapeSize, type LabelContent, type LabelDesign as Design, type LabelSource } from './picture.js';
 
-const LENGTH_HINTS = { 100: '', 75: ', for small bins', 42: ', code only' } as const;
+const LENGTH_HINTS = { 100: '', 75: '', 42: ', code only', [FOLD_LENGTH]: ' over the edge' };
 const SENT = forAccount('sent-labels');
 let fallback: number[] | undefined;
 
@@ -56,8 +56,8 @@ export const LengthChoice = ({ length, onLength }: Pick<DesignProps, 'length' | 
     value={String(length)}
     options={LABEL_LENGTHS.map((option) => [
       String(option),
-      <span>
-        {option} mm
+      <span class={option === FOLD_LENGTH ? 'fold-choice' : undefined}>
+        {option} mm{option === FOLD_LENGTH && <span class="fold-hint">, folds</span>}
         <span class="hint">{LENGTH_HINTS[option]}</span>
       </span>,
     ])}
@@ -92,6 +92,17 @@ async function prepareLabel({ printer, label, length, publicUrl, pole }: Picture
     await loadFonts(25);
     return (canvas: HTMLCanvasElement) => drawZebra(canvas, label, publicUrl, printer.dpi);
   }
+  if (length === FOLD_LENGTH) {
+    const { png } = await api.foldLabel(label);
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    return (canvas: HTMLCanvasElement) => {
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext('2d')!.drawImage(image, 0, 0);
+    };
+  }
   await loadFonts(length);
   const bars = pole ? await (await import('./bars.js')).barsOf(label.code) : undefined;
   return (canvas: HTMLCanvasElement) => drawLabel(canvas, label, publicUrl, length, bars);
@@ -103,6 +114,7 @@ export function LabelPicture({ printer, label, publicUrl, length, scale = 1, pol
   const [error, setError] = useState<string>();
   const { code, name, assetTag, consumable, slotMap, printerCode } = label;
   const zebra = printer.kind === 'zebra';
+  const { width, height } = zebra ? { width: zebraWidth(printer.dpi), height: printer.dpi } : tapeSize(length);
   useEffect(() => {
     let isCurrent = true;
     setError(undefined);
@@ -120,17 +132,28 @@ export function LabelPicture({ printer, label, publicUrl, length, scale = 1, pol
       isCurrent = false;
     };
   }, [code, name, assetTag, consumable?.code, consumable?.name, slotMap?.position, slotMap?.split, printerCode, publicUrl, length, pole, zebra, printer.dpi, scale]);
+  const picture = (
+    <canvas
+      key={pole ? 'pole' : 'qr'}
+      ref={canvas}
+      class="label-preview"
+      width={width * scale}
+      height={Math.round(height * scale)}
+      role="img"
+      aria-label={`${pole ? 'Pole label' : 'Label'} for ${code}${consumable ? ` and ${consumable.code}` : ''}`}
+    />
+  );
   return (
     <>
-      <canvas
-        key={pole ? 'pole' : 'qr'}
-        ref={canvas}
-        class="label-preview"
-        width={(zebra ? zebraWidth(printer.dpi) : length * DOTS_PER_MM) * scale}
-        height={Math.round((zebra ? printer.dpi : PICTURE_WIDTH) * scale)}
-        role="img"
-        aria-label={`${pole ? 'Pole label' : 'Label'} for ${code}${consumable ? ` and ${consumable.code}` : ''}`}
-      />
+      {!zebra && length === FOLD_LENGTH ? (
+        <div class="fold-preview">
+          {picture}
+          <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Fold at 8 mm">
+            <path d={`M42 ${FOLD_AT}h118m80 0h118`} stroke="currentColor" stroke-width="2" stroke-dasharray="7 5" />
+            <text x={width / 2} y={FOLD_AT + 8} text-anchor="middle" fill="currentColor" font-size="20" font-weight="700">Fold</text>
+          </svg>
+        </div>
+      ) : picture}
       <Problem text={error} />
     </>
   );

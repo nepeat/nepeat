@@ -1487,7 +1487,7 @@ backup was made stays deleted.
 ## Labels and scanning
 
 **Print labels** sends QR labels to a [chosen printer](#choosing-a-printer).
-Except for **Pole**, they use the strongest QR error correction. In tests a label still
+Except for **Pole** and **30 mm**, they use the strongest QR error correction. In tests a label still
 read with 15% of its QR code covered, but not with damage to one of its three
 corner squares. The code is printed next to it for that case. A label holds
 the address and the code. If the address changes later, the app's
@@ -1527,7 +1527,13 @@ shelf itself. When adding a consumable to a bin, you can also print both on one 
 **Print** on the page of a thing opens the same choices in a dialog for this one label.
 
 **Label kind** starts at **QR code**. Choose from the list on either thing, or beside
-a ticked name on **Print labels**. The 42 mm label has no other kinds.
+a ticked name on **Print labels**. The 30 and 42 mm labels have no other kinds.
+
+**30 mm** folds over a bin edge. Line the two marks up with the rim and fold the top
+8 mm back. The code reads from above; the name and QR stay on the front. The blue
+fold guide is only in the preview. A bin without a name gets a line to write on.
+The QR uses level M correction with four white squares around it. A print station
+that needs an update leaves these labels waiting and can still print the other lengths.
 
 Beside **All levels**, set **Label kind** once to change everything ticked
 inside the rack. It also applies to nested places and later ticks, but not to
@@ -1685,6 +1691,7 @@ is probably a rebadged TSC TX200.
 | 100 mm, 75 mm | QR code, code, name and asset tag |
 | 100 mm, 75 mm, shared | Bin and consumable, each with a QR code, code and name |
 | 100 mm, 75 mm, Pole | Repeated small QR codes, Code 128 bars, code and name |
+| 30 mm | Fold-over code, name and QR code across the tape |
 | 42 mm | QR code with the code below it |
 
 That code can have a font of its own that is not in this repository or the

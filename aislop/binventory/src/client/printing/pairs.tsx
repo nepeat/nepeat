@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { plainText, tagged } from '../../shared/names.js';
-import { CODE_ONLY_LENGTH, type LabelLength, type LabelPair } from '../../shared/printing.js';
+import type { LabelLength, LabelPair } from '../../shared/printing.js';
 import type { Labelled } from '../../shared/tree.js';
 import { isPlaceType, type Reference, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -31,7 +31,7 @@ type Target = { id?: string; name?: string | undefined; inside?: string | undefi
 
 export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding }: Options) {
   const [length, saveLength] = useLabelLength();
-  const simple = !tape || length === CODE_ONLY_LENGTH;
+  const simple = !tape || length < 75;
   const [selected, select] = useKeptDraft<Record<string, string>>('paired-labels', {});
   const [defaults, setDefaults] = useKeptDraft<Record<string, string>>('label-kinds-inside', {});
   const [preview, show] = useState<string>();
@@ -61,7 +61,7 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
     setSkipped(undefined);
   };
   const setLength = (next: LabelLength) => {
-    if (next === CODE_ONLY_LENGTH) clearPairs();
+    if (next < 75) clearPairs();
     saveLength(next);
   };
   const picker = ({ id, name, inside }: Target, value: string, choose: (kind: string) => void) => (

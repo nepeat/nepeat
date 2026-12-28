@@ -47,8 +47,8 @@ export function printerAddress(text: string): string | null {
     ? address : null;
 }
 
-export const LABEL_LENGTHS = [100, 75, 42] as const;
 export const FOLD_LENGTH = 30;
+export const LABEL_LENGTHS = [100, 75, 42, FOLD_LENGTH] as const;
 export const STATION_LENGTHS_HEADER = 'X-Binventory-Tape-Lengths';
 export const DOTS_PER_MM = 8;
 export const PICTURE_WIDTH = 400;

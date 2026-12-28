@@ -432,7 +432,7 @@ describe.concurrent('a label sent from a phone', () => {
       codes: [{ text: `${pod.address}/${bin.code}`.toUpperCase(), ecLevel: 'H' }],
     });
     await laptop.page.goto('/');
-    await phone.page.getByText('75 mm, for small bins').click();
+    await phone.page.getByRole('radio', { name: '75 mm', exact: true }).check();
     await phone.send();
     const corner = laptop.page.locator('.corner a[href="/printer"]');
     await corner.filter({ hasText: 'Label printer: printing' }).waitFor();
@@ -606,6 +606,50 @@ describe.concurrent('adding something', () => {
   const until = (check: () => Promise<void>) => vi.waitFor(check, { timeout: 10_000 });
   const drawing = (page: Page) => page.locator('canvas').evaluate((canvas) => (canvas as unknown as { toDataURL(): string }).toDataURL());
 
+  it('previews the fold guide in Add but sends only the 400 by 240 dots to the printer', async ({ onTestFinished }) => {
+    const { openContext, openLaptop, running, printed, pod } = await setUp(onTestFinished);
+    await openLaptop({ printsFor: 300 });
+    const page = await (await openContext(CLOSED)).newPage();
+    await page.goto('/new?as=portable+bin');
+    await nameOf(page).fill('Sponges');
+    await printIt(page).check();
+    await page.getByRole('combobox', { name: 'Label kind' }).selectOption('pole');
+    await page.getByRole('radio', { name: /^30 mm, folds/ }).check();
+    await page.getByRole('img', { name: 'Fold at 8 mm' }).waitFor();
+    expect(await page.getByRole('combobox', { name: 'Label kind' }).count()).toBe(0);
+    const size = () => page.locator('canvas').evaluate((node) => [node.getAttribute('width'), node.getAttribute('height')]);
+    expect(await size()).toEqual(['400', '240']);
+    await save(page);
+    await untilPrinted(printed, 1);
+    const { code } = await running.newest();
+    const job = printed[0]!.toString('latin1');
+    const header = 'BITMAP 3,0,50,240,0,';
+    const start = job.indexOf(header) + header.length;
+    expect(start).toBeGreaterThan(header.length);
+    expect(job.slice(start + 12000)).toBe('\r\nPRINT 1,1\r\n');
+    expect(job.slice(start + 64 * 50 + 5, start + 64 * 50 + 45)).toBe('\xff'.repeat(40));
+    const data = new Uint8ClampedArray(400 * 176 * 4).fill(255);
+    for (let dot = 0; dot < 400 * 176; dot++) {
+      if (!(printed[0]![start + 64 * 50 + (dot >> 3)]! & (0x80 >> (dot & 7)))) data.fill(0, dot * 4, dot * 4 + 3);
+    }
+    expect((await readCodes({ data, width: 400, height: 176 })).map(({ raw }) => raw)).toEqual([`${pod.address}/${code}`.toUpperCase()]);
+    await page.goto(`/labels?codes=${code}`);
+    await page.getByRole('img', { name: 'Fold at 8 mm' }).waitFor();
+    expect(await size()).toEqual(['200', '120']);
+    await page.goto(`/${code}`);
+    await page.getByRole('button', { name: 'Print', exact: true }).click();
+    await page.getByRole('img', { name: 'Fold at 8 mm' }).waitFor();
+    expect(await size()).toEqual(['400', '240']);
+    await page.waitForFunction(`document.querySelector('canvas').getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255`);
+    const bytes = await page.evaluate<string>(`(() => {
+      const data = document.querySelector('canvas').getContext('2d').getImageData(0, 0, 400, 240).data;
+      const bits = new Uint8Array(12000);
+      for (let i = 0; i < data.length; i += 4) if (data[i]) bits[i >> 5] |= 128 >> ((i >> 2) % 8);
+      return btoa(String.fromCharCode(...bits));
+    })()`);
+    expect(bytes === printed[0]!.subarray(start, start + 12000).toString('base64')).toBe(true);
+  });
+
   it('offers Pole or a shared bin label for a new consumable and replaces the example when saving', async ({ expect, onTestFinished }) => {
     const { bin, running, openContext } = await setUp(onTestFinished);
     const page = await (await openContext(CLOSED)).newPage();
@@ -743,7 +787,7 @@ describe.concurrent('adding something', () => {
     const steps = [
       () => nameOf(page).fill('Lamp'),
       () => page.getByRole('textbox', { name: 'Asset tag' }).fill('HOME-7'),
-      () => page.getByText('75 mm, for small bins').click(),
+      () => page.getByRole('radio', { name: '75 mm', exact: true }).check(),
       () => kind(page, 'Consumable').click().then(() => printIt(page).check()),
     ];
     for (const step of steps) {
@@ -757,7 +801,7 @@ describe.concurrent('adding something', () => {
     expect([await printIt(page).isChecked(), await page.locator('canvas').count()]).toEqual([false, 0]);
     await page.goto('/new?as=asset');
     await page.getByRole('img', { name: 'Label for itm-example' }).waitFor();
-    expect(await page.getByRole('radio', { name: '75 mm, for small bins' }).isChecked()).toBe(true);
+    expect(await page.getByRole('radio', { name: '75 mm', exact: true }).isChecked()).toBe(true);
     await kind(page, 'Bin').click();
     expect(await printIt(page).isChecked()).toBe(false);
   });
@@ -801,14 +845,14 @@ describe.concurrent('the print dialog of a thing', () => {
     const dialog = dialogOf(page);
     await dialog.getByRole('button', { name: 'Send, to print later' }).click();
     await dialog.getByRole('button', { name: 'Sending…' }).waitFor();
-    const shorter = dialog.getByText('75 mm, for small bins');
+    const shorter = dialog.getByText('75 mm', { exact: true });
     const box = (await shorter.boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     release.resolve();
     await dialog.getByText('Label of 100 mm: Waiting').waitFor();
     expect(await dialog.getByRole('radio', { name: '100 mm' }).isChecked()).toBe(true);
     await shorter.click();
-    expect(await dialog.getByRole('radio', { name: '75 mm, for small bins' }).isChecked()).toBe(true);
+    expect(await dialog.getByRole('radio', { name: '75 mm', exact: true }).isChecked()).toBe(true);
   });
 
   it.for([PHONE, LAPTOP])('prints over the page and leaves it as it was, at $width px', async (viewport, { onTestFinished }) => {
@@ -1277,7 +1321,7 @@ describe.concurrent('the page for several labels', () => {
     }
     await openLaptop({ printsFor: 300 });
     const { page, send } = await openPage(LAPTOP, `/labels?codes=${ids.map((id) => `loc-${id}`).join(',')}`);
-    for (const [round, length] of ['100 mm', '75 mm, for small bins', '42 mm, code only'].entries()) {
+    for (const [round, length] of ['100 mm', '75 mm', '42 mm, code only'].entries()) {
       await page.getByText(length).click();
       await send();
       await untilPrinted(printed, (round + 1) * ids.length);
