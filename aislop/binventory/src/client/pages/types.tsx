@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { filterAddress } from '../../shared/addresses.js';
 import { nameFromType } from '../../shared/names.js';
 import { productName, productNumbers } from '../../shared/products.js';
 import type { ProductDetail } from '../../shared/types.js';
@@ -13,10 +13,9 @@ import { PendingPage, Problem, Section, useTitle } from '../ui.js';
 
 const plain = (text: string) => text.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
-export function TypesPage() {
+export function TypesPage({ filter }: { filter: string }) {
   useTitle('Types');
   const { data, error } = useLive(api.products, []);
-  const [filter, setFilter] = useState('');
   const words = filter.split(/\s+/).map(plain).filter(Boolean);
   const shown = !words.length ? data : data?.filter(({ vendor, name, model, partNumbers }) => {
     const fields = [vendor, name, model, ...partNumbers].map(plain);
@@ -35,7 +34,7 @@ export function TypesPage() {
             placeholder="Name, vendor or number"
             value={filter}
             spellcheck={false}
-            onInput={(event) => setFilter(event.currentTarget.value)}
+            onInput={(event) => navigate(filterAddress('/types', event.currentTarget.value), { replace: true })}
           />
         )}
         <a class="button" href="/types/new">
