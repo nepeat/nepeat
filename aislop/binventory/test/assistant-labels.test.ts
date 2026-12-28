@@ -199,6 +199,41 @@ it('draws every line at its natural proportions on every tape length and Zebra s
   for (const dpi of [203, 300] as const) drawZebra(canvas, bin, site, dpi);
 });
 
+it('goes on after a hyphen with a word that is wider than its line, wherever there is room for another', () => {
+  const canvas = createCanvas(1, 1);
+  const pen = canvas.getContext('2d');
+  const write = pen.fillText.bind(pen);
+  let drawn: string[] = [];
+  pen.fillText = (text, x, y) => {
+    drawn.push(text);
+    write(text, x, y);
+  };
+  const site = 'https://gear.example.org';
+  const label = { code: 'bin-example', assetTag: '' };
+  const linesOf = (draw: () => void) => {
+    drawn = [];
+    draw();
+    return drawn.filter((text) => ![label.code, 'BIN', 'ITEM', 'itm-v3mh7d', 'Clips'].includes(text));
+  };
+  const long = 'Electroencephalographymachines';
+  for (const name of [`${long} and spares`, `Two ${long}`]) {
+    for (const draw of [
+      () => drawLabel(canvas, { ...label, name }, site, 30),
+      () => drawLabel(canvas, { ...label, name }, site, 75),
+      () => drawLabel(canvas, { ...label, name }, site, 100),
+      () => drawZebra(canvas, { ...label, name }, site, 203),
+      () => drawZebra(canvas, { ...label, name }, site, 300),
+    ]) {
+      const lines = linesOf(draw);
+      expect(lines.join(' ')).not.toContain('…');
+      expect(lines.join(' ').replaceAll('- ', '')).toBe(name);
+    }
+  }
+  const consumable = { id: 'sample', code: 'itm-v3mh7d', name: 'Clips' };
+  const paired = linesOf(() => drawLabel(canvas, { ...label, name: long, consumable }, site, 75));
+  expect(paired[0]).toMatch(/-$/);
+});
+
 it('reads the pole barcode and both combined codes, and binds the whole batch to the digest', async () => {
   const bin = await app.add({ type: 'bin', name: 'Drawer' });
   const item = await app.add({ type: 'consumable', name: 'Clips', parent: bin.id });
