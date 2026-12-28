@@ -1675,7 +1675,9 @@ bin front. On the 100 mm label, 4 mm can come off each end too.
 The ordinary and shared 100 and 75 mm labels for a slot show its own code,
 its name in bold and the name of the bin. The black part of the little map
 is that slot, with the front at the bottom as on the bin page. The map follows
-the divider positions, even after a slot is renamed.
+the divider positions, even after a slot is renamed. The ordinary 100 mm label
+has the whole name of the bin, on several lines if it is long, and the map
+beside the name of the slot.
 
 **Pole** is for a round upright about 25 mm across. Stick the label lengthwise
 with the name facing you. Above and below the name, the same Code 128 barcode

@@ -199,6 +199,38 @@ it('draws every line at its natural proportions on every tape length and Zebra s
   for (const dpi of [203, 300] as const) drawZebra(canvas, bin, site, dpi);
 });
 
+it('writes the whole name of a split bin on a 100 mm label, with the map beside the name of the slot', () => {
+  const canvas = createCanvas(1, 1);
+  const pen = canvas.getContext('2d');
+  const write = pen.fillText.bind(pen);
+  let drawn: { text: string; font: string; x: number; y: number }[] = [];
+  pen.fillText = (text, x, y) => {
+    drawn.push({ text, font: pen.font, x, y });
+    write(text, x, y);
+  };
+  const label = { code: 'bin-example', name: '', assetTag: '' };
+  const split = { axis: 'across' as const, cuts: [2] };
+  for (const bin of ['Hardware tote', 'Smart home dongles and adapters', 'Box of assorted adapters, chargers and spare parts for everything that is no longer in the house']) {
+    drawn = [];
+    drawLabel(canvas, { ...label, slotMap: { split, position: 'Left', name: 'Left', bin } }, 'https://gear.example.org', 100);
+    const [code, ...names] = drawn;
+    const slot = names.pop()!;
+    expect(code!.text).toBe(label.code);
+    expect(names.map(({ text }) => text).join(' ')).toBe(bin);
+    expect(slot.text).toBe('Left');
+    expect(new Set([...names, slot].map(({ font }) => font)).size).toBe(1);
+    expect(new Set(names.map(({ x }) => x))).toEqual(new Set([code!.x]));
+    const dots = pen.getImageData(0, 0, 800, 400).data;
+    const ink = (x: number, y: number) => dots[4 * (Math.round(y) * 800 + Math.round(x))] === 0;
+    const side = slot.x - 8 - code!.x;
+    expect([0.17, 0.5, 0.83].map((part) => ink(code!.x + side * part, slot.y - 12))).toEqual([true, false, false]);
+    let [top, bottom] = [400, 0];
+    for (let at = 0; at < dots.length; at += 4) if (dots[at] === 0) [top, bottom] = [Math.min(top, Math.floor(at / 3200)), Math.floor(at / 3200)];
+    expect(top).toBeGreaterThanOrEqual(36);
+    expect(bottom).toBeLessThan(364);
+  }
+});
+
 it('goes on after a hyphen with a word that is wider than its line, wherever there is room for another', () => {
   const canvas = createCanvas(1, 1);
   const pen = canvas.getContext('2d');
