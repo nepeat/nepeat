@@ -15,6 +15,8 @@ const GAP = 8;
 const PAIR_EDGE = 5 * DOTS_PER_MM;
 const PAIR_HEADING = 38;
 const PAIR_NAME = 60;
+/** On a label of 100 mm, so that the code above stays the largest. */
+const LARGEST_NAME = 61;
 export const FONT = '"Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
 /** Height of a capital letter in the label font. */
 const CAPITAL = 0.7;
@@ -149,7 +151,7 @@ function drawCodeAndName(pen: Pen, { width, height }: PictureCanvas, thing: Labe
   const room = width - left - MARGIN - GAP;
   useFont(pen, 700, 139);
   const codeSize = Math.min(139, Math.floor((139 * room) / codeWidth(pen, thing.code)));
-  const largest = Math.min(61, Math.round((width / DOTS_PER_MM) * 0.61));
+  const largest = Math.min(LARGEST_NAME, Math.round((width / DOTS_PER_MM) * 0.61));
   const tagSize = Math.round(largest * 0.75);
   const free = height - 2 * EDGE - codeSize * CAPITAL - (thing.assetTag ? tagSize * LINE : 0);
   const most = Math.min(4, Math.floor((free - largest * 0.6) / (largest * LINE)));
@@ -240,13 +242,21 @@ function drawSlotLabel(pen: Pen, code: string, slot: SlotMap, publicUrl: string)
   drawSquares(pen, data, left, Math.floor((height - size * square) / 2), square);
   const start = left + size * square + GAP;
   const room = width - start - left;
-  const side = width === 100 * DOTS_PER_MM ? 132 : 94;
   useFont(pen, 700, 90);
-  useFont(pen, 700, Math.floor(90 * Math.min(1, room / codeWidth(pen, code))));
+  const codeSize = Math.floor(90 * Math.min(1, room / codeWidth(pen, code)));
+  useFont(pen, 700, codeSize);
   const { ascent, total } = heightOf(pen);
-  const top = Math.floor((height - side - 3 * GAP - total) / 2);
+  if (width !== 100 * DOTS_PER_MM) {
+    const side = 94;
+    const top = Math.floor((height - side - 3 * GAP - total) / 2);
+    pen.fillText(code, start, top + ascent);
+    return drawSlot(pen, slot, start, top + total + 3 * GAP, room, side);
+  }
+  const names = fitNames(pen, slot, room, height - 2 * PAIR_EDGE - total - 3 * GAP, LARGEST_NAME, 6);
+  const top = Math.floor((height - total - 3 * GAP - names.used) / 2);
+  useFont(pen, 700, codeSize);
   pen.fillText(code, start, top + ascent);
-  drawSlot(pen, slot, start, top + total + 3 * GAP, room, side);
+  drawNames(pen, names, start, top + total + 3 * GAP);
 }
 
 function drawPairCode(pen: Pen, centre: number, width: number, role: 'BIN' | 'SLOT' | 'ITEM', code: string, publicUrl: string) {
@@ -349,8 +359,10 @@ function drawPole(pen: Pen, { code, name }: LabelContent, publicUrl: string, bar
   lines.forEach((line, i) => pen.fillText(line, start, height / 2 + size * 0.32 + (i - (lines.length - 1) / 2) * (size + 1)));
 }
 
-function miniNames(pen: Pen, name: string, slot: SlotMap | undefined, x: number, y: number, width: number, height: number) {
-  const names = (slot ? [slot.bin, slot.name] : name.split('\n', 2)).map((part) => part.trim().replace(/\s+/g, ' '));
+/** All names at one size, with even lines. The map stands beside the slot's name, or above it where there is no room beside it. */
+function fitNames(pen: Pen, text: string | SlotMap, width: number, height: number, largest = Math.ceil(height / CAPITAL), binLines = 2) {
+  const slot = typeof text === 'string' ? undefined : text;
+  const names = (typeof text === 'string' ? text.split('\n', 2) : [text.bin, text.name]).map((part) => part.trim().replace(/\s+/g, ' '));
   const limit = width - 4;
   const minimum = 22;
   useFont(pen, 700, minimum);
@@ -362,7 +374,7 @@ function miniNames(pen: Pen, name: string, slot: SlotMap | undefined, x: number,
     let complete = true;
     const rows = names.flatMap((part, index) => {
       const map = !!slot && index === 1;
-      const most = (map && beside) || /^Level \d+$/i.test(part) ? 1 : slot ? 2 : names.length > 1 ? 3 : 6;
+      const most = (map && beside) || /^Level \d+$/i.test(part) ? 1 : slot ? (map ? 2 : binLines) : names.length > 1 ? 3 : 6;
       const room = map && beside ? limit - side - GAP : limit;
       const lines = wrap(pen, part, room, most);
       const words = part.split(' ');
@@ -385,22 +397,25 @@ function miniNames(pen: Pen, name: string, slot: SlotMap | undefined, x: number,
     const minimumStep = Math.ceil(clearance + size * 0.14);
     const availableStep = Math.floor((height - ends) / Math.max(1, rows.length - 1));
     const step = Math.min(availableStep, Math.max(minimumStep, Math.round(size * 1.2)));
-    const baseline = Math.round(y + above + (height - ends - step * (rows.length - 1)) / 2);
-    return { size, rows, step, baseline, fits: complete && ends + minimumStep * (rows.length - 1) <= height };
+    const used = ends + step * (rows.length - 1);
+    return { slot, size, rows, step, above, used, fits: complete && ends + minimumStep * (rows.length - 1) <= height };
   };
   let best = fit(minimum);
-  let largest = Math.ceil(height / CAPITAL);
   while (best.size < largest) {
     const trial = fit(Math.ceil((best.size + largest) / 2));
     if (trial.fits) best = trial;
     else largest = trial.size - 1;
   }
-  const { rows, size, step, baseline } = best;
+  return best;
+}
+
+/** From the top left corner, or centred in a width. */
+function drawNames(pen: Pen, { slot, size, rows, step, above }: ReturnType<typeof fitNames>, x: number, y: number, width?: number) {
   useFont(pen, 700, size);
   for (const [i, row] of rows.entries()) {
     const space = row.icon && row.text ? GAP : 0;
-    const left = Math.round(x + (width - row.width - row.icon - space) / 2);
-    const line = baseline + i * step;
+    const left = width === undefined ? x : Math.round(x + (width - row.width - row.icon - space) / 2);
+    const line = Math.round(y + above) + i * step;
     if (row.icon && slot) drawSlotMap(pen, slot, left, line - row.iconTop, row.icon);
     if (row.text) pen.fillText(row.text, left + row.icon + space, line);
   }
@@ -429,7 +444,9 @@ function drawMini(pen: Pen, { name, code, slotMap, printerCode }: LabelContent, 
   if (!slotMap && (!name.trim() || (name === 'Bin' && code.startsWith('bin-')))) {
     pen.fillRect(start, 182, room - GAP, 3);
   } else {
-    miniNames(pen, name, slotMap, start, top + GAP, room, height - MARGIN - top - GAP);
+    const space = height - MARGIN - top - GAP;
+    const names = fitNames(pen, slotMap ?? name, room, space);
+    drawNames(pen, names, start, top + GAP + (space - names.used) / 2, room);
   }
 }
 
