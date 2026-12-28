@@ -7,8 +7,9 @@ import { recordEvent } from './history.js';
 import type { Queries } from './storage.js';
 import { requirePresentItem } from './things.js';
 
+/** What was lent is off the count of its lot, so the rest that stayed is still here. Inside something lent, nothing stayed. */
 const ACTIVE = `stock_lots IS NOT NULL AND removed_at IS NULL AND state NOT IN ('sold', 'given_away', 'thrown_out')
-  AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = things.id)`;
+  AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = things.id AND l.remaining IS NULL)`;
 const changed = () => fail(409, 'This lot changed. Check the latest count and place before trying again.');
 
 function byDate(a: Lot, b: Lot) {

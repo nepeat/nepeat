@@ -135,3 +135,14 @@ it('rejects sold things, out-of-range quantities and invalid entries without add
   expect((await add(target, { id: stock.id, quantity: 0 })).status).toBe(400);
   expect(await app.get(lists)).toEqual([]);
 });
+it('previews a loan only if everything inside a bin can go along', async () => {
+  const id = await start(bin);
+  await update(id, mark(bin.id, 1));
+  await app.act(asset.id, 'pick', { inUse: true });
+  const query = new URLSearchParams({ revision: '2', kind: 'lend', borrower: 'Ali' });
+  const refusal = await app.request(`${lists}/${id}/preview?${query}`);
+  expect(refusal.status).toBe(409);
+  expect(await refusal.text()).toMatch(/Check Cable.* inside/);
+  await app.move(asset.id, bin.id);
+  expect((await app.request(`${lists}/${id}/preview?${query}`)).status).toBe(200);
+});

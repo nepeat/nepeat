@@ -56,8 +56,8 @@ async function changeStock(db: Queries, thing: Thing, terms: LoanTerms, by: numb
     thing.quantity + by, thing.lots ? JSON.stringify(thing.lots) : null, thing.id);
 }
 
-export async function lend(actor: Writer, thing: Thing, terms: LoanTerms, version?: string) {
-  const { db, now } = actor;
+/** The thing and everything inside it, if all of it can go. */
+export async function lendable(db: Queries, thing: Thing, version?: string) {
   requireAvailable(thing);
   if (!canLend(thing)) throw fail(409, `${tagged(thing)} is not available to lend.`);
   const items = [thing, ...await inside(db, thing)];
@@ -68,6 +68,12 @@ export async function lend(actor: Writer, thing: Thing, terms: LoanTerms, versio
       throw fail(409, `Check ${tagged(item)} inside before lending. Only stored things can go along.`);
     }
   }
+  return items;
+}
+
+export async function lend(actor: Writer, thing: Thing, terms: LoanTerms, version?: string) {
+  const { db, now } = actor;
+  const items = await lendable(db, thing, version);
   const { quantity } = terms;
   if (thing.type === 'consumable') {
     if (!quantity) throw fail(409, 'Choose how many to lend.');
@@ -78,7 +84,7 @@ export async function lend(actor: Writer, thing: Thing, terms: LoanTerms, versio
   for (const item of items) {
     await db.run(`INSERT INTO loan_items (thing_id, loan_event, remaining, prior_state, prior_misses, prior_seen_at)
       SELECT id, ?, ?, state, misses, last_seen_at FROM things WHERE id = ?`, id, quantity ?? null, item.id);
-    if (item !== thing) await recordEvent(actor, { type: 'lent', thing: item.id, detail: { loan: terms } });
+    if (item !== thing) await recordEvent(actor, { type: 'lent', thing: item.id, detail: { loan: terms, along: true } });
   }
   const leftHere = quantity !== undefined && thing.quantity !== null && quantity < thing.quantity;
   await db.run("UPDATE things SET parent_id = ?, state = 'stored', misses = 0, last_seen_at = ? WHERE id = ?",
@@ -118,7 +124,8 @@ async function close(actor: Writer, loan: Loan, undo: boolean, to: string | null
     if (root) await db.run('UPDATE things SET parent_id = ? WHERE id = ?', to, item.thing_id);
     if (!root || undo) {
       await recordEvent(actor, {
-        type: undo ? 'loan_undone' : 'returned', thing: item.thing_id, ...(root && { to }), detail: { loan: { borrower: loan.borrower } },
+        type: undo ? 'loan_undone' : 'returned', thing: item.thing_id, ...(root && { to }),
+        detail: { loan: { borrower: loan.borrower }, ...(!root && { along: true }) },
       });
     }
   }
@@ -161,7 +168,7 @@ export async function returnLoan(actor: Writer, thing: Thing, input: LoanReturn)
     await close(actor, loan, false, to);
   }
   await recordEvent(actor, {
-    type: 'returned', thing: thing.id, to, detail: {
+    type: 'returned', thing: thing.id, ...(thing.parent !== to && { from: thing.parent }), to, detail: {
       loan: { borrower: loan.borrower },
       ...(quantity !== undefined && { add: quantity, remaining: keepRest ? rest : 0, writtenOff: keepRest ? 0 : rest }),
     },

@@ -1,5 +1,4 @@
 import type { GatherAction, Gathered, GatherPreview } from '../shared/gather.js';
-import { canLend } from '../shared/loans.js';
 import { lotLabel } from '../shared/lots.js';
 import { destinationProblem, sourceProblem } from '../shared/move.js';
 import { fullName, nameOfPlace, tagged } from '../shared/names.js';
@@ -7,7 +6,7 @@ import { isGone, isPlaceType, type Thing } from '../shared/types.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
 import { requireAvailable } from './loan-items.js';
-import { lend, undoLoan } from './loans.js';
+import { lend, lendable, undoLoan } from './loans.js';
 import type { Queries } from './storage.js';
 import { applyLiquidation, applyPick, findThings, getThing, MISSES, moveTo } from './things.js';
 
@@ -67,7 +66,7 @@ async function plan(db: Queries, items: Gathered[], action: GatherAction) {
       }
     }
     if (action.kind === 'lend') {
-      if (!canLend(thing)) throw fail(409, `${name} is not available to lend.`);
+      await lendable(db, thing);
       const lot = thing.lots?.find((entry) => entry.quantity >= quantity);
       if (thing.lots && !lot) throw fail(409, `Choose a quantity from a single lot of ${name}.`);
       lines.push(`Lend ${label}${lot ? ` (${lotLabel(lot)})` : ''}${thing.contentCount ? ' and everything inside' : ''} to ${action.borrower}.`);

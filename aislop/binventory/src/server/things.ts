@@ -256,7 +256,7 @@ const LIST_FILTERS: Record<Exclude<List, 'dates'>, string> = {
 
 export async function listThings(db: Queries, list: List, day = today()) {
   if (list === 'dates') {
-    const tracked = await findThings(db, "li.thing_id IS NULL AND t.stock_lots IS NOT NULL AND t.state NOT IN ('sold', 'given_away', 'thrown_out')");
+    const tracked = await findThings(db, "(li.thing_id IS NULL OR li.remaining IS NOT NULL) AND t.stock_lots IS NOT NULL AND t.state NOT IN ('sold', 'given_away', 'thrown_out')");
     return tracked.filter(({ lots }) => lots?.some((lot) => lotStatus(lot, day)));
   }
   return findThings(db, LIST_FILTERS[list], [], 't.last_seen_at DESC, t.created_at DESC, t.id DESC LIMIT 300');

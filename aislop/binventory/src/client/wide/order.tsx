@@ -37,7 +37,7 @@ function value(thing: Thing, by: Column) {
     case 'Qty':
       if (isPlaceType(thing.type)) return thing.contentCount || '';
       if (thing.type === 'asset') return 1;
-      return thing.loan?.remaining ?? thing.quantity ?? (thing.level === 'out' ? 0 : thing.level === 'low' ? 1 : Infinity);
+      return thing.quantity ?? (thing.level === 'out' ? 0 : thing.level === 'low' ? 1 : Infinity);
     case 'Status':
       if (thing.loan) return 'Lent';
       if (thing.sighting !== 'seen') return thing.sighting;

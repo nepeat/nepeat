@@ -1,4 +1,5 @@
 import type { Lot } from './lots.js';
+import { tagged } from './names.js';
 import { isBin, type Reference, type Thing } from './types.js';
 
 export interface LoanTerms {
@@ -33,8 +34,9 @@ export function canLend(thing: Thing) {
 
 const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 
-export const loanLabel = (loan: Loan) => `Lent to ${loan.borrower} since ${day.format(loan.since)}`;
+const toWhom = ({ borrower, since }: Loan) => `to ${borrower} since ${day.format(since)}`;
+export const loanLabel = (loan: Loan) => `Lent ${toWhom(loan)}`;
 
 export const loanProblem = (thing: Thing) => thing.loan
-  ? { text: `${loanLabel(thing.loan)}. Choose “It is back” first.`, open: thing.loan.root.code }
+  ? { text: `${tagged(thing)} has been lent ${toWhom(thing.loan)}. Choose “It is back” first.`, open: thing.loan.root.code }
   : null;

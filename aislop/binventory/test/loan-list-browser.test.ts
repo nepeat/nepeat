@@ -66,6 +66,16 @@ it.each([[382, 580], [669, 867], [951, 585], [1104, 800]])('keeps loans legible 
   await page.getByRole('button', { name: 'It is back' }).waitFor();
 });
 
+it('says how many are still here beside how many are lent', async () => {
+  await lend(cells, 'Ali');
+  for (const [width, address] of [[382, '/?q=Prime'], [669, `/${home.code}`], [1104, '/?q=Prime']] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(address);
+    await page.locator('.rows > li', { hasText: 'Prime cells' }).getByText('3 left · 5 lent').waitFor();
+    expect(await page.locator('html').evaluate((element) => element.scrollWidth)).toBe(width);
+  }
+});
+
 it('links from the Move refusal to the loan rather than the edit form', async () => {
   await lend(lens, 'Olivia');
   await page.goto('/move');

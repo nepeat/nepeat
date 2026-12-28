@@ -228,3 +228,16 @@ it('marks only the lots in that section on each Lot dates sketch, even for mixed
   expect(await page.locator('.date-soon .dated-box .date-mark').getAttribute('aria-label')).toBe('1 soon in Snacks');
   expect(await page.locator('.date-past .dated-box .date-mark').getAttribute('aria-label')).toBe('2 past dates in Snacks');
 });
+it('keeps the dates of what stayed at home while some of it is lent, without throwing it out', async () => {
+  const { lendVersion: version } = await app.running.detail(food.id);
+  const lot = food.lots!.find(({ number }) => number === 'Fresh');
+  expect((await app.running.send('POST', `/api/loans/${food.id}`, { version, borrower: 'Ali', quantity: 1, lot })).ok).toBe(true);
+  await page.goto('/');
+  await page.locator('.date-flag', { hasText: '2 past' }).click();
+  const lent = page.locator('.date-row', { hasText: 'Oat bites' });
+  await lent.getByText('4 left · 1 lent').waitFor();
+  expect(await lent.getByRole('button').count()).toBe(0);
+  expect(await page.getByRole('button', { name: /^Throw out all/ }).count()).toBe(0);
+  await lent.getByRole('link', { name: 'It is back' }).click();
+  await on('It is back').waitFor();
+});

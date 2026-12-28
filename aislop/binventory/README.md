@@ -441,12 +441,14 @@ appears on the thing itself; there are no messages or notifications.
   even when it includes a whole bin. Scan any of the labels to find it.
 - While away, the thing is not expected in a count. It cannot be moved,
   sold, discarded or lent again. A counted item keeps the balance at home and
-  shows how many are out. Finish the loan before changing that stock again.
+  shows how many are left and how many are out. Finish the loan before changing
+  that stock again. **Lot dates** still lists what stayed at home.
 - **It is back** suggests the previous place. Confirm or choose another one.
   If only part comes back, keep the rest on loan or write it off. A change of
   place moves the balance there too. **None back** closes the loan without
   adding anything. **Undo loan** restores the previous state and count until
-  the first return. History records each of these actions and who did it.
+  the first return. History records each of these actions and who did it. It
+  has one line for a bin. The page of each thing that went along has its own.
 
 `GET /api/loans` lists the active roots. `GET /api/loans/borrowers` lists
 previous names. `POST /api/loans/:thing` takes `borrower`, `version` (the
