@@ -934,7 +934,8 @@ In **Account**, open **People and settings**. Owners can edit the name and
 country, set up printers, invite or remove people and make another person an
 owner. **Hand over ownership** makes you a member instead. Members can leave
 at any time; the last owner must hand over or close the household first.
-Closing requires the exact name. Everyone loses access immediately; the site
+Whatever is still being sent when somebody leaves is not saved. Closing
+requires the exact name. Everyone loses access immediately; the site
 operator can reopen it for 14 days. Unused invites and assistant access end.
 
 For people in more than one household, **More** (the sidebar on a wide screen)
@@ -948,12 +949,15 @@ script.
 
 Each household has 500 Claude readings per calendar month (UTC). Each call,
 including a script attempt or catalog refinement, counts once when Claude returns
-usage. Barcodes, cached results and typing need no readings. If any owner has
+usage, and also when somebody leaves or it takes too long. Barcodes, cached results
+and typing need no readings. If any owner has
 premium, the first 300 label or receipt readings use Sonnet, then Haiku.
 Scripts and catalog lookups always use Haiku. All other households use Haiku
 and share $10 a month, except that the first household never draws from this pool.
 The app reserves room for calls in progress and bills the reported tokens
-($0.10/$0.50 per million input/output for Haiku; $2/$10 for Sonnet).
+($0.10/$0.50 per million input/output for Haiku, $0.50/$2.50 when more than 100,000
+go in; $2/$10 for Sonnet). A call without an answer is billed with its input and the
+longest reply.
 In the last few cents, it counts input tokens first and caps the reply.
 
 Photos, attachments and uploads in progress share 2 GB per household, unlimited
@@ -1590,6 +1594,8 @@ browser, user password or inventory access.
 2. Alternatively choose **API key**. Store the key shown once in the file
    named by `keyFile`. **Revoke** cuts off access. **Replace access** can
    pair another machine or change methods without replacing printer records.
+   A station paired by an owner loses access if that owner leaves or is removed.
+   Another owner can use **Replace access** to reconnect it without losing printers.
 3. For network printers, list their addresses in `printerNetworks` on the
    station first. The default is USB only. Choose **Add printer** or enter
    an unlisted IP in the picker. Select the

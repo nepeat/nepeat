@@ -2,22 +2,37 @@
 # Brings one household back from the recovered copy that ./open-recovery db made. The others stay as they are.
 set -euo pipefail
 number=${1:-}
-[[ $number =~ ^[1-9][0-9]{0,8}$ && ( $# == 1 || ( $# == 2 && $2 == --apply ) ) ]] || { echo "Usage: $0 HOUSEHOLD [--apply]" >&2; exit 2; }
+mode=${2:-}
+[[ $number =~ ^[1-9][0-9]{0,8}$ && ( $# == 1 || ( $# == 2 && ( $mode == --apply || $mode == --candidate ) ) ) ]] ||
+    { echo "Usage: $0 HOUSEHOLD [--apply | --candidate]" >&2; exit 2; }
+if [[ $mode == --apply && -z ${KUBERNETES_SERVICE_HOST:-} ]]; then
+    echo 'Run --apply only from an approved in-cluster administration environment' >&2
+    exit 2
+fi
 if ((number == 1)); then
     schema=binventory lock=20261225 told="'binventory_saved', ''"
 else
     schema=household_$number lock="20261225, $number" told="'binventory_households', '$number:'"
 fi
-migrations=$(cd "$(dirname "$0")/../../../aislop/binventory/migrations/postgres" && pwd)
-in_cluster=(kubectl -n nepeat-binventory exec -i)
 sql=(psql -XqAt -v ON_ERROR_STOP=1)
-copy() { "${in_cluster[@]}" recover-db -- "$@"; }
+if [[ $mode == --candidate ]]; then
+    [[ $PWD == /work && $number == "$HOUSEHOLD" && -S /work/.s.PGSQL.5432 ]] || exit 2
+    copy() { "$@"; }
+    in_live() { "${sql[@]}" -h /work -U postgres candidate "$@"; }
+else
+    migrations=$(cd "$(dirname "$0")/../../../aislop/binventory/migrations/postgres" && pwd)
+    in_cluster=(kubectl -n nepeat-binventory exec -i)
+    copy() { "${in_cluster[@]}" recover-db -- "$@"; }
+    in_live() { "${in_cluster[@]}" service/binventory-db-rw -c postgres -- "${sql[@]}" binventory "$@"; }
+fi
 in_copy() { copy "${sql[@]}" -h /work -U postgres binventory "$@"; }
-in_live() { "${in_cluster[@]}" service/binventory-db-rw -c postgres -- "${sql[@]}" binventory "$@"; }
 
 names="SELECT name FROM $schema.migrations ORDER BY name"
 live=$(in_live -c "$names" </dev/null)
 old=$(in_copy -c "$names" </dev/null)
+if [[ $mode == --candidate ]]; then
+    [[ $old == "$live" && $old == *0029_operator_shared.sql* ]] || { echo "Need matching household migrations, including 0029" >&2; exit 1; }
+fi
 unknown=$(comm -13 <(echo "$live") <(echo "$old"))
 [[ -z $unknown ]] || { echo "The live database does not have $unknown. Use a copy from before it." >&2; exit 1; }
 # The tables have to look the same in both. The copy is thrown away, so it is the one that changes.
@@ -33,33 +48,74 @@ counts="SELECT format('%s things, %s orders, %s entries in the history, the last
     (SELECT count(*) FROM $schema.events), (SELECT to_timestamp(max(at) / 1000) FROM $schema.events))"
 echo "live: $(in_live -c "$counts" </dev/null)"
 echo "copy: $(in_copy -c "$counts" </dev/null)"
-[[ ${2:-} == --apply ]] || { echo "Nothing changed. Everything newer than the copy will be lost in this household. Repeat with --apply."; exit; }
+[[ -n $mode ]] || { echo "Nothing changed. Everything newer than the copy will be lost in this household. Repeat with --apply."; exit; }
+if [[ $mode == --apply ]]; then
+    busy="SELECT EXISTS (SELECT FROM $schema.pending_files UNION ALL SELECT FROM $schema.assistant_uploads
+        UNION ALL SELECT FROM $schema.print_jobs WHERE state IN ('waiting','printing'))"
+    [[ $(in_copy -c "$busy" </dev/null) == f ]] || { echo "Copy includes unfinished work. Review it on an isolated replacement." >&2; exit 1; }
+fi
 
 # Uploads of assistants end after 15 minutes, and their connection may be gone.
 said=$(copy pg_dump -h /work -U postgres --data-only -n "$schema" -T "$schema.migrations" -T "$schema.assistant_uploads" \
+    -T "$schema.pending_files" -T "$schema.factory_logins" -T "$schema.saved_requests" --exclude-table-data="$schema.*_seq" \
     -f /work/household.sql binventory 2>&1 </dev/null) || { echo "$said" >&2; exit 1; }
 {
     cat <<SQL
 BEGIN;
 SELECT pg_advisory_xact_lock($lock);
+DO \$\$
+BEGIN
+  IF '$mode' = '--apply' AND (EXISTS (SELECT FROM $schema.pending_files)
+     OR EXISTS (SELECT FROM $schema.assistant_uploads)
+     OR EXISTS (SELECT FROM $schema.print_jobs WHERE state IN ('waiting','printing'))) THEN
+    RAISE EXCEPTION 'The household has unfinished work';
+  END IF;
+END \$\$;
 -- Neither the triggers nor the keys between tables act on what is put back. The keys are checked at the end.
 SET LOCAL session_replication_role = replica;
-CREATE TEMP TABLE kept ON COMMIT DROP AS SELECT format('%I.%I', schemaname, sequencename) AS name, last_value FROM pg_sequences WHERE schemaname = '$schema';
 DO \$\$
 DECLARE
   each regclass;
 BEGIN
-  FOR each IN SELECT oid FROM pg_class WHERE relnamespace = '$schema'::regnamespace AND relkind = 'r' AND relname <> 'migrations' LOOP
+  FOR each IN SELECT oid FROM pg_class WHERE relnamespace = '$schema'::regnamespace AND relkind = 'r'
+      AND relname NOT IN ('migrations', 'factory_logins', 'saved_requests') LOOP
     EXECUTE format('LOCK TABLE %s IN SHARE ROW EXCLUSIVE MODE', each);
     EXECUTE format('DELETE FROM %s', each);
   END LOOP;
 END \$\$;
 SQL
     copy cat /work/household.sql </dev/null
+    if [[ $mode == --candidate ]]; then
+        in_copy -c "COPY (SELECT user_id, role, joined_at, printer_id FROM public.members WHERE household_id = $number) TO '/work/members'" </dev/null
+        in_copy -c "COPY (SELECT name, country FROM public.households WHERE id = $number) TO '/work/settings'" </dev/null
+        cat <<SQL
+CREATE TEMP TABLE membership (user_id bigint, role text, joined_at bigint, printer_id bigint) ON COMMIT DROP;
+COPY membership FROM '/work/members';
+CREATE TEMP TABLE settings (name text, country text) ON COMMIT DROP;
+COPY settings FROM '/work/settings';
+CREATE TEMP TABLE point_codes (LIKE public.codes) ON COMMIT DROP;
+COPY point_codes FROM '/work/point-codes';
+INSERT INTO public.codes
+SELECT p.* FROM point_codes p WHERE p.household_id = $number AND NOT EXISTS
+    (SELECT FROM public.codes c WHERE c.short_id = p.short_id AND c.household_id = $number);
+DELETE FROM public.members WHERE household_id = $number;
+INSERT INTO public.members (household_id, user_id, role, joined_at, printer_id)
+SELECT $number, user_id, role, joined_at, printer_id FROM membership;
+UPDATE public.households SET name = s.name, country = s.country FROM settings s WHERE id = $number;
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM membership WHERE role = 'owner')
+     OR EXISTS (SELECT FROM membership m LEFT JOIN public.users u ON u.id = m.user_id WHERE u.id IS NULL)
+     OR NOT EXISTS (SELECT FROM public.households WHERE id = $number) THEN
+    RAISE EXCEPTION 'Review household and member identities';
+  END IF;
+END \$\$;
+SQL
+    fi
     cat <<SQL
--- A number that was given out since then is not given out again, because a page or a link may still have it.
-SELECT setval(name, greatest(last_value, pg_sequence_last_value(name::regclass))) FROM kept WHERE last_value IS NOT NULL \g /dev/null
 INSERT INTO public.codes SELECT substr(id, 1, 6), $number FROM $schema.things ON CONFLICT DO NOTHING;
+UPDATE $schema.print_jobs SET state = 'cancelled' WHERE state IN ('waiting', 'printing');
+UPDATE $schema.print_computers SET connection = NULL;
 UPDATE public.members SET printer_id = NULL WHERE household_id = $number AND printer_id NOT IN (SELECT id FROM $schema.printers);
 UPDATE public.users SET last_printer_id = NULL WHERE $number = 1 AND last_printer_id NOT IN (SELECT id FROM $schema.printers);
 DO \$\$
@@ -67,6 +123,9 @@ DECLARE
   k record;
   lost bigint;
 BEGIN
+  IF EXISTS (SELECT FROM $schema.things t JOIN public.codes c ON c.short_id = substr(t.id, 1, 6) WHERE c.household_id <> $number) THEN
+    RAISE EXCEPTION 'A restored code belongs to a different household';
+  END IF;
   FOR k IN
     SELECT c.conname, c.conrelid::regclass AS child, c.confrelid::regclass AS parent, string_agg(format('c.%I = p.%I', a.attname, b.attname), ' AND ') AS same,
            string_agg(format('c.%I IS NOT NULL', a.attname), ' AND ') AS given
@@ -79,6 +138,11 @@ BEGIN
     IF lost > 0 THEN RAISE EXCEPTION '% rows of % refer to something that is gone (%)', lost, k.child, k.conname; END IF;
   END LOOP;
 END \$\$;
+SQL
+    in_copy -c "SELECT format('SELECT setval(%1\$L, %2\$s) WHERE coalesce(pg_sequence_last_value(%1\$L), 0) < %2\$s;',
+                             format('%I.%I', schemaname, sequencename), last_value)
+                FROM pg_sequences WHERE schemaname = '$schema' AND last_value IS NOT NULL ORDER BY sequencename" </dev/null
+    cat <<SQL
 SELECT pg_notify($told) \g /dev/null
 COMMIT;
 SQL

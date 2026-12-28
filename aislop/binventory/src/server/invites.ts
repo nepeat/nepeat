@@ -4,6 +4,7 @@ import { householdChange, type HouseholdChange } from '../shared/households.js';
 import { ID_CHARACTERS } from '../shared/codes.js';
 import type { Household, HouseholdInvite, InvalidCodes, NewInvite } from '../shared/types.js';
 import { actorFor, changeOnce, fail, readBody, type AppEnv } from './context.js';
+import { revokeCreatedStations } from './daemon-auth.js';
 import { requireHousehold } from './households.js';
 import { securityEvent } from './security-events.js';
 import { hash } from './sessions.js';
@@ -177,6 +178,7 @@ async function removePerson(db: Queries, id: number, leaving: boolean) {
   }
   const removed = await db.first('DELETE FROM members WHERE household_id = ? AND user_id = ? RETURNING user_id', home, id);
   if (!removed) throw fail(409, 'This person is not in the household.');
+  await revokeCreatedStations(db, id);
   await cancelOpenInvites(db, id);
   const invite = await db.first<{ id: number }>(
     'UPDATE invites SET removed_at = ? WHERE household_id = ? AND accepted_by = ? AND removed_at IS NULL RETURNING id',

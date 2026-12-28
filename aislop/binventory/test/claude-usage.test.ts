@@ -42,6 +42,45 @@ it('uses Sonnet only for premium photos and receipts, then continues with Haiku 
   expect((await app.get<AdminLand>('/api/admin-land')).households[0]).toMatchObject({ readings: 304, dollars: 0.0209 });
 });
 
+it('bills a long prompt at the higher price of Haiku', async () => {
+  fake.state.answer = () => Response.json({ ...EMPTY_ANSWER, type: 'message', content: [{ type: 'text', text: '{}' }], stop_reason: 'end_turn',
+    usage: { input_tokens: fake.requests.length === 1 ? 100_000 : 100_001, output_tokens: 200 } });
+  await ask('script');
+  await ask('script');
+  expect(await app.db.all('SELECT nanodollars FROM claude_calls ORDER BY id')).toEqual([{ nanodollars: 10_100_000 }, { nanodollars: 50_500_500 }]);
+});
+
+it('counts and bills a reading that somebody leaves or that takes too long, but not one that is refused', async () => {
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => Promise.race([
+    fake.app.request(url, init), new Promise((_, reject) => init.signal!.addEventListener('abort', reject)),
+  ]));
+  const leaving = new AbortController();
+  fake.state.answer = () => {
+    leaving.abort();
+    return new Promise(() => undefined);
+  };
+  await expect(openClaude(settings, app.db).ask(task('script'), leaving.signal)).rejects.toMatchObject({ reason: 'cancelled' });
+  fake.state.answer = () => new Promise(() => undefined);
+  await expect(openClaude(settings, app.db, 0.2).ask(task('script'), new AbortController().signal)).rejects.toMatchObject({ reason: 'timeout' });
+  fake.state.answer = () => refuse(400, 'invalid_request_error');
+  await expect(ask('script')).rejects.toMatchObject({ reason: 'rejected' });
+  await expect(openClaude(settings, app.db).ask(task('script'), AbortSignal.abort())).rejects.toMatchObject({ reason: 'cancelled' });
+  const billed = 4_000 * 100 + 8_192 * 500;
+  expect(await app.db.all('SELECT nanodollars FROM claude_calls')).toEqual([{ nanodollars: billed }, { nanodollars: billed }]);
+});
+
+it.skipIf(!SERVER)('asks to try again while the rest of the shared budget is only reserved', async () => {
+  const { userId } = await newLogin(app, 'Noor');
+  const home = await startHousehold(app.db, 'House C', userId);
+  await seed(home, 1, 0, 1, 9_999_000_000);
+  await inHousehold(home, async () => {
+    const held = await reserveReading(app.db, false, 2048);
+    await expect(ask('lookup')).rejects.toMatchObject({ status: 503 });
+    await held.cancel();
+    await ask('lookup');
+  });
+});
+
 it('holds the last places across servers, releases failures, counts unusable answers and leaves barcodes and typing alone', async () => {
   const other = SERVER ? app.connect() : app.db;
   await seed(1, 500, 300, 0, 0, monthStart(Date.now()) - 1);
