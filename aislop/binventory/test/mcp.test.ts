@@ -278,6 +278,16 @@ it('accepts only HTTPS and local callbacks, varies only a loopback port and reti
   expect(!!await app.db.first('SELECT 1 FROM assistant_clients WHERE id = ?', client.client_id)).toBe(true);
 });
 
+it('accepts client registration only as JSON', async () => {
+  const register = (contentType: string) => fetch(`${pod.address}/oauth/register`, {
+    method: 'POST',
+    headers: { origin: 'https://elsewhere.example', 'content-type': contentType },
+    body: JSON.stringify(metadata),
+  });
+  expect((await register('text/plain')).status).toBe(415);
+  expect((await register('application/json; charset=utf-8')).status).toBe(201);
+});
+
 it('withholds an in-flight read if the person revokes the connection before the answer', async () => {
   await app.add({ name: 'Workshop', type: 'location' });
   const token = await issue();
