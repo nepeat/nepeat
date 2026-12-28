@@ -19,7 +19,7 @@ restarts the app within about a minute.
 | Key | Value |
 | --- | --- |
 | `OIDC_ISSUER` | `https://accounts.google.com` |
-| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The Google client |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The Google client. [Open invites](RECOVERY.md#client-secret-and-open-invites) depend on the secret |
 | `FIRST_USER`, `FIRST_USER_EMAILS` | Read only while the database has no users |
 | `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID` | Claude, for filling in items from a photo |
 

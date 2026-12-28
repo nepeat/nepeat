@@ -1057,9 +1057,10 @@ Only owners can create or cancel invites and remove people. Everyone can
 see and edit the whole inventory, including factory logins where available.
 
 Invites to join and invites to start a household use separate encryption keys
-derived from the primary sign-in provider’s client secret. Older invites and those made before a secret change
-still work by hash, but their codes cannot be displayed. Invites to start new
-households do not appear here.
+derived from the primary sign-in provider’s client secret. The database finds an
+invite by a hash of its code, keyed in the same way. After a change of that secret
+open codes no longer work or show; cancel them and make new ones. Invites to start
+new households do not appear here.
 
 The link carries the code after `#`, out of HTTP requests and referrers. The
 splash removes that fragment and posts the code. Without JavaScript, paste the

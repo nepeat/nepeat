@@ -103,7 +103,7 @@ export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean
   app.post('/invites', async (c) => {
     if (!enabled) throw fail(403, 'Invites for new households are off.');
     const person = c.get('session').userId;
-    const invite = await db.transaction((tx) => makeInvite(tx, person, publicUrl, key, null));
+    const invite = await db.transaction((tx) => makeInvite(tx, person, publicUrl, secret, null));
     securityEvent(person, { event: 'invite-created', invite: invite.id });
     return c.json(invite, 201);
   });
