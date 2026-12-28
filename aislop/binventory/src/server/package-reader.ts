@@ -75,7 +75,9 @@ export function parseScan(raw: unknown): PackageScan {
     if (number && /\d/.test(number)) addLot(number, line.box);
   }
   const hasLot = extras.length > 0;
-  const offered = new Set<string>();
+  const offered = new Map<string, { printed: string; extra: Extra }>();
+  let isSure = false;
+  let stampLot: string | null = null;
   for (const [index, { date, next, clear, before, after, below, box: at, crop: picture }] of dates.entries()) {
     if (isOtherDate(before)) continue;
     const pack = packedOn(after);
@@ -83,18 +85,19 @@ export function parseScan(raw: unknown): PackageScan {
       .filter(({ choice }) => isNear(choice.value.split(':')[1]!));
     const found = read(date);
     if (!found.length) continue;
-    const isSure = clear && dates.length === 1 && found.every(({ choice }) => agreesWithStamp(choice.value.split(':')[1]!, pack));
-    const choices = (isSure || (clear && dates.length > 1) ? found : [...found, ...read(next)]).filter(({ choice }) =>
-      !offered.has(choice.value) && offered.add(choice.value));
-    for (const { printed, choice } of choices) {
-      const question = choices.length > 1 ? 'Which date does it mean?' : 'Check the stamp.';
-      const origin = `${isSure ? 'Read here' : 'Uncertain'}: “${printed}”. ${question}`;
-      extras.push({ ...choice, place: { photo: 1, box: at }, origin, crop: `data:image/jpeg;base64,${picture}` });
+    isSure = clear && dates.length === 1 && found.every(({ choice }) => agreesWithStamp(choice.value.split(':')[1]!, pack));
+    for (const { printed, choice } of isSure || (clear && dates.length > 1) ? found : [...found, ...read(next)]) {
+      if (offered.has(choice.value)) continue;
+      offered.set(choice.value, { printed, extra: { ...choice, place: { photo: 1, box: at }, crop: `data:image/jpeg;base64,${picture}` } });
     }
     // A second date can be on another package. The round mark that many cans have behind the lot looks like a letter.
-    const number = hasLot || index ? null : lotIn(below.replace(/ [0OQG689.*:-]\s*$/, '') || after);
-    if (number) addLot(number, at);
+    if (!hasLot && !index) stampLot = lotIn(below.replace(/ [0OQG689.*:-]\s*$/, '') || after);
   }
+  const question = offered.size > 1 ? 'Which date does it mean?' : 'Check the stamp.';
+  for (const { printed, extra } of offered.values()) {
+    extras.push({ ...extra, origin: `${isSure ? 'Read here' : 'Uncertain'}: “${printed}”. ${question}` });
+  }
+  if (stampLot) addLot(stampLot, dates[0]!.box);
   const packs = dates.flatMap((line) => packedOn(line.after) ?? []);
   const only = packs.length === 1 && dates.length === 1 ? dates[0] : undefined;
   return {

@@ -29,7 +29,7 @@ it('offers both dates when the print can be either, and says that it is uncertai
   ]);
   const two = read(stamp('JUN 18 2029', { next: 'JUN 13 2029' }), stamp('MAY 02 2029', { next: 'MAY 02 2028' }));
   expect(two.map(({ value }) => value)).toEqual(['best_by:2029-06-18', 'best_by:2029-05-02']);
-  expect(two.every(({ origin }) => origin?.startsWith('Uncertain'))).toBe(true);
+  expect(two.every(({ origin }) => origin?.startsWith('Uncertain') && origin.endsWith('Which date does it mean?'))).toBe(true);
   expect(values(stamp('JUN 18 2029', { next: 'JUN 13 2029', clear: false }), stamp('MAY 02 2029', { next: 'MAY 02 2028' })))
     .toEqual(['best_by:2029-06-18', 'best_by:2029-06-13', 'best_by:2029-05-02']);
   expect(values(stamp('JUN 18 2029', { next: 'JUN 13 2029', clear: false }), stamp('18 JUN 2029', { next: 'JUN 13 2029', clear: false })))
@@ -52,7 +52,7 @@ it('takes the lot from what stands beside or below the date, without the time', 
   expect(lotOf({ after: ' BC 10043', below: 'K8039 1C 0' })).toBe('K8039 1C');
   expect(lotOf({ below: 'KST4D YK 6' })).toBe('KST4D YK');
   expect(lotOf({ after: ' 09:34' })).toBeUndefined();
-  expect(values(stamp('24 JUN 2029', { after: ' Q7' }), stamp('MAY 02 2029', { after: ' Z4' }))).toEqual(['best_by:2029-06-24', 'Q7', 'best_by:2029-05-02']);
+  expect(values(stamp('24 JUN 2029', { after: ' Q7' }), stamp('MAY 02 2029', { after: ' Z4' }))).toEqual(['best_by:2029-06-24', 'best_by:2029-05-02', 'Q7']);
   expect(values(line('LOT Q70'), stamp('24 JUN 2029', { after: ' 12 AB' }))).toEqual(['Q70', 'best_by:2029-06-24']);
 });
 
