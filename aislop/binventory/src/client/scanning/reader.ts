@@ -5,6 +5,7 @@ import type { Answer, Request } from './worker.js';
 interface Waiting {
   resolve: (sightings: Sighting[]) => void;
   reject: (error: Error) => void;
+  onTrying?: () => void;
 }
 
 const waiting = new Map<number, Waiting>();
@@ -26,6 +27,7 @@ function startWorker(): Worker {
   started.onmessage = ({ data }: MessageEvent<Answer>) => {
     if ('isUnusable' in data) return void giveUp();
     const request = waiting.get(data.id);
+    if ('trying' in data) return request?.onTrying?.();
     waiting.delete(data.id);
     if ('problem' in data) request?.reject(new Error(data.problem));
     else request?.resolve(data.sightings);
@@ -38,9 +40,9 @@ function startWorker(): Worker {
 export const prepareReader = (): Worker => (worker ??= startWorker());
 
 /** Reads a picture on this device, away from the main thread. The picture cannot be used afterwards. */
-export function readPicture(picture: Picture, isThorough: boolean): Promise<Sighting[]> {
+export function readPicture(picture: Picture, isThorough: boolean, onTrying?: () => void): Promise<Sighting[]> {
   const id = ++lastId;
   const request: Request = { id, picture, isThorough };
   prepareReader().postMessage(request, [picture.data.buffer]);
-  return new Promise((resolve, reject) => waiting.set(id, { resolve, reject }));
+  return new Promise((resolve, reject) => waiting.set(id, { resolve, reject, onTrying }));
 }

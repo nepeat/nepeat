@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
+import { hostile } from '../bench/hostile.js';
 import { CLEAR, render, type Label, type Placed, type Pose } from '../bench/scene.js';
 import type { Thing } from '../src/shared/types.js';
 import { launchChromium } from './browser-app.js';
@@ -169,6 +170,20 @@ describe('scanning with the camera', () => {
     expect(lamp.identifiers).toEqual(['000D6F0000000001']);
     expect(lamp.product?.model).toBe('A101');
     expect((await app.running.detail(lamp.id)).attributes).toMatchObject([{ name: 'Zigbee install code', value: text }]);
+  });
+
+  it('shows a hint while the worker tries a failed QR, then clears it on a read', async () => {
+    const feed = join(directory, 'damaged.y4m');
+    const { picture } = await hostile('QRCode', 'wrinkled', 10);
+    const clear = await render({ width: picture.width, height: picture.height, seed: 11, placed: [qr(app.shelf.code)], conditions: CLEAR });
+    writeFeed(feed, [{ picture, seconds: 4 }, { picture: clear, seconds: 4 }]);
+    browser = await launchWithFeed(feed);
+    page = (await openScanner(browser, app.address, `/stow/${app.bin.code}`)).page;
+    await tapCamera();
+    const hint = page.getByText('Hold still', { exact: true });
+    await hint.waitFor({ timeout: 12_000 });
+    await page.locator('.outlines .picked').first().waitFor({ timeout: 12_000 });
+    expect(await hint.isVisible()).toBe(false);
   });
 
   it('keeps scanning if the light fails and lets the next tap try again', async () => {

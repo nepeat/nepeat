@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { prepareZXingModule as prepareReader } from 'zxing-wasm/reader';
-import { prepareZXingModule as prepareWriter } from 'zxing-wasm/writer';
+import { prepareZXingModule as prepareWriter, writeBarcode } from 'zxing-wasm/writer';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { corrupt, hostile } from '../bench/hostile.js';
 import { CLEAR, outlineOf, render, type Label, type Placed, type Pose } from '../bench/scene.js';
 import { createChooser, nearestCentre } from '../src/client/scanning/aim.js';
 import { cleanCode, cleanPictureCode, cleanScannerCode } from '../src/client/scanning/codes.js';
@@ -105,6 +106,35 @@ describe('reading a picture', () => {
 
   it('finds nothing in a picture without a code', async () => {
     expect(await readCodes(await draw([]), true)).toEqual([]);
+  });
+
+  it.each([
+    ['QRCode', 'etched + bent', 10],
+    ['Aztec', 'bent', 11],
+    ['DataMatrix', 'dark', 12],
+    ['Aztec', 'defocus', 14],
+  ] as const)('reads a difficult %s (%s) only on the thorough pass', async (format, condition, seed) => {
+    const { picture, expected } = await hostile(format, condition, seed);
+    expect(await readCodes(picture)).toEqual([]);
+    const found = await readCodes(picture, true);
+    expect(found.map((each) => [each.format, each.code])).toEqual([[format, expected]]);
+    const corner = found[0]!.outline[0]!;
+    expect(corner[0]).toBeGreaterThan(200);
+    expect(corner[1]).toBeGreaterThan(150);
+  });
+
+  it('reports the attempt but not a code when a wrinkled grid cannot be read', async () => {
+    const { picture } = await hostile('QRCode', 'wrinkled', 10);
+    let trying = false;
+    expect(await readCodes(picture, true, () => { trying = true; })).toEqual([]);
+    expect(trying).toBe(true);
+  });
+
+  it('rejects an apparently valid but incorrect Aztec with 14% correction margin left', async () => {
+    const { symbol } = await writeBarcode('CASE-19000', { format: 'Aztec', addQuietZones: false, scale: 1 });
+    const picture = corrupt(symbol, 19447, true);
+    expect(await readCodes(picture)).toEqual([]);
+    expect(await readCodes(picture, true)).toEqual([]);
   });
 
   it.each([
