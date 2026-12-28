@@ -1,3 +1,4 @@
+import { HTTPException } from 'hono/http-exception';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createTestClaude, EMPTY_ANSWER, reply, TEST_KEY } from '../dev/claude.js';
 import { openClaude } from '../src/server/claude.js';
@@ -154,6 +155,28 @@ it('keeps local results when the missing-field request fails', async () => {
   const reading = await read();
   expect(reading).toMatchObject({ usedClaude: true, extras: [lot], isIncomplete: true });
   expect(reading.problems).toEqual([expect.stringContaining('would not describe')]);
+});
+
+it('keeps what the other photos gave when one cannot be read, and does not send that one on', async () => {
+  const broken = () => new HTTPException(503, { message: 'Could not read the photo here.' });
+  scan.mockResolvedValueOnce({ codes: [], extras: [lot, date] }).mockRejectedValueOnce(broken());
+  const reading = await read({}, [JPEG, PROGRESSIVE_JPEG]);
+  expect(reading.extras).toEqual([lot, date]);
+  expect(reading.problems).toEqual(['Photo 2: Could not read the photo here.']);
+  expect(claude.requests).toHaveLength(0);
+
+  scan.mockReset().mockRejectedValueOnce(broken()).mockResolvedValueOnce({ codes: [], extras: [] });
+  await read({}, [JPEG, PROGRESSIVE_JPEG]);
+  expect(claude.requests[0]!.body.messages[0]!.content.filter(({ type }) => type === 'image')).toMatchObject([
+    { source: { data: stripJpeg(PROGRESSIVE_JPEG)!.bytes.toString('base64') } },
+  ]);
+
+  scan.mockReset().mockRejectedValue(broken());
+  const body = new FormData();
+  body.set('request', JSON.stringify({ mode: 'package', codes: [] }));
+  body.append('photo', new File([JPEG], 'test.jpg'));
+  expect((await app.request('/api/labels', { method: 'POST', body }, target)).status).toBe(503);
+  expect(claude.requests).toHaveLength(1);
 });
 
 it('keeps positions on GS1 fields and drops impossible and far-future package dates from GS1 and Claude', async () => {

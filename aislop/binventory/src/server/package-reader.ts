@@ -37,8 +37,13 @@ const caption = /^(best\s*(?:before|[b8]y|if used by)|use\s*by|exp(?:ires?|irati
 const lot = /^(?:lot|batch)(?:\s+(?:no\.?|number))?[\s:#.-]*([a-z0-9][a-z0-9./ -]{0,99})$/i;
 const named = /^([a-z]{3,9})[ ./,-]*(\d\d)[ ./,-]*(\d{4}|\d\d)$/i;
 const reversed = /^(\d\d)[ ./,-]*([a-z]{3,9})[ ./,-]*(\d{4})$/i;
+const monthOnly = /^([a-z]{3,9})([ ./,-]*)(20\d\d)$/i;
 const clean = (text: string) => text.trim().replace(/\s+/g, ' ');
-const compact = (text: string) => clean(text).replace(named, '$1 $2 $3').replace(reversed, '$1 $2 $3');
+const compact = (text: string) => monthOnly.test(clean(text)) ? clean(text).replace(monthOnly, '$1 $3')
+  : clean(text).replace(named, '$1 $2 $3').replace(reversed, '$1 $2 $3');
+/** "JAN2027" can be the month or the 20th of January. With a space in front of the year it is the month. */
+const readings = (text: string) => monthOnly.exec(clean(text))?.[2] === ''
+  ? [compact(text), clean(text).replace(named, '$1 $2 $3')] : [compact(text)];
 
 export function agreesWithStamp(date: string, pack: string | undefined) {
   if (!pack || !/^\d{5}$/.test(pack) || date.length !== 10) return true;
@@ -71,7 +76,7 @@ export function parseScan(raw: unknown): PackageScan {
       const y = line.box.y + line.box.height / 2 - s.box.y;
       return x >= 0 && y >= 0 && x <= s.box.width && y <= s.box.height;
     });
-    const choices = match || namedDate ? readPrintedDate(printed, kind).filter(({ value }) => {
+    const choices = match || namedDate ? readings(match?.[2] ?? text).flatMap((each) => readPrintedDate(each, kind)).filter(({ value }) => {
       const date = value.split(':')[1]!;
       const year = Number(date.slice(0, 4));
       return Math.abs(year - new Date().getFullYear()) <= 10 && agreesWithStamp(date, line.pack);
@@ -101,6 +106,12 @@ export function parseScan(raw: unknown): PackageScan {
   };
 }
 
+/** The reader writes the barcodes first and then a line for each text, so a reading that is cut short keeps what it had. */
+export function parseOutput(stdout: string): PackageScan | null {
+  const parts = stdout.slice(0, stdout.lastIndexOf('\n') + 1).split('\n').filter(Boolean).map((part) => JSON.parse(part) as unknown);
+  return parts.length ? parseScan({ codes: parts[0], lines: parts.slice(1) }) : null;
+}
+
 function run(photo: Buffer, retailOnly: boolean, signal: AbortSignal): Promise<PackageScan> {
   if (!installed && process.env.NODE_ENV !== 'production') return Promise.resolve({ codes: [], extras: [] });
   return new Promise((resolve, reject) => {
@@ -112,13 +123,15 @@ function run(photo: Buffer, retailOnly: boolean, signal: AbortSignal): Promise<P
     }, (error, stdout) => {
       signal.removeEventListener('abort', stop);
       if (signal.aborted) return reject(fail(408, 'The photo reading was cancelled.'));
-      const unavailable = () => reject(fail(503, 'Could not read the photo here. Try a closer photo or fill in the fields by hand.'));
-      if (error) return unavailable();
+      let result: PackageScan | null = null;
       try {
-        resolve(parseScan(JSON.parse(stdout)));
+        result = parseOutput(stdout);
       } catch {
-        unavailable();
+        // It is as good as no answer.
       }
+      if (error) console.error(`the package reader stopped early: ${error.signal ?? error.code}, ${result ? 'its barcodes are kept' : 'nothing was read'}`);
+      if (result) resolve(result);
+      else reject(fail(503, 'Could not read the photo here. Try a closer photo or fill in the fields by hand.'));
     });
     const stop = () => child.kill('SIGKILL');
     signal.addEventListener('abort', stop, { once: true });

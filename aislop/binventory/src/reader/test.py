@@ -32,7 +32,8 @@ def can(date, lot, angle=0, dim=False):
 def read(image):
     data = io.BytesIO()
     image.save(data, format="JPEG", quality=85)
-    return json.loads(subprocess.check_output(["package-reader"], input=data.getvalue(), timeout=8))
+    codes, *lines = subprocess.check_output(["package-reader"], input=data.getvalue(), timeout=8).splitlines()
+    return {"codes": json.loads(codes), "lines": list(map(json.loads, lines))}
 
 
 def carton():
