@@ -87,6 +87,9 @@ export function oauthRoutes(db: Database, settings: SignInSettings) {
   app.get('/.well-known/oauth-authorization-server', (c) => c.json(server));
   const limit = bodyLimit({ maxSize: 16 * 1024 });
   app.post('/oauth/register', limit, async (c) => {
+    if (!/^application\/json(?:\s*;|\s*$)/i.test(c.req.header('content-type') ?? '')) {
+      return c.json({ error: 'invalid_request' }, 415);
+    }
     const input = registration.safeParse(await c.req.json().catch(() => null));
     if (!input.success || (input.data.grant_types && !input.data.grant_types.includes('authorization_code'))
       || (input.data.response_types && !input.data.response_types.includes('code'))) {
