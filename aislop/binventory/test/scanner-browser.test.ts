@@ -43,6 +43,185 @@ const parentOf = async (code: string) => (await app.running.thing(code)).parent;
 
 const camerasAsked = () => page.evaluate<number>('camera.asked');
 
+describe('scans on a slow connection', () => {
+  const hold = async (url: string, fail = false) => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await page.route(url, async (route) => {
+      started.resolve();
+      await release.promise;
+      if (fail) await route.abort();
+      else await route.continue();
+    }, { times: 1 });
+    return { started: started.promise, finish: release.resolve };
+  };
+  const rescan = () => page.getByText(/scan again/i).first().isVisible();
+
+  it.each(['save', 'lookup', 'unknown'])('does not use the next source as a destination after an unresolved move (%s)', async (failure) => {
+    const first = await app.running.add({ name: 'Meter' });
+    const second = await app.running.add({ type: 'bin', name: 'Case' });
+    await open('/move');
+    await scan(`${first.code}\n`);
+    await page.getByText('Move something else').waitFor();
+    const pending = await hold(failure === 'save' ? '**/move' : '**/api/search?*', failure !== 'unknown');
+    await scan(`${failure === 'unknown' ? 'NOT-FOUND' : app.bin.code}\n`);
+    await pending.started;
+    await scan(`${second.code}\n${app.shelf.code}\n`);
+    pending.finish();
+    await expect.poll(rescan).toBe(true);
+    expect(await page.locator('main').innerText()).toContain(failure === 'unknown' ? 'Nothing matches' : 'No connection');
+    expect(await parentOf(first.code)).toBeNull();
+    expect(await parentOf(second.code)).toBeNull();
+    await scan(`${app.bin.code}\n`);
+    await expect.poll(() => parentOf(first.code)).toBe(app.bin.id);
+  });
+
+  it.each(['count', 'stow'])('keeps a failed %s scan visible with another one waiting', async (action) => {
+    const first = await app.running.add({ name: 'Meter' });
+    const second = await app.running.add({ name: 'Charger' });
+    await open(`/${action}/${app.bin.code}`);
+    const pending = await hold(action === 'stow' ? '**/move' : '**/api/search?*', true);
+    await scan(`${first.code}\n`);
+    await pending.started;
+    await scan(`${second.code}\n`);
+    pending.finish();
+    await expect.poll(rescan).toBe(true);
+    expect(await page.locator('main').innerText()).toContain('No connection');
+    expect(await parentOf(second.code)).toBeNull();
+    if (action === 'count') expect(await page.locator('.sticky').innerText()).toContain('0 ticked');
+    await scan(`${first.code}\n${second.code}\n`);
+    if (action === 'count') await page.getByText('Compare (2 ticked)').waitFor();
+    else await page.getByText('Stowed just now (2)').waitFor();
+  });
+
+  it('waits for the last scan before allowing Compare', async () => {
+    const item = await app.running.add({ name: 'Meter', parent: app.bin.id });
+    await open(`/count/${app.bin.code}`);
+    const pending = await hold('**/api/search?*');
+    await scan(`${item.code}\n`);
+    await pending.started;
+    const blocked = await page.getByRole('button', { name: /^Compare/ }).isDisabled();
+    pending.finish();
+    expect(blocked).toBe(true);
+    await page.getByText('Compare (1 ticked)').click();
+    await page.getByText('1 confirmed here.').waitFor();
+  });
+
+  it('takes a destination while the selected item is still loading', async () => {
+    const item = await app.running.add({ name: 'Meter' });
+    await open('/move');
+    const pending = await hold('**/api/scan?*');
+    await page.goto(`/move?from=${item.code}`);
+    await pending.started;
+    await scan(`${app.bin.code}\n`);
+    pending.finish();
+    await expect.poll(() => parentOf(item.code)).toBe(app.bin.id);
+  });
+
+  it('does not turn the destination into the source when loading the item fails', async () => {
+    const item = await app.running.add({ name: 'Meter' });
+    await open('/move');
+    const pending = await hold('**/api/scan?*', true);
+    await page.goto(`/move?from=${item.code}`);
+    await pending.started;
+    await scan(`${app.bin.code}\n`);
+    pending.finish();
+    await expect.poll(rescan).toBe(true);
+    expect(await page.locator('main').innerText()).toContain('No connection');
+    await scan(`${item.code}\n${app.bin.code}\n`);
+    await expect.poll(() => parentOf(item.code)).toBe(app.bin.id);
+  });
+
+  it('takes a scan while saving a new item on Stow', async () => {
+    const item = await app.running.add({ name: 'Meter' });
+    await open(`/stow/${app.bin.code}`);
+    await scan('NEW-1001\n');
+    await page.getByLabel('What is it?').fill('Charger');
+    const pending = await hold('**/api/things');
+    await page.getByText('Add it here').click();
+    await pending.started;
+    await scan(`${item.code}\n`);
+    pending.finish();
+    await expect.poll(() => parentOf(item.code)).toBe(app.bin.id);
+    await page.getByText('Stowed just now (2)').waitFor();
+  });
+
+  it('stows scans made during both the bin lookup and the wait for its contents', async () => {
+    const first = await app.running.add({ name: 'Meter' });
+    const second = await app.running.add({ name: 'Charger' });
+    await open('/stow');
+    const lookup = await hold('**/api/search?*');
+    const contents = await hold(`**/api/things/${app.bin.code}`);
+    await scan(`${app.bin.code}\n`);
+    await lookup.started;
+    await scan(`${first.code}\n`);
+    lookup.finish();
+    await contents.started;
+    await scan(`${second.code}\n`);
+    contents.finish();
+    await expect.poll(() => parentOf(first.code)).toBe(app.bin.id);
+    await expect.poll(() => parentOf(second.code)).toBe(app.bin.id);
+  });
+
+  it('does not pass a waiting scan on to a dialog or a different bin', async () => {
+    const item = await app.running.add({ name: 'Meter' });
+    await open('/stow');
+    const pending = await hold('**/api/search?*');
+    await scan(`${app.bin.code}\n`);
+    await pending.started;
+    await scan(`${item.code}\n`);
+    await page.getByRole('button', { name: 'New item' }).click();
+    await page.getByRole('dialog').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    const done = page.waitForResponse('**/api/search?*');
+    pending.finish();
+    await done;
+    await scan(`${app.shelf.code}\n`);
+    await page.getByLabel('What are you putting in?').waitFor();
+    expect(page.url()).toBe(`${app.address}/stow/${app.shelf.code}`);
+    expect(await parentOf(item.code)).toBeNull();
+  });
+
+  it('never replays a waiting scan after going back and forward during loading', async () => {
+    const item = await app.running.add({ name: 'Meter' });
+    await open('/stow');
+    const pending = await hold(`**/api/things/${app.bin.code}`);
+    await scan(`${app.bin.code}\n`);
+    await pending.started;
+    await scan(`${item.code}\n`);
+    await page.goBack();
+    await page.getByLabel('Code or name of the bin').waitFor();
+    pending.finish();
+    await page.goForward();
+    await page.getByLabel('What are you putting in?').waitFor();
+    const other = await app.running.add({ name: 'Saw' });
+    await scan(`${other.code}\n`);
+    await expect.poll(() => parentOf(other.code)).toBe(app.bin.id);
+    expect(await parentOf(item.code)).toBeNull();
+  });
+
+  it('does not replay waiting scans when a failed bin load recovers', async () => {
+    const item = await app.running.add({ name: 'Meter' });
+    const other = await app.running.add({ name: 'Saw' });
+    await open('/stow');
+    const url = `**/api/things/${app.bin.code}`;
+    await page.route(url, (route) => route.abort());
+    const pending = await hold(url, true);
+    await scan(`${app.bin.code}\n`);
+    await pending.started;
+    await scan(`${item.code}\n`);
+    pending.finish();
+    await expect.poll(rescan).toBe(true);
+    await page.unroute(url);
+    await page.evaluate("dispatchEvent(new Event('online'))");
+    await page.getByLabel('What are you putting in?').waitFor();
+    await scan(`${other.code}\n`);
+    await expect.poll(() => parentOf(other.code)).toBe(app.bin.id);
+    expect(await parentOf(item.code)).toBeNull();
+  });
+});
+
 describe('scanning with a scanner that types', () => {
   it('accepts Pole Code 128 from a typing scanner in Scan, Move, Count and Stow', async () => {
     const item = await app.running.add({ type: 'consumable', quantity: 12, name: 'Bolts' });

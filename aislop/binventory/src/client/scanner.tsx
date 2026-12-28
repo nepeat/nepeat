@@ -4,11 +4,11 @@ import { Icon } from './icons.js';
 import { useCameraSwitch } from './scanning/camera-switch.js';
 import { Camera } from './scanning/camera.js';
 import { cleanCode } from './scanning/codes.js';
-import { useDelivery } from './scanning/delivery.js';
+import { useDelivery, type ScanFlow } from './scanning/delivery.js';
 import { listenForScans } from './scanning/keys.js';
 import type { Sighting } from './scanning/types.js';
 import './scanning/scanning.css';
-import { CodeEntry } from './ui.js';
+import { CodeEntry, Notice } from './ui.js';
 import { reveal } from './wide/kept-place.js';
 
 /** Where an open camera can push the code field off the screen: short windows, and those wider than a usual phone. */
@@ -27,6 +27,7 @@ interface ScanPanelProps {
   paused?: boolean;
   /** Turns the camera off when this changes, such as to what was just saved. The next tap on the button starts it again. */
   closeCameraAfter?: unknown;
+  flow?: ScanFlow | undefined;
   /** May return a promise. The next code then waits until it settles. */
   onCode: (code: string, frame?: Sighting[]) => unknown;
 }
@@ -36,13 +37,17 @@ interface ScanPanelProps {
  * typing. The scanner works whenever the panel is active. The camera and
  * the barcode reader load only after a tap.
  */
-export function ScanPanel({ label, button, shortcut, paused = false, closeCameraAfter, onCode, printer = false, inDialog = printer }: ScanPanelProps) {
-  const [report, forget] = useDelivery(onCode);
+export function ScanPanel({ label, button, shortcut, paused = false, closeCameraAfter, onCode, printer = false, inDialog = printer, flow }: ScanPanelProps) {
+  const [report, forget, skipped] = useDelivery(onCode, flow);
   const [isCameraOn, setCameraOn] = useCameraSwitch(paused, !inDialog);
   const panel = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    if (paused) return forget();
+    if (skipped) panel.current?.querySelector('.notice-warn')?.scrollIntoView({ block: 'center' });
+  }, [skipped]);
+
+  useLayoutEffect(() => {
+    if (paused) return void forget();
     return listenForScans((codes) => {
       setCameraOn(false);
       report(codes);
@@ -86,6 +91,7 @@ export function ScanPanel({ label, button, shortcut, paused = false, closeCamera
         </button>
       )}
       <CodeEntry label={label} {...(button && { button })} onCode={(text) => report([cleanCode(text)])} />
+      {skipped && <Notice tone="warn">Later scans were skipped. Check this one, then scan again.</Notice>}
     </div>
   );
 }

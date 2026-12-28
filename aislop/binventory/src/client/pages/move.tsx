@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { settle } from '../../shared/match.js';
 import { loanProblem } from '../../shared/loans.js';
 import { chooseThing, confirmedMove, destinationProblem, movedSince, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../../shared/move.js';
@@ -87,7 +87,7 @@ function Move({ from }: { from: string | null }) {
     throw new Error(movedSince(source));
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!from) return;
     void run(async () => {
       try {
@@ -171,6 +171,7 @@ function Move({ from }: { from: string | null }) {
           camera
           clearable
           paused={Boolean(bin) || flow.step === 'ready'}
+          scanFlow={{ busy, stop: flow.step === 'ready' ? flow : problem, stopAtChoice: true }}
           closeCameraAfter={moved}
           chooseAnother="Choose another place"
           label={flow.step === 'source' ? 'Code or name to move' : 'Code or name of the new place'}

@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import { defaultName, fullName } from '../../shared/names.js';
 import type { Thing } from '../../shared/types.js';
@@ -8,14 +8,29 @@ import { HolderNotice, ThingPicker } from '../finder.js';
 import { labelNumbers } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { AddedLabels } from '../printing/jobs.js';
-import { navigate } from '../router.js';
+import { currentVisit, navigate } from '../router.js';
+import type { WaitingScans } from '../scanning/delivery.js';
+import { listenForScans } from '../scanning/keys.js';
 import { Choice, Field, isPlace, Name, Names, Notice, PendingPage, Problem, SlotLinks, ThingList, ThingRow, useTitle, Whereabouts } from '../ui.js';
 import { AddDialog } from './edit.js';
 
 const lastStow = forAccount('last-stow');
 
-export function StowStartPage() {
+export function StowPage({ code }: { code: string | null }) {
+  const next = useRef<{ visit: number; code: string; waiting: WaitingScans } | null>(null);
+  const start = (place: Thing, waiting: WaitingScans) => {
+    navigate(`/stow/${place.code}`);
+    next.current = { visit: currentVisit(), code: place.code, waiting };
+  };
+  if (!code) return <StowStartPage onPick={start} />;
+  const pending = next.current;
+  const waiting = pending?.code === code && pending.visit === currentVisit() ? pending.waiting : undefined;
+  return <StowInto key={code} code={code} waiting={waiting} />;
+}
+
+function StowStartPage({ onPick }: { onPick: (place: Thing, waiting: WaitingScans) => void }) {
   useTitle('Stow');
+  const waiting = useRef<WaitingScans>([]);
   const [added, setAdded] = useDraft<Thing[]>('added things', []);
   const [isAdding, setAdding] = useDraft('adding', false);
   return (
@@ -41,7 +56,8 @@ export function StowStartPage() {
         paused={isAdding}
         label="Code or name of the bin"
         check={holderProblem}
-        onPick={(place) => navigate(`/stow/${place.code}`)}
+        scanFlow={{ waiting: waiting.current, stopAtChoice: true }}
+        onPick={(place) => onPick(place, waiting.current)}
       />
       {isAdding && (
         <AddDialog
@@ -58,17 +74,25 @@ export function StowStartPage() {
 type NewType = 'asset' | 'consumable';
 const CODE_NAMES: Record<NewType, string> = { asset: 'serial number', consumable: 'barcode' };
 
-export function StowPage({ code }: { code: string }) {
+function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | undefined }) {
   const { data, error: loadError } = useLive(() => api.detail(code), [code]);
   const [stowed, setStowed] = useDraft<Thing[]>('stowed things', []);
   const [type, setType] = useDraft<NewType>('new items', 'asset');
   const [isAdding, setAdding] = useDraft('adding', false);
   const [unknown, setUnknown] = useState<string>();
   const [asking, setAsking] = useState<Thing>();
-  const { error, run } = useAction();
+  const { busy, error, run } = useAction();
   const add = useRepeatedSave('quick add');
   const place = data?.thing;
   useTitle(place ? `Stow into ${fullName(place)}` : 'Stow');
+  useLayoutEffect(() => {
+    if (!waiting) return;
+    if (loadError || isAdding || (place && holderProblem(place))) {
+      waiting.length = 0;
+      return;
+    }
+    if (!place) return listenForScans((codes) => waiting.push(...codes.map((code) => ({ code }))));
+  }, [waiting, place, loadError, isAdding]);
 
   const finish = (...things: Thing[]) => {
     if (place && things.some((thing) => thing.parent === place.id)) sessionStorage.setItem(lastStow, place.id);
@@ -77,7 +101,7 @@ export function StowPage({ code }: { code: string }) {
     setUnknown(undefined);
     setAsking(undefined);
   };
-  if (!place) return <PendingPage error={loadError} />;
+  if (!place) return <PendingPage error={loadError && waiting ? `${loadError} Check the bin and scan again.` : loadError} />;
 
   const put = async (thing: Thing) => finish(await api.move(thing.id, { from: thing.parent, fromState: thing.state, to: place.id }));
   const create = (name: string, scanned?: string) =>
@@ -139,6 +163,7 @@ export function StowPage({ code }: { code: string }) {
             camera
             clearable
             paused={isAdding}
+            scanFlow={{ waiting, busy, stop: error || asking || unknown }}
             label="What are you putting in?"
             check={(thing) => (isOtherPlace(thing) ? null : problemOf(thing))}
             onPick={pick}
@@ -152,7 +177,7 @@ export function StowPage({ code }: { code: string }) {
           />
         </>
       )}
-      <Problem text={error} />
+      <Problem text={error} reveal />
       <AddedLabels />
 
       {unknown && <NameUnknown key={unknown} code={unknown} type={type} onSave={(name) => create(name, unknown)} />}

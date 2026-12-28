@@ -35,7 +35,7 @@ import { ReceivePage } from './pages/receive.js';
 import { FlowPage } from './pages/flow.js';
 import { ScanPage } from './pages/scan.js';
 import { ScriptPage, ScriptsPage } from './pages/scripts.js';
-import { StowPage, StowStartPage } from './pages/stow.js';
+import { StowPage } from './pages/stow.js';
 import { ThingPage } from './pages/thing.js';
 import { TypePage, TypesPage } from './pages/types.js';
 import { AttributesPage } from './pages/attributes.js';
@@ -73,7 +73,7 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
     case 'move':
       return <MovePage from={url.searchParams.get('from')} />;
     case 'stow':
-      return target ? <StowPage key={target} code={target} /> : <StowStartPage />;
+      return <StowPage code={target} />;
     case 'count':
       return target ? <CountPage key={target} code={target} /> : <CountQueuePage />;
     case 'new':
