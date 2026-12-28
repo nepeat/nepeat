@@ -1,5 +1,6 @@
 import type { Activity } from '../shared/activity.js';
 import { codeOf } from '../shared/codes.js';
+import { pairingName } from '../shared/pairing.js';
 import type { EventDetail, EventType, HistoryEvent, Reference, ThingType } from '../shared/types.js';
 import type { Actor } from './context.js';
 import type { Database, Queries } from './storage.js';
@@ -112,5 +113,8 @@ export async function listHistory(
     to: readReference(row, 'to'),
     detail: JSON.parse(row.detail) as EventDetail,
   }));
+  for (const { detail: { attribute } } of events) {
+    if (attribute?.value && pairingName(attribute.name)) attribute.value = '';
+  }
   return { rows: events, total: rows[0]?.total ?? 0 };
 }

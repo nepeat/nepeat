@@ -1,9 +1,11 @@
 import { SCANNED, type Attribute, type AttributeEdit, type AttributeType, type AttributeValue, type NewAttributeEdit } from '../shared/attributes.js';
+import { pairingName } from '../shared/pairing.js';
 import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { formatDate } from './format.js';
 import { useAction, useLive, useRepeatedSave } from './hooks.js';
 import { Icon } from './icons.js';
+import { PairingCard, PairingField, type PairingOffer } from './pairing-fields.js';
 import { Choice, DateInput, Facts, Field, Problem, type Fact } from './ui.js';
 import { useKeptDraft } from './unfinished.js';
 
@@ -128,8 +130,8 @@ export function hasAttributeDraft(values: ReadonlyMap<string, unknown>) {
 
 const keyOf = (field: Definition & { id?: number }) => field.id ?? field.name.toLowerCase();
 
-export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, enabled: boolean) {
-  const [{ fields, creating }, setDraft] = useKeptDraft<AttributeDraft>('attributes', { fields: initialValues, creating: null });
+export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, enabled: boolean, next: DraftAttribute[] = [], offer?: PairingOffer) {
+  const [{ fields, creating }, setDraft] = useKeptDraft<AttributeDraft>('attributes', { fields: [...initialValues, ...next], creating: null });
   const { data: definitions = [], error: problem } = useLive(async () => enabled ? api.attributes() : [], [enabled]);
   const { busy, error, run } = useAction();
   const add = useRepeatedSave('new attribute');
@@ -156,6 +158,13 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, 
     for (const field of chosen) current.set(keyOf(field), field);
     setDraft({ fields: [...current.values()], creating });
   };
+  const scan = (field: DraftAttribute, value: string, name: string) => {
+    const detected = definitions.find((candidate) => pairingName(candidate.name) === name);
+    if (!detected || detected.id === field.id) return change(field, value);
+    if (current.get(detected.id)?.value) return change(field, value);
+    if (!field.value) current.delete(keyOf(field));
+    change(detected, value);
+  };
   const define = (creating: Definition | null) => setDraft({ fields, creating });
   const create = () => run(async () => {
     if (!creating?.name.trim()) return;
@@ -177,14 +186,14 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, 
   );
   const editor = (
     <>
-      {fields.map((field) => !(oneOff && field.id === SCANNED) && (
-        <AttributeField
-          key={keyOf(field)}
-          field={field}
-          onChange={(value) => change(field, value)}
-          onRemove={() => change(field, null)}
-        />
-      ))}
+      {fields.map((field) => {
+        if (oneOff && field.id === SCANNED) return null;
+        const name = pairingName(field.name);
+        const props = { key: keyOf(field), onChange: (value: string) => change(field, value), onRemove: () => change(field, null) };
+        return name
+          ? <PairingField {...props} name={name} value={field.value} offer={offer} onScan={(text, detected) => scan(field, text, detected)} />
+          : <AttributeField {...props} field={field} />;
+      })}
       {creating ? (
         <fieldset
           class="new-attribute"
@@ -232,7 +241,7 @@ export function Attributes({ thing, values, version, refresh }: AttributesProps)
     await api.update(thing.id, { version, attributes: [{ id, value: String(!yes) }] });
     await refresh();
   });
-  const facts = fields.map(({ id, name, type, value }): Fact => {
+  const facts = fields.filter(({ name }) => !pairingName(name)).map(({ id, name, type, value }): Fact => {
     if (type === 'date') return [name, formatDate(value)];
     if (type === 'text' && /^https?:\/\/\S+$/i.test(value) && URL.canParse(value)) {
       return [name, <a href={value} rel="noreferrer" target="_blank">{value}</a>];
@@ -248,6 +257,10 @@ export function Attributes({ thing, values, version, refresh }: AttributesProps)
   return (
     <div class="attribute-values">
       <Facts facts={facts} />
+      {fields.map((field) => {
+        const name = pairingName(field.name);
+        return name && <PairingCard key={field.id} name={name} value={field.value} />;
+      })}
       <Problem text={error} />
     </div>
   );

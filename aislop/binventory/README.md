@@ -170,8 +170,29 @@ that have never been marked. Tap Yes or No on the item's page to change it.
 History shows the change. Search finds text values, and web addresses are links.
 Removing a field in Edit clears just this item's value. **Attributes** (under
 **More** on a phone) renames or deletes a field everywhere, after showing how
-many items use it. Scanned is built in and stays. Deleting a field does not erase
+many items use it. Scanned and the three pairing fields are built in and stay. Deleting a field does not erase
 past entries in History.
+
+For a lamp or another smart device, choose **Matter code**, **Zigbee install code**
+or **Z-Wave DSK**. Type or paste the code, or tap **Scan QR**. The camera recognizes
+all three. A Hue label can also supply the EUI64 as another number of the unit and
+the model. **Add & next** keeps the field but clears its value for the next device.
+Check a warning before keeping an unusual or duplicate code.
+
+The item's page shows the grouped number and lets you copy it. When you scan
+a full payload it also draws that exact QR code. Scan or search for either form
+to find the item. Anyone with the code can connect while the device is in pairing
+mode. Household members and their connected assistants can read it. The code
+is not printed on inventory labels or sent to product or photo services by these
+fields. Use **Scan QR**, not a photo for identification, for private labels.
+
+The checks follow the [Matter SDK](https://github.com/project-chip/connectedhomeip/tree/master/src/setup_payload)
+(Base38 and Verhoeff), [Zigbee installation code CRC](https://docs.silabs.com/zigbee/latest/using-installation-codes-with-zigbee-devices/04-installation-code-crc)
+and [Z-Wave SmartStart](https://www.silabs.com/documents/public/miscellaneous/INS13975-Smart-Start-Production-control.pdf)
+(DSK range and the QR checksum). `add` and `edit` take the text attribute by name
+or ID. `look` returns the saved text. Only after confirming a warning, retry with
+`keepAnyway: true` on the affected attribute. `POST /api/search` accepts `query`
+and optional `exact: true` for scans, keeping the code out of request addresses.
 
 `GET /api/attributes` lists the definitions and usage counts. To define one, send
 `POST /api/attributes` with `name` and `type` (`boolean`, `text`, `number` or

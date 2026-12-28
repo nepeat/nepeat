@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { keepList, viewOf } from '../shared/addresses.js';
+import { privateSearch } from '../shared/pairing.js';
 import { householdId, multipleHomes } from './account-storage.js';
 
 function tabAddress(address: string) {
@@ -17,6 +18,15 @@ function pageUrl() {
 
 const CHANGED = 'binventory:navigate';
 export const LEAVING = 'binventory:leaving';
+
+let privateQuery: { id: string; text: string } | undefined;
+
+export function searchLink(text: string, path = '/') {
+  if (!text) return path;
+  if (!privateSearch(text)) return `${path}?q=${encodeURIComponent(text)}`;
+  if (privateQuery?.text !== text) privateQuery = { id: crypto.randomUUID(), text };
+  return `${path}?pairing=${privateQuery.id}`;
+}
 
 let visit = 0;
 /** Grows with every step to a page, also to the one that is open already. The whole app is drawn again for each. */
@@ -113,5 +123,7 @@ export function useUrl(): URL {
       document.removeEventListener('click', follow);
     };
   }, []);
-  return new URL(href);
+  const url = new URL(href);
+  if (privateQuery && url.searchParams.get('pairing') === privateQuery.id) url.searchParams.set('q', privateQuery.text);
+  return url;
 }

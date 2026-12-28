@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Hint } from '../shared/hints.js';
+import { privateSearch } from '../shared/pairing.js';
 import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { SEARCH_AFTER } from './finder.js';
@@ -49,7 +50,7 @@ function Observation({ hint, search = false }: { hint: Hint; search?: boolean })
 }
 
 export function useHintSearch(query: string) {
-  const text = query.trim();
+  const text = privateSearch(query) ? '' : query.trim();
   const [wanted, setWanted] = useState(text);
   useEffect(() => {
     const timer = setTimeout(() => setWanted(text), SEARCH_AFTER);

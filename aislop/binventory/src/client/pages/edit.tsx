@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { knownKind, MAX_KIND, STARTER_KINDS } from '../../shared/kinds.js';
 import type { AttributeValue } from '../../shared/attributes.js';
+import { pairingName } from '../../shared/pairing.js';
 import { PACKAGE_FIELDS } from '../../shared/label-values.js';
 import { totalOf, type Lot } from '../../shared/lots.js';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
@@ -15,8 +16,8 @@ import type { BinColor, Level, Look, Product, Thing } from '../../shared/types.j
 import { BIN_COLORS, isBin, isPart, isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
 import { Icon } from '../icons.js';
 import { SplitPicker } from '../slots.js';
-import { api } from '../api.js';
-import { hasAttributeDraft, useAttributes } from '../attributes.js';
+import { api, PairingWarning } from '../api.js';
+import { hasAttributeDraft, useAttributes, type DraftAttribute } from '../attributes.js';
 import { CurrencySelect } from '../currency.js';
 import { ask, Dialog, useContent } from '../dialog.js';
 import { useFactoryFields } from '../factory-login.js';
@@ -305,12 +306,13 @@ interface FormProps {
   /** Offers to print the label. */
   isNew?: boolean;
   last?: Thing | undefined;
+  nextFields?: DraftAttribute[];
   /** `print` is there when the labels of what was added are wanted. */
   onSave: (
     patch: NamedPatch,
     photos: TakenPhoto[],
     label: ConfirmedLabel,
-    repeat: boolean,
+    repeat: DraftAttribute[] | undefined,
     print?: (added: readonly Thing[]) => void,
   ) => Promise<unknown>;
   /** More buttons next to the one that saves. */
@@ -453,7 +455,7 @@ export function BinColors({ value, onChange }: { value: BinColor | null; onChang
   );
 }
 
-function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, last, onSave, children }: FormProps) {
+function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, last, nextFields, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial, (kept) => readDraft(initial, kept));
   if (isNew && !offers.includes(draft.offer)) setDraft({ ...draft, offer: initial.offer });
   const [isPortable, setPortable] = useKeptDraft('portable', initiallyPortable);
@@ -464,7 +466,14 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
   const lots = editableLots(draft);
   const login = useFactoryFields(hasFactoryLogin ? saved?.id : undefined);
   const item = !isPlaceOffer(draft.offer);
-  const extra = useAttributes(attributes, oneOff, item);
+  const extra = useAttributes(attributes, oneOff, item, nextFields, draft.offer === 'asset' ? {
+    numbers: [draft.serialNumber, ...linesOf(draft.identifiers)],
+    canSetModel: !draft.product && !draft.model.trim(),
+    addIdentifier: (eui) => setDraft({ ...draft, identifiers: decideLine(draft.identifiers, eui, '', true) }),
+    setModel: (model) => setDraft({ ...draft, model }),
+  } : undefined);
+  const pairing = item && extra.fields.some(({ name }) => pairingName(name));
+  const accepted = useRef<string>(undefined);
   const lookup = (
     <Lookup
       draft={draft}
@@ -550,14 +559,28 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
       onSubmit={(event) => {
         event.preventDefault();
         if ((item && extra.defining) || print.unavailable) return;
-        const repeat = event.submitter?.getAttribute('value') === 'next';
+        const repeat = event.submitter?.getAttribute('value') === 'next'
+          ? extra.fields.filter(({ name }) => pairingName(name)).map((field) => ({ ...field, value: '' }))
+          : undefined;
         void run(async () => {
           const patch = {
             ...toPatch(draft, portable, saved),
             ...(type === 'asset' && login.patch),
             ...(item && extra.patch.length > 0 && { attributes: extra.patch }),
           };
-          await onSave(patch, label.photos, label.confirmed, repeat, print.print);
+          const key = JSON.stringify(patch.attributes);
+          const save = (keep: boolean) => onSave(keep && patch.attributes
+            ? { ...patch, attributes: patch.attributes.map((edit) => ({ ...edit, keepAnyway: true })) }
+            : patch, label.photos, label.confirmed, repeat, print.print);
+          try {
+            await save(!!key && accepted.current === key);
+          } catch (error) {
+            if (!(error instanceof PairingWarning)) throw error;
+            if (await ask({ question: 'Keep the pairing code anyway?', note: error.message, yes: 'Keep anyway', no: 'Check again' })) {
+              accepted.current = key;
+              await save(true);
+            }
+          }
         });
       }}
     >
@@ -714,7 +737,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
         <button type="submit" class="primary" disabled={disabled}>
           {label.isReading ? 'Reading the photo…' : item && extra.defining ? 'Finish the new attribute first' : submit}
         </button>
-        {isNew && chosen && <button type="submit" value="next" disabled={disabled}>Add &amp; next</button>}
+        {isNew && (chosen || (pairing && !oneOff)) && <button type="submit" value="next" disabled={disabled}>Add &amp; next</button>}
       </div>
     </form>
   );
@@ -759,12 +782,13 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
   const values = useContext(Kept);
   const [pending, setPending] = useKeptDraft<string | null>('addRequest', null);
   const [last, setLast] = useState<Thing>();
+  const [nextFields, setNextFields] = useState<DraftAttribute[]>([]);
   const form = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!last) return;
-    const field = form.current?.querySelector<HTMLInputElement>(last.product ? '.serial input' : 'input[name=name]');
-    field?.focus();
-    if (last.product) field?.scrollIntoView({ block: 'center' });
+    const field = form.current?.querySelector<HTMLElement>(nextFields.length ? '.pairing-field .pairing-line input' : last.product ? '.serial input' : 'input[name=name]');
+    if (!nextFields.length || !isTouch()) field?.focus();
+    if (last.product || nextFields.length) field?.scrollIntoView({ block: 'center' });
   }, [last]);
   const checked = useRef<string>(undefined);
   const [place, setPlace] = useKeptDraft<Thing | undefined>('where', undefined);
@@ -813,7 +837,9 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
         key={last?.id}
         parent={target}
         last={last}
+        nextFields={nextFields}
         initial={last?.oneOffKind ? { ...EMPTY, offer: 'one-off', oneOffKind: last.oneOffKind }
+          : last && nextFields.length ? { ...EMPTY, offer: last.type === 'consumable' ? 'consumable' : 'asset', name: last.name, product: last.product }
           : last?.product ? { ...EMPTY, offer: 'asset', product: last.product }
             : withOffer({
               ...EMPTY, serialNumber, name: words.split('\n')[0]!.slice(0, MAX_NAME),
@@ -844,7 +870,8 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
             rememberLabel(created.id, label);
             await keepPhotos(created.id, photos);
           }
-          if (created.oneOffKind || (repeat && created.product)) {
+          if (created.oneOffKind || repeat) {
+            setNextFields(repeat ?? []);
             if (values) {
               for (const photo of photos) URL.revokeObjectURL(photo.preview);
               values.clear();

@@ -54,11 +54,12 @@ export async function fill({ db }: TestApp, site: Site, marker: string, househol
   const product = await send<{ id: number }>('POST', '/api/products', { vendor: 'Example', name: `${marker} card`, model: 'NC-2', partNumbers: ['0ABCDE'] });
   const attribute = await send<{ id: number }>('POST', '/api/attributes', { name: 'Condition', type: 'text' });
   const serial = `${marker}-SN-1`;
+  const pairing = household === 1 ? 'MT:Y.K9042C00KA0648G00' : 'MT:M5L90MP500K64J00000';
   const asset = await add({
     type: 'asset', name: `${marker} server`, parent: bin.id, serialNumber: serial, assetTag: 'HOME-0001', identifiers: ['AA:BB:CC:00:11:22'],
     product: { id: product.id },
     ...(household === 1 && { factoryLogin: { username: `${marker}-admin`, password: `${marker}-secret`, hostname: `${marker}-host` } }),
-    attributes: [{ id: attribute.id, value: `${marker} fair` }],
+    attributes: [{ id: attribute.id, value: `${marker} fair` }, { name: 'Matter Code', type: 'text', value: pairing }],
   });
   const food = await add({ type: 'consumable', name: `${marker} beans`, parent: bin.id, food: true, barcode: '012345678905',
     lots: [{ number: 'L1', date: DAY, kind: 'best_by', quantity: 9 }] });
@@ -113,7 +114,7 @@ export async function fill({ db }: TestApp, site: Site, marker: string, househol
     hash(token), Date.now() + 1e9, connection!.id, hash(`${marker} refresh`));
   return {
     marker, cookie, household, userId, loginId, bin: bin.id, binCode: bin.code, place: place.id, shelf: shelf!.id, asset: asset.id, assetCode: asset.code, food: food.id,
-    manual: manual.id, lent: lent.id, serial, file: file.id, hintPhoto, order: order.id, line: order.lines[0]!.id, openLine: order.lines[1]!.id, arrival, orderFile: orderFile.id,
+    manual: manual.id, lent: lent.id, serial, pairing, file: file.id, hintPhoto, order: order.id, line: order.lines[0]!.id, openLine: order.lines[1]!.id, arrival, orderFile: orderFile.id,
     product: product.id, attribute: attribute.id, script: script.id, pick: pick.id, printer: printer.id, station: station.id, stationKey: station.key, job: job.id, request,
     invite: invite.id, event: event!.id, loan: loan.id, flowKey, assistant: token, assistantId: connection!.id,
   };

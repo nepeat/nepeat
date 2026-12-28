@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { readCode } from '../shared/codes.js';
 import { isProductCode } from '../shared/label-rules.js';
+import { containsPairing } from '../shared/pairing.js';
 import type { LookupFact, LookupQuery, LookupResult } from '../shared/lookup.js';
 import { plainNumber, readSerialIn, unitKeys } from '../shared/units.js';
 import { fail } from './context.js';
+import { privatePairing } from './attributes.js';
 import { selectProducts } from './products.js';
 import type { Queries } from './storage.js';
 
@@ -116,6 +118,7 @@ async function savedBarcode(db: Queries, query: LookupQuery): Promise<LookupResu
 }
 
 export async function readLookup(db: Queries, { query: text, scanned }: z.output<typeof lookupInput>) {
+  if (containsPairing(text) || await privatePairing(db, [text])) throw fail(400, privateMessage);
   const code = productCode(text);
   const query = code ?? { kind: 'text' as const, value: text };
   if (scanned || code) {

@@ -93,6 +93,18 @@ const valuesOf = ({ findings }: LabelReading, field: string) =>
 const errorOf = async (response: Response) => [response.status, ((await response.json()) as { error: string }).error];
 const log = () => JSON.stringify(logged.map((spy) => spy.mock.calls));
 
+it('does not send a pairing label, its photo or a confirmed code to Claude', async () => {
+  const app = open();
+  const value = 'MT:Y.K9042C00KA0648G00';
+  for (const request of [askFor([code(value, 'QRCode')]), askFor([], 'detect', { confirmed: [{ field: 'serialNumber', value }] })]) {
+    const form = formOf(JPEG);
+    form.set('request', request);
+    expect((await suggest(app, form)).status).toBe(400);
+  }
+  expect(log()).not.toContain(value);
+  expect(claude.requests).toHaveLength(0);
+});
+
 describe('without settings', () => {
   it('is off, and everything else works', async () => {
     expect(await running.get('/api/labels')).toEqual({ host: null });

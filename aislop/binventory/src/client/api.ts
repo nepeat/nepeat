@@ -1,4 +1,5 @@
 import type { Activity } from '../shared/activity.js';
+import { privateSearch } from '../shared/pairing.js';
 import type { AssistantInput, AssistantQuestion, AssistantToken } from '../shared/assistants.js';
 import type {
   CountInput,
@@ -87,6 +88,7 @@ export class NoConnection extends Error {}
 export class Refused extends Error {}
 export class NotFound extends Refused {}
 export class Conflict extends Refused {}
+export class PairingWarning extends Refused {}
 
 interface RequestOptions {
   pages?: number;
@@ -144,11 +146,12 @@ async function request<T>(method: string, path: string, body?: BodyInit, content
     else location.reload();
     return new Promise<never>(() => undefined);
   }
-  if (!isLeaving && response.ok && method !== 'GET' && !path.startsWith('/api/print') && !lookup) dispatchEvent(new Event(SAVED));
+  if (!isLeaving && response.ok && method !== 'GET' && !path.startsWith('/api/print') && !lookup && path !== '/api/search') dispatchEvent(new Event(SAVED));
   if (response.status === 204) return undefined as T;
   const json = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
   if (response.status === 404 && json?.error) throw new NotFound(json.error);
   if (response.status === 409 && json?.error) throw new Conflict(json.error);
+  if (response.status === 422 && json?.error) throw new PairingWarning(json.error);
   if (response.status >= 400 && response.status < 500 && json?.error) throw new Refused(json.error);
   if (!response.ok || !json) throw new Error(json?.error ?? 'The server did not answer as expected.');
   return json;
@@ -161,7 +164,9 @@ async function list<T>(path: string, pages: number): Promise<Page<T>> {
   return Array.isArray(result) ? { rows: result, total: result.length } : result;
 }
 const matches = (query: string, pages: number, scanned = false, oneOffs = false, places = false, except?: string) =>
-  list<Thing>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}${oneOffs ? '&oneOffs' : ''}${places ? '&places' : ''}${except ? `&except=${encodeURIComponent(except)}` : ''}`, pages);
+  privateSearch(query)
+    ? call<Page<Thing>>('POST', '/api/search', JSON.stringify({ query, scanned, oneOffs, places, except }), 'application/json', { pages })
+    : list<Thing>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}${oneOffs ? '&oneOffs' : ''}${places ? '&places' : ''}${except ? `&except=${encodeURIComponent(except)}` : ''}`, pages);
 const remove = (path: string, version?: string) =>
   call<void>('DELETE', version ? `${path}?version=${encodeURIComponent(version)}` : path);
 const send = <T>(method: string, path: string, body: unknown, requestId?: string, keepalive?: boolean) =>
@@ -213,7 +218,9 @@ export const api = {
     get<GatherPreview>(`/api/picks/${id}/preview?${new URLSearchParams({ ...action, revision: String(revision) })}`),
   matches,
   search: async (query: string, scanned = false) => (await matches(query, 1, scanned)).rows,
-  scan: (code: string) => get<Thing[]>(`/api/scan?code=${encodeURIComponent(code)}`),
+  scan: (code: string) => privateSearch(code)
+    ? send<Thing[]>('POST', '/api/search', { query: code, exact: true })
+    : get<Thing[]>(`/api/scan?code=${encodeURIComponent(code)}`),
   list: (name: List, pages = 1) => list<Thing>(`/api/things?list=${name}`, pages),
   history: (before?: number, activity: Activity = 'all') => {
     const params = new URLSearchParams();

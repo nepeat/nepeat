@@ -1,10 +1,10 @@
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { isBrowsing, searchAddress } from '../../shared/addresses.js';
+import { isBrowsing } from '../../shared/addresses.js';
 import { SEARCH_AFTER } from '../finder.js';
 import { messageOf } from '../hooks.js';
 import { Icon } from '../icons.js';
-import { currentVisit, navigate } from '../router.js';
+import { currentVisit, navigate, searchLink } from '../router.js';
 import { cleanCode } from '../scanning/codes.js';
 import { useDelivery } from '../scanning/delivery.js';
 import { listenForScans } from '../scanning/keys.js';
@@ -34,8 +34,9 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
 
   const show = (wanted: string) => {
     if (!wanted.trim() && !query) return;
-    shown.current = new URL(searchAddress(wanted), url).href;
-    navigate(searchAddress(wanted), { replace: url.pathname === '/' && query !== '' });
+    const address = searchLink(wanted.trim());
+    shown.current = new URL(address, url).href;
+    navigate(address, { replace: url.pathname === '/' && query !== '' });
   };
   const type = (typed: string) => {
     cancel();

@@ -1,10 +1,12 @@
 import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
 import type { Page } from '../shared/pages.js';
+import { looksLikePairing } from '../shared/pairing.js';
 import { STICKER_CODE } from '../shared/printers.js';
 import type { Thing } from '../shared/types.js';
 import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
 import type { Database, Queries } from './storage.js';
+import { PAIRING_KEYS, pairingMatches } from './attributes.js';
 import { findThings, listPlaces, matchingThings, named, SHORT_ID } from './things.js';
 
 const PART = '(t.tier > 0 OR t.slot IS NOT NULL)';
@@ -24,7 +26,7 @@ const haystack = (kind: Database['kind'], assistant: boolean) => `lower(COALESCE
   || ' ' || COALESCE(t.slot, '')
   ${assistant ? '' : "|| ' ' || COALESCE((SELECT f.hostname FROM factory_logins f WHERE f.thing_id = t.id AND t.type = 'asset'), '')"}
   || ' ' || COALESCE((SELECT string_agg(x.value, ' ') FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
-                       WHERE x.thing_id = t.id AND a.type = 'text'), '')
+                       WHERE x.thing_id = t.id AND a.type = 'text' AND a.name_key NOT IN (${PAIRING_KEYS})), '')
   || ' ' || COALESCE(v.name, '') || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(p.model, '')
   || ' ' || COALESCE((SELECT string_agg(n.value || ' ' || n.plain, ' ') FROM part_numbers n WHERE n.product = p.id), '')
   || ' ' || COALESCE((SELECT string_agg(i.value || ' ' || i.plain, ' ') FROM identifiers i WHERE i.thing_id = t.id), ''))`;
@@ -77,6 +79,10 @@ export async function scan(db: Queries, raw: string, host?: string): Promise<Thi
   }
   const text = raw.trim();
   const id = 'code' in parsed ? parsed.code : readId(text);
+  if (looksLikePairing(text)) {
+    const ids = await pairingMatches(db, text);
+    if (ids.length) return scanFor(db, `(${BY_NUMBER} OR t.id IN (${ids.map((_, i) => `?${4 + i}`).join(', ')}))`, [...numberValues(text), ...ids]);
+  }
   if (!id) return scanNumber(db, text);
   const [isNamed, name] = named(id, '?4');
   return scanFor(db, `(${BY_NUMBER} OR ${isNamed})`, [...numberValues(text), name]);
@@ -97,6 +103,12 @@ interface Circumstances {
 
 export async function search(db: Database, query: string, { scanned, oneOffs, host, places, except, limit, offset, assistant = false }: Circumstances = {}): Promise<Page<Thing>> {
   if (scanned && STICKER_CODE.test(query.trim())) return { rows: [], total: 0 };
+  if (looksLikePairing(query)) {
+    const ids = (await pairingMatches(db, query)).filter((id) => id !== except);
+    if (ids.length) return matchingThings(db,
+      `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}t.id IN (${ids.map(() => '?').join(', ')})`,
+      ids, SCAN_ORDER, limit ?? Infinity, undefined, offset);
+  }
   const text = completeCode(query, host) ?? query;
   const typed = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim();
   const phrase = typed.toLowerCase();

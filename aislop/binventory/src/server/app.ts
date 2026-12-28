@@ -357,6 +357,14 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     })),
   );
   app.get('/api/scan', async (c) => c.json(await scan(db, c.req.query('code') ?? '', host)));
+  app.post('/api/search', async (c) => {
+    const { query, exact, ...options } = await readBody(c, z.strictObject({
+      query: z.string().min(1).max(4000), exact: z.boolean().optional(), scanned: z.boolean().optional(),
+      oneOffs: z.boolean().optional(), places: z.boolean().optional(), except: z.string().optional(),
+    }));
+    if (exact) return c.json(await scan(db, query, host));
+    return listResponse(c, await search(db, query, { ...options, host, limit: listLimit(c) }));
+  });
   app.get('/api/hints', async (c) => listResponse(c, await searchHints(db, c.req.query('q') ?? '', listLimit(c))));
 
   const historySupport = (c: Context) => ({

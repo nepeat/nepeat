@@ -3,6 +3,7 @@ import { loanLabel } from '../shared/loans.js';
 import { lotLabel, totalOf } from '../shared/lots.js';
 import { DEFAULT_CURRENCY, formatMoney, parseMoney } from '../shared/money.js';
 import { tagged } from '../shared/names.js';
+import { pairingName } from '../shared/pairing.js';
 import { isPlaceType, isShelf, isTier, type HistoryEvent, type State, type Thing } from '../shared/types.js';
 import { plainNumber, unitKeys } from '../shared/units.js';
 
@@ -167,6 +168,7 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
     case 'attribute': {
       const { name, type, value } = detail.attribute!;
       if (value === null) return `Cleared ${name}`;
+      if (pairingName(name)) return `Updated ${name}`;
       if (type === 'boolean') return `${name}: ${value === 'true' ? 'Yes' : 'No'}`;
       return `${name}: ${type === 'date' ? formatDate(value) : value}`;
     }

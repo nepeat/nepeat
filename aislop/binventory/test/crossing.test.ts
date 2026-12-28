@@ -408,7 +408,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     const save = () => ({ save: true, key: randomUUID() });
     const { assetCode, binCode } = theirs;
     const uses: Record<string, Record<string, unknown>[]> = {
-      find: [{ query: theirs.marker }, { query: theirs.serial }, { query: assetCode }, { places: true }],
+      find: [{ query: theirs.marker }, { query: theirs.serial }, { query: theirs.pairing }, { query: assetCode }, { places: true }],
       look: [{ code: assetCode }, { code: binCode }],
       add: [{ place: binCode, things: [{ name: 'mine' }], ...save() }, { things: [{ name: 'mine', product: { id: theirs.product } }], ...save() }],
       edit: [{ edits: [{ code: assetCode, patch: { name: 'mine' } }], ...save() }],
