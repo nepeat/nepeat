@@ -38,6 +38,10 @@ export function compareThings(a: PathNode, b: PathNode): number {
   return byName.compare(a.name, b.name);
 }
 
+/** The places in a location in the order of the levels of a shelf, the lowest first. */
+export const fromBottom = <Place extends PathNode>(places: readonly Place[]): Place[] =>
+  [...places].sort((a, b) => position(a.elevation) - position(b.elevation) || compareThings(a, b));
+
 /** What has to be known about a place to choose its label. One that is not saved yet has no code. */
 export type Labelled = Pick<Thing, 'id' | 'name' | 'type' | 'tier' | 'portable' | 'elevation' | 'binColor' | 'drawer'> & Partial<Pick<Thing, 'code' | 'path' | 'look'>>;
 

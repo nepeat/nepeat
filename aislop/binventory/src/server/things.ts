@@ -767,6 +767,14 @@ async function makeLevels(actor: Actor<Queries>, location: Thing, contents: Thin
   }
 }
 
+/** The way back from `makeLevels`, for a shelf that was made by mistake or in the wrong order. */
+async function makeLocations(actor: Actor<Queries>, levels: Thing[]) {
+  for (const { id } of levels) {
+    await actor.db.run("UPDATE things SET type = 'location', tier = NULL WHERE id = ?", id);
+    await recordEvent(actor, { type: 'edited', thing: id });
+  }
+}
+
 export async function updateThing(actor: Actor, id: string, patch: z.output<typeof thingPatch>) {
   let removed: { id: string }[] = [];
   await changeOnce(actor, ['edit', id, patch], async (actor) => {
@@ -787,17 +795,24 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       if (!version) throw fail(409, 'Reopen this location to check the order of its levels.');
       await makeLevels(actor, current, contents, levels);
     }
+    const opened = isShelf(current) && patch.type === 'location';
+    if (opened) {
+      if (tiers !== undefined || patch.look || patch.doors) throw fail(409, 'A location has no levels, look or doors.');
+      if (!version) throw fail(409, 'Reopen this shelf to check its levels.');
+      await makeLocations(actor, contents.filter(isTier));
+    }
     const next = {
       ...current,
       ...rest,
       ...(levels && { type: 'bin' as const, tier: 0, look: patch.look ?? LOOKS[0] }),
+      ...(opened && { tier: null, look: null }),
       name: patch.name || current.name,
       serialNumber: cleanUnitNumber(patch.serialNumber ?? serialToStore(current)),
     };
     if (isPlaceType(next.type) !== isPlaceType(current.type)) {
       throw fail(409, 'A location or bin cannot become an item, or the other way around');
     }
-    if (next.type !== current.type && current.tier !== null) {
+    if (next.type !== current.type && current.tier !== null && !opened) {
       throw fail(409, 'A shelf and its levels cannot become anything else');
     }
     if (next.type !== current.type && (current.slot || current.split)) throw fail(409, 'A split bin and its slots cannot become anything else.');

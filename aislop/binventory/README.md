@@ -273,6 +273,7 @@ nothing is added.
 - **Edit → Shelf** on a location containing only locations turns those places into fixed levels.
   Choose their order before saving. They keep their codes, names, contents and history. A level
   can hold bins or items, not more locations, and cannot be moved separately.
+  **Edit → Location** on a shelf turns it and its levels back into locations, for a mistake or another order.
 - Alone in the history or on its label, a level names its shelf too: `Metal rack 1, Level 2`.
 
 The page of a shelf draws it from the front, with everything where it stands. A box opens the thing, and the free part

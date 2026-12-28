@@ -415,6 +415,32 @@ describe('editing', () => {
     await expect.poll(() => page.getByRole('radio', { name: /^30 mm/ }).isChecked()).toBe(true);
   });
 
+  it('starts with the levels in the order of their heights, and goes back to locations', async () => {
+    const shelf = await app.running.add({ type: 'location', name: 'Hutch', parent: basement.id });
+    const places = [];
+    for (const [name, elevation] of [['Tools', 'Shelf 1'], ['Paint', 'Shelf 2'], ['Art', 'Shelf 3']] as const) {
+      places.push(await app.running.add({ type: 'location', name, elevation, parent: shelf.id }));
+    }
+    await open(`/${shelf.code}/edit`);
+    await page.getByRole('radio', { name: 'Shelf', exact: true }).check();
+    for (const [index, { code }] of places.entries()) {
+      const level = page.getByRole('combobox', { name: index ? `Level ${index + 1}` : 'Level 1 (bottom)', exact: true });
+      expect(await level.inputValue()).toBe(code);
+    }
+    await button('Save').click();
+    await button('Make shelf').click();
+    await page.locator('.rack-built-in.rack-full').waitFor();
+    expect((await app.running.detail(shelf.code)).contents.map(({ name, tier }) => [name, tier])).toEqual([['Art', 3], ['Paint', 2], ['Tools', 1]]);
+
+    await page.goto(`/${shelf.code}/edit`);
+    await page.getByRole('radio', { name: 'Location', exact: true }).check();
+    await button('Save').click();
+    await page.getByText('Its doors are not kept.').waitFor();
+    await button('Make location').click();
+    await page.waitForURL(`/${shelf.code}`);
+    expect((await app.running.detail(shelf.code)).contents.map(({ type }) => type)).toEqual(['location', 'location', 'location']);
+  });
+
   it('keeps built-in levels on QR labels when the room uses Pole for its other shelves', async () => {
     const [inset, bottom, top] = await addShelf(2, 'Inset');
     await addShelf(2, 'Stand');

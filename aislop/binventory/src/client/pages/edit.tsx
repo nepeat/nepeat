@@ -9,7 +9,7 @@ import { PACKAGE_FIELDS } from '../../shared/label-values.js';
 import { totalOf, type Lot } from '../../shared/lots.js';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, movedSince, moveQuestion } from '../../shared/move.js';
-import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
+import { fromBottom, offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
 import type { Split } from '../../shared/slots.js';
 import type { DrawerRow } from '../../shared/drawers.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
@@ -1128,7 +1128,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
     look: thing.look ?? (convertible ? 'built-in' : 'steel'),
     doors: thing.doors ?? null,
     tiers: convertible ? contents.length : Math.max(1, contents.filter(isTier).length),
-    ...(convertible && { locations: contents.map(({ code, name }) => ({ code, name })) }),
+    ...(convertible && { locations: fromBottom(contents).map(({ code, name }) => ({ code, name })) }),
     binColor: thing.binColor ?? null,
     split: null,
     organizer: null,
@@ -1180,7 +1180,7 @@ export function EditPage({ code }: { code: string }) {
         hasFactoryLogin={data.hasFactoryLogin}
         attributes={data.attributes}
         initial={{ ...draft, version: data.version }}
-        offers={draft.locations ? ['location', 'shelf'] : isPlace(thing) ? [] : thing.type === 'asset' && !thing.product ? ['asset', 'one-off', 'consumable', 'food'] : ['asset', 'consumable', 'food']}
+        offers={draft.locations || (isShelf(thing) && (!parent || parent.type === 'location')) ? ['location', 'shelf'] : isPlace(thing) ? [] : thing.type === 'asset' && !thing.product ? ['asset', 'one-off', 'consumable', 'food'] : ['asset', 'consumable', 'food']}
         portable={thing.portable}
         isHolding={thing.contentCount > 0}
         submit="Save"
@@ -1189,6 +1189,11 @@ export function EditPage({ code }: { code: string }) {
             question: `Make ${tagged(thing)} a shelf?`,
             note: 'The locations inside become fixed levels. They can no longer be moved separately.',
             yes: 'Make shelf',
+          }))) return;
+          if (isShelf(thing) && patch.type === 'location' && !(await ask({
+            question: `Make ${tagged(thing)} a location?`,
+            note: `Its levels become locations inside it.${thing.doors?.length ? ' Its doors are not kept.' : ''}`,
+            yes: 'Make location',
           }))) return;
           // Someone may have allowed it elsewhere since this form was opened.
           const saved = await save((key) => api.update(thing.id, holdsThings === thing.holdsThings ? patch : { ...patch, holdsThings }, key));
