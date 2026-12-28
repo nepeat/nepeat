@@ -300,6 +300,44 @@ describe('a shelf', () => {
     expect((await change(patch, place)).status).toBe(409);
   });
 
+  it('turns a shelf back into locations with everything on its levels, and into a shelf in another order', async () => {
+    const place = await app.add({ type: 'location', name: 'Inset', parent: basement.id });
+    const [art, tools] = [await app.add({ type: 'location', name: 'Art', parent: place.id }), await app.add({ type: 'location', name: 'Tools', parent: place.id })];
+    await app.move(tote.code, art.id);
+    const version = async () => (await app.detail(place.code)).version;
+    const total = await count();
+    const doors = [{ from: 1, to: 2 }];
+    expect((await change({ version: await version(), levels: [art.code, tools.code], look: 'built-in', doors }, place)).status).toBe(200);
+    const events = (await app.detail(art.code)).history.length;
+    const stale = await version();
+    await change({ doors: [] }, place);
+    expect((await change({ version: stale, type: 'location' }, place)).status).toBe(409);
+    expect((await change({ type: 'location' }, place)).status).toBe(409);
+    expect((await change({ version: await version(), type: 'location', look: 'wire' }, place)).status).toBe(409);
+    expect((await change({ version: await version(), type: 'location' }, art)).status).toBe(409);
+    expect((await app.thing(art.code)).tier).toBe(1);
+
+    expect((await change({ version: await version(), type: 'location' }, place)).status).toBe(200);
+    for (const { id, code, name, parent } of [place, art, tools]) {
+      expect((await app.scan(code))[0]).toMatchObject({ id, code, name, parent, type: 'location', tier: null, look: null });
+    }
+    expect(names((await app.thing(tote.code)).path)).toEqual(['Basement', 'Inset', 'Art']);
+    expect((await app.detail(art.code)).history).toHaveLength(events + 1);
+    expect((await app.move(tools.code, basement.id, { moveStationary: true })).ok).toBe(true);
+    expect((await app.move(tools.code, place.id, { moveStationary: true })).ok).toBe(true);
+
+    expect((await change({ version: await version(), levels: [tools.code, art.code] }, place)).status).toBe(200);
+    expect((await app.detail(place.code)).contents.map(({ code, tier }) => [code, tier])).toEqual([[art.code, 2], [tools.code, 1]]);
+    expect(await count()).toBe(total);
+  });
+
+  it('keeps a shelf that stands in a bin a shelf', async () => {
+    const [inside] = await addShelves({ parent: tote.id, tiers: 2 });
+    const { version } = await app.detail(inside!.code);
+    expect(await refusal(await change({ version, type: 'location' }, inside))).toContain('cannot go into');
+    expect((await app.detail(inside!.code)).contents.every(isTier)).toBe(true);
+  });
+
   it('refuses stale, partial, repeated, nested or foreign locations and rolls back an invalid drawing', async () => {
     const place = await app.add({ type: 'location', name: 'Alcove' });
     const low = await app.add({ type: 'location', name: 'Lower', parent: place.id });
