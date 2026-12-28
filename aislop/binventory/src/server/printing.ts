@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { BROWSER_PRINTER, pictureBytes, STICKER_CODE, type PrinterTarget } from '../shared/printers.js';
+import { BROWSER_PRINTER, pictureBytes, printerCode, STICKER_CODE, type PrinterTarget } from '../shared/printers.js';
 import { zebraBytes } from '../shared/zpl.js';
 import {
   FRESH_MILLISECONDS,
@@ -66,8 +66,12 @@ export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>):
     const printer = await getPrinter(db, input.printerId ?? BROWSER_PRINTER);
     checkPicture(printer, input.length, input.picture);
     const sticker = STICKER_CODE.test(input.thing) ? Number(input.thing.slice(4)) : null;
-    if (sticker) await getPrinter(db, sticker);
-    else if (input.consumable) {
+    if (sticker) {
+      const source = await getPrinter(db, sticker);
+      if (input.stickerCode !== undefined && input.stickerCode !== printerCode(source)) {
+        throw fail(409, 'The printer address changed. Check the sticker and try again.');
+      }
+    } else if (input.consumable) {
       const pair = await db.first(`SELECT 1 ${PAIRS} AND b.id = ? AND i.id = ?`, input.thing, input.consumable);
       if (!pair) throw fail(409, 'That consumable is not in this bin. Choose the label again.');
     } else await getThing(db, input.thing);

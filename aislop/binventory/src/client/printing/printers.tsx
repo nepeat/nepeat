@@ -247,9 +247,10 @@ function Sticker({ source, overview, reload, done, cancel }: Page & { source: Pr
 
 export function Printers({ overview, reload }: Page) {
   const [editing, setEditing] = useState<PrinterTarget | 'new'>();
-  const [sticker, setSticker] = useState<PrinterTarget>();
+  const [stickerId, setSticker] = useState<number>();
   const [code] = useState(takeCode);
   const { printers, isAdmin, daemons } = overview;
+  const sticker = printers.find((p) => p.id === stickerId);
   return (
     <>
       <Section title="Printers" action={isAdmin && daemons.some((d) => !d.revoked) &&
@@ -270,7 +271,7 @@ export function Printers({ overview, reload }: Page) {
             </div>
             <div class="buttons">
               {isAdmin && p.connection !== 'browser' && <button type="button" class="link" onClick={() => setEditing(p)}>Edit</button>}
-              <button type="button" class="link" onClick={() => setSticker(p)}>Print sticker</button>
+              <button type="button" class="link" onClick={() => setSticker(p.id)}>Print sticker</button>
             </div>
           </div>
         ))}

@@ -847,6 +847,27 @@ describe.concurrent('the print dialog of a thing', () => {
   const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Print the label' });
   const isFocused = (part: Locator) => part.evaluate((node) => node === node.ownerDocument.activeElement);
 
+  it('queues the Small preview even when the font changes before sending', async ({ onTestFinished }) => {
+    const { running, bin, openContext } = await setUp(onTestFinished);
+    const page = await (await openContext(CLOSED)).newPage();
+    await page.goto(`/${bin.code}`);
+    await page.getByRole('button', { name: 'Print', exact: true }).click();
+    const dialog = dialogOf(page);
+    await dialog.getByRole('radio', { name: /^Small/ }).check();
+    await drawnLabel(page);
+    const preview = await page.evaluate<string>(`(() => {
+      const data = document.querySelector('canvas.label-preview').getContext('2d').getImageData(0, 0, 400, 240).data;
+      const bits = new Uint8Array(12000);
+      for (let i = 0; i < data.length; i += 4) if (data[i]) bits[i >> 5] |= 128 >> ((i >> 2) % 8);
+      return btoa(String.fromCharCode(...bits));
+    })()`);
+    const other = '@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-700-italic.woff2';
+    await saveLabelFont(openDirectory(running.directory), new Uint8Array(readFileSync(createRequire(import.meta.url).resolve(other))));
+    const job = page.waitForRequest('**/api/print/jobs');
+    await dialog.getByRole('button', { name: 'Send, to print later' }).click();
+    expect((await job).postDataJSON().picture === preview).toBe(true);
+  });
+
   it('checks before sending the same label twice but not after changing the size', async ({ onTestFinished }) => {
     const { bin, openContext, states } = await setUp(onTestFinished);
     const page = await (await openContext(CLOSED)).newPage();
