@@ -12,7 +12,8 @@ import type { ConfirmedLabel, Extra, LabelMode } from '../shared/label-values.js
 import type { CodeGuess, LabelCode, LabelField, LabelFinding, SourcedFinding } from '../shared/labels.js';
 import { readPrintedDate } from '../shared/package-label.js';
 import type { Product } from '../shared/types.js';
-import { recordCall } from './claude-usage.js';
+import { HTTPException } from 'hono/http-exception';
+import { reserveReading } from './claude-usage.js';
 import type { Database } from './storage.js';
 import { CATALOG_RULES, describeCatalog, type Catalog } from './catalog.js';
 
@@ -24,6 +25,7 @@ const SIGN_IN_SECONDS = 10;
 const LIMITS = {
   label: { seconds: 45, tokens: 8192 },
   lookup: { seconds: 20, tokens: 2048 },
+  script: { seconds: 45, tokens: 8192 },
   receipt: { seconds: 90, tokens: 16_384 },
 };
 
@@ -364,8 +366,7 @@ export interface ClaudeTask {
   content: Anthropic.ContentBlockParam[];
   /** The JSON schema of the answer. The caller still has to check the answer. */
   schema: Record<string, unknown>;
-  /** A receipt has its own model and limits. */
-  about?: keyof typeof LIMITS;
+  about: keyof typeof LIMITS;
 }
 
 export interface Claude {
@@ -375,7 +376,7 @@ export interface Claude {
   readLabel(question: LabelQuestion, signal: AbortSignal): Promise<ClaudeReading>;
 }
 
-export function openClaude(settings: ClaudeSettings, answerSeconds?: number, db?: Database): Claude {
+export function openClaude(settings: ClaudeSettings, db: Database, answerSeconds?: number): Claude {
   const signInSeconds = Math.min(answerSeconds ?? SIGN_IN_SECONDS, SIGN_IN_SECONDS);
   const client = new Anthropic({
     ...signInOptions(settings),
@@ -389,27 +390,33 @@ export function openClaude(settings: ClaudeSettings, answerSeconds?: number, db?
       fetch(url, { ...init, signal: init?.signal ?? AbortSignal.timeout(signInSeconds * 1000) }),
   });
 
-  const ask: Claude['ask'] = async ({ instructions, content, schema, about = 'label' }, signal) => {
+  const ask: Claude['ask'] = async ({ instructions, content, schema, about }, signal) => {
     const { seconds, tokens } = LIMITS[about];
+    const ticket = await reserveReading(db, about === 'receipt' || about === 'label', tokens);
     const timeout = (answerSeconds ?? seconds) * 1000;
     const deadline = AbortSignal.timeout(timeout);
+    const options = { timeout, signal: AbortSignal.any([deadline, signal]) };
+    const parts = about === 'receipt' ? content.map((part) => part.type === 'text'
+      ? { ...part, text: `${part.text}\nHousehold country: ${JSON.stringify(ticket.country)}` } : part) : content;
+    const request = {
+      model: ticket.sonnet ? settings.receiptModel : settings.model,
+      system: instructions,
+      messages: [{ role: 'user' as const, content: parts }],
+      output_config: { format: { type: 'json_schema' as const, schema } },
+    };
+    let message: Anthropic.Message;
     try {
-      const started = Date.now();
-      const message = await client.messages.create(
-        {
-          model: about === 'receipt' ? settings.receiptModel : settings.model,
-          max_tokens: tokens,
-          system: instructions,
-          messages: [{ role: 'user', content }],
-          output_config: { format: { type: 'json_schema', schema } },
-        },
-        { timeout, signal: AbortSignal.any([deadline, signal]) },
-      );
-      if (db) await recordCall(db, started, about === 'receipt', message.usage);
-      return readJson(message);
+      const maximum = ticket.checkInput
+        ? ticket.outputLimit((await client.messages.countTokens(request, options)).input_tokens)
+        : tokens;
+      message = await client.messages.create({ ...request, max_tokens: maximum }, options);
     } catch (error) {
+      await ticket.cancel();
+      if (error instanceof HTTPException) throw error;
       throw explain(error, deadline);
     }
+    await ticket.finish(message.usage);
+    return readJson(message);
   };
 
   return {
@@ -427,7 +434,7 @@ export function openClaude(settings: ClaudeSettings, answerSeconds?: number, db?
       const task = question.mode === 'package'
         ? { instructions: PACKAGE_INSTRUCTIONS, schema: PACKAGE_SCHEMA }
         : { instructions: INSTRUCTIONS, schema: ANSWER_SCHEMA };
-      const json = await ask({ ...task, content }, signal);
+      const json = await ask({ ...task, about: 'label', content }, signal);
       const result = answer.safeParse(json);
       if (!result.success) throw new ClaudeError('unusable', 'the answer does not have the requested fields');
       return toReading(result.data, question);
@@ -439,5 +446,5 @@ export function describeClaude(read: ReturnType<typeof readClaudeSettings>): str
   if ('problems' in read) return `Filling in items from a photo is off: ${read.problems.join(', ')}`;
   const { baseUrl, model, receiptModel, signIn } = read.settings;
   const how = 'apiKey' in signIn ? 'ANTHROPIC_API_KEY' : 'workload identity federation';
-  return `Filling in items from a photo uses ${model}, and reading receipts ${receiptModel}, on ${new URL(baseUrl).host}, signed in with ${how}`;
+  return `Claude uses ${model}, or ${receiptModel} for premium photos and receipts, on ${new URL(baseUrl).host}, signed in with ${how}`;
 }

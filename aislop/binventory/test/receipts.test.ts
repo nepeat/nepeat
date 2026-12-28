@@ -53,7 +53,7 @@ afterEach(async () => {
 
 const open = (seconds?: number) => {
   const models = { model: 'claude-haiku-5-5', receiptModel: 'claude-sonnet-5-6' };
-  return running.open({ claude: openClaude({ baseUrl, ...models, signIn: { apiKey: TEST_KEY } }, seconds) });
+  return running.open({ claude: openClaude({ baseUrl, ...models, signIn: { apiKey: TEST_KEY } }, running.db, seconds) });
 };
 const formOf = (...files: Uint8Array<ArrayBuffer>[]) => {
   const form = new FormData();
@@ -107,6 +107,20 @@ describe('reading a receipt', () => {
     });
     expect(JSON.stringify(body)).not.toContain('sam-sample');
     expect(isAboutReceipt(claude.requests[0]!)).toBe(true);
+  });
+
+  it('tells Haiku the household country and keeps the prices', async () => {
+    await running.db.run('UPDATE users SET premium = 0');
+    expect((await read({ currency: 'USD', total: 12.34 })).totalMinor).toBe(1234);
+    await running.db.run("UPDATE households SET country = 'Canada'");
+    await read({ currency: 'CAD' });
+    const [first, next] = claude.requests;
+    expect(first!.body.model).toBe('claude-haiku-5-5');
+    expect(first!.body.system).toContain('US receipt');
+    expect(JSON.stringify(first!.body.messages)).toContain('United States');
+    expect(JSON.stringify(next!.body.messages)).toContain('Canada');
+    expect(JSON.stringify(next!.body.messages)).not.toContain('United States');
+    await running.db.run("UPDATE households SET country = 'United States'");
   });
 
   it('sends a photo without its metadata', async () => {

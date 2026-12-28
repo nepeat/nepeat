@@ -1,5 +1,5 @@
 import type { LookupAnswer, LookupOffer } from '../shared/lookup.js';
-import { inShared } from './households.js';
+import { inShared, openHouseholds, requireHousehold } from './households.js';
 import { LookupBackoff, type LookupSource } from './lookup-sources.js';
 import type { Database, Queries } from './storage.js';
 
@@ -14,19 +14,22 @@ interface Cached {
   updated_at: number;
 }
 
-export async function savedLookup(db: Queries, key: string) {
+const shareable = (answers: LookupAnswer[]) => answers.filter(({ status }) => status !== 'limit');
+
+export async function savedLookup(db: Queries, key: string, sources: LookupSource[]) {
   const row = await db.first<Cached>('SELECT * FROM product_lookups WHERE question = ?', key);
   const summary = row?.synthesis ? JSON.parse(row.synthesis) as { version: number; offers: LookupOffer[] } : null;
-  const answers = row?.answers ? JSON.parse(row.answers) as LookupAnswer[] : null;
+  const answers = row?.answers ? shareable(JSON.parse(row.answers) as LookupAnswer[]) : null;
   const offers = summary?.version === PROMPT_VERSION ? summary.offers : null;
-  const retry = answers?.some(({ status }) => status === 'limit' || status === 'offline') &&
-    !answers.some(({ status }) => status === 'found') && (row?.updated_at ?? 0) < Date.now() - 60_000;
+  const missing = sources.some((source) => !answers?.some(({ name }) => name === source.name));
+  const retry = missing || (answers?.some(({ status }) => status === 'offline') &&
+    !answers.some(({ status }) => status === 'found') && (row?.updated_at ?? 0) < Date.now() - 60_000);
   return { answers, offers, retry, busy: (row?.pending_until ?? 0) > Date.now() };
 }
 
-export async function reserveLookup(db: Database, key: string, refine: boolean) {
+export async function reserveLookup(db: Database, key: string, sources: LookupSource[], refine: boolean) {
   return inShared(() => db.transaction(async (tx) => {
-    const saved = await savedLookup(tx, key);
+    const saved = await savedLookup(tx, key, sources);
     if (saved.busy || (refine ? !saved.answers || saved.offers : saved.answers && !saved.retry)) return null;
     const now = Date.now();
     const until = now + LEASE;
@@ -43,20 +46,26 @@ export async function saveLookup(db: Database, key: string, until: number, answe
   await db.run(
     `UPDATE product_lookups SET answers = ?, synthesis = ?, updated_at = ?, pending_until = 0
      WHERE question = ? AND pending_until = ?`,
-    JSON.stringify(answers), offers && JSON.stringify({ version: PROMPT_VERSION, offers }), Date.now(), key, until,
+    JSON.stringify(shareable(answers)), offers && JSON.stringify({ version: PROMPT_VERSION, offers }), Date.now(), key, until,
   );
 }
 
 async function budget(db: Database, source: LookupSource) {
+  const household = requireHousehold();
   return inShared(() => db.transaction(async (tx) => {
     const now = Date.now();
+    const homes = await openHouseholds(tx);
+    const index = homes.indexOf(household);
+    if (index < 0) return false;
+    const share = Math.max(1, Math.floor(source.daily / homes.length) + Number(index < source.daily % homes.length));
     await tx.run('DELETE FROM lookup_calls WHERE source = ? AND called_at <= ?', source.name, now - DAY);
     if (await tx.first('SELECT 1 FROM lookup_calls WHERE source = ? AND called_at > ?', `pause:${source.name}`, now)) return false;
-    const usage = await tx.first<{ calls: number; latest: number | null }>(
-      'SELECT COUNT(*) AS calls, MAX(called_at) AS latest FROM lookup_calls WHERE source = ?', source.name,
+    const usage = await tx.first<{ calls: number; own: number; latest: number | null }>(
+      `SELECT COUNT(*) AS calls, COUNT(*) FILTER (WHERE household_id = ?) AS own, MAX(called_at) AS latest
+       FROM lookup_calls WHERE source = ?`, household, source.name,
     );
-    if (usage!.calls >= source.daily || (usage!.latest !== null && now - usage!.latest < Math.max(1, source.intervalMs))) return false;
-    await tx.run('INSERT INTO lookup_calls (source, called_at) VALUES (?, ?)', source.name, now);
+    if (usage!.own >= share || usage!.calls >= source.daily || (usage!.latest !== null && now - usage!.latest < Math.max(1, source.intervalMs))) return false;
+    await tx.run('INSERT INTO lookup_calls (source, called_at, household_id) VALUES (?, ?, ?)', source.name, now, household);
     return true;
   }));
 }

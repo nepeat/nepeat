@@ -4,7 +4,7 @@ import { isAttachmentType } from '../shared/file-types.js';
 import type { FileInfo, FileKind } from '../shared/types.js';
 import { prepareAttachment } from './attachments.js';
 import { fail, type Actor } from './context.js';
-import { dropFiles, keyOf, queueRemovals } from './pending-files.js';
+import { dropFiles, keyOf, queueRemovals, reserveFile } from './pending-files.js';
 import type { Database, FileStore, Queries, StoredFile } from './storage.js';
 import { getThing } from './things.js';
 
@@ -16,9 +16,9 @@ export interface Upload extends StoredFile {
   contentType: string;
 }
 
-export async function stageFile(db: Queries, store: FileStore, file: StoredFile) {
+export async function stageFile(db: Database, store: FileStore, file: StoredFile) {
   const id = randomUUID();
-  await db.run("INSERT INTO pending_files (id, operation, started_at) VALUES (?, 'upload', ?)", id, Date.now());
+  await reserveFile(db, id, file.size);
   await store.put(keyOf(id), file);
   return id;
 }

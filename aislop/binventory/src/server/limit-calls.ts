@@ -1,21 +1,26 @@
-import { createMiddleware } from 'hono/factory';
+import type { Context } from 'hono';
 import { fail } from './context.js';
+import { requireHousehold } from './households.js';
 
 const HOUR = 60 * 60 * 1000;
 
 /** Each large upload stays in memory until it is answered. */
 function limitUploads(most: number, busy: string) {
-  let running = 0;
-  return createMiddleware(async (c, next) => {
+  const running = new Map<number, number>();
+  return async <T>(c: Context, next: () => Promise<T>): Promise<T> => {
     if (!c.req.header('transfer-encoding') && Number(c.req.header('content-length')) <= 64 * 1024) return next();
-    if (running >= most) throw fail(503, busy);
-    running++;
+    const household = requireHousehold();
+    const count = running.get(household) ?? 0;
+    if (count >= most) throw fail(503, busy);
+    running.set(household, count + 1);
     try {
-      await next();
+      return await next();
     } finally {
-      running--;
+      const left = running.get(household)! - 1;
+      if (left) running.set(household, left);
+      else running.delete(household);
     }
-  });
+  };
 }
 
 export const limitReaderUploads = limitUploads(2, 'Other photos or receipts are being read. Try again in a minute.');
@@ -30,21 +35,22 @@ interface Limit {
   tooMany: string;
 }
 
-/** Lets each person make one call at a time, and only so many in an hour. */
+/** Lets each person make one call at a time in a household, and only so many in an hour. */
 export function limitCalls({ perHour, busy, tooMany }: Limit) {
-  const recent = new Map<number, number[]>();
-  const waiting = new Set<number>();
+  const recent = new Map<string, number[]>();
+  const waiting = new Set<string>();
   return async <T>(userId: number, work: () => Promise<T>): Promise<T> => {
+    const key = `${requireHousehold()}:${userId}`;
     const now = Date.now();
-    const calls = (recent.get(userId) ?? []).filter((at) => at > now - HOUR);
-    if (waiting.has(userId)) throw fail(429, busy);
+    const calls = (recent.get(key) ?? []).filter((at) => at > now - HOUR);
+    if (waiting.has(key)) throw fail(429, busy);
     if (calls.length >= perHour) throw fail(429, tooMany);
-    recent.set(userId, [...calls, now]);
-    waiting.add(userId);
+    recent.set(key, [...calls, now]);
+    waiting.add(key);
     try {
       return await work();
     } finally {
-      waiting.delete(userId);
+      waiting.delete(key);
     }
   };
 }

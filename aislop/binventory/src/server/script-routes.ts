@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { confirmedInput, readSample, scriptInput, trialInput, type ScriptProposal } from '../shared/scripts.js';
 import { ClaudeError, type Claude } from './claude.js';
 import { fail, readBody, type AppEnv } from './context.js';
+import { requireHousehold } from './households.js';
 import { labelReaders } from './label-readers.js';
 import { limitCalls } from './limit-calls.js';
 import type { Metrics } from './metrics.js';
@@ -23,17 +24,21 @@ export function scriptRoutes({ db, runner, claude, metrics }: ScriptOptions): Ho
   const app = new Hono<AppEnv>();
   app.get('/', async (c) => c.json(await listScripts(db)));
   app.post('/', async (c) => c.json(await createScript(db, await readBody(c, scriptInput)), 201));
-  const trials = new Set<number>();
+  const trials = new Map<number, Set<number>>();
   app.post('/try', async (c) => {
     const { source, sample } = await readBody(c, trialInput);
     const { userId } = c.get('session');
-    if (trials.has(userId)) throw fail(429, 'You’re already trying a script. Wait for it to finish, then try again.');
-    if (trials.size >= MAX_TRIALS) throw fail(503, 'Other people are trying scripts. Try again in a moment.');
-    trials.add(userId);
+    const household = requireHousehold();
+    const active = trials.get(household) ?? new Set<number>();
+    if (active.has(userId)) throw fail(429, 'You’re already trying a script. Wait for it to finish, then try again.');
+    if (active.size >= MAX_TRIALS) throw fail(503, 'Other people are trying scripts. Try again in a moment.');
+    active.add(userId);
+    trials.set(household, active);
     try {
       return c.json(await tryScript(runner, source, readSample(sample)));
     } finally {
-      trials.delete(userId);
+      active.delete(userId);
+      if (!active.size) trials.delete(household);
     }
   });
 

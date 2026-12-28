@@ -187,7 +187,7 @@ export async function writeScript(
   let text = task;
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const content = [{ type: 'text' as const, text }];
-    const written = answer.safeParse(await ask({ instructions: INSTRUCTIONS, content, schema: SCHEMA }));
+    const written = answer.safeParse(await ask({ about: 'script', instructions: INSTRUCTIONS, content, schema: SCHEMA }));
     if (!written.success) continue;
     const { name, source } = written.data;
     const fault = await findFault(runner, source, codes, values);

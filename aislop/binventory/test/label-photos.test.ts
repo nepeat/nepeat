@@ -63,7 +63,7 @@ const settingsFrom = (env: Record<string, string>): ClaudeSettings => {
   return read.settings;
 };
 const open = (env: Record<string, string> = { ANTHROPIC_API_KEY: TEST_KEY }, seconds?: number) =>
-  running.open({ claude: openClaude(settingsFrom(env), seconds) });
+  running.open({ claude: openClaude(settingsFrom(env), running.db, seconds) });
 
 const code = (text: string, format = 'Code128'): LabelCode => ({ text, format, box: { x: 0, y: 0, width: 1, height: 1 } });
 interface ReadOptions {
@@ -131,7 +131,7 @@ describe('the settings', () => {
   it('prefer the key over federation, and say which is in use without showing it', () => {
     const both = describeClaude(read({ ...FEDERATION, ...tokenFile, ANTHROPIC_API_KEY: 'sk-secret' }));
     expect(both).toBe(
-      'Filling in items from a photo uses claude-haiku-5-5, and reading receipts claude-sonnet-5-6, on api.anthropic.com, signed in with ANTHROPIC_API_KEY',
+      'Claude uses claude-haiku-5-5, or claude-sonnet-5-6 for premium photos and receipts, on api.anthropic.com, signed in with ANTHROPIC_API_KEY',
     );
     expect(describeClaude(read({ ...FEDERATION, ...tokenFile }))).toMatch(/signed in with workload identity federation$/);
     expect(describeClaude(read({}))).toBe('Filling in items from a photo is off: ANTHROPIC_API_KEY is missing');
@@ -462,6 +462,7 @@ describe('reading a photo', () => {
   });
 
   it('sends the picture alone, without its metadata', async () => {
+    await running.db.run('UPDATE users SET premium = 0');
     await suggest(open(), formOf(withMetadata(JPEG), JPEG));
     const [{ headers, body }] = claude.requests as [(typeof claude.requests)[0]];
     expect(headers.get('anthropic-version')).toMatch(/^\d{4}-\d\d-\d\d$/);

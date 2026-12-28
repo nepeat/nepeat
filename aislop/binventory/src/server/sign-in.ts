@@ -3,6 +3,7 @@ import { deleteCookie, getCookie, getSignedCookie, setSignedCookie } from 'hono/
 import * as oidc from 'openid-client';
 import { z } from 'zod';
 import { codeIn } from '../shared/invite-code.js';
+import { newHousehold } from '../shared/households.js';
 import { fail, inTransaction, readBody, requireSameAccount } from './context.js';
 import { FIRST, inHousehold, keepHousehold, startHousehold } from './households.js';
 import { inviteAttempts } from './invite-attempts.js';
@@ -19,8 +20,6 @@ import { addLogin, resolveSignIn, type Identity } from './users.js';
 const ATTEMPT_COOKIE = '__Host-binventory-attempt-';
 const ATTEMPT_SECONDS = 10 * 60;
 const MOST_ATTEMPTS = 5;
-
-const newHousehold = z.object({ name: z.string().trim().min(1).max(80), country: z.string().trim().min(1).max(80) });
 
 const attemptSchema = z.strictObject({
   provider: z.string(),

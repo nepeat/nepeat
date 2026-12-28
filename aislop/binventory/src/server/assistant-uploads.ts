@@ -6,6 +6,7 @@ import { changeOnce, fail, readUpload, type Actor } from './context.js';
 import { attachFile, claimFile, listFiles, stageFile } from './files.js';
 import { recordEvent } from './history.js';
 import { requireHousehold } from './households.js';
+import { limitAssistantUploads } from './limit-calls.js';
 import { attachOrderFile, getOrder } from './orders.js';
 import { keyOf } from './pending-files.js';
 import { hash } from './sessions.js';
@@ -46,19 +47,21 @@ export async function putPhoto(c: Context, db: Database, files: FileStore, setti
   );
   if (!upload || !settings.providers.some((provider) => provider.key === upload.issuer)) throw unavailable();
   await requireAssistant(db, upload.token_id);
-  await chargeAssistant(db, upload.token_id, 3);
-  const file = await preparePhoto(readUpload(c, 'photo'));
-  const id = await stageFile(db, files, file);
-  await db.transaction(async (tx) => {
-    await requireAssistant(tx, upload.token_id);
-    const saved = await tx.first(
-      `UPDATE assistant_uploads SET file_id = ?, size = ?
-       WHERE put_hash = ? AND expires_at > ? AND file_id IS NULL RETURNING handle`,
-      id, file.size, digest, Date.now(),
-    );
-    if (!saved) throw unavailable();
+  return limitAssistantUploads(c, async () => {
+    await chargeAssistant(db, upload.token_id, 3);
+    const file = await preparePhoto(readUpload(c, 'photo'));
+    const id = await stageFile(db, files, file);
+    await db.transaction(async (tx) => {
+      await requireAssistant(tx, upload.token_id);
+      const saved = await tx.first(
+        `UPDATE assistant_uploads SET file_id = ?, size = ?
+         WHERE put_hash = ? AND expires_at > ? AND file_id IS NULL RETURNING handle`,
+        id, file.size, digest, Date.now(),
+      );
+      if (!saved) throw unavailable();
+    });
+    return c.body(null, 204);
   });
-  return c.body(null, 204);
 }
 
 async function pendingPhoto(db: Queries, tokenId: number, handle: string) {

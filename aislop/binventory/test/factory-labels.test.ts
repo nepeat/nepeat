@@ -60,7 +60,7 @@ describe('keeping logins out of shared data and later requests', () => {
     claude = createTestClaude(() => reply(EMPTY_ANSWER));
     vi.stubGlobal('fetch', claude.app.request);
     const settings = { baseUrl: 'https://model.example.com', signIn: { apiKey: TEST_KEY }, model: 'test', receiptModel: 'test' };
-    target = app.open({ claude: openClaude(settings) });
+    target = app.open({ claude: openClaude(settings, app.db) });
     const script = await app.send('POST', '/api/scripts', { name: 'Echo', source: 'return { serialNumber: codes[0].text };' });
     expect(script.status).toBe(201);
     vi.spyOn(app.runner, 'run').mockResolvedValue({ ok: true, value: { serialNumber: PASSWORD } });

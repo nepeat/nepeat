@@ -1,3 +1,4 @@
+import { HTTPException } from 'hono/http-exception';
 import { Hono } from 'hono';
 import { SCANNED } from '../shared/attributes.js';
 import { labelKey } from '../shared/kinds.js';
@@ -60,42 +61,51 @@ export function lookupRoutes(db: Database, claude: Claude | null, metrics: Metri
 
   async function lookup(query: LookupQuery, user: number, refine: boolean, signal: AbortSignal): Promise<LookupResult> {
     const key = lookupKey(query);
-    const saved = await savedLookup(db, key);
+    const catalogs = [...lookupSources(query, process.env['OPEN_FOOD_FACTS_CONTACT']), ...lookupParts(query)];
+    const saved = await savedLookup(db, key, catalogs);
     let answers = saved.answers;
     let offers = saved.offers;
     let note = '';
     if (!refine && (!answers || saved.retry)) {
-      const sources = [...lookupSources(query, process.env['OPEN_FOOD_FACTS_CONTACT']), ...lookupParts(query)];
       answers = await catalogLimit(user, async () => {
-        const reservation = await reserveLookup(db, key, false);
-        if (!reservation) return (await savedLookup(db, key)).answers;
-        const found = await askSources(db, sources, reservation.answers);
-        await saveLookup(db, key, reservation.until, found, null);
+        const reservation = await reserveLookup(db, key, catalogs, false);
+        if (!reservation) {
+          const current = await savedLookup(db, key, catalogs);
+          offers = current.offers;
+          return current.answers;
+        }
+        const found = await askSources(db, catalogs, reservation.answers);
+        const added = found.some(({ status, name }) => status === 'found' &&
+          !reservation.answers?.some((old) => old.name === name && old.status === 'found'));
+        offers = added ? null : reservation.offers;
+        await saveLookup(db, key, reservation.until, found, offers);
         return found;
       });
-      offers = null;
     }
     if (!answers) throw fail(409, refine ? 'Look up this product first.' : 'This lookup is already running. Try again shortly.');
     if (refine && claude && !offers) {
       offers = await claudeLimit(user, async () => {
-        const reservation = await reserveLookup(db, key, true);
-        if (!reservation?.answers) return (await savedLookup(db, key)).offers;
+        const reservation = await reserveLookup(db, key, catalogs, true);
+        if (!reservation?.answers) return (await savedLookup(db, key, catalogs)).offers;
         const start = performance.now();
         let merged: LookupOffer[] | null = null;
         try {
           merged = await mergeLookup(claude, query, reservation.answers, signal);
           metrics.aiCalled('ok', (performance.now() - start) / 1000);
         } catch (error) {
-          metrics.aiCalled(error instanceof ClaudeError ? error.reason : 'unusable', (performance.now() - start) / 1000);
-          note = 'Claude could not finish. You can still use the catalog results.';
+          if (error instanceof HTTPException) note = error.message;
+          else {
+            metrics.aiCalled(error instanceof ClaudeError ? error.reason : 'unusable', (performance.now() - start) / 1000);
+            note = 'Claude could not finish. You can still use the catalog results.';
+          }
         }
         await saveLookup(db, key, reservation.until, reservation.answers, merged);
         return merged;
       });
     }
     const sources = answers.map(({ name, status, url, credit }) => ({ name, status, ...(url && { url }), ...(credit && { credit }) }));
-    if (!sources.some(({ status }) => status === 'found')) {
-      note = ['No catalog match.', note].filter(Boolean).join(' ');
+    if (!note && !sources.some(({ status }) => status === 'found')) {
+      note = 'No catalog match.';
     }
     return {
       sources,

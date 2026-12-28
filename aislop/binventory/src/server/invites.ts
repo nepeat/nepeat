@@ -105,6 +105,13 @@ async function cancelOpenInvites(db: Queries, userId?: number) {
   );
 }
 
+export async function endHouseholdAccess(db: Queries) {
+  const home = requireHousehold();
+  await cancelOpenInvites(db);
+  await db.run('DELETE FROM assistant_authorizations WHERE household_id = ?', home);
+  await db.run('UPDATE assistant_tokens SET revoked_at = ? WHERE household_id = ? AND revoked_at IS NULL', Date.now(), home);
+}
+
 async function removePerson(db: Queries, id: number, leaving: boolean) {
   const home = requireHousehold();
   if (leaving && !await db.first("SELECT 1 FROM members WHERE household_id = ? AND user_id <> ? AND role = 'owner'", home, id)) {
@@ -150,9 +157,7 @@ async function manage(db: Queries, userId: number, input: HouseholdChange) {
         Date.now(), home, input.name,
       );
       if (!closed) throw fail(409, 'The household name does not match.');
-      await cancelOpenInvites(db);
-      await db.run('DELETE FROM assistant_authorizations WHERE household_id = ?', home);
-      await db.run('UPDATE assistant_tokens SET revoked_at = ? WHERE household_id = ? AND revoked_at IS NULL', Date.now(), home);
+      await endHouseholdAccess(db);
       break;
     }
     case 'promote':

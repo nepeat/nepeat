@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { tools } from '../src/server/assistant-tools.js';
+import { reserveReading } from '../src/server/claude-usage.js';
 import { openDirectory } from '../src/server/directory.js';
 import { inHousehold, startHousehold } from '../src/server/households.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
@@ -215,6 +216,26 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
       await app.db.run('UPDATE users SET is_operator = 1 WHERE id = ?', ours.userId);
       await app.db.run('DELETE FROM members WHERE (household_id, user_id) IN ((?, ?), (?, ?))',
         ours.household, theirs.userId, theirs.household, ours.userId);
+    }
+  });
+
+  it('keeps Claude readings and premium with the home and its owners', async () => {
+    const before = await watch(ours)();
+    await app.db.run("INSERT INTO members (household_id, user_id, role, joined_at) VALUES (?, ?, 'member', 3)", theirs.household, ours.userId);
+    try {
+      const reading = await inHousehold(theirs.household, () => reserveReading(app.db, true, 8192));
+      expect(reading.sonnet).toBe(false);
+      expect(await watch(ours)()).toEqual(before);
+      expect(await app.db.first('SELECT household_id, pooled FROM claude_calls WHERE nanodollars IS NULL')).toEqual({
+        household_id: theirs.household, pooled: 1,
+      });
+      await reading.cancel();
+      await app.db.run("UPDATE members SET role = 'owner' WHERE household_id = ? AND user_id = ?", theirs.household, ours.userId);
+      const shared = await inHousehold(theirs.household, () => reserveReading(app.db, true, 8192));
+      expect(shared.sonnet).toBe(true);
+      await shared.cancel();
+    } finally {
+      await app.db.run('DELETE FROM members WHERE household_id = ? AND user_id = ?', theirs.household, ours.userId);
     }
   });
 

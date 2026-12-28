@@ -12,6 +12,7 @@ import { readUbiquiti } from '../shared/units.js';
 import { prepareAttachment } from './attachments.js';
 import { fail } from './context.js';
 import { MAX_FILE_BYTES } from './files.js';
+import { requireHousehold } from './households.js';
 import type { StoredFile } from './storage.js';
 
 const SIDE = 2000;
@@ -143,18 +144,19 @@ function requirePhoto({ size, contentType }: Upload) {
   if (size > MAX_FILE_BYTES) throw fail(413, 'Files can be at most 15 MB.');
 }
 
-let busy = false;
+const busy = new Set<number>();
 async function run(job: Job) {
   const { body, size, contentType } = job.photo;
   requirePhoto(job.photo);
-  if (busy) throw fail(503, 'Another photo is being processed. Try again in a moment.');
+  const household = requireHousehold();
+  if (busy.has(household)) throw fail(503, 'Another photo is being processed. Try again in a moment.');
   const worker = new Worker(new URL(import.meta.url), {
     workerData: { photo: { body, size, contentType }, scan: job.scan },
     transferList: [body],
     execArgv: source ? ['--import', 'tsx'] : [],
     resourceLimits: { maxOldGenerationSizeMb: 128 },
   });
-  busy = true;
+  busy.add(household);
   const answer = Promise.withResolvers<Result>();
   const timer = setTimeout(() => answer.reject(fail(503, 'Reading the photo took too long. Try a smaller photo or crop.')), 15_000);
   try {
@@ -167,7 +169,7 @@ async function run(job: Job) {
   } finally {
     clearTimeout(timer);
     await worker.terminate();
-    busy = false;
+    busy.delete(household);
   }
 }
 

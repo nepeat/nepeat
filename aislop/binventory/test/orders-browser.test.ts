@@ -57,9 +57,9 @@ beforeEach(async () => {
   });
   closeClaude = () => new Promise((resolve) => api.close(() => resolve()));
   const baseUrl = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
-  app = await serveBrowserApp(site, {
-    claude: openClaude({ baseUrl, model: 'claude-haiku-5-5', receiptModel: 'claude-sonnet-5-6', signIn: { apiKey: TEST_KEY } }),
-  });
+  app = await serveBrowserApp(site, (running) => ({
+    claude: openClaude({ baseUrl, model: 'claude-haiku-5-5', receiptModel: 'claude-sonnet-5-6', signIn: { apiKey: TEST_KEY } }, running.db),
+  }));
   shelf = await app.running.add({ type: 'bin', name: 'Shelf' });
 });
 afterEach(async () => {
@@ -352,6 +352,24 @@ it('goes back to the first currency when the receipt is taken back, and asks for
   await input.setInputFiles({ ...file, name: 'corrected.pdf' });
   await button(/^Yes to all/).waitFor();
   expect(await field('Currency').inputValue()).toBe('USD');
+});
+
+it('keeps the order editable and names the reset day when all readings are used', async () => {
+  await app.running.db.run(
+    `WITH RECURSIVE calls(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM calls WHERE n < 500)
+     INSERT INTO claude_calls (household_id, started_at, sonnet, pooled, reserved, nanodollars)
+     SELECT 1, ?, 0, 0, 0, 10 FROM calls`, Date.now(),
+  );
+  await open('/orders/new', 382);
+  const file = { name: 'example.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 invented') };
+  await page.locator('.label-photos input[type=file]:enabled').setInputFiles(file);
+  await page.getByText(/500 readings until [A-Z][a-z]+ 1; type it in or scan a barcode instead/).waitFor();
+  expect(claude.requests).toHaveLength(0);
+  expect(problems.splice(0)).toEqual([expect.stringContaining('429')]);
+  await field('Description').fill('Typed after');
+  await button('Save the order').click();
+  await page.getByRole('link', { name: 'example.pdf' }).waitFor();
+  expect(await order(1)).toMatchObject({ lines: [{ description: 'Typed after' }] });
 });
 
 it('keeps the file and the form when a receipt cannot be read', async () => {

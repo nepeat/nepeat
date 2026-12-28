@@ -24,9 +24,10 @@ export function openChromium(args: string[] = []): Promise<Browser> {
   return browsers.get(options)!;
 }
 
-export async function serveBrowserApp(site: string, options: Partial<AppOptions> = {}) {
+export async function serveBrowserApp(site: string, input: Partial<AppOptions> | ((app: Awaited<ReturnType<typeof startApp>>) => Partial<AppOptions>) = {}) {
   const running = await startApp();
   try {
+    const options = typeof input === 'function' ? input(running) : input;
     let app = running.open({ site, ...options });
     const cookie = sessionCookie(await createSession(running.db, running.loginId));
     const server = await new Promise<ServerType>((resolve) => {

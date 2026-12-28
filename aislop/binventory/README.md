@@ -939,6 +939,22 @@ lists them. A switch affects only that tab. Opening or scanning a label opens
 its own household if you belong to it. A draft or queued save stays with its
 original household. Come back to that household to finish it.
 
+### Household limits
+
+Each household has 500 Claude readings per calendar month (UTC). Each call,
+including a script attempt or catalog refinement, counts once when Claude returns
+usage. Barcodes, cached results and typing need no readings. If any owner has
+premium, the first 300 label or receipt readings use Sonnet, then Haiku.
+Scripts and catalog lookups always use Haiku. All other households use Haiku
+and share $10 a month, except that the first household never draws from this pool.
+The app reserves room for calls in progress and bills the reported tokens
+($0.10/$0.50 per million input/output for Haiku; $2/$10 for Sonnet).
+In the last few cents, it counts input tokens first and caps the reply.
+
+Photos, attachments and uploads in progress share 2 GB per household, unlimited
+in the first one. Each household has separate save locks, script workers and
+places for photo processing, so a busy home need not block another.
+
 ### Inviting a household member
 
 Open **Account → Household → Create invite**. Copy the link or the nine-character
@@ -1041,8 +1057,8 @@ each stage. Cached results do not spend another request. The version in
 explicit lookup. Successful answers and misses are retained; when no catalog
 matched, a later lookup after a minute can retry unavailable sources only.
 
-The daily limits below are shared rolling 24-hour budgets in the database,
-not guarantees of service. A provider can ask the app to pause sooner.
+Each rolling 24-hour budget below is divided among open households. The
+service still observes the provider's overall cap, spacing and pauses.
 
 | Source | Lookup | Cap / minimum interval | HTTPS host |
 |---|---|---|---|
@@ -1166,8 +1182,8 @@ says which way is used, or what is missing.
 | `ANTHROPIC_IDENTITY_TOKEN_FILE` | The pod's token, `/var/run/secrets/anthropic.com/token` |
 | `ANTHROPIC_SERVICE_ACCOUNT_ID` | Optional, `svac_...`. Must be the rule's service account. |
 | `ANTHROPIC_WORKSPACE_ID` | `wrkspc_...`. Optional when the rule covers one workspace. |
-| `ANTHROPIC_MODEL` | For photos of labels. Optional, `claude-haiku-5-5` by default |
-| `ANTHROPIC_RECEIPT_MODEL` | For [receipts](#orders-and-receipts). Optional, `claude-sonnet-5-6` by default |
+| `ANTHROPIC_MODEL` | Haiku model for standard readings, scripts and lookups. Optional, `claude-haiku-5-5` by default |
+| `ANTHROPIC_RECEIPT_MODEL` | Premium label and receipt model. Optional, `claude-sonnet-5-6` by default |
 | `ANTHROPIC_BASE_URL` | Optional, `https://api.anthropic.com` by default. Another service must offer the Messages API with images and `output_config.format`. It receives the photos and the key or token. |
 
 The rest of the app does not depend on this. If Claude cannot be reached or
@@ -1332,9 +1348,9 @@ and the item, including later changes to stock, lots, files or history.
 ### What happens with a receipt
 
 The whole file goes to Claude, with the addresses on it, because they are stored
-with the order. The metadata of a photo is removed first. Receipts use their own
-model, `ANTHROPIC_RECEIPT_MODEL`, which is `claude-sonnet-5-6` by default. The rest
-of the settings are the same as for [photos of labels](#adding-things-from-a-photo-of-their-labels).
+with the order. The metadata of a photo is removed first. The household country
+helps Claude choose a currency when the receipt doesn't spell it out.
+Receipts and [photos of labels](#adding-things-from-a-photo-of-their-labels) use the same model policy.
 Reading saves nothing. The file and the values are stored when the person saves the
 order.
 

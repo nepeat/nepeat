@@ -56,7 +56,7 @@ const app = createApp({
   site: SITE,
   splash: 'dist/splash',
   signIn: 'settings' in signIn ? signIn.settings : null,
-  claude: 'settings' in claude ? openClaude(claude.settings, undefined, db) : null,
+  claude: 'settings' in claude ? openClaude(claude.settings, db) : null,
   allowNewHouseholds: process.env['ALLOW_NEW_HOUSEHOLDS'] === 'true',
 });
 
