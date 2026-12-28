@@ -80,8 +80,10 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
     <section class="about">
       <h2>About binventory</h2>
       <p>I’m nepeat. I run this for friends, not as a company.</p>
-      <p>Everyone in your household can see and edit its inventory. My admin page shows names and usage numbers,
-        not your things. Because I run the site, I can still read your inventory, photos and backups.</p>
+      <p>Everyone in your household can see and edit the inventory, see past invite codes and share open ones.
+        Owners can see your sign-in email. Premium goes with the household.</p>
+      <p>My admin pages show your name, sign-in email, households, last visit and usage numbers, not your things.
+        Because I run the site, I can still read your inventory, photos and backups.</p>
       <h2>Reading a label or receipt</h2>
       <p>When you ask for a reading, binventory sends the photo or document to Anthropic’s Claude.</p>
       <h2>Backups</h2>

@@ -932,7 +932,8 @@ resume; close cancels open invites and allows 14 days to restore.
 **People** shows sign-in addresses, roles in each household and last use.
 **Invite Codes** lists the operator’s own invitations to start a household,
 their outcomes and mistyped codes. Open invitations can be copied again.
-Invitations to join a household stay with that household.
+Invitations to join a household are visible to its members,
+not listed in Admin land.
 
 Invites to start a household are off unless `ALLOW_NEW_HOUSEHOLDS=true` on
 PostgreSQL. Only the operator can make one. The invited person chooses a name
