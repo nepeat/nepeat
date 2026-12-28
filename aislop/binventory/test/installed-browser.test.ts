@@ -75,6 +75,45 @@ it('offers the same install before and after sign-in and publishes only the inst
   }))`)).toEqual([[192, 192], [512, 512]]);
 });
 
+it('disables page zoom only in standalone, without shrinking fields or blocking scrolling', async () => {
+  const browser = await openChromium();
+  for (const viewport of [phone, { width: 669, height: 867 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/new');
+    const installed = await page.evaluate<{ viewport: string; action: string; fields: number[] }>(`({
+      viewport: document.querySelector('meta[name="viewport"]').getAttribute('content'),
+      action: getComputedStyle(document.documentElement).touchAction,
+      fields: [...document.querySelectorAll('input, select, textarea')]
+        .filter((field) => field.getBoundingClientRect().width > 1)
+        .map((field) => parseFloat(getComputedStyle(field).fontSize)),
+    })`);
+    expect(installed.viewport).toContain('maximum-scale=1, user-scalable=no');
+    expect(installed.action).toBe('pan-x pan-y');
+    expect(installed.fields.length).toBeGreaterThan(0);
+    expect(Math.min(...installed.fields)).toBeGreaterThanOrEqual(16);
+    expect(await page.locator('.viewer').count()).toBe(0);
+    expect(await page.evaluate('document.documentElement.scrollHeight > innerHeight')).toBe(true);
+
+    const tabPage = await browser.newPage({ baseURL: app.address, viewport, hasTouch: true });
+    try {
+      await tabPage.goto('/new');
+      expect(await tabPage.locator('meta[name="viewport"]').getAttribute('content')).not.toContain('maximum-scale');
+      expect(await tabPage.evaluate('getComputedStyle(document.documentElement).touchAction')).toBe('auto');
+    } finally {
+      await tabPage.context().close();
+    }
+  }
+  await page.addInitScript(`(() => {
+    Object.defineProperty(navigator, 'standalone', { value: false });
+    const original = window.matchMedia.bind(window);
+    window.matchMedia = (query) => query === '(display-mode: standalone)'
+      ? { ...original(query), matches: true }
+      : original(query);
+  })()`);
+  await page.goto('/');
+  expect(await page.locator('meta[name="viewport"]').getAttribute('content')).toContain('maximum-scale=1');
+});
+
 it('reads the label on Emma’s bin from both finished icons, even with a home screen mask', async () => {
   const path = createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm');
   const wasmBinary = new Uint8Array(readFileSync(path)).buffer;

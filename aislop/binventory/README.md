@@ -390,6 +390,8 @@ are separate after that. If asked, sign in from the app itself. Finish a deliver
 started it: the app does not inherit the browser's local work. On iPhone the phone's Camera
 opens a label in the browser; use **Scan** to stay in binventory. **Back** follows the pages
 visited within the app, or goes home from a link opened directly.
+Pinching or double tapping does not zoom the installed app's page; pictures still zoom inside
+their viewer. Browser tabs keep their usual page zoom.
 
 On a new build, **Update** appears above **More**, or beside the search on a computer.
 Choose **Update binventory** and then **Reload** when ready. Finish a form or delivery

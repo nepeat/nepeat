@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <script type="module" src="../client/installed-zoom.ts"></script>
     <meta name="theme-color" content="#e9ecec" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#111516" media="(prefers-color-scheme: dark)" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -40,6 +41,8 @@
         background: var(--ground);
         overscroll-behavior: none;
       }
+
+      html.installed { touch-action: pan-x pan-y; }
 
       body {
         display: grid;

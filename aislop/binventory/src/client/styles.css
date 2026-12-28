@@ -29,6 +29,10 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+html.installed {
+  touch-action: pan-x pan-y;
+}
+
 body {
   margin: 0;
   background: var(--ground);
@@ -145,6 +149,14 @@ textarea {
   background: var(--surface);
   color: inherit;
   font: inherit;
+}
+
+html.installed :is(input, select, textarea) {
+  font-size: max(1rem, 1em);
+}
+
+html.installed .search {
+  font-size: 1.15rem;
 }
 
 code,
