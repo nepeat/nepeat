@@ -468,7 +468,8 @@ function realTools(): { tools: Tools; close: () => void } {
   const once = (program: string, args: string[], input?: string, cwd = root) =>
     new Promise<string>((done, fail) => {
       const child = execFile(program, args, { cwd, env, maxBuffer: 1 << 28 }, (error, stdout, stderr) => (error ? fail(new Error(stderr || error.message)) : done(stdout)));
-      child.stdin?.end(input ?? '');
+      // A program that ends without reading its input is no reason to stop.
+      child.stdin?.on('error', () => {}).end(input ?? '');
     });
   const run: Tools['run'] = async (program, args, input) => {
     if (program === 'kubectl') await reach();
