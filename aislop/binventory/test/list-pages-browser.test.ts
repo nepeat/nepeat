@@ -36,10 +36,17 @@ it('renders only the first 300 of a large list and recovers after a failed expan
   await page.goto('/list/to_scan');
   await shown(300, 9465);
   expect(await rows().count()).toBe(300);
-  await page.route('**/api/things?list=to_scan', (route) => route.fulfill({ status: 503, json: { error: 'Try again' } }), { times: 1 });
+  let offline = true;
+  await page.route('**/api/things?list=to_scan', (route) => offline && route.request().headers()[PAGES_HEADER] === '2'
+    ? route.fulfill({ status: 503, json: { error: 'Try again' } })
+    : route.continue());
+  const refresh = page.waitForResponse('**/api/things?list=to_scan');
+  await page.evaluate(`dispatchEvent(new Event('binventory:returned'))`);
+  expect((await refresh).ok()).toBe(true);
   await button('Show 300 more').click();
-  await page.getByRole('alert').waitFor();
+  await page.getByRole('alert').getByText('Try again').waitFor();
   await shown(300, 9465);
+  offline = false;
   await button('Show 300 more').click();
   await shown(600, 9465);
   expect(await rows().count()).toBe(600);
