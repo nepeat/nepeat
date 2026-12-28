@@ -21,6 +21,10 @@ export function typesOf(types: CountedProduct[], vendor: string | null, filter: 
   return vendor === null ? types : types.filter((type) => type.vendor === vendor);
 }
 
+/** The vendor that an address names, or all of them if it has no types any more. */
+export const openVendor = (types: CountedProduct[] | undefined, vendor: string | null) =>
+  types?.length && vendor !== null && !types.some((type) => type.vendor === vendor) ? null : vendor;
+
 export const vendorTitle = (vendor: string | null) => (vendor === null ? 'All types' : vendor || 'No vendor');
 export const countTypes = (count: number) => `${count} ${count === 1 ? 'type' : 'types'}`;
 /** What is typed for a new type starts with the vendor that is open. */
@@ -32,14 +36,14 @@ interface VendorsProps {
   current?: string | null | undefined;
 }
 
-/** The vendors with how many things there are of each, in the lines of the tree of places. */
+/** The vendors with how many types there are of each, in the lines of the tree of places. */
 export function Vendors({ types, current }: VendorsProps) {
   const isKeyed = useWide();
   if (types.length === 0) return null;
-  const all = { vendor: null, things: types.reduce((sum, { things }) => sum + things, 0) };
+  const all = { vendor: null, count: types.length };
   return (
     <ul class="tree vendors">
-      {[all, ...vendorsOf(types)].map(({ vendor, things }) => {
+      {[all, ...vendorsOf(types)].map(({ vendor, count }) => {
         const name = vendor === null ? 'All' : vendorTitle(vendor);
         const isCurrent = vendor === current;
         return (
@@ -47,7 +51,7 @@ export function Vendors({ types, current }: VendorsProps) {
             <div class="branch">
               <a href={vendorAddress(vendor)} tabIndex={isKeyed ? (isCurrent ? 0 : -1) : undefined} aria-current={isCurrent ? 'true' : undefined}>
                 <span class="row-title" title={name}>{name}</span>
-                <small>{things}</small>
+                <small>{count}</small>
               </a>
             </div>
           </li>

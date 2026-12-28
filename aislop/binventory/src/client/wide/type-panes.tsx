@@ -1,7 +1,7 @@
 import { filterAddress, filterOf, typeAddress, vendorAddress } from '../../shared/addresses.js';
 import { FilterField } from '../filter-field.js';
 import { navigate } from '../router.js';
-import { countTypes, newTypeAddress, NoTypes, typesOf, TypeRows, useTypes, Vendors, vendorTitle } from '../type-list.js';
+import { countTypes, newTypeAddress, NoTypes, openVendor, typesOf, TypeRows, useTypes, Vendors, vendorTitle } from '../type-list.js';
 import { Problem } from '../ui.js';
 import { Pane } from './panes.js';
 import { TreePane } from './tree.js';
@@ -20,7 +20,7 @@ export function TypePanes({ url, vendor: asked, opened }: TypePanesProps) {
   const { types, error } = useTypes();
   const filter = filterOf(url);
   const own = types?.find(({ id }) => String(id) === opened)?.vendor;
-  const vendor = filter ? null : asked !== undefined ? asked : (own ?? null);
+  const vendor = filter ? null : openVendor(types, asked !== undefined ? asked : (own ?? null));
   const isKnown = types !== undefined || asked !== undefined || !opened;
   const shown = types && typesOf(types, vendor, filter);
   const setFilter = (text: string) =>

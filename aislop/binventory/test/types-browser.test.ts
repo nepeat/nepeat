@@ -95,7 +95,7 @@ describe('the vendors, their types and the open type', () => {
   it('stand next to each other on the desktop, and the address says what is open', async () => {
     await open('/types', 1600);
     await rows().first().waitFor();
-    expect(await vendors().allInnerTexts()).toEqual(['All\n2', 'Example\n2', 'Sample\n0', 'No vendor\n0']);
+    expect(await vendors().allInnerTexts()).toEqual(['All\n5', 'Example\n3', 'Sample\n1', 'No vendor\n1']);
     expect(await names()).toEqual(['Example AP', 'Example Cable', 'Example Lamp', 'Sample Network card', 'Folding table']);
 
     await vendors().filter({ hasText: 'Example' }).click();
@@ -219,6 +219,75 @@ describe('the vendors, their types and the open type', () => {
     expect(address()).toBe('/types?vendor=Example');
   });
 
+  const counts = () => vendors().allInnerTexts();
+  const edit = async (label: string, value: string) => {
+    await page.getByRole('link', { name: 'Edit', exact: true }).click();
+    await field(label).fill(value);
+    await button('Save').click();
+  };
+
+  it('follow a type to another vendor as soon as that is saved', async () => {
+    await open('/types?vendor=Example', 1600);
+    await rows().filter({ hasText: 'Lamp' }).click();
+    await edit('Vendor', 'Sample');
+    await heading('Sample Lamp').waitFor();
+    await expect.poll(counts).toEqual(['All\n5', 'Example\n2', 'Sample\n2', 'No vendor\n1']);
+    expect(await names()).toEqual(['Lamp', 'Network card']);
+    expect(await shownIn('.vendors').innerText()).toContain('Sample');
+    expect(await shownIn('.rows-types').innerText()).toContain('Lamp');
+    await edit('Vendor', 'Maple');
+    await heading('Maple Lamp').waitFor();
+    await expect.poll(counts).toEqual(['All\n5', 'Example\n2', 'Maple\n1', 'Sample\n1', 'No vendor\n1']);
+    expect(await names()).toEqual(['Lamp']);
+  });
+
+  it('show every type for a vendor that lost its last one, also after going back', async () => {
+    await open('/types?vendor=Sample', 1600);
+    await rows().first().click();
+    await edit('Vendor', 'Example');
+    await expect.poll(counts).toEqual(['All\n5', 'Example\n4', 'No vendor\n1']);
+    while (address() !== '/types?vendor=Sample') await page.goBack();
+    await expect.poll(names).toHaveLength(5);
+    expect(await shownIn('.vendors').innerText()).toContain('All');
+    await page.setViewportSize({ width: 382, height: 580 });
+    await heading('All types').waitFor();
+    expect(await rows().count()).toBe(5);
+  });
+
+  it('move a type in a sorted list when it gets another name', async () => {
+    await open('/types?list=all', 1600);
+    await button('Sort by Name').click();
+    await rows().filter({ hasText: 'Lamp' }).click();
+    await edit('Vendor', 'Zeta');
+    await expect.poll(names).toEqual(['Example AP', 'Example Cable', 'Folding table', 'Sample Network card', 'Zeta Lamp']);
+  });
+
+  it('show what was saved even if the lists cannot be loaded at first', async () => {
+    await open('/types?vendor=Example', 1600);
+    await rows().filter({ hasText: 'Lamp' }).click();
+    await heading('Example Lamp').waitFor();
+    await page.getByRole('link', { name: 'Edit', exact: true }).click();
+    await field('Vendor').fill('Sample');
+    let failures = 0;
+    await page.route('**/api/products', (route) => (failures++ < 2 ? route.fulfill({ status: 503, body: 'no healthy server' }) : route.continue()));
+    await button('Save').click();
+    await heading('Sample Lamp').waitFor();
+    await expect.poll(counts, { timeout: 10_000 }).toEqual(['All\n5', 'Example\n2', 'Sample\n2', 'No vendor\n1']);
+    expect(await names()).toEqual(['Lamp', 'Network card']);
+  });
+
+  it.each([382, 669])('show what was saved on every step of a phone, at %i px', async (width) => {
+    await open('/types', width);
+    await vendors().filter({ hasText: 'Example' }).click();
+    await rows().filter({ hasText: 'Lamp' }).click();
+    await edit('Vendor', 'Sample');
+    await heading('Sample Lamp').waitFor();
+    while (address() !== '/types?vendor=Example') await page.goBack();
+    await expect.poll(names).toEqual(['AP', 'Cable']);
+    await page.goBack();
+    await expect.poll(counts).toEqual(['All\n5', 'Example\n2', 'Sample\n2', 'No vendor\n1']);
+  });
+
   it('get a new type of the vendor that is open, and lose one that nothing uses', async () => {
     await open('/types?vendor=Sample', 1600);
     await page.getByRole('link', { name: 'Add a type' }).click();
@@ -227,11 +296,13 @@ describe('the vendors, their types and the open type', () => {
     await button('Add').click();
     await heading('Sample Radio').waitFor();
     await expect.poll(names).toEqual(['Network card', 'Radio']);
+    expect((await counts())[2]).toBe('Sample\n2');
     await page.getByRole('link', { name: 'Edit', exact: true }).click();
     await button('Delete Radio').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
     await expect.poll(address).toBe('/types');
     await expect.poll(names).toHaveLength(5);
+    expect(await counts()).toEqual(['All\n5', 'Example\n3', 'Sample\n1', 'No vendor\n1']);
   });
 });
 
