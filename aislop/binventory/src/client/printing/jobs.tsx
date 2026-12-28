@@ -15,10 +15,10 @@ import { More } from '../pages.js';
 import { PAGE_SIZE } from '../../shared/pages.js';
 import { Name, Names, Notice, Problem, Section } from '../ui.js';
 import { useComputer } from './computer.js';
-import { LabelDesign, readSent, saveSent, sendLabel } from './label.js';
+import { batchOf, type Requests } from './batch.js';
+import { LabelDesign, readSent, saveSent } from './label.js';
 import { useDesigns } from './pairs.js';
 import { PrinterPicker, usePrinter } from './picker.js';
-import { labelOf } from './picture.js';
 import { forgetNewLabel, sendNewLabel, useNewLabels, type NewLabel } from './new-label.js';
 import { Reroute } from './reroute.js';
 
@@ -295,14 +295,14 @@ export function AddedLabels({ on }: { on?: string }) {
   return (
     <>
       {shown.map((label) => (
-        <NewLabelNotice key={label.requests[0]} label={label} />
+        <NewLabelNotice key={label.key} label={label} />
       ))}
     </>
   );
 }
 
 function NewLabelNotice({ label }: { label: NewLabel }) {
-  const { things, sent } = label;
+  const { things } = label;
   const name = fullName(things[0]!);
   const isOne = things.length === 1;
   if (label.job !== undefined) return <SentLabel key={label.job} label={label} />;
@@ -312,14 +312,14 @@ function NewLabelNotice({ label }: { label: NewLabel }) {
       <p>
         {isOne
           ? <Names text={`${name} is saved, but its label could not be sent.`} />
-          : `Everything is saved, but ${things.length - sent} of ${things.length} labels could not be sent.`}{' '}
+          : `Everything is saved, but ${label.remaining()} of ${things.length} labels could not be sent.`}{' '}
         {label.problem}
       </p>
       <div class="buttons">
-        <button type="button" class="primary" onClick={() => label.isSending || void sendNewLabel(label)}>
+        <button type="button" class="primary" disabled={label.isSending} onClick={() => void sendNewLabel(label)}>
           {label.isSending ? 'Sending…' : 'Try again'}
         </button>
-        <button type="button" onClick={() => forgetNewLabel(label)}>
+        <button type="button" disabled={label.isSending} onClick={() => forgetNewLabel(label)}>
           Forget it
         </button>
       </div>
@@ -349,27 +349,22 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
   const { busy, error, run } = useAction();
   const picker = usePrinter(overview, { reload: load });
   const { printer } = picker;
-  const designs = useDesigns(things, printer?.media === 'tape', onCombine);
+  const designs = useDesigns(things, printer?.media === 'tape', { onCombine });
   const { length, designFor } = designs;
   const [sent, setSent] = useState(0);
   const [jobs, setJobs] = useState<number[]>([]);
   /** Of the labels that are not all sent yet. The job is there once the server has it. */
-  const [pending] = useDraft<Record<string, { request: string; job?: number }>>('print requests', {});
+  const [pending] = useDraft<Requests>('print requests', {});
   const last = useRef<{ batch: string; at: number }>(undefined);
   const isStopped = useRef(false);
-  const key = (thing: Thing) => {
-    const design = designFor(thing.id);
-    const content = !design || design === 'pole' ? `${thing.id}/${design ?? 'qr'}` : `${design.bin.id}/${design.consumable.id}`;
-    return `${printer?.id}/${content}/${printer?.kind === 'zebra' ? 25 : length}`;
-  };
+  const batch = printer && batchOf(things.map((thing) => ({ thing, design: designFor(thing.id) })), printer, length, pending);
 
   const send = async () => {
-    if (busy || !printer || !publicUrl || designs.invalid) return;
-    const batch = things.map(key).join(',');
-    if (last.current?.batch === batch && Date.now() - last.current.at < REPEAT_WITHIN) {
+    if (busy || !batch || !publicUrl || designs.invalid) return;
+    if (last.current?.batch === batch.key && Date.now() - last.current.at < REPEAT_WITHIN) {
       const again = await ask({
         question: 'Send another copy?',
-        note: `Just sent ${countLabels(things.length)} to ${printer.name}.`,
+        note: `Just sent ${countLabels(things.length)} to ${batch.printer.name}.`,
         yes: 'Send again',
         isHarmless: true,
       });
@@ -380,16 +375,11 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
       isStopped.current = false;
       const done = sending('your labels');
       try {
-        for (const [index, thing] of things.entries()) {
-          if (isStopped.current) break;
+        await batch.send(publicUrl, (index) => {
+          if (isStopped.current) return false;
           setSent(index + 1);
-          const label = pending[key(thing)] ?? { request: crypto.randomUUID() };
-          if (label.job !== undefined) continue;
-          pending[key(thing)] = label;
-          const job = await sendLabel(thing, { printer, publicUrl, length, request: label.request, design: designFor(thing.id) });
-          label.job = job;
-          setJobs((before) => [...before, job]);
-        }
+          return true;
+        }, (job) => setJobs((before) => [...before, job]));
         if (!isStopped.current) await load();
       } catch (failure) {
         if (!isStopped.current) throw failure;
@@ -397,17 +387,15 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
         done();
       }
       if (isStopped.current) {
-        const attempted = things.flatMap((thing) => pending[key(thing)]?.request ?? []);
-        for (const batch of batches(attempted)) setOverview(await api.answerJobs({ answer: 'stop', requests: batch }));
-      } else last.current = { batch, at: Date.now() };
-      for (const thing of things) delete pending[key(thing)];
+        for (const requests of batches(batch.attempted())) setOverview(await api.answerJobs({ answer: 'stop', requests }));
+      } else last.current = { batch: batch.key, at: Date.now() };
+      batch.clear();
     });
   };
 
   /** Sends no more, and cancels those that wait. */
   const stop = () => void (isStopped.current = true);
-  /** After sending broke off in the middle, the labels that the server does not have. */
-  const unsent = things.filter((thing) => pending[key(thing)]?.job === undefined);
+  const unsent = batch?.remaining() ?? things.length;
 
   return { overview, setOverview, moreJobs, loadError, picker, ...designs, send, stop, unsent, busy, sent, jobs, error };
 }
@@ -457,7 +445,7 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
           </div>
         </div>
         {printer && (
-          <LabelDesign printer={printer} label={labelOf(thing, design)} publicUrl={publicUrl} length={length} onLength={setLength} pole={design === 'pole'}>
+          <LabelDesign printer={printer} thing={thing} design={design} publicUrl={publicUrl} length={length} onLength={setLength}>
             {sender.share(thing.id)}
             <Problem text={sender.pairError} />
           </LabelDesign>
@@ -521,7 +509,7 @@ export function PrintCorner({ path, children }: { path: string; children?: Compo
           <a class="corner-bad" href={`/${unsent.things[0]!.code}`}>
             {unsent.things.length === 1
               ? <Names text={`${tagged(unsent.things[0]!)}: Its label could not be sent.`} />
-              : `${unsent.things.length - unsent.sent} labels could not be sent.`}
+              : `${unsent.remaining()} labels could not be sent.`}
           </a>
         </div>
       )}

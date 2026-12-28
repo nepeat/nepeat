@@ -170,11 +170,11 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
               <p>
                 <small>
                   {printer.media === '2x1' ? (
-                    <>{unsent.length < things.length && !busy && `${countLabels(unsent.length)} left · `}2 × 1 in</>
+                    <>{unsent < things.length && !busy && `${countLabels(unsent)} left · `}2 × 1 in</>
                   ) : (
                     <>
-                      {unsent.length < things.length && !busy ? `${countLabels(unsent.length)} left, about` : 'About'}{' '}
-                      {describeTape((busy ? things : unsent).length * length)}
+                      {unsent < things.length && !busy ? `${countLabels(unsent)} left, about` : 'About'}{' '}
+                      {describeTape((busy ? things.length : unsent) * length)}
                     </>
                   )}
                 </small>

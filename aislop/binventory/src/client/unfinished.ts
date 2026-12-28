@@ -8,7 +8,7 @@ type Values = Map<string, unknown>;
 
 const KEY = forAccount('unfinished');
 /** What a reload can keep. A photo cannot be written down. */
-const TYPED = ['thing', 'portable', 'where', 'addRequest', 'labels', 'attributes', 'printRequests'] as const;
+const TYPED = ['thing', 'portable', 'where', 'addRequest', 'labels', 'paired-labels', 'label-kinds-inside', 'attributes', 'printRequests'] as const;
 
 /**
  * The form for a new thing that was left without saving. It is kept until it is saved or the page is loaded again,

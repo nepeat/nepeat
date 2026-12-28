@@ -2,9 +2,11 @@
 import { render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../src/client/api.js';
+import { batchOf } from '../../src/client/printing/batch.js';
 import { Jobs, useLabelSender } from '../../src/client/printing/jobs.js';
 import { sendLabel, sendSticker } from '../../src/client/printing/label.js';
 import { useLabelOption } from '../../src/client/printing/label-option.js';
+import { forgetNewLabel, sendNewLabel, unsentLabels } from '../../src/client/printing/new-label.js';
 import { PrinterPicker, usePrinter } from '../../src/client/printing/picker.js';
 import { drawLabel, drawZebra } from '../../src/client/printing/picture.js';
 import { reroute } from '../../src/client/printing/reroute.js';
@@ -223,6 +225,23 @@ describe('choosing a printer', () => {
 });
 
 describe('label delivery and retries', () => {
+  it('keeps the reload warning through partial success, failure and retry after leaving Add', async () => {
+    const batch = batchOf([thing, { ...thing, id: 'b'.repeat(26) }].map((thing) => ({ thing, design: undefined })), browser, 75);
+    let fail!: (error: Error) => void;
+    const second = new Promise<{ id: number }>((_, reject) => { fail = reject; });
+    vi.mocked(api.sendLabel).mockResolvedValueOnce({ id: 1 }).mockReturnValueOnce(second);
+    const first = sendNewLabel(batch);
+    await expect.poll(() => api.sendLabel).toHaveBeenCalledTimes(2);
+    expect(unsentLabels()).toEqual({ sending: true, failed: false });
+    fail(new Error('Lost answer'));
+    await first;
+    expect(unsentLabels()).toEqual({ sending: false, failed: true });
+    await Promise.all([sendNewLabel(batch), sendNewLabel(batch)]);
+    expect(api.sendLabel).toHaveBeenCalledTimes(3);
+    expect(unsentLabels()).toEqual({ sending: false, failed: false });
+    forgetNewLabel(batch);
+  });
+
   it('draws a sticker with the source IP and sends it to a different printer on 75 mm tape', async () => {
     await sendSticker(zebra, browser, publicUrl, 'sticker');
     expect(drawLabel).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ printerCode: zebra.address }), publicUrl, 75, undefined);

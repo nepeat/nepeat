@@ -7,8 +7,8 @@ import { countLabels } from '../format.js';
 import { Icon } from '../icons.js';
 import { useReloadLoss } from '../reload.js';
 import { Names } from '../ui.js';
-import { LabelPicture } from './label.js';
-import { labelOf, type LabelDesign } from './picture.js';
+import { LabelPicture, previewOf } from './label.js';
+import type { LabelDesign } from './picture.js';
 
 /** Long enough to notice a slip. */
 const SHOWN_FOR = 8_000;
@@ -84,7 +84,7 @@ export const Queue = ({ printer, things, publicUrl, length, designFor, disabled,
   <ul class="labels" ref={queue}>
     {things.map((thing) => (
       <li key={thing.id} data-label={thing.id}>
-        <LabelPicture printer={printer} label={labelOf(thing, designFor(thing.id))} publicUrl={publicUrl} length={length} pole={designFor(thing.id) === 'pole'} scale={0.5} />
+        <LabelPicture printer={printer} {...previewOf(thing, designFor(thing.id))} publicUrl={publicUrl} length={length} scale={0.5} />
         <button
           type="button"
           class="leave-out"

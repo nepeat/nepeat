@@ -290,6 +290,7 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
 type NamedPatch = ThingPatch & { name: string; shelves?: number; split?: Split };
 
 interface FormProps {
+  parent?: Thing | null;
   /** The thing that is edited. */
   saved?: Thing;
   hasFactoryLogin?: boolean;
@@ -452,7 +453,7 @@ export function BinColors({ value, onChange }: { value: BinColor | null; onChang
   );
 }
 
-function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, last, onSave, children }: FormProps) {
+function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, last, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial, (kept) => readDraft(initial, kept));
   if (isNew && !offers.includes(draft.offer)) setDraft({ ...draft, offer: initial.offer });
   const [isPortable, setPortable] = useKeptDraft('portable', initiallyPortable);
@@ -503,6 +504,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
     isRack ? { names: names.map((each) => each || unnamed), tiers: draft.tiers, portable } : undefined,
     draft.offer === 'bin' && Boolean(draft.split),
     isNew && !oneOff,
+    parent,
   );
   const disabled = busy || label.isReading || (item && extra.defining) || print.unavailable;
   const typedAt = useRef(-Infinity);
@@ -809,6 +811,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
       </Section>
       <ThingForm
         key={last?.id}
+        parent={target}
         last={last}
         initial={last?.oneOffKind ? { ...EMPTY, offer: 'one-off', oneOffKind: last.oneOffKind }
           : last?.product ? { ...EMPTY, offer: 'asset', product: last.product }
