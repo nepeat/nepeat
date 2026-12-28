@@ -1,16 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 target=${2:-latest}
+base=$target
+files=
+home=
+output=()
 [[ $target == latest || $target =~ ^[0-9]{8}T[0-9]{6}Z$ ||
    ( ${1:-} == db && $target =~ ^[0-9]{8}T[0-9]{6}Z-binventory-ship-[0-9a-f]{32}-[a-z0-9]{5}$ ) ]] || exit 2
 case ${1:-} in
     db) job=binventory-base ;;
     files) job=binventory-files ;;
-    *) echo "Usage: $0 db|files [latest|YYYYMMDDTHHMMSSZ] or $0 db SHIP_SNAPSHOT" >&2; exit 2 ;;
+    household)
+        job=binventory-base
+        home=${3:-}
+        base=${4:-}
+        files=${5:-$target}
+        [[ $# -le 5 && $target != latest && $home =~ ^[1-9][0-9]{0,8}$ &&
+           $base =~ ^[0-9]{8}T[0-9]{6}Z$ && $base < $target &&
+           $files =~ ^[0-9]{8}T[0-9]{6}Z$ && ! $files > $target ]] || exit 2
+        output=(-o name)
+        ;;
+    *) echo "Usage: $0 db|files [latest|YYYYMMDDTHHMMSSZ] or $0 db SHIP_SNAPSHOT or $0 household UTC ID BASE_CUTOFF [FILE_CUTOFF]" >&2; exit 2 ;;
 esac
 k=(kubectl -n nepeat-binventory)
 "${k[@]}" get cronjob "$job" -o json |
-    jq --arg target "$target" --arg kind "$1" '
+    jq --arg target "$target" --arg kind "$1" --arg base "$base" --arg home "$home" --arg files "$files" \
+       --rawfile attachments "$(dirname "$0")/recover-attachments.sh" '
     .spec.jobTemplate.spec.template.spec as $job |
     $job.containers[0] as $client |
     [ {name:"TARGET", value:$target} ] as $env |
@@ -36,11 +51,19 @@ k=(kubectl -n nepeat-binventory)
       .spec.initContainers = [
         ($client | del(.envFrom) | .command=["cp","/usr/local/bin/rclone","/etc/ssl/certs/ca-certificates.crt","/work/"] | .volumeMounts=$mounts),
         ($pg + {name:"fetch",command:["sh","/tools/recover.sh","fetch"],envFrom:$client.envFrom,
-          env:($env + [{name:"SSL_CERT_FILE",value:"/work/ca-certificates.crt"}])})
+          env:[{name:"TARGET",value:$base},{name:"SSL_CERT_FILE",value:"/work/ca-certificates.crt"}]})
       ] |
       .spec.containers = [$pg + {
         name:"postgres",command:["sh","/tools/recover.sh","postgres"],
         readinessProbe:{exec:{command:["sh","-c","psql -h /work -U postgres -Atc \"select not pg_is_in_recovery()\" | grep -qx t"]}}
       }]
-    end' |
-    "${k[@]}" create -f -
+    end |
+    if $kind=="household" then
+      del(.metadata.name) | .metadata.generateName="recover-home-" |
+      .spec.initContainers += [$client + {
+        name:"attachments",command:["sh","-ec",$attachments],volumeMounts:$mounts,
+        env:[{name:"CUTOFF",value:$files},{name:"HOUSEHOLD",value:$home}]
+      }] |
+      .spec.containers[0].env += [{name:"HOUSEHOLD",value:$home}]
+    else . end' |
+    "${k[@]}" create -f - "${output[@]}"
