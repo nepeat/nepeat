@@ -4,6 +4,7 @@ import type { Hint } from './hints.js';
 import type { Loan, LoanTerms } from './loans.js';
 import type { Lot } from './lots.js';
 import type { ThingOrder } from './orders.js';
+import type { Scan3d } from './scan3d.js';
 import type { Split } from './slots.js';
 
 export const PLACE_TYPES = ['location', 'bin'] as const;
@@ -106,6 +107,8 @@ export type ProductDetail = CountedProduct & {
   named?: { name: string; things: number }[];
   /** Of one of its things. */
   photo?: FileInfo;
+  scan?: Scan3d;
+  canAddScan?: true;
 };
 
 export interface Thing extends PathNode {
@@ -288,6 +291,8 @@ export interface ManualLinks {
 }
 
 export interface ThingDetail extends ManualLinks {
+  /** Of its type. */
+  scan?: Scan3d;
   lendVersion?: string;
   now: number;
   version: string;

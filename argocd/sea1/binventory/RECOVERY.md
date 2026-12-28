@@ -104,7 +104,7 @@ three household slices in `public` against the point in time, allowing for the
 queue cleanup above. It compares preserved data, every other schema and the rest
 of `public` against the newer state. No row values or digests leave the pod.
 Only objects referenced by `files`,
-`order_files` and `place_hints.photo_id` go into `/work/repaired/files/` (directly
+`order_files`, `place_hints.photo_id` and `product_scans` go into `/work/repaired/files/` (directly
 for the first home, under `<number>/` for later ones). The snapshot is checked by
 download, then each reference by size and byte comparison. A missing object is a
 stop: WAL cannot recover file bytes. Try another verified snapshot before the

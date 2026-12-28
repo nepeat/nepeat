@@ -28,6 +28,7 @@ export async function storedBytes(db: Queries): Promise<number> {
        SELECT size FROM files
        UNION ALL SELECT size FROM order_files
        UNION ALL SELECT size FROM place_hints WHERE photo_id IS NOT NULL
+       UNION ALL SELECT scan_size + still_size FROM product_scans
      ) AS attachments`,
   );
   return total!.bytes;

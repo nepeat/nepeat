@@ -11,6 +11,8 @@ import { usePaged } from '../pages.js';
 import { FileList } from '../pictures.js';
 import type { NewProduct } from '../product-fields.js';
 import { navigate } from '../router.js';
+import { ChooseScan, RemoveScan } from '../scan3d/adding.js';
+import { ScanTile } from '../scan3d/viewer.js';
 import { TypeForm } from '../type-form.js';
 import { countTypes, newTypeAddress, NoTypes, openVendor, typesOf, TypeRows, useTypes, Vendors, vendorTitle } from '../type-list.js';
 import { Facts, PendingPage, Problem, Section, ThingList, useTitle } from '../ui.js';
@@ -82,7 +84,8 @@ export function TypePage({ id }: { id: number }) {
   const { rows: things, total, more, error: thingsError } = usePaged(`type:${id}`, (pages) => api.productThings(id, pages), false);
   useTitle(type ? productName(type) : 'Type');
   if (!type) return <PendingPage error={error} />;
-  const { vendor, model, photo } = type;
+  const { vendor, model, photo, scan, canAddScan } = type;
+  const name = productName(type);
   return (
     <main>
       <header class="section-head">
@@ -91,7 +94,22 @@ export function TypePage({ id }: { id: number }) {
           Edit
         </a>
       </header>
-      {photo && <div class="type-photo"><FileList files={[{ ...photo, address: `/files/${photo.id}` }]} /></div>}
+      {(photo || scan) && (
+        <div class="type-photo">
+          <FileList
+            files={photo ? [{ ...photo, address: `/files/${photo.id}` }] : []}
+            first={scan && (
+              <ScanTile name={name} scan={scan}>
+                <div class="scan3d-actions">
+                  {canAddScan && <ChooseScan product={id} name={name} scan={scan} />}
+                  <RemoveScan product={id} scan={scan} />
+                </div>
+              </ScanTile>
+            )}
+          />
+        </div>
+      )}
+      {canAddScan && !scan && <div class="buttons"><ChooseScan product={id} name={name} /></div>}
       <Facts facts={[['Vendor', vendor && <a href={vendorAddress(vendor)}>{vendor}</a>], ['Model', model], ...numberFacts(type)]} />
       <TypeManuals product={type} />
       <Section title="In the inventory" action={total !== undefined && <small>{total}</small>}>

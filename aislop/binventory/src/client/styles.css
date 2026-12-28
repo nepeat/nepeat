@@ -2197,7 +2197,7 @@ summary {
 }
 
 .type-photo .files {
-  grid-template-columns: minmax(0, 10rem);
+  grid-template-columns: repeat(2, minmax(0, 10rem));
 }
 
 .place-filter {

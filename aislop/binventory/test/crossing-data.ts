@@ -4,8 +4,9 @@ import { inHousehold } from '../src/server/households.js';
 import { createSession, hash, sessionCookie } from '../src/server/sessions.js';
 import type { Order } from '../src/shared/orders.js';
 import { pictureBytes } from '../src/shared/printers.js';
-import type { Thing, ThingDetail } from '../src/shared/types.js';
+import type { ProductDetail, Thing, ThingDetail } from '../src/shared/types.js';
 import { MAIN, SETTINGS, type TestApp } from './helpers.js';
+import { glb, scanForm } from './scan3d.js';
 
 export type Site = ReturnType<TestApp['open']>;
 export type Home = Awaited<ReturnType<typeof fill>>;
@@ -66,6 +67,10 @@ export async function fill({ db }: TestApp, site: Site, marker: string, househol
   const manual = await add({ type: 'asset', name: `${marker} manual`, oneOffKind: 'Manual', parent: bin.id });
   await send('PUT', '/api/manuals', { manual: manual.id, thing: asset.id });
   await send('PUT', '/api/manuals', { manual: manual.id, product: product.id });
+  await db.run('UPDATE households SET premium = 1 WHERE id = ?', household);
+  await send('PUT', `/api/products/${product.id}/scan`, undefined, scanForm(glb({ asset: { extras: { author: `${marker} studio` } } })));
+  if (household !== 1) await db.run('UPDATE households SET premium = 0 WHERE id = ?', household);
+  const { scan } = await send<ProductDetail>('GET', `/api/products/${product.id}`);
   const only = household === 1 ? ['Brass & Sons', 'Tuning fork', 'Tension'] : ['Quill Works', 'Inkwell', 'Shade'];
   await send('POST', '/api/products', { vendor: only[0], name: 'Spare', model: 'S-1', partNumbers: [] });
   await add({ type: 'asset', name: 'Spare', oneOffKind: only[1], parent: bin.id });
@@ -116,6 +121,6 @@ export async function fill({ db }: TestApp, site: Site, marker: string, househol
     marker, cookie, household, userId, loginId, bin: bin.id, binCode: bin.code, place: place.id, shelf: shelf!.id, asset: asset.id, assetCode: asset.code, food: food.id,
     manual: manual.id, lent: lent.id, serial, pairing, file: file.id, hintPhoto, order: order.id, line: order.lines[0]!.id, openLine: order.lines[1]!.id, arrival, orderFile: orderFile.id,
     product: product.id, attribute: attribute.id, script: script.id, pick: pick.id, printer: printer.id, station: station.id, stationKey: station.key, job: job.id, request,
-    invite: invite.id, event: event!.id, loan: loan.id, flowKey, assistant: token, assistantId: connection!.id,
+    scan: scan!.id, scanStill: scan!.still, invite: invite.id, event: event!.id, loan: loan.id, flowKey, assistant: token, assistantId: connection!.id,
   };
 }

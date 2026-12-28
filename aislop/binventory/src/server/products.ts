@@ -5,6 +5,7 @@ import { nameFromType, namesFromType } from '../shared/names.js';
 import type { CountedProduct, FileInfo, Product, ProductDetail } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
 import { changeOnce, fail, fingerprint, type Actor } from './context.js';
+import { canAddScans, detachScan, scanOf } from './scans3d.js';
 import type { Database, Queries, SqlValue } from './storage.js';
 
 type Input = z.output<typeof productInput>;
@@ -58,7 +59,8 @@ export async function getProductDetail(db: Queries, id: number): Promise<Product
      WHERE t.product = ? AND t.removed_at IS NULL AND f.kind = 'photo' ORDER BY f.created_at, f.id LIMIT 1`,
     id,
   );
-  return { ...product, named, ...(photo && { photo }) };
+  const scan = await scanOf(db, id);
+  return { ...product, named, ...(photo && { photo }), ...(scan && { scan }), ...(await canAddScans(db) && { canAddScan: true }) };
 }
 
 /** Things whose name only said what the type said go on saying that. A name that someone typed stays. */
@@ -135,12 +137,14 @@ export const updateProduct = (db: Database, id: number, input: Input, now: numbe
     return after;
   });
 
-export const removeProduct = (db: Database, id: number, version?: string): Promise<void> =>
+export const removeProduct = (db: Database, id: number, version?: string): Promise<{ id: string }[]> =>
   db.transaction(async (db) => {
     const { name } = await getProduct(db, id, version);
     if (await db.first('SELECT 1 FROM things WHERE product = ? AND removed_at IS NULL', id)) {
       throw fail(409, `Something is still a ${name}`);
     }
     await db.run('UPDATE things SET product = NULL WHERE product = ?', id);
+    const files = await detachScan(db, id);
     await db.run('DELETE FROM products WHERE id = ?', id);
+    return files;
   });

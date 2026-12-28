@@ -37,7 +37,7 @@ const methodOf = (route: string) => route.split(' ')[0]!;
 
 function privateValues(home: Home) {
   return [home.marker, home.assetCode, home.binCode, home.bin, home.place, home.shelf, home.asset, home.food,
-    home.manual, home.lent, home.file, home.hintPhoto, home.orderFile, home.request, home.stationKey, home.assistant, ...secrets.get(home)!];
+    home.manual, home.lent, home.scan, home.scanStill, home.file, home.hintPhoto, home.orderFile, home.request, home.stationKey, home.assistant, ...secrets.get(home)!];
 }
 
 /** Every text in the tables of a home, so that a new column or table is looked for without anybody adding it here. */
