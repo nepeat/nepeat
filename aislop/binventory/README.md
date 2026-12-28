@@ -1171,8 +1171,8 @@ choice are in US dollars.
 
 ### Testing before the return date
 
-In **Add an order** or **Edit**, tap either date, then **…** beside **Paid on**
-to add **Return by**. The reader can offer a printed deadline, or work it out
+In **Add an order** or **Edit**, tap **Add a return date** below the dates
+to enter **Return by**. The reader can offer a printed deadline, or work it out
 when the receipt gives both a period in whole days or weeks and the actual date
 it runs from. It shows the calculation. Answer **Yes** to use it, then change
 it if necessary. No store policies or expected delivery dates are assumed.

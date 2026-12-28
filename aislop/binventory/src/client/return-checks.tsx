@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { loanLabel } from '../shared/loans.js';
 import { daysLeft } from '../shared/lots.js';
 import type { Arrival, Order } from '../shared/orders.js';
@@ -33,19 +33,23 @@ export function Deadline({ date, checks }: { date: string; checks?: ReturnCheck[
   );
 }
 
-export function MoreDates({ date, onChange }: { date?: string; onChange: (date: string) => void }) {
+export function ReturnDate({ date, onChange }: { date?: string; onChange: (date: string) => void }) {
   const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (open) input.current?.focus();
+  }, [open]);
   if (!date && !open) {
     return (
-      <button type="button" class="link more-dates" aria-label="More dates" title="More dates" onClick={() => setOpen(true)}>
-        <Icon name="more" />
+      <button type="button" class="link add-return-date" onClick={() => setOpen(true)}>
+        Add a return date
       </button>
     );
   }
   return (
     <div class="beside">
       <Field label="Return by">
-        <input type="date" value={date ?? ''} onFocus={() => setOpen(true)} onInput={(event) => onChange(event.currentTarget.value)} />
+        <input ref={input} type="date" value={date ?? ''} onFocus={() => setOpen(true)} onInput={(event) => onChange(event.currentTarget.value)} />
       </Field>
       <button type="button" class="link" onClick={() => { onChange(''); setOpen(false); }}>Remove date</button>
     </div>

@@ -9,6 +9,7 @@ let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let page: Page;
 const errors: string[] = [];
 const button = (name: string) => page.getByRole('button', { name, exact: true });
+const addDate = () => button('Add a return date');
 const deadline = () => page.getByLabel('Return by', { exact: true });
 const attention = () => page.locator('a[href="/return-checks"]:visible');
 const selected = (name: string) => page.getByRole('button', { name, pressed: true, exact: true });
@@ -31,7 +32,7 @@ afterEach(async () => {
   expect(errors.splice(0)).toEqual([]);
 });
 
-it.each([382, 1104])('shows no return UI anywhere for a received order without a date at %i px', async (width) => {
+it.each([382, 1104])('offers a return date only on the order forms when no date is set at %i px', async (width) => {
   await page.setViewportSize({ width, height: 580 });
   const bin = await app.running.add({ type: 'bin', name: 'Studio' });
   const order = await bought(app.running);
@@ -51,6 +52,11 @@ it.each([382, 1104])('shows no return UI anywhere for a received order without a
     await page.goto(url);
     await page.getByText(ready).first().waitFor();
     await noChecks();
+    if (url === '/orders/new' || url === `${path}/edit`) {
+      await addDate().click();
+      expect(await deadline().evaluate((input) => input.matches(':focus'))).toBe(true);
+    }
+    expect(await addDate().count()).toBe(0);
   }
 });
 
@@ -66,7 +72,8 @@ it('adds a date on request, checks a unit, brings evidence together and clears a
   const path = `/orders/${order.order.id}`;
   await page.goto(`${path}/edit`);
   await page.getByLabel('Paid on').focus();
-  await button('More dates').click();
+  expect(await button('More dates').count()).toBe(0);
+  await addDate().click();
   await deadline().fill('2099-01-01');
   await button('Save the order').click();
   await selected('Untested').waitFor();
@@ -98,7 +105,10 @@ it('adds a date on request, checks a unit, brings evidence together and clears a
   await page.getByText('Passed', { exact: true }).waitFor();
   await page.locator('.check-summary').getByText(/demo · /).waitFor();
   await page.goto(`${path}/edit`);
+  expect(await deadline().inputValue()).toBe('2099-01-01');
+  expect(await addDate().count()).toBe(0);
   await button('Remove date').click();
+  await addDate().waitFor();
   await button('Save the order').click();
   await page.getByText('Willow-A').waitFor();
   await noChecks();

@@ -10,7 +10,7 @@ import { Icon } from '../icons.js';
 import { tell } from '../moved.js';
 import { amountsOf, changeLine, emptyFee, emptyForm, emptyLine, toForm, toInput, typeIn, type LineDraft, type OrderForm } from '../order-draft.js';
 import { ReceiptReader, type ReceiptFile } from '../receipt-reader.js';
-import { MoreDates } from '../return-checks.js';
+import { ReturnDate } from '../return-checks.js';
 import { navigate } from '../router.js';
 import { NewTypeDialog } from '../type-form.js';
 import { Field, Notice, PendingPage, Problem, useTitle } from '../ui.js';
@@ -34,7 +34,6 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
   const [untyped, setUntyped] = useState<LineDraft>();
   const [receipt, setReceipt] = useState<ReceiptFile>();
   const [reading, setReading] = useState(false);
-  const [usingDates, setUsingDates] = useState(false);
   const { busy, error, run } = useAction();
   const change = (next: Partial<OrderForm>) => setForm((before) => ({ ...before, ...next }));
   const save = () =>
@@ -82,11 +81,11 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
           <Field label="Seller">{input('seller')}</Field>
           <Field label="Order number">{input('orderNumber')}</Field>
         </div>
-        <div class="pair order-dates" onFocusIn={() => setUsingDates(true)} onPointerDown={() => setUsingDates(true)}>
+        <div class="pair">
           <Field label="Bought on">{date('purchaseDate')}</Field>
           <Field label="Paid on">{date('paymentDate')}</Field>
-          {(usingDates || form.returnBy) && <MoreDates date={form.returnBy} onChange={(returnBy) => change({ returnBy })} />}
         </div>
+        <ReturnDate date={form.returnBy} onChange={(returnBy) => change({ returnBy })} />
 
         <h2>Lines</h2>
         {form.lines.map((line, index) => (
