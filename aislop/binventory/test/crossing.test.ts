@@ -226,17 +226,27 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     const root = '/api/admin-land';
     const path = root + '/invalid-codes';
     const code = 'Try3Again';
+    const previous = await app.get<{ recentMistypes: number }>(root);
     await ask(site, null, 'POST', '/auth/invite', undefined, { raw: new URLSearchParams({ code }) });
     await expect.poll(async () => (await app.get<InvalidCodes>(path)).codes).toContainEqual(expect.objectContaining({ code, attempts: 1 }));
     const dashboard = await ask(site, ours.cookie, 'GET', root);
     const text = await dashboard.text();
     expect(text).toContain('Elm Street');
+    expect(JSON.parse(text)).toMatchObject({ people: 2, recentMistypes: previous.recentMistypes + 1 });
     for (const home of [ours, theirs]) expect(revealed(text, home)).toEqual([]);
+    const people = await (await ask(site, ours.cookie, 'GET', root + '/people')).text();
+    for (const home of [ours, theirs]) {
+      expect(revealed(people, home, 'demo@example.com friend@example.com')).toEqual([]);
+    }
+    expect(await (await ask(site, ours.cookie, 'GET', root + '/invites')).json()).toEqual({ enabled: false, invites: [] });
     expect((await ask(site, ours.cookie, 'GET', `/api/things/${theirs.bin}`, undefined, { headers: household(theirs) })).status).toBe(403);
     const check = async () => {
       for (const [method, address, body] of [
         ['GET', root], ['GET', path], ['POST', root + '/invites'], ['DELETE', root + '/invites/' + ours.invite],
-        ['PUT', root + '/people/' + ours.userId, { premium: false }], ['PUT', root + '/homes/' + ours.household, { action: 'pause' }],
+        ['GET', root + '/people'], ['GET', root + '/invites'],
+        ['PUT', root + '/homes/' + ours.household + '/premium', { premium: false }],
+        ['PUT', root + '/homes/' + theirs.household + '/premium', { premium: true }],
+        ['PUT', root + '/homes/' + ours.household, { action: 'pause' }],
       ] as const) {
         const response = await ask(site, theirs.cookie, method, address, body);
         expect(response.status, address).toBe(404);
@@ -245,7 +255,13 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
       const account = await ask(site, theirs.cookie, 'GET', '/api/account');
       expect(await account.text()).not.toContain('/admin-land');
       const page = (url: string) => ask(site, theirs.cookie, 'GET', url, undefined, { headers: { accept: 'text/html' } });
-      expect(await (await page('/admin-land')).text()).toBe(await (await page('/nothing-here')).text());
+      const missing = await page('/nothing-here');
+      const body = await missing.text();
+      for (const suffix of ['', '/households', '/people', '/invite-codes']) {
+        const response = await page('/admin-land' + suffix);
+        expect(response.status).toBe(missing.status);
+        expect(await response.text()).toBe(body);
+      }
     };
     const before = await watch(ours)();
     await check();
@@ -265,7 +281,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     }
   });
 
-  it('keeps Claude readings and premium with the home and its owners', async () => {
+  it('keeps Claude readings and premium with the home through membership and ownership changes', async () => {
     const before = await watch(ours)();
     await app.db.run("INSERT INTO members (household_id, user_id, role, joined_at) VALUES (?, ?, 'member', 3)", theirs.household, ours.userId);
     try {
@@ -277,10 +293,20 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
       });
       await reading.cancel();
       await app.db.run("UPDATE members SET role = 'owner' WHERE household_id = ? AND user_id = ?", theirs.household, ours.userId);
-      const shared = await inHousehold(theirs.household, () => reserveReading(app.db, true, 8192));
-      expect(shared.sonnet).toBe(true);
-      await shared.cancel();
+      const check = async (home: Home, expected: boolean) => {
+        const call = await inHousehold(home.household, () => reserveReading(app.db, true, 8192));
+        expect(call.sonnet).toBe(expected);
+        await call.cancel();
+      };
+      await check(theirs, false);
+      await check(ours, true);
+      expect((await app.send('PUT', `/api/admin-land/homes/${theirs.household}/premium`, { premium: true })).status).toBe(204);
+      await check(theirs, true);
+      await app.db.run('DELETE FROM members WHERE household_id = ? AND user_id = ?', theirs.household, ours.userId);
+      await check(theirs, true);
+      expect(await watch(ours)()).toEqual(before);
     } finally {
+      await app.db.run('UPDATE households SET premium = 0 WHERE id = ?', theirs.household);
       await app.db.run('DELETE FROM members WHERE household_id = ? AND user_id = ?', theirs.household, ours.userId);
     }
   });

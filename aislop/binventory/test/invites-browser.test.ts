@@ -97,20 +97,35 @@ it('keeps Admin land separate and can resume even the operator’s only househol
   await page.goto('/account');
   expect(await page.getByText('Invalid invite codes').count()).toBe(0);
   await page.getByRole('link', { name: 'Admin land' }).click();
+  const nav = page.getByRole('navigation', { name: 'Admin land' });
+  await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
+  expect(await nav.getByRole('link').allTextContents()).toEqual(['Dashboard', 'Households', 'People', 'Invite Codes', 'Inventory']);
+  await nav.getByRole('link', { name: 'People' }).click();
+  await page.getByText(EMAIL).waitFor();
+  expect(await page.getByRole('switch').count()).toBe(0);
+  await page.goBack();
+  await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
+  await page.getByRole('link', { name: /Claude this month/ }).click();
+  await page.waitForURL('**/admin-land/households');
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Pause household' }).click();
   await page.getByText('Paused', { exact: true }).waitFor();
   await page.reload();
   await page.getByRole('button', { name: 'Resume' }).click();
   await page.getByText('Active', { exact: true }).waitFor();
-  const premium = page.getByRole('switch', { name: 'Premium for demo' });
+  const premium = page.getByRole('switch', { name: 'Premium for Home' });
   await premium.click();
   await expect.poll(() => premium.getAttribute('aria-checked')).toBe('false');
   await premium.click();
   await expect.poll(() => premium.getAttribute('aria-checked')).toBe('true');
-  await page.getByRole('button', { name: 'Mistyped invite codes' }).click();
+  await nav.getByRole('link', { name: 'Invite Codes' }).click();
   await page.getByText('No mistyped codes yet.').waitFor();
   expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(382);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('aside').getByRole('link', { name: 'Households' }).waitFor();
+  expect(await page.getByRole('searchbox').count()).toBe(0);
+  await nav.getByRole('link', { name: 'Inventory' }).click();
+  await page.waitForURL(address + '/');
 });
 
 it.skipIf(!SERVER)('starts an empty household from a shared link, not from its preview', async () => {
@@ -119,6 +134,7 @@ it.skipIf(!SERVER)('starts an empty household from a shared link, not from its p
   await login(owner, EMAIL);
   await owner.goto('/account');
   await owner.getByRole('link', { name: 'Admin land' }).click();
+  await owner.getByRole('link', { name: 'Invite Codes', exact: true }).click();
   await owner.getByRole('button', { name: 'Create invite' }).click();
   const link = await owner.locator('.invite-card span').innerText();
   const page = await open();

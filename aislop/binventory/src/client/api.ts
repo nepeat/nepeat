@@ -19,7 +19,7 @@ import type {
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { today, type LotChange } from '../shared/lots.js';
-import type { AdminLand, HouseholdAction } from '../shared/operator.js';
+import type { AdminLand, HouseholdAction, ManagedPerson, StartInvites } from '../shared/operator.js';
 import type { HouseholdChange } from '../shared/households.js';
 import { accountId, householdId } from './account-storage.js';
 import type { ZebraFleet, ZebraRequest, ZebraStatus } from '../shared/zebra.js';
@@ -159,9 +159,11 @@ const service = () => document.documentElement.dataset['service']!;
 
 export const api = {
   service: () => get<AdminLand>(service()),
+  servicePeople: () => get<ManagedPerson[]>(`${service()}/people`),
+  startInvites: () => get<StartInvites>(`${service()}/invites`),
   startInvite: () => call<NewInvite>('POST', `${service()}/invites`),
   cancelStart: (id: number) => remove(`${service()}/invites/${id}`),
-  setPremium: (id: number, premium: boolean) => send<void>('PUT', `${service()}/people/${id}`, { premium }),
+  setPremium: (id: number, premium: boolean) => send<void>('PUT', `${service()}/homes/${id}/premium`, { premium }),
   manageHome: (id: number, action: HouseholdAction) => send<void>('PUT', `${service()}/homes/${id}`, { action }),
   zebras: () => get<ZebraFleet>('/api/print/zebra'),
   setupZebra: (daemonId: number, request: ZebraRequest, sealed: string | null = null) =>

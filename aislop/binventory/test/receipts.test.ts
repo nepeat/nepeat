@@ -110,7 +110,7 @@ describe('reading a receipt', () => {
   });
 
   it('tells Haiku the household country and keeps the prices', async () => {
-    await running.db.run('UPDATE users SET premium = 0');
+    await running.db.run('UPDATE households SET premium = 0');
     expect((await read({ currency: 'USD', total: 12.34 })).totalMinor).toBe(1234);
     await running.db.run("UPDATE households SET country = 'Canada'");
     await read({ currency: 'CAD' });
