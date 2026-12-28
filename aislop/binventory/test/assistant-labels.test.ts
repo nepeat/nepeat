@@ -91,7 +91,7 @@ it.each([[30, 'small'], [100, 'big']] as const)('queues exactly the dots in the 
   expect(await readJobs(app)).toEqual([]);
   expect(JSON.stringify(preview.data)).not.toContain('not-on-label');
   const { codes, picture, pixels } = await read(preview.images![0]!, length);
-  expect(codes.sort()).toEqual([...(length === 30 ? [code.toUpperCase()] : []), labelAddress(SETTINGS.publicUrl, code)].sort());
+  expect(codes.sort()).toEqual([code.toUpperCase(), labelAddress(SETTINGS.publicUrl, code)].sort());
   expect((await app.send('PATCH', `/api/things/${code}`, { factoryLogin: null })).ok).toBe(true);
   expect(await run({ ...args, length: size })).toEqual({ ...preview, data: { ...preview.data, length: size } });
   const saved = await run({ ...args, length: size, digest: preview.data['digest'] }, false);
@@ -204,7 +204,7 @@ it('draws every line at its natural proportions on every tape length and Zebra s
   for (const length of [30, 100] as const) {
     drawn.length = 0;
     drawLabel(canvas, bin, site, length);
-    expect(drawn.some(({ text }) => text === (length === 30 ? 'BIN-EXAMPLE' : bin.code))).toBe(true);
+    expect(drawn.some(({ text }) => text === 'BIN-EXAMPLE')).toBe(true);
     if (length === 30) {
       expect(drawn.some(({ text }) => text === 'Level 1')).toBe(true);
       expect(new Set(drawn.slice(1).map(({ font }) => font)).size).toBe(1);
@@ -228,9 +228,38 @@ it('draws every line at its natural proportions on every tape length and Zebra s
     if (length === 30) continue;
     drawLabel(canvas, { ...bin, consumable }, site, length);
     drawLabel(canvas, { ...bin, slotMap, consumable }, site, length);
-    drawLabel(canvas, bin, site, length, new Uint8ClampedArray(100));
+    drawLabel(canvas, bin, site, length, new Uint8ClampedArray(100), true);
   }
   for (const dpi of [203, 300] as const) drawZebra(canvas, bin, site, dpi);
+});
+
+it.each([
+  { code: 'bin-k7f3qx', name: 'Cable tote', assetTag: '' },
+  { code: 'loc-gjpqy2', name: 'Soggy Badger\nLevel 1', assetTag: '' },
+  { code: 'itm-t8bnc3', name: 'Cold weather camping equipment, stoves and spare tent pegs', assetTag: 'HOME-0003' },
+  { code: 'bin-m4h8we', name: 'Bin', assetTag: '' },
+])('reads both codes of a Big label, with a column for them and the name beside it: $code', async (label) => {
+  const site = 'https://inventory.owo.me';
+  const canvas = await labelPicture(null, label, site, 100);
+  const { data } = canvas.getContext('2d').getImageData(0, 0, 800, 400);
+  const picture = { width: 800, height: 400, data: new Uint8ClampedArray(data) } as Parameters<typeof readBarcodes>[0];
+  const codes = await readBarcodes(picture, { formats: ['QRCode', 'Code128'] });
+  expect(codes.map(({ text }) => text).sort()).toEqual([label.code.toUpperCase(), labelAddress(site, label.code)].sort());
+  const box = (x0: number, y0: number, x1: number, y1: number) => {
+    const found: [number, number][] = [];
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (data[4 * (y * 800 + x)] === 0) found.push([x, y]);
+    const [xs, ys] = [found.map(([x]) => x).sort((a, b) => a - b), found.map(([, y]) => y)];
+    return [xs[0], ys[0], xs.at(-1), ys.at(-1)];
+  };
+  expect(box(0, 0, 800, 1)).toEqual([0, 0, 349, 0]);
+  expect(box(0, 0, 371, 46)).toEqual([0, 0, 349, 45]);
+  expect(box(0, 46, 371, 343)).toEqual([63, 82, 287, 306]);
+  expect(box(0, 343, 371, 400)).toEqual([30, 343, 319, 390]);
+  const [left, top, right, bottom] = box(371, 0, 800, 400) as [number, number, number, number];
+  expect(right).toBeLessThan(780);
+  if (label.name === 'Bin') return expect([left, top, right, bottom]).toEqual([371, 262, 778, 264]);
+  expect(top).toBeGreaterThanOrEqual(14);
+  expect(bottom).toBeLessThan(386);
 });
 
 it('writes the whole name of a split bin on a 100 mm label, with the map beside the name of the slot', () => {
@@ -249,19 +278,19 @@ it('writes the whole name of a split bin on a 100 mm label, with the map beside 
     drawLabel(canvas, { ...label, slotMap: { split, position: 'Left', name: 'Left', bin } }, 'https://gear.example.org', 100);
     const [code, ...names] = drawn;
     const slot = names.pop()!;
-    expect(code!.text).toBe(label.code);
+    expect(code!.text).toBe('BIN-EXAMPLE');
     expect(names.map(({ text }) => text).join(' ')).toBe(bin);
     expect(slot.text).toBe('Left');
     expect(new Set([...names, slot].map(({ font }) => font)).size).toBe(1);
-    expect(new Set(names.map(({ x }) => x))).toEqual(new Set([code!.x]));
+    expect(new Set(names.map(({ x }) => x))).toEqual(new Set([371]));
     const dots = pen.getImageData(0, 0, 800, 400).data;
     const ink = (x: number, y: number) => dots[4 * (Math.round(y) * 800 + Math.round(x))] === 0;
-    const side = slot.x - 8 - code!.x;
-    expect([0.17, 0.5, 0.83].map((part) => ink(code!.x + side * part, slot.y - 12))).toEqual([true, false, false]);
-    let [top, bottom] = [400, 0];
-    for (let at = 0; at < dots.length; at += 4) if (dots[at] === 0) [top, bottom] = [Math.min(top, Math.floor(at / 3200)), Math.floor(at / 3200)];
-    expect(top).toBeGreaterThanOrEqual(36);
-    expect(bottom).toBeLessThan(364);
+    const side = slot.x - 12 - 371;
+    expect([0.17, 0.5, 0.83].map((part) => ink(371 + side * part, slot.y - 12))).toEqual([true, false, false]);
+    const rows = Array.from({ length: 400 }, (_, y) => y).filter((y) => Array.from({ length: 429 }, (_, x) => ink(371 + x, y)).some(Boolean));
+    expect(rows[0]).toBeGreaterThanOrEqual(14);
+    expect(rows.at(-1)).toBeLessThan(386);
+    expect(Math.abs(rows[0]! - (399 - rows.at(-1)!))).toBeLessThanOrEqual(2);
   }
 });
 

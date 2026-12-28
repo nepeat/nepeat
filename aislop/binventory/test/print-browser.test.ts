@@ -137,12 +137,14 @@ describe.concurrent('a label sent from a phone', () => {
       await untilPrinted(printed, count + 1);
       const label = printed[count]!;
       const flat = flatLabel(label);
-      expect(flat.data.indexOf(0)).toBeGreaterThanOrEqual(36 * flat.width * 4);
-      expect(flat.data.lastIndexOf(0)).toBeLessThan(364 * flat.width * 4);
+      if (partner) {
+        expect(flat.data.indexOf(0)).toBeGreaterThanOrEqual(36 * flat.width * 4);
+        expect(flat.data.lastIndexOf(0)).toBeLessThan(364 * flat.width * 4);
+      }
       const { codes } = await readLabel(label);
       const wanted = partner ? [thing, partner] : [thing];
       expect(codes.map(({ text }) => text).sort()).toEqual(wanted.map(({ code }) => `${pod.address}/${code}`.toUpperCase()).sort());
-      expect(codes.every(({ ecLevel }) => ecLevel === 'H')).toBe(true);
+      expect(codes.every(({ ecLevel }) => ecLevel === (partner ? 'H' : 'M'))).toBe(true);
       return flat;
     };
     await send(left!);
@@ -437,7 +439,7 @@ describe.concurrent('a label sent from a phone', () => {
     expect(printed).toHaveLength(1);
     expect(await readLabel(printed[0]!)).toMatchObject({
       height: 800,
-      codes: [{ text: `${pod.address}/${bin.code}`.toUpperCase(), ecLevel: 'H' }],
+      codes: [{ text: `${pod.address}/${bin.code}`.toUpperCase(), ecLevel: 'M' }],
     });
     await laptop.page.goto('/');
     await phone.page.getByRole('radio', { name: /^Small/ }).check();
@@ -535,7 +537,7 @@ describe.concurrent('a label sent from a phone', () => {
     const [standard, custom] = await Promise.all(printed.map(readLabel));
     expect(custom!.codes).toEqual(standard!.codes);
     expect(custom!.height).toBe(standard!.height);
-    expect(custom!.edge).toBeGreaterThanOrEqual(19);
+    expect(custom!.edge).toBe(standard!.edge);
   });
 
   it('prints in the private font again after it did not arrive once', async ({ onTestFinished }) => {
@@ -1342,7 +1344,7 @@ describe.concurrent('the page for several labels', () => {
     await button('Sent: 27 waiting').waitFor();
   });
 
-  it('leaves the edge of the label white, also with the widest code', async ({ onTestFinished }) => {
+  it('leaves the edge beside the names white, and the widest code inside its bar', async ({ onTestFinished }) => {
     const { running, printed, openLaptop, openPage } = await setUpBasement(onTestFinished);
     // An ID has a letter and a digit at least, and nothing is as wide as these.
     const ids = ['mmmmm4', 'wwwww4', 'mwmwm8', 'gjpqy2'];
@@ -1357,9 +1359,17 @@ describe.concurrent('the page for several labels', () => {
     const { send } = await openPage(LAPTOP, `/labels?codes=${ids.map((id) => `loc-${id}`).join(',')}`);
     await send();
     await untilPrinted(printed, ids.length);
-    const edges = await Promise.all(printed.map(async (label) => (await readLabel(label)).edge));
-    // 8 dots are a millimetre.
-    for (const edge of edges) expect(edge).toBeGreaterThanOrEqual(19);
+    for (const label of printed) {
+      const { data, width, height } = flatLabel(label);
+      let edge = height;
+      for (let dot = 0; dot < width * height; dot++) {
+        const [x, y] = [dot % width, Math.floor(dot / width)];
+        if (data[dot * 4] === 0 && x > 350) edge = Math.min(edge, y, height - 1 - y, width - 1 - x);
+        if (y < 46 && (x < 7 || (x > 342 && x < 350))) expect(data[dot * 4]).toBe(0);
+      }
+      // 8 dots are a millimetre.
+      expect(edge).toBeGreaterThanOrEqual(13);
+    }
   });
 
   it.for([CLOSED, { width: 669, height: 867 }, OPEN_ON_ITS_SIDE, { width: 1104, height: 840 }])(

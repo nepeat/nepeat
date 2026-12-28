@@ -18,6 +18,7 @@ import type { Thing } from '../../src/shared/types.js';
 vi.mock('../../src/client/printing/printers.js', () => ({
   AddPrinter: ({ address }: { address: string }) => <p>Add {address}</p>,
 }));
+vi.mock('../../src/client/printing/bars.js', () => ({ barsOf: async () => new Uint8ClampedArray(145) }));
 vi.mock('../../src/client/printing/picture.js', async (original) => ({
   ...await original<typeof import('../../src/client/printing/picture.js')>(),
   loadFonts: vi.fn(),

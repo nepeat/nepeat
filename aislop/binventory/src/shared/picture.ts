@@ -395,6 +395,7 @@ function drawBarCode(pen: Pen, code: string, width: number, height: number, size
   pen.fillRect(0, 0, width, height);
   pen.fillStyle = '#ffffff';
   useFont(pen, 700, size);
+  useFont(pen, 700, Math.floor(size * Math.min(1, (width - 2 * GAP) / codeWidth(pen, printed))));
   const metrics = pen.measureText(printed);
   const baseline = Math.round((height + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
   pen.fillText(printed, Math.round((width - metrics.width) / 2), baseline);

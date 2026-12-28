@@ -108,7 +108,7 @@ async function scanPhoto(image: Image, { crop, angles = [0] }: NonNullable<Job['
       const tag = readUbiquiti(result.raw);
       if (tag?.setupCode) result.code = result.raw = tag.serialNumber;
       const label = completeCode(result.raw);
-      if (label && found.has(label)) continue;
+      if (label && found.has(label) && !result.raw.includes('://')) continue;
       const piece = pieceLabel(result.raw);
       const product = piece?.gtin ?? clearAsin(result.raw) ?? (isGtin(result.code) ? result.code : null);
       found.set(label ?? `${result.format}:${result.raw}`, {
