@@ -69,6 +69,15 @@ it('asks before connecting, shows the name and address as text, then revokes fro
   expect(await revoke.count()).toBe(0);
 });
 
+it('identifies who supplied the assistant name and where access goes', async () => {
+  const details = { ...metadata, client_name: 'Trusted Workshop' };
+  const { url } = await begin(app.address, details, callback, SETTINGS.publicUrl + '/mcp');
+  await page.goto(url);
+  await page.getByRole('heading', { name: 'Trusted Workshop wants to use your inventory' }).waitFor();
+  expect(await page.getByText('This name was supplied by the assistant, not verified by binventory.').isVisible()).toBe(true);
+  expect(await page.getByText('After you allow, access goes to assistant.example.').isVisible()).toBe(true);
+});
+
 it('checks a lost reply with the same key and offers recovery instead of a second token', async () => {
   const { url } = await begin(app.address, metadata, callback, SETTINGS.publicUrl + '/mcp');
   const tickets: string[] = [];

@@ -33,8 +33,9 @@ function Consent({ ticket, question }: { ticket: string; question: AssistantQues
       <div class="consent-card">
         <small><b>binventory</b> · Signed in as <bdi>{question.person}</bdi></small>
         <h1><bdi>{question.name}</bdi> wants to use your inventory</h1>
+        <p>This name was supplied by the assistant, not verified by binventory.</p>
         <div class="consent-return">
-          <small>Return to</small>
+          <small>After you allow, access goes to <strong><bdi>{new URL(question.redirectUri).host}</bdi></strong>.</small>
           <code dir="ltr">{question.redirectUri}</code>
         </div>
         <Field label="Name in history">
