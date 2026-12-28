@@ -44,6 +44,21 @@ without them. A scanner that types cannot send them.
   ZXing gets at most two 120 × 120 crops, one for each direction of the bend.
   Only a valid QR containing a complete inventory address counts. Its corners go
   back through the same mapping for aiming and drawing the outline.
+- On a thorough pass that still has no result, look for a failed QR or Aztec
+  grid or a patch with repeated edges in both directions. Only then does the
+  worker load `recover.ts`. It evens out the lighting in that crop by measuring
+  the local mean and contrast, tries smoothing dots and noise, and gives small
+  marks another look at double size. The video keeps playing.
+- `grid.ts` fits one square of 14–49 modules. It moves the corners and bends the
+  rows and columns to line up the fixed patterns (for example QR timing lines
+  and the Aztec bullseye) and maximise contrast at the centres of data modules.
+  At least 86% of the fixed pattern must match. Only those fixed marks are
+  redrawn; data comes from the picture, never a dictionary or the inventory.
+  ZXing checks the result at up to three thresholds. A valid matrix result also
+  needs unused error correction (UEC): at least 15% for QR and 25% for the
+  other formats. A damaged Aztec in the benchmark passed the checksum with
+  the wrong text and just 14% left. The dedicated inventory-only pole pass
+  still checks the complete address as before.
 - Formats: QR, Data Matrix, Aztec, UPC-A, UPC-E, EAN-13, EAN-8, Code 128 and
   Code 39.
 - `aim.ts` picks the code under the centre, or else the nearest one. A code beside
@@ -104,7 +119,20 @@ pnpm exec vite bench --host         # the same pictures in a browser, for exampl
 
 To compare two versions on the very same pictures, pass the path to a saved
 copy of `read.ts` after the two numbers. Keep its relative imports available
-and use the same installation of zxing-wasm.
+and use the same installation of zxing-wasm. Add `--thorough` after that path
+to measure the fourth frame rather than the normal pass.
+
+```sh
+pnpm exec tsx bench/hostile-run.ts 6 500 /path/to/before/read.ts
+pnpm exec tsx bench/hostile-run.ts 2500 19000 - --stress
+```
+
+The first command counts correct reads on identical 640 × 480 pictures in
+QR, Aztec, Data Matrix order. Conditions include single faults and pairs.
+The stress run makes two sets of 2,500 small targets, starting at seed 19000:
+random patterns with or without finder marks, then codes with flipped cells.
+It fails if any other text or format is read. Change the starting seed for
+another set. Passing is not proof that a wrong read is impossible.
 
 ### With cylinders
 

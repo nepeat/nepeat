@@ -29,7 +29,7 @@ export interface Stripes {
  * neighbouring blocks that agree. A QR code has edges in two directions, so its
  * blocks do not count.
  */
-export function findStripes({ data, width, height }: Picture): Stripes[] {
+export function analyseEdges({ data, width, height }: Picture) {
   const columns = Math.floor(width / BLOCK);
   const rows = Math.floor(height / BLOCK);
   const count = columns * rows;
@@ -51,6 +51,50 @@ export function findStripes({ data, width, height }: Picture): Stripes[] {
   }
 
   const minimum = MIN_CONTRAST * (BLOCK / SAMPLE_EVERY) ** 2;
+  const matrixCentre = (): Point | undefined => {
+    const strength = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const power = xx[i]! + yy[i]!;
+      if (power < minimum || Math.hypot(xx[i]! - yy[i]!, 2 * xy[i]!) > power * 0.65) continue;
+      strength[i] = Math.sqrt(power / minimum);
+    }
+    let best = 11;
+    let peak = -1;
+    for (let y = 1; y < rows - 1; y++) for (let x = 1; x < columns - 1; x++) {
+      const at = y * columns + x;
+      if (!strength[at]) continue;
+      let sum = 0;
+      let blocks = 0;
+      for (let i = at - columns; i <= at + columns; i += columns) {
+        for (let j = i - 1; j <= i + 1; j++) {
+          sum += strength[j]!;
+          if (strength[j]) blocks++;
+        }
+      }
+      const score = sum / (1 + 5 * ((x / columns - 0.5) ** 2 + (y / rows - 0.5) ** 2));
+      if (blocks < 5 || score < best) continue;
+      best = score;
+      peak = at;
+    }
+    if (peak < 0) return;
+    const x = (peak % columns + 0.5) * BLOCK;
+    const y = (Math.floor(peak / columns) + 0.5) * BLOCK;
+    if (best < 42) {
+      const levels = [-columns, 0, columns].flatMap((row) => [-1, 0, 1].map((i) => strength[peak + row + i]!));
+      levels.sort((a, b) => a - b);
+      if (levels[1]! < levels[7]! * 0.8) return;
+      let near = 0;
+      let far = 0;
+      for (let j = y - BLOCK; j < y + BLOCK; j += 2) for (let i = x - BLOCK; i < x + BLOCK; i += 2) {
+        const at = (j * width + i) * 4 + 1;
+        const value = data[at]!;
+        near += Math.abs(value - data[at + 4]!) + Math.abs(value - data[at + line]!);
+        far += Math.abs(value - data[at + 16]!) + Math.abs(value - data[at + 4 * line]!);
+      }
+      if (far < near * 1.2) return;
+    }
+    return [x, y];
+  };
   const isOpen = new Uint8Array(count);
   const angles = new Float32Array(count);
   for (let block = 0; block < count; block++) {
@@ -102,7 +146,7 @@ export function findStripes({ data, width, height }: Picture): Stripes[] {
       depth: bottom - top + BLOCK,
     });
   }
-  return found;
+  return { stripes: found, matrixCentre };
 }
 
 function sharpen(row: Float32Array) {

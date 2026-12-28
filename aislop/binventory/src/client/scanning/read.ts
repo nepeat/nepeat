@@ -1,8 +1,9 @@
-import { readBarcodes, type ReaderOptions, type ReadResult } from 'zxing-wasm/reader';
+import type { ReaderOptions, ReadResult } from 'zxing-wasm/reader';
 import { completeCode } from '../../shared/codes.js';
 import { cleanPictureCode } from './codes.js';
+import { readWith, reliable } from './matrix.js';
 import { straightenPole } from './pole.js';
-import { findStripes, straighten } from './stripes.js';
+import { analyseEdges, straighten } from './stripes.js';
 import type { Picture, Point, Sighting } from './types.js';
 
 const MATRIX: ReaderOptions = {
@@ -34,9 +35,6 @@ const toSighting = ({ text, format, position, contentType }: ReadResult, locate 
   ),
 });
 
-/** ZXing takes any object with these three fields, but its types ask for a browser's ImageData. */
-const readWith = (picture: Picture, options: ReaderOptions) =>
-  readBarcodes(picture as Parameters<typeof readBarcodes>[0], options);
 const valid = ({ isValid, text }: ReadResult) => isValid && text.trim();
 
 /**
@@ -46,10 +44,11 @@ const valid = ({ isValid, text }: ReadResult) => isValid && text.trim();
  * the whole picture, because each way finds codes on a crowded label that the
  * other misses.
  */
-export async function readCodes(picture: Picture, isThorough = false): Promise<Sighting[]> {
+export async function readCodes(picture: Picture, isThorough = false, onTrying?: () => void): Promise<Sighting[]> {
   const fromCentre = ({ middle: [x, y] }: { middle: Point }) =>
     Math.hypot(x - picture.width / 2, y - picture.height / 2);
-  const stripes = findStripes(picture).sort((a, b) => fromCentre(a) - fromCentre(b));
+  const { stripes, matrixCentre } = analyseEdges(picture);
+  stripes.sort((a, b) => fromCentre(a) - fromCentre(b));
   const sightings: Sighting[] = [];
   for (const area of isThorough ? stripes : stripes.slice(0, MOST_STRIPES)) {
     const offsets = [0];
@@ -65,17 +64,26 @@ export async function readCodes(picture: Picture, isThorough = false): Promise<S
     }
   }
   const matrix = await readWith(picture, { ...MATRIX, tryInvert: isThorough });
-  for (const result of matrix.filter(valid)) sightings.push(toSighting(result));
+  for (const result of matrix.filter(reliable)) sightings.push(toSighting(result));
   if (isThorough) {
     for (const result of (await readWith(picture, WHOLE_LINEAR)).filter(valid)) sightings.push(toSighting(result));
   }
-  if (!sightings.length && matrix.some(({ format, isValid }) => format === 'QRCode' && !isValid)) {
+  if (!sightings.length && matrix.some(({ format }) => format === 'QRCode')) {
     for (const strip of straightenPole(picture)) {
       const result = (await readWith(strip.picture, POLE)).find(valid);
       if (result && /^https?:\/\//i.test(result.text) && completeCode(result.text)) {
         sightings.push(toSighting(result, strip.locate));
         break;
       }
+    }
+  }
+  if (isThorough && !sightings.length) {
+    const hint = matrix.find((r) => (r.format === 'QRCode' || r.format === 'Aztec') && r.symbol.width >= 15);
+    const centre = matrixCentre();
+    if (hint || centre) {
+      const fallback = await import('./recover.js').catch(() => undefined);
+      const hit = await fallback?.recover(picture, hint, centre, onTrying);
+      if (hit) sightings.push(toSighting(hit.result, hit.locate));
     }
   }
   return sightings;

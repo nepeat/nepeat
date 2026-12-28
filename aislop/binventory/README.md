@@ -1615,7 +1615,8 @@ Enter. The list is `ThingPicker` in `src/client/finder.tsx`.
 
 Every page takes codes from the camera, from a scanner that works as a keyboard,
 or from typing. The camera starts only after a tap, and pictures are read on the
-device. On Move, scanning the current place says **No move needed** and leaves
+device. When **Hold still** appears, keep the code in the frame for another moment.
+On Move, scanning the current place says **No move needed** and leaves
 the camera on. It closes when a move is saved, because what
 comes next is to see where the thing went, or to open it with a tap on its name. While stowing and counting it stays on,
 because many things are scanned in a row. [Scanning](src/client/scanning/README.md) describes the parts, the

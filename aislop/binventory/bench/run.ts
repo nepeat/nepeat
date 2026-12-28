@@ -31,9 +31,11 @@ async function readers(): Promise<Decoder[]> {
   const path = process.argv[4];
   if (path) {
     const { readCodes } = await import(pathToFileURL(path).href) as typeof import('../src/client/scanning/read.js');
+    const thorough = process.argv.includes('--thorough');
+    const current = await import('../src/client/scanning/read.js');
     return [
-      { ...THIS_MODULE, name: 'before', read: async (picture) => (await readCodes(picture)).map(({ code }) => code) },
-      THIS_MODULE,
+      { ...THIS_MODULE, name: 'before', read: async (picture) => (await readCodes(picture, thorough)).map(({ code }) => code) },
+      { ...THIS_MODULE, read: async (picture) => (await current.readCodes(picture, thorough)).map(({ code }) => code) },
     ];
   }
   const { ALTERNATIVES } = await import('./alternatives.js');

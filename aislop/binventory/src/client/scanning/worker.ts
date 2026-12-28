@@ -9,14 +9,18 @@ export interface Request {
   isThorough: boolean;
 }
 
-export type Answer = { isUnusable: true } | ({ id: number } & ({ sightings: Sighting[] } | { problem: string }));
+export type Answer = { isUnusable: true } | ({ id: number } & ({ sightings: Sighting[] } | { problem: string } | { trying: true }));
 
 const answer = (message: Answer) => postMessage(message);
 
 prepareZXingModule({ overrides: { locateFile: () => wasmUrl }, fireImmediately: true }).catch(() => answer({ isUnusable: true }));
 
 addEventListener('message', ({ data: { id, picture, isThorough } }: MessageEvent<Request>) => {
-  readCodes(picture, isThorough)
+  let announced = false;
+  readCodes(picture, isThorough, () => {
+    if (!announced) answer({ id, trying: true });
+    announced = true;
+  })
     .then((sightings) => answer({ id, sightings }))
     .catch((error: unknown) => answer({ id, problem: String(error) }));
 });

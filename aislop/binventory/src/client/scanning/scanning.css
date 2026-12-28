@@ -30,6 +30,31 @@
   margin-right: 3rem;
 }
 
+.camera-hold {
+  position: absolute;
+  bottom: 0.6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.35rem 0.8rem;
+  border-radius: 2rem;
+  background: rgb(20 24 26 / 88%);
+  color: #fff;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.camera-hold::before {
+  content: '';
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.45rem;
+  border-radius: 50%;
+  background: var(--label);
+  vertical-align: 0.05rem;
+}
+
 .light-problem {
   position: absolute;
   right: 4rem;
