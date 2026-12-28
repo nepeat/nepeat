@@ -194,7 +194,11 @@ const isBlank = (line: LineDraft) =>
 
 export const currencyInUse = (form: OrderForm) =>
   form.currencyChosen || form.tax || form.shipping || form.total || form.fees.length || form.lines.some((line) => line.each || line.total)
-    ? form.currency : '';
+    ? form.currency : undefined;
+
+/** A new form starts with the default currency, until a price or a choice needs it to be right. */
+export const settleCurrency = (form: OrderForm): OrderForm =>
+  currencyInUse(form) === undefined ? { ...form, currency: DEFAULT_CURRENCY } : form;
 
 export function findIn(reading: OrderDraft, products: readonly Product[]): Found[] {
   const { currency, returnBy } = reading;
@@ -213,7 +217,13 @@ export function findIn(reading: OrderDraft, products: readonly Product[]): Found
             raw: value,
             current: (form) => key === 'currency' ? currencyInUse(form) : form[key],
             put: (form) => ({ ...form, [key]: value, ...(key === 'currency' && { currencyChosen: true }) }),
-            take: (form, before = key === 'returnBy' ? undefined : '') => (form[key] === value ? { ...form, [key]: before } : form),
+            take: (form, before) => (form[key] === value
+              ? {
+                  ...form,
+                  [key]: before ?? (key === 'returnBy' ? undefined : ''),
+                  ...(key === 'currency' && { currencyChosen: before !== undefined }),
+                }
+              : form),
           },
         ];
   const priced = (found: Found): Found => ({
@@ -221,7 +231,7 @@ export function findIn(reading: OrderDraft, products: readonly Product[]): Found
     pricedIn: currency,
     put: (form) => ({
       ...found.put(form),
-      currency: currencyInUse(form),
+      currency: currencyInUse(form) ?? '',
     }),
   });
   const amount = (key: Key, label: string, minor: number | null) =>
