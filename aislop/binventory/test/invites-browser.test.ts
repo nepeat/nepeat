@@ -112,6 +112,7 @@ it.skipIf(!SERVER)('keeps Add in its tab across joining, reloading and opening a
   const home = (tab: Page) => tab.locator('.current-home');
   await home(next).getByText('Elm Street').waitFor();
   await first.bringToFront();
+  await first.evaluate('dispatchEvent(new Event("online"))');
   await home(first).getByText('Home').waitFor();
   await first.reload();
   await home(first).getByText('Home').waitFor();
