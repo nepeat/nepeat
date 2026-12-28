@@ -269,6 +269,39 @@ it('restores Unknown and the number behind it when a serial from a photo is undo
   expect(await field('Serial number').inputValue()).toBe('PENDING-3');
 });
 
+it('does not offer replacement type fields or add a new shared part number with the other answers', async () => {
+  const product = { vendor: 'Northwind', name: 'Table fan', model: 'Breeze', partNumbers: ['FAN-7'] };
+  const fan = await running.add({ product });
+  await open(`/${fan.code}/edit`);
+  await takePhoto(BOX.slice(1, 3));
+  const bulk = page.getByRole('button', { name: /^Yes to/ });
+  await bulk.click();
+  expect(await field('Serial number').inputValue()).toBe(PPID);
+  expect(await page.getByLabel(/^Part numbers/).count()).toBe(0);
+  expect(await page.getByText('Yes adds this number to the shared type “Northwind Table fan”.').count()).toBe(2);
+  for (const value of ['Vendor NVIDIA', 'Name Network card', 'Model NC-2']) {
+    expect(await answer('Yes', value).count()).toBe(0);
+  }
+  await answer('Yes', 'Part number 0ABCDE').click();
+  expect(await page.getByLabel(/^Part numbers/).inputValue()).toBe('0ABCDE');
+  await answer('Yes', 'Part number 0ABCDE').click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForURL(`**/${fan.code}`);
+  expect((await running.thing(fan.id)).product).toMatchObject(product);
+});
+
+it('does not silently add another part number while accepting a known type', async () => {
+  await running.add({ product: { vendor: 'NVIDIA', name: 'Network card', model: 'NC-2', partNumbers: ['0ABCDE'] } });
+  await open('/new?as=asset');
+  await takePhoto(BOX.slice(1, 3));
+  await page.getByRole('button', { name: /^Yes to/ }).click();
+  expect(await field('Serial number').inputValue()).toBe(PPID);
+  expect(await answer('Yes', 'Part number 900-9X999-0001-ST0').getAttribute('aria-pressed')).toBe('false');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.waitForURL(/\/itm-/);
+  expect((await running.newest()).product?.partNumbers).toEqual(['0ABCDE']);
+});
+
 it('keeps the type and other number that were there before accepting and undoing a photo', async () => {
   const product = { vendor: 'NVIDIA', name: 'Network card', model: 'NC-2', partNumbers: ['0ABCDE'] };
   const card = await running.add({ name: 'Card', product, identifiers: ['NV99-01X00001'] });

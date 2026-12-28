@@ -58,6 +58,16 @@ describe('part of an old code', () => {
     for (const typed of ['dril', 'dr-55', 'DR555', 'home-7', '0123456']) expect(await codes(typed)).toEqual(['ITM-0001']);
   });
 
+  it('finds serial numbers pasted with spaces from a document in searches and scans', async () => {
+    const serial = 'NBP\u00a02000\u202f00\u20033\u30003\tA';
+    await put('ITM-0001', 'Lantern', { serial });
+    expect(await codes('Lantern NBP2000')).toEqual(['ITM-0001']);
+    for (const number of ['NBP20000033A', 'nbp 2000-0033:a', serial]) {
+      expect(await codes(number)).toEqual(['ITM-0001']);
+      expect(await app.scan(number)).toMatchObject([{ serialNumber: serial }]);
+    }
+  });
+
   it('ignores upper and lower case in accented letters too, and sorts without it', async () => {
     await put('ITM-0001', 'zinc screws', { tag: 'Größe-1' });
     await put('ITM-0002', 'Crème brûlée torch');
