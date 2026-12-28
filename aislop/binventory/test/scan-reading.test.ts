@@ -99,6 +99,31 @@ describe('reading a picture', () => {
   it('finds nothing in a picture without a code', async () => {
     expect(await readCodes(await draw([]), true)).toEqual([]);
   });
+
+  it.each([
+    [-90, 20, 25],
+    [0, -25, 25],
+    [35, 25, 32],
+    [135, -30, 40],
+  ])('reads a QR on a pole at %i° from %i° on a %i mm cylinder', async (rotation, tilt, diameter) => {
+    const text = 'HTTPS://GEAR.EXAMPLE.ORG/LOC-Q6R4PJ';
+    const label = place({ format: 'QRCode', text }, { x: 54, y: -30, rotation, tilt, tiltAxis: 90, pixelsPerModule: 5 });
+    const picture = await draw([{ ...label, cylinder: { diameterMm: diameter, turn: 0 } }], [640, 480]);
+    const found = await readCodes(picture);
+    expect(found.map(({ code }) => code)).toEqual([text]);
+    const middle = (axis: 0 | 1) => found[0]!.outline.reduce((sum, point) => sum + point[axis] / 4, 0);
+    expect(Math.hypot(middle(0) - 374, middle(1) - 210)).toBeLessThan(18);
+  });
+
+  it('reads the full Code 128 along a pole but not a clipped end', async () => {
+    const text = 'LOC-Q6R4PJ';
+    const label = place({ format: 'Code128', text }, { rotation: -90, tilt: 20, tiltAxis: 90, pixelsPerModule: 4 });
+    const picture = await draw([{ ...label, cylinder: { diameterMm: 25, turn: 0 } }], [480, 720]);
+    expect((await readCodes(picture)).map(({ code }) => code)).toContain(text);
+    const height = 300;
+    const data = picture.data.slice(0, height * picture.width * 4);
+    expect(await readCodes({ ...picture, data, height })).toEqual([]);
+  });
 });
 
 describe('the centre rule', () => {

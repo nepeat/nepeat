@@ -1,6 +1,8 @@
 import type { Picture } from '../src/client/scanning/types.js';
+import { ID_CHARACTERS } from '../src/shared/codes.js';
 import {
   CLEAR,
+  FOCAL_LENGTH,
   random,
   render,
   type Conditions,
@@ -152,6 +154,34 @@ function stackedCodes(seed: number): Case {
   };
 }
 
+export function poleCases(repeat: number): Case[] {
+  const cases: Case[] = [];
+  function add(name: string, tilt: number, turn = 0, rotation = -90, distance = 150, diameter = 25, conditions = CLEAR, bars = false) {
+    const seed = 900_000 + repeat * 100 + cases.length;
+    const next = random(seed);
+    const code = 'LOC-Q6' + Array.from({ length: 4 }, () => ID_CHARACTERS[Math.floor(next() * ID_CHARACTERS.length)]).join('').toUpperCase();
+    const format = bars ? 'Code128' : 'QRCode';
+    const text = bars ? code : `HTTPS://GEAR.EXAMPLE.ORG/${code}`;
+    const pose = poseOf(format, next, { pose: { rotation, tilt, tiltAxis: 90 } });
+    pose.pixelsPerModule = (FOCAL_LENGTH * 0.5) / distance;
+    cases.push({
+      group: bars ? 'pole bars' : 'pole QR', name: `pole ${name}`, format, seed, conditions, expected: text,
+      placed: [{ label: { format, text }, pose, cylinder: { diameterMm: diameter, turn } }],
+    });
+  }
+  for (const tilt of [0, 10, 20, 30, 40, -10, -20, -30, -40]) add(`elevation ${tilt}°`, tilt);
+  for (const turn of [10, -10, 20, -20, 30, 45, 60]) add(`around ${turn}°`, 20, turn);
+  for (const rotation of [0, 35, 90, 135]) {
+    for (const tilt of [-25, 25]) add(`axis ${rotation}°, elevation ${tilt}°`, tilt, 0, rotation);
+  }
+  for (const distance of [100, 200, 250, 300]) add(`at ${distance} mm`, -20, 0, -90, distance);
+  for (const diameter of [32, 40]) add(`${diameter} mm across`, 25, 0, -90, 150, diameter);
+  add('blur', 20, 0, -90, 150, 25, { ...CLEAR, blur: 1.5 });
+  add('dim', -20, 0, -90, 150, 25, { ...CLEAR, white: 70, black: 18, noise: 6, blur: 0.9 });
+  for (const tilt of [0, 20, -20]) add(`bars ${tilt}°`, tilt, 0, -90, 180, 25, CLEAR, true);
+  return cases;
+}
+
 /** Pictures are numbered from `first`, so a new number gives pictures that were not used for tuning. */
 export function buildCases(repeats: number, first = 0): Case[] {
   const cases: Case[] = [];
@@ -175,6 +205,7 @@ export function buildCases(repeats: number, first = 0): Case[] {
       cases.push(severalCodes(600_000 + repeat * 100 + column, format, 40));
     }
     cases.push(stackedCodes(800_000 + repeat));
+    cases.push(...poleCases(repeat));
     for (let empty = 0; empty < 6; empty++) {
       const seed = 700_000 + repeat * 100 + empty;
       cases.push({

@@ -6,6 +6,7 @@ import type { Browser, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
 import { CLEAR, render, type Label, type Placed, type Pose } from '../bench/scene.js';
+import type { Thing } from '../src/shared/types.js';
 import { launchChromium } from './browser-app.js';
 import { toBmp, writeFeed } from './camera-feed.js';
 import { fakeCamera, openScanner, serveScanApp, visitScanner } from './scan-browser-fixture.js';
@@ -197,6 +198,31 @@ describe('scanning with the camera', () => {
     await tapCamera();
     await expect.poll(async () => (await app.running.thing(app.bin.code)).parent, { timeout: 10_000 }).toBe(garage.id);
     expect(await camerasAsked()).toBe(1);
+  });
+
+  it('shows the current level above the tabs and keeps scanning after reading its curved QR', async () => {
+    const response = await app.running.send('POST', '/api/shelves', { name: 'Tool rack', tiers: 1 });
+    const [, level] = await response.json() as [Thing, Thing];
+    const box = await app.running.add({ type: 'bin', name: 'Clamps', parent: level.id });
+    const label = place(
+      { format: 'QRCode', text: `HTTPS://GEAR.EXAMPLE.ORG/${level.code.toUpperCase()}` },
+      { rotation: -90, tilt: 24, tiltAxis: 90, pixelsPerModule: 6 },
+    );
+    await open(`/move?from=${box.code}`, [{ placed: [{ ...label, cylinder: { diameterMm: 25, turn: 0 } }], seconds: 1 }]);
+    await page.setViewportSize(CLOSED_PHONE);
+    await page.getByRole('button', { name: 'Move something else' }).waitFor();
+    await tapCamera();
+    const notice = page.getByRole('status').filter({ hasText: 'No move needed.' });
+    await notice.waitFor();
+    expect(await notice.innerText()).toMatch(/Clamps.*is already in.*Level 1/s);
+    await expect.poll(async () => {
+      const box = (await notice.boundingBox())!;
+      const tabs = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!;
+      return box.y >= 0 && box.y + box.height <= tabs.y;
+    }).toBe(true);
+    expect(await camerasLive()).toBe(1);
+    expect(await isPickedInCentre()).toBe(true);
+    expect((await app.running.thing(box.code)).parent).toBe(level.id);
   });
 
   it('closes the camera once the move is saved, shows where it went, and starts the camera again for the next one', async () => {
