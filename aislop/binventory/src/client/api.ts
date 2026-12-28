@@ -218,8 +218,8 @@ export const api = {
   detach: (id: string) => call<void>('DELETE', `/api/files/${id}`),
   orders: () => get<OrderSummary[]>('/api/orders'),
   openReturns: () => get<ReturnOrder[]>('/api/return-checks'),
-  setReturnCheck: (order: number, input: ReturnCheckInput) =>
-    send<void>('POST', `/api/orders/${order}/checks`, input, crypto.randomUUID()),
+  setReturnCheck: (order: number, input: ReturnCheckInput, requestId: string) =>
+    send<void>('POST', `/api/orders/${order}/checks`, input, requestId),
   order: (id: number) => get<Order>(`/api/orders/${id}`),
   createOrder: (input: OrderInput, requestId: string) => send<Order>('POST', '/api/orders', input, requestId),
   updateOrder: (id: number, input: OrderInput) => send<Order>('PUT', `/api/orders/${id}`, input),
