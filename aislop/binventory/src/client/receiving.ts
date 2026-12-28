@@ -5,7 +5,7 @@ import { builtInRules, guessCode, isNvidiaPart, isProductCode } from '../shared/
 import type { Lot } from '../shared/lots.js';
 import { nameWithShelf, tagged } from '../shared/names.js';
 import type { Order, OrderLine } from '../shared/orders.js';
-import type { LabelLength } from '../shared/printing.js';
+import { savedLabelLength, type LabelLength } from '../shared/printing.js';
 import type { BinColor, Reference, Thing } from '../shared/types.js';
 import { plainNumber, unitKey } from '../shared/units.js';
 import { api, Refused } from './api.js';
@@ -257,6 +257,7 @@ function change(db: IDBDatabase, order: number, edit?: Edit): Promise<Flow> {
     let flow: Flow;
     read.onsuccess = () => {
       flow = (read.result as Flow | undefined) ?? startFlow();
+      if (flow.print) flow.print = savedLabelLength(flow.print);
       if (!edit) return;
       edit(flow);
       store.put(flow, order);
