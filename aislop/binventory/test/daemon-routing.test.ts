@@ -23,8 +23,8 @@ async function daemon(app: TestApp, name: string) {
   expect(response.status).toBe(200);
   const { id, key } = await response.json() as { id: number; key: string };
   const server = app.open();
-  const send = (path: string, body: unknown) => server.request(`/api/daemon/${path}`, {
-    method: 'POST', headers: { authorization: `Bearer ${key}`, 'x-requested-with': 'XMLHttpRequest' }, body: JSON.stringify(body),
+  const send = (path: string, body: unknown, headers: Record<string, string> = {}) => server.request(`/api/daemon/${path}`, {
+    method: 'POST', headers: { authorization: `Bearer ${key}`, 'x-requested-with': 'XMLHttpRequest', ...headers }, body: JSON.stringify(body),
   });
   const api: DaemonApi = async <T>(path: string, body: unknown) => {
     const result = await send(path, body);
@@ -36,6 +36,25 @@ async function daemon(app: TestApp, name: string) {
 
 beforeEach(async () => { app = await startApp(); });
 afterEach(async () => app.close());
+
+it('keeps fold-over labels waiting for a capable station without blocking older lengths', async () => {
+  const home = await daemon(app, 'Office');
+  await add({ daemonId: home.id, name: 'Tape', kind: 'signmaker', connection: 'usb', dpi: 203, serialNumber: null, address: null });
+  const bin = await app.add({ type: 'bin', name: 'Pads' });
+  const queue = () => app.send('POST', '/api/print/jobs', { ...labelFor(bin.id), printerId: 2 });
+  expect((await queue()).status).toBe(201);
+  const bitmap = Buffer.alloc(12000, 255).toString('base64');
+  await app.db.run('UPDATE print_jobs SET length = 30, picture = ? WHERE id = 1', bitmap);
+  const status = { id: 2, address: null, serialNumber: null, dpi: 203, battery: null, problem: null, take: true };
+  expect(await home.api('status', status)).toEqual({ job: null });
+  expect((await overview()).printers[1]?.problem).toContain('Update the print station');
+  expect((await queue()).status).toBe(201);
+  const { job } = await home.api<{ job: { job: number; attempt: number; claim: string; length: number } }>('status', status);
+  expect(job.length).toBe(75);
+  await home.api('result', { id: 2, job: job.job, attempt: job.attempt, claim: job.claim, outcome: 'printed', problem: null });
+  const updated = await home.send('status', status, { 'X-Binventory-Tape-Lengths': '100,75,42,30' });
+  expect(await updated.json()).toMatchObject({ job: { job: 1, length: 30, attempt: 1, picture: bitmap } });
+});
 
 it('records the operator and station number for each change of access', async ({ onTestFinished }) => {
   const log = vi.spyOn(console, 'info').mockImplementation(() => {});
