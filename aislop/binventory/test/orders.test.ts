@@ -60,6 +60,29 @@ it('uses the type another device chose on the line and rejects conflicting recei
   expect(await app.get('/api/products')).toHaveLength(1);
 });
 
+it('refuses a new batch and a restock on a line that received an asset', async () => {
+  const bought = await create();
+  await receiveUnit(bought, serial(1));
+  const stock = await app.add({ type: 'consumable', name: 'Cable', quantity: 4 });
+  const batch = await receive(bought, { as: 'consumable', parent: shelf.id, quantity: 2 });
+  const restock = await receive(bought, { as: 'restock', thing: stock.id, quantity: 2 });
+  expect([batch.status, restock.status]).toEqual([409, 409]);
+  expect((await app.thing(shelf.id)).contentCount).toBe(1);
+  expect((await app.thing(stock.id)).quantity).toBe(4);
+  expect((await order(bought.id)).lines[0]!.received).toBe(1);
+});
+
+it('refuses to receive or link an asset on a line that received a quantity', async () => {
+  const bought = await create();
+  await read(await receive(bought, { as: 'consumable', parent: shelf.id, quantity: 2 }));
+  const card = await app.add({ name: 'Spare card' });
+  const unit = await receive(bought, { as: 'asset', parent: shelf.id, serialNumber: serial(1) });
+  const link = await app.send('POST', `${pathOf(bought)}/things`, { thing: card.id });
+  expect([unit.status, link.status]).toEqual([409, 409]);
+  expect(await app.scan(serial(1))).toEqual([]);
+  expect((await order(bought.id)).lines[0]!.received).toBe(2);
+});
+
 it('does not discard a link made after an asset was opened for deletion', async () => {
   const bought = await create();
   const card = await app.add({ name: 'Network card' });

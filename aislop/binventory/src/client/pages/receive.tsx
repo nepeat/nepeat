@@ -43,7 +43,7 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
     return <PendingPage error={error ?? (order && 'That line is not on this order.')} />;
   }
 
-  const type = chosen ?? line.arrivals[0]?.type ?? 'asset';
+  const type = line.arrivals[0]?.type ?? chosen ?? 'asset';
   const finish = async (thing: Reference, note: string) => {
     setFinishing(true);
     await reload();

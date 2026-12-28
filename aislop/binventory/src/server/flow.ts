@@ -10,7 +10,7 @@ import { thingAttributes } from './attributes.js';
 import { changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { loginRevision } from './factory-login.js';
 import { listFiles } from './files.js';
-import { arrive, getOrder } from './orders.js';
+import { arrive, getOrder, requireArrivalKind } from './orders.js';
 import { scan, scanNumber } from './search.js';
 import type { Queries } from './storage.js';
 import { addThing, deleteVersion, findThings, getThing, markRemoved } from './things.js';
@@ -88,9 +88,7 @@ export async function receiveFlow(actor: Actor, order: number, input: FlowInput,
     const current = await getOrder(db, order);
     const line = current.lines.find(({ id }) => id === input.line);
     if (!line || input.version !== current.version) throw fail(409, 'The order changed. Open it again before receiving more.');
-    if (line.arrivals.some(({ type }) => type !== input.as)) {
-      throw fail(409, 'This line already has a different kind of item. Check the order before receiving more.');
-    }
+    requireArrivalKind(line, input.as);
     const match = input.as === 'asset' ? await matchingAsset(db, line, input, host) : undefined;
     if (match) {
       const problem = holderProblem(await getThing(db, input.parent));
