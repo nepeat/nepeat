@@ -9,18 +9,20 @@ import { Choice, Name, Notice, Problem } from './ui.js';
 
 interface SplitProps {
   data: ThingDetail;
+  /** Loads the page again, so that the next change starts from this one. */
+  refresh: () => Promise<void>;
   onClose: () => void;
 }
 
-export function SplitDialog({ data, onClose }: SplitProps) {
+export function SplitDialog({ data, refresh, onClose }: SplitProps) {
   return (
     <Dialog title={data.thing.split ? 'Change split' : 'Split bin'} onClose={onClose}>
-      {(_, finish) => <SplitForm data={data} onClose={finish} />}
+      {(_, finish) => <SplitForm data={data} refresh={refresh} onClose={finish} />}
     </Dialog>
   );
 }
 
-function SplitForm({ data, onClose }: SplitProps) {
+function SplitForm({ data, refresh, onClose }: SplitProps) {
   const { thing, splitVersion, contents } = data;
   const [split, setSplit] = useState<Split | null>(thing.split ?? { axis: 'across', cuts: [3] });
   const [into, setInto] = useState('');
@@ -32,6 +34,7 @@ function SplitForm({ data, onClose }: SplitProps) {
   const changed = split?.axis !== thing.split?.axis || split?.steps !== thing.split?.steps || split?.cuts.join() !== thing.split?.cuts.join();
   const submit = () => run(async () => {
     await save((key) => api.split(thing.id, { version: splitVersion!, split, ...(into && { into }) }, key));
+    await refresh();
     onClose();
   });
   return (
