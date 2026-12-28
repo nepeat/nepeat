@@ -431,8 +431,13 @@
     scroll-margin: calc(var(--line-height) + 0.25rem) 0 0.5rem;
   }
 
+  .row-name {
+    display: contents;
+  }
+
   .rows-dense .row > *,
-  .rows-head > * {
+  .rows-head > *,
+  .row-name > * {
     --one-line: flex;
 
     min-width: 0;
@@ -744,8 +749,51 @@
       padding-inline: 0.25rem;
     }
 
-    .rows-one-place:has(.take-or-stow, .date-badge, .row-inside) .row-numbers {
-      display: none;
+    /* Take and Stow stand where the other rows have their numbers. Numbers that do not fit next to the name wrap out of sight. */
+    .rows-one-place:has(.row-numbers):has(.take-or-stow, .date-badge, .row-inside) {
+      grid-template-columns:
+        [name] minmax(0, 1fr) [take] max-content [stock] max-content
+        [status] max-content [date] max-content;
+
+      li:has(.take-or-stow) .row-title {
+        grid-column: name;
+      }
+
+      .row-name:has(.row-numbers) {
+        display: flex;
+        flex-wrap: wrap;
+        grid-column: name / stock;
+        height: var(--line-height);
+        padding: 0;
+      }
+
+      .row-name:has(.row-numbers) > .row-title {
+        flex: 1 1 auto;
+        max-width: 100%;
+        min-height: var(--line-height);
+        padding-right: 0.25rem;
+      }
+
+      .row-numbers {
+        display: flex;
+        flex: none;
+        align-items: center;
+        min-height: var(--line-height);
+        padding: 0;
+      }
+
+      /* A serial number alone does not stand under the heading of the asset tags. */
+      &:has(.number-asset-tag) .row-numbers:not(:has(.number-asset-tag)) {
+        padding-right: 4.5rem;
+      }
+
+      .number-serial {
+        max-width: 24cqi;
+      }
+
+      .number-asset-tag {
+        max-width: 19cqi;
+      }
     }
   }
 
