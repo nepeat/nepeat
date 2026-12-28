@@ -63,6 +63,18 @@ it('rejects mismatched, oversized and damaged images before drawing', async () =
   await expect(preparePhoto(upload(jpeg))).rejects.toMatchObject({ status: 413 });
 });
 
+it('prepares a photo while another one is still arriving', async () => {
+  const jpeg = new Uint8Array(await createCanvas(100, 40).encode('jpeg'));
+  const line = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>();
+  const slow = preparePhoto({ ...upload(jpeg), body: line.readable });
+  const sender = line.writable.getWriter();
+  await sender.write(jpeg.slice(0, 200));
+  expect((await preparePhoto(upload(jpeg))).size).toBeGreaterThan(0);
+  await sender.write(jpeg.slice(200));
+  await sender.close();
+  expect((await slow).size).toBeGreaterThan(0);
+});
+
 it('reads only the requested crop and reports a label once across rotations', async () => {
   const canvas = createCanvas(600, 300);
   const pen = canvas.getContext('2d');

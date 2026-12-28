@@ -879,8 +879,9 @@ to commit; retry with the same arguments and key. With the digest, a save is ref
 when what it starts from has changed since the preview, such as a place, an amount or
 the old value of a field. New IDs in previews are provisional. `labels` requires
 the digest, to queue the exact picture. `upload` takes a key
-and returns a single-use PUT URL for a JPEG or PNG, valid for 15 minutes. Send
-the bytes directly, not through MCP. Use the upload ID with `barcodes`, `attach`
+and returns a PUT address and the headers to send with a JPEG or PNG, good for one
+photo and for 15 minutes. The secret is in the header, because proxies write
+addresses to their logs. Send the bytes directly, not through MCP. Use the upload ID with `barcodes`, `attach`
 or `order`. Photos are turned upright, stripped of location data and reduced
 to at most 2000 pixels on the long side. Unclaimed files expire automatically.
 
