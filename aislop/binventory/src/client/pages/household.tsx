@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks';
-import type { Household, NewInvite } from '../../shared/types.js';
+import { useEffect, useState } from 'preact/hooks';
+import type { Household, HouseholdInvite, NewInvite } from '../../shared/types.js';
 import { accountId, householdId, multipleHomes } from '../account-storage.js';
 import { api, leaveAfter } from '../api.js';
 import { ask, Dialog } from '../dialog.js';
@@ -8,9 +8,14 @@ import { Icon } from '../icons.js';
 import { Field, PendingPage, Problem, Section, useTitle } from '../ui.js';
 import './household.css';
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 
-export function ShareInvite({ invite }: { invite: NewInvite }) {
+const when = (at: number) => <time dateTime={new Date(at).toISOString()}>{day.format(at)}, <span>{time.format(at)}</span></time>;
+
+const grouped = (code: string) => code.match(/.../g)!.join(' ');
+
+export function ShareInvite({ invite, saved = false }: { invite: NewInvite; saved?: boolean }) {
   const [feedback, say] = useState('');
   const copy = async (what: string, text: string) => {
     try {
@@ -30,7 +35,7 @@ export function ShareInvite({ invite }: { invite: NewInvite }) {
   return (
     <div class="invite-card">
       <div class="invite-line">
-        <strong>{invite.code.match(/.../g)!.join(' ')}</strong>
+        <strong>{grouped(invite.code)}</strong>
         <button type="button" onClick={() => copy('Code', invite.code)}>Copy code</button>
       </div>
       <div class="invite-line">
@@ -38,7 +43,7 @@ export function ShareInvite({ invite }: { invite: NewInvite }) {
         <button type="button" onClick={() => copy('Link', invite.link)}>Copy link</button>
       </div>
       {typeof navigator.share === 'function' && <button type="button" class="wide primary" onClick={share}>Share link</button>}
-      <small role="status">{feedback || 'Copy or share now. The code won’t be shown again after you leave.'}</small>
+      <small role="status">{feedback || (!saved && 'Copy or share now. The code won’t be shown again after you leave.')}</small>
     </div>
   );
 }
@@ -68,40 +73,77 @@ function SwitchHomes() {
   );
 }
 
-function Invites({ data, shortcut = false }: { data: Household; shortcut?: boolean }) {
-  const { busy, error, run } = useAction();
-  const [created, setCreated] = useState<NewInvite[]>([]);
+const RECENT = 4;
+
+function InviteRow({ invite, cancel }: { invite: HouseholdInvite; cancel?: () => void }) {
+  const { id, createdAt, createdBy, expiresAt, usedBy, code, link, status } = invite;
+  const open = status === 'open';
+  return (
+    <li>
+      <div class="invite-line">
+        <div>
+          {!code && <b>Code not saved</b>}
+          {code && !open && <strong>{grouped(code)}</strong>}
+          {open && <b>Open until {when(expiresAt)}</b>}
+          <small>By <bdi>{createdBy}</bdi> · {when(createdAt)}</small>
+        </div>
+        {open && cancel && <button type="button" onClick={cancel}>Cancel</button>}
+        {!open && <span>{status === 'used' ? <>Used by <bdi>{usedBy}</bdi></> : status === 'expired' ? 'Expired' : 'Canceled'}</span>}
+      </div>
+      {open && code && link && <ShareInvite saved invite={{ id, code, link }} />}
+    </li>
+  );
+}
+
+function InviteHistory({ owner, onlyOpen }: { owner: boolean; onlyOpen: boolean }) {
+  const [limit, setLimit] = useState(RECENT);
+  const { data, error, reload } = useLive(() => api.invites(limit, onlyOpen), [limit, onlyOpen]);
+  const { busy, error: problem, run } = useAction();
+  useEffect(() => {
+    const soonest = Math.min(...(data?.rows.filter((row) => row.status === 'open').map((row) => row.expiresAt) ?? []));
+    if (!Number.isFinite(soonest)) return;
+    const delay = soonest - Date.now();
+    const timer = setTimeout(reload, delay > 0 ? delay : 60_000);
+    return () => clearTimeout(timer);
+  }, [data, reload]);
   const cancel = async (id: number) => {
-    if (await ask({ question: `Cancel invite #${id}?`, note: 'The link and code will stop working.', yes: 'Cancel invite' })) {
+    if (!busy && await ask({ question: 'Cancel this invite?', note: 'The link and code will stop working.', yes: 'Cancel invite' })) {
       void run(() => api.cancelInvite(id));
     }
   };
-  const make = () => run(async () => {
-    const invite = await api.invite();
-    setCreated((before) => [...before, invite]);
-  });
+  if (!data) return <Problem text={error} />;
   return (
-    <Section title={shortcut ? 'Household' : 'Invites'} action={
-      <button type="button" class="primary" disabled={busy} onClick={make}>Create invite</button>
-    }>
-      {shortcut && <HouseholdLink data={data} />}
-      <small>One person, valid for 7 days. They can see and edit everything{householdId === '1' && ', including factory logins'}.</small>
-      <Problem text={error} reveal />
-      {!!data.invites.length && (
-        <ul class="logins">
-          {data.invites.map(({ id, expiresAt }) => (
-            <li key={id} class="open-invite">
-              <div>
-                <div class="invite-line">
-                  <div><b>Invite #{id}</b><small>Expires {when.format(expiresAt)}</small></div>
-                  <button type="button" disabled={busy} onClick={() => cancel(id)}>Cancel</button>
-                </div>
-                {created.map((invite) => invite.id === id && <ShareInvite key={id} invite={invite} />)}
-              </div>
-            </li>
+    <>
+      <Problem text={problem || error} reveal />
+      {data.total === 0 && !owner && <p>No invites yet.</p>}
+      {data.total > 0 && (
+        <ul class="invite-history">
+          {data.rows.map((invite) => (
+            <InviteRow key={invite.id} invite={invite} {...(owner && { cancel: () => void cancel(invite.id) })} />
           ))}
         </ul>
       )}
+      {data.total > RECENT && (
+        <div class="buttons">
+          {data.total > limit && <button type="button" onClick={() => setLimit(limit + RECENT)}>Show older invites</button>}
+          {limit > RECENT && <button type="button" class="link" onClick={() => setLimit(RECENT)}>Show fewer</button>}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Invites({ data, shortcut = false }: { data: Household; shortcut?: boolean }) {
+  const { busy, error, run } = useAction();
+  const owner = data.role === 'owner';
+  return (
+    <Section title={shortcut ? 'Household' : 'Invites'} action={owner &&
+      <button type="button" class="primary" disabled={busy} onClick={() => run(api.invite)}>Create invite</button>
+    }>
+      {shortcut && <HouseholdLink data={data} />}
+      {owner && <small class="invite-note">One person, valid for 7 days. They can see and edit everything{householdId === '1' && ', including factory logins'}.</small>}
+      <Problem text={error} reveal />
+      {(!shortcut || data.invites.length > 0) && <InviteHistory owner={owner} onlyOpen={shortcut} />}
     </Section>
   );
 }
@@ -234,7 +276,7 @@ export function HouseholdPage() {
           })}
         </ul>
       </Section>
-      {owner && <Invites data={data} />}
+      <Invites data={data} />
       <div class="household-end">
         {!canLeave && data.people.length > 1 && <small>To leave, hand over ownership first.</small>}
         {canLeave && <button class="link household-danger" type="button" disabled={busy} onClick={leave}>Leave household</button>}

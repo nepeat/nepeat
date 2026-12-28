@@ -106,6 +106,61 @@ it('keeps the secret out of previews, storage, labels, metrics and history', asy
   expect(await running.get('/api/household')).not.toHaveProperty('code');
 });
 
+it('keeps a newest-first list with the people, dates and outcomes of household invites', async () => {
+  const used = await create();
+  const member = await start(used.code, STRANGER);
+  expect((await member.finish()).status).toBe(302);
+  const expired = await create();
+  await running.db.run('UPDATE invites SET expires_at = 1 WHERE id = ?', expired.id);
+  const canceled = await create();
+  expect((await cancel(canceled.id)).status).toBe(204);
+  const old = await create();
+  await running.db.run('UPDATE invites SET created_at = NULL, sealed_code = NULL WHERE id = ?', old.id);
+  const before = Date.now();
+  const open = await create();
+  const recent = await member.call('GET', `${root}/invites`);
+  expect(recent.headers.get('cache-control')).toBe('no-store');
+  const rows = [
+    { ...open, status: 'open', createdBy: 'demo', createdAt: expect.any(Number) },
+    { id: old.id, code: null, link: null, status: 'open' },
+    { code: canceled.code, link: null, status: 'canceled' },
+    { code: expired.code, link: null, status: 'expired' },
+  ];
+  const result = await recent.json() as { rows: { createdAt: number; expiresAt: number }[] };
+  expect(result).toMatchObject({ total: 5, rows });
+  expect(result.rows[0]!.createdAt).toBeGreaterThanOrEqual(before);
+  expect(result.rows[1]!.createdAt).toBe(result.rows[1]!.expiresAt - 7 * 86400000);
+  expect(await running.get(`${root}/invites?open=1`)).toMatchObject({ rows: rows.slice(0, 2), total: 2 });
+  const { name, id } = (await people()).people[1]!;
+  const history = { total: 5, rows: [...rows, { code: used.code, status: 'used', usedBy: name, link: null }] };
+  expect(await running.get(`${root}/invites?limit=8`)).toMatchObject(history);
+  expect((await running.send('DELETE', `${root}/people/${id}`)).status).toBe(204);
+  expect(await running.get(`${root}/invites?limit=8`)).toMatchObject(history);
+  expect((await member.call('GET', `${root}/invites`)).status).toBe(401);
+  expect(await (await attempt(old.code)).text()).toContain('demo invited you');
+});
+
+it('keeps the list readable without revealing a code under another key or in another row', async () => {
+  const first = await create();
+  const second = await create();
+  const changed = running.open({ signIn: { ...SETTINGS, providers: [{ ...SETTINGS.providers[0]!, clientSecret: 'another test value' }] } });
+  const path = `${root}/invites`;
+  const hidden = { code: null, link: null, status: 'open' };
+  expect(await (await running.request(path, {}, changed)).json()).toMatchObject({ rows: [hidden, hidden] });
+  await running.db.run('UPDATE invites SET sealed_code = (SELECT sealed_code FROM invites WHERE id = ?) WHERE id = ?', first.id, second.id);
+  expect(await running.get(path)).toMatchObject({ rows: [hidden, first] });
+  expect(await (await attempt(second.code)).text()).toContain('demo invited you');
+});
+
+it('keeps invites to start a household out of the household list', async () => {
+  if (running.db.kind !== 'postgres') return;
+  const own = await create();
+  const enabled = running.open({ allowNewHouseholds: true });
+  const start = await (await running.request('/api/admin-land/invites', { method: 'POST' }, enabled)).json() as NewInvite;
+  expect(await running.db.first('SELECT sealed_code FROM invites WHERE id = ?', start.id)).toEqual({ sealed_code: null });
+  expect(await running.get(`${root}/invites`)).toMatchObject({ rows: [own], total: 1 });
+});
+
 it('keeps the first household in step with sign-ins, printer choices and removals', async () => {
   const membership = () => running.db.all('SELECT user_id, role, printer_id FROM members WHERE household_id = 1 ORDER BY user_id');
   const owner = { user_id: 1, role: 'owner', printer_id: null };

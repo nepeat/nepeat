@@ -53,6 +53,25 @@ it('starts with one suggestion, no switcher, and requires the exact name to clos
   await heading('The Workshop').waitFor();
 });
 
+it('wraps the full household name in the close question above the keyboard', async () => {
+  const name = 'M'.repeat(80);
+  await app.running.send('POST', '/api/household', { action: 'rename', name, country: 'Canada' });
+  await page.goto('/account/household');
+  await button('Close household').click();
+  const question = page.getByRole('dialog');
+  await question.getByLabel(`Type “${name}”`).waitFor();
+  await page.evaluate(`Object.defineProperty(visualViewport, 'height', { value: 336 });
+    visualViewport.dispatchEvent(new Event('resize'))`);
+  await expect.poll(async () => (await question.boundingBox())!.height).toBeLessThan(336);
+  const gaps = await question.evaluate((panel) => {
+    panel.scrollTop = panel.scrollHeight;
+    const box = panel.getBoundingClientRect();
+    const last = panel.querySelector('button:last-child')!.getBoundingClientRect();
+    return [panel.scrollWidth - panel.clientWidth, box.right - last.right, box.bottom - last.bottom].map(Math.round);
+  });
+  expect(gaps).toEqual([0, 20, 20]);
+});
+
 describe.skipIf(!SERVER)('Two households', () => {
   let second: number;
   let owner: string;

@@ -153,6 +153,23 @@ describe.skipIf(!SERVER)('A person in two households', () => {
     expect(await app.db.all('SELECT id FROM logins WHERE user_id = ?', userId)).toEqual([{ id: loginId }]);
   });
 
+  it('shows invite codes only to current members of the selected household', async () => {
+    const path = '/api/household/invites';
+    const invites = (home: number) => ask(site, demo, 'GET', path, undefined, { headers: from(home) });
+    const first = await read<NewInvite>(ask(site, demo, 'POST', path, undefined, { headers: from(FIRST) }));
+    const next = await read<NewInvite>(ask(site, river, 'POST', path));
+    expect(await read(invites(FIRST))).toMatchObject({ rows: [first], total: 1 });
+    expect(await read(invites(second))).toMatchObject({ rows: [{ ...next, createdBy: 'River' }], total: 1 });
+    expect(await read(ask(site, demo, 'GET', '/api/admin-land/invites'))).toMatchObject({ invites: [] });
+    const admin = await ask(site, demo, 'GET', '/api/admin-land');
+    expect(admin.status).toBe(200);
+    const text = await admin.text();
+    for (const { code } of [first, next]) expect(text.toLowerCase()).not.toContain(code.toLowerCase());
+    expect((await ask(site, river, 'DELETE', '/api/household/people/1')).status).toBe(204);
+    expect((await invites(second)).status).toBe(403);
+    expect(await read(invites(FIRST))).toMatchObject({ rows: [first] });
+  });
+
   it('is an owner only where they own', async () => {
     const account = (home: number) => read<OwnAccount>(ask(site, demo, 'GET', '/api/account', undefined, { headers: from(home) }));
     expect((await account(FIRST)).admin).toBe(true);

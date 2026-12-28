@@ -1,8 +1,8 @@
-import { randomInt } from 'node:crypto';
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomInt } from 'node:crypto';
 import { Hono } from 'hono';
 import { householdChange, type HouseholdChange } from '../shared/households.js';
 import { ID_CHARACTERS } from '../shared/codes.js';
-import type { Household, InvalidCodes, NewInvite } from '../shared/types.js';
+import type { Household, HouseholdInvite, InvalidCodes, NewInvite } from '../shared/types.js';
 import { actorFor, changeOnce, fail, readBody, type AppEnv } from './context.js';
 import { revokeCreatedStations } from './daemon-auth.js';
 import { requireHousehold } from './households.js';
@@ -45,17 +45,71 @@ export function problemWith(invite: Invite | undefined) {
 export const isAdmin = async (db: Queries, userId: number) =>
   Boolean(await db.first("SELECT 1 FROM members m JOIN households h ON h.id = m.household_id WHERE h.id = ? AND h.closed_at IS NULL AND m.user_id = ? AND m.role = 'owner'", requireHousehold(), userId));
 
-export async function makeInvite(db: Queries, userId: number, publicUrl: string, home: number | null = requireHousehold()): Promise<NewInvite> {
+function seal(code: string, key: Buffer, home: number) {
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  cipher.setAAD(Buffer.from(`${home}:${codeHash(code)}`));
+  return Buffer.concat([nonce, cipher.update(code), cipher.final(), cipher.getAuthTag()]).toString('base64url');
+}
+
+function readCode(sealed: string | null, key: Buffer, home: number, hash: string) {
+  if (!sealed) return null;
+  try {
+    const bytes = Buffer.from(sealed, 'base64url');
+    const cipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
+    cipher.setAAD(Buffer.from(`${home}:${hash}`));
+    cipher.setAuthTag(bytes.subarray(-16));
+    return Buffer.concat([cipher.update(bytes.subarray(12, -16)), cipher.final()]).toString();
+  } catch {
+    return null;
+  }
+}
+
+const inviteLink = (publicUrl: string, code: string) => `${publicUrl}/auth/invite#${code}`;
+
+export async function makeInvite(db: Queries, userId: number, publicUrl: string, key: Buffer | null): Promise<NewInvite> {
+  const home = key ? requireHousehold() : null;
   for (;;) {
     const code = Array.from({ length: 9 }, () => ID_CHARACTERS[randomInt(ID_CHARACTERS.length)]).join('');
     if (await db.first('SELECT 1 FROM invalid_invite_codes WHERE lower(code) = ?', code)) continue;
+    const now = Date.now();
     const invite = await db.first<{ id: number }>(
-      `INSERT INTO invites (code_hash, created_by, expires_at, household_id) VALUES (?, ?, ?, ?)
+      `INSERT INTO invites (code_hash, created_by, expires_at, household_id, created_at, sealed_code) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (code_hash) DO NOTHING RETURNING id`,
-      codeHash(code), userId, Date.now() + WEEK, home,
+      codeHash(code), userId, now + WEEK, home, now, key && home ? seal(code, key, home) : null,
     );
-    if (invite) return { id: invite.id, code: code.toUpperCase(), link: `${publicUrl}/auth/invite#${code}` };
+    if (invite) return { id: invite.id, code: code.toUpperCase(), link: inviteLink(publicUrl, code) };
   }
+}
+
+async function inviteHistory(db: Queries, userId: number, key: Buffer, publicUrl: string, limit: number, onlyOpen: boolean) {
+  if (!Number.isSafeInteger(limit) || limit < 1) throw fail(400, 'Invalid invite count');
+  const home = requireHousehold();
+  const now = Date.now();
+  const rows = await db.all<{
+    id: number; code_hash: string; sealed_code: string | null; creator: string; created_at: number | null;
+    expires_at: number; canceled_at: number | null; recipient: string | null; total: number;
+  }>(
+    `SELECT i.id, i.code_hash, i.sealed_code, maker.name AS creator, i.created_at, i.expires_at,
+            i.canceled_at, guest.name AS recipient, count(*) OVER () AS total
+     FROM invites i JOIN users maker ON maker.id = i.created_by LEFT JOIN users guest ON guest.id = i.accepted_by
+     JOIN members m ON m.household_id = i.household_id AND m.user_id = ?
+     JOIN households h ON h.id = i.household_id AND h.closed_at IS NULL
+     WHERE i.household_id = ? ${onlyOpen ? 'AND i.canceled_at IS NULL AND i.accepted_by IS NULL AND i.expires_at > ?' : ''}
+     ORDER BY i.id DESC LIMIT ?`,
+    userId, home, ...(onlyOpen ? [now] : []), limit,
+  );
+  const invites = rows.map((row): HouseholdInvite => {
+    const code = readCode(row.sealed_code, key, home, row.code_hash);
+    const status = row.recipient !== null ? 'used' : row.canceled_at !== null && row.canceled_at < row.expires_at ? 'canceled'
+      : row.expires_at <= now ? 'expired' : 'open';
+    return {
+      id: row.id, createdBy: row.creator, createdAt: row.created_at ?? row.expires_at - WEEK,
+      expiresAt: row.expires_at, usedBy: row.recipient, status, code: code?.toUpperCase() ?? null,
+      link: code && status === 'open' ? inviteLink(publicUrl, code) : null,
+    };
+  });
+  return { rows: invites, total: rows[0]?.total ?? 0 };
 }
 
 async function household(db: Queries, { name, role }: Pick<Household, 'name' | 'role'>): Promise<Household> {
@@ -181,9 +235,13 @@ async function manage(db: Queries, userId: number, input: HouseholdChange) {
   }
 }
 
-export function householdRoutes(db: Database, publicUrl: string) {
+export function householdRoutes(db: Database, publicUrl: string, secret: string) {
   const app = new Hono<AppEnv>();
+  const key = Buffer.from(hkdfSync('sha256', secret, '', 'binventory:household-invites:v1', 32));
   app.get('/people', async (c) => c.json(await household(db, c.get('household'))));
+  app.get('/invites', async (c) => c.json(await inviteHistory(
+    db, c.get('session').userId, key, publicUrl, Number(c.req.query('limit') ?? 4), c.req.query('open') === '1',
+  )));
   app.post('/', async (c) => {
     const input = await readBody(c, householdChange);
     const actor = actorFor(c, db);
@@ -200,7 +258,7 @@ export function householdRoutes(db: Database, publicUrl: string) {
     const person = c.get('session').userId;
     const invite = await db.transaction(async (tx) => {
       await checkOwner(tx, person);
-      return makeInvite(tx, person, publicUrl);
+      return makeInvite(tx, person, publicUrl, key);
     });
     securityEvent(person, { event: 'invite-created', invite: invite.id });
     return c.json(invite, 201);

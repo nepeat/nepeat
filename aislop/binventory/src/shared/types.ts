@@ -215,6 +215,17 @@ export interface NewInvite {
   link: string;
 }
 
+export interface HouseholdInvite {
+  id: number;
+  code: string | null;
+  link: string | null;
+  createdBy: string;
+  createdAt: number;
+  expiresAt: number;
+  status: 'open' | 'used' | 'expired' | 'canceled';
+  usedBy: string | null;
+}
+
 export interface InvalidCodes {
   codes: { id: number; code: string; attempts: number; overLimit: number; firstAt: number; lastAt: number }[];
   next: string | null;
