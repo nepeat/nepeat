@@ -37,6 +37,8 @@ kubectl -n nepeat-binventory exec -it service/binventory-db-rw -c postgres -- ps
 
 ## Roll out a new build
 
+`node aislop/binventory/dev/ship.ts release` does all of this and checks the result. By hand:
+
 Publishing an image does not deploy it. The `binventory` workflow pushes
 `sha-<commit>` after each change on master, and its "Push the tested image" job
 prints the digest. Put both in `newTag` in `kustomization.yaml` and merge that.
@@ -51,7 +53,7 @@ kubectl -n nepeat-binventory exec service/binventory-db-rw -c postgres -- \
 
 ## Roll back
 
-Revert the change to `newTag`. An older build refuses to start on a database that
+`node aislop/binventory/dev/ship.ts rollback sha-<commit>`, or revert the change to `newTag`. An older build refuses to start on a database that
 a newer one has migrated. In that case, also restore the backup. This deletes
 everything that was saved after it:
 
