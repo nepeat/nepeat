@@ -650,6 +650,9 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     if (next.type === 'consumable' && current.contentCount > 0) {
       throw fail(409, 'Move everything out of it before making it a consumable');
     }
+    if (current.type === 'asset' && next.type === 'consumable' && current.state === 'in_use') {
+      throw fail(409, `Put ${tagged(current)} back before making it a consumable.`);
+    }
     if (next.type !== 'asset' && login && factoryLogin !== null) {
       throw fail(409, 'Remove the factory login before making this a consumable.');
     }
@@ -873,6 +876,7 @@ export async function applyPick(actor: Actor<Queries>, thing: Thing, input: z.ou
     await adjustStock(db, thing, input, now);
     await recordEvent(actor, { ...picked, detail: { level: input.level } });
   } else {
+    if (thing.type !== 'asset') throw fail(409, `Only assets can be marked in use. ${tagged(thing)} is a consumable.`);
     await db.run("UPDATE things SET state = 'in_use', misses = 0, last_seen_at = ? WHERE id = ?", now, thing.id);
     await recordEvent(actor, { ...picked, detail: { state: 'in_use' } });
   }

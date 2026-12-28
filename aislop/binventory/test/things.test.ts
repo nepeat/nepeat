@@ -295,6 +295,27 @@ describe('consumables', () => {
 });
 
 describe('stow, pick and liquidate', () => {
+  it('refuses Mark in use from a page opened before the asset became a consumable', async () => {
+    const { code } = await app.add({ name: 'Tape', parent: tote.id });
+    const path = `/api/things/${code}`;
+    expect((await app.send('PATCH', path, { type: 'consumable', quantity: 2 })).status).toBe(200);
+    expect((await app.send('POST', `${path}/pick`, { inUse: true })).status).toBe(409);
+    const { thing, history } = await app.detail(code);
+    expect(thing).toMatchObject({ type: 'consumable', state: 'stored', quantity: 2, parent: tote.id });
+    expect(history.map((event) => event.type)).toEqual(['added']);
+  });
+
+  it('requires putting an asset back before changing it to a consumable', async () => {
+    const { code } = await app.add({ name: 'Tape', parent: tote.id });
+    const convert = () => app.send('PATCH', `/api/things/${code}`, { type: 'consumable', level: 'low' });
+    await app.act(code, 'pick', { inUse: true });
+    expect((await convert()).status).toBe(409);
+    expect(await app.thing(code)).toMatchObject({ type: 'asset', state: 'in_use' });
+    await app.act(code, 'move', { to: tote.id });
+    expect((await convert()).status).toBe(200);
+    expect(await app.thing(code)).toMatchObject({ type: 'consumable', state: 'stored', level: 'low' });
+  });
+
   it('does not undo a sale from a stale move even if there was no place before the sale', async () => {
     const unplaced = await app.add({ name: 'Lamp' });
     const sold = await app.act(unplaced.id, 'liquidate', { state: 'sold', priceCents: 1200 });
