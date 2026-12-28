@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { prepareZXingModule as prepareReader } from 'zxing-wasm/reader';
 import { prepareZXingModule as prepareWriter, writeBarcode } from 'zxing-wasm/writer';
+import { encode } from 'uqr';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { corrupt, hostile } from '../bench/hostile.js';
 import { CLEAR, outlineOf, render, type Label, type Placed, type Pose } from '../bench/scene.js';
@@ -122,6 +123,20 @@ describe('reading a picture', () => {
     const corner = found[0]!.outline[0]!;
     expect(corner[0]).toBeGreaterThan(200);
     expect(corner[1]).toBeGreaterThan(150);
+  });
+
+  it.each([false, true])('reads a QR whose middle is under a logo (thorough: %s)', async (thorough) => {
+    const text = 'https://support.example.com/product/A19283740/setup';
+    const { data: cells, size } = encode(text, { ecc: 'M', border: 4 });
+    const [width, height, dot] = [640, 480, 5];
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const column = Math.floor((x - width / 2) / dot + size / 2);
+      const row = Math.floor((y - height / 2) / dot + size / 2);
+      const isLogo = Math.max(Math.abs(x - width / 2), Math.abs(y - height / 2)) < 0.125 * (size - 8) * dot;
+      if (!isLogo && cells[row]?.[column]) data.fill(35, (y * width + x) * 4, (y * width + x) * 4 + 3);
+    }
+    expect((await readCodes({ data, width, height }, thorough)).map(({ code }) => code)).toEqual([text]);
   });
 
   it('reports the attempt but not a code when a wrinkled grid cannot be read', async () => {
