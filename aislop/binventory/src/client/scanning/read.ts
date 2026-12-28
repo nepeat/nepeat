@@ -3,6 +3,7 @@ import { completeCode } from '../../shared/codes.js';
 import { cleanPictureCode } from './codes.js';
 import { readWith, reliable } from './matrix.js';
 import { straightenPole } from './pole.js';
+import type { FrameHistory } from './stack.js';
 import { analyseEdges, straighten } from './stripes.js';
 import type { Picture, Point, Sighting } from './types.js';
 
@@ -44,7 +45,7 @@ const valid = ({ isValid, text }: ReadResult) => isValid && text.trim();
  * the whole picture, because each way finds codes on a crowded label that the
  * other misses.
  */
-export async function readCodes(picture: Picture, isThorough = false, onTrying?: () => void): Promise<Sighting[]> {
+export async function readCodes(picture: Picture, isThorough = false, onTrying?: () => void, history?: FrameHistory): Promise<Sighting[]> {
   const fromCentre = ({ middle: [x, y] }: { middle: Point }) =>
     Math.hypot(x - picture.width / 2, y - picture.height / 2);
   const { stripes, matrixCentre } = analyseEdges(picture);
@@ -80,11 +81,13 @@ export async function readCodes(picture: Picture, isThorough = false, onTrying?:
   if (isThorough && !sightings.length) {
     const hint = matrix.find((r) => (r.format === 'QRCode' || r.format === 'Aztec') && r.symbol.width >= 15);
     const centre = matrixCentre();
+    if (history && !centre && !hint) history.length = 0;
     if (hint || centre) {
       const fallback = await import('./recover.js').catch(() => undefined);
-      const hit = await fallback?.recover(picture, hint, centre, onTrying);
+      const hit = await fallback?.recover(picture, hint, centre, onTrying, history);
       if (hit) sightings.push(toSighting(hit.result, hit.locate));
     }
   }
+  if (history && sightings.length) history.length = 0;
   return sightings;
 }

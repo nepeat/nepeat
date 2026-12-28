@@ -59,6 +59,13 @@ without them. A scanner that types cannot send them.
   other formats. A damaged Aztec in the benchmark passed the checksum with
   the wrong text and just 14% left. The dedicated inventory-only pole pass
   still checks the complete address as before.
+- For moving glare the worker keeps at most two 224 × 224 greyscale patches
+  from missed camera retries, never from photos. `stack.ts` matches edge
+  directions in both patches to the latest one, allowing up to eight pixels
+  of movement. If both matches are close, average just the unsaturated looks
+  at each pixel and try the same matrix reader again. Clear the patches on a
+  read, a missing target, a change of camera session or 1.5 seconds without
+  a thorough frame. This cannot see through a reflection that stays put.
 - Formats: QR, Data Matrix, Aztec, UPC-A, UPC-E, EAN-13, EAN-8, Code 128 and
   Code 39.
 - `aim.ts` picks the code under the centre, or else the nearest one. A code beside
@@ -125,6 +132,7 @@ to measure the fourth frame rather than the normal pass.
 ```sh
 pnpm exec tsx bench/hostile-run.ts 6 500 /path/to/before/read.ts
 pnpm exec tsx bench/hostile-run.ts 2500 19000 - --stress
+pnpm exec tsx bench/hostile-run.ts 8 910 /path/to/before/read.ts --video
 ```
 
 The first command counts correct reads on identical 640 × 480 pictures in
@@ -133,6 +141,10 @@ The stress run makes two sets of 2,500 small targets, starting at seed 19000:
 random patterns with or without finder marks, then codes with flipped cells.
 It fails if any other text or format is read. Change the starting seed for
 another set. Passing is not proof that a wrong read is impossible.
+`--video` counts clips read within four thorough frames, moving the reflection
+and the label between frames. With `--stress --video` the two random sets
+also get three positions of a reflection. `tested` counts the patches that
+passed the match and restoration checks and were offered to the reader.
 
 ### With cylinders
 

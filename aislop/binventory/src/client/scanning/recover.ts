@@ -1,6 +1,7 @@
 import type { ReadResult } from 'zxing-wasm/reader';
 import { grids } from './grid.js';
 import { readWith, reliable } from './matrix.js';
+import { combine, type FrameHistory } from './stack.js';
 import type { Picture, Point } from './types.js';
 
 function enhance(source: Picture, centre: Point, span: number, blur: number, radius: number, zoom: number) {
@@ -50,7 +51,9 @@ function enhance(source: Picture, centre: Point, span: number, blur: number, rad
 const formats = ['QRCode', 'Aztec', 'DataMatrix'] as const;
 const valid = (result: ReadResult) => reliable(result) && formats.some((f) => f === result.format);
 
-export async function recover(source: Picture, hint: ReadResult | undefined, centre: Point | undefined, onTrying?: () => void) {
+export async function recover(
+  source: Picture, hint: ReadResult | undefined, centre: Point | undefined, onTrying?: () => void, history?: FrameHistory,
+): Promise<{ result: ReadResult; locate: (point: Point) => Point } | undefined> {
   let span = 320;
   let dot = 5;
   if (hint) {
@@ -90,4 +93,17 @@ export async function recover(source: Picture, hint: ReadResult | undefined, cen
       if (result) return { result, locate: (point: Point) => crop.locate(grid.locate(point)) };
     }
   }
+  if (!history) return;
+  const combined = combine(source, centre, history);
+  if (!combined) return;
+  onTrying?.();
+  const results = await readWith(combined.picture, {
+    formats: [...formats], textMode: 'Plain', tryDownscale: false, tryInvert: true, returnErrors: true,
+  });
+  const hit = results.find(valid);
+  if (hit) return { result: hit, locate: combined.locate };
+  const grid = results.find((r) => (r.format === 'QRCode' || r.format === 'Aztec') && r.symbol.width >= 15);
+  if (!grid) return;
+  const retry = await recover(combined.picture, grid, undefined, onTrying);
+  if (retry) return { result: retry.result, locate: (point) => combined.locate(retry.locate(point)) };
 }
