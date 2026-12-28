@@ -3,7 +3,7 @@ import { settle } from '../../shared/match.js';
 import { loanProblem } from '../../shared/loans.js';
 import { chooseThing, confirmedMove, destinationProblem, movedSince, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../../shared/move.js';
 import type { Thing } from '../../shared/types.js';
-import { api } from '../api.js';
+import { api, Refused } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { labelNumbers } from '../format.js';
 import { messageOf, useAction } from '../hooks.js';
@@ -43,12 +43,21 @@ function Move({ from }: { from: string | null }) {
     }
   };
   const undo = (thing: Thing) => run(async () => {
+    let back: Thing | undefined;
+    let problem = startMove;
     try {
-      setRestored(await api.undoMove(thing.id, { movedAt: thing.lastSeenAt }));
+      back = await api.undoMove(thing.id, { movedAt: thing.lastSeenAt });
     } catch (failure) {
-      setFlow(reportProblem(startMove, { text: messageOf(failure) }));
+      problem = reportProblem(startMove, { text: messageOf(failure) });
+      // Without an answer it may be back already, so this can be tried again.
+      if (!(failure instanceof Refused)) return setFlow(problem);
+      const now = await api.detail(thing.id).catch(() => undefined);
+      // Only taking the move back makes this earlier.
+      if (now && now.thing.lastSeenAt < thing.lastSeenAt) back = now.thing;
     }
     setMoved(undefined);
+    setRestored(back);
+    setFlow(back ? startMove : problem);
   });
   const choose = async (thing: Thing | null) => {
     // The question is still open, and a scan is no answer to it.

@@ -161,3 +161,28 @@ it('puts a moved bin back with one tap but never overwrites another move', async
     expect(await undo.count()).toBe(0);
   }
 });
+
+it('keeps Undo after a lost connection, also when only the answer was lost', async () => {
+  const room = await app.running.add({ type: 'location', name: 'Basement' });
+  const drawer = await app.running.add({ type: 'bin', name: 'Drawer', parent: room.id });
+  const bin = await app.running.add({ type: 'bin', name: 'Box', parent: room.id });
+  const undo = page.getByRole('button', { name: 'Undo move' });
+  for (const arrives of [false, true]) {
+    await page.goto(`/move?from=${bin.code}`);
+    await page.getByLabel('Code or name of the new place').waitFor();
+    await type(drawer.code);
+    await undo.waitFor();
+    await page.route('**/move/undo', async (route) => {
+      if (arrives) await route.fetch();
+      await route.abort();
+    }, { times: 1 });
+    await undo.tap();
+    await page.getByText('No connection.').waitFor();
+    expect((await app.running.thing(bin.code)).parent).toBe(arrives ? room.id : drawer.id);
+    await undo.tap();
+    await page.getByText('is back here:').waitFor();
+    expect(await page.getByRole('alert').count()).toBe(0);
+    expect(await undo.count()).toBe(0);
+    expect((await app.running.thing(bin.code)).parent).toBe(room.id);
+  }
+});
