@@ -119,6 +119,7 @@ export function CountPage({ code }: { code: string }) {
   const latest = useRef(progress);
   const [toRecheck, setToRecheck] = useState<Thing[]>();
   const [message, setMessage] = useState<string>();
+  const [reading, setReading] = useState(false);
   const [result, setResult] = useState<CountResult>();
   const { busy, error, run } = useAction();
   const save = useRepeatedSave('quick add');
@@ -286,6 +287,7 @@ export function CountPage({ code }: { code: string }) {
         clearable
         camera
         shortcut={openCamera}
+        scanFlow={{ busy, stop: error, onReading: setReading }}
         label="Code or name of what is here"
         check={problemOf}
         prefer={(thing) => thing.parent === place.id && !seen.has(thing.id)}
@@ -308,7 +310,7 @@ export function CountPage({ code }: { code: string }) {
         <button
           type="button"
           class="primary wide"
-          disabled={busy}
+          disabled={busy || reading}
           onClick={() => setToRecheck(difference(everything, seen, place.id, startedAt).missed)}
         >
           Compare ({progress.seen.length} ticked)

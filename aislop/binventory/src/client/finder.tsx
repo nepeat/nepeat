@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { completeCode } from '../shared/codes.js';
 import { tagged } from '../shared/names.js';
 import { namedInFull, SEARCH_LIMIT, settle } from '../shared/match.js';
@@ -10,6 +10,7 @@ import { useAction, useLive } from './hooks.js';
 import { Icon } from './icons.js';
 import { ScanPanel, type CameraShortcut } from './scanner.js';
 import { cleanCode } from './scanning/codes.js';
+import type { ScanFlow } from './scanning/delivery.js';
 import { CodeEntry, Names, Notice, PickerEntry, Problem, Section, ThingList, ThingRow } from './ui.js';
 
 const SHOWN = 8;
@@ -125,6 +126,7 @@ interface PickerProps {
   paused?: boolean;
   /** Turns the camera off when this changes, such as to what was just saved. */
   closeCameraAfter?: unknown;
+  scanFlow?: ScanFlow & { stopAtChoice?: boolean };
   check?: (thing: Thing) => Refusal | null;
   /** Throws if what is moving is somewhere else by now, before this says that it is there already. */
   recheck?: (place: Thing) => Promise<unknown>;
@@ -145,6 +147,7 @@ export function ThingPicker({
   lastStow,
   paused = false,
   closeCameraAfter,
+  scanFlow,
   check,
   recheck,
   chooseAnother,
@@ -162,13 +165,16 @@ export function ThingPicker({
   const dropLookup = useRef<() => void>(undefined);
   const isPaused = useRef(paused);
   isPaused.current = paused;
+  useLayoutEffect(() => {
+    if (paused) dropLookup.current?.();
+  }, [paused]);
   const wanted = answer?.scanned && answer.text === text ? text : cleanCode(text);
   const { results, error: searchError } = useSearch(wanted, answer?.text === wanted && answer.scanned);
   const { data: known, error: placesError } = useLive(
     async () => (places ? (await api.overview()).places : []),
     [places],
   );
-  const { error, run } = useAction();
+  const { busy, error, run } = useAction();
 
   const isAsked = answer?.text === wanted;
   const found = isAsked && answer.shelf ? answer.things : (results ?? (isAsked ? answer.things : undefined));
@@ -290,15 +296,26 @@ export function ThingPicker({
   };
 
   return (
-    <div class="picker" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
+    <div class="picker" data-scan-flow={scanFlow && ''} ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       <PickerEntry.Provider value={{ field, text, onText: change, onEnter: (typed) => lookUp(cleanCode(typed), false), onClear: clearable ? startOver : undefined }}>
         {camera ? (
-          <ScanPanel label={label} shortcut={shortcut} paused={paused} closeCameraAfter={closeCameraAfter} onCode={scan} />
+          <ScanPanel
+            label={label}
+            shortcut={shortcut}
+            paused={paused}
+            closeCameraAfter={closeCameraAfter}
+            onCode={scan}
+            flow={scanFlow && {
+              ...scanFlow,
+              busy: paused || busy || Boolean(scanFlow.busy),
+              stop: error || (scanFlow.stopAtChoice && (answer || alreadyThere)) || scanFlow.stop,
+            }}
+          />
         ) : (
           <CodeEntry label={label} onCode={scan} />
         )}
       </PickerEntry.Provider>
-      <Problem text={error ?? searchError ?? placesError} />
+      <Problem text={error ?? searchError ?? placesError} reveal={Boolean(scanFlow && error)} />
       <div class="matches">
         {alreadyThere && (
           <Notice tone="good">
