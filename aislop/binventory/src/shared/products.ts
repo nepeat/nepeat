@@ -1,6 +1,6 @@
 import { asin, pieceLabel, retailKey } from './amazon.js';
 import { byName } from './tree.js';
-import type { CountedProduct, Product } from './types.js';
+import type { Product } from './types.js';
 
 /** What is known about a product: typed by a person, or read from a label or a receipt. */
 export interface ProductQuery {
@@ -93,12 +93,12 @@ export function sortTypes<T extends Product>(types: readonly T[]): T[] {
   return [...types].sort((a, b) => byVendor(a, b) || byName.compare(names.get(a)!, names.get(b)!) || a.id - b.id);
 }
 
-/** Every vendor with how many things its types have, in the same order. */
-export function vendorsOf(types: readonly CountedProduct[]): { vendor: string; things: number }[] {
-  const things = new Map<string, number>();
-  for (const { vendor, things: more } of types) things.set(vendor, (things.get(vendor) ?? 0) + more);
-  return [...things]
-    .map(([vendor, things]) => ({ vendor, things }))
+/** Every vendor with how many types it has, in the same order. */
+export function vendorsOf(types: readonly Product[]): { vendor: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const { vendor } of types) counts.set(vendor, (counts.get(vendor) ?? 0) + 1);
+  return [...counts]
+    .map(([vendor, count]) => ({ vendor, count }))
     .sort(byVendor);
 }
 

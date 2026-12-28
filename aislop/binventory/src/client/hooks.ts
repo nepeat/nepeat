@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { NotFound, SAVED } from './api.js';
+import { NotFound, Refused, SAVED } from './api.js';
 import { forAccount, withoutHousehold } from './account-storage.js';
 import { keepDrafts, RELOADING } from './reload.js';
 import { RETURNED } from './returns.js';
@@ -7,6 +7,8 @@ import { currentVisit } from './router.js';
 import { holdPlaces } from './wide/kept-place.js';
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+const ASK_AGAIN_AFTER = [500, 2000, 5000];
 
 export function useLoad<T>(load: () => Promise<T>, inputs: unknown[]) {
   const [data, setData] = useState<T>();
@@ -39,19 +41,30 @@ export function useLoad<T>(load: () => Promise<T>, inputs: unknown[]) {
       setError(messageOf(failure));
     }
   }, inputs);
-  /** Keeps the view on transient failures, but not when the record was deleted. */
+  /**
+   * Keeps the view on transient failures, but not when the record was deleted. Nothing else says that the view is old
+   * by now, so it asks again, unless something was asked later.
+   */
   const refresh = useCallback(async () => {
     const mine = start();
-    const loaded = await load().catch((failure: unknown) => {
-      if (failure instanceof NotFound && isNews(mine)) {
-        setData(undefined);
-        setError(failure.message);
+    for (const wait of [...ASK_AGAIN_AFTER, null]) {
+      try {
+        const loaded = await load();
+        if (!isNews(mine)) return;
+        release.current = holdPlaces();
+        setData(() => loaded);
+        setError(undefined);
+        return;
+      } catch (failure) {
+        if (failure instanceof NotFound && isNews(mine)) {
+          setData(undefined);
+          setError(failure.message);
+        }
+        if (failure instanceof Refused || wait === null) return;
+        await new Promise((done) => setTimeout(done, wait));
+        if (mine !== started.current) return;
       }
-    });
-    if (loaded === undefined || !isNews(mine)) return;
-    release.current = holdPlaces();
-    setData(() => loaded);
-    setError(undefined);
+    }
   }, inputs);
   useLayoutEffect(() => {
     release.current?.();
@@ -61,6 +74,7 @@ export function useLoad<T>(load: () => Promise<T>, inputs: unknown[]) {
     shown.current = started.current;
     void reload();
   }, [reload]);
+  useEffect(() => () => void started.current++, []);
   return { data, error, reload, refresh, loadedFor };
 }
 

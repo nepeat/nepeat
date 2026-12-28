@@ -170,7 +170,7 @@ it('sorts the vendors by name with none at the end, and finds a type by any of i
     type(1, '', 'Table', 2), type(2, 'öko 10', 'Lamp', 1), type(3, 'Oko 9', 'Lamp', 0), type(4, 'Birch', 'Drill', 3, { model: 'BD-18' }),
     type(5, 'Birch', 'Saw', 4, { partNumbers: ['B0TEST0001'] }),
   ];
-  expect(vendorsOf(types)).toEqual([{ vendor: 'Birch', things: 7 }, { vendor: 'Oko 9', things: 0 }, { vendor: 'öko 10', things: 1 }, { vendor: '', things: 2 }]);
+  expect(vendorsOf(types)).toEqual([{ vendor: 'Birch', count: 2 }, { vendor: 'Oko 9', count: 1 }, { vendor: 'öko 10', count: 1 }, { vendor: '', count: 1 }]);
   expect(sortTypes([...types, type(6, 'Birch', 'Birch Radio', 0)]).map(({ id }) => id)).toEqual([4, 6, 5, 3, 2, 1]);
   const found = (text: string) => filterTypes(types, text).map(({ id }) => id);
   expect([found('birch bd18'), found('oko lamp'), found('https://www.amazon.com/dp/B0TEST0001?tag=x'), found('table'), found('nothing')]).toEqual([[4], [2, 3], [5], [1], []]);

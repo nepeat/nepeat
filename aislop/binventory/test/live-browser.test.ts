@@ -152,6 +152,19 @@ describe('what is changed on the phone', () => {
 describe('a page that was not reached', () => {
   const newCrate = () => running.add({ type: 'bin', name: 'New crate', parent: shelf.id });
 
+  it('moves a type to another vendor in every column when someone else does', async () => {
+    const lamp = { vendor: 'Example', name: 'Lamp', model: 'L-10', partNumbers: [] };
+    const { id } = (await (await running.send('POST', '/api/products', lamp)).json()) as { id: number };
+    await running.send('POST', '/api/products', { ...lamp, name: 'Cable' });
+    const desktop = await openBrowser(DESKTOP, `/types/${id}`);
+    const vendors = () => desktop.locator('.vendors a').allInnerTexts();
+    expect(await vendors()).toEqual(['All\n2', 'Example\n2']);
+    await running.send('PUT', `/api/products/${id}`, { ...lamp, vendor: 'Sample' });
+    await expect.poll(vendors).toEqual(['All\n2', 'Example\n1', 'Sample\n1']);
+    await desktop.locator('main h1', { hasText: 'Sample Lamp' }).waitFor();
+    expect(await desktop.locator('.rows-types a').allInnerTexts()).toEqual([expect.stringContaining('Lamp')]);
+  });
+
   it('makes up for what it missed without a connection', async () => {
     const desktop = await openBrowser(DESKTOP, '/places');
     const [{ pod }] = opened as [(typeof opened)[0]];

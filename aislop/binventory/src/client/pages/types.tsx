@@ -12,7 +12,7 @@ import { FileList } from '../pictures.js';
 import type { NewProduct } from '../product-fields.js';
 import { navigate } from '../router.js';
 import { TypeForm } from '../type-form.js';
-import { countTypes, newTypeAddress, NoTypes, typesOf, TypeRows, useTypes, Vendors, vendorTitle } from '../type-list.js';
+import { countTypes, newTypeAddress, NoTypes, openVendor, typesOf, TypeRows, useTypes, Vendors, vendorTitle } from '../type-list.js';
 import { Facts, PendingPage, Problem, Section, ThingList, useTitle } from '../ui.js';
 import { useLayout } from '../wide/use-wide.js';
 import { numberFacts } from './thing.js';
@@ -52,11 +52,12 @@ function VendorsPage({ filter }: { filter: string }) {
   );
 }
 
-function VendorPage({ vendor }: { vendor: string | null }) {
-  const title = vendorTitle(vendor);
-  useTitle(title);
+function VendorPage({ vendor: asked }: { vendor: string | null }) {
   const isBesideVendors = useLayout() === 'pair';
   const { types, error } = useTypes();
+  const vendor = openVendor(types, asked);
+  const title = vendorTitle(vendor);
+  useTitle(title);
   const shown = types && typesOf(types, vendor, '');
   return (
     <main class={isBesideVendors ? undefined : 'lines'}>

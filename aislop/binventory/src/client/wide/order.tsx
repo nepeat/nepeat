@@ -14,6 +14,8 @@ type Value = string | number;
 interface Table<T, C extends string> {
   columns: readonly C[];
   value: (row: T, by: C) => Value;
+  /** Keeps every row in its place while what it is sorted by changes, because that happens with buttons in the rows. */
+  isHeld?: boolean;
 }
 type Heading<C extends string> = (name: C) => ComponentChildren;
 interface Order<C extends string> {
@@ -27,7 +29,7 @@ type ThingColumn = (typeof THING_COLUMNS)[number];
 type TypeColumn = (typeof TYPE_COLUMNS)[number];
 export type ThingHeading = Heading<ThingColumn>;
 
-const THINGS: Table<Thing, ThingColumn> = { columns: THING_COLUMNS, value: valueOfThing };
+const THINGS: Table<Thing, ThingColumn> = { columns: THING_COLUMNS, value: valueOfThing, isHeld: true };
 const TYPES: Table<CountedProduct, TypeColumn> = { columns: TYPE_COLUMNS, value: valueOfType };
 
 const key = (list: string) => forAccount(`order:${list}`);
@@ -102,7 +104,7 @@ function useOrder<T extends Row, C extends string, R extends T[] | undefined>(li
   const wide = useWide();
   const [order, setOrder] = useState(() => wide ? read(list, table.columns) : null);
   // Take, Stow and other devices change what a list is sorted by, and a row must not move away under the pointer.
-  const held = useMemo(() => new Map(), [order]);
+  const held = useMemo(() => table.isHeld ? new Map() : undefined, [order]);
   // A narrow list leaves columns out. Without its heading, nothing would say what the rows are sorted by.
   const [sorting, setSorting] = useState<HTMLButtonElement | null>(null);
   const [isShown, setShown] = useState(false);
