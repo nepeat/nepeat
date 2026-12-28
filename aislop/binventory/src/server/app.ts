@@ -9,6 +9,7 @@ import type { CustomFetch } from 'openid-client';
 import { z } from 'zod';
 import { activityOf } from '../shared/activity.js';
 import { today } from '../shared/lots.js';
+import { adminPages } from '../shared/operator.js';
 import type { Overview, OwnAccount, Session, ThingDetail } from '../shared/types.js';
 import {
   attributeInput,
@@ -107,7 +108,7 @@ import {
   updateThing,
 } from './things.js';
 import { describeAccount, removeLogin } from './users.js';
-import { isOperator, LAND, operatorRoutes } from './operator.js';
+import { isOperator, operatorRoutes } from './operator.js';
 import { zebraRoutes } from './zebra-routes.js';
 
 const CONTENT_SECURITY_POLICY = [
@@ -228,6 +229,10 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     if (session) {
       requireSameAccount(c, session);
       c.set('session', session);
+      const now = Date.now();
+      if (now - session.lastUsedAt >= 60_000 && (isPage(c) || c.req.path.startsWith('/api/'))) {
+        await db.run('UPDATE logins SET last_used_at = ? WHERE id = ? AND last_used_at <= ?', now, session.loginId, now - 60_000);
+      }
       return next();
     }
     if (!isPage(c)) {
@@ -243,12 +248,13 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   const usedAt = new Map<number, number>();
-  app.route(`/api${LAND}`, operatorRoutes(db, publicUrl, allowNewHouseholds));
-  app.get(LAND, async (c, next) => {
+  const land = adminPages.dashboard;
+  app.route(`/api${land}`, operatorRoutes(db, publicUrl, allowNewHouseholds));
+  app.on('GET', Object.values(adminPages), async (c, next) => {
     const { userId } = c.get('session');
     if (!await isOperator(db, userId)) return next();
     const page = await readPage(join(site, 'index.html'), 'utf8');
-    return c.html(page.replace('<html ', `<html data-user="${userId}" data-service="/api${LAND}" `));
+    return c.html(page.replace('<html ', `<html data-user="${userId}" data-service="/api${land}" `));
   });
 
   app.use(async (c, next) => {
@@ -256,7 +262,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const households = await membershipsOf(db, userId);
     const household = await chooseHousehold(c, db, households, isPage(c));
     if (!household && !households.length && await isOperator(db, userId)) {
-      if (isPage(c)) return c.redirect(LAND);
+      if (isPage(c)) return c.redirect(adminPages.households);
       if (c.req.method === 'GET' && c.req.path.startsWith('/assets/')) return next();
     }
     if (!household) {
@@ -320,7 +326,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       ...(await describeAccount(db, userId, providers)),
       currentLogin: loginId,
       admin: await isAdmin(db, userId),
-      ...(await isOperator(db, userId) && { service: LAND }),
+      ...(await isOperator(db, userId) && { service: land }),
     });
   });
   app.delete('/api/logins/:id', async (c) => {

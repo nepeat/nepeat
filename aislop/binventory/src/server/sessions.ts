@@ -39,12 +39,12 @@ export async function readSession(
   c: Context,
   db: Queries,
   providers: readonly Provider[],
-): Promise<ActiveSession | null> {
+): Promise<(ActiveSession & { lastUsedAt: number }) | null> {
   const token = getCookie(c, SESSION_COOKIE);
   if (!token) return null;
-  const session = await db.first<ActiveSession & { issuer: string }>(
+  const session = await db.first<ActiveSession & { issuer: string; lastUsedAt: number }>(
     `SELECT s.token_hash AS id, u.id AS "userId", u.name AS "userName", l.id AS "loginId", l.issuer,
-            s.signed_in_at AS "signedInAt"
+            s.signed_in_at AS "signedInAt", l.last_used_at AS "lastUsedAt"
      FROM sessions s
      JOIN logins l ON l.id = s.login_id
      JOIN users u ON u.id = l.user_id

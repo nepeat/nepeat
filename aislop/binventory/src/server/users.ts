@@ -43,7 +43,7 @@ export function createFirstUser(
   return db.transaction(async (db) => {
     if (await hasUsers(db)) return;
     const user = await db.first<{ id: number }>(
-      'INSERT INTO users (name, created_at, is_operator, premium) VALUES (?, ?, 1, 1) RETURNING id',
+      'INSERT INTO users (name, created_at, is_operator) VALUES (?, ?, 1) RETURNING id',
       name,
       now,
     );

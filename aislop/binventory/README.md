@@ -919,10 +919,19 @@ sales or administration are available to assistants.
 ### Admin land
 
 Only the service operator sees **Admin land** under Account. The original account
-starts as operator and has premium. Owning a household grants neither. The page
-lists people, owners, counts, storage and monthly Claude use, not the contents of
-any household. It also shows mistyped invite codes. Pause blocks access until
-you resume; close cancels open invites and allows 14 days to restore.
+starts as operator. Owning a household does not grant access. **Dashboard** links
+to household totals, people, monthly Claude use and the shared budget. It flags
+limits at 90% and five or more different mistyped codes in the last 24 hours.
+
+**Households** shows owners, counts and usage, never the contents of a home.
+The operator can switch premium on or off for each household. The original
+household starts with premium and new ones start without it. Joining, leaving
+or handing over ownership does not change it. Pause blocks access until you
+resume; close cancels open invites and allows 14 days to restore.
+
+**People** shows sign-in addresses, roles in each household and last use.
+**Invite Codes** lists invitations to start a household, their outcomes and
+mistyped codes. Invitations to join a household stay with its owners.
 
 Invites to start a household are off unless `ALLOW_NEW_HOUSEHOLDS=true` on
 PostgreSQL. Only the operator can make one. The invited person chooses a name
@@ -950,8 +959,8 @@ script.
 Each household has 500 Claude readings per calendar month (UTC). Each call,
 including a script attempt or catalog refinement, counts once when Claude returns
 usage, and also when somebody leaves or it takes too long. Barcodes, cached results
-and typing need no readings. If any owner has
-premium, the first 300 label or receipt readings use Sonnet, then Haiku.
+and typing need no readings. In a household with premium, the first 300 label
+or receipt readings use Sonnet, then Haiku.
 Scripts and catalog lookups always use Haiku. All other households use Haiku
 and share $10 a month, except that the first household never draws from this pool.
 The app reserves room for calls in progress and bills the reported tokens
