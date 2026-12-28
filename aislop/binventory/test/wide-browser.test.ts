@@ -99,6 +99,28 @@ describe('the wide layout', () => {
     }
   });
 
+  it.each([382, 951, 1104])('keeps the filter of Places after a place was opened, and starts again without it, at %i px', async (width) => {
+    const kit = await app.running.add({ name: 'Travel kit', type: 'bin', parent: bin.id });
+    await page.setViewportSize({ width, height: 585 });
+    await open('/places');
+    const filter = page.getByLabel('Filter places');
+    const result = page.locator('.rows .row');
+    await filter.fill('travel ki');
+    await expect.poll(() => result.count()).toBe(1);
+    await result.click();
+    await page.waitForURL(`**/${kit.code}`);
+    await page.goBack();
+    await filter.waitFor();
+    expect(await filter.inputValue()).toBe('travel ki');
+    await result.getByText('Travel kit', { exact: true }).waitFor();
+    expect(await result.count()).toBe(1);
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    expect([address(), await filter.inputValue()]).toEqual(['/places', '']);
+    await filter.fill('travel');
+    await page.getByRole('link', { name: 'Places', exact: true }).first().click();
+    await expect.poll(() => filter.inputValue()).toBe('');
+  });
+
   it('starts above the width of an upright tablet, and keeps a form when the tablet is turned', async () => {
     await page.setViewportSize(UPRIGHT_TABLET);
     await open('/new');

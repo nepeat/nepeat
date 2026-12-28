@@ -1,5 +1,5 @@
-import { useRef, useState } from 'preact/hooks';
-import { placeAddress } from '../../shared/addresses.js';
+import { useRef } from 'preact/hooks';
+import { filterAddress, placeAddress } from '../../shared/addresses.js';
 import { isPartOfCode, parsePartialCode } from '../../shared/codes.js';
 import { isPart, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -7,10 +7,12 @@ import { describeContents } from '../format.js';
 import { useLive } from '../hooks.js';
 import { ThingIcon } from '../icons.js';
 import { PlaceTree } from '../place-tree.js';
+import { navigate } from '../router.js';
 import { isPlace, Mobility, Name, Problem, ThingList, useTitle } from '../ui.js';
 
-export function usePlaceFilter(places: Thing[] | undefined) {
-  const [text, setText] = useState('');
+const setText = (text: string) => navigate(filterAddress('/places', text), { replace: true });
+
+export function usePlaceFilter(places: Thing[] | undefined, text: string) {
   const field = useRef<HTMLInputElement>(null);
   const query = text.toLowerCase().trim();
   const part = parsePartialCode(query);
@@ -50,11 +52,11 @@ export function usePlaceFilter(places: Thing[] | undefined) {
   return { input, matches };
 }
 
-export function PlacesPage() {
+export function PlacesPage({ filter }: { filter: string }) {
   useTitle('Places');
   const { data, error } = useLive(api.overview, []);
   const turned = useRef(new Map<string, boolean>());
-  const { input, matches } = usePlaceFilter(data?.places);
+  const { input, matches } = usePlaceFilter(data?.places, filter);
   return (
     <main class="lines">
       <header class="section-head">
