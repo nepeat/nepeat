@@ -874,7 +874,8 @@ Each connection acts as you. **Account → Connected assistants** shows access
 and last use and lets you revoke a connection. Connections end after 90 days
 without use, when the issuing login goes away or when you leave the household.
 
-Use `find`, `look`, `orders`, `picks` and `jobs` to read. Write tools preview
+Use `find`, `look`, `orders`, `picks` and `jobs` to read. Something that is lent
+or was not seen in a count says so there, next to its place. Write tools preview
 by default. Send `save: true`, a unique `key` and the `digest` of the preview
 to commit; retry with the same arguments and key. With the digest, a save is refused
 when what it starts from has changed since the preview, such as a place, an amount or

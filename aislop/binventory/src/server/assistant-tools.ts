@@ -2,6 +2,9 @@ import { z } from 'zod';
 import {
   lotChange, moveInput, moveItemsInput, pickInput, quantityInput, restockInput, splitInput, thingInput, thingPatch, undoMoveInput,
 } from '../shared/inputs.js';
+import { lotKey } from '../shared/lots.js';
+import { canMoveTogether, partProblem } from '../shared/move.js';
+import { tagged } from '../shared/names.js';
 import { splitPlan } from '../shared/slots.js';
 import { isPlaceType, LEVELS, type Thing } from '../shared/types.js';
 import { labelArgs, labels } from './assistant-labels.js';
@@ -23,10 +26,10 @@ import {
   splitBin, splitDetails, undoMove, updateThing,
 } from './things.js';
 import {
-  batch, code, describe, holdsLogin, id, key, noTwins, page, photo, save, situation, summary, tool,
+  batch, code, describe, entered, holdsLogin, id, key, noTwins, page, photo, save, situation, summary, tool,
 } from './assistant-tool.js';
 
-const find = tool('find', 'read', 'Search names, codes and unit numbers. Set places to browse locations and bins.', z.strictObject({
+const find = tool('find', 'read', 'Search names, codes and unit numbers. Set places to browse locations and bins. State stored says how it is kept, not that it is there: lent means it is away, and missing that counts did not see it (unverified once, lost twice).', z.strictObject({
   query: z.string().trim().min(1).max(200).optional(), places: z.boolean().default(false), ...page,
 }), async ({ actor: { db }, publicUrl }, { query, places, offset }) => {
   if (!places && !query) throw fail(400, 'Give a query or set places to true.');
@@ -56,7 +59,7 @@ const look = tool('look', 'read', 'Open a code to see its details, contents, sig
     photos: files.slice(0, 25).map(({ id, name, kind }) => ({ name, kind, url: `${publicUrl}/files/${id}` })),
     orders: orders.slice(0, 10).map(({ id, line }) => ({ id, line, url: `${publicUrl}/orders/${id}` })),
     history: history.map(({ id, type, actor, at, from, to, thing, detail: { take, add, left, level } }) => ({
-      id, type, actor, at, code: thing.code, from: from?.code, to: to?.code, take, add, left, level,
+      id, type, actor, at: new Date(at).toISOString(), code: thing.code, from: from?.code, to: to?.code, take, add, left, level,
     })),
   } };
 });
@@ -71,13 +74,13 @@ const add = tool('add', 'write', 'Add up to 50 assets, supplies or places togeth
   for (const thing of things) {
     const id = await createThing(actor, { ...thing, parent: parent?.id ?? null });
     const result = await getThing(db, id);
-    added.push({ ...summary(result, publicUrl), product: result.product?.name, split: result.split });
+    added.push({ ...entered(result, publicUrl), split: result.split });
   }
   return { data: { added }, basis: parent && situation(parent) };
 });
 
 const patch = thingPatch.omit({ factoryLogin: true, version: true, type: true, tiers: true }).strict()
-  .refine((fields) => Object.keys(fields).length > 0);
+  .refine((fields) => Object.keys(fields).length > 0, 'Give at least one field to change');
 const edit = tool('edit', 'write', 'Correct details by code. Use move for places or stock for incremental counts. Cannot change credentials.', z.strictObject({
   edits: batch(z.strictObject({ code, patch })), ...save,
 }), async ({ actor, publicUrl }, { edits }) => {
@@ -110,8 +113,11 @@ const move = tool('move', 'write', 'Move or stow codes together. Move a single p
   for (const code of codes) {
     sources.push(await getThing(db, await namedId(db, code)));
   }
+  const alone = sources.length > 1 && sources.find((thing) => !thing.loan && !canMoveTogether(thing));
+  if (alone) throw fail(409, `${tagged(alone)} cannot move in a group. Move ${alone.code} on its own.`);
   if (sources.length === 1) {
     const old = sources[0]!;
+    if (!old.portable && !moveStationary && !partProblem(old)) throw fail(409, `${tagged(old)} is stationary. Set moveStationary to move it on purpose.`);
     await moveThing(actor, old.id, moveInput.parse({ from: old.parent, to: destination?.id ?? null, moveStationary }));
   } else {
     if (!destination) throw fail(400, 'Choose a destination for the group.');
@@ -140,7 +146,7 @@ const undo = tool('undo', 'write', 'Undo bin or location moves using the undo ob
 });
 
 const units = quantityInput.min(1);
-const stock = tool('stock', 'write', 'Take supplies, take an asset into use or restock. For dated stock include the lot shown by look.', z.strictObject({
+const stock = tool('stock', 'write', 'Take supplies, take an asset into use or restock. For dated stock include the lot as look shows it, with its quantity before the change. For a new date give quantity 0 in the lot and the amount in add.', z.strictObject({
   changes: batch(z.union([
     z.strictObject({ code, add: units, lot: lotChange.shape.lot.optional() }),
     z.strictObject({ code, take: units, lot: lotChange.shape.lot.optional() }),
@@ -157,12 +163,18 @@ const stock = tool('stock', 'write', 'Take supplies, take an asset into use or r
     if ('lot' in change && change.lot) {
       const action = 'add' in change ? 'stow' : 'take';
       const amount = 'add' in change ? change.add : change.take;
+      const { lot } = change;
+      if (before.lots && !before.lots.some((each) => lotKey(each) === lotKey(lot)) && (action === 'take' || lot.quantity)) {
+        throw fail(409, `${before.code} has no lot like that. ${action === 'take' ? 'See its lots with look.' : 'To start one, give quantity 0 in the lot and the amount in add.'}`);
+      }
       await changeLot(actor, id, lotChange.parse({ action, lot: change.lot, amount }));
+    } else if (before.lots && ('add' in change || 'take' in change)) {
+      throw fail(409, `${before.code} is counted by lot. Give the lot too, as look shows it.`);
     } else if ('add' in change || ('action' in change && change.action === 'restock')) {
       await restockThing(actor, id, restockInput.parse(change));
     } else await pickThing(actor, id, pickInput.parse(change));
     const after = await getThing(actor.db, id);
-    changed.push({ ...summary(after, publicUrl), change, before: before.quantity ?? before.level ?? before.state });
+    changed.push({ ...summary(after, publicUrl), lots: after.lots, change, before: before.quantity ?? before.level ?? before.state });
   }
   return { data: { changed }, basis };
 });
@@ -217,7 +229,7 @@ const attach = tool('attach', 'write', 'Attach uploaded photos to things or rece
 const print = tool('labels', 'write', 'Draw 42, 75 or 100 mm labels, including pole or paired. Inspect PNGs. Only with permission, resend with digest, save and key to print.', labelArgs.extend(save),
   async ({ actor, files, publicUrl }, args) => labels(actor, files, publicUrl, args, !args.save));
 
-const jobs = tool('jobs', 'read', 'Check recent label job states by number. Do not resend an unclear job.', z.strictObject({ jobs: batch(id) }),
+const jobs = tool('jobs', 'read', 'Check recent label job states by number. Waiting means not printed yet, as while the computer at the printer is off. Do not resend a waiting or unclear job.', z.strictObject({ jobs: batch(id) }),
   async ({ actor }, { jobs }) => ({
     data: { jobs: (await recentPrintJobs(actor.db, actor.now)).filter(({ id }) => jobs.includes(id)).map(({ id, state }) => ({ id, state })) },
   }));

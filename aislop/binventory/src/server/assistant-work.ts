@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { flowInput } from '../shared/flow.js';
 import { quantityInput } from '../shared/inputs.js';
+import { MAX_NAME } from '../shared/names.js';
 import { orderInput, orderLineFields, receiveInput, type Order } from '../shared/orders.js';
 import { pickAddition, pickChange, pickName, type PickList } from '../shared/picks.js';
-import { batch, code, id, noTwins, page, photo, save, situation, summary, tool } from './assistant-tool.js';
+import { batch, code, entered, id, noTwins, page, photo, save, situation, tool } from './assistant-tool.js';
 import { attachPhoto } from './assistant-uploads.js';
 import { fail } from './context.js';
 import { receiveFlow, undoFlow } from './flow.js';
@@ -52,7 +53,7 @@ const order = tool('order', 'write', 'Enter a purchase and optional uploaded rec
   const created = await createOrder(actor, orderInput.parse(input));
   const attached = [];
   for (const { upload, name } of receipts) attached.push(await attachPhoto(actor, tokenId, created.id, upload, name));
-  return { data: { ...orderView(created, publicUrl), attached } };
+  return { data: { ...orderView(await getOrder(actor.db, created.id), publicUrl), attached } };
 });
 
 const asset = receiveInput.options[0].omit({ parent: true, type: true }).extend({ as: z.literal('asset').default('asset') }).strict();
@@ -82,7 +83,10 @@ const receiveDelivery = tool('receive', 'write',
     const into = place && await getThing(db, await namedId(db, place));
     const parent = into && into.id;
     const received = [];
-    const basis: unknown[] = [before.version, before.lines.find((row) => row.id === line)?.received, into && situation(into)];
+    const expected = before.lines.find((row) => row.id === line);
+    // The names that the page for receiving suggests.
+    const suggested = (expected?.product?.name ?? expected?.description ?? '').slice(0, MAX_NAME).trim();
+    const basis: unknown[] = [before.version, expected?.received, into && situation(into)];
     for (const item of things) {
       if (item.as !== 'restock' && !parent) throw fail(400, 'Give a place for the delivery.');
       if (item.as === 'scan') {
@@ -90,14 +94,16 @@ const receiveDelivery = tool('receive', 'write',
         const input = flowInput.parse({ ...item, as: 'asset', parent, line, version: (await getOrder(db, order)).version });
         const result = await receiveFlow({ ...actor, requestId: receiptKey(receipt) }, order, input, new URL(publicUrl).host);
         if (result.status !== 'received') throw fail(409, `Check existing item ${result.thing.code} before receiving.`);
-        received.push({ ...summary(await getThing(db, result.thing.id), publicUrl), receipt });
+        received.push({ ...entered(await getThing(db, result.thing.id), publicUrl), receipt });
         continue;
       }
       const stock = item.as === 'restock' && await getThing(db, await namedId(db, item.thing));
       if (stock) basis.push(situation(stock));
-      const input = receiveInput.parse(stock ? { ...item, thing: stock.id } : { ...item, parent });
+      const isTyped = item.as === 'asset' && (item.product || expected?.product);
+      const name = item.as === 'restock' || isTyped ? undefined : item.name || suggested;
+      const input = receiveInput.parse(stock ? { ...item, thing: stock.id } : { ...item, parent, ...(name && { name }) });
       const id = await receive(actor, order, line, input);
-      received.push(summary(await getThing(db, id), publicUrl));
+      received.push(entered(await getThing(db, id), publicUrl));
     }
     const progress = (await getOrder(db, order)).lines.find((row) => row.id === line)!;
     return { data: { order, line, received, arrived: progress.received, expected: progress.quantity }, basis };
