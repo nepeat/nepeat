@@ -4,6 +4,7 @@ import type { ProductDetail } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
+import { Manuals } from '../manuals.js';
 import type { NewProduct } from '../product-fields.js';
 import { navigate } from '../router.js';
 import { TypeForm } from '../type-form.js';
@@ -43,10 +44,10 @@ export function TypesPage() {
 }
 
 export function TypePage({ id }: { id: number | null }) {
-  const { data, error } = useLoad(async () => (id === null ? null : api.product(id)), [id]);
+  const { data, error, reload } = useLoad(async () => (id === null ? null : api.product(id)), [id]);
   useTitle(data?.name ?? 'Add a type');
   if (data === undefined) return <PendingPage error={error} />;
-  return <EditType product={data} />;
+  return <EditType product={data} refresh={reload} />;
 }
 
 const tidy = (text: string) => text.trim().replace(/\s+/g, ' ');
@@ -62,7 +63,7 @@ function describeRenaming(product: ProductDetail, draft: NewProduct, vendors: re
   return things > 0 ? `Saving renames ${things} ${things === 1 ? 'thing' : 'things'} to “${name}”.` : null;
 }
 
-function EditType({ product }: { product: ProductDetail | null }) {
+function EditType({ product, refresh }: { product: ProductDetail | null; refresh: () => Promise<void> }) {
   const { busy, error, run } = useAction();
   const { data: vendors = [] } = useLoad(api.vendors, []);
   const [version] = useDraft('type version', product?.version);
@@ -77,6 +78,7 @@ function EditType({ product }: { product: ProductDetail | null }) {
   return (
     <main>
       <h1>{product ? `Edit ${product.name}` : 'Add a type'}</h1>
+      {product && <Manuals item={product} links={product} refresh={refresh} />}
       <TypeForm
         initial={{
           typeName: product?.name ?? '',

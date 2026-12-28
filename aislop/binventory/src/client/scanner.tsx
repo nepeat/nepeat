@@ -41,7 +41,7 @@ export function ScanPanel({ label, button, paused = false, closeCameraAfter, onC
     return listenForScans((codes) => {
       setCameraOn(false);
       report(codes);
-    }, printer ? panel.current?.closest('dialog') : undefined);
+    }, panel.current?.closest('dialog'));
   }, [paused, report, forget, printer]);
 
   useLayoutEffect(() => {

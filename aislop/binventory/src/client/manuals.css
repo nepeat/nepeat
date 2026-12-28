@@ -1,0 +1,31 @@
+.manual-actions {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
+}
+
+.manual-links > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem;
+  padding: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.manual-links > li > button {
+  flex: none;
+}
+
+.manual-links > li > .name-link {
+  padding-block: 0;
+}
+
+.manual-links .path {
+  margin: 0.15rem 0 0;
+}
+
+.manual-picker.dialog {
+  padding-bottom: calc(1.25rem + var(--keyboard, 0px));
+  overflow-wrap: anywhere;
+}

@@ -626,6 +626,9 @@ export function updateThing(actor: Actor, id: string, patch: z.output<typeof thi
     if (next.type !== 'asset' && login && factoryLogin !== null) {
       throw fail(409, 'Remove the factory login before making this a consumable.');
     }
+    if (current.oneOffKind && !next.oneOffKind && await db.first(
+      'SELECT 1 WHERE EXISTS (SELECT 1 FROM manual_products WHERE manual_id = ?) OR EXISTS (SELECT 1 FROM manual_things WHERE manual_id = ?)', id, id,
+    )) throw fail(409, 'Unlink what this belongs to before changing it from a one-off.');
     if (patch.holdsThings === false && current.type === 'asset' && current.contentCount > 0) {
       throw fail(409, `Something is inside ${tagged(current)}. Move everything out before you turn off that things can go in it.`);
     }
@@ -883,6 +886,8 @@ export function removeThing(actor: Actor, id: string, version?: string): Promise
     await queueRemovals(db, files);
     if (login) await saveFactoryLogin(db, id, thing.type, null);
     await db.run('DELETE FROM thing_attributes WHERE thing_id = ?', id);
+    await db.run('DELETE FROM manual_things WHERE manual_id = ? OR thing_id = ?', id, id);
+    await db.run('DELETE FROM manual_products WHERE manual_id = ?', id);
     await markRemoved(actor, thing);
     return files;
   });

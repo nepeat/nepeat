@@ -29,6 +29,7 @@ import type { ConfirmedLabel } from '../../shared/label-values.js';
 import { cleanUnitNumber, isUnitNumberOf, readSerialIn, serialToStore } from '../../shared/units.js';
 import { decideLine, linesOf } from '../lines.js';
 import { fillPackage, LotEditor, newLot, packageValue } from '../lot-fields.js';
+import { Manuals } from '../manuals.js';
 import { MoveQuestion } from '../move-question.js';
 import { NameField } from '../name-field.js';
 import { cleanScannerCode } from '../scanning/codes.js';
@@ -979,6 +980,7 @@ export function EditPage({ code }: { code: string }) {
       <h1>
         Edit <Name of={thing} />
       </h1>
+      <Manuals item={thing} links={data} refresh={reload} />
       <ThingForm
         saved={thing}
         hasFactoryLogin={data.hasFactoryLogin}

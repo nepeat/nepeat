@@ -47,6 +47,8 @@ import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
 import { limitAttachments } from './limit-calls.js';
 import { changeLot, dateCounts, discard, restore } from './lots.js';
+import { manualLink } from '../shared/manuals.js';
+import { manualLinks, manualsOfType, setManualLink } from './manuals.js';
 import type { Metrics } from './metrics.js';
 import { orderRoutes } from './order-routes.js';
 import { listOrdersOf } from './orders.js';
@@ -291,12 +293,21 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.post('/api/products', async (c) =>
     c.json(await createProduct(actor(c), await readBody(c, productInput)), 201),
   );
-  app.get('/api/products/:id', async (c) => c.json(await getProductDetail(db, Number(c.req.param('id')))));
+  app.get('/api/products/:id', async (c) => {
+    const product = await getProductDetail(db, Number(c.req.param('id')));
+    const manuals = await manualsOfType(db, product.id);
+    return c.json({ ...product, ...(manuals.length && { manuals }) });
+  });
   app.put('/api/products/:id', async (c) =>
     c.json(await updateProduct(db, Number(c.req.param('id')), await readBody(c, productInput), Date.now())),
   );
   app.delete('/api/products/:id', async (c) => {
     await removeProduct(db, Number(c.req.param('id')), c.req.query('version'));
+    return c.body(null, 204);
+  });
+
+  app.post('/api/manuals', async (c) => {
+    await setManualLink(actor(c), await readBody(c, manualLink));
     return c.body(null, 204);
   });
 
@@ -329,6 +340,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       now,
       thing,
       attributes,
+      ...await manualLinks(db, thing),
       ...(isBin(thing) && await splitDetails(db, thing, contents)),
       version: editVersion(thing, contents, attributes, login),
       deleteVersion: await deleteVersion(db, thing, attachments, attributes, login),

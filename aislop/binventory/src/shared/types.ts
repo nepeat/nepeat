@@ -1,5 +1,6 @@
 import type { AttributeEdit, AttributeValue } from './attributes.js';
 import type { Lot } from './lots.js';
+import type { ManualLinks } from './manuals.js';
 import type { ThingOrder } from './orders.js';
 import type { Split } from './slots.js';
 
@@ -84,7 +85,7 @@ export interface Product {
 export type CountedProduct = Product & { things: number; version?: string };
 
 /** With how many of its things have which name, for the names that follow the type. An older server leaves it out. */
-export type ProductDetail = CountedProduct & { named?: { name: string; things: number }[] };
+export type ProductDetail = CountedProduct & { named?: { name: string; things: number }[]; manuals?: Thing[] };
 
 export interface Thing extends PathNode {
   description: string;
@@ -226,7 +227,7 @@ export interface RackView {
   levels: { level: Standing; things: OnLevel[] }[];
 }
 
-export interface ThingDetail {
+export interface ThingDetail extends ManualLinks {
   now: number;
   version: string;
   deleteVersion: string;

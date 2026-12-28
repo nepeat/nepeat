@@ -16,6 +16,7 @@ import type {
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { today, type LotChange } from '../shared/lots.js';
+import type { ManualLink } from '../shared/manuals.js';
 import { accountId } from './account-storage.js';
 import type { ZebraFleet, ZebraRequest, ZebraStatus } from '../shared/zebra.js';
 import type { Attribute, AttributeType } from '../shared/attributes.js';
@@ -144,6 +145,7 @@ export const api = {
   discard: (input: Disposal, requestId: string) => send<number[]>('POST', '/api/disposals', input, requestId),
   restore: (events: number[], requestId: string) => send<void>('POST', '/api/disposals/undo', { events }, requestId),
   detail: (thing: string) => get<ThingDetail>(`/api/things/${thing}`),
+  setManualLink: (link: ManualLink) => send<void>('POST', '/api/manuals', link, crypto.randomUUID()),
   attributes: () => get<Attribute[]>('/api/attributes'),
   addAttribute: (name: string, type: AttributeType, requestId: string) => send<Attribute>('POST', '/api/attributes', { name, type }, requestId),
   renameAttribute: (id: number, name: string) => send<Attribute>('PATCH', `/api/attributes/${id}`, { name }),
