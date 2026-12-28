@@ -162,6 +162,39 @@ describe('the wide layout', () => {
     await page.locator('.row-stock').getByText('1 left', { exact: true }).waitFor();
   });
 
+  it('shows serials and asset tags next to a counted consumable, and leaves them out only where a name needs the room', async () => {
+    const box = await app.running.add({ type: 'bin', name: 'Network spares' });
+    const both = await app.running.add({ name: 'Switch', parent: box.id, serialNumber: 'EX-0042', assetTag: 'LAB-42' });
+    const serialOnly = await app.running.add({ name: 'Router', parent: box.id, serialNumber: 'EX-0043' });
+    const long = await app.running.add({ name: 'Access point for the far end of the garden', parent: box.id, serialNumber: 'EX-0044' });
+    const cables = await app.running.add({ name: 'Cables', type: 'consumable', quantity: 24, parent: box.id });
+    for (const width of [1104, 1440]) {
+      await page.setViewportSize({ width, height: 780 });
+      await open(`/${box.code}`);
+      await row(long).waitFor();
+      const part = async (thing: Thing, name: string) => (await row(thing).locator(name).boundingBox())!;
+      const isShown = async (thing: Thing) => {
+        const [line, number] = [(await row(thing).boundingBox())!, await part(thing, '.number-serial')];
+        return number.y >= line.y - 1 && number.y + number.height <= line.y + line.height + 1;
+      };
+      expect([await isShown(both), await isShown(serialOnly), await isShown(long)]).toEqual([true, true, false]);
+      const tag = await part(both, '.number-asset-tag');
+      const serial = await part(serialOnly, '.number-serial');
+      expect(serial.x + serial.width).toBeLessThanOrEqual(tag.x + 1);
+      for (const thing of [both, serialOnly]) {
+        const [name, number] = [await part(thing, '.row-title'), await part(thing, '.number-serial')];
+        expect(name.x + name.width).toBeLessThanOrEqual(number.x + 1);
+        expect(await row(thing).locator('.words').evaluate((words) => words.scrollWidth <= words.clientWidth)).toBe(true);
+      }
+      const heading = (await page.getByRole('button', { name: 'Sort by Asset tag' }).boundingBox())!;
+      expect(Math.abs(heading.x + heading.width - tag.x - tag.width)).toBeLessThan(6);
+      const take = (await page.getByRole('button', { name: /^Take one Cables/ }).boundingBox())!;
+      const cableName = await part(cables, '.row-title');
+      expect(cableName.x + cableName.width).toBeLessThanOrEqual(take.x + 1);
+      expect(new Set(await page.locator('.pane-list .row').evaluateAll((rows) => rows.map((each) => each.clientHeight))).size).toBe(1);
+    }
+  });
+
   it('counts every asset as one, and says what is stored', async () => {
     const { running } = app;
     const add = (input: ThingInput) => running.add({ parent: bin.id, ...input });

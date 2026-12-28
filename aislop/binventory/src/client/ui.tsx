@@ -242,13 +242,15 @@ function DenseRow({ thing, showPath, dense, beside, numbers }: DenseRowProps) {
         tabIndex={dense.tabStop === thing.id ? 0 : -1}
         aria-current={isSame(dense.opened, thing.id) ? 'true' : undefined}
       >
-        <span class="row-title" title={plainText(tagged(thing))}>
-          <ThingIcon thing={thing} />
-          {thing.elevation && <b class="elevation">{thing.elevation}</b>}
-          <Name of={thing} />
-          <RowKind thing={thing} />
+        <span class="row-name">
+          <span class="row-title" title={plainText(tagged(thing))}>
+            <ThingIcon thing={thing} />
+            {thing.elevation && <b class="elevation">{thing.elevation}</b>}
+            <Name of={thing} />
+            <RowKind thing={thing} />
+          </span>
+          {numbers.length > 0 && <span class="row-numbers"><Labels numbers={numbers} /></span>}
         </span>
-        {numbers.length > 0 && <span class="row-numbers"><Labels numbers={numbers} /></span>}
         {showPath && !loan && <ShortPath thing={thing} />}
         {loan && <span class="row-loan" title={loan}>{loan}</span>}
         <span class="row-stock">
@@ -375,14 +377,16 @@ const DenseHead = ({ showPath, dense, columns }: HeadProps) => {
   const heading = dense.heading ?? ((name) => name);
   return (
     <li class="rows-head" aria-hidden={!dense.heading || undefined}>
-      <span class="row-title">{heading('Name')}</span>
-      {columns.size > 0 && (
-        <span class="row-numbers">
-          {columns.has('serial') && <span class="number-serial">{heading('Serial')}</span>}
-          {columns.has('asset-tag') && <span class="number-asset-tag">{heading('Asset tag')}</span>}
-          {columns.has('match') && <span class="number-match">Match</span>}
-        </span>
-      )}
+      <span class="row-name">
+        <span class="row-title">{heading('Name')}</span>
+        {columns.size > 0 && (
+          <span class="row-numbers">
+            {columns.has('serial') && <span class="number-serial">{heading('Serial')}</span>}
+            {columns.has('asset-tag') && <span class="number-asset-tag">{heading('Asset tag')}</span>}
+            {columns.has('match') && <span class="number-match">Match</span>}
+          </span>
+        )}
+      </span>
       {showPath && <span class="row-path">{heading('Where')}</span>}
       <span class="row-stock">{heading('Qty')}</span>
       <span class="row-status">{heading('Status')}</span>
