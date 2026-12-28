@@ -1,0 +1,88 @@
+import { createHmac, randomUUID } from 'node:crypto';
+import type { Context } from 'hono';
+import { chargeAssistant, requireAssistant, type Assistant } from './assistants.js';
+import { preparePhoto } from './assistant-photos.js';
+import { changeOnce, fail, readUpload, type Actor } from './context.js';
+import { attachFile, claimFile, listFiles, stageFile } from './files.js';
+import { recordEvent } from './history.js';
+import { attachOrderFile, getOrder } from './orders.js';
+import { keyOf } from './pending-files.js';
+import { hash } from './sessions.js';
+import type { SignInSettings } from './settings.js';
+import type { Database, FileStore, Queries } from './storage.js';
+import { getThing } from './things.js';
+
+const lifetime = 15 * 60_000;
+const unavailable = () => fail(404, 'Upload missing, expired or already used. Request a new upload.');
+
+export async function offerUpload(actor: Actor, assistant: Assistant, token: string, publicUrl: string) {
+  const { upload, expiresAt } = await changeOnce(actor, ['upload'], async ({ db, now }) => {
+    await requireAssistant(db, assistant.id);
+    const upload = randomUUID();
+    const expiresAt = now + lifetime;
+    await db.run('DELETE FROM assistant_uploads WHERE expires_at <= ?', now);
+    await db.run(
+      'INSERT INTO assistant_uploads (handle, token_id, put_hash, expires_at) VALUES (?, ?, ?, ?)',
+      upload, assistant.id, hash(ticket(token, upload)), expiresAt,
+    );
+    return { upload, expiresAt };
+  });
+  if (expiresAt <= Date.now()) throw unavailable();
+  return { upload, expiresAt, put: `${publicUrl}/mcp/photo?ticket=${ticket(token, upload)}` };
+}
+
+const ticket = (token: string, handle: string) => createHmac('sha256', token).update(handle).digest('base64url');
+
+export async function putPhoto(c: Context, db: Database, files: FileStore, settings: SignInSettings) {
+  const digest = hash(c.req.query('ticket') ?? '');
+  const upload = await db.first<{ token_id: number; issuer: string }>(
+    `SELECT u.token_id, l.issuer FROM assistant_uploads u JOIN assistant_tokens a ON a.id = u.token_id
+     JOIN logins l ON l.id = a.login_id WHERE u.put_hash = ? AND u.expires_at > ? AND u.file_id IS NULL AND a.access = 'change'`,
+    digest, Date.now(),
+  );
+  if (!upload || !settings.providers.some((provider) => provider.key === upload.issuer)) throw unavailable();
+  await requireAssistant(db, upload.token_id);
+  await chargeAssistant(db, upload.token_id, 3);
+  const file = await preparePhoto(readUpload(c, 'photo'));
+  const id = await stageFile(db, files, file);
+  await db.transaction(async (tx) => {
+    await requireAssistant(tx, upload.token_id);
+    const saved = await tx.first(
+      `UPDATE assistant_uploads SET file_id = ?, size = ?
+       WHERE put_hash = ? AND expires_at > ? AND file_id IS NULL RETURNING handle`,
+      id, file.size, digest, Date.now(),
+    );
+    if (!saved) throw unavailable();
+  });
+  return c.body(null, 204);
+}
+
+async function pendingPhoto(db: Queries, tokenId: number, handle: string) {
+  const file = await db.first<{ id: string; size: number }>(
+    `SELECT file_id AS id, size FROM assistant_uploads
+     WHERE token_id = ? AND handle = ? AND expires_at > ? AND file_id IS NOT NULL`,
+    tokenId, handle, Date.now(),
+  );
+  if (!file) throw unavailable();
+  return file;
+}
+
+export async function uploadedPhoto(db: Queries, files: FileStore, tokenId: number, handle: string) {
+  const file = await files.get(keyOf((await pendingPhoto(db, tokenId, handle)).id));
+  if (!file) throw unavailable();
+  return file;
+}
+
+export async function attachPhoto(actor: Actor, tokenId: number, target: string | number, handle: string, name: string) {
+  const { db, now } = actor;
+  const file = await pendingPhoto(db, tokenId, handle);
+  const photo = { name, kind: 'photo', contentType: 'image/jpeg' } as const;
+  const thing = typeof target === 'string' ? await getThing(db, target) : null;
+  const existing = typeof target === 'number' ? (await getOrder(db, target)).files : await listFiles(db, target);
+  const destination = { name, ...(thing ? { code: thing.code } : { order: target }) };
+  if (existing.some((old) => old.name === name)) return { ...destination, skipped: 'Name already attached' };
+  const attach = typeof target === 'number' ? attachOrderFile(target, photo, now) : attachFile(target, photo, now);
+  if (!await claimFile(db, file.id) || !await attach(db, file.id, file.size)) throw unavailable();
+  if (thing) await recordEvent(actor, { type: 'attached', thing: thing.id });
+  return { ...destination, size: file.size };
+}

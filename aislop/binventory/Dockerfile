@@ -2,7 +2,9 @@ FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install --global "$(node -p "require('./package.json').packageManager")" \
-  && pnpm install --frozen-lockfile
+  && pnpm install --frozen-lockfile \
+  && mkdir /runtime \
+  && cp -RL "$(dirname "$(realpath node_modules/@napi-rs/canvas)")" node_modules/@fontsource node_modules/zxing-wasm /runtime/
 COPY . .
 ARG COMMIT=unknown
 RUN VITE_BUILD=$COMMIT pnpm run build
@@ -17,6 +19,7 @@ ENV NODE_ENV=production \
 COPY migrations ./migrations
 COPY src/server/exifless/LICENSE ./licenses/exifless
 COPY --from=build /app/dist ./dist
+COPY --from=build /runtime ./node_modules
 RUN mkdir /data && chown node:node /data
 VOLUME /data
 USER 1000:1000

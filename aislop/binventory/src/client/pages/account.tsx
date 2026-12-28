@@ -4,6 +4,7 @@ import { ask } from '../dialog.js';
 import { ago } from '../format.js';
 import { useAction, useLive } from '../hooks.js';
 import { Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
+import { AssistantsSection } from './assistants.js';
 import { HouseholdSection } from './household.js';
 
 const NOTICES: Record<string, string> = {
@@ -78,6 +79,7 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
           </small>
         </p>
       </Section>
+      <AssistantsSection />
       <button type="button" class="wide" disabled={busy} onClick={signOut}>
         Sign out
       </button>

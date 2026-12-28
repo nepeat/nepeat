@@ -16,10 +16,15 @@ export interface Actor<Db extends Queries = Database> {
   userId: number;
   now: number;
   requestId?: string;
+  assistant?: string;
 }
 
 export const change = <T>(actor: Actor, work: (actor: Actor<Queries>) => Promise<T>): Promise<T> =>
   actor.db.transaction((db) => work({ ...actor, db }));
+
+export function inTransaction(db: Database, tx: Queries): Database {
+  return { ...db, ...tx, transaction: (work) => work(tx) };
+}
 
 export const fail = (status: ContentfulStatusCode, message: string) => new HTTPException(status, { message });
 

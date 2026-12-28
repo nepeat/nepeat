@@ -1,0 +1,84 @@
+import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
+import type { Thing } from '../shared/types.js';
+import { unitKey } from '../shared/units.js';
+import { fail, type Actor } from './context.js';
+import { scanNumber } from './search.js';
+import type { FileStore, Queries } from './storage.js';
+
+export const id = z.int().positive();
+export const code = z.string().trim().min(1).max(32);
+export const page = { offset: z.int().min(0).max(100_000).default(0) };
+export const photo = z.strictObject({ upload: z.uuid(), name: z.string().trim().min(1).max(200) });
+export const batch = <T extends z.ZodType>(item: T) => z.array(item).min(1).max(50);
+export const key = z.string().regex(/^[A-Za-z0-9_.:-]{1,100}$/).describe('Unique operation key. Reuse only to retry the same call.');
+export const save = {
+  save: z.boolean().default(false).describe('False previews and rolls back. True applies the changes and requires key.'),
+  key: key.optional(),
+};
+
+export interface Answer {
+  data: Record<string, unknown>;
+  images?: string[];
+}
+
+export interface ToolContext {
+  actor: Actor;
+  files: FileStore;
+  publicUrl: string;
+  tokenId: number;
+  upload: () => Promise<Record<string, unknown>>;
+}
+
+export interface Task {
+  key?: string;
+  save: boolean;
+  args: unknown;
+  cost: number;
+  run: (context: ToolContext) => Promise<Answer>;
+}
+
+type Mode = 'read' | 'write' | 'upload' | 'scan';
+
+export function tool<S extends z.ZodObject>(
+  name: string, mode: Mode, description: string, schema: S, run: (context: ToolContext, args: z.output<S>) => Promise<Answer>,
+) {
+  const spec: Tool = {
+    name, description,
+    inputSchema: z.toJSONSchema(schema, { io: 'input', target: 'draft-7' }) as Tool['inputSchema'],
+    annotations: { readOnlyHint: mode === 'read' || mode === 'scan', destructiveHint: false, openWorldHint: false },
+  };
+  return {
+    spec, mode,
+    parse(raw: Record<string, unknown>): Task {
+      const args = schema.parse(raw);
+      const count = Math.max(1, ...Object.values(raw).map((value) => Array.isArray(value) ? value.length : 0));
+      const cost = mode === 'scan' ? 10 : name === 'labels' ? count * 3 : Math.max(2, count);
+      return { key: typeof raw.key === 'string' ? raw.key : undefined, save: raw.save === true, args, cost, run: (ctx) => run(ctx, args) };
+    },
+  };
+}
+
+export const summary = (thing: Thing, url: string) => ({
+  code: thing.code, name: thing.name, type: thing.type, url: `${url}/${thing.code}`,
+  place: thing.path.at(-1)?.code ?? null, path: thing.path.map((node) => node.name),
+  state: thing.state, slot: thing.slot, quantity: thing.quantity ?? undefined, level: thing.level ?? undefined,
+  inside: thing.contentCount || undefined,
+});
+
+export const describe = (thing: Thing, url: string) => ({
+  ...summary(thing, url),
+  description: /ilo factory defaults,/i.test(thing.description) ? '' : thing.description,
+  product: thing.product, oneOffKind: thing.oneOffKind, serialNumber: thing.serialNumber, serialUnknown: thing.serialUnknown,
+  identifiers: thing.identifiers, assetTag: thing.assetTag, barcode: thing.barcode, binColor: thing.binColor,
+  elevation: thing.elevation, portable: thing.portable, holdsThings: thing.holdsThings, split: thing.split, look: thing.look,
+  food: thing.food, lots: thing.lots, purchaseDate: thing.purchaseDate, priceCents: thing.priceCents, currency: thing.currency, seller: thing.seller,
+});
+
+export async function noTwin(db: Queries, item: { serialNumber?: string; identifiers?: string[]; assetTag?: string }) {
+  for (const text of [item.serialNumber, item.assetTag, ...item.identifiers ?? []]) {
+    if (!text || !unitKey(text)) continue;
+    const [match] = await scanNumber(db, text);
+    if (match) throw fail(409, `A unit number already matches ${match.code}. Check it before adding another.`);
+  }
+}

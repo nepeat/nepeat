@@ -13,7 +13,7 @@ const GONE = "t.state IN ('sold', 'given_away', 'thrown_out')";
 /** Without the word that stands for an unknown one, because that is not a number. */
 const SERIAL = `CASE lower(t.serial_number) WHEN '${UNKNOWN_NUMBER.toLowerCase()}' THEN '' ELSE t.serial_number END`;
 const PLAIN_SERIAL = String.raw`regexp_replace(lower(${SERIAL}), '[\s\u00a0\u2007\u202f\ufeff:-]', '', 'g')`;
-const haystack = (kind: Database['kind']) => `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || t.description || ' ' || t.elevation
+const haystack = (kind: Database['kind'], assistant: boolean) => `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || ${assistant ? "CASE WHEN lower(t.description) LIKE '%ilo factory defaults,%' THEN '' ELSE t.description END" : 't.description'} || ' ' || t.elevation
   || ' ' || ${SERIAL} || ' ' || replace(${SERIAL}, '-', '') || ' ' || ${PLAIN_SERIAL}
   || ' ' || t.asset_tag || ' ' || t.barcode || ' ' || t.seller
   || ' ' || COALESCE(t.one_off_kind, '')
@@ -22,7 +22,7 @@ const haystack = (kind: Database['kind']) => `lower(COALESCE(t.old_code, '') || 
   || ' ' || COALESCE((SELECT string_agg((value ->> 'number') || ' ' || (value ->> 'date'), ' ')
                        FROM ${kind === 'sqlite' ? 'json_each(t.stock_lots)' : 'json_array_elements(t.stock_lots::json)'}), '')
   || ' ' || COALESCE(t.slot, '')
-  || ' ' || COALESCE((SELECT f.hostname FROM factory_logins f WHERE f.thing_id = t.id AND t.type = 'asset'), '')
+  ${assistant ? '' : "|| ' ' || COALESCE((SELECT f.hostname FROM factory_logins f WHERE f.thing_id = t.id AND t.type = 'asset'), '')"}
   || ' ' || COALESCE((SELECT string_agg(x.value, ' ') FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
                        WHERE x.thing_id = t.id AND a.type = 'text'), '')
   || ' ' || COALESCE(v.name, '') || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(p.model, '')
@@ -69,12 +69,13 @@ interface Circumstances {
   scanned?: boolean;
   oneOffs?: boolean;
   host?: string;
+  assistant?: boolean;
   places?: boolean;
   except?: string | undefined;
   limit?: number | undefined;
 }
 
-export async function search(db: Database, query: string, { scanned, oneOffs, host, places, except, limit }: Circumstances = {}): Promise<Page<Thing>> {
+export async function search(db: Database, query: string, { scanned, oneOffs, host, places, except, limit, assistant = false }: Circumstances = {}): Promise<Page<Thing>> {
   if (scanned && STICKER_CODE.test(query.trim())) return { rows: [], total: 0 };
   const text = completeCode(query, host) ?? query;
   const typed = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -93,7 +94,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
   const isPartOfNumber = `(${digits} <> '' AND t.old_code IS NOT NULL AND substr(t.old_code, 1, length(${prefix})) = ${prefix}
     AND (${sameNumber} OR strpos(${NUMBER}, ${digits}) > 0))`;
   const isPartOfId = `(${id} <> '' AND strpos(${SHORT_ID}, ${id}) > 0)`;
-  const fields = haystack(db.kind);
+  const fields = haystack(db.kind, assistant);
   const own = words.map((word, index) => {
     const isIn = (texts: string) => `strpos(${texts}, ?${index + 1}) > 0`;
     return word.includes('#') ? `(${isIn(fields)} OR ${isIn(TAGGED)})` : isIn(fields);

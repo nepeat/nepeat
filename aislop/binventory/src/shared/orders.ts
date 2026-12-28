@@ -15,7 +15,7 @@ const amount = z.number().int().min(0).max(MAX_AMOUNT);
 const id = z.number().int().positive();
 const units = quantityInput.min(1);
 
-const lineInput = z
+export const orderLineFields = z
   .object({
     id: id.optional(),
     description: z.string().trim().min(1, 'Describe every line').max(500),
@@ -23,7 +23,9 @@ const lineInput = z
     unitMinor: amount.nullable(),
     lineMinor: amount.nullable(),
     productId: id.nullable(),
-  })
+  });
+
+const lineInput = orderLineFields
   .transform((line) => ({ ...line, ...lineAmounts(line) }))
   .refine(({ lineMinor }) => lineMinor === null || lineMinor <= MAX_AMOUNT, { path: ['lineMinor'], message: 'The line total is too large' });
 

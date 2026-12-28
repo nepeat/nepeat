@@ -158,6 +158,9 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
       const added = detail.binColor ? `Added ${detail.binColor} bin` : 'Added';
       return to ? `${added} to ${place}` : added;
     }
+    case 'edited': return 'Edited details';
+    case 'attached': return 'Attached a photo';
+    case 'queued': return 'Queued a label';
     case 'bin_color':
       if (!detail.binColor) return `Cleared bin color (was ${detail.previousBinColor})`;
       return detail.previousBinColor ? `Changed bin color from ${detail.previousBinColor} to ${detail.binColor}` : `Set bin color to ${detail.binColor}`;

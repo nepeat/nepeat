@@ -1,0 +1,219 @@
+import { z } from 'zod';
+import {
+  lotChange, moveInput, moveItemsInput, pickInput, quantityInput, restockInput, splitInput, thingInput, thingPatch, undoMoveInput,
+} from '../shared/inputs.js';
+import { splitPlan } from '../shared/slots.js';
+import { isPlaceType, LEVELS, type Thing } from '../shared/types.js';
+import { labelArgs, labels } from './assistant-labels.js';
+import { barcodeArgs, barcodes } from './assistant-photos.js';
+import { attachPhoto, uploadedPhoto } from './assistant-uploads.js';
+import { orderTools, pickTools } from './assistant-work.js';
+import { thingAttributes } from './attributes.js';
+import { fail } from './context.js';
+import { loginRevision } from './factory-login.js';
+import { listFiles } from './files.js';
+import { getHint } from './hints.js';
+import { listHistory, recordEvent } from './history.js';
+import { changeLot } from './lots.js';
+import { listOrdersOf } from './orders.js';
+import { recentPrintJobs } from './printing.js';
+import { search } from './search.js';
+import {
+  createThing, editVersion, getThing, listContents, listPlaces, moveItems, moveThing, namedId, pickThing, restockThing,
+  splitBin, splitDetails, undoMove, updateThing,
+} from './things.js';
+import {
+  batch, code, describe, id, key, noTwin, page, photo, save, summary, tool,
+} from './assistant-tool.js';
+
+const find = tool('find', 'read', 'Search names, codes and unit numbers. Set places to browse locations and bins.', z.strictObject({
+  query: z.string().trim().min(1).max(200).optional(), places: z.boolean().default(false), ...page,
+}), async ({ actor: { db }, publicUrl }, { query, places, offset }) => {
+  if (!places && !query) throw fail(400, 'Give a query or set places to true.');
+  const matches = query ? await search(db, query, { assistant: true, host: new URL(publicUrl).host, places, limit: places ? Infinity : offset + 25 }) : null;
+  const items = matches ? matches.rows.filter((thing) => !places || thing.holdsThings) : await listPlaces(db);
+  const total = places ? items.length : matches!.total;
+  return { data: { things: items.slice(offset, offset + 25).map((thing) => summary(thing, publicUrl)), more: total > offset + 25 } };
+});
+
+const look = tool('look', 'read', 'Open a code to see its details, contents, signed-in photo links and recent history.', z.strictObject({
+  code, ...page, before: id.optional().describe('History event ID to page back from.'),
+}), async ({ actor: { db }, publicUrl }, { code, offset, before }) => {
+  const thing = await getThing(db, await namedId(db, code));
+  const contents = await listContents(db, thing.id);
+  const { rows: history } = await listHistory(db, { thing: thing.id, limit: 15, before });
+  const files = await listFiles(db, thing.id);
+  const hint = isPlaceType(thing.type) ? await getHint(db, thing.id) : null;
+  if (hint?.photo) files.unshift(hint.photo);
+  const orders = await listOrdersOf(db, thing.id);
+  return { data: {
+    ...describe(thing, publicUrl),
+    ...(hint && { hint: { note: hint.note, changed: hint.changed, empty: hint.empty } }),
+    attributes: (await thingAttributes(db, thing)).filter((attribute) => attribute.value !== null),
+    contents: contents.slice(offset, offset + 25).map((child) => summary(child, publicUrl)),
+    more: contents.length > offset + 25,
+    photos: files.slice(0, 25).map(({ id, name, kind }) => ({ name, kind, url: `${publicUrl}/files/${id}` })),
+    orders: orders.slice(0, 10).map(({ id, line }) => ({ id, line, url: `${publicUrl}/orders/${id}` })),
+    history: history.map(({ id, type, actor, at, from, to, thing, detail: { take, add, left, level } }) => ({
+      id, type, actor, at, code: thing.code, from: from?.code, to: to?.code, take, add, left, level,
+    })),
+  } };
+});
+
+const add = tool('add', 'write', 'Add up to 50 assets, supplies or places together. Defaults to asset. A factory login is write-only at creation.', z.strictObject({
+  place: code.optional(), things: batch(thingInput.omit({ parent: true }).strict()), ...save,
+}), async ({ actor, publicUrl }, { place, things }) => {
+  const { db } = actor;
+  const parent = place ? await namedId(db, place) : null;
+  const added = [];
+  for (const thing of things) {
+    await noTwin(db, thing);
+    const id = await createThing(actor, { ...thing, parent });
+    const result = await getThing(db, id);
+    added.push({ ...summary(result, publicUrl), product: result.product?.name, split: result.split });
+  }
+  return { data: { added } };
+});
+
+const patch = thingPatch.omit({ factoryLogin: true, version: true, type: true, tiers: true }).strict()
+  .refine((fields) => Object.keys(fields).length > 0);
+const edit = tool('edit', 'write', 'Correct details by code. Use move for places or stock for incremental counts. Cannot change credentials.', z.strictObject({
+  edits: batch(z.strictObject({ code, patch })), ...save,
+}), async ({ actor, publicUrl }, { edits }) => {
+  const { db } = actor;
+  const edited = [];
+  for (const { code, patch } of edits) {
+    const id = await namedId(db, code);
+    const before = await getThing(db, id);
+    const attributes = await thingAttributes(db, before);
+    const version = editVersion(before, await listContents(db, id), attributes, await loginRevision(db, id));
+    await updateThing(actor, id, { ...patch, version });
+    await recordEvent(actor, { type: 'edited', thing: id });
+    const after = await getThing(db, id);
+    const values = async (thing: Thing) => {
+      const visible = { ...describe(thing, publicUrl), ...(patch.attributes && { attributes: thing === before ? attributes : await thingAttributes(db, thing) }) };
+      return Object.fromEntries(Object.keys(patch).map((field) => [field, visible[field as keyof typeof visible] ?? null]));
+    };
+    edited.push({ code: after.code, url: `${publicUrl}/${after.code}`, from: await values(before), to: await values(after) });
+  }
+  return { data: { edited } };
+});
+
+const move = tool('move', 'write', 'Move or stow codes together. Move a single place to null to stand alone. For a fixed place explicitly allow moveStationary.', z.strictObject({
+  codes: batch(code), to: code.nullable(), moveStationary: moveInput.shape.moveStationary, ...save,
+}), async ({ actor, publicUrl }, { codes, to, moveStationary }) => {
+  const { db } = actor;
+  const destination = to ? await getThing(db, await namedId(db, to)) : null;
+  const sources = [];
+  for (const code of codes) {
+    sources.push(await getThing(db, await namedId(db, code)));
+  }
+  if (sources.length === 1) {
+    const old = sources[0]!;
+    await moveThing(actor, old.id, moveInput.parse({ from: old.parent, to: destination?.id ?? null, moveStationary }));
+  } else {
+    if (!destination) throw fail(400, 'Choose a destination for the group.');
+    const placed = ({ id, path, state, sighting, lastSeenAt }: Thing) => ({ id, path: path.map((p) => p.id), state, sighting, lastSeenAt });
+    await moveItems(actor, moveItemsInput.parse({ items: sources.map(placed), to: placed(destination) }));
+  }
+  const moved = [];
+  for (const old of sources) {
+    const thing = await getThing(db, old.id);
+    moved.push({ ...summary(thing, publicUrl), from: old.path.at(-1)?.code ?? null,
+      ...(isPlaceType(thing.type) && { undo: { code: thing.code, movedAt: thing.lastSeenAt } }) });
+  }
+  return { data: { moved } };
+});
+
+const undo = tool('undo', 'write', 'Undo bin or location moves using the undo objects from move. Use pick or receive for their own undo.', z.strictObject({
+  moves: batch(undoMoveInput.extend({ code }).strict()), ...save,
+}), async ({ actor, publicUrl }, { moves }) => {
+  const restored = [];
+  for (const { code, movedAt } of moves) {
+    const id = await namedId(actor.db, code);
+    await undoMove(actor, id, { movedAt });
+    restored.push(summary(await getThing(actor.db, id), publicUrl));
+  }
+  return { data: { restored } };
+});
+
+const units = quantityInput.min(1);
+const stock = tool('stock', 'write', 'Take supplies, take an asset into use or restock. For dated stock include the lot shown by look.', z.strictObject({
+  changes: batch(z.union([
+    z.strictObject({ code, add: units, lot: lotChange.shape.lot.optional() }),
+    z.strictObject({ code, take: units, lot: lotChange.shape.lot.optional() }),
+    z.strictObject({ code, inUse: z.literal(true) }),
+    z.strictObject({ code, level: z.enum(LEVELS), action: z.enum(['take', 'restock']) }),
+  ])), ...save,
+}), async ({ actor, publicUrl }, { changes }) => {
+  const changed = [];
+  for (const change of changes) {
+    const id = await namedId(actor.db, change.code);
+    const before = await getThing(actor.db, id);
+    if ('lot' in change && change.lot) {
+      const action = 'add' in change ? 'stow' : 'take';
+      const amount = 'add' in change ? change.add : change.take;
+      await changeLot(actor, id, lotChange.parse({ action, lot: change.lot, amount }));
+    } else if ('add' in change || ('action' in change && change.action === 'restock')) {
+      await restockThing(actor, id, restockInput.parse(change));
+    } else await pickThing(actor, id, pickInput.parse(change));
+    const after = await getThing(actor.db, id);
+    changed.push({ ...summary(after, publicUrl), change, before: before.quantity ?? before.level ?? before.state });
+  }
+  return { data: { changed } };
+});
+
+const split = tool('split', 'write', 'Divide a bin across or deep. Cuts are sixths (3 halves it). Move codes by slot name, e.g. Left and Right.', z.strictObject({
+  bin: code, split: splitInput.shape.split.unwrap(), move: z.record(z.string().max(30), batch(code)).default({}), ...save,
+}), async ({ actor, publicUrl }, { bin, split, move }) => {
+  const { db } = actor;
+  const id = await namedId(db, bin);
+  const current = await getThing(db, id);
+  const contents = await listContents(db, id);
+  if (splitPlan(current, contents, split).leaving.length) throw fail(400, 'Use the app to remove slots.');
+  if (Object.values(move).flat().length > 50) throw fail(400, 'Move at most 50 things at once.');
+  const { splitVersion } = await splitDetails(db, current, contents);
+  await splitBin(actor, id, splitInput.parse({ version: splitVersion, split }));
+  const slots = (await listContents(db, id)).filter((thing) => thing.slot);
+  const moved = [];
+  for (const [name, codes] of Object.entries(move)) {
+    const slot = slots.find((thing) => thing.slot === name);
+    if (!slot) throw fail(400, `Choose a slot: ${slots.map((thing) => thing.slot).join(', ')}.`);
+    for (const code of codes) {
+      const thing = await getThing(db, await namedId(db, code));
+      if (thing.parent === slot.id) continue;
+      const after = await moveThing(actor, thing.id, moveInput.parse({ from: thing.parent, to: slot.id }));
+      moved.push({ code: after.code, from: thing.path.at(-1)?.code ?? null, slot: name });
+    }
+  }
+  return { data: { bin, split, slots: slots.map((slot) => summary(slot, publicUrl)), moved } };
+});
+
+const upload = tool('upload', 'upload', 'Request one 15-minute PUT URL per photo. Send JPEG or PNG bytes directly from disk; no photo data in tool arguments.', z.strictObject({ key }),
+  async ({ upload }) => ({ data: await upload() }));
+
+const scan = tool('barcodes', 'scan', 'Read barcodes locally from an upload before attaching it. Optional crop and rotations.', barcodeArgs,
+  async ({ actor, files, tokenId }, args) => ({
+    data: { codes: await barcodes(await uploadedPhoto(actor.db, files, tokenId, args.upload), args) },
+  }));
+
+const attach = tool('attach', 'write', 'Attach uploaded photos to things or receipts to orders. Skips an existing file with the same name.', z.strictObject({
+  photos: batch(z.union([photo.extend({ thing: code }), photo.extend({ order: id })])), ...save,
+}), async ({ actor, tokenId }, { photos }) => {
+  const attached = [];
+  for (const item of photos) {
+    const target = 'thing' in item ? await namedId(actor.db, item.thing) : item.order;
+    attached.push(await attachPhoto(actor, tokenId, target, item.upload, item.name));
+  }
+  return { data: { attached } };
+});
+
+const print = tool('labels', 'write', 'Draw 42, 75 or 100 mm labels, including pole or paired. Inspect PNGs. Only with permission, resend with digest, save and key to print.', labelArgs.extend(save),
+  async ({ actor, files, publicUrl }, args) => labels(actor, files, publicUrl, args, !args.save));
+
+const jobs = tool('jobs', 'read', 'Check recent label job states by number. Do not resend an unclear job.', z.strictObject({ jobs: batch(id) }),
+  async ({ actor }, { jobs }) => ({
+    data: { jobs: (await recentPrintJobs(actor.db, actor.now)).filter(({ id }) => jobs.includes(id)).map(({ id, state }) => ({ id, state })) },
+  }));
+
+export const tools = [find, look, add, edit, move, undo, stock, split, upload, scan, attach, ...orderTools, ...pickTools, print, jobs];

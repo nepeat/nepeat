@@ -84,7 +84,7 @@ export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>):
       printer.id,
       sticker,
     );
-    await remember(db, userId, printer.id);
+    if (!actor.assistant) await remember(db, userId, printer.id);
     return (await db.first<{ id: number }>('SELECT id FROM print_jobs WHERE request = ?', input.request))!;
   });
 }
@@ -181,24 +181,7 @@ interface JobRow {
   computer_name: string | null;
 }
 
-export async function readPrinting(db: Queries, userId: number, limit = SHOWN_JOBS): Promise<PrintOverview> {
-  const now = Date.now();
-  await expireClaims(db, now);
-  await db.run(
-    `UPDATE print_jobs
-     SET state = 'unclear', problem = 'The computer went away while it was printing', changed_at = ?
-     WHERE state = 'printing' AND computer IN (SELECT id FROM print_computers WHERE last_seen_at < ?)`,
-    now,
-    now - GONE_AFTER,
-  );
-  const computers = await db.all<{ name: string; problem: string | null; last_seen_at: number }>(
-    `SELECT c.name, c.problem, c.last_seen_at, ${referenceTo('t', 'unclear')}
-     FROM print_computers c
-     LEFT JOIN things t ON t.id = (SELECT j.thing_id FROM print_jobs j WHERE j.state = 'unclear' AND j.computer = c.id ORDER BY j.id LIMIT 1)
-     WHERE c.connection IS NOT NULL AND c.last_seen_at >= ? ORDER BY c.name`,
-    now - GONE_AFTER,
-  );
-  const rows = await db.all<JobRow & { total: number }>(
+export const recentPrintJobs = (db: Queries, now: number, limit = SHOWN_JOBS) => db.all<JobRow & { total: number }>(
     `WITH shown AS (
        SELECT id, COUNT(*) OVER () AS total FROM print_jobs
        WHERE state IN ('waiting', 'printing', 'failed', 'unclear') OR changed_at >= ?
@@ -217,6 +200,25 @@ export async function readPrinting(db: Queries, userId: number, limit = SHOWN_JO
      ORDER BY j.id DESC`,
     now - SHOWN_FOR, limit,
   );
+
+export async function readPrinting(db: Queries, userId: number, limit = SHOWN_JOBS): Promise<PrintOverview> {
+  const now = Date.now();
+  await expireClaims(db, now);
+  await db.run(
+    `UPDATE print_jobs
+     SET state = 'unclear', problem = 'The computer went away while it was printing', changed_at = ?
+     WHERE state = 'printing' AND computer IN (SELECT id FROM print_computers WHERE last_seen_at < ?)`,
+    now,
+    now - GONE_AFTER,
+  );
+  const computers = await db.all<{ name: string; problem: string | null; last_seen_at: number }>(
+    `SELECT c.name, c.problem, c.last_seen_at, ${referenceTo('t', 'unclear')}
+     FROM print_computers c
+     LEFT JOIN things t ON t.id = (SELECT j.thing_id FROM print_jobs j WHERE j.state = 'unclear' AND j.computer = c.id ORDER BY j.id LIMIT 1)
+     WHERE c.connection IS NOT NULL AND c.last_seen_at >= ? ORDER BY c.name`,
+    now - GONE_AFTER,
+  );
+  const rows = await recentPrintJobs(db, now, limit);
   const full = rows.length === limit && rows.every(({ state }) => state !== 'printed' && state !== 'cancelled');
   const moreWaiting = full
     ? await db.all<Pick<JobRow, 'id' | 'attempt' | 'asked_at'>>(

@@ -232,7 +232,10 @@ export async function findNamed(db: Queries, code: string): Promise<{ id: string
 
 /** The ID of the thing that the address of a request names, in any of the ways to write it. */
 export async function thingParam(c: Context, db: Queries): Promise<string> {
-  const asked = c.req.param('thing') ?? '';
+  return namedId(db, c.req.param('thing') ?? '');
+}
+
+export async function namedId(db: Queries, asked: string): Promise<string> {
   const code = readAddressed(asked);
   const found = code && (await findNamed(db, code));
   if (!found) throw fail(404, code ? `${code} does not exist` : 'Not found');
