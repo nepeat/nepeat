@@ -15,11 +15,14 @@ export const key = z.string().regex(/^[A-Za-z0-9_.:-]{1,100}$/).describe('Unique
 export const save = {
   save: z.boolean().default(false).describe('False previews and rolls back. True applies the changes and requires key.'),
   key: key.optional(),
+  digest: z.string().regex(/^[a-f0-9]{64}$/).optional().describe('The digest of the preview. Saves only if what the preview showed is still true.'),
 };
 
 export interface Answer {
   data: Record<string, unknown>;
   images?: string[];
+  /** What the change starts from. A save with the digest of its preview is refused once this is different. */
+  basis?: unknown;
 }
 
 export interface ToolContext {
@@ -33,7 +36,7 @@ export interface ToolContext {
 export interface Task {
   key?: string;
   save: boolean;
-  args: unknown;
+  args: Record<string, unknown>;
   cost: number;
   run: (context: ToolContext) => Promise<Answer>;
 }
@@ -66,9 +69,16 @@ export const summary = (thing: Thing, url: string) => ({
   inside: thing.contentCount || undefined,
 });
 
+/** Where something is and how much is left, for the basis of a change. */
+export const situation = ({ id, path, state, sighting, quantity, level, lots }: Thing) =>
+  [id, path.map((node) => node.id), state, sighting, quantity, level, lots];
+
+/** An old way to keep a factory login, from before it had its own fields. */
+export const holdsLogin = (description: string) => /ilo factory defaults,/i.test(description);
+
 export const describe = (thing: Thing, url: string) => ({
   ...summary(thing, url),
-  description: /ilo factory defaults,/i.test(thing.description) ? '' : thing.description,
+  description: holdsLogin(thing.description) ? '' : thing.description,
   product: thing.product, oneOffKind: thing.oneOffKind, serialNumber: thing.serialNumber, serialUnknown: thing.serialUnknown,
   identifiers: thing.identifiers, assetTag: thing.assetTag, barcode: thing.barcode, binColor: thing.binColor,
   elevation: thing.elevation, portable: thing.portable, holdsThings: thing.holdsThings, split: thing.split, look: thing.look,

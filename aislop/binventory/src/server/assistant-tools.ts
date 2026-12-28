@@ -23,7 +23,7 @@ import {
   splitBin, splitDetails, undoMove, updateThing,
 } from './things.js';
 import {
-  batch, code, describe, id, key, noTwin, page, photo, save, summary, tool,
+  batch, code, describe, holdsLogin, id, key, noTwin, page, photo, save, situation, summary, tool,
 } from './assistant-tool.js';
 
 const find = tool('find', 'read', 'Search names, codes and unit numbers. Set places to browse locations and bins.', z.strictObject({
@@ -64,15 +64,15 @@ const add = tool('add', 'write', 'Add up to 50 assets, supplies or places togeth
   place: code.optional(), things: batch(thingInput.omit({ parent: true }).strict()), ...save,
 }), async ({ actor, publicUrl }, { place, things }) => {
   const { db } = actor;
-  const parent = place ? await namedId(db, place) : null;
+  const parent = place ? await getThing(db, await namedId(db, place)) : null;
   const added = [];
   for (const thing of things) {
     await noTwin(db, thing);
-    const id = await createThing(actor, { ...thing, parent });
+    const id = await createThing(actor, { ...thing, parent: parent?.id ?? null });
     const result = await getThing(db, id);
     added.push({ ...summary(result, publicUrl), product: result.product?.name, split: result.split });
   }
-  return { data: { added } };
+  return { data: { added }, basis: parent && situation(parent) };
 });
 
 const patch = thingPatch.omit({ factoryLogin: true, version: true, type: true, tiers: true }).strict()
@@ -85,6 +85,7 @@ const edit = tool('edit', 'write', 'Correct details by code. Use move for places
   for (const { code, patch } of edits) {
     const id = await namedId(db, code);
     const before = await getThing(db, id);
+    if (patch.description !== undefined && holdsLogin(before.description)) throw fail(409, `The description of ${before.code} can only be changed in the app.`);
     const attributes = await thingAttributes(db, before);
     const version = editVersion(before, await listContents(db, id), attributes, await loginRevision(db, id));
     await updateThing(actor, id, { ...patch, version });
@@ -96,7 +97,7 @@ const edit = tool('edit', 'write', 'Correct details by code. Use move for places
     };
     edited.push({ code: after.code, url: `${publicUrl}/${after.code}`, from: await values(before), to: await values(after) });
   }
-  return { data: { edited } };
+  return { data: { edited }, basis: edited.map(({ from }) => from) };
 });
 
 const move = tool('move', 'write', 'Move or stow codes together. Move a single place to null to stand alone. For a fixed place explicitly allow moveStationary.', z.strictObject({
@@ -122,7 +123,7 @@ const move = tool('move', 'write', 'Move or stow codes together. Move a single p
     moved.push({ ...summary(thing, publicUrl), from: old.path.at(-1)?.code ?? null,
       ...(isPlaceType(thing.type) && { undo: { code: thing.code, movedAt: thing.lastSeenAt } }) });
   }
-  return { data: { moved } };
+  return { data: { moved }, basis: [destination && situation(destination), sources.map(situation)] };
 });
 
 const undo = tool('undo', 'write', 'Undo bin or location moves using the undo objects from move. Use pick or receive for their own undo.', z.strictObject({
@@ -147,9 +148,11 @@ const stock = tool('stock', 'write', 'Take supplies, take an asset into use or r
   ])), ...save,
 }), async ({ actor, publicUrl }, { changes }) => {
   const changed = [];
+  const basis = [];
   for (const change of changes) {
     const id = await namedId(actor.db, change.code);
     const before = await getThing(actor.db, id);
+    basis.push(situation(before));
     if ('lot' in change && change.lot) {
       const action = 'add' in change ? 'stow' : 'take';
       const amount = 'add' in change ? change.add : change.take;
@@ -160,7 +163,7 @@ const stock = tool('stock', 'write', 'Take supplies, take an asset into use or r
     const after = await getThing(actor.db, id);
     changed.push({ ...summary(after, publicUrl), change, before: before.quantity ?? before.level ?? before.state });
   }
-  return { data: { changed } };
+  return { data: { changed }, basis };
 });
 
 const split = tool('split', 'write', 'Divide a bin across or deep. Cuts are sixths (3 halves it). Move codes by slot name, e.g. Left and Right.', z.strictObject({
@@ -176,17 +179,19 @@ const split = tool('split', 'write', 'Divide a bin across or deep. Cuts are sixt
   await splitBin(actor, id, splitInput.parse({ version: splitVersion, split }));
   const slots = (await listContents(db, id)).filter((thing) => thing.slot);
   const moved = [];
+  const basis: unknown[] = [splitVersion, situation(current)];
   for (const [name, codes] of Object.entries(move)) {
     const slot = slots.find((thing) => thing.slot === name);
     if (!slot) throw fail(400, `Choose a slot: ${slots.map((thing) => thing.slot).join(', ')}.`);
     for (const code of codes) {
       const thing = await getThing(db, await namedId(db, code));
       if (thing.parent === slot.id) continue;
+      basis.push(situation(thing));
       const after = await moveThing(actor, thing.id, moveInput.parse({ from: thing.parent, to: slot.id }));
       moved.push({ code: after.code, from: thing.path.at(-1)?.code ?? null, slot: name });
     }
   }
-  return { data: { bin, split, slots: slots.map((slot) => summary(slot, publicUrl)), moved } };
+  return { data: { bin, split, slots: slots.map((slot) => summary(slot, publicUrl)), moved }, basis };
 });
 
 const upload = tool('upload', 'upload', 'Request one 15-minute PUT URL per photo. Send JPEG or PNG bytes directly from disk; no photo data in tool arguments.', z.strictObject({ key }),
@@ -205,7 +210,7 @@ const attach = tool('attach', 'write', 'Attach uploaded photos to things or rece
     const target = 'thing' in item ? await namedId(actor.db, item.thing) : item.order;
     attached.push(await attachPhoto(actor, tokenId, target, item.upload, item.name));
   }
-  return { data: { attached } };
+  return { data: { attached }, basis: attached };
 });
 
 const print = tool('labels', 'write', 'Draw 42, 75 or 100 mm labels, including pole or paired. Inspect PNGs. Only with permission, resend with digest, save and key to print.', labelArgs.extend(save),
