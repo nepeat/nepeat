@@ -601,7 +601,7 @@ describe.concurrent('adding something', () => {
   const until = (check: () => Promise<void>) => vi.waitFor(check, { timeout: 10_000 });
   const drawing = (page: Page) => page.locator('canvas').evaluate((canvas) => (canvas as unknown as { toDataURL(): string }).toDataURL());
 
-  it('offers Pole or a shared bin label for a new consumable and replaces the example when saving', async ({ onTestFinished }) => {
+  it('offers Pole or a shared bin label for a new consumable and replaces the example when saving', async ({ expect, onTestFinished }) => {
     const { bin, running, openContext } = await setUp(onTestFinished);
     const page = await (await openContext(CLOSED)).newPage();
     await page.goto(`/new?in=${bin.code}&as=consumable`);
