@@ -196,6 +196,7 @@ describe('the vendors, their types and the open type', () => {
     await addType({ vendor: 'Example', name: long, model: 'MODEL-WITH-A-VERY-LONG-NUMBER-2000', partNumbers: ['900-22001-07', '900-22001-08', '900-22001-09'] });
     await open('/types?vendor=Example', 669);
     const row = rows().filter({ hasText: long });
+    await row.waitFor();
     const boxes = await row.locator('.row-title, .row-model, .row-parts, .row-stock').evaluateAll((parts) =>
       parts.map((part) => { const { left, right } = part.getBoundingClientRect(); return { left, right }; }));
     expect(boxes).toHaveLength(4);
