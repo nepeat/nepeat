@@ -104,8 +104,8 @@ async function prepareLabel({ printer, label, length, publicUrl, pole }: Picture
     };
   }
   await loadFonts();
-  const bars = pole ? await (await import('./bars.js')).barsOf(label.code) : undefined;
-  return (canvas: HTMLCanvasElement) => drawLabel(canvas, label, publicUrl, length, bars);
+  const bars = label.consumable ? undefined : await (await import('./bars.js')).barsOf(label.code);
+  return (canvas: HTMLCanvasElement) => drawLabel(canvas, label, publicUrl, length, bars, pole);
 }
 
 /** The label as the printer gets it. */
