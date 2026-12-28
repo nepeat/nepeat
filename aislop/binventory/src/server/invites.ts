@@ -105,6 +105,9 @@ async function cancelOpenInvites(db: Queries, userId?: number) {
   );
 }
 
+/** Saves of two households do not wait for each other, and a person can be in both. This waits for whoever changes the same person. */
+export const holdPerson = (db: Queries, id: number) => db.run('UPDATE users SET name = name WHERE id = ?', id);
+
 export async function endHouseholdAccess(db: Queries) {
   const home = requireHousehold();
   await cancelOpenInvites(db);
@@ -114,6 +117,7 @@ export async function endHouseholdAccess(db: Queries) {
 
 async function removePerson(db: Queries, id: number, leaving: boolean) {
   const home = requireHousehold();
+  await holdPerson(db, id);
   if (leaving && !await db.first("SELECT 1 FROM members WHERE household_id = ? AND user_id <> ? AND role = 'owner'", home, id)) {
     throw fail(409, 'Hand over ownership or close the household first.');
   }

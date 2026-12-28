@@ -1,6 +1,6 @@
 import type { Account } from '../shared/types.js';
 import { fail } from './context.js';
-import { findInvite, problemWith } from './invites.js';
+import { findInvite, holdPerson, problemWith } from './invites.js';
 import { securityEvent } from './security-events.js';
 import type { FirstUser, Provider } from './settings.js';
 import type { Database, Queries } from './storage.js';
@@ -117,13 +117,14 @@ export function recognizeLogin(
 async function approvedLogin(db: Queries, issuer: string, identity: Identity, now: number) {
   const known = await findLogin(db, issuer, identity.subject);
   if (known) {
-    await db.run(
-      'UPDATE logins SET email = ?, last_used_at = ? WHERE id = ?',
+    await holdPerson(db, known.user_id);
+    const kept = await db.first(
+      'UPDATE logins SET email = ?, last_used_at = ? WHERE id = ? RETURNING id',
       normalizeEmail(identity.email) || known.email,
       now,
       known.id,
     );
-    return { loginId: known.id, userId: known.user_id };
+    if (kept) return { loginId: known.id, userId: known.user_id };
   }
   if (!identity.verified) return null;
   const approval = await db.first<{ user_id: number }>(
@@ -185,6 +186,7 @@ export function addLogin(
   now = Date.now(),
 ): Promise<'added' | 'known' | 'taken'> {
   return db.transaction(async (db) => {
+    await holdPerson(db, userId);
     if (!(await db.first('SELECT 1 FROM members WHERE user_id = ?', userId))) {
       throw fail(403, 'You are no longer in this household.');
     }
@@ -203,6 +205,7 @@ export async function removeLogin(
   const owner = await db.transaction(async (db) => {
     const login = await db.first<LoginRow>('SELECT * FROM logins WHERE id = ?', id);
     if (!login || (userId !== undefined && login.user_id !== userId)) throw fail(404, 'That login does not exist');
+    await holdPerson(db, login.user_id);
     const others = await db.all<LoginRow>('SELECT * FROM logins WHERE user_id = ? AND id <> ?', login.user_id, id);
     const usable = others.some((other) => providers.some((provider) => provider.key === other.issuer));
     if (!usable) throw fail(409, 'The last login cannot be removed. Add another one first.');
