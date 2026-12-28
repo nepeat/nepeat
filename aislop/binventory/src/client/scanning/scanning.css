@@ -75,5 +75,7 @@
 }
 
 .scan-panel .entry:has(.entry-clear) input {
+  position: relative;
+  z-index: 1;
   border-right: 0;
 }
