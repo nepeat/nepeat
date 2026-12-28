@@ -9,7 +9,7 @@ import { openingOf } from '../../shared/tree.js';
 import type { FileInfo, FileKind, Level, Product, State, Thing, ThingDetail } from '../../shared/types.js';
 import { isGone, isPart, isShelf, LEVELS } from '../../shared/types.js';
 import { AddToPicks } from '../add-to-picks.js';
-import { api } from '../api.js';
+import { api, Refused } from '../api.js';
 import { Attributes } from '../attributes.js';
 import { CurrencySelect } from '../currency.js';
 import { DateHint } from '../date-hint.js';
@@ -221,32 +221,48 @@ function Sighting({ thing }: { thing: Thing }) {
 }
 
 const LEVEL_NAMES: Record<Level, string> = { plenty: 'Plenty', low: 'Low', out: 'Out' };
+type StockChange = { take: number } | { add: number } | { level: Level; restock: boolean };
 
 function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) {
   const [amount, setAmount] = useState(1);
   const save = useRepeatedSave('stock');
+  const [retry, setRetry] = useDraft<StockChange | null>('stock retry', null);
+  const change = (input: StockChange) => act(async () => {
+    try {
+      await save((key) => {
+        if ('take' in input) return api.pick(thing.id, input, key);
+        if ('add' in input) return api.restock(thing.id, input, key);
+        const send = input.restock ? api.restock : api.pick;
+        return send(thing.id, { level: input.level }, key);
+      });
+      setRetry(null);
+    } catch (failure) {
+      setRetry(failure instanceof Refused ? null : input);
+      throw failure;
+    }
+  });
+  if (retry) {
+    const label = 'take' in retry ? `Take ${retry.take}` : 'add' in retry ? `Add ${retry.add}` : LEVEL_NAMES[retry.level];
+    return <button type="button" disabled={busy} onClick={() => change(retry)}>Try again: {label}</button>;
+  }
   if (thing.quantity === null) {
     const order = (level: Level) => LEVELS.indexOf(level);
-    const change = (level: Level) =>
-      act(() => save((key) =>
-        order(level) < order(thing.level!) ? api.restock(thing.id, { level }, key) : api.pick(thing.id, { level }, key),
-      ));
     return (
       <Choice
         label="How much is left?"
         value={thing.level!}
         options={LEVELS.map((level) => [level, LEVEL_NAMES[level]] as const)}
-        onChange={change}
+        onChange={(level) => change({ level, restock: order(level) < order(thing.level!) })}
       />
     );
   }
   return (
     <div class="stock">
       <Stepper label="amount" value={amount} onChange={setAmount} />
-      <button type="button" class="primary" disabled={busy || thing.quantity === 0} onClick={() => act(() => save((key) => api.pick(thing.id, { take: amount }, key)))}>
+      <button type="button" class="primary" disabled={busy || thing.quantity === 0} onClick={() => change({ take: amount })}>
         Take {amount}
       </button>
-      <button type="button" disabled={busy} onClick={() => act(() => save((key) => api.restock(thing.id, { add: amount }, key)))}>
+      <button type="button" disabled={busy} onClick={() => change({ add: amount })}>
         Add {amount}
       </button>
     </div>
