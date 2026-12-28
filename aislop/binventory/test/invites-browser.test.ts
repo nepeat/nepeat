@@ -183,6 +183,37 @@ it('shares from Account, joins through the test provider, then closes an open pa
   await guest.getByRole('button', { name: 'Login with Google' }).waitFor();
 });
 
+it('lets a member copy an open invite again and fold older ones without owner controls', async () => {
+  const used = await issue();
+  const guest = await open();
+  await guest.goto(`/auth/invite#${used.code}`);
+  await login(guest, STRANGER);
+  for (let i = 0; i < 3; i++) {
+    const { id } = await issue();
+    await running.send('DELETE', `/api/household/invites/${id}`);
+  }
+  const { id, code } = await issue();
+  await guest.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await guest.goto('/account/household');
+  const rows = guest.locator('.invite-history li');
+  const button = (name: string) => guest.getByRole('button', { name, exact: true });
+  await button('Copy code').click();
+  await expect.poll(() => guest.evaluate('navigator.clipboard.readText()')).toBe(code);
+  await guest.reload();
+  await button('Copy link').click();
+  await expect.poll(() => guest.evaluate('navigator.clipboard.readText()')).toBe(`${address}/auth/invite#${code.toLowerCase()}`);
+  expect(await rows.count()).toBe(4);
+  for (const name of ['Create invite', 'Cancel']) expect(await button(name).count()).toBe(0);
+  await button('Show older invites').click();
+  await guest.getByText('Used by stranger').waitFor();
+  expect(await rows.count()).toBe(5);
+  await button('Show fewer').click();
+  await expect.poll(() => rows.count()).toBe(4);
+  expect((await running.send('DELETE', `/api/household/invites/${id}`)).status).toBe(204);
+  await button('Copy link').waitFor({ state: 'detached' });
+  expect(await guest.getByText('Canceled', { exact: true }).count()).toBe(4);
+});
+
 it('accepts a pasted link after a quick refusal and keeps the code out of the address', async () => {
   const { code } = await issue();
   const page = await open();

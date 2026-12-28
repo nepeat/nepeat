@@ -41,6 +41,82 @@
   margin-top: .65rem;
 }
 
+.invite-card small:empty {
+  display: none;
+}
+
+.household > small,
+.invite-note,
+.invite-card small,
+.invite-history small,
+.invite-history b {
+  display: block;
+}
+
+.household > small {
+  margin-bottom: 0.75rem;
+}
+
+.invite-note,
+.invite-history {
+  margin-top: 0.75rem;
+}
+
+.invite-history {
+  padding: 0 1rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.invite-history li {
+  padding: 1rem 0;
+  overflow-wrap: anywhere;
+}
+
+.invite-history time span {
+  white-space: nowrap;
+}
+
+.invite-history small {
+  margin-top: 0.25rem;
+}
+
+.invite-history li + li {
+  border-top: 1px solid var(--line);
+}
+
+.invite-history li > .invite-line {
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.invite-history .invite-line > div {
+  flex: 1 1 13rem;
+}
+
+.invite-history li > .invite-line > span {
+  color: var(--quiet);
+  font-size: 0.9rem;
+}
+
+.invite-history .invite-card {
+  margin-top: 0.75rem;
+  padding: 0;
+}
+
+.invite-history .invite-card span {
+  min-width: 0;
+}
+
+.invite-history .invite-card strong {
+  font-size: clamp(1.1rem, 5vw, 1.4rem);
+}
+
+.invite-history strong {
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
 .attempts {
   text-align: right;
 }
@@ -97,7 +173,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   margin-top: 1.75rem;
-  padding-top: 0.75rem;
+  padding-block: 1rem;
   border-top: 1px solid var(--line);
 }
 
@@ -106,8 +182,8 @@
 }
 
 .household-list {
-  margin-bottom: 0.4rem;
-  padding-bottom: 0.4rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--line);
 }
 
@@ -128,6 +204,11 @@
 
 .more-pages .household-list {
   max-width: min(16rem, 70vw);
+}
+
+.more-pages .household-list small {
+  padding-top: 0;
+  padding-bottom: 0.75rem;
 }
 
 .more-pages .household-list a {

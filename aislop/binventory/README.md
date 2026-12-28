@@ -976,10 +976,16 @@ places for photo processing, so a busy home need not block another.
 ### Inviting a household member
 
 Open **Account → Household → Create invite**. Copy the link or the nine-character
-code, or use **Share link** on a device with a share sheet. Copy it before leaving
-the page: only its hash is saved. Anyone with it can join once, for seven days or
-until you cancel it. Only owners can invite or remove people. Everyone can
+code, or use **Share link** on a device with a share sheet. In **People and settings**,
+everyone in the household can see past invites and copy an open code or link again.
+Anyone with it can join once, for seven days or until an owner cancels it.
+Only owners can create or cancel invites and remove people. Everyone can
 see and edit the whole inventory, including factory logins where available.
+
+Household invite codes are encrypted with a key derived from the primary sign-in
+provider’s client secret. Older invites and those made before a secret change
+still work by hash, but their codes cannot be displayed. Invites to start new
+households do not appear here.
 
 The link carries the code after `#`, out of HTTP requests and referrers. The
 splash removes that fragment and posts the code. Without JavaScript, paste the
