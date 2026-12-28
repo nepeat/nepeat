@@ -1,22 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { z } from 'zod';
-import { prepareZXingModule } from 'zxing-wasm/writer';
-import { barsOf } from '../shared/bars.js';
-import { drawLabel, labelOf, readPicture } from '../shared/picture.js';
+import { labelOf, readPicture } from '../shared/picture.js';
 import { BIG_LENGTH, BROWSER_PRINTER, SMALL_LENGTH } from '../shared/printers.js';
 import { LABEL_LENGTHS, sendLabelInput } from '../shared/printing.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
-import { drawingFont, labelCanvas, withLabelFont } from './label-canvas.js';
+import { drawingFont, labelPicture } from './label-canvas.js';
 import { sendLabel } from './printing.js';
 import type { FileStore } from './storage.js';
 import { getThing, namedId } from './things.js';
-
-const resolve = createRequire(import.meta.url).resolve;
-const writer = readFileSync(resolve('zxing-wasm/writer/zxing_writer.wasm'));
-prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(writer).buffer } });
 
 const SIZES = { small: SMALL_LENGTH, big: BIG_LENGTH } as const;
 const code = z.string().trim().min(1).max(32);
@@ -44,9 +36,7 @@ export async function labels(
     const thing = await getThing(actor.db, await namedId(actor.db, code));
     const item = consumable ? await getThing(actor.db, await namedId(actor.db, consumable)) : undefined;
     const label = labelOf(thing, item ? { bin: thing, consumable: item } : undefined);
-    const bars = pole ? await barsOf(thing.code) : undefined;
-    const canvas = labelCanvas();
-    withLabelFont(font, () => drawLabel(canvas, label, publicUrl, length, bars));
+    const canvas = await labelPicture(font, label, publicUrl, length, pole);
     drawings.push({
       thing: thing.id, consumable: item?.id, pole, length, printerId, picture: readPicture(canvas),
     });

@@ -1,5 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
+import { prepareZXingModule } from 'zxing-wasm/writer';
+import { barsOf } from '../shared/bars.js';
+import { drawLabel, type LabelContent } from '../shared/picture.js';
+import { SMALL_LENGTH } from '../shared/printers.js';
+import type { LabelLength } from '../shared/printing.js';
 import { readLabelFont } from './label-font.js';
 import type { FileStore } from './storage.js';
 
@@ -10,6 +16,9 @@ for (const weight of [600, 700]) {
     if (!GlobalFonts.registerFromPath(font, 'Barlow Semi Condensed', { weight })) throw new Error('Cannot load the label font.');
   }
 }
+
+const writer = readFileSync(resolve('zxing-wasm/writer/zxing_writer.wasm'));
+prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(writer).buffer } });
 
 export const labelCanvas = () => createCanvas(1, 1);
 
@@ -37,4 +46,11 @@ export function withLabelFont(font: Buffer | null, draw: () => void) {
   } finally {
     if (key) GlobalFonts.remove(key);
   }
+}
+
+export async function labelPicture(font: Buffer | null, label: LabelContent, publicUrl: string, length: LabelLength, pole = false) {
+  const bars = pole || length === SMALL_LENGTH ? await barsOf(label.code) : undefined;
+  const canvas = labelCanvas();
+  withLabelFont(font, () => drawLabel(canvas, label, publicUrl, length, bars));
+  return canvas;
 }

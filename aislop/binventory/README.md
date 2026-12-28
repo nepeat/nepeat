@@ -1661,8 +1661,10 @@ only as **Big**, so choosing one sets that size, for all the labels of the queue
 can ask for `small` and `big`, or for 30 and 100.
 
 **Small** fits flat on a bin, drawer or shelf. The short code is white on a black bar
-above the name and QR. A shelf level shows its shelf above its own name. A slot keeps its
-map and both names. A bin without a name gets a line to write on.
+that goes to the edges of the tape. The bars of its Code 128 barcode hang from that bar, for
+scanners. The name and the QR are below. A shelf level shows its shelf above its own name, with
+a line between them. So does a slot, which also keeps its map. A bin without a name gets a line
+to write on. A scan of either code, or of both at once, counts as one.
 The QR uses level M correction with four white squares around it. A print station
 that needs an update leaves these labels waiting and can still print **Big** ones.
 
