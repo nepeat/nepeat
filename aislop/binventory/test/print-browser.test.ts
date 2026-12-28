@@ -628,7 +628,8 @@ describe.concurrent('adding something', () => {
     const start = job.indexOf(header) + header.length;
     expect(start).toBeGreaterThan(header.length);
     expect(job.slice(start + 12000)).toBe('\r\nPRINT 1,1\r\n');
-    expect(job.slice(start, start + 12 * 50)).toBe('\xff'.repeat(12 * 50));
+    expect(job.slice(start, start + 10 * 50)).toBe('\xff'.repeat(10 * 50));
+    expect(job.slice(start + 10 * 50 + 2, start + 10 * 50 + 48)).toBe('\x00'.repeat(46));
     const data = new Uint8ClampedArray(400 * 240 * 4).fill(255);
     for (let dot = 0; dot < 400 * 240; dot++) {
       if (!(printed[0]![start + (dot >> 3)]! & (0x80 >> (dot & 7)))) data.fill(0, dot * 4, dot * 4 + 3);
