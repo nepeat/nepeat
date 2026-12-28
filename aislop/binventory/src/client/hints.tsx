@@ -108,7 +108,7 @@ export function PlaceHint({ thing, hint }: { thing: Thing; hint: Hint | null }) 
       </div>
       <Observation hint={hint} />
       <div class="hint-tools">
-        {hint.note && <button type="button" class="link" onClick={() => setAdding(true)}>Add an item here</button>}
+        {hint.note && !thing.loan && <button type="button" class="link" onClick={() => setAdding(true)}>Add an item here</button>}
         {ready && !draft && (
           <>
             {hint.photo && hint.note && (

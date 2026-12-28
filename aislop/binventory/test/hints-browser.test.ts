@@ -232,3 +232,14 @@ it('separates never looked, empty and photo only, and replaces and removes witho
   expect(await page.locator('.place-hint').count()).toBe(0);
   expect(await hint()).toBeNull();
 });
+
+it('does not offer to add something to a place that is lent out', async () => {
+  await app.running.send('POST', `/api/loans/${app.bin.id}`, { borrower: 'Ali', version: (await app.running.detail(app.bin.id)).lendVersion });
+  await enter();
+  await field().fill('Spare straps');
+  await button('Save').tap();
+  await saved();
+  await page.getByText('Spare straps').waitFor();
+  await button('Remove hint').waitFor();
+  expect(await button('Add an item here').count()).toBe(0);
+});
