@@ -56,7 +56,7 @@ class Reader(nn.Module):
 
 
 def normal(im):
-    """Brightness and contrast of one cut-out, as in src/reader/ocr.hpp."""
+    """Brightness and contrast of one cut-out, as cutLine() in src/reader/stamp.hpp does it."""
     im = im.astype(np.float32) / 255
     gray = im.mean(2)
     return ((im - gray.mean()) / max(.04, gray.std())).clip(-5, 5)
@@ -153,7 +153,7 @@ def train(rank, args):
 if __name__ == "__main__":
     ask = argparse.ArgumentParser()
     ask.add_argument("out")
-    ask.add_argument("--steps", type=int, default=12000)
+    ask.add_argument("--steps", type=int, default=17000)
     ask.add_argument("--batch", type=int, default=48, help="lines in a step of one process")
     ask.add_argument("--processes", type=int, default=3)
     ask.add_argument("--threads", type=int, default=4, help="for each process")

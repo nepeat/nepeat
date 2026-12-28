@@ -123,6 +123,14 @@ struct Stamp {
     /** How much worse the next best date is. */
     double gap = 0;
     std::string next;
+
+    /** For choosing between places. What stands behind "BEST BY" is the date, and small print can look like one. */
+    double worth() const {
+        auto before = line->steps.text(0, date.from);
+        bool isCaptioned = false;
+        for (auto word : {"BY", "BEST", "EXP", "USE", "BEFORE"}) isCaptioned |= before.find(word) != std::string::npos;
+        return date.odds + std::min(gap, 5.) + (isCaptioned ? 4 : 0);
+    }
 };
 
 class PackageText {
@@ -186,17 +194,17 @@ class PackageText {
         auto& all = looks[line];
         if (!all.empty()) return all;
         all.push_back(datesIn(line->steps));
-        for (Way way : {Way{.12, 0, 1}, Way{.06, .05, .9}}) {
+        // Letters on cans are narrow. Cut out wider, their dots come apart, and an 8 is no 0.
+        for (Way way : {Way{0, 0, 1.15}, Way{.12, 0, 1.15}, Way{.24, 0, 1.3}}) {
             if (spent() < LATEST) all.push_back(datesIn(readLine(letters, photos, line->frame, way)));
         }
         return all;
     }
 
-    Stamp settle(const std::vector<const Line*>& same) {
-        std::vector<Dates> all;
-        for (auto line : same) all.insert(all.end(), look(line).begin(), look(line).end());
+    Stamp settle(const Line* line) {
+        auto all = look(line);
         std::erase_if(all, [](const Dates& dates) { return dates.empty() || dates[0].second.fit < WORTH_A_LOOK - 3; });
-        if (all.empty()) return {same[0], {}, 0, ""};
+        if (all.empty()) return {line, {}, 0, ""};
         struct Vote { double sum = 0; int count = 0; DateRead read; };
         std::map<std::string, Vote> votes;
         double least = 0, odds = 0;
@@ -217,13 +225,13 @@ class PackageText {
             ranked.push_back({(vote.sum + least / all.size() * (int(all.size()) - vote.count)) / all.size(), vote.read});
         std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
         Stamp stamp;
-        stamp.line = same[0];
+        stamp.line = line;
         stamp.gap = 14;
         stamp.date.text = ranked[0].second.text;
         stamp.date.fit = ranked[0].first;
         stamp.date.odds = odds;
         // Where it stands counts along the line that is shown, not along another cut-out of it.
-        for (const auto& [score, read] : look(same[0])[0]) {
+        for (const auto& [score, read] : look(line)[0]) {
             if (read.text == stamp.date.text) stamp.date.from = read.from, stamp.date.to = read.to;
         }
         if (ranked.size() > 1) stamp.gap = ranked[0].first - ranked[1].first, stamp.next = ranked[1].second.text;
@@ -243,14 +251,20 @@ class PackageText {
             });
             // Next to a date that fits well, a bad one is only other print.
             if (known == places.end() && places.size() < 3 && (places.empty() || line->odds() > places[0][0]->odds() - 8)) places.push_back({line});
-            // The same place cut out worse, or what stands beside the date, would only blur what the better one says.
             else if (known != places.end() && known->size() < 2 && line->odds() > known->front()->odds() - 3) known->push_back(line);
         }
         std::vector<Stamp> all;
-        for (const auto& place : places) all.push_back(settle(place));
-        std::sort(all.begin(), all.end(), [](const Stamp& a, const Stamp& b) {
-            return a.date.odds + std::min(a.gap, CLEAR_GAP) > b.date.odds + std::min(b.gap, CLEAR_GAP);
-        });
+        for (const auto& place : places) {
+            auto best = settle(place[0]);
+            if (place.size() > 1) {
+                auto other = settle(place[1]);
+                if (other.worth() > best.worth()) std::swap(best, other);
+                // The other says something else, and that speaks against this one as much as the other is sure of it.
+                if (other.gap > 0 && other.date.text != best.date.text) best.gap = std::max(0., best.gap - other.gap), best.next = other.date.text;
+            }
+            all.push_back(std::move(best));
+        }
+        std::sort(all.begin(), all.end(), [](const Stamp& a, const Stamp& b) { return a.worth() > b.worth(); });
         return all;
     }
 
@@ -327,15 +341,16 @@ class PackageText {
     }
 
     void readInk() {
-        for (const auto& ink : inks(photos)) {
-            for (auto [level, reach] : {std::pair{.11f, 4}, {.11f, 9}, {.2f, 9}}) {
+        auto colors = inks(photos);
+        for (auto [level, reach] : {std::pair{.11f, 4}, {.11f, 9}, {.2f, 9}}) {
+            for (const auto& ink : colors) {
                 int count = 0;
                 bool isNew = false;
                 for (const auto& group : groups(ink.amount, level, reach)) {
-                    if (++count > 3 || spent() > 1.8) break;
+                    if (++count > 3 || spent() > 2.8) break;
                     for (const auto& frame : stampLines(group, ink.scale)) isNew |= add(frame, true);
                 }
-                if (isNew && isDone()) break;
+                if (isNew && isDone()) return;
             }
         }
     }
