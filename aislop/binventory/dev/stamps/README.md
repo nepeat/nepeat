@@ -9,17 +9,21 @@ days that exist.
 
 ## Train it again
 
-Python 3.12, about @@HOURS@@ hours on 16 cores:
+Python 3.12, about three hours on 16 cores:
 
 ```sh
-uv venv --python 3.12 && uv pip install numpy==@@NUMPY@@ pillow==@@PILLOW@@ opencv-python-headless==@@CV@@ onnx==@@ONNX@@
-uv pip install torch==@@TORCH@@ --index-url https://download.pytorch.org/whl/cpu
+uv venv --python 3.12 && uv pip install numpy==2.5.5 pillow==13.0.0 opencv-python-headless==5.1.0.95 onnx==1.24.0
+uv pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
 ./fonts.sh
 .venv/bin/python train.py reader
 ```
 
 It writes `reader.pt`, to go on from with `--start`, and `reader.onnx`. Every 1000 steps both are
 written, so the run can be stopped. To use it, copy `reader.onnx` to `src/reader/stamp.onnx`.
+
+The weights in use took @@STEPS@@ steps in four runs. Each went on from the one before, and
+`draw.py` got closer to real stamps in between. One run from the start with today's drawings has
+not been tried.
 
 `python draw.py lines.png` shows what the lines look like. `python photos.py FOLDER COUNT FIRST`
 draws whole photos of cans and bags with their dates in `key.json`, to test the reader. Their
