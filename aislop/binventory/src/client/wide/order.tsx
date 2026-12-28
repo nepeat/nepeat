@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { loanLabel } from '../../shared/loans.js';
 import { isGone, isPlaceType, type List, type Thing } from '../../shared/types.js';
 import { forAccount } from '../account-storage.js';
@@ -74,6 +74,17 @@ export function useRowOrder(list: ListOrder, things: Thing[] | undefined) {
   const [order, setOrder] = useState(() => wide ? read(list) : null);
   // Take, Stow and other devices change what a list is sorted by, and a row must not move away under the pointer.
   const held = useMemo(() => new Map(), [order]);
+  // A narrow list leaves columns out. Without its heading, nothing would say what the rows are sorted by.
+  const [sorting, setSorting] = useState<HTMLButtonElement | null>(null);
+  const [isShown, setShown] = useState(false);
+  useLayoutEffect(() => {
+    const look = () => setShown(!!sorting?.offsetWidth);
+    look();
+    if (!sorting) return;
+    const observer = new ResizeObserver(look);
+    observer.observe(sorting);
+    return () => observer.disconnect();
+  }, [sorting]);
   const heading: Heading = (name) => {
     const active = order?.by === name;
     const next = !active ? { by: name, descending: false } : !order.descending ? { by: name, descending: true } : null;
@@ -89,6 +100,7 @@ export function useRowOrder(list: ListOrder, things: Thing[] | undefined) {
     const label = active ? `${name}, ${order.descending ? 'descending' : 'ascending'}` : `Sort by ${name}`;
     return (
       <button
+        ref={active ? setSorting : undefined}
         type="button"
         aria-label={label}
         title={next ? `Sort by ${name}, ${next.descending ? 'descending' : 'ascending'}` : 'Restore original order'}
@@ -98,5 +110,5 @@ export function useRowOrder(list: ListOrder, things: Thing[] | undefined) {
       </button>
     );
   };
-  return { heading, rows: wide && things ? ordered(things, order, held) : things };
+  return { heading, rows: wide && things && isShown ? ordered(things, order, held) : things };
 }
