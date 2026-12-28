@@ -332,6 +332,28 @@ it('leaves typed order values out of Yes to all and restores them on undo or a n
   await noSidewaysScroll();
 });
 
+it('goes back to the first currency when the receipt is taken back, and asks for one while its prices are left', async () => {
+  await open('/orders/new', 382);
+  const input = page.locator('.label-photos input[type=file]:enabled');
+  const file = { name: 'order.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 invented') };
+  await input.setInputFiles(file);
+  await button(/^Yes to all/).click();
+  expect(await field('Currency').inputValue()).toBe('EUR');
+  await button('Yes, Currency EUR').click();
+  expect(await field('Currency').inputValue()).toBe('');
+  await text('Choose the currency of the prices.').waitFor();
+  const taken = page.locator('.label-photos button[aria-pressed=true]');
+  while (await taken.count()) await taken.first().click();
+  expect(await field('Total').inputValue()).toBe('');
+  expect(await field('Currency').inputValue()).toBe('USD');
+
+  await button(/^Yes to all/).click();
+  expect(await field('Currency').inputValue()).toBe('EUR');
+  await input.setInputFiles({ ...file, name: 'corrected.pdf' });
+  await button(/^Yes to all/).waitFor();
+  expect(await field('Currency').inputValue()).toBe('USD');
+});
+
 it('keeps the file and the form when a receipt cannot be read', async () => {
   claude.state.answer = () => refuse(400, 'invalid_request_error');
   await open('/orders/new', 390);

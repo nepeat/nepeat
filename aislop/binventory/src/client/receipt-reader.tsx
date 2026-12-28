@@ -3,7 +3,7 @@ import { withTrueType } from '../shared/file-types.js';
 import type { Product } from '../shared/types.js';
 import { api } from './api.js';
 import { useAction, useLoad } from './hooks.js';
-import { currencyInUse, findIn, type Found, type OrderForm } from './order-draft.js';
+import { currencyInUse, findIn, settleCurrency, type Found, type OrderForm } from './order-draft.js';
 import { redrawPhoto } from './photos.js';
 import { Notice, Problem, Questions, type Decision } from './ui.js';
 
@@ -39,7 +39,7 @@ export function ReceiptReader({ form, products, onChange, onFile, onReading, sav
   const [found, setFound] = useState<Found[]>();
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [previous, setPrevious] = useState<Partial<Record<string, string>>>({});
-  const undo = (each: Found) => onChange((form) => each.take(form, previous[each.key]));
+  const undo = (each: Found) => onChange((form) => settleCurrency(each.take(form, previous[each.key])));
 
   const read = (chosen: File) => {
     onReading(true);
