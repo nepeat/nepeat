@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { MINI_LENGTH, printerCode, type PrinterTarget } from '../../shared/printers.js';
+import { BIG_LENGTH, printerCode, sizeName, SMALL_LENGTH, type PrinterTarget } from '../../shared/printers.js';
 import { LABEL_LENGTHS, savedLabelLength, type LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { zebraWidth } from '../../shared/zpl.js';
@@ -34,7 +34,7 @@ export function saveSent(jobs: number[]) {
 
 /** The length that was used last on this device. */
 export function useLabelLength() {
-  const [settings, save] = useSaved('label-printer', { length: 100 as number });
+  const [settings, save] = useSaved('label-printer', { length: BIG_LENGTH as number });
   const length = savedLabelLength(settings.length);
   return [length, (next: LabelLength) => save({ length: next })] as const;
 }
@@ -46,25 +46,27 @@ interface DesignProps {
   publicUrl: string | undefined;
   length: LabelLength;
   onLength: (length: LabelLength) => void;
+  /** Pole and shared labels have no other size. */
+  bigOnly?: boolean;
   children?: ComponentChildren;
 }
 
-export const LengthChoice = ({ length, onLength }: Pick<DesignProps, 'length' | 'onLength'>) => (
+export const SizeChoice = ({ length, onLength, bigOnly }: Pick<DesignProps, 'length' | 'onLength' | 'bigOnly'>) => (
   <Choice
-    label="Length"
+    label="Size"
     value={String(length)}
-    options={LABEL_LENGTHS.map((option) => [
+    options={LABEL_LENGTHS.filter((option) => !bigOnly || option === BIG_LENGTH).map((option) => [
       String(option),
-      <span class="label-length">{option} mm</span>,
+      <span class="label-size">{sizeName(option)} <small>{option} mm</small></span>,
     ])}
     onChange={(next) => onLength(LABEL_LENGTHS.find((option) => String(option) === next)!)}
   />
 );
 
-/** The length of the label, and how it will look. */
-export const LabelDesign = ({ printer, thing, design, publicUrl, length, onLength, children }: DesignProps) => (
+/** The size of the label, and how it will look. */
+export const LabelDesign = ({ printer, thing, design, publicUrl, length, onLength, bigOnly, children }: DesignProps) => (
   <>
-    {printer.media === 'tape' && <LengthChoice length={length} onLength={onLength} />}
+    {printer.media === 'tape' && <SizeChoice length={length} onLength={onLength} bigOnly={bigOnly} />}
     {children}
     {publicUrl && <LabelPicture printer={printer} {...previewOf(thing, design)} publicUrl={publicUrl} length={length} />}
   </>
@@ -90,8 +92,8 @@ async function prepareLabel({ printer, label, length, publicUrl, pole }: Picture
     await loadFonts();
     return (canvas: HTMLCanvasElement) => drawZebra(canvas, label, publicUrl, printer.dpi);
   }
-  if (length === MINI_LENGTH) {
-    const { png } = await api.miniLabel(label);
+  if (length === SMALL_LENGTH) {
+    const { png } = await api.smallLabel(label);
     const image = new Image();
     image.src = `data:image/png;base64,${png}`;
     await image.decode();
@@ -184,4 +186,4 @@ export const stickerOf = (source: PrinterTarget): LabelContent => ({
 });
 
 export const sendSticker = (source: PrinterTarget, printer: PrinterTarget, publicUrl: string, request: string) =>
-  send(`prn-${source.id}`, stickerOf(source), { printer, publicUrl, request, length: 75 });
+  send(`prn-${source.id}`, stickerOf(source), { printer, publicUrl, request, length: SMALL_LENGTH });

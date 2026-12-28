@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { plainText, tagged } from '../../shared/names.js';
-import { MINI_LENGTH } from '../../shared/printers.js';
+import { BIG_LENGTH, SMALL_LENGTH } from '../../shared/printers.js';
 import type { LabelLength, LabelPair } from '../../shared/printing.js';
 import type { Labelled } from '../../shared/tree.js';
 import { isPlaceType, isTier, type Reference, type Thing } from '../../shared/types.js';
@@ -33,14 +33,13 @@ type Target = { id?: string; name?: string | undefined; inside?: string | undefi
 
 export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding }: Options) {
   const regular = useLabelLength();
-  const small = useState<LabelLength>(MINI_LENGTH);
-  const [length, saveLength] = things.length && things.every((bin) => bin.drawer || bin.drawerSize || builtIn(bin)) ? small : regular;
-  const simple = !tape || length < 75;
+  const small = useState<LabelLength>(SMALL_LENGTH);
+  const [chosen, setLength] = things.length && things.every((bin) => bin.drawer || bin.drawerSize || builtIn(bin)) ? small : regular;
   const [selected, select] = useKeptDraft<Record<string, string>>('paired-labels', {});
   const [defaults, setDefaults] = useKeptDraft<Record<string, string>>('label-kinds-inside', {});
   const [preview, show] = useState<string>();
   const [skipped, setSkipped] = useState<string>();
-  const eligible = !adding && !simple && things.some(({ type, tier }) => type === 'consumable' || (type === 'bin' && tier === null));
+  const eligible = !adding && tape && things.some(({ type, tier }) => type === 'consumable' || (type === 'bin' && tier === null));
   const { data, error } = useLive(() => eligible ? api.labelPairs() : Promise.resolve([]), [eligible]);
   const choices = useMemo(() => {
     const bin = adding?.path.at(-1);
@@ -52,7 +51,9 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
     return isPlaceType(type) ? path?.reduce((value, { id }) => defaults[id] ?? value, '') ?? '' : '';
   };
   const kinds = new Map(things.filter((thing) => !builtIn(thing)).map((thing) => [thing.id, selected[thing.id] ?? inherited(thing)]));
-  const kind = (id: string) => simple ? undefined : kinds.get(id);
+  const kind = (id: string) => tape ? kinds.get(id) : undefined;
+  const bigOnly = things.some(({ id }) => kind(id));
+  const length = bigOnly ? BIG_LENGTH : chosen;
   const designFor = (id: string, saved?: Thing): LabelDesign => {
     if (kind(id) === 'pole') return 'pole';
     const pair = choices.get(id)?.find((pair) => other(pair, id).id === kind(id));
@@ -63,10 +64,6 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
     select({});
     setDefaults({});
     setSkipped(undefined);
-  };
-  const setLength = (next: LabelLength) => {
-    if (next < 75) clearPairs();
-    saveLength(next);
   };
   const picker = ({ id, name, inside }: Target, value: string, choose: (kind: string) => void) => (
     <label class={name ? 'share-label compact' : 'share-label'}>
@@ -128,7 +125,7 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
         </div>
       );
     }
-    return simple ? null : picker({ id, name }, chosen ?? '', choose);
+    return tape ? picker({ id, name }, chosen ?? '', choose) : null;
   };
-  return { length, setLength, designFor, share, bulk: simple ? undefined : bulk, invalid, pairError: simple ? undefined : error, clearPairs, preview };
+  return { length, setLength, bigOnly, designFor, share, bulk: tape ? bulk : undefined, invalid, pairError: tape ? error : undefined, clearPairs, preview };
 }

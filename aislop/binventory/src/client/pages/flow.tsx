@@ -6,6 +6,7 @@ import { lotLabel, wholeYear, type Lot } from '../../shared/lots.js';
 import { holderProblem } from '../../shared/move.js';
 import { MAX_NAME } from '../../shared/names.js';
 import type { Order, OrderLine } from '../../shared/orders.js';
+import { sizeName } from '../../shared/printers.js';
 import type { BinColor, Reference, Thing } from '../../shared/types.js';
 import { readPpid, unitKey } from '../../shared/units.js';
 import { api } from '../api.js';
@@ -18,7 +19,7 @@ import { PackagePhoto } from '../lot-stock.js';
 import { Icon, ThingIcon } from '../icons.js';
 import { NameField } from '../name-field.js';
 import { usePrinting } from '../printing/jobs.js';
-import { LengthChoice, useLabelLength } from '../printing/label.js';
+import { SizeChoice, useLabelLength } from '../printing/label.js';
 import { PrinterPicker, usePrinter } from '../printing/picker.js';
 import { chooseBin, found, key, productLines, reference, scan, selectProduct, startFlow, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
 import { navigate } from '../router.js';
@@ -484,14 +485,14 @@ function Printing({ flow, update, onScanning }: Props & { onScanning: (active: b
     }),
   });
   const { printer } = picker;
-  const media = printer?.media === '2x1' ? '2 × 1 in' : `${length} mm`;
+  const media = printer?.media === '2x1' ? '2 × 1 in' : sizeName(length);
   const printed = flow.jobs.some((job) => job.kind === 'print' && job.thing.id === flow.bin!.id);
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>Labels · {flow.print ? printer ? `${media} for each item · ${printer.name}` : 'Choose a printer' : 'Off'}</summary>
       {(!error || data) && <PrinterPicker {...picker} onScanning={onScanning} />}
       {error && <><Problem text={error} /><button type="button" onClick={reload}>Try again</button></>}
-      {printer?.media === 'tape' && <LengthChoice length={length} onLength={(value) => {
+      {printer?.media === 'tape' && <SizeChoice length={length} onLength={(value) => {
         setLength(value);
         void update((flow) => { if (flow.print) flow.print = value; });
       }} />}

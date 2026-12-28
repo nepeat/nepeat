@@ -21,7 +21,8 @@ import { TypeForm } from '../type-form.js';
 import { Choice, CodeEntry, DateInput, Field, Questions, Stepper, type Decision } from '../ui.js';
 import { AddPrinter } from '../printing/printers.js';
 import { PrinterPicker, usePrinter } from '../printing/picker.js';
-import { LengthChoice } from '../printing/label.js';
+import { SizeChoice } from '../printing/label.js';
+import type { LabelLength } from '../../shared/printing.js';
 import { Block, Kept, later, nothing } from './block.js';
 import { dayIn, LATER, overview, PAST, product, products, server, SOON } from './data.js';
 
@@ -101,7 +102,8 @@ export const Fields = () => (
     <Block name="Choice">
       <Kept initial="one">{(value, change) => <Choice label="Link the manual to" value={value} onChange={change} options={[['one', 'Just this one'], ['all', 'Every Example CD-18']]} />}</Kept>
     </Block>
-    <Block name="Label length"><Kept initial={100 as 30 | 75 | 100}>{(length, change) => <LengthChoice length={length} onLength={change} />}</Kept></Block>
+    <Block name="Label size"><Kept initial={100 as LabelLength}>{(length, change) => <SizeChoice length={length} onLength={change} />}</Kept></Block>
+    <Block name="Label size, pole or shared"><SizeChoice length={100} onLength={nothing} bigOnly /></Block>
     <Block name="Checkboxes">
       <div class="ticks">
         <label><input type="checkbox" checked />Print its label</label>

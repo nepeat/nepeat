@@ -8,7 +8,7 @@ import { sendLabel, sendSticker } from '../../src/client/printing/label.js';
 import { useLabelOption } from '../../src/client/printing/label-option.js';
 import { forgetNewLabel, sendNewLabel, unsentLabels } from '../../src/client/printing/new-label.js';
 import { PrinterPicker, usePrinter } from '../../src/client/printing/picker.js';
-import { drawLabel, drawZebra } from '../../src/client/printing/picture.js';
+import { drawZebra } from '../../src/client/printing/picture.js';
 import { reroute } from '../../src/client/printing/reroute.js';
 import { ScanPanel } from '../../src/client/scanner.js';
 import type { PrinterTarget } from '../../src/shared/printers.js';
@@ -62,6 +62,9 @@ beforeEach(() => {
   vi.spyOn(api, 'sendLabel').mockResolvedValue({ id: 5 });
   vi.spyOn(api, 'session').mockResolvedValue({ publicUrl, name: 'June' });
   vi.spyOn(api, 'answerJobs').mockResolvedValue(overview);
+  vi.spyOn(api, 'smallLabel').mockResolvedValue({ png: '' });
+  vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as never);
   vi.spyOn(api, 'detail').mockResolvedValue({
     thing, now: 10, version: 'v1', deleteVersion: 'v1', hasFactoryLogin: false, attributes: [], contents: [], history: [], files: [], orders: [],
   });
@@ -226,7 +229,7 @@ describe('choosing a printer', () => {
 
 describe('label delivery and retries', () => {
   it('keeps the reload warning through partial success, failure and retry after leaving Add', async () => {
-    const batch = batchOf([thing, { ...thing, id: 'b'.repeat(26) }].map((thing) => ({ thing, design: undefined })), browser, 75);
+    const batch = batchOf([thing, { ...thing, id: 'b'.repeat(26) }].map((thing) => ({ thing, design: undefined })), browser, 100);
     let fail!: (error: Error) => void;
     const second = new Promise<{ id: number }>((_, reject) => { fail = reject; });
     vi.mocked(api.sendLabel).mockResolvedValueOnce({ id: 1 }).mockReturnValueOnce(second);
@@ -242,10 +245,10 @@ describe('label delivery and retries', () => {
     forgetNewLabel(batch);
   });
 
-  it('draws a sticker with the source IP and sends it to a different printer on 75 mm tape', async () => {
+  it('draws a sticker with the source IP and sends it to a different printer as a Small label', async () => {
     await sendSticker(zebra, browser, publicUrl, 'sticker');
-    expect(drawLabel).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ printerCode: zebra.address }), publicUrl, 75, undefined);
-    expect(api.sendLabel).toHaveBeenCalledWith(expect.objectContaining({ thing: 'prn-2', printerId: 1, length: 75, picture: 'tape' }));
+    expect(api.smallLabel).toHaveBeenCalledWith(expect.objectContaining({ name: 'Desk', printerCode: zebra.address }));
+    expect(api.sendLabel).toHaveBeenCalledWith(expect.objectContaining({ thing: 'prn-2', printerId: 1, length: 30, picture: 'tape' }));
     await sendLabel(thing, { printer: zebra, length: 100, publicUrl, request: 'asset' });
     expect(drawZebra).toHaveBeenCalledWith(expect.anything(), thing, publicUrl, 300);
     expect(api.sendLabel).toHaveBeenCalledWith(expect.objectContaining({ thing: thing.id, printerId: 2, length: 25, picture: 'zebra' }));
@@ -290,7 +293,7 @@ describe('label delivery and retries', () => {
     const sticker = { ...job, stickerId: mobile.id, thing: { name: mobile.name, code: 'prn-3', id: 'prn-3' } };
     await reroute(sticker, browser, overview);
     expect(api.detail).not.toHaveBeenCalled();
-    expect(drawLabel).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ printerCode: mobile.address }), publicUrl, 75, undefined);
-    expect(api.answerJobs).toHaveBeenCalledWith(expect.objectContaining({ printerId: 1, length: 75, picture: 'tape' }));
+    expect(api.smallLabel).toHaveBeenCalledWith(expect.objectContaining({ printerCode: mobile.address }));
+    expect(api.answerJobs).toHaveBeenCalledWith(expect.objectContaining({ printerId: 1, length: 30, picture: 'tape' }));
   });
 });
