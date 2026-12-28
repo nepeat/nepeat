@@ -930,8 +930,9 @@ or handing over ownership does not change it. Pause blocks access until you
 resume; close cancels open invites and allows 14 days to restore.
 
 **People** shows sign-in addresses, roles in each household and last use.
-**Invite Codes** lists invitations to start a household, their outcomes and
-mistyped codes. Invitations to join a household stay with its owners.
+**Invite Codes** lists the operator’s own invitations to start a household,
+their outcomes and mistyped codes. Open invitations can be copied again.
+Invitations to join a household stay with that household.
 
 Invites to start a household are off unless `ALLOW_NEW_HOUSEHOLDS=true` on
 PostgreSQL. Only the operator can make one. The invited person chooses a name
@@ -982,8 +983,8 @@ Anyone with it can join once, for seven days or until an owner cancels it.
 Only owners can create or cancel invites and remove people. Everyone can
 see and edit the whole inventory, including factory logins where available.
 
-Household invite codes are encrypted with a key derived from the primary sign-in
-provider’s client secret. Older invites and those made before a secret change
+Invites to join and invites to start a household use separate encryption keys
+derived from the primary sign-in provider’s client secret. Older invites and those made before a secret change
 still work by hash, but their codes cannot be displayed. Invites to start new
 households do not appear here.
 

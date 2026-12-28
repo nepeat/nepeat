@@ -157,7 +157,9 @@ it('keeps invites to start a household out of the household list', async () => {
   const own = await create();
   const enabled = running.open({ allowNewHouseholds: true });
   const start = await (await running.request('/api/admin-land/invites', { method: 'POST' }, enabled)).json() as NewInvite;
-  expect(await running.db.first('SELECT sealed_code FROM invites WHERE id = ?', start.id)).toEqual({ sealed_code: null });
+  expect(await running.db.first('SELECT sealed_code, household_id FROM invites WHERE id = ?', start.id))
+    .toEqual({ sealed_code: expect.any(String), household_id: null });
+  expect(await running.get('/api/admin-land/invites')).toMatchObject({ invites: [start], total: 1 });
   expect(await running.get(`${root}/invites`)).toMatchObject({ rows: [own], total: 1 });
 });
 

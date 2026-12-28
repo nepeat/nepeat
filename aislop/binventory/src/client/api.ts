@@ -161,7 +161,7 @@ const service = () => document.documentElement.dataset['service']!;
 export const api = {
   service: () => get<AdminLand>(service()),
   servicePeople: () => get<ManagedPerson[]>(`${service()}/people`),
-  startInvites: () => get<StartInvites>(`${service()}/invites`),
+  startInvites: (limit: number) => get<StartInvites>(`${service()}/invites?limit=${limit}`),
   startInvite: () => call<NewInvite>('POST', `${service()}/invites`),
   cancelStart: (id: number) => remove(`${service()}/invites/${id}`),
   setPremium: (id: number, premium: boolean) => send<void>('PUT', `${service()}/homes/${id}/premium`, { premium }),

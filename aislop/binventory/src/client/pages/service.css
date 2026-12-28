@@ -79,7 +79,6 @@
   background: var(--surface);
 }
 .service-panel.service-line { display: flex; }
-.service-invites .service-line > b:first-child { flex: none; }
 .service-dashboard { gap: .75rem; }
 .service-dashboard a { text-decoration: none; }
 .service-dashboard a:hover { text-decoration: underline; }
@@ -133,8 +132,7 @@
 .home-actions [role=switch] { margin-right: auto; min-width: 6.5rem; }
 .home-actions [aria-checked=true] { background: var(--label); color: #14181a; }
 .service-invites .section-head { align-items: center; }
-.service-invites .buttons { margin-top: 0; }
-.service-invites .invite-card { margin-top: 0; background: var(--ground); }
+.service-invites .buttons, .service-invites .invite-history { margin-top: 0; }
 .service-invites .attempts { flex: none; }
 
 @media (width < 40rem) and (height <= 40rem) {
