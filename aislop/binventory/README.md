@@ -290,8 +290,14 @@ things there are. Where to reach starts at the shelf on the floor and marks the 
 are sharp at any size. The drawing measures its width once and works out from it how large everything on it is: names
 go where a box is too narrow for them, and once the letters of a shelf would be smaller than a pixel, a plain small
 shelf stands in. The server sends what they need as `racks` with the page of a thing, with every shelf that stands on
-one of them, from a single query. For another look, add
-it to `LOOKS` in `src/shared/types.ts` and to `LOOK_NAMES` in the form, and draw it in `rack.css`.
+one of them, from a single query.
+
+Everything stands in one space, seen from the front and slightly from above. The back of a deck is always the same bit
+higher and nearer to the middle, and so are the tops of the boxes, the posts at the back and the open doors. Each level
+is seen from the same height, so the thirtieth looks like the first and no name is covered. Small shelves have the same
+shape without holes, wires, grain and hinges. For another look, add it to `LOOKS` in `src/shared/types.ts` and to
+`LOOK_NAMES` in the form, and draw its back, its deck and its front in `rack.css`. Keep variables out of these
+pictures, because a page can have hundreds of levels.
 
 In the database, a shelf is a bin with 0 in the column `tier`, and each level is a bin inside it with its number. The
 code says tier, because `level` there is how much is left of a consumable. The server keeps the rules, in

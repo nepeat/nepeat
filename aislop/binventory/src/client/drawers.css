@@ -201,15 +201,15 @@
 }
 
 .rack .box:has(.drawer-sketch) {
-  padding: 0.2em;
-  background: #191e21;
+  padding: calc(var(--top) + 0.2em) 0.2em 0.2em;
   color: #edf1f1;
-  border-color: #191e21;
+  --box: #191e21;
+  --box-edge: #191e21;
+  --box-top: #46525a;
 }
 
-.rack .box:has(.drawer-sketch)::before,
-.rack .box:has(.drawer-sketch)::after {
-  display: none;
+.rack .box:has(.drawer-sketch)::before {
+  background: var(--box);
 }
 
 .box:has(.drawer-sketch) .words {
