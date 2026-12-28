@@ -67,7 +67,7 @@ if __name__ == "__main__":
     print([said(line) for line in both])
     assert "OCT212029" in map(said, both)
     month = dates(can((["BEST BY", "JAN 2029"], BLUE, 0)))
-    assert said(month[0]) == "JAN2029"
+    assert said(month[0]) == "JAN2029" and not month[0]["clear"]
     assert read(carton())[0][0]["text"].lstrip("0") == "200000000004"
     aslant = carton(46).transform((700, 260), Image.Transform.AFFINE, (1, 0, 0, -.14, 1, 0), fillcolor="white")
     assert read(aslant)[0][0]["text"].lstrip("0") == "200000000004"
