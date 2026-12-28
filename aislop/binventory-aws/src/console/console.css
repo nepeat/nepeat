@@ -113,3 +113,11 @@
     display: none;
   }
 }
+
+@media (max-width: 688px) {
+  .console-footer {
+    gap: 12px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+}
