@@ -1,8 +1,9 @@
+import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { isPackageField, PACKAGE_FIELDS } from '../shared/label-values.js';
 import { dateLabel, lotKey, lotLabel, lotStatus, wholeYear, type Lot, type LotChange } from '../shared/lots.js';
 import { tagged } from '../shared/names.js';
-import type { Thing } from '../shared/types.js';
+import { isUsedUp, type Thing } from '../shared/types.js';
 import { api, NoConnection } from './api.js';
 import { lotWarning } from './date-hint.js';
 import { Dialog, useContent } from './dialog.js';
@@ -10,7 +11,9 @@ import { useAction, useRepeatedSave } from './hooks.js';
 import { useLabelPhotos } from './label-photos.js';
 import { fillPackage, LotFields, newLot, packageValue } from './lot-fields.js';
 import { RETURNED } from './returns.js';
+import { useStowPlace } from './stow-place.js';
 import { Choice, Notice, Problem, Section } from './ui.js';
+import { sayUsedUp } from './used-up.js';
 import './lot-stock.css';
 
 const VERB = { take: 'Take', stow: 'Stow', count: 'Count', discard: 'Discard' };
@@ -31,11 +34,12 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
   const [selection, setSelection] = useState<Selection>();
   const lots = thing.lots ?? [];
   const available = lots.filter((lot) => lot.quantity > 0);
+  const isOut = isUsedUp(thing);
   const buttons = (
     <div class={compact ? 'take-or-stow' : 'lot-stock-actions'}>
       <button
         type="button"
-        class={compact ? undefined : 'primary'}
+        class={compact || isOut ? undefined : 'primary'}
         aria-label={compact ? `Take ${thing.name}, ${thing.quantity} left` : undefined}
         disabled={busy || !available.length}
         onClick={() => setSelection({ action: 'take', lots: available })}
@@ -44,6 +48,7 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
       </button>
       <button
         type="button"
+        class={isOut && !compact ? 'primary' : undefined}
         aria-label={compact ? `Stow ${thing.name}, ${thing.quantity} left` : undefined}
         disabled={busy}
         onClick={() => setSelection({ action: 'stow', lots })}
@@ -92,7 +97,12 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
       )}
       {selection && (
         <Dialog title={`${VERB[selection.action]} ${tagged(thing)}`} focusNothing onClose={() => setSelection(undefined)}>
-          {(close, finish) => <LotForm {...selection} thing={thing} cancel={close} finish={finish} />}
+          {(close, finish) => (
+            <LotForm {...selection} thing={thing} cancel={close} finish={(saved) => {
+              sayUsedUp(saved);
+              finish();
+            }} />
+          )}
         </Dialog>
       )}
     </>
@@ -101,11 +111,14 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
 
 interface FormProps extends Selection {
   thing: Thing;
+  /** Where somebody is stowing. */
+  into?: Thing | undefined;
   cancel: () => void;
-  finish: () => void;
+  finish: (saved: Thing) => void;
+  children?: ComponentChildren;
 }
 
-function LotForm({ action, lots, thing, cancel, finish }: FormProps) {
+export function LotForm({ action, lots, thing, into, cancel, finish, children }: FormProps) {
   const { busy, error, run } = useAction();
   const save = useRepeatedSave(`lot ${thing.id}`);
   const [uncertain, setUncertain] = useState(false);
@@ -125,7 +138,9 @@ function LotForm({ action, lots, thing, cancel, finish }: FormProps) {
   const min = action === 'count' ? 0 : 1;
   const max = action === 'take' || action === 'discard' ? lot.quantity : 1_000_000;
   const valid = typed !== '' && Number.isInteger(amount) && amount >= min && amount <= max;
-  const changed = choice !== initial || typed !== start || Boolean(fresh.number || fresh.date);
+  const where = useStowPlace(thing, into);
+  const { to } = where;
+  const changed = choice !== initial || typed !== start || Boolean(fresh.number || fresh.date) || where.isChanged;
   useContent({ isUnsaved: changed, isSending: busy });
 
   const fields = useRef<HTMLDivElement>(null);
@@ -134,8 +149,7 @@ function LotForm({ action, lots, thing, cancel, finish }: FormProps) {
     const mistake = fields.current!.querySelector<HTMLInputElement>('input:invalid');
     if (mistake) return void mistake.reportValidity();
     try {
-      await save((key) => api.changeLot(thing.id, { action, lot, amount }, key));
-      finish();
+      finish(await save((key) => api.changeLot(thing.id, { action, lot, amount, ...(action === 'stow' && to && { to }) }, key)));
     } catch (failure) {
       setUncertain(failure instanceof NoConnection);
       dispatchEvent(new Event(RETURNED));
@@ -152,6 +166,7 @@ function LotForm({ action, lots, thing, cancel, finish }: FormProps) {
       }}
     >
       <div ref={fields} inert={busy || uncertain}>
+        {action === 'stow' && where.field}
         {options.length > 1 ? (
           <div class="lot-options">
             <Choice label="Lot" options={options} value={choice} onChange={choose} />
@@ -187,9 +202,10 @@ function LotForm({ action, lots, thing, cancel, finish }: FormProps) {
       </div>
       <Problem text={error} reveal />
       {error && !uncertain && <p>If the stock changed, close this dialog and open it again for the latest counts.</p>}
+      {children}
       <div class="sticky buttons">
         <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
-        <button type="button" class={action === 'discard' ? 'danger' : 'primary'} disabled={!valid || busy} onClick={submit}>
+        <button type="button" class={action === 'discard' ? 'danger' : 'primary'} disabled={!valid || busy || where.isChoosing} onClick={submit}>
           {error ? 'Try again' : action === 'count' ? 'Save count' : `${VERB[action]}${valid ? ` ${amount}` : ''}`}
         </button>
       </div>

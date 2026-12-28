@@ -1,5 +1,5 @@
 import type { Sighting, Thing } from './types.js';
-import { isPlaceType, sightingOf } from './types.js';
+import { isPlaceType, isUsedUp, sightingOf } from './types.js';
 
 export interface Difference {
   confirmed: Thing[];
@@ -15,7 +15,7 @@ export const reviewedCount = ({ confirmed, found, missed }: Difference) =>
   );
 
 const isRecordedIn = (thing: Thing, place: string) =>
-  !thing.loan && thing.parent === place && thing.sighting !== 'lost' && (thing.state === 'stored' || thing.state === 'for_sale');
+  !thing.loan && !isUsedUp(thing) && thing.parent === place && thing.sighting !== 'lost' && (thing.state === 'stored' || thing.state === 'for_sale');
 
 export const isExpectedIn = (thing: Thing, place: string) =>
   isRecordedIn(thing, place) && thing.portable && thing.type !== 'location';

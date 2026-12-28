@@ -43,6 +43,7 @@ import { useLabelOption } from '../printing/label-option.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { doorName, RackSketch } from '../rack.js';
 import { navigate } from '../router.js';
+import { stowAgain, usedUpTwin } from '../stow-again.js';
 import { SCANNER_GAP } from '../wide/keys.js';
 import { Choice, DateInput, Field, isPlace, Name, Notice, PendingPage, Problem, Section, Stepper, useTitle, Whereabouts } from '../ui.js';
 import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
@@ -976,6 +977,16 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
           const numbers = JSON.stringify([patch.serialNumber, patch.identifiers]);
           if (checked.current !== numbers && !(await isMeantToBeAnother(patch))) return;
           checked.current = numbers;
+          const twin = patch.type === 'consumable' && (await usedUpTwin(patch.name, patch.barcode));
+          if (twin) {
+            const answer = await stowAgain(twin, { into: target ?? undefined, amount: patch.quantity ?? undefined, canAdd: true });
+            if (!answer) return;
+            if (answer !== 'new') {
+              await keepPhotos(answer.id, photos);
+              onAdded([answer]);
+              return;
+            }
+          }
           const created = await api.create({ ...patch, parent: into }, requestId);
           print?.([created]);
           if (!isPlace(created)) {

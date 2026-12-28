@@ -12,7 +12,8 @@ inside another place: house, basement, metal rack, level 2, plastic tote.
   receipts. **Unknown** beside the serial number says that nobody can find it out, while an empty one is
   only not filled in. It is saved as the word `Unknown` and is never compared or found as a number. Nothing goes into one until **Other things can go inside** is turned on
   for it, such as for a server with cards. It stays on while something is inside.
-- **Consumables** have a quantity, or just plenty, low or out.
+- **Consumables** have a quantity, or just plenty, low or out. One with none left is in no place any more.
+  See [When something is used up](#when-something-is-used-up).
 - **Food** is a counted consumable with lots. Other counted consumables can use the same
   fields with **Track lots and dates**.
 - **Names** are optional. Without one, an asset is called by the vendor and name of its
@@ -541,6 +542,24 @@ it, such as on Move and Stow, shows the same numbers but has no buttons to chang
   waits for the first reply, the app sends both groups in order with their own keys.
 
 `src/client/tally.ts` counts the taps, and `src/client/take-or-stow.tsx` draws the buttons.
+
+## When something is used up
+
+A consumable or a food at zero, or set to out, leaves its place: the list, the number of things, the shelf
+drawing, the drawer, the count, what goes along on a loan and the paired labels. Whatever took the last one makes
+no difference. It is not deleted. Search and a scan find it, say **Out** and which place it was in last, and
+**Running low or out** on Home lists it.
+
+- **Take** says so in a message with **Undo**, which puts back the quantity, the lots and the place.
+- **Stow** asks how many there are now. Its last place is offered first, and while stowing or counting it goes
+  into that bin. A delivery goes back to it too, found by the name, the barcode or an earlier order of the same.
+- It cannot be moved, because there is nothing to move.
+- When its last place is deleted, it has none. When a slot or a level goes away, its last place is the bin or shelf.
+
+In the database it keeps its parent, and `hasSome` in `src/server/used-up.ts` leaves it out wherever something asks
+what is in a place. Use that in every new query about contents. `POST /api/things/:thing/restock` and `/lot` with
+`stow` take `to`, the place ID, only for something that is used up. `/stock/undo` takes `usedAt`, the
+`lastSeenAt` of the answer that said there are none left.
 
 ## If a save loses its answer
 

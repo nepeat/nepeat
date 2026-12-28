@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { loanLabel } from '../../shared/loans.js';
-import { isGone, isPlaceType, type List, type Thing } from '../../shared/types.js';
+import { isGone, isPlaceType, isUsedUp, type List, type Thing } from '../../shared/types.js';
 import { forAccount } from '../account-storage.js';
 import { STATE_NAMES } from '../format.js';
 import { useWide } from './use-wide.js';
@@ -40,6 +40,7 @@ function value(thing: Thing, by: Column) {
       return thing.quantity ?? (thing.level === 'out' ? 0 : thing.level === 'low' ? 1 : Infinity);
     case 'Status':
       if (thing.loan) return 'Lent';
+      if (isUsedUp(thing)) return '';
       if (thing.sighting !== 'seen') return thing.sighting;
       return isPlaceType(thing.type) ? '' : STATE_NAMES[thing.state];
     case 'Last seen': return thing.lastSeenAt;

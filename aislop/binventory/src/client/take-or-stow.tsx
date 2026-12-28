@@ -1,7 +1,8 @@
 import { useEffect } from 'preact/hooks';
-import type { Thing } from '../shared/types.js';
+import { isUsedUp, type Thing } from '../shared/types.js';
 import { LotStock } from './lot-stock.js';
-import { saveTaps, tap, tryAgain, type Tally } from './tally.js';
+import { stowAgain } from './stow-again.js';
+import { isUnsaved, saveTaps, tap, tryAgain, type Tally } from './tally.js';
 
 interface TakeOrStowProps {
   /** With what was tapped already. */
@@ -26,6 +27,7 @@ function Taps({ thing, tally }: TakeOrStowProps) {
   }, [id]);
 
   const left = `${thing.quantity} left`;
+  const isBack = isUsedUp(thing) && thing.parent && !(tally && isUnsaved(tally));
   const change = tally?.problem && tally.sent && `${tally.sent.by < 0 ? 'Take' : 'Stow'} ${Math.abs(tally.sent.by)}`;
   return (
     <>
@@ -39,7 +41,7 @@ function Taps({ thing, tally }: TakeOrStowProps) {
             <button type="button" aria-label={`Take one ${name}, ${left}`} disabled={thing.quantity === 0} onClick={() => tap(thing, -1)}>
               Take
             </button>
-            <button type="button" aria-label={`Stow one ${name}, ${left}`} onClick={() => tap(thing, 1)}>
+            <button type="button" aria-label={`${isBack ? 'Stow' : 'Stow one'} ${name}, ${left}`} onClick={() => isBack ? void stowAgain(thing) : tap(thing, 1)}>
               Stow
             </button>
           </>

@@ -18,6 +18,7 @@ import { requireHousehold } from './households.js';
 import { getPrinter, printerSettings } from './printers.js';
 import type { Database, Queries } from './storage.js';
 import { getThing } from './things.js';
+import { hasSome } from './used-up.js';
 
 const SECOND = 1000;
 const DAY = 24 * 60 * 60 * SECOND;
@@ -43,7 +44,7 @@ const attemptKey = (job: number, attempt: number) => `${job}/${attempt}`;
 
 const PAIRS = `FROM things b JOIN things i ON i.parent_id = b.id
   WHERE b.type = 'bin' AND b.tier IS NULL AND b.removed_at IS NULL
-    AND i.type = 'consumable' AND i.removed_at IS NULL`;
+    AND i.type = 'consumable' AND i.removed_at IS NULL AND ${hasSome('i')}`;
 
 export async function labelPairs(db: Queries): Promise<LabelPair[]> {
   const rows = await db.all<object>(

@@ -42,7 +42,7 @@ export function orderRoutes({ db, files, host }: { db: Database; files: FileStor
 
   app.post('/:id/flow', async (c) => {
     const result = await receiveFlow(flowActor(c), id(c), await readBody(c, flowInput), host);
-    return c.json(result, result.status === 'received' || result.status === 'linked' ? 201 : 200);
+    return c.json(result, result.status === 'existing' || result.status === 'duplicate' ? 200 : 201);
   });
   app.post('/:id/flow/undo', async (c) => {
     await undoFlow(flowActor(c), id(c), (await readBody(c, undoFlowInput)).requestId);

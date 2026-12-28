@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { countQueue, difference, isExpectedIn, nextSighting, reviewedCount } from '../../shared/count.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import { fullName, nameWithShelf, placedName, tagged } from '../../shared/names.js';
-import type { CountResult, Thing } from '../../shared/types.js';
+import { isUsedUp, type CountResult, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { DateHint } from '../date-hint.js';
 import { ask, DOUBLE_TAP } from '../dialog.js';
@@ -13,6 +13,7 @@ import { ago } from '../format.js';
 import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks.js';
 import { Icon, ThingIcon } from '../icons.js';
 import { navigate } from '../router.js';
+import { stowAgain } from '../stow-again.js';
 import { Badges, Name, Names, Notice, Numbers, Path, PendingPage, Problem, Section, SlotLinks, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 import { scrollerOf } from '../wide/kept-place.js';
 
@@ -120,6 +121,7 @@ export function CountPage({ code }: { code: string }) {
   const [toRecheck, setToRecheck] = useState<Thing[]>();
   const [message, setMessage] = useState<string>();
   const [reading, setReading] = useState(false);
+  const [isAgain, setAgain] = useState(false);
   const [result, setResult] = useState<CountResult>();
   const { busy, error, run } = useAction();
   const save = useRepeatedSave('quick add');
@@ -165,8 +167,19 @@ export function CountPage({ code }: { code: string }) {
     setMessage(`Ticked ${tagged(thing)}.`);
     update(thing.id, true, inside.has(thing.id) ? undefined : thing);
   };
+  /** It was used up according to what is recorded, and here it is. */
+  const putBack = (thing: Thing) =>
+    run(async () => {
+      setAgain(true);
+      const back = await stowAgain(thing, { into: place });
+      setAgain(false);
+      if (!back || back === 'new') return;
+      add(back);
+      await reload();
+    });
   const problemOf = (thing: Thing) => {
     if (seen.has(thing.id)) return { text: 'Already ticked.' };
+    if (isUsedUp(thing)) return null;
     return !thing.loan && thing.parent === place.id ? null : (sourceProblem(thing) ?? destinationProblem(thing, place));
   };
   const create = (name: string) =>
@@ -291,8 +304,9 @@ export function CountPage({ code }: { code: string }) {
         scanFlow={{ busy, stop: error, onReading: setReading }}
         label="Code or name of what is here"
         check={problemOf}
-        prefer={(thing) => thing.parent === place.id && !seen.has(thing.id)}
-        onPick={add}
+        prefer={(thing) => thing.parent === place.id && !isUsedUp(thing) && !seen.has(thing.id)}
+        paused={isAgain}
+        onPick={(thing) => (isUsedUp(thing) ? putBack(thing) : add(thing))}
         additions={(text) => [{ label: `Add “${text}” as new`, run: () => create(text) }]}
       />
       <Problem text={error} />

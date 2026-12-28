@@ -1,7 +1,7 @@
 import { loanProblem } from './loans.js';
 import { fullName, nameOfPlace, tagged } from './names.js';
 import type { Reference, Thing } from './types.js';
-import { isBin, isGone, isPlaceType, isShelf, isTier } from './types.js';
+import { isBin, isGone, isPlaceType, isShelf, isTier, isUsedUp } from './types.js';
 
 /**
  * `allow` is the code of an asset that nothing goes into until someone turns that on, and `tiers` the code of a
@@ -28,6 +28,7 @@ export const confirmedMove = (source: Thing, destination: Thing | null) => ({
 
 export function partProblem(source: Thing): Problem | null {
   if (source.loan) return loanProblem(source);
+  if (isUsedUp(source)) return { text: `${tagged(source)} is used up. Stow it with how many there are now.`, open: source.code };
   if (source.slot) {
     const bin = source.path.at(-1)!;
     return { text: `${tagged(source)} is a slot in ${tagged(bin)}. Move the bin instead.`, open: bin.code };
@@ -40,7 +41,7 @@ export function partProblem(source: Thing): Problem | null {
 
 export const movedSince = (source: Thing) => `${tagged(source)} has moved since then. Check where it is and try again.`;
 
-export const canMoveTogether = (item: Thing) => !item.loan && (!isPlaceType(item.type) || isBin(item)) && !isGone(item.state) && item.portable;
+export const canMoveTogether = (item: Thing) => !item.loan && !isUsedUp(item) && (!isPlaceType(item.type) || isBin(item)) && !isGone(item.state) && item.portable;
 
 export function nestedSelection(items: Thing[]) {
   const selected = new Set(items.map(({ id }) => id));

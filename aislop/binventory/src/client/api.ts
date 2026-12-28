@@ -272,6 +272,7 @@ export const api = {
   pick: (thing: string, input: PickInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/pick`, input, requestId, true),
   saveTaps: (thing: string, changes: StockChanges) => send<Thing>('POST', `/api/things/${thing}/stock`, changes, undefined, true),
   changeLot: (thing: string, input: LotChange, requestId: string) => send<Thing>('POST', `/api/things/${thing}/lot`, input, requestId, true),
+  undoUse: (thing: string, input: { usedAt: number }, requestId: string) => send<Thing>('POST', `/api/things/${thing}/stock/undo`, input, requestId),
   restock: (thing: string, input: RestockInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/restock`, input, requestId, true),
   liquidate: (thing: string, input: LiquidateInput) => send<Thing>('POST', `/api/things/${thing}/liquidate`, input),
   count: (thing: string, input: CountInput) => send<CountResult>('POST', `/api/things/${thing}/count`, input),

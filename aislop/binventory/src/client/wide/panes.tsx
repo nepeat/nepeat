@@ -8,7 +8,7 @@ import { containsPairing } from '../../shared/pairing.js';
 import { countQueue } from '../../shared/count.js';
 import { isSame } from '../../shared/codes.js';
 import { holderProblem } from '../../shared/move.js';
-import { isGone, isShelf, isTier, type List, type Overview, type Thing } from '../../shared/types.js';
+import { isGone, isShelf, isTier, isUsedUp, type List, type Overview, type Thing } from '../../shared/types.js';
 import { BinDrawing } from '../slots.js';
 import { Drawers } from '../drawers.js';
 import { api } from '../api.js';
@@ -238,6 +238,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
 const listOf = (thing: Thing): ListName => {
   if (thing.loan) return 'loans';
   if (isGone(thing.state)) return 'gone';
+  if (isUsedUp(thing)) return 'low';
   return thing.state === 'in_use' ? 'in_use' : 'unplaced';
 };
 
@@ -251,12 +252,13 @@ interface PlacePanesProps {
 export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
   const item = place === null ? opened : null;
   const { data: found } = useLive(async () => (item ? (await api.detail(item)).thing : null), [item]);
-  const shown = place ?? (isSame(found?.id, item) ? (found?.path.at(-1)?.code ?? null) : null);
+  const isLoose = found && isSame(found.id, item) && (found.parent === null || isUsedUp(found));
+  const shown = place ?? (isSame(found?.id, item) && !isLoose ? (found?.path.at(-1)?.code ?? null) : null);
   const isPair = useLayout() === 'pair';
   const isPlaceOpened = shown !== null && shown === opened;
 
   useEffect(() => {
-    if (found && isSame(found.id, item) && found.parent === null) {
+    if (isLoose) {
       navigate(`${url.pathname}?list=${listOf(found)}`, { replace: true });
     }
   }, [found]);

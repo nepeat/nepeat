@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { asin, isFnsku, isGtin, pieceLabel, retailKey } from '../../shared/amazon.js';
 import { isProductCode } from '../../shared/label-rules.js';
@@ -20,6 +21,7 @@ import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { RETURNED } from '../returns.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
+import { useStowPlace } from '../stow-place.js';
 import { Arrived, Choice, Field, Name, Names, Notice, PendingPage, PickerEntry, Problem, Section, Stepper, ThingRow, useTitle, Whereabouts } from '../ui.js';
 
 interface PageProps {
@@ -511,6 +513,35 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
   );
 }
 
+interface AddToProps {
+  stock: Thing;
+  into: Thing | null;
+  quantity: number;
+  busy: boolean;
+  onAdd: (input: { as: 'restock'; thing: string; quantity: number; to?: string }) => unknown;
+  children: ComponentChildren;
+}
+
+function AddTo({ stock, into, quantity, busy, onAdd, children }: AddToProps) {
+  const { field, to, isChoosing } = useStowPlace(stock, into ?? undefined);
+  return (
+    <>
+      {field}
+      <div class="buttons">
+        <button
+          type="button"
+          class="primary"
+          disabled={busy || isChoosing}
+          onClick={() => onAdd({ as: 'restock', thing: stock.id, quantity, ...(to && { to }) })}
+        >
+          Add {quantity} to <Name of={stock} />
+        </button>
+        {children}
+      </div>
+    </>
+  );
+}
+
 /** Adds to a consumable that is here, or starts a new one. */
 function Supply({ order, line, into, action, typed, suggested, onName, onDone }: StepProps) {
   const name = typed ?? suggested;
@@ -519,6 +550,7 @@ function Supply({ order, line, into, action, typed, suggested, onName, onDone }:
   const [requestId] = useDraft('supply request', crypto.randomUUID());
   const [target, setTarget] = useState<Reference | undefined>(line.arrivals.find(({ type }) => type === 'consumable'));
   useReloadLoss(target?.id !== line.arrivals.find(({ type }) => type === 'consumable')?.id && 'your choice of stock to receive');
+  const { data: stock, error: stockError } = useLive(async () => (target ? (await api.detail(target.id)).thing : null), [target?.id]);
   const { busy, error, run } = action;
   const quantity = Math.min(amount, open);
   const receive = (input: Parameters<typeof api.receive>[2]) =>
@@ -529,19 +561,16 @@ function Supply({ order, line, into, action, typed, suggested, onName, onDone }:
         <Stepper label="amount" value={quantity} onChange={setAmount} />
       </Section>
       {target ? (
-        <div class="buttons">
-          <button
-            type="button"
-            class="primary"
-            disabled={busy}
-            onClick={() => receive({ as: 'restock', thing: target.id, quantity })}
-          >
-            Add {quantity} to <Name of={target} />
-          </button>
-          <button type="button" onClick={() => setTarget(undefined)}>
-            Add to something else
-          </button>
-        </div>
+        <>
+          <Problem text={stockError} />
+          {stock?.id === target.id && (
+            <AddTo key={stock.id} stock={stock} into={into} quantity={quantity} busy={busy} onAdd={receive}>
+              <button type="button" onClick={() => setTarget(undefined)}>
+                Add to something else
+              </button>
+            </AddTo>
+          )}
+        </>
       ) : (
         <>
           <Section title="Add to one you have">

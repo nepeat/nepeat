@@ -32,6 +32,7 @@ import {
   splitInput,
   thingPatch,
   undoMoveInput,
+  undoUseInput,
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { SOCKET_PATH } from '../shared/printing.js';
@@ -59,7 +60,7 @@ import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
 import { limitAttachments, takeTurn } from './limit-calls.js';
 import { lookupRoutes } from './lookup-routes.js';
-import { changeLot, dateCounts, discard, restore } from './lots.js';
+import { changeLot, dateCounts, discard, restore, undoUse } from './lots.js';
 import { manualLink, manualLinks, productManuals, setManual } from './manuals.js';
 import { mcpRoutes } from './mcp.js';
 import type { Metrics } from './metrics.js';
@@ -547,6 +548,12 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       if (by < 0) await pickThing(action, id, { take: -by });
       else await restockThing(action, id, { add: by });
     }
+    return c.json(await getThing(db, id));
+  });
+
+  app.post('/api/things/:thing/stock/undo', async (c) => {
+    const id = await thingParam(c, db);
+    await undoUse(actor(c), id, await readBody(c, undoUseInput));
     return c.json(await getThing(db, id));
   });
 

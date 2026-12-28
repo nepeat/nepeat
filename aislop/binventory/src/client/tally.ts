@@ -4,6 +4,7 @@ import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { messageOf } from './hooks.js';
 import { reloadChanged } from './reload.js';
+import { sayUsedUp } from './used-up.js';
 
 /** Taps with less than this between them are one change, with one line in the history. */
 export const TOGETHER = 1500;
@@ -66,6 +67,7 @@ async function send(id: string, tally: Tally) {
     tally.sent = undefined;
     tally.earlier = undefined;
     tally.problem = undefined;
+    if (!tally.tapped) sayUsedUp(thing);
   } catch (failure) {
     if (sent !== tally.sent) return;
     tally.problem = messageOf(failure);

@@ -59,6 +59,10 @@ export const isPart = (thing: Pick<PathNode, 'tier' | 'slot'>) => isTier(thing) 
 export const isBin = ({ type, tier, slot }: Pick<PathNode, 'type' | 'tier' | 'slot'>) => type === 'bin' && tier === null && !slot;
 export const isGone = (state: State) => (GONE_STATES as readonly State[]).includes(state);
 
+/** A supply or a food with none left. It is in no place any more, and its parent is the last one that it was in. */
+export const isUsedUp = ({ type, state, quantity, level, loan }: Pick<Thing, 'type' | 'state' | 'quantity' | 'level' | 'loan'>) =>
+  type === 'consumable' && !loan && !isGone(state) && (quantity === 0 || level === 'out');
+
 export function sightingOf(misses: number): Sighting {
   if (misses === 0) return 'seen';
   return misses === 1 ? 'unverified' : 'lost';
@@ -185,6 +189,8 @@ export interface EventDetail {
   tier?: number;
   /** What was known about a location or bin before it was moved, for putting it back. */
   before?: { sighting: Sighting; lastSeenAt: number; drawerSize?: string };
+  /** What there was before the last of it went, for putting it back. */
+  used?: Pick<Thing, 'quantity' | 'level' | 'lots' | 'sighting'>;
 }
 
 export interface Reference {

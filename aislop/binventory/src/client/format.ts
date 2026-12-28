@@ -5,7 +5,7 @@ import { lotLabel, totalOf } from '../shared/lots.js';
 import { DEFAULT_CURRENCY, formatMoney, parseMoney } from '../shared/money.js';
 import { tagged } from '../shared/names.js';
 import { pairingName } from '../shared/pairing.js';
-import { isPlaceType, isShelf, isTier, type HistoryEvent, type State, type Thing } from '../shared/types.js';
+import { isPlaceType, isShelf, isTier, isUsedUp, type HistoryEvent, type State, type Thing } from '../shared/types.js';
 import { plainNumber, unitKeys } from '../shared/units.js';
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -107,8 +107,8 @@ export const describeThing = (thing: Thing) =>
     describeType(thing),
     describeStock(thing),
     thing.state !== 'stored' && STATE_NAMES[thing.state],
-    thing.sighting !== 'seen' && thing.sighting,
-    thing.loan ? loanLabel(thing.loan) : thing.path.length > 0 && `in ${thing.path.map(tagged).join(', ')}`,
+    thing.sighting !== 'seen' && !isUsedUp(thing) && thing.sighting,
+    thing.loan ? loanLabel(thing.loan) : thing.path.length > 0 && `${isUsedUp(thing) ? 'last in' : 'in'} ${thing.path.map(tagged).join(', ')}`,
   ]
     .filter(Boolean)
     .join(', ');
@@ -144,7 +144,7 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
   const previous = from && tagged(from) + (detail.fromDrawer ? `, ${detail.fromDrawer}` : '');
   const action = LOT_ACTIONS[type];
   if (detail.lot && action) {
-    const where = type === 'discarded' || type === 'restored' ? detail.place || (from && tagged(from)) || place : null;
+    const where = type === 'discarded' || type === 'restored' ? detail.place || (from && tagged(from)) || place : type === 'restocked' && from && place;
     return [`${action} ${detail.lot.quantity}`, lotLabel(detail.lot), `${detail.left} left in all`, where].filter(Boolean).join(' · ');
   }
   switch (type) {
@@ -199,8 +199,10 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
     case 'picked':
       if (detail.take !== undefined) return `Took ${detail.take}, ${detail.left} left`;
       return detail.level ? `Used some, now ${detail.level}` : 'Taken into use';
-    case 'restocked':
-      return detail.add !== undefined ? `Added ${detail.add}, ${detail.left} now` : `Restocked, now ${detail.level}`;
+    case 'restocked': {
+      const added = detail.add !== undefined ? `Added ${detail.add}, ${detail.left} now` : `Restocked, now ${detail.level}`;
+      return from && place ? `${added}, in ${place}` : added;
+    }
     case 'liquidated':
       if (detail.state === 'stored') return 'Kept after all';
       if (detail.state === 'for_sale') return 'Put up for sale';

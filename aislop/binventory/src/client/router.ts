@@ -108,6 +108,9 @@ export function holdBack(onBack: () => boolean): () => void {
   };
 }
 
+/** Waits for the entry of a dialog that was closed to be gone, so that what comes next is about the page again. */
+export const whenOffTop = () => leaving;
+
 /** False for a click that asks the browser for a new tab or window. */
 export const isPlainClick = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey;
 
