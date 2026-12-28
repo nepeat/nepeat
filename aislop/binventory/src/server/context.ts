@@ -8,6 +8,7 @@ import { OUTDATED } from '../shared/inputs.js';
 import { PAGE_SIZE, PAGES_HEADER, type Page } from '../shared/pages.js';
 import type { Membership } from './households.js';
 import type { ActiveSession } from './sessions.js';
+import { requireRoom } from './storage-usage.js';
 import type { Database, Queries } from './storage.js';
 
 export type AppEnv = { Variables: { session: ActiveSession; household: Membership; memberships: Membership[] } };
@@ -21,7 +22,10 @@ export interface Actor<Db extends Queries = Database> {
 }
 
 export const change = <T>(actor: Actor, work: (actor: Actor<Queries>) => Promise<T>): Promise<T> =>
-  actor.db.transaction((db) => work({ ...actor, db }));
+  actor.db.transaction(async (db) => {
+    await requireRoom(db);
+    return work({ ...actor, db });
+  });
 
 export function inTransaction(db: Database, tx: Queries): Database {
   return { ...db, ...tx, transaction: (work) => work(tx) };

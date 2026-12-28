@@ -93,9 +93,9 @@ export function readFindings(returned: unknown, codes: ScriptCode[]): ScriptFind
       const value = each.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim();
       if (value.length > MAX_LENGTH) throw new Error(`${field} is longer than ${MAX_LENGTH} characters`);
       if (!value || findings.some((finding) => finding.field === field && finding.value === value)) continue;
+      if (findings.length === MAX_FINDINGS) throw new Error(`Return at most ${MAX_FINDINGS} values`);
       findings.push({ field, value, codes: codes.flatMap(({ text }, index) => (text.includes(value) ? [index] : [])) });
     }
   }
-  if (findings.length > MAX_FINDINGS) throw new Error(`Return at most ${MAX_FINDINGS} values`);
   return findings;
 }

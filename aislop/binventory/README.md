@@ -970,9 +970,11 @@ go in; $2/$10 for Sonnet). A call without an answer is billed with its input and
 longest reply.
 In the last few cents, it counts input tokens first and caps the reply.
 
-Photos, attachments and uploads in progress share 2 GB per household, unlimited
-in the first one. Each household has separate save locks, script workers and
-places for photo processing, so a busy home need not block another.
+Photos, attachments and uploads in progress share 2 GB per household. It can have
+5,000 things and 200 MB of entries with their history. Two of its requests are
+answered at a time, and the next hundred wait. The first household has none of these
+limits. Each household has separate save locks, script workers and places for photo
+processing, so a busy home need not block another.
 
 ### Inviting a household member
 

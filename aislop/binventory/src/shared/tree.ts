@@ -20,6 +20,8 @@ export function pathTo(places: ReadonlyMap<string, TreeNode>, parent: string | n
   return path;
 }
 
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
 const position = (elevation: string) => Number(/\d+/.exec(elevation)?.[0] ?? Number.NaN);
 
 /** What is higher up comes first, as it stands there. Only things in the same place have a clear order, because levels go by number and all else by name. */
@@ -28,7 +30,7 @@ export function compareThings(a: PathNode, b: PathNode): number {
   if (isTier(a) && isTier(b) && a.tier !== b.tier) return b.tier! - a.tier!;
   const [first, second] = [position(a.elevation), position(b.elevation)];
   if (first !== second && !Number.isNaN(first - second)) return second - first;
-  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  return byName.compare(a.name, b.name);
 }
 
 /** What has to be known about a place to choose its label. One that is not saved yet has no code. */

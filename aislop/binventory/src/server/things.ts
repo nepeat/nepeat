@@ -47,6 +47,7 @@ import { markPlaces, readLots, stockLots } from './lots.js';
 import { queueRemovals } from './pending-files.js';
 import { chooseProduct, getProduct, PART_NUMBERS, splitLines } from './products.js';
 import type { Queries, SqlValue } from './storage.js';
+import { requirePlace } from './storage-usage.js';
 
 interface ThingRow extends LoanColumns {
   id: string;
@@ -316,6 +317,7 @@ async function requireFreeTag(db: Queries, tag: string, id: string): Promise<voi
 
 /** Things that were deleted keep their row, so the start of an ID is never given out twice. */
 async function newId(db: Queries): Promise<string> {
+  await requirePlace(db);
   for (;;) {
     const id = randomId();
     if (!(await db.first('SELECT 1 FROM codes WHERE short_id = ?', shortIdOf(id)))) return id;
